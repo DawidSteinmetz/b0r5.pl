@@ -273,6 +273,27 @@ function gielda_definicje(): array
     return ['gieldy'=>$gieldy,'instrumenty'=>$instrumenty,'ustawienia'=>$ust];
 }
 
+// Giełda na niejawnej planecie jest notowana jawnie (np. Hune — B0R5 Holding), ukryte jest tylko „gdzie”:
+// nazwa planety giełdy i pochodzenie instrumentu, jeśli wskazują planetę, której widz nie zna.
+const GIELDA_PLANETA_UKRYTA = 'nieujawniona';
+const GIELDA_POCHODZENIE_UKRYTE = 'pochodzenie nieujawnione';
+
+function gielda_dla_widza(array $g, ?array $u): array
+{
+    $ukryte = [];
+    foreach (planety_niewidoczne_dla($u) as $p) $ukryte[mb_strtolower($p['nazwa'])] = true;
+    if (!$ukryte) return $g;
+    foreach ($g['gieldy'] as &$x) {
+        if (isset($ukryte[mb_strtolower((string) $x['planeta'])])) $x['planeta'] = GIELDA_PLANETA_UKRYTA;
+    }
+    unset($x);
+    foreach ($g['instrumenty'] as &$i) {
+        if (($i['pochodzenie'] ?? '') !== '' && isset($ukryte[mb_strtolower((string) $i['pochodzenie'])])) $i['pochodzenie'] = GIELDA_POCHODZENIE_UKRYTE;
+    }
+    unset($i);
+    return $g;
+}
+
 function gielda_podmiot_uzytkownika(array $u): int
 {
     $q = polaczenie_bazy()->prepare("SELECT p.podmiot_id FROM postacie p JOIN podmioty x ON x.id=p.podmiot_id WHERE x.typ='postac' AND x.nazwa=? LIMIT 1");
@@ -493,10 +514,9 @@ function obsluz_gielda(string $akcja, bool $post): void
 
         case 'gielda_publiczna':
             if ($post) blad('Zła metoda.', 405);
-            $g = gielda_definicje();
+            $g = gielda_dla_widza(gielda_definicje(), null);
             $historia = gielda_dociagnij();
-            $publiczne = planety_jawne_nazwy();
-            $gieldy = array_values(array_filter($g['gieldy'], fn($x) => isset($publiczne[mb_strtolower($x['planeta'])])));
+            $gieldy = $g['gieldy'];
             $widoczne = array_fill_keys(array_column($gieldy, 'id'), true);
             $lista = [];
             foreach ($g['instrumenty'] as $i) {
@@ -513,7 +533,7 @@ function obsluz_gielda(string $akcja, bool $post): void
 
         case 'gielda':
             $u = wymagaj_logowania();
-            $g = gielda_definicje();
+            $g = gielda_dla_widza(gielda_definicje(), $u);
             $not = gielda_dociagnij();
             $portfel = gielda_portfel_sql(gielda_podmiot_uzytkownika($u));
             $lista = [];

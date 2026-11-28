@@ -436,11 +436,9 @@ switch ($akcja) {
         } catch (Throwable $e) { /* starsza baza: brak publicznego rejestru ISD */ }
         $gieldy = $notowania = [];
         try {
-            $g = gielda_definicje();
+            $g = gielda_dla_widza(gielda_definicje(), null);
             $historia = gielda_dociagnij();
-            $publicznePlanety = array_fill_keys(array_map(fn($p) => mb_strtolower($p['nazwa']), $planety), true);
-            $widoczneGieldy = array_values(array_filter($g['gieldy'], fn($x) => isset($publicznePlanety[mb_strtolower($x['planeta'])])));
-            $gieldy = array_map(fn($x) => ['id'=>$x['id'],'nazwa'=>$x['nazwa'],'planeta'=>$x['planeta']], $widoczneGieldy);
+            $gieldy = array_map(fn($x) => ['id'=>$x['id'],'nazwa'=>$x['nazwa'],'planeta'=>$x['planeta']], $g['gieldy']);
             $rynek = array_column($gieldy, null, 'id');
             $licznikiRynkow = [];
             foreach ($g['instrumenty'] as $i) {

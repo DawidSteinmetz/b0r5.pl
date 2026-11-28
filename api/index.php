@@ -59,6 +59,7 @@ require __DIR__ . '/sceny.php';
 require __DIR__ . '/karty.php';
 require __DIR__ . '/ruch.php';
 require __DIR__ . '/floty.php';
+require __DIR__ . '/patrol.php';
 require __DIR__ . '/klucze.php';
 require __DIR__ . '/poklad.php';
 require __DIR__ . '/wydarzenia.php';
@@ -95,8 +96,12 @@ function odpowiedz($dane, int $kod = 200): never
     exit;
 }
 
+// Błąd gry rzucany zamiast odpowiedzi, gdy kod działa w tle (np. patrol wydaje rozkaz w cudzym żądaniu: patrol_jako).
+class BladGry extends RuntimeException {}
+
 function blad(string $komunikat, int $kod = 400): never
 {
+    if (!empty($GLOBALS['blad_wyjatkiem'])) throw new BladGry($komunikat, $kod);
     odpowiedz(['blad' => $komunikat], $kod);
 }
 
@@ -110,7 +115,8 @@ function tabela_sql_dostepna(string $nazwa): bool
         'mapa_udostepnienia', 'radar_baza_sygnatur', 'radar_analizy', 'radar_identyfikacje', 'npc_trasy', 'stocznia_stanowiska', 'gosp_towary', 'gosp_produkcja', 'gosp_obiekty', 'gosp_zuzycie', 'gosp_linie',
         'mapa_bitwy', 'mapa_bitwy_uczestnicy', 'osoby', 'podmioty', 'znane_lokacje',
         'gosp_rynek', 'turystyka_linie', 'turystyka_przystanki', 'publiczne_kontrakty', 'publiczny_rynek',
-        'planety_kategorie', 'planety_wiedza', 'planety_wiedza_kategorie', 'kartridze', 'kartridze_planety', 'kartridze_kategorie', 'kartridze_egzemplarze'];
+        'planety_kategorie', 'planety_wiedza', 'planety_wiedza_kategorie', 'kartridze', 'kartridze_planety', 'kartridze_kategorie', 'kartridze_egzemplarze',
+        'mapa_patrole', 'mapa_patrole_punkty', 'okrety_alarmy', 'powiadomienia'];
     if (!in_array($nazwa, $dozwolone, true)) return false;
     if (!array_key_exists($nazwa, $cache)) {
         try {
@@ -264,6 +270,8 @@ function gotowosc_gracza(array $u): array
 
 function ja(): ?array
 {
+    // Działanie w imieniu innego konta (patrol w tle: rozkaz z uprawnieniami i widocznością kapitana).
+    if (array_key_exists('ja_zastepcze', $GLOBALS) && is_array($GLOBALS['ja_zastepcze'])) return $GLOBALS['ja_zastepcze'];
     $uid = $_SESSION['uid'] ?? null;
     if (!$uid) {
         return null;
@@ -357,6 +365,7 @@ obsluz_sceny($akcja, $post);
 obsluz_karty($akcja, $post);
 obsluz_ruch($akcja, $post);
 obsluz_floty($akcja, $post);
+obsluz_patrol($akcja, $post);
 obsluz_klucze($akcja, $post);
 obsluz_poklad($akcja, $post);
 obsluz_gielda($akcja, $post);

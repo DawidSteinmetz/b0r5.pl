@@ -937,6 +937,8 @@ function obsluz_ruch(string $akcja, bool $post): void
             $wynik['wykrycia'] = radar_wykrycia($u, array_column(array_filter($wynik['obiekty'],
                 fn($o) => in_array($o['typ'], ['statek', 'jednostka'], true)), 'id'));
             $wynik['gm'] = ($u['rola'] ?? '') === 'mg';
+            // Patrole flot konta (kolejka punktów, skan) i alarmy jego okrętów (api/patrol.php).
+            if (function_exists('patrol_mapa')) $wynik += patrol_mapa($u);
             odpowiedz($wynik);
 
         case 'nawigacja':

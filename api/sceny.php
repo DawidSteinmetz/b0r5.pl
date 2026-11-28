@@ -619,12 +619,15 @@ function obsluz_sceny(string $akcja, bool $post): void
             }
             ruch_dokoncz($u['id']);
             ruch_skoki_dokoncz();
+            // Patrol floty trwa także bez otwartej mapy (api/patrol.php).
+            if (function_exists('patrol_tik')) patrol_tik();
             $liczniki = null;
             try { $liczniki = liczniki_postaci($u['id']); } catch (Throwable $e) {}
             $scena = scena_efektywna($u['id']);
             // Grafika miejsca (pomieszczenie okrętu albo lokacja), przypisana przez MG: tło pulpitu zamiast rysunku.
             try { $scena['grafika'] = grafika_miejsca((string) $u['id']); } catch (Throwable $e) {}
-            odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki]);
+            odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki,
+                'powiadomienia' => function_exists('powiadomienia_nowe') ? powiadomienia_nowe($u, 5) : []]);
 
         case 'mg_grafiki':
             wymagaj_mg();

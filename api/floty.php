@@ -1349,6 +1349,8 @@ function floty_aktualizuj_ruch(): void
           SELECT 1 FROM mapa_rozkazy_skokow_jednostki j WHERE j.rozkaz_id=r.id AND j.status='w_nadprzestrzeni'
         )");
     floty_aktualizuj_hangary();
+    // Patrol (api/patrol.php): po domknięciu skoków i lotów — skan w punkcie i następny odcinek.
+    if (function_exists('patrol_aktualizuj')) patrol_aktualizuj();
 }
 
 function floty_lista(string $login, bool $mg = false): array

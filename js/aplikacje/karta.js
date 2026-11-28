@@ -179,7 +179,33 @@ export default {
       ? h('div.panel', h('ul.lista', el.map((x) => h('li', h('div', x.nazwa), x.opis ? h('div.slaby.maly-tekst', x.opis) : null))))
       : h('div.panel', h('div.pusto', pusta)));
     const kontakty = () => lista(d.karta.kontakty, 'Brak zapisanych kontaktów.');
-    const ekwipunek = () => lista(d.karta.ekwipunek, 'Brak zarejestrowanego ekwipunku.');
+    // Ekwipunek + kartridże z danymi nawigacyjnymi (wgranie dopisuje planety do mapy datapadu; api/widocznosc.php).
+    const ekwipunek = () => {
+      const kartridze = h('div');
+      const rysujKartridze = (lista, komunikat) => {
+        wyczysc(kartridze);
+        if (!lista.length) return;
+        kartridze.append(h('div.panel', h('h2', 'Kartridże danych'),
+          komunikat ? h('p', komunikat) : null,
+          h('ul.lista', lista.map((k) => h('li',
+            h('div.rzad', h('span.rozpycha', k.nazwa),
+              k.wgrano
+                ? h('span.slaby.maly-tekst', `wgrany ${czasGry(k.wgrano)}`)
+                : h('button.btn', { type: 'button', onclick: async (e) => {
+                  e.target.disabled = true;
+                  try {
+                    const w = await api('kartridz_wgraj', { id: k.id });
+                    rysujKartridze(w.kartridze, w.nowe_planety.length
+                      ? `Nowe dane nawigacyjne: ${w.nowe_planety.join(', ')}. Mapa zaktualizuje się po odświeżeniu.`
+                      : 'Kartridż wgrany. Brak nowych danych nawigacyjnych.');
+                  } catch (blad) { e.target.disabled = false; kartridze.prepend(h('div.msg.blad', blad.message)); }
+                } }, 'Wgraj')),
+            k.opis ? h('div.slaby.maly-tekst', k.opis) : null,
+            k.planety.length ? h('div.slaby.maly-tekst', 'Układy: ' + k.planety.join(', ')) : null)))));
+      };
+      api('kartridze').then((w) => rysujKartridze(w.kartridze)).catch(() => {});
+      return h('div', lista(d.karta.ekwipunek, 'Brak zarejestrowanego ekwipunku.'), kartridze);
+    };
 
     // ---------- album gwiazd (wyczyn „Fotograf gwiazd”) ----------
     function album() {

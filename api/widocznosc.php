@@ -62,6 +62,11 @@ function planety_sql_warunek(string $a, ?array $u): array
     } else {
         $param = [$login];
     }
+    // Starsze prywatne paczki SQL dopisują dostęp do planety_widocznosc_konta — też się liczy.
+    if (tabela_sql_dostepna('planety_widocznosc_konta')) {
+        $wiedza .= " OR EXISTS (SELECT 1 FROM planety_widocznosc_konta wd WHERE wd.planeta_id={$a}.id AND LOWER(wd.konto_login)=?)";
+        $param[] = $login;
+    }
     return ["EXISTS (SELECT 1 FROM planety_kategorie wk WHERE wk.kod={$a}.kategoria AND (wk.tryb IN ($tryby) OR (wk.tryb='wiedza' AND ($wiedza))))", $param];
 }
 

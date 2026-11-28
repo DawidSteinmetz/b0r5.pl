@@ -894,17 +894,10 @@ function obsluz_ruch(string $akcja, bool $post): void
             $u = wymagaj_logowania();
             $karta = karta($u['id']);
             $nazwy = array_column(katalog_dla_konta(katalog(), $u)['planety'], 'nazwa', 'id');
-            if (($u['rola'] ?? '') === 'mg') {
-                $planetySql = polaczenie_bazy()->query('SELECT id,nazwa FROM mapa_planety ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
-            } elseif (tabela_sql_dostepna('planety_gry') && tabela_sql_dostepna('planety_widocznosc_konta')) {
-                $q = polaczenie_bazy()->prepare('SELECT p.id,p.nazwa FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id
-                    WHERE COALESCE(g.zastrzezona,0)=0 OR EXISTS (SELECT 1 FROM planety_widocznosc_konta d WHERE d.planeta_id=p.id AND LOWER(d.konto_login)=LOWER(?)) ORDER BY p.id');
-                $q->execute([$u['login']]);
-                $planetySql = $q->fetchAll(PDO::FETCH_ASSOC);
-            } else {
-                $planetySql = polaczenie_bazy()->query('SELECT p.id,p.nazwa FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id WHERE COALESCE(g.zastrzezona,0)=0 ORDER BY p.id')
-                    ->fetchAll(PDO::FETCH_ASSOC);
-            }
+            [$warunek, $parametry] = planety_sql_warunek('p', $u);
+            $q = polaczenie_bazy()->prepare("SELECT p.id,p.nazwa FROM mapa_planety p WHERE $warunek ORDER BY p.id");
+            $q->execute($parametry);
+            $planetySql = $q->fetchAll(PDO::FETCH_ASSOC);
             foreach ($planetySql as $p) $nazwy[(string) $p['id']] = $p['nazwa'];
             $gdzie = ruch_gdzie($karta, ruch_lokacje());
             $tu = (string) ($gdzie['planeta'] ?? $karta['pozycja']['planeta'] ?? '');

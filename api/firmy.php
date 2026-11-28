@@ -41,15 +41,13 @@ function katalog(): array
         'ustawienia' => $k['ustawienia'] ?? []];
 }
 
-// Dane planety z listą widoczna_dla są dostępne wyłącznie wskazanym loginom i MG.
+// Dane planety z listą widoczna_dla są dostępne wskazanym loginom, MG i kontom, które ją znają (api/widocznosc.php).
 function katalog_dla_konta(array $k, ?array $u): array
 {
     if (($u['rola'] ?? '') === 'mg') return $k;
-    $login = mb_strtolower((string) ($u['login'] ?? ''));
     $ukryte = [];
-    $k['planety'] = array_values(array_filter((array) ($k['planety'] ?? []), static function ($p) use ($login, &$ukryte) {
-        $widoczni = array_values(array_filter(array_map(static fn($x) => mb_strtolower(trim((string) $x)), (array) ($p['widoczna_dla'] ?? []))));
-        if (!$widoczni || in_array($login, $widoczni, true)) return true;
+    $k['planety'] = array_values(array_filter((array) ($k['planety'] ?? []), static function ($p) use ($u, &$ukryte) {
+        if (katalog_planeta_widoczna((array) $p, $u)) return true;
         $ukryte[] = (string) ($p['id'] ?? '');
         return false;
     }));
@@ -67,8 +65,7 @@ function odpowiedz_bez_ukrytych_planet($dane, ?array $u)
     $pelny = katalog();
     $ukryte = mapa_planety_ukryte_dla($u);
     foreach ($pelny['planety'] as $p) {
-        $widoczni = array_values(array_filter(array_map(static fn($x) => mb_strtolower(trim((string) $x)), (array) ($p['widoczna_dla'] ?? []))));
-        if ($widoczni && !in_array(mb_strtolower((string) ($u['login'] ?? '')), $widoczni, true)) {
+        if (!katalog_planeta_widoczna((array) $p, $u)) {
             $ukryte[] = ['id' => (string) ($p['id'] ?? ''), 'nazwa' => (string) ($p['nazwa'] ?? '')];
         }
     }

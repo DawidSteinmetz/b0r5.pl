@@ -57,13 +57,7 @@ function gwiazdy_gdzie_slonce(array $u): array
 // Liczba układów widocznych dla konta (mianownik postępu).
 function gwiazdy_liczba_ukladow(array $u): int
 {
-    $db = polaczenie_bazy();
-    if (!tabela_sql_dostepna('planety_gry')) return (int) $db->query('SELECT COUNT(*) FROM mapa_planety')->fetchColumn();
-    $dostep = tabela_sql_dostepna('planety_widocznosc_konta')
-        ? ' OR EXISTS (SELECT 1 FROM planety_widocznosc_konta d WHERE d.planeta_id=p.id AND LOWER(d.konto_login)=LOWER(?))' : '';
-    $q = $db->prepare('SELECT COUNT(*) FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id WHERE COALESCE(g.zastrzezona,0)=0' . $dostep);
-    $q->execute($dostep ? [(string) $u['login']] : []);
-    return (int) $q->fetchColumn();
+    return count(planety_widoczne_dla($u));
 }
 
 function gwiazdy_progi(): array

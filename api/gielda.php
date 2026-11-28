@@ -495,8 +495,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             if ($post) blad('Zła metoda.', 405);
             $g = gielda_definicje();
             $historia = gielda_dociagnij();
-            $publiczne = array_fill_keys(array_map('mb_strtolower', polaczenie_bazy()->query("SELECT p.nazwa FROM mapa_planety p
-                LEFT JOIN planety_gry gp ON gp.planeta_id=p.id WHERE COALESCE(gp.zastrzezona,0)=0")->fetchAll(PDO::FETCH_COLUMN)), true);
+            $publiczne = planety_jawne_nazwy();
             $gieldy = array_values(array_filter($g['gieldy'], fn($x) => isset($publiczne[mb_strtolower($x['planeta'])])));
             $widoczne = array_fill_keys(array_column($gieldy, 'id'), true);
             $lista = [];

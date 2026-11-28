@@ -48,6 +48,7 @@ register_shutdown_function(function (): void {
 require_once __DIR__ . '/polaczenie.php';
 
 date_default_timezone_set('Europe/Warsaw');
+require __DIR__ . '/widocznosc.php';
 require __DIR__ . '/bank.php';
 require __DIR__ . '/firmy.php';
 require __DIR__ . '/handel.php';
@@ -108,7 +109,8 @@ function tabela_sql_dostepna(string $nazwa): bool
         'osoby_karta_eote', 'eote_cv_karty', 'eote_cv_wartosci', 'stocznia_naprawy',
         'mapa_udostepnienia', 'radar_baza_sygnatur', 'radar_analizy', 'radar_identyfikacje', 'npc_trasy', 'stocznia_stanowiska', 'gosp_towary', 'gosp_produkcja', 'gosp_obiekty', 'gosp_zuzycie', 'gosp_linie',
         'mapa_bitwy', 'mapa_bitwy_uczestnicy', 'osoby', 'podmioty', 'znane_lokacje',
-        'gosp_rynek', 'turystyka_linie', 'turystyka_przystanki', 'publiczne_kontrakty', 'publiczny_rynek'];
+        'gosp_rynek', 'turystyka_linie', 'turystyka_przystanki', 'publiczne_kontrakty', 'publiczny_rynek',
+        'planety_kategorie', 'planety_wiedza', 'planety_wiedza_kategorie', 'kartridze', 'kartridze_planety', 'kartridze_kategorie', 'kartridze_egzemplarze'];
     if (!in_array($nazwa, $dozwolone, true)) return false;
     if (!array_key_exists($nazwa, $cache)) {
         try {
@@ -124,38 +126,13 @@ function tabela_sql_dostepna(string $nazwa): bool
 
 function mapa_planeta_widoczna(int $planetaId, ?array $u = null): bool
 {
-    $u ??= ja();
-    if (($u['rola'] ?? '') === 'mg') return true;
-    static $cache = [];
-    $login = mb_strtolower((string) ($u['login'] ?? ''));
-    $klucz = $planetaId . ':' . $login;
-    if (array_key_exists($klucz, $cache)) return $cache[$klucz];
-    try {
-        $db = polaczenie_bazy();
-        if (!tabela_sql_dostepna('planety_gry')) return $cache[$klucz] = true;
-        $q = $db->prepare('SELECT COALESCE(g.zastrzezona,0) FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id WHERE p.id=?');
-        $q->execute([$planetaId]);
-        $zastrzezona = $q->fetchColumn();
-        if ($zastrzezona === false || !(int) $zastrzezona) return $cache[$klucz] = true;
-        if ($login === '' || !tabela_sql_dostepna('planety_widocznosc_konta')) return $cache[$klucz] = false;
-        $q = $db->prepare('SELECT 1 FROM planety_widocznosc_konta WHERE planeta_id=? AND LOWER(konto_login)=? LIMIT 1');
-        $q->execute([$planetaId, $login]);
-        return $cache[$klucz] = (bool) $q->fetchColumn();
-    } catch (Throwable $e) {
-        return $cache[$klucz] = false;
-    }
+    // Jedna reguła widoczności: api/widocznosc.php (kategorie planet + wiedza kont).
+    return planeta_widoczna_dla($planetaId, $u ?? ja());
 }
 
 function mapa_planety_ukryte_dla(?array $u): array
 {
-    if (($u['rola'] ?? '') === 'mg' || !tabela_sql_dostepna('mapa_planety') || !tabela_sql_dostepna('planety_gry')) return [];
-    $sql = 'SELECT p.id,p.nazwa FROM mapa_planety p JOIN planety_gry g ON g.planeta_id=p.id WHERE g.zastrzezona=1';
-    $q = polaczenie_bazy()->query($sql);
-    $ukryte = [];
-    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
-        if (!mapa_planeta_widoczna((int) $p['id'], $u)) $ukryte[] = ['id' => (string) $p['id'], 'nazwa' => (string) $p['nazwa']];
-    }
-    return $ukryte;
+    return planety_niewidoczne_dla($u);
 }
 
 function plik(string $nazwa): string
@@ -390,6 +367,7 @@ obsluz_bitwa($akcja, $post);
 obsluz_ai($akcja, $post);
 obsluz_sledztwa($akcja, $post);
 obsluz_publiczne($akcja, $post);
+obsluz_widocznosc($akcja, $post);
 
 switch ($akcja) {
 
@@ -423,24 +401,26 @@ switch ($akcja) {
         $ph = implode(',', array_fill(0, count($znane), '?'));
         $regiony = ['Głębokie Jądro','Światy Jądra','Kolonie','Wewnętrzne Rubieże','Obszar Ekspansji','Środkowe Rubieże','Zewnętrzne Rubieże','Przestrzeń Huttów','Nieznane Regiony','Dzika Przestrzeń'];
         $planety = [];
+        // Gość widzi tylko kategorie o trybie „wszyscy” (warunek bez parametrów).
+        [$jawnaP] = planety_sql_warunek('p', null);
+        [$jawnaDest] = planety_sql_warunek('dest', null);
+        [$jawnaProd] = planety_sql_warunek('prod', null);
         try {
             $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p
-                LEFT JOIN planety_gry g ON g.planeta_id=p.id
-                WHERE COALESCE(g.zastrzezona,0)=0 AND (p.nazwa IN ($ph) OR EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1))
+                WHERE $jawnaP AND (p.nazwa IN ($ph) OR EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1))
                 ORDER BY EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1) DESC, p.nazwa LIMIT 32");
             $q->execute($znane);
             $planety = array_map(fn($p) => ['nazwa'=>$p['nazwa'],'region'=>$regiony[(int)$p['region']] ?? '', 'x'=>(float)$p['x'],'y'=>(float)$p['y']], $q->fetchAll(PDO::FETCH_ASSOC));
         } catch (Throwable $e) {
             // Giełda nie jest wymagana do rejestru planet; awaryjnie podajemy znane, niezajęte planety.
-            $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id WHERE COALESCE(g.zastrzezona,0)=0 AND p.nazwa IN ($ph) ORDER BY p.nazwa");
+            $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p WHERE $jawnaP AND p.nazwa IN ($ph) ORDER BY p.nazwa");
             $q->execute($znane);
             $planety = array_map(fn($p) => ['nazwa'=>$p['nazwa'],'region'=>$regiony[(int)$p['region']] ?? '', 'x'=>(float)$p['x'],'y'=>(float)$p['y']], $q->fetchAll(PDO::FETCH_ASSOC));
         }
         $isd = [];
         try {
             $q = $db->query("SELECT o.nazwa,o.klasa,p.nazwa AS planeta FROM mapa_obiekty o JOIN mapa_planety p ON p.id=o.planeta_id
-                LEFT JOIN planety_gry gp ON gp.planeta_id=p.id
-                WHERE COALESCE(gp.zastrzezona,0)=0 AND o.aktywny=1 AND o.typ IN ('statek','jednostka') AND (o.frakcja='Imperium' OR o.wlasciciel='Imperium')
+                WHERE $jawnaP AND o.aktywny=1 AND o.typ IN ('statek','jednostka') AND (o.frakcja='Imperium' OR o.wlasciciel='Imperium')
                   AND (o.klasa LIKE '%ISD%' OR o.nazwa LIKE '%ISD%') AND o.transponder_nazwa IS NULL
                 ORDER BY p.nazwa,o.nazwa LIMIT 40");
             $isd = array_map(fn($o) => ['nazwa'=>$o['nazwa'],'klasa'=>$o['klasa'],'planeta'=>$o['planeta']], $q->fetchAll(PDO::FETCH_ASSOC));
@@ -473,8 +453,7 @@ switch ($akcja) {
                 FROM gosp_linie l JOIN gosp_obiekty o ON o.id=l.obiekt_id JOIN gosp_towary t ON t.kod=l.towar
                 JOIN mapa_planety dest ON LOWER(dest.nazwa)=LOWER(o.planeta) JOIN gielde ge ON ge.planeta_id=dest.id AND ge.aktywna=1
                 JOIN mapa_planety prod ON LOWER(prod.nazwa)=LOWER(l.producent)
-                LEFT JOIN planety_gry gd ON gd.planeta_id=dest.id LEFT JOIN planety_gry gp ON gp.planeta_id=prod.id
-                WHERE COALESCE(gd.zastrzezona,0)=0 AND COALESCE(gp.zastrzezona,0)=0
+                WHERE $jawnaDest AND $jawnaProd
                 ORDER BY dest.nazwa,l.t_doba DESC LIMIT 48");
             $wiersze = $q->fetchAll(PDO::FETCH_ASSOC);
             $kontrakty = array_map(fn($x) => ['planeta'=>$x['planeta'],'odbiorca'=>$x['odbiorca'],'producent'=>$x['producent'],'towar'=>$x['towar'],
@@ -488,37 +467,21 @@ switch ($akcja) {
     case 'mapa_dane':
         $trybPubliczny = ($_GET['publiczny'] ?? '') === '1';
         $u = $trybPubliczny ? null : ja();
-        if (!$u) {
-            // Gość widzi tylko układy jawne. Galaktyczne, niepowiązane trasy mogą zdradzać
-            // położenie tajnych światów; publiczne kontrakty pobiera osobny, filtrowany feed.
-            if (tabela_sql_dostepna('planety_gry')) {
-                $planety = polaczenie_bazy()->query('SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
-                    FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id WHERE COALESCE(g.zastrzezona,0)=0 ORDER BY p.id')->fetchAll(PDO::FETCH_NUM);
-            } else {
-                $jawne = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
-                $ph = implode(',', array_fill(0, count($jawne), '?'));
-                $q = polaczenie_bazy()->prepare("SELECT nazwa,region,x,y,grawitacja,slonca,ksiezyce,doba,rok,srednica,typ_ciala FROM mapa_planety WHERE nazwa IN ($ph) ORDER BY id");
-                $q->execute($jawne);
-                $planety = $q->fetchAll(PDO::FETCH_NUM);
-            }
-            odpowiedz(['planety' => $planety, 'szlaki' => []]);
+        // Gość widzi tylko układy jawne. Galaktyczne, niepowiązane trasy mogą zdradzać
+        // położenie tajnych światów; publiczne kontrakty pobiera osobny, filtrowany feed.
+        if (!$u && !tabela_sql_dostepna('planety_gry') && !widocznosc_kategorie_dostepne()) {
+            $jawne = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
+            $ph = implode(',', array_fill(0, count($jawne), '?'));
+            $q = polaczenie_bazy()->prepare("SELECT nazwa,region,x,y,grawitacja,slonca,ksiezyce,doba,rok,srednica,typ_ciala FROM mapa_planety WHERE nazwa IN ($ph) ORDER BY id");
+            $q->execute($jawne);
+            odpowiedz(['planety' => $q->fetchAll(PDO::FETCH_NUM), 'szlaki' => []]);
         }
-        if (($u['rola'] ?? '') === 'mg') {
-            $planety = polaczenie_bazy()->query('SELECT nazwa,region,x,y,grawitacja,slonca,ksiezyce,doba,rok,srednica,typ_ciala FROM mapa_planety ORDER BY id')
-                ->fetchAll(PDO::FETCH_NUM);
-        } elseif (tabela_sql_dostepna('planety_gry') && tabela_sql_dostepna('planety_widocznosc_konta')) {
-            $q = polaczenie_bazy()->prepare('SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
-                FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id
-                WHERE COALESCE(g.zastrzezona,0)=0 OR EXISTS (
-                    SELECT 1 FROM planety_widocznosc_konta d WHERE d.planeta_id=p.id AND LOWER(d.konto_login)=LOWER(?)
-                ) ORDER BY p.id');
-            $q->execute([$u['login']]);
-            $planety = $q->fetchAll(PDO::FETCH_NUM);
-        } else {
-            $planety = polaczenie_bazy()->query('SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
-                FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id=p.id WHERE COALESCE(g.zastrzezona,0)=0 ORDER BY p.id')
-                ->fetchAll(PDO::FETCH_NUM);
-        }
+        [$warunek, $parametry] = planety_sql_warunek('p', $u);
+        $q = polaczenie_bazy()->prepare("SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
+            FROM mapa_planety p WHERE $warunek ORDER BY p.id");
+        $q->execute($parametry);
+        $planety = $q->fetchAll(PDO::FETCH_NUM);
+        if (!$u) odpowiedz(['planety' => $planety, 'szlaki' => []]);
         $szlaki = polaczenie_bazy()->query('SELECT nazwa,waznosc,dlugosc,sciezki FROM mapa_szlaki ORDER BY id')->fetchAll();
         $szlaki = array_map(fn($s) => ['n' => $s['nazwa'], 'z' => (int) $s['waznosc'], 'dl' => (float) $s['dlugosc'], 'p' => json_decode($s['sciezki'], true)], $szlaki);
         odpowiedz(['planety' => $planety, 'szlaki' => $szlaki]);

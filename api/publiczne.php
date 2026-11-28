@@ -10,7 +10,7 @@
 //
 // Legalne = zarejestrowane w systemie B0R5 (obieg oficjalny). Szarej strefy nikt nie umie oszacować, więc jej tu
 // nie ma. Kontrakty są jawne tylko co do stron, towaru, wielkości i częstotliwości — bez godzin startu i lądowania,
-// tras, punktów skoku i konkretnych statków. Planety zastrzeżone (planety_gry.zastrzezona) są pomijane.
+// tras, punktów skoku i konkretnych statków. Planety niejawne (kategoria widoczności, api/widocznosc.php) są pomijane.
 
 declare(strict_types=1);
 
@@ -20,10 +20,9 @@ function publ_zastrzezone(): array
 {
     static $z = null;
     if ($z !== null) return $z;
+    // Planety niewidoczne dla gościa (kategoria inna niż o trybie „wszyscy”); reguła: api/widocznosc.php.
     $z = [];
-    if (!tabela_sql_dostepna('planety_gry')) return $z;
-    $q = polaczenie_bazy()->query('SELECT p.nazwa FROM planety_gry g JOIN mapa_planety p ON p.id = g.planeta_id WHERE g.zastrzezona = 1');
-    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $n) $z[mb_strtolower((string) $n)] = true;
+    foreach (planety_niewidoczne_dla(null) as $p) $z[mb_strtolower($p['nazwa'])] = true;
     return $z;
 }
 

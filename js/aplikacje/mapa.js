@@ -258,6 +258,7 @@ export default {
     const ladowanie = ladowaniePelne(ctx.uzytkownik?.frakcja);
     const panelFlot = h('section.mapa-floty-panel', { hidden: true });
     const panelRadar = h('section.mapa-radar', { hidden: true });
+    const panelPatrol = h('section.mapa-patrol', { hidden: true }); // patrol floty (Shift+klik) i alarmy okrętów
     const panelPubl = h('section.mapa-floty-panel.mapa-publ', { hidden: true }); // dane publiczne (przyciski gościa)
     const przyciskSzlaki = h('button.przycisk.maly.drugi', { onclick: () => { szlakiWidoczne = !szlakiWidoczne; przyciskSzlaki.classList.toggle('wl', szlakiWidoczne); odswiez(); } }, 'Szlaki');
     przyciskSzlaki.classList.add('wl');
@@ -447,7 +448,7 @@ export default {
 
     w.append(plotno,
       h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), h('div.mapa-przyciski', przyciskSzlaki, przyciskFloty, przyciskGwiazd), skalaEl),
-      panelFlot, panelRadar, panelPubl, karta, podpowiedz, wsp, ladowanie);
+      panelFlot, panelRadar, panelPatrol, panelPubl, karta, podpowiedz, wsp, ladowanie);
 
     const c = plotno.getContext('2d');
     const cw = warstwa.getContext('2d');
@@ -488,6 +489,9 @@ export default {
     let obiektyMapy = []; // Jednostki i postacie udostępnione temu kontu; MG otrzymuje pełną listę.
     let bitwyRadar = [];
     let mojeFloty = [];
+    // Patrol floty (api/patrol.php): kolejka punktów na serwerze, alarmy okrętów konta; lokalnie ukryte zakończone patrole.
+    let patrole = [], alarmyOkretow = [], komunikatPatrolu = '';
+    const ukrytePatrole = new Set();
     let brudna = true;
     let ramka = 0;
     let animacja = null;
@@ -1979,6 +1983,7 @@ export default {
       rysujPierscienie();
       rysujObiektyTla();
       rysujKlucze();
+      rysujPatrole();
       const moj = mojZnacznik();
       // Korytarze skoków są warstwą szczegółową: pokazuj tylko trasy kończące się
       // w aktualnie klikniętym układzie. Bez wyboru nie zaśmiecają mapy GM.
@@ -3336,6 +3341,12 @@ export default {
         const uk = wUkladzie && ukladNaEkranie(uklad);
         // Klik w słońce (z zapasem) — karta planety układu; pusty punkt w widoku układu — punkt w km od słońca.
         const wSlonce = uk && Math.hypot(e.offsetX - uk.sx, e.offsetY - uk.sy) < SLONCE_MIN_PX + 6;
+        // Shift + klik: kolejny punkt patrolu floty (w widoku układu — punkt w km od słońca; na układzie — ten układ).
+        if (e.shiftKey && !ctx.gosc) {
+          dodajPunktPatrolu(wUkladzie?.wBrzegu && !wSlonce ? { x: uklad.x, y: uklad.y, k: wUkladzie.k }
+            : uklad ? { x: uklad.x, y: uklad.y } : { x: Math.round(mx * 1000) / 1000, y: Math.round(my * 1000) / 1000 });
+          return;
+        }
         const punkt = wUkladzie?.wBrzegu && !wSlonce ? { punkt: { x: uklad.x, y: uklad.y, k: wUkladzie.k, uklad } }
           : uklad ? (wSlonce ? { gwiazda: uklad } : { planeta: uklad }) : { punkt: { x: Math.round(mx * 10) / 10, y: Math.round(my * 10) / 10 } };
         wybierz(trafienie(e.offsetX, e.offsetY) || (wybrane ? null : punkt));
@@ -3413,6 +3424,9 @@ export default {
       if (!D) return;
       ustawDodatkowe(pozycja.dodatkowe || []);
       obiektyMapy = pozycja.obiekty || [];
+      patrole = pozycja.patrole || [];
+      alarmyOkretow = pozycja.alarmy || [];
+      rysujPanelPatrolu();
       odswiezKlucze();
       bitwyRadar = pozycja.bitwy_radar || [];
       wyczysc(panelRadar);
@@ -3441,6 +3455,124 @@ export default {
         mojeFloty = daneFlot.floty || [];
         rysujPanelFlot();
       } catch (e) { wyczysc(panelFlot).append(h('p.komunikat.blad', e.message)); }
+    }
+
+    // ---------- patrol floty (Shift + klik) ----------
+    // Kolejka punktów żyje na serwerze (api/patrol.php): patrol trwa po zamknięciu mapy. W punkcie: wyjście ze skoku
+    // albo koniec lotu podświetlnego, skan radaru; nieznana jednostka na kursie podejścia → stop i żółty alarm.
+    const STAN_PUNKTU = { czeka: 'w kolejce', w_drodze: 'w drodze', skan: 'skan', czysto: 'czysto', wykryto: 'WYKRYTO', pominiety: 'pominięty' };
+    const KOLOR_PUNKTU = { czeka: '#ffc845', w_drodze: '#3ddc84', skan: '#4fd1ff', czysto: '#3ddc84', wykryto: '#ffd400', pominiety: '#ff6b55' };
+    const STAN_PATROLU = { trwa: 'w toku', alarm: 'ZATRZYMANY — ŻÓŁTY ALARM', zakonczony: 'zakończony', anulowany: 'anulowany' };
+    const punktPatroluNaEkranie = (q) => (q.k ? naEkran(q.x, q.y, q.k[0], q.k[1]) : naEkran(q.x, q.y));
+
+    function rysujPatrole() {
+      const t = teraz();
+      for (const p of patrole) {
+        if (ukrytePatrole.has(p.id) || !p.punkty?.length) continue;
+        const aktywny = p.status === 'trwa' || p.status === 'alarm';
+        const jednostka = obiektyMapy.find((o) => p.jednostki.includes(o.id));
+        const pts = p.punkty.map((q) => ({ q, xy: punktPatroluNaEkranie(q) }));
+        c.save();
+        c.globalAlpha = aktywny ? 0.9 : 0.45;
+        c.strokeStyle = '#ffc845'; c.lineWidth = 1.5; c.setLineDash([6, 5]);
+        for (let i = 1; i < pts.length; i++) { c.beginPath(); liniaNaEkranie(c, ...pts[i - 1].xy, ...pts[i].xy); c.stroke(); }
+        // Od jednostki do bieżącego celu patrolu: linia ciągła.
+        const biezacy = pts.find(({ q }) => q.status === 'w_drodze' || q.status === 'skan') || (aktywny && pts.find(({ q }) => q.status === 'czeka'));
+        if (jednostka && biezacy) {
+          const [sx, sy] = punktObiektu(jednostka);
+          c.setLineDash([]); c.lineWidth = 2; c.beginPath(); liniaNaEkranie(c, sx, sy, ...biezacy.xy); c.stroke();
+        }
+        c.setLineDash([]);
+        c.font = `bold 11px ${kroj}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        for (const { q, xy: [x, y] } of pts) {
+          if (x < -30 || y < -30 || x > szer + 30 || y > wys + 30) continue;
+          const kolor = KOLOR_PUNKTU[q.status] || '#ffc845';
+          const puls = q.status === 'skan' ? 3 + 2 * Math.sin(t * 4) : 0;
+          c.fillStyle = q.status === 'wykryto' ? kolor : kolory.tlo; c.strokeStyle = kolor; c.lineWidth = 2;
+          c.beginPath(); c.arc(x, y, 9 + puls, 0, Math.PI * 2); c.fill(); c.stroke();
+          if (q.rodzaj === 'skok') { c.beginPath(); c.arc(x, y, 13 + puls, -0.6, 0.6); c.stroke(); c.beginPath(); c.arc(x, y, 13 + puls, Math.PI - 0.6, Math.PI + 0.6); c.stroke(); }
+          c.fillStyle = q.status === 'wykryto' ? '#1a1400' : kolor;
+          c.fillText(String(q.nr), x, y + 0.5);
+        }
+        c.restore();
+      }
+      // Okręty z ogłoszonym alarmem: żółty (czerwony) pierścień.
+      for (const a of alarmyOkretow) {
+        const o = obiektyMapy.find((x) => x.id === a.obiekt_id);
+        if (!o) continue;
+        const [x, y] = punktObiektu(o);
+        c.save(); c.strokeStyle = a.poziom === 'czerwony' ? '#ff3b30' : '#ffd400'; c.lineWidth = 2; c.setLineDash([4, 3]);
+        c.globalAlpha = 0.6 + 0.4 * Math.abs(Math.sin(t * 2));
+        c.beginPath(); c.arc(x, y, 17, 0, Math.PI * 2); c.stroke(); c.restore();
+      }
+    }
+
+    async function akcjaPatrolu(przycisk, nazwa, dane) {
+      przycisk.disabled = true;
+      try {
+        const r = await api(nazwa, dane);
+        patrole = r.patrole || patrole; alarmyOkretow = r.alarmy || alarmyOkretow; komunikatPatrolu = '';
+        rysujPanelPatrolu(); odswiez();
+        await pobierzPozycje();
+      } catch (e) { komunikatPatrolu = e.message; rysujPanelPatrolu(); }
+    }
+
+    function rysujPanelPatrolu() {
+      wyczysc(panelPatrol);
+      const widoczne = patrole.filter((p) => !ukrytePatrole.has(p.id));
+      panelPatrol.hidden = !widoczne.length && !alarmyOkretow.length && !komunikatPatrolu;
+      if (panelPatrol.hidden) return;
+      const przycisk = (napis, nazwa, dane, klasa = '') => {
+        const b = h(`button.przycisk.maly${klasa}`, { type: 'button', onclick: () => akcjaPatrolu(b, nazwa, dane) }, napis);
+        return b;
+      };
+      if (alarmyOkretow.length) {
+        const ids = alarmyOkretow.map((a) => a.obiekt_id);
+        const czerwony = alarmyOkretow.some((a) => a.poziom === 'czerwony');
+        panelPatrol.append(h(`div.mapa-patrol-alarm${czerwony ? '.czerwony' : ''}`,
+          h('strong', czerwony ? 'CZERWONY ALARM' : 'ŻÓŁTY ALARM'),
+          ...alarmyOkretow.map((a) => h('div', h('b', a.nazwa), h('small', ` · ${czasGry(a.od)} · ${a.powod}`))),
+          h('div.mapa-krok-przyciski', przycisk('Odwołaj alarm', 'mapa_alarm_odwolaj', { jednostki: ids }, '.drugi'))));
+      }
+      for (const p of widoczne) {
+        const aktywny = p.status === 'trwa' || p.status === 'alarm';
+        const czeka = p.punkty.some((q) => q.status === 'czeka');
+        const faza = p.status === 'trwa' ? (p.faza === 'skan' && p.skan_do ? ` · skan w punkcie ${p.nr} do ${czasGry(p.skan_do)}`
+          : p.faza === 'w_drodze' ? ` · ${p.punkty.find((q) => q.nr === p.nr)?.rodzaj === 'skok' ? 'skok' : 'lot'} do punktu ${p.nr}` : '') : '';
+        panelPatrol.append(h('div.mapa-patrol-flota',
+          aktywny ? null : h('button.mapa-zamknij', { 'aria-label': 'Ukryj', onclick: () => { ukrytePatrole.add(p.id); rysujPanelPatrolu(); odswiez(); } }, '×'),
+          h('strong', `PATROL · ${p.flota}`), h('small', ` ${STAN_PATROLU[p.status] || p.status}${faza}`),
+          h('ol.mapa-patrol-punkty', p.punkty.map((q) => h(`li.${q.status}`,
+            h('span', `${q.rodzaj === 'skok' ? 'skok' : 'lot podświetlny'} · ${STAN_PUNKTU[q.status] || q.status}`),
+            q.wynik && (q.status === 'wykryto' || q.status === 'pominiety') ? h('small', q.wynik) : null))),
+          p.powod && p.status !== 'trwa' ? h('p.maly-tekst', p.powod) : null,
+          aktywny ? h('div.mapa-krok-przyciski',
+            p.status === 'alarm' ? przycisk('Wznów patrol', 'mapa_patrol_wznow', { patrol_id: p.id }, '.glowny') : null,
+            czeka ? przycisk('Cofnij ostatni punkt', 'mapa_patrol_cofnij', { patrol_id: p.id }, '.drugi') : null,
+            przycisk('Anuluj patrol', 'mapa_patrol_anuluj', { patrol_id: p.id }, '.drugi')) : null));
+      }
+      if (komunikatPatrolu) panelPatrol.append(h('p.maly-tekst.mapa-blad', komunikatPatrolu));
+      panelPatrol.append(h('small.slaby', 'Shift + klik na mapie — kolejny punkt patrolu.'));
+    }
+
+    async function dodajPunktPatrolu(pkt) {
+      try {
+        if (!mojeFloty.length) mojeFloty = (await api('mapa_floty_gracza')).floty || [];
+        if (!mojeFloty.length) throw new Error('Shift + klik dodaje punkt patrolu — to konto nie dowodzi żadną flotą.');
+        const trwa = (flotaId) => patrole.find((p) => (p.status === 'trwa' || p.status === 'alarm') && (flotaId == null || p.flota_id === flotaId));
+        // Flota: zaznaczonej jednostki, z trwającym patrolem, wybrana w panelu albo pierwsza.
+        const zObiektu = wybrane?.obiekt && mojeFloty.find((f) => f.jednostki.some((j) => j.obiekt_id === wybrane.obiekt.id));
+        const zPatrolu = trwa() && mojeFloty.find((f) => f.id === trwa().flota_id);
+        const f = zObiektu || zPatrolu || mojeFloty.find((x) => x.id === wybranaFlota) || mojeFloty[0];
+        const jednostki = trwa(f.id)?.jednostki || f.jednostki.filter((j) => !j.w_hangarze && !j.ladowisko_id).map((j) => j.obiekt_id);
+        if (!jednostki.length) throw new Error(`Flota ${f.nazwa}: żadna jednostka nie może patrolować (hangar, lądowisko).`);
+        const r = await api('mapa_patrol_punkt', { flota_id: f.id, jednostki, x: pkt.x, y: pkt.y, ...(pkt.k ? { kx: pkt.k[0], ky: pkt.k[1] } : {}) });
+        patrole = r.patrole || []; alarmyOkretow = r.alarmy || [];
+        const ten = patrole.find((p) => p.id === r.patrol_id);
+        komunikatPatrolu = ten?.status === 'anulowany' ? ten.powod || 'Komputer odrzucił odcinek.' : '';
+        rysujPanelPatrolu(); odswiez();
+        if (r.nr === 1) await pobierzPozycje(); // pierwszy odcinek rusza od razu
+      } catch (e) { komunikatPatrolu = e.message; rysujPanelPatrolu(); }
     }
 
     function opisSkoku(w) {

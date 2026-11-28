@@ -507,10 +507,10 @@ setInterval(() => {
 
 // Aparat: przycisk „Zdjęcie” na pulpicie, gdy słońce układu jest w kadrze (wyczyn Fotograf gwiazd).
 const IKONA_APARATU = '<rect x="8" y="16" width="32" height="22" rx="3"/><circle cx="24" cy="27" r="6"/><path d="M18 16l3-5h6l3 5"/>';
-function komunikatPulpitu(tekst) {
-  const el = h('div.pulpit-komunikat', tekst);
+function komunikatPulpitu(tekst, ms = 6000, klasa = '') {
+  const el = h(`div.pulpit-komunikat${klasa}`, tekst);
   document.getElementById('pulpit')?.append(el);
-  setTimeout(() => el.remove(), 6000);
+  setTimeout(() => el.remove(), ms);
 }
 async function zrobZdjecie(e) {
   const przycisk = e.currentTarget;
@@ -533,10 +533,23 @@ setInterval(() => {
   document.querySelectorAll('[data-aparat]').forEach((el) => { el.hidden = !widac || ukryteKafelki.includes('aparat'); });
 }, 1000);
 
+// Powiadomienia konta (np. kapitan: żółty alarm patrolu floty) — raz, potem oznaczone jako przeczytane.
+const pokazanePowiadomienia = new Set();
+function pokazPowiadomienia(lista) {
+  const nowe = lista.filter((p) => !pokazanePowiadomienia.has(p.id));
+  if (!nowe.length) return;
+  for (const p of nowe.reverse()) {
+    pokazanePowiadomienia.add(p.id);
+    const alarm = p.rodzaj === 'alarm';
+    komunikatPulpitu(`${p.tytul}: ${p.tresc}`, alarm ? 30000 : 10000, alarm ? '.alarm' : '');
+  }
+  api('powiadomienia_przeczytane', { id: nowe.map((p) => p.id) }).catch(() => {});
+}
 async function sprawdzScene() {
   if (!stan.uzytkownik) return;
   try {
-    const { scena: s, teraz, liczniki: l } = await api('scena');
+    const { scena: s, teraz, liczniki: l, powiadomienia = [] } = await api('scena');
+    pokazPowiadomienia(powiadomienia);
     liczniki = l || null;
     rysujLiczniki();
     przesuniecieZegara = teraz - Date.now();

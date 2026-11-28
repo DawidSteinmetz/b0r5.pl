@@ -325,6 +325,7 @@ function patrol_alarmy(array $u, array $ids = []): array
 {
     if (!tabela_sql_dostepna('okrety_alarmy')) return [];
     $db = polaczenie_bazy();
+    if (!$db->query('SELECT 1 FROM okrety_alarmy LIMIT 1')->fetchColumn()) return [];
     if (($u['rola'] ?? '') !== 'mg') {
         $ids = array_merge($ids, array_map(fn($r) => (int) $r['obiekt_id'], floty_moje_jednostki((string) $u['login'])));
         if (!$ids) return [];

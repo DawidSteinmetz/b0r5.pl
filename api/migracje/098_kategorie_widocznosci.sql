@@ -33,17 +33,39 @@ INSERT INTO planety_kategorie (kod, nazwa, opis, tryb, znacznik, kolejnosc) VALU
 ('zapieczetowana', 'Zapieczętowana', 'Nikt (także MG) nie widzi; leży w mapa_planety_ukryte do odsłonięcia migracją.', 'nikt', '', 90)
 ON DUPLICATE KEY UPDATE nazwa=VALUES(nazwa), opis=VALUES(opis), tryb=VALUES(tryb), znacznik=VALUES(znacznik), kolejnosc=VALUES(kolejnosc);
 
-ALTER TABLE mapa_planety
-  ADD COLUMN kategoria VARCHAR(40) NOT NULL DEFAULT 'jawna' AFTER typ_ciala,
-  ADD KEY ix_mapa_planety_kategoria (kategoria),
-  ADD CONSTRAINT fk_mapa_planety_kategoria FOREIGN KEY (kategoria) REFERENCES planety_kategorie (kod) ON UPDATE CASCADE;
+-- Zmiany struktury warunkowo (information_schema), żeby migrację można było bezpiecznie ponowić po przerwaniu.
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_planety' AND column_name = 'kategoria');
+SET @sql := IF(@jest = 0,
+  'ALTER TABLE mapa_planety ADD COLUMN kategoria VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT ''jawna''',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+SET @jest := (SELECT COUNT(*) FROM information_schema.statistics
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_planety' AND index_name = 'ix_mapa_planety_kategoria');
+SET @sql := IF(@jest = 0, 'ALTER TABLE mapa_planety ADD KEY ix_mapa_planety_kategoria (kategoria)', 'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+SET @jest := (SELECT COUNT(*) FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_planety' AND constraint_name = 'fk_mapa_planety_kategoria');
+SET @sql := IF(@jest = 0,
+  'ALTER TABLE mapa_planety ADD CONSTRAINT fk_mapa_planety_kategoria FOREIGN KEY (kategoria) REFERENCES planety_kategorie (kod) ON UPDATE CASCADE',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 UPDATE mapa_planety p JOIN planety_gry g ON g.planeta_id = p.id
 SET p.kategoria = 'zastrzezona'
 WHERE g.zastrzezona = 1 AND p.kategoria = 'jawna';
 
-ALTER TABLE mapa_planety_ukryte
-  ADD CONSTRAINT fk_mapa_planety_ukryte_kategoria FOREIGN KEY (kategoria) REFERENCES planety_kategorie (kod) ON UPDATE CASCADE;
+-- mapa_planety_ukryte (097) — klucz obcy kategorii, jeśli tabela jest i klucza jeszcze nie ma.
+SET @jest := (SELECT COUNT(*) FROM information_schema.tables
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_planety_ukryte')
+  - (SELECT COUNT(*) FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_planety_ukryte' AND constraint_name = 'fk_mapa_planety_ukryte_kategoria');
+SET @sql := IF(@jest = 1,
+  'ALTER TABLE mapa_planety_ukryte ADD CONSTRAINT fk_mapa_planety_ukryte_kategoria FOREIGN KEY (kategoria) REFERENCES planety_kategorie (kod) ON UPDATE CASCADE',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 CREATE TABLE IF NOT EXISTS planety_wiedza (
   konto_login VARCHAR(64) NOT NULL,
@@ -56,8 +78,12 @@ CREATE TABLE IF NOT EXISTS planety_wiedza (
   FOREIGN KEY (planeta_id) REFERENCES mapa_planety (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, nadano)
-SELECT LOWER(konto_login), planeta_id, 'migracja', nadano FROM planety_widocznosc_konta;
+SET @jest := (SELECT COUNT(*) FROM information_schema.tables
+  WHERE table_schema = DATABASE() AND table_name = 'planety_widocznosc_konta');
+SET @sql := IF(@jest = 1,
+  'INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, nadano) SELECT LOWER(konto_login), planeta_id, ''migracja'', nadano FROM planety_widocznosc_konta',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 CREATE TABLE IF NOT EXISTS planety_wiedza_kategorie (
   konto_login VARCHAR(64) NOT NULL,

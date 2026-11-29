@@ -187,6 +187,63 @@ function obsluz_ttd(string $akcja, bool $post): void
             unset($f);
             odpowiedz(['firmy' => $stan, 'trasy' => ttd_trasy_firm($firmy), 'teraz' => $teraz]);
 
+        case 'ttd_finanse':
+            // Finanse firmy w okresach świata (jak okno finansów w OpenTTD): tygodnie (12) albo doby (14), ostatni okres trwa.
+            //   przychod, zakupy, kursy — z rozliczonych kursów (ttd_kursy, chwila rozładunku);
+            //   flota (utrzymanie + pensje kapitanów), odsetki, inwestycje (statki, zaliczki kapitanów) — z wpisów banku firmy;
+            //   wynik = przychod − zakupy − flota − odsetki (bez inwestycji); trasy — wynik każdej trasy w całym zakresie.
+            $u = wymagaj_logowania();
+            ttd_rozlicz();
+            $fid = (string) ($_GET['firma_id'] ?? '');
+            $firma = ttd_moje_firmy($u)[$fid] ?? null;
+            if (!$firma) blad('Nie zarządzasz tą firmą.', 403);
+            $dlugosc = ($_GET['okres'] ?? '') === 'doba' ? 86400 : 7 * 86400;
+            $ile = $dlugosc === 86400 ? 14 : 12;
+            $teraz = czas_teraz();
+            $koniec = (intdiv($teraz, $dlugosc) + 1) * $dlugosc;
+            $od = $koniec - $ile * $dlugosc;
+            $okresy = [];
+            for ($i = 0; $i < $ile; $i++) $okresy[] = ['od' => $od + $i * $dlugosc, 'do' => $od + ($i + 1) * $dlugosc,
+                'przychod' => 0, 'zakupy' => 0, 'flota' => 0, 'odsetki' => 0, 'inwestycje' => 0, 'kursy' => 0];
+            $trasyWynik = [];
+            if (ttd_etap2()) {
+                $q = polaczenie_bazy()->prepare('SELECT k.trasa_id, k.koniec_s, k.przychod, k.koszt, pa.nazwa AS a, pb.nazwa AS b
+                    FROM ttd_kursy k JOIN ttd_trasy t ON t.id = k.trasa_id JOIN mapa_planety pa ON pa.id = t.planeta_a JOIN mapa_planety pb ON pb.id = t.planeta_b
+                    WHERE t.firma_id = ? AND k.koniec_s >= ? AND k.koniec_s < ?');
+                $q->execute([$fid, $od, $koniec]);
+                foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $i = intdiv((int) $r['koniec_s'] - $od, $dlugosc);
+                    $okresy[$i]['przychod'] += (int) $r['przychod'];
+                    $okresy[$i]['zakupy'] += (int) $r['koszt'];
+                    $okresy[$i]['kursy']++;
+                    $tw = &$trasyWynik[(int) $r['trasa_id']];
+                    $tw ??= ['id' => (int) $r['trasa_id'], 'a' => $r['a'], 'b' => $r['b'], 'kursy' => 0, 'wynik' => 0];
+                    $tw['kursy']++;
+                    $tw['wynik'] += (int) $r['przychod'] - (int) $r['koszt'];
+                    unset($tw);
+                }
+            }
+            $klucz = 'f:' . $fid;
+            foreach (wczytaj('bank', bank_pusty())['transakcje'] ?? [] as $x) {
+                if (($x['od'] ?? null) !== $klucz || ($x['typ'] ?? '') !== 'wyplata') continue;
+                $t = strtotime((string) ($x['czas'] ?? ''));
+                if (!$t || $t < $od || $t >= $koniec) continue;
+                $i = intdiv($t - $od, $dlugosc);
+                $komu = (string) ($x['do_nazwa'] ?? '');
+                $tytul = (string) ($x['tytul'] ?? '');
+                $kwota = (int) ($x['kwota'] ?? 0);
+                if ($komu === 'Doki i załogi' || $komu === 'Kapitanowie') $okresy[$i]['flota'] += $kwota;
+                elseif ($komu === 'Bank Galaktyczny' && str_starts_with($tytul, 'Odsetki')) $okresy[$i]['odsetki'] += $kwota;
+                elseif (str_starts_with($komu, 'Stocznia ') || str_starts_with($tytul, 'Zaliczka dla kapitana')) $okresy[$i]['inwestycje'] += $kwota;
+            }
+            foreach ($okresy as &$o) $o['wynik'] = $o['przychod'] - $o['zakupy'] - $o['flota'] - $o['odsetki'];
+            unset($o);
+            $trasyWynik = array_values($trasyWynik);
+            usort($trasyWynik, fn($a, $b) => $b['wynik'] <=> $a['wynik']);
+            $saldo = (int) (wczytaj('bank', bank_pusty())['konta'][$klucz]['saldo'] ?? 0);
+            odpowiedz(['firma' => $firma['nazwa'], 'okres' => $dlugosc === 86400 ? 'doba' : 'tydzien', 'okresy' => $okresy,
+                'trasy' => $trasyWynik, 'saldo' => $saldo, 'kredyt' => (int) ($firma['dane']['ttd']['kredyt'] ?? 0), 'teraz' => $teraz]);
+
         case 'ttd_trasa_zatrzymaj':
             // „Zatrzymaj statek po…”: po: rozladunek (stoi na B), powrot (wraca pusty i stoi na A), '' — odwołanie polecenia.
             if (!$post) blad('Zła metoda.', 405);

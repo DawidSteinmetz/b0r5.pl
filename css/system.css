@@ -793,6 +793,19 @@ html.z-tlem #ekran::before {
 .mapa-ttd-podglad-liczby b { font-size: 17px; font-weight: normal; letter-spacing: 0.02em; }
 .mapa-ttd-podglad-statki { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .mapa-ttd-podglad-statek { padding: 7px 9px; border: 1px solid var(--linia); border-left: 3px solid var(--akcent); border-radius: var(--promien); background: rgba(5, 8, 10, 0.5); }
+.mapa-ttd-wykres-ramka { position: relative; margin: 8px 0 4px; }
+.mapa-ttd-wykres { display: block; width: 100%; height: auto; overflow: visible; }
+.mapa-ttd-wykres .siatka { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; }
+.mapa-ttd-wykres .os { stroke: rgba(255, 255, 255, 0.22); stroke-width: 1; }
+.mapa-ttd-wykres-os { fill: var(--tekst-slaby); font-size: 9px; font-family: inherit; }
+.mapa-ttd-wykres .tlo { fill: transparent; }
+.mapa-ttd-wykres-okres:hover .tlo { fill: rgba(255, 255, 255, 0.04); }
+.mapa-ttd-wykres-okres.trwa .tlo { fill: rgba(77, 226, 201, 0.04); }
+.mapa-ttd-wykres .wynik { fill: var(--tekst); stroke: #0a1114; stroke-width: 2; }
+.mapa-ttd-wykres-podpowiedz { position: absolute; top: 0; z-index: 2; white-space: nowrap; padding: 7px 9px; font-size: 11px; line-height: 1.5; background: rgba(5, 8, 10, 0.95); border: 1px solid var(--linia-mocna); border-radius: var(--promien); pointer-events: none; }
+.mapa-ttd-wykres-podpowiedz i, .mapa-ttd-legenda-wykresu i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.mapa-ttd-wykres-podpowiedz i.wynik, .mapa-ttd-legenda-wykresu i.wynik { border-radius: 50%; background: var(--tekst); box-shadow: 0 0 0 2px #0a1114; }
+.mapa-ttd-legenda-wykresu { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--tekst-slaby); margin-bottom: 6px; }
 .mapa-ttd-kursy { margin-top: 4px; }
 .mapa-ttd-kursy summary { cursor: pointer; }
 @media (max-width: 760px) {

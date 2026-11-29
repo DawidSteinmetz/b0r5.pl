@@ -637,6 +637,7 @@ export function utworzTTD(m) {
         : h('p.slaby.maly-tekst', 'Brak statków. Kup pierwszy w stoczni.'),
       h('div.rzad', { style: 'gap:6px;margin-top:8px;flex-wrap:wrap' },
         h('button.przycisk.maly', { type: 'button', onclick: () => otworzStocznie(f.id) }, 'Kup statek'),
+        h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzFinanse(f.id) }, 'Finanse'),
         h('button.przycisk.maly.drugi', { type: 'button', disabled: !f.flota.length, onclick: () => otworzProjekt({}) }, 'Nowa trasa')),
       sekcjaKapitanow(f),
       info);
@@ -850,6 +851,137 @@ export function utworzTTD(m) {
         statki));
     }
     tresc.append(h('p.slaby.maly-tekst', `Stan na ${czasGry(d.teraz)} (czas świata). Zmiany — na komputerze.`));
+  }
+
+  // ---------- finanse firmy (jak okno finansów w OpenTTD): wykres okresów, kafelki, tabela, wyniki tras ----------
+  // Serie w stałej kolejności palety (sprawdzone walidatorem na ciemnym tle panelu #0a1114): przychód w górę od osi,
+  // koszty w dół, ułożone warstwami; wynik okresu — punkt w kolorze tekstu z pierścieniem tła.
+  const SERIE_FINANSOW = [
+    ['przychod', 'Przychód z kursów', '#3987e5'],
+    ['zakupy', 'Zakup ładunku', '#d95926'],
+    ['flota', 'Flota i załogi', '#199e70'],
+    ['odsetki', 'Odsetki', '#c98500'],
+  ];
+  const svg = (tag, atr = {}, ...dzieci) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(atr)) if (v !== null && v !== undefined) el.setAttribute(k, v);
+    for (const d of dzieci) if (d) el.append(d);
+    return el;
+  };
+  // Prostokąt z zaokrąglonym tylko końcem danych (4 px), prostym przy osi.
+  function slupek(x, y, w, h, wGore) {
+    const r = Math.min(4, h, w / 2);
+    if (h <= 0) return null;
+    const d = wGore
+      ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+      : `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`;
+    return d;
+  }
+
+  async function otworzFinanse(fid, okres = 'tydzien') {
+    for (const x of [pNowa, pTrasy, pTowary, pStocznia]) x.classList.remove('wl');
+    pFirma.classList.add('wl');
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    const tresc = h('div', h('p.slaby.maly-tekst', 'Liczę finanse…'));
+    wyczysc(panel).append(glowa('Finanse firmy'), tresc);
+    let d;
+    try { d = await api('ttd_finanse', undefined, { firma_id: fid, okres }); } catch (e) { wyczysc(tresc).append(h('div.komunikat.blad', e.message)); return; }
+    const okresy = d.okresy || [];
+    const etykieta = (o) => czasGry(o.od).slice(0, 5); // DD|MM
+    const plus = (n) => `${n < 0 ? '−' : '+'}${krKrotko(Math.abs(n))}`;
+    const biezacy = okresy[okresy.length - 1], poprzedni = okresy[okresy.length - 2];
+    const nazwaOkresu = d.okres === 'doba' ? 'doba' : 'tydzień';
+    const kafelek = (opis, wartosc, klasa = '') => h('div', h('small', opis), h('b' + klasa, wartosc));
+    const koszty = (o) => o.zakupy + o.flota + o.odsetki;
+
+    // Wykres: jedna oś (kr), przychód w górę, koszty w dół; wynik jako punkt.
+    const W = 360, H = 210, L = 44, P = 8, G = 14, D = 24;
+    const maksG = Math.max(1, ...okresy.map((o) => o.przychod));
+    const maksD = Math.max(1, ...okresy.map(koszty));
+    const zakres = maksG + maksD;
+    const wys = H - G - D;
+    const y0 = G + (maksG / zakres) * wys; // oś zera
+    const skala = wys / zakres;
+    const szerSlotu = (W - L - P) / okresy.length;
+    const szerSlupka = Math.min(24, szerSlotu * 0.62);
+    const wykres = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'mapa-ttd-wykres', role: 'img',
+      'aria-label': `Finanse: przychód i koszty w ostatnich okresach (${nazwaOkresu})` });
+    // Siatka: oś zera i dwie linie pomocnicze (połowa przychodu, połowa kosztów), opisy w kolorze tekstu.
+    const linia = (y, kl) => svg('line', { x1: L, x2: W - P, y1: y, y2: y, class: kl });
+    const opisOsi = (y, t) => { const e = svg('text', { x: L - 6, y: y + 3, class: 'mapa-ttd-wykres-os', 'text-anchor': 'end' }); e.textContent = t; return e; };
+    wykres.append(linia(y0 - (maksG / 2) * skala, 'siatka'), linia(y0 + (maksD / 2) * skala, 'siatka'),
+      opisOsi(y0 - (maksG / 2) * skala, krKrotko(maksG / 2).replace(' kr', '')), opisOsi(y0 + (maksD / 2) * skala, '−' + krKrotko(maksD / 2).replace(' kr', '')),
+      opisOsi(y0, '0'));
+    const podpowiedz = h('div.mapa-ttd-wykres-podpowiedz', { hidden: true });
+    okresy.forEach((o, i) => {
+      const x = L + i * szerSlotu + (szerSlotu - szerSlupka) / 2;
+      const grupa = svg('g', { class: 'mapa-ttd-wykres-okres' + (i === okresy.length - 1 ? ' trwa' : '') });
+      // Pole najechania większe niż słupek: cały slot.
+      grupa.append(svg('rect', { x: L + i * szerSlotu, y: G, width: szerSlotu, height: wys, class: 'tlo' }));
+      const hp = o.przychod * skala;
+      if (hp > 0) grupa.append(svg('path', { d: slupek(x, y0 - hp, szerSlupka, hp, true), fill: SERIE_FINANSOW[0][2] }));
+      // Koszty warstwami w dół, 2 px przerwy w kolorze tła między warstwami; zaokrąglony tylko ostatni (koniec danych).
+      let y = y0;
+      const warstwy = SERIE_FINANSOW.slice(1).filter(([k]) => o[k] > 0);
+      warstwy.forEach(([k, , kolor], j) => {
+        const hk = o[k] * skala;
+        const ostatnia = j === warstwy.length - 1;
+        const gora = y + (j ? 2 : 0), wysW = Math.max(0, hk - (j ? 2 : 0));
+        if (wysW > 0) grupa.append(ostatnia ? svg('path', { d: slupek(x, gora, szerSlupka, wysW, false), fill: kolor })
+          : svg('rect', { x, y: gora, width: szerSlupka, height: wysW, fill: kolor }));
+        y += hk;
+      });
+      // Wynik okresu: punkt (r 4) z 2-pikselowym pierścieniem tła.
+      const yw = y0 - o.wynik * skala;
+      grupa.append(svg('circle', { cx: x + szerSlupka / 2, cy: Math.max(G, Math.min(H - D, yw)), r: 4, class: 'wynik' }));
+      const opis = svg('text', { x: x + szerSlupka / 2, y: H - 8, class: 'mapa-ttd-wykres-os', 'text-anchor': 'middle' });
+      // Co trzeci podpis, licząc od bieżącego okresu (pełne daty — w podpowiedzi i tabeli).
+      opis.textContent = (okresy.length - 1 - i) % 3 === 0 ? etykieta(o) : '';
+      grupa.append(opis);
+      const pokaz = () => {
+        podpowiedz.hidden = false;
+        wyczysc(podpowiedz).append(h('b', `${nazwaOkresu} od ${czasGry(o.od)}${i === okresy.length - 1 ? ' (trwa)' : ''}`),
+          ...SERIE_FINANSOW.map(([k, n, kolor]) => h('div', h('i', { style: `background:${kolor}` }), `${n}: `, h('b', krKrotko(o[k])))),
+          h('div', h('i.wynik'), 'Wynik: ', h('b', plus(o.wynik))),
+          h('div.slaby', `${o.kursy} kursów${o.inwestycje ? ` · inwestycje ${krKrotko(o.inwestycje)}` : ''}`));
+        // Po lewej połowie wykresu — przy słupku, po prawej — przypięta do prawej krawędzi (nie wychodzi poza panel).
+        const pol = (x - L) / (W - L);
+        podpowiedz.style.left = pol < 0.5 ? `${Math.max(0, (x / W) * 100)}%` : 'auto';
+        podpowiedz.style.right = pol < 0.5 ? 'auto' : '0';
+      };
+      grupa.addEventListener('pointerenter', pokaz);
+      grupa.addEventListener('pointerleave', () => { podpowiedz.hidden = true; });
+      grupa.addEventListener('click', pokaz);
+      wykres.append(grupa);
+    });
+    wykres.append(linia(y0, 'os'));
+
+    const tabela = h('table.tabela.mapa-ttd-kalk',
+      h('tr', h('th', nazwaOkresu === 'doba' ? 'Doba od' : 'Tydzień od'), h('th', 'Przychód'), h('th', 'Koszty'), h('th', 'Wynik')),
+      [...okresy].reverse().map((o) => h('tr',
+        h('td', czasGry(o.od).slice(0, 8)),
+        h('td', krKrotko(o.przychod)),
+        h('td', h('span', { title: `zakup ładunku ${krKrotko(o.zakupy)} · flota i załogi ${krKrotko(o.flota)} · odsetki ${krKrotko(o.odsetki)}` }, krKrotko(koszty(o)))),
+        h('td' + (o.wynik < 0 ? '.status-nieobecny' : ''), plus(o.wynik), o.inwestycje ? h('div.slaby.maly-tekst', `inwestycje ${krKrotko(o.inwestycje)}`) : null))));
+
+    wyczysc(tresc).append(
+      h('div.rzad', { style: 'gap:6px;flex-wrap:wrap;margin-bottom:6px' }, h('b.rozpycha', d.firma),
+        ...[['tydzien', 'Tygodnie'], ['doba', 'Doby']].map(([k, n]) => h('button.mapa-ttd-chip' + (d.okres === k ? '.wl' : ''), { type: 'button', onclick: () => otworzFinanse(fid, k) }, n))),
+      h('div.mapa-ttd-podglad-liczby',
+        kafelek(`Wynik — ${nazwaOkresu} trwa`, plus(biezacy?.wynik || 0), (biezacy?.wynik || 0) < 0 ? '.status-nieobecny' : '.status-dostepny'),
+        kafelek(`Wynik — poprzedni ${nazwaOkresu}`, plus(poprzedni?.wynik || 0), (poprzedni?.wynik || 0) < 0 ? '.status-nieobecny' : '.status-dostepny'),
+        kafelek('Rachunek', krKrotko(d.saldo), d.saldo < 0 ? '.status-nieobecny' : ''),
+        kafelek('Kredyt', krKrotko(d.kredyt))),
+      h('div.mapa-ttd-wykres-ramka', wykres, podpowiedz),
+      h('div.mapa-ttd-legenda-wykresu', ...SERIE_FINANSOW.map(([, n, kolor]) => h('span', h('i', { style: `background:${kolor}` }), n)),
+        h('span', h('i.wynik'), 'Wynik (bez inwestycji)')),
+      h('details.mapa-ttd-kursy', h('summary.maly-tekst', 'Tabela okresów'), tabela),
+      d.trasy?.length ? h('div', h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Trasy w tym zakresie (${okresy.length} × ${nazwaOkresu})`),
+        h('table.tabela.mapa-ttd-kalk', d.trasy.map((t) => h('tr', h('th', `${t.a} → ${t.b}`), h('td', `${t.kursy} kursów · `, h('b' + (t.wynik < 0 ? '.status-nieobecny' : ''), plus(t.wynik)))))))
+        : h('p.slaby.maly-tekst', 'W tym zakresie nie było rozliczonych kursów.'),
+      h('p.slaby.maly-tekst', 'Wynik = przychód − zakup ładunku − flota i załogi − odsetki. Inwestycje (statki, zaliczki kapitanów) osobno.'),
+      h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzFirme() }, '← Firma'));
   }
 
   // Klik w planetę na mapie: w trybie wyboru ustawia początek albo cel trasy (zamiast otwierać kartę).

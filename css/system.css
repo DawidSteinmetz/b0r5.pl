@@ -703,7 +703,7 @@ html.z-tlem #ekran::before {
 .mapa-gora > * { pointer-events: auto; }
 .mapa-szukajka { position: relative; flex: 1 1 260px; max-width: 360px; }
 .mapa-szukaj {
-  width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--linia-mocna); border-radius: var(--promien);
+  width: 100%; min-height: 38px; padding: 0 12px; border: 1px solid var(--linia-mocna); border-radius: var(--promien);
   background: rgba(5, 8, 10, 0.88); outline: none;
 }
 .mapa-szukaj:focus { border-color: var(--akcent); }
@@ -722,11 +722,12 @@ html.z-tlem #ekran::before {
 .mapa-przyciski .mapa-ikona svg { display: block; width: 18px; height: 18px; fill: currentColor; }
 /* Transport galaktyczny (OPEN TTD) na mapie: pasek narzędzi, legenda wykresów PKB, panel tras (js/aplikacje/mapa_ttd.js). */
 .mapa-ttd { display: contents; } /* przyciski TTD siedzą w wierszu .mapa-przyciski obok Szlaków i Flot */
-.mapa-ttd-przycisk { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 12px; letter-spacing: 0.04em; cursor: pointer; }
+.mapa-ttd-przycisk { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 10px; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 12px; letter-spacing: 0.04em; cursor: pointer; }
 .mapa-ttd-przycisk:hover { color: var(--tekst); border-color: var(--akcent); }
 .mapa-ttd-przycisk.wl { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(77, 226, 201, 0.25); }
 .mapa-ttd-ikona svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.mapa-ttd-legenda { order: 5; flex-basis: 100%; display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: center; align-items: center; font-size: 11px; color: var(--tekst-slaby); }
+.mapa-lamanie { flex-basis: 100%; height: 0; }
+.mapa-ttd-legenda { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: center; align-items: center; font-size: 11px; color: var(--tekst-slaby); }
 .mapa-ttd-legenda > * { background: rgba(5, 8, 10, 0.72); padding: 2px 6px; border-radius: var(--promien); }
 .mapa-ttd-legenda b { color: var(--akcent); font-weight: normal; letter-spacing: 0.08em; }
 .mapa-ttd-legenda i, .mapa-ttd-udzialy i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
@@ -902,11 +903,12 @@ html.z-tlem #ekran::before {
 .gwiazda-skan { margin-top: 4px; }
 .gwiazda-skan .przycisk { width: 100%; margin: 0; }
 .gwiazda-skanuje { color: var(--akcent-2); animation: mapa-liczy 1s ease-in-out infinite; }
-.mapa-skala { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none !important; font-size: 11px; color: var(--tekst-slaby); text-shadow: 0 1px 4px #000; }
+.mapa-skala { flex: 0 0 auto; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none !important; font-size: 11px; color: var(--tekst-slaby); text-shadow: 0 1px 4px #000; }
 .mapa-skala > div { display: flex; align-items: center; gap: 6px; color: var(--tekst); }
 .mapa-skala i { display: block; height: 6px; border: 1px solid var(--akcent); border-top: 0; transition: width 0.15s; }
 .mapa-skala small { font-size: 10px; letter-spacing: 0.04em; }
-.mapa-wsp { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: var(--tekst-slaby); pointer-events: none; }
+.mapa-wsp { position: absolute; left: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--tekst-slaby); pointer-events: none; text-shadow: 0 1px 4px #000; }
+.mapa-czas { font-weight: normal; font-size: 13px; letter-spacing: 0.08em; color: var(--akcent); }
 .mapa-ladowanie { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--tlo); color: var(--akcent); letter-spacing: 0.12em; text-align: center; }
 @media (max-width: 760px) {
   .mapa-przyciski { margin-left: 0; }

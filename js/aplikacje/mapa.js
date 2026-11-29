@@ -233,7 +233,11 @@ export default {
     const wyniki = h('ul.mapa-wyniki', { hidden: true });
     const karta = h('div.mapa-karta', { hidden: true });
     const podpowiedz = h('div.mapa-hover', { hidden: true });
-    const wsp = h('div.mapa-wsp');
+    // Lewy dolny róg: współrzędne pod kursorem, a pod nimi data i godzina świata (format gry DD|MM|RR GG:MM).
+    const wspTekst = h('span');
+    const czasMapy = h('b.mapa-czas', czasGry());
+    const wsp = h('div.mapa-wsp', wspTekst, czasMapy);
+    const zegarCzasu = setInterval(() => { if (!czasMapy.isConnected && czasMapy.dataset.byl) { clearInterval(zegarCzasu); return; } if (czasMapy.isConnected) czasMapy.dataset.byl = '1'; czasMapy.textContent = czasGry(); }, 1000);
     // Skala mapy w rogu: pasek „okrągłej” długości (m, km, j.a., pc, lata świetlne) i zbliżenie.
     const skalaPasek = h('i'), skalaNapis = h('span'), skalaZoom = h('small');
     const mojKwadratEl = h('small', { hidden: true }); // kwadrat siatki, w którym jestem
@@ -261,20 +265,22 @@ export default {
     const panelRadar = h('section.mapa-radar', { hidden: true });
     const panelPatrol = h('section.mapa-patrol', { hidden: true }); // patrol floty (Shift+klik) i alarmy okrętów
     const panelPubl = h('section.mapa-floty-panel.mapa-publ', { hidden: true }); // dane publiczne (przyciski gościa)
-    const przyciskSzlaki = h('button.przycisk.maly.drugi', { onclick: () => { szlakiWidoczne = !szlakiWidoczne; przyciskSzlaki.classList.toggle('wl', szlakiWidoczne); odswiez(); } }, 'Szlaki');
+    const ikonaPaska = (svg) => { const s = h('span.mapa-ttd-ikona'); s.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${svg}</svg>`; return s; };
+    const przyciskSzlaki = h('button.mapa-ttd-przycisk', { type: 'button', title: 'Szlaki nadprzestrzenne', onclick: () => { szlakiWidoczne = !szlakiWidoczne; przyciskSzlaki.classList.toggle('wl', szlakiWidoczne); odswiez(); } },
+      ikonaPaska('<path d="M6 38c10-2 12-14 20-18s14-2 16-12"/><path d="M6 24c8 0 12-8 20-8" stroke-dasharray="3 4"/>'), h('span', 'Szlaki'));
     przyciskSzlaki.classList.add('wl');
     // Na wąskim ekranie (telefon) panel floty i karta szczegółów nie są otwarte naraz.
     const waski = () => matchMedia('(max-width: 760px)').matches;
-    const przyciskFloty = h('button.przycisk.maly.drugi', { onclick: () => {
+    const przyciskFloty = h('button.mapa-ttd-przycisk', { type: 'button', title: 'Floty i nawigacja', onclick: () => {
       panelFlot.hidden = !panelFlot.hidden;
       if (!panelFlot.hidden) { if (waski()) wybierz(null); odswiezFloty(); }
-    } }, 'Floty / nawigacja');
+    } }, ikonaPaska('<path d="M24 6l6 14-6 4-6-4z"/><path d="M10 40l8-10M38 40l-8-10M24 24v16"/>'), h('span', 'Floty / nawigacja'));
     if (ctx.gosc) { przyciskSzlaki.hidden = true; przyciskFloty.hidden = true; }
 
     // Gwiazdy tła z ziarna (szum, z bliska oznaczenia): ikonka w prawym górnym rogu, wybór zapamiętany w przeglądarce.
     let gwiazdyTla = true;
     try { gwiazdyTla = localStorage.getItem('hololink.mapa.gwiazdyTla') !== '0'; } catch { /* bez pamięci */ }
-    const przyciskGwiazd = h('button.przycisk.maly.drugi.mapa-ikona', { title: 'Gwiazdy tła (z ziarna)', 'aria-label': 'Gwiazdy tła', onclick: () => {
+    const przyciskGwiazd = h('button.mapa-ttd-przycisk.mapa-ikona', { title: 'Gwiazdy tła (z ziarna)', 'aria-label': 'Gwiazdy tła', onclick: () => {
       gwiazdyTla = !gwiazdyTla; przyciskGwiazd.classList.toggle('wl', gwiazdyTla);
       try { localStorage.setItem('hololink.mapa.gwiazdyTla', gwiazdyTla ? '1' : '0'); } catch { /* bez pamięci */ }
       odswiez();
@@ -448,6 +454,7 @@ export default {
     if (telefon) document.documentElement.classList.add('mapa-telefon');
 
     // Transport galaktyczny (OPEN TTD): pasek narzędzi, wykresy PKB, projektant tras — js/aplikacje/mapa_ttd.js.
+    let przyciskiRzad = null;
     const ttd = utworzTTD({ ctx, norm, odswiez: () => odswiez(), planeta: (nazwa) => wgKlucza.get(norm(nazwa)),
       naEkran: (x, y) => naEkran(x, y), skala: () => skala, kroj: () => kroj, rozmiar: () => [szer, wys],
       otworzPubliczne: (rodzaj) => otworzPubliczne(rodzaj), doPlanety: (nazwa) => doPlanety(nazwa),
@@ -457,7 +464,7 @@ export default {
         przelec((ax + bx) / 2, (ay + by) / 2, Math.min(4, szer * 0.6 / dx, wys * 0.5 / dy));
       } });
     w.append(plotno,
-      h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), h('div.mapa-przyciski', ttd.pasek, przyciskSzlaki, przyciskFloty, przyciskGwiazd), skalaEl, ttd.legenda),
+      h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), przyciskiRzad = h('div.mapa-przyciski', ttd.pasek, przyciskSzlaki, przyciskFloty, przyciskGwiazd), h('div.mapa-lamanie'), ttd.legenda, skalaEl),
       panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, podpowiedz, wsp, ladowanie);
 
     const c = plotno.getContext('2d');
@@ -1720,11 +1727,18 @@ export default {
       g.fillStyle = kolory.slaby;
       g.font = `11px ${kroj}`;
       g.textBaseline = 'top';
-      const gora = 46, lewo = 6; // pod paskiem wyszukiwania
+      // Oznaczenia kolumn tuż pod przyciskami, legendą i linijką skali (ich dolna krawędź na ekranie).
+      const goraPlotna = plotno.getBoundingClientRect().top;
+      let gora = 46;
+      for (const el of [przyciskiRzad, ttd.legenda, skalaEl]) {
+        if (el && !el.hidden && el.offsetParent) gora = Math.max(gora, Math.round(el.getBoundingClientRect().bottom - goraPlotna + 8));
+      }
+      const lewo = 6;
       g.textAlign = 'center';
       for (let i = i0; i <= i1; i++) {
         const [a] = naEkran(KWADRAT_X0 + i * KWADRAT_PC, 0), [b] = naEkran(KWADRAT_X0 + (i + 1) * KWADRAT_PC, 0);
         const sx = Math.min(Math.max((Math.max(a, 0) + Math.min(b, szer)) / 2, 12), szer - 12);
+        if (76 + i < 65 || 76 + i > 90) continue; // poza siatką A–Z — bez powtórzonych A i Z
         g.fillText(literaKolumny(i), sx, gora);
       }
       g.textAlign = 'left';
@@ -3311,7 +3325,7 @@ export default {
     });
     plotno.addEventListener('pointermove', (e) => {
       const [mx, my] = naMape(e.offsetX, e.offsetY);
-      wsp.textContent = `${kwadrat(mx, my)} · ${liczba(mx)} · ${liczba(my)}`;
+      wspTekst.textContent = `${kwadrat(mx, my)} · ${liczba(mx)} · ${liczba(my)}`;
       const poprzedni = wskazniki.get(e.pointerId);
       if (!poprzedni) {
         if (e.pointerType === 'mouse' && D) {

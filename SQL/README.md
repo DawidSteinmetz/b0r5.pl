@@ -1,0 +1,33 @@
+# SQL — aktualizacje baz do wykonania
+
+Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz, w kolejności numerów.
+
+| Folder | Baza | Świat |
+|---|---|---|
+| `hololink/` | `hololink` | gra właściwa (konta są tylko tutaj) |
+| `hololink_i1/` | `hololink_i1` | instancja „Od Proklamacji” (start 1\|1\|0, x60) |
+
+## Zasady
+
+- **Jedna numeracja dla wszystkich folderów.** Ten sam numer oznacza tę samą aktualizację. Jeśli aktualizacja dotyczy
+  obu baz, leży w obu folderach pod tym samym numerem. Jeśli dotyczy jednej, leży tylko w niej, a w drugim folderze
+  tego numeru po prostu nie ma.
+- **Wykonuj w phpMyAdmin w wybranej bazie.** Pliki nie mają `USE` — baza wynika z folderu.
+- **Ponowne wykonanie jest bezpieczne.** Każdy plik można uruchomić drugi raz bez skutków ubocznych.
+- **`*.prywatne.sql`** to tajne dane świata (planety, dostępy). Repo jest publiczne, więc te pliki nie trafiają
+  do gita (`.git/info/exclude`) — są tylko na tym komputerze.
+- **Źródło schematu** nadal leży w `api/migracje/` (z niego `narzedzia/sql/zbuduj.pl` buduje `api/schema.sql`).
+  Migracja, która ma trafić na bazy, ma tu swoją kopię z nagłówkiem „Gdzie: …”.
+- **Nowa instancja:** pusta baza z sortowaniem `utf8mb4_unicode_ci` → `api/schema.sql` → pliki z jej folderu
+  o numerach wyższych niż ostatnia migracja zawarta w `schema.sql`, a do tego wpis w `api/konfiguracja-bazy.php`.
+
+## Spis
+
+| Nr | Plik | `hololink` | `hololink_i1` |
+|---|---|---|---|
+| 001 | `001_zegar_instancji.sql` (migracja 100) | ✅ | ✅ |
+| 002 | `002_zephyria_na_mapie.prywatne.sql` | — (już jest) | ✅ |
+| 003 | `003_nar_shaddaa_lokacje.prywatne.sql` | — (już jest) | ✅ |
+| 004 | `004_planety_zapieczetowane.prywatne.sql` | — (już jest) | ✅ |
+| 005 | `005_havis_zephyria_dostep.prywatne.sql` | — (już jest) | ✅ |
+| 006 | `006_start_zegara_od_proklamacji.sql` | — | ✅ |

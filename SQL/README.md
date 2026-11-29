@@ -49,3 +49,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 015 | `015_ttd_kapitan_na_pokladzie.sql` (migracja 108, kapitan wchodzi na pokład w porcie, w którym czeka) | ⬜ do wykonania | ⬜ do wykonania |
 | 016 | `016_ttd_zatrzymaj_zarzadca_czasu.sql` (migracja 109, zatrzymanie statku po zleceniu, zarządca czasu x60 / x3600) | ⬜ do wykonania | ⬜ do wykonania |
 | 017 | `017_szlaki_bez_nazwy_osobno.sql` (migracja 110, szlaki bez nazwy podzielone na skrzyżowaniach, usunięty odcinek w F-9) | ⬜ do wykonania | ⬜ do wykonania |
+| 018 | `018_szlaki_krotkie_doklejone.sql` (migracja 111, krótkie odnogi szlaków doklejone do sąsiedniego szlaku) | ⬜ do wykonania | ⬜ do wykonania |

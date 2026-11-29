@@ -765,6 +765,34 @@ function ttd_statek_postoj(string $fid, string $sid, string $planeta): void
     }, firmy_puste());
 }
 
+// Powiadomienie na pulpit (tabela powiadomienia, migracja 099) dla właściciela i menedżerów firmy.
+// rodzaj: 'alarm' (pulpit trzyma 30 s — brak środków, saldo pod zerem) albo 'ttd' (10 s).
+function ttd_powiadom_firme(string $fid, string $rodzaj, string $tytul, string $tresc): void
+{
+    if (!function_exists('patrol_powiadom')) return;
+    static $loginy = null;
+    if ($loginy === null) {
+        $loginy = [];
+        $poUid = array_column(uzytkownicy(), 'login', 'id');
+        foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) {
+            foreach ($f['czlonkowie'] ?? [] as $c) {
+                if (in_array($c['rola'] ?? '', TTD_ROLE_ZARZADU, true) && isset($poUid[$c['uid']])) $loginy[(string) $f['id']][] = (string) $poUid[$c['uid']];
+            }
+        }
+    }
+    foreach (array_unique($loginy[$fid] ?? []) as $login) {
+        try { patrol_powiadom($login, $rodzaj, $tytul, $tresc); } catch (Throwable $e) { /* powiadomienie nie przerywa rozliczeń */ }
+    }
+}
+
+function ttd_nazwa_statku(string $fid, string $sid): string
+{
+    foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) {
+        if ((string) $f['id'] === $fid) return (string) (ttd_statek_firmy($f, $sid)['nazwa'] ?? 'statek');
+    }
+    return 'statek';
+}
+
 // Stałe koszty firmy na dobę świata: utrzymanie floty (Mechanika kapitana obniża), pensje kapitanów premium, odsetki.
 // Tym samym liczy rozliczanie (ttd_rozlicz) i podgląd firmy (ttd_podglad).
 function ttd_koszty_doby(array $f): array
@@ -816,6 +844,8 @@ function ttd_rozlicz(): void
                     $db->prepare("UPDATE ttd_trasy SET status = 'wstrzymana', start_s = NULL, zatrzymaj_po = NULL, zatrzymaj_od_s = NULL, komunikat = ? WHERE id = ?")
                         ->execute(["Statek wrócił na {$t['a_nazwa']} i stoi — trasa zatrzymana na twoje polecenie.", (int) $t['id']]);
                     $wstrzymane[] = [$t['firma_id'], $t['statek_id'], $t['a_nazwa']];
+                    ttd_powiadom_firme($t['firma_id'], 'ttd', 'Transport: ' . ttd_nazwa_statku($t['firma_id'], (string) $t['statek_id']),
+                        "Wrócił na {$t['a_nazwa']} i stoi — trasa {$t['a_nazwa']} → {$t['b_nazwa']} zatrzymana na twoje polecenie.");
                 }
                 continue;
             }
@@ -908,6 +938,12 @@ function ttd_rozlicz(): void
             $db->prepare('UPDATE ttd_trasy SET kursow = kursow + ?, cykle_od_startu = 0, przychod = przychod + ?, koszt = koszt + ?,
                 ostatni_kurs_s = ?, komunikat = ?, status = ?, start_s = ?, lot_s = ?, obieg_s = ?' . $kolU . ' WHERE id = ?')
                 ->execute([$zrobione_kursy, $sumaP, $sumaK, $ostatni, $komunikat, $status, $status === 'aktywna' ? $S : null, $F, $T, (int) $t['id']]);
+            // Powiadomienie tylko przy zmianie komunikatu trasy (przy x3600 bez zalewania pulpitu tym samym).
+            if ($komunikat !== null && $komunikat !== (string) ($t['komunikat'] ?? '')) {
+                $alarm = $status !== 'aktywna' && $zatrzymano === null; // brak środków
+                ttd_powiadom_firme($t['firma_id'], $alarm ? 'alarm' : 'ttd',
+                    ($alarm ? 'Trasa wstrzymana' : 'Transport') . ': ' . ttd_nazwa_statku($t['firma_id'], (string) $t['statek_id']) . " ({$opis})", $komunikat);
+            }
             if ($zatrzymano === 'powrot') {
                 // Lot powrotny jak dolot (migracja 107): statek leci po mapie z B na A, po przylocie trasa staje.
                 $kolDolot = ttd_kol_dolot() ? ', dolot_z = ' . $db->quote((string) $t['b_nazwa']) . ', dolot_od_s = ' . (int) $ostatni : '';
@@ -949,9 +985,20 @@ function ttd_rozlicz(): void
         }
         if ($ksiegi) {
             $nazwy = bank_wlasciciele();
-            zmien('bank', function (&$bank) use ($ksiegi, $nazwy) {
-                foreach ($ksiegi as $klucz => $lista) foreach ($lista as [$kwota, $strona, $tytul]) ttd_ksieguj($bank, $klucz, $kwota, $strona, $tytul, $nazwy);
+            $podZero = [];
+            zmien('bank', function (&$bank) use ($ksiegi, $nazwy, &$podZero) {
+                foreach ($ksiegi as $klucz => $lista) {
+                    $przed = (int) ($bank['konta'][$klucz]['saldo'] ?? 0);
+                    foreach ($lista as [$kwota, $strona, $tytul]) ttd_ksieguj($bank, $klucz, $kwota, $strona, $tytul, $nazwy);
+                    $po = (int) ($bank['konta'][$klucz]['saldo'] ?? 0);
+                    if ($przed >= 0 && $po < 0) $podZero[$klucz] = $po;
+                }
             }, bank_pusty());
+            // Rachunek firmy spadł pod zero (koszty stałe, odsetki) — alarm dla zarządu.
+            foreach ($podZero as $klucz => $po) {
+                ttd_powiadom_firme(substr((string) $klucz, 2), 'alarm', 'Rachunek firmy pod zerem',
+                    'Saldo: ' . number_format($po, 0, ',', ' ') . ' kr. Koszty floty, pensje i odsetki dalej schodzą — weź kredyt albo uruchom zyskowne trasy.');
+            }
         }
         if ($rozliczone || $wstrzymane) {
             zmien('firmy', function (&$wszystko) use ($rozliczone, $wstrzymane) {
@@ -1444,6 +1491,11 @@ function ttd_kapitanowie_zaokretuj(int $teraz): void
         if ($tb === null || $tb > $teraz) continue;
         $db->prepare('UPDATE ttd_kapitanowie SET na_pokladzie_od_s = ? WHERE osoba_id = ?')->execute([$tb, (int) $k['osoba_id']]);
         ttd_zaplanuj_przeliczenie((string) $k['firma_id'], (string) $k['statek_id'], $tb);
+        $qn = $db->prepare('SELECT nazwa FROM podmioty WHERE id = ?');
+        $qn->execute([(int) $k['osoba_id']]);
+        ttd_powiadom_firme((string) $k['firma_id'], 'ttd', 'Kapitan na pokładzie',
+            ($qn->fetchColumn() ?: 'Kapitan') . ' wszedł na pokład statku ' . ttd_nazwa_statku((string) $k['firma_id'], (string) $k['statek_id'])
+            . ' na ' . $k['planeta'] . ' — bonusy działają od najbliższego cyklu.');
         $zmiana = true;
     }
     if ($zmiana) ttd_kapitan_pamiec_wyczysc();

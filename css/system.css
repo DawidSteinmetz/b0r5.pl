@@ -161,6 +161,13 @@ html.aurebesh-klasyczny { --czcionka: var(--aur-original); }
 #dok-lewo, #dok-prawo, #dok-srodek, #dok-aplikacja { display: flex; align-items: center; gap: var(--odstep); }
 #dok-lewo { justify-content: flex-start; }
 #dok-prawo { justify-content: flex-end; flex-wrap: wrap; row-gap: 6px; }
+/* Tempo świata instancji (zarządca czasu): x60 / x3600 / pauza — także na mapie, bo to grupa, nie przycisk doku. */
+#dok-tempo { display: inline-flex; align-items: center; gap: 4px; }
+#dok-tempo[hidden] { display: none; }
+#dok #dok-tempo button { width: auto; height: auto; min-height: 28px; padding: 0 8px; border: 1px solid var(--linia-mocna); border-radius: var(--promien); background: transparent; color: var(--tekst-slaby); font: inherit; font-size: 12px; letter-spacing: 0.04em; cursor: pointer; }
+#dok #dok-tempo button:hover { color: var(--tekst); border-color: var(--akcent); }
+#dok #dok-tempo button.wl { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 8px rgba(77, 226, 201, 0.25); }
+html.mapa-telefon #dok-tempo { display: none; } /* dok mapy na telefonie: sztywna siatka 9 ikon */
 #dok-srodek { justify-content: center; }
 #dok button {
   flex: none;
@@ -919,11 +926,6 @@ html.z-tlem #ekran::before {
 .mapa-skala small { font-size: 10px; letter-spacing: 0.04em; }
 .mapa-wsp { position: absolute; left: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--tekst-slaby); pointer-events: none; text-shadow: 0 1px 4px #000; }
 .mapa-czas { font-weight: normal; font-size: 13px; letter-spacing: 0.08em; color: var(--akcent); }
-.mapa-czas-rzad { display: flex; align-items: center; gap: 8px; }
-.mapa-tempo { display: inline-flex; gap: 4px; pointer-events: auto; }
-.mapa-tempo:empty { display: none; }
-.mapa-tempo button { min-height: 24px; padding: 0 7px; border: 1px solid var(--linia-mocna); border-radius: var(--promien); background: rgba(5, 8, 10, 0.88); color: var(--tekst-slaby); font: inherit; font-size: 11px; cursor: pointer; }
-.mapa-tempo button.wl { color: var(--akcent); border-color: var(--akcent); }
 .mapa-ladowanie { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--tlo); color: var(--akcent); letter-spacing: 0.12em; text-align: center; }
 @media (max-width: 760px) {
   .mapa-przyciski { margin-left: 0; flex-wrap: wrap; } /* telefon: same ikony, wolno zawinąć */

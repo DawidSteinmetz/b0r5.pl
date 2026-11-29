@@ -739,10 +739,25 @@ document.addEventListener('fullscreenchange', () => {
 const przyciskZegaraDoku = przyciskZegara();
 przyciskZegaraDoku.id = 'dok-zegar';
 przyciskZegaraDoku.classList.add('dok-ikonka');
+// Tempo świata instancji w doku (zarządca czasu wyznaczony przez MG albo MG): x60 / x3600 / pauza. To nie przycisk, tylko
+// grupa — reguły mapy chowają przyciski doku, a tempo ma zostać widoczne także na mapie (api/instancje.php: zegar_ustaw).
+const dokTempo = h('div#dok-tempo', { hidden: true });
+function rysujDokTempo(z) {
+  if (!z?.moge_sterowac) { dokTempo.hidden = true; wyczysc(dokTempo); return; }
+  const ustaw = async (zmiana) => {
+    try { await api('zegar_ustaw', zmiana); rysujDokTempo((await api('instancje')).biezaca?.zegar); } catch (e) { komunikatPulpitu(e.message, 6000, '.alarm'); }
+  };
+  dokTempo.hidden = false;
+  wyczysc(dokTempo).append(
+    ...(z.tempa_gracza || [60, 3600]).map((t) => h('button.dok-tempo' + (z.tempo_ustawione === t && !z.wstrzymany ? '.wl' : ''),
+      { type: 'button', title: `Tempo świata x${t}`, 'aria-label': `Tempo świata x${t}`, onclick: () => ustaw({ tempo: t, wstrzymany: false }) }, `x${t}`)),
+    h('button.dok-tempo' + (z.wstrzymany ? '.wl' : ''), { type: 'button', title: z.wstrzymany ? 'Wznów czas świata' : 'Zatrzymaj czas świata',
+      'aria-label': z.wstrzymany ? 'Wznów czas świata' : 'Zatrzymaj czas świata', onclick: () => ustaw({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? '▶' : '❚❚'));
+}
 dok.replaceChildren(
   h('div#dok-lewo', przyciskUstawien, przyciskPrzewodnika, ...(TELEFON ? [przyciskDostosuj] : []), dokAplikacjiLewo),
   h('div#dok-srodek', document.getElementById('dok-wstecz'), document.getElementById('dok-dom'), document.getElementById('dok-blokada')),
-  h('div#dok-prawo', dokAplikacji, przyciskPelnegoApp, ...(TELEFON ? [] : [przyciskDostosuj]), przyciskZegaraDoku, przyciskIkonPulpitu, przyciskDzwieku, przyciskDanych),
+  h('div#dok-prawo', dokAplikacji, przyciskPelnegoApp, ...(TELEFON ? [] : [przyciskDostosuj]), przyciskZegaraDoku, przyciskIkonPulpitu, przyciskDzwieku, przyciskDanych, dokTempo),
 );
 // Ikonki aplikacji: domyślnie po prawej stronie doku; { strona: 'lewo' } — po lewej (np. „gdzie lecę” na mapie).
 function ustawDokAplikacji(przyciski) {
@@ -831,6 +846,7 @@ async function rozruch() {
   const s = await sesja;
   stan.uzytkownik = s?.uzytkownik || null;
   nazwaSwiata = s?.instancja?.kod ? s.instancja.nazwa : '';
+  rysujDokTempo(s?.instancja?.zegar);
   stan.gosc = !stan.uzytkownik;
   if (stan.uzytkownik) ekranPulpitu();
   else ekranPubliczny();
@@ -876,6 +892,7 @@ function ekranBlokady(komunikat = '') {
   zamknijAplikacje();
   pokazPowloke(false);
   stan.uzytkownik = null;
+  rysujDokTempo(null);
   stan.gosc = false;
   ukryte = null;
   przewodnik = null;
@@ -897,6 +914,7 @@ function ekranBlokady(komunikat = '') {
         try {
           const odp = await api('zaloguj', { login: login.value, klucz: klucz.value });
           stan.uzytkownik = odp.uzytkownik;
+          api('instancje').then((d) => rysujDokTempo(d.biezaca?.zegar)).catch(() => {});
           stan.gosc = false;
           zwolnijObrot();
           rysujPrzyciskIkonPulpitu();
@@ -1304,6 +1322,7 @@ function otworz(id, parametr = null) {
 async function wyloguj() {
   try { await api('wyloguj', {}); } catch { /* i tak wracamy do portalu */ }
   stan.uzytkownik = null;
+  rysujDokTempo(null);
   stan.gosc = true;
   zaklocenia();
   ekranPubliczny();

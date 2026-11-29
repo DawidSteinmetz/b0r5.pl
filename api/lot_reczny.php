@@ -193,10 +193,13 @@ function lot_reczny_przelicz(int $id): void
     $T = max(0, $teraz - $od);
     $t = 0.0;
     $kroki = 0;
+    // Szybkie tempo świata: krok całkowania rośnie z tempem (x3600 — minuta zamiast sekundy). Zakręt i przyspieszenie
+    // są obcięte do celu, więc większy krok zaokrągla tor, ale nie przestrzeliwuje.
+    $skala = max(1.0, zegar_tempo(zegar_swiata()) / 60);
     while ($t < $T && $kroki < LOT_RECZNY_MAKS_KROKOW) {
         $ustalony = abs($cel - $v) < 1e-9 && ($kursCel === null || abs(bitwa_norm180($kursCel - $kurs)) < 1e-6);
         if ($ustalony) break;
-        $dt = min($kroki < 600 ? LOT_RECZNY_KROK_S : 10.0, $T - $t);
+        $dt = min(($kroki < 600 ? LOT_RECZNY_KROK_S : 10.0) * $skala, $T - $t);
         if ($kursCel !== null && !$blokada) {
             $d = bitwa_norm180($kursCel - $kurs);
             $zw = $obrot / 60 * bitwa_mnoznik_skretu($S, $j, $d < 0 ? 'l' : 'p') * $dt;

@@ -118,7 +118,7 @@ function obsluz_ttd(string $akcja, bool $post): void
     obsluz_ttd_kapitanowie($akcja, $post);
     switch ($akcja) {
         case 'ttd_mapa':
-            ttd_rozlicz();
+            ttd_rozlicz_odczyt();
             // Salda firm gracza: otwarte panele (Firma, Moja firma) odświeżają rachunek zaraz po rozliczeniu kursu.
             $salda = [];
             if ($ja = ja()) {
@@ -131,7 +131,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             if (!$post) blad('Zła metoda.', 405);
             $u = wymagaj_logowania();
             if (!ttd_etap2()) blad('Brak aktualizacji SQL etapu 2 (kursy tras).');
-            ttd_rozlicz();
+            ttd_rozlicz_odczyt();
             $id = (int) (wejscie()['id'] ?? 0);
             $firmy = ttd_moje_firmy($u);
             $q = polaczenie_bazy()->prepare('SELECT firma_id, statek_id, towar, ilosc_t FROM ttd_trasy WHERE id = ?');
@@ -166,7 +166,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             // Podgląd firmy (telefon): rachunek, kredyt, wynik kursów z ostatniej doby i tygodnia świata, stałe koszty na dobę,
             // flota i trasy (stan statków liczy przeglądarka z cyklu trasy).
             $u = wymagaj_logowania();
-            ttd_rozlicz();
+            ttd_rozlicz_odczyt();
             $firmy = ttd_moje_firmy($u);
             $teraz = czas_teraz();
             $wyniki = [];
@@ -193,7 +193,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             //   flota (utrzymanie + pensje kapitanów), odsetki, inwestycje (statki, zaliczki kapitanów) — z wpisów banku firmy;
             //   wynik = przychod − zakupy − flota − odsetki (bez inwestycji); trasy — wynik każdej trasy w całym zakresie.
             $u = wymagaj_logowania();
-            ttd_rozlicz();
+            ttd_rozlicz_odczyt();
             $fid = (string) ($_GET['firma_id'] ?? '');
             $firma = ttd_moje_firmy($u)[$fid] ?? null;
             if (!$firma) blad('Nie zarządzasz tą firmą.', 403);
@@ -293,7 +293,7 @@ function obsluz_ttd(string $akcja, bool $post): void
 
         case 'ttd_trasy':
             $u = wymagaj_logowania();
-            ttd_rozlicz();
+            ttd_rozlicz_odczyt();
             odpowiedz(['trasy' => ttd_trasy_firm(ttd_moje_firmy($u)), 'dostepna' => ttd_dostepna(), 'blad_rozliczen' => $GLOBALS['ttd_blad_rozliczen'] ?? null]);
 
         case 'ttd_trasa_zapisz':
@@ -372,7 +372,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             if (!$firmy || !ttd_dostepna()) blad('Nie ma takiej trasy.', 404);
             if (ttd_etap2()) {
                 // Rozlicz to, co już przewiózł, i zostaw statek na planecie załadunku.
-                ttd_rozlicz();
+                ttd_rozlicz_odczyt();
                 $q = polaczenie_bazy()->prepare('SELECT firma_id FROM ttd_trasy WHERE id = ?');
                 $q->execute([(int) (wejscie()['id'] ?? 0)]);
                 if (isset($firmy[(string) $q->fetchColumn()])) ttd_zatrzymaj((int) wejscie()['id']);
@@ -882,11 +882,18 @@ function ttd_koszty_doby(array $f): array
     return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'razem' => $utrzymanie + $pensje + $odsetki];
 }
 
+// Odczyty (lista tras, mapa, finanse — odpytywane co kilka sekund): przy szybkim tempie rozliczenie krokiem świata
+// (swiat_pora, czas.php), a nie przy każdym żądaniu. Polecenia gracza wołają pełne ttd_rozlicz() od razu.
+function ttd_rozlicz_odczyt(): void
+{
+    if (swiat_pora('ttd')) ttd_rozlicz();
+}
+
 // Rozliczenie od razu po rozładunku, wołane z miejsc odpytywanych często (pulpit co kilka sekund, Bank, Firma):
 // tanie zapytanie, czy jakiś kurs się już skończył (albo statek po poleceniu dotarł na A) — tylko wtedy pełne ttd_rozlicz.
 function ttd_rozlicz_jesli_trzeba(): void
 {
-    if (!ttd_dostepna() || !ttd_etap2()) return;
+    if (!ttd_dostepna() || !ttd_etap2() || !swiat_pora('ttd')) return;
     $teraz = czas_teraz();
     try {
         $na = ttd_kol_zatrzymaj() ? " OR (zatrzymaj_po = 'na_a' AND start_s <= {$teraz})" : '';

@@ -22,6 +22,22 @@ function czas_teraz(): int
     return zegar_teraz();
 }
 
+// Krok świata przy szybkim tempie. Prace nadrabiające świat przy odczytach (rozliczenia transportu, patrole, skoki)
+// powyżej x60 ruszają najwyżej raz na SWIAT_KROK_REALNY_S sekund realnych — przy x3600 to krok ok. 5 h świata,
+// liczony od razu w całości (wyniki te same, tylko zaokrąglone do kroku), zamiast przy każdym odpytaniu pulpitu.
+// Do x60 i w grze właściwej — zawsze (bez zmian). Znacznik: plik api/dane/krok_<instancja>_<klucz>.txt (czas modyfikacji).
+const SWIAT_KROK_REALNY_S = 5;
+
+function swiat_pora(string $klucz): bool
+{
+    if (zegar_tempo(zegar_swiata()) <= 60) return true;
+    $plik = __DIR__ . '/dane/krok_' . preg_replace('/[^a-z0-9_]/i', '', (instancja_kod() ?? 'gra') . '_' . $klucz) . '.txt';
+    $ostatni = @filemtime($plik);
+    if ($ostatni !== false && time() - $ostatni < SWIAT_KROK_REALNY_S) return false;
+    @touch($plik);
+    return true;
+}
+
 // Czas trwania procesu w sekundach rzeczywistych dla podanej liczby minut świata.
 function czas_trwania(float $minutySwiata): int
 {

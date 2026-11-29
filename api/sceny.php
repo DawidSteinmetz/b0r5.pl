@@ -619,9 +619,10 @@ function obsluz_sceny(string $akcja, bool $post): void
                 odpowiedz(['scena' => $podglad, 'teraz' => $teraz]);
             }
             ruch_dokoncz($u['id']);
-            ruch_skoki_dokoncz();
+            // Przy szybkim tempie (powyżej x60) świat nadrabiany krokami, nie przy każdym odpytaniu (czas.php, swiat_pora).
+            if (swiat_pora('skoki')) ruch_skoki_dokoncz();
             // Patrol floty trwa także bez otwartej mapy (api/patrol.php).
-            if (function_exists('patrol_tik')) patrol_tik();
+            if (function_exists('patrol_tik') && swiat_pora('patrol')) patrol_tik();
             // Transport (OPEN TTD): kurs rozliczony zaraz po rozładunku, także gdy nikt nie ma otwartej mapy.
             if (function_exists('ttd_rozlicz_jesli_trzeba')) { try { ttd_rozlicz_jesli_trzeba(); } catch (Throwable $e) {} }
             $liczniki = null;

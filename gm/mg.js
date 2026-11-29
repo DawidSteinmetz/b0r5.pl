@@ -5,6 +5,7 @@ import { h, wyczysc, czasGry, dataKrotka } from '../js/rdzen/narzedzia.js';
 import { api } from '../js/rdzen/api.js';
 import { panelWydarzen } from './wydarzenia.js';
 import { panelCzasu } from './czas.js';
+import { panelArchiwumCen } from './archiwum.js';
 import { panelWyczynow } from './wyczyny.js';
 import { panelWidocznosci } from './widocznosc.js';
 import { panelGeneratora } from './generator.js';
@@ -87,7 +88,7 @@ function zalozMG() {
 function panel(u) {
   document.getElementById('kto').textContent = 'Zalogowano: ' + u.login;
   menu.hidden = false;
-  const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
+  const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
   const rysujMenu = () => wyczysc(menu).append(
     ...Object.entries(zakladki).map(([k, n]) => h('button' + (k === biezaca ? '.on' : ''), { onclick: () => { biezaca = k; rysujMenu(); otworz(); } }, n)),
     h('button', { onclick: async () => { await api('wyloguj', {}); location.reload(); } }, 'Wyloguj'));
@@ -97,7 +98,7 @@ function panel(u) {
 
 function otworz() {
   wyczysc(glowna);
-  ({ stan: stanPostaci, karty: kartyPostaci, mapa, bitwy: bitwyRadar, floty, czas: () => panelCzasu(glowna), wyczyny: () => panelWyczynow(glowna), widocznosc: () => panelWidocznosci(glowna), generator: () => panelGeneratora(glowna), grafiki: () => panelGrafik(glowna), konta, bank, gielda, wydarzenia, firmy, rekrutacja, katalog, dokumenty, kanaly, holonet, frakcje, harmonogram }[biezaca])().catch((e) => glowna.prepend(msg(e.message)));
+  ({ stan: stanPostaci, karty: kartyPostaci, mapa, bitwy: bitwyRadar, floty, czas: () => panelCzasu(glowna), archiwum: () => panelArchiwumCen(glowna), wyczyny: () => panelWyczynow(glowna), widocznosc: () => panelWidocznosci(glowna), generator: () => panelGeneratora(glowna), grafiki: () => panelGrafik(glowna), konta, bank, gielda, wydarzenia, firmy, rekrutacja, katalog, dokumenty, kanaly, holonet, frakcje, harmonogram }[biezaca])().catch((e) => glowna.prepend(msg(e.message)));
 }
 
 async function floty() {

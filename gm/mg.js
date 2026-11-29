@@ -684,7 +684,7 @@ async function katalog() {
     h('label', 'Lokacje — miejsca na planetach, do których postacie mogą się przemieszczać: nazwa, planeta, typ (hangar, platforma, port, hotel, bankomat, sklep, kantyna, biuro, garaz, inne; lądowiska: hangar, platforma, port), '
       + 'x i y (km na mapie planety), publiczna (true = każdy zna; false = tylko postacie z „znane miejsca” w karcie). Hangar: jakosc 1–5 (szybkość obsługi), paliwo (zapas w %; brak = bez ograniczeń), cena_paliwa (kr za 1%). '
       + 'Sklep: oferta [{"nazwa": "...", "cena": 0}]. Budynki firm z x i y są lokacjami automatycznie.', lokacje), h('br'),
-    h('p.slaby', 'Czas świata płynie 1:1 z rzeczywistym; pojedyncze procesy przyspiesza się w zakładce Czas. Planety: urbanizacja brak / niska / wysoka (taksówki), taksowka = kr za km.'),
+    h('p.slaby', 'Czas świata: gra właściwa 1:1 z rzeczywistym, instancja we własnym tempie; zegar i pojedyncze procesy — zakładka Czas. Planety: urbanizacja brak / niska / wysoka (taksówki), taksowka = kr za km.'),
     h('label', 'Rynek nieruchomości — oferty budynków do kupienia przez firmy (nazwa, typ, planeta po nazwie, wspolrzedne, powierzchnia w m², pietra nad ziemią, szyby = poziomy pod ziemią, cena, pojemnosc, pensja na pracownika, opis). Kupiona oferta znika.', oferty), h('br'),
     h('div.rzad',
       btn('Zapisz katalog', async () => {

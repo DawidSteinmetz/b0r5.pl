@@ -1,8 +1,9 @@
 // Zakładka „Czas” panelu MG: procesy w toku i resynchronizacja (ingerencja mocy).
-// Czas świata płynie 1:1. MG może skrócić albo wydłużyć pojedynczy proces; gracze widzą tylko
+// Gra właściwa płynie 1:1 z czasem realnym, instancja ma własny zegar (start i tempo, api/instancje.php) — panel
+// „Świat i zegar” na górze. MG może skrócić albo wydłużyć pojedynczy proces; gracze widzą tylko
 // skutek (np. statek wychodzi z nadprzestrzeni wcześniej), bez wyjaśnienia. Logika: api/czas.php.
 
-import { h, wyczysc, czasGry } from '../js/rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, terazS } from '../js/rdzen/narzedzia.js';
 import { api } from '../js/rdzen/api.js';
 
 const RODZAJE = { skok_floty: 'Skok floty', manewr: 'Manewr (kurs)', dolot: 'Dolot (orbita)', lot: 'Lot podświetlny', skok_statku: 'Skok statku', podroz: 'Podróż postaci', obsluga_statku: 'Obsługa naziemna' };
@@ -18,9 +19,47 @@ function ileZostalo(sekundy) {
 
 const godzina = (t) => czasGry(t);
 
+// Świat i zegar: który świat ogląda MG, czas świata, tempo. W instancji MG zmienia tempo, pauzę i doganianie.
+async function panelZegara(odswiez) {
+  const el = h('div.karta');
+  let d;
+  try { d = await api('instancje'); } catch (e) { return el.append(msg(e.message)), el; }
+  const b = d.biezaca, z = b.zegar;
+  const czas = h('b', czasGry(terazS()));
+  const tik = setInterval(() => (czas.isConnected ? (czas.textContent = czasGry(terazS())) : clearInterval(tik)), 1000);
+  const wynik = h('div');
+  const zapisz = async (zmiana) => {
+    try { await api('mg_zegar', zmiana); await odswiez(); } catch (e) { wyczysc(wynik).append(msg(e.message)); }
+  };
+  const wybierz = async (kod) => {
+    try { await api('instancja_wybierz', { kod: kod || '' }); location.reload(); } catch (e) { wyczysc(wynik).append(msg(e.message)); }
+  };
+  const tempoOpis = !z ? 'x1 (czas realny)' : z.wstrzymany ? 'pauza' : z.dogonil ? 'x1 (dogonił dzisiaj)' : `x${z.tempo}`;
+  el.append(
+    h('div', 'Świat: ', h('b', b.nazwa), ' · czas świata: ', czas, ' · tempo: ', h('b', tempoOpis)),
+    h('div.rzad', { style: 'margin-top:8px' }, h('span.slaby', 'Przełącz świat: '),
+      ...d.instancje.map((i) => btn(i.nazwa, () => wybierz(i.kod), (i.kod || null) === (b.kod || null) ? '.glowny' : ''))),
+  );
+  if (z) {
+    const tempo = h('input', { type: 'number', min: 1, step: 1, value: z.tempo_ustawione, style: 'max-width:90px' });
+    const dogania = h('input', { type: 'checkbox', checked: z.dogania });
+    el.append(
+      h('div.rzad', { style: 'margin-top:8px' },
+        h('label', 'Tempo x ', tempo), btn('Ustaw tempo', () => zapisz({ tempo: Number(tempo.value) }), '.glowny'),
+        btn(z.wstrzymany ? 'Wznów czas' : 'Pauza', () => zapisz({ wstrzymany: !z.wstrzymany })),
+        h('label', dogania, ' po dogonieniu dzisiaj płynie x1'), btn('Zapisz', () => zapisz({ dogania: dogania.checked }))),
+      h('p.slaby', 'Zmiana tempa albo pauza nie przesuwa czasu świata — zegar rusza dalej od bieżącej chwili. '
+        + 'Procesy w toku (skoki, podróże, budowy) kończą się według czasu świata, więc przy wyższym tempie szybciej.'),
+    );
+  } else {
+    el.append(h('p.slaby', 'Gra właściwa płynie 1:1 z czasem realnym. Własny zegar (start i tempo) ma tylko instancja.'));
+  }
+  el.append(wynik);
+  return el;
+}
+
 export async function panelCzasu(kontener) {
   const dane = await api('mg_procesy');
-  const przesuniecie = dane.teraz - Math.floor(Date.now() / 1000); // różnica zegara serwera i przeglądarki
   const info = h('div');
   const odswiez = async () => { wyczysc(kontener); await panelCzasu(kontener); };
 
@@ -28,7 +67,7 @@ export async function panelCzasu(kontener) {
     const minuty = h('input', { type: 'number', min: 0, step: 1, value: 5, style: 'max-width:90px' });
     const notatka = h('input', { placeholder: 'Notatka dla MG (opcjonalnie)', maxlength: 500 });
     const licznik = h('span');
-    const tik = () => { licznik.textContent = ileZostalo(p.koniec - Math.floor(Date.now() / 1000) - przesuniecie); };
+    const tik = () => { licznik.textContent = ileZostalo(Math.floor(p.koniec - terazS())); // czas świata (instancja: jej zegar) };
     tik();
     const zegar = setInterval(() => (licznik.isConnected ? tik() : clearInterval(zegar)), 1000);
     const zmien = async (ile) => {
@@ -57,8 +96,9 @@ export async function panelCzasu(kontener) {
     wyczysc(dziennikBledow).append(b.wpisy.length ? h('pre', { style: 'white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto' }, b.wpisy.join('\n')) : 'Brak błędów.');
   }).catch((e) => wyczysc(dziennikBledow).append(e.message));
   kontener.append(
+    h('h2', 'Świat i zegar'), await panelZegara(odswiez),
     h('h2', `Procesy w toku (${dane.procesy.length})`),
-    h('p.slaby', 'Czas świata płynie 1:1 z rzeczywistym. Resynchronizacja (ingerencja mocy) przesuwa koniec jednego procesu: '
+    h('p.slaby', 'Resynchronizacja (ingerencja mocy) przesuwa koniec jednego procesu: '
       + 'można go skrócić albo wydłużyć. Gracze widzą tylko skutek — gra niczego nie wyjaśnia.'),
     dane.dziennik_dostepny ? null : msg('Brak tabeli resynchronizacje: zaimportuj w phpMyAdmin api/migracje/013_czas_i_resynchronizacje.sql.'),
     ...(dane.ostrzezenia || []).map((t) => msg(t + ' Zaimportuj brakujące pliki z api/migracje/ w phpMyAdmin.')),

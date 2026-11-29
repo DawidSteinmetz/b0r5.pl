@@ -1389,7 +1389,15 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-premium { color: #ffd166; }
 
 /* Współrzędne pod kursorem i data świata mapy galaktyki w dolnym pasku (js/aplikacje/mapa.js → #dok-info). */
-#dok-info { display: inline-flex; align-items: center; }
+#dok-info { display: inline-flex; align-items: center; margin-right: auto; } /* przy lewej krawędzi paska */
 #dok-info:empty { display: none; }
 #dok-info .mapa-wsp { position: static; flex-direction: row; align-items: baseline; gap: 12px; padding: 0 8px; font-size: 12px; white-space: nowrap; text-shadow: none; }
 #dok-info .mapa-czas { font-size: 13px; }
+
+/* Lista tras OPEN TTD jako drzewko (js/aplikacje/mapa_ttd.js): zwinięta — skąd → dokąd, kapitan, ładunek na pokładzie. */
+.mapa-ttd-drzewo > summary { cursor: pointer; list-style: none; }
+.mapa-ttd-drzewo > summary::-webkit-details-marker { display: none; }
+.mapa-ttd-drzewo > summary .rzad > b::before { content: '▸ '; color: var(--akcent); }
+.mapa-ttd-drzewo[open] > summary .rzad > b::before { content: '▾ '; }
+.mapa-ttd-drzewo[open] > summary { margin-bottom: 6px; }
+.mapa-ttd-skrot { margin-top: 2px; }

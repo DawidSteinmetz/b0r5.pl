@@ -115,6 +115,16 @@ export function utworzTTD(m) {
   let statki = null;
   let zakladkaFirmy = 'finanse';  // ostatnio wybrana zakładka karty firmy
   let statkiNaEkranie = [];      // [{ sx, sy, s }] — do kliknięcia w statek na mapie
+  // Lista tras jako drzewko: które trasy są rozwinięte (pamięć przeglądarki; bez niej — wszystko działa, tylko bez pamięci).
+  const KLUCZ_ROZWINIETYCH = 'hololink.ttd.trasy.rozwiniete';
+  let rozwinieteZapisane = false;
+  const rozwiniete = new Set((() => {
+    try { const v = JSON.parse(localStorage.getItem(KLUCZ_ROZWINIETYCH) || 'null'); rozwinieteZapisane = Array.isArray(v); return rozwinieteZapisane ? v : []; } catch { return []; }
+  })());
+  const zapiszRozwiniete = () => {
+    rozwinieteZapisane = true;
+    try { localStorage.setItem(KLUCZ_ROZWINIETYCH, JSON.stringify([...rozwiniete])); } catch { /* bez pamięci przeglądarki */ }
+  };
   let stanFirm = null;          // odpowiedź ttd_firmy: firmy gracza, katalog statków, stocznie, kredyt
   let wyborPlanety = null;      // (planeta) => bool — następny klik w planetę (siedziba firmy, stocznia)
   let stoczniePokaz = false;
@@ -256,14 +266,28 @@ export function utworzTTD(m) {
       const zatrzymaj = async (t, po) => {
         try { trasy = (await api('ttd_trasa_zatrzymaj', { id: t.id, po })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
       };
+      // Zwiń / rozwiń wszystkie trasy naraz (drzewko).
+      const przelacz = (otworz) => {
+        for (const d of tresc.querySelectorAll('details.mapa-ttd-drzewo')) d.open = otworz;
+        rozwiniete.clear();
+        if (otworz) trasy.forEach((t) => rozwiniete.add(t.id));
+        zapiszRozwiniete();
+      };
+      tresc.append(h('div.rzad', { style: 'gap:6px;margin-bottom:6px;flex-wrap:wrap' },
+        h('button.przycisk.maly.drugi', { type: 'button', onclick: () => przelacz(false) }, 'Zwiń wszystkie'),
+        h('button.przycisk.maly.drugi', { type: 'button', onclick: () => przelacz(true) }, 'Rozwiń wszystkie')));
       tresc.append(h('ul.lista', trasy.map((t) => {
         // Gdzie jest statek: teraz (w porcie / w nadprzestrzeni z postępem), skąd i dokąd, wylot i przylot (czas gry
         // i za ile), co wiezie, co dalej. Odświeżane co sekundę z zegara świata.
         const faza = h('div');
         const ladunekOpis = `${liczba(t.ilosc_t)} t · ${t.towar_nazwa} (${t.tryb === 'fracht' ? 'fracht za opłatą' : 'handel własny'})`;
+        // Nagłówek zwiniętej trasy: ile towaru jest teraz na pokładzie (załadunek i rozładunek — proporcjonalnie do postępu).
+        const ladunekKrotko = h('span', `${t.towar_nazwa} · ${t.status === 'aktywna' ? '…' : 'statek stoi'}`);
+        const naPokladzie = (p) => (p.czeka_zaplata ? 1 : { dolot: 0, zaladunek: p.postep, lot: 1, rozladunek: 1 - p.postep, powrot: 0 }[p.etap] ?? 0) * t.ilosc_t;
         const tik = () => {
           if (!(t.status === 'aktywna' && t.start_s)) { wyczysc(faza); return; }
           const teraz = terazS(), p = fazaStatku(t, teraz);
+          ladunekKrotko.textContent = `${t.towar_nazwa} ${liczba(Math.round(naPokladzie(p)))}/${liczba(t.ilosc_t)} t`;
           const pct = `${Math.round(p.postep * 100)}%`;
           const wiersz = (k, ...v) => h('tr', h('th', k), h('td', ...v));
           const kiedy = (s) => (s ? `${czasGry(s)} · ${s > teraz ? `za ${ileCzasu(s - teraz)}` : `${ileCzasu(teraz - s)} temu`}` : 'nieznany');
@@ -316,10 +340,18 @@ export function utworzTTD(m) {
           h('span' + (kap.premium ? '.mapa-ttd-premium' : '.slaby'), kap.premium ? ' · premium' : ' · z przydziału'),
           kap.bonusy?.length ? h('span.slaby', ` · ${kap.bonusy.join(', ')}`) : null,
           kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null) : null;
-        return h('li.mapa-ttd-trasa' + (wyroznij === t.id ? '.wyrozniona' : ''), { 'data-trasa': t.id },
-          h('div.rzad', h('b.rozpycha', `${t.a} → ${t.b}`),
-            h('span.maly-tekst' + (t.status === 'aktywna' ? '.status-dostepny' : t.status === 'wstrzymana' ? '.status-nieobecny' : '.slaby'),
-              { aktywna: 'w trasie', wstrzymana: 'wstrzymana', szkic: 'szkic' }[t.status] || t.status)),
+        // Drzewko: zwinięta trasa — skąd → dokąd, status, kapitan i ładunek; rozwinięta — wszystkie szczegóły.
+        const otwarta = wyroznij === t.id || (rozwiniete.has(t.id) ?? false) || (!rozwinieteZapisane && trasy.length <= 2);
+        const drzewo = h('details.mapa-ttd-drzewo', { open: otwarta, ontoggle: () => { if (drzewo.open) rozwiniete.add(t.id); else rozwiniete.delete(t.id); zapiszRozwiniete(); } },
+          h('summary',
+            h('div.rzad', h('b.rozpycha', `${t.a} → ${t.b}`),
+              h('span.maly-tekst' + (t.status === 'aktywna' ? '.status-dostepny' : t.status === 'wstrzymana' ? '.status-nieobecny' : '.slaby'),
+                { aktywna: 'w trasie', wstrzymana: 'wstrzymana', szkic: 'szkic' }[t.status] || t.status)),
+            h('div.maly-tekst.mapa-ttd-skrot',
+              kap ? h('span' + (kap.premium ? '.mapa-ttd-premium' : '.slaby'), `${kap.premium ? '★ ' : ''}${kap.imie}`) : h('span.slaby', 'bez kapitana'),
+              h('span.slaby', ' · '), ladunekKrotko,
+              t.zatrzymaj_po === 'zaplata' ? h('span.status-nieobecny', ' · czeka na zapłatę') : null)));
+        drzewo.append(
           h('div.slaby.maly-tekst', `${t.statek} · ${t.towar_nazwa} · ${liczba(t.ilosc_t)} t · `
             + (t.tryb === 'fracht' ? `fracht za ${liczba(t.oplata_kr_t)} kr/t` : 'handel własny')),
           kapitan,
@@ -349,6 +381,7 @@ export function utworzTTD(m) {
               if (!confirm(`Usunąć trasę ${t.a} → ${t.b}?`)) return;
               try { trasy = (await api('ttd_trasa_usun', { id: t.id })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
             } }, 'Usuń')));
+        return h('li.mapa-ttd-trasa' + (wyroznij === t.id ? '.wyrozniona' : ''), { 'data-trasa': t.id }, drzewo);
       })),
       h('p.slaby.maly-tekst', 'Kurs: załadunek na A → lot → rozładunek na B → powrót. Czas w porcie zależy od jakości portu, klasy statku, kapitana i magazynów (brak towaru — statek czeka). Rozliczenie przy rozładunku; utrzymanie floty, pensje i odsetki schodzą z rachunku firmy w czasie świata.'));
       m.odswiez();

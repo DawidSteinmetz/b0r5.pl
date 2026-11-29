@@ -755,10 +755,10 @@ function rysujDokTempo(z) {
       'aria-label': z.wstrzymany ? 'Wznów czas świata' : 'Zatrzymaj czas świata', onclick: () => ustaw({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? '▶' : '❚❚'));
 }
 dok.replaceChildren(
-  h('div#dok-lewo', przyciskUstawien, przyciskPrzewodnika, ...(TELEFON ? [przyciskDostosuj] : []), dokAplikacjiLewo),
+  // #dok-info: współrzędne i data mapy galaktyki (js/aplikacje/mapa.js), gdy mapa jest otwarta — przy lewej krawędzi paska.
+  h('div#dok-lewo', h('div#dok-info'), przyciskUstawien, przyciskPrzewodnika, ...(TELEFON ? [przyciskDostosuj] : []), dokAplikacjiLewo),
   h('div#dok-srodek', document.getElementById('dok-wstecz'), document.getElementById('dok-dom'), document.getElementById('dok-blokada')),
-  h('div#dok-prawo', dokAplikacji, przyciskPelnegoApp, ...(TELEFON ? [] : [przyciskDostosuj]), przyciskZegaraDoku, przyciskIkonPulpitu, przyciskDzwieku, przyciskDanych,
-    h('div#dok-info'), dokTempo), // #dok-info: współrzędne i data mapy galaktyki (js/aplikacje/mapa.js), gdy mapa jest otwarta
+  h('div#dok-prawo', dokAplikacji, przyciskPelnegoApp, ...(TELEFON ? [] : [przyciskDostosuj]), przyciskZegaraDoku, przyciskIkonPulpitu, przyciskDzwieku, przyciskDanych, dokTempo),
 );
 // Ikonki aplikacji: domyślnie po prawej stronie doku; { strona: 'lewo' } — po lewej (np. „gdzie lecę” na mapie).
 function ustawDokAplikacji(przyciski) {

@@ -21,6 +21,13 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 - **Nowa instancja:** pusta baza z sortowaniem `utf8mb4_unicode_ci` → `api/schema.sql` → pliki z jej folderu
   o numerach wyższych niż ostatnia migracja zawarta w `schema.sql`, a do tego wpis w `api/konfiguracja-bazy.php`.
 
+## Stan baz
+
+| Baza | Ostatni wykonany numer | Data |
+|---|---|---|
+| `hololink` | 001 | 29\|11\|16 |
+| `hololink_i1` | 006 | 29\|11\|16 |
+
 ## Spis
 
 | Nr | Plik | `hololink` | `hololink_i1` |

@@ -885,7 +885,8 @@ function obsluz_ruch(string $akcja, bool $post): void
     if (in_array($akcja, AKCJE_RUCHU, true) && ($ja = ja())) ruch_dokoncz($ja['id']);
     // Postacie przeniesione na pomieszczenie szablonu wnętrza wracają na pokład okrętu (przy mapie i Nawigacji).
     if (in_array($akcja, ['mapa', 'nawigacja'], true) && function_exists('wnetrze_napraw_pozycje')) wnetrze_napraw_pozycje();
-    if (in_array($akcja, AKCJE_RUCHU, true) || $akcja === 'mg_statki_w_locie') ruch_skoki_dokoncz();
+    // Przy szybkim tempie (powyżej x60) skoki domykane krokiem świata (swiat_pora, czas.php), nie przy każdym odczycie.
+    if ((in_array($akcja, AKCJE_RUCHU, true) && swiat_pora('skoki')) || $akcja === 'mg_statki_w_locie') ruch_skoki_dokoncz();
     switch ($akcja) {
 
         // Mapa galaktyki: gdzie jest postać, dokąd leci i gdzie stoją statki jej firm.

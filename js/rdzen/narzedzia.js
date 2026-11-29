@@ -113,8 +113,13 @@ export function ikona(sciezki) {
 // serwer dokleja do każdej odpowiedzi nagłówek X-Zegar „instancja;teraz_s;tempo” (api.js → ustawZegar),
 // a między odpowiedziami zegar płynie tutaj z tym tempem (0 = pauza). Czas gry (daty, ETA, odliczania,
 // położenia planet) bierze się z terazMs()/terazData(); animacje i obsługa dotyku zostają przy Date.now().
-const ZEGAR = { instancja: '', baza: 0, lokalnie: 0, tempo: 1 };
-const przewidziany = () => ZEGAR.baza + (Date.now() - ZEGAR.lokalnie) * ZEGAR.tempo;
+// korekta: serwer wyprzedza przewidywanie (opóźnienie sieci × tempo, przy x3600 to minuty świata) — dodawana
+// płynnie przez sekundę zamiast skoku, żeby statki i odliczania nie szarpały.
+const ZEGAR = { instancja: '', baza: 0, lokalnie: 0, tempo: 1, korekta: 0 };
+const przewidziany = () => {
+  const dt = Date.now() - ZEGAR.lokalnie;
+  return ZEGAR.baza + dt * ZEGAR.tempo + ZEGAR.korekta * Math.min(1, dt / 1000);
+};
 export function ustawZegar(naglowek) {
   if (!naglowek) { ZEGAR.instancja = ''; ZEGAR.tempo = 1; return; }
   const [instancja, t, tempo] = String(naglowek).split(';');
@@ -122,8 +127,10 @@ export function ustawZegar(naglowek) {
   if (!Number.isFinite(serwer) || !Number.isFinite(nowe)) return;
   // Serwer podaje pełne sekundy: drobne cofnięcie pomijamy, żeby odliczania nie skakały wstecz.
   const teraz = ZEGAR.instancja === instancja && ZEGAR.tempo === nowe ? przewidziany() : null;
-  const baza = teraz !== null && serwer <= teraz && teraz - serwer < Math.max(2000, nowe * 3000) ? teraz : serwer;
-  Object.assign(ZEGAR, { instancja, baza, lokalnie: Date.now(), tempo: nowe });
+  const blisko = teraz !== null && Math.abs(serwer - teraz) < Math.max(2000, nowe * 3000);
+  const baza = blisko ? teraz : serwer;
+  const korekta = blisko && serwer > teraz ? serwer - teraz : 0;
+  Object.assign(ZEGAR, { instancja, baza, lokalnie: Date.now(), tempo: nowe, korekta });
 }
 export function terazMs() {
   return ZEGAR.instancja ? przewidziany() : Date.now();

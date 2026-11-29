@@ -1171,7 +1171,7 @@ export function utworzTTD(m) {
       }
     }
     if (stoczniePokaz) rysujStocznie(g, szer, wys);
-    rysujStatki(g, szer, wys);
+    // Statki — osobno, co klatkę (rysujRuch), nie w warstwie galaktyki.
     if (trasyWidoczne) for (const t of trasy) linia(g, t.ax, t.ay, t.bx, t.by, t.status === 'aktywna' ? '#4de2c9' : 'rgba(158, 240, 255, 0.55)', t.status !== 'aktywna', t.towar_nazwa);
     if (projekt?.a && projekt?.b) {
       const A = m.planeta(projekt.a), B = m.planeta(projekt.b);
@@ -1181,6 +1181,13 @@ export function utworzTTD(m) {
       const A = m.planeta(projekt.a);
       if (A) { const [sx, sy] = m.naEkran(A.x, A.y); g.save(); g.strokeStyle = '#ffd166'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, 9, 0, Math.PI * 2); g.stroke(); g.restore(); }
     }
+  }
+
+  // Warstwa ruchu (mapa.js, klatka): statki liczone z zegara świata w każdej klatce — płynny lot przy każdym tempie.
+  function rysujRuch(g) {
+    if (!statkiWLocie.length) { statkiNaEkranie = []; return; }
+    const [szer, wys] = m.rozmiar();
+    rysujStatki(g, szer, wys);
   }
 
   // Statki na trasach: grot w kierunku lotu, w porcie — kółko. Moje (trasy gracza) złote, cudze turkusowe.
@@ -1236,16 +1243,18 @@ export function utworzTTD(m) {
 
   wczytajPkb();
   // Zegary gasną same, gdy mapa zniknie ze strony (pasek odłączony).
-  const ruch = setInterval(() => { if (!pasek.isConnected) { clearInterval(ruch); return; } if (statkiWLocie.length) m.odswiez(); }, 1500);
-  // Odczyt z serwera (rozliczenia, położenia): co minutę, przy szybkim tempie (powyżej x60) co 10 s.
+  // Odczyt z serwera (rozliczenia, położenia): co minutę; z aktywnymi trasami albo przy szybkim tempie (powyżej x60)
+  // co 20 s. Ruch statków między odczytami liczy przeglądarka z zegara świata (rysujRuch), więc rzadszy odczyt nie szarpie.
   let odOdczytu = 0;
   const odczyt = setInterval(() => {
     if (!pasek.isConnected) { clearInterval(odczyt); return; }
+    if (document.hidden) return; // karta w tle — bez odpytywania serwera
     odOdczytu += 10;
-    if (odOdczytu >= 60 || zegarSwiata().tempo > 60 || trasy.some((t) => t.status === 'aktywna')) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) odswiezListe(); }
+    const czesto = zegarSwiata().tempo > 60 || trasy.some((t) => t.status === 'aktywna');
+    if (odOdczytu >= 60 || (czesto && odOdczytu >= 20)) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) odswiezListe(); }
   }, 10000);
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});
   // pasek: przyciski do wiersza .mapa-przyciski (obok Szlaków i Flot), legenda: osobny wiersz pod nim.
-  return { pasek, legenda, panel, rysuj, sekcjaPlanety, klikPlanety, klikStatek, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: zamknijPanel };
+  return { pasek, legenda, panel, rysuj, rysujRuch, sekcjaPlanety, klikPlanety, klikStatek, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: zamknijPanel };
 }

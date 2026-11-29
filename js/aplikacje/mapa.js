@@ -1977,6 +1977,8 @@ export default {
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.drawImage(warstwa, 0, 0);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Statki transportowców co klatkę z zegara świata (płynnie także przy x3600), bez przerysowania warstwy galaktyki.
+      ttd.rysujRuch(c);
 
       // Najechany i wybrany szlak.
       for (const [s, alfa] of [[najechane?.szlak, 0.7], [wybrane?.szlak, 1]]) {

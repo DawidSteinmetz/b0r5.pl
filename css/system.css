@@ -1349,3 +1349,10 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-uwaga b { color: #ffb347; font-weight: normal; letter-spacing: 0.06em; }
 .mapa-ttd-uwaga-zla { margin-top: 4px; color: #ff8b78; }
 .mapa-ttd-uwaga-ok { margin-top: 4px; color: var(--ok, #3ddc84); }
+
+/* Lista tras (OPEN TTD): stan statku — teraz, wylot, przylot, ładunek, co dalej — i kapitan (premium wyróżniony). */
+.mapa-ttd-stan { margin-top: 4px; }
+.mapa-ttd-stan th { width: 34%; font-size: 11px; letter-spacing: 0.06em; }
+.mapa-ttd-stan th, .mapa-ttd-stan td { padding: 5px 6px; vertical-align: top; }
+.mapa-ttd-kapitan { margin-top: 4px; }
+.mapa-ttd-premium { color: #ffd166; }

@@ -55,19 +55,39 @@ function czasKursu(pc, hipernaped = 2) {
   return { skok, lot, obieg: 2 * lot + 3 + 3 };
 }
 
-// Gdzie jest statek trasy w chwili t (sekundy świata): przed start_s — dolot na A; potem cykl załadunek → lot A → B
-// → rozładunek → powrót (jak w api/ttd.php). kat — kierunek lotu (do rysowania), opis — dla listy tras.
+// Czas trwania po polsku: „41 h 5 min”, „12 min”.
+export const ileCzasu = (sek) => {
+  const s = Math.max(0, Math.round(sek)), g = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60);
+  return g ? `${g} h ${mm} min` : `${mm} min`;
+};
+
+// Gdzie jest statek trasy w chwili t (sekundy świata), jak w api/ttd.php: przed start_s — dolot (pusty, z miejsca postoju
+// na A); potem cykl: załadunek na A → lot A → B z ładunkiem → rozładunek na B → powrót pusty na A.
+// Zwraca: etap (dolot | zaladunek | lot | rozladunek | powrot), w_porcie, skad, dokad (nazwy), odlot_s i przylot_s
+// (chwile świata bieżącego odcinka; w porcie — koniec postoju i odlot), postep 0–1, pelny (wiezie ładunek),
+// x, y (położenie na mapie), od i do (punkty odcinka — kierunek grota liczy rysowanie, już w osiach ekranu), opis (krótko).
 export function fazaStatku(s, t) {
   const L = s.ladunek_s || 10800, F = s.lot_s || 1, T = s.obieg_s || 2 * F + 2 * L;
-  const dok = (sek) => { const g = Math.floor(sek / 3600), mm = Math.floor((sek % 3600) / 60); return g ? `${g} h ${mm} min` : `${mm} min`; };
-  if (t < s.start_s) return { x: s.ax, y: s.ay, kat: null, opis: `dolot na ${s.a} · start za ${dok(s.start_s - t)}` };
-  const c = (t - s.start_s) % T;
-  const kat = Math.atan2(s.by - s.ay, s.bx - s.ax);
-  if (c < L) return { x: s.ax, y: s.ay, kat: null, opis: `załadunek na ${s.a} · jeszcze ${dok(L - c)}` };
-  if (c < L + F) { const f = (c - L) / F; return { x: s.ax + (s.bx - s.ax) * f, y: s.ay + (s.by - s.ay) * f, kat, opis: `lot do ${s.b} · na miejscu za ${dok(L + F - c)}` }; }
-  if (c < 2 * L + F) return { x: s.bx, y: s.by, kat: null, opis: `rozładunek na ${s.b} · jeszcze ${dok(2 * L + F - c)}` };
+  const A = { x: s.ax, y: s.ay }, B = { x: s.bx, y: s.by };
+  const lot = (od, dok, f) => ({ x: od.x + (dok.x - od.x) * f, y: od.y + (dok.y - od.y) * f, od, do: dok });
+  if (t < s.start_s) {
+    // Dolot: znane miejsce wylotu (migracja 107) — statek leci po mapie; bez niego stoi przy A i czeka na start.
+    const Z = s.dolot_x != null && s.dolot_od_s ? { x: s.dolot_x, y: s.dolot_y } : null;
+    const f = Z ? Math.min(1, Math.max(0, (t - s.dolot_od_s) / Math.max(1, s.start_s - s.dolot_od_s))) : 0;
+    return { etap: 'dolot', w_porcie: false, skad: s.dolot_z || null, dokad: s.a, odlot_s: s.dolot_od_s || null, przylot_s: s.start_s,
+      postep: f, pelny: false, ...(Z ? lot(Z, A, f) : { x: A.x, y: A.y, od: null, do: null }),
+      opis: `dolot ${s.dolot_z ? `z ${s.dolot_z} ` : ''}na ${s.a} · za ${ileCzasu(s.start_s - t)}` };
+  }
+  const c = (t - s.start_s) % T, p0 = t - c; // p0 — początek bieżącego cyklu (start załadunku)
+  if (c < L) return { etap: 'zaladunek', w_porcie: true, skad: s.a, dokad: s.b, odlot_s: p0 + L, przylot_s: p0 + L + F, postep: c / L, pelny: false,
+    x: A.x, y: A.y, od: null, do: null, opis: `załadunek na ${s.a} · odlot za ${ileCzasu(L - c)}` };
+  if (c < L + F) return { etap: 'lot', w_porcie: false, skad: s.a, dokad: s.b, odlot_s: p0 + L, przylot_s: p0 + L + F, postep: (c - L) / F, pelny: true,
+    ...lot(A, B, (c - L) / F), opis: `lot ${s.a} → ${s.b} · przylot za ${ileCzasu(L + F - c)}` };
+  if (c < 2 * L + F) return { etap: 'rozladunek', w_porcie: true, skad: s.b, dokad: s.a, odlot_s: p0 + 2 * L + F, przylot_s: p0 + T, postep: (c - L - F) / L,
+    pelny: true, x: B.x, y: B.y, od: null, do: null, opis: `rozładunek na ${s.b} · odlot za ${ileCzasu(2 * L + F - c)}` };
   const f = (c - 2 * L - F) / F;
-  return { x: s.bx + (s.ax - s.bx) * f, y: s.by + (s.ay - s.by) * f, kat: kat + Math.PI, opis: `powrót na ${s.a} · za ${dok(T - c)}` };
+  return { etap: 'powrot', w_porcie: false, skad: s.b, dokad: s.a, odlot_s: p0 + 2 * L + F, przylot_s: p0 + T, postep: f, pelny: false,
+    ...lot(B, A, f), opis: `powrót ${s.b} → ${s.a} · przylot za ${ileCzasu(T - c)}` };
 }
 
 export function utworzTTD(m) {
@@ -205,16 +225,60 @@ export function utworzTTD(m) {
         try { trasy = (await api('ttd_trasa_status', { id: t.id, status: s })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
       };
       tresc.append(h('ul.lista', trasy.map((t) => {
-        const faza = h('span');
-        const tik = () => { faza.textContent = t.status === 'aktywna' && t.start_s ? fazaStatku(t, terazS()).opis : ''; };
+        // Gdzie jest statek: teraz (w porcie / w nadprzestrzeni z postępem), skąd i dokąd, wylot i przylot (czas gry
+        // i za ile), co wiezie, co dalej. Odświeżane co sekundę z zegara świata.
+        const faza = h('div');
+        const ladunekOpis = `${liczba(t.ilosc_t)} t · ${t.towar_nazwa} (${t.tryb === 'fracht' ? 'fracht za opłatą' : 'handel własny'})`;
+        const tik = () => {
+          if (!(t.status === 'aktywna' && t.start_s)) { wyczysc(faza); return; }
+          const teraz = terazS(), p = fazaStatku(t, teraz);
+          const pct = `${Math.round(p.postep * 100)}%`;
+          const wiersz = (k, ...v) => h('tr', h('th', k), h('td', ...v));
+          const kiedy = (s) => (s ? `${czasGry(s)} · ${s > teraz ? `za ${ileCzasu(s - teraz)}` : `${ileCzasu(teraz - s)} temu`}` : 'nieznany');
+          const teraz_ = {
+            dolot: p.skad ? `w nadprzestrzeni: ${p.skad} → ${p.dokad} · ${pct} drogi` : `w drodze do ${p.dokad} (dolot do portu załadunku)`,
+            zaladunek: `w porcie ${p.skad} — załadunek · ${pct}`,
+            lot: `w nadprzestrzeni: ${p.skad} → ${p.dokad} · ${pct} drogi`,
+            rozladunek: `w porcie ${p.skad} — rozładunek · ${pct}`,
+            powrot: `w nadprzestrzeni: ${p.skad} → ${p.dokad} · ${pct} drogi`,
+          }[p.etap];
+          const ladunek = {
+            dolot: 'pusty — leci po pierwszy ładunek',
+            zaladunek: `ładuje: ${ladunekOpis}`,
+            lot: ladunekOpis,
+            rozladunek: `rozładowuje: ${ladunekOpis}`,
+            powrot: 'pusty — wraca po kolejny ładunek',
+          }[p.etap];
+          const dalej = {
+            dolot: `załadunek na ${t.a}, potem lot do ${t.b}`,
+            zaladunek: `lot do ${t.b} z ładunkiem`,
+            lot: `rozładunek na ${t.b}`,
+            rozladunek: `powrót na ${t.a}`,
+            powrot: `załadunek na ${t.a} i kolejny kurs do ${t.b}`,
+          }[p.etap];
+          wyczysc(faza).append(h('table.tabela.mapa-ttd-stan',
+            wiersz('Teraz', teraz_),
+            p.w_porcie
+              ? wiersz(`Odlot do ${p.dokad}`, kiedy(p.odlot_s))
+              : wiersz('Wylot', `${p.skad || '—'} · ${kiedy(p.odlot_s)}`),
+            wiersz(p.w_porcie ? `Przylot na ${p.dokad}` : `Przylot na ${p.dokad}`, kiedy(p.przylot_s)),
+            wiersz('Ładunek', ladunek),
+            wiersz('Potem', dalej)));
+        };
         tik();
         const zegar = setInterval(() => (faza.isConnected ? tik() : clearInterval(zegar)), 1000);
+        const kap = t.kapitan;
+        const kapitan = kap ? h('div.maly-tekst.mapa-ttd-kapitan',
+          h('span', 'Kapitan: '), h('b', kap.imie),
+          h('span' + (kap.premium ? '.mapa-ttd-premium' : '.slaby'), kap.premium ? ' · premium' : ' · z przydziału'),
+          kap.bonusy?.length ? h('span.slaby', ` · ${kap.bonusy.join(', ')}`) : null) : null;
         return h('li.mapa-ttd-trasa',
           h('div.rzad', h('b.rozpycha', `${t.a} → ${t.b}`),
             h('span.maly-tekst' + (t.status === 'aktywna' ? '.status-dostepny' : t.status === 'wstrzymana' ? '.status-nieobecny' : '.slaby'),
               { aktywna: 'w trasie', wstrzymana: 'wstrzymana', szkic: 'szkic' }[t.status] || t.status)),
           h('div.slaby.maly-tekst', `${t.statek} · ${t.towar_nazwa} · ${liczba(t.ilosc_t)} t · `
             + (t.tryb === 'fracht' ? `fracht za ${liczba(t.oplata_kr_t)} kr/t` : 'handel własny')),
+          kapitan,
           t.status === 'aktywna' ? h('div.maly-tekst.mapa-ttd-faza', faza) : null,
           kartaWyniku(t),
           t.ostatnie?.length ? h('details.mapa-ttd-kursy', h('summary.slaby.maly-tekst', 'Ostatnie kursy'),
@@ -529,7 +593,62 @@ export function utworzTTD(m) {
       h('div.rzad', { style: 'gap:6px;margin-top:8px;flex-wrap:wrap' },
         h('button.przycisk.maly', { type: 'button', onclick: () => otworzStocznie(f.id) }, 'Kup statek'),
         h('button.przycisk.maly.drugi', { type: 'button', disabled: !f.flota.length, onclick: () => otworzProjekt({}) }, 'Nowa trasa')),
+      sekcjaKapitanow(f),
       info);
+  }
+
+  // Kapitanowie firmy: każdy statek ma kapitana — z przydziału (zwykły, rangi 0–1, w utrzymaniu statku) albo premium
+  // (zatrudniony w porcie siedziby: lepsze rangi i bonusy, pensja; wozi najcenniejsze unikaty). api/ttd.php.
+  function sekcjaKapitanow(f) {
+    const el = h('details.mapa-ttd-kursy', { open: true }, h('summary.maly-tekst', 'Kapitanowie'));
+    const tresc = h('div', h('p.slaby.maly-tekst', 'Łączenie z biurem portowym…'));
+    el.append(tresc);
+    const bonusy = (b) => (b?.length ? b.join(', ') : 'bez bonusów');
+    const wczytaj = async (komunikat) => {
+      let d, st;
+      try {
+        [d, st] = await Promise.all([api('ttd_kapitanowie', undefined, { firma_id: f.id }), api('ttd_statki').then((x) => x.statki || [])]);
+      } catch (e) { wyczysc(tresc).append(h('p.slaby.maly-tekst', e.message)); return; }
+      statki = st;
+      const flota = st.filter((s) => s.firma_id === f.id);
+      const akcja = async (nazwa, dane, ok) => {
+        try { await api(nazwa, { firma_id: f.id, ...dane }); stanFirm = null; trasy = []; wczytaj(ok); } catch (e) { wyczysc(blad).append(h('div.komunikat.blad', e.message)); }
+      };
+      const blad = h('div');
+      wyczysc(tresc).append(
+        komunikat ? h('div.komunikat.ok', komunikat) : '', blad,
+        h('div.slaby.maly-tekst', 'Na statkach'),
+        flota.length ? h('ul.lista', flota.map((s) => h('li',
+          h('div.rzad', h('b.rozpycha', s.nazwa), s.kapitan ? h('span.maly-tekst' + (s.kapitan.premium ? '.mapa-ttd-premium' : '.slaby'), s.kapitan.premium ? 'premium' : 'z przydziału') : null),
+          s.kapitan ? h('div.slaby.maly-tekst', `${s.kapitan.imie} · ${bonusy(s.kapitan.bonusy)}`) : null))) : h('p.slaby.maly-tekst', 'Brak statków.'),
+        h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Zatrudnieni (premium) · ${d.zatrudnieni.length}`),
+        d.zatrudnieni.length ? h('ul.lista', d.zatrudnieni.map((k) => {
+          const wybor = h('select', { onchange: () => akcja('ttd_kapitan_przydziel', { osoba_id: k.osoba_id, statek_id: wybor.value }, `${k.imie}: przydział zmieniony.`) },
+            h('option', { value: '' }, 'rezerwa (bez statku)'),
+            flota.map((s) => h('option', { value: s.id, selected: s.id === k.statek_id }, s.nazwa)));
+          return h('li',
+            h('div.rzad', h('b.rozpycha', k.imie), h('span.slaby.maly-tekst', `${kwota(k.pensja_kr_doba)}/dobę`)),
+            h('div.slaby.maly-tekst', [k.gatunek, k.wiek ? `${k.wiek} lat` : '', bonusy(k.bonusy)].filter(Boolean).join(' · ')),
+            k.opis ? h('div.slaby.maly-tekst', k.opis) : null,
+            h('div.rzad', { style: 'gap:6px;margin-top:4px;flex-wrap:wrap' }, wybor,
+              h('button.przycisk.maly.zly', { type: 'button', onclick: () => {
+                if (confirm(`Zwolnić kapitana ${k.imie}? Jego statek wróci do kapitana z przydziału.`)) akcja('ttd_kapitan_zwolnij', { osoba_id: k.osoba_id }, `${k.imie} zwolniony.`);
+              } }, 'Zwolnij')));
+        })) : h('p.slaby.maly-tekst', 'Nikogo — statki prowadzą kapitanowie z przydziału.'),
+        h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, d.port ? `Do zatrudnienia w porcie ${d.port}` : 'Do zatrudnienia'),
+        !d.port ? h('p.slaby.maly-tekst', 'Firma nie ma siedziby — kapitanów premium zatrudnia się w jej porcie.')
+          : d.w_porcie.length ? h('ul.lista', d.w_porcie.map((k) => h('li',
+            h('div.rzad', h('b.rozpycha', k.imie), h('span.slaby.maly-tekst', `${kwota(k.pensja_kr_doba)}/dobę`)),
+            h('div.slaby.maly-tekst', [k.gatunek, k.wiek ? `${k.wiek} lat` : '', bonusy(k.bonusy)].filter(Boolean).join(' · ')),
+            k.opis ? h('div.slaby.maly-tekst', k.opis) : null,
+            h('div.rzad', { style: 'gap:6px;margin-top:4px;align-items:center;flex-wrap:wrap' },
+              h('button.przycisk.maly', { type: 'button', onclick: () => akcja('ttd_kapitan_zatrudnij', { klucz: k.klucz }, `Zatrudniono: ${k.imie}. Przydziel go do statku.`) },
+                `Zatrudnij · zaliczka ${kwota(k.zaliczka_kr)}`),
+              h('span.slaby.maly-tekst', `odlatuje ${czasGry(k.odlot_s)}`)))))
+            : h('p.slaby.maly-tekst', 'W porcie nie ma teraz wolnych kapitanów — zajrzyj później.'));
+    };
+    wczytaj();
+    return el;
   }
 
   async function otworzFirme(komunikat) {
@@ -750,10 +869,12 @@ export function utworzTTD(m) {
       const c = moje.has(s.trasa) ? '#ffd166' : '#4de2c9';
       g.save();
       g.fillStyle = c; g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 10;
-      if (p.kat === null) {
+      if (!p.od) {
         g.lineWidth = 1.5; g.beginPath(); g.arc(sx, sy, 6, 0, Math.PI * 2); g.stroke();
       } else {
-        g.translate(sx, sy); g.rotate(p.kat);
+        // Grot w kierunku lotu: kąt z punktów odcinka już na ekranie (na mapie północ ma rosnące y, na ekranie y rośnie w dół).
+        const [x1, y1] = m.naEkran(p.od.x, p.od.y), [x2, y2] = m.naEkran(p.do.x, p.do.y);
+        g.translate(sx, sy); g.rotate(Math.atan2(y2 - y1, x2 - x1));
         g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, 5); g.lineTo(-3, 0); g.lineTo(-6, -5); g.closePath(); g.fill();
       }
       g.restore();

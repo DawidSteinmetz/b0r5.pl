@@ -45,3 +45,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 011 | `011_ttd_kapitanowie.sql` (migracja 105, kapitanowie statków — NPC z kartą EotE, czas załadunku trasy) | ⬜ do wykonania | ⬜ do wykonania |
 | 012 | `012_gospodarka_unikaty.sql` (migracja 106, światy z unikalnymi surowcami, cechy przewozu, tabele artefaktów) | ⬜ do wykonania | ⬜ do wykonania |
 | 013 | `013_kontrakty_niejawne.prywatne.sql` (ukryte pary wymiany, pierwszy artefakt z kartridżem) | ⬜ do wykonania | ⬜ do wykonania |
+| 014 | `014_ttd_dolot.sql` (migracja 107, skąd i kiedy statek wyleciał do portu załadunku) | ⬜ do wykonania | ⬜ do wykonania |

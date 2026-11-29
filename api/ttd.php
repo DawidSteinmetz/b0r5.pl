@@ -294,7 +294,7 @@ function obsluz_ttd(string $akcja, bool $post): void
         case 'ttd_trasy':
             $u = wymagaj_logowania();
             ttd_rozlicz();
-            odpowiedz(['trasy' => ttd_trasy_firm(ttd_moje_firmy($u)), 'dostepna' => ttd_dostepna()]);
+            odpowiedz(['trasy' => ttd_trasy_firm(ttd_moje_firmy($u)), 'dostepna' => ttd_dostepna(), 'blad_rozliczen' => $GLOBALS['ttd_blad_rozliczen'] ?? null]);
 
         case 'ttd_trasa_zapisz':
             if (!$post) blad('Zła metoda.', 405);
@@ -1095,6 +1095,7 @@ function ttd_rozlicz(): void
     } catch (Throwable $e) {
         if ($wlasna && $db->inTransaction()) $db->rollBack();
         dziennik_bledow('ttd_rozlicz: ' . $e->getMessage() . ' w ' . basename($e->getFile()) . ':' . $e->getLine());
+        $GLOBALS['ttd_blad_rozliczen'] = $e->getMessage(); // lista tras pokaże graczowi, że kursy nie są rozliczane
     }
 }
 

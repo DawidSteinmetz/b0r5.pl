@@ -98,6 +98,7 @@ export function utworzTTD(m) {
   let wykresy = true;
   try { wykresy = localStorage.getItem('hololink.mapa.ttdWykresy') !== '0'; } catch { /* bez pamięci */ }
   let trasy = [];
+  let bladRozliczen = null;    // błąd serwera przy rozliczaniu kursów (ttd_trasy) — pokazany na liście tras
   let statkiWLocie = [];        // aktywne trasy wszystkich firm (ttd_mapa)
   let trasyWidoczne = false;
   let projekt = null;           // { a, b, statek, towar, ilosc, oplata, id?, status }
@@ -136,7 +137,15 @@ export function utworzTTD(m) {
   const wczytajStatki = () => wczytajPkb();
   async function wczytajTrasy() {
     if (gosc) return;
-    try { trasy = (await api('ttd_trasy')).trasy || []; m.odswiez(); } catch { trasy = []; }
+    try { const d = await api('ttd_trasy'); trasy = d.trasy || []; bladRozliczen = d.blad_rozliczen || null; m.odswiez(); } catch { trasy = []; }
+  }
+  // Odczyt w tle: lista tras otwarta — po rozliczeniu kursu (kursy, start cyklu, status, komunikat) rysuje się od nowa,
+  // żeby nie pokazywać stanu sprzed rozładunku.
+  const podpisTras = (l) => l.map((t) => [t.id, t.kursow, t.start_s, t.status, t.komunikat, t.zatrzymaj_po, t.obieg_s].join(':')).join('|') + '|' + bladRozliczen;
+  async function odswiezListe() {
+    const przed = podpisTras(trasy);
+    await wczytajTrasy();
+    if (podpisTras(trasy) !== przed && !panel.hidden && pTrasy.classList.contains('wl')) otworzListe(null, panel.scrollTop);
   }
   async function rynek(nazwa) {
     if (!nazwa) return [];
@@ -217,7 +226,7 @@ export function utworzTTD(m) {
       wynik, h('div.slaby.maly-tekst', { style: 'margin-top:6px' }, 'Kalkulacja (ceny dziś, czas świata)'), kalk);
   }
 
-  function otworzListe(wyroznij = null) {
+  function otworzListe(wyroznij = null, przewin = null) {
     projekt = null; czekaNa = null;
     trasyWidoczne = true;
     pTrasy.classList.add('wl'); pNowa.classList.remove('wl'); pTowary.classList.remove('wl'); towarWybrany = null; rysujLegende(); pFirma.classList.remove('wl'); pStocznia.classList.remove('wl'); wyborPlanety = null; stoczniePokaz = false;
@@ -225,8 +234,9 @@ export function utworzTTD(m) {
     m.schowajInne?.(panel);
     const tresc = h('div', h('p.slaby.maly-tekst', 'Ładowanie tras...'));
     wyczysc(panel).append(glowa('Trasy transportowców'), tresc);
-    wczytajTrasy().then(() => {
+    (przewin !== null ? Promise.resolve() : wczytajTrasy()).then(() => {
       wyczysc(tresc);
+      if (bladRozliczen) tresc.append(h('div.komunikat.blad', `Serwer nie rozliczył kursów: ${bladRozliczen}`));
       if (!trasy.length) {
         tresc.append(h('p.slaby.maly-tekst', 'Twoje firmy nie mają jeszcze tras. Zaprojektuj pierwszą: „Nowa trasa” albo karta planety.'));
         return;
@@ -326,6 +336,7 @@ export function utworzTTD(m) {
       })),
       h('p.slaby.maly-tekst', 'Kurs: załadunek na A → lot → rozładunek na B → powrót. Czas w porcie zależy od jakości portu, klasy statku, kapitana i magazynów (brak towaru — statek czeka). Rozliczenie przy rozładunku; utrzymanie floty, pensje i odsetki schodzą z rachunku firmy w czasie świata.'));
       m.odswiez();
+      if (przewin !== null) panel.scrollTop = przewin;
       if (wyroznij !== null) panel.querySelector(`[data-trasa="${wyroznij}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
   }
@@ -1221,7 +1232,7 @@ export function utworzTTD(m) {
   const odczyt = setInterval(() => {
     if (!pasek.isConnected) { clearInterval(odczyt); return; }
     odOdczytu += 10;
-    if (odOdczytu >= 60 || zegarSwiata().tempo > 60 || trasy.some((t) => t.status === 'aktywna')) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) wczytajTrasy(); }
+    if (odOdczytu >= 60 || zegarSwiata().tempo > 60 || trasy.some((t) => t.status === 'aktywna')) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) odswiezListe(); }
   }, 10000);
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});

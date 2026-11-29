@@ -237,7 +237,14 @@ export default {
     const wspTekst = h('span');
     const czasMapy = h('b.mapa-czas', czasGry());
     const wsp = h('div.mapa-wsp', wspTekst, czasMapy); // tempo świata (zarządca czasu) — w doku systemu (js/system.js)
-    const zegarCzasu = setInterval(() => { if (!czasMapy.isConnected && czasMapy.dataset.byl) { clearInterval(zegarCzasu); return; } if (czasMapy.isConnected) czasMapy.dataset.byl = '1'; czasMapy.textContent = czasGry(); }, 1000);
+    // Poza telefonem współrzędne i data siedzą w dolnym pasku systemu (#dok-info, js/system.js); znikają z nim, gdy mapa się zamyka.
+    const naTelefonie = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600; // jak `telefon` niżej
+    const dokInfo = !naTelefonie ? document.getElementById('dok-info') : null;
+    const zegarCzasu = setInterval(() => {
+      if (!plotno.isConnected && czasMapy.dataset.byl) { clearInterval(zegarCzasu); if (dokInfo && wsp.parentNode === dokInfo) wsp.remove(); return; }
+      if (plotno.isConnected) czasMapy.dataset.byl = '1';
+      czasMapy.textContent = czasGry();
+    }, 1000);
     // Skala mapy w rogu: pasek „okrągłej” długości (m, km, j.a., pc, lata świetlne) i zbliżenie.
     const skalaPasek = h('i'), skalaNapis = h('span'), skalaZoom = h('small');
     const mojKwadratEl = h('small', { hidden: true }); // kwadrat siatki, w którym jestem
@@ -465,7 +472,8 @@ export default {
       } });
     w.append(plotno,
       h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), przyciskiRzad = h('div.mapa-przyciski', ttd.pasek, przyciskSzlaki, przyciskFloty, przyciskGwiazd), h('div.mapa-lamanie'), ttd.legenda, skalaEl),
-      panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, podpowiedz, wsp, ladowanie);
+      panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, podpowiedz, dokInfo ? '' : wsp, ladowanie);
+    if (dokInfo) dokInfo.replaceChildren(wsp);
 
     const c = plotno.getContext('2d');
     const cw = warstwa.getContext('2d');

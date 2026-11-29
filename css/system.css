@@ -1387,3 +1387,9 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-stan th, .mapa-ttd-stan td { padding: 5px 6px; vertical-align: top; }
 .mapa-ttd-kapitan { margin-top: 4px; }
 .mapa-ttd-premium { color: #ffd166; }
+
+/* Współrzędne pod kursorem i data świata mapy galaktyki w dolnym pasku (js/aplikacje/mapa.js → #dok-info). */
+#dok-info { display: inline-flex; align-items: center; }
+#dok-info:empty { display: none; }
+#dok-info .mapa-wsp { position: static; flex-direction: row; align-items: baseline; gap: 12px; padding: 0 8px; font-size: 12px; white-space: nowrap; text-shadow: none; }
+#dok-info .mapa-czas { font-size: 13px; }

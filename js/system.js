@@ -757,7 +757,8 @@ function rysujDokTempo(z) {
 dok.replaceChildren(
   h('div#dok-lewo', przyciskUstawien, przyciskPrzewodnika, ...(TELEFON ? [przyciskDostosuj] : []), dokAplikacjiLewo),
   h('div#dok-srodek', document.getElementById('dok-wstecz'), document.getElementById('dok-dom'), document.getElementById('dok-blokada')),
-  h('div#dok-prawo', dokAplikacji, przyciskPelnegoApp, ...(TELEFON ? [] : [przyciskDostosuj]), przyciskZegaraDoku, przyciskIkonPulpitu, przyciskDzwieku, przyciskDanych, dokTempo),
+  h('div#dok-prawo', dokAplikacji, przyciskPelnegoApp, ...(TELEFON ? [] : [przyciskDostosuj]), przyciskZegaraDoku, przyciskIkonPulpitu, przyciskDzwieku, przyciskDanych,
+    h('div#dok-info'), dokTempo), // #dok-info: współrzędne i data mapy galaktyki (js/aplikacje/mapa.js), gdy mapa jest otwarta
 );
 // Ikonki aplikacji: domyślnie po prawej stronie doku; { strona: 'lewo' } — po lewej (np. „gdzie lecę” na mapie).
 function ustawDokAplikacji(przyciski) {

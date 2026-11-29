@@ -67,7 +67,8 @@ export async function panelCzasu(kontener) {
     const minuty = h('input', { type: 'number', min: 0, step: 1, value: 5, style: 'max-width:90px' });
     const notatka = h('input', { placeholder: 'Notatka dla MG (opcjonalnie)', maxlength: 500 });
     const licznik = h('span');
-    const tik = () => { licznik.textContent = ileZostalo(Math.floor(p.koniec - terazS())); // czas świata (instancja: jej zegar) };
+    // Odliczanie z czasu świata (instancja: jej zegar).
+    const tik = () => { licznik.textContent = ileZostalo(Math.floor(p.koniec - terazS())); };
     tik();
     const zegar = setInterval(() => (licznik.isConnected ? tik() : clearInterval(zegar)), 1000);
     const zmien = async (ile) => {

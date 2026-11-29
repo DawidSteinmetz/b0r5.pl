@@ -732,6 +732,7 @@ html.z-tlem #ekran::before {
 .mapa-ttd-legenda i, .mapa-ttd-udzialy i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .mapa-ttd-panel { z-index: 5; }
 .mapa-ttd-pole { margin: 8px 0; }
+.mapa-ttd-pole > label { display: block; margin-bottom: 3px; }
 .mapa-ttd-pole select, .mapa-ttd-pole input { width: 100%; box-sizing: border-box; }
 .mapa-ttd-pasek { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 6px 0; background: rgba(255, 255, 255, 0.05); }
 .mapa-ttd-pasek i { display: block; height: 100%; opacity: 0.85; }
@@ -761,6 +762,15 @@ html.z-tlem #ekran::before {
 .mapa-ttd-bilans:hover { color: var(--akcent); }
 .mapa-ttd-bilans .slaby { flex-basis: 100%; font-size: 10px; }
 .mapa-ttd-panel { width: min(400px, calc(100% - 24px)); }
+.mapa-ttd-blok { border: 1px solid var(--linia); border-radius: var(--promien); padding: 10px 12px; margin: 8px 0; background: rgba(5, 8, 10, 0.45); }
+.mapa-ttd-blok input { width: 100%; box-sizing: border-box; }
+.mapa-ttd-katalog { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.mapa-ttd-statek { border: 1px solid var(--linia); border-left: 3px solid #ffd166; border-radius: var(--promien); padding: 8px 10px; background: rgba(5, 8, 10, 0.5); }
+.mapa-ttd-statek.niedostepny { opacity: 0.45; border-left-color: var(--linia); }
+.mapa-ttd-statek input { flex: 1; min-width: 0; }
+.mapa-ttd-cena { color: #ffd166; white-space: nowrap; }
+.mapa-ttd-cechy { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
+.mapa-ttd-cechy span { font-size: 10px; letter-spacing: 0.04em; padding: 1px 6px; border: 1px solid var(--linia); border-radius: 999px; color: var(--tekst-slaby); }
 @media (max-width: 760px) {
   .mapa-ttd-przycisk { min-width: 0; padding: 5px 7px; }
   .mapa-ttd-przycisk > span:last-child { display: none; }

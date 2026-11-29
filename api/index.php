@@ -194,7 +194,10 @@ function wczytaj(string $nazwa, $domyslne = [])
 function zmien(string $nazwa, callable $fn, $domyslne = [])
 {
     $db = baza_dokumentu($nazwa);
-    $db->beginTransaction();
+    // Zapis wewnątrz innego zapisu na tym samym połączeniu (np. bank w trakcie zmiany firm) dołącza do
+    // zewnętrznej transakcji — PDO nie pozwala otworzyć drugiej. Zatwierdza i wycofuje ten zewnętrzny.
+    $zagniezdzony = $db->inTransaction();
+    if (!$zagniezdzony) $db->beginTransaction();
     try {
         $q = $db->prepare('INSERT IGNORE INTO datapad_dane (nazwa, payload) VALUES (?, ?)');
         $q->execute([$nazwa, json_encode($domyslne, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
@@ -211,10 +214,10 @@ function zmien(string $nazwa, callable $fn, $domyslne = [])
         $wynik = $fn($dane);
         $q = $db->prepare('UPDATE datapad_dane SET payload = ?, zmieniono = CURRENT_TIMESTAMP WHERE nazwa = ?');
         $q->execute([json_encode($dane, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $nazwa]);
-        $db->commit();
+        if (!$zagniezdzony) $db->commit();
         return $wynik;
     } catch (Throwable $e) {
-        if ($db->inTransaction()) $db->rollBack();
+        if (!$zagniezdzony && $db->inTransaction()) $db->rollBack();
         throw $e;
     }
 }

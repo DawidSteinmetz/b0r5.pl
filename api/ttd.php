@@ -90,7 +90,7 @@ function ttd_trasy_firm(array $firmy): array
             'towar' => $r['towar'], 'towar_nazwa' => $r['towar_nazwa'] ?? $r['towar'], 'ilosc_t' => (float) $r['ilosc_t'],
             'oplata_kr_t' => (float) $r['oplata_kr_t'], 'status' => $r['status'],
             'tryb' => $r['tryb'] ?? 'handel', 'start_s' => isset($r['start_s']) ? (int) $r['start_s'] : null,
-            'obieg_s' => (int) ($r['obieg_s'] ?? 0), 'lot_s' => (int) ($r['lot_s'] ?? 0), 'ladunek_s' => TTD_LADUNEK_S,
+            'obieg_s' => (int) ($r['obieg_s'] ?? 0), 'lot_s' => (int) ($r['lot_s'] ?? 0), 'ladunek_s' => (int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S,
             'kursow' => (int) ($r['kursow'] ?? 0), 'przychod' => (int) ($r['przychod'] ?? 0), 'koszt' => (int) ($r['koszt'] ?? 0),
             'ostatni_kurs_s' => isset($r['ostatni_kurs_s']) ? (int) $r['ostatni_kurs_s'] : null, 'komunikat' => $r['komunikat'] ?? null,
             'ostatnie' => ttd_ostatnie_kursy((int) $r['id'])];
@@ -102,6 +102,7 @@ function obsluz_ttd(string $akcja, bool $post): void
 {
     if (!str_starts_with($akcja, 'ttd_')) return;
     obsluz_ttd_firmy($akcja, $post);
+    obsluz_ttd_kapitanowie($akcja, $post);
     switch ($akcja) {
         case 'ttd_mapa':
             ttd_rozlicz();
@@ -114,10 +115,16 @@ function obsluz_ttd(string $akcja, bool $post): void
             ttd_rozlicz();
             $id = (int) (wejscie()['id'] ?? 0);
             $firmy = ttd_moje_firmy($u);
-            $q = polaczenie_bazy()->prepare('SELECT firma_id FROM ttd_trasy WHERE id = ?');
+            $q = polaczenie_bazy()->prepare('SELECT firma_id, statek_id, towar, ilosc_t FROM ttd_trasy WHERE id = ?');
             $q->execute([$id]);
-            if (!isset($firmy[(string) $q->fetchColumn()])) blad('Nie ma takiej trasy w twoich firmach.', 404);
-            if ((wejscie()['status'] ?? '') === 'aktywna') ttd_uruchom($id); else ttd_zatrzymaj($id);
+            $tr = $q->fetch(PDO::FETCH_ASSOC) ?: [];
+            if (!isset($firmy[(string) ($tr['firma_id'] ?? '')])) blad('Nie ma takiej trasy w twoich firmach.', 404);
+            if ((wejscie()['status'] ?? '') === 'aktywna') {
+                // Unikaty (migracja 106): limit ładunku na kurs i doświadczony kapitan — sprawdzane przy uruchomieniu.
+                $powod = ttd_sprawdz_przewoz((string) $tr['firma_id'], (string) $tr['statek_id'], (string) $tr['towar'], (float) $tr['ilosc_t'], true);
+                if ($powod !== null) blad($powod);
+                ttd_uruchom($id);
+            } else ttd_zatrzymaj($id);
             odpowiedz(['ok' => true, 'trasy' => ttd_trasy_firm($firmy)]);
 
         case 'ttd_statki':
@@ -128,7 +135,9 @@ function obsluz_ttd(string $akcja, bool $post): void
                     $statki[] = ['firma_id' => (string) $f['id'], 'firma' => $f['nazwa'], 'id' => (string) ($s['id'] ?? ''),
                         'nazwa' => (string) ($s['nazwa'] ?? 'Statek'), 'ladownosc_t' => (float) ($s['ladownosc'] ?? 0), 'stan' => (string) ($s['stan'] ?? ''),
                         'hipernaped' => (float) ($s['hipernaped'] ?? 2), 'kategorie' => $s['kategorie'] ?? null, 'planeta' => $s['planeta'] ?? null,
-                        'utrzymanie_kr_doba' => (float) ($s['utrzymanie_kr_doba'] ?? 0)];
+                        'utrzymanie_kr_doba' => (float) ($s['utrzymanie_kr_doba'] ?? 0),
+                        // ranga kapitana dla wymagań przewozu unikatów (Pilotaż kosmiczny albo Astronawigacja; null — bez kapitana)
+                        'kapitan_ranga' => ttd_ranga_przewozu((string) $f['id'], (string) ($s['id'] ?? ''))];
                 }
             }
             odpowiedz(['statki' => $statki]);
@@ -163,6 +172,9 @@ function obsluz_ttd(string $akcja, bool $post): void
             $ladownosc = (float) ($statek['ladownosc'] ?? 0);
             if ($ilosc <= 0) blad('Podaj ilość ładunku w tonach.');
             if ($ladownosc > 0 && $ilosc > $ladownosc) blad("Statek zabierze najwyżej {$ladownosc} t.");
+            // Unikaty (migracja 106): limit ładunku na kurs zawsze; kapitan z rangą — dopiero przy uruchomieniu trasy.
+            $powod = ttd_sprawdz_przewoz($fid, $sid, $towar, $ilosc, ($w['status'] ?? '') === 'aktywna');
+            if ($powod !== null) blad($powod);
             $oplata = round(max(0, (float) ($w['oplata_kr_t'] ?? 0)), 2);
             $tryb = ($w['tryb'] ?? '') === 'fracht' ? 'fracht' : 'handel';
             if ($tryb === 'fracht' && $oplata <= 0) blad('Fracht: podaj opłatę tranzytową w kr/t.');
@@ -239,25 +251,25 @@ const TTD_KREDYT_PROCENT_ROK = 4.0;   // oprocentowanie roczne (naliczanie: etap
 // wprowadzenia pojazdów w OpenTTD. hipernaped: klasa napędu (1 — dwa razy szybszy skok niż 2, 3 — półtora raza
 // wolniejszy). kategorie: jakie ładunki wolno wozić (null — każde).
 const TTD_KLASY = [
-    'yt1300' => ['nazwa' => 'YT-1300 (lekki frachtowiec)', 'ladownosc_t' => 100, 'cena_kr' => 800000, 'utrzymanie_kr_doba' => 600, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'yt1300' => ['nazwa' => 'YT-1300 (lekki frachtowiec)', 'ladownosc_t' => 100, 'cena_kr' => 800000, 'utrzymanie_kr_doba' => 600, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'opis' => 'Tani i wszędobylski. Mały ładunek, dobry na drogie towary.'],
-    'ghtroc720' => ['nazwa' => 'Ghtroc 720', 'ladownosc_t' => 135, 'cena_kr' => 1000000, 'utrzymanie_kr_doba' => 700, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'ghtroc720' => ['nazwa' => 'Ghtroc 720', 'ladownosc_t' => 135, 'cena_kr' => 1000000, 'utrzymanie_kr_doba' => 700, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'opis' => 'Lekki frachtowiec o nieco większej ładowni niż YT-1300.'],
-    'chlodniczy' => ['nazwa' => 'Frachtowiec chłodniczy', 'ladownosc_t' => 2000, 'cena_kr' => 30000000, 'utrzymanie_kr_doba' => 9000, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => ['zywnosc', 'medycyna'],
+    'chlodniczy' => ['nazwa' => 'Frachtowiec chłodniczy', 'ladownosc_t' => 2000, 'cena_kr' => 30000000, 'utrzymanie_kr_doba' => 9000, 'ladowanie_t_h' => 4000, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => ['zywnosc', 'medycyna'],
         'opis' => 'Szybki, z ładownią chłodzoną: żywność i medykamenty.'],
-    'kontenerowiec' => ['nazwa' => 'Frachtowiec kontenerowy', 'ladownosc_t' => 6000, 'cena_kr' => 25000000, 'utrzymanie_kr_doba' => 7000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'kontenerowiec' => ['nazwa' => 'Frachtowiec kontenerowy', 'ladownosc_t' => 6000, 'cena_kr' => 25000000, 'utrzymanie_kr_doba' => 7000, 'ladowanie_t_h' => 6000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'opis' => 'Uniwersalny przewoźnik dóbr przemysłowych i technicznych.'],
-    'gr75' => ['nazwa' => 'GR-75 (transportowiec średni)', 'ladownosc_t' => 19000, 'cena_kr' => 80000000, 'utrzymanie_kr_doba' => 18000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'gr75' => ['nazwa' => 'GR-75 (transportowiec średni)', 'ladownosc_t' => 19000, 'cena_kr' => 80000000, 'utrzymanie_kr_doba' => 18000, 'ladowanie_t_h' => 12000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'opis' => 'Sprawdzony transportowiec średni.'],
-    'tankowiec' => ['nazwa' => 'Tankowiec', 'ladownosc_t' => 30000, 'cena_kr' => 90000000, 'utrzymanie_kr_doba' => 20000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => ['paliwo'],
+    'tankowiec' => ['nazwa' => 'Tankowiec', 'ladownosc_t' => 30000, 'cena_kr' => 90000000, 'utrzymanie_kr_doba' => 20000, 'ladowanie_t_h' => 30000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => ['paliwo'],
         'opis' => 'Wyłącznie paliwa: paliwo reaktorowe i gaz tibanna.'],
-    'action4' => ['nazwa' => 'Action IV (transportowiec)', 'ladownosc_t' => 75000, 'cena_kr' => 250000000, 'utrzymanie_kr_doba' => 45000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'action4' => ['nazwa' => 'Action IV (transportowiec)', 'ladownosc_t' => 75000, 'cena_kr' => 250000000, 'utrzymanie_kr_doba' => 45000, 'ladowanie_t_h' => 25000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'opis' => 'Masowiec CEC — kręgosłup handlu galaktycznego.'],
-    'botajef' => ['nazwa' => 'Barka rudowa Botajef', 'ladownosc_t' => 200000, 'cena_kr' => 400000000, 'utrzymanie_kr_doba' => 70000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['surowiec'],
+    'botajef' => ['nazwa' => 'Barka rudowa Botajef', 'ladownosc_t' => 200000, 'cena_kr' => 400000000, 'utrzymanie_kr_doba' => 70000, 'ladowanie_t_h' => 40000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['surowiec'],
         'opis' => 'Powolna, ogromna. Tylko surowce.'],
-    'action6' => ['nazwa' => 'Action VI (barka towarowa)', 'ladownosc_t' => 100000, 'cena_kr' => 320000000, 'utrzymanie_kr_doba' => 55000, 'hipernaped' => 2, 'od_roku' => 3, 'kategorie' => null,
+    'action6' => ['nazwa' => 'Action VI (barka towarowa)', 'ladownosc_t' => 100000, 'cena_kr' => 320000000, 'utrzymanie_kr_doba' => 55000, 'ladowanie_t_h' => 30000, 'hipernaped' => 2, 'od_roku' => 3, 'kategorie' => null,
         'opis' => 'Nowsza, większa wersja Action IV (od roku 3).'],
-    'gozanti_c' => ['nazwa' => 'Gozanti (krążownik transportowy)', 'ladownosc_t' => 8000, 'cena_kr' => 60000000, 'utrzymanie_kr_doba' => 15000, 'hipernaped' => 1, 'od_roku' => 5, 'kategorie' => null,
+    'gozanti_c' => ['nazwa' => 'Gozanti (krążownik transportowy)', 'ladownosc_t' => 8000, 'cena_kr' => 60000000, 'utrzymanie_kr_doba' => 15000, 'ladowanie_t_h' => 8000, 'hipernaped' => 1, 'od_roku' => 5, 'kategorie' => null,
         'opis' => 'Uzbrojony i szybki — na niebezpieczne szlaki (od roku 5).'],
 ];
 
@@ -441,11 +453,82 @@ function ttd_odl(array $a, array $b): float
 
 // Czasy kursu jak w projektancie (js/aplikacje/mapa_ttd.js, czasKursu): skok 3 h + 1 h na 150 pc (najwyżej 40 h)
 // dla hipernapędu klasy 2, plus wznoszenie i dolot po 1,5 h.
-function ttd_czasy(float $pc, float $hipernaped): array
+// Lot A → B: wznoszenie i dolot po 1,5 h (Pilotaż kapitana skraca) + skok 3 h + 1 h na 150 pc, najwyżej 40 h,
+// dla hipernapędu klasy 2 (Astronawigacja skraca). Ten sam wzór: js/aplikacje/mapa_ttd.js (czasKursu).
+function ttd_czasy(float $pc, float $hipernaped, ?array $bonusy = null): array
 {
-    $skok = min(40, 3 + $pc / 150) * ($hipernaped / 2);
-    $lot = (int) round((1.5 + $skok + 1.5) * 3600);
-    return ['lot_s' => $lot, 'obieg_s' => 2 * $lot + 2 * TTD_LADUNEK_S];
+    $b = $bonusy ?? ttd_bonusy(null);
+    $skok = min(40, 3 + $pc / 150) * ($hipernaped / 2) * $b['skok'];
+    return ['lot_s' => (int) round((2 * 1.5 * $b['wzlot'] + $skok) * 3600), 'skok_s' => (int) round($skok * 3600)];
+}
+
+// Jakość portu planety 1–5 z tego, co wie baza: najlepszy hangar (budynki_hangar.jakosc), liczba lądowisk
+// (lokalizacje typu ladowisko), urbanizacja (planety_gry) i dobowy obrót towarów (gosp_rynek). Coruscant — 5.
+function ttd_port_jakosc(string $planeta): int
+{
+    static $pamiec = [];
+    $k = mb_strtolower($planeta);
+    if (isset($pamiec[$k])) return $pamiec[$k];
+    $j = 1;
+    $db = polaczenie_bazy();
+    try {
+        $q = $db->prepare('SELECT p.id, g.urbanizacja FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id = p.id WHERE LOWER(p.nazwa) = LOWER(?) LIMIT 1');
+        $q->execute([$planeta]);
+        $p = $q->fetch(PDO::FETCH_ASSOC);
+        if ($p) {
+            $j = max($j, ['niska' => 2, 'wysoka' => 3][$p['urbanizacja'] ?? ''] ?? 1);
+            $q = $db->prepare("SELECT COUNT(*) FROM lokalizacje WHERE planeta_id = ? AND typ = 'ladowisko' AND status = 'aktywna'");
+            $q->execute([(int) $p['id']]);
+            $n = (int) $q->fetchColumn();
+            $j = max($j, $n >= 6 ? 4 : ($n >= 3 ? 3 : ($n >= 1 ? 2 : 1)));
+            try {
+                $q = $db->prepare('SELECT MAX(h.jakosc) FROM budynki_hangar h JOIN lokalizacje l ON l.id = h.lokalizacja_id WHERE l.planeta_id = ?');
+                $q->execute([(int) $p['id']]);
+                $j = max($j, (int) $q->fetchColumn());
+            } catch (Throwable $e) { /* bez tabeli hangarów */ }
+        }
+        $q = $db->prepare("SELECT COALESCE(SUM(produkcja_t_doba + zuzycie_t_doba), 0) FROM gosp_rynek WHERE LOWER(planeta) = LOWER(?) AND obieg = 'oficjalny_hurt'");
+        $q->execute([$planeta]);
+        $obrot = (float) $q->fetchColumn();
+        $j = max($j, $obrot >= 50e6 ? 5 : ($obrot >= 10e6 ? 4 : ($obrot >= 2e6 ? 3 : ($obrot >= 2e5 ? 2 : 1))));
+    } catch (Throwable $e) { /* brak danych — port prowincjonalny */ }
+    return $pamiec[$k] = max(1, min(5, $j));
+}
+
+const TTD_PORT_TEMPO = [1 => 0.4, 2 => 0.6, 3 => 0.8, 4 => 1.0, 5 => 1.25];   // mnożnik przeładunku wg jakości portu
+const TTD_PORT_ODPRAWA = [1 => 1.6, 2 => 1.3, 3 => 1.0, 4 => 0.8, 5 => 0.6];  // mnożnik 30-minutowej odprawy
+
+// Magazyny planety dla towaru: ile leży od ręki (ok. 2 doby produkcji ± zapas po dostawach i zakupach)
+// i jak szybko produkcja uzupełnia braki (t/dobę).
+function ttd_magazyn(string $planeta, string $towar, int $t): array
+{
+    $r = ttd_rynek($planeta, $towar);
+    $zapas = ttd_zapas($planeta, $towar, $t);
+    $baza = $r['prod'] > 0 ? 2 * $r['prod'] : 0.5 * $r['obrot'];
+    return ['dostepne_t' => max(0.0, $baza + $zapas), 'uzupelnianie_t_doba' => max($r['prod'], 0.1 * $r['obrot'], 100.0)];
+}
+
+// Czas w porcie: odprawa + przeładunek (tonaż / wydajność klasy statku × jakość portu), przy załadunku także
+// czekanie na brakujący towar (najwyżej 30 dni). Przywództwo kapitana skraca odprawę i przeładunek.
+function ttd_czas_portu(string $planeta, string $towar, float $ilosc, float $tempo_t_h, array $b, int $t, bool $zaladunek): array
+{
+    $j = ttd_port_jakosc($planeta);
+    $przeladunek = max(0, $ilosc) / max(1, $tempo_t_h * TTD_PORT_TEMPO[$j]) * 3600;
+    $czekanie = 0;
+    $dostepne = null;
+    if ($zaladunek) {
+        $m = ttd_magazyn($planeta, $towar, $t);
+        $dostepne = $m['dostepne_t'];
+        $czekanie = min(30 * 86400, max(0, $ilosc - $dostepne) / $m['uzupelnianie_t_doba'] * 86400);
+    }
+    return ['s' => (int) round((1800 * TTD_PORT_ODPRAWA[$j] + $przeladunek) * $b['ladunek'] + $czekanie),
+        'jakosc' => $j, 'czekanie_s' => (int) round($czekanie), 'dostepne_t' => $dostepne];
+}
+
+// Wydajność przeładunku statku (t/h) z klasy w katalogu.
+function ttd_tempo_ladowania(?array $statek): float
+{
+    return (float) (TTD_KLASY[$statek['klasa'] ?? '']['ladowanie_t_h'] ?? 10000);
 }
 
 // Rynek planety dla towaru: cena lokalna i dobowy obrót. Bez wiersza rynku — cena bazowa, mały obrót.
@@ -538,7 +621,10 @@ function ttd_rozlicz(): void
         foreach ($trasy as $t) {
             $T = (int) $t['obieg_s'];
             if ($T <= 0) continue;
-            $dostawa = TTD_LADUNEK_S + (int) $t['lot_s'] + TTD_LADUNEK_S; // koniec rozładunku w cyklu
+            $port = (int) ($t['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S;
+            $dostawa = $port + (int) $t['lot_s'] + $port; // koniec rozładunku w cyklu
+            $kap = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku($t['firma_id'], $t['statek_id']) : null;
+            $bon = $kap['bonusy'] ?? ttd_bonusy(null); // Negocjacje: lepsze ceny i większy udział we frachcie
             $start = (int) $t['start_s'];
             if ($teraz < $start + $dostawa) continue;
             $nalezne = intdiv($teraz - $start - $dostawa, $T) + 1;
@@ -559,10 +645,11 @@ function ttd_rozlicz(): void
                 $tk = $start + $nr * $T + $dostawa;
                 $cA = ttd_cena($rA, ttd_zapas($t['a_nazwa'], $t['towar'], $tk));
                 $cB = ttd_cena($rB, ttd_zapas($t['b_nazwa'], $t['towar'], $tk));
+                if ($t['tryb'] !== 'fracht') { $cA = round($cA * (1 - $bon['cena']), 2); $cB = round($cB * (1 + $bon['cena']), 2); }
                 $przewiezione = $ilosc;
                 $uwagi = null;
                 if ($t['tryb'] === 'fracht') {
-                    $maks = TTD_FRACHT_UDZIAL * max(0, $cB - $cA);
+                    $maks = (TTD_FRACHT_UDZIAL + $bon['fracht']) * max(0, $cB - $cA);
                     $koszt = 0;
                     if ((float) $t['oplata_kr_t'] > $maks) {
                         $przewiezione = 0; $przychod = 0;
@@ -611,11 +698,22 @@ function ttd_rozlicz(): void
             if ($dt < 86400) continue; // raz na dobę świata — bank trzyma każdą transakcję w jednym dokumencie
             $dni = $dt / 86400;
             $utrzymanie = 0;
-            foreach ($f['dane']['flota'] ?? [] as $s) $utrzymanie += (float) ($s['utrzymanie_kr_doba'] ?? 0);
+            $pensje = 0;
+            foreach ($f['dane']['flota'] ?? [] as $s) {
+                $kap = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? '')) : null;
+                $utrzymanie += (float) ($s['utrzymanie_kr_doba'] ?? 0) * ($kap['bonusy']['utrzymanie'] ?? 1); // Mechanika kapitana
+            }
+            if (ttd_kapitanowie_dostepni()) {
+                $qp = polaczenie_bazy()->prepare('SELECT COALESCE(SUM(pensja_kr_doba), 0) FROM ttd_kapitanowie WHERE firma_id = ? AND zwolniony = 0');
+                $qp->execute([(string) $f['id']]);
+                $pensje = (float) $qp->fetchColumn();
+            }
             $klucz = 'f:' . $f['id'];
             $u = (int) round($utrzymanie * $dni);
             $o = (int) round((int) ($f['dane']['ttd']['kredyt'] ?? 0) * TTD_KREDYT_PROCENT_ROK / 100 / TTD_DNI_ROKU * $dni);
             if ($u) $ksiegi[$klucz][] = [-$u, 'Doki i załogi', 'Utrzymanie floty (' . round($dni, 1) . ' d)'];
+            $p = (int) round($pensje * $dni);
+            if ($p) $ksiegi[$klucz][] = [-$p, 'Kapitanowie', 'Pensje kapitanów (' . round($dni, 1) . ' d)'];
             if ($o) $ksiegi[$klucz][] = [-$o, 'Bank Galaktyczny', 'Odsetki od kredytu (' . round($dni, 1) . ' d)'];
             $rozliczone[(string) $f['id']] = $teraz;
         }
@@ -646,7 +744,8 @@ function ttd_rozlicz(): void
 }
 
 // Uruchomienie trasy: statek dolatuje z miejsca postoju na A, potem cykle. Jeden statek — jedna aktywna trasa.
-function ttd_uruchom(int $id): void
+// $odTeraz: statek już jest na trasie (zmiana kapitana) — nowy cykl od razu, bez dolotu.
+function ttd_uruchom(int $id, bool $odTeraz = false): void
 {
     $db = polaczenie_bazy();
     $q = $db->prepare('SELECT t.*, pa.nazwa AS a_nazwa, pa.x AS ax, pa.y AS ay, pb.x AS bx, pb.y AS by_ FROM ttd_trasy t
@@ -662,16 +761,24 @@ function ttd_uruchom(int $id): void
     $statek = $firma ? ttd_statek_firmy($firma, $t['statek_id']) : null;
     if (!$statek) blad('Statku tej trasy nie ma już we flocie firmy.');
     $hiper = (float) ($statek['hipernaped'] ?? 2);
-    $cz = ttd_czasy(ttd_odl(['x' => $t['ax'], 'y' => $t['ay']], ['x' => $t['bx'], 'y' => $t['by_']]), $hiper);
+    $kapitan = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku($t['firma_id'], $t['statek_id']) : null;
+    $bonusy = $kapitan['bonusy'] ?? null;
+    $cz = ttd_czasy(ttd_odl(['x' => $t['ax'], 'y' => $t['ay']], ['x' => $t['bx'], 'y' => $t['by_']]), $hiper, $bonusy,
+        (float) $t['ilosc_t'], ttd_tempo_ladowania($statek));
     $dolot = 0;
     $postoj = (string) ($statek['planeta'] ?? '');
-    if ($postoj !== '' && mb_strtolower($postoj) !== mb_strtolower($t['a_nazwa'])) {
+    if (!$odTeraz && $postoj !== '' && mb_strtolower($postoj) !== mb_strtolower($t['a_nazwa'])) {
         $q = $db->prepare('SELECT x, y FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
         $q->execute([$postoj]);
-        if ($p = $q->fetch(PDO::FETCH_ASSOC)) $dolot = ttd_czasy(ttd_odl($p, ['x' => $t['ax'], 'y' => $t['ay']]), $hiper)['lot_s'];
+        if ($p = $q->fetch(PDO::FETCH_ASSOC)) $dolot = ttd_czasy(ttd_odl($p, ['x' => $t['ax'], 'y' => $t['ay']]), $hiper, $bonusy)['lot_s'];
     }
-    $db->prepare("UPDATE ttd_trasy SET status = 'aktywna', start_s = ?, obieg_s = ?, lot_s = ?, cykle_od_startu = 0, komunikat = ? WHERE id = ?")
-        ->execute([czas_teraz() + $dolot, $cz['obieg_s'], $cz['lot_s'], $dolot ? "Dolot z {$postoj} na {$t['a_nazwa']}." : null, $id]);
+    $komunikat = $dolot ? "Dolot z {$postoj} na {$t['a_nazwa']}." : ($odTeraz ? 'Nowy kapitan — czasy kursu przeliczone.' : null);
+    $kolLadunek = ttd_kapitanowie_dostepni() ? ', ladunek_s = ?' : '';
+    if (!$kolLadunek) { $cz['ladunek_s'] = TTD_LADUNEK_S; $cz['obieg_s'] = 2 * $cz['lot_s'] + 2 * TTD_LADUNEK_S; } // baza bez SQL/011: stałe 3 h w porcie
+    $par = [czas_teraz() + $dolot, $cz['obieg_s'], $cz['lot_s']];
+    if ($kolLadunek) $par[] = $cz['ladunek_s'];
+    $db->prepare("UPDATE ttd_trasy SET status = 'aktywna', start_s = ?, obieg_s = ?, lot_s = ?{$kolLadunek}, cykle_od_startu = 0, komunikat = ? WHERE id = ?")
+        ->execute([...$par, $komunikat, $id]);
 }
 
 function ttd_zatrzymaj(int $id, string $status = 'wstrzymana'): void
@@ -714,7 +821,346 @@ function ttd_statki_w_locie(): array
         $w[] = ['trasa' => (int) $r['id'], 'firma' => $n['firma'], 'statek' => $n['statki'][$r['statek_id']] ?? 'statek',
             'towar' => $r['towar_nazwa'] ?? $r['towar'], 'a' => $r['a'], 'b' => $r['b'],
             'ax' => (float) $r['ax'], 'ay' => (float) $r['ay'], 'bx' => (float) $r['bx'], 'by' => (float) $r['by_'],
-            'start_s' => (int) $r['start_s'], 'obieg_s' => (int) $r['obieg_s'], 'lot_s' => (int) $r['lot_s'], 'ladunek_s' => TTD_LADUNEK_S];
+            'start_s' => (int) $r['start_s'], 'obieg_s' => (int) $r['obieg_s'], 'lot_s' => (int) $r['lot_s'], 'ladunek_s' => (int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S];
     }
     return $w;
+}
+
+// ---------- kapitanowie statków ----------
+//
+// Kapitan to zwykły NPC (podmioty + osoby, karta Edge of the Empire, ukryte cechy 1–10). W porcie siedziby firmy
+// co 2 dni świata zatrzymuje się kilku kapitanów; każdy stoi 1–3 takie okresy i odlatuje. Losowanie jest
+// deterministyczne (crc32 z planety, okresu i numeru), więc wszyscy gracze widzą tych samych; do bazy trafia
+// dopiero zatrudniony (ttd_kapitanowie, klucz „planeta|okres|nr” — zatrudniony znika z portu).
+// Do bonusów statku liczą się tylko: Astronawigacja (skok), Pilotaż kosmiczny (wznoszenie i dolot),
+// Przywództwo (załadunek i rozładunek), Negocjacje (ceny handlu, opłaty frachtu), Mechanika (utrzymanie).
+
+const TTD_PORT_OKRES_S = 172800;   // co 2 dni świata nowa grupa kapitanów w porcie
+const TTD_UMIEJ_BONUSOWE = ['astronawigacja' => 'Astronawigacja', 'pilotaz_kosm' => 'Pilotaż (kosmiczny)',
+    'przywodztwo' => 'Przywództwo', 'negocjacje' => 'Negocjacje', 'mechanika' => 'Mechanika'];
+const TTD_UMIEJ_INNE = ['percepcja', 'komputery', 'w_rubieze', 'czujnosc', 'opanowanie', 'w_jadro', 'bron_lekka', 'dyscyplina', 'w_polswiatek', 'oszustwo'];
+
+function ttd_kapitanowie_dostepni(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT 1 FROM ttd_kapitanowie LIMIT 0'); polaczenie_bazy()->query('SELECT ladunek_s FROM ttd_trasy LIMIT 0'); $jest = true; }
+        catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+function ttd_los(string $klucz, string $co, int $n): int
+{
+    return $n <= 1 ? 0 : (int) (crc32($klucz . '|' . $co) % $n);
+}
+
+// Mnożniki i dodatki ze statku z kapitanem. Bez kapitana — wszystko neutralne.
+function ttd_bonusy(?array $umiejetnosci): array
+{
+    $r = [];
+    foreach (array_keys(TTD_UMIEJ_BONUSOWE) as $k) {
+        $u = $umiejetnosci[$k] ?? 0;
+        $r[$k] = max(0, min(5, (int) (is_array($u) ? ($u['ranga'] ?? 0) : $u)));
+    }
+    return ['rangi' => $r,
+        'skok' => 1 - 0.06 * $r['astronawigacja'],        // do −30% czasu skoku
+        'wzlot' => 1 - 0.08 * $r['pilotaz_kosm'],          // do −40% wznoszenia i dolotu
+        'ladunek' => 1 - 0.08 * $r['przywodztwo'],         // do −40% załadunku i rozładunku
+        'cena' => 0.015 * $r['negocjacje'],                // handel: kupuje taniej i sprzedaje drożej o 1,5% na rangę
+        'fracht' => 0.03 * $r['negocjacje'],               // nadawcy oddają o 3 pkt % więcej różnicy cen na rangę
+        'utrzymanie' => 1 - 0.05 * $r['mechanika']];       // do −25% utrzymania statku
+}
+
+// Słowniki generatora NPC (gatunki, populacja planety, imiona) — te same co w śledztwach (gen_*).
+function ttd_gen_pule(int $planetaId): array
+{
+    static $p = [];
+    if (isset($p[$planetaId])) return $p[$planetaId];
+    $db = polaczenie_bazy();
+    $w = ['gatunki' => [], 'populacja' => [], 'imiona' => []];
+    try {
+        foreach ($db->query('SELECT * FROM gen_gatunki')->fetchAll(PDO::FETCH_ASSOC) as $g) $w['gatunki'][$g['kod']] = $g;
+        $q = $db->prepare('SELECT gatunek_kod AS kod, waga FROM gen_populacja WHERE planeta_id = ?');
+        $q->execute([$planetaId]);
+        $w['populacja'] = $q->fetchAll(PDO::FETCH_ASSOC);
+        $w['imiona'] = $db->query("SELECT gatunek_kod, plec, rodzaj, wartosc FROM gen_imiona WHERE rodzaj IN ('imie','nazwisko') ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { /* bez tabel generatora — zapas niżej */ }
+    if (!$w['gatunki']) $w['gatunki'] = ['czlowiek' => ['kod' => 'czlowiek', 'nazwa' => 'Człowiek', 'krzepa' => 2, 'zwinnosc' => 2, 'intelekt' => 2, 'spryt' => 2, 'wola' => 2, 'prezencja' => 2]];
+    if (!$w['populacja']) $w['populacja'] = array_map(fn($k) => ['kod' => $k, 'waga' => $k === 'czlowiek' ? 6 : 1], array_keys($w['gatunki']));
+    return $p[$planetaId] = $w;
+}
+
+function ttd_gen_nazwa(array $imiona, string $klucz, string $rodzaj, string $gatunek, string $plec, array $zapas): string
+{
+    $pasuje = array_values(array_filter($imiona, fn($x) => $x['rodzaj'] === $rodzaj && ($x['gatunek_kod'] === $gatunek || $x['gatunek_kod'] === null)
+        && ($x['plec'] === $plec || $x['plec'] === 'n')));
+    if (!$pasuje) $pasuje = array_values(array_filter($imiona, fn($x) => $x['rodzaj'] === $rodzaj));
+    if (!$pasuje) return $zapas[ttd_los($klucz, $rodzaj, count($zapas))];
+    return (string) $pasuje[ttd_los($klucz, $rodzaj, count($pasuje))]['wartosc'];
+}
+
+// Jeden kapitan z portu: karta EotE, ukryte cechy, pensja, czas pobytu.
+function ttd_kapitan_losuj(string $planeta, int $planetaId, int $okres, int $nr): array
+{
+    $klucz = "{$planeta}|{$okres}|{$nr}";
+    $pule = ttd_gen_pule($planetaId);
+    $suma = array_sum(array_map(fn($x) => (int) $x['waga'], $pule['populacja'])) ?: 1;
+    $los = ttd_los($klucz, 'gatunek', $suma);
+    $gKod = (string) $pule['populacja'][0]['kod'];
+    foreach ($pule['populacja'] as $x) { $los -= (int) $x['waga']; if ($los < 0) { $gKod = (string) $x['kod']; break; } }
+    $g = $pule['gatunki'][$gKod] ?? reset($pule['gatunki']);
+    $droid = str_contains(mb_strtolower((string) ($g['nazwa'] ?? $gKod)), 'droid');
+    $plec = $droid ? 'n' : (ttd_los($klucz, 'plec', 2) ? 'k' : 'm');
+    $imie = ttd_gen_nazwa($pule['imiona'], $klucz, 'imie', $gKod, $plec, ['Tarn', 'Vessa', 'Orrin', 'Kaela', 'Drey', 'Mira', 'Juno', 'Brask']);
+    $nazwisko = ttd_gen_nazwa($pule['imiona'], $klucz, 'nazwisko', $gKod, $plec, ['Vel', 'Okaro', 'Draven', 'Sund', 'Marek', 'Tholl', 'Rhee', 'Kast']);
+    $poziom = 1 + [0, 0, 0, 1, 1, 1, 2, 2, 3, 4][ttd_los($klucz, 'poziom', 10)];
+    $cechy = [];
+    foreach (['krzepa', 'zwinnosc', 'intelekt', 'spryt', 'wola', 'prezencja'] as $c) $cechy[$c] = max(1, min(5, (int) ($g[$c] ?? 2)));
+    $plus = ['intelekt', 'zwinnosc', 'prezencja'][ttd_los($klucz, 'cecha', 3)];
+    $cechy[$plus] = min(5, $cechy[$plus] + 1);
+    $um = [];
+    foreach (array_keys(TTD_UMIEJ_BONUSOWE) as $k) {
+        $r = min(5, ttd_los($klucz, 'u:' . $k, $poziom + 2));
+        if ($r) $um[$k] = ['ranga' => $r];
+    }
+    if (!$um) $um['astronawigacja'] = ['ranga' => 1];
+    for ($i = 0; $i < 2; $i++) {
+        $k = TTD_UMIEJ_INNE[ttd_los($klucz, 'inna' . $i, count(TTD_UMIEJ_INNE))];
+        $um[$k] ??= ['ranga' => 1 + ttd_los($klucz, 'inna_r' . $i, 2)];
+    }
+    $rB = ttd_bonusy($um)['rangi'];
+    $ukryte = [
+        'pilotaz' => 2 * $rB['pilotaz_kosm'] + 1 + ttd_los($klucz, 's1', 2), 'dowodzenie' => 2 * $rB['przywodztwo'] + 1 + ttd_los($klucz, 's2', 2),
+        'taktyka' => 2 + ttd_los($klucz, 's3', 5), 'zarzadzanie' => 2 + ttd_los($klucz, 's4', 5), 'logistyka' => 2 * $rB['astronawigacja'] + 1 + ttd_los($klucz, 's5', 2),
+        'lojalnosc' => 3 + ttd_los($klucz, 's6', 6), 'konspiracja' => 1 + ttd_los($klucz, 's7', 5), 'handel' => 2 * $rB['negocjacje'] + 1 + ttd_los($klucz, 's8', 2)];
+    foreach ($ukryte as &$v) $v = max(1, min(10, $v));
+    unset($v);
+    $pensja = 800 + 600 * array_sum($rB) + 300 * $poziom;
+    $pobyt = 1 + ttd_los($klucz, 'pobyt', 3);
+    $najlepsza = array_keys($rB, max($rB))[0];
+    $opis = ['astronawigacja' => 'Zna skróty przez nadprzestrzeń.', 'pilotaz_kosm' => 'Pewna ręka przy starcie i dokowaniu.',
+        'przywodztwo' => 'Załoga słucha go bez gadania.', 'negocjacje' => 'Z każdym kupcem dobije targu.',
+        'mechanika' => 'Sam łata statek między kursami.'][$najlepsza];
+    $wiek = 24 + ttd_los($klucz, 'wiek', 42);
+    $pelne = trim("{$imie} {$nazwisko}");
+    $karta = ['wersja' => 1, 'tryb' => 'rywal', 'imie' => $pelne, 'gatunek' => $gKod, 'kariera' => '', 'specjalizacje' => [],
+        'cechy' => $cechy, 'umiejetnosci' => $um, 'talenty' => [], 'grupa' => 3, 'pd' => ['zdobyte' => 0], 'kredyty' => 200 * $poziom,
+        'zobowiazanie' => null, 'motywacja' => ['typ' => '', 'szczegol' => '', 'opis' => ''], 'bronie' => [],
+        'pancerz' => ['nazwa' => 'Ciężkie ubranie', 'pancerz' => 1, 'obrona' => 0], 'ekwipunek' => 'komlink, datapad nawigacyjny',
+        'wyglad' => ['wiek' => (string) $wiek, 'plec' => ['m' => 'mężczyzna', 'k' => 'kobieta', 'n' => ''][$plec], 'wzrost' => '', 'opis' => ''],
+        'planeta' => $planeta, 'historia' => ['pochodzenie' => '', 'historia' => '', 'charakter' => $opis, 'cele' => '', 'kontakty' => ''],
+        'pochodne' => ['rany' => null, 'wysilek' => null, 'pancerz' => null, 'obrona_w' => null, 'obrona_d' => null],
+        'notatki_mg' => 'Kapitan transportowca z portu ' . $planeta . ' (OPEN TTD).', 'rola' => 'Kapitan transportowca'];
+    return ['klucz' => $klucz, 'imie' => $pelne, 'gatunek' => (string) ($g['nazwa'] ?? $gKod), 'plec' => $plec, 'wiek' => $wiek, 'poziom' => $poziom,
+        'cechy' => $cechy, 'umiejetnosci' => array_map(fn($x) => (int) $x['ranga'], $um), 'opis' => $opis,
+        'pensja_kr_doba' => $pensja, 'zaliczka_kr' => 10 * $pensja, 'odlot_s' => ($okres + $pobyt) * TTD_PORT_OKRES_S,
+        'karta' => $karta, 'ukryte' => $ukryte];
+}
+
+// Kapitanowie, którzy teraz stoją w porcie planety (bez już zatrudnionych).
+function ttd_kapitanowie_w_porcie(array $planeta, int $teraz): array
+{
+    $okres = intdiv($teraz, TTD_PORT_OKRES_S);
+    $zajete = [];
+    if (ttd_kapitanowie_dostepni()) {
+        $q = polaczenie_bazy()->prepare('SELECT klucz FROM ttd_kapitanowie WHERE planeta = ?');
+        $q->execute([$planeta['nazwa']]);
+        $zajete = array_flip($q->fetchAll(PDO::FETCH_COLUMN));
+    }
+    $w = [];
+    for ($o = $okres - 2; $o <= $okres; $o++) {
+        $ile = 2 + ttd_los($planeta['nazwa'] . '|' . $o, 'ile', 3);
+        for ($n = 0; $n < $ile; $n++) {
+            $k = ttd_kapitan_losuj($planeta['nazwa'], (int) $planeta['id'], $o, $n);
+            if ($k['odlot_s'] > $teraz && !isset($zajete[$k['klucz']])) $w[] = $k;
+        }
+    }
+    return $w;
+}
+
+function ttd_kapitan_publiczny(array $k): array
+{
+    $b = ttd_bonusy($k['umiejetnosci']);
+    unset($k['karta'], $k['ukryte']);
+    return $k + ['bonusy' => ttd_bonusy_opis($b)];
+}
+
+function ttd_bonusy_opis(array $b): array
+{
+    $w = [];
+    if ($b['skok'] < 1) $w[] = 'skok −' . round((1 - $b['skok']) * 100) . '%';
+    if ($b['wzlot'] < 1) $w[] = 'wznoszenie i dolot −' . round((1 - $b['wzlot']) * 100) . '%';
+    if ($b['ladunek'] < 1) $w[] = 'załadunek −' . round((1 - $b['ladunek']) * 100) . '%';
+    if ($b['cena'] > 0) $w[] = 'ceny ±' . round($b['cena'] * 100, 1) . '%, fracht +' . round($b['fracht'] * 100) . ' pkt';
+    if ($b['utrzymanie'] < 1) $w[] = 'utrzymanie −' . round((1 - $b['utrzymanie']) * 100) . '%';
+    return $w;
+}
+
+// ---------- Unikaty: wymagania przewozu (migracja 106) ----------
+// Towary unikalne (bakta, koaksjum, klejnoty corusca…) wozi się małymi, szybkimi jednostkami z doświadczonym kapitanem:
+// gosp_towary.ladunek_max_t — najwyżej tyle ton na jeden kurs, kapitan_min_ranga — minimalna ranga Pilotażu kosmicznego
+// albo Astronawigacji kapitana statku (EotE). Bez migracji 106 towar nie ma wymagań.
+function ttd_wymagania_towaru(string $kod): array
+{
+    static $pamiec = [];
+    if (isset($pamiec[$kod])) return $pamiec[$kod];
+    $w = ['unikat' => false, 'ladunek_max_t' => null, 'kapitan_min_ranga' => 0, 'warunki' => '', 'nazwa' => $kod];
+    try {
+        $q = polaczenie_bazy()->prepare('SELECT nazwa, unikat, ladunek_max_t, kapitan_min_ranga, warunki_transportu FROM gosp_towary WHERE kod = ?');
+        $q->execute([$kod]);
+        $r = $q->fetch(PDO::FETCH_ASSOC);
+        if ($r) $w = ['unikat' => (bool) $r['unikat'], 'ladunek_max_t' => $r['ladunek_max_t'] === null ? null : (float) $r['ladunek_max_t'],
+            'kapitan_min_ranga' => (int) $r['kapitan_min_ranga'], 'warunki' => (string) $r['warunki_transportu'], 'nazwa' => (string) $r['nazwa']];
+    } catch (Throwable $e) { /* przed migracją 106: bez wymagań */ }
+    return $pamiec[$kod] = $w;
+}
+
+// Ranga kapitana statku liczona do przewozu: wyższa z Pilotażu kosmicznego i Astronawigacji; null — statek bez kapitana.
+function ttd_ranga_przewozu(string $fid, string $sid): ?int
+{
+    $k = ttd_kapitan_statku($fid, $sid);
+    if (!$k) return null;
+    return max((int) ($k['bonusy']['rangi']['pilotaz_kosm'] ?? 0), (int) ($k['bonusy']['rangi']['astronawigacja'] ?? 0));
+}
+
+// null — statek może wozić towar; inaczej powód odmowy. $kapitan: sprawdzać też rangę kapitana (przy uruchomieniu trasy).
+function ttd_sprawdz_przewoz(string $fid, string $sid, string $towar, float $ilosc, bool $kapitan): ?string
+{
+    $w = ttd_wymagania_towaru($towar);
+    if ($w['ladunek_max_t'] !== null && $ilosc > $w['ladunek_max_t']) {
+        $max = rtrim(rtrim(number_format($w['ladunek_max_t'], 1, ',', ' '), '0'), ',');
+        return "{$w['nazwa']}: najwyżej {$max} t na jeden kurs — to towar dla małych, szybkich jednostek.";
+    }
+    if ($kapitan && $w['kapitan_min_ranga'] > 0) {
+        $r = ttd_ranga_przewozu($fid, $sid);
+        if ($r === null) return "{$w['nazwa']}: statek potrzebuje kapitana z Pilotażem kosmicznym albo Astronawigacją co najmniej {$w['kapitan_min_ranga']} — zatrudnij go w porcie siedziby firmy.";
+        if ($r < $w['kapitan_min_ranga']) return "{$w['nazwa']}: kapitan ma rangę {$r}, a ten ładunek wymaga co najmniej {$w['kapitan_min_ranga']} (Pilotaż kosmiczny albo Astronawigacja).";
+    }
+    return null;
+}
+
+// Kapitan przydzielony do statku: imię, osoba, pensja i bonusy z jego karty EotE.
+function ttd_kapitan_statku(string $fid, string $sid): ?array
+{
+    static $pamiec = [];
+    $k = "$fid|$sid";
+    if (array_key_exists($k, $pamiec)) return $pamiec[$k];
+    if (!ttd_kapitanowie_dostepni() || $sid === '') return $pamiec[$k] = null;
+    $q = polaczenie_bazy()->prepare('SELECT k.osoba_id, k.pensja_kr_doba, p.nazwa FROM ttd_kapitanowie k JOIN podmioty p ON p.id = k.osoba_id
+        WHERE k.firma_id = ? AND k.statek_id = ? AND k.zwolniony = 0 LIMIT 1');
+    $q->execute([$fid, $sid]);
+    $r = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$r) return $pamiec[$k] = null;
+    $karta = function_exists('eote_npc_odczytaj') ? eote_npc_odczytaj((int) $r['osoba_id']) : null;
+    return $pamiec[$k] = ['osoba_id' => (int) $r['osoba_id'], 'imie' => $r['nazwa'], 'pensja_kr_doba' => (int) $r['pensja_kr_doba'],
+        'bonusy' => ttd_bonusy((array) ($karta['umiejetnosci'] ?? []))];
+}
+
+// Zatrudnieni kapitanowie firmy (z kartami, do panelu Firma).
+function ttd_kapitanowie_firmy(string $fid): array
+{
+    if (!ttd_kapitanowie_dostepni()) return [];
+    $q = polaczenie_bazy()->prepare('SELECT k.*, p.nazwa FROM ttd_kapitanowie k JOIN podmioty p ON p.id = k.osoba_id
+        WHERE k.firma_id = ? AND k.zwolniony = 0 ORDER BY k.zatrudniono_s');
+    $q->execute([$fid]);
+    $w = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $karta = function_exists('eote_npc_odczytaj') ? eote_npc_odczytaj((int) $r['osoba_id']) : null;
+        $um = [];
+        foreach ((array) ($karta['umiejetnosci'] ?? []) as $kk => $v) $um[$kk] = (int) (is_array($v) ? ($v['ranga'] ?? 0) : $v);
+        $w[] = ['osoba_id' => (int) $r['osoba_id'], 'imie' => $r['nazwa'], 'statek_id' => $r['statek_id'], 'pensja_kr_doba' => (int) $r['pensja_kr_doba'],
+            'planeta' => $r['planeta'], 'zatrudniono_s' => (int) $r['zatrudniono_s'], 'gatunek' => (string) ($karta['gatunek'] ?? ''),
+            'wiek' => (string) ($karta['wyglad']['wiek'] ?? ''), 'cechy' => $karta['cechy'] ?? null, 'umiejetnosci' => $um,
+            'opis' => (string) ($karta['historia']['charakter'] ?? ''), 'bonusy' => ttd_bonusy_opis(ttd_bonusy($um))];
+    }
+    return $w;
+}
+
+// Po zmianie kapitana statku działająca trasa liczy czasy od nowa (cykl zaczyna się teraz, na planecie załadunku).
+function ttd_przelicz_trase_statku(string $fid, string $sid): void
+{
+    if (!ttd_etap2()) return;
+    $q = polaczenie_bazy()->prepare("SELECT id FROM ttd_trasy WHERE firma_id = ? AND statek_id = ? AND status = 'aktywna'");
+    $q->execute([$fid, $sid]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) ttd_uruchom((int) $id, true);
+}
+
+function obsluz_ttd_kapitanowie(string $akcja, bool $post): void
+{
+    if (!in_array($akcja, ['ttd_kapitanowie', 'ttd_kapitan_zatrudnij', 'ttd_kapitan_przydziel', 'ttd_kapitan_zwolnij'], true)) return;
+    $u = wymagaj_logowania();
+    if (!ttd_kapitanowie_dostepni()) blad('Brak aktualizacji SQL: kapitanowie (SQL/011).');
+    $w = $post ? wejscie() : $_GET;
+    $fid = (string) ($w['firma_id'] ?? '');
+    $firma = ttd_moje_firmy($u)[$fid] ?? null;
+    if (!$firma) blad('Nie zarządzasz tą firmą.', 403);
+    $siedziba = (string) ($firma['dane']['ttd']['siedziba'] ?? '');
+    $db = polaczenie_bazy();
+    switch ($akcja) {
+        case 'ttd_kapitanowie':
+            $port = $siedziba !== '' ? ttd_planeta($siedziba, $u) : null;
+            odpowiedz(['port' => $port['nazwa'] ?? null, 'teraz' => czas_teraz(),
+                'w_porcie' => $port ? array_map('ttd_kapitan_publiczny', ttd_kapitanowie_w_porcie($port, czas_teraz())) : [],
+                'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
+
+        case 'ttd_kapitan_zatrudnij':
+            if (!$post) blad('Zła metoda.', 405);
+            if ($siedziba === '') blad('Firma nie ma siedziby — kapitanów zatrudnia się w jej porcie.');
+            $port = ttd_planeta($siedziba, $u);
+            $klucz = (string) ($w['klucz'] ?? '');
+            $k = null;
+            foreach (ttd_kapitanowie_w_porcie($port, czas_teraz()) as $x) if ($x['klucz'] === $klucz) $k = $x;
+            if (!$k) blad('Tego kapitana nie ma już w porcie — odleciał albo zatrudnił go ktoś inny.', 404);
+            $nazwy = bank_wlasciciele();
+            $rachunek = 'f:' . $fid;
+            $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, $rachunek, (int) $k['zaliczka_kr'], $k['imie'], 'Zaliczka dla kapitana (10 dni pensji)', $nazwy), bank_pusty());
+            if ($wynik !== 'ok') blad('Na rachunku firmy brakuje na zaliczkę: ' . number_format($k['zaliczka_kr'], 0, ',', ' ') . ' kr.');
+            $wlasna = !$db->inTransaction();
+            try {
+                if ($wlasna) $db->beginTransaction();
+                $db->prepare("INSERT INTO podmioty (typ, nazwa) VALUES ('osoba', ?)")->execute([$k['imie']]);
+                $osoba = (int) $db->lastInsertId();
+                $db->prepare('INSERT INTO osoby (podmiot_id, rola) VALUES (?, ?)')->execute([$osoba, 'Kapitan transportowca']);
+                $qs = $db->prepare('INSERT INTO osoby_statystyki (osoba_id, cecha, wartosc) VALUES (?, ?, ?)');
+                foreach ($k['ukryte'] as $cecha => $v) $qs->execute([$osoba, $cecha, $v]);
+                eote_npc_zapisz($osoba, $k['karta']);
+                $db->prepare('INSERT INTO ttd_kapitanowie (klucz, osoba_id, firma_id, statek_id, pensja_kr_doba, planeta, zatrudniono_s) VALUES (?,?,?,NULL,?,?,?)')
+                    ->execute([$k['klucz'], $osoba, $fid, $k['pensja_kr_doba'], $port['nazwa'], czas_teraz()]);
+                if ($wlasna) $db->commit();
+            } catch (Throwable $e) {
+                if ($wlasna && $db->inTransaction()) $db->rollBack();
+                zmien('bank', fn(&$bank) => bank_uznaj($bank, $rachunek, (int) $k['zaliczka_kr'], $k['imie'], 'Zwrot zaliczki: zatrudnienie nieudane', $nazwy), bank_pusty());
+                if ($e instanceof PDOException && str_contains($e->getMessage(), 'Duplicate')) blad('Tego kapitana właśnie zatrudnił ktoś inny.');
+                throw $e;
+            }
+            odpowiedz(['ok' => true, 'osoba_id' => $osoba, 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
+
+        case 'ttd_kapitan_przydziel':
+            if (!$post) blad('Zła metoda.', 405);
+            $osoba = (int) ($w['osoba_id'] ?? 0);
+            $sid = (string) ($w['statek_id'] ?? '');
+            if ($sid !== '' && !ttd_statek_firmy($firma, $sid)) blad('Tego statku nie ma we flocie firmy.', 404);
+            $q = $db->prepare('SELECT statek_id FROM ttd_kapitanowie WHERE osoba_id = ? AND firma_id = ? AND zwolniony = 0');
+            $q->execute([$osoba, $fid]);
+            $stary = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$stary) blad('Ten kapitan nie pracuje w twojej firmie.', 404);
+            ttd_rozlicz();
+            if ($sid !== '') $db->prepare('UPDATE ttd_kapitanowie SET statek_id = NULL WHERE firma_id = ? AND statek_id = ? AND osoba_id <> ?')->execute([$fid, $sid, $osoba]);
+            $db->prepare('UPDATE ttd_kapitanowie SET statek_id = ? WHERE osoba_id = ?')->execute([$sid === '' ? null : $sid, $osoba]);
+            foreach (array_unique(array_filter([(string) $stary['statek_id'], $sid])) as $s) ttd_przelicz_trase_statku($fid, $s);
+            odpowiedz(['ok' => true, 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
+
+        case 'ttd_kapitan_zwolnij':
+            if (!$post) blad('Zła metoda.', 405);
+            $osoba = (int) ($w['osoba_id'] ?? 0);
+            $q = $db->prepare('SELECT statek_id FROM ttd_kapitanowie WHERE osoba_id = ? AND firma_id = ? AND zwolniony = 0');
+            $q->execute([$osoba, $fid]);
+            $stary = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$stary) blad('Ten kapitan nie pracuje w twojej firmie.', 404);
+            ttd_rozlicz();
+            $db->prepare('UPDATE ttd_kapitanowie SET zwolniony = 1, statek_id = NULL WHERE osoba_id = ?')->execute([$osoba]);
+            if ($stary['statek_id']) ttd_przelicz_trase_statku($fid, (string) $stary['statek_id']);
+            odpowiedz(['ok' => true, 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
+    }
 }

@@ -42,3 +42,5 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 008 | `008_gospodarka_coruscant.sql` (migracja 102, Coruscant największą gospodarką) | ✅ | ✅ |
 | 009 | `009_szlaki_rozdzielone.sql` (migracja 103, niepołączone fragmenty szlaków jako osobne szlaki) | ⬜ do wykonania | ⬜ do wykonania |
 | 010 | `010_ttd_kursy_zapasy.sql` (migracja 104, kursy tras, zapasy rynku) | ⬜ do wykonania | ⬜ do wykonania |
+| 012 | `012_gospodarka_unikaty.sql` (migracja 106, światy z unikalnymi surowcami, cechy przewozu, tabele artefaktów) | ⬜ do wykonania | ⬜ do wykonania |
+| 013 | `013_kontrakty_niejawne.prywatne.sql` (ukryte pary wymiany, pierwszy artefakt z kartridżem) | ⬜ do wykonania | ⬜ do wykonania |

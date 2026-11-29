@@ -271,7 +271,8 @@ export function utworzTTD(m) {
         const kapitan = kap ? h('div.maly-tekst.mapa-ttd-kapitan',
           h('span', 'Kapitan: '), h('b', kap.imie),
           h('span' + (kap.premium ? '.mapa-ttd-premium' : '.slaby'), kap.premium ? ' · premium' : ' · z przydziału'),
-          kap.bonusy?.length ? h('span.slaby', ` · ${kap.bonusy.join(', ')}`) : null) : null;
+          kap.bonusy?.length ? h('span.slaby', ` · ${kap.bonusy.join(', ')}`) : null,
+          kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null) : null;
         return h('li.mapa-ttd-trasa',
           h('div.rzad', h('b.rozpycha', `${t.a} → ${t.b}`),
             h('span.maly-tekst' + (t.status === 'aktywna' ? '.status-dostepny' : t.status === 'wstrzymana' ? '.status-nieobecny' : '.slaby'),
@@ -599,6 +600,14 @@ export function utworzTTD(m) {
 
   // Kapitanowie firmy: każdy statek ma kapitana — z przydziału (zwykły, rangi 0–1, w utrzymaniu statku) albo premium
   // (zatrudniony w porcie siedziby: lepsze rangi i bonusy, pensja; wozi najcenniejsze unikaty). api/ttd.php.
+  // Kapitan premium przydzielony do statku czeka w porcie — bonusy działają dopiero od wejścia na pokład (api/ttd.php, migracja 108).
+  function czekaNaPoklad(imie, planeta, s) {
+    const kto = imie ? `${imie} czeka` : 'Czeka';
+    if (!s) return `${kto} na ${planeta} — statek tam nie zawija; zmień trasę albo przydział.`;
+    const teraz = terazS();
+    return `${kto} na ${planeta} — wejdzie na pokład ${czasGry(s)}${s > teraz ? ` (za ${ileCzasu(s - teraz)})` : ''}; do tego czasu prowadzi kapitan z przydziału.`;
+  }
+
   function sekcjaKapitanow(f) {
     const el = h('details.mapa-ttd-kursy', { open: true }, h('summary.maly-tekst', 'Kapitanowie'));
     const tresc = h('div', h('p.slaby.maly-tekst', 'Łączenie z biurem portowym…'));
@@ -620,7 +629,9 @@ export function utworzTTD(m) {
         h('div.slaby.maly-tekst', 'Na statkach'),
         flota.length ? h('ul.lista', flota.map((s) => h('li',
           h('div.rzad', h('b.rozpycha', s.nazwa), s.kapitan ? h('span.maly-tekst' + (s.kapitan.premium ? '.mapa-ttd-premium' : '.slaby'), s.kapitan.premium ? 'premium' : 'z przydziału') : null),
-          s.kapitan ? h('div.slaby.maly-tekst', `${s.kapitan.imie} · ${bonusy(s.kapitan.bonusy)}`) : null))) : h('p.slaby.maly-tekst', 'Brak statków.'),
+          s.kapitan ? h('div.slaby.maly-tekst', `${s.kapitan.imie} · ${bonusy(s.kapitan.bonusy)}`) : null,
+          s.kapitan?.czeka ? h('div.maly-tekst.mapa-ttd-premium', czekaNaPoklad(s.kapitan.czeka.imie, s.kapitan.czeka.planeta, s.kapitan.czeka.na_poklad_s)) : null)))
+          : h('p.slaby.maly-tekst', 'Brak statków.'),
         h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Zatrudnieni (premium) · ${d.zatrudnieni.length}`),
         d.zatrudnieni.length ? h('ul.lista', d.zatrudnieni.map((k) => {
           const wybor = h('select', { onchange: () => akcja('ttd_kapitan_przydziel', { osoba_id: k.osoba_id, statek_id: wybor.value }, `${k.imie}: przydział zmieniony.`) },
@@ -630,9 +641,11 @@ export function utworzTTD(m) {
             h('div.rzad', h('b.rozpycha', k.imie), h('span.slaby.maly-tekst', `${kwota(k.pensja_kr_doba)}/dobę`)),
             h('div.slaby.maly-tekst', [k.gatunek, k.wiek ? `${k.wiek} lat` : '', bonusy(k.bonusy)].filter(Boolean).join(' · ')),
             k.opis ? h('div.slaby.maly-tekst', k.opis) : null,
+            k.statek_id && k.na_pokladzie === false ? h('div.maly-tekst.mapa-ttd-premium', czekaNaPoklad('', k.planeta, k.na_poklad_s)) : null,
+            !k.statek_id && k.planeta ? h('div.slaby.maly-tekst', `W rezerwie, czeka na ${k.planeta}.`) : null,
             h('div.rzad', { style: 'gap:6px;margin-top:4px;flex-wrap:wrap' }, wybor,
               h('button.przycisk.maly.zly', { type: 'button', onclick: () => {
-                if (confirm(`Zwolnić kapitana ${k.imie}? Jego statek wróci do kapitana z przydziału.`)) akcja('ttd_kapitan_zwolnij', { osoba_id: k.osoba_id }, `${k.imie} zwolniony.`);
+                if (confirm(`Zwolnić kapitana ${k.imie}? Zejdzie ze statku w najbliższym porcie, a od nowego cyklu poprowadzi go kapitan z przydziału.`)) akcja('ttd_kapitan_zwolnij', { osoba_id: k.osoba_id }, `${k.imie} zwolniony.`);
               } }, 'Zwolnij')));
         })) : h('p.slaby.maly-tekst', 'Nikogo — statki prowadzą kapitanowie z przydziału.'),
         h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, d.port ? `Do zatrudnienia w porcie ${d.port}` : 'Do zatrudnienia'),

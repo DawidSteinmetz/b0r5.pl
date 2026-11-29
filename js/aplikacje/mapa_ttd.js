@@ -70,6 +70,9 @@ export function fazaStatku(s, t) {
   const L = s.ladunek_s || 10800, U = s.rozladunek_s || L, F = s.lot_s || 1, T = s.obieg_s || 2 * F + L + U;
   const A = { x: s.ax, y: s.ay }, B = { x: s.bx, y: s.by };
   const lot = (od, dok, f) => ({ x: od.x + (dok.x - od.x) * f, y: od.y + (dok.y - od.y) * f, od, do: dok });
+  // Fracht bez zapłaty (api/ttd.php): statek stoi na B z ładunkiem, póki odbiorcy nie zapłacą.
+  if (s.zatrzymaj_po === 'zaplata') return { etap: 'rozladunek', w_porcie: true, skad: s.b, dokad: s.a, odlot_s: null, przylot_s: null, postep: 0,
+    pelny: true, czeka_zaplata: true, x: B.x, y: B.y, od: null, do: null, opis: `czeka na ${s.b} na zapłatę — bez niej się nie rozładuje` };
   if (t < s.start_s) {
     // Dolot: znane miejsce wylotu (migracja 107) — statek leci po mapie; bez niego stoi przy A i czeka na start.
     const Z = s.dolot_x != null && s.dolot_od_s ? { x: s.dolot_x, y: s.dolot_y } : null;
@@ -280,6 +283,13 @@ export function utworzTTD(m) {
             powrot: `załadunek na ${t.a} i kolejny kurs do ${t.b}`,
           }[p.etap];
           // Polecenie „zatrzymaj statek po…” (api/ttd.php: ttd_trasa_zatrzymaj).
+          if (p.czeka_zaplata) {
+            wyczysc(faza).append(h('table.tabela.mapa-ttd-stan',
+              wiersz('Teraz', h('span.status-nieobecny', `w porcie ${t.b} — czeka na zapłatę, nie rozładowuje`)),
+              wiersz('Ładunek', `na pokładzie: ${ladunekOpis}`),
+              wiersz('Potem', `rozładunek na ${t.b}, gdy odbiorcy zapłacą ${liczba(t.oplata_kr_t)} kr/t — obniż opłatę albo poczekaj, aż ceny wrócą`)));
+            return;
+          }
           const dalejTxt = t.zatrzymaj_po === 'na_a' ? `postój na ${t.a} — po przylocie trasa stanie`
             : t.zatrzymaj_po === 'rozladunek' ? `${p.etap === 'rozladunek' ? 'koniec rozładunku' : dalej} — po rozładunku na ${t.b} statek stanie`
             : t.zatrzymaj_po === 'powrot' ? `${dalej} — po rozładunku wraca pusty i staje na ${t.a}` : dalej;

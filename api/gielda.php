@@ -404,45 +404,61 @@ function gielda_krok(float $poprzedni, array $i, array $g, string $dzien, ?array
 // Dopisuje brakujące dni (do dziś) wszystkim instrumentom. Nowy instrument dostaje historię.
 function gielda_dociagnij(): array
 {
+    // Wołane kilka razy w jednym żądaniu (panel, notowania) — raz na żądanie i dzień świata.
+    global $gielda_pamiec;
     $g = gielda_definicje();
     $dzis = date('Y-m-d', czas_teraz());
+    if (isset($gielda_pamiec[$dzis])) return $gielda_pamiec[$dzis];
     $db = polaczenie_bazy();
     $not = [];
-    $rows = $db->query('SELECT i.symbol,k.data,k.kurs FROM kursy_dzienne k JOIN instrumenty i ON i.id=k.instrument_id WHERE k.data <= CURDATE() ORDER BY i.id,k.data')->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($rows as $r) {
+    // Tylko okno, które i tak zostaje (GIELDA_MAX_DNI), i do dnia świata (instancja ma własny kalendarz).
+    $odOkna = date('Y-m-d', strtotime($dzis . ' -' . (GIELDA_MAX_DNI + 1) . ' days'));
+    $q = $db->prepare('SELECT i.symbol,k.data,k.kurs FROM kursy_dzienne k JOIN instrumenty i ON i.id=k.instrument_id WHERE k.data BETWEEN ? AND ? ORDER BY i.id,k.data');
+    $q->execute([$odOkna, $dzis]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $sym = (string)$r['symbol'];
         if (!isset($not[$sym])) $not[$sym] = ['od'=>(string)$r['data'],'c'=>[],'daty'=>[]];
         $not[$sym]['c'][] = (float)$r['kurs'];
         $not[$sym]['daty'][] = (string)$r['data'];
     }
+    $idy = [];
+    foreach ($db->query('SELECT symbol,id FROM instrumenty')->fetchAll(PDO::FETCH_ASSOC) as $r) $idy[(string)$r['symbol']] = (int)$r['id'];
     $insert = $db->prepare('INSERT IGNORE INTO kursy_dzienne (instrument_id,data,kurs) VALUES (?,?,?)');
-    foreach ($g['instrumenty'] as $i) {
-        if (empty($i['notowana'])) continue;
-        $symbol = $i['symbol'];
-        if (empty($not[$symbol]['c'])) {
-            $q = $db->prepare('SELECT id FROM instrumenty WHERE symbol=?'); $q->execute([$symbol]); $iid = $q->fetchColumn();
+    // Przy szybkim tempie (x3600 — doba w 24 s) brakuje naraz wielu dni: wszystkie zapisy w jednej transakcji.
+    $wlasna = !$db->inTransaction();
+    if ($wlasna) $db->beginTransaction();
+    try {
+        foreach ($g['instrumenty'] as $i) {
+            if (empty($i['notowana'])) continue;
+            $symbol = $i['symbol'];
+            $iid = $idy[$symbol] ?? null;
             if (!$iid) continue;
-            $od = date('Y-m-d', strtotime($dzis . ' -' . max(30, (int)$g['ustawienia']['historia_dni']) . ' days'));
-            $kurs = round((float)$i['cena'], 2);
-            $not[$symbol] = ['od'=>$od,'c'=>[$kurs],'daty'=>[$od]];
-            $insert->execute([(int)$iid,$od,$kurs]);
-            if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($od . ' 12:00'), $kurs);
+            if (empty($not[$symbol]['c'])) {
+                $od = date('Y-m-d', strtotime($dzis . ' -' . max(30, (int)$g['ustawienia']['historia_dni']) . ' days'));
+                $kurs = round((float)$i['cena'], 2);
+                $not[$symbol] = ['od'=>$od,'c'=>[$kurs],'daty'=>[$od]];
+                $insert->execute([$iid,$od,$kurs]);
+                if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($od . ' 12:00'), $kurs);
+            }
+            $ostatni = (string)end($not[$symbol]['daty']);
+            $kurs = (float)end($not[$symbol]['c']);
+            while ($ostatni < $dzis) {
+                $ostatni = date('Y-m-d', strtotime($ostatni . ' +1 day'));
+                $kurs = gielda_krok($kurs, $i, $g, $ostatni);
+                $insert->execute([$iid,$ostatni,$kurs]);
+                // Archiwum cen (migracja 112): każdy nowy dzień kursu przez filtr punktów przegięcia.
+                if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($ostatni . ' 12:00'), $kurs);
+                $not[$symbol]['c'][] = $kurs; $not[$symbol]['daty'][] = $ostatni;
+            }
         }
-        $ostatni = (string)end($not[$symbol]['daty']);
-        $kurs = (float)end($not[$symbol]['c']);
-        $q = $db->prepare('SELECT id FROM instrumenty WHERE symbol=?'); $q->execute([$symbol]); $iid = $q->fetchColumn();
-        while ($ostatni < $dzis) {
-            $ostatni = date('Y-m-d', strtotime($ostatni . ' +1 day'));
-            $kurs = gielda_krok($kurs, $i, $g, $ostatni);
-            $insert->execute([(int)$iid,$ostatni,$kurs]);
-            // Archiwum cen (migracja 112): każdy nowy dzień kursu przez filtr punktów przegięcia.
-            if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($ostatni . ' 12:00'), $kurs);
-            $not[$symbol]['c'][] = $kurs; $not[$symbol]['daty'][] = $ostatni;
-        }
+        if ($wlasna) $db->commit();
+    } catch (Throwable $e) {
+        if ($wlasna && $db->inTransaction()) $db->rollBack();
+        throw $e;
     }
     foreach ($not as &$n) { unset($n['daty']); if (count($n['c']) > GIELDA_MAX_DNI) { $nad = count($n['c'])-GIELDA_MAX_DNI; $n['c']=array_slice($n['c'],$nad); $n['od']=date('Y-m-d',strtotime($n['od']." +$nad days")); } }
     unset($n);
-    return $not;
+    return $gielda_pamiec[$dzis] = $not;
 }
 
 // Po zmianie wydarzeń dzisiejszy kurs liczy się od nowa (przy następnym wejściu na giełdę),
@@ -452,6 +468,7 @@ function gielda_przelicz_dzis(): void
     $dzis = date('Y-m-d', czas_teraz());
     $db = polaczenie_bazy();
     $db->prepare('DELETE FROM kursy_dzienne WHERE data=?')->execute([$dzis]);
+    $GLOBALS['gielda_pamiec'] = []; // gielda_dociagnij policzy dziś od nowa
 }
 
 function gielda_instrument(string $symbol): ?array

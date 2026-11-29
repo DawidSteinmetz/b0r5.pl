@@ -257,6 +257,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             $t = ttd_trasa_pelna($id);
             if (!$t || !isset($firmy[(string) $t['firma_id']])) blad('Nie ma takiej trasy w twoich firmach.', 404);
             if ($t['status'] !== 'aktywna' || $t['start_s'] === null) blad('Trasa nie działa — statek już stoi.');
+            if (($t['zatrzymaj_po'] ?? null) === 'zaplata') blad('Statek stoi na ' . $t['b_nazwa'] . ' z ładunkiem i czeka na zapłatę — obniż opłatę w edycji trasy albo wstrzymaj trasę.');
             $db = polaczenie_bazy();
             if ($po === '') {
                 if (($t['zatrzymaj_po'] ?? null) === 'na_a') blad('Statek już wraca na ' . $t['a_nazwa'] . ' po ostatnim kursie — uruchom trasę ponownie po przylocie.');
@@ -897,7 +898,9 @@ function ttd_rozlicz_jesli_trzeba(): void
     $teraz = czas_teraz();
     try {
         $na = ttd_kol_zatrzymaj() ? " OR (zatrzymaj_po = 'na_a' AND start_s <= {$teraz})" : '';
-        $q = polaczenie_bazy()->query("SELECT 1 FROM ttd_trasy WHERE status = 'aktywna' AND start_s IS NOT NULL
+        // Fracht czekający na zapłatę sprawdzają odczyty tras i mapy (ttd_rozlicz_odczyt), nie pulpit.
+        $zaplata = ttd_kol_zatrzymaj() ? " AND (zatrzymaj_po IS NULL OR zatrzymaj_po <> 'zaplata')" : '';
+        $q = polaczenie_bazy()->query("SELECT 1 FROM ttd_trasy WHERE status = 'aktywna' AND start_s IS NOT NULL{$zaplata}
             AND (start_s + COALESCE(ladunek_s, " . TTD_LADUNEK_S . ") + lot_s + COALESCE(rozladunek_s, ladunek_s, " . TTD_LADUNEK_S . ") <= {$teraz}{$na}) LIMIT 1");
         if (!$q->fetchColumn()) return;
     } catch (Throwable $e) { /* bez kolumn etapu 2 — pełne rozliczenie zdecyduje samo */ }
@@ -950,6 +953,16 @@ function ttd_rozlicz(): void
             // od nowa (magazyn A w tej chwili, jakość portów, kapitan na pokładzie). start_s — początek bieżącego cyklu.
             [$S, $L, $F, $T, $U] = ttd_cykl_parametry($t);
             $S += (int) $t['cykle_od_startu'] * $T; // zapis sprzed tej zmiany: cykle liczone od startu
+            $czekaZaplaty = false;
+            if (($t['zatrzymaj_po'] ?? null) === 'zaplata') {
+                // Fracht czeka na B na zapłatę: rozładunek dopiero, gdy odbiorcy zapłacą opłatę (ceny i kapitan teraz).
+                $bon0 = ttd_kapitan_statku($t['firma_id'], $t['statek_id'], $teraz)['bonusy'] ?? ttd_bonusy(null);
+                $maks0 = (TTD_FRACHT_UDZIAL + $bon0['fracht']) * max(0, ttd_cena(ttd_rynek($t['b_nazwa'], $t['towar']), ttd_zapas($t['b_nazwa'], $t['towar'], $teraz))
+                    - ttd_cena(ttd_rynek($t['a_nazwa'], $t['towar']), ttd_zapas($t['a_nazwa'], $t['towar'], $teraz)));
+                if ($t['tryb'] === 'fracht' && (float) $t['oplata_kr_t'] > $maks0) continue;
+                $S = max($S, $teraz - $L - $F - $U); // zapłacili — rozładunek kończy się teraz
+                $db->prepare('UPDATE ttd_trasy SET zatrzymaj_po = NULL, zatrzymaj_od_s = NULL WHERE id = ?')->execute([(int) $t['id']]);
+            }
             // Zmiana kapitana (migracja 108): stary rytm kursów liczy się tylko do początku nowego cyklu (przelicz_od_s).
             $granica = isset($t['przelicz_od_s']) ? (int) $t['przelicz_od_s'] : 0;
             $terazT = $granica && $granica <= $teraz ? $granica : $teraz;
@@ -978,9 +991,18 @@ function ttd_rozlicz(): void
                 if ($t['tryb'] === 'fracht') {
                     $maks = (TTD_FRACHT_UDZIAL + $bon['fracht']) * max(0, $cB - $cA);
                     $koszt = 0;
-                    if ((float) $t['oplata_kr_t'] > $maks) {
+                    if ((float) $t['oplata_kr_t'] > $maks && !ttd_kol_zatrzymaj()) {
+                        // Baza bez SQL/016: dawne zachowanie — kurs bez ładunku i bez opłaty.
                         $przewiezione = 0; $przychod = 0;
                         $uwagi = $komunikat = 'Nadawcy odmówili: opłata ' . round((float) $t['oplata_kr_t']) . ' kr/t, a płacą najwyżej ' . floor($maks) . ' kr/t.';
+                    } elseif ((float) $t['oplata_kr_t'] > $maks) {
+                        // Bez zapłaty nie ma rozładunku: statek stoi na B z ładunkiem (zatrzymaj_po = 'zaplata'), kurs
+                        // nierozliczony; każde rozliczenie sprawdza od nowa — po obniżeniu opłaty albo gdy ceny wrócą.
+                        $czekaZaplaty = true;
+                        $komunikat = 'Odbiorcy na ' . $t['b_nazwa'] . ' płacą najwyżej ' . number_format(floor($maks), 0, ',', ' ') . ' kr/t, a opłata to '
+                            . number_format(round((float) $t['oplata_kr_t']), 0, ',', ' ') . ' kr/t — statek stoi na ' . $t['b_nazwa']
+                            . ' z ładunkiem i bez zapłaty się nie rozładuje. Obniż opłatę albo poczekaj, aż ceny wrócą.';
+                        break;
                     } else {
                         $przychod = (int) round($ilosc * (float) $t['oplata_kr_t']);
                         $komunikat = null;
@@ -1037,6 +1059,10 @@ function ttd_rozlicz(): void
                 $alarm = $status !== 'aktywna' && $zatrzymano === null; // brak środków
                 ttd_powiadom_firme($t['firma_id'], $alarm ? 'alarm' : 'ttd',
                     ($alarm ? 'Trasa wstrzymana' : 'Transport') . ': ' . ttd_nazwa_statku($t['firma_id'], (string) $t['statek_id']) . " ({$opis})", $komunikat);
+            }
+            if ($czekaZaplaty) {
+                $db->prepare("UPDATE ttd_trasy SET zatrzymaj_po = 'zaplata', zatrzymaj_od_s = NULL WHERE id = ?")->execute([(int) $t['id']]);
+                continue;
             }
             if ($zatrzymano === 'powrot') {
                 // Lot powrotny jak dolot (migracja 107): statek leci po mapie z B na A, po przylocie trasa staje.

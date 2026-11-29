@@ -119,6 +119,10 @@ export function utworzTTD(m) {
       const d = await api('ttd_mapa');
       pkb = new Map((d.planety || []).map((p) => [m.norm(p.planeta), p]));
       statkiWLocie = d.statki || [];
+      // Salda firm gracza (rozliczenie zaraz po rozładunku): odśwież rachunek w otwartym panelu.
+      for (const [fid, saldo] of Object.entries(d.salda || {})) {
+        for (const el of panel.querySelectorAll(`[data-saldo-firmy="${fid}"]`)) { el.textContent = krKrotko(saldo); el.classList.toggle('status-nieobecny', saldo < 0); }
+      }
       maksPkb = Math.max(1, ...[...pkb.values()].map((p) => p.doba_kr));
       const suma = {};
       for (const p of pkb.values()) for (const [k, v] of Object.entries(p.kategorie)) suma[k] = (suma[k] || 0) + v;
@@ -620,7 +624,7 @@ export function utworzTTD(m) {
     return h('div.mapa-ttd-blok',
       h('div.rzad', h('b.rozpycha', f.nazwa), h('span.slaby.maly-tekst', f.siedziba ? `siedziba: ${f.siedziba}` : f.profil)),
       h('table.tabela.mapa-ttd-kalk',
-        h('tr', h('th', 'Rachunek'), h('td', h('b', kwota(f.saldo)))),
+        h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(f.saldo)))),
         h('tr', h('th', 'Kredyt'), h('td', kwota(f.kredyt), h('div.rzad', { style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
           h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt + d.kredyt.krok > d.kredyt.maks, onclick: () => kredyt(d.kredyt.krok) }, `pożycz ${kwota(d.kredyt.krok)}`),
           h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt < d.kredyt.krok || f.saldo < d.kredyt.krok, onclick: () => kredyt(-d.kredyt.krok) }, `spłać ${kwota(d.kredyt.krok)}`)))),
@@ -838,7 +842,7 @@ export function utworzTTD(m) {
       tresc.append(h('div.mapa-ttd-blok.mapa-ttd-podglad',
         h('div.rzad', h('b.rozpycha', f.nazwa), f.siedziba ? h('span.slaby.maly-tekst', f.siedziba) : null),
         h('div.mapa-ttd-podglad-liczby',
-          h('div', h('small', 'Rachunek'), h('b' + (f.saldo < 0 ? '.status-nieobecny' : ''), krKrotko(f.saldo))),
+          h('div', h('small', 'Rachunek'), h('b' + (f.saldo < 0 ? '.status-nieobecny' : ''), { 'data-saldo-firmy': f.id }, krKrotko(f.saldo))),
           h('div', h('small', 'Ostatnia doba'), h('b' + ((w.doba || 0) < 0 ? '.status-nieobecny' : '.status-dostepny'), plus(w.doba || 0))),
           h('div', h('small', '7 dni'), h('b' + ((w.tydzien || 0) < 0 ? '.status-nieobecny' : '.status-dostepny'), plus(w.tydzien || 0))),
           h('div', h('small', 'Koszty / dobę'), h('b', `−${krKrotko(f.koszty_doba || 0)}`))),
@@ -1018,7 +1022,7 @@ export function utworzTTD(m) {
   const odczyt = setInterval(() => {
     if (!pasek.isConnected) { clearInterval(odczyt); return; }
     odOdczytu += 10;
-    if (odOdczytu >= 60 || zegarSwiata().tempo > 60) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) wczytajTrasy(); }
+    if (odOdczytu >= 60 || zegarSwiata().tempo > 60 || trasy.some((t) => t.status === 'aktywna')) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) wczytajTrasy(); }
   }, 10000);
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});

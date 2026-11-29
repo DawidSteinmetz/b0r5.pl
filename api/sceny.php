@@ -622,6 +622,8 @@ function obsluz_sceny(string $akcja, bool $post): void
             ruch_skoki_dokoncz();
             // Patrol floty trwa także bez otwartej mapy (api/patrol.php).
             if (function_exists('patrol_tik')) patrol_tik();
+            // Transport (OPEN TTD): kurs rozliczony zaraz po rozładunku, także gdy nikt nie ma otwartej mapy.
+            if (function_exists('ttd_rozlicz_jesli_trzeba')) { try { ttd_rozlicz_jesli_trzeba(); } catch (Throwable $e) {} }
             $liczniki = null;
             try { $liczniki = liczniki_postaci($u['id']); } catch (Throwable $e) {}
             $scena = scena_efektywna($u['id']);

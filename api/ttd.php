@@ -119,7 +119,13 @@ function obsluz_ttd(string $akcja, bool $post): void
     switch ($akcja) {
         case 'ttd_mapa':
             ttd_rozlicz();
-            odpowiedz(['planety' => ttd_pkb_planet(), 'statki' => ttd_statki_w_locie(), 'czas' => czas_teraz()]);
+            // Salda firm gracza: otwarte panele (Firma, Moja firma) odświeżają rachunek zaraz po rozliczeniu kursu.
+            $salda = [];
+            if ($ja = ja()) {
+                $bank = wczytaj('bank', bank_pusty());
+                foreach (array_keys(ttd_moje_firmy($ja)) as $fid) $salda[$fid] = (int) ($bank['konta']['f:' . $fid]['saldo'] ?? 0);
+            }
+            odpowiedz(['planety' => ttd_pkb_planet(), 'statki' => ttd_statki_w_locie(), 'salda' => (object) $salda, 'czas' => czas_teraz()]);
 
         case 'ttd_trasa_status':
             if (!$post) blad('Zła metoda.', 405);
@@ -810,6 +816,21 @@ function ttd_koszty_doby(array $f): array
     }
     $odsetki = (int) ($f['dane']['ttd']['kredyt'] ?? 0) * TTD_KREDYT_PROCENT_ROK / 100 / TTD_DNI_ROKU;
     return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'razem' => $utrzymanie + $pensje + $odsetki];
+}
+
+// Rozliczenie od razu po rozładunku, wołane z miejsc odpytywanych często (pulpit co kilka sekund, Bank, Firma):
+// tanie zapytanie, czy jakiś kurs się już skończył (albo statek po poleceniu dotarł na A) — tylko wtedy pełne ttd_rozlicz.
+function ttd_rozlicz_jesli_trzeba(): void
+{
+    if (!ttd_dostepna() || !ttd_etap2()) return;
+    $teraz = czas_teraz();
+    try {
+        $na = ttd_kol_zatrzymaj() ? " OR (zatrzymaj_po = 'na_a' AND start_s <= {$teraz})" : '';
+        $q = polaczenie_bazy()->query("SELECT 1 FROM ttd_trasy WHERE status = 'aktywna' AND start_s IS NOT NULL
+            AND (start_s + COALESCE(ladunek_s, " . TTD_LADUNEK_S . ") + lot_s + COALESCE(rozladunek_s, ladunek_s, " . TTD_LADUNEK_S . ") <= {$teraz}{$na}) LIMIT 1");
+        if (!$q->fetchColumn()) return;
+    } catch (Throwable $e) { /* bez kolumn etapu 2 — pełne rozliczenie zdecyduje samo */ }
+    ttd_rozlicz();
 }
 
 // Rozliczenie wszystkiego, co minęło do teraz: kursy aktywnych tras i koszty firm. Raz na żądanie.

@@ -200,6 +200,7 @@ function obsluz_bank(string $akcja, bool $post): void
 
         case 'bank':
             $u = wymagaj_logowania();
+            if (function_exists('ttd_rozlicz_jesli_trzeba')) ttd_rozlicz_jesli_trzeba(); // wpływy z kursów transportu przed odczytem salda
             $wynik = zmien('bank', function (&$bank) use ($u) {
                 bank_rozlicz_dochody($bank);
                 $konto = bank_konto($bank, $u['id']);

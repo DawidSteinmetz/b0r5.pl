@@ -704,6 +704,7 @@ function obsluz_firmy(string $akcja, bool $post): void
         case 'firma':
             $u = wymagaj_logowania();
             handel_automaty();
+            if (function_exists('ttd_rozlicz_jesli_trzeba')) ttd_rozlicz_jesli_trzeba(); // kursy transportu przed odczytem rachunku firmy
             $fid = (string) ($_GET['id'] ?? '');
             $postacie = bank_postacie();
             foreach (wczytaj('firmy', firmy_puste())['firmy'] as $f) {

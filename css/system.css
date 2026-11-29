@@ -715,18 +715,18 @@ html.z-tlem #ekran::before {
 .mapa-wyniki li:last-child { border-bottom: 0; }
 .mapa-wyniki li:active, .mapa-wyniki li:hover { background: rgba(77, 226, 201, 0.1); }
 .mapa-wyniki li .slaby { font-size: 12px; }
-.mapa-przyciski { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.mapa-przyciski { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; flex: 1 1 0; min-width: 0; justify-content: flex-end; }
 .mapa-przyciski .przycisk { background: rgba(5, 8, 10, 0.88); }
 .mapa-przyciski .przycisk.wl { color: var(--akcent); border-color: var(--akcent); }
 .mapa-przyciski .mapa-ikona { padding: 4px 7px; color: var(--tekst-slaby); }
 .mapa-przyciski .mapa-ikona svg { display: block; width: 18px; height: 18px; fill: currentColor; }
 /* Transport galaktyczny (OPEN TTD) na mapie: pasek narzędzi, legenda wykresów PKB, panel tras (js/aplikacje/mapa_ttd.js). */
-.mapa-ttd { order: 5; flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; align-items: stretch; }
-.mapa-ttd-przycisk { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 66px; padding: 5px 8px; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 10px; letter-spacing: 0.06em; cursor: pointer; }
+.mapa-ttd { display: contents; } /* przyciski TTD siedzą w wierszu .mapa-przyciski obok Szlaków i Flot */
+.mapa-ttd-przycisk { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 12px; letter-spacing: 0.04em; cursor: pointer; }
 .mapa-ttd-przycisk:hover { color: var(--tekst); border-color: var(--akcent); }
 .mapa-ttd-przycisk.wl { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(77, 226, 201, 0.25); }
-.mapa-ttd-ikona svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.mapa-ttd-legenda { flex-basis: 100%; display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: center; align-items: center; font-size: 11px; color: var(--tekst-slaby); }
+.mapa-ttd-ikona svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mapa-ttd-legenda { order: 5; flex-basis: 100%; display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: center; align-items: center; font-size: 11px; color: var(--tekst-slaby); }
 .mapa-ttd-legenda > * { background: rgba(5, 8, 10, 0.72); padding: 2px 6px; border-radius: var(--promien); }
 .mapa-ttd-legenda b { color: var(--akcent); font-weight: normal; letter-spacing: 0.08em; }
 .mapa-ttd-legenda i, .mapa-ttd-udzialy i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }

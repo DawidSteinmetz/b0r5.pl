@@ -152,8 +152,7 @@ export function utworzTTD(m) {
     gosc ? null : pStocznia,
     pTowary,
     przycisk('ranking', 'Ranking', 'Ranking planet według PKB', () => m.otworzPubliczne('ranking')),
-    przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')),
-    legenda);
+    przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')));
 
   // ---------- panel ----------
   const panel = h('section.mapa-floty-panel.mapa-ttd-panel', { hidden: true });
@@ -164,6 +163,29 @@ export function utworzTTD(m) {
   };
   const glowa = (tytul) => h('div.mapa-publ-glowa', h('h2', tytul),
     h('button.mapa-publ-przycisk', { type: 'button', title: 'Zamknij', 'aria-label': 'Zamknij', onclick: zamknijPanel }, '×'));
+
+  // Wynik trasy i ta sama kalkulacja co w projektancie (ceny dziś, zysk na dobę) — na liście tras.
+  function kartaWyniku(t) {
+    const zysk = t.przychod - t.koszt;
+    const dni = t.kursow && t.obieg_s ? (t.kursow * t.obieg_s) / 86400 : 0;
+    const wynik = t.kursow ? h('table.tabela.mapa-ttd-kalk',
+      h('tr', h('th', 'Kursy'), h('td', `${liczba(t.kursow)}${t.ostatni_kurs_s ? ` · ostatni ${czasGry(t.ostatni_kurs_s)}` : ''}`)),
+      h('tr', h('th', t.tryb === 'fracht' ? 'Opłaty' : 'Sprzedaż'), h('td', kr(t.przychod))),
+      t.koszt ? h('tr', h('th', 'Zakupy ładunku'), h('td', kr(t.koszt))) : null,
+      h('tr', h('th', 'Wynik'), h('td' + (zysk < 0 ? '.status-nieobecny' : '.status-dostepny'), `${zysk < 0 ? '' : '+'}${kr(zysk)}`,
+        h('div.slaby.maly-tekst', `średnio ${kr(zysk / t.kursow)} na kurs${dni ? ` · ${kr(zysk / dni)} na dobę (bez utrzymania)` : ''}`))))
+      : h('p.slaby.maly-tekst', 'Jeszcze bez rozliczonych kursów.');
+    const kalk = h('table.tabela.mapa-ttd-kalk');
+    kalk.append(h('tr', h('td.slaby', 'Liczę…')));
+    Promise.all([rynek(t.a), rynek(t.b), statki === null ? api('ttd_statki').then((d) => { statki = d.statki || []; }).catch(() => { statki = []; }) : null]).then(([rA, rB]) => {
+      const st = (statki || []).find((s) => s.firma_id === t.firma_id && s.id === t.statek_id);
+      kalkulacja(kalk, { a: t.a, b: t.b, tryb: t.tryb, towar: t.towar, ilosc: t.ilosc_t, oplata: t.oplata_kr_t, statek: st, rA, rB,
+        obieg_s: t.obieg_s || null, lot_s: t.lot_s || null });
+    });
+    return h('details.mapa-ttd-kursy', { open: trasy.length <= 2 },
+      h('summary.maly-tekst', t.kursow ? `${liczba(t.kursow)} kursów · wynik ${zysk < 0 ? '' : '+'}${krKrotko(zysk)}` : 'Wynik i kalkulacja'),
+      wynik, h('div.slaby.maly-tekst', { style: 'margin-top:6px' }, 'Kalkulacja (ceny dziś, czas świata)'), kalk);
+  }
 
   function otworzListe() {
     projekt = null; czekaNa = null;
@@ -183,7 +205,6 @@ export function utworzTTD(m) {
         try { trasy = (await api('ttd_trasa_status', { id: t.id, status: s })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
       };
       tresc.append(h('ul.lista', trasy.map((t) => {
-        const zysk = t.przychod - t.koszt;
         const faza = h('span');
         const tik = () => { faza.textContent = t.status === 'aktywna' && t.start_s ? fazaStatku(t, terazS()).opis : ''; };
         tik();
@@ -195,10 +216,7 @@ export function utworzTTD(m) {
           h('div.slaby.maly-tekst', `${t.statek} · ${t.towar_nazwa} · ${liczba(t.ilosc_t)} t · `
             + (t.tryb === 'fracht' ? `fracht za ${liczba(t.oplata_kr_t)} kr/t` : 'handel własny')),
           t.status === 'aktywna' ? h('div.maly-tekst.mapa-ttd-faza', faza) : null,
-          t.kursow ? h('div.mapa-ttd-wynik',
-            h('span', `${liczba(t.kursow)} kursów`), h('span', `przychód ${krKrotko(t.przychod)}`),
-            t.koszt ? h('span', `zakupy ${krKrotko(t.koszt)}`) : null,
-            h('b' + (zysk < 0 ? '.status-nieobecny' : '.status-dostepny'), `${zysk < 0 ? '' : '+'}${krKrotko(zysk)}`)) : null,
+          kartaWyniku(t),
           t.ostatnie?.length ? h('details.mapa-ttd-kursy', h('summary.slaby.maly-tekst', 'Ostatnie kursy'),
             h('table.tabela.mapa-ttd-kalk', t.ostatnie.map((k) => h('tr', h('th', czasGry(k.koniec_s)),
               h('td', `${liczba(k.ilosc_t)} t · ${liczba(k.cena_a)} → ${liczba(k.cena_b)} kr/t · ${krKrotko(k.przychod - k.koszt)}`, k.uwagi ? h('div.slaby.maly-tekst', k.uwagi) : null))))) : null,
@@ -229,6 +247,43 @@ export function utworzTTD(m) {
     m.schowajInne?.(panel);
     rysujProjekt();
     m.odswiez();
+  }
+
+  // Kalkulacja trasy (projektant i lista tras): odległość, czasy, ceny dziś, marża albo opłaty, utrzymanie, zysk na dobę.
+  // d: { a, b, tryb, towar, ilosc, oplata, statek: { hipernaped, utrzymanie_kr_doba }, rA, rB, obieg_s?, lot_s? }.
+  // Działająca trasa podaje obieg_s i lot_s z serwera (czasy, według których naprawdę lata).
+  function kalkulacja(kalk, d) {
+    wyczysc(kalk);
+    const A = m.planeta(d.a), B = m.planeta(d.b);
+    if (!A || !B) { kalk.append(h('tr', h('td.slaby', 'Wybierz obie planety.'))); return; }
+    const pc = Math.hypot(B.x - A.x, B.y - A.y);
+    const c = czasKursu(pc, d.statek?.hipernaped || 2);
+    if (d.obieg_s) { c.obieg = d.obieg_s / 3600; c.lot = (d.lot_s || 0) / 3600 || c.lot; }
+    const wA = d.rA.find((r) => r.towar === d.towar), wB = d.rB.find((r) => r.towar === d.towar);
+    const obiegiDoba = 24 / c.obieg;
+    const cA = wA?.cena_kr_t, cB = wB?.cena_kr_t;
+    const roznica = cA != null && cB != null ? cB - cA : null;
+    const maksOplata = roznica === null ? null : 0.6 * Math.max(0, roznica); // jak w api/ttd.php (TTD_FRACHT_UDZIAL)
+    let naKurs = null, uwaga = '';
+    if (d.tryb === 'fracht') {
+      if (maksOplata === null) uwaga = 'Brak cen na obu planetach — nadawcy nie wycenią opłaty.';
+      else if (d.oplata > maksOplata) { naKurs = 0; uwaga = `Za drogo: nadawcy zapłacą najwyżej ${liczba(Math.floor(maksOplata))} kr/t.`; }
+      else naKurs = d.ilosc * d.oplata;
+    } else if (roznica !== null) naKurs = d.ilosc * roznica;
+    const utrzymanie = d.statek?.utrzymanie_kr_doba || 0;
+    const w = (k, v, klasa = '') => h('tr', h('th', k), h('td' + klasa, v));
+    kalk.append(
+      w('Odległość', `${liczba(pc, 1)} pc`),
+      w('Kurs A → B', `~${liczba(c.lot, 1)} h${d.obieg_s ? '' : ` (skok ${liczba(c.skok, 1)} h)`}`),
+      w('Obieg z załadunkiem i rozładunkiem', `~${liczba(c.obieg, 1)} h · ${liczba(obiegiDoba, 2)} na dobę`),
+      w('Ceny dziś', cA != null ? `${d.a}: ${liczba(cA)} kr/t · ${d.b}: ${cB != null ? liczba(cB) + ' kr/t' : 'brak rynku (cena bazowa)'}` : '—'),
+      d.tryb === 'fracht' ? w('Nadawcy płacą najwyżej', maksOplata === null ? '—' : `${liczba(Math.floor(maksOplata))} kr/t (60% różnicy cen)`) : null,
+      w(d.tryb === 'fracht' ? 'Opłaty / kurs' : 'Marża / kurs', naKurs === null ? '—' : kr(naKurs), naKurs !== null && naKurs <= 0 ? '.status-nieobecny' : ''),
+      d.tryb === 'handel' && cA != null ? w('Zakup ładunku / kurs', kr(d.ilosc * cA)) : null,
+      utrzymanie ? w('Utrzymanie statku / dobę', kr(utrzymanie)) : null,
+      w('Zysk / dobę', naKurs === null ? '—' : kr(naKurs * obiegiDoba - utrzymanie), naKurs !== null && naKurs * obiegiDoba - utrzymanie < 0 ? '.status-nieobecny' : '.status-dostepny'),
+      uwaga ? h('tr', h('td.status-nieobecny', { colSpan: 2 }, uwaga)) : null,
+      h('tr', h('td.slaby.maly-tekst', { colSpan: 2 }, 'Ceny bez wpływu twoich dostaw: każda dostawa obniża cenę na B, a zakupy podnoszą ją na A — zysk spada, gdy rynek się nasyca, i wraca w ciągu kilku dni.')));
   }
 
   async function rysujProjekt() {
@@ -291,38 +346,7 @@ export function utworzTTD(m) {
 
     const kalk = h('table.tabela.mapa-ttd-kalk');
     tresc.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Kalkulacja (szacunek, czas świata)'), kalk);
-    function licz() {
-      wyczysc(kalk);
-      const A = m.planeta(pr.a), B = m.planeta(pr.b);
-      if (!A || !B) { kalk.append(h('tr', h('td.slaby', 'Wybierz obie planety.'))); return; }
-      const pc = Math.hypot(B.x - A.x, B.y - A.y);
-      const c = czasKursu(pc, statek().hipernaped || 2);
-      const wA = rA.find((r) => r.towar === pr.towar), wB = rB.find((r) => r.towar === pr.towar);
-      const obiegiDoba = 24 / c.obieg;
-      const cA = wA?.cena_kr_t, cB = wB?.cena_kr_t;
-      const roznica = cA != null && cB != null ? cB - cA : null;
-      const maksOplata = roznica === null ? null : 0.6 * Math.max(0, roznica); // jak w api/ttd.php (TTD_FRACHT_UDZIAL)
-      let naKurs = null, uwaga = '';
-      if (pr.tryb === 'fracht') {
-        if (maksOplata === null) uwaga = 'Brak cen na obu planetach — nadawcy nie wycenią opłaty.';
-        else if (pr.oplata > maksOplata) { naKurs = 0; uwaga = `Za drogo: nadawcy zapłacą najwyżej ${liczba(Math.floor(maksOplata))} kr/t.`; }
-        else naKurs = pr.ilosc * pr.oplata;
-      } else if (roznica !== null) naKurs = pr.ilosc * roznica;
-      const utrzymanie = statek().utrzymanie_kr_doba || 0;
-      const w = (k, v, klasa = '') => h('tr', h('th', k), h('td' + klasa, v));
-      kalk.append(
-        w('Odległość', `${liczba(pc, 1)} pc`),
-        w('Kurs A → B', `~${liczba(c.lot, 1)} h (skok ${liczba(c.skok, 1)} h)`),
-        w('Obieg z załadunkiem i rozładunkiem', `~${liczba(c.obieg, 1)} h · ${liczba(obiegiDoba, 2)} na dobę`),
-        w('Ceny dziś', cA != null ? `${pr.a}: ${liczba(cA)} kr/t · ${pr.b}: ${cB != null ? liczba(cB) + ' kr/t' : 'brak rynku (cena bazowa)'}` : '—'),
-        pr.tryb === 'fracht' ? w('Nadawcy płacą najwyżej', maksOplata === null ? '—' : `${liczba(Math.floor(maksOplata))} kr/t (60% różnicy cen)`) : null,
-        w(pr.tryb === 'fracht' ? 'Opłaty / kurs' : 'Marża / kurs', naKurs === null ? '—' : kr(naKurs), naKurs !== null && naKurs <= 0 ? '.status-nieobecny' : ''),
-        pr.tryb === 'handel' && cA != null ? w('Zakup ładunku / kurs', kr(pr.ilosc * cA)) : null,
-        utrzymanie ? w('Utrzymanie statku / dobę', kr(utrzymanie)) : null,
-        w('Zysk / dobę', naKurs === null ? '—' : kr(naKurs * obiegiDoba - utrzymanie), naKurs !== null && naKurs * obiegiDoba - utrzymanie < 0 ? '.status-nieobecny' : '.status-dostepny'),
-        uwaga ? h('tr', h('td.status-nieobecny', { colSpan: 2 }, uwaga)) : null,
-        h('tr', h('td.slaby.maly-tekst', { colSpan: 2 }, 'Każda dostawa obniża cenę na B, a zakupy podnoszą ją na A — zysk spada, gdy rynek się nasyca, i wraca w ciągu kilku dni.')));
-    }
+    const licz = () => kalkulacja(kalk, { a: pr.a, b: pr.b, tryb: pr.tryb, towar: pr.towar, ilosc: pr.ilosc, oplata: pr.oplata, statek: statek(), rA, rB });
     licz();
 
     const zapisz = async (status) => {
@@ -744,5 +768,6 @@ export function utworzTTD(m) {
   const odczyt = setInterval(() => { if (!pasek.isConnected) { clearInterval(odczyt); return; } wczytajPkb(); }, 60000);
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});
-  return { pasek, panel, rysuj, sekcjaPlanety, klikPlanety, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: zamknijPanel };
+  // pasek: przyciski do wiersza .mapa-przyciski (obok Szlaków i Flot), legenda: osobny wiersz pod nim.
+  return { pasek, legenda, panel, rysuj, sekcjaPlanety, klikPlanety, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: zamknijPanel };
 }

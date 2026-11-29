@@ -457,7 +457,7 @@ export default {
         przelec((ax + bx) / 2, (ay + by) / 2, Math.min(4, szer * 0.6 / dx, wys * 0.5 / dy));
       } });
     w.append(plotno,
-      h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), h('div.mapa-przyciski', przyciskSzlaki, przyciskFloty, przyciskGwiazd), skalaEl, ttd.pasek),
+      h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), h('div.mapa-przyciski', ttd.pasek, przyciskSzlaki, przyciskFloty, przyciskGwiazd), skalaEl, ttd.legenda),
       panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, podpowiedz, wsp, ladowanie);
 
     const c = plotno.getContext('2d');

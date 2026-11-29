@@ -76,6 +76,7 @@ require __DIR__ . '/ai.php';
 require __DIR__ . '/sledztwa.php';
 require __DIR__ . '/publiczne.php';
 require __DIR__ . '/instancje.php';
+require __DIR__ . '/ttd.php';
 
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS'])]);
 session_name('dp_sesja');
@@ -394,6 +395,7 @@ obsluz_bitwa($akcja, $post);
 obsluz_ai($akcja, $post);
 obsluz_sledztwa($akcja, $post);
 obsluz_publiczne($akcja, $post);
+obsluz_ttd($akcja, $post);
 obsluz_widocznosc($akcja, $post);
 
 switch ($akcja) {

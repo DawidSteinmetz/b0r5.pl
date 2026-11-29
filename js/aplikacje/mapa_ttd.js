@@ -1,0 +1,368 @@
+// Transport galaktyczny na mapie (wątek „OPEN TTD”): pasek narzędzi na górze mapy, holograficzne wykresy kołowe PKB
+// planet i projektant tras transportowców. Mechanika wspólna dla gry właściwej i instancji (czas świata z api).
+//
+// Pasek (odpowiedniki OpenTTD, bez menu gry): Gospodarka (wykresy PKB — jak nakładka przemysłu), Nowa trasa (budowa
+// trasy i rozkaz dla pojazdu), Trasy (lista pojazdów i ich tras), Towary (stawki ładunków), Ranking (katalog miast
+// i ranking), Linie (rozkłady). Dane: api/ttd.php (PKB, statki, trasy) i api/publiczne.php (rynek planety).
+//
+// mapa.js przekazuje pomocników (m) i wpina: pasek do .mapa-gora, panel obok paneli floty, rysuj(g) do warstwy
+// statycznej, sekcjaPlanety(p) do karty planety, klikPlanety(p) przed zwykłym wyborem planety.
+
+import { h, wyczysc } from '../rdzen/narzedzia.js';
+import { api } from '../rdzen/api.js';
+
+// Kolory kategorii towarów (hologram: jasne barwy na ciemnym tle, rysowane addytywnie).
+const KOLORY_KATEGORII = { surowiec: '#e0a83e', paliwo: '#ff6a4d', przemysl: '#4de2c9', zywnosc: '#86e05f', rolnictwo: '#c4ea6a',
+  medycyna: '#ff7ad9', technika: '#6fa8ff', bron: '#ff4d6d', luksus: '#c08bff', przyprawy: '#ffd166' };
+const ZAPAS_KOLOROW = ['#6fa8ff', '#c08bff', '#ffd166', '#9ef0ff', '#ff9f6e', '#a0ffa8'];
+const NAZWY_KATEGORII = { surowiec: 'surowce', paliwo: 'paliwa', przemysl: 'przemysł', zywnosc: 'żywność', rolnictwo: 'rolnictwo',
+  medycyna: 'medycyna', technika: 'technika', bron: 'broń', luksus: 'luksus', przyprawy: 'przyprawy' };
+const nazwaKategorii = (k) => NAZWY_KATEGORII[k] || k;
+
+const IKONY = {
+  gospodarka: '<circle cx="24" cy="24" r="15"/><path d="M24 24V9M24 24l13 8"/>',
+  nowa: '<circle cx="10" cy="36" r="4"/><circle cx="38" cy="12" r="4"/><path d="M13 33L35 15" stroke-dasharray="4 3"/><path d="M38 30v12M32 36h12"/>',
+  trasy: '<circle cx="9" cy="12" r="3.5"/><circle cx="39" cy="12" r="3.5"/><circle cx="9" cy="36" r="3.5"/><circle cx="39" cy="36" r="3.5"/><path d="M13 12h22M13 36h22"/>',
+  towary: '<rect x="8" y="18" width="14" height="14"/><rect x="26" y="18" width="14" height="14"/><rect x="17" y="6" width="14" height="12"/><path d="M6 40h36"/>',
+  ranking: '<path d="M8 40V26h8v14M20 40V12h8v28M32 40V20h8v20"/>',
+  linie: '<path d="M6 30c8-14 28-14 36 0"/><circle cx="6" cy="30" r="3"/><circle cx="24" cy="19" r="3"/><circle cx="42" cy="30" r="3"/>',
+};
+const ikona = (k) => { const s = h('span.mapa-ttd-ikona'); s.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${IKONY[k]}</svg>`; return s; };
+
+const liczba = (n, miejsca = 0) => Number(n || 0).toLocaleString('pl-PL', { maximumFractionDigits: miejsca });
+const kr = (n) => `${liczba(Math.round(n))} kr`;
+function krKrotko(n) {
+  const a = Math.abs(n);
+  if (a >= 1e9) return `${liczba(n / 1e9, 1)} mld kr`;
+  if (a >= 1e6) return `${liczba(n / 1e6, 1)} mln kr`;
+  if (a >= 1e3) return `${liczba(n / 1e3, 0)} tys. kr`;
+  return kr(n);
+}
+
+// Szacunek czasu kursu jak w liniach dostaw (api/gospodarka.php): wznoszenie i lot do punktu skoku, skok
+// (3 h + 1 h na 150 pc, najwyżej 40 h), dolot; do tego załadunek i rozładunek. Godziny czasu świata.
+function czasKursu(pc) {
+  const skok = Math.min(40, 3 + pc / 150);
+  const lot = 1.5 + skok + 1.5;
+  return { skok, lot, obieg: 2 * lot + 3 + 3 };
+}
+
+export function utworzTTD(m) {
+  const gosc = !!m.ctx.gosc;
+  let pkb = new Map();          // klucz planety → { planeta, doba_kr, kategorie }
+  let maksPkb = 1;
+  let kolejnoscKategorii = [];
+  let wykresy = true;
+  try { wykresy = localStorage.getItem('hololink.mapa.ttdWykresy') !== '0'; } catch { /* bez pamięci */ }
+  let trasy = [];
+  let trasyWidoczne = false;
+  let projekt = null;           // { a, b, statek, towar, ilosc, oplata, id?, status }
+  let czekaNa = null;           // 'a' | 'b' — następny klik w planetę ustawia początek albo cel trasy
+  let statki = null;
+  const rynki = new Map();      // nazwa planety → rynek z publiczne_planeta
+  const kolor = (k) => KOLORY_KATEGORII[k] || ZAPAS_KOLOROW[Math.max(0, kolejnoscKategorii.indexOf(k)) % ZAPAS_KOLOROW.length];
+
+  async function wczytajPkb() {
+    try {
+      const d = await api('ttd_mapa');
+      pkb = new Map((d.planety || []).map((p) => [m.norm(p.planeta), p]));
+      maksPkb = Math.max(1, ...[...pkb.values()].map((p) => p.doba_kr));
+      const suma = {};
+      for (const p of pkb.values()) for (const [k, v] of Object.entries(p.kategorie)) suma[k] = (suma[k] || 0) + v;
+      kolejnoscKategorii = Object.keys(suma).sort((a, b) => suma[b] - suma[a]);
+      rysujLegende();
+      m.odswiez();
+    } catch { /* bez danych gospodarki — mapa bez wykresów */ }
+  }
+  async function wczytajTrasy() {
+    if (gosc) return;
+    try { trasy = (await api('ttd_trasy')).trasy || []; m.odswiez(); } catch { trasy = []; }
+  }
+  async function rynek(nazwa) {
+    if (!nazwa) return [];
+    if (!rynki.has(nazwa)) rynki.set(nazwa, api('publiczne_planeta', undefined, { planeta: nazwa }).then((d) => d.rynek || []).catch(() => []));
+    return rynki.get(nazwa);
+  }
+
+  // ---------- pasek i legenda ----------
+  const legenda = h('div.mapa-ttd-legenda', { hidden: true });
+  function rysujLegende() {
+    legenda.hidden = !wykresy || !kolejnoscKategorii.length;
+    wyczysc(legenda).append(h('b', 'PKB planet'), ...kolejnoscKategorii.map((k) =>
+      h('span', h('i', { style: `background:${kolor(k)}` }), nazwaKategorii(k))),
+      h('span.slaby', 'wielkość koła = legalne PKB'));
+  }
+  const przycisk = (k, tekst, tytul, fn) => h('button.mapa-ttd-przycisk', { type: 'button', title: tytul, 'aria-label': tytul, onclick: fn }, ikona(k), h('span', tekst));
+  const pGosp = przycisk('gospodarka', 'Gospodarka', 'Wykresy PKB planet (struktura według towarów)', () => {
+    wykresy = !wykresy; pGosp.classList.toggle('wl', wykresy);
+    try { localStorage.setItem('hololink.mapa.ttdWykresy', wykresy ? '1' : '0'); } catch { /* bez pamięci */ }
+    rysujLegende(); m.odswiez();
+  });
+  pGosp.classList.toggle('wl', wykresy);
+  const pNowa = przycisk('nowa', 'Nowa trasa', 'Zaprojektuj trasę transportowca', () => otworzProjekt({}));
+  const pTrasy = przycisk('trasy', 'Trasy', 'Trasy twoich transportowców', () => otworzListe());
+  const pasek = h('div.mapa-ttd',
+    pGosp,
+    gosc ? null : pNowa,
+    gosc ? null : pTrasy,
+    przycisk('towary', 'Towary', 'Kto produkuje i kupuje towar, za ile', () => m.otworzPubliczne('towar')),
+    przycisk('ranking', 'Ranking', 'Ranking planet według PKB', () => m.otworzPubliczne('ranking')),
+    przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')),
+    legenda);
+
+  // ---------- panel ----------
+  const panel = h('section.mapa-floty-panel.mapa-ttd-panel', { hidden: true });
+  const zamknijPanel = () => { panel.hidden = true; projekt = null; czekaNa = null; pTrasy.classList.remove('wl'); pNowa.classList.remove('wl'); m.odswiez(); };
+  const glowa = (tytul) => h('div.mapa-publ-glowa', h('h2', tytul),
+    h('button.mapa-publ-przycisk', { type: 'button', title: 'Zamknij', 'aria-label': 'Zamknij', onclick: zamknijPanel }, '×'));
+
+  function otworzListe() {
+    projekt = null; czekaNa = null;
+    trasyWidoczne = true;
+    pTrasy.classList.add('wl'); pNowa.classList.remove('wl');
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    const tresc = h('div', h('p.slaby.maly-tekst', 'Ładowanie tras...'));
+    wyczysc(panel).append(glowa('Trasy transportowców'), tresc);
+    wczytajTrasy().then(() => {
+      wyczysc(tresc);
+      if (!trasy.length) {
+        tresc.append(h('p.slaby.maly-tekst', 'Twoje firmy nie mają jeszcze tras. Zaprojektuj pierwszą: „Nowa trasa” albo karta planety.'));
+        return;
+      }
+      tresc.append(h('ul.lista', trasy.map((t) => h('li',
+        h('div.rzad', h('b.rozpycha', `${t.a} → ${t.b}`), h('span.maly-tekst' + (t.status === 'aktywna' ? '.status-dostepny' : '.slaby'), t.status)),
+        h('div.slaby.maly-tekst', `${t.statek} (${t.firma}) · ${t.towar_nazwa} · ${liczba(t.ilosc_t)} t · opłata ${liczba(t.oplata_kr_t, 2)} kr/t`),
+        h('div.rzad', { style: 'gap:6px;margin-top:4px' },
+          h('button.przycisk.maly.drugi', { type: 'button', onclick: () => { m.pokazOdcinek(t.ax, t.ay, t.bx, t.by); } }, 'Pokaż'),
+          h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzProjekt({ id: t.id, a: t.a, b: t.b, statek: `${t.firma_id}|${t.statek_id}`,
+            towar: t.towar, ilosc: t.ilosc_t, oplata: t.oplata_kr_t, status: t.status }) }, 'Zmień'),
+          h('button.przycisk.maly.zly', { type: 'button', onclick: async () => {
+            if (!confirm(`Usunąć trasę ${t.a} → ${t.b}?`)) return;
+            try { trasy = (await api('ttd_trasa_usun', { id: t.id })).trasy || []; otworzListe(); } catch (e) { alert(e.message); }
+          } }, 'Usuń'))))),
+      h('p.slaby.maly-tekst', 'Etap 1: trasy są projektem. Kursy, przychody i ocena stacji w czasie świata dojdą w następnym etapie.'));
+      m.odswiez();
+    });
+  }
+
+  function otworzProjekt(p) {
+    if (gosc) return;
+    projekt = { a: '', b: '', statek: '', towar: '', ilosc: 0, oplata: 0, status: 'szkic', ...p };
+    czekaNa = !projekt.a ? 'a' : !projekt.b ? 'b' : null;
+    pNowa.classList.add('wl'); pTrasy.classList.remove('wl');
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    rysujProjekt();
+    m.odswiez();
+  }
+
+  async function rysujProjekt() {
+    const pr = projekt;
+    if (!pr) return;
+    const info = h('div');
+    const tresc = h('div');
+    wyczysc(panel).append(glowa(pr.id ? 'Zmiana trasy' : 'Nowa trasa'), tresc, info);
+    const planetaPole = (k, opis) => h('div.mapa-ttd-pole',
+      h('label.maly-tekst', opis),
+      h('div.rzad', { style: 'gap:6px' },
+        h('b.rozpycha', pr[k] || (czekaNa === k ? '— kliknij planetę na mapie —' : '—')),
+        h('button.przycisk.maly' + (czekaNa === k ? '' : '.drugi'), { type: 'button', onclick: () => { czekaNa = czekaNa === k ? null : k; rysujProjekt(); } },
+          czekaNa === k ? 'Anuluj wybór' : 'Wybierz na mapie')));
+    tresc.append(planetaPole('a', 'Skąd (załadunek)'), planetaPole('b', 'Dokąd (rozładunek)'));
+    if (czekaNa) tresc.append(h('p.slaby.maly-tekst', 'Kliknij planetę na mapie.'));
+
+    // Statek
+    if (statki === null) {
+      try { statki = (await api('ttd_statki')).statki || []; } catch (e) { statki = []; info.append(h('div.komunikat.blad', e.message)); }
+      if (projekt !== pr) return;
+    }
+    if (!statki.length) {
+      tresc.append(h('p.komunikat.blad', 'Nie zarządzasz flotą żadnej firmy. Trasę projektuje właściciel albo menedżer firmy, która ma statki.'));
+      return;
+    }
+    if (!pr.statek) pr.statek = `${statki[0].firma_id}|${statki[0].id}`;
+    const statek = () => statki.find((s) => `${s.firma_id}|${s.id}` === pr.statek) || statki[0];
+    const wyborStatku = h('select', { onchange: () => { pr.statek = wyborStatku.value; const s = statek(); if (s.ladownosc_t) pr.ilosc = s.ladownosc_t; rysujProjekt(); } },
+      statki.map((s) => h('option', { value: `${s.firma_id}|${s.id}`, selected: `${s.firma_id}|${s.id}` === pr.statek },
+        `${s.nazwa} · ${s.firma} · ${s.ladownosc_t ? liczba(s.ladownosc_t) + ' t' : 'ładowność ?'}${s.stan && s.stan !== 'sprawny' ? ' · ' + s.stan : ''}`)));
+    tresc.append(h('div.mapa-ttd-pole', h('label.maly-tekst', 'Transportowiec'), wyborStatku));
+    if (!pr.ilosc) pr.ilosc = statek().ladownosc_t || 1000;
+
+    // Towar z rynku planety załadunku (co tam się produkuje, z ceną lokalną).
+    const [rA, rB] = await Promise.all([rynek(pr.a), rynek(pr.b)]);
+    if (projekt !== pr) return;
+    const produkowane = rA.filter((r) => r.produkcja_t_doba > 0);
+    const lista = produkowane.length ? produkowane : rA;
+    if (!pr.towar && lista.length) pr.towar = lista[0].towar;
+    const wyborTowaru = h('select', { onchange: () => { pr.towar = wyborTowaru.value; rysujProjekt(); } },
+      !lista.length ? h('option', { value: '' }, pr.a ? 'Na tej planecie nie ma rynku' : 'Najpierw wybierz planetę załadunku')
+        : lista.map((r) => h('option', { value: r.towar, selected: r.towar === pr.towar },
+          `${r.towar_nazwa} · ${nazwaKategorii(r.kategoria)} · ${liczba(r.cena_kr_t)} kr/t${r.produkcja_t_doba > 0 ? ` · ${liczba(r.produkcja_t_doba)} t/d` : ''}`)));
+    const ilosc = h('input', { type: 'number', min: 1, step: 1, value: pr.ilosc, oninput: () => { pr.ilosc = Number(ilosc.value) || 0; licz(); } });
+    const oplata = h('input', { type: 'number', min: 0, step: 1, value: pr.oplata, oninput: () => { pr.oplata = Number(oplata.value) || 0; licz(); } });
+    tresc.append(h('div.mapa-ttd-pole', h('label.maly-tekst', 'Towar'), wyborTowaru),
+      h('div.rzad', { style: 'gap:10px' },
+        h('div.mapa-ttd-pole.rozpycha', h('label.maly-tekst', `Ładunek [t]${statek().ladownosc_t ? ` · maks. ${liczba(statek().ladownosc_t)}` : ''}`), ilosc),
+        h('div.mapa-ttd-pole.rozpycha', h('label.maly-tekst', 'Opłata tranzytowa [kr/t]'), oplata)));
+
+    const kalk = h('table.tabela.mapa-ttd-kalk');
+    tresc.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Kalkulacja (szacunek, czas świata)'), kalk);
+    function licz() {
+      wyczysc(kalk);
+      const A = m.planeta(pr.a), B = m.planeta(pr.b);
+      if (!A || !B) { kalk.append(h('tr', h('td.slaby', 'Wybierz obie planety.'))); return; }
+      const pc = Math.hypot(B.x - A.x, B.y - A.y);
+      const c = czasKursu(pc);
+      const wA = rA.find((r) => r.towar === pr.towar), wB = rB.find((r) => r.towar === pr.towar);
+      const obiegiDoba = 24 / c.obieg;
+      const przychodOplat = pr.ilosc * pr.oplata;
+      const marza = wA && wB ? pr.ilosc * (wB.cena_kr_t - wA.cena_kr_t) : null;
+      const w = (k, v, klasa = '') => h('tr', h('th', k), h('td' + klasa, v));
+      kalk.append(
+        w('Odległość', `${liczba(pc, 1)} pc`),
+        w('Kurs A → B', `~${liczba(c.lot, 1)} h (skok ${liczba(c.skok, 1)} h)`),
+        w('Obieg z załadunkiem i rozładunkiem', `~${liczba(c.obieg, 1)} h · ${liczba(obiegiDoba, 2)} na dobę`),
+        w('Opłaty tranzytowe / kurs', kr(przychodOplat)),
+        w('Handel własny / kurs', marza === null ? (wA ? 'na planecie docelowej nie ma rynku tego towaru' : '—')
+          : `${kr(marza)} (${liczba(wA.cena_kr_t)} → ${liczba(wB.cena_kr_t)} kr/t)`, marza !== null && marza < 0 ? '.status-nieobecny' : ''),
+        w('Opłaty / dobę', kr(przychodOplat * obiegiDoba)));
+    }
+    licz();
+
+    const zapisz = async (status) => {
+      const [firma_id, statek_id] = pr.statek.split('|');
+      try {
+        const r = await api('ttd_trasa_zapisz', { id: pr.id || 0, firma_id, statek_id, a: pr.a, b: pr.b, towar: pr.towar, ilosc_t: pr.ilosc, oplata_kr_t: pr.oplata, status });
+        trasy = r.trasy || [];
+        otworzListe();
+      } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
+    };
+    tresc.append(h('div.rzad', { style: 'gap:8px;margin-top:12px;flex-wrap:wrap' },
+      h('button.przycisk.maly', { type: 'button', disabled: !(pr.a && pr.b && pr.towar), onclick: () => zapisz('aktywna') }, 'Zapisz i uruchom'),
+      h('button.przycisk.maly.drugi', { type: 'button', disabled: !(pr.a && pr.b && pr.towar), onclick: () => zapisz('szkic') }, 'Zapisz szkic')));
+  }
+
+  // Klik w planetę na mapie: w trybie wyboru ustawia początek albo cel trasy (zamiast otwierać kartę).
+  function klikPlanety(p) {
+    if (!projekt || !czekaNa || !p) return false;
+    if ((czekaNa === 'b' && p.nazwa === projekt.a) || (czekaNa === 'a' && p.nazwa === projekt.b)) return true;
+    if (czekaNa === 'a' && p.nazwa !== projekt.a) projekt.towar = '';
+    projekt[czekaNa] = p.nazwa;
+    czekaNa = czekaNa === 'a' && !projekt.b ? 'b' : null;
+    rysujProjekt();
+    m.odswiez();
+    return true;
+  }
+
+  // ---------- rysowanie (warstwa statyczna mapy) ----------
+  function wykres(g, p, sx, sy) {
+    const dane = Object.entries(p.kategorie).filter(([, v]) => v > 0);
+    const suma = dane.reduce((s, [, v]) => s + v, 0);
+    if (!suma) return;
+    const r = 6 + 30 * Math.sqrt(p.doba_kr / maksPkb);
+    const ri = r * 0.48;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    // poświata pod wykresem
+    const tlo = g.createRadialGradient(sx, sy, ri * 0.5, sx, sy, r * 1.5);
+    tlo.addColorStop(0, 'rgba(77, 226, 201, 0.10)');
+    tlo.addColorStop(1, 'rgba(77, 226, 201, 0)');
+    g.fillStyle = tlo;
+    g.beginPath(); g.arc(sx, sy, r * 1.5, 0, Math.PI * 2); g.fill();
+    let k0 = -Math.PI / 2;
+    for (const [kat, v] of dane) {
+      const k1 = k0 + (v / suma) * Math.PI * 2;
+      const c = kolor(kat);
+      const gr = g.createRadialGradient(sx, sy, ri, sx, sy, r);
+      gr.addColorStop(0, c + '33');
+      gr.addColorStop(1, c + 'aa');
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(sx, sy, r, k0, k1); g.arc(sx, sy, ri, k1, k0, true); g.closePath(); g.fill();
+      g.strokeStyle = c + 'cc'; g.lineWidth = 1;
+      g.beginPath(); g.arc(sx, sy, r, k0, k1); g.stroke();
+      k0 = k1;
+    }
+    // pierścienie hologramu
+    g.strokeStyle = 'rgba(158, 240, 255, 0.35)'; g.lineWidth = 0.7;
+    g.beginPath(); g.arc(sx, sy, ri, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([2, 4]);
+    g.beginPath(); g.arc(sx, sy, r + 4, 0, Math.PI * 2); g.stroke();
+    g.restore();
+    if (r >= 14 && m.skala() >= 0.03) {
+      g.save();
+      g.font = `10px ${m.kroj()}`;
+      g.textAlign = 'center';
+      g.fillStyle = 'rgba(158, 240, 255, 0.85)';
+      g.fillText(krKrotko(p.doba_kr) + '/d', sx, sy + r + 14);
+      g.restore();
+    }
+  }
+
+  function linia(g, x0, y0, x1, y1, kolorLinii, przerywana, podpis) {
+    const [ax, ay] = m.naEkran(x0, y0), [bx, by] = m.naEkran(x1, y1);
+    g.save();
+    g.strokeStyle = kolorLinii; g.lineWidth = 2;
+    g.shadowColor = kolorLinii; g.shadowBlur = 8;
+    if (przerywana) g.setLineDash([8, 6]);
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+    // grot w połowie: kierunek A → B
+    const kat = Math.atan2(by - ay, bx - ax), mx = (ax + bx) / 2, my = (ay + by) / 2;
+    g.setLineDash([]);
+    g.fillStyle = kolorLinii;
+    g.beginPath(); g.moveTo(mx + Math.cos(kat) * 8, my + Math.sin(kat) * 8);
+    g.lineTo(mx + Math.cos(kat + 2.5) * 7, my + Math.sin(kat + 2.5) * 7);
+    g.lineTo(mx + Math.cos(kat - 2.5) * 7, my + Math.sin(kat - 2.5) * 7); g.fill();
+    if (podpis) {
+      g.shadowBlur = 0;
+      g.font = `10px ${m.kroj()}`;
+      g.fillStyle = kolorLinii;
+      g.fillText(podpis, mx + 8, my - 8);
+    }
+    g.restore();
+  }
+
+  function rysuj(g) {
+    const [szer, wys] = m.rozmiar();
+    if (wykresy && pkb.size) {
+      for (const p of pkb.values()) {
+        const P = m.planeta(p.planeta);
+        if (!P) continue;
+        const [sx, sy] = m.naEkran(P.x, P.y);
+        if (sx < -50 || sy < -50 || sx > szer + 50 || sy > wys + 50) continue;
+        wykres(g, p, sx, sy);
+      }
+    }
+    if (trasyWidoczne) for (const t of trasy) linia(g, t.ax, t.ay, t.bx, t.by, t.status === 'aktywna' ? '#4de2c9' : 'rgba(158, 240, 255, 0.55)', t.status !== 'aktywna', t.towar_nazwa);
+    if (projekt?.a && projekt?.b) {
+      const A = m.planeta(projekt.a), B = m.planeta(projekt.b);
+      if (A && B) linia(g, A.x, A.y, B.x, B.y, '#ffd166', true, 'projekt');
+    }
+    if (projekt?.a) {
+      const A = m.planeta(projekt.a);
+      if (A) { const [sx, sy] = m.naEkran(A.x, A.y); g.save(); g.strokeStyle = '#ffd166'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, 9, 0, Math.PI * 2); g.stroke(); g.restore(); }
+    }
+  }
+
+  // ---------- sekcja karty planety ----------
+  function sekcjaPlanety(p) {
+    const d = pkb.get(m.norm(p.nazwa));
+    if (!d && gosc) return null;
+    const el = h('div.mapa-statki.mapa-ttd-karta', h('div.slaby.maly-tekst', 'Struktura gospodarki'));
+    if (d) {
+      const suma = Object.values(d.kategorie).reduce((s, v) => s + v, 0) || 1;
+      el.append(h('div', h('b', krKrotko(d.doba_kr)), h('span.slaby', ' PKB na dobę' + (d.szacunek ? ' (szacunek)' : ''))),
+        h('div.mapa-ttd-pasek', Object.entries(d.kategorie).map(([k, v]) => h('i', { style: `width:${(v / suma) * 100}%;background:${kolor(k)}`, title: `${nazwaKategorii(k)} ${liczba((v / suma) * 100)}%` }))),
+        h('ul.mapa-ttd-udzialy', Object.entries(d.kategorie).map(([k, v]) => h('li', h('i', { style: `background:${kolor(k)}` }),
+          `${nazwaKategorii(k)} `, h('b', `${liczba((v / suma) * 100)}%`)))));
+    } else {
+      el.append(h('p.slaby.maly-tekst', 'Brak zarejestrowanej produkcji.'));
+    }
+    if (!gosc) el.append(h('button.przycisk.maly', { type: 'button', style: 'margin-top:8px', onclick: (e) => { e.stopPropagation(); otworzProjekt({ a: p.nazwa }); } }, 'Zaprojektuj trasę stąd'));
+    return el;
+  }
+
+  wczytajPkb();
+  wczytajTrasy();
+  return { pasek, panel, rysuj, sekcjaPlanety, klikPlanety, wybieraPlanete: () => !!(projekt && czekaNa), zamknij: zamknijPanel };
+}

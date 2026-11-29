@@ -720,6 +720,27 @@ html.z-tlem #ekran::before {
 .mapa-przyciski .przycisk.wl { color: var(--akcent); border-color: var(--akcent); }
 .mapa-przyciski .mapa-ikona { padding: 4px 7px; color: var(--tekst-slaby); }
 .mapa-przyciski .mapa-ikona svg { display: block; width: 18px; height: 18px; fill: currentColor; }
+/* Transport galaktyczny (OPEN TTD) na mapie: pasek narzędzi, legenda wykresów PKB, panel tras (js/aplikacje/mapa_ttd.js). */
+.mapa-ttd { order: 5; flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; align-items: stretch; }
+.mapa-ttd-przycisk { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 66px; padding: 5px 8px; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 10px; letter-spacing: 0.06em; cursor: pointer; }
+.mapa-ttd-przycisk:hover { color: var(--tekst); border-color: var(--akcent); }
+.mapa-ttd-przycisk.wl { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(77, 226, 201, 0.25); }
+.mapa-ttd-ikona svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.mapa-ttd-legenda { flex-basis: 100%; display: flex; gap: 4px 12px; flex-wrap: wrap; justify-content: center; align-items: center; font-size: 11px; color: var(--tekst-slaby); }
+.mapa-ttd-legenda > * { background: rgba(5, 8, 10, 0.72); padding: 2px 6px; border-radius: var(--promien); }
+.mapa-ttd-legenda b { color: var(--akcent); font-weight: normal; letter-spacing: 0.08em; }
+.mapa-ttd-legenda i, .mapa-ttd-udzialy i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.mapa-ttd-panel { z-index: 5; }
+.mapa-ttd-pole { margin: 8px 0; }
+.mapa-ttd-pole select, .mapa-ttd-pole input { width: 100%; box-sizing: border-box; }
+.mapa-ttd-pasek { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 6px 0; background: rgba(255, 255, 255, 0.05); }
+.mapa-ttd-pasek i { display: block; height: 100%; opacity: 0.85; }
+.mapa-ttd-udzialy { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.mapa-ttd-kalk th { font-weight: normal; color: var(--tekst-slaby); }
+@media (max-width: 760px) {
+  .mapa-ttd-przycisk { min-width: 0; padding: 5px 7px; }
+  .mapa-ttd-przycisk > span:last-child { display: none; }
+}
 .mapa-karta {
   /* Jedna wysokość dla wszystkich kart (planeta, gwiazda, jednostka): od paska skali do dołu mapy. */
   position: absolute; right: 12px; top: 140px; bottom: 12px; width: min(340px, calc(100% - 24px)); overflow-y: auto;

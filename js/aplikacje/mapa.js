@@ -7,6 +7,7 @@ import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
+import { utworzTTD } from './mapa_ttd.js';
 
 const KOLOR_WYKRYCIA = '#ffb347'; // wykrycia radarowe skoków
 const RAD = Math.PI / 180;
@@ -446,9 +447,18 @@ export default {
     document.documentElement.classList.add('mapa-otwarta');
     if (telefon) document.documentElement.classList.add('mapa-telefon');
 
+    // Transport galaktyczny (OPEN TTD): pasek narzędzi, wykresy PKB, projektant tras — js/aplikacje/mapa_ttd.js.
+    const ttd = utworzTTD({ ctx, norm, odswiez: () => odswiez(), planeta: (nazwa) => wgKlucza.get(norm(nazwa)),
+      naEkran: (x, y) => naEkran(x, y), skala: () => skala, kroj: () => kroj, rozmiar: () => [szer, wys],
+      otworzPubliczne: (rodzaj) => otworzPubliczne(rodzaj),
+      schowajInne: () => { panelPubl.hidden = true; if (waski()) { panelFlot.hidden = true; karta.hidden = true; } },
+      pokazOdcinek: (ax, ay, bx, by) => {
+        const dx = Math.max(Math.abs(bx - ax), 50), dy = Math.max(Math.abs(by - ay), 50);
+        przelec((ax + bx) / 2, (ay + by) / 2, Math.min(4, szer * 0.6 / dx, wys * 0.5 / dy));
+      } });
     w.append(plotno,
-      h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), h('div.mapa-przyciski', przyciskSzlaki, przyciskFloty, przyciskGwiazd), skalaEl),
-      panelFlot, panelRadar, panelPatrol, panelPubl, karta, podpowiedz, wsp, ladowanie);
+      h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), h('div.mapa-przyciski', przyciskSzlaki, przyciskFloty, przyciskGwiazd), skalaEl, ttd.pasek),
+      panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, podpowiedz, wsp, ladowanie);
 
     const c = plotno.getContext('2d');
     const cw = warstwa.getContext('2d');
@@ -1686,6 +1696,7 @@ export default {
       if (szlakiWidoczne) rysujSzlaki(g);
       rysujPubliczne(g);
       rysujPlanSkoku(g);
+      ttd.rysuj(g); // wykresy PKB i trasy transportowców pod kropkami planet
       rysujPlanety(g);
     }
 
@@ -3171,6 +3182,7 @@ export default {
             wiersz(p.typCiala === 'czarna_dziura' ? 'Układ' : 'Słońca · księżyce', p.typCiala === 'czarna_dziura' ? '0 planet · 0 księżyców' : nieznane(p.doba, `${p.slonca} · ${p.ksiezyce}`)),
             p.typCiala === 'czarna_dziura' ? null : wiersz('Doba · rok', nieznane(p.doba, `${liczba(p.doba, 1)} h · ${liczba(p.rok, 1)} dni`)),
             p.srednica > 0 ? wiersz('Średnica', `${liczba(p.srednica)} km`) : null),
+          p.typCiala === 'czarna_dziura' ? null : ttd.sekcjaPlanety(p),
           p.typCiala === 'czarna_dziura' ? null : sekcjaDanychPublicznych(p),
           p.typCiala === 'czarna_dziura' ? null : sekcjaDostawPlanety(p),
           (() => {
@@ -3349,7 +3361,10 @@ export default {
         }
         const punkt = wUkladzie?.wBrzegu && !wSlonce ? { punkt: { x: uklad.x, y: uklad.y, k: wUkladzie.k, uklad } }
           : uklad ? (wSlonce ? { gwiazda: uklad } : { planeta: uklad }) : { punkt: { x: Math.round(mx * 10) / 10, y: Math.round(my * 10) / 10 } };
-        wybierz(trafienie(e.offsetX, e.offsetY) || (wybrane ? null : punkt));
+        const traf = trafienie(e.offsetX, e.offsetY);
+        // Projektant trasy czeka na planetę: klik ustawia początek albo cel trasy zamiast otwierać kartę.
+        if (ttd.wybieraPlanete() && ttd.klikPlanety(traf?.planeta || (uklad && !wUkladzie?.wBrzegu ? uklad : null))) return;
+        wybierz(traf || (wybrane ? null : punkt));
       }
     };
     plotno.addEventListener('pointerup', pusc);

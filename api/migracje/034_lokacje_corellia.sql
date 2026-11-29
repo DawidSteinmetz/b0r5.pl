@@ -50,9 +50,11 @@ SELECT @corellia_id IS NOT NULL AS corellia_znaleziona, @corellia_id AS planeta_
 -- TABELA ROBOCZA
 -- ------------------------------------------------------------
 
-DROP TEMPORARY TABLE IF EXISTS tmp_import_corellia_lokacje;
+DROP TABLE IF EXISTS tmp_import_corellia_lokacje;
 
-CREATE TEMPORARY TABLE tmp_import_corellia_lokacje (
+-- Zwykła tabela, nie TEMPORARY: MySQL nie pozwala dwa razy użyć tabeli tymczasowej w jednym zapytaniu (#1137),
+-- a poziomy 1–4 łączą ją samą ze sobą. Usuwana na końcu migracji.
+CREATE TABLE tmp_import_corellia_lokacje (
     klucz VARCHAR(100) NOT NULL,
     rodzic_klucz VARCHAR(100) DEFAULT NULL,
     poziom TINYINT UNSIGNED NOT NULL,
@@ -898,7 +900,7 @@ SELECT
 FROM tmp_import_corellia_lokacje t
 WHERE t.poziom = 0
   AND @corellia_exists = 1
-ON DUPLICATE KEY UPDATE id = id;
+ON DUPLICATE KEY UPDATE lokalizacje.id = lokalizacje.id;
 
 -- Poziomy 1–4.
 -- Każdy poziom jest dodawany dopiero po utworzeniu rodzica.
@@ -940,7 +942,7 @@ JOIN lokalizacje p_lok
  AND p_lok.nazwa = p.nazwa
 WHERE t.poziom = 1
   AND @corellia_exists = 1
-ON DUPLICATE KEY UPDATE id = id;
+ON DUPLICATE KEY UPDATE lokalizacje.id = lokalizacje.id;
 
 INSERT INTO lokalizacje
 (
@@ -976,7 +978,7 @@ JOIN lokalizacje p_lok
  AND p_lok.nazwa = p.nazwa
 WHERE t.poziom = 2
   AND @corellia_exists = 1
-ON DUPLICATE KEY UPDATE id = id;
+ON DUPLICATE KEY UPDATE lokalizacje.id = lokalizacje.id;
 
 INSERT INTO lokalizacje
 (
@@ -1012,7 +1014,7 @@ JOIN lokalizacje p_lok
  AND p_lok.nazwa = p.nazwa
 WHERE t.poziom = 3
   AND @corellia_exists = 1
-ON DUPLICATE KEY UPDATE id = id;
+ON DUPLICATE KEY UPDATE lokalizacje.id = lokalizacje.id;
 
 INSERT INTO lokalizacje
 (
@@ -1048,7 +1050,7 @@ JOIN lokalizacje p_lok
  AND p_lok.nazwa = p.nazwa
 WHERE t.poziom = 4
   AND @corellia_exists = 1
-ON DUPLICATE KEY UPDATE id = id;
+ON DUPLICATE KEY UPDATE lokalizacje.id = lokalizacje.id;
 
 INSERT INTO schema_migracje (wersja, opis)
 SELECT 'v34-lokacje-corellia', 'Lokacje: Corellia — hierarchia powierzchniowa'
@@ -1135,7 +1137,7 @@ WHERE l.planeta_id = @corellia_id
 ORDER BY l.id;
 
 -- Sprzątanie tabeli roboczej.
-DROP TEMPORARY TABLE IF EXISTS tmp_import_corellia_lokacje;
+DROP TABLE IF EXISTS tmp_import_corellia_lokacje;
 
 -- KONIEC IMPORTU CORELLII
 

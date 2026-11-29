@@ -48,10 +48,10 @@ FROM tmp_isd_garnizony g
 JOIN podmioty p ON p.typ='osoba'
   AND p.nazwa COLLATE utf8mb4_unicode_ci = g.kapitan COLLATE utf8mb4_unicode_ci
 ON DUPLICATE KEY UPDATE
-  nazwa=VALUES(nazwa),
-  dowodca_osoba_id=COALESCE(mapa_floty.dowodca_osoba_id,VALUES(dowodca_osoba_id)),
-  status=IF(mapa_floty.status='nieaktywna','aktywna',mapa_floty.status),
-  opis=COALESCE(mapa_floty.opis,VALUES(opis));
+  mapa_floty.nazwa=VALUES(nazwa),
+  mapa_floty.dowodca_osoba_id=COALESCE(mapa_floty.dowodca_osoba_id,VALUES(dowodca_osoba_id)),
+  mapa_floty.status=IF(mapa_floty.status='nieaktywna','aktywna',mapa_floty.status),
+  mapa_floty.opis=COALESCE(mapa_floty.opis,VALUES(opis));
 
 INSERT IGNORE INTO mapa_obiekty
   (kod,typ,nazwa,rodzaj,klasa,wlasciciel,status,planeta_id,x,y,kolor,znacznik,opis,aktywny)

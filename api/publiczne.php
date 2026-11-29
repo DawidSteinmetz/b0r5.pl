@@ -158,9 +158,18 @@ function obsluz_publiczne(string $akcja, bool $post): void
 
             case 'publiczne_towary':
                 if (!tabela_sql_dostepna('gosp_towary')) odpowiedz(['towary' => []]);
-                $q = $db->query('SELECT kod, nazwa, kategoria, cena_bazowa_kr_t FROM gosp_towary ORDER BY kategoria, nazwa');
+                // Cechy przewozu unikatów (migracja 106) — przed nią zapytanie bez tych kolumn.
+                try {
+                    $q = $db->query('SELECT kod, nazwa, kategoria, cena_bazowa_kr_t, unikat, ladunek_max_t, kapitan_min_ranga, warunki_transportu
+                        FROM gosp_towary ORDER BY kategoria, nazwa');
+                } catch (Throwable $e) {
+                    $q = $db->query('SELECT kod, nazwa, kategoria, cena_bazowa_kr_t FROM gosp_towary ORDER BY kategoria, nazwa');
+                }
                 odpowiedz(['towary' => array_map(fn($r) => ['kod' => $r['kod'], 'nazwa' => $r['nazwa'], 'kategoria' => $r['kategoria'],
-                    'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t']], $q->fetchAll(PDO::FETCH_ASSOC))]);
+                    'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'], 'unikat' => !empty($r['unikat']),
+                    'ladunek_max_t' => isset($r['ladunek_max_t']) ? (float) $r['ladunek_max_t'] : null,
+                    'kapitan_min_ranga' => (int) ($r['kapitan_min_ranga'] ?? 0), 'warunki' => (string) ($r['warunki_transportu'] ?? '')],
+                    $q->fetchAll(PDO::FETCH_ASSOC))]);
 
             case 'publiczne_towar':
                 $t = trim((string) ($_GET['towar'] ?? ''));

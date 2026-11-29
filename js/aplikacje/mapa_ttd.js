@@ -328,20 +328,43 @@ export function utworzTTD(m) {
     const produkowane = rAd.filter((r) => r.produkcja_t_doba > 0);
     const lista = produkowane.length ? produkowane : rAd;
     if (!pr.towar && lista.length) pr.towar = lista[0].towar;
+    // Unikaty (migracja 106): limit ładunku na kurs, kapitan z rangą Pilotażu kosmicznego albo Astronawigacji, warunki.
+    if (!listaTowarow) {
+      try { listaTowarow = (await api('publiczne_towary')).towary || []; } catch { listaTowarow = []; }
+      if (projekt !== pr) return;
+    }
+    const wym = listaTowarow.find((t) => t.kod === pr.towar) || null;
+    const limitTowaru = wym?.ladunek_max_t || null;
+    if (limitTowaru && pr.ilosc > limitTowaru) pr.ilosc = limitTowaru;
+    const maksLadunek = Math.min(...[statek().ladownosc_t, limitTowaru].filter((x) => x > 0));
+    const ocenaKapitana = () => {
+      if (!wym?.kapitan_min_ranga || bezFloty) return null;
+      const r = statek().kapitan_ranga;
+      if (r == null) return h('div.mapa-ttd-uwaga-zla', 'Statek bez kapitana — uruchomienie trasy wymaga kapitana (zatrudnisz go w porcie siedziby firmy).');
+      if (r < wym.kapitan_min_ranga) return h('div.mapa-ttd-uwaga-zla', `Kapitan ma rangę ${r} — za mało dla tego ładunku.`);
+      return h('div.mapa-ttd-uwaga-ok', `Kapitan ma rangę ${r} — wystarczy.`);
+    };
+    const uwagaUnikatu = wym?.unikat ? h('div.mapa-ttd-uwaga.maly-tekst',
+      h('b', 'Towar unikalny'),
+      h('div', [limitTowaru ? `najwyżej ${liczba(limitTowaru)} t na kurs` : null,
+        wym.kapitan_min_ranga ? `kapitan: Pilotaż kosmiczny albo Astronawigacja ≥ ${wym.kapitan_min_ranga}` : null,
+        wym.warunki || null].filter(Boolean).join(' · ')),
+      ocenaKapitana()) : null;
     const wyborTowaru = h('select', { onchange: () => { pr.towar = wyborTowaru.value; rysujProjekt(); } },
       !lista.length ? h('option', { value: '' }, pr.a ? 'Na tej planecie nie ma rynku' : 'Najpierw wybierz planetę załadunku')
         : lista.map((r) => h('option', { value: r.towar, selected: r.towar === pr.towar },
           `${r.towar_nazwa} · ${nazwaKategorii(r.kategoria)} · ${liczba(r.cena_kr_t)} kr/t${r.produkcja_t_doba > 0 ? ` · ${liczba(r.produkcja_t_doba)} t/d` : ''}`)));
-    const ilosc = h('input', { type: 'number', min: 1, step: 1, value: pr.ilosc, oninput: () => { pr.ilosc = Number(ilosc.value) || 0; licz(); } });
+    const ilosc = h('input', { type: 'number', min: 1, step: 1, max: Number.isFinite(maksLadunek) ? maksLadunek : null, value: pr.ilosc,
+      oninput: () => { pr.ilosc = Math.min(Number(ilosc.value) || 0, Number.isFinite(maksLadunek) ? maksLadunek : Infinity); licz(); } });
     const oplata = h('input', { type: 'number', min: 0, step: 1, value: pr.oplata, oninput: () => { pr.oplata = Number(oplata.value) || 0; licz(); } });
     pr.tryb = pr.tryb === 'fracht' ? 'fracht' : 'handel';
     const tryb = h('div.mapa-ttd-chipy',
       ...[['handel', 'Handel własny', 'Firma kupuje towar na A i sprzedaje na B'], ['fracht', 'Fracht za opłatą', 'Wozisz cudzy ładunek; nadawcy płacą opłatę tranzytową']]
         .map(([k, n, opis]) => h('button.mapa-ttd-chip' + (pr.tryb === k ? '.wl' : ''), { type: 'button', title: opis, onclick: () => { pr.tryb = k; rysujProjekt(); } }, n)));
-    tresc.append(h('div.mapa-ttd-pole', h('label.maly-tekst', 'Towar'), wyborTowaru),
+    tresc.append(h('div.mapa-ttd-pole', h('label.maly-tekst', 'Towar'), wyborTowaru, uwagaUnikatu),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Tryb'), tryb),
       h('div.rzad', { style: 'gap:10px' },
-        h('div.mapa-ttd-pole.rozpycha', h('label.maly-tekst', `Ładunek [t]${statek().ladownosc_t ? ` · maks. ${liczba(statek().ladownosc_t)}` : ''}`), ilosc),
+        h('div.mapa-ttd-pole.rozpycha', h('label.maly-tekst', `Ładunek [t]${Number.isFinite(maksLadunek) ? ` · maks. ${liczba(maksLadunek)}` : ''}`), ilosc),
         pr.tryb === 'fracht' ? h('div.mapa-ttd-pole.rozpycha', h('label.maly-tekst', 'Opłata tranzytowa [kr/t]'), oplata) : null));
 
     const kalk = h('table.tabela.mapa-ttd-kalk');

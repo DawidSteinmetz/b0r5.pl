@@ -1342,3 +1342,10 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
   .tabela-skladana td[data-etykieta]::before { content: attr(data-etykieta); display: block; margin-bottom: 2px;
     color: var(--tekst-slaby); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 }
+
+/* Projektant tras (OPEN TTD): notka towaru unikalnego — limit na kurs, ranga kapitana, warunki przewozu. */
+.mapa-ttd-uwaga { margin-top: 6px; padding: 7px 9px; border: 1px solid rgba(255, 179, 71, 0.45); border-radius: var(--promien);
+  background: rgba(255, 179, 71, 0.07); color: var(--tekst); line-height: 1.4; }
+.mapa-ttd-uwaga b { color: #ffb347; font-weight: normal; letter-spacing: 0.06em; }
+.mapa-ttd-uwaga-zla { margin-top: 4px; color: #ff8b78; }
+.mapa-ttd-uwaga-ok { margin-top: 4px; color: var(--ok, #3ddc84); }

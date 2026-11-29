@@ -31,6 +31,11 @@ const ikona = (k) => { const s = h('span.mapa-ttd-ikona'); s.innerHTML = `<svg v
 
 const liczba = (n, miejsca = 0) => Number(n || 0).toLocaleString('pl-PL', { maximumFractionDigits: miejsca });
 const kr = (n) => `${liczba(Math.round(n))} kr`;
+function tKrotko(t) {
+  if (t >= 1e6) return `${liczba(t / 1e6, 1)} mln t/d`;
+  if (t >= 1e3) return `${liczba(t / 1e3, 0)} tys. t/d`;
+  return `${liczba(t)} t/d`;
+}
 function krKrotko(n) {
   const a = Math.abs(n);
   if (a >= 1e9) return `${liczba(n / 1e9, 1)} mld kr`;
@@ -59,6 +64,10 @@ export function utworzTTD(m) {
   let projekt = null;           // { a, b, statek, towar, ilosc, oplata, id?, status }
   let czekaNa = null;           // 'a' | 'b' — następny klik w planetę ustawia początek albo cel trasy
   let statki = null;
+  let listaTowarow = null;
+  let towarWybrany = null;      // { kod, nazwa, kategoria, planety: Map(klucz → { planeta, bilans, prod, zuz, cena }), maks }
+  let kategoriaTowarow = '';
+  let szukanyTowar = '';
   const rynki = new Map();      // nazwa planety → rynek z publiczne_planeta
   const kolor = (k) => KOLORY_KATEGORII[k] || ZAPAS_KOLOROW[Math.max(0, kolejnoscKategorii.indexOf(k)) % ZAPAS_KOLOROW.length];
 
@@ -87,6 +96,12 @@ export function utworzTTD(m) {
   // ---------- pasek i legenda ----------
   const legenda = h('div.mapa-ttd-legenda', { hidden: true });
   function rysujLegende() {
+    if (towarWybrany) {
+      legenda.hidden = false;
+      wyczysc(legenda).append(h('b', towarWybrany.nazwa), h('span', h('i', { style: 'background:#4da6ff' }), 'nadwyżka'),
+        h('span', h('i', { style: 'background:#ff4d5e' }), 'niedobór'), h('span.slaby', 'wielkość = tony na dobę'));
+      return;
+    }
     legenda.hidden = !wykresy || !kolejnoscKategorii.length;
     wyczysc(legenda).append(h('b', 'PKB planet'), ...kolejnoscKategorii.map((k) =>
       h('span', h('i', { style: `background:${kolor(k)}` }), nazwaKategorii(k))),
@@ -100,26 +115,31 @@ export function utworzTTD(m) {
   });
   pGosp.classList.toggle('wl', wykresy);
   const pNowa = przycisk('nowa', 'Nowa trasa', 'Zaprojektuj trasę transportowca', () => otworzProjekt({}));
+  const pTowary = przycisk('towary', 'Towary', 'Towary: gdzie nadwyżka, gdzie niedobór', () => otworzTowary());
   const pTrasy = przycisk('trasy', 'Trasy', 'Trasy twoich transportowców', () => otworzListe());
   const pasek = h('div.mapa-ttd',
     pGosp,
     gosc ? null : pNowa,
     gosc ? null : pTrasy,
-    przycisk('towary', 'Towary', 'Kto produkuje i kupuje towar, za ile', () => m.otworzPubliczne('towar')),
+    pTowary,
     przycisk('ranking', 'Ranking', 'Ranking planet według PKB', () => m.otworzPubliczne('ranking')),
     przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')),
     legenda);
 
   // ---------- panel ----------
   const panel = h('section.mapa-floty-panel.mapa-ttd-panel', { hidden: true });
-  const zamknijPanel = () => { panel.hidden = true; projekt = null; czekaNa = null; pTrasy.classList.remove('wl'); pNowa.classList.remove('wl'); m.odswiez(); };
+  const zamknijPanel = () => {
+    panel.hidden = true; projekt = null; czekaNa = null; towarWybrany = null;
+    pTrasy.classList.remove('wl'); pNowa.classList.remove('wl'); pTowary.classList.remove('wl');
+    rysujLegende(); m.odswiez();
+  };
   const glowa = (tytul) => h('div.mapa-publ-glowa', h('h2', tytul),
     h('button.mapa-publ-przycisk', { type: 'button', title: 'Zamknij', 'aria-label': 'Zamknij', onclick: zamknijPanel }, '×'));
 
   function otworzListe() {
     projekt = null; czekaNa = null;
     trasyWidoczne = true;
-    pTrasy.classList.add('wl'); pNowa.classList.remove('wl');
+    pTrasy.classList.add('wl'); pNowa.classList.remove('wl'); pTowary.classList.remove('wl'); towarWybrany = null; rysujLegende();
     panel.hidden = false;
     m.schowajInne?.(panel);
     const tresc = h('div', h('p.slaby.maly-tekst', 'Ładowanie tras...'));
@@ -150,7 +170,7 @@ export function utworzTTD(m) {
     if (gosc) return;
     projekt = { a: '', b: '', statek: '', towar: '', ilosc: 0, oplata: 0, status: 'szkic', ...p };
     czekaNa = !projekt.a ? 'a' : !projekt.b ? 'b' : null;
-    pNowa.classList.add('wl'); pTrasy.classList.remove('wl');
+    pNowa.classList.add('wl'); pTrasy.classList.remove('wl'); pTowary.classList.remove('wl'); towarWybrany = null; rysujLegende();
     panel.hidden = false;
     m.schowajInne?.(panel);
     rysujProjekt();
@@ -177,17 +197,17 @@ export function utworzTTD(m) {
       try { statki = (await api('ttd_statki')).statki || []; } catch (e) { statki = []; info.append(h('div.komunikat.blad', e.message)); }
       if (projekt !== pr) return;
     }
-    if (!statki.length) {
-      tresc.append(h('p.komunikat.blad', 'Nie zarządzasz flotą żadnej firmy. Trasę projektuje właściciel albo menedżer firmy, która ma statki.'));
-      return;
-    }
-    if (!pr.statek) pr.statek = `${statki[0].firma_id}|${statki[0].id}`;
-    const statek = () => statki.find((s) => `${s.firma_id}|${s.id}` === pr.statek) || statki[0];
-    const wyborStatku = h('select', { onchange: () => { pr.statek = wyborStatku.value; const s = statek(); if (s.ladownosc_t) pr.ilosc = s.ladownosc_t; rysujProjekt(); } },
+    // Bez floty projekt idzie dalej (towar, kalkulacja dla typowego frachtowca); zapis wymaga statku firmy.
+    const bezFloty = !statki.length;
+    if (!pr.statek && !bezFloty) pr.statek = `${statki[0].firma_id}|${statki[0].id}`;
+    const statek = () => statki.find((s) => `${s.firma_id}|${s.id}` === pr.statek) || statki[0] || { ladownosc_t: 0 };
+    const wyborStatku = bezFloty
+      ? h('div.slaby.maly-tekst', 'Nie zarządzasz flotą żadnej firmy — kalkulacja dla typowego frachtowca. Zapis trasy wymaga firmy przewozowej ze statkiem.')
+      : h('select', { onchange: () => { pr.statek = wyborStatku.value; const s = statek(); if (s.ladownosc_t) pr.ilosc = s.ladownosc_t; rysujProjekt(); } },
       statki.map((s) => h('option', { value: `${s.firma_id}|${s.id}`, selected: `${s.firma_id}|${s.id}` === pr.statek },
         `${s.nazwa} · ${s.firma} · ${s.ladownosc_t ? liczba(s.ladownosc_t) + ' t' : 'ładowność ?'}${s.stan && s.stan !== 'sprawny' ? ' · ' + s.stan : ''}`)));
     tresc.append(h('div.mapa-ttd-pole', h('label.maly-tekst', 'Transportowiec'), wyborStatku));
-    if (!pr.ilosc) pr.ilosc = statek().ladownosc_t || 1000;
+    if (!pr.ilosc) pr.ilosc = statek().ladownosc_t || 10000;
 
     // Towar z rynku planety załadunku (co tam się produkuje, z ceną lokalną).
     const [rA, rB] = await Promise.all([rynek(pr.a), rynek(pr.b)]);
@@ -239,8 +259,98 @@ export function utworzTTD(m) {
       } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
     };
     tresc.append(h('div.rzad', { style: 'gap:8px;margin-top:12px;flex-wrap:wrap' },
-      h('button.przycisk.maly', { type: 'button', disabled: !(pr.a && pr.b && pr.towar), onclick: () => zapisz('aktywna') }, 'Zapisz i uruchom'),
-      h('button.przycisk.maly.drugi', { type: 'button', disabled: !(pr.a && pr.b && pr.towar), onclick: () => zapisz('szkic') }, 'Zapisz szkic')));
+      h('button.przycisk.maly', { type: 'button', disabled: bezFloty || !(pr.a && pr.b && pr.towar), onclick: () => zapisz('aktywna') }, 'Zapisz i uruchom'),
+      h('button.przycisk.maly.drugi', { type: 'button', disabled: bezFloty || !(pr.a && pr.b && pr.towar), onclick: () => zapisz('szkic') }, 'Zapisz szkic')),
+      !pr.a || !pr.b ? h('p.slaby.maly-tekst', 'Wybierz obie planety — towar i kalkulacja pojawią się od razu.') : null);
+  }
+
+  // ---------- towary: kategorie, wybór towaru, hologram nadwyżek (niebieski) i niedoborów (czerwony) ----------
+
+  async function wybierzTowar(t, szczegoly) {
+    wyczysc(szczegoly).append(h('p.slaby.maly-tekst', `Liczę bilans: ${t.nazwa}…`));
+    try {
+      const d = await api('publiczne_towar', undefined, { towar: t.kod });
+      const planety = new Map();
+      for (const r of [...(d.producenci || []), ...(d.odbiorcy || [])]) {
+        const b = (r.produkcja_t_doba || 0) - (r.zuzycie_t_doba || 0);
+        planety.set(m.norm(r.planeta), { planeta: r.planeta, bilans: b, prod: r.produkcja_t_doba || 0, zuz: r.zuzycie_t_doba || 0, cena: r.cena_kr_t });
+      }
+      towarWybrany = { ...t, planety, maks: Math.max(1, ...[...planety.values()].map((p) => Math.abs(p.bilans))) };
+      rysujLegende();
+      m.odswiez();
+      const nadwyzki = [...planety.values()].filter((p) => p.bilans > 0).sort((a, b) => b.bilans - a.bilans);
+      const niedobory = [...planety.values()].filter((p) => p.bilans < 0).sort((a, b) => a.bilans - b.bilans);
+      const wiersz = (p) => h('li.mapa-ttd-bilans', { onclick: () => m.doPlanety?.(p.planeta) },
+        h('span.rozpycha', p.planeta), h('b', `${p.bilans > 0 ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`), h('span.slaby', `${liczba(p.cena)} kr/t`));
+      const tania = nadwyzki.length ? Math.min(...nadwyzki.map((p) => p.cena)) : null;
+      const droga = niedobory.length ? Math.max(...niedobory.map((p) => p.cena)) : null;
+      wyczysc(szczegoly).append(
+        h('div.mapa-ttd-towar-glowa', h('i', { style: `background:${kolor(t.kategoria)}` }), h('b.rozpycha', t.nazwa),
+          h('button.mapa-publ-przycisk', { type: 'button', title: 'Wyczyść z mapy', 'aria-label': 'Wyczyść z mapy',
+            onclick: () => { towarWybrany = null; rysujLegende(); m.odswiez(); otworzTowary(); } }, '×')),
+        h('div.slaby.maly-tekst', `${nazwaKategorii(t.kategoria)} · cena bazowa ${liczba(t.cena_bazowa_kr_t)} kr/t`
+          + (tania !== null && droga !== null ? ` · od ${liczba(tania)} do ${liczba(droga)} kr/t` : '')),
+        h('div.mapa-ttd-kolumny',
+          h('div', h('div.mapa-ttd-naglowek.nadwyzka', `Nadwyżka · ${nadwyzki.length}`),
+            nadwyzki.length ? h('ul.lista', nadwyzki.slice(0, 12).map(wiersz)) : h('p.slaby.maly-tekst', 'Nikt nie ma nadwyżki.')),
+          h('div', h('div.mapa-ttd-naglowek.niedobor', `Niedobór · ${niedobory.length}`),
+            niedobory.length ? h('ul.lista', niedobory.slice(0, 12).map(wiersz)) : h('p.slaby.maly-tekst', 'Nikt nie zgłasza niedoboru.'))),
+        h('p.slaby.maly-tekst', 'Na mapie: niebieski — nadwyżka (produkcja ponad zużycie), czerwony — niedobór. Wielkość = tony na dobę.'));
+    } catch (e) { wyczysc(szczegoly).append(h('div.komunikat.blad', e.message)); }
+  }
+
+  async function otworzTowary() {
+    projekt = null; czekaNa = null;
+    pNowa.classList.remove('wl'); pTrasy.classList.remove('wl'); pTowary.classList.add('wl');
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    const kafelki = h('div.mapa-ttd-kafelki');
+    const chipy = h('div.mapa-ttd-chipy');
+    const szczegoly = h('div.mapa-ttd-szczegoly');
+    const szukaj = h('input.mapa-ttd-szukaj', { placeholder: 'Szukaj towaru', value: szukanyTowar, oninput: () => { szukanyTowar = szukaj.value; rysujKafelki(); } });
+    wyczysc(panel).append(glowa('Towary'), chipy, szukaj, kafelki, szczegoly);
+    if (!listaTowarow) {
+      kafelki.append(h('p.slaby.maly-tekst', 'Ładowanie towarów…'));
+      try { listaTowarow = (await api('publiczne_towary')).towary || []; } catch (e) { wyczysc(kafelki).append(h('div.komunikat.blad', e.message)); return; }
+    }
+    const kategorie = [...new Set(listaTowarow.map((t) => t.kategoria))].sort((a, b) => nazwaKategorii(a).localeCompare(nazwaKategorii(b), 'pl'));
+    const rysujChipy = () => wyczysc(chipy).append(
+      h('button.mapa-ttd-chip' + (!kategoriaTowarow ? '.wl' : ''), { type: 'button', onclick: () => { kategoriaTowarow = ''; rysujChipy(); rysujKafelki(); } }, 'wszystkie'),
+      ...kategorie.map((k) => h('button.mapa-ttd-chip' + (kategoriaTowarow === k ? '.wl' : ''), { type: 'button', onclick: () => { kategoriaTowarow = k; rysujChipy(); rysujKafelki(); } },
+        h('i', { style: `background:${kolor(k)}` }), nazwaKategorii(k))));
+    function rysujKafelki() {
+      const f = szukanyTowar.trim().toLowerCase();
+      const widoczne = listaTowarow.filter((t) => (!kategoriaTowarow || t.kategoria === kategoriaTowarow) && (!f || t.nazwa.toLowerCase().includes(f) || t.kod.includes(f)));
+      wyczysc(kafelki).append(...(widoczne.length ? widoczne.map((t) => h('button.mapa-ttd-kafelek' + (towarWybrany?.kod === t.kod ? '.wl' : ''), {
+        type: 'button', style: `--kolor:${kolor(t.kategoria)}`, onclick: () => { towarWybrany = { ...t, planety: new Map(), maks: 1 }; rysujKafelki(); wybierzTowar(t, szczegoly); } },
+        h('span.mapa-ttd-kafelek-nazwa', t.nazwa), h('span.mapa-ttd-kafelek-cena', `${liczba(t.cena_bazowa_kr_t)} kr/t`))) : [h('p.slaby.maly-tekst', 'Brak towarów.')]));
+    }
+    rysujChipy();
+    rysujKafelki();
+    if (towarWybrany) wybierzTowar(towarWybrany, szczegoly);
+  }
+
+  function znacznikBilansu(g, p, sx, sy) {
+    const nadwyzka = p.bilans > 0;
+    const c = nadwyzka ? '#4da6ff' : '#ff4d5e';
+    const r = 5 + 26 * Math.sqrt(Math.abs(p.bilans) / towarWybrany.maks);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const gr = g.createRadialGradient(sx, sy, 0, sx, sy, r * 1.6);
+    gr.addColorStop(0, c + '99'); gr.addColorStop(0.55, c + '44'); gr.addColorStop(1, c + '00');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(sx, sy, r * 1.6, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = c + 'dd'; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([2, 4]); g.strokeStyle = c + '88';
+    g.beginPath(); g.arc(sx, sy, r + 4, 0, Math.PI * 2); g.stroke();
+    g.restore();
+    if (r >= 10 && m.skala() >= 0.03) {
+      g.save();
+      g.font = `10px ${m.kroj()}`; g.textAlign = 'center'; g.fillStyle = c;
+      g.fillText(`${nadwyzka ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`, sx, sy + r + 14);
+      g.restore();
+    }
   }
 
   // Klik w planetę na mapie: w trybie wyboru ustawia początek albo cel trasy (zamiast otwierać kartę).
@@ -324,7 +434,16 @@ export function utworzTTD(m) {
 
   function rysuj(g) {
     const [szer, wys] = m.rozmiar();
-    if (wykresy && pkb.size) {
+    if (towarWybrany) {
+      for (const p of towarWybrany.planety.values()) {
+        if (!p.bilans) continue;
+        const P = m.planeta(p.planeta);
+        if (!P) continue;
+        const [sx, sy] = m.naEkran(P.x, P.y);
+        if (sx < -50 || sy < -50 || sx > szer + 50 || sy > wys + 50) continue;
+        znacznikBilansu(g, p, sx, sy);
+      }
+    } else if (wykresy && pkb.size) {
       for (const p of pkb.values()) {
         const P = m.planeta(p.planeta);
         if (!P) continue;

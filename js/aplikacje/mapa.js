@@ -450,7 +450,7 @@ export default {
     // Transport galaktyczny (OPEN TTD): pasek narzędzi, wykresy PKB, projektant tras — js/aplikacje/mapa_ttd.js.
     const ttd = utworzTTD({ ctx, norm, odswiez: () => odswiez(), planeta: (nazwa) => wgKlucza.get(norm(nazwa)),
       naEkran: (x, y) => naEkran(x, y), skala: () => skala, kroj: () => kroj, rozmiar: () => [szer, wys],
-      otworzPubliczne: (rodzaj) => otworzPubliczne(rodzaj),
+      otworzPubliczne: (rodzaj) => otworzPubliczne(rodzaj), doPlanety: (nazwa) => doPlanety(nazwa),
       schowajInne: () => { panelPubl.hidden = true; if (waski()) { panelFlot.hidden = true; karta.hidden = true; } },
       pokazOdcinek: (ax, ay, bx, by) => {
         const dx = Math.max(Math.abs(bx - ax), 50), dy = Math.max(Math.abs(by - ay), 50);

@@ -737,6 +737,30 @@ html.z-tlem #ekran::before {
 .mapa-ttd-pasek i { display: block; height: 100%; opacity: 0.85; }
 .mapa-ttd-udzialy { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 .mapa-ttd-kalk th { font-weight: normal; color: var(--tekst-slaby); }
+.mapa-ttd-chipy { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.mapa-ttd-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--linia-mocna); border-radius: 999px; background: rgba(5, 8, 10, 0.6); color: var(--tekst-slaby); font: inherit; font-size: 11px; cursor: pointer; }
+.mapa-ttd-chip:hover { color: var(--tekst); }
+.mapa-ttd-chip.wl { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 8px rgba(77, 226, 201, 0.2); }
+.mapa-ttd-chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.mapa-ttd-szukaj { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.mapa-ttd-kafelki { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; padding-right: 2px; }
+.mapa-ttd-kafelek { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 7px 9px 7px 11px; text-align: left; border: 1px solid var(--linia); border-left: 3px solid var(--kolor, var(--akcent)); border-radius: var(--promien); background: rgba(5, 8, 10, 0.55); color: var(--tekst); font: inherit; font-size: 12px; cursor: pointer; }
+.mapa-ttd-kafelek:hover { border-color: var(--kolor, var(--akcent)); }
+.mapa-ttd-kafelek.wl { border-color: var(--kolor, var(--akcent)); background: rgba(77, 226, 201, 0.08); box-shadow: 0 0 12px rgba(77, 226, 201, 0.18); }
+.mapa-ttd-kafelek-nazwa { line-height: 1.25; }
+.mapa-ttd-kafelek-cena { font-size: 10px; color: var(--tekst-slaby); letter-spacing: 0.04em; }
+.mapa-ttd-szczegoly { margin-top: 10px; }
+.mapa-ttd-szczegoly:empty { display: none; }
+.mapa-ttd-towar-glowa { display: flex; align-items: center; gap: 8px; }
+.mapa-ttd-towar-glowa > i { width: 10px; height: 10px; border-radius: 50%; }
+.mapa-ttd-kolumny { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.mapa-ttd-naglowek { font-size: 11px; letter-spacing: 0.08em; padding: 3px 0; border-bottom: 1px solid currentColor; margin-bottom: 4px; }
+.mapa-ttd-naglowek.nadwyzka { color: #4da6ff; }
+.mapa-ttd-naglowek.niedobor { color: #ff4d5e; }
+.mapa-ttd-bilans { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; font-size: 12px; cursor: pointer; padding: 3px 0; }
+.mapa-ttd-bilans:hover { color: var(--akcent); }
+.mapa-ttd-bilans .slaby { flex-basis: 100%; font-size: 10px; }
+.mapa-ttd-panel { width: min(400px, calc(100% - 24px)); }
 @media (max-width: 760px) {
   .mapa-ttd-przycisk { min-width: 0; padding: 5px 7px; }
   .mapa-ttd-przycisk > span:last-child { display: none; }

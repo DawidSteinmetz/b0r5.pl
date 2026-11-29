@@ -278,7 +278,7 @@ export function utworzTTD(m) {
           const dalej = {
             dolot: `załadunek na ${t.a}, potem lot do ${t.b}`,
             zaladunek: `lot do ${t.b} z ładunkiem`,
-            lot: `rozładunek na ${t.b}`,
+            lot: t.tryb === "fracht" ? `rozładunek na ${t.b} za przelewem ${kr(t.ilosc_t * t.oplata_kr_t)} na rachunek firmy` : `rozładunek na ${t.b}`,
             rozladunek: `powrót na ${t.a}`,
             powrot: `załadunek na ${t.a} i kolejny kurs do ${t.b}`,
           }[p.etap];

@@ -790,7 +790,7 @@ function ttd_cena(array $rynek, float $zapas): float
 }
 
 // Księgowanie na rachunku firmy, także poniżej zera (koszty, odsetki). Kwota dodatnia — wpływ, ujemna — wydatek.
-function ttd_ksieguj(array &$bank, string $klucz, int $kwota, string $strona, string $tytul, array $nazwy): void
+function ttd_ksieguj(array &$bank, string $klucz, int $kwota, string $strona, string $tytul, array $nazwy, bool $scalaj = true): void
 {
     if ($kwota === 0) return;
     $konto = bank_konto($bank, $klucz);
@@ -801,7 +801,8 @@ function ttd_ksieguj(array &$bank, string $klucz, int $kwota, string $strona, st
     $typ = $kwota > 0 ? 'wplata' : 'wyplata';
     $bank['transakcje'] ??= [];
     $lista = &$bank['transakcje'];
-    for ($i = count($lista) - 1, $stop = max(0, $i - 60); $i >= $stop; $i--) {
+    // $scalaj = false (przelew za fracht przy rozładunku) — zawsze osobny wpis.
+    for ($i = count($lista) - 1, $stop = $scalaj ? max(0, $i - 60) : $i + 1; $i >= $stop; $i--) {
         $x = &$lista[$i];
         if (($x['ttd'] ?? '') === $rodzaj && ($x['typ'] ?? '') === $typ && (($x['do'] ?? null) === $klucz || ($x['od'] ?? null) === $klucz)
             && time() - (int) ($x['ttd_real'] ?? 0) < 600) {
@@ -1004,7 +1005,12 @@ function ttd_rozlicz(): void
                             . ' z ładunkiem i bez zapłaty się nie rozładuje. Obniż opłatę albo poczekaj, aż ceny wrócą.';
                         break;
                     } else {
+                        // Rozładunek = przelew od odbiorców na rachunek firmy: osobny wpis w banku przy każdym rozładunku
+                        // (bez scalania), z datą świata — bez przelewu statek się nie rozładowuje (wyżej).
                         $przychod = (int) round($ilosc * (float) $t['oplata_kr_t']);
+                        $ksiegi[$klucz][] = [$przychod, 'Odbiorcy ładunku na ' . $t['b_nazwa'],
+                            "Fracht {$t['a_nazwa']} → {$t['b_nazwa']}: rozładunek " . sl_data_gry($tk) . ', ' . number_format($ilosc, 0, ',', ' ')
+                            . ' t × ' . number_format((float) $t['oplata_kr_t'], 0, ',', ' ') . ' kr/t', false];
                         $komunikat = null;
                     }
                 } else {
@@ -1048,7 +1054,7 @@ function ttd_rozlicz(): void
             }
             $opis = "{$t['a_nazwa']} → {$t['b_nazwa']}";
             if ($sumaK) $ksiegi[$klucz][] = [-$sumaK, 'Rynek ' . $t['a_nazwa'], "Zakup ładunku ({$zrobione_kursy} kursów): {$opis}"];
-            if ($sumaP) $ksiegi[$klucz][] = [$sumaP, $t['tryb'] === 'fracht' ? 'Nadawcy ładunku' : 'Rynek ' . $t['b_nazwa'],
+            if ($sumaP && $t['tryb'] !== 'fracht') $ksiegi[$klucz][] = [$sumaP, 'Rynek ' . $t['b_nazwa'],
                 ($t['tryb'] === 'fracht' ? 'Opłaty tranzytowe' : 'Sprzedaż ładunku') . " ({$zrobione_kursy} kursów): {$opis}"];
             $kolU = ttd_kol_rozladunek() ? ', ladunek_s = ' . (int) $L . ', rozladunek_s = ' . (int) $U : '';
             $db->prepare('UPDATE ttd_trasy SET kursow = kursow + ?, cykle_od_startu = 0, przychod = przychod + ?, koszt = koszt + ?,
@@ -1109,7 +1115,7 @@ function ttd_rozlicz(): void
             zmien('bank', function (&$bank) use ($ksiegi, $nazwy, &$podZero) {
                 foreach ($ksiegi as $klucz => $lista) {
                     $przed = (int) ($bank['konta'][$klucz]['saldo'] ?? 0);
-                    foreach ($lista as [$kwota, $strona, $tytul]) ttd_ksieguj($bank, $klucz, $kwota, $strona, $tytul, $nazwy);
+                    foreach ($lista as $w) ttd_ksieguj($bank, $klucz, $w[0], $w[1], $w[2], $nazwy, $w[3] ?? true);
                     $po = (int) ($bank['konta'][$klucz]['saldo'] ?? 0);
                     if ($przed >= 0 && $po < 0) $podZero[$klucz] = $po;
                 }

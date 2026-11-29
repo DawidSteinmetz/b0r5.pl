@@ -75,12 +75,24 @@ export default {
           h('button.przycisk.maly', { onclick: () => zapisz({ tempo: Number(tempo.value) }) }, 'Ustaw'),
           h('button.przycisk.drugi.maly', { onclick: () => zapisz({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? 'Wznów' : 'Pauza')),
           z.dogonil ? h('p.slaby.maly-tekst', 'Świat dogonił dzisiaj — płynie dalej x1.') : null);
+      } else if (z?.moge_sterowac) {
+        // Zarządca czasu (wyznaczony przez MG): przełącza tempo x60 / x3600 i pauzuje — tempo jest wspólne dla całego świata.
+        const zapisz = async (zmiana) => {
+          try { await api('zegar_ustaw', zmiana); rysujSwiat(); } catch (e) { swiat.append(h('div.komunikat.blad', e.message)); }
+        };
+        mg.push(h('div.rzad', { style: 'margin-top:12px;gap:8px;flex-wrap:wrap' },
+          h('label.maly-tekst', 'Tempo świata'),
+          ...(z.tempa_gracza || [60, 3600]).map((t) => h('button.przycisk.maly' + (z.tempo_ustawione === t && !z.wstrzymany ? '' : '.drugi'),
+            { onclick: () => zapisz({ tempo: t, wstrzymany: false }) }, `x${t}`)),
+          h('button.przycisk.drugi.maly', { onclick: () => zapisz({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? 'Wznów' : 'Pauza')),
+          h('p.slaby.maly-tekst', 'Jesteś zarządcą czasu tego świata: tempo zmienia się dla wszystkich graczy.'));
       }
       wyczysc(swiat).append(
         h('table.tabela',
           wiersz('Bieżący świat', b.nazwa),
           wiersz('Czas świata', z ? czasGry(z.teraz) : czasGry()),
-          wiersz('Tempo', tempoTekst)),
+          wiersz('Tempo', tempoTekst),
+          z ? wiersz('Tempem steruje', z.zarzadca ? `MG i ${z.zarzadca}` : 'MG') : null),
         h('div.rzad', { style: 'margin-top:12px;gap:8px;flex-wrap:wrap' }, d.instancje.map((i) =>
           h('button.przycisk.maly' + ((i.kod || null) === (b.kod || null) ? '' : '.drugi'), { disabled: (i.kod || null) === (b.kod || null), onclick: () => wybierz(i.kod) }, i.nazwa))),
         ...mg);

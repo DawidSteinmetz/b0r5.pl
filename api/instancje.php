@@ -7,7 +7,8 @@
 //
 //   ?a=instancje           GET  — lista światów, bieżący świat i jego zegar
 //   ?a=instancja_wybierz   POST {kod} — przełącza świat (kod pusty = gra właściwa)
-//   ?a=mg_zegar            POST {tempo?, wstrzymany?, dogania?} — MG: tempo i pauza bieżącej instancji
+//   ?a=mg_zegar / zegar_ustaw POST {tempo?, wstrzymany?, dogania?, zarzadca?} — MG: tempo, pauza, zarządca czasu;
+//                          zarządca czasu (gracz wyznaczony przez MG): tylko x60 / x3600 i pauza
 
 declare(strict_types=1);
 
@@ -24,9 +25,21 @@ function instancja_info(): array
     $kod = instancja_kod();
     $w = instancja_opis($kod);
     $z = zegar_swiata();
+    $u = ja();
     $w['zegar'] = $z ? ['teraz' => $z['teraz'], 'tempo' => zegar_tempo($z), 'tempo_ustawione' => $z['tempo'],
-        'wstrzymany' => $z['wstrzymany'], 'dogania' => $z['dogania'], 'dogonil' => $z['dogania'] && $z['teraz'] >= time()] : null;
+        'wstrzymany' => $z['wstrzymany'], 'dogania' => $z['dogania'], 'dogonil' => $z['dogania'] && $z['teraz'] >= time(),
+        'zarzadca' => $z['zarzadca'] ?? null, 'moge_sterowac' => zegar_moge_sterowac($u, $z), 'tempa_gracza' => ZEGAR_TEMPA_ZARZADCY] : null;
     return $w;
+}
+
+// Zarządca czasu (gracz wyznaczony przez MG) przełącza tylko między tymi tempami i pauzuje; MG — dowolnie.
+const ZEGAR_TEMPA_ZARZADCY = [60, 3600];
+
+function zegar_moge_sterowac(?array $u, ?array $z): bool
+{
+    if (!$u || !$z) return false;
+    if (($u['rola'] ?? '') === 'mg') return true;
+    return ($z['zarzadca'] ?? null) !== null && mb_strtolower((string) $z['zarzadca']) === mb_strtolower((string) $u['login']);
 }
 
 function obsluz_instancje(string $akcja, bool $post): void
@@ -46,22 +59,39 @@ function obsluz_instancje(string $akcja, bool $post): void
             odpowiedz(['ok' => true, 'instancja' => instancja_opis($kod === '' ? null : $kod)]);
 
         case 'mg_zegar':
+        case 'zegar_ustaw':
+            // MG: tempo, pauza, doganianie i wyznaczenie zarządcy czasu. Zarządca: tylko tempa ZEGAR_TEMPA_ZARZADCY i pauza.
             if (!$post) blad('Zła metoda.', 405);
-            wymagaj_mg();
+            $u = wymagaj_logowania();
             $z = zegar_swiata();
             if (!$z) blad('Gra właściwa płynie z czasem realnym — zegar ma tylko instancja.');
+            $mg = ($u['rola'] ?? '') === 'mg';
+            if (!zegar_moge_sterowac($u, $z)) blad('Tempem tego świata steruje MG albo wyznaczony przez niego gracz.', 403);
             $w = wejscie();
             $tempo = array_key_exists('tempo', $w) ? (float) $w['tempo'] : $z['tempo'];
             if ($tempo <= 0 || $tempo > 100000) blad('Tempo musi być większe od zera (najwyżej 100 000).');
+            if (!$mg && array_key_exists('tempo', $w) && !in_array((int) $tempo, ZEGAR_TEMPA_ZARZADCY, true)) {
+                blad('Zarządca czasu przełącza tempo tylko na x' . implode(' albo x', ZEGAR_TEMPA_ZARZADCY) . '.');
+            }
             $wstrzymany = array_key_exists('wstrzymany', $w) ? !empty($w['wstrzymany']) : $z['wstrzymany'];
-            $dogania = array_key_exists('dogania', $w) ? !empty($w['dogania']) : $z['dogania'];
+            $dogania = $mg && array_key_exists('dogania', $w) ? !empty($w['dogania']) : $z['dogania'];
+            if ($mg && array_key_exists('zarzadca', $w)) {
+                if (empty($z['zarzadca_kolumna'])) blad('Brak aktualizacji SQL zarządcy czasu (SQL/016).');
+                $login = trim((string) $w['zarzadca']);
+                if ($login !== '' && !in_array(mb_strtolower($login), array_map(fn($x) => mb_strtolower((string) $x['login']), uzytkownicy()), true)) {
+                    blad('Nie ma takiego konta: ' . $login);
+                }
+                polaczenie_bazy()->prepare('UPDATE instancja_zegar SET zarzadca_login = ? WHERE id = 1')->execute([$login === '' ? null : $login]);
+                $z['zarzadca'] = $login === '' ? null : $login;
+            }
             // Nowy punkt odniesienia: teraz realne ↔ bieżący czas świata (zegar nie skacze). Bez NOW() —
             // połączenie instancji ma SET timestamp na czas świata.
             $realny = time();
             $q = polaczenie_bazy()->prepare('UPDATE instancja_zegar SET realny_utc = ?, wirtualny_utc = ?, tempo = ?, wstrzymany = ?, dogania = ? WHERE id = 1');
             $q->execute([gmdate('Y-m-d H:i:s', $realny), gmdate('Y-m-d H:i:s', zegar_licz($z, $realny)), $tempo, $wstrzymany ? 1 : 0, $dogania ? 1 : 0]);
             $GLOBALS['zegar_swiata'] = ['realny' => $realny, 'wirtualny' => zegar_licz($z, $realny), 'tempo' => $tempo,
-                'wstrzymany' => $wstrzymany, 'dogania' => $dogania, 'teraz' => $z['teraz']];
+                'wstrzymany' => $wstrzymany, 'dogania' => $dogania, 'teraz' => $z['teraz'],
+                'zarzadca' => $z['zarzadca'] ?? null, 'zarzadca_kolumna' => $z['zarzadca_kolumna'] ?? false];
             odpowiedz(['ok' => true, 'biezaca' => instancja_info()]);
     }
 }

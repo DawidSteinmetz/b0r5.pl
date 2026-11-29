@@ -779,6 +779,7 @@ html.z-tlem #ekran::before {
 .mapa-ttd-faza { color: var(--akcent); margin-top: 3px; }
 .mapa-ttd-wynik { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--tekst-slaby); margin-top: 4px; }
 .mapa-ttd-komunikat { color: #ffb36b; margin-top: 4px; }
+.mapa-ttd-zatrzymaj { align-items: center; }
 .mapa-ttd-kursy { margin-top: 4px; }
 .mapa-ttd-kursy summary { cursor: pointer; }
 @media (max-width: 760px) {
@@ -912,6 +913,11 @@ html.z-tlem #ekran::before {
 .mapa-skala small { font-size: 10px; letter-spacing: 0.04em; }
 .mapa-wsp { position: absolute; left: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--tekst-slaby); pointer-events: none; text-shadow: 0 1px 4px #000; }
 .mapa-czas { font-weight: normal; font-size: 13px; letter-spacing: 0.08em; color: var(--akcent); }
+.mapa-czas-rzad { display: flex; align-items: center; gap: 8px; }
+.mapa-tempo { display: inline-flex; gap: 4px; pointer-events: auto; }
+.mapa-tempo:empty { display: none; }
+.mapa-tempo button { min-height: 24px; padding: 0 7px; border: 1px solid var(--linia-mocna); border-radius: var(--promien); background: rgba(5, 8, 10, 0.88); color: var(--tekst-slaby); font: inherit; font-size: 11px; cursor: pointer; }
+.mapa-tempo button.wl { color: var(--akcent); border-color: var(--akcent); }
 .mapa-ladowanie { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--tlo); color: var(--akcent); letter-spacing: 0.12em; text-align: center; }
 @media (max-width: 760px) {
   .mapa-przyciski { margin-left: 0; flex-wrap: wrap; } /* telefon: same ikony, wolno zawinąć */

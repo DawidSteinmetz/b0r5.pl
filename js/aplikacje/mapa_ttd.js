@@ -8,7 +8,7 @@
 // mapa.js przekazuje pomocników (m) i wpina: pasek do .mapa-gora, panel obok paneli floty, rysuj(g) do warstwy
 // statycznej, sekcjaPlanety(p) do karty planety, klikPlanety(p) przed zwykłym wyborem planety.
 
-import { h, wyczysc, czasGry, terazS } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 
 // Kolory kategorii towarów (hologram: jasne barwy na ciemnym tle, rysowane addytywnie).
@@ -224,6 +224,9 @@ export function utworzTTD(m) {
       const status = async (t, s) => {
         try { trasy = (await api('ttd_trasa_status', { id: t.id, status: s })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
       };
+      const zatrzymaj = async (t, po) => {
+        try { trasy = (await api('ttd_trasa_zatrzymaj', { id: t.id, po })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
+      };
       tresc.append(h('ul.lista', trasy.map((t) => {
         // Gdzie jest statek: teraz (w porcie / w nadprzestrzeni z postępem), skąd i dokąd, wylot i przylot (czas gry
         // i za ile), co wiezie, co dalej. Odświeżane co sekundę z zegara świata.
@@ -256,6 +259,10 @@ export function utworzTTD(m) {
             rozladunek: `powrót na ${t.a}`,
             powrot: `załadunek na ${t.a} i kolejny kurs do ${t.b}`,
           }[p.etap];
+          // Polecenie „zatrzymaj statek po…” (api/ttd.php: ttd_trasa_zatrzymaj).
+          const dalejTxt = t.zatrzymaj_po === 'na_a' ? `postój na ${t.a} — po przylocie trasa stanie`
+            : t.zatrzymaj_po === 'rozladunek' ? `${p.etap === 'rozladunek' ? 'koniec rozładunku' : dalej} — po rozładunku na ${t.b} statek stanie`
+            : t.zatrzymaj_po === 'powrot' ? `${dalej} — po rozładunku wraca pusty i staje na ${t.a}` : dalej;
           wyczysc(faza).append(h('table.tabela.mapa-ttd-stan',
             wiersz('Teraz', teraz_),
             p.w_porcie
@@ -263,7 +270,7 @@ export function utworzTTD(m) {
               : wiersz('Wylot', `${p.skad || '—'} · ${kiedy(p.odlot_s)}`),
             wiersz(p.w_porcie ? `Przylot na ${p.dokad}` : `Przylot na ${p.dokad}`, kiedy(p.przylot_s)),
             wiersz('Ładunek', ladunek),
-            wiersz('Potem', dalej)));
+            wiersz('Potem', dalejTxt)));
         };
         tik();
         const zegar = setInterval(() => (faza.isConnected ? tik() : clearInterval(zegar)), 1000);
@@ -286,9 +293,18 @@ export function utworzTTD(m) {
             h('table.tabela.mapa-ttd-kalk', t.ostatnie.map((k) => h('tr', h('th', czasGry(k.koniec_s)),
               h('td', `${liczba(k.ilosc_t)} t · ${liczba(k.cena_a)} → ${liczba(k.cena_b)} kr/t · ${krKrotko(k.przychod - k.koszt)}`, k.uwagi ? h('div.slaby.maly-tekst', k.uwagi) : null))))) : null,
           t.komunikat ? h('div.maly-tekst.mapa-ttd-komunikat', t.komunikat) : null,
+          // Zatrzymaj statek po zleceniu (jak „zatrzymaj w zajezdni” w OpenTTD): po rozładunku albo po powrocie na A.
+          t.status === 'aktywna' && t.start_s ? h('div.rzad.mapa-ttd-zatrzymaj', { style: 'gap:6px;margin-top:6px;flex-wrap:wrap' },
+            h('span.slaby.maly-tekst', 'Zatrzymaj statek:'),
+            t.zatrzymaj_po === 'na_a' ? h('span.maly-tekst.mapa-ttd-premium', `wraca na ${t.a} i stanie`) : [
+              h('button.przycisk.maly' + (t.zatrzymaj_po === 'rozladunek' ? '' : '.drugi'), { type: 'button', title: `Po najbliższym rozładunku zostaje na ${t.b}`,
+                onclick: () => zatrzymaj(t, t.zatrzymaj_po === 'rozladunek' ? '' : 'rozladunek') }, `po rozładunku (na ${t.b})`),
+              h('button.przycisk.maly' + (t.zatrzymaj_po === 'powrot' ? '' : '.drugi'), { type: 'button', title: `Po najbliższym rozładunku wraca pusty i staje na ${t.a}`,
+                onclick: () => zatrzymaj(t, t.zatrzymaj_po === 'powrot' ? '' : 'powrot') }, `po powrocie (na ${t.a})`),
+              t.zatrzymaj_po ? h('span.slaby.maly-tekst', '· kliknij ponownie, żeby odwołać') : null]) : null,
           h('div.rzad', { style: 'gap:6px;margin-top:6px;flex-wrap:wrap' },
             t.status === 'aktywna'
-              ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => status(t, 'wstrzymana') }, 'Wstrzymaj')
+              ? h('button.przycisk.maly.drugi', { type: 'button', title: 'Statek staje od razu w porcie załadunku (bez dokończenia kursu)', onclick: () => status(t, 'wstrzymana') }, 'Wstrzymaj teraz')
               : h('button.przycisk.maly', { type: 'button', onclick: () => status(t, 'aktywna') }, 'Uruchom'),
             h('button.przycisk.maly.drugi', { type: 'button', onclick: () => { m.pokazOdcinek(t.ax, t.ay, t.bx, t.by); } }, 'Pokaż'),
             h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzProjekt({ id: t.id, a: t.a, b: t.b, statek: `${t.firma_id}|${t.statek_id}`,
@@ -298,7 +314,7 @@ export function utworzTTD(m) {
               try { trasy = (await api('ttd_trasa_usun', { id: t.id })).trasy || []; wczytajStatki(); otworzListe(); } catch (e) { alert(e.message); }
             } }, 'Usuń')));
       })),
-      h('p.slaby.maly-tekst', 'Kurs: załadunek 3 h → lot → rozładunek 3 h → powrót. Rozliczenie przy rozładunku; utrzymanie floty i odsetki schodzą z rachunku firmy w czasie świata.'));
+      h('p.slaby.maly-tekst', 'Kurs: załadunek na A → lot → rozładunek na B → powrót. Czas w porcie zależy od jakości portu, klasy statku, kapitana i magazynów (brak towaru — statek czeka). Rozliczenie przy rozładunku; utrzymanie floty, pensje i odsetki schodzą z rachunku firmy w czasie świata.'));
       m.odswiez();
     });
   }
@@ -942,7 +958,13 @@ export function utworzTTD(m) {
   wczytajPkb();
   // Zegary gasną same, gdy mapa zniknie ze strony (pasek odłączony).
   const ruch = setInterval(() => { if (!pasek.isConnected) { clearInterval(ruch); return; } if (statkiWLocie.length) m.odswiez(); }, 1500);
-  const odczyt = setInterval(() => { if (!pasek.isConnected) { clearInterval(odczyt); return; } wczytajPkb(); }, 60000);
+  // Odczyt z serwera (rozliczenia, położenia): co minutę, przy szybkim tempie (powyżej x60) co 10 s.
+  let odOdczytu = 0;
+  const odczyt = setInterval(() => {
+    if (!pasek.isConnected) { clearInterval(odczyt); return; }
+    odOdczytu += 10;
+    if (odOdczytu >= 60 || zegarSwiata().tempo > 60) { odOdczytu = 0; wczytajPkb(); if (!panel.hidden && pTrasy.classList.contains('wl')) wczytajTrasy(); }
+  }, 10000);
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});
   // pasek: przyciski do wiersza .mapa-przyciski (obok Szlaków i Flot), legenda: osobny wiersz pod nim.

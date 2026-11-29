@@ -98,13 +98,16 @@ function polaczenie_bazy(): PDO
 function zegar_wczytaj(PDO $pdo): ?array
 {
     try {
-        $r = $pdo->query('SELECT realny_utc, wirtualny_utc, tempo, wstrzymany, dogania FROM instancja_zegar WHERE id = 1')->fetch();
+        // SELECT * — zarzadca_login (gracz od tempa, migracja 109) może jeszcze nie istnieć.
+        $r = $pdo->query('SELECT * FROM instancja_zegar WHERE id = 1')->fetch();
     } catch (Throwable $e) {
         return null; // baza bez migracji 100 — świat płynie z czasem realnym
     }
     if (!$r) return null;
     $z = ['realny' => (int) strtotime($r['realny_utc'] . ' UTC'), 'wirtualny' => (int) strtotime($r['wirtualny_utc'] . ' UTC'),
-        'tempo' => (float) $r['tempo'], 'wstrzymany' => (bool) $r['wstrzymany'], 'dogania' => (bool) $r['dogania']];
+        'tempo' => (float) $r['tempo'], 'wstrzymany' => (bool) $r['wstrzymany'], 'dogania' => (bool) $r['dogania'],
+        'zarzadca' => array_key_exists('zarzadca_login', $r) ? ($r['zarzadca_login'] === null ? null : (string) $r['zarzadca_login']) : null,
+        'zarzadca_kolumna' => array_key_exists('zarzadca_login', $r)];
     $z['teraz'] = zegar_licz($z, time());
     return $z;
 }

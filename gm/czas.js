@@ -48,6 +48,17 @@ async function panelZegara(odswiez) {
         h('label', 'Tempo x ', tempo), btn('Ustaw tempo', () => zapisz({ tempo: Number(tempo.value) }), '.glowny'),
         btn(z.wstrzymany ? 'Wznów czas' : 'Pauza', () => zapisz({ wstrzymany: !z.wstrzymany })),
         h('label', dogania, ' po dogonieniu dzisiaj płynie x1'), btn('Zapisz', () => zapisz({ dogania: dogania.checked }))),
+      // Zarządca czasu: gracz, który w tej instancji sam przełącza tempo x60 / x3600 i pauzuje (Ustawienia → Świat).
+      (() => {
+        const wybor = h('select', h('option', { value: '' }, '— tylko MG —'));
+        api('mg_uzytkownicy').then((r) => {
+          const lista = (Array.isArray(r) ? r : r.uzytkownicy || []).filter((x) => x.rola !== 'mg');
+          for (const x of lista) wybor.append(h('option', { value: x.login, selected: (z.zarzadca || '') === x.login }, `${x.postac || x.login} (${x.login})`));
+        }).catch(() => {});
+        return h('div.rzad', { style: 'margin-top:8px' }, h('label', 'Zarządca czasu (gracz) ', wybor),
+          btn('Wyznacz', () => zapisz({ zarzadca: wybor.value })),
+          h('span.slaby', z.zarzadca ? ` teraz: ${z.zarzadca} — przełącza x60 / x3600 i pauzuje` : ' teraz: nikt (tempem steruje tylko MG)'));
+      })(),
       h('p.slaby', 'Zmiana tempa albo pauza nie przesuwa czasu świata — zegar rusza dalej od bieżącej chwili. '
         + 'Procesy w toku (skoki, podróże, budowy) kończą się według czasu świata, więc przy wyższym tempie szybciej.'),
     );

@@ -236,7 +236,21 @@ export default {
     // Lewy dolny róg: współrzędne pod kursorem, a pod nimi data i godzina świata (format gry DD|MM|RR GG:MM).
     const wspTekst = h('span');
     const czasMapy = h('b.mapa-czas', czasGry());
-    const wsp = h('div.mapa-wsp', wspTekst, czasMapy);
+    // Zarządca czasu instancji (albo MG): przyciski tempa przy zegarze — x60, x3600, pauza (tempo wspólne dla świata).
+    const tempoMapy = h('span.mapa-tempo');
+    const rysujTempo = async () => {
+      let z;
+      try { z = (await api('instancje')).biezaca?.zegar; } catch { return; }
+      if (!z?.moge_sterowac) { wyczysc(tempoMapy); return; }
+      const ustaw = async (zmiana) => { try { await api('zegar_ustaw', zmiana); } catch (e) { alert(e.message); } rysujTempo(); };
+      wyczysc(tempoMapy).append(
+        ...(z.tempa_gracza || [60, 3600]).map((t) => h('button' + (z.tempo_ustawione === t && !z.wstrzymany ? '.wl' : ''),
+          { type: 'button', title: `Tempo świata x${t}`, onclick: () => ustaw({ tempo: t, wstrzymany: false }) }, `x${t}`)),
+        h('button' + (z.wstrzymany ? '.wl' : ''), { type: 'button', title: z.wstrzymany ? 'Wznów czas świata' : 'Zatrzymaj czas świata',
+          onclick: () => ustaw({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? '▶' : '❚❚'));
+    };
+    if (!ctx.gosc) rysujTempo();
+    const wsp = h('div.mapa-wsp', wspTekst, h('div.mapa-czas-rzad', czasMapy, tempoMapy));
     const zegarCzasu = setInterval(() => { if (!czasMapy.isConnected && czasMapy.dataset.byl) { clearInterval(zegarCzasu); return; } if (czasMapy.isConnected) czasMapy.dataset.byl = '1'; czasMapy.textContent = czasGry(); }, 1000);
     // Skala mapy w rogu: pasek „okrągłej” długości (m, km, j.a., pc, lata świetlne) i zbliżenie.
     const skalaPasek = h('i'), skalaNapis = h('span'), skalaZoom = h('small');

@@ -93,6 +93,7 @@ function ttd_trasy_firm(array $firmy): array
             'obieg_s' => (int) ($r['obieg_s'] ?? 0), 'lot_s' => (int) ($r['lot_s'] ?? 0), 'ladunek_s' => (int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S,
             'rozladunek_s' => (int) ($r['rozladunek_s'] ?? 0) ?: ((int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S),
             'port_a' => ttd_port_jakosc((string) $r['a_nazwa']), 'port_b' => ttd_port_jakosc((string) $r['b_nazwa']),
+            'zatrzymaj_po' => $r['zatrzymaj_po'] ?? null,
             'kursow' => (int) ($r['kursow'] ?? 0), 'przychod' => (int) ($r['przychod'] ?? 0), 'koszt' => (int) ($r['koszt'] ?? 0),
             'ostatni_kurs_s' => isset($r['ostatni_kurs_s']) ? (int) $r['ostatni_kurs_s'] : null, 'komunikat' => $r['komunikat'] ?? null,
             'ostatnie' => ttd_ostatnie_kursy((int) $r['id']),
@@ -154,6 +155,33 @@ function obsluz_ttd(string $akcja, bool $post): void
                 }
             }
             odpowiedz(['statki' => $statki]);
+
+        case 'ttd_trasa_zatrzymaj':
+            // „Zatrzymaj statek po…”: po: rozladunek (stoi na B), powrot (wraca pusty i stoi na A), '' — odwołanie polecenia.
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!ttd_kol_zatrzymaj()) blad('Brak aktualizacji SQL: zatrzymanie statku (SQL/016).');
+            ttd_rozlicz();
+            $id = (int) (wejscie()['id'] ?? 0);
+            $po = (string) (wejscie()['po'] ?? '');
+            if (!in_array($po, ['', 'rozladunek', 'powrot'], true)) blad('Nieznane polecenie.');
+            $firmy = ttd_moje_firmy($u);
+            $t = ttd_trasa_pelna($id);
+            if (!$t || !isset($firmy[(string) $t['firma_id']])) blad('Nie ma takiej trasy w twoich firmach.', 404);
+            if ($t['status'] !== 'aktywna' || $t['start_s'] === null) blad('Trasa nie działa — statek już stoi.');
+            $db = polaczenie_bazy();
+            if ($po === '') {
+                if (($t['zatrzymaj_po'] ?? null) === 'na_a') blad('Statek już wraca na ' . $t['a_nazwa'] . ' po ostatnim kursie — uruchom trasę ponownie po przylocie.');
+                $db->prepare('UPDATE ttd_trasy SET zatrzymaj_po = NULL, zatrzymaj_od_s = NULL WHERE id = ?')->execute([$id]);
+            } elseif ($po === 'powrot' && czas_teraz() < (int) $t['start_s']) {
+                // Statek już leci na A (powrót po rozładunku albo dolot): stanie od razu po przylocie.
+                $kolDolot = ttd_kol_dolot() && $t['dolot_z'] === null && $t['ostatni_kurs_s'] !== null
+                    ? ', dolot_z = ' . $db->quote((string) $t['b_nazwa']) . ', dolot_od_s = ' . (int) $t['ostatni_kurs_s'] : '';
+                $db->prepare("UPDATE ttd_trasy SET zatrzymaj_po = 'na_a', zatrzymaj_od_s = NULL{$kolDolot} WHERE id = ?")->execute([$id]);
+            } else {
+                $db->prepare('UPDATE ttd_trasy SET zatrzymaj_po = ?, zatrzymaj_od_s = ? WHERE id = ?')->execute([$po, czas_teraz(), $id]);
+            }
+            odpowiedz(['ok' => true, 'trasy' => ttd_trasy_firm($firmy)]);
 
         case 'ttd_czas_kursu':
             // Projektant tras: czasy cyklu dokładnie jak przy rozliczaniu — porty (jakość), magazyn A (czekanie), statek i kapitan.
@@ -574,6 +602,15 @@ function ttd_tempo_ladowania(?array $statek): float
     return (float) (TTD_KLASY[$statek['klasa'] ?? '']['ladowanie_t_h'] ?? 10000);
 }
 
+function ttd_kol_zatrzymaj(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT zatrzymaj_po, zatrzymaj_od_s FROM ttd_trasy LIMIT 0'); $jest = true; } catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
 function ttd_kol_rozladunek(): bool
 {
     static $jest = null;
@@ -662,9 +699,28 @@ function ttd_ksieguj(array &$bank, string $klucz, int $kwota, string $strona, st
     if ($kwota === 0) return;
     $konto = bank_konto($bank, $klucz);
     $bank['konta'][$klucz]['saldo'] += $kwota;
-    bank_zapisz_transakcje($bank, $kwota > 0
+    // Wpis zbiorczy: ta sama pozycja (strona, tytuł bez liczby kursów) tego rachunku z ostatnich 10 minut realnych
+    // dostaje kwotę dopisaną zamiast nowego wpisu — przy szybkim tempie (x3600) bank nie puchnie.
+    $rodzaj = md5($strona . '|' . trim((string) preg_replace('/\s*\([^)]*\)/u', '', $tytul)));
+    $typ = $kwota > 0 ? 'wplata' : 'wyplata';
+    $bank['transakcje'] ??= [];
+    $lista = &$bank['transakcje'];
+    for ($i = count($lista) - 1, $stop = max(0, $i - 60); $i >= $stop; $i--) {
+        $x = &$lista[$i];
+        if (($x['ttd'] ?? '') === $rodzaj && ($x['typ'] ?? '') === $typ && (($x['do'] ?? null) === $klucz || ($x['od'] ?? null) === $klucz)
+            && time() - (int) ($x['ttd_real'] ?? 0) < 600) {
+            $x['kwota'] += abs($kwota);
+            $x['ttd_n'] = (int) ($x['ttd_n'] ?? 1) + 1;
+            $x['tytul'] = trim((string) preg_replace('/\s*\([^)]*\)/u', '', $tytul)) . ' (zbiorczo: ' . $x['ttd_n'] . ' rozliczeń)';
+            unset($x, $lista);
+            return;
+        }
+        unset($x);
+    }
+    unset($lista);
+    bank_zapisz_transakcje($bank, ['ttd' => $rodzaj, 'ttd_real' => time()] + ($kwota > 0
         ? ['typ' => 'wplata', 'od' => null, 'od_nazwa' => $strona, 'od_numer' => '', 'do' => $klucz, 'do_nazwa' => $nazwy[$klucz] ?? '?', 'do_numer' => $konto['numer'], 'kwota' => $kwota, 'tytul' => $tytul]
-        : ['typ' => 'wyplata', 'od' => $klucz, 'od_nazwa' => $nazwy[$klucz] ?? '?', 'od_numer' => $konto['numer'], 'do' => null, 'do_nazwa' => $strona, 'do_numer' => '', 'kwota' => -$kwota, 'tytul' => $tytul]);
+        : ['typ' => 'wyplata', 'od' => $klucz, 'od_nazwa' => $nazwy[$klucz] ?? '?', 'od_numer' => $konto['numer'], 'do' => null, 'do_nazwa' => $strona, 'do_numer' => '', 'kwota' => -$kwota, 'tytul' => $tytul]));
 }
 
 function ttd_statek_firmy(array $firma, string $sid): ?array
@@ -710,6 +766,18 @@ function ttd_rozlicz(): void
         foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) $firmyRoz[(string) $f['id']] = $f;
         foreach ($trasy as $t) {
             if ((int) $t['obieg_s'] <= 0) continue;
+            // „Zatrzymaj po powrocie”: kurs już rozliczony, statek leci pusty na A (start_s = przylot) — po przylocie staje.
+            if (($t['zatrzymaj_po'] ?? null) === 'na_a') {
+                if ($teraz >= (int) $t['start_s']) {
+                    $db->prepare("UPDATE ttd_trasy SET status = 'wstrzymana', start_s = NULL, zatrzymaj_po = NULL, zatrzymaj_od_s = NULL, komunikat = ? WHERE id = ?")
+                        ->execute(["Statek wrócił na {$t['a_nazwa']} i stoi — trasa zatrzymana na twoje polecenie.", (int) $t['id']]);
+                    $wstrzymane[] = [$t['firma_id'], $t['statek_id'], $t['a_nazwa']];
+                }
+                continue;
+            }
+            $zatrzymajPo = in_array($t['zatrzymaj_po'] ?? null, ['rozladunek', 'powrot'], true) ? $t['zatrzymaj_po'] : null;
+            $zatrzymajOd = (int) ($t['zatrzymaj_od_s'] ?? 0);
+            $zatrzymano = null; // 'rozladunek' — stoi na B; 'powrot' — leci na A
             // Cykl po cyklu: rozładunek na B rozlicza kurs, po powrocie na A zaczyna się następny cykl z czasami liczonymi
             // od nowa (magazyn A w tej chwili, jakość portów, kapitan na pokładzie). start_s — początek bieżącego cyklu.
             [$S, $L, $F, $T, $U] = ttd_cykl_parametry($t);
@@ -768,6 +836,18 @@ function ttd_rozlicz(): void
                 $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod, $koszt, $uwagi]);
                 $zrobione_kursy++;
                 $ostatni = $tk;
+                // „Zatrzymaj statek po…”: pierwszy rozładunek od chwili polecenia kończy pracę trasy.
+                if ($zatrzymajPo && $tk >= $zatrzymajOd) {
+                    $zatrzymano = $zatrzymajPo;
+                    if ($zatrzymajPo === 'rozladunek') {
+                        $status = 'wstrzymana';
+                        $komunikat = "Statek rozładował się na {$t['b_nazwa']} i stoi — trasa zatrzymana na twoje polecenie.";
+                    } else {
+                        $S = $tk + $F; // przylot pusty na A
+                        $komunikat = "Ostatni kurs rozliczony — statek wraca pusty na {$t['a_nazwa']} i tam stanie.";
+                    }
+                    break;
+                }
                 // Następny cykl: start po powrocie na A, czasy portu z magazynu i kapitana w tej chwili.
                 $S = $tk + $F;
                 $cz = ttd_czasy_cyklu($t, $statek, ttd_kapitan_statku($t['firma_id'], $t['statek_id'], $S)['bonusy'] ?? null, $S);
@@ -784,6 +864,15 @@ function ttd_rozlicz(): void
             $db->prepare('UPDATE ttd_trasy SET kursow = kursow + ?, cykle_od_startu = 0, przychod = przychod + ?, koszt = koszt + ?,
                 ostatni_kurs_s = ?, komunikat = ?, status = ?, start_s = ?, lot_s = ?, obieg_s = ?' . $kolU . ' WHERE id = ?')
                 ->execute([$zrobione_kursy, $sumaP, $sumaK, $ostatni, $komunikat, $status, $status === 'aktywna' ? $S : null, $F, $T, (int) $t['id']]);
+            if ($zatrzymano === 'powrot') {
+                // Lot powrotny jak dolot (migracja 107): statek leci po mapie z B na A, po przylocie trasa staje.
+                $kolDolot = ttd_kol_dolot() ? ', dolot_z = ' . $db->quote((string) $t['b_nazwa']) . ', dolot_od_s = ' . (int) $ostatni : '';
+                $db->prepare("UPDATE ttd_trasy SET zatrzymaj_po = 'na_a', zatrzymaj_od_s = NULL{$kolDolot} WHERE id = ?")->execute([(int) $t['id']]);
+            } elseif ($zatrzymano === 'rozladunek') {
+                $db->prepare('UPDATE ttd_trasy SET zatrzymaj_po = NULL, zatrzymaj_od_s = NULL WHERE id = ?')->execute([(int) $t['id']]);
+                $wstrzymane[] = [$t['firma_id'], $t['statek_id'], $t['b_nazwa']]; // stoi w porcie docelowym
+                continue;
+            }
             if ($status !== 'aktywna') $wstrzymane[] = [$t['firma_id'], $t['statek_id'], $t['a_nazwa']];
         }
 
@@ -800,7 +889,9 @@ function ttd_rozlicz(): void
             if (!isset($f['dane']['ttd'])) continue;
             $od = (int) ($f['dane']['ttd']['rozliczono_s'] ?? $f['dane']['ttd']['zalozono'] ?? $teraz);
             $dt = $teraz - $od;
-            if ($dt < 86400) continue; // raz na dobę świata — bank trzyma każdą transakcję w jednym dokumencie
+            // Raz na dobę świata, ale nie częściej niż co 10 minut realnych (przy x3600 doba trwa 24 s) — bank trzyma
+            // każdą transakcję w jednym dokumencie.
+            if ($dt < max(86400, (int) (zegar_tempo(zegar_swiata()) * 600))) continue;
             $dni = $dt / 86400;
             $utrzymanie = 0;
             $pensje = 0;
@@ -885,7 +976,7 @@ function ttd_uruchom(int $id, bool $odTeraz = false): void
     // Dolot (migracja 107): skąd i kiedy statek wyleciał do portu załadunku — do pełnego opisu położenia statku.
     $kolDolot = ttd_kol_dolot() ? ', dolot_z = ?, dolot_od_s = ?' : '';
     if ($kolDolot) array_push($par, $dolot ? $postoj : null, $dolot ? czas_teraz() : null);
-    $db->prepare("UPDATE ttd_trasy SET status = 'aktywna', start_s = ?, obieg_s = ?, lot_s = ?{$kolLadunek}{$kolDolot}, cykle_od_startu = 0, komunikat = ? WHERE id = ?")
+    $db->prepare("UPDATE ttd_trasy SET status = 'aktywna', start_s = ?, obieg_s = ?, lot_s = ?{$kolLadunek}{$kolDolot}" . (ttd_kol_zatrzymaj() ? ", zatrzymaj_po = NULL, zatrzymaj_od_s = NULL" : "") . ", cykle_od_startu = 0, komunikat = ? WHERE id = ?")
         ->execute([...$par, $komunikat, $id]);
 }
 
@@ -905,7 +996,7 @@ function ttd_zatrzymaj(int $id, string $status = 'wstrzymana'): void
     $q->execute([$id]);
     $t = $q->fetch(PDO::FETCH_ASSOC);
     if (!$t) return;
-    $db->prepare('UPDATE ttd_trasy SET status = ?, start_s = NULL WHERE id = ?')->execute([$status, $id]);
+    $db->prepare('UPDATE ttd_trasy SET status = ?, start_s = NULL' . (ttd_kol_zatrzymaj() ? ', zatrzymaj_po = NULL, zatrzymaj_od_s = NULL' : '') . ' WHERE id = ?')->execute([$status, $id]);
     if ($t['status'] === 'aktywna') ttd_statek_postoj($t['firma_id'], $t['statek_id'], $t['a_nazwa']);
 }
 

@@ -771,6 +771,12 @@ html.z-tlem #ekran::before {
 .mapa-ttd-cena { color: #ffd166; white-space: nowrap; }
 .mapa-ttd-cechy { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
 .mapa-ttd-cechy span { font-size: 10px; letter-spacing: 0.04em; padding: 1px 6px; border: 1px solid var(--linia); border-radius: 999px; color: var(--tekst-slaby); }
+.mapa-ttd-trasa { padding: 8px 0; }
+.mapa-ttd-faza { color: var(--akcent); margin-top: 3px; }
+.mapa-ttd-wynik { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--tekst-slaby); margin-top: 4px; }
+.mapa-ttd-komunikat { color: #ffb36b; margin-top: 4px; }
+.mapa-ttd-kursy { margin-top: 4px; }
+.mapa-ttd-kursy summary { cursor: pointer; }
 @media (max-width: 760px) {
   .mapa-ttd-przycisk { min-width: 0; padding: 5px 7px; }
   .mapa-ttd-przycisk > span:last-child { display: none; }

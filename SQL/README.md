@@ -41,3 +41,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 007 | `007_ttd_trasy.sql` (migracja 101, trasy transportowców) | ✅ | ✅ |
 | 008 | `008_gospodarka_coruscant.sql` (migracja 102, Coruscant największą gospodarką) | ✅ | ✅ |
 | 009 | `009_szlaki_rozdzielone.sql` (migracja 103, niepołączone fragmenty szlaków jako osobne szlaki) | ⬜ do wykonania | ⬜ do wykonania |
+| 010 | `010_ttd_kursy_zapasy.sql` (migracja 104, kursy tras, zapasy rynku) | ⬜ do wykonania | ⬜ do wykonania |

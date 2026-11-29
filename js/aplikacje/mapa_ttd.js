@@ -103,6 +103,8 @@ export function utworzTTD(m) {
   let projekt = null;           // { a, b, statek, towar, ilosc, oplata, id?, status }
   let czekaNa = null;           // 'a' | 'b' — następny klik w planetę ustawia początek albo cel trasy
   let statki = null;
+  let zakladkaFirmy = 'finanse';  // ostatnio wybrana zakładka karty firmy
+  let statkiNaEkranie = [];      // [{ sx, sy, s }] — do kliknięcia w statek na mapie
   let stanFirm = null;          // odpowiedź ttd_firmy: firmy gracza, katalog statków, stocznie, kredyt
   let wyborPlanety = null;      // (planeta) => bool — następny klik w planetę (siedziba firmy, stocznia)
   let stoczniePokaz = false;
@@ -215,7 +217,7 @@ export function utworzTTD(m) {
       wynik, h('div.slaby.maly-tekst', { style: 'margin-top:6px' }, 'Kalkulacja (ceny dziś, czas świata)'), kalk);
   }
 
-  function otworzListe() {
+  function otworzListe(wyroznij = null) {
     projekt = null; czekaNa = null;
     trasyWidoczne = true;
     pTrasy.classList.add('wl'); pNowa.classList.remove('wl'); pTowary.classList.remove('wl'); towarWybrany = null; rysujLegende(); pFirma.classList.remove('wl'); pStocznia.classList.remove('wl'); wyborPlanety = null; stoczniePokaz = false;
@@ -288,7 +290,7 @@ export function utworzTTD(m) {
           h('span' + (kap.premium ? '.mapa-ttd-premium' : '.slaby'), kap.premium ? ' · premium' : ' · z przydziału'),
           kap.bonusy?.length ? h('span.slaby', ` · ${kap.bonusy.join(', ')}`) : null,
           kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null) : null;
-        return h('li.mapa-ttd-trasa',
+        return h('li.mapa-ttd-trasa' + (wyroznij === t.id ? '.wyrozniona' : ''), { 'data-trasa': t.id },
           h('div.rzad', h('b.rozpycha', `${t.a} → ${t.b}`),
             h('span.maly-tekst' + (t.status === 'aktywna' ? '.status-dostepny' : t.status === 'wstrzymana' ? '.status-nieobecny' : '.slaby'),
               { aktywna: 'w trasie', wstrzymana: 'wstrzymana', szkic: 'szkic' }[t.status] || t.status)),
@@ -324,6 +326,7 @@ export function utworzTTD(m) {
       })),
       h('p.slaby.maly-tekst', 'Kurs: załadunek na A → lot → rozładunek na B → powrót. Czas w porcie zależy od jakości portu, klasy statku, kapitana i magazynów (brak towaru — statek czeka). Rozliczenie przy rozładunku; utrzymanie floty, pensje i odsetki schodzą z rachunku firmy w czasie świata.'));
       m.odswiez();
+      if (wyroznij !== null) panel.querySelector(`[data-trasa="${wyroznij}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     });
   }
 
@@ -615,32 +618,71 @@ export function utworzTTD(m) {
       info);
   }
 
+  // Karta firmy w zakładkach: Finanse, Flota, Kapitanowie, Trasy (ostatnio wybrana zostaje).
   function kartaFirmy(f, d) {
     const info = h('div');
     const kredyt = async (zmiana) => {
       try { await api('ttd_kredyt', { firma_id: f.id, zmiana }); otworzFirme(); } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
     };
     const wartoscFloty = f.flota.reduce((s, x) => s + (d.katalog.find((k) => k.kod === x.klasa)?.cena_kr || 0), 0);
+    const zakladki = [['finanse', 'Finanse'], ['flota', `Flota · ${f.flota.length}`], ['kapitanowie', 'Kapitanowie'], ['trasy', 'Trasy']];
+    const pasekZakladek = h('div.mapa-ttd-zakladki');
+    const tresc = h('div.mapa-ttd-zakladka');
+    const trasyFirmy = () => trasy.filter((t) => t.firma_id === f.id);
+    const widoki = {
+      finanse: () => h('div',
+        h('table.tabela.mapa-ttd-kalk',
+          h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(f.saldo)))),
+          h('tr', h('th', 'Kredyt'), h('td', kwota(f.kredyt), h('div.rzad', { style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
+            h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt + d.kredyt.krok > d.kredyt.maks, onclick: () => kredyt(d.kredyt.krok) }, `pożycz ${kwota(d.kredyt.krok)}`),
+            h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt < d.kredyt.krok || f.saldo < d.kredyt.krok, onclick: () => kredyt(-d.kredyt.krok) }, `spłać ${kwota(d.kredyt.krok)}`)))),
+          h('tr', h('th', 'Wartość firmy'), h('td', kwota(f.saldo - f.kredyt + wartoscFloty), h('div.slaby.maly-tekst', 'rachunek − kredyt + flota po cenie zakupu')))),
+        h('button.przycisk.maly', { type: 'button', style: 'margin-top:8px', onclick: () => otworzFinanse(f.id) }, 'Wykres finansów')),
+      flota: () => {
+        const lista = h('div.mapa-ttd-podglad-statki');
+        const rysuj = () => {
+          const t = terazS();
+          wyczysc(lista).append(...(f.flota.length ? f.flota.map((s) => {
+            const tr = trasy.find((x) => x.firma_id === f.id && x.statek_id === s.id && x.status === 'aktywna' && x.start_s);
+            return h('div.mapa-ttd-podglad-statek',
+              h('div.rzad', h('b.rozpycha', s.nazwa), h('span.slaby.maly-tekst', s.stan)),
+              h('div.slaby.maly-tekst', [klasaNazwa(s.klasa, d), `${liczba(s.ladownosc_t)} t`].join(' · ')),
+              h('div.maly-tekst', tr ? `${tr.a} → ${tr.b} · ${fazaStatku(tr, t).opis}` : `stoi${s.planeta ? ` na ${s.planeta}` : ''}`),
+              tr ? h('button.przycisk.maly.drugi', { type: 'button', style: 'margin-top:4px', onclick: () => otworzListe(tr.id) }, 'Trasa statku') : null);
+          }) : [h('p.slaby.maly-tekst', 'Brak statków. Kup pierwszy w stoczni.')]));
+        };
+        rysuj();
+        const zegar = setInterval(() => (lista.isConnected ? rysuj() : clearInterval(zegar)), 5000);
+        return h('div', lista,
+          h('div.rzad', { style: 'gap:6px;margin-top:8px;flex-wrap:wrap' },
+            h('button.przycisk.maly', { type: 'button', onclick: () => otworzStocznie(f.id) }, 'Kup statek'),
+            h('button.przycisk.maly.drugi', { type: 'button', disabled: !f.flota.length, onclick: () => otworzProjekt({}) }, 'Nowa trasa')));
+      },
+      kapitanowie: () => sekcjaKapitanow(f),
+      trasy: () => {
+        const t = trasyFirmy();
+        return h('div',
+          t.length ? h('table.tabela.mapa-ttd-kalk', t.map((x) => h('tr',
+            h('th', `${x.a} → ${x.b}`, h('div.slaby.maly-tekst', x.statek)),
+            h('td', h('span' + (x.status === 'aktywna' ? '.status-dostepny' : x.status === 'wstrzymana' ? '.status-nieobecny' : '.slaby'),
+              { aktywna: 'w trasie', wstrzymana: 'wstrzymana', szkic: 'szkic' }[x.status] || x.status),
+              x.kursow ? h('div.slaby.maly-tekst', `${liczba(x.kursow)} kursów · ${krKrotko(x.przychod - x.koszt)}`) : null,
+              x.komunikat ? h('div.maly-tekst.mapa-ttd-komunikat', x.komunikat) : null))))
+            : h('p.slaby.maly-tekst', 'Firma nie ma jeszcze tras.'),
+          h('div.rzad', { style: 'gap:6px;margin-top:8px;flex-wrap:wrap' },
+            h('button.przycisk.maly', { type: 'button', onclick: () => otworzListe() }, 'Wszystkie trasy'),
+            h('button.przycisk.maly.drugi', { type: 'button', disabled: !f.flota.length, onclick: () => otworzProjekt({}) }, 'Nowa trasa')));
+      },
+    };
+    const pokaz = (k) => {
+      zakladkaFirmy = widoki[k] ? k : 'finanse';
+      wyczysc(pasekZakladek).append(...zakladki.map(([kk, n]) => h('button.mapa-ttd-chip' + (kk === zakladkaFirmy ? '.wl' : ''), { type: 'button', onclick: () => pokaz(kk) }, n)));
+      wyczysc(tresc).append(widoki[zakladkaFirmy]());
+    };
+    pokaz(zakladkaFirmy);
     return h('div.mapa-ttd-blok',
       h('div.rzad', h('b.rozpycha', f.nazwa), h('span.slaby.maly-tekst', f.siedziba ? `siedziba: ${f.siedziba}` : f.profil)),
-      h('table.tabela.mapa-ttd-kalk',
-        h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(f.saldo)))),
-        h('tr', h('th', 'Kredyt'), h('td', kwota(f.kredyt), h('div.rzad', { style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
-          h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt + d.kredyt.krok > d.kredyt.maks, onclick: () => kredyt(d.kredyt.krok) }, `pożycz ${kwota(d.kredyt.krok)}`),
-          h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt < d.kredyt.krok || f.saldo < d.kredyt.krok, onclick: () => kredyt(-d.kredyt.krok) }, `spłać ${kwota(d.kredyt.krok)}`)))),
-        h('tr', h('th', 'Wartość firmy'), h('td', kwota(f.saldo - f.kredyt + wartoscFloty), h('div.slaby.maly-tekst', 'rachunek − kredyt + flota po cenie zakupu')))),
-      h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Flota · ${f.flota.length}`),
-      f.flota.length
-        ? h('ul.lista', f.flota.map((s) => h('li',
-          h('div.rzad', h('b.rozpycha', s.nazwa), h('span.slaby.maly-tekst', s.stan)),
-          h('div.slaby.maly-tekst', [klasaNazwa(s.klasa, d), `${liczba(s.ladownosc_t)} t`, s.planeta ? `postój: ${s.planeta}` : ''].filter(Boolean).join(' · ')))))
-        : h('p.slaby.maly-tekst', 'Brak statków. Kup pierwszy w stoczni.'),
-      h('div.rzad', { style: 'gap:6px;margin-top:8px;flex-wrap:wrap' },
-        h('button.przycisk.maly', { type: 'button', onclick: () => otworzStocznie(f.id) }, 'Kup statek'),
-        h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzFinanse(f.id) }, 'Finanse'),
-        h('button.przycisk.maly.drugi', { type: 'button', disabled: !f.flota.length, onclick: () => otworzProjekt({}) }, 'Nowa trasa')),
-      sekcjaKapitanow(f),
-      info);
+      pasekZakladek, tresc, info);
   }
 
   // Kapitanowie firmy: każdy statek ma kapitana — z przydziału (zwykły, rangi 0–1, w utrzymaniu statku) albo premium
@@ -654,7 +696,7 @@ export function utworzTTD(m) {
   }
 
   function sekcjaKapitanow(f) {
-    const el = h('details.mapa-ttd-kursy', { open: true }, h('summary.maly-tekst', 'Kapitanowie'));
+    const el = h('div');
     const tresc = h('div', h('p.slaby.maly-tekst', 'Łączenie z biurem portowym…'));
     el.append(tresc);
     const bonusy = (b) => (b?.length ? b.join(', ') : 'bez bonusów');
@@ -984,6 +1026,29 @@ export function utworzTTD(m) {
       h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzFirme() }, '← Firma'));
   }
 
+  // Klik w statek na mapie (do 12 px od znacznika): mój — lista tras przewinięta do jego trasy; cudzy — krótka karta.
+  function klikStatek(px, py) {
+    let naj = null, d = 12;
+    for (const p of statkiNaEkranie) { const dd = Math.hypot(p.sx - px, p.sy - py); if (dd <= d) { d = dd; naj = p.s; } }
+    if (!naj) return false;
+    if (!gosc && trasy.some((t) => t.id === naj.trasa)) { otworzListe(naj.trasa); return true; }
+    projekt = null; czekaNa = null; wyborPlanety = null;
+    for (const x of [pNowa, pTrasy, pTowary, pFirma, pStocznia]) x.classList.remove('wl');
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    const opis = h('div.maly-tekst');
+    const tik = () => { opis.textContent = fazaStatku(naj, terazS()).opis; };
+    tik();
+    const zegar = setInterval(() => (opis.isConnected ? tik() : clearInterval(zegar)), 1000);
+    wyczysc(panel).append(glowa(naj.statek), h('table.tabela.mapa-ttd-kalk',
+      h('tr', h('th', 'Firma'), h('td', naj.firma)),
+      h('tr', h('th', 'Trasa'), h('td', `${naj.a} → ${naj.b}`)),
+      h('tr', h('th', 'Ładunek'), h('td', naj.towar)),
+      h('tr', h('th', 'Teraz'), h('td', opis))),
+      h('p.slaby.maly-tekst', 'Statek innej firmy — widać tylko trasę i to, co robi.'));
+    return true;
+  }
+
   // Klik w planetę na mapie: w trybie wyboru ustawia początek albo cel trasy (zamiast otwierać kartę).
   function klikPlanety(p) {
     if (wyborPlanety && p) { const zuzyty = wyborPlanety(p); m.odswiez(); if (zuzyty) return true; }
@@ -1102,10 +1167,12 @@ export function utworzTTD(m) {
     if (!statkiWLocie.length) return;
     const moje = new Set(trasy.map((t) => t.id));
     const t = terazS();
+    statkiNaEkranie = [];
     for (const s of statkiWLocie) {
       const p = fazaStatku(s, t);
       const [sx, sy] = m.naEkran(p.x, p.y);
       if (sx < -20 || sy < -20 || sx > szer + 20 || sy > wys + 20) continue;
+      statkiNaEkranie.push({ sx, sy, s });
       const c = moje.has(s.trasa) ? '#ffd166' : '#4de2c9';
       g.save();
       g.fillStyle = c; g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 10;
@@ -1159,5 +1226,5 @@ export function utworzTTD(m) {
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});
   // pasek: przyciski do wiersza .mapa-przyciski (obok Szlaków i Flot), legenda: osobny wiersz pod nim.
-  return { pasek, legenda, panel, rysuj, sekcjaPlanety, klikPlanety, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: zamknijPanel };
+  return { pasek, legenda, panel, rysuj, sekcjaPlanety, klikPlanety, klikStatek, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: zamknijPanel };
 }

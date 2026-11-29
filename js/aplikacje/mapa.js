@@ -3375,6 +3375,8 @@ export default {
         }
         const punkt = wUkladzie?.wBrzegu && !wSlonce ? { punkt: { x: uklad.x, y: uklad.y, k: wUkladzie.k, uklad } }
           : uklad ? (wSlonce ? { gwiazda: uklad } : { planeta: uklad }) : { punkt: { x: Math.round(mx * 10) / 10, y: Math.round(my * 10) / 10 } };
+        // Statek transportowy (OPEN TTD): mój — jego trasa na liście tras, cudzy — krótka karta.
+        if (!ttd.wybieraPlanete() && ttd.klikStatek(e.offsetX, e.offsetY)) return;
         const traf = trafienie(e.offsetX, e.offsetY);
         // Projektant trasy czeka na planetę: klik ustawia początek albo cel trasy zamiast otwierać kartę.
         if (ttd.wybieraPlanete() && ttd.klikPlanety(traf?.planeta || (uklad && !wUkladzie?.wBrzegu ? uklad : null))) return;

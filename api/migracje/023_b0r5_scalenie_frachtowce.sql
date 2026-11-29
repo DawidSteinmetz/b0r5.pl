@@ -14,9 +14,10 @@ USE hololink;
 SET NAMES utf8mb4;
 
 -- kopia bezpieczeństwa
-INSERT INTO datapad_dane (nazwa, payload)
-SELECT 'firmy_kopia_przed_023', payload FROM datapad_dane WHERE nazwa = 'firmy'
-ON DUPLICATE KEY UPDATE payload = payload;
+-- INSERT IGNORE: dawne „ON DUPLICATE KEY UPDATE payload = payload” dawało #1052 (payload dwuznaczny,
+-- bo INSERT … SELECT czyta z tej samej tabeli). Skutek ten sam: istniejąca kopia zostaje.
+INSERT IGNORE INTO datapad_dane (nazwa, payload)
+SELECT 'firmy_kopia_przed_023', payload FROM datapad_dane WHERE nazwa = 'firmy';
 
 -- ścieżka firmy z właścicielem, np. $.firmy[4]
 SET @sciezka := JSON_UNQUOTE(JSON_SEARCH((SELECT payload FROM datapad_dane WHERE nazwa = 'firmy'), 'one', 'b23ff14eabfb', NULL, '$.firmy[*].id'));

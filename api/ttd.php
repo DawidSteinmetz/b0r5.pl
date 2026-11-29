@@ -1057,6 +1057,10 @@ function ttd_rozlicz(): void
             if ($sumaP && $t['tryb'] !== 'fracht') $ksiegi[$klucz][] = [$sumaP, 'Rynek ' . $t['b_nazwa'],
                 ($t['tryb'] === 'fracht' ? 'Opłaty tranzytowe' : 'Sprzedaż ładunku') . " ({$zrobione_kursy} kursów): {$opis}"];
             $kolU = ttd_kol_rozladunek() ? ', ladunek_s = ' . (int) $L . ', rozladunek_s = ' . (int) $U : '';
+            // Po rozliczonym kursie start_s to przylot na A, a statek leci pusty z B: lot powrotny zapisany jak dolot
+            // (skąd, od kiedy), żeby mapa rysowała go na trasie B → A, a nie stojącego przy A (mapa_ttd.js, fazaStatku).
+            if ($zrobione_kursy > 0 && $status === 'aktywna' && !$czekaZaplaty && $zatrzymano === null && ttd_kol_dolot())
+                $kolU .= ', dolot_z = ' . $db->quote((string) $t['b_nazwa']) . ', dolot_od_s = ' . (int) $ostatni;
             $db->prepare('UPDATE ttd_trasy SET kursow = kursow + ?, cykle_od_startu = 0, przychod = przychod + ?, koszt = koszt + ?,
                 ostatni_kurs_s = ?, komunikat = ?, status = ?, start_s = ?, lot_s = ?, obieg_s = ?' . $kolU . ' WHERE id = ?')
                 ->execute([$zrobione_kursy, $sumaP, $sumaK, $ostatni, $komunikat, $status, $status === 'aktywna' ? $S : null, $F, $T, (int) $t['id']]);

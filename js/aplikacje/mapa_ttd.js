@@ -73,6 +73,12 @@ export function fazaStatku(s, t) {
   // Fracht bez zapłaty (api/ttd.php): statek stoi na B z ładunkiem, póki odbiorcy nie zapłacą.
   if (s.zatrzymaj_po === 'zaplata') return { etap: 'rozladunek', w_porcie: true, skad: s.b, dokad: s.a, odlot_s: null, przylot_s: null, postep: 0,
     pelny: true, czeka_zaplata: true, x: B.x, y: B.y, od: null, do: null, opis: `czeka na ${s.b} na zapłatę — bez niej się nie rozładuje` };
+  if (t < s.start_s && s.dolot_z && s.b && s.dolot_z.toLowerCase() === String(s.b).toLowerCase() && s.dolot_od_s) {
+    // Powrót pusty z B na A po rozliczonym kursie (serwer zapisuje go jak dolot): lot po trasie, nie postój przy A.
+    const f = Math.min(1, Math.max(0, (t - s.dolot_od_s) / Math.max(1, s.start_s - s.dolot_od_s)));
+    return { etap: 'powrot', w_porcie: false, skad: s.b, dokad: s.a, odlot_s: s.dolot_od_s, przylot_s: s.start_s, postep: f, pelny: false,
+      ...lot(B, A, f), opis: `powrót ${s.b} → ${s.a} · przylot za ${ileCzasu(s.start_s - t)}` };
+  }
   if (t < s.start_s) {
     // Dolot: znane miejsce wylotu (migracja 107) — statek leci po mapie; bez niego stoi przy A i czeka na start.
     const Z = s.dolot_x != null && s.dolot_od_s ? { x: s.dolot_x, y: s.dolot_y } : null;

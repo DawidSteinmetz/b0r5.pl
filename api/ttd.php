@@ -156,6 +156,31 @@ function obsluz_ttd(string $akcja, bool $post): void
             }
             odpowiedz(['statki' => $statki]);
 
+        case 'ttd_podglad':
+            // Podgląd firmy (telefon): rachunek, kredyt, wynik kursów z ostatniej doby i tygodnia świata, stałe koszty na dobę,
+            // flota i trasy (stan statków liczy przeglądarka z cyklu trasy).
+            $u = wymagaj_logowania();
+            ttd_rozlicz();
+            $firmy = ttd_moje_firmy($u);
+            $teraz = czas_teraz();
+            $wyniki = [];
+            if ($firmy && ttd_etap2()) {
+                $q = polaczenie_bazy()->prepare('SELECT t.firma_id,
+                        COALESCE(SUM(CASE WHEN k.koniec_s >= ? THEN k.przychod - k.koszt ELSE 0 END), 0) AS doba,
+                        COALESCE(SUM(k.przychod - k.koszt), 0) AS tydzien, COUNT(*) AS kursy
+                    FROM ttd_kursy k JOIN ttd_trasy t ON t.id = k.trasa_id
+                    WHERE k.koniec_s >= ? AND t.firma_id IN (' . implode(',', array_fill(0, count($firmy), '?')) . ') GROUP BY t.firma_id');
+                $q->execute([$teraz - 86400, $teraz - 7 * 86400, ...array_keys($firmy)]);
+                foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $wyniki[(string) $r['firma_id']] = ['doba' => (int) $r['doba'], 'tydzien' => (int) $r['tydzien'], 'kursy_tydzien' => (int) $r['kursy']];
+            }
+            $stan = ttd_firmy_stan($u);
+            foreach ($stan as &$f) {
+                $f['wynik'] = $wyniki[$f['id']] ?? ['doba' => 0, 'tydzien' => 0, 'kursy_tydzien' => 0];
+                $f['koszty_doba'] = isset($firmy[$f['id']]) ? (int) round(ttd_koszty_doby($firmy[$f['id']])['razem']) : 0;
+            }
+            unset($f);
+            odpowiedz(['firmy' => $stan, 'trasy' => ttd_trasy_firm($firmy), 'teraz' => $teraz]);
+
         case 'ttd_trasa_zatrzymaj':
             // „Zatrzymaj statek po…”: po: rozladunek (stoi na B), powrot (wraca pusty i stoi na A), '' — odwołanie polecenia.
             if (!$post) blad('Zła metoda.', 405);
@@ -740,6 +765,25 @@ function ttd_statek_postoj(string $fid, string $sid, string $planeta): void
     }, firmy_puste());
 }
 
+// Stałe koszty firmy na dobę świata: utrzymanie floty (Mechanika kapitana obniża), pensje kapitanów premium, odsetki.
+// Tym samym liczy rozliczanie (ttd_rozlicz) i podgląd firmy (ttd_podglad).
+function ttd_koszty_doby(array $f): array
+{
+    $utrzymanie = 0.0;
+    foreach ($f['dane']['flota'] ?? [] as $s) {
+        $kap = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? '')) : null;
+        $utrzymanie += (float) ($s['utrzymanie_kr_doba'] ?? 0) * ($kap['bonusy']['utrzymanie'] ?? 1);
+    }
+    $pensje = 0.0;
+    if (ttd_kapitanowie_dostepni()) {
+        $q = polaczenie_bazy()->prepare('SELECT COALESCE(SUM(pensja_kr_doba), 0) FROM ttd_kapitanowie WHERE firma_id = ? AND zwolniony = 0');
+        $q->execute([(string) $f['id']]);
+        $pensje = (float) $q->fetchColumn();
+    }
+    $odsetki = (int) ($f['dane']['ttd']['kredyt'] ?? 0) * TTD_KREDYT_PROCENT_ROK / 100 / TTD_DNI_ROKU;
+    return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'razem' => $utrzymanie + $pensje + $odsetki];
+}
+
 // Rozliczenie wszystkiego, co minęło do teraz: kursy aktywnych tras i koszty firm. Raz na żądanie.
 function ttd_rozlicz(): void
 {
@@ -893,22 +937,12 @@ function ttd_rozlicz(): void
             // każdą transakcję w jednym dokumencie.
             if ($dt < max(86400, (int) (zegar_tempo(zegar_swiata()) * 600))) continue;
             $dni = $dt / 86400;
-            $utrzymanie = 0;
-            $pensje = 0;
-            foreach ($f['dane']['flota'] ?? [] as $s) {
-                $kap = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? '')) : null;
-                $utrzymanie += (float) ($s['utrzymanie_kr_doba'] ?? 0) * ($kap['bonusy']['utrzymanie'] ?? 1); // Mechanika kapitana
-            }
-            if (ttd_kapitanowie_dostepni()) {
-                $qp = polaczenie_bazy()->prepare('SELECT COALESCE(SUM(pensja_kr_doba), 0) FROM ttd_kapitanowie WHERE firma_id = ? AND zwolniony = 0');
-                $qp->execute([(string) $f['id']]);
-                $pensje = (float) $qp->fetchColumn();
-            }
+            $kd = ttd_koszty_doby($f);
             $klucz = 'f:' . $f['id'];
-            $u = (int) round($utrzymanie * $dni);
-            $o = (int) round((int) ($f['dane']['ttd']['kredyt'] ?? 0) * TTD_KREDYT_PROCENT_ROK / 100 / TTD_DNI_ROKU * $dni);
+            $u = (int) round($kd['utrzymanie'] * $dni);
+            $o = (int) round($kd['odsetki'] * $dni);
             if ($u) $ksiegi[$klucz][] = [-$u, 'Doki i załogi', 'Utrzymanie floty (' . round($dni, 1) . ' d)'];
-            $p = (int) round($pensje * $dni);
+            $p = (int) round($kd['pensje'] * $dni);
             if ($p) $ksiegi[$klucz][] = [-$p, 'Kapitanowie', 'Pensje kapitanów (' . round($dni, 1) . ' d)'];
             if ($o) $ksiegi[$klucz][] = [-$o, 'Bank Galaktyczny', 'Odsetki od kredytu (' . round($dni, 1) . ' d)'];
             $rozliczone[(string) $f['id']] = $teraz;

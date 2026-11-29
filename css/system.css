@@ -780,6 +780,12 @@ html.z-tlem #ekran::before {
 .mapa-ttd-wynik { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--tekst-slaby); margin-top: 4px; }
 .mapa-ttd-komunikat { color: #ffb36b; margin-top: 4px; }
 .mapa-ttd-zatrzymaj { align-items: center; }
+.mapa-ttd-podglad-liczby { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0 6px; }
+.mapa-ttd-podglad-liczby > div { display: flex; flex-direction: column; gap: 2px; }
+.mapa-ttd-podglad-liczby small { font-size: 10px; letter-spacing: 0.08em; color: var(--tekst-slaby); }
+.mapa-ttd-podglad-liczby b { font-size: 17px; font-weight: normal; letter-spacing: 0.02em; }
+.mapa-ttd-podglad-statki { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.mapa-ttd-podglad-statek { padding: 7px 9px; border: 1px solid var(--linia); border-left: 3px solid var(--akcent); border-radius: var(--promien); background: rgba(5, 8, 10, 0.5); }
 .mapa-ttd-kursy { margin-top: 4px; }
 .mapa-ttd-kursy summary { cursor: pointer; }
 @media (max-width: 760px) {
@@ -1277,6 +1283,7 @@ html.app-pelny-ekran.mapa-telefon #stanowisko-paski { display: none; }
 .mapa-publ select { width: 100%; margin: 4px 0 10px; }
 .mapa-publiczne .tabela td, .mapa-publ .tabela td { vertical-align: top; }
 html.mapa-telefon:not(.stanowisko-paski) .mapa-publ { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); max-height: calc(100% - 140px); }
+html.mapa-telefon:not(.stanowisko-paski) .mapa-ttd-panel { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); max-height: calc(100% - 140px); }
 
 /* Mapa w telefonie: przycisk pełnego ekranu jak w kalendarzu i giełdzie (ten sam przycisk doku) — nad rzędem po lewej,
    naprzeciw znaczka pasków; przełącza pełny ekran przeglądarki (znika pasek adresu). Współrzędne obok niego. */

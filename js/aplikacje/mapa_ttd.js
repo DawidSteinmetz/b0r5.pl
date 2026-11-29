@@ -164,21 +164,25 @@ export function utworzTTD(m) {
   const pTrasy = przycisk('trasy', 'Trasy', 'Trasy twoich transportowców', () => otworzListe());
   const pFirma = przycisk('firma', 'Firma', 'Firma przewozowa: rachunek, kredyt, flota', () => otworzFirme());
   const pStocznia = przycisk('stocznia', 'Stocznia', 'Kup statek w stoczni', () => otworzStocznie());
+  const pPodglad = przycisk('firma', 'Moja firma', 'Podgląd firmy: rachunek, wynik, statki', () => otworzPodglad());
+  // Telefon (zalogowany): tylko wykresy PKB i podgląd firmy — projektant, stocznia i reszta na komputerze.
+  const telefonGracza = !!m.telefon && !gosc;
   const pasek = h('div.mapa-ttd',
     pGosp,
-    gosc ? null : pNowa,
-    gosc ? null : pTrasy,
-    gosc ? null : pFirma,
-    gosc ? null : pStocznia,
-    pTowary,
-    przycisk('ranking', 'Ranking', 'Ranking planet według PKB', () => m.otworzPubliczne('ranking')),
-    przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')));
+    telefonGracza ? pPodglad : null,
+    gosc || telefonGracza ? null : pNowa,
+    gosc || telefonGracza ? null : pTrasy,
+    gosc || telefonGracza ? null : pFirma,
+    gosc || telefonGracza ? null : pStocznia,
+    telefonGracza ? null : pTowary,
+    telefonGracza ? null : przycisk('ranking', 'Ranking', 'Ranking planet według PKB', () => m.otworzPubliczne('ranking')),
+    telefonGracza ? null : przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')));
 
   // ---------- panel ----------
   const panel = h('section.mapa-floty-panel.mapa-ttd-panel', { hidden: true });
   const zamknijPanel = () => {
     panel.hidden = true; projekt = null; czekaNa = null; towarWybrany = null; wyborPlanety = null; stoczniePokaz = false;
-    for (const x of [pTrasy, pNowa, pTowary, pFirma, pStocznia]) x.classList.remove('wl');
+    for (const x of [pTrasy, pNowa, pTowary, pFirma, pStocznia, pPodglad]) x.classList.remove('wl');
     rysujLegende(); m.odswiez();
   };
   const glowa = (tytul) => h('div.mapa-publ-glowa', h('h2', tytul),
@@ -791,6 +795,57 @@ export function utworzTTD(m) {
       g.fillText('stocznia', sx, sy - r - 5);
       g.restore();
     }
+  }
+
+  // ---------- podgląd firmy (telefon): co słychać w firmie, bez zmieniania czegokolwiek ----------
+  async function otworzPodglad() {
+    projekt = null; czekaNa = null; towarWybrany = null; wyborPlanety = null; stoczniePokaz = false; rysujLegende();
+    for (const x of [pNowa, pTrasy, pTowary, pFirma, pStocznia]) x.classList.remove('wl');
+    pPodglad.classList.add('wl');
+    trasyWidoczne = true;
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    const tresc = h('div', h('p.slaby.maly-tekst', 'Łączenie z firmą…'));
+    wyczysc(panel).append(glowa('Moja firma'), tresc);
+    let d;
+    try { d = await api('ttd_podglad'); } catch (e) { wyczysc(tresc).append(h('div.komunikat.blad', e.message)); return; }
+    trasy = d.trasy || [];
+    m.odswiez();
+    wyczysc(tresc);
+    if (!d.firmy?.length) {
+      tresc.append(h('p.slaby.maly-tekst', 'W tym świecie nie masz jeszcze firmy przewozowej. Załóż ją na komputerze: mapa → Firma.'));
+      return;
+    }
+    const plus = (n) => `${n < 0 ? '' : '+'}${krKrotko(n)}`;
+    for (const f of d.firmy) {
+      const statki = h('div.mapa-ttd-podglad-statki');
+      const rysujStatki = () => {
+        const t = terazS();
+        wyczysc(statki).append(...(f.flota.length ? f.flota.map((s) => {
+          const tr = trasy.find((x) => x.firma_id === f.id && x.statek_id === s.id && x.status === 'aktywna' && x.start_s);
+          const opis = tr ? fazaStatku(tr, t).opis : `stoi${s.planeta ? ` na ${s.planeta}` : ''}`;
+          const kom = trasy.find((x) => x.firma_id === f.id && x.statek_id === s.id && x.komunikat)?.komunikat;
+          return h('div.mapa-ttd-podglad-statek',
+            h('div.rzad', h('b.rozpycha', s.nazwa), tr ? h('span.maly-tekst.status-dostepny', `${tr.a} → ${tr.b}`) : h('span.maly-tekst.slaby', 'bez trasy')),
+            h('div.maly-tekst', opis),
+            tr?.zatrzymaj_po ? h('div.maly-tekst.mapa-ttd-premium', tr.zatrzymaj_po === 'rozladunek' ? `stanie po rozładunku na ${tr.b}` : `stanie po powrocie na ${tr.a}`) : null,
+            kom ? h('div.maly-tekst.mapa-ttd-komunikat', kom) : null);
+        }) : [h('p.slaby.maly-tekst', 'Brak statków.')]));
+      };
+      rysujStatki();
+      const zegar = setInterval(() => (statki.isConnected ? rysujStatki() : clearInterval(zegar)), 5000);
+      const w = f.wynik || {};
+      tresc.append(h('div.mapa-ttd-blok.mapa-ttd-podglad',
+        h('div.rzad', h('b.rozpycha', f.nazwa), f.siedziba ? h('span.slaby.maly-tekst', f.siedziba) : null),
+        h('div.mapa-ttd-podglad-liczby',
+          h('div', h('small', 'Rachunek'), h('b' + (f.saldo < 0 ? '.status-nieobecny' : ''), krKrotko(f.saldo))),
+          h('div', h('small', 'Ostatnia doba'), h('b' + ((w.doba || 0) < 0 ? '.status-nieobecny' : '.status-dostepny'), plus(w.doba || 0))),
+          h('div', h('small', '7 dni'), h('b' + ((w.tydzien || 0) < 0 ? '.status-nieobecny' : '.status-dostepny'), plus(w.tydzien || 0))),
+          h('div', h('small', 'Koszty / dobę'), h('b', `−${krKrotko(f.koszty_doba || 0)}`))),
+        h('div.slaby.maly-tekst', `Kredyt ${krKrotko(f.kredyt)} · ${w.kursy_tydzien || 0} kursów w 7 dni · wynik kursów bez kosztów stałych`),
+        statki));
+    }
+    tresc.append(h('p.slaby.maly-tekst', `Stan na ${czasGry(d.teraz)} (czas świata). Zmiany — na komputerze.`));
   }
 
   // Klik w planetę na mapie: w trybie wyboru ustawia początek albo cel trasy (zamiast otwierać kartę).

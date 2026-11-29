@@ -67,7 +67,7 @@ export const ileCzasu = (sek) => {
 // (chwile świata bieżącego odcinka; w porcie — koniec postoju i odlot), postep 0–1, pelny (wiezie ładunek),
 // x, y (położenie na mapie), od i do (punkty odcinka — kierunek grota liczy rysowanie, już w osiach ekranu), opis (krótko).
 export function fazaStatku(s, t) {
-  const L = s.ladunek_s || 10800, F = s.lot_s || 1, T = s.obieg_s || 2 * F + 2 * L;
+  const L = s.ladunek_s || 10800, U = s.rozladunek_s || L, F = s.lot_s || 1, T = s.obieg_s || 2 * F + L + U;
   const A = { x: s.ax, y: s.ay }, B = { x: s.bx, y: s.by };
   const lot = (od, dok, f) => ({ x: od.x + (dok.x - od.x) * f, y: od.y + (dok.y - od.y) * f, od, do: dok });
   if (t < s.start_s) {
@@ -83,10 +83,10 @@ export function fazaStatku(s, t) {
     x: A.x, y: A.y, od: null, do: null, opis: `załadunek na ${s.a} · odlot za ${ileCzasu(L - c)}` };
   if (c < L + F) return { etap: 'lot', w_porcie: false, skad: s.a, dokad: s.b, odlot_s: p0 + L, przylot_s: p0 + L + F, postep: (c - L) / F, pelny: true,
     ...lot(A, B, (c - L) / F), opis: `lot ${s.a} → ${s.b} · przylot za ${ileCzasu(L + F - c)}` };
-  if (c < 2 * L + F) return { etap: 'rozladunek', w_porcie: true, skad: s.b, dokad: s.a, odlot_s: p0 + 2 * L + F, przylot_s: p0 + T, postep: (c - L - F) / L,
-    pelny: true, x: B.x, y: B.y, od: null, do: null, opis: `rozładunek na ${s.b} · odlot za ${ileCzasu(2 * L + F - c)}` };
-  const f = (c - 2 * L - F) / F;
-  return { etap: 'powrot', w_porcie: false, skad: s.b, dokad: s.a, odlot_s: p0 + 2 * L + F, przylot_s: p0 + T, postep: f, pelny: false,
+  if (c < L + F + U) return { etap: 'rozladunek', w_porcie: true, skad: s.b, dokad: s.a, odlot_s: p0 + L + F + U, przylot_s: p0 + T, postep: (c - L - F) / U,
+    pelny: true, x: B.x, y: B.y, od: null, do: null, opis: `rozładunek na ${s.b} · odlot za ${ileCzasu(L + F + U - c)}` };
+  const f = (c - L - F - U) / F;
+  return { etap: 'powrot', w_porcie: false, skad: s.b, dokad: s.a, odlot_s: p0 + L + F + U, przylot_s: p0 + T, postep: f, pelny: false,
     ...lot(B, A, f), opis: `powrót ${s.b} → ${s.a} · przylot za ${ileCzasu(T - c)}` };
 }
 
@@ -200,7 +200,7 @@ export function utworzTTD(m) {
     Promise.all([rynek(t.a), rynek(t.b), statki === null ? api('ttd_statki').then((d) => { statki = d.statki || []; }).catch(() => { statki = []; }) : null]).then(([rA, rB]) => {
       const st = (statki || []).find((s) => s.firma_id === t.firma_id && s.id === t.statek_id);
       kalkulacja(kalk, { a: t.a, b: t.b, tryb: t.tryb, towar: t.towar, ilosc: t.ilosc_t, oplata: t.oplata_kr_t, statek: st, rA, rB,
-        obieg_s: t.obieg_s || null, lot_s: t.lot_s || null });
+        czasy: t.obieg_s ? { obieg_s: t.obieg_s, lot_s: t.lot_s, ladunek_s: t.ladunek_s, rozladunek_s: t.rozladunek_s, jakosc_a: t.port_a, jakosc_b: t.port_b } : null });
     });
     return h('details.mapa-ttd-kursy', { open: trasy.length <= 2 },
       h('summary.maly-tekst', t.kursow ? `${liczba(t.kursow)} kursów · wynik ${zysk < 0 ? '' : '+'}${krKrotko(zysk)}` : 'Wynik i kalkulacja'),
@@ -323,7 +323,10 @@ export function utworzTTD(m) {
     if (!A || !B) { kalk.append(h('tr', h('td.slaby', 'Wybierz obie planety.'))); return; }
     const pc = Math.hypot(B.x - A.x, B.y - A.y);
     const c = czasKursu(pc, d.statek?.hipernaped || 2);
-    if (d.obieg_s) { c.obieg = d.obieg_s / 3600; c.lot = (d.lot_s || 0) / 3600 || c.lot; }
+    // Czasy z serwera (ttd_czas_kursu albo bieżący cykl trasy): porty według jakości, magazynu A, statku i kapitana.
+    const cz = d.czasy;
+    if (cz?.obieg_s) { c.obieg = cz.obieg_s / 3600; c.lot = (cz.lot_s || 0) / 3600 || c.lot; }
+    const portOpis = (jakosc, sek, extra) => `${jakosc ? `port ${jakosc}/5 · ` : ''}~${ileCzasu(sek)}${extra || ''}`;
     const wA = d.rA.find((r) => r.towar === d.towar), wB = d.rB.find((r) => r.towar === d.towar);
     const obiegiDoba = 24 / c.obieg;
     const cA = wA?.cena_kr_t, cB = wB?.cena_kr_t;
@@ -339,7 +342,11 @@ export function utworzTTD(m) {
     const w = (k, v, klasa = '') => h('tr', h('th', k), h('td' + klasa, v));
     kalk.append(
       w('Odległość', `${liczba(pc, 1)} pc`),
-      w('Kurs A → B', `~${liczba(c.lot, 1)} h${d.obieg_s ? '' : ` (skok ${liczba(c.skok, 1)} h)`}`),
+      w('Lot A → B', `~${liczba(c.lot, 1)} h${cz ? '' : ` (skok ${liczba(c.skok, 1)} h)`}`),
+      cz?.ladunek_s ? w(`Załadunek na ${d.a}`, portOpis(cz.jakosc_a, cz.ladunek_s, cz.czekanie_s > 0
+        ? ` (w magazynach ${liczba(cz.dostepne_t || 0)} t — czeka ~${ileCzasu(cz.czekanie_s)} na produkcję)` : cz.dostepne_t != null ? ` (w magazynach ${liczba(cz.dostepne_t)} t)` : ''),
+        cz.czekanie_s > 0 ? '.status-nieobecny' : '') : null,
+      cz?.rozladunek_s ? w(`Rozładunek na ${d.b}`, portOpis(cz.jakosc_b, cz.rozladunek_s)) : null,
       w('Obieg z załadunkiem i rozładunkiem', `~${liczba(c.obieg, 1)} h · ${liczba(obiegiDoba, 2)} na dobę`),
       w('Ceny dziś', cA != null ? `${d.a}: ${liczba(cA)} kr/t · ${d.b}: ${cB != null ? liczba(cB) + ' kr/t' : 'brak rynku (cena bazowa)'}` : '—'),
       d.tryb === 'fracht' ? w('Nadawcy płacą najwyżej', maksOplata === null ? '—' : `${liczba(Math.floor(maksOplata))} kr/t (60% różnicy cen)`) : null,
@@ -434,7 +441,20 @@ export function utworzTTD(m) {
 
     const kalk = h('table.tabela.mapa-ttd-kalk');
     tresc.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Kalkulacja (szacunek, czas świata)'), kalk);
-    const licz = () => kalkulacja(kalk, { a: pr.a, b: pr.b, tryb: pr.tryb, towar: pr.towar, ilosc: pr.ilosc, oplata: pr.oplata, statek: statek(), rA, rB });
+    let czasySerwera = null, zegarCzasow = null;
+    const pobierzCzasy = () => {
+      clearTimeout(zegarCzasow);
+      if (!pr.a || !pr.b || !pr.towar) return;
+      zegarCzasow = setTimeout(async () => {
+        const [firma_id, statek_id] = (pr.statek || '').split('|');
+        try {
+          czasySerwera = await api('ttd_czas_kursu', undefined, { skad: pr.a, dokad: pr.b, towar: pr.towar, ilosc: String(pr.ilosc || 0), firma_id: firma_id || '', statek_id: statek_id || '' });
+          if (projekt === pr) liczTeraz();
+        } catch { /* bez serwera — szacunek z przeglądarki */ }
+      }, 350);
+    };
+    const liczTeraz = () => kalkulacja(kalk, { a: pr.a, b: pr.b, tryb: pr.tryb, towar: pr.towar, ilosc: pr.ilosc, oplata: pr.oplata, statek: statek(), rA, rB, czasy: czasySerwera });
+    const licz = () => { liczTeraz(); pobierzCzasy(); };
     licz();
 
     const zapisz = async (status) => {

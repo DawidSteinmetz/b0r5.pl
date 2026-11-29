@@ -701,7 +701,7 @@ html.z-tlem #ekran::before {
 .mapa-plotno:active { cursor: grabbing; }
 .mapa-gora { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; pointer-events: none; }
 .mapa-gora > * { pointer-events: auto; }
-.mapa-szukajka { position: relative; flex: 1 1 260px; max-width: 360px; }
+.mapa-szukajka { position: relative; flex: 0 1 300px; min-width: 150px; max-width: 360px; }
 .mapa-szukaj {
   width: 100%; min-height: 38px; padding: 0 12px; border: 1px solid var(--linia-mocna); border-radius: var(--promien);
   background: rgba(5, 8, 10, 0.88); outline: none;
@@ -715,14 +715,17 @@ html.z-tlem #ekran::before {
 .mapa-wyniki li:last-child { border-bottom: 0; }
 .mapa-wyniki li:active, .mapa-wyniki li:hover { background: rgba(77, 226, 201, 0.1); }
 .mapa-wyniki li .slaby { font-size: 12px; }
-.mapa-przyciski { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+.mapa-przyciski { display: flex; gap: 6px; flex-wrap: nowrap; margin-left: auto; flex: 1 1 0; min-width: 0; justify-content: flex-end; } /* jeden wiersz: przy braku miejsca skracają się napisy, ikony zostają */
 .mapa-przyciski .przycisk { background: rgba(5, 8, 10, 0.88); }
 .mapa-przyciski .przycisk.wl { color: var(--akcent); border-color: var(--akcent); }
 .mapa-przyciski .mapa-ikona { padding: 4px 7px; color: var(--tekst-slaby); }
 .mapa-przyciski .mapa-ikona svg { display: block; width: 18px; height: 18px; fill: currentColor; }
 /* Transport galaktyczny (OPEN TTD) na mapie: pasek narzędzi, legenda wykresów PKB, panel tras (js/aplikacje/mapa_ttd.js). */
 .mapa-ttd { display: contents; } /* przyciski TTD siedzą w wierszu .mapa-przyciski obok Szlaków i Flot */
-.mapa-ttd-przycisk { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 10px; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 12px; letter-spacing: 0.04em; cursor: pointer; }
+.mapa-ttd-przycisk { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 10px; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; background: rgba(5, 8, 10, 0.88); border: 1px solid var(--linia-mocna); border-radius: var(--promien); color: var(--tekst-slaby); font: inherit; font-size: 12px; letter-spacing: 0.04em; cursor: pointer; }
+.mapa-ttd-przycisk > span:not(.mapa-ttd-ikona) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mapa-ttd-ikona { flex: 0 0 auto; }
+.mapa-ttd-przycisk.mapa-ikona { flex: 0 0 auto; }
 .mapa-ttd-przycisk:hover { color: var(--tekst); border-color: var(--akcent); }
 .mapa-ttd-przycisk.wl { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(77, 226, 201, 0.25); }
 .mapa-ttd-ikona svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -911,7 +914,7 @@ html.z-tlem #ekran::before {
 .mapa-czas { font-weight: normal; font-size: 13px; letter-spacing: 0.08em; color: var(--akcent); }
 .mapa-ladowanie { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--tlo); color: var(--akcent); letter-spacing: 0.12em; text-align: center; }
 @media (max-width: 760px) {
-  .mapa-przyciski { margin-left: 0; }
+  .mapa-przyciski { margin-left: 0; flex-wrap: wrap; } /* telefon: same ikony, wolno zawinąć */
   .mapa-floty-panel, .mapa-karta { left: 8px; right: 8px; width: auto; max-height: 62%; }
   .mapa-karta { top: auto; }
   .mapa-karta-kolumny { grid-template-columns: minmax(0, 1fr); gap: 10px; }

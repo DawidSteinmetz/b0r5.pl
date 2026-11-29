@@ -10,7 +10,7 @@
 -- Wymaga migracji 015. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN orbita_deg DECIMAL(6,2) NULL AFTER kurs_deg,

@@ -5,7 +5,7 @@
 -- Pozostałe planety pozostają NULL do czasu ustalenia wiarygodnych przesłanek.
 -- Frakcje są celowo zagregowane: Imperium, Rebelia, Syndykat.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @ddl := IF(
   EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='mapa_planety' AND COLUMN_NAME='poparcie_imperium_pct'),

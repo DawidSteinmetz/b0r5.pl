@@ -11,7 +11,7 @@
 -- Wymaga migracji 025. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE planety_cykle
   ADD COLUMN macierz_planeta_id INT UNSIGNED NULL AFTER planeta_id,

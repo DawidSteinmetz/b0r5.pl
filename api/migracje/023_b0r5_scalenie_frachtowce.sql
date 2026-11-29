@@ -11,7 +11,7 @@
 -- nie dubluje (dopisanie tylko, gdy frachtowców jeszcze nie ma).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- kopia bezpieczeństwa
 -- INSERT IGNORE: dawne „ON DUPLICATE KEY UPDATE payload = payload” dawało #1052 (payload dwuznaczny,

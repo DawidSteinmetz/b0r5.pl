@@ -3,7 +3,7 @@
 -- Gracz przy Kuat oddaje okręt do naprawy; wpisy pracują równolegle i FIFO.
 -- Import jest bezpieczny przy ponowieniu dzięki CREATE TABLE IF NOT EXISTS.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS stocznia_naprawy (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

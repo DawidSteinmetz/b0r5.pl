@@ -4,7 +4,7 @@
 -- Import w phpMyAdmin; ponowny import niczego nie psuje.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Przedmiot sprawy leży w konkretnym miejscu (budynek, poziom, lokal). Treść: JSON [{nazwa, tresc}] — pliki
 -- na nośniku. zabezpieczenie 0–5 = liczba kości trudności przy łamaniu (Intelekt + Komputery droida).

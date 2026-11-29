@@ -5,7 +5,7 @@
 -- współrzędne powierzchni i bieżące linie są szacunkami gry. Żywność zmniejszona z losowych 2,118,000
 -- do 1,400,000 t/d; istniejące dostawy Kuat od Foundry (~813,000 t/d) pozostają bez zmian.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,23.7,361,21.0,11200 FROM mapa_planety WHERE nazwa='Foundry'

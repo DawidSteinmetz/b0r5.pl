@@ -9,7 +9,7 @@
 -- Import w phpMyAdmin. Ponowny import jest bezpieczny (CREATE TABLE IF NOT EXISTS).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS stocznia_naprawy (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

@@ -4,7 +4,7 @@
 -- Wymaga migracji 068. Powtarzalna: ponowny import aktualizuje dane.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Stałe wspólne
 INSERT INTO mechanika_stale (kod, wartosc, status, opis) VALUES

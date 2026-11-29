@@ -4,7 +4,7 @@
 -- ponowienie wylicza te same pozycje i nie kumuluje przesunięcia obiektów.
 -- Każdy rekord jest osobnym systemem z jedną gwiazdą; nie są księżycami Eriadu.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 DROP TEMPORARY TABLE IF EXISTS tmp_severiana_scatter;
 DROP TEMPORARY TABLE IF EXISTS tmp_severiana_positions;
 

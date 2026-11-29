@@ -2,7 +2,7 @@
 -- Wymaga działającej bazy v5 i migracji 005_uniwersalna_mapa.sql.
 -- Dopisuje dane; nie usuwa istniejących rekordów.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_floty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

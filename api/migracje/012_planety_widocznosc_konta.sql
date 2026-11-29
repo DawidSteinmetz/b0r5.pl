@@ -1,7 +1,7 @@
 -- Ogranicza widoczność zastrzeżonych planet do wskazanych loginów.
 -- Wymaga aktualnego schematu v11 i tabel mapa_planety, planety_gry oraz schema_migracje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS planety_widocznosc_konta (
   planeta_id INT UNSIGNED NOT NULL,

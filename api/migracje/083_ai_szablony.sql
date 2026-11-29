@@ -9,7 +9,7 @@
 -- Import w phpMyAdmin; ponowny import aktualizuje treść szablonów (podbija wersję tylko przy zmianie).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ai_szablony (
   kod VARCHAR(40) NOT NULL PRIMARY KEY,

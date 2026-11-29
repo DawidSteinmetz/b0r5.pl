@@ -4,7 +4,7 @@
 -- automatycznie przy pierwszym odczycie po wdrożeniu nowego API.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS eote_cv_karty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

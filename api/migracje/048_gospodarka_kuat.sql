@@ -13,7 +13,7 @@
 -- Import w phpMyAdmin; ponowny import czyści i wpisuje dane gospodarki od nowa.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS gosp_towary (
   kod VARCHAR(40) NOT NULL PRIMARY KEY,

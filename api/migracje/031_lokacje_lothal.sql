@@ -5,7 +5,7 @@
 -- imperialne, magazyny i zaplecza — niepubliczne. Import w phpMyAdmin; ponowny import niczego nie psuje.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @pl := (SELECT id FROM mapa_planety WHERE nazwa = 'Lothal' LIMIT 1);
 

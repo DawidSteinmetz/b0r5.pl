@@ -2,7 +2,7 @@
 -- Wymaga 001_podstawa.sql, migracji v2/v3 oraz 004_relacyjne_lokacje_i_pozycje.sql.
 -- Nie usuwa istniejących danych. Pozycje postaci synchronizuje API z datapad_pozycje_legacy.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_obiekty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

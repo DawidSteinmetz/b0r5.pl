@@ -14,7 +14,7 @@
 -- od INSERT (promy i grupy nie powielą się).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN okret_macierzysty_id BIGINT UNSIGNED NULL,

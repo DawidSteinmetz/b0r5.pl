@@ -11,7 +11,7 @@
 -- Wymaga migracji 016. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_naped_jednostki
   ADD COLUMN komputer_klasa TINYINT UNSIGNED NOT NULL DEFAULT 3 AFTER obrot_deg_na_min,

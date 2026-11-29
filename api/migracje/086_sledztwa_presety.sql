@@ -6,7 +6,7 @@
 -- Wymaga 082. Import w phpMyAdmin; ponowny import nadpisuje presety treścią z tego pliku.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Budynek: na jakich poziomach miasta zwykle stoi (parter), ile ma pięter, jaki lokal jest „fabularny”
 -- (tam generator umieszcza miejsce sprawy) i kto pilnuje strzeżonych lokali (kod z gen_archetypy).

@@ -4,7 +4,7 @@
 -- Pozycje zapisuje przejściowo pod dotychczasowym tekstowym UID. Gdy konta zostaną
 -- przeniesione do tabel konta/postacie, wpisy przejdą do postacie_pozycja.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS planety_wladza (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

@@ -31,7 +31,7 @@
 -- ============================================================
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- KONTROLA PLANETY
@@ -93,7 +93,7 @@ CREATE TABLE tmp_import_corellia_lokacje (
     PRIMARY KEY (klucz),
     KEY ix_tmp_rodzic (rodzic_klucz),
     KEY ix_tmp_poziom (poziom)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- POZIOM 0: KORZEŃ MAPY

@@ -5,7 +5,7 @@
 -- Import w phpMyAdmin; ponowny import niczego nie psuje (szablon podbija wersję tylko przy zmianie treści).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Jedna rozmowa = jeden kontakt w jednym miejscu. kontakt: nieprzezroczysty znacznik z planu (gracz nie widzi id).
 -- opis_json: migawka rozmówcy (gatunek, płeć, wygląd) — przechodnie zmieniają się co godzinę, rozmówca zostaje.

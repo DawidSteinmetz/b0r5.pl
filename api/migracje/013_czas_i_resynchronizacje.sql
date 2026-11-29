@@ -4,7 +4,7 @@
 -- Wymaga migracji 012 i tabeli schema_migracje. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS resynchronizacje (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

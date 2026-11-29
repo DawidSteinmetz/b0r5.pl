@@ -10,7 +10,7 @@
 -- Wymaga migracji 020. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE planety_cykle
   ADD COLUMN gwiazda_typ ENUM('O','B','A','F','G','K','M','WD','RG') NULL AFTER srednica_km;

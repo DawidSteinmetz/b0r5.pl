@@ -3,7 +3,7 @@
 -- Import w phpMyAdmin; powtarzalny (zmienia tylko puste profil_klasy).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 UPDATE mapa_obiekty SET profil_klasy = 'ISD_I'
 WHERE profil_klasy IS NULL AND typ IN ('statek', 'jednostka') AND (klasa = 'ISD I' OR klasa LIKE 'ISD I %' OR kod LIKE '%isd-i-%');

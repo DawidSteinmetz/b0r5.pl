@@ -11,7 +11,7 @@
 -- Import w phpMyAdmin po 051–059. Ponowny import jest bezpieczny.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 UPDATE gosp_produkcja SET wydajnosc_t_doba = 62000 WHERE planeta = 'Cassander' AND towar = 'paliwo';
 UPDATE gosp_produkcja SET wydajnosc_t_doba = 9000 WHERE planeta = 'Albrae-Don' AND towar = 'luksus';

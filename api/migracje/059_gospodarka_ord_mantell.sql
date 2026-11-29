@@ -5,7 +5,7 @@
 -- Mapa projektu podaje region 1 (Światy Jądra), podczas gdy źródła lokują Ord Mantell w Mid Rim;
 -- migracja nie zmienia mapy ani istniejących tras NPC.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,doba,rok,17.0,NULLIF(srednica,0) FROM mapa_planety WHERE nazwa='Ord Mantell'

@@ -15,7 +15,7 @@
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN uklad_kx DECIMAL(20,1) NULL,

@@ -10,7 +10,7 @@
 -- Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN ladowisko_id BIGINT UNSIGNED NULL AFTER planeta_id,

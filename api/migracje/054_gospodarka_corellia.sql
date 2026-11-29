@@ -4,7 +4,7 @@
 -- stoczni. Wykorzystano istniejącą hierarchię lokacji z migracji 034 (bez tworzenia miast na nowo).
 -- Wydajności, zużycia, współrzędne powierzchni i szczegóły poszczególnych zakładów są modelowe.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Mapa ma już wartości 25 h / 329 dni / 11 000 km; dodaj cykle tylko wtedy, gdy brak wpisu.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)

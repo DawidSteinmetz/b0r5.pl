@@ -4,7 +4,7 @@
 -- Wymaga 070. Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — kolumna już jest.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE bitwy_jednostki
   ADD COLUMN zasieg_sensorow_km INT UNSIGNED NOT NULL DEFAULT 1000 AFTER tasma_tik;

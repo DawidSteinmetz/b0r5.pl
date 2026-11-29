@@ -6,7 +6,7 @@
 -- Dane wypełnia migracja 075 (generowana). Wymaga 070. Ponowny import: ALTER zgłosi „Duplicate column”.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE typy_maszyn
   ADD COLUMN zwrot_deg_s DECIMAL(5,1) NOT NULL DEFAULT 30 AFTER ladowanie_tiki,

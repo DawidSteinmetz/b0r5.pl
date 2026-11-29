@@ -9,7 +9,7 @@
 -- Import w phpMyAdmin (po 048 i 049). Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE gosp_towary ADD COLUMN cena_bazowa_kr_t DECIMAL(12,2) NOT NULL DEFAULT 100;
 ALTER TABLE gosp_linie ADD COLUMN obieg VARCHAR(30) NOT NULL DEFAULT 'oficjalny_hurt';

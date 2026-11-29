@@ -10,7 +10,7 @@
 -- Wymaga 068. Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — reszta jest już w bazie.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE bitwy_jednostki
   MODIFY x_km DOUBLE NOT NULL DEFAULT 0,

@@ -10,7 +10,7 @@
 -- Szczegóły: archiwum/RAPORT_MAPA_WZORCOWA_KWADRATY_2026-11-28.md
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_planety_ukryte (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

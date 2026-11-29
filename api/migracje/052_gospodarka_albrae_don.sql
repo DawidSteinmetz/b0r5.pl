@@ -5,7 +5,7 @@
 -- obiekty są szacunkami do gry. Produkcję towarów luksusowych korygujemy z 1,818,000 do
 -- 240,000 t/d; kontrakt Kuat (900 t/d) to mały, wiarygodny wycinek eksportu.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Ustawienia robocze, niekanoniczne. Nazwa planety i ID pobierane są z mapy.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)

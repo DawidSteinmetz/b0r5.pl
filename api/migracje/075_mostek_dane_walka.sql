@@ -3,7 +3,7 @@
 -- Wymaga migracji 074. Powtarzalna.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Typy maszyn: walka
 UPDATE typy_maszyn SET zwrot_deg_s = 30, zasieg_ognia_km = 1.5, stozek_deg = 15, theta_mrad = 4 WHERE kod = 'TIE_LN';

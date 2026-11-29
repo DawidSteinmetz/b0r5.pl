@@ -9,7 +9,7 @@
 -- Produkcję elektroniki z losowych 2,035,000 korygujemy do 12,000 t/d; istniejące linie odbiorców
 -- (Kuat i nowe planety sieci) pozostają nietknięte.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Mapa ma dobę 21 h i rok 450 dni, ale średnicy brak. Cykle są jawną estymacją gry.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km,gwiazda_typ)

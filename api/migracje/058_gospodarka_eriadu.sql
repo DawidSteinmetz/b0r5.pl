@@ -4,7 +4,7 @@
 -- Konkretne zakłady, ich współrzędne i skala produkcji są modelowe. Mapa projektu ma region 5
 -- (Środkowe Rubieże), choć źródła kanoniczne umieszczają Eriadu w Outer Rim; migracja nie zmienia mapy.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,24.0,360,23.0,13490 FROM mapa_planety WHERE nazwa='Eriadu'

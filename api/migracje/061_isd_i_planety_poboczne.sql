@@ -5,7 +5,7 @@
 -- mapa_obiekty, mapa_floty_jednostki, mapa_naped_jednostki, podmioty i osoby.
 -- Można uruchamiać ponownie: stałe kody zapobiegają duplikatom.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 DROP TEMPORARY TABLE IF EXISTS tmp_isd_garnizony;
 CREATE TEMPORARY TABLE tmp_isd_garnizony (
@@ -15,7 +15,7 @@ CREATE TEMPORARY TABLE tmp_isd_garnizony (
   kod_floty VARCHAR(80) NOT NULL,
   nazwa_floty VARCHAR(160) NOT NULL,
   kapitan VARCHAR(160) NOT NULL
-) ENGINE=MEMORY;
+) ENGINE=MEMORY DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO tmp_isd_garnizony (planeta,kod,nazwa_okretu,kod_floty,nazwa_floty,kapitan) VALUES
 ('Tatooine','tatooine-isd-i-bezlitosny','ISD I „Bezlitosny”','tatooine-garnizon-imperialny','Garnizon Imperialny Tatooine','Kapitan Varek Solan'),

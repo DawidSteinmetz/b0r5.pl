@@ -2,7 +2,7 @@
 -- Wymaga migracji 008_profile_napedu_arquitens_gozanti.sql.
 -- Importuj raz do działającej bazy; nie zmienia nazw ani przydziałów już istniejących jednostek.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_floty
   ADD COLUMN dowodca_osoba_id BIGINT UNSIGNED NULL AFTER dowodca_login,

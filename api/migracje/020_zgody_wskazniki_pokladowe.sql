@@ -7,7 +7,7 @@
 -- Wymaga migracji 019. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS wskazniki_zgody (
   klucz VARCHAR(120) NOT NULL,

@@ -7,7 +7,7 @@
 -- Import w phpMyAdmin (po 048). Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE gosp_obiekty ADD COLUMN lokalizacja_id BIGINT UNSIGNED NULL;
 

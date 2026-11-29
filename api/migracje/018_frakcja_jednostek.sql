@@ -7,7 +7,7 @@
 -- ponowny import zatrzyma się na „Duplicate column”.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN frakcja ENUM('Imperium','Rebelia','Syndykat','neutralna') NULL AFTER wlasciciel;

@@ -12,7 +12,7 @@
 -- Import w phpMyAdmin (po 050). Ponowny import jest bezpieczny: tabele IF NOT EXISTS, linie nadpisywane,
 -- przystanki wpisywane od nowa, widoki CREATE OR REPLACE.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS turystyka_linie (
   id INT UNSIGNED NOT NULL PRIMARY KEY,

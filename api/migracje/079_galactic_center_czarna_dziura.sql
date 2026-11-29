@@ -2,7 +2,7 @@
 -- Wiersz mapa_planety pozostaje kotwicą układu/nawigacji; nie reprezentuje planety.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_planety
   ADD COLUMN typ_ciala ENUM('planeta','czarna_dziura') NOT NULL DEFAULT 'planeta' AFTER nazwa;

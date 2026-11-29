@@ -4,7 +4,7 @@
 -- Wymaga migracji 021. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ustawienia_kont (
   konto_login VARCHAR(64) NOT NULL,

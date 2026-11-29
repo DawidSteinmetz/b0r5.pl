@@ -13,7 +13,7 @@
 -- Wymaga migracji 014. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------- kurs i manewr jednostek mapy ----------
 

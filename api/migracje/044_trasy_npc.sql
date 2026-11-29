@@ -10,7 +10,7 @@
 -- Wygenerowane skryptem. Import w phpMyAdmin; ponowny import czyści i wpisuje trasy od nowa.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS npc_trasy (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

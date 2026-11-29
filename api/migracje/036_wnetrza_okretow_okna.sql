@@ -19,7 +19,7 @@
 -- od SET @plan (przydział okien nadpisze się wartościami z tego pliku).
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN plan_wnetrza_id BIGINT UNSIGNED NULL,
@@ -37,7 +37,7 @@ WHERE @plan IS NOT NULL AND typ = 'statek' AND okret_macierzysty_id IS NULL
 
 -- Drzewo planu (tabela robocza: UPDATE nie może czytać aktualizowanej tabeli w podzapytaniu).
 DROP TEMPORARY TABLE IF EXISTS tmp_plan_wnetrza;
-CREATE TEMPORARY TABLE tmp_plan_wnetrza (id BIGINT UNSIGNED NOT NULL PRIMARY KEY, mostek TINYINT(1) NOT NULL DEFAULT 0);
+CREATE TEMPORARY TABLE tmp_plan_wnetrza (id BIGINT UNSIGNED NOT NULL PRIMARY KEY, mostek TINYINT(1) NOT NULL DEFAULT 0) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO tmp_plan_wnetrza (id, mostek)
 WITH RECURSIVE drzewo AS (
   SELECT id, 0 AS mostek FROM lokalizacje WHERE id = @plan

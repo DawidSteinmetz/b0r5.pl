@@ -4,7 +4,7 @@
 -- Węgiel koksujący nie jest potwierdzonym zasobem planety: pozostaje modelowym paliwem stałym HOLOLINK,
 -- aby zasilić istniejące linie do hut Foundry i Corellii (łącznie ok. 44 500 t/d). Wolumeny i obiekty są szacunkami.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,18.0,312,19.0,11000 FROM mapa_planety WHERE nazwa='Mygeeto'

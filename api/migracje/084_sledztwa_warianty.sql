@@ -21,7 +21,7 @@
 --   - jawnosc 'jawna' / 'ukryta' = wariant dopuszczalny tylko przy takiej jawności fazy.
 
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO sledztwo_warianty (faza_nr, nr, nazwa, szkic, wymaga, daje, jawnosc) VALUES
 

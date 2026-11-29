@@ -27,7 +27,7 @@
 --   7 informacja i wywiad · 8 postacie, NPC, dialogi · 9 historia
 -- =====================================================================
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
 -- 0. META

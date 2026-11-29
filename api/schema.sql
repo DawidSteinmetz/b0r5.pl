@@ -10,6 +10,8 @@
 -- =====================================================================
 
 -- MySQL 8.0+ / MariaDB 10.6+. Uruchom raz przed wdrożeniem nowej wersji.
+-- Sortowanie jak w tabelach (unicode_ci): MySQL 8 domyślnie daje utf8mb4_0900_ai_ci i porównania z tabelami kończą się #1267.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS datapad_dane (
   nazwa VARCHAR(80) NOT NULL PRIMARY KEY,
   payload JSON NOT NULL,
@@ -2734,7 +2736,7 @@ INSERT INTO mapa_szlaki (nazwa,waznosc,dlugosc,sciezki) VALUES ('Kessel Run',4,9
 --   7 informacja i wywiad · 8 postacie, NPC, dialogi · 9 historia
 -- =====================================================================
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
 -- 0. META
@@ -4557,7 +4559,7 @@ INSERT IGNORE INTO schema_migracje (wersja, opis)
 -- Można uruchamiać ponownie: tabele mają IF NOT EXISTS, słowniki INSERT IGNORE.
 -- Po imporcie sprawdź komunikaty phpMyAdmin i wpis schema_migracje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
 -- 10. WALUTA I ROZLICZENIA
@@ -5259,7 +5261,7 @@ VALUES ('v3', 'Rozszerzenie v2: CR/IC, kategorie katalogu, EotE, symulacje, okr�
 -- Pozycje zapisuje przejściowo pod dotychczasowym tekstowym UID. Gdy konta zostaną
 -- przeniesione do tabel konta/postacie, wpisy przejdą do postacie_pozycja.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS planety_wladza (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -5344,7 +5346,7 @@ VALUES ('v4-lokacje', 'Relacyjne lokacje i pozycje postaci; Havis III i Pałac M
 -- Wymaga 001_podstawa.sql, migracji v2/v3 oraz 004_relacyjne_lokacje_i_pozycje.sql.
 -- Nie usuwa istniejących danych. Pozycje postaci synchronizuje API z datapad_pozycje_legacy.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_obiekty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -5406,7 +5408,7 @@ VALUES ('v5-mapa-obiekty', 'Uniwersalna mapa obiektów i udostępnianie pozycji;
 -- Wymaga działającej bazy v5 i migracji 005_uniwersalna_mapa.sql.
 -- Dopisuje dane; nie usuwa istniejących rekordów.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_floty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -5557,7 +5559,7 @@ VALUES ('v6-floty-nawigacja','Edytor flot, dowódcy, automatyczne skoki i telepo
 -- Kolejność okrętów wyświetlana w edytorze składu (flagowy, Okręt 2, Okręt 3...).
 -- Wymaga migracji 006_floty_i_nawigacja.sql. Uruchom raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_floty_jednostki
   ADD COLUMN kolejnosc SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER rola,
@@ -5591,7 +5593,7 @@ VALUES ('v8-profile-napedu-arquitens-gozanti','Profile napędu dla krążownikó
 -- Wymaga migracji 008_profile_napedu_arquitens_gozanti.sql.
 -- Importuj raz do działającej bazy; nie zmienia nazw ani przydziałów już istniejących jednostek.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_floty
   ADD COLUMN dowodca_osoba_id BIGINT UNSIGNED NULL AFTER dowodca_login,
@@ -5724,7 +5726,7 @@ VALUES ('v11-okrety-jako-lokacje','Okręt i okręt flagowy floty jako lokacja po
 -- Ogranicza widoczność zastrzeżonych planet do wskazanych loginów.
 -- Wymaga aktualnego schematu v11 i tabel mapa_planety, planety_gry oraz schema_migracje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS planety_widocznosc_konta (
   planeta_id INT UNSIGNED NOT NULL,
@@ -5748,7 +5750,7 @@ ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 -- Gra nie tłumaczy graczom, co się stało; ten dziennik widzi tylko MG.
 -- Wymaga migracji 012 i tabeli schema_migracje. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS resynchronizacje (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -5778,7 +5780,7 @@ ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 -- Skok statku postaci z wyliczanym czasem (resynchronizowalny) i radarowe wykrywanie skoków.
 -- Wymaga migracji 013. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Resynchronizacja obejmuje teraz także skok statku postaci.
 ALTER TABLE resynchronizacje
@@ -5828,7 +5830,7 @@ ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 --
 -- Wymaga migracji 014. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------- kurs i manewr jednostek mapy ----------
 
@@ -5924,7 +5926,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 015. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN orbita_deg DECIMAL(6,2) NULL AFTER kurs_deg,
@@ -5958,7 +5960,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 016. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz; ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_naped_jednostki
   ADD COLUMN komputer_klasa TINYINT UNSIGNED NOT NULL DEFAULT 3 AFTER obrot_deg_na_min,
@@ -6006,7 +6008,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Wymaga migracji 017. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz;
 -- ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN frakcja ENUM('Imperium','Rebelia','Syndykat','neutralna') NULL AFTER wlasciciel;
@@ -6026,7 +6028,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Wymaga migracji 018. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz;
 -- ponowny import zatrzyma się na „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_naped_jednostki
   ADD COLUMN oslony TINYINT UNSIGNED NOT NULL DEFAULT 100 AFTER komputer_stan,
@@ -6053,7 +6055,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 019. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS wskazniki_zgody (
   klucz VARCHAR(120) NOT NULL,
@@ -6083,7 +6085,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 020. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE planety_cykle
   ADD COLUMN gwiazda_typ ENUM('O','B','A','F','G','K','M','WD','RG') NULL AFTER srednica_km;
@@ -6126,7 +6128,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 021. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ustawienia_kont (
   konto_login VARCHAR(64) NOT NULL,
@@ -6156,7 +6158,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Wymaga migracji 022. Import w phpMyAdmin: zakładka SQL albo Import. Ponowny import niczego
 -- nie dubluje (dopisanie tylko, gdy frachtowców jeszcze nie ma).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- kopia bezpieczeństwa
 -- INSERT IGNORE: dawne „ON DUPLICATE KEY UPDATE payload = payload” dawało #1052 (payload dwuznaczny,
@@ -6204,7 +6206,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Venka na pokładzie (kokpit). Wymaga migracji 023 i paczki Nar Shaddaa (lokacja portu).
 -- Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN ladowisko_id BIGINT UNSIGNED NULL AFTER planeta_id,
@@ -6274,7 +6276,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 024. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN wlasciciel_login VARCHAR(64) NULL AFTER wlasciciel,
@@ -6322,7 +6324,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 025. Import w phpMyAdmin: zakładka SQL albo Import. Importuj raz.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE planety_cykle
   ADD COLUMN macierz_planeta_id INT UNSIGNED NULL AFTER planeta_id,
@@ -6405,7 +6407,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 026. Import w phpMyAdmin: zakładka SQL albo Import. Ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @nh := (SELECT id FROM mapa_planety WHERE nazwa = 'Nal Hutta' LIMIT 1);
 SET @ns := (SELECT id FROM mapa_planety WHERE nazwa = 'Nar Shaddaa' LIMIT 1);
@@ -6437,7 +6439,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Import w phpMyAdmin: zakładka SQL albo Import. Ponowny import niczego nie psuje
 -- (jeśli kolumny już są, ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku od UPDATE).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN lot_start_x DECIMAL(12,1) NULL,
@@ -6470,7 +6472,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Planeta wyszukiwana po nazwie. Nie zmienia struktury tabel ani istniejących rekordów.
 -- Import w phpMyAdmin: zakładka SQL albo Import; ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @pl := (SELECT id FROM mapa_planety WHERE nazwa = 'Tatooine' LIMIT 1);
 
@@ -6604,7 +6606,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Sześć lokacji portu już jest w bazie (port, terminal, kantyna, targ, hotel, biuro) — tu pominięte.
 -- Wymaga migracji 026 (planeta Nar Shaddaa). Import w phpMyAdmin; ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @pl := (SELECT id FROM mapa_planety WHERE nazwa = 'Nar Shaddaa' LIMIT 1);
 
@@ -6801,7 +6803,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- procedur). Publiczne: miasta, osady, dzielnice, porty, kantyny, sklepy, obiekty cywilne; instalacje
 -- imperialne, magazyny i zaplecza — niepubliczne. Import w phpMyAdmin; ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @pl := (SELECT id FROM mapa_planety WHERE nazwa = 'Lothal' LIMIT 1);
 
@@ -6999,7 +7001,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- i geografia, zaplecza dworu i służb, magazyny, miejsca i infrastruktura Gungan, Varykino; dawny
 -- Royal Starport — zamknięty. Import w phpMyAdmin; ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @pl := (SELECT id FROM mapa_planety WHERE nazwa = 'Naboo' LIMIT 1);
 
@@ -7188,7 +7190,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Import w phpMyAdmin: zakładka SQL albo Import. Ponowny import: ALTER zgłosi „Duplicate column” —
 -- wtedy wystarczy reszta pliku od UPDATE.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN dlugosc_m DECIMAL(8,1) NULL;
@@ -7248,7 +7250,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --              z uzupełnieniem struktury na potrzeby gry
 -- ============================================================
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- KONTROLA PLANETY
@@ -7310,7 +7312,7 @@ CREATE TABLE tmp_import_corellia_lokacje (
     PRIMARY KEY (klucz),
     KEY ix_tmp_rodzic (rodzic_klucz),
     KEY ix_tmp_poziom (poziom)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- POZIOM 0: KORZEŃ MAPY
@@ -8377,7 +8379,7 @@ DROP TABLE IF EXISTS tmp_import_corellia_lokacje;
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku
 -- od INSERT (promy i grupy nie powielą się).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN okret_macierzysty_id BIGINT UNSIGNED NULL,
@@ -8461,7 +8463,7 @@ WHERE p.kod LIKE 'prom-%';
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku
 -- od SET @plan (przydział okien nadpisze się wartościami z tego pliku).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN plan_wnetrza_id BIGINT UNSIGNED NULL,
@@ -8479,7 +8481,7 @@ WHERE @plan IS NOT NULL AND typ = 'statek' AND okret_macierzysty_id IS NULL
 
 -- Drzewo planu (tabela robocza: UPDATE nie może czytać aktualizowanej tabeli w podzapytaniu).
 DROP TEMPORARY TABLE IF EXISTS tmp_plan_wnetrza;
-CREATE TEMPORARY TABLE tmp_plan_wnetrza (id BIGINT UNSIGNED NOT NULL PRIMARY KEY, mostek TINYINT(1) NOT NULL DEFAULT 0);
+CREATE TEMPORARY TABLE tmp_plan_wnetrza (id BIGINT UNSIGNED NOT NULL PRIMARY KEY, mostek TINYINT(1) NOT NULL DEFAULT 0) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT INTO tmp_plan_wnetrza (id, mostek)
 WITH RECURSIVE drzewo AS (
   SELECT id, 0 AS mostek FROM lokalizacje WHERE id = @plan
@@ -8534,7 +8536,7 @@ SELECT id, nazwa, okno FROM lokalizacje WHERE okno IN ('przod', 'lewa', 'prawa',
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN uklad_kx DECIMAL(20,1) NULL,
@@ -8571,7 +8573,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_naped_jednostki
   ADD COLUMN przyspieszenie_g DECIMAL(8,1) NOT NULL DEFAULT 2500;
@@ -8605,7 +8607,7 @@ SELECT o.nazwa, o.klasa, n.przyspieszenie_g FROM mapa_naped_jednostki n JOIN map
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_naped_jednostki
   ADD COLUMN podswietlna_pc_doba DECIMAL(8,2) NOT NULL DEFAULT 20;
@@ -8637,7 +8639,7 @@ SELECT o.nazwa, o.klasa, n.podswietlna_pc_doba FROM mapa_naped_jednostki n JOIN 
 --
 -- Import w phpMyAdmin. Ponowny import jest bezpieczny (CREATE TABLE IF NOT EXISTS).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS osoby_karta_eote (
   osoba_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
@@ -8655,7 +8657,7 @@ CREATE TABLE IF NOT EXISTS osoby_karta_eote (
 -- Stare CV graczy z datapad_dane i NPC z osoby_karta_eote są przenoszone
 -- automatycznie przy pierwszym odczycie po wdrożeniu nowego API.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS eote_cv_karty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -8691,7 +8693,7 @@ CREATE TABLE IF NOT EXISTS eote_cv_wartosci (
 --
 -- Import w phpMyAdmin. Ponowny import jest bezpieczny (CREATE TABLE IF NOT EXISTS).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS stocznia_naprawy (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -8719,7 +8721,7 @@ CREATE TABLE IF NOT EXISTS stocznia_naprawy (
 -- Stare CV graczy z datapad_dane i NPC z osoby_karta_eote są przenoszone
 -- automatycznie przy pierwszym odczycie po wdrożeniu nowego API.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS eote_cv_karty (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -8759,7 +8761,7 @@ CREATE TABLE IF NOT EXISTS eote_cv_wartosci (
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN transponder_nazwa VARCHAR(120) NULL,
@@ -8821,7 +8823,7 @@ CREATE TABLE IF NOT EXISTS radar_identyfikacje (
 --
 -- Wygenerowane skryptem. Import w phpMyAdmin; ponowny import czyści i wpisuje trasy od nowa.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS npc_trasy (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -14958,7 +14960,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- mapa_obiekty.dok_*: okręt zadokowany na stanowisku (dok_do_utc — koniec lotu łukiem po orbicie do doku).
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE lokalizacje
   ADD COLUMN orbita_wysokosc_km DECIMAL(10,1) NULL,
@@ -15626,7 +15628,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_naped_jednostki
   ADD COLUMN atmosferyczna_kmh DECIMAL(8,1) NOT NULL DEFAULT 1000;
@@ -15663,7 +15665,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN przelot_cel ENUM('dok','hangar','orbita') NULL,
@@ -15700,7 +15702,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin; ponowny import czyści i wpisuje dane gospodarki od nowa.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS gosp_towary (
   kod VARCHAR(40) NOT NULL PRIMARY KEY,
@@ -16846,7 +16848,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin (po 048). Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE gosp_obiekty ADD COLUMN lokalizacja_id BIGINT UNSIGNED NULL;
 
@@ -16881,7 +16883,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin (po 048 i 049). Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE gosp_towary ADD COLUMN cena_bazowa_kr_t DECIMAL(12,2) NOT NULL DEFAULT 100;
 ALTER TABLE gosp_linie ADD COLUMN obieg VARCHAR(30) NOT NULL DEFAULT 'oficjalny_hurt';
@@ -17139,7 +17141,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- brak wiarygodnych danych o klimacie, ludności, cyklach i gospodarce planety. Pozostałe liczby
 -- oraz nazwy obiektów są szacunkami do gry. Żywność: 1,200,000 t/d, z czego dotychczasowe
 -- kontrakty kuackie (~249,000 t/d) stanowią ok. 21% eksportu.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Wartości planetologiczne robocze (niekanoniczne): świat umiarkowany, rolniczy.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km,gwiazda_typ)
@@ -17291,7 +17293,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- ludności, cyklach i gospodarce; rozmiar świata, urbanizacja, wszystkie liczby i pozostałe
 -- obiekty są szacunkami do gry. Produkcję towarów luksusowych korygujemy z 1,818,000 do
 -- 240,000 t/d; kontrakt Kuat (900 t/d) to mały, wiarygodny wycinek eksportu.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Ustawienia robocze, niekanoniczne. Nazwa planety i ID pobierane są z mapy.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
@@ -17440,7 +17442,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- okrętów. Planeta jest bogata w hfredium, kammris i dolovite. Wielkości produkcji, lokalizacje obiektów,
 -- współrzędne powierzchni i bieżące linie są szacunkami gry. Żywność zmniejszona z losowych 2,118,000
 -- do 1,400,000 t/d; istniejące dostawy Kuat od Foundry (~813,000 t/d) pozostają bez zmian.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,23.7,361,21.0,11200 FROM mapa_planety WHERE nazwa='Foundry'
@@ -17598,7 +17600,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- przekształciła część stoczni w produkcję wojskową. Dane Legends rozszerzają rolę CEC i układu
 -- stoczni. Wykorzystano istniejącą hierarchię lokacji z migracji 034 (bez tworzenia miast na nowo).
 -- Wydajności, zużycia, współrzędne powierzchni i szczegóły poszczególnych zakładów są modelowe.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Mapa ma już wartości 25 h / 329 dni / 11 000 km; dodaj cykle tylko wtedy, gdy brak wpisu.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
@@ -17788,7 +17790,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- ta migracja nie zmienia istniejącego rekordu mapy.
 -- Produkcję elektroniki z losowych 2,035,000 korygujemy do 12,000 t/d; istniejące linie odbiorców
 -- (Kuat i nowe planety sieci) pozostają nietknięte.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Mapa ma dobę 21 h i rok 450 dni, ale średnicy brak. Cykle są jawną estymacją gry.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km,gwiazda_typ)
@@ -17931,7 +17933,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- Mapa projektu oznacza region=2 (Kolonie), co nie zgadza się z Legends; migracja mapy nie zmienia.
 -- Produkcję paliwa z losowych 343,000 korygujemy do 170,000 t/d; dostawy dotychczasowych odbiorców
 -- (Mattri, Albrae-Don, Foundry, Corellia i Alpheridies) pozostają bez zmian.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Mapa ma dobę 24 h i rok 365 dni; średnica jest estymacją gry.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
@@ -18094,7 +18096,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- kopalnie i związki z InterGalactic Banking Clan. Wydobycie nova crystal jest oparte na Legends.
 -- Węgiel koksujący nie jest potwierdzonym zasobem planety: pozostaje modelowym paliwem stałym HOLOLINK,
 -- aby zasilić istniejące linie do hut Foundry i Corellii (łącznie ok. 44 500 t/d). Wolumeny i obiekty są szacunkami.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,18.0,312,19.0,11000 FROM mapa_planety WHERE nazwa='Mygeeto'
@@ -18258,7 +18260,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- Legends: przemysł, prestiżowe stocznie i wydobycie lommite (kod towaru w HOLOLINK: lommit).
 -- Konkretne zakłady, ich współrzędne i skala produkcji są modelowe. Mapa projektu ma region 5
 -- (Środkowe Rubieże), choć źródła kanoniczne umieszczają Eriadu w Outer Rim; migracja nie zmienia mapy.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,24.0,360,23.0,13490 FROM mapa_planety WHERE nazwa='Eriadu'
@@ -18440,7 +18442,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 -- Konkretne obiekty, przepustowości, towary odzyskane i wielkości produkcji są szacunkami HOLOLINK.
 -- Mapa projektu podaje region 1 (Światy Jądra), podczas gdy źródła lokują Ord Mantell w Mid Rim;
 -- migracja nie zmienia mapy ani istniejących tras NPC.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)
 SELECT id,doba,rok,17.0,NULLIF(srednica,0) FROM mapa_planety WHERE nazwa='Ord Mantell'
@@ -18611,7 +18613,7 @@ SELECT SUM(86400/odstep_s) AS dostawy_na_dobe FROM gosp_linie WHERE obiekt_id IN
 --
 -- Import w phpMyAdmin po 051–059. Ponowny import jest bezpieczny.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 UPDATE gosp_produkcja SET wydajnosc_t_doba = 62000 WHERE planeta = 'Cassander' AND towar = 'paliwo';
 UPDATE gosp_produkcja SET wydajnosc_t_doba = 9000 WHERE planeta = 'Albrae-Don' AND towar = 'luksus';
@@ -18662,7 +18664,7 @@ WHERE l.towar = 'wegiel' AND o.planeta IN ('Foundry','Corellia','Eriadu','Ord Ma
 -- Gracz przy Kuat oddaje okręt do naprawy; wpisy pracują równolegle i FIFO.
 -- Import jest bezpieczny przy ponowieniu dzięki CREATE TABLE IF NOT EXISTS.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS stocznia_naprawy (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -18692,7 +18694,7 @@ CREATE TABLE IF NOT EXISTS stocznia_naprawy (
 -- mapa_obiekty, mapa_floty_jednostki, mapa_naped_jednostki, podmioty i osoby.
 -- Można uruchamiać ponownie: stałe kody zapobiegają duplikatom.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 DROP TEMPORARY TABLE IF EXISTS tmp_isd_garnizony;
 CREATE TEMPORARY TABLE tmp_isd_garnizony (
@@ -18702,7 +18704,7 @@ CREATE TEMPORARY TABLE tmp_isd_garnizony (
   kod_floty VARCHAR(80) NOT NULL,
   nazwa_floty VARCHAR(160) NOT NULL,
   kapitan VARCHAR(160) NOT NULL
-) ENGINE=MEMORY;
+) ENGINE=MEMORY DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO tmp_isd_garnizony (planeta,kod,nazwa_okretu,kod_floty,nazwa_floty,kapitan) VALUES
 ('Tatooine','tatooine-isd-i-bezlitosny','ISD I „Bezlitosny”','tatooine-garnizon-imperialny','Garnizon Imperialny Tatooine','Kapitan Varek Solan'),
@@ -18779,7 +18781,7 @@ DROP TEMPORARY TABLE IF EXISTS tmp_isd_garnizony;
 -- Pozostałe planety pozostają NULL do czasu ustalenia wiarygodnych przesłanek.
 -- Frakcje są celowo zagregowane: Imperium, Rebelia, Syndykat.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 SET @ddl := IF(
   EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='mapa_planety' AND COLUMN_NAME='poparcie_imperium_pct'),
@@ -18840,7 +18842,7 @@ ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 -- ponowienie wylicza te same pozycje i nie kumuluje przesunięcia obiektów.
 -- Każdy rekord jest osobnym systemem z jedną gwiazdą; nie są księżycami Eriadu.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 DROP TEMPORARY TABLE IF EXISTS tmp_severiana_scatter;
 DROP TEMPORARY TABLE IF EXISTS tmp_severiana_positions;
 
@@ -18911,7 +18913,7 @@ DROP TEMPORARY TABLE IF EXISTS tmp_severiana_scatter;
 
 -- Zapis trasy lotu podświetlnego jako punktów stycznych omijających planety i gwiazdy.
 -- Dzięki temu mapa, pokład i przerwanie lotu korzystają z tej samej krzywej.
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_obiekty
   ADD COLUMN lot_trasa_json MEDIUMTEXT NULL AFTER lot_cel_ky;
@@ -18937,7 +18939,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_floty
   ADD COLUMN szyk VARCHAR(20) NULL,
@@ -18984,7 +18986,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — wtedy wystarczy reszta pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_klucze (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -19030,7 +19032,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga migracji 066. Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — reszta jest już w bazie.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_piloci (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -19079,7 +19081,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Wymaga migracji 010 (mapa_bitwy), 067 (mapa_piloci). Import w phpMyAdmin. Ponowny import: ALTER zgłosi
 -- „Duplicate column” — tabele są już w bazie.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Słowniki mechaniki
@@ -19510,7 +19512,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- PLIK GENEROWANY: python narzedzia/mostek/dane_sql.py — nie edytuj, zmieniaj dane w narzedzia/mostek/.
 -- Wymaga migracji 068. Powtarzalna: ponowny import aktualizuje dane.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Stałe wspólne
 INSERT INTO mechanika_stale (kod, wartosc, status, opis) VALUES
@@ -19740,7 +19742,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --
 -- Wymaga 068. Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — reszta jest już w bazie.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE bitwy_jednostki
   MODIFY x_km DOUBLE NOT NULL DEFAULT 0,
@@ -19785,7 +19787,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- tylko wierszom 'jednostka' — żaden okręt nie dostał profilu, więc konta graczy nie widziały aplikacji Symulacje.
 -- Import w phpMyAdmin; powtarzalny (zmienia tylko puste profil_klasy).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 UPDATE mapa_obiekty SET profil_klasy = 'ISD_I'
 WHERE profil_klasy IS NULL AND typ IN ('statek', 'jednostka') AND (klasa = 'ISD I' OR klasa LIKE 'ISD I %' OR kod LIKE '%isd-i-%');
@@ -19804,7 +19806,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Kolejny klucz startuje co najmniej 60 s później (jak api/klucze.php: jeden klucz na minutę). Wymaga 070.
 -- Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — kolumna już jest.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE bitwy_jednostki
   ADD COLUMN tasma_tik INT NULL AFTER wejscie_tik;
@@ -19822,7 +19824,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- 3000 km — 1,4, 10 000 km — 10, 30 000 km — 60. Wspólny stan okrętu: Sensory ustawiają, Reaktory pokazują pobór.
 -- Wymaga 070. Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — kolumna już jest.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE bitwy_jednostki
   ADD COLUMN zasieg_sensorow_km INT UNSIGNED NOT NULL DEFAULT 1000 AFTER tasma_tik;
@@ -19842,7 +19844,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- bitwy_klucze: nasycenie osłon maszyn klucza, kurs zadany figurą (prosto, łagodnie, ostro, pętla, split-S).
 -- Dane wypełnia migracja 075 (generowana). Wymaga 070. Ponowny import: ALTER zgłosi „Duplicate column”.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE typy_maszyn
   ADD COLUMN zwrot_deg_s DECIMAL(5,1) NOT NULL DEFAULT 30 AFTER ladowanie_tiki,
@@ -19882,7 +19884,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Kinematyka i broń maszyn (dane/maszyny.py WALKA), uzbrojenie okrętów na kadłubie (dane/uzbrojenie.py).
 -- Wymaga migracji 074. Powtarzalna.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Typy maszyn: walka
 UPDATE typy_maszyn SET zwrot_deg_s = 30, zasieg_ognia_km = 1.5, stozek_deg = 15, theta_mrad = 4 WHERE kod = 'TIE_LN';
@@ -20035,7 +20037,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- i przyspiesza do zadanej), cel_ognia_nr — numer wrogiej jednostki ze scenariusza wskazanej bateriom.
 -- Wymaga 070. Import w phpMyAdmin. Ponowny import: ALTER zgłosi „Duplicate column” — kolumny już są.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE bitwy_jednostki
   ADD COLUMN kurs_cel_deg DOUBLE NULL AFTER zwrot_deg,
@@ -20105,7 +20107,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Galactic Center (0, -2131.4) jest środkiem galaktyki i centralną czarną dziurą.
 -- Wiersz mapa_planety pozostaje kotwicą układu/nawigacji; nie reprezentuje planety.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ALTER TABLE mapa_planety
   ADD COLUMN typ_ciala ENUM('planeta','czarna_dziura') NOT NULL DEFAULT 'planeta' AFTER nazwa;
@@ -20270,7 +20272,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Konta detektywów: sledztwo_detektywi (po loginie). Wymaga 002 (towary), 030 (lokalizacje Nar Shaddaa).
 -- Import w phpMyAdmin; ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
 -- 0. KONTA DETEKTYWÓW
@@ -20726,7 +20728,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- Klucze i adresy dostawców: api/konfiguracja-ai.php (poza repo). Wymaga 082 (sledztwa).
 -- Import w phpMyAdmin; ponowny import aktualizuje treść szablonów (podbija wersję tylko przy zmianie).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ai_szablony (
   kod VARCHAR(40) NOT NULL PRIMARY KEY,
@@ -20857,7 +20859,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --   - każdy tag z „wymaga” jest dawany przez jakiś wariant wcześniejszej (albo przestawnej) fazy;
 --   - jawnosc 'jawna' / 'ukryta' = wariant dopuszczalny tylko przy takiej jawności fazy.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 INSERT INTO sledztwo_warianty (faza_nr, nr, nazwa, szkic, wymaga, daje, jawnosc) VALUES
 
@@ -21046,7 +21048,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- bez AI. Operator może dopisywać polecenia („spytaj go o…”). Wymaga 082 i 083.
 -- Import w phpMyAdmin; ponowny import niczego nie psuje (szablon podbija wersję tylko przy zmianie treści).
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Jedna rozmowa = jeden kontakt w jednym miejscu. kontakt: nieprzezroczysty znacznik z planu (gracz nie widzi id).
 -- opis_json: migawka rozmówcy (gatunek, płeć, wygląd) — przechodnie zmieniają się co godzinę, rozmówca zostaje.
@@ -21152,7 +21154,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- strażnika (strażnik z niskim Intelektem łatwo da się nabrać). MG może dowolnie zmieniać presety w bazie.
 -- Wymaga 082. Import w phpMyAdmin; ponowny import nadpisuje presety treścią z tego pliku.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Budynek: na jakich poziomach miasta zwykle stoi (parter), ile ma pięter, jaki lokal jest „fabularny”
 -- (tam generator umieszcza miejsce sprawy) i kto pilnuje strzeżonych lokali (kod z gen_archetypy).
@@ -21337,7 +21339,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 -- oraz więcej zdawkowych kwestii NPC (żeby nie powtarzali tego samego; domyślnie neutralni). Wymaga 082.
 -- Import w phpMyAdmin; ponowny import niczego nie psuje.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Przedmiot sprawy leży w konkretnym miejscu (budynek, poziom, lokal). Treść: JSON [{nazwa, tresc}] — pliki
 -- na nośniku. zabezpieczenie 0–5 = liczba kości trudności przy łamaniu (Intelekt + Komputery droida).
@@ -22331,7 +22333,7 @@ UPDATE sledztwo_miejsca
 -- Import w phpMyAdmin (po 050). Ponowny import jest bezpieczny: tabele IF NOT EXISTS, linie nadpisywane,
 -- przystanki wpisywane od nowa, widoki CREATE OR REPLACE.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS turystyka_linie (
   id INT UNSIGNED NOT NULL PRIMARY KEY,
@@ -22423,7 +22425,7 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 --    Jednostki zaparkowane przy przenoszonej planecie (planeta_id i te same współrzędne) przechodzą razem z nią.
 -- Szczegóły: archiwum/RAPORT_MAPA_WZORCOWA_KWADRATY_2026-11-28.md
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_planety_ukryte (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -22833,7 +22835,7 @@ ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 --    Wgranie egzemplarza w datapadzie nadaje wiedzę ze źródłem 'kartridz'. Treść kartridży jest tylko w bazie.
 -- Wymaga 097.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS planety_kategorie (
   kod VARCHAR(40) NOT NULL PRIMARY KEY,
@@ -22972,7 +22974,7 @@ ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 -- 4) powiadomienia: skrzynka powiadomień konta (np. kapitan floty: alarm patrolu); pulpit pokazuje nieprzeczytane.
 -- Wymaga 098.
 
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS mapa_patrole (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

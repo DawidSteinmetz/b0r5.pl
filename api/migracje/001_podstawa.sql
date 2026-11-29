@@ -1,4 +1,6 @@
 -- MySQL 8.0+ / MariaDB 10.6+. Uruchom raz przed wdrożeniem nowej wersji.
+-- Sortowanie jak w tabelach (unicode_ci): MySQL 8 domyślnie daje utf8mb4_0900_ai_ci i porównania z tabelami kończą się #1267.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS datapad_dane (
   nazwa VARCHAR(80) NOT NULL PRIMARY KEY,
   payload JSON NOT NULL,

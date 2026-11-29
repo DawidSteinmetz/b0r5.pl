@@ -6,7 +6,7 @@
 -- Produkcję paliwa z losowych 343,000 korygujemy do 170,000 t/d; dostawy dotychczasowych odbiorców
 -- (Mattri, Albrae-Don, Foundry, Corellia i Alpheridies) pozostają bez zmian.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Mapa ma dobę 24 h i rok 365 dni; średnica jest estymacją gry.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km)

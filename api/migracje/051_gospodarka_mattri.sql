@@ -3,7 +3,7 @@
 -- oraz nazwy obiektów są szacunkami do gry. Żywność: 1,200,000 t/d, z czego dotychczasowe
 -- kontrakty kuackie (~249,000 t/d) stanowią ok. 21% eksportu.
 USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- Wartości planetologiczne robocze (niekanoniczne): świat umiarkowany, rolniczy.
 INSERT INTO planety_cykle (planeta_id,doba_h,rok_dni,nachylenie_osi_deg,srednica_km,gwiazda_typ)

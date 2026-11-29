@@ -922,7 +922,9 @@ function ttd_rozlicz(): void
         $firmyRoz = [];
         foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) $firmyRoz[(string) $f['id']] = $f;
         foreach ($trasy as $t) {
-            if ((int) $t['obieg_s'] <= 0) continue;
+            // Trasy uruchomione przed poprawką ttd_uruchom mają obieg_s = 0 (i ladunek_s NULL) — dawniej pomijane po cichu,
+            // choć mapa pokazywała kursy. ttd_cykl_parametry liczy wtedy obieg z lotu i postojów; zapis niżej go utrwala.
+            if ((int) $t['lot_s'] <= 0) continue;
             // „Zatrzymaj po powrocie”: kurs już rozliczony, statek leci pusty na A (start_s = przylot) — po przylocie staje.
             if (($t['zatrzymaj_po'] ?? null) === 'na_a') {
                 if ($teraz >= (int) $t['start_s']) {

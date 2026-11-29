@@ -2974,10 +2974,14 @@ export default {
             rynek.length ? h('table.tabela',
               h('tr', h('th', 'PKB legalne'), h('td', `${kr(d.pkb.doba_kr)}/dobę`, h('div.slaby.maly-tekst', `${kr(d.pkb.rok_kr)} na rok standardowy (${d.pkb.dni_roku} dni)`)))) : null,
             rynek.length ? h('table.tabela.tabela-skladana', { style: '--kolumny:3' },
-              h('tr.naglowek', h('th', 'Towar'), h('th', 'Produkcja'), h('th', 'Zużycie'), h('th', 'Cena')),
+              h('tr.naglowek', h('th', 'Towar'), h('th', 'Produkcja / przywóz'), h('th', 'Zużycie'), h('th', 'Cena')),
               rynek.map((r) => h('tr',
                 h('td', r.towar_nazwa, r.szacunek ? h('span.slaby.maly-tekst.tabela-dopisek', 'szacunek') : null),
-                h('td', { 'data-etykieta': 'Produkcja' }, r.produkcja_t_doba ? tDoba(r.produkcja_t_doba) : '—'),
+                // Bez produkcji: ile przywieziono w ostatnich 24 h świata (linie NPC + transportowce graczy).
+                r.produkcja_t_doba || !r.dostawy_24h
+                  ? h('td', { 'data-etykieta': 'Produkcja' }, r.produkcja_t_doba ? tDoba(r.produkcja_t_doba) : '—')
+                  : h('td', { 'data-etykieta': 'Dostawy 24 h' }, `${liczba(r.dostawy_24h.npc + r.dostawy_24h.gracze)} t`,
+                    h('div.slaby.maly-tekst', `przywóz 24 h · NPC ${liczba(r.dostawy_24h.npc)} t · gracze ${liczba(r.dostawy_24h.gracze)} t`)),
                 h('td', { 'data-etykieta': 'Zużycie' }, r.zuzycie_t_doba ? tDoba(r.zuzycie_t_doba) : '—'),
                 h('td', { 'data-etykieta': 'Cena' }, `${liczba(r.cena_kr_t, 2)} kr/t`, h('div.slaby.maly-tekst', `×${liczba(r.cena_indeks, 2)} średniej`)))))
               : h('p.slaby.maly-tekst', 'Brak zarejestrowanego obrotu tej planety w B0R5.'),

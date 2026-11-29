@@ -49,6 +49,28 @@ function publ_kontrakt(array $r): array
     ];
 }
 
+// Dostawy na planetę z ostatnich 24 h świata, towar → ['npc' => t, 'gracze' => t]: stałe linie dostaw NPC
+// (oficjalny hurt, t/dobę z rozkładu) i rozładunki transportowców graczy (ttd_kursy, OPEN TTD).
+function publ_dostawy(string $planeta): array
+{
+    $w = [];
+    $db = polaczenie_bazy();
+    try {
+        $q = $db->prepare("SELECT l.towar, SUM(l.t_doba) AS t FROM gosp_linie l JOIN gosp_obiekty o ON o.id = l.obiekt_id
+            WHERE l.obieg = 'oficjalny_hurt' AND LOWER(o.planeta) = LOWER(?) GROUP BY l.towar");
+        $q->execute([$planeta]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[$r['towar']]['npc'] = round((float) $r['t']);
+    } catch (Throwable $e) { /* baza bez linii dostaw */ }
+    try {
+        $teraz = czas_teraz();
+        $q = $db->prepare('SELECT t.towar, SUM(k.ilosc_t) AS t FROM ttd_kursy k JOIN ttd_trasy t ON t.id = k.trasa_id JOIN mapa_planety pb ON pb.id = t.planeta_b
+            WHERE LOWER(pb.nazwa) = LOWER(?) AND k.koniec_s > ? AND k.koniec_s <= ? AND k.ilosc_t > 0 GROUP BY t.towar');
+        $q->execute([$planeta, $teraz - 86400, $teraz]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[$r['towar']]['gracze'] = round((float) $r['t']);
+    } catch (Throwable $e) { /* baza bez transportu graczy */ }
+    return $w;
+}
+
 function publ_rynek(?string $planeta = null, ?string $towar = null): array
 {
     if (!tabela_sql_dostepna('publiczny_rynek')) return [];
@@ -143,6 +165,9 @@ function obsluz_publiczne(string $akcja, bool $post): void
             case 'publiczne_planeta':
                 $p = publ_planeta_param();
                 $rynek = publ_rynek($p);
+                $dostawy = publ_dostawy($p);
+                foreach ($rynek as &$r) $r['dostawy_24h'] = ['npc' => $dostawy[$r['towar']]['npc'] ?? 0, 'gracze' => $dostawy[$r['towar']]['gracze'] ?? 0];
+                unset($r);
                 $przych = $wych = [];
                 if (tabela_sql_dostepna('publiczne_kontrakty')) {
                     $q = $db->prepare('SELECT * FROM publiczne_kontrakty WHERE LOWER(odbiorca_planeta) = LOWER(?) OR LOWER(producent) = LOWER(?) ORDER BY t_doba DESC');

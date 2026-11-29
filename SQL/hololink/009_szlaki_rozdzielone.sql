@@ -1,3 +1,5 @@
+-- 009 · Szlaki rozdzielone na spójne fragmenty (migracja api/migracje/103_szlaki_rozdzielone.sql) — 29|11|16.
+-- Gdzie: hololink ORAZ hololink_i1.
 -- Szlaki nadprzestrzenne: fragment szlaku, który nie łączy się z resztą (żaden koniec ścieżki nie leży na innej
 -- ścieżce tego szlaku i ścieżki się nie przecinają), jest osobnym szlakiem. Dotyczy trzech wpisów z mapa_seed.sql:
 --   • szlak bez nazwy (476 ścieżek) → 59 osobnych szlaków bez nazwy,
@@ -6,8 +8,7 @@
 -- Nazwa i ważność bez zmian, długość liczona na nowo dla każdego fragmentu. Wynik nie zależy od tolerancji
 -- połączenia (sprawdzone 0,05–20 pc). Na mapie zaznaczenie szlaku podświetla teraz tylko jego spójny fragment.
 
-USE hololink;
-SET NAMES utf8mb4;
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 START TRANSACTION;
 
@@ -88,5 +89,5 @@ DROP TEMPORARY TABLE tmp_szlaki_nowe;
 COMMIT;
 
 INSERT INTO schema_migracje (wersja, opis)
-VALUES ('v102-szlaki-rozdzielone', 'Szlaki: niepołączone fragmenty jako osobne szlaki (bez nazwy → 59, Celanon Spur → 2, Kamat Aegit → 2)')
+VALUES ('v103-szlaki-rozdzielone', 'Szlaki: niepołączone fragmenty jako osobne szlaki (bez nazwy → 59, Celanon Spur → 2, Kamat Aegit → 2)')
 ON DUPLICATE KEY UPDATE opis=VALUES(opis);

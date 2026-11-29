@@ -39,3 +39,5 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 005 | `005_havis_zephyria_dostep.prywatne.sql` | — (już jest) | ✅ |
 | 006 | `006_start_zegara_od_proklamacji.sql` | — | ✅ |
 | 007 | `007_ttd_trasy.sql` (migracja 101, trasy transportowców) | ✅ | ✅ |
+| 008 | `008_gospodarka_coruscant.sql` (migracja 102, Coruscant największą gospodarką) | ✅ | ✅ |
+| 009 | `009_szlaki_rozdzielone.sql` (migracja 103, niepołączone fragmenty szlaków jako osobne szlaki) | ⬜ do wykonania | ⬜ do wykonania |

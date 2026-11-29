@@ -115,7 +115,7 @@ function wnetrze_postaci(string $uid, int $okretId, ?array $u = null): ?array
     $zapis = wczytaj('karty', [])[$uid]['wnetrze'] ?? null;
     if ($zapis && (int) ($zapis['okret'] ?? 0) === $okretId && isset($w[(int) ($zapis['pomieszczenie'] ?? 0)])) {
         $p = $zapis['przejscie'] ?? null;
-        if ($p && time() >= (int) $p['do'] && isset($w[(int) $p['cel']])) {
+        if ($p && czas_teraz() >= (int) $p['do'] && isset($w[(int) $p['cel']])) {
             $zapis = wnetrze_zapisz($uid, $okretId, (int) $p['cel']);
             $p = null;
         }
@@ -348,7 +348,7 @@ function inspekcja_dokoncz(string $uid): void
 {
     $k = karta($uid);
     $i = $k['inspekcja'] ?? null;
-    if (!$i || time() < (int) $i['do']) return;
+    if (!$i || czas_teraz() < (int) $i['do']) return;
     $morale = morale_grupy((int) $i['okret'], (string) $i['grupa']);
     $test = inspekcja_test($k, $morale < 30 ? 3 : 2);
     $ok = $test['sukcesy'] > 0;
@@ -412,7 +412,7 @@ function inspekcja_info(array $u, int $okret, ?array $tu): ?array
     if (!inspekcja_uprawniona($u, $okret)) return $info + ['powod' => 'Inspekcję prowadzi oficer (od chorążego).'];
     $info['morale'] = morale_grupy($okret, $g['klucz']);
     $ostatnio = (int) ($k['inspekcje_ostatnie'][$okret . ':' . $g['klucz']] ?? 0);
-    if ($ostatnio && time() - $ostatnio < INSPEKCJA_PRZERWA_S) return $info + ['powod' => 'Z tą grupą rozmawiałeś w ciągu ostatniej doby.', 'znowu' => $ostatnio + INSPEKCJA_PRZERWA_S];
+    if ($ostatnio && czas_teraz() - $ostatnio < INSPEKCJA_PRZERWA_S) return $info + ['powod' => 'Z tą grupą rozmawiałeś w ciągu ostatniej doby.', 'znowu' => $ostatnio + INSPEKCJA_PRZERWA_S];
     $info['mozna'] = true;
     return $info;
 }
@@ -466,9 +466,9 @@ function obsluz_poklad(string $akcja, bool $post): void
     if ($cel !== $st['pomieszczenie'] && ($odm = wnetrze_odmowa($u, $okret, $w[$cel]))) blad($odm, 403);
     // W trakcie przejścia zmiana celu liczy się od miejsca, z którego się wyszło.
     $od = $st['pomieszczenie'];
-    if ($cel === $od) { wnetrze_zapisz($uid, $okret, $od); odpowiedz(['ok' => true, 'koniec' => time()]); }
+    if ($cel === $od) { wnetrze_zapisz($uid, $okret, $od); odpowiedz(['ok' => true, 'koniec' => czas_teraz()]); }
     $czas = wnetrze_czas_s($w, $od, $cel);
-    $teraz = time();
+    $teraz = czas_teraz();
     // Wyjście z pomieszczenia przerywa trwającą inspekcję.
     zmien('karty', function (&$k) use ($uid) { unset($k[$uid]['inspekcja']); });
     wnetrze_zapisz($uid, $okret, $od, ['cel' => $cel, 'od' => $teraz, 'do' => $teraz + $czas]);
@@ -496,7 +496,7 @@ function obsluz_inspekcje(string $akcja, bool $post): void
     if ($info['trwa']) blad('Inspekcja już trwa.');
     if (!$info['mozna']) blad($info['powod'] ?? 'Tu nie ma kogo wizytować.');
     $g = grupa_zalogi((string) $tu['krotka']);
-    $teraz = time();
+    $teraz = czas_teraz();
     $i = ['okret' => $okret, 'grupa' => $g['klucz'], 'grupa_nazwa' => $g['nazwa'], 'pomieszczenie' => $st['pomieszczenie'],
         'pomieszczenie_nazwa' => $tu['krotka'], 'od' => $teraz, 'do' => $teraz + INSPEKCJA_S];
     zmien('karty', function (&$k) use ($uid, $i) { $k[$uid]['inspekcja'] = $i; unset($k[$uid]['inspekcja_wynik']); });
@@ -672,13 +672,13 @@ function obsluz_maszynownie(string $akcja, bool $post): void
             $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
             $p['podzespoly'] = array_map(fn($x) => ['nazwa' => $x[0], 'wartosc' => $x[1]], $p['podzespoly']);
             odpowiedz($p + ['mechanika' => poklad_ranga_umiejetnosci($u, 'mechanika'), 'maks' => NAPRAWA_POLOWA_MAKS,
-                'nastepna' => $ost + NAPRAWA_POLOWA_PRZERWA_S > time() ? $ost + NAPRAWA_POLOWA_PRZERWA_S : null]);
+                'nastepna' => $ost + NAPRAWA_POLOWA_PRZERWA_S > czas_teraz() ? $ost + NAPRAWA_POLOWA_PRZERWA_S : null]);
 
         case 'maszynownia_napraw':
             if (!$post) blad('Zła metoda.', 405);
             $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu.');
             $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
-            if ($ost + NAPRAWA_POLOWA_PRZERWA_S > time()) blad('Przy tym statku już grzebałeś. Spróbuj później.');
+            if ($ost + NAPRAWA_POLOWA_PRZERWA_S > czas_teraz()) blad('Przy tym statku już grzebałeś. Spróbuj później.');
             $klucz = (string) (wejscie()['podzespol'] ?? '');
             $cel = $p['podzespoly'][$klucz] ?? blad('Nie ma takiego podzespołu.');
             if ($cel[1] >= NAPRAWA_POLOWA_MAKS) blad('Polową naprawą nie zrobisz więcej. Resztę zrobi stocznia.');
@@ -687,7 +687,7 @@ function obsluz_maszynownie(string $akcja, bool $post): void
             $udane = random_int(1, 100) <= $szansa;
             $nowa = $udane ? min(NAPRAWA_POLOWA_MAKS, $cel[1] + random_int(2, 3 + 3 * $r)) : max(0, $cel[1] - random_int(1, 3));
             polaczenie_bazy()->prepare("UPDATE mapa_naped_jednostki SET {$cel[2]} = ? WHERE obiekt_id = ?")->execute([$nowa, $id]);
-            zmien('karty', function (&$k) use ($uid, $id) { $k[$uid]['naprawy_polowe'][$id] = time(); });
+            zmien('karty', function (&$k) use ($uid, $id) { $k[$uid]['naprawy_polowe'][$id] = czas_teraz(); });
             odpowiedz(['ok' => true, 'udane' => $udane, 'podzespol' => $cel[0], 'od' => $cel[1], 'do' => $nowa, 'szansa' => $szansa]);
 
         case 'ladownia':

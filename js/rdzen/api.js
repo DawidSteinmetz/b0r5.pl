@@ -1,5 +1,7 @@
 // Łączność z węzłem (api/index.php). Wszystkie komunikaty błędów są „w świecie gry".
 
+import { ustawZegar } from './narzedzia.js';
+
 const ADRES = new URL('../../api/', import.meta.url);
 
 export class BladSieci extends Error {
@@ -37,6 +39,7 @@ async function zapytanie(akcja, dane, parametry) {
   } catch {
     throw new BladSieci('Brak połączenia z holonetem. Sprawdź nadajnik.', 0);
   }
+  ustawZegar(odp.headers.get('X-Zegar')); // zegar świata instancji; bez nagłówka — czas realny
   let json = null;
   try {
     json = await odp.json();

@@ -1270,7 +1270,7 @@ function floty_aktualizuj_ruch(): void
         . ($kurs ? ',r.wejscie_utc' : '') . (floty_nawigacja_dostepna() ? ',r.wariant' : '') . ($uk ? ',j.wyjscie_kx,j.wyjscie_ky' : '') . "
         FROM mapa_rozkazy_skokow_jednostki j JOIN mapa_rozkazy_skokow r ON r.id=j.rozkaz_id
         WHERE j.status='w_nadprzestrzeni' AND r.status='w_nadprzestrzeni'");
-    $teraz = time();
+    $teraz = czas_teraz();
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         // Lot zaczyna się po manewrze (wejście w nadprzestrzeń); do tej pory jednostka stoi.
         $start = strtotime((string) (($r['wejscie_utc'] ?? null) ?: $r['wydano_utc']) . ' UTC');

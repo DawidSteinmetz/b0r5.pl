@@ -600,7 +600,8 @@ function scena_efektywna(string $uid): array
 
 function teraz_ms(): int
 {
-    return (int) round(microtime(true) * 1000);
+    // Milisekundy świata (instancja: jej zegar); ułamek sekundy z zegara realnego, żeby kolejne zapisy rosły.
+    return czas_teraz() * 1000 + (int) (fmod(microtime(true), 1.0) * 1000);
 }
 
 function obsluz_sceny(string $akcja, bool $post): void

@@ -30,7 +30,7 @@ function bank_nowy_numer(array $bank): string
 function bank_konto(array &$bank, string $uid): array
 {
     if (!isset($bank['konta'][$uid])) {
-        $bank['konta'][$uid] = ['numer' => bank_nowy_numer($bank), 'saldo' => 0, 'zalozono' => date('c')];
+        $bank['konta'][$uid] = ['numer' => bank_nowy_numer($bank), 'saldo' => 0, 'zalozono' => date('c', czas_teraz())];
     }
     return $bank['konta'][$uid];
 }
@@ -134,14 +134,14 @@ function bank_blad_przelewu(string $wynik): void
 function bank_zapisz_transakcje(array &$bank, array $t): void
 {
     // Podany „czas” (np. dzień należnej wypłaty) ma pierwszeństwo przed chwilą zapisu.
-    $bank['transakcje'][] = $t + ['id' => id(), 'czas' => date('c')];
+    $bank['transakcje'][] = $t + ['id' => id(), 'czas' => date('c', czas_teraz())];
 }
 
 // Wypłata zaległych stałych dochodów, aż do bieżącego miesiąca.
 function bank_rozlicz_dochody(array &$bank): void
 {
     $postacie = bank_wlasciciele();
-    $teraz = new DateTimeImmutable('now');
+    $teraz = (new DateTimeImmutable())->setTimestamp(czas_teraz());
     foreach ($bank['dochody'] as &$d) {
         if (!isset($postacie[$d['uid']])) {
             continue; // konto postaci usunięte
@@ -360,7 +360,7 @@ function obsluz_bank(string $akcja, bool $post): void
                 unset($x);
                 // Nowy dochód: pierwsza wypłata w najbliższym dniu wypłaty (także w tym miesiącu,
                 // jeśli ten dzień jeszcze nie minął).
-                $teraz = new DateTimeImmutable('now');
+                $teraz = (new DateTimeImmutable())->setTimestamp(czas_teraz());
                 $ostatnio = (int) $teraz->format('j') >= $d['dzien']
                     ? $teraz->format('Y-m')
                     : $teraz->modify('first day of last month')->format('Y-m');

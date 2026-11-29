@@ -2,13 +2,15 @@
 // Parametry („cykl”) podaje serwer (api/astro.php). Kąty w stopniach, układ mapy:
 // 0° = wschód, 90° = północ, przeciwnie do ruchu wskazówek zegara. Czas: sekundy UTC.
 
+import { terazS } from './narzedzia.js';
+
 const RAD = Math.PI / 180;
 const norm360 = (k) => ((k % 360) + 360) % 360;
 
 const dni = (cykl, t) => (t - cykl.epoka) / 86400;
 
 // Położenie planety wokół słońca, kierunek do słońca i księżyce (kąty w układzie mapy).
-export function stanUkladu(cykl, t = Date.now() / 1000) {
+export function stanUkladu(cykl, t = terazS()) {
   const d = dni(cykl, t);
   const katPlanety = norm360(cykl.faza_orbity + 360 * d / cykl.rok_dni);
   return {
@@ -28,7 +30,7 @@ function katGodzinny(cykl, dl, t) {
 }
 
 // Wysokość słońca nad horyzontem w lokacji (stopnie).
-export function wysokoscSlonca(cykl, szer, dl, t = Date.now() / 1000) {
+export function wysokoscSlonca(cykl, szer, dl, t = terazS()) {
   const dek = deklinacja(cykl, t) * RAD;
   const fi = szer * RAD;
   const H = katGodzinny(cykl, dl, t) * RAD;
@@ -36,13 +38,13 @@ export function wysokoscSlonca(cykl, szer, dl, t = Date.now() / 1000) {
 }
 
 // 'dzien' | 'zmierzch' | 'noc' (zmierzch: słońce do 6° pod horyzontem).
-export function pora(cykl, szer, dl, t = Date.now() / 1000) {
+export function pora(cykl, szer, dl, t = terazS()) {
   const h = wysokoscSlonca(cykl, szer, dl, t);
   return h > -0.833 ? 'dzien' : h > -6 ? 'zmierzch' : 'noc';
 }
 
 // Długość dnia w godzinach (od wschodu do zachodu) w danej chwili roku.
-export function dlugoscDnia(cykl, szer, t = Date.now() / 1000) {
+export function dlugoscDnia(cykl, szer, t = terazS()) {
   const dek = deklinacja(cykl, t) * RAD;
   const fi = szer * RAD;
   const cosH0 = (Math.sin(-0.833 * RAD) - Math.sin(fi) * Math.sin(dek)) / (Math.cos(fi) * Math.cos(dek));
@@ -53,7 +55,7 @@ export function dlugoscDnia(cykl, szer, t = Date.now() / 1000) {
 
 // Strona orbity jednostki stojącej pod kątem `kat` przy planecie: dzienna albo nocna,
 // i czy wisi między planetą a którymś księżycem (różnica kątów do 20°).
-export function stronaOrbity(cykl, kat, t = Date.now() / 1000) {
+export function stronaOrbity(cykl, kat, t = terazS()) {
   const u = stanUkladu(cykl, t);
   const roznica = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
   return {

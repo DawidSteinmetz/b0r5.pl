@@ -688,7 +688,7 @@ const SLEDZTWO_TAKSOWKA_KMH = 180;       // taksówka powietrzna między komplek
 const SLEDZTWO_TAKSOWKA_CZEKANIE_S = 90; // podstawienie taksówki
 const SLEDZTWO_STANY_RUCHU = ['pisanie', 'trwa'];
 
-function sl_teraz(): int { return time(); }
+function sl_teraz(): int { return czas_teraz(); }
 function sl_utc(int $t): string { return gmdate('Y-m-d H:i:s', $t); }
 function sl_z_utc(?string $s): ?int { return $s ? (int) strtotime($s . ' UTC') : null; }
 // Data gry jak czasGry() w js/rdzen/narzedzia.js: DD|MM|RR GG:MM, rok gry = rok realny − 2010, czas polski.
@@ -934,7 +934,7 @@ function sl_czas_lokalny(PDO $db, array $s, ?int $t = null): array
 function sl_ruch_pory(PDO $db, array $s): float
 {
     static $cache = [];
-    $k = (int) $s['id'] . '|' . gmdate('YmdH');
+    $k = (int) $s['id'] . '|' . gmdate('YmdH', czas_teraz());
     if (!isset($cache[$k])) {
         $p = sl_czas_lokalny($db, $s)['pora'];
         $cache[$k] = $p === 'noc' ? 0.5 : (in_array($p, ['świt', 'zmierzch', 'wieczór'], true) ? 0.75 : 1.0);
@@ -1323,7 +1323,7 @@ function sl_dziennik_o(PDO $db, int $id, int $kiedy, string $rodzaj, string $kto
 
 function sl_klucz_przejscia(array $plan, string $nr): string
 {
-    return ($plan['budynek_id'] ?? 0) . '|' . $plan['poziom'] . '|' . $nr . '|' . gmdate('YmdH');
+    return ($plan['budynek_id'] ?? 0) . '|' . $plan['poziom'] . '|' . $nr . '|' . gmdate('YmdH', czas_teraz());
 }
 
 function sl_przejscie(PDO $db, int $sid, string $klucz): ?string
@@ -1391,7 +1391,7 @@ function sl_straznik(array $pule, array $s, array $plan, array $p): array
 function sl_kontakty(PDO $db, array $s, array $pule, array $plan, ?int $xDroida): array
 {
     $kontakty = [];
-    $godzina = gmdate('YmdH');
+    $godzina = gmdate('YmdH', czas_teraz());
     $fabula = sl_postacie_na_pietrze($db, $s, $pule, $plan);
     $zmiana = sl_zmiana($db, $s);
     foreach ($plan['pokoje'] as $p) {
@@ -1910,7 +1910,7 @@ function sl_droga_miedzy(PDO $db, array $s, array $pule, array $budynki, int $sb
     // Mijane lokale (chodnik: parter budynków przy drodze, także z szumu) i ludzie (stali dla godziny).
     $miejsca = [];
     $ludzie = [];
-    $godzina = gmdate('YmdH');
+    $godzina = gmdate('YmdH', czas_teraz());
     if (!$mostem) {
         $ax = (float) $A['x_km']; $ay = (float) $A['y_km']; $bx = (float) $B['x_km']; $by = (float) $B['y_km'];
         $dl2 = max(1e-9, ($bx - $ax) ** 2 + ($by - $ay) ** 2);
@@ -2647,7 +2647,7 @@ function sl_komputer(PDO $db, array $s, ?int $przedmiotId, string $terminal): ar
             $nazwy = array_count_values(array_column($pp['pokoje'], 'rodzaj'));
             $spis[] = "Poziom {$pz}: " . implode(', ', array_map(fn($n, $c) => $c > 1 ? "{$n} ×{$c}" : $n, array_keys($nazwy), $nazwy));
         }
-        $h = crc32(gmdate('YmdH') . '|' . $bid);
+        $h = crc32(gmdate('YmdH', czas_teraz()) . '|' . $bid);
         $news = [];
         for ($i = 0; $i < 4; $i++) $news[] = '• ' . SLEDZTWO_HOLONET[($h + $i * 3) % count(SLEDZTWO_HOLONET)];
         $ogl = [];

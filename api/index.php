@@ -75,6 +75,7 @@ require __DIR__ . '/bitwa.php';
 require __DIR__ . '/ai.php';
 require __DIR__ . '/sledztwa.php';
 require __DIR__ . '/publiczne.php';
+require __DIR__ . '/instancje.php';
 
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS'])]);
 session_name('dp_sesja');
@@ -91,6 +92,9 @@ function odpowiedz($dane, int $kod = 200): never
     }
     if (function_exists('eote_odpowiedz_ksztaltuj')) $dane = eote_odpowiedz_ksztaltuj($dane);
     while (ob_get_level()) ob_end_clean(); // przypadkowe wyjście (ostrzeżenia) nie psuje JSON
+    // Zegar świata dla przeglądarki (js/rdzen/narzedzia.js: ustawZegar): instancja;teraz_s;tempo (0 = pauza).
+    try { $z = zegar_swiata(); } catch (Throwable $e) { $z = null; } // np. baza niedostępna — odpowiedź bez zegara
+    if (!headers_sent() && $z) header('X-Zegar: ' . instancja_kod() . ';' . $z['teraz'] . ';' . zegar_tempo($z));
     http_response_code($kod);
     echo json_encode($dane, JSON_UNESCAPED_UNICODE);
     exit;
@@ -149,14 +153,27 @@ function plik(string $nazwa): string
     return DANE . '/' . $nazwa . '.php';
 }
 
+function baza_dokumentu(string $nazwa): PDO
+{
+    return in_array($nazwa, DOKUMENTY_WSPOLNE, true) ? polaczenie_kont() : polaczenie_bazy();
+}
+
+// Import ze starych plików api/dane/ tylko do bazy głównej — instancja startuje bez danych gry właściwej.
+function plik_do_importu(string $nazwa): ?string
+{
+    if (instancja_kod() !== null && !in_array($nazwa, DOKUMENTY_WSPOLNE, true)) return null;
+    $f = plik($nazwa);
+    return is_file($f) ? $f : null;
+}
+
 function wczytaj(string $nazwa, $domyslne = [])
 {
-    $q = polaczenie_bazy()->prepare('SELECT payload FROM datapad_dane WHERE nazwa = ?');
+    $q = baza_dokumentu($nazwa)->prepare('SELECT payload FROM datapad_dane WHERE nazwa = ?');
     $q->execute([$nazwa]);
     $tresc = $q->fetchColumn();
     if ($tresc !== false) return json_decode((string) $tresc, true) ?? $domyslne;
-    $f = plik($nazwa);
-    if (!is_file($f)) {
+    $f = plik_do_importu($nazwa);
+    if ($f === null) {
         return $domyslne;
     }
     $tresc = (string) file_get_contents($f);
@@ -165,7 +182,7 @@ function wczytaj(string $nazwa, $domyslne = [])
     }
     $v = json_decode($tresc, true);
     if (is_array($v)) {
-        $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO datapad_dane (nazwa, payload) VALUES (?, ?)');
+        $q = baza_dokumentu($nazwa)->prepare('INSERT IGNORE INTO datapad_dane (nazwa, payload) VALUES (?, ?)');
         $q->execute([$nazwa, json_encode($v, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
         return $v;
     }
@@ -175,7 +192,7 @@ function wczytaj(string $nazwa, $domyslne = [])
 // Odczyt-zmiana-zapis w transakcji z blokadą rekordu, żeby zapisy się nie nadpisały.
 function zmien(string $nazwa, callable $fn, $domyslne = [])
 {
-    $db = polaczenie_bazy();
+    $db = baza_dokumentu($nazwa);
     $db->beginTransaction();
     try {
         $q = $db->prepare('INSERT IGNORE INTO datapad_dane (nazwa, payload) VALUES (?, ?)');
@@ -185,8 +202,8 @@ function zmien(string $nazwa, callable $fn, $domyslne = [])
         $q->execute([$nazwa]);
         $payload = $q->fetchColumn();
         $dane = json_decode((string) $payload, true) ?? $domyslne;
-        if ($nowy && is_file(plik($nazwa))) {
-            $stare = (string) file_get_contents(plik($nazwa));
+        if ($nowy && ($f = plik_do_importu($nazwa)) !== null) {
+            $stare = (string) file_get_contents($f);
             if (str_starts_with($stare, STRAZNIK)) $stare = substr($stare, strlen(STRAZNIK));
             $dane = json_decode($stare, true) ?? $dane;
         }
@@ -355,6 +372,7 @@ if ($post && ($_SERVER['HTTP_X_DATAPAD'] ?? '') !== '1') {
     blad('Odrzucono żądanie.', 403);
 }
 
+obsluz_instancje($akcja, $post);
 obsluz_wydarzenia($akcja, $post);
 obsluz_bank($akcja, $post);
 obsluz_firmy($akcja, $post);
@@ -498,7 +516,7 @@ switch ($akcja) {
     case 'stan':
         $u = ja();
         $mg_istnieje = (bool) array_filter(uzytkownicy(), fn($x) => ($x['rola'] ?? '') === 'mg');
-        odpowiedz(['uzytkownik' => $u ? bez_hasla($u) : null, 'mgIstnieje' => $mg_istnieje]);
+        odpowiedz(['uzytkownik' => $u ? bez_hasla($u) : null, 'mgIstnieje' => $mg_istnieje, 'instancja' => instancja_info()]);
 
     case 'zaloguj':
         if (!$post) blad('Zła metoda.', 405);
@@ -590,7 +608,7 @@ switch ($akcja) {
             'uid' => $u['id'],
             // Można zgłosić dowolną postać (domyślnie własną), jak w dawnym kalendarzu.
             'postac' => pole('postac', 40) ?: $u['postac'],
-            'czas' => date('c'),
+            'czas' => date('c', czas_teraz()),
         ];
         zmien('harmonogram', function (&$w) use ($wpis) {
             // Jedna deklaracja danego użytkownika dla konkretnej postaci na dzień.
@@ -648,7 +666,7 @@ switch ($akcja) {
             foreach ($m['pliki'] as $p) {
                 if ($p['sygnatura'] === $znaleziony['sygnatura']) return;
             }
-            $m['pliki'][] = ['sygnatura' => $znaleziony['sygnatura'], 'folder' => $m['foldery'][0], 'odebrano' => date('c')];
+            $m['pliki'][] = ['sygnatura' => $znaleziony['sygnatura'], 'folder' => $m['foldery'][0], 'odebrano' => date('c', czas_teraz())];
             $s[$u['id']] = $m;
         });
         odpowiedz(['ok' => true, 'sygnatura' => $znaleziony['sygnatura']]);
@@ -879,7 +897,7 @@ switch ($akcja) {
         if (!$post) blad('Zła metoda.', 405);
         wymagaj_mg();
         $k = ['id' => pole('id', 32) ?: id(), 'tytul' => pole('tytul', 160), 'tresc' => pole('tresc', 8000),
-            'zrodlo' => pole('zrodlo', 80), 'data' => pole('data', 10) ?: date('Y-m-d'), 'publiczny' => !empty(wejscie()['publiczny'])];
+            'zrodlo' => pole('zrodlo', 80), 'data' => pole('data', 10) ?: date('Y-m-d', czas_teraz()), 'publiczny' => !empty(wejscie()['publiczny'])];
         if ($k['tytul'] === '') blad('Tytuł jest wymagany.');
         zmien('holonet', function (&$h) use ($k) {
             $h = array_values(array_filter($h, fn($x) => $x['id'] !== $k['id']));

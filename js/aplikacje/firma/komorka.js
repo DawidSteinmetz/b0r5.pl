@@ -2,7 +2,7 @@
 // załoga, legalne kursy handlowe, budynki, finanse) plus Misje.
 // Zakładkę misji (z innymi napisami i legendą) wykorzystuje też profil agencji.
 
-import { dataKrotka } from '../../rdzen/narzedzia.js';
+import { dataKrotka, terazMs, terazS, terazData } from '../../rdzen/narzedzia.js';
 import transport from './transport.js';
 
 const STATUS_MISJI = {
@@ -81,7 +81,7 @@ function misje(p, o) {
 }
 
 function nowaMisja() {
-  const jutro = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const jutro = new Date(terazMs() + 86400000).toISOString().slice(0, 10);
   return { id: '', nazwa: '', cel: '', przykrywka: '', planeta: '', termin: jutro, statki: [], zaloga: [], status: 'szkic' };
 }
 

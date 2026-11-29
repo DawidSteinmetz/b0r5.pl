@@ -2,7 +2,7 @@
 // dokąd leci i gdzie stoją statki jej firm. Dane astronawigacyjne są pobierane z SQL
 // przez API i buforowane przez service worker do pracy bez zasięgu.
 
-import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
@@ -16,7 +16,7 @@ const kolorObiektu = (o) => {
   const k = o?.bitwa?.kolor || KOLORY_STRON[o?.strona] || o?.kolor;
   return /^#[0-9a-f]{6}$/i.test(k || '') ? k : '#00ff66';
 };
-const teraz = () => Date.now() / 1000;
+const teraz = () => terazS();
 
 // Rzeczywista skala: km na parsek i jednostkę astronomiczną, promienie gwiazd według typu (km),
 // największe zbliżenie (px na pc) — okręt długości ok. 1,6 km na cały ekran.
@@ -2097,7 +2097,7 @@ export default {
         c.restore();
         if (wykrycieNad === w.id) {
           c.font = '11px monospace'; c.fillStyle = KOLOR_WYKRYCIA;
-          const eta = w.eta * 1000 > Date.now() ? `ETA ~${czasGry(w.eta)}` : 'wyjście szacowane';
+          const eta = w.eta * 1000 > terazMs() ? `ETA ~${czasGry(w.eta)}` : 'wyjście szacowane';
           napis(c, `Wykryty skok · ${w.nazwa} · ${eta} · wykrył: ${w.wykryl}`, bx + Math.min(r, 40) + 6, by + 4);
         }
       }

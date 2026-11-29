@@ -1,6 +1,6 @@
 // HOLOLINK — powłoka datapada: start, rozruch, blokada, pulpit, aplikacje, alfabet.
 
-import { h, wyczysc, ikona, godzina, dataGST, czekaj, pamiec, ladowaniePelne } from './rdzen/narzedzia.js';
+import { h, wyczysc, ikona, godzina, dataGST, czekaj, pamiec, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata } from './rdzen/narzedzia.js';
 import { api, nasluchujApi } from './rdzen/api.js';
 import { URZADZENIE } from './rdzen/urzadzenie.js';
 import { utworzScene, TYPY_PLANET } from './rdzen/scena.js';
@@ -156,10 +156,19 @@ document.addEventListener('dragstart', (e) => e.preventDefault());
 // Pasek stanu
 // ================================================================
 
+// Znacznik instancji (równoległy świat z własnym zegarem): nazwa i tempo; w grze właściwej pusty.
+let nazwaSwiata = '';
+function opisSwiata() {
+  const z = zegarSwiata();
+  if (!z.instancja) return '';
+  return `${nazwaSwiata || z.instancja} · ${z.tempo ? 'x' + z.tempo : 'pauza'}`;
+}
+
 function odswiezZegar() {
   document.getElementById('pasek-zegar').textContent = godzina();
   document.querySelectorAll('[data-zegar]').forEach((el) => { el.textContent = godzina(); });
   document.querySelectorAll('[data-data]').forEach((el) => { el.textContent = dataGST(); });
+  document.querySelectorAll('[data-swiat]').forEach((el) => { el.textContent = opisSwiata(); });
 }
 setInterval(odswiezZegar, 1000 * 10);
 
@@ -418,7 +427,7 @@ function opisMiejsca() {
   if (!stanSceny) return '';
   const typ = TYPY_PLANET[stanSceny.planeta]?.nazwa;
   // Po kilku sekundach skok staje się lotem w nadprzestrzeni, a wyjście — orbitą (tak jak tło).
-  const odZmiany = Date.now() + przesuniecieZegara - (stanSceny.zmieniono || 0);
+  const odZmiany = terazMs() + przesuniecieZegara - (stanSceny.zmieniono || 0);
   const dawno = odZmiany > 5000;
   let sc = dawno ? ({ wejscie: 'nadswietlna', wyjscie: 'orbita' }[stanSceny.scena] || stanSceny.scena) : stanSceny.scena;
   if (sc === 'start' && odZmiany > 300000) sc = 'orbita'; // po wznoszeniu statek jest na orbicie
@@ -443,7 +452,7 @@ function poziomLicznika(klucz, v) {
 }
 
 function pozostalo(koniec) {
-  const s = Math.max(0, Math.round(koniec - (Date.now() + przesuniecieZegara) / 1000));
+  const s = Math.max(0, Math.round(koniec - (terazMs() + przesuniecieZegara) / 1000));
   const p = (n) => String(n).padStart(2, '0');
   return s <= 0 ? 'teraz' : `${Math.floor(s / 3600)}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
 }
@@ -492,7 +501,7 @@ function rysujLiczniki() {
   rozmiescKafelkiPulpitu();
 }
 setInterval(() => {
-  const teraz = (Date.now() + przesuniecieZegara) / 1000;
+  const teraz = (terazMs() + przesuniecieZegara) / 1000;
   document.querySelectorAll('.kafel-czas[data-koniec]').forEach((el) => {
     const koniec = Number(el.dataset.koniec);
     // Naprawa dłuższa niż prognoza stoczni: „opóźnienie” zamiast zera (gracz nie zna faktycznego czasu).
@@ -552,12 +561,12 @@ async function sprawdzScene() {
     pokazPowiadomienia(powiadomienia);
     liczniki = l || null;
     rysujLiczniki();
-    przesuniecieZegara = teraz - Date.now();
+    przesuniecieZegara = teraz - terazMs();
     stanSceny = s;
     pamiec.zapisz('scena', s);
     scena.ustaw({ ...s, przesuniecie: przesuniecieZegara });
     // Dźwięk: skok w nadprzestrzeń albo tło mostka (także bez sceny — poza skokiem gra zawsze tło).
-    ustawDzwiek(s?.scena || 'kosmos', Date.now() + przesuniecieZegara - (s?.zmieniono || 0), Number(s?.zmieniono) || 0, s?.hiper === true);
+    ustawDzwiek(s?.scena || 'kosmos', terazMs() + przesuniecieZegara - (s?.zmieniono || 0), Number(s?.zmieniono) || 0, s?.hiper === true);
     document.querySelectorAll('[data-miejsce]').forEach((el) => { el.textContent = opisMiejsca(); });
   } catch { /* brak zasięgu — zostaje ostatni znany stan */ }
 }
@@ -821,6 +830,7 @@ async function rozruch() {
 
   const s = await sesja;
   stan.uzytkownik = s?.uzytkownik || null;
+  nazwaSwiata = s?.instancja?.kod ? s.instancja.nazwa : '';
   stan.gosc = !stan.uzytkownik;
   if (stan.uzytkownik) ekranPulpitu();
   else ekranPubliczny();
@@ -850,6 +860,7 @@ function ekranPubliczny() {
     h('div.pulpit-glowa',
       h('div', h('div.pulpit-zegar', { 'data-zegar': '' }, godzina()),
         h('div.pulpit-data', { 'data-data': '' }, dataGST()),
+        h('div.pulpit-data.swiat-znacznik', { 'data-swiat': '' }, opisSwiata()),
         h('div.pulpit-miejsce', 'Dostęp publiczny · HOLOLINK')),
       h('div.pulpit-ktos')),
     siatka = h('div.siatka-aplikacji.pulpit-gosc', h('div.ikony-dolne')),
@@ -901,6 +912,7 @@ function ekranBlokady(komunikat = '') {
     },
     h('div.blokada-zegar', { 'data-zegar': '' }, godzina()),
     h('div.blokada-data', { 'data-data': '' }, dataGST()),
+    h('div.blokada-data.swiat-znacznik', { 'data-swiat': '' }, opisSwiata()),
     przyciskZegara(),
     h('div.panel',
       h('div.pole', h('label', 'Identyfikator'), login),
@@ -1007,8 +1019,8 @@ async function rysujSzybkieAkcje() {
   clearInterval(licznikAkcji);
   let d;
   try { d = await api('nawigacja'); } catch { return wyczysc(szybkieAkcje); }
-  const roznica = d.teraz - Date.now() / 1000;
-  const teraz = () => Date.now() / 1000 + roznica;
+  const roznica = d.teraz - terazS();
+  const teraz = () => terazS() + roznica;
   const przyciski = [];
   const akcja = (tekst, fn, dodatek = null) => przyciski.push(h('button.szybka', { onclick: fn }, tekst, dodatek));
   const zostalo = (koniec) => { const el = h('b', { 'data-szybki': koniec }, ' ' + odliczanie(koniec - teraz())); return el; };
@@ -1170,6 +1182,7 @@ function ekranPulpitu() {
       h('div',
         h('div.pulpit-zegar', { 'data-zegar': '' }, godzina()),
         h('div.pulpit-data', { 'data-data': '' }, dataGST()),
+        h('div.pulpit-data.swiat-znacznik', { 'data-swiat': '' }, opisSwiata()),
         h('div.pulpit-miejsce', { 'data-miejsce': '' }, opisMiejsca())),
       h('div.pulpit-ktos',
         h('div', h('b', u.postac)),

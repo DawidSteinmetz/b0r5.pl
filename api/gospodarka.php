@@ -208,7 +208,7 @@ function gosp_minibaza(string $planety): string
         return $w . "\n";
     };
     $lista = array_values(array_filter(array_map('trim', explode(',', $planety))));
-    $w = "-- MINIBAZA GOSPODARKI HOLOLINK — " . gmdate('Y-m-d H:i') . " UTC\n-- Dane referencyjne dla promptu planety (bez kont i postaci). Planety szczegółowe: " . ($lista ? implode(', ', $lista) : '—') . "\n\n";
+    $w = "-- MINIBAZA GOSPODARKI HOLOLINK — " . gmdate('Y-m-d H:i', czas_teraz()) . " UTC\n-- Dane referencyjne dla promptu planety (bez kont i postaci). Planety szczegółowe: " . ($lista ? implode(', ', $lista) : '—') . "\n\n";
     foreach (['gosp_towary', 'gosp_produkcja', 'gosp_obiekty', 'gosp_zuzycie', 'gosp_linie', 'gosp_rynek'] as $t) {
         try { $w .= $db->query("SHOW CREATE TABLE {$t}")->fetch(PDO::FETCH_NUM)[1] . ";\n\n"; } catch (Throwable $e) { }
     }

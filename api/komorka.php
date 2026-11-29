@@ -89,7 +89,7 @@ function komorka_operacja(array &$firma, string $op, array $w, array $u, bool $m
             $m['id'] = $m['id'] ?: id();
             $m['status'] = $op === 'misja_zglos' ? 'zgloszona' : 'szkic';
             $m['autor'] = $u['postac'];
-            $m['zmieniono'] = date('c');
+            $m['zmieniono'] = date('c', czas_teraz());
             $m['uwagi'] = $stara['uwagi'] ?? '';
             $dane['misje'] = array_values(array_filter($dane['misje'], fn($x) => $x['id'] !== $m['id']));
             $dane['misje'][] = $m;
@@ -135,7 +135,7 @@ function obsluz_komorka(string $akcja, bool $post): void
                         }
                         $m['status'] = $status;
                         $m['uwagi'] = mb_substr(trim((string) ($w['uwagi'] ?? '')), 0, 500);
-                        $m['zmieniono'] = date('c');
+                        $m['zmieniono'] = date('c', czas_teraz());
                         return;
                     }
                 }
@@ -230,7 +230,7 @@ function obsluz_komorka(string $akcja, bool $post): void
                         $m['raport'] = mb_substr(trim((string) ($w['raport'] ?? '')), 0, 5000);
                         $m['straty'] = $straty;
                         $m['lup'] = $lup;
-                        $m['zmieniono'] = date('c');
+                        $m['zmieniono'] = date('c', czas_teraz());
                         return;
                     }
                 }

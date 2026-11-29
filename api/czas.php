@@ -1,7 +1,9 @@
 <?php
 // CZAS ŚWIATA i RESYNCHRONIZACJA.
 //
-// Czas w grze płynie 1:1 z rzeczywistym: minuta świata = 60 sekund. Nie ma globalnego „tempa”.
+// W grze właściwej czas płynie 1:1 z rzeczywistym: minuta świata = 60 sekund. Instancja ma własny zegar
+// (start i tempo, np. x60 od 1|1|0) — wszystkie mechaniki liczą od czas_teraz(), więc przyspieszają same.
+// Czasy trwania (czas_trwania) są w sekundach świata, nie realnych.
 // Każdy proces w czasie (skok floty, podróż, obsługa naziemna statku) ma swój koniec liczony
 // z reguł gry. MG może ten koniec przesunąć — to resynchronizacja (ingerencja mocy). Gracze
 // widzą tylko skutek, bez wyjaśnienia; zapis trafia do dziennika `resynchronizacje` dla MG.
@@ -13,10 +15,11 @@ declare(strict_types=1);
 
 const CZAS_SEKUNDY_NA_MINUTE = 60;
 
-// Jedyne źródło „teraz” dla mechanik gry (UTC, sekundy).
+// Jedyne źródło „teraz” dla mechanik gry (UTC, sekundy). W instancji to czas jej świata
+// (zegar z tabeli instancja_zegar, polaczenie.php), w grze właściwej — czas realny.
 function czas_teraz(): int
 {
-    return time();
+    return zegar_teraz();
 }
 
 // Czas trwania procesu w sekundach rzeczywistych dla podanej liczby minut świata.

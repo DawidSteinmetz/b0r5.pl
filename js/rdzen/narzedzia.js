@@ -108,6 +108,31 @@ export function ikona(sciezki) {
   return svg;
 }
 
+// ----- zegar świata -----
+// Gra właściwa płynie z czasem realnym. Instancja (równoległy świat, np. x60 od 1|1|0) ma własny zegar:
+// serwer dokleja do każdej odpowiedzi nagłówek X-Zegar „instancja;teraz_s;tempo” (api.js → ustawZegar),
+// a między odpowiedziami zegar płynie tutaj z tym tempem (0 = pauza). Czas gry (daty, ETA, odliczania,
+// położenia planet) bierze się z terazMs()/terazData(); animacje i obsługa dotyku zostają przy Date.now().
+const ZEGAR = { instancja: '', baza: 0, lokalnie: 0, tempo: 1 };
+const przewidziany = () => ZEGAR.baza + (Date.now() - ZEGAR.lokalnie) * ZEGAR.tempo;
+export function ustawZegar(naglowek) {
+  if (!naglowek) { ZEGAR.instancja = ''; ZEGAR.tempo = 1; return; }
+  const [instancja, t, tempo] = String(naglowek).split(';');
+  const serwer = Number(t) * 1000, nowe = Number(tempo);
+  if (!Number.isFinite(serwer) || !Number.isFinite(nowe)) return;
+  // Serwer podaje pełne sekundy: drobne cofnięcie pomijamy, żeby odliczania nie skakały wstecz.
+  const teraz = ZEGAR.instancja === instancja && ZEGAR.tempo === nowe ? przewidziany() : null;
+  const baza = teraz !== null && serwer <= teraz && teraz - serwer < Math.max(2000, nowe * 3000) ? teraz : serwer;
+  Object.assign(ZEGAR, { instancja, baza, lokalnie: Date.now(), tempo: nowe });
+}
+export function terazMs() {
+  return ZEGAR.instancja ? przewidziany() : Date.now();
+}
+export const terazS = () => terazMs() / 1000;
+export const terazData = () => new Date(terazMs());
+// Bieżący świat i tempo zegara (pulpit pokazuje znacznik instancji).
+export const zegarSwiata = () => ({ instancja: ZEGAR.instancja || null, tempo: ZEGAR.instancja ? ZEGAR.tempo : 1 });
+
 // ----- czas galaktyczny -----
 // Rok GST liczony od realnego roku (2026 → GST16), daty dni zostają prawdziwe,
 // bo sesje gry odbywają się w prawdziwe dni.
@@ -115,13 +140,13 @@ export const PRZESUNIECIE_GST = 2010;
 
 export const DNI_TYG = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
 
-export function rokGST(d = new Date()) {
+export function rokGST(d = terazData()) {
   return d.getFullYear() - PRZESUNIECIE_GST;
 }
 
 // Data i godzina gry: DD|MM|RR GG:MM, rok gry = rok realny − 2010 (np. 18|11|16 17:27).
 // Przyjmuje Date albo znacznik czasu w sekundach.
-export function czasGry(d = new Date()) {
+export function czasGry(d = terazData()) {
   const t = d instanceof Date ? d : new Date(Number(d) * 1000);
   const p = (n) => String(n).padStart(2, '0');
   return `${p(t.getDate())}|${p(t.getMonth() + 1)}|${p(rokGST(t))} ${p(t.getHours())}:${p(t.getMinutes())}`;
@@ -136,7 +161,7 @@ export function dataKrotka(v, { rok = false, godz = false } = {}) {
   return `${p(t.getDate())}|${p(t.getMonth() + 1)}${rok ? `|${p(rokGST(t))}` : ''}${godz ? ` ${p(t.getHours())}:${p(t.getMinutes())}` : ''}`;
 }
 
-export function godzina(d = new Date()) {
+export function godzina(d = terazData()) {
   return d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -161,7 +186,7 @@ export function dataGry(ds) {
   return `${dzien}|${mon}|${ig}`;
 }
 
-export function dataGST(d = new Date()) {
+export function dataGST(d = terazData()) {
   return dataGry(iso(d));
 }
 

@@ -148,7 +148,7 @@ function obsluz_kanaly(string $akcja, bool $post): void
             zmien('kanaly', function (&$kk) use ($kid, $tresc) {
                 foreach ($kk['lista'] as &$k) {
                     if ($k['id'] === $kid) {
-                        $k['wpisy'][] = ['id' => id(), 'data' => date('c'), 'tresc' => $tresc];
+                        $k['wpisy'][] = ['id' => id(), 'data' => date('c', czas_teraz()), 'tresc' => $tresc];
                         return;
                     }
                 }

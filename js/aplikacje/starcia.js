@@ -2,7 +2,7 @@
 // walki (propozycja jednej strony, przyjęcie drugiej; MG ustala od razu). Obrońca może w tym czasie uciec z układu.
 // Posiłki skaczące do układu wyskoczą o tyle po terminie, o ile miały po początku pauzy. api/starcia.php, MECHANIKA 13.
 
-import { h, wyczysc } from '../rdzen/narzedzia.js';
+import { h, wyczysc, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 
 const STATUS = { negocjacja: 'czas stoi — ustalanie terminu', umowione: 'termin umówiony', bitwa: 'bitwa trwa', zakonczone: 'zakończone',
@@ -26,7 +26,7 @@ export default {
     let zegar = null, koniec = false, przesuniecie = 0;
     const panel = (tytul, ...dzieci) => h('div.panel', h('h2', tytul), ...dzieci);
     const blad = (e) => h('div.komunikat.blad', e.message || String(e));
-    const teraz = () => Date.now() / 1000 + przesuniecie;
+    const teraz = () => terazS() + przesuniecie;
 
     async function wyslij(akcja, dane) {
       try { await api(akcja, dane); wyczysc(komunikat).append(h('div.komunikat.ok', 'Zapisano.')); await odswiez(); }
@@ -77,7 +77,7 @@ export default {
       if (koniec) return;
       try {
         const d = await api('starcia_lista');
-        przesuniecie = (d.teraz || Date.now() / 1000) - Date.now() / 1000;
+        przesuniecie = (d.teraz || terazS()) - terazS();
         wyczysc(tresc).append(komunikat,
           d.starcia.length ? h('div', d.starcia.map((s) => karta(s, d.mg)))
             : panel('STARCIA', h('p.maly-tekst', 'Brak starć. Starcie zaczyna się, gdy okręty skaczą do układu z wrogimi okrętami.')));

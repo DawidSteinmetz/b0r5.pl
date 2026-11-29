@@ -16,6 +16,7 @@
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
 import { pora as poraAstro, stanUkladu } from './astro.js';
+import { terazMs, terazData } from './narzedzia.js';
 
 export const TYPY_PLANET = {
   pustynna: { nazwa: 'pustynna', kolory: ['#d9a35b', '#b97834', '#e8c58a'], atmosfera: '#f3c27a', chmury: 0.15 },
@@ -345,7 +346,7 @@ export function utworzScene(canvas) {
     const v = stan.widok;
     // W doku albo w przelocie do doku: miejsce i wysokość okrętu z pierścienia (łuk po orbicie liczony na tablecie).
     if (v?.cykl && (v.przelot || v.dok)) {
-      const t = (Date.now() + (stan.przesuniecie || 0)) / 1000;
+      const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
       const Rp = (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2;
       const p = v.przelot;
       if (p && t < p.do) {
@@ -357,7 +358,7 @@ export function utworzScene(canvas) {
     }
     const l = v?.podswietlny;
     if (!l?.k0 || !l?.k1 || !v.cykl || !v.slonce) return v;
-    const t = (Date.now() + (stan.przesuniecie || 0)) / 1000;
+    const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
     if (t < l.od || t >= l.do) return v;
     const RAD = Math.PI / 180;
     const f = (t - l.od) / Math.max(1, l.do - l.od);
@@ -403,7 +404,7 @@ export function utworzScene(canvas) {
   function rysujKsiezyce() {
     const v = widokTeraz(), k = kierunki();
     if (!v?.cykl?.ksiezyce?.length || !k || v.bez_planety) return;
-    const t = (Date.now() + (stan.przesuniecie || 0)) / 1000;
+    const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
     const RAD = Math.PI / 180;
     const srednica = Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM;
     const dOkretu = srednica / 2 + wysokoscOrbity(srednica);
@@ -438,7 +439,7 @@ export function utworzScene(canvas) {
     const Rr = Rp + Number(v.pierscien.wysokosc_km || 1000);
     const POL = 60;                                             // pół szerokości pierścienia (km): razem ok. 120 km
     const dO = Rp + wysokoscOrbity(Rp * 2);
-    const teraz = (Date.now() + (stan.przesuniecie || 0)) / 1000;
+    const teraz = (terazMs() + (stan.przesuniecie || 0)) / 1000;
     const wDoku = !!(v.dok && !(v.przelot && teraz < v.przelot.do));
     const e = wDoku ? 2 : Math.max(40, dO * 0.1);               // wysokość okrętu nad płaszczyzną pierścienia (km)
     const ox = Math.cos(k.orbita * RAD) * dO, oy = Math.sin(k.orbita * RAD) * dO;
@@ -766,7 +767,7 @@ export function utworzScene(canvas) {
   function kierunki() {
     const v = widokTeraz();
     if (!v) return null;
-    const t = (Date.now() + (stan.przesuniecie || 0)) / 1000;
+    const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
     const dziob = kursDziobu(v, t);
     // Z bocznego iluminatora patrzymy prostopadle do kursu; reszta (orbita, słońce) zostaje bez zmian.
     const kurs = dziob + (stan.okno === 'iluminator' ? (stan.burta === 'prawa' ? -90 : 90) : 0);
@@ -952,7 +953,7 @@ export function utworzScene(canvas) {
     // pod orbitującym okrętem), liczony z zegara, więc taki sam na wszystkich tabletach. Nie wyłącza go systemowe
     // „ogranicz animacje” — to powolny ruch, nie efekt (wcześniej planeta wtedy stała w miejscu).
     const okresS = { blisko: 360, srednio: 900, daleko: 2400 }[stan.odleglosc] ?? 1800;
-    const przes = (((Date.now() + (stan.przesuniecie || 0)) / 1000 / okresS) % 1) * dt;
+    const przes = (((terazMs() + (stan.przesuniecie || 0)) / 1000 / okresS) % 1) * dt;
     ctx.drawImage(tekstura, przes, 0, dt, dt, cx - R, cy - R, R * 2, R * 2);
     const ciemna = k?.slonce != null ? (() => {
       // Z mostka: nocna strona tam, gdzie nie dociera słońce (faza zależna od miejsca na orbicie).
@@ -1024,8 +1025,8 @@ export function utworzScene(canvas) {
   const poraTeraz = () => {
     if (stan.pora) return stan.pora;
     const sw = stan.swiatlo;
-    if (sw?.cykl) return poraAstro(sw.cykl, sw.szer, sw.dl, (Date.now() + (stan.przesuniecie || 0)) / 1000);
-    const g = new Date().getHours();
+    if (sw?.cykl) return poraAstro(sw.cykl, sw.szer, sw.dl, (terazMs() + (stan.przesuniecie || 0)) / 1000);
+    const g = terazData().getHours();
     return g >= 21 || g < 6 ? 'noc' : 'dzien';
   };
   const noc = () => poraTeraz() === 'noc';
@@ -1225,7 +1226,7 @@ export function utworzScene(canvas) {
   function rysujMacierz() {
     const cykl = stan.swiatlo?.cykl, m = cykl?.macierz;
     if (!m) return;
-    const t = (Date.now() + (stan.przesuniecie || 0)) / 1000;
+    const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
     const u = stanUkladu(cykl, t);
     const katKsiezyca = (m.faza + 360 * (t - cykl.epoka) / 86400 / m.okres_dni) % 360; // kierunek planeta → księżyc
     const info = TYPY_PLANET[m.typ] || TYPY_PLANET.skalista;

@@ -75,7 +75,7 @@ function wydarzenia_wplyw(array $obiekt, string $dzien, ?array $lista = null): a
 
 function wydarzenia_emituj(): void
 {
-    $dzis = date('Y-m-d');
+    $dzis = date('Y-m-d', czas_teraz());
     $do_wyslania = false;
     foreach (wydarzenia_lista() as $w) {
         foreach ($w['skutki'] ?? [] as $i => $s) {
@@ -91,7 +91,7 @@ function wydarzenia_emituj(): void
             foreach ($w['skutki'] ?? [] as $i => $s) {
                 $termin = wydarzenia_termin_skutku($w, $s);
                 if ($termin === null || $termin > $dzis || !empty($w['wyslane'][$s['id'] ?? $i])) continue;
-                $w['wyslane'][$s['id'] ?? $i] = date('c');
+                $w['wyslane'][$s['id'] ?? $i] = date('c', czas_teraz());
                 $wiadomosci[] = $s + ['termin' => $termin, 'wydarzenie' => $w['id']];
             }
         }
@@ -182,7 +182,7 @@ function obsluz_wydarzenia(string $akcja, bool $post): void
             wymagaj_mg();
             $lista = wydarzenia_lista();
             usort($lista, fn($a, $b) => strcmp($b['od'], $a['od']));
-            $dzis = date('Y-m-d');
+            $dzis = date('Y-m-d', czas_teraz());
             foreach ($lista as &$w) {
                 $w['stan'] = empty($w['wlaczone']) ? 'wyłączone' : ($dzis < $w['od'] ? 'zaplanowane' : (wydarzenie_trwa($w, $dzis) ? 'trwa' : 'zakończone'));
             }

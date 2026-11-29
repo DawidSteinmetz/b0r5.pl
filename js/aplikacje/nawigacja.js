@@ -1,6 +1,6 @@
 // Nawigacja: gdzie jestem, dokąd i czym mogę się dostać, mój statek, portfel, akcje w miejscu.
 
-import { h, wyczysc, czasGry, dwaKroki } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, dwaKroki, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 
@@ -36,14 +36,14 @@ export default {
     const komunikat = h('div');
     const tresc = h('div');
     const pokaz = (t, rodzaj = 'blad') => wyczysc(komunikat).append(h('div.komunikat.' + rodzaj, t));
-    const teraz = () => Date.now() / 1000 + roznica;
+    const teraz = () => terazS() + roznica;
 
     w.append(h('div.app-glowa', h('h1', 'Nawigacja'), h('span.podtytul', ctx.uzytkownik.postac)), komunikat, tresc);
 
     async function wczytaj() {
       try {
         d = await api('nawigacja');
-        roznica = d.teraz - Date.now() / 1000;
+        roznica = d.teraz - terazS();
         rysuj();
       } catch (e) {
         pokaz(e.message);

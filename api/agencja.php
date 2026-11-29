@@ -24,7 +24,7 @@ function agencja_operacja(array &$firma, string $op, array $w, array $u, bool $m
             if ($nazwa === '') blad('Podaj, kogo lub co obserwować.');
             $dane['cele'][] = [
                 'id' => id(), 'nazwa' => $nazwa, 'opis' => mb_substr(trim((string) ($w['opis'] ?? '')), 0, 2000),
-                'status' => 'aktywny', 'autor' => $u['postac'], 'utworzono' => date('c'), 'meldunki' => [],
+                'status' => 'aktywny', 'autor' => $u['postac'], 'utworzono' => date('c', czas_teraz()), 'meldunki' => [],
             ];
             return ['ok' => true];
 
@@ -81,7 +81,7 @@ function obsluz_agencja(string $akcja, bool $post): void
                     if ($f['id'] !== ($w['firma'] ?? '')) continue;
                     foreach ($f['dane']['cele'] as &$c) {
                         if ($c['id'] !== ($w['cel'] ?? '')) continue;
-                        $c['meldunki'][] = ['id' => id(), 'data' => date('c'), 'zrodlo' => mb_substr(trim((string) ($w['zrodlo'] ?? '')), 0, 80), 'tresc' => $tresc];
+                        $c['meldunki'][] = ['id' => id(), 'data' => date('c', czas_teraz()), 'zrodlo' => mb_substr(trim((string) ($w['zrodlo'] ?? '')), 0, 80), 'tresc' => $tresc];
                         return;
                     }
                 }

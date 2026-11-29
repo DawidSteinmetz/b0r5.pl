@@ -99,7 +99,7 @@ function lacznosc_nowa(string $statek, array $planeta): void
     zmien('lacznosc', function (&$l) use ($statek, $planeta, $kontrola) {
         $l[$statek] = ['planeta' => $planeta['id'], 'kontrola' => $kontrola, 'przydzial' => '', 'wiadomosci' => [], 'czeka' => $kontrola !== ''];
         if ($kontrola !== '') {
-            $l[$statek]['wiadomosci'][] = ['od' => 'kontrola', 'autor' => $kontrola, 'czas' => date('c'),
+            $l[$statek]['wiadomosci'][] = ['od' => 'kontrola', 'autor' => $kontrola, 'czas' => date('c', czas_teraz()),
                 'tresc' => 'Tu ' . $kontrola . '. Wykryliśmy wasz statek. Podajcie kod identyfikacyjny i cel wizyty, czekajcie na przydział lądowiska.'];
         }
     });
@@ -752,10 +752,10 @@ function ruch_opcje(string $uid, array $karta, array $skad, array $cel, array $p
 function ruch_dokoncz(string $uid): void
 {
     $k = wczytaj('karty', [])[$uid]['podroz'] ?? null;
-    if (!$k || time() < (int) $k['koniec']) return;
+    if (!$k || czas_teraz() < (int) $k['koniec']) return;
     zmien('karty', function (&$karty) use ($uid) {
         $p = $karty[$uid]['podroz'] ?? null;
-        if (!$p || time() < (int) $p['koniec']) return;
+        if (!$p || czas_teraz() < (int) $p['koniec']) return;
         $karty[$uid]['pozycja'] = array_merge($karty[$uid]['pozycja'] ?? [], [
             'lokacja' => $p['cel'], 'miejsce' => $p['cel_nazwa'], 'planeta' => $p['planeta'],
             'budynek' => str_starts_with($p['cel'], 'b:') ? substr($p['cel'], 2) : '',
@@ -950,7 +950,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             $bank = wczytaj('bank', ['konta' => []]);
             $wynik = [
                 'gotowka' => (int) ($karta['gotowka'] ?? 0), 'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0,
-                'podroz' => $karta['podroz'] ?? null, 'teraz' => time(), 'gdzie' => $gdzie, 'planeta' => null, 'miejsca' => [], 'statki' => [], 'pojazdy' => [],
+                'podroz' => $karta['podroz'] ?? null, 'teraz' => czas_teraz(), 'gdzie' => $gdzie, 'planeta' => null, 'miejsca' => [], 'statki' => [], 'pojazdy' => [],
             ];
             if ($gdzie) {
                 $pl = ruch_planeta($gdzie['planeta']);
@@ -985,7 +985,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                         'watek' => $watek ? ['wiadomosci' => array_slice($watek['wiadomosci'], -12), 'czeka' => !empty($watek['czeka'])] : null,
                         'nazwa' => $st['nazwa'] ?? '?', 'w_locie' => !empty($st['w_locie']), 'cel' => $st['cel'] ?? '',
                         'eta' => (int) ($st['skok']['eta_plan'] ?? 0),
-                        'gotowy' => !empty($st['przygotowanie']) && time() >= $st['przygotowanie']['gotowy'], 'paliwo' => (int) ($st['paliwo'] ?? 0),
+                        'gotowy' => !empty($st['przygotowanie']) && czas_teraz() >= $st['przygotowanie']['gotowy'], 'paliwo' => (int) ($st['paliwo'] ?? 0),
                         'scena' => $sc['scena'] ?? '', 'od_zmiany_ms' => teraz_ms() - (int) ($sc['zmieniono'] ?? 0), 'wznoszenie_ms' => CZAS_WZNOSZENIA_MS,
                     ];
                 }
@@ -1160,7 +1160,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             zmien('karty', function (&$k) use ($u, $cel, $wybor, $sekundy) {
                 $k[$u['id']]['podroz'] = [
                     'cel' => $cel['klucz'], 'cel_nazwa' => $cel['nazwa'], 'planeta' => $cel['planeta'],
-                    'srodek' => $wybor['nazwa'], 'minuty' => $wybor['minuty'], 'start' => time(), 'koniec' => time() + $sekundy,
+                    'srodek' => $wybor['nazwa'], 'minuty' => $wybor['minuty'], 'start' => czas_teraz(), 'koniec' => czas_teraz() + $sekundy,
                 ];
             });
             // Pojazd jedzie razem z postacią.
@@ -1247,7 +1247,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                     foreach ($f['dane']['flota'] as &$s) {
                         if ($s['id'] !== $sid) continue;
                         if (($s['stan'] ?? 'sprawny') !== 'sprawny') blad("Statek nie jest sprawny ({$s['stan']}).");
-                        if (!empty($s['przygotowanie']) && time() < $s['przygotowanie']['gotowy']) blad('Obsługa naziemna już trwa.');
+                        if (!empty($s['przygotowanie']) && czas_teraz() < $s['przygotowanie']['gotowy']) blad('Obsługa naziemna już trwa.');
                         $hangar = $lok[$s['hangar'] ?? ''] ?? null;
                         if (!$hangar) blad('Statek nie stoi w żadnym hangarze.');
                         $o = ruch_obsluga($s, $hangar);
@@ -1257,7 +1257,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                             if ($wyn !== 'ok') blad('Rachunek firmy nie pokrywa kosztu paliwa (' . $o['koszt'] . ' kr).');
                         }
                         $s['paliwo'] = 100;
-                        $s['przygotowanie'] = ['start' => time(), 'gotowy' => time() + czas_trwania($o['minuty']), 'minuty' => $o['minuty']];
+                        $s['przygotowanie'] = ['start' => czas_teraz(), 'gotowy' => czas_teraz() + czas_trwania($o['minuty']), 'minuty' => $o['minuty']];
                         return $o + ['gotowy' => $s['przygotowanie']['gotowy']];
                     }
                 }
@@ -1276,7 +1276,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             foreach (ruch_statki($u['id'], $gdzie['planeta'] ?? '', $lok) as $s) {
                 if ($s['klucz'] !== $klucz) continue;
                 if (($gdzie['klucz'] ?? '') !== $s['hangar']['klucz']) blad('Najpierw dotrzyj do hangaru: ' . $s['hangar']['nazwa'] . '.');
-                if (empty($s['przygotowanie']) || time() < $s['przygotowanie']['gotowy']) blad('Obsługa naziemna jeszcze trwa.');
+                if (empty($s['przygotowanie']) || czas_teraz() < $s['przygotowanie']['gotowy']) blad('Obsługa naziemna jeszcze trwa.');
                 zmien('karty', function (&$k) use ($u, $s) {
                     $k[$u['id']]['pozycja']['lokacja'] = 's:' . $s['klucz'];
                     $k[$u['id']]['pozycja']['miejsce'] = 'Pokład: ' . $s['nazwa'];
@@ -1317,7 +1317,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             $statek = ruch_statek($klucz);
             if (!$statek) blad('Nie jesteś na pokładzie statku.');
             if (!empty($statek['w_locie'])) blad('Statek już jest w powietrzu.');
-            if (empty($statek['przygotowanie']) || time() < $statek['przygotowanie']['gotowy']) blad('Statek nie przeszedł obsługi naziemnej.');
+            if (empty($statek['przygotowanie']) || czas_teraz() < $statek['przygotowanie']['gotowy']) blad('Statek nie przeszedł obsługi naziemnej.');
             $planeta = ruch_planeta($statek['lokalizacja'] ?? '');
             $hangar = ruch_lokacje()[$statek['hangar'] ?? '']['nazwa'] ?? 'hangar';
             ruch_zmien_statek($klucz, function (&$s) {
@@ -1390,7 +1390,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                 if (($l[$klucz]['planeta'] ?? '') !== $pl['id']) {
                     $l[$klucz] = ['planeta' => $pl['id'], 'kontrola' => trim($pl['kontrola']), 'przydzial' => '', 'wiadomosci' => []];
                 }
-                $l[$klucz]['wiadomosci'][] = ['od' => 'statek', 'autor' => $u['postac'] . ' (' . $statek['nazwa'] . ')', 'tresc' => $tresc, 'czas' => date('c')];
+                $l[$klucz]['wiadomosci'][] = ['od' => 'statek', 'autor' => $u['postac'] . ' (' . $statek['nazwa'] . ')', 'tresc' => $tresc, 'czas' => date('c', czas_teraz())];
                 $l[$klucz]['czeka'] = true;
                 return $l[$klucz];
             });
@@ -1398,7 +1398,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             $npc = lacznosc_odpowiedz_npc($klucz, $watek);
             if ($npc) {
                 zmien('lacznosc', function (&$l) use ($klucz, $npc) {
-                    $l[$klucz]['wiadomosci'][] = $npc + ['od' => 'kontrola', 'czas' => date('c')];
+                    $l[$klucz]['wiadomosci'][] = $npc + ['od' => 'kontrola', 'czas' => date('c', czas_teraz())];
                     $l[$klucz]['czeka'] = false;
                 });
             }
@@ -1425,7 +1425,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                 if (($l[$klucz]['planeta'] ?? '') !== $pl['id']) {
                     $l[$klucz] = ['planeta' => $pl['id'], 'kontrola' => trim((string) ($pl['kontrola'] ?? '')), 'przydzial' => '', 'wiadomosci' => []];
                 }
-                $l[$klucz]['wiadomosci'][] = ['od' => 'kontrola', 'autor' => $l[$klucz]['kontrola'] ?: 'Kontrola lotów', 'tresc' => $tresc, 'czas' => date('c')];
+                $l[$klucz]['wiadomosci'][] = ['od' => 'kontrola', 'autor' => $l[$klucz]['kontrola'] ?: 'Kontrola lotów', 'tresc' => $tresc, 'czas' => date('c', czas_teraz())];
                 if ($przydzial !== '') $l[$klucz]['przydzial'] = $przydzial;
                 $l[$klucz]['czeka'] = false;
             });

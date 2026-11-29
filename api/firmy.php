@@ -127,7 +127,7 @@ function test_ocena(array $statystyki, ?array $poprzednia, string $tester): arra
     if (!$statystyki) blad('Tej osoby nie da się ocenić testem.');
     $ostatni = isset($poprzednia['data']) ? strtotime($poprzednia['data']) : 0;
     $nastepny = $ostatni + TEST_CO_ILE_DNI * 86400;
-    if ($ostatni && time() < $nastepny) blad('Kolejny test tej osoby będzie możliwy ' . date('d.m.Y', $nastepny) . '.');
+    if ($ostatni && czas_teraz() < $nastepny) blad('Kolejny test tej osoby będzie możliwy ' . date('d.m.Y', $nastepny) . '.');
     $wyniki = [];
     foreach ($statystyki as $k => $v) {
         $z = max(1, min(10, (int) $v + random_int(-2, 2)));
@@ -139,7 +139,7 @@ function test_ocena(array $statystyki, ?array $poprzednia, string $tester): arra
             default => 'wybitnie',
         };
     }
-    return ['data' => date('c'), 'wyniki' => $wyniki, 'tester' => $tester];
+    return ['data' => date('c', czas_teraz()), 'wyniki' => $wyniki, 'tester' => $tester];
 }
 
 function oczysc_statystyki($st): array
@@ -438,7 +438,7 @@ function firma_uzgodnij_spolki(): array
 
 function transport_sprawdz_szlak(array $szlak, array $dane, array $katalog, bool $w_trasie = false): array
 {
-    return handel_symuluj($szlak, $dane, $katalog, date('Y-m-d'), null, $w_trasie)['problemy'];
+    return handel_symuluj($szlak, $dane, $katalog, date('Y-m-d', czas_teraz()), null, $w_trasie)['problemy'];
 }
 
 function transport_ustaw_stan_statku(array &$dane, string $statek, string $stan): void
@@ -635,7 +635,7 @@ function transport_operacja(array &$firma, string $op, array $w, array $u, bool 
             $s['id'] = $s['id'] ?: id();
             $s['status'] = $op === 'szlak_zglos' ? 'zgloszony' : 'szkic';
             $s['autor'] = $u['postac'];
-            $s['zmieniono'] = date('c');
+            $s['zmieniono'] = date('c', czas_teraz());
             $s['uwagi'] = $stary['uwagi'] ?? '';
             $s['dziennik'] = $stary['dziennik'] ?? [];
             $dane['szlaki'] = array_values(array_filter($dane['szlaki'], fn($x) => $x['id'] !== $s['id']));
@@ -648,7 +648,7 @@ function transport_operacja(array &$firma, string $op, array $w, array $u, bool 
                 if ($x['id'] !== ($w['id'] ?? '')) continue;
                 if (empty($x['auto']) || !in_array($x['status'], ['w_realizacji', 'wstrzymany'], true)) blad('Ten kurs nie jest automatyczny albo już nie działa.');
                 $x['status'] = 'zakonczony';
-                $x['zmieniono'] = date('c');
+                $x['zmieniono'] = date('c', czas_teraz());
                 transport_ustaw_stan_statku($dane, $x['statek'], 'sprawny');
                 return ['ok' => true];
             }
@@ -661,7 +661,7 @@ function transport_operacja(array &$firma, string $op, array $w, array $u, bool 
                 if ($x['status'] !== 'wstrzymany') blad('Ten kurs nie jest wstrzymany.');
                 $x['status'] = 'w_realizacji';
                 $x['uwagi'] = '';
-                $x['nastepny'] = date('c', time() + $x['co_dni'] * 86400);
+                $x['nastepny'] = date('c', czas_teraz() + $x['co_dni'] * 86400);
                 return ['ok' => true];
             }
             blad('Nie ma takiego kursu.', 404);
@@ -719,7 +719,7 @@ function obsluz_firmy(string $akcja, bool $post): void
                     'katalog' => katalog_dla_gracza($u),
                     'finanse' => $finanse,
                     'kandydaci' => kandydaci_dla_firmy($f),
-                    'ceny' => handel_ceny_dnia(katalog_dla_konta(katalog(), $u), date('Y-m-d')),
+                    'ceny' => handel_ceny_dnia(katalog_dla_konta(katalog(), $u), date('Y-m-d', czas_teraz())),
                 ]);
             }
             blad('Nie ma takiej firmy.', 404);
@@ -757,7 +757,7 @@ function obsluz_firmy(string $akcja, bool $post): void
                 if ($f['id'] !== ($w['firma'] ?? '')) continue;
                 if (!firma_rola($f, $u['id']) && $u['rola'] !== 'mg') blad('Brak dostępu.', 403);
                 // Problemy planu i wycena po dzisiejszym kursie giełdowym (bez wpływu kapitana).
-                $sym = handel_symuluj(transport_oczysc_szlak($w['szlak'] ?? []), $f['dane'] + firma_dane_puste($f['profil']), katalog(), date('Y-m-d'));
+                $sym = handel_symuluj(transport_oczysc_szlak($w['szlak'] ?? []), $f['dane'] + firma_dane_puste($f['profil']), katalog(), date('Y-m-d', czas_teraz()));
                 odpowiedz(['problemy' => $sym['problemy'], 'wycena' => ['koszt' => $sym['koszt'], 'przychod' => $sym['przychod'], 'zysk' => $sym['zysk'], 'pozycje' => $sym['pozycje']]]);
             }
             blad('Nie ma takiej firmy.', 404);
@@ -1159,19 +1159,19 @@ function obsluz_firmy(string $akcja, bool $post): void
                         }
                         if ($status === 'w_realizacji') {
                             transport_ustaw_stan_statku($f['dane'], $s['statek'], 'w trasie');
-                            if (!empty($s['auto'])) $s['nastepny'] = date('c', time() + $s['co_dni'] * 86400);
+                            if (!empty($s['auto'])) $s['nastepny'] = date('c', czas_teraz() + $s['co_dni'] * 86400);
                         }
                         if ($status === 'odrzucony' && $s['status'] === 'w_realizacji') transport_ustaw_stan_statku($f['dane'], $s['statek'], 'sprawny');
                         if ($status === 'zakonczony' && !empty($s['auto'])) {
                             transport_ustaw_stan_statku($f['dane'], $s['statek'], 'sprawny'); // zatrzymanie automatu
                         } elseif ($status === 'zakonczony') {
-                            $wpis = handel_wykonaj($f, $s, date('Y-m-d'), true);
+                            $wpis = handel_wykonaj($f, $s, date('Y-m-d', czas_teraz()), true);
                             if (!$wpis['ok']) blad('Nie można rozliczyć kursu: ' . $wpis['opis']);
                             $s['dziennik'][] = $wpis;
                         }
                         $s['status'] = $status;
                         $s['uwagi'] = $uwagi;
-                        $s['zmieniono'] = date('c');
+                        $s['zmieniono'] = date('c', czas_teraz());
                         return;
                     }
                 }

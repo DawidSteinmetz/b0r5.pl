@@ -241,7 +241,7 @@ function handel_wykonaj(array &$firma, array $szlak, string $dzien, bool $przest
 
 function handel_automaty(): void
 {
-    $teraz = time();
+    $teraz = czas_teraz();
     $czy = false;
     foreach (wczytaj('firmy', ['firmy' => []])['firmy'] as $f) {
         foreach ($f['dane']['szlaki'] ?? [] as $s) {

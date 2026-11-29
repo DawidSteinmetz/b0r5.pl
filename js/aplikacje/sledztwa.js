@@ -5,7 +5,7 @@
 // Projekt: narzedzia/sledztwa/PROJEKT.md. API: api/sledztwa.php. Gracz nigdy nie dostaje prawdy o sprawie ani
 // informacji, który lokal jest fabularny.
 
-import { h, wyczysc, czasGry } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 
 const STAN = {
@@ -141,7 +141,7 @@ export default {
     const WINDA_XY = { x: -WINDA / 2, y: GLEB + KOR / 2 };
     const wWindzie = () => d && d.droid.stan !== 'w_drodze' && d.droid.pokoj === 'korytarz' && d.droid.x < 0;
     // Etap drogi na inne piętro: 'idzie' (do windy) albo 'jedzie' (winda w ruchu); null — droid nie jedzie windą.
-    const postepDrogi = () => 1 - Math.max(0, (koniecDrogi - Date.now()) / 1000) / Math.max(1, calaDroga);
+    const postepDrogi = () => 1 - Math.max(0, (koniecDrogi - terazMs()) / 1000) / Math.max(1, calaDroga);
     function jazdaWindy() {
       if (!d || d.droid.stan !== 'w_drodze' || !d.droid.cel) return null;
       const inne = d.droid.cel.poziom !== d.plan.poziom || d.droid.cel.budynek_id !== d.plan.budynek_id;
@@ -183,7 +183,7 @@ export default {
       const { droid } = d;
       const tr = droid.trasa;
       if (!tr || !tr.punkty?.length) return null;
-      const postep = 1 - Math.max(0, (koniecDrogi - Date.now()) / 1000) / Math.max(1, calaDroga);
+      const postep = 1 - Math.max(0, (koniecDrogi - terazMs()) / 1000) / Math.max(1, calaDroga);
       // Odcinek widoczny na tym piętrze: od → do (ułamki całej drogi). Przed nim (piętro celu) — droid wysiada z windy;
       // po nim: na tym samym piętrze — punkt docelowy, na inne piętro — droid w windzie, dopóki jedzie.
       const od = tr.od ?? 0;
@@ -836,7 +836,7 @@ export default {
         ekran.append(h('div', { style: 'flex:1;display:grid;place-items:center;text-align:center;padding:20px' }, h('div',
           h('div', { style: 'font-size:22px;letter-spacing:4px;margin-bottom:10px' }, 'NOŚNIK ZABEZPIECZONY'),
           h('div', `Poziom zabezpieczenia: ${k.zabezpieczenie} · ${k.opis || ''}`),
-          doBlokady && doBlokady > new Date() ? h('div', { style: 'color:var(--zly);margin-top:6px' }, `Tryb blokady do ${czasGry(doBlokady)}.`) : null,
+          doBlokady && doBlokady > terazData() ? h('div', { style: 'color:var(--zly);margin-top:6px' }, `Tryb blokady do ${czasGry(doBlokady)}.`) : null,
           h('div', { style: 'margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap' },
             przycisk('Złam zabezpieczenie (Intelekt + Komputery)', async () => {
               const r = await zawolaj('sledztwo_zlam', { przedmiot_id: k.przedmiot_id }, (x) => `${x.udana ? 'Zabezpieczenie złamane.' : 'Nie udało się.'} ${x.opis}`);
@@ -1081,7 +1081,7 @@ export default {
         // Nowe tropy od ostatniego otwarcia notatnika — wczytaj go od nowa.
         if (notatnik && d.tropy_ile !== notatnik.tropy.length) notatnik = null;
         if (d.droid.stan === 'w_drodze') {
-          koniecDrogi = Date.now() + d.droid.zostalo_s * 1000;
+          koniecDrogi = terazMs() + d.droid.zostalo_s * 1000;
           calaDroga = d.droid.zostalo_s / Math.max(0.0001, 1 - d.droid.postep);
         }
         if (d.rozmowa && (!rozmowa || rozmowa.id !== d.rozmowa.id)) await odswiezRozmowe(d.rozmowa.id);

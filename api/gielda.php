@@ -405,7 +405,7 @@ function gielda_krok(float $poprzedni, array $i, array $g, string $dzien, ?array
 function gielda_dociagnij(): array
 {
     $g = gielda_definicje();
-    $dzis = date('Y-m-d');
+    $dzis = date('Y-m-d', czas_teraz());
     $db = polaczenie_bazy();
     $not = [];
     $rows = $db->query('SELECT i.symbol,k.data,k.kurs FROM kursy_dzienne k JOIN instrumenty i ON i.id=k.instrument_id WHERE k.data <= CURDATE() ORDER BY i.id,k.data')->fetchAll(PDO::FETCH_ASSOC);
@@ -446,7 +446,7 @@ function gielda_dociagnij(): array
 // więc wydarzenie zaczynające się dziś działa od razu. Historia sprzed dziś się nie zmienia.
 function gielda_przelicz_dzis(): void
 {
-    $dzis = date('Y-m-d');
+    $dzis = date('Y-m-d', czas_teraz());
     $db = polaczenie_bazy();
     $db->prepare('DELETE FROM kursy_dzienne WHERE data=?')->execute([$dzis]);
 }
@@ -528,7 +528,7 @@ function obsluz_gielda(string $akcja, bool $post): void
                     'kurs'=>$ostatni, 'poprzedni'=>$poprzedni, 'seria'=>array_slice($c, -30),
                 ];
             }
-            odpowiedz(['dzien'=>date('Y-m-d'), 'gieldy'=>$gieldy, 'instrumenty'=>$lista,
+            odpowiedz(['dzien'=>date('Y-m-d', czas_teraz()), 'gieldy'=>$gieldy, 'instrumenty'=>$lista,
                 'prowizja'=>0, 'portfel'=>['pozycje'=>[], 'historia'=>[]], 'saldo'=>0, 'publiczny'=>true]);
 
         case 'gielda':
@@ -546,7 +546,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             }
             $bank = wczytaj('bank', bank_pusty());
             odpowiedz([
-                'dzien' => date('Y-m-d'), 'gieldy' => $g['gieldy'], 'instrumenty' => $lista, 'prowizja' => $g['ustawienia']['prowizja'],
+                'dzien' => date('Y-m-d', czas_teraz()), 'gieldy' => $g['gieldy'], 'instrumenty' => $lista, 'prowizja' => $g['ustawienia']['prowizja'],
                 'portfel' => ['pozycje' => $portfel['pozycje'], 'historia' => array_slice(array_reverse($portfel['historia']), 0, 30)],
                 'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0,
             ]);
@@ -600,7 +600,7 @@ function obsluz_gielda(string $akcja, bool $post): void
                 $db->prepare('INSERT INTO transakcje_gieldowe (podmiot_id,instrument_id,strona,ilosc,kurs,prowizja,czas_utc) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())')->execute([$pid,$iid,$typ==='kup'?'kupno':'sprzedaz',$ilosc,$kurs,$prowizja]);
                 $db->commit();
             } catch (Throwable $e) { if($db->inTransaction()) $db->rollBack(); throw $e; }
-            $wpis=['data'=>date('c'),'typ'=>$typ,'symbol'=>$sym,'ilosc'=>$ilosc,'kurs'=>$kurs,'wartosc'=>$wartosc,'prowizja'=>$prowizja];
+            $wpis=['data'=>date('c', czas_teraz()),'typ'=>$typ,'symbol'=>$sym,'ilosc'=>$ilosc,'kurs'=>$kurs,'wartosc'=>$wartosc,'prowizja'=>$prowizja];
             odpowiedz(['ok' => true, 'transakcja' => $wpis]);
 
         // ----- panel MG -----
@@ -654,7 +654,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             $historia = array_slice($n['c'], -120);
             $g = gielda_definicje();
             $kurs = (float) end($n['c']);
-            $dzien = date('Y-m-d');
+            $dzien = date('Y-m-d', czas_teraz());
             $prognoza = [];
             $bez = [];
             $kursBez = $kurs;
@@ -665,7 +665,7 @@ function obsluz_gielda(string $akcja, bool $post): void
                 $prognoza[] = $kurs;
                 $bez[] = $kursBez;
             }
-            odpowiedz(['historia' => $historia, 'prognoza' => $prognoza, 'bez_wydarzen' => $bez, 'dzis' => date('Y-m-d')]);
+            odpowiedz(['historia' => $historia, 'prognoza' => $prognoza, 'bez_wydarzen' => $bez, 'dzis' => date('Y-m-d', czas_teraz())]);
 
         case 'mg_gielda_przelicz':
             // Przelicza tylko dzisiejszy kurs. Zaimportowana historia z SQL pozostaje zachowana.

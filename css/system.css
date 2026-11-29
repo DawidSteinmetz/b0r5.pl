@@ -261,6 +261,8 @@ html.aurebesh-klasyczny { --czcionka: var(--aur-original); }
 .pulpit-glowa { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 8px 0 28px; flex-wrap: wrap; }
 .pulpit-zegar { font-size: clamp(44px, 9vw, 84px); line-height: 1; color: var(--akcent); letter-spacing: 0.04em; }
 .pulpit-data { color: var(--tekst-slaby); margin-top: 6px; letter-spacing: 0.1em; }
+.swiat-znacznik { color: var(--zph); }
+.swiat-znacznik:empty { display: none; }
 .pulpit-ktos { text-align: right; color: var(--tekst-slaby); font-size: 14px; line-height: 1.6; }
 .pulpit-ktos b { color: var(--tekst); font-weight: normal; }
 

@@ -1,6 +1,6 @@
 // Ustawienia: alfabet (moduł ZPH), jasność, informacje o urządzeniu, blokada.
 
-import { h, wyczysc } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czasGry } from '../rdzen/narzedzia.js';
 import { URZADZENIE } from '../rdzen/urzadzenie.js';
 import { api } from '../rdzen/api.js';
 
@@ -54,6 +54,39 @@ export default {
     };
     rysujWtyczki();
 
+    // Świat: gra właściwa albo instancja (ten sam kod i mechaniki, inny czas i tempo). Konto jest wspólne.
+    const swiat = h('div');
+    const rysujSwiat = async () => {
+      let d;
+      try { d = await api('instancje'); } catch (e) { return wyczysc(swiat).append(h('div.komunikat.blad', e.message)); }
+      const b = d.biezaca, z = b.zegar;
+      const wybierz = async (kod) => {
+        try { await api('instancja_wybierz', { kod: kod || '' }); location.reload(); } catch (e) { swiat.append(h('div.komunikat.blad', e.message)); }
+      };
+      const tempoTekst = !z ? 'czas realny' : z.wstrzymany ? 'pauza' : `x${z.tempo}`;
+      const mg = [];
+      if (z && u.rola === 'mg') {
+        const tempo = h('input', { type: 'number', min: 1, step: 1, value: z.tempo_ustawione, style: 'width:90px' });
+        const zapisz = async (zmiana) => {
+          try { await api('mg_zegar', zmiana); rysujSwiat(); } catch (e) { swiat.append(h('div.komunikat.blad', e.message)); }
+        };
+        mg.push(h('div.rzad', { style: 'margin-top:12px;gap:8px;flex-wrap:wrap' },
+          h('label.maly-tekst', 'Tempo (MG)'), tempo,
+          h('button.przycisk.maly', { onclick: () => zapisz({ tempo: Number(tempo.value) }) }, 'Ustaw'),
+          h('button.przycisk.drugi.maly', { onclick: () => zapisz({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? 'Wznów' : 'Pauza')),
+          z.dogonil ? h('p.slaby.maly-tekst', 'Świat dogonił dzisiaj — płynie dalej x1.') : null);
+      }
+      wyczysc(swiat).append(
+        h('table.tabela',
+          wiersz('Bieżący świat', b.nazwa),
+          wiersz('Czas świata', z ? czasGry(z.teraz) : czasGry()),
+          wiersz('Tempo', tempoTekst)),
+        h('div.rzad', { style: 'margin-top:12px;gap:8px;flex-wrap:wrap' }, d.instancje.map((i) =>
+          h('button.przycisk.maly' + ((i.kod || null) === (b.kod || null) ? '' : '.drugi'), { disabled: (i.kod || null) === (b.kod || null), onclick: () => wybierz(i.kod) }, i.nazwa))),
+        ...mg);
+    };
+    rysujSwiat();
+
     w.append(
       h('div.app-glowa', h('h1', 'Ustawienia')),
       h('div.panel', { style: 'border-color: var(--zph)' },
@@ -67,6 +100,10 @@ export default {
         h('div.rzad', { style: 'margin-top:12px' }, h('div.pole.rozpycha', { style: 'margin:0' }, h('label', 'Klucz instalacyjny'), klucz),
           h('button.przycisk', { type: 'submit', style: 'align-self:flex-end' }, 'Zainstaluj')),
         wynik),
+      h('div.panel',
+        h('h2', 'Świat'),
+        h('p.slaby.maly-tekst', 'Gra właściwa albo instancja: ten sam świat i te same mechaniki, inny czas i tempo. Konto jest wspólne, postacie i majątek osobne.'),
+        swiat),
       h('div.panel',
         h('h2', 'Ekran'),
         h('div.pole', h('label', 'Jasność'), jasnosc)),

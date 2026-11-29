@@ -7,7 +7,7 @@
 // - daty zapisujemy jako dzień|miesiąc|rok, a święta jako H|numer|rok;
 // - sześć kultur zmienia nazwy miesięcy, dni tygodnia i święta (oraz kolor akcentu).
 
-import { h, wyczysc, iso, pamiec, dataGry, normDni, dimMiesiaca as dim, rokGST } from '../rdzen/narzedzia.js';
+import { h, wyczysc, iso, pamiec, dataGry, normDni, dimMiesiaca as dim, rokGST, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { KULTURY } from '../rdzen/kultury.js';
 
@@ -22,7 +22,7 @@ export default {
   ikona: '<rect x="8" y="12" width="32" height="28" rx="2"/><path d="M8 20h32M16 8v8M32 8v8M15 27h4M22 27h4M29 27h4M15 33h4M22 33h4"/>',
 
   uruchom(w, ctx) {
-    const dzis = new Date();
+    const dzis = terazData();
     let kur = new Date(dzis.getFullYear(), dzis.getMonth(), 1);
     let wpisy = [];
     let kulturaId = pamiec.czytaj('kultura', 'imperial_coruscant');
@@ -148,7 +148,7 @@ export default {
       if (!wybrane?.length || wyborOtwarty) return wyborKultur();
       const k = K();
       const y = kur.getFullYear(), m = kur.getMonth(), mon = m + 1, ig = rokGry(y);
-      const razem = dim(y, m), norm = normDni(y, m), dzisIso = iso(new Date());
+      const razem = dim(y, m), norm = normDni(y, m), dzisIso = iso(terazData());
       korzen.style.setProperty('--akcent', k.akcent);
       korzen.style.setProperty('--akcent-2', k.akcent2);
 
@@ -223,7 +223,7 @@ export default {
             h('button.przycisk.drugi.maly', { onclick: () => { kur = new Date(y, m - 1, 1); rysuj(); }, 'aria-label': 'Poprzedni miesiąc' }, '←'),
             h('div.kal-etykieta', `${k.miesiace[m]} // M.${mon}`),
             h('button.przycisk.drugi.maly', { onclick: () => { kur = new Date(y, m + 1, 1); rysuj(); }, 'aria-label': 'Następny miesiąc' }, '→'),
-            h('button.przycisk.drugi.maly', { onclick: () => { const d = new Date(); kur = new Date(d.getFullYear(), d.getMonth(), 1); rysuj(); } }, 'Dziś'),
+            h('button.przycisk.drugi.maly', { onclick: () => { const d = terazData(); kur = new Date(d.getFullYear(), d.getMonth(), 1); rysuj(); } }, 'Dziś'),
             gosc ? null : h('button.przycisk.maly', { onclick: eksport }, '⇩ Arkusz'))),
         siatka,
         gosc ? null : rejestr);

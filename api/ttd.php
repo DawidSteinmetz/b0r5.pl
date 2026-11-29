@@ -769,7 +769,14 @@ function ttd_zapas(string $planeta, string $towar, int $t): float
 
 function ttd_zapas_zmien(string $planeta, string $towar, float $zmiana, int $t): void
 {
-    $z = round(ttd_zapas($planeta, $towar, $t) + $zmiana, 1);
+    $przed = ttd_zapas($planeta, $towar, $t);
+    $z = round($przed + $zmiana, 1);
+    // Archiwum cen (migracja 112): cena tuż przed dostawą/zakupem (koniec wygasania zapasu) i zaraz po niej.
+    if (function_exists('archiwum_notuj')) {
+        $r = ttd_rynek($planeta, $towar);
+        archiwum_notuj('rynek', "{$planeta}|{$towar}", $t - 1, ttd_cena($r, $przed));
+        archiwum_notuj('rynek', "{$planeta}|{$towar}", $t, ttd_cena($r, $z));
+    }
     polaczenie_bazy()->prepare('INSERT INTO ttd_zapasy (planeta, towar, zapas_t, czas_s) VALUES (?,?,?,?)
         ON DUPLICATE KEY UPDATE zapas_t = VALUES(zapas_t), czas_s = VALUES(czas_s)')->execute([$planeta, $towar, $z, $t]);
 }

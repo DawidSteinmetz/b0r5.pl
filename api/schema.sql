@@ -2,7 +2,7 @@
 -- PLIK WYNIKOWY: nie edytuj. Zmiany schematu dopisuj jako nową migrację w api/migracje/
 -- i przebuduj: node narzedzia/sql/zbuduj.js
 -- Działającą bazę aktualizuj pojedynczymi migracjami, nie tym plikiem.
--- Zawiera migracje 001–111 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
+-- Zawiera migracje 001–112 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
 -- Prywatnych paczek danych (archiwum/sql/, poza gitem) tu nie ma — importuje się je osobno.
 
 -- =====================================================================
@@ -24144,3 +24144,41 @@ COMMIT;
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v111-szlaki-krotkie-doklejone', 'Szlaki: krótkie odnogi doklejone do sąsiedniego szlaku (bez nazwy lub z nazwą), 113 szlaków bez nazwy')
 ON DUPLICATE KEY UPDATE opis=VALUES(opis);
+
+-- =====================================================================
+-- migracje/112_archiwum_cen.sql
+-- =====================================================================
+
+-- Archiwum cen: punkty przegięcia kursów w czasie świata — 29|11|16.
+-- Instancja „Od Proklamacji” notuje historię cen, żeby ją potem pokazać jako archiwum (punkty + szum między nimi).
+-- 1) archiwum_cen: punkty przegięcia serii (zygzak: ekstremum po zwrocie o więcej niż próg, a w długim trendzie
+--    punkt co 30 dni świata). rodzaj: gielda (klucz = symbol instrumentu CDEX) albo rynek (klucz = „Planeta|KOD”,
+--    cena rynku planety z zapasem po dostawach transportowców). czas_s — czas świata (unix).
+-- 2) archiwum_cen_stan: bieżący stan serii — ostatni punkt, kandydat na ekstremum, ostatnia próbka, kierunek ruchu.
+-- Zapisuje api/archiwum_cen.php (archiwum_notuj) z api/gielda.php (gielda_dociagnij) i api/ttd.php (ttd_zapas_zmien).
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS archiwum_cen (
+  rodzaj VARCHAR(10) NOT NULL,
+  klucz VARCHAR(100) NOT NULL,
+  czas_s BIGINT NOT NULL,
+  cena DECIMAL(18,4) NOT NULL,
+  PRIMARY KEY (rodzaj, klucz, czas_s)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS archiwum_cen_stan (
+  rodzaj VARCHAR(10) NOT NULL,
+  klucz VARCHAR(100) NOT NULL,
+  kierunek TINYINT NOT NULL DEFAULT 0,
+  punkt_s BIGINT NOT NULL,
+  punkt_cena DECIMAL(18,4) NOT NULL,
+  ekstr_s BIGINT NOT NULL,
+  ekstr_cena DECIMAL(18,4) NOT NULL,
+  probka_s BIGINT NOT NULL,
+  probka_cena DECIMAL(18,4) NOT NULL,
+  PRIMARY KEY (rodzaj, klucz)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migracje (wersja, opis) VALUES ('v112-archiwum-cen', 'Archiwum cen: punkty przegięcia kursów giełdy i rynków planet')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);

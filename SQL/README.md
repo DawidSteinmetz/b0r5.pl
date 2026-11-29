@@ -51,3 +51,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 017 | `017_szlaki_bez_nazwy_osobno.sql` (migracja 110, szlaki bez nazwy podzielone na skrzyżowaniach, usunięty odcinek w F-9) | ⬜ do wykonania | ⬜ do wykonania |
 | 018 | `018_szlaki_krotkie_doklejone.sql` (migracja 111, krótkie odnogi szlaków doklejone do sąsiedniego szlaku) | ⬜ do wykonania | ⬜ do wykonania |
 | 019 | `019_gielda_po_proklamacji.sql` (giełda CDEX w instancji: schemat, giełdy, notowania, bez historii i portfela gry właściwej; powiadomienie fabularne) | — | ⬜ do wykonania |
+| 020 | `020_archiwum_cen.sql` (migracja 112, archiwum cen: punkty przegięcia kursów giełdy i rynków planet) | — | ⬜ do wykonania |

@@ -426,6 +426,7 @@ function gielda_dociagnij(): array
             $kurs = round((float)$i['cena'], 2);
             $not[$symbol] = ['od'=>$od,'c'=>[$kurs],'daty'=>[$od]];
             $insert->execute([(int)$iid,$od,$kurs]);
+            if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($od . ' 12:00'), $kurs);
         }
         $ostatni = (string)end($not[$symbol]['daty']);
         $kurs = (float)end($not[$symbol]['c']);
@@ -434,6 +435,8 @@ function gielda_dociagnij(): array
             $ostatni = date('Y-m-d', strtotime($ostatni . ' +1 day'));
             $kurs = gielda_krok($kurs, $i, $g, $ostatni);
             $insert->execute([(int)$iid,$ostatni,$kurs]);
+            // Archiwum cen (migracja 112): każdy nowy dzień kursu przez filtr punktów przegięcia.
+            if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($ostatni . ' 12:00'), $kurs);
             $not[$symbol]['c'][] = $kurs; $not[$symbol]['daty'][] = $ostatni;
         }
     }

@@ -225,7 +225,8 @@ const HANGARY = ['hangar', 'port', 'poklad'];
 
 // Rama okna budynku: obraz z przezroczystym otworem [x0, y0, x1, y1]. `rogi` [lewy, górny, prawy, dolny] to szerokości
 // pasów, które zachowują proporcje; rozciągają się tylko proste odcinki między nimi, więc rama pasuje do każdego ekranu.
-const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233] };
+// `brzeg`: skrajny pas ściany, który przedłuża ramę pod pasek stanu i dok (okno jest wyśrodkowane między nimi).
+const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233], brzeg: 4 };
 function skalaRamy(W, H) {
   const [l, g, p, d] = RAMA_OKNA.rogi;
   const s = Math.max(0.34, Math.min(W / RAMA_OKNA.szer, H / RAMA_OKNA.wys)); // na telefonie rama nie robi się za cienka
@@ -340,6 +341,7 @@ export function utworzScene(canvas) {
   let narysowane = [], zbierane = [];
   let zaznaczona = null; // klucz zaznaczonej gwiazdy
   let kadrYTeraz = 0;
+  let marginesy = { lewo: 0, gora: 0, prawo: 0, dol: 0 }; // części ekranu zasłonięte paskami (px)
 
   function rozmiar() {
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -1276,11 +1278,24 @@ export function utworzScene(canvas) {
 
   // ---------- widok z wybranej lokacji (obraz z przezroczystym niebem) ----------
 
+  // Rama okna: w budynkach, a w lokacjach z własnym widokiem także w miejscach rodzaju „inne” (np. sama dzielnica).
+  // Za grafiką miejsca z oknem `wnetrze` jest puste (rysuj), więc druga rama się nie pojawi.
+  const zOknem = () => OKNA_BUDYNKOW.includes(stan.wnetrze)
+    || (stan.wnetrze === 'inne' && Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || ''));
+
+  // Pole na ramę okna: ekran bez pasków; gdy zostaje z niego za mało — cały ekran.
+  function poleRamy() {
+    const { lewo, gora, prawo, dol } = marginesy;
+    const p = { x: lewo, y: gora, w: w - lewo - prawo, h: h - gora - dol };
+    return p.w >= 120 && p.h >= 120 ? p : { x: 0, y: 0, w, h };
+  }
+
   // Widoczna część sceny: ekran, a przy ramie (okno budynku, wrota hangaru) tylko jej otwór.
   function kadrWidoku() {
-    if (OKNA_BUDYNKOW.includes(stan.wnetrze) && obrazGrafiki(RAMA_OKNA.plik)) {
-      const s = skalaRamy(w, h), [x0, y0, x1, y1] = RAMA_OKNA.otwor;
-      return { x: x0 * s, y: y0 * s, w: w - (x0 + RAMA_OKNA.szer - x1) * s, h: h - (y0 + RAMA_OKNA.wys - y1) * s };
+    if (zOknem() && obrazGrafiki(RAMA_OKNA.plik)) {
+      const pole = poleRamy(), s = skalaRamy(pole.w, pole.h), [x0, y0, x1, y1] = RAMA_OKNA.otwor;
+      return { x: pole.x + x0 * s, y: pole.y + y0 * s,
+        w: pole.w - (x0 + RAMA_OKNA.szer - x1) * s, h: pole.h - (y0 + RAMA_OKNA.wys - y1) * s };
     }
     const [l, p, g, d] = HANGARY.includes(stan.wnetrze) ? [0, 1, 0.32, 0.7] : [0, 1, 0, 1];
     const x = Math.max(w * l, -kadrX), y = Math.max(h * g, -kadrYTeraz);
@@ -1461,22 +1476,25 @@ export function utworzScene(canvas) {
     rysujRame(stan.wnetrze);
   }
 
-  // Okno budynku: rama złożona z dziewięciu części (rogi w proporcji), liczona raz na rozmiar ekranu.
+  // Okno budynku: rama złożona z części (rogi w proporcji, skrajny pas przedłużony pod paski ekranu),
+  // liczona raz na rozmiar ekranu i położenie pasków.
   let ramaOkna = null; // { klucz, plotno }
   function rysujRameOkna() {
     const img = obrazGrafiki(RAMA_OKNA.plik);
     if (!img || w < 2 || h < 2) return;
-    const klucz = `${w}x${h}x${dpr}`;
+    const pole = poleRamy();
+    const klucz = [w, h, dpr, pole.x, pole.y, pole.w, pole.h].join('|');
     if (ramaOkna?.klucz !== klucz) {
       const c = document.createElement('canvas');
       c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-      const g = c.getContext('2d'), s = skalaRamy(w, h) * dpr, [l, gora, p, d] = RAMA_OKNA.rogi;
-      // Granice części w całych pikselach, żeby między nimi nie było szpar.
-      const zx = [0, l, RAMA_OKNA.szer - p, RAMA_OKNA.szer], zy = [0, gora, RAMA_OKNA.wys - d, RAMA_OKNA.wys];
-      const nx = [0, Math.round(l * s), c.width - Math.round(p * s), c.width];
-      const ny = [0, Math.round(gora * s), c.height - Math.round(d * s), c.height];
-      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-        if (i === 1 && j === 1) continue; // sam otwór
+      const g = c.getContext('2d'), s = skalaRamy(pole.w, pole.h), [l, gora, p, d] = RAMA_OKNA.rogi, b = RAMA_OKNA.brzeg;
+      // Granice części: w obrazie i na ekranie (w całych pikselach, żeby między częściami nie było szpar).
+      const wObrazie = (rozmiar, a, z) => [0, b, a, rozmiar - z, rozmiar - b, rozmiar];
+      const naEkranie = (od, dl, a, z, koniec) => [0, ...[od + b * s, od + a * s, od + dl - z * s, od + dl - b * s].map((v) => Math.round(v * dpr)), koniec];
+      const zx = wObrazie(RAMA_OKNA.szer, l, p), zy = wObrazie(RAMA_OKNA.wys, gora, d);
+      const nx = naEkranie(pole.x, pole.w, l, p, c.width), ny = naEkranie(pole.y, pole.h, gora, d, c.height);
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+        if (i === 2 && j === 2) continue; // sam otwór
         g.drawImage(img, zx[i], zy[j], zx[i + 1] - zx[i], zy[j + 1] - zy[j], nx[i], ny[j], nx[i + 1] - nx[i], ny[j + 1] - ny[j]);
       }
       ramaOkna = { klucz, plotno: c };
@@ -1486,7 +1504,7 @@ export function utworzScene(canvas) {
 
   // Rama okna (biuro, hotel…) na cały ekran albo wrota hangaru na kwadratowym wzorze. Na zewnątrz — bez ramy.
   function rysujRame(wnetrze) {
-    if (OKNA_BUDYNKOW.includes(wnetrze)) { rysujRameOkna(); return; }
+    if (zOknem()) { rysujRameOkna(); return; }
     if (!HANGARY.includes(wnetrze)) return;
     ctx.save();
     ctx.fillStyle = '#0a0e12';
@@ -1770,6 +1788,8 @@ export function utworzScene(canvas) {
       start = performance.now();
     },
     slonceWidoczne,
+    // Części ekranu zasłonięte paskiem stanu, dokiem i wcięciami telefonu (px): okno środkuje się w reszcie.
+    ustawMarginesy(m) { marginesy = m; },
     // Gwiazda najbliżej punktu ekranu (px względem płótna), niezasłonięta ramą okna; albo null.
     // Gwiazdy układów łapią się z 16 px, drobne gwiazdy tła z 7 px (inaczej każdy klik trafiałby w tło).
     gwiazdaPod(px, py) {

@@ -198,6 +198,17 @@ const plotno = h('canvas#scena', { 'aria-hidden': 'true' });
 document.getElementById('ekran').prepend(plotno);
 const scena = utworzScene(plotno);
 let stanSceny = pamiec.czytaj('scena', null);
+// Okno w tle jest wyśrodkowane w widocznej części ekranu (między paskiem stanu a dokiem, które bywają ukryte).
+const mierzWidocznePole = () => {
+  // Na wąskim ekranie pulpit bywa szerszy od ekranu (pasek się nie mieści): wtedy margines to 0, nie mniej.
+  const p = document.getElementById('pulpit'), e = document.getElementById('ekran');
+  scena.ustawMarginesy({ lewo: p.offsetLeft, gora: p.offsetTop,
+    prawo: Math.max(0, e.clientWidth - p.offsetLeft - p.offsetWidth),
+    dol: Math.max(0, e.clientHeight - p.offsetTop - p.offsetHeight) });
+};
+const obserwatorPola = new ResizeObserver(mierzWidocznePole);
+for (const id of ['ekran', 'pasek', 'pulpit', 'dok']) obserwatorPola.observe(document.getElementById(id));
+mierzWidocznePole();
 if (stanSceny) scena.ustaw({ ...stanSceny, zmieniono: 0 }); // z pamięci: bez animacji przejścia
 
 const NAZWY_SCEN = { kosmos: 'Przestrzeń', wejscie: 'Skok w nadprzestrzeń', nadswietlna: 'Nadprzestrzeń', wyjscie: 'Wyjście z nadprzestrzeni', orbita: 'Orbita', powierzchnia: '', start: 'Wznoszenie' };

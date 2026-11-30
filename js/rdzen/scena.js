@@ -228,7 +228,7 @@ const HANGARY = ['hangar', 'port', 'poklad'];
 // `brzeg`: skrajny pas ściany, który przedłuża ramę pod pasek stanu i dok (okno jest wyśrodkowane między nimi).
 const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233], brzeg: 4 };
 // Rama mostka ISD: kwadratowy obraz wypełniający ekran, bez przeróbek. `otwor`: góra i dół środkowej szyby, `srodek`: jej oś.
-const RAMA_ISD = { plik: 'assets/widoki/rama-isd.webp', bok: 1024, srodek: 511, otwor: [335, 722] };
+const RAMA_ISD = { plik: 'assets/widoki/rama-isd.webp', bok: 1254, srodek: 628, otwor: [395, 878] };
 function skalaRamy(W, H) {
   const [l, g, p, d] = RAMA_OKNA.rogi;
   const s = Math.max(0.34, Math.min(W / RAMA_OKNA.szer, H / RAMA_OKNA.wys)); // na telefonie rama nie robi się za cienka

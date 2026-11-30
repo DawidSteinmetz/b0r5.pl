@@ -726,7 +726,7 @@ function odswiezProbki() {
 
 // Prom (styl promu klasy Lambda, rysowany kodem): kadłub, kabina, dwa skrzydła złożone do góry i płetwa grzbietowa.
 // Bryła w metrach (przód, bok, góra), ściany sortowane od najdalszej; wymiary lekko ściśnięte jak w grach RTS.
-const PROM_KAT = 1.05;
+const PROM_KAT = 0.5;                                // nos do widza, lekko w bok (płetwa widoczna)
 function rysujProm(g, sx, sy) {
   const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = 1;
   const P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - u * k * B]; };
@@ -739,25 +739,30 @@ function rysujProm(g, sx, sy) {
   // podwozie i rampa
   for (const [f, b] of [[2.5, 1.2], [2.5, -1.2], [-3, 1.3], [-3, -1.3]]) { const a = P(f, b, 0.9), z = P(f, b, 0); kreska(g, '#2a2d31', 2.2, a[0], a[1], z[0], z[1]); }
   sc('#7c8187', [-4.2, 0.9, 0.9], [-4.2, -0.9, 0.9], [-6.6, -0.9, 0], [-6.6, 0.9, 0]);
-  // kadłub (skrzynia z pochylonym dachem)
+  // kadłub: ciemniejszy środek, jaśniejsze płyty boczne
   const K = (f, b, u) => [f, b, u];
-  const dol = [K(3, 1.7, 0.9), K(-4.2, 1.7, 0.9), K(-4.2, -1.7, 0.9), K(3, -1.7, 0.9)];
-  const gora = [K(3, 1.3, 3.0), K(-4.2, 1.4, 3.2), K(-4.2, -1.4, 3.2), K(3, -1.3, 3.0)];
-  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sc(i % 2 ? '#c9cdd1' : '#aeb3b8', dol[i], dol[j], gora[j], gora[i]); }
-  sc('#e3e6e8', ...gora);
-  sc('#5f646a', [-4.25, 1.0, 1.2], [-4.25, -1.0, 1.2], [-4.25, -1.0, 2.6], [-4.25, 1.0, 2.6]);            // dysze
-  // kabina z oknami
-  const kb = [K(5.2, 0.7, 1.4), K(3, 1.3, 1.0), K(3, -1.3, 1.0)], kg = [K(4.9, 0.5, 2.2), K(3, 1.1, 2.8), K(3, -1.1, 2.8)];
-  sc('#d3d7da', kb[0], kb[1], kg[1], kg[0]); sc('#d3d7da', kb[0], kb[2], kg[2], kg[0]);
-  sc('#c3c7cb', [5.2, 0.7, 1.4], [5.2, -0.7, 1.4], [4.9, -0.5, 2.2], [4.9, 0.5, 2.2]);
-  sc('#eceff0', kg[0], kg[1], kg[2]);
-  sc('#1d2a33', [4.95, 0.45, 2.05], [4.95, -0.45, 2.05], [4.3, -0.75, 2.45], [4.3, 0.75, 2.45]);           // szyba
-  // skrzydła złożone do góry i płetwa
+  const dol = [K(3, 1.6, 0.9), K(-4.4, 1.7, 0.9), K(-4.4, -1.7, 0.9), K(3, -1.6, 0.9)];
+  const gora = [K(3, 1.2, 2.9), K(-4.4, 1.35, 3.2), K(-4.4, -1.35, 3.2), K(3, -1.2, 2.9)];
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sc(['#8d939a', '#6f757c', '#9aa0a6', '#7a8087'][i], dol[i], dol[j], gora[j], gora[i]); }
+  sc('#b9bec3', ...gora);
+  sc('#4d5258', [0.6, 0.5, 3.0], [-3.8, 0.55, 3.22], [-3.8, -0.55, 3.22], [0.6, -0.5, 3.0]);               // grzbiet
+  sc('#3c4046', [-4.45, 1.1, 1.1], [-4.45, -1.1, 1.1], [-4.45, -1.1, 2.8], [-4.45, 1.1, 2.8]);              // dysze
+  // kabina: wysunięty, niższy nos z szybą
+  const kb = [K(5.6, 0.6, 1.3), K(3, 1.25, 1.0), K(3, -1.25, 1.0)], kg = [K(5.3, 0.45, 2.1), K(3, 1.05, 2.7), K(3, -1.05, 2.7)];
+  sc('#c7cbcf', kb[0], kb[1], kg[1], kg[0]); sc('#a9aeb3', kb[0], kb[2], kg[2], kg[0]);
+  sc('#b4b9be', [5.6, 0.6, 1.3], [5.6, -0.6, 1.3], [5.3, -0.45, 2.1], [5.3, 0.45, 2.1]);
+  sc('#e2e5e7', kg[0], kg[1], kg[2]);
+  sc('#1b252d', [5.35, 0.42, 1.95], [5.35, -0.42, 1.95], [4.6, -0.7, 2.4], [4.6, 0.7, 2.4]);               // szyba
+  sc('#2a3036', [5.62, 0.3, 1.35], [5.62, -0.3, 1.35], [5.62, -0.3, 1.7], [5.62, 0.3, 1.7]);               // dziób
+  // skrzydła rozchylone na zewnątrz (trójząb z płetwą), z ciemną krawędzią spływu
   for (const z of [1, -1]) {
-    sc('#bfc4c8', [1.8, 1.5 * z, 2.7], [-3.4, 1.5 * z, 2.9], [-2.0, 2.9 * z, 9.6], [0.4, 2.9 * z, 9.6]);
-    sc('#8e949a', [1.0, 1.75 * z, 4.5], [-2.9, 1.8 * z, 4.6], [-2.7, 1.85 * z, 5.0], [0.9, 1.8 * z, 4.9]);   // pas na skrzydle
+    sc(z > 0 ? '#aab0b5' : '#8c9298', [1.8, 1.45 * z, 2.6], [-3.6, 1.5 * z, 2.9], [-2.6, 4.4 * z, 10.4], [-0.4, 4.4 * z, 10.4]);
+    sc('#555b61', [-3.6, 1.5 * z, 2.9], [-3.1, 1.52 * z, 2.9], [-2.2, 4.42 * z, 10.4], [-2.6, 4.4 * z, 10.4]);
+    sc('#6c7278', [0.9, 2.2 * z, 4.8], [-2.9, 2.25 * z, 4.9], [-2.75, 2.45 * z, 5.6], [0.7, 2.42 * z, 5.5]);   // pas na skrzydle
+    sc('#cfd3d6', [-0.4, 4.4 * z, 10.4], [-2.6, 4.4 * z, 10.4], [-2.4, 4.45 * z, 10.8], [-0.6, 4.45 * z, 10.8]); // końcówka
   }
-  sc('#d6dadd', [0.2, 0, 3.0], [-3.6, 0, 3.2], [-2.6, 0, 10.6], [-1.0, 0, 10.6]);
+  sc('#c3c8cc', [0.4, 0, 3.0], [-3.9, 0, 3.25], [-3.0, 0, 12.2], [-1.3, 0, 12.2]);                       // płetwa
+  sc('#5d6369', [-3.9, 0, 3.25], [-3.4, 0, 3.25], [-2.6, 0, 12.2], [-3.0, 0, 12.2]);
   sciany.sort((a, b) => glebia(a[1]) - glebia(b[1]));
   for (const [kol, pk] of sciany) {
     g.fillStyle = kol; g.strokeStyle = 'rgba(30,34,38,.35)'; g.lineWidth = 0.8;

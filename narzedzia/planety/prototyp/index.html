@@ -44,6 +44,9 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #probki .pasek { height: 4px; background: #222; } #probki .pasek div { height: 100%; width: 0; background: var(--akcent); }
 @media (max-width: 760px) { #pomoc { display: none; } }
 [hidden] { display: none !important; }
+#woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
+  background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 5px; }
+#woda .pas { height: 8px; background: rgba(120,230,255,.15); } #woda .pas div { height: 100%; width: 100%; }
 #komunikat { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
 #pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
@@ -64,14 +67,15 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 </div>
 <div id="akcje">
   <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
-  <button type="button" id="turbo" title="Turbo za kursorem (T), tylko na śmigaczu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
+  <button type="button" id="turbo" title="Turbo za kursorem (domyślne) / sterowanie ręczne (T)" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
   <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
   <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/></svg><i>R</i></button>
   <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
 </div>
 <div id="probki" hidden></div>
 <div id="komunikat" hidden></div>
-<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan · P: próbki (naukowiec) · T: turbo 500 km/h za kursorem (bez zderzeń) · [LORE: AUTORSKI]</div>
+<div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
+<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan · P: próbki (naukowiec) · śmigacz domyślnie leci za kursorem (T: sterowanie ręczne) · [LORE: AUTORSKI]</div>
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
@@ -264,7 +268,7 @@ function kawalek(ci, cj) {
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
-    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 9) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 15) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
     if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
       const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
@@ -724,50 +728,89 @@ function odswiezProbki() {
   el.querySelectorAll('.pobierz').forEach((b) => (b.onclick = () => pobierz(Number(b.dataset.i))));
 }
 
-// Prom (styl promu klasy Lambda, rysowany kodem): kadłub, kabina, dwa skrzydła złożone do góry i płetwa grzbietowa.
-// Bryła w metrach (przód, bok, góra), ściany sortowane od najdalszej; wymiary lekko ściśnięte jak w grach RTS.
-const PROM_KAT = 0.5;                                // nos do widza, lekko w bok (płetwa widoczna)
+// Prom (wzorowany na promie klasy Lambda, rysowany kodem): kabina z dużą szybą, dwie gondole silnikowe z podwójnymi
+// działkami, skrzydła rozchylone w „V” z działkami u nasady, płetwa grzbietowa, podwozie. Bryła w metrach (przód, bok, góra),
+// ściany i lufy sortowane od najdalszej. PROM_K: skala względem postaci (pełna skala byłaby ~2× większa).
+const PROM_KAT = 0.785, PROM_K = 1.6;                 // nos prosto do widza, jak na wzorze
 function rysujProm(g, sx, sy) {
-  const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = 1;
+  const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = PROM_K;
   const P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - u * k * B]; };
   const glebia = (pk) => pk.reduce((m, [f, b, u]) => m + (s * f + c * b) + (c * f - s * b) + u * 0.02, 0) / pk.length;
-  const sciany = [];
-  const sc = (kol, ...pk) => sciany.push([kol, pk]);
-  // cień
+  const el = [];
+  const sc = (kol, ...pk) => el.push([kol, pk, 0]);
+  const lufa = (w, ...pk) => el.push(['#c9cdd1', pk, w]);
+  const skrzynia = (f0, f1, b0, b1, u0, u1, kol) => {               // prostopadłościan: 5 widocznych ścian
+    sc(kol[0], [f1, b0, u0], [f1, b1, u0], [f1, b1, u1], [f1, b0, u1]);
+    sc(kol[1], [f0, b0, u0], [f0, b1, u0], [f0, b1, u1], [f0, b0, u1]);
+    sc(kol[2], [f0, b0, u0], [f1, b0, u0], [f1, b0, u1], [f0, b0, u1]);
+    sc(kol[2], [f0, b1, u0], [f1, b1, u0], [f1, b1, u1], [f0, b1, u1]);
+    sc(kol[3], [f0, b0, u1], [f1, b0, u1], [f1, b1, u1], [f0, b1, u1]);
+  };
+  // cień na ziemi
   g.fillStyle = 'rgba(10,14,6,.32)'; g.beginPath();
-  for (const [f, b] of [[5.5, 0], [3, 2.6], [-6, 2.6], [-6, -2.6], [3, -2.6]]) g.lineTo(...P(f + 1.2, b + 1.2, 0)); g.fill();
-  // podwozie i rampa
-  for (const [f, b] of [[2.5, 1.2], [2.5, -1.2], [-3, 1.3], [-3, -1.3]]) { const a = P(f, b, 0.9), z = P(f, b, 0); kreska(g, '#2a2d31', 2.2, a[0], a[1], z[0], z[1]); }
-  sc('#7c8187', [-4.2, 0.9, 0.9], [-4.2, -0.9, 0.9], [-6.6, -0.9, 0], [-6.6, 0.9, 0]);
-  // kadłub: ciemniejszy środek, jaśniejsze płyty boczne
-  const K = (f, b, u) => [f, b, u];
-  const dol = [K(3, 1.6, 0.9), K(-4.4, 1.7, 0.9), K(-4.4, -1.7, 0.9), K(3, -1.6, 0.9)];
-  const gora = [K(3, 1.2, 2.9), K(-4.4, 1.35, 3.2), K(-4.4, -1.35, 3.2), K(3, -1.2, 2.9)];
-  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sc(['#8d939a', '#6f757c', '#9aa0a6', '#7a8087'][i], dol[i], dol[j], gora[j], gora[i]); }
-  sc('#b9bec3', ...gora);
-  sc('#4d5258', [0.6, 0.5, 3.0], [-3.8, 0.55, 3.22], [-3.8, -0.55, 3.22], [0.6, -0.5, 3.0]);               // grzbiet
-  sc('#3c4046', [-4.45, 1.1, 1.1], [-4.45, -1.1, 1.1], [-4.45, -1.1, 2.8], [-4.45, 1.1, 2.8]);              // dysze
-  // kabina: wysunięty, niższy nos z szybą
-  const kb = [K(5.6, 0.6, 1.3), K(3, 1.25, 1.0), K(3, -1.25, 1.0)], kg = [K(5.3, 0.45, 2.1), K(3, 1.05, 2.7), K(3, -1.05, 2.7)];
-  sc('#c7cbcf', kb[0], kb[1], kg[1], kg[0]); sc('#a9aeb3', kb[0], kb[2], kg[2], kg[0]);
-  sc('#b4b9be', [5.6, 0.6, 1.3], [5.6, -0.6, 1.3], [5.3, -0.45, 2.1], [5.3, 0.45, 2.1]);
-  sc('#e2e5e7', kg[0], kg[1], kg[2]);
-  sc('#1b252d', [5.35, 0.42, 1.95], [5.35, -0.42, 1.95], [4.6, -0.7, 2.4], [4.6, 0.7, 2.4]);               // szyba
-  sc('#2a3036', [5.62, 0.3, 1.35], [5.62, -0.3, 1.35], [5.62, -0.3, 1.7], [5.62, 0.3, 1.7]);               // dziób
-  // skrzydła rozchylone na zewnątrz (trójząb z płetwą), z ciemną krawędzią spływu
+  for (const [f, b] of [[6.5, 0], [3, 3.4], [-5, 3.6], [-6, 6.5], [-6.5, 0], [-6, -6.5], [-5, -3.6], [3, -3.4]]) g.lineTo(...P(f + 2, b + 2, 0)); g.fill();
+  // podwozie
+  for (const [f, b] of [[2.2, 2.4], [2.2, -2.4], [-3.4, 1.4], [-3.4, -1.4]]) { const a = P(f, b, 1), z = P(f, b, 0); kreska(g, '#2a2d31', 2.6, a[0], a[1], z[0], z[1]); g.fillStyle = '#9aa0a6'; g.fillRect(z[0] - 4, z[1] - 1.5, 8, 3); }
+  // kadłub
+  skrzynia(-4.4, 2.6, -1.6, 1.6, 0.9, 3.0, ['#d9dcdf', '#7d838a', '#b4b9be', '#e6e9eb']);
+  sc('#3a3f45', [-0.6, 0.7, 3.01], [-2.4, 0.7, 3.01], [-2.4, -0.7, 3.01], [-0.6, -0.7, 3.01]);          // kratki na grzbiecie
+  // gondole silnikowe z podwójnymi działkami
   for (const z of [1, -1]) {
-    sc(z > 0 ? '#aab0b5' : '#8c9298', [1.8, 1.45 * z, 2.6], [-3.6, 1.5 * z, 2.9], [-2.6, 4.4 * z, 10.4], [-0.4, 4.4 * z, 10.4]);
-    sc('#555b61', [-3.6, 1.5 * z, 2.9], [-3.1, 1.52 * z, 2.9], [-2.2, 4.42 * z, 10.4], [-2.6, 4.4 * z, 10.4]);
-    sc('#6c7278', [0.9, 2.2 * z, 4.8], [-2.9, 2.25 * z, 4.9], [-2.75, 2.45 * z, 5.6], [0.7, 2.42 * z, 5.5]);   // pas na skrzydle
-    sc('#cfd3d6', [-0.4, 4.4 * z, 10.4], [-2.6, 4.4 * z, 10.4], [-2.4, 4.45 * z, 10.8], [-0.6, 4.45 * z, 10.8]); // końcówka
+    skrzynia(-1.6, 2.4, 1.6 * z, 3.0 * z, 0.9, 2.2, ['#cfd3d6', '#80868c', '#a9aeb3', '#dfe2e4']);
+    sc('#2f3439', [2.41, 1.95 * z, 1.15], [2.41, 2.65 * z, 1.15], [2.41, 2.65 * z, 1.95], [2.41, 1.95 * z, 1.95]);  // wlot
+    for (const d of [-0.18, 0.18]) lufa(1.6, [2.4, (2.3 + d) * z, 1.4], [3.9, (2.3 + d) * z, 1.4]);
   }
-  sc('#c3c8cc', [0.4, 0, 3.0], [-3.9, 0, 3.25], [-3.0, 0, 12.2], [-1.3, 0, 12.2]);                       // płetwa
-  sc('#5d6369', [-3.9, 0, 3.25], [-3.4, 0, 3.25], [-2.6, 0, 12.2], [-3.0, 0, 12.2]);
-  sciany.sort((a, b) => glebia(a[1]) - glebia(b[1]));
-  for (const [kol, pk] of sciany) {
+  // kabina: wysunięty, opadający nos z dużą szybą
+  sc('#c3c7cb', [6.2, 0.9, 1.0], [2.6, 1.3, 0.9], [2.6, 1.3, 2.6], [5.4, 0.85, 2.0]);
+  sc('#c3c7cb', [6.2, -0.9, 1.0], [2.6, -1.3, 0.9], [2.6, -1.3, 2.6], [5.4, -0.85, 2.0]);
+  sc('#eceff0', [6.2, 0.9, 1.0], [6.2, -0.9, 1.0], [5.4, -0.85, 2.0], [5.4, 0.85, 2.0]);
+  sc('#e3e6e8', [5.4, 0.85, 2.0], [5.4, -0.85, 2.0], [2.6, -1.3, 2.6], [2.6, 1.3, 2.6]);
+  sc('#1b252d', [5.3, 0.8, 2.02], [5.3, -0.8, 2.02], [3.9, -1.05, 2.33], [3.9, 1.05, 2.33]);               // szyba
+  sc('#24313a', [5.0, 0.87, 1.45], [3.9, 1.1, 1.6], [3.9, 1.1, 2.3], [5.0, 0.86, 1.95]);                    // boczne okna
+  sc('#24313a', [5.0, -0.87, 1.45], [3.9, -1.1, 1.6], [3.9, -1.1, 2.3], [5.0, -0.86, 1.95]);
+  // skrzydła rozchylone w „V” (u nasady na gondolach), z krawędzią spływu i działkami
+  for (const z of [1, -1]) {
+    sc(z > 0 ? '#c4c9cd' : '#a3a9ae', [1.6, 2.5 * z, 2.2], [-3.4, 2.6 * z, 2.3], [-2.6, 6.4 * z, 11.2], [-0.6, 6.3 * z, 11.2]);
+    sc('#5a6066', [-3.4, 2.6 * z, 2.3], [-2.9, 2.62 * z, 2.3], [-2.2, 6.42 * z, 11.2], [-2.6, 6.4 * z, 11.2]);
+    sc('#7e848a', [1.0, 3.3 * z, 4.2], [-2.9, 3.35 * z, 4.3], [-2.75, 3.6 * z, 5.0], [0.85, 3.55 * z, 4.9]);
+    for (const d of [0, 0.55]) lufa(1.4, [0.9, (3.1 + d) * z, 2.6], [2.4, (3.7 + d) * z, 6.2]);
+  }
+  // płetwa grzbietowa
+  sc('#d2d6d9', [0.4, 0, 3.0], [-3.9, 0, 3.2], [-3.0, 0, 13.2], [-1.3, 0, 13.2]);
+  sc('#5d6369', [-3.9, 0, 3.2], [-3.4, 0, 3.2], [-2.6, 0, 13.2], [-3.0, 0, 13.2]);
+  el.sort((a, b) => glebia(a[1]) - glebia(b[1]));
+  for (const [kol, pk, w] of el) {
+    if (w) { const a = P(...pk[0]), z = P(...pk[1]); kreska(g, '#6a7076', w + 1, a[0], a[1], z[0], z[1]); kreska(g, kol, w, a[0], a[1], z[0], z[1]); continue; }
     g.fillStyle = kol; g.strokeStyle = 'rgba(30,34,38,.35)'; g.lineWidth = 0.8;
     g.beginPath(); for (const p of pk) g.lineTo(...P(...p)); g.closePath(); g.fill(); g.stroke();
   }
+}
+
+// ---------- Śmigacz: skały i woda ----------
+const WODA_S = 180;
+function skalaNa(x, y) {
+  const h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y));
+  if (b === 'skaly' || b === 'snieg') return true;
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const o of kawalki.get((ci + a) + ',' + (cj + c))?.obiekty || [])
+    if (o.t === 'kamien' && Math.hypot(o.x - x, o.y - y) < 1.1 * o.rozm) return true;
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 8.5;
+}
+function utonal() {
+  gracz.jazda = false; turbo = false;
+  Object.assign(smig, { x: ladownik.x + 7, y: ladownik.y + 15, vx: 0, vy: 0, kat: 0.6, woda: WODA_S });
+  gracz.x = ladownik.x + 9; gracz.y = ladownik.y + 12; kamera.x = gracz.x; kamera.y = gracz.y;
+  komunikat('Śmigacz zatonął. Ewakuacja pod prom, zapasowy śmigacz czeka.');
+}
+function pasekWody() {
+  const el = document.getElementById('woda'), nad = gracz.jazda && wysokosc(smig.x, smig.y) < 0;
+  const pokaz = gracz.jazda && (nad || smig.woda < WODA_S - 0.5);
+  if (el.hidden === pokaz) el.hidden = !pokaz;
+  if (!pokaz) return;
+  const p = smig.woda / WODA_S, sek = Math.ceil(smig.woda);
+  const pas = document.getElementById('wodaPas'); pas.style.width = (p * 100) + '%';
+  pas.style.background = p > 0.5 ? '#5fc8e8' : p > 0.2 ? '#e0a040' : '#e8553c';
+  document.getElementById('wodaS').textContent = nad ? `do utonięcia: ${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, '0')}` : 'nad lądem: repulsory się odnawiają';
 }
 
 // ---------- Stan gry ----------
@@ -789,8 +832,8 @@ function wyladuj(z) {
     if ((b === 'laka' || b === 'las') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
   }
   ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
-  gracz.x = x + 6; gracz.y = y + 9; gracz.cel = null; gracz.jazda = false;
-  Object.assign(smig, { x: x + 4, y: y + 11, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
+  gracz.x = x + 9; gracz.y = y + 12; gracz.cel = null; gracz.jazda = false;
+  Object.assign(smig, { x: x + 7, y: y + 15, woda: WODA_S, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
   kamera.x = gracz.x; kamera.y = gracz.y;
   mapaReset(x, y);
   document.getElementById('nazwa').textContent = P.nazwa;
@@ -804,14 +847,15 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 5.5;
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 8.5;
 }
 
 function wsiadz() {
   if (gracz.jazda) {
-    if (Math.hypot(smig.vx, smig.vy) > 3) return;                         // zsiadamy dopiero po zatrzymaniu
+    if (Math.hypot(smig.vx, smig.vy) > 3) { komunikat('Zatrzymaj śmigacz: kursor na śmigacz albo T i hamowanie.'); return; }
+    if (wysokosc(smig.x, smig.y) < -0.5) { komunikat('Nad wodą nie zsiądziesz.'); return; }
     gracz.jazda = false; gracz.x = smig.x - Math.sin(smig.kat) * 1.2; gracz.y = smig.y + Math.cos(smig.kat) * 1.2;
-  } else if (Math.hypot(smig.x - gracz.x, smig.y - gracz.y) < 4) { gracz.jazda = true; gracz.cel = null; }
+  } else if (Math.hypot(smig.x - gracz.x, smig.y - gracz.y) < 4) { gracz.jazda = true; gracz.cel = null; turbo = true; }
 }
 
 let mysz = null;                                     // ostatnia pozycja kursora na ekranie
@@ -841,15 +885,24 @@ function kierunek() {
 function ruch(dt) {
   const [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
-    // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (T) = przelot testowy bez zderzeń.
+    // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (domyślne, za kursorem): drzewa przelatuje,
+    // ale skały (głazy i skaliste zbocza) go zatrzymują. Sterowanie ręczne (T): zatrzymuje się też na drzewach.
     const vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
     const k = Math.min(1, dt * (dx || dy ? 1.6 : 1.1));
     smig.vx += (dx * vmax - smig.vx) * k; smig.vy += (dy * vmax - smig.vy) * k;
-    const v = Math.hypot(smig.vx, smig.vy);
-    const nx = smig.x + smig.vx * dt, ny = smig.y + smig.vy * dt;
-    if (!turbo && v > 1 && zajete(nx, ny, 0.9)) { smig.vx *= -0.25; smig.vy *= -0.25; gracz.cel = null; }
-    else { smig.x = nx; smig.y = ny; }
+    const v = Math.hypot(smig.vx, smig.vy), kroki = Math.max(1, Math.ceil(v * dt / 0.8));
+    for (let i = 0; i < kroki; i++) {                              // krokami po 0,8 m, żeby nie przeskoczyć głazu
+      const nx = smig.x + smig.vx * dt / kroki, ny = smig.y + smig.vy * dt / kroki;
+      if (v > 1 && (turbo ? skalaNa(nx, ny) : zajete(nx, ny, 0.9))) {
+        if (v > 25) komunikat('Uderzenie w skały! Śmigacz stanął.');
+        smig.vx *= -0.15; smig.vy *= -0.15; gracz.cel = null; break;
+      }
+      smig.x = nx; smig.y = ny;
+    }
     if (v > 0.8) { const cel = Math.atan2(smig.vy, smig.vx); let d = cel - smig.kat; d = Math.atan2(Math.sin(d), Math.cos(d)); smig.kat += d * Math.min(1, dt * 8); }
+    // Nad wodą repulsory mają zapas na WODA_S sekund; nad lądem szybko się odnawia.
+    if (wysokosc(smig.x, smig.y) < 0) smig.woda -= dt; else smig.woda = Math.min(WODA_S, smig.woda + dt * 30);
+    if (smig.woda <= 0) { utonal(); return; }
     gracz.x = smig.x; gracz.y = smig.y;
   } else if (dx || dy) {
     const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y));
@@ -919,6 +972,7 @@ function rysuj() {
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
   gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  pasekWody();
   if (mapa.otwarta) rysujMape();
   const pomoc = document.getElementById('pomoc'); if (pomoc.hidden !== mapa.otwarta) pomoc.hidden = mapa.otwarta;
   const teraz = performance.now();

@@ -597,6 +597,7 @@ function orbitaKrok() {
   while (mapa.orbitaKrok < n && performance.now() - t0 < 4) {
     const bv = mapa.orbitaKrok++;
     for (let bu = 0; bu < n; bu++) {
+      if ((bu + 0.5 - n / 2) ** 2 + (bv + 0.5 - n / 2) ** 2 > (n / 2) ** 2) continue;   // obszar skanu: koło
       const x = (mapa.x0 + bu * ORB + ORB / 2) * MK, y = (mapa.y0 + bv * ORB + ORB / 2) * MK, d = ORB * MK / 4;
       let hs = 0, las = 0, woda = 0;
       for (const [ox, oy] of [[-d, -d], [d, -d], [-d, d], [d, d]]) {
@@ -640,7 +641,7 @@ function komunikat(t) { const k = document.getElementById('komunikat'); k.textCo
 function przelaczMape() {
   if (mapa.otwarta) { mapa.otwarta = false; return; }
   if (!wBezruchu()) { komunikat('Holomapa działa tylko w bezruchu. Zatrzymaj się.'); return; }
-  mapa.otwarta = true; klawisze.clear();
+  mapa.otwarta = true; mapa.px = mapa.py = 0; klawisze.clear();
 }
 function skanuj() {
   if (mapa.skanuje) return;
@@ -663,9 +664,12 @@ function rysujMape() {
 function rysujMapeW() {
   const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2, cy = H / 2 + 20;
   ctx.fillStyle = 'rgba(2,10,16,.9)'; ctx.fillRect(0, 0, W, H);
-  const gu = gracz.x / MK - mapa.x0, gv = gracz.y / MK - mapa.y0;
-  const naEkran = (x, y) => { const dx = (x - gracz.x) / MK, dy = (y - gracz.y) / MK; return [cx + (dx - dy) * s, cy + (dx + dy) * s / 2]; };
+  const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);         // środek widoku: gracz + przesunięcie
+  const gu = sx0 / MK - mapa.x0, gv = sy0 / MK - mapa.y0;
+  const naEkran = (x, y) => { const dx = (x - sx0) / MK, dy = (y - sy0) / MK; return [cx + (dx - dy) * s, cy + (dx + dy) * s / 2]; };
   ctx.save(); ctx.translate(cx, cy); ctx.scale(s * Math.SQRT2, s * Math.SQRT2 / 2); ctx.rotate(Math.PI / 4); ctx.translate(-gu, -gv);
+  ctx.strokeStyle = 'rgba(120,230,255,.45)'; ctx.lineWidth = 2 / s;                  // granica skanu z orbity (koło 4 km)
+  ctx.beginPath(); ctx.arc(MR / 2, MR / 2, MR / 2, 0, 7); ctx.stroke(); ctx.clip();
   ctx.imageSmoothingEnabled = mapa.zoom < 2.5;
   ctx.globalAlpha = 0.9 + Math.sin(t * 7) * 0.03;
   ctx.drawImage(mapa.cv, 0, 0);
@@ -710,7 +714,7 @@ function rysujMapeW() {
   ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · orbita ${km2(mapa.orbita)} km²`, L, T + 134);
   ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 152);
   ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
-  ctx.fillText('M lub Esc: zamknij · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
+  ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
   ctx.textAlign = 'left';
 }
 
@@ -1043,6 +1047,29 @@ function zajete(x, y, r = 0.55) {
   }
   return Math.hypot(ladownik.x - x, ladownik.y - y) < 10;
 }
+// Inni szturmowcy (NPC i gracze z sieci) i ich śmigacze to przeszkody jak drzewa. Odchodzenie od kogoś, z kim już
+// się nachodzimy, jest dozwolone (żeby nikt nie utknął). r: promień własny.
+function postacNa(x, y, r, ox, oy) {
+  const blok = (px, py, rp) => { const d = Math.hypot(px - x, py - y); return d < r + rp && d < Math.hypot(px - ox, py - oy) - 1e-6; };
+  for (const z of zolnierze) {
+    if (!z.widoczny || z.lokalny) continue;
+    if (z.sm && blok(z.sm.x, z.sm.y, 1.1)) return true;
+    if (!(z.jazda && z.sm) && blok(z.x, z.y, 0.45)) return true;
+  }
+  return false;
+}
+// Najbliższe drzewo, skała albo postać (m) — do drgań ekranu przy przelocie w turbo.
+function najblizej(x, y, R) {
+  let m = R; const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = kawalki.get((ci + a) + ',' + (cj + b));
+    if (c) for (const o of c.obiekty) if (o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') m = Math.min(m, Math.hypot(o.x - x, o.y - y) - 0.4 * o.rozm);
+  }
+  for (const z of zolnierze) if (z.widoczny && !z.lokalny) m = Math.min(m, Math.hypot(z.x - x, z.y - y));
+  return Math.max(0, m);
+}
+const OBEJSCIE = [0, 0.45, 0.9, 1.35];               // kąty prób obejścia (rad), w obie strony
+let drgania = 0;
 
 function wsiadz() {
   if (gracz.jazda) {
@@ -1098,12 +1125,28 @@ function ruch(dt) {
     if (limit < 0.35 && v0 > 8) komunikatRzadko('Za stromo: śmigacz zwalnia na zboczu.');
     const v = Math.hypot(smig.vx, smig.vy), kroki = Math.max(1, Math.ceil(v * dt / 0.8));
     for (let i = 0; i < kroki; i++) {                              // krokami po 0,8 m, żeby nie przeskoczyć głazu
-      const nx = smig.x + smig.vx * dt / kroki, ny = smig.y + smig.vy * dt / kroki;
-      if (v > 1 && (turbo ? skalaNa(nx, ny) : zajete(nx, ny, 0.9))) {
+      let nx = smig.x + smig.vx * dt / kroki, ny = smig.y + smig.vy * dt / kroki;
+      // W turbo drzewa i skały przelatuje górą, ale innych szturmowców omija; ręcznie omija wszystko.
+      const stoi = (x, y) => postacNa(x, y, turbo ? 1.6 : 1.0, smig.x, smig.y) || (!turbo && zajete(x, y, 0.9));
+      if (v > 1 && !skalaNa(nx, ny) && stoi(nx, ny)) {
+        const st = Math.hypot(nx - smig.x, ny - smig.y); let ok = false;
+        for (const a of OBEJSCIE.slice(1)) for (const zn of [gracz.strona || 1, -(gracz.strona || 1)]) {
+          if (ok) break;
+          const kat = Math.atan2(smig.vy, smig.vx) + a * zn, tx = smig.x + Math.cos(kat) * st, ty = smig.y + Math.sin(kat) * st;
+          if (!skalaNa(tx, ty) && !stoi(tx, ty)) { nx = tx; ny = ty; ok = true; gracz.strona = zn;
+            const vv = Math.hypot(smig.vx, smig.vy) * 0.97; smig.vx = Math.cos(kat) * vv; smig.vy = Math.sin(kat) * vv; }
+        }
+        if (!ok) { smig.vx *= -0.15; smig.vy *= -0.15; gracz.cel = null; break; }
+      }
+      if (v > 1 && skalaNa(nx, ny)) {
         if (v > 25) komunikat('Uderzenie w prom! Śmigacz stanął.');
         smig.vx *= -0.15; smig.vy *= -0.15; gracz.cel = null; break;
       }
       smig.x = nx; smig.y = ny;
+      if (turbo && v > 30 && i % 2 === 0) {                     // przelot tuż obok drzewa, skały, postaci: drganie
+        const d = najblizej(nx, ny, 4);
+        if (d < 4) drgania = Math.max(drgania, (1 - d / 4) * Math.min(1, v / 140) * 6);
+      }
     }
     if (v > 0.8) { const cel = Math.atan2(smig.vy, smig.vx); let d = cel - smig.kat; d = Math.atan2(Math.sin(d), Math.cos(d)); smig.kat += d * Math.min(1, dt * 8); }
     // Nad wodą repulsory mają zapas na WODA_S sekund; nad lądem szybko się odnawia.
@@ -1113,9 +1156,19 @@ function ruch(dt) {
   } else if (dx || dy) {
     const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y));
     const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
-    const nx = gracz.x + dx * v, ny = gracz.y + dy * v, h1 = wysokosc(nx, ny);
-    if (h1 < -0.8 || (h1 - h0) / v > 1.6 || zajete(nx, ny)) gracz.cel = null; // głęboka woda, urwisko, drzewo
-    else { gracz.x = nx; gracz.y = ny; gracz.krok += v * 2.2; gracz.ruszyl = true; }
+    // Głęboka woda, urwisko, drzewo, inny szturmowiec: najpierw próbujemy obejść (coraz szerszym łukiem, najpierw
+    // w stronę, w którą obchodziliśmy ostatnio), dopiero gdy się nie da, stajemy.
+    const wolne = (x, y) => { const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / v <= 1.6 && !zajete(x, y) && !postacNa(x, y, 0.45, gracz.x, gracz.y); };
+    let ruszyl = false;
+    for (const a of OBEJSCIE) {
+      for (const zn of a ? [gracz.strona || 1, -(gracz.strona || 1)] : [1]) {
+        const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c;
+        const nx = gracz.x + kx * v, ny = gracz.y + ky * v;
+        if (wolne(nx, ny)) { gracz.x = nx; gracz.y = ny; gracz.krok += v * 2.2; gracz.ruszyl = ruszyl = true; if (a) gracz.strona = zn; break; }
+      }
+      if (ruszyl) break;
+    }
+    if (!ruszyl) gracz.cel = null;
     if (Math.abs(dx - dy) > 0.01) gracz.kier = dx - dy > 0 ? 1 : -1;
   }
   gracz.amp += ((gracz.ruszyl ? 1 : 0) - gracz.amp) * Math.min(1, dt * 8); gracz.ruszyl = false;
@@ -1132,7 +1185,9 @@ function rysuj() {
   klatka++;
   const hk = Math.max(0, wysokosc(kamera.x, kamera.y));
   const [kx, ky] = iso(kamera.x, kamera.y, hk);
-  ctx.setTransform(Z, 0, 0, Z, 0, 0);
+  drgania *= Math.exp(-(1 / Math.max(20, stat.fps)) * 14);
+  const dr = drgania > 0.2 ? drgania : 0;
+  ctx.setTransform(Z, 0, 0, Z, (Math.random() - 0.5) * 2 * dr * Z, (Math.random() - 0.5) * 2 * dr * Z);
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   const pci = Math.floor(kamera.x / KAW), pcj = Math.floor(kamera.y / KAW), R = 6;
   // Brakujące kawałki liczymy od najbliższych, w budżecie 7 ms na klatkę (min. 1).
@@ -1420,7 +1475,13 @@ addEventListener('keydown', (e) => {
   if (k === 'p' && !e.repeat) { przelaczProbki(); return; }
   if (k === 'escape' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); return; }
   if (probki.otwarte) return;
-  if (mapa.otwarta) { if (k === '+' || k === '=') mapa.zoom = Math.min(8, mapa.zoom * 1.25); if (k === '-') mapa.zoom = Math.max(0.3, mapa.zoom / 1.25); return; }
+  if (mapa.otwarta) {
+    if (k === '+' || k === '=') mapa.zoom = Math.min(8, mapa.zoom * 1.25); if (k === '-') mapa.zoom = Math.max(0.3, mapa.zoom / 1.25);
+    const kr = 120 / mapa.zoom, ruchy = { w: [-1, -1], arrowup: [-1, -1], s: [1, 1], arrowdown: [1, 1], a: [-1, 1], arrowleft: [-1, 1], d: [1, -1], arrowright: [1, -1] };
+    if (ruchy[k]) przesunMape(ruchy[k][0] * kr, ruchy[k][1] * kr);
+    if (k === 'c' || k === ' ') mapa.px = mapa.py = 0;
+    return;
+  }
   if (k === 'e' && !e.repeat) wsiadz();
   if (k === 'z' && !e.repeat) zaplon();
   if (k === 't' && !e.repeat) przelaczTurbo();
@@ -1429,11 +1490,26 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
 cv.addEventListener('wheel', (e) => { if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
-cv.addEventListener('pointermove', (e) => { mysz = [e.clientX / Z, e.clientY / Z]; });
+// Holomapa: przeciąganie przesuwa widok (mysz i dotyk), WSAD / strzałki też, C lub spacja wraca do gracza.
+function przesunMape(dx, dy) {
+  const R = MR * MK / 2, cx = mapa.x0 * MK + R - gracz.x, cy = mapa.y0 * MK + R - gracz.y;   // nie dalej niż obszar mapy
+  mapa.px = Math.max(cx - R, Math.min(cx + R, (mapa.px || 0) + dx)); mapa.py = Math.max(cy - R, Math.min(cy + R, (mapa.py || 0) + dy));
+}
+let ciagnij = null;
+cv.addEventListener('pointermove', (e) => {
+  mysz = [e.clientX / Z, e.clientY / Z];
+  if (ciagnij && mapa.otwarta) {
+    const ex = e.clientX - ciagnij[0], ey = e.clientY - ciagnij[1], s = 3 * mapa.zoom; ciagnij = [e.clientX, e.clientY];
+    przesunMape(-(ex + 2 * ey) * MK / (2 * s), -(2 * ey - ex) * MK / (2 * s));
+  }
+});
+addEventListener('pointerup', () => { ciagnij = null; cv.style.cursor = ''; });
+cv.addEventListener('pointercancel', () => { ciagnij = null; });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
 cv.addEventListener('pointerdown', (e) => {
   mysz = [e.clientX / Z, e.clientY / Z];
-  if (mapa.otwarta || probki.otwarte || (gracz.jazda && turbo)) return;
+  if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
+  if (probki.otwarte || (gracz.jazda && turbo)) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
   const hg = Math.max(0, wysokosc(gracz.x, gracz.y));
   const sx = (e.clientX / Z - W / 2 + kx) / A, sy = (e.clientY / Z - H / 2 + ky + hg * B) * 2 / A;

@@ -39,7 +39,7 @@ function scena_planeta_przy(float $x, float $y): ?array
     $gry = tabela_sql_dostepna('planety_gry');
     $q = polaczenie_bazy()->prepare('SELECT p.id, p.nazwa' . ($gry ? ', g.typ_planety' : '') . ' FROM mapa_planety p'
         . ($gry ? ' LEFT JOIN planety_gry g ON g.planeta_id=p.id' : '')
-        . ' WHERE ABS(p.x-?) < ? AND ABS(p.y-?) < ? ORDER BY POW(p.x-?,2)+POW(p.y-?,2), p.id LIMIT 1');
+        . ' WHERE ABS(p.x-?) < ? AND ABS(p.y-?) < ?' . planety_sql_odkryte('p') . ' ORDER BY POW(p.x-?,2)+POW(p.y-?,2), p.id LIMIT 1');
     // Planeta za oknem tylko w strefie grawitacyjnej jej układu.
     $s = defined('STREFA_UKLADU_PC') ? STREFA_UKLADU_PC : 0.05;
     $q->execute([$x, $s, $y, $s, $x, $y]);
@@ -123,7 +123,7 @@ function scena_skan_gwiazdy(string $znacznik): array
     $p = $q->fetch(PDO::FETCH_ASSOC);
     if (!$p) blad('Skaner nie namierza tej gwiazdy.');
     $s = defined('STREFA_UKLADU_PC') ? STREFA_UKLADU_PC : 0.05;
-    $q = polaczenie_bazy()->prepare('SELECT COUNT(*) FROM mapa_planety WHERE ABS(x-?) < ? AND ABS(y-?) < ?');
+    $q = polaczenie_bazy()->prepare('SELECT COUNT(*) FROM mapa_planety WHERE ABS(x-?) < ? AND ABS(y-?) < ?' . planety_sql_odkryte());
     $q->execute([(float) $p['x'], $s, (float) $p['y'], $s]);
     // Ciała z mapy (planeta i księżyce) plus planety, których mapa nie notuje (stałe dla układu).
     $planety = (int) $q->fetchColumn() + astro_hash((string) $p['nazwa'], 78) % 6;

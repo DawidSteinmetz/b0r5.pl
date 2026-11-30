@@ -333,7 +333,7 @@ function floty_trasa_kolizja(float $x0, float $y0, float $x1, float $y1): ?strin
     $klucz = "$x0|$y0|$x1|$y1";
     if (array_key_exists($klucz, $pamiec)) return $pamiec[$klucz]; // flota startuje z jednego punktu
     $s = STREFA_UKLADU_PC;
-    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?');
+    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?' . planety_sql_odkryte());
     $q->execute([min($x0, $x1) - $s, max($x0, $x1) + $s, min($y0, $y1) - $s, max($y0, $y1) + $s]);
     $dx = $x1 - $x0; $dy = $y1 - $y0; $l2 = $dx * $dx + $dy * $dy;
     $najblizej = null; $tMin = 2.0;
@@ -371,7 +371,7 @@ function floty_uklad_dostepny(): bool
 // Planety układu w punkcie mapy (te same współrzędne), główna pierwsza.
 function floty_planety_ukladu(float $x, float $y): array
 {
-    $q = polaczenie_bazy()->prepare('SELECT id, nazwa FROM mapa_planety WHERE ABS(x-?) < 0.001 AND ABS(y-?) < 0.001 ORDER BY id');
+    $q = polaczenie_bazy()->prepare('SELECT id, nazwa FROM mapa_planety WHERE ABS(x-?) < 0.001 AND ABS(y-?) < 0.001' . planety_sql_odkryte() . ' ORDER BY id');
     $q->execute([$x, $y]);
     return $q->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -620,7 +620,7 @@ function floty_blokada_lotu(array $odbiorcy): void
 // Planeta w punkcie mapy (ten sam układ); przy równej odległości planeta przed księżycem (niższe id).
 function floty_planeta_w_punkcie(float $x, float $y): ?int
 {
-    $q = polaczenie_bazy()->prepare('SELECT id FROM mapa_planety WHERE ABS(x-?) < ? AND ABS(y-?) < ? ORDER BY POW(x-?,2)+POW(y-?,2), id LIMIT 1');
+    $q = polaczenie_bazy()->prepare('SELECT id FROM mapa_planety WHERE ABS(x-?) < ? AND ABS(y-?) < ?' . planety_sql_odkryte() . ' ORDER BY POW(x-?,2)+POW(y-?,2), id LIMIT 1');
     $q->execute([$x, LOT_W_UKLADZIE_PC, $y, LOT_W_UKLADZIE_PC, $x, $y]);
     $id = $q->fetchColumn();
     return $id ? (int) $id : null;
@@ -2482,7 +2482,7 @@ function obsluz_floty(string $akcja, bool $post): void
                     $db->prepare("UPDATE mapa_rozkazy_skokow_jednostki SET status='przerwany' WHERE rozkaz_id=? AND status='w_nadprzestrzeni'")->execute([$rid]);
                     $db->prepare("UPDATE mapa_rozkazy_skokow SET status='przerwany',zakonczono_utc=UTC_TIMESTAMP(),opis=CONCAT(COALESCE(opis,''),' | Przerwano teleportem MG.') WHERE id=?")->execute([$rid]);
                 }
-                $q=$db->prepare('UPDATE mapa_obiekty SET x=?,y=?,planeta_id=(SELECT id FROM mapa_planety WHERE ABS(x-?)<0.05 AND ABS(y-?)<0.05 ORDER BY POW(x-?,2)+POW(y-?,2), id LIMIT 1) WHERE id IN (' . $marks . ')');
+                $q=$db->prepare('UPDATE mapa_obiekty SET x=?,y=?,planeta_id=(SELECT id FROM mapa_planety WHERE ABS(x-?)<0.05 AND ABS(y-?)<0.05' . planety_sql_odkryte() . ' ORDER BY POW(x-?,2)+POW(y-?,2), id LIMIT 1) WHERE id IN (' . $marks . ')');
                 $q->execute([$x,$y,$x,$y,$x,$y,...$ids]);
                 $reason=mb_substr(trim((string) ($w['powod'] ?? '')),0,500);
                 $q=$db->prepare('INSERT INTO mapa_teleporty_mg (obiekt_id,autor_login,x,y,powod) VALUES (?,?,?,?,?)');

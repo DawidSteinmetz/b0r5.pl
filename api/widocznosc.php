@@ -19,6 +19,16 @@ function widocznosc_kategorie_dostepne(): bool
     return tabela_sql_dostepna('planety_kategorie') && tabela_sql_dostepna('planety_wiedza');
 }
 
+// Układy questów, których nikt jeszcze nie odkrył (api/planety_questy.php, migracja 125).
+const PLANETA_NIEODKRYTA = 'nieodkryta';
+
+// Końcówka WHERE dla zapytań o planetę po miejscu na mapie (ruch flot, okno): pomija układy nieodkryte, także dla MG.
+function planety_sql_odkryte(string $a = ''): string
+{
+    if ($a !== '' && !preg_match('/^[a-z_][a-z0-9_]*$/i', $a)) throw new InvalidArgumentException('Zły alias tabeli.');
+    return widocznosc_kategorie_dostepne() ? ' AND ' . ($a !== '' ? "{$a}." : '') . "kategoria<>'" . PLANETA_NIEODKRYTA . "'" : '';
+}
+
 function widocznosc_login(?array $u): string
 {
     return mb_strtolower(trim((string) ($u['login'] ?? '')));
@@ -100,9 +110,9 @@ function planety_niewidoczne_dla(?array $u): array
     $wynik = [];
     try {
         // Układy z gwiazd szumu (api/planety_uklady.php) ukrywa tylko mapa. Ich nazwy zostają w odpowiedziach, bo karta
-        // gwiazdy, widok z orbity i okno muszą działać przed dodaniem układu do mapy.
+        // gwiazdy, widok z orbity i okno muszą działać przed dodaniem układu do mapy. Nieodkryte układy questów są wycinane.
         $sql = widocznosc_kategorie_dostepne()
-            ? "SELECT p.id,p.nazwa FROM mapa_planety p WHERE p.kategoria<>'jawna' AND p.id < " . UKLAD_ID_OD
+            ? "SELECT p.id,p.nazwa FROM mapa_planety p WHERE p.kategoria<>'jawna' AND (p.kategoria='" . PLANETA_NIEODKRYTA . "' OR p.id < " . UKLAD_ID_OD . ')'
             : 'SELECT p.id,p.nazwa FROM mapa_planety p JOIN planety_gry g ON g.planeta_id=p.id WHERE g.zastrzezona=1';
         foreach (polaczenie_bazy()->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $p) {
             if (!isset($widoczne[(int) $p['id']])) $wynik[] = ['id' => (string) $p['id'], 'nazwa' => (string) $p['nazwa']];
@@ -312,6 +322,7 @@ function obsluz_widocznosc(string $akcja, bool $post): void
             if (!preg_match('/^[a-z0-9_]{2,40}$/', $kod)) blad('Kod kategorii: 2–40 znaków a–z, 0–9, _.');
             $tryb = (string) ($we['tryb'] ?? 'wiedza');
             if (!in_array($tryb, ['wszyscy', 'zalogowani', 'wiedza', 'mg', 'nikt'], true)) blad('Nieznany tryb.');
+            if ($kod === PLANETA_NIEODKRYTA && $tryb !== 'mg') blad('Kategoria „nieodkryta” musi być widoczna tylko dla MG.');
             if ($kod === 'jawna' && $tryb !== 'wszyscy') blad('Kategoria „jawna” musi być widoczna dla wszystkich.');
             polaczenie_bazy()->prepare('INSERT INTO planety_kategorie (kod,nazwa,opis,tryb,znacznik,kolejnosc) VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE nazwa=VALUES(nazwa),opis=VALUES(opis),tryb=VALUES(tryb),znacznik=VALUES(znacznik),kolejnosc=VALUES(kolejnosc)')
@@ -327,6 +338,8 @@ function obsluz_widocznosc(string $akcja, bool $post): void
             $kod = trim((string) ($we['kategoria'] ?? ''));
             if (!widocznosc_kategoria_istnieje($kod)) blad('Nie ma takiej kategorii.');
             $id = widocznosc_planeta_id((string) ($we['planeta'] ?? ''));
+            // Tę kategorię nadaje i zmienia sama gra: razem z nią zmienia się nazwa planety.
+            if ($kod === PLANETA_NIEODKRYTA || uklad_nieodkryty($id)) blad('Kategorię „nieodkryta” nadaje gra, a zmienia ją dopiero odkrycie układu.');
             polaczenie_bazy()->prepare('UPDATE mapa_planety SET kategoria=? WHERE id=?')->execute([$kod, $id]);
             odpowiedz(['ok' => true]);
 

@@ -581,3 +581,26 @@ dokładnie to, co widać. „Usuń ustawienia” w konsoli kasuje zapis MG.
 
 Na planecie oceanicznej nie ma gdzie wylądować: prototyp i serwer odmawiają z komunikatem, a skan z orbity działa.
 Przy skanie serwer oczekuje wtedy 100% albo 0% lądu. Przy mieście i wzorze nie porównuje udziału lądu.
+
+## 25. Planety questów: w bazie od początku questa
+
+Quest z nową, nieodkrytą planetą zapisuje jej układ w bazie od razu, gdy powstaje (migracja 125,
+`api/planety_questy.php`, `quest_planeta_utworz`). Tylko gra właściwa.
+
+- **W bazie** są zwykłe wiersze układu: `mapa_planety`, `planety_cykle` i `planety_gry`, jak w rozdz. 23. `questy_planety`
+  łączy quest z planetą i trzyma jej ziarno. Teren liczy z ziarna dopiero przeglądarka gracza.
+- **Do odkrycia** układ ma kategorię `nieodkryta` (tryb `mg`). Gracze nie widzą go nawet z wiedzą o planecie albo
+  kategorii. MG widzi go na mapie i w konsoli, a wygląd powierzchni ustala po odkryciu.
+- **Nazwa** jest do tego czasu losowa. Prawdziwą można wyliczyć z ziarna gwiazdy, więc odpowiedź na pytanie o nazwę
+  zdradzałaby, która planeta jest już w bazie.
+- **Ruch flot i okno** pomijają nieodkryty układ (`planety_sql_odkryte`), więc jego gwiazda działa jak każda inna
+  nieskatalogowana: bez studni grawitacyjnej, orbity i kolizji. Nowe zapytanie o planetę po miejscu na mapie, którego
+  wynik może trafić do gracza, też musi używać tego warunku.
+- **Odkrycie** jest takie samo jak w rozdz. 23: skok floty do 1 pc od gwiazdy ją kataloguje. Układ dostaje wtedy
+  prawdziwą nazwę i kategorię `odkryta`, a na mapę gracz dodaje go sam. Kategorii `nieodkryta` MG nie nadaje ani nie
+  zmienia ręcznie.
+
+**Wrak Jedi:** wrak i jego planeta powstają w jednej transakcji, gdy MG przyzna komuś moduł nasłuchu. Gdy ktoś ma już
+moduł, powstają przy wczytaniu jego pulpitu. Nowy wrak wybiera gwiazdę spoza katalogu, jeśli taka jest. Wrak
+wylosowany wcześniej zostaje w swoim miejscu i dostaje planetę w bazie. Jeśli jego gwiazda jest już skatalogowana,
+układ jest od razu odkryty. Miejsca nie ma w plikach repo, zapisuje je serwer. Bez migracji 125 wrak działa jak dotąd.

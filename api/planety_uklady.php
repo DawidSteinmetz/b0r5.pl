@@ -37,27 +37,36 @@ function uklad_planeta_id(int $tx, int $ty, int $nr, int $planeta): int
     return UKLAD_ID_OD + (($ty * GT_TX + $tx) * 10000 + $nr) * 2 + $planeta;
 }
 
-// Tworzy planety gwiazdy $g (z gt_gwiazda) w mapa_planety. Ponowne wywołanie niczego nie zmienia.
-function uklad_utworz(array $g): void
+// Tworzy planety gwiazdy $g (z gt_gwiazda) w mapa_planety. Ponowne wywołanie zmienia tylko jedno: $odkryty = true
+// odkrywa układ questa (prawdziwa nazwa i kategoria „odkryta”). $odkryty = false tworzy układ questa, którego nikt
+// jeszcze nie zna: z losową nazwą, bo prawdziwą można wyliczyć z ziarna (api/planety_questy.php).
+function uklad_utworz(array $g, bool $odkryty = true): void
 {
     if (!uklady_dostepne() || !$g['planety']) return;
     $db = polaczenie_bazy();
-    $jest = $db->prepare('SELECT 1 FROM mapa_planety WHERE id=?');
-    $nazwaZajeta = $db->prepare('SELECT 1 FROM mapa_planety WHERE nazwa=?');
+    $jest = $db->prepare('SELECT kategoria FROM mapa_planety WHERE id=?');
+    $nazwaZajeta = $db->prepare('SELECT 1 FROM mapa_planety WHERE nazwa=? AND id<>?');
     $region = null;
     for ($n = 0; $n < $g['planety']; $n++) {
         $id = uklad_planeta_id($g['tx'], $g['ty'], $g['i'], $n);
+        $p = planeta_parametry(gt_ziarno_planety($g, $n));
+        $nazwa = $p['nazwa'];
+        $nazwaZajeta->execute([$nazwa, $id]);
+        if ($nazwaZajeta->fetchColumn()) $nazwa .= ' · ' . $g['oznaczenie'];      // nazwa na mapie musi być jedyna
         $jest->execute([$id]);
-        if ($jest->fetchColumn()) continue;
+        $kategoria = $jest->fetchColumn();
+        if ($kategoria !== false) {
+            if ($odkryty && $kategoria === PLANETA_NIEODKRYTA) {
+                $db->prepare('UPDATE mapa_planety SET nazwa=?, kategoria=? WHERE id=? AND kategoria=?')
+                    ->execute([$nazwa, UKLAD_KATEGORIA, $id, PLANETA_NIEODKRYTA]);
+            }
+            continue;
+        }
         if ($region === null) {                          // region jak najbliższa planeta z map galaktyki
             $q = $db->prepare('SELECT region FROM mapa_planety WHERE id < ? ORDER BY POW(x-?,2)+POW(y-?,2) LIMIT 1');
             $q->execute([UKLAD_ID_OD, $g['x'], $g['y']]);
             $region = (int) ($q->fetchColumn() ?: 0);
         }
-        $p = planeta_parametry(gt_ziarno_planety($g, $n));
-        $nazwa = $p['nazwa'];
-        $nazwaZajeta->execute([$nazwa]);
-        if ($nazwaZajeta->fetchColumn()) $nazwa .= ' · ' . $g['oznaczenie'];      // nazwa na mapie musi być jedyna
         // Druga planeta krąży dalej od gwiazdy; rok z prawa Keplera (masa gwiazdy z jej mocy).
         $moc = max(0.0001, (float) astro_gwiazda($g['klasa'], 0, $nazwa)['moc']);
         $orbita = round(sqrt($moc) * (1 + 0.4 * $n), 4);
@@ -66,8 +75,8 @@ function uklad_utworz(array $g): void
         if (!$zagniezdzona) $db->beginTransaction();
         try {
             $db->prepare('INSERT IGNORE INTO mapa_planety (id, nazwa, region, x, y, grawitacja, slonca, ksiezyce, doba, rok, srednica, kategoria)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $nazwa, $region, round((float) $g['x'], 1), round((float) $g['y'], 1),
-                round($p['srednica'] / 12742, 3), $g['towarzysz'] ? 2 : 1, $p['ksiezyce'], $p['doba'], $rok, $p['srednica'], UKLAD_KATEGORIA]);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $odkryty ? $nazwa : 'Nieodkryta ' . bin2hex(random_bytes(6)), $region, round((float) $g['x'], 1), round((float) $g['y'], 1),
+                round($p['srednica'] / 12742, 3), $g['towarzysz'] ? 2 : 1, $p['ksiezyce'], $p['doba'], $rok, $p['srednica'], $odkryty ? UKLAD_KATEGORIA : PLANETA_NIEODKRYTA]);
             $jest->execute([$id]);
             if ($jest->fetchColumn()) {
                 $db->prepare('INSERT IGNORE INTO planety_cykle (planeta_id, doba_h, rok_dni, promien_orbity_au, srednica_km, gwiazda_typ) VALUES (?, ?, ?, ?, ?, ?)')

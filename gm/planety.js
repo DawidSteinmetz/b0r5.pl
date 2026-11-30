@@ -27,15 +27,15 @@ export async function panelPlanet(kontener) {
   function rysuj() {
     const t = bezOgonkow(szukaj.value.trim()), f = filtr.value;
     const pasuje = planety.filter((p) => (!t || bezOgonkow(p.nazwa).includes(t))
-      && (f === '' || (f === 'mapa' && !p.odkryta) || (f === 'odkryte' && p.odkryta) || (f === 'ustawione' && p.ziarno !== null)));
+      && (f === '' || (f === 'mapa' && !p.odkryta) || (f === 'odkryte' && p.odkryta && p.kategoria !== 'nieodkryta') || (f === 'ustawione' && p.ziarno !== null)));
     licznik.textContent = pasuje.length > NAJWIECEJ ? `Pokazuję ${NAJWIECEJ} z ${pasuje.length}. Wpisz nazwę, aby zawęzić listę.` : `Planet: ${pasuje.length}`;
     wyczysc(lista).append(h('table', h('tr', h('th', 'Planeta'), h('th', 'Skąd'), h('th', 'Powierzchnia'), h('th', '')),
       ...pasuje.slice(0, NAJWIECEJ).map((p) => h('tr',
         h('td', p.nazwa, p.typ ? h('div.slaby', p.typ) : null),
-        h('td', p.odkryta ? 'odkryta' : 'mapa galaktyki', p.kategoria !== 'jawna' && !p.odkryta ? h('div.slaby', p.kategoria) : null),
+        h('td', p.kategoria === 'nieodkryta' ? 'quest, jeszcze nieodkryta' : p.odkryta ? 'odkryta' : 'mapa galaktyki', p.kategoria !== 'jawna' && !p.odkryta ? h('div.slaby', p.kategoria) : null),
         h('td', p.ziarno === null ? (p.odkryta ? 'z ziarna' : 'nieustalona') : h('span', 'ustalił MG', h('div.slaby', `${p.zmienil}, ${kiedy(p.zmieniono_utc)}`))),
         h('td', h('div.rzad',
-          h('button.btn.glowny', { type: 'button', onclick: () => otworz(p) }, 'Ustal powierzchnię'),
+          p.kategoria === 'nieodkryta' ? h('span.slaby', 'edycja po odkryciu') : h('button.btn.glowny', { type: 'button', onclick: () => otworz(p) }, 'Ustal powierzchnię'),
           p.ziarno === null ? null : h('button.btn.zly', { type: 'button', onclick: () => przywroc(p) }, 'Usuń ustawienia')))))));
   }
   async function wczytaj() { ({ planety } = await api('mg_planety')); rysuj(); }

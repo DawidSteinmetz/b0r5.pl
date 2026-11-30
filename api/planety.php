@@ -18,6 +18,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/gwiazdy_tla.php';
 require_once __DIR__ . '/planety_odkrycia.php';
 require_once __DIR__ . '/planety_uklady.php';
+require_once __DIR__ . '/planety_questy.php';
 require_once __DIR__ . '/planety_mg.php';
 
 const PLANETY_SLOTY = 12;
@@ -191,8 +192,9 @@ function katalog_w_zasiegu(float $x, float $y): array
     }
 }
 
-// Wrak Jedi: przy pierwszym użyciu losuje jedną gwiazdę z dziką planetą w promieniu 40 pc od Zephyrii
-// i zapisuje ją; potem zawsze ta sama.
+// Wrak Jedi: gdy quest powstaje, losuje jedną gwiazdę z dziką planetą w promieniu 40 pc od Zephyrii (jeśli się da,
+// nieskatalogowaną) i zapisuje ją razem z planetą questa. Potem zawsze ta sama. Wrak sprzed migracji 125 zostaje
+// w swoim miejscu i dostaje tylko planetę w bazie.
 function wrak_jedi(): ?array
 {
     if (!katalog_dostepny()) return null;
@@ -201,12 +203,31 @@ function wrak_jedi(): ?array
     if (!$w) {
         $kandydaci = array_values(array_filter(gt_przy(WRAK_JEDI_SRODEK[0], WRAK_JEDI_SRODEK[1], WRAK_JEDI_PROMIEN_PC), fn($g) => $g['planety'] > 0 && $g['odl'] > 3));
         if (!$kandydaci) return null;
+        $q = $db->prepare('SELECT tx, ty, nr FROM gwiazdy_katalog WHERE wersja=?');
+        $q->execute([GT_WERSJA]);
+        $znane = array_fill_keys(array_map(fn($k) => implode(',', $k), $q->fetchAll(PDO::FETCH_NUM)), true);
+        $kandydaci = array_values(array_filter($kandydaci, fn($g) => !isset($znane["{$g['tx']},{$g['ty']},{$g['i']}"]))) ?: $kandydaci;
         $g = $kandydaci[random_int(0, count($kandydaci) - 1)];
-        $db->prepare("INSERT IGNORE INTO planety_wraki (rodzaj, wersja, tx, ty, nr, planeta_nr, ziarno, utworzono_utc) VALUES ('jedi_zephyria', ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())")
-            ->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], random_int(0, $g['planety'] - 1), random_int(0, 0x7FFFFFFF)]);
-        $w = $db->query("SELECT * FROM planety_wraki WHERE rodzaj='jedi_zephyria'")->fetch(PDO::FETCH_ASSOC);
+        $zagniezdzona = $db->inTransaction();
+        if (!$zagniezdzona) $db->beginTransaction();
+        try {
+            $db->prepare("INSERT IGNORE INTO planety_wraki (rodzaj, wersja, tx, ty, nr, planeta_nr, ziarno, utworzono_utc) VALUES ('jedi_zephyria', ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())")
+                ->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], random_int(0, $g['planety'] - 1), random_int(0, 0x7FFFFFFF)]);
+            $w = $db->query("SELECT * FROM planety_wraki WHERE rodzaj='jedi_zephyria'")->fetch(PDO::FETCH_ASSOC);
+            $g = gt_gwiazda((int) $w['tx'], (int) $w['ty'], (int) $w['nr']);
+            quest_planeta_utworz('jedi_zephyria', $g, (int) $w['planeta_nr']);
+            if (!$zagniezdzona) $db->commit();
+        } catch (Throwable $e) {
+            if ($zagniezdzona) throw $e;
+            if ($db->inTransaction()) $db->rollBack();
+            dziennik_bledow('wrak Jedi: ' . $e->getMessage());      // inne planety działają dalej, następne wywołanie ponowi zapis
+            return null;
+        }
+    } else {
+        $g = gt_gwiazda((int) $w['tx'], (int) $w['ty'], (int) $w['nr']);
+        try { quest_planeta_utworz('jedi_zephyria', $g, (int) $w['planeta_nr']); }
+        catch (Throwable $e) { dziennik_bledow('planeta questa: ' . $e->getMessage()); }
     }
-    $g = gt_gwiazda((int) $w['tx'], (int) $w['ty'], (int) $w['nr']);
     return ['rodzaj' => 'jedi_zephyria', 'gwiazda' => $g['oznaczenie'], 'x' => $g['x'], 'y' => $g['y'], 'klasa' => $g['typ'],
         'planeta_nr' => (int) $w['planeta_nr'], 'ziarno_planety' => gt_ziarno_planety($g, (int) $w['planeta_nr']), 'ziarno_wraku' => (int) $w['ziarno'],
         'odnaleziono_utc' => $w['odnaleziono_utc'], 'odnalazl' => $w['odnalazl_konto'],

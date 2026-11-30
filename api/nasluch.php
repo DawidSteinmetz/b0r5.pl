@@ -159,7 +159,8 @@ function czujniki_zapisz(int $obiektId, string $rodzaj, string $opis, float $x, 
 function czujniki_po_skoku(float $x, float $y, int $obiektId, ?int $planeta): void
 {
     try {
-        $gwiazda = $planeta ? null : katalog_po_skoku($x, $y, $obiektId);
+        // Wprost na orbitę nieodkrytej planety może skoczyć tylko MG. Jej gwiazda też trafia wtedy do katalogu.
+        $gwiazda = $planeta && !uklad_nieodkryty($planeta) ? null : katalog_po_skoku($x, $y, $obiektId);
         if (!nasluch_dostepny()) return;
         $konta = czujniki_konta($obiektId);
         $db = polaczenie_bazy();
@@ -213,6 +214,7 @@ function obsluz_nasluch(string $akcja, bool $post): void
     $parametry = array_map(fn($p) => ['klucz' => $p[0], 'nazwa' => $p[1], 'jednostka' => $p[2], 'min' => $p[3], 'max' => $p[4], 'kat' => $p[6]], NASLUCH_PARAMETRY);
 
     if ($akcja === 'nasluch_dostep') {
+        if ($m && instancja_kod() === null) quest_wrak_zapewnij();
         $o = ['przyznano' => (bool) $m, 'zainstalowano' => (bool) ($m['zainstalowano_utc'] ?? null), 'odkodowano' => (bool) ($m['odkodowano_utc'] ?? null), 'mg' => $mg];
         if ($o['zainstalowano'] || $mg) $o += ['parametry' => $parametry, 'etapy' => NASLUCH_ETAPY];
         if ($mg) {
@@ -238,6 +240,7 @@ function obsluz_nasluch(string $akcja, bool $post): void
         $kto = trim((string) ($we['login'] ?? ''));
         if ($kto === '') blad('Podaj login konta.');
         polaczenie_bazy()->prepare('INSERT IGNORE INTO nasluch_moduly (konto_login, przyznano_utc, przyznal) VALUES (?, UTC_TIMESTAMP(), ?)')->execute([$kto, $login]);
+        if (instancja_kod() === null) quest_wrak_zapewnij();
         odpowiedz(['ok' => true]);
     }
     if (!$m && !$mg) blad('Tablet nie ma modułu nasłuchu.', 403);

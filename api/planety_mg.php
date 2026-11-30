@@ -167,7 +167,7 @@ function powierzchnia_dla_mg(int $id, array $u): array
 function powierzchnia_uzupelnij_uklady(): void
 {
     if (!katalog_dostepny() || !uklady_dostepne()) return;
-    $jest = array_fill_keys(array_map('intval', polaczenie_bazy()->query('SELECT id FROM mapa_planety WHERE id >= ' . UKLAD_ID_OD)->fetchAll(PDO::FETCH_COLUMN)), true);
+    $jest = array_fill_keys(array_map('intval', polaczenie_bazy()->query('SELECT id FROM mapa_planety WHERE id >= ' . UKLAD_ID_OD . planety_sql_odkryte())->fetchAll(PDO::FETCH_COLUMN)), true);
     $q = polaczenie_bazy()->prepare('SELECT tx, ty, nr, planety, odkryl_obiekt_id, odkryto_utc FROM gwiazdy_katalog WHERE wersja=? AND planety > 0');
     $q->execute([GT_WERSJA]);
     $ile = 0;

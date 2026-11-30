@@ -346,3 +346,46 @@ Widok z orbity: skan do tekstury 768 × 384 (≈ 83 m na piksel), z której licz
 Przeciąganie myszą obraca kulę, kółko przybliża (do 8×), siatka południków i równoleżników co 30°, oświetlenie
 słońcem nad równikiem (dzień, zmierzch, noc). W rogu płaska mapa obu półkul z ramką widoku; kliknięcie w nią
 obraca kulę w to miejsce. Kliknięcie (bez przeciągania) na lądzie wybiera lądowisko.
+
+## 19. Średnica, doba, księżyce i planeta-miasto
+
+Generator (przycisk „Presety planety” na orbicie) ma sekcję Planeta. Wartości trafiają do adresu, a bez wyboru
+wynikają z ziarna:
+
+- **Średnica** 1 000–40 000 km (`&d=`, z ziarna 6 000–20 000). Skala gry: 12 742 km ≙ 64 km obwodu świata, więc
+  planeta o średnicy 9 000 km ma 45 km obwodu, a 20 000 km ma 100 km.
+- **Doba** 4–200 h (`&t=`, z ziarna 18–37).
+- **Księżyce** 0–6 (`&m=`, z ziarna 0–3). Krążą wokół kuli po orbitach nachylonych do równika. Te za planetą
+  są nią zasłonięte, a jasna strona każdego jest zwrócona ku gwieździe.
+
+**Planeta-miasto** (`&c=1`) zastępuje kontynenty rejonami:
+
+- **Rejony.** Siedem rodzajów: mieszkalny, przemysłowy, handlowy, rozrywkowy, elitarny, administracyjny i portowy.
+  To komórki Voronoja z ziarna, zawinięte w długości, z pofalowanymi granicami. Wielkość rejonów ustawia się
+  stopniami 1–12 (`&r=`), od około 14 km do 1,6 km.
+- **Zabudowa** 5–100% powierzchni planety (`&u=`). To szum skalibrowany próbkami na kuli. Na zabudowanym terenie
+  grunt jest wyrównany, a góry spłaszczone do 40%.
+- **Morza i oceany** (`&o=`) w jednym z dwóch wariantów:
+  - `0`: planeta bez mórz. Poziom morza spada pod najniższe dno, a dawne dna stają się nizinami.
+  - `1`: zabudowana część mórz leży na platformach 2 m nad wodą, z uskokiem na brzegu zabudowy. Reszta zostaje wodą.
+- **Teren pod miastem.** Presety terenu nadal działają: teren wychodzi w parkach i na obszarach niezabudowanych.
+
+**Z orbity** zabudowa ma barwę rejonu. Po nocnej stronie świeci rozproszonymi światłami, a ich gęstość zależy od
+rejonu: rozrywkowy i handlowy świecą najjaśniej.
+
+**Na powierzchni:**
+
+- **Ulice.** Siatka ulic co 16 m (jezdnia 4 m), chodniki w barwie rejonu, platformy w odcieniu stali.
+- **Budynki.** W każdym kwartale stoi najwyżej jeden budynek, chyba że kwartał jest placem. Budynek to
+  prostopadłościan o boku 7–11 m. Wysokość zależy od rejonu: przemysłowy i portowy do 15 m, elitarny do 52 m.
+- **Okna.** Okna są co piętro (3,4 m). Nocą świeci ich część, a w rejonie rozrywkowym pod dachem świeci neon.
+- **Latarnie.** Stoją na skrzyżowaniach.
+- **Noc.** Zasłona nocy jest wycinana w oknach. Budynki zasłaniają okna dalszych budynków i światło latarni.
+- **Kolizje.** Budynki blokują pieszych, NPC i śmigacz także w turbo.
+- **Kolejność rysowania.** Postać przed ścianą lub za nią jest rysowana względem prostopadłościanu, a nie jego
+  środka. Budynek zasłaniający gracza robi się półprzezroczysty.
+- **Rośliny.** Na zabudowie nie rosną drzewa.
+- **Mapy.** Holomapa i skan spod chmur pokazują zabudowę w barwach rejonów.
+
+Ograniczenia: rejony nie mają jeszcze własnej zawartości (sklepy, NPC cywile) i nie wpływają na fabułę. Ustawienia
+generatora nie są wspólne w grze wieloosobowej.

@@ -65,6 +65,9 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #generator { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); right: 16px; width: min(330px, calc(100vw - 32px)); background: var(--panel);
   border: 1px solid rgba(120,230,255,.5); padding: 10px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 8px; max-height: calc(100vh - 160px); overflow: auto; }
 #generator label { display: grid; gap: 3px; } #generator label span { color: var(--akcent); }
+#generator input[type=number] { width: 100%; background: #061018; color: #cfeff8; border: 1px solid rgba(120,230,255,.35); padding: 5px; font: 12px var(--mono); box-sizing: border-box; }
+#generator input[type=range] { width: 100%; } #generator .rejony { display: flex; flex-wrap: wrap; gap: 4px 10px; } #generator .rejony i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; }
+#generator h4 { margin: 4px 0 0; font: 600 11px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8fe6ff; }
 #generator select { width: 100%; background: #061018; color: #cfeff8; border: 1px solid rgba(120,230,255,.35); padding: 5px; font: 12px var(--mono); max-width: 100%; }
 #generator button { justify-self: start; background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 #woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
@@ -156,6 +159,9 @@ function planeta(z) {
     wilg: (los(z, 7, 0) - 0.5) * 0.5,       // ogólna wilgotność
     gory: 0.6 + los(z, 8, 0) * 0.8,         // „szorstkość” gór
     doba: 18 + hash(z, 9, 0) % 20,
+    srednica: Math.round((6000 + hash(z, 17, 0) % 14000) / 100) * 100,   // km; świat gry: obwód 64 km na 12 742 km średnicy
+    ksiezyce: hash(z, 18, 0) % 4,
+    miasto: false, zabudowa: 70, oceany: 1, rejony: 6,                // planeta-miasto (MECHANIKA.md 19)
     cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
     kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
     // Presety generatora (MECHANIKA.md 15): po 12 stopni w czterech kategoriach, z ziarna albo z adresu (&k= &b= &l= &g=).
@@ -182,7 +188,8 @@ const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.7
 // Jedna doba planety (P.doba godzin) trwa P.doba minut gry; zegar jest wspólny dla wszystkich (czas rzeczywisty
 // + przesunięcie). Na orbicie czas płynie 40× szybciej — widać, jak terminator przesuwa się po planecie — i można
 // poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba różnicy czasu słonecznego.
-const OBW_M = 64000, ORB_PRZYSP = 40;               // obwód planety (m): mapa świata OBW_M × OBW_M/2
+let OBW_M = 64000;                                  // obwód planety (m): mapa świata OBW_M × OBW_M/2; z średnicy (64 km ≙ 12 742 km)
+const ORB_PRZYSP = 40;
 const zegar = { przes: 0 };
 const czasPlanety = () => Date.now() / 1000 + zegar.przes;
 function fazaDnia(x) { const d = P.doba * 60; return ((czasPlanety() / d + los(S, 16, 0) + x / OBW_M) % 1 + 1) % 1; }   // 0 północ, 0,5 południe
@@ -213,14 +220,20 @@ function kalibruj() {
     }
   }
   P.c0 = 0; P.wilg = 0; P.m0 = 9;
-  const c = [], m = [], g = [];
+  const c = [], m = [], g = [], zb = [];
   for (let i = 0; i < 3000; i++) {
     const lon = los(S + 41, i, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 41, i, 1) - 1);       // równomiernie na kuli
     const x = lon / (2 * Math.PI) * OBW_M, y = -lat / (2 * Math.PI) * OBW_M;
     const [wx, wy] = zawin(x, y);
     c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
+    if (P.miasto) zb.push(zabudowaR(x, y));
   }
   P.c0 = kwantyl(c, 1 - LAD_UDZIAL[k - 1]);
+  if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
+  if (P.miasto) {
+    P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
+    P.zprog = P.zabudowa >= 100 ? -9 : kwantyl(zb, 1 - P.zabudowa / 100);
+  }
   // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
   const ml = [], gl = [];
   for (let i = 0; i < c.length; i++) if ((c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
@@ -276,9 +289,54 @@ function kontynent(wx, wy, x, y) {
   if (v !== null) c = Math.max(c, (P.c0 ?? 0) + (1 - v) * 0.35);
   return c;
 }
+// ---------- Planeta-miasto: rejony zamiast kontynentów, zabudowa w % powierzchni ----------
+// Rejony to komórki Voronoja (siatka z drganiem, zawinięta w długości), granice lekko pofalowane szumem. Zabudowa
+// to szum skalibrowany tak, by zajmował zadany % kuli; na zabudowanym terenie grunt jest wyrównany (góry spłaszczone),
+// a morze, jeśli zostało, przykrywają platformy na wysokości 2 m.
+const DZIELNICE = [
+  { k: 'mieszkalny',      w: 30, luki: 0.04,  wys: [9, 30],  kol: [184, 168, 146], dach: [132, 98, 82],   okna: 0.55, swiatlo: 0.75 },
+  { k: 'przemysłowy',     w: 18, luki: 0.02,  wys: [6, 15],  kol: [132, 120, 104], dach: [92, 88, 82],    okna: 0.25, swiatlo: 0.55 },
+  { k: 'handlowy',        w: 14, luki: 0.06,  wys: [10, 28], kol: [150, 168, 184], dach: [96, 110, 124],  okna: 0.75, swiatlo: 0.95 },
+  { k: 'rozrywkowy',      w: 10, luki: 0.08,  wys: [10, 40], kol: [148, 96, 164],  dach: [78, 54, 96],    okna: 0.9,  swiatlo: 1, neon: true },
+  { k: 'elitarny',        w: 8,  luki: 0.3,   wys: [26, 52], kol: [226, 228, 234], dach: [182, 190, 200], okna: 0.6,  swiatlo: 0.65 },
+  { k: 'administracyjny', w: 8,  luki: 0.1,   wys: [18, 44], kol: [198, 190, 166], dach: [146, 136, 116], okna: 0.5,  swiatlo: 0.7 },
+  { k: 'portowy',         w: 6,  luki: 0.25,  wys: [4, 12],  kol: [108, 116, 124], dach: [176, 112, 52],  okna: 0.3,  swiatlo: 0.85 },
+];
+const DZ_SUMA = DZIELNICE.reduce((a, d) => a + d.w, 0);
+const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600];   // m, stopnie 1–12
+const zawinX = (x) => ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+function rejon(x, y) {
+  x = zawinX(x);
+  const s = P.dzS, n = P.dzN, cw = OBW_M / n;
+  const qx = x + 0.22 * s * fbm(S + 81, x / (s * 0.5), y / (s * 0.5), 2), qy = y + 0.22 * s * fbm(S + 82, x / (s * 0.5), y / (s * 0.5), 2);
+  const ci = Math.floor(qx / cw), cj = Math.floor(qy / s);
+  let best = Infinity, typ = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
+    const px = (i + 0.15 + 0.7 * los(S + 83, iw, j)) * cw, py = (j + 0.15 + 0.7 * los(S + 84, iw, j)) * s, d = (qx - px) ** 2 + (qy - py) ** 2;
+    if (d < best) { best = d; let r = hash(S + 85, iw, j) % DZ_SUMA; typ = 0; while (r >= DZIELNICE[typ].w) { r -= DZIELNICE[typ].w; typ++; } }
+  }
+  return typ;
+}
+const zabudowaR = (x, y) => fbm(S + 80, x / 1600, y / 1600, 3);
+function zabudowa(x, y) {                                // 0 … 1; od 0,5 zabudowane
+  if (!P.miasto) return 0;
+  x = zawinX(x);
+  let v = zabudowaR(x, y);
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); v = v * (1 - u) + zabudowaR(x - OBW_M, y) * u; }
+  return Math.max(0, Math.min(1, (v - P.zprog) / 0.06 + 0.5));
+}
+function miastoH(x, y, h) {
+  const s = zabudowa(x, y);
+  if (s <= 0) return h;
+  if (h < 2) return s >= 0.5 ? 2 : h < 0 ? h : h + (2 - h) * s * 2;      // platformy nad wodą: uskok na brzegu zabudowy
+  return h + (2 + (h - 2) * 0.4 - h) * s;                                // góry spłaszczone do 40%
+}
+
 // Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
 const SZEW_M = 2500;
-function wysokosc(x, y) {
+function wysokosc(x, y) { const h = wysokoscN(x, y); return P.miasto ? miastoH(x, y, h) : h; }
+function wysokoscN(x, y) {                                // teren naturalny (bez zabudowy)
   x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
   if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
   return wysokoscP(x, y);
@@ -309,8 +367,9 @@ const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
 function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
 function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
 const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
-function biom(h, m) {
+function biom(h, m, x, y) {
   if (h < 0) return 'woda';
+  if (P.miasto && x !== undefined && zabudowa(x, y) >= 0.5) return 'miasto';
   if (h < 1.3) return 'plaza';
   if (h > 62) return 'snieg';
   if (h > 42) return 'skaly';
@@ -318,7 +377,7 @@ function biom(h, m) {
   if (m > 0.02) return 'las';
   return 'laka';
 }
-const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step' };
+const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step', miasto: 'zabudowa' };
 
 const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 function barwaGruntu(b, m) {
@@ -367,12 +426,20 @@ function faktury() {
 }
 
 function barwaKomorki(cx, cy, ch, dx, dy) {
-  const m = wilgotnosc(cx, cy), bm = biom(ch, m);
+  const m = wilgotnosc(cx, cy), bm = biom(ch, m, cx, cy);
   if (bm === 'woda') {
     let k = mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
     if (ch > -0.45) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
     if (P.typ === 'M') k = mieszaj(k, [50, 36, 60], 0.25);
     return [k, bm, m];
+  }
+  if (bm === 'miasto') {                                         // ulice co 16 m (4 m jezdni) i chodniki w barwie rejonu
+    const u = ((cx % 16) + 16) % 16, v = ((cy % 16) + 16) % 16, ul = u < 4 || v < 4, dz = DZIELNICE[rejon(cx, cy)];
+    let k = ul ? [64, 66, 72] : mieszaj(dz.kol, [150, 150, 146], 0.55);
+    if (!ul && wysokoscN(cx, cy) < 0) k = mieszaj([96, 104, 116], k, 0.3);   // platforma nad morzem
+    const n = Math.hypot(dx, dy, 1), cien = Math.max(0.3, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
+    const f = (0.55 + cien * 0.62) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.06);
+    return [k.map((c) => c * f), bm, m];
   }
   let k = barwaGruntu(bm, m);
   if (bm === 'laka' || bm === 'las') {
@@ -408,7 +475,7 @@ function kawalek(ci, cj) {
   const sz = [KAW * 2 * A + pad * 2, Math.ceil(KAW * A + (hMax - hMin) * B + pad * 2)];
   const kol = document.createElement('canvas'); kol.width = sz[0]; kol.height = sz[1];
   const gk = kol.getContext('2d'); gk.lineJoin = 'round'; gk.lineWidth = 1;
-  const lad = new Path2D(), woda = new Path2D(), obiekty = [], kepki = [];
+  const lad = new Path2D(), woda = new Path2D(), bruk = new Path2D(), obiekty = [], kepki = [];
   const kom = [];
   for (let j = -1; j <= N; j++) for (let i = -1; i <= N; i++) kom.push([i, j]);
   kom.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
@@ -429,7 +496,7 @@ function kawalek(ci, cj) {
     const pp = new Path2D(), sr = iso(cx, cy, Math.max(0, ch));
     for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); pp.lineTo(q[0] + (q[0] - sr[0]) * 0.12 - ox, q[1] + (q[1] - sr[1]) * 0.12 - oy); }
     pp.closePath();
-    (bm === 'woda' ? woda : lad).addPath(pp);
+    (bm === 'woda' ? woda : bm === 'miasto' ? bruk : lad).addPath(pp);
 
     // Obiekty z ziarna komórki.
     const gi = ci * N + i, gj = cj * N + j, r = los(S + 41, gi, gj), r2 = los(S + 45, gi, gj);
@@ -451,7 +518,7 @@ function kawalek(ci, cj) {
   // Warstwa barw rozmyta (miękkie przejścia biomów), przycięta do własnych komórek; potem faktura i fale.
   const cv = document.createElement('canvas'); cv.width = sz[0]; cv.height = sz[1];
   const g = cv.getContext('2d');
-  const obie = new Path2D(); obie.addPath(lad); obie.addPath(woda);
+  const obie = new Path2D(); obie.addPath(lad); obie.addPath(woda); obie.addPath(bruk);
   g.save(); g.clip(obie); g.filter = 'blur(3px)'; g.drawImage(kol, 0, 0); g.filter = 'none'; g.restore();
   const przes = new DOMMatrix([1, 0, 0, 1, -ox, -oy]);
   FAKTURA.setTransform(przes); FALE.setTransform(przes);
@@ -465,6 +532,23 @@ function kawalek(ci, cj) {
     g.strokeStyle = rgb(mieszaj(trawa, [220, 214, 140], r * 0.4), 0.75 + r * 0.4);
     g.beginPath(); g.moveTo(X - 3, Y - 4); g.lineTo(X, Y); g.lineTo(X + 3, Y - 5); g.moveTo(X, Y); g.lineTo(X + 0.5, Y - 6); g.stroke();
     if (r > 0.93) { g.fillStyle = P.kwiat; g.beginPath(); g.arc(X + 1, Y - 6, 1.6, 0, 7); g.fill(); }
+  }
+  // Planeta-miasto: w kawałku 2 × 2 kwartały po 16 m (ulica 4 m), w każdym najwyżej jeden budynek; latarnie na skrzyżowaniach.
+  if (P.miasto) for (let bj = 0; bj < 2; bj++) for (let bi = 0; bi < 2; bi++) {
+    const bx = X0 + bi * 16, by = Y0 + bj * 16, gi = Math.floor(bx / 16), gj = Math.floor(by / 16);
+    const lx = bx + 2, ly = by + 2, hl = wysokosc(lx, ly);
+    if (hl >= 0 && zabudowa(lx, ly) >= 0.5 && los(S + 94, gi, gj) < 0.75 && Math.hypot(lx - ladownik.x, ly - ladownik.y) > 12) obiekty.push({ t: 'latarnia', x: lx, y: ly, h: hl, rozm: 1, z: 0 });
+    const sx0 = bx + 10, sy0 = by + 10;
+    if (zabudowa(sx0, sy0) < 0.5) continue;
+    const dzi = rejon(sx0, sy0), dz = DZIELNICE[dzi];
+    if (los(S + 86, gi, gj) > 0.94 - dz.luki) continue;                          // pusty plac
+    const a = 3.4 + los(S + 87, gi, gj) * 2.3, b = 3.4 + los(S + 87, gi, gj + 7777) * 2.3;
+    const x = sx0 + (los(S + 88, gi, gj) - 0.5) * 2 * (5.8 - a), y = sy0 + (los(S + 88, gi + 7777, gj) - 0.5) * 2 * (5.8 - b);
+    if (Math.hypot(x - ladownik.x, y - ladownik.y) < 30 || odWraku(x, y) < 16) continue;
+    let hb = Infinity; for (const [dx, dy] of [[-a, -b], [a, -b], [a, b], [-a, b]]) hb = Math.min(hb, wysokosc(x + dx, y + dy));
+    if (hb < 0) continue;
+    const wys = dz.wys[0] + (dz.wys[1] - dz.wys[0]) * los(S + 89, gi + 3, gj) ** 1.6;
+    obiekty.push({ t: 'budynek', x, y, h: hb, a, b, wys, dz: dzi, z: hash(S + 90, gi, gj), kol: dz.kol.map((v) => v * (0.86 + los(S + 91, gi, gj) * 0.26)) });
   }
   c = { cv, ox, oy, obiekty, ci, cj, uzyty: klatka };
   kawalki.set(k, c);
@@ -566,8 +650,51 @@ function sprite(t, war) {
 }
 function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(x + rx * 0.45, y + rx * 0.12, rx, rx * 0.42, 0, 0, 7); g.fill(); }
 const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, kamien: 1.1, paproc: 0.9, trzcina: 0.6 };
+// Budynek: prostopadłościan (dwie widoczne ściany i dach) z oknami co piętro (3,4 m); ścieżki liczone raz na budynek,
+// względem punktu zaczepienia (środek podstawy). Nocą część okien świeci, w rejonie rozrywkowym neon pod dachem.
+function budynekGeom(o) {
+  if (o.geo) return o.geo;
+  const a = o.a, b = o.b, top = o.wys, dol = -1.5, dz = DZIELNICE[o.dz];
+  const p = (dx, dy, dh) => [(dx - dy) * A, (dx + dy) * A / 2 - dh * B];
+  const quad = (pts, q = new Path2D()) => { pts.forEach((v, i) => { const [X, Y] = p(...v); if (i) q.lineTo(X, Y); else q.moveTo(X, Y); }); q.closePath(); return q; };
+  const geo = {
+    sx: quad([[a, -b, dol], [a, b, dol], [a, b, top], [a, -b, top]]),
+    sy: quad([[-a, b, dol], [a, b, dol], [a, b, top], [-a, b, top]]),
+    dach: quad([[-a, -b, top], [a, -b, top], [a, b, top], [-a, b, top]]),
+    sylw: quad([[-a, -b, top], [a, -b, top], [a, -b, dol], [a, b, dol], [-a, b, dol], [-a, b, top]]),
+    szklo: new Path2D(), lit: new Path2D(), neon: null,
+    ramka: [(-a - b) * A, (-a - b) * A / 2 - top * B, (a + b) * A, (a + b) * A / 2 - dol * B],
+  };
+  let n = 0;
+  for (let hh = 1.6; hh + 1.7 < top - 0.7; hh += 3.4) {
+    for (let yy = -b + 0.9; yy + 1.3 < b - 0.5; yy += 2.6) { const q = [[a, yy, hh], [a, yy + 1.3, hh], [a, yy + 1.3, hh + 1.7], [a, yy, hh + 1.7]]; quad(q, geo.szklo); if (los(o.z, n++, 1) < dz.okna) quad(q, geo.lit); }
+    for (let xx = -a + 0.9; xx + 1.3 < a - 0.5; xx += 2.6) { const q = [[xx, b, hh], [xx + 1.3, b, hh], [xx + 1.3, b, hh + 1.7], [xx, b, hh + 1.7]]; quad(q, geo.szklo); if (los(o.z, n++, 1) < dz.okna) quad(q, geo.lit); }
+  }
+  if (dz.neon) { geo.neon = new Path2D(); quad([[a, -b, top - 1.3], [a, b, top - 1.3], [a, b, top - 0.6], [a, -b, top - 0.6]], geo.neon); quad([[-a, b, top - 1.3], [a, b, top - 1.3], [a, b, top - 0.6], [-a, b, top - 0.6]], geo.neon); }
+  o.geo = geo;
+  return geo;
+}
+const NEONY = ['#ff4fd8', '#4ff0ff', '#ffe14f', '#7dff6a'];
+function rysujBudynek(g, o, x, y, przez) {
+  const G2 = budynekGeom(o), dz = DZIELNICE[o.dz], n = noc(o.x), al = przez ? 0.3 : 1;
+  g.save(); g.translate(x, y); g.globalAlpha = al;
+  g.fillStyle = rgb(o.kol, 0.6); g.fill(G2.sx);
+  g.fillStyle = rgb(o.kol, 0.8); g.fill(G2.sy);
+  g.fillStyle = rgb(dz.dach, 1.02); g.fill(G2.dach);
+  g.fillStyle = 'rgba(26,38,54,.9)'; g.fill(G2.szklo);
+  if (n > 0.05) { g.globalAlpha = al * Math.min(1, n * 1.4); g.fillStyle = dz.neon ? '#ffd0f2' : '#ffd88e'; g.fill(G2.lit); g.globalAlpha = al; }
+  else { g.fillStyle = 'rgba(170,210,240,.2)'; g.fill(G2.szklo); }
+  if (G2.neon) { g.fillStyle = NEONY[o.z % 4]; g.fill(G2.neon); }
+  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; g.stroke(G2.sylw);
+  g.restore();
+}
 function rysujObiekt(g, o, sx, sy) {
   if (o.t === 'ladownik') { rysujProm(g, sx, sy); return; }
+  if (o.t === 'latarnia') {
+    const n = noc(o.x), hy = sy - 5.2 * B;
+    kreska(g, '#3a3f46', 1.8, sx, sy, sx, hy); kreska(g, '#3a3f46', 1.4, sx, hy, sx + 6, hy + 1);
+    g.fillStyle = n > 0.1 ? '#fff2c0' : '#9aa4ad'; g.fillRect(sx + 3, hy, 6, 2.6); return;
+  }
   if (o.t === 'wrak') { rysujWrak(g, sx, sy); return; }
   if (o.t === 'oboz') { rysujOboz(g, sx, sy); return; }
   if (o.t === 'jaskinia') { rysujJaskinie(g, sx, sy); return; }
@@ -727,10 +854,11 @@ function oznacz(i, j, poziom) {
   if (by === 1) mapa.chmury--;
   if (poziom === 3) {
     mapa.odkryte++; if (by === 2) mapa.skan--;
-    const b = biom(h, wilgotnosc(x, y));
+    const b = biom(h, wilgotnosc(x, y), x, y);
     if (b === 'woda') kol = mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
     else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
     else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
+    else if (b === 'miasto') kol = DZIELNICE[rejon(x, y)].kol.map((c) => c * (((i ^ j) & 1) ? 0.85 : 0.68));
     else kol = barwaGruntu(b, 0);
     // wysokość w odcieniu: nisko ciemniej, wysoko jaśniej, plus lekkie pasy co 8 m
     const jasn = (0.62 + Math.min(1, Math.max(0, h) / 50) * 0.75) * (h >= 0 && Math.floor(h / 8) % 2 ? 0.92 : 1);
@@ -778,7 +906,7 @@ function chmuryKrok() {
       let hs = 0, las = 0, woda = 0;
       for (const [ox, oy] of [[-d, -d], [d, -d], [-d, d], [d, d]]) {
         const h = wysokosc(x + ox, y + oy); hs += h / 4;
-        if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy)) === 'las') las++;
+        if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy), x + ox, y + oy) === 'las') las++;
       }
       const [wx, wy] = zawin(x, y);
       const rz = woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
@@ -786,6 +914,7 @@ function chmuryKrok() {
       if (woda >= 3) kol = mieszaj([22, 70, 110], [8, 26, 52], Math.min(1, -hs / 12));
       else if (hs > 42) kol = mieszaj([150, 140, 125], [225, 230, 235], Math.min(1, (hs - 42) / 22));
       else if (hs > 24) kol = mieszaj([95, 105, 85], [150, 140, 120], (hs - 24) / 18);
+      else if (P.miasto && zabudowa(x, y) >= 0.5) kol = mieszaj(DZIELNICE[rejon(x, y)].kol, [60, 60, 70], 0.3);
       else if (las >= 3) kol = mieszaj(P.g.rosliny, [10, 40, 20], 0.55);
       else kol = mieszaj(P.g.rosliny, [150, 150, 110], 0.45);
       if (wrak && odWraku(x, y, 16, 80) < 70) kol = [150, 100, 64];                 // blizna po upadku: kształt w lesie
@@ -939,7 +1068,7 @@ const ROSLINY = { drzewo: 'drzewo', swierk: 'drzewo iglaste', palma: 'palma', kr
 const IKONY_PROB = { gleba: '◒', roslina: '❦', woda: '≈', skala: '◆' };
 const probki = { otwarte: false, lista: [], pobrane: new Set(), trwa: null };
 function okolica() {
-  const x = gracz.x, y = gracz.y, h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y)), o = [];
+  const x = gracz.x, y = gracz.y, h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y), x, y), o = [];
   if (b !== 'skaly' && b !== 'snieg' && b !== 'woda') o.push({ typ: 'gleba', opis: 'gleba spod stóp' });
   let bliska = null, kamien = null, dr = 3, dk = 3;
   const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
@@ -1303,6 +1432,7 @@ function mapaKlik(ex, ey) {
 // Noc na powierzchni: ciemnoniebieska zasłona z dziurami w świetle latarek (hełm gracza i NPC, reflektor śmigacza,
 // światła lądownika); o zmierzchu i świcie pomarańczowa poświata.
 let NOC_CV = null;
+const widoczneB = [], widoczneL = [];
 function nocNaEkranie(kx, ky, n) {
   if (!NOC_CV) NOC_CV = document.createElement('canvas');
   if (NOC_CV.width !== cv.width || NOC_CV.height !== cv.height) { NOC_CV.width = cv.width; NOC_CV.height = cv.height; }
@@ -1318,6 +1448,15 @@ function nocNaEkranie(kx, ky, n) {
     gr.addColorStop(0, `rgba(0,0,0,${moc})`); gr.addColorStop(0.55, `rgba(0,0,0,${moc * 0.7})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, R, R / 2, 0, 0, 7); g.fill();
   };
+  for (const o of widoczneL) swiatlo(o.x, o.y, o.h, 8, 0.8);         // latarnie: światło na ulicy, zasłaniane budynkami
+  for (const [o, x, y] of widoczneB) {                            // budynki po kolei: zasłaniają okna dalszych, własne świecą
+    const G2 = budynekGeom(o);
+    g.save(); g.translate(x, y);
+    g.fillStyle = '#000'; g.fill(G2.sylw);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(3,6,20,${n * 0.86})`; g.fill(G2.sylw);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.92)'; g.fill(G2.lit); if (G2.neon) g.fill(G2.neon);
+    g.restore();
+  }
   if (gracz.jazda) {                                             // reflektor: plama przed śmigaczem
     const v = Math.hypot(smig.vx, smig.vy), kx2 = v > 1 ? smig.vx / v : Math.cos(smig.kat), ky2 = v > 1 ? smig.vy / v : Math.sin(smig.kat);
     swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
@@ -1360,11 +1499,27 @@ function przygotuj(z) {
     const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || '');
     if (m) P.preset[k] = Math.max(1, Math.min(12, Number(m[1])));
   }
+  const par = (kl) => { const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || ''); return m ? Number(m[1]) : null; };
+  const ogr = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (par('d') !== null) P.srednica = ogr(par('d'), 1000, 40000);
+  if (par('t') !== null) P.doba = ogr(par('t'), 4, 200);
+  if (par('m') !== null) P.ksiezyce = ogr(par('m'), 0, 6);
+  if (par('c') !== null) P.miasto = par('c') === 1;
+  if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
+  if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
+  if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
+  OBW_M = Math.round(64000 * P.srednica / 12742);
+  // Księżyce: rozmiar względem planety, odległość w promieniach, obieg (s czasu na orbicie), nachylenie, barwa.
+  P.ks = Array.from({ length: P.ksiezyce }, (_, i) => ({
+    r: 0.05 + los(S + 95, i, 0) * 0.15, D: 1.5 + i * 0.3 + los(S + 95, i, 1) * 0.15, T: 40 + i * 25 + los(S + 95, i, 2) * 50,
+    f: los(S + 95, i, 3) * 6.283, inc: (los(S + 95, i, 4) - 0.5) * 0.7,
+    kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
+  }));
   kalibruj();
   kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
   wrakUstaw();
   document.getElementById('nazwa').textContent = P.nazwa;
-  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b><br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
+  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
@@ -1376,9 +1531,9 @@ function wyladuj(z, miejsce) {
   let x = mx, y = my;
   for (let k = 0; k < 600; k++) {
     const kat = k * 2.4, r = Math.sqrt(k) * 60;
-    const tx = mx + Math.cos(kat) * r, ty = my + Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty));
+    const tx = mx + Math.cos(kat) * r, ty = my + Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty), tx, ty);
     if (odWraku(tx, ty) < 120) continue;
-    if ((b === 'laka' || b === 'las') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
+    if ((b === 'laka' || b === 'las' || b === 'miasto') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
   }
   ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
   gracz.x = x + 9; gracz.y = y + 12; gracz.cel = null; gracz.jazda = false;
@@ -1395,7 +1550,17 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8;
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8 || budynekNa(x, y, r);
+}
+// Budynki zatrzymują też śmigacz w turbo (drzewa i skały przelatuje górą).
+function budynekNa(x, y, r) {
+  if (!P.miasto) return false;
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = kawalki.get((ci + a) + ',' + (cj + b));
+    if (c) for (const o of c.obiekty) if (o.t === 'budynek' && Math.abs(o.x - x) < o.a + r && Math.abs(o.y - y) < o.b + r) return true;
+  }
+  return false;
 }
 // Inni szturmowcy (NPC i gracze z sieci) i ich śmigacze to przeszkody jak drzewa. Odchodzenie od kogoś, z kim już
 // się nachodzimy, jest dozwolone (żeby nikt nie utknął). r: promień własny.
@@ -1414,6 +1579,7 @@ function najblizej(x, y, R) {
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if (o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') m = Math.min(m, Math.hypot(o.x - x, o.y - y) - 0.4 * o.rozm);
+    else if (o.t === 'budynek') m = Math.min(m, Math.hypot(Math.max(0, Math.abs(o.x - x) - o.a), Math.max(0, Math.abs(o.y - y) - o.b)));
   }
   for (const z of zolnierze) if (z.widoczny && !z.lokalny) m = Math.min(m, Math.hypot(z.x - x, z.y - y));
   return Math.max(0, m);
@@ -1478,7 +1644,7 @@ function ruch(dt) {
     for (let i = 0; i < kroki; i++) {                              // krokami po 0,8 m, żeby nie przeskoczyć głazu
       let nx = smig.x + smig.vx * dt / kroki, ny = smig.y + smig.vy * dt / kroki;
       // W turbo drzewa i skały przelatuje górą, ale innych szturmowców omija; ręcznie omija wszystko.
-      const stoi = (x, y) => postacNa(x, y, turbo ? 1.6 : 1.0, smig.x, smig.y) || (!turbo && zajete(x, y, 0.9));
+      const stoi = (x, y) => postacNa(x, y, turbo ? 1.6 : 1.0, smig.x, smig.y) || (!turbo && zajete(x, y, 0.9)) || (turbo && budynekNa(x, y, 1.0));
       if (v > 1 && !skalaNa(nx, ny) && stoi(nx, ny)) {
         const st = Math.hypot(nx - smig.x, ny - smig.y); let ok = false;
         for (const a of OBEJSCIE.slice(1)) for (const zn of [gracz.strona || 1, -(gracz.strona || 1)]) {
@@ -1505,7 +1671,7 @@ function ruch(dt) {
     if (smig.woda <= 0) { utonal(); return; }
     gracz.x = smig.x; gracz.y = smig.y;
   } else if (dx || dy) {
-    const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y));
+    const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
     const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
     // Głęboka woda, urwisko, drzewo, inny szturmowiec: najpierw próbujemy obejść (coraz szerszym łukiem, najpierw
     // w stronę, w którą obchodziliśmy ostatnio), dopiero gdy się nie da, stajemy.
@@ -1561,7 +1727,10 @@ function rysuj() {
     if (!c) { if (widoczny && Math.abs(a) < 4 && Math.abs(b) < 4) stat.brak++; continue; }
     c.uzyty = klatka;
     const x = c.ox - kx + W / 2, y = c.oy - ky + H / 2;
-    if (x > W || y > H || x + c.cv.width < 0 || y + c.cv.height < 0) continue;
+    if (x > W || y > H || x + c.cv.width < 0 || y + c.cv.height < 0) {
+      if (P.miasto && y <= H + 700 && x <= W + 200 && x + c.cv.width >= -200 && y + c.cv.height >= 0) for (const o of c.obiekty) if (o.t === 'budynek') lista.push(o);
+      continue;
+    }
     ctx.drawImage(c.cv, x, y);
     for (const o of c.obiekty) lista.push(o);
   }
@@ -1576,9 +1745,30 @@ function rysuj() {
     if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
   }
   if (!gracz.jazda && !desant.aktywny) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
-  lista.sort((p, q) => p.x + p.y - q.x - q.y);
+  for (const o of lista) o.k = o.x + o.y;
+  if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
+    if (!(o.t === 'gracz' || o.t === 'npc' || o.t === 'npcSmig' || o.t === 'smigacz')) continue;
+    const ci = Math.floor(o.x / KAW), cj = Math.floor(o.y / KAW);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const B2 of kawalki.get((ci + a) + ',' + (cj + b))?.obiekty || []) {
+      if (B2.t !== 'budynek' || Math.abs(B2.x - o.x) > 16 || Math.abs(B2.y - o.y) > 16) continue;
+      if (o.x > B2.x + B2.a || o.y > B2.y + B2.b) o.k = Math.max(o.k, B2.x + B2.y + 0.01);
+      else if (o.x < B2.x - B2.a || o.y < B2.y - B2.b) o.k = Math.min(o.k, B2.x + B2.y - 0.01);
+    }
+  }
+  lista.sort((p, q) => p.k - q.k);
   const etykiety = [];
+  widoczneB.length = 0; widoczneL.length = 0;
+  let graczJuz = false;
+  const [gpx, gpy] = (() => { const [a, b] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y))); return [a - kx + W / 2, b - ky + H / 2 - 18]; })();
   for (const o of lista) {
+    if (o.t === 'gracz' || (o.t === 'smigacz' && gracz.jazda)) graczJuz = true;
+    if (o.t === 'budynek') {
+      const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h)), x = sx - kx + W / 2, y = sy - ky + H / 2, r = budynekGeom(o).ramka;
+      if (x + r[2] < 0 || x + r[0] > W || y + r[1] > H || y + r[3] < 0) continue;
+      const przez = graczJuz && gpx > x + r[0] && gpx < x + r[2] && gpy > y + r[1] && gpy < y + r[3];
+      rysujBudynek(ctx, o, x, y, przez); widoczneB.push([o, x, y]); continue;
+    }
+    if (o.t === 'latarnia') widoczneL.push(o);
     if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda, smig, PALETY[rola]); continue; }
     if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, PALETY[o.z.rola] || PALETY.zwiadowca); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }
     if (o.t === 'ladownik' && promStan.lot > 2) continue;                       // w powietrzu: rysowany na końcu
@@ -1619,9 +1809,9 @@ function rysuj() {
     ust('probkiBtn', probki.otwarte, rola !== 'naukowiec' || gracz.jazda);
     ust('zbadaj', sled.otwarte, !sledztwoMiejsce());
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
-    const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y));
+    const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
     const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
-    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${NAZWY_BIOMOW[b]}</b> · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
+    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${b === 'miasto' ? 'rejon ' + DZIELNICE[rejon(gracz.x, gracz.y)].k : NAZWY_BIOMOW[b]}</b> · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
     document.getElementById('stat').innerHTML = `prędkość <b>${Math.round(v * 3.6)} km/h</b>${turbo ? ' · <b>TURBO</b>' : ''}<br>`
       + `FPS <b>${Math.round(stat.fps)}</b> · teren <b>${stat.genMs.toFixed(1)} ms</b>/kawałek<br>`
       + `liczonych <b>${stat.genNaS.toFixed(0)}/s</b> · w pamięci <b>${kawalki.size}</b> · brak w kadrze <b>${stat.brak}</b>`;
@@ -2059,7 +2249,7 @@ function lodNa(lat, x) { return Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat
 function orbitaStart() {
   orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0; orbita.rys = -1e9;
   if (!orbita.tex) { orbita.tex = document.createElement('canvas'); orbita.tex.width = TEX_W; orbita.tex.height = TEX_H; orbita.gt = orbita.tex.getContext('2d'); }
-  orbita.img = orbita.gt.createImageData(TEX_W, TEX_H);
+  orbita.img = orbita.gt.createImageData(TEX_W, TEX_H); orbita.sw = new Float32Array(TEX_W * TEX_H);
   for (let k = 3; k < orbita.img.data.length; k += 4) { orbita.img.data[k - 3] = 10; orbita.img.data[k - 2] = 18; orbita.img.data[k - 1] = 30; orbita.img.data[k] = 255; }
   desant.aktywny = false; zolnierze.length = 0; mapa.otwarta = false; gracz.jazda = false; turbo = false;
   orbitaUI();
@@ -2070,6 +2260,7 @@ function orbitaUI() {
   document.getElementById('orbitaPanel').hidden = !o;
   document.getElementById('akcje').hidden = o;
   document.getElementById('pomoc').hidden = o;
+  if (o) document.getElementById('oddzial').hidden = true;
   document.getElementById('ladujTu').disabled = !orbita.cel;
   if (!o) document.getElementById('generator').hidden = true;
 }
@@ -2080,8 +2271,13 @@ function orbitaSkan() {
     const v = orbita.wiersz++, y = (v + 0.5) / TEX_H * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
     for (let u = 0; u < TEX_W; u++) {
       const x = (u + 0.5) / TEX_W * OBW_M - OBW_M / 2, h = wysokosc(x, y);
-      let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK;
-      if (lodNa(lat, x)) kol = mieszaj([226, 236, 244], kol, 0.12);
+      let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK, sw = 0;
+      if (P.miasto && h >= 0 && zabudowa(x, y) >= 0.5) {                 // zabudowa w barwie rejonu, nocą światła
+        const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
+        kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); sw = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
+      }
+      if (!sw && lodNa(lat, x)) kol = mieszaj([226, 236, 244], kol, 0.12);
+      orbita.sw[v * TEX_W + u] = sw;
       const k = (v * TEX_W + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
     }
   }
@@ -2124,8 +2320,8 @@ function rysujKule() {
       const sw = Math.cos(lat) * Math.cos(lon - lonS);                         // wysokość słońca w tym punkcie
       const dzien = Math.max(0, Math.min(1, (sw + 0.06) / 0.2)), brzeg = 0.55 + 0.45 * Zc;   // przyciemnienie krawędzi kuli
       const f = (0.16 + 0.84 * dzien) * brzeg, zm = dzien > 0 && dzien < 1 ? (1 - Math.abs(2 * dzien - 1)) * 0.25 : 0;
-      const o = (j * w + i) * 4;
-      d[o] = tex[t] * f + 255 * zm * 0.6; d[o + 1] = tex[t + 1] * f + 110 * zm * 0.4; d[o + 2] = tex[t + 2] * f + (1 - dzien) * 14; d[o + 3] = 255;
+      const o = (j * w + i) * 4, L = orbita.sw[t >> 2] * (1 - dzien) * brzeg;
+      d[o] = tex[t] * f + 255 * zm * 0.6 + 255 * L; d[o + 1] = tex[t + 1] * f + 110 * zm * 0.4 + 200 * L; d[o + 2] = tex[t + 2] * f + (1 - dzien) * 14 + 110 * L; d[o + 3] = 255;
     }
   }
   orbita.gk.putImageData(img, 0, 0);
@@ -2140,9 +2336,11 @@ function rysujOrbite() {
   const atm = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.1);
   atm.addColorStop(0, 'rgba(120,190,255,.45)'); atm.addColorStop(1, 'rgba(120,190,255,0)');
   ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, 7); ctx.fill();
+  rysujKsiezyce(false);
   ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.kula, 0, 0, W, H);
   ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.3; ctx.fillStyle = rgb(P.g.swiatlo);
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.restore();
+  rysujKsiezyce(true);
   ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
   // Siatka południków i równoleżników (co 30°), tylko widoczna strona.
   ctx.strokeStyle = 'rgba(140,220,255,.13)'; ctx.lineWidth = 1;
@@ -2171,9 +2369,45 @@ function rysujOrbite() {
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
-  ctx.fillText(`przeciągnij: obrót · kółko: przybliżenie · doba ${P.doba} h, na orbicie ×${ORB_PRZYSP}`, cx, Math.max(38, cy - R - 6));
+  ctx.fillText(`przeciągnij: obrót · kółko: przybliżenie · Ø ${P.srednica} km · doba ${P.doba} h (na orbicie ×${ORB_PRZYSP}) · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
   ctx.textAlign = 'left';
   rysujMiniMape();
+}
+// Księżyce krążą wokół planety (orbity nachylone do równika); te za kulą są nią zasłonięte. Oświetlone od tej samej
+// gwiazdy co planeta: jasna strona zwrócona ku słońcu. Dwa przebiegi: za planetą (przed rysowaniem kuli) i przed nią.
+function ksiezycPoz(k) {
+  const a = k.f + 2 * Math.PI * czasPlanety() / (k.T * ORB_PRZYSP);
+  const X = Math.cos(a), Y = Math.sin(a) * Math.sin(k.inc), Zw0 = Math.sin(a) * Math.cos(k.inc);
+  const dl = -orbita.lon, X1 = X * Math.cos(dl) + Zw0 * Math.sin(dl), Z1 = -X * Math.sin(dl) + Zw0 * Math.cos(dl);
+  const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
+  return [X1, Y * c - Z1 * s, Y * s + Z1 * c];
+}
+function rysujKsiezyce(przod) {
+  if (!P.ks?.length) return;
+  const { cx, cy, R } = orbitaGeometria(), lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
+  const dl = lonS - orbita.lon, sx = Math.sin(dl), sz0 = Math.cos(dl), sy = -sz0 * Math.sin(orbita.lat), sz = sz0 * Math.cos(orbita.lat);
+  P.ks.forEach((k, i) => {
+    ctx.strokeStyle = 'rgba(160,220,255,.16)'; ctx.lineWidth = 1; ctx.beginPath();          // orbita: odcinki po właściwej stronie
+    let poprz = false;
+    for (let n = 0; n <= 96; n++) {
+      const a = n / 96 * 2 * Math.PI, X = Math.cos(a), Y = Math.sin(a) * Math.sin(k.inc), Zw0 = Math.sin(a) * Math.cos(k.inc);
+      const X1 = X * Math.cos(-orbita.lon) + Zw0 * Math.sin(-orbita.lon), Z1 = -X * Math.sin(-orbita.lon) + Zw0 * Math.cos(-orbita.lon);
+      const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat), yy = Y * c - Z1 * s, zz = Y * s + Z1 * c;
+      const wid = (zz >= 0) === przod, px = cx + X1 * k.D * R, py = cy - yy * k.D * R;
+      if (wid) { if (poprz) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+      poprz = wid;
+    }
+    ctx.stroke();
+    const [X, Y, Zd] = ksiezycPoz(k);
+    if ((Zd >= 0) !== przod) return;
+    const mx = cx + X * k.D * R, my = cy - Y * k.D * R, r = Math.max(3, k.r * R);
+    const jasn = 0.3 + 0.7 * (1 + sz) / 2;
+    const gr = ctx.createRadialGradient(mx + sx * r * 0.75, my - sy * r * 0.75, r * 0.05, mx, my, r * 1.25);
+    gr.addColorStop(0, rgb(k.kol, 1.15 * jasn + 0.15)); gr.addColorStop(0.55, rgb(k.kol, 0.75 * jasn)); gr.addColorStop(1, rgb(k.kol, 0.12));
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mx, my, r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(184,240,255,.6)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+    ctx.fillText('księżyc ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i], mx + r + 4, my - r * 0.4);
+  });
 }
 // Płaska mapa obu półkul (rzut walcowy) w rogu: ramka pokazuje środek widoku, kliknięcie obraca tam kulę.
 function miniGeometria() { const w = Math.min(300, W * 0.32), h = w / 2; return { x: 16, y: H - h - 78, w, h }; }
@@ -2207,7 +2441,7 @@ function orbitaKlik(mx, my) {
   if (orbitaMini(mx, my)) return;
   if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
   const w = orbitaNaSwiat(mx, my); if (!w) return;
-  if (lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
+  if (zabudowa(w[0], w[1]) < 0.5 && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
   orbita.cel = w; orbitaUI();
 }
@@ -2300,12 +2534,27 @@ document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLadu
 // Presety planety (na orbicie): cztery kategorie po 12 stopni. Zastosowanie przelicza planetę i zapisuje stopnie w adresie.
 function generatorUI() {
   const g = document.getElementById('generator');
-  g.innerHTML = Object.entries(PRESETY).map(([k, d]) => `<label><span>${d.nazwa}</span><select data-k="${k}">${d.stopnie.map((n, i) =>
+  const opc = (v, lista) => lista.map(([w, n]) => `<option value="${w}" ${v === w ? 'selected' : ''}>${n}</option>`).join('');
+  g.innerHTML = '<h4>Planeta</h4>'
+    + `<label><span>Średnica (km)</span><input type="number" data-p="d" min="1000" max="40000" step="100" value="${P.srednica}"></label>`
+    + `<label><span>Doba (godziny)</span><input type="number" data-p="t" min="4" max="200" step="1" value="${P.doba}"></label>`
+    + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
+    + `<label><span>Typ</span><select data-p="c">${opc(P.miasto ? 1 : 0, [[0, 'planeta dzika'], [1, 'planeta-miasto']])}</select></label>`
+    + `<div id="genMiasto" style="display:${P.miasto ? 'grid' : 'none'};gap:8px">`
+    + `<label><span>Zabudowa: <b id="genU">${P.zabudowa}</b>% powierzchni</span><input type="range" data-p="u" min="5" max="100" step="5" value="${P.zabudowa}"></label>`
+    + `<label><span>Morza i oceany</span><select data-p="o">${opc(P.oceany, [[0, 'brak: ląd na całej planecie'], [1, 'zabudowane platformami (reszta zostaje wodą)']])}</select></label>`
+    + `<label><span>Wielkość rejonów</span><select data-p="r">${opc(P.rejony, ROZMIAR_REJONU.map((m, i) => [i + 1, `${i + 1} · ok. ${(m / 1000).toFixed(1)} km`]))}</select></label>`
+    + `<div class="rejony">${DZIELNICE.map((d) => `<span><i style="background:${rgb(d.kol)}"></i>${d.k}</span>`).join('')}</div></div>`
+    + '<h4>Teren</h4>'
+    + Object.entries(PRESETY).map(([k, d]) => `<label><span>${d.nazwa}</span><select data-k="${k}">${d.stopnie.map((n, i) =>
     `<option value="${i + 1}" ${P.preset[k] === i + 1 ? 'selected' : ''}>${i + 1} · ${n}</option>`).join('')}</select></label>`).join('')
-    + '<button type="button" id="genZastosuj">Zastosuj</button><div style="color:var(--przygaszony)">Bez wyboru stopnie wynikają z ziarna planety.</div>';
+    + '<button type="button" id="genZastosuj">Zastosuj</button><div style="color:var(--przygaszony)">Bez wyboru wartości wynikają z ziarna planety. Na planecie-mieście teren leży pod zabudową: spod niej wychodzi w parkach i na niezabudowanych obszarach.</div>';
+  g.querySelector('[data-p="c"]').addEventListener('change', (e) => { g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; });
+  g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
   g.querySelector('#genZastosuj').addEventListener('click', () => {
-    let hs = (location.hash || '').replace(/&[kblg]=\d+/g, '');
-    for (const sel of g.querySelectorAll('select')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
+    let hs = (location.hash || '').replace(/&[kblgdtmcuor]=\d+/g, '');
+    for (const el of g.querySelectorAll('[data-p]')) hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
+    for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
     try { history.replaceState(null, '', hs); } catch (e) { location.hash = hs.slice(1); }
     przygotuj(S); orbitaStart(); generatorUI();
   });

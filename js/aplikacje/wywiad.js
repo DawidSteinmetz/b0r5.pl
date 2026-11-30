@@ -14,7 +14,10 @@ const MIEJSCA = { w_srodku: 'w środku', przy_celu: 'przy celu', zdalnie: 'zdaln
 const TYPY_CELU = { gracz: 'Postać', npc: 'NPC', firma: 'Firma', statek: 'Statek' };
 const WYNIKI = { sukces: ['Sukces', 'var(--ok)'], porazka: ['Przerwana', 'var(--niepewny)'], spalony: ['Spalony', 'var(--zly)'], zatrzymany: ['Zatrzymany', 'var(--zly)'] };
 const STAN_ETAPU = { zaliczony: '✔', przerwany: '✘', w_toku: '…', czeka: '·' };
-const SLADY = { slad: 'Ślad', proba: 'Próba infiltracji', zatrzymanie: 'Zatrzymanie', ujawnienie: 'Ujawnienie zleceniodawcy' };
+const SLADY = { slad: 'Ślad', proba: 'Próba infiltracji', zatrzymanie: 'Zatrzymanie', ujawnienie: 'Ujawnienie zleceniodawcy',
+  dezinformacja: 'Fałszywka połknięta', przejrzana: 'Fałszywka przejrzana', meldunek: 'Meldunek agenta', przewerbowanie: 'Przewerbowanie' };
+const SLADY_MG = ['slad', 'proba', 'zatrzymanie', 'ujawnienie'];
+const POZIOMY_PULAPKI = { 1: 'prosta (trudn. 2)', 2: 'staranna (trudn. 3)', 3: 'mistrzowska (trudn. 4)' };
 
 export default {
   id: 'wywiad',
@@ -215,6 +218,9 @@ export default {
       return h('div', d.siatka.map((s) => panel(null,
         h('div.rzad', h('div.rozpycha', h('strong', s.imie), h('div.slaby.maly-tekst',
           `${s.planeta} · ${({ wolny: 'wolny', w_misji: 'w misji', spalony: 'spalony', zatrzymany: 'zatrzymany' })[s.stan] || s.stan} · ${kr(s.stawka_kr_doba)}/dobę · udane misje: ${s.misje_udane}`)),
+          s.kaucja_kr ? h('button.przycisk.maly', { onclick: dwaKroki(`Kaucja ${kr(s.kaucja_kr)}?`, async () => {
+            try { await api('wywiad_wykup', { osoba_id: s.osoba_id }); await przeladuj(`${s.imie} wychodzi za kaucją.`); } catch (e) { await przeladuj(e.message, true); }
+          }) }, 'Wykup') : null,
           s.stan !== 'w_misji' ? h('button.przycisk.drugi.maly', { onclick: dwaKroki('Zwolnić?', async () => {
             try { await api('wywiad_zwolnij', { osoba_id: s.osoba_id }); await przeladuj(`${s.imie} odchodzi z siatki.`); } catch (e) { await przeladuj(e.message, true); }
           }) }, 'Zwolnij') : null),
@@ -263,6 +269,7 @@ export default {
         wyczysc(tresc).append(
           panel(`${r.cel_nazwa} — ${r.kategoria_nazwa}`,
             h('div.slaby.maly-tekst', `${TYPY_CELU[r.cel_typ]} · dane z ${czasGry(r.chwila_s)} · jakość ${gwiazdki(r.jakosc)} · ${r.zrodlo === 'mg' ? 'materiał od MG' : r.zrodlo === 'przekaz' ? 'kopia przekazana' : 'materiał własny'}`),
+            r.falszywy !== undefined ? h('div.maly-tekst', { style: `color:${r.falszywy ? 'var(--zly)' : 'var(--ok)'}` }, r.falszywy ? 'MG: to fałszywka (gracz tego nie widzi).' : 'MG: materiał prawdziwy.') : null,
             daneR.wiersze.length ? tabela(['Pozycja', 'Wartość'], daneR.wiersze.map((x) => h('tr', h('td.slaby', x.e),
               h('td', x.w === null ? h('span', { style: 'letter-spacing:-1px;opacity:.7' }, '████████ ', h('span.slaby.maly-tekst', 'niezgrane')) : x.w)))) : null),
           ...daneR.tabele.map((t) => panel(t.t + (t.fragment ? ' (fragment)' : ''),
@@ -278,10 +285,89 @@ export default {
     // ---------- kontrwywiad ----------
 
     async function kontrwywiad() {
-      if (!d.slady.length) return h('div.pusto', 'Nic nie wskazuje, by ktoś się tobą (albo twoimi firmami) interesował.');
-      return panel('Co zauważyła ochrona', h('ul.lista', d.slady.map((s) => h('li',
+      const r = await api('wywiad_kontrwywiad');
+      const slady = panel('Co zauważyła ochrona', r.slady.length ? h('ul.lista', r.slady.map((s) => h('li',
         h('div', h('strong', SLADY[s.rodzaj] || s.rodzaj), h('span.slaby.maly-tekst', ` · ${TYPY_CELU[s.cel_typ]} · ${czasGry(s.chwila_s)}`)),
-        h('div.maly-tekst', s.opis)))));
+        h('div.maly-tekst', s.opis))))
+        : h('div.pusto', 'Nic nie wskazuje, by ktoś się tobą (albo twoimi firmami) interesował.'));
+      if (!r.dostepny) return h('div', h('p.maly-tekst.slaby', 'Wynajęta ochrona i fałszywki ruszą po aktualizacji bazy (SQL 022).'), slady);
+      const zrob = (akcja, dane, tekst) => async () => {
+        try { const x = await api(akcja, dane); await przeladuj(x?.komunikat || tekst); } catch (e) { await przeladuj(e.message, true); }
+      };
+
+      const zatrzymani = r.zatrzymani.length ? panel(`Zatrzymani (${r.zatrzymani.length})`, r.zatrzymani.map((s) => h('div', { style: 'border-bottom:1px solid var(--linia);padding:8px 0' },
+        h('div.rzad', h('div.rozpycha', h('strong', s.imie), h('div.slaby.maly-tekst', `z siatki: ${s.siatka} · zatrzymany przy: ${s.cel} · ${czasGry(s.zatrzymany_s)}`)),
+          h('button.przycisk.maly', { disabled: s.proba, title: s.proba ? 'Próba już była' : 'Szansa zależy od jego lojalności wobec mocodawcy',
+            onclick: dwaKroki(`Oferta ${kr(s.koszt_kr)}?`, zrob('wywiad_zatrzymany', { osoba_id: s.osoba_id, decyzja: 'przewerbuj' })) }, s.proba ? 'Odmówił' : 'Przewerbuj'),
+          h('button.przycisk.drugi.maly', { onclick: dwaKroki('Wypuścić?', zrob('wywiad_zatrzymany', { osoba_id: s.osoba_id, decyzja: 'wypusc' })) }, 'Wypuść')),
+        h('p.maly-tekst.slaby', 'Przewerbowany wraca do swojej siatki, jakby go wypuszczono, i melduje o każdym zleceniu. Misje przeciw tobie przyniosą jego mocodawcy fałszywki.'),
+        h('details', h('summary.maly-tekst', 'Karta z przesłuchania'), rysujCV(h, s.eote))))) : null;
+
+      const informatorzy = r.informatorzy.length ? panel('Nasi ludzie w obcych siatkach', tabela(['Agent', 'Siatka', 'Pracuje dla', 'Stan'],
+        r.informatorzy.map((x) => h('tr', h('td', x.imie), h('td', x.siatka), h('td', x.dla), h('td', x.stan))))) : null;
+
+      const cenaOchrony = (typ, plus, dni) => (r.cennik.ochrona[typ] || 1000) * plus * plus * dni;
+      const celPanel = (c) => {
+        const plus = h('select', [1, 2].map((p) => h('option', { value: p }, `+${p}`)));
+        const dni = h('select', r.cennik.dni.map((x) => h('option', { value: x }, `${x} dób`)));
+        const cena = h('span.slaby.maly-tekst');
+        const przelicz = () => { cena.textContent = kr(cenaOchrony(c.typ, Number(plus.value), Number(dni.value))); };
+        plus.onchange = przelicz; dni.onchange = przelicz; przelicz();
+        const edytor = h('div');
+        return panel(null,
+          h('div.rzad', h('div.rozpycha', h('strong', c.nazwa), h('div.slaby.maly-tekst', TYPY_CELU[c.typ])),
+            h('span', { title: `bazowa ${c.ochrona_bazowa}${c.kupiona ? `, wynajęta +${c.kupiona.plus}` : ''}` }, `Ochrona ${c.ochrona}/5`)),
+          c.kupiona ? h('div.maly-tekst', `Wynajęta ochrona +${c.kupiona.plus} do ${czasGry(c.kupiona.do_s)}.`) : null,
+          h('div.rzad', { style: 'flex-wrap:wrap;gap:6px;margin-top:8px' }, h('span.maly-tekst', 'Wynajmij ochronę'), plus, dni, cena,
+            h('button.przycisk.drugi.maly', { onclick: dwaKroki('Zapłacić?', async () => {
+              await zrob('wywiad_ochrona_kup', { cel_typ: c.typ, cel_id: c.id, plus: Number(plus.value), dni: Number(dni.value) }, 'Ochrona wynajęta.')();
+            }) }, 'Wynajmij')),
+          c.pulapki.length ? h('div', { style: 'margin-top:10px' }, h('div.maly-tekst', 'Zastawione fałszywki'), tabela(['Kategoria', 'Poziom', 'Do', 'Połknięta / przejrzana', ''],
+            c.pulapki.map((p) => h('tr', h('td', kat(p.kategoria)), h('td', POZIOMY_PULAPKI[p.poziom]), h('td', czasGry(p.do_s)), h('td', `${p.zadzialala} / ${p.przejrzana}`),
+              h('td', h('button.przycisk.drugi.maly', { onclick: dwaKroki('Zwinąć?', zrob('wywiad_pulapka_usun', { id: p.id }, 'Fałszywka zwinięta.')) }, 'Zwiń')))))) : null,
+          h('div.rzad', { style: 'margin-top:8px' }, h('button.przycisk.drugi.maly', { onclick: () => edytorFalszywki(c, edytor) }, 'Przygotuj fałszywkę')),
+          edytor);
+      };
+
+      function edytorFalszywki(c, el) {
+        const kategoria = h('select', d.kategorie.filter((k) => k.cele.includes(c.typ)).map((k) => h('option', { value: k.kod }, k.nazwa)));
+        const poziom = h('select', Object.entries(POZIOMY_PULAPKI).map(([p, n]) => h('option', { value: p }, `${n} · ${kr(r.cennik.pulapka[p])}/dobę`)));
+        const dni = h('select', r.cennik.dni.map((x) => h('option', { value: x }, `${x} dób`)));
+        const znieksztalc = h('input', { type: 'checkbox', checked: true });
+        const ukryj = h('input', { type: 'checkbox' });
+        const pola = h('div');
+        let wpisy = {};
+        const wczytajWzor = async () => {
+          wyczysc(pola).append(h('div.pusto', 'Wyciągam prawdziwe dane…'));
+          try {
+            const w = await api('wywiad_pulapka_wzor', { cel_typ: c.typ, cel_id: c.id, kategoria: kategoria.value });
+            wpisy = {};
+            wyczysc(pola).append(
+              tabela(['Pozycja', 'Prawda', 'Fałszywa wartość'], w.wiersze.map((x) => {
+                const pole = h('input', { placeholder: x.n ? 'puste = zniekształcona albo prawdziwa' : 'puste = prawdziwa', maxlength: 300 });
+                wpisy[x.e] = pole;
+                return h('tr', h('td.slaby', x.e), h('td', x.w), h('td', pole));
+              })),
+              w.tabele.length ? h('p.maly-tekst.slaby', 'Zestawienia: ' + w.tabele.join(', ') + '.') : null);
+          } catch (e) { wyczysc(pola).append(h('div.komunikat.blad', e.message)); }
+        };
+        kategoria.onchange = wczytajWzor;
+        const zastaw = async () => {
+          const nadpisania = Object.fromEntries(Object.entries(wpisy).map(([e, p]) => [e, p.value.trim()]).filter(([, v]) => v));
+          await zrob('wywiad_pulapka_ustaw', { cel_typ: c.typ, cel_id: c.id, kategoria: kategoria.value, poziom: Number(poziom.value), dni: Number(dni.value),
+            nadpisania, znieksztalc: znieksztalc.checked, ukryj_tabele: ukryj.checked }, 'Fałszywka zastawiona.')();
+        };
+        wyczysc(el).append(h('div', { style: 'margin-top:10px;border-top:1px solid var(--linia);padding-top:10px' },
+          h('p.maly-tekst', 'Fałszywka podmienia materiał, który przeciwnik zdobędzie w tej kategorii. Jego analityk może ją przejrzeć — im staranniejsza, tym trudniej.'),
+          h('div.rzad', { style: 'flex-wrap:wrap;gap:6px' }, kategoria, poziom, dni),
+          pola,
+          h('label.maly-tekst', { style: 'display:block;margin-top:6px' }, znieksztalc, ' zniekształć pozostałe liczby'),
+          h('label.maly-tekst', { style: 'display:block' }, ukryj, ' ukryj zestawienia (wyjdą jako nieczytelne)'),
+          h('div.rzad', { style: 'margin-top:8px' }, h('button.przycisk.maly', { onclick: dwaKroki('Zapłacić i zastawić?', zastaw) }, 'Zastaw fałszywkę'))));
+        wczytajWzor();
+      }
+
+      return h('div', zatrzymani, informatorzy, ...r.cele.map(celPanel), slady);
     }
 
     // ---------- MG ----------
@@ -292,7 +378,7 @@ export default {
       const zamknij = (m) => {
         const wyn = h('select', Object.entries(WYNIKI).map(([k, [n]]) => h('option', { value: k }, n)));
         const jak = h('select', [1, 2, 3, 4, 5].map((j) => h('option', { value: j, selected: j === 3 }, `jakość ${j}`)));
-        const sl = h('select', [h('option', { value: '' }, 'bez śladu'), ...Object.entries(SLADY).map(([k, n]) => h('option', { value: k }, n))]);
+        const sl = h('select', [h('option', { value: '' }, 'bez śladu'), ...SLADY_MG.map((k) => h('option', { value: k }, SLADY[k]))]);
         return h('div.rzad', { style: 'flex-wrap:wrap;gap:6px;margin-top:8px' }, wyn, jak, sl,
           h('button.przycisk.maly', { onclick: async () => {
             try { await api('mg_wywiad_zamknij', { id: m.id, wynik: wyn.value, jakosc: Number(jak.value), slad: sl.value }); await przeladuj('Misja zamknięta.'); } catch (e) { await przeladuj(e.message, true); }
@@ -336,9 +422,16 @@ export default {
               try { await api('mg_wywiad_ochrona', { cel_typ: rTyp.value, cel_id: rCel.value, poziom: Number(rOch.value), uwagi: rUwagi.value }); await przeladuj('Ochrona zapisana.'); } catch (e) { await przeladuj(e.message, true); }
             } }, 'Zapisz ochronę')),
           r.ochrona.length ? tabela(['Cel', 'Poziom', 'Uwagi'], r.ochrona.map((o) => h('tr', h('td', `${TYPY_CELU[o.cel_typ]} ${o.cel_id}`), h('td', o.poziom), h('td', o.uwagi)))) : null),
-        panel(`Szpiedzy graczy (${r.szpiedzy.length})`, r.szpiedzy.length ? tabela(['Szpieg', 'Siatka', 'Planeta', 'Stan', 'Lojalność', 'Konspiracja', 'Udane'],
+        panel(`Szpiedzy graczy (${r.szpiedzy.length})`, r.szpiedzy.length ? tabela(['Szpieg', 'Siatka', 'Planeta', 'Stan', 'Lojalność', 'Konspiracja', 'Udane', 'Zatrzymany przez', 'Podwójny dla'],
           r.szpiedzy.map((s) => h('tr', h('td', s.imie), h('td', s.wlasciciel), h('td', s.planeta), h('td', s.stan), h('td', s.ukryte.lojalnosc ?? '—'),
-            h('td', s.ukryte.konspiracja ?? '—'), h('td', s.misje_udane)))) : h('div.pusto', 'Brak.')),
+            h('td', s.ukryte.konspiracja ?? '—'), h('td', s.misje_udane), h('td', s.zatrzymal || '—'), h('td', s.podwojny || '—')))) : h('div.pusto', 'Brak.')),
+        (r.kupione?.length || r.pulapki?.length) ? panel('Kontrwywiad graczy',
+          r.kupione.length ? tabela(['Wynajęta ochrona', 'Plus', 'Do', 'Koszt'], r.kupione.map((k) => h('tr', h('td', `${TYPY_CELU[k.cel_typ]} ${k.cel_id}`), h('td', '+' + k.plus),
+            h('td', czasGry(Number(k.do_s))), h('td', kr(k.koszt_kr))))) : null,
+          r.pulapki.length ? tabela(['Fałszywka', 'Kategoria', 'Poziom', 'Nadpisania', 'Do', 'Połknięta / przejrzana'], r.pulapki.map((p) => h('tr', h('td', `${TYPY_CELU[p.cel_typ]} ${p.cel_id}`),
+            h('td', kat(p.kategoria)), h('td', POZIOMY_PULAPKI[p.poziom]),
+            h('td.maly-tekst', Object.entries(JSON.parse(p.nadpisania || '{}')).map(([e, v]) => `${e} → ${v}`).join('; ') + (Number(p.znieksztalc) ? ' · liczby zniekształcone' : '') + (Number(p.ukryj_tabele) ? ' · bez zestawień' : '')),
+            h('td', czasGry(Number(p.do_s))), h('td', `${p.zadzialala} / ${p.przejrzana}`)))) : null) : null,
         panel('Historia', reszta.length ? tabela(['Start', 'Kto', 'Cel', 'Kategoria', 'Wynik'], reszta.map((m) => h('tr', h('td', czasGry(m.start_s)), h('td', m.zleceniodawca),
           h('td', m.cel_nazwa), h('td', kat(m.kategoria)), h('td', m.status === 'anulowana' ? 'odwołana' : `${WYNIKI[m.wynik]?.[0] || '—'}${m.jakosc ? ' ' + m.jakosc + '/5' : ''}`))))
           : h('div.pusto', 'Brak.')));

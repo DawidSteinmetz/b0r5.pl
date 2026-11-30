@@ -11,6 +11,10 @@
 //                POST wywiad_wynajmij {klucz}, wywiad_zwolnij {osoba_id}, wywiad_prognoza / wywiad_start
 //                {wykonawca: 'sam' | osoba_id, cel_typ, cel_id, kategoria, podejscie}, wywiad_sesja {cel_typ, cel_id,
 //                kategoria, opis}, wywiad_przekaz {id, uid}
+// Kontrwywiad (etap 2, migracja 114): GET wywiad_kontrwywiad; POST wywiad_ochrona_kup {cel_typ, cel_id, plus, dni},
+//                wywiad_pulapka_wzor / wywiad_pulapka_ustaw {cel_typ, cel_id, kategoria, poziom, dni, nadpisania, znieksztalc,
+//                ukryj_tabele}, wywiad_pulapka_usun {id}, wywiad_zatrzymany {osoba_id, decyzja: wypusc | przewerbuj},
+//                wywiad_wykup {osoba_id}
 // Akcje MG:      GET mg_wywiad; POST mg_wywiad_zamknij {id, wynik, jakosc, slad}, mg_wywiad_raport {uid, cel_typ, cel_id,
 //                kategoria, jakosc}, mg_wywiad_ochrona {cel_typ, cel_id, poziom, uwagi}, mg_wywiad_anuluj {id}
 
@@ -514,7 +518,8 @@ function wywiad_cel(string $typ, string $id): ?array
     return null;
 }
 
-function wywiad_ochrona(array $cel): int
+// Poziom bazowy: wpis MG albo domyślny z typu celu.
+function wywiad_ochrona_bazowa(array $cel): int
 {
     $q = polaczenie_bazy()->prepare('SELECT poziom FROM wywiad_ochrona WHERE cel_typ = ? AND cel_id = ?');
     $q->execute([$cel['typ'], $cel['id']]);
@@ -527,6 +532,112 @@ function wywiad_ochrona(array $cel): int
     if ($cel['typ'] === 'statek') return isset($cel['obiekt']) ? 3 : 2;
     return 2;
 }
+
+// Ochrona efektywna: bazowa + wykupiona (etap 2), najwyżej 5.
+function wywiad_ochrona(array $cel, ?int $chwila = null): int
+{
+    $k = wywiad_ochrona_kupiona($cel, $chwila);
+    return min(5, wywiad_ochrona_bazowa($cel) + ($k['plus'] ?? 0));
+}
+
+// ---------- kontrwywiad (etap 2, migracja 114) ----------
+
+function wywiad_etap2(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try {
+            $db = polaczenie_bazy();
+            $db->query('SELECT 1 FROM wywiad_ochrona_kupiona LIMIT 0'); $db->query('SELECT 1 FROM wywiad_pulapki LIMIT 0');
+            $db->query('SELECT falszywy FROM wywiad_raporty LIMIT 0'); $db->query('SELECT podwojny_cel_id FROM wywiad_szpiedzy LIMIT 0');
+            $jest = true;
+        } catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+function wywiad_ochrona_kupiona(array $cel, ?int $chwila = null): ?array
+{
+    if (!wywiad_etap2()) return null;
+    $t = $chwila ?? czas_teraz();
+    $q = polaczenie_bazy()->prepare('SELECT plus, od_s, do_s FROM wywiad_ochrona_kupiona WHERE cel_typ = ? AND cel_id = ? AND od_s <= ? AND do_s > ? ORDER BY plus DESC, do_s DESC LIMIT 1');
+    $q->execute([$cel['typ'], $cel['id'], $t, $t]);
+    $r = $q->fetch(PDO::FETCH_ASSOC);
+    return $r ? ['plus' => (int) $r['plus'], 'od_s' => (int) $r['od_s'], 'do_s' => (int) $r['do_s']] : null;
+}
+
+function wywiad_pulapka_aktywna(string $typ, string $id, string $kat, int $chwila): ?array
+{
+    if (!wywiad_etap2()) return null;
+    $q = polaczenie_bazy()->prepare('SELECT * FROM wywiad_pulapki WHERE cel_typ = ? AND cel_id = ? AND kategoria = ? AND od_s <= ? AND do_s > ? ORDER BY poziom DESC, id DESC LIMIT 1');
+    $q->execute([$typ, $id, $kat, $chwila, $chwila]);
+    return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+// Fałszywka z prawdziwej migawki: nadpisania po etykiecie, zniekształcone liczby, ukryte tabele.
+function wywiad_falszuj(array $mig, ?array $pulapka, int $ziarno): array
+{
+    $r = wywiad_rng($ziarno ^ 0x51ed27);
+    $nad = $pulapka ? (json_decode((string) ($pulapka['nadpisania'] ?? ''), true) ?: []) : [];
+    $znieksztalc = $pulapka ? (bool) $pulapka['znieksztalc'] : true;
+    foreach ($mig['wiersze'] as &$w) {
+        if (isset($nad[$w['e']]) && trim((string) $nad[$w['e']]) !== '') { $w['w'] = (string) $nad[$w['e']]; $w['n'] = false; continue; }
+        if ($znieksztalc && $w['n'] && (is_int($w['w']) || is_float($w['w']))) {
+            $f = [0.4, 0.55, 0.7, 1.35, 1.6, 2.0, 2.5][$r(7)];
+            $w['w'] = is_int($w['w']) ? (int) round($w['w'] * $f) : round($w['w'] * $f, 1);
+        }
+    }
+    unset($w);
+    if ($pulapka && (int) $pulapka['ukryj_tabele']) foreach ($mig['tabele'] as &$t) $t['p'] = 6;
+    unset($t);
+    $mig['meta'] = array_diff_key($mig['meta'], ['dostep_zlecen' => 1]);
+    return $mig;
+}
+
+// Test wykrycia fałszywki: Percepcja / W: Edukacja / Krętactwo przeciw 1 + poziom pułapki (− ulga z rozpoznania), 2 sukcesy.
+function wywiad_wykryj(?array $e, int $poziom, int $ulga, int $ziarno): array
+{
+    if (!$e) return ['ok' => false, 'pula' => '—', 's' => 0];
+    $p = wywiad_pula($e, ['percepcja', 'w_edukacja', 'kretactwo']);
+    $rz = wywiad_rzut(['z' => $p['z'], 'b' => $p['b'], 't' => max(1, 1 + $poziom - $ulga)], wywiad_rng($ziarno ^ 0x2f6b9d));
+    // Przejrzenie wymaga 2 sukcesów netto: dobry analityk przejrzy prostą fałszywkę w ok. połowie przypadków, mistrzowską w ⅓.
+    return ['ok' => $rz['s'] >= 2, 'pula' => wywiad_pula_opis($p), 's' => $rz['s']];
+}
+
+// Kto kontroluje cel (może kupić ochronę, zastawić pułapkę, decydować o zatrzymanych) i z jakiego rachunku płaci.
+function wywiad_kontrola(array $u, string $typ, string $id): ?array
+{
+    $uid = (string) $u['id'];
+    if ($typ === 'gracz') return $id === $uid ? ['rachunek' => $uid, 'nazwa' => (string) ($u['postac'] ?? $u['login'])] : null;
+    $fid = $typ === 'firma' ? $id : (preg_match('/^t:([^:]+):/', $id, $m) ? $m[1] : null);
+    if ($fid === null) return null;
+    $f = wywiad_firmy()[$fid] ?? null;
+    if (!$f || !in_array(wywiad_rola($f, $uid), ['wlasciciel', 'menedzer'], true)) return null;
+    return ['rachunek' => 'f:' . $fid, 'nazwa' => (string) $f['nazwa']];
+}
+
+// Cele pod kontrolą gracza: jego postać, zarządzane firmy i ich statki.
+function wywiad_moje_cele(array $u): array
+{
+    $w = [['typ' => 'gracz', 'id' => (string) $u['id'], 'nazwa' => (string) ($u['postac'] ?? $u['login'])]];
+    foreach (wywiad_firmy() as $fid => $f) {
+        if (!in_array(wywiad_rola($f, (string) $u['id']), ['wlasciciel', 'menedzer'], true)) continue;
+        $w[] = ['typ' => 'firma', 'id' => (string) $fid, 'nazwa' => (string) $f['nazwa']];
+        foreach ($f['dane']['flota'] ?? [] as $s) if (!empty($s['id'])) $w[] = ['typ' => 'statek', 'id' => 't:' . $fid . ':' . $s['id'], 'nazwa' => (string) $s['nazwa'] . ' (' . $f['nazwa'] . ')'];
+    }
+    return $w;
+}
+
+function wywiad_pobierz(array $u, string $rachunek, int $kwota, string $tytul): void
+{
+    $nazwy = bank_wlasciciele();
+    $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, $rachunek, $kwota, 'Usługi ochrony (gotówka)', $tytul, $nazwy), bank_pusty());
+    if ($wynik !== 'ok') blad('Na rachunku brakuje środków (' . wy_kr($kwota) . ').');
+}
+
+const WYWIAD_OCHRONA_CENA = ['gracz' => 500, 'firma' => 1200, 'statek' => 1200, 'npc' => 500];   // × plus² za dobę
+const WYWIAD_PULAPKA_CENA = [1 => 300, 2 => 800, 3 => 2000];                                    // za dobę
+const WYWIAD_OKRESY_DNI = [7, 30];
 
 // Świeży raport „zabezpieczenia” o tym celu daje kości wzmocnienia (1, przy jakości 4+ — 2).
 function wywiad_wzmocnienie(string $uid, array $cel): int
@@ -839,6 +950,14 @@ function wywiad_migawka(string $kat, array $cel): array
                 $q = $db->prepare('SELECT uwagi FROM wywiad_ochrona WHERE cel_typ = ? AND cel_id = ?');
                 $q->execute([$cel['typ'], $cel['id']]);
                 $wiersze[] = wy_w('Uwagi o systemie ochrony', (string) ($q->fetchColumn() ?: 'standardowe procedury'), 4);
+                if (wywiad_etap2()) {
+                    $k = wywiad_ochrona_kupiona($cel);
+                    $wiersze[] = wy_w('Wynajęta ochrona', $k ? 'tak, +' . $k['plus'] . ' do ' . wy_data($k['do_s']) : 'nie', 3);
+                    $q = $db->prepare('SELECT DISTINCT kategoria FROM wywiad_pulapki WHERE cel_typ = ? AND cel_id = ? AND od_s <= ? AND do_s > ?');
+                    $q->execute([$cel['typ'], $cel['id'], $teraz, $teraz]);
+                    $pulapki = array_map(fn($k) => WYWIAD_KATEGORIE[$k][0] ?? $k, $q->fetchAll(PDO::FETCH_COLUMN));
+                    $wiersze[] = wy_w('Przygotowane fałszywki', $pulapki ? implode(', ', $pulapki) : 'brak oznak', 5);
+                }
                 break;
 
             case 'organizacja':
@@ -875,6 +994,13 @@ function wywiad_migawka(string $kat, array $cel): array
                         if ($fid = $q->fetchColumn()) $wiersze[] = wy_w('Pracodawca', (string) (wywiad_firmy()[$fid]['nazwa'] ?? $fid), 2);
                     }
                     if (!empty($o['kryptonim'])) $wiersze[] = wy_w('Kryptonim', (string) $o['kryptonim'], 5);
+                }
+                // Etap 2: przewerbowani szpiedzy cudzych siatek, którzy meldują temu celowi.
+                if (wywiad_etap2() && in_array($cel['typ'], ['gracz', 'firma'], true)) {
+                    $q = $db->prepare('SELECT p.nazwa, s.wlasciciel_uid FROM wywiad_szpiedzy s JOIN podmioty p ON p.id = s.osoba_id WHERE s.podwojny_cel_typ = ? AND s.podwojny_cel_id = ? AND s.stan <> \'zwolniony\'');
+                    $q->execute([$cel['typ'], $cel['id']]);
+                    $nazwy = array_column(uzytkownicy(), 'postac', 'id');
+                    $tabele[] = wy_t('Informatorzy w obcych siatkach', ['Agent', 'Siatka'], array_map(fn($r) => [$r['nazwa'], (string) ($nazwy[$r['wlasciciel_uid']] ?? '?')], $q->fetchAll(PDO::FETCH_ASSOC)), 5);
                 }
                 break;
         }
@@ -920,9 +1046,11 @@ function wywiad_ukryj_planety($v, array $nazwy)
     return is_string($v) && $nazwy ? str_ireplace($nazwy, '[świat niezidentyfikowany]', $v) : $v;
 }
 
-function wywiad_raport_zapisz(string $uid, ?int $misjaId, string $zrodlo, array $cel, string $kat, int $jakosc, array $migawka, ?string $przekazal = null): int
+function wywiad_raport_zapisz(string $uid, ?int $misjaId, string $zrodlo, array $cel, string $kat, int $jakosc, array $migawka, ?string $przekazal = null,
+    bool $falszywy = false, ?int $pulapkaId = null, ?string $adnotacja = null): int
 {
     $dane = wywiad_maskuj($migawka, $jakosc);
+    if ($adnotacja !== null) array_unshift($dane['wiersze'], ['e' => 'Uwaga analityka', 'w' => $adnotacja]);
     $wl = wywiad_konto($uid);
     if ($wl && function_exists('planety_niewidoczne_dla')) {
         $nazwy = array_values(array_filter(array_map(fn($p) => (string) $p['nazwa'], planety_niewidoczne_dla($wl)), fn($n) => mb_strlen($n) >= 3));
@@ -933,6 +1061,7 @@ function wywiad_raport_zapisz(string $uid, ?int $misjaId, string $zrodlo, array 
         ->execute([$uid, $misjaId, $zrodlo, $cel['typ'], $cel['id'], $cel['nazwa'], $kat, $jakosc, (int) $migawka['chwila_s'],
             json_encode($dane, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $przekazal, czas_teraz()]);
     $id = (int) $db->lastInsertId();
+    if (($falszywy || $pulapkaId) && wywiad_etap2()) $db->prepare('UPDATE wywiad_raporty SET falszywy = ?, pulapka_id = ? WHERE id = ?')->execute([$falszywy ? 1 : 0, $pulapkaId, $id]);
     // Zlecenia specjalne: raport jakości 3+ daje dostęp do aktywnych zleceń (jak kartridż).
     if ($kat === 'zlecenia' && $jakosc >= 3 && !empty($migawka['meta']['dostep_zlecen']) && tabela_sql_dostepna('artefakty_zlecenia_dostep')) {
         $login = (string) (wywiad_konto($uid)['login'] ?? '');
@@ -975,10 +1104,27 @@ function wywiad_slad_zapisz(array $m, string $rodzaj, int $chwila, ?string $szpi
     };
     $zl = $rodzaj === 'ujawnienie' ? (string) $m['zleceniodawca_uid'] : null;
     if ($zl) $opis .= ' Zleceniodawca: ' . (wywiad_konto($zl)['postac'] ?? '?') . '.';
+    if (in_array($rodzaj, ['zatrzymanie', 'ujawnienie'], true) && wywiad_etap2()) $opis .= ' Decyzja o jego losie: zakładka Kontrwywiad.';
+    wywiad_slad_dodaj((string) $m['cel_typ'], (string) $m['cel_id'], (int) $m['id'], $chwila, $rodzaj, (string) $m['kategoria'], $opis,
+        in_array($rodzaj, ['zatrzymanie', 'ujawnienie'], true) ? $szpieg : null, $zl,
+        ['slad' => 'Ślad inwigilacji', 'proba' => 'Próba infiltracji', 'zatrzymanie' => 'Zatrzymano szpiega', 'ujawnienie' => 'Zatrzymano szpiega — znamy zleceniodawcę'][$rodzaj]);
+}
+
+// Ślad u celu + powiadomienie kontrolujących cel. Nowe rodzaje (dezinformacja, przejrzana, meldunek, przewerbowanie) — etap 2.
+function wywiad_slad_dodaj(string $typ, string $id, ?int $misjaId, int $chwila, string $rodzaj, ?string $kat, string $opis, ?string $szpieg, ?string $zl, string $tytul): void
+{
+    if (!wywiad_etap2() && !in_array($rodzaj, ['slad', 'proba', 'zatrzymanie', 'ujawnienie'], true)) return;
     polaczenie_bazy()->prepare('INSERT INTO wywiad_slady (cel_typ, cel_id, misja_id, chwila_s, rodzaj, kategoria, opis, szpieg_nazwa, zleceniodawca_uid) VALUES (?,?,?,?,?,?,?,?,?)')
-        ->execute([$m['cel_typ'], $m['cel_id'], (int) $m['id'], $chwila, $rodzaj, $m['kategoria'], $opis, in_array($rodzaj, ['zatrzymanie', 'ujawnienie'], true) ? $szpieg : null, $zl]);
-    wywiad_powiadom_cel((string) $m['cel_typ'], (string) $m['cel_id'], ['slad' => 'Ślad inwigilacji', 'proba' => 'Próba infiltracji', 'zatrzymanie' => 'Zatrzymano szpiega',
-        'ujawnienie' => 'Zatrzymano szpiega — znamy zleceniodawcę'][$rodzaj], $opis);
+        ->execute([$typ, $id, $misjaId, $chwila, $rodzaj, $kat, mb_substr($opis, 0, 1000), $szpieg, $zl]);
+    wywiad_powiadom_cel($typ, $id, $tytul, $opis);
+}
+
+// Karta EotE wykonawcy misji (szpieg NPC albo postać zleceniodawcy).
+function wywiad_karta_wykonawcy(array $m): ?array
+{
+    if ($m['szpieg_osoba_id']) return eote_npc_odczytaj((int) $m['szpieg_osoba_id']);
+    $e = karta((string) $m['zleceniodawca_uid'])['eote'] ?? null;
+    return is_array($e) ? $e : null;
 }
 
 // ---------- rozliczanie misji (leniwie, przy każdym odczycie) ----------
@@ -1030,15 +1176,45 @@ function wywiad_rozlicz_misje(array $m, int $teraz): void
     if ($wynik === 'sukces' && $cel) {
         $mig = json_decode((string) $m['migawka'], true) ?: wywiad_migawka_misji($m, $cel, $plan);
         $jak = (int) $m['jakosc'];
-        $raportId = wywiad_raport_zapisz((string) $m['zleceniodawca_uid'], (int) $m['id'], 'misja', $cel, (string) $m['kategoria'], $jak, $mig['glowna']);
-        if (isset($mig['dodatkowa'])) wywiad_raport_zapisz((string) $m['zleceniodawca_uid'], (int) $m['id'], 'misja', $cel, (string) $mig['dodatkowa']['kategoria'], max(1, $jak - 1), $mig['dodatkowa']);
+        $zl = (string) $m['zleceniodawca_uid'];
+        // Etap 2: podwójny agent przeciw swojemu nowemu panu zawsze przynosi fałszywkę; pułapka celu — test wykrycia.
+        $glowna = $mig['glowna']; $fals = false; $pulId = null; $adn = null;
+        $pozS = (int) ($m['pozyskanie_s'] ?? $m['koniec_s']);
+        $pul = wywiad_pulapka_aktywna((string) $m['cel_typ'], (string) $m['cel_id'], (string) $m['kategoria'], $pozS);
+        if (!empty($plan['podwojny'])) {
+            $glowna = wywiad_falszuj($glowna, $pul, (int) $m['ziarno']); $fals = true; $pulId = $pul ? (int) $pul['id'] : null;
+        } elseif ($pul) {
+            $pulId = (int) $pul['id'];
+            $ulga = wywiad_wzmocnienie($zl, $cel) >= 2 ? 1 : 0;
+            $wyk = wywiad_wykryj(wywiad_karta_wykonawcy($m), (int) $pul['poziom'], $ulga, (int) $m['ziarno']);
+            if ($wyk['ok']) {
+                $adn = 'wykryto próbę dezinformacji — sprzeczne wpisy odrzucone, materiał oczyszczony';
+                $db->prepare('UPDATE wywiad_pulapki SET przejrzana = przejrzana + 1 WHERE id = ?')->execute([$pulId]);
+                wywiad_slad_dodaj((string) $m['cel_typ'], (string) $m['cel_id'], (int) $m['id'], (int) $m['koniec_s'], 'przejrzana', (string) $m['kategoria'],
+                    'Ktoś przejrzał przygotowaną fałszywkę (' . mb_strtolower($kat) . ') i ma prawdziwy materiał.', null, null, 'Fałszywka przejrzana');
+            } else {
+                $glowna = wywiad_falszuj($glowna, $pul, (int) $m['ziarno']); $fals = true;
+                $db->prepare('UPDATE wywiad_pulapki SET zadzialala = zadzialala + 1 WHERE id = ?')->execute([$pulId]);
+                wywiad_slad_dodaj((string) $m['cel_typ'], (string) $m['cel_id'], (int) $m['id'], (int) $m['koniec_s'], 'dezinformacja', (string) $m['kategoria'],
+                    'Pułapka zadziałała: ktoś przejął fałszywy materiał (' . mb_strtolower($kat) . ') i uważa go za prawdziwy.', null, null, 'Fałszywka połknięta');
+            }
+        }
+        $raportId = wywiad_raport_zapisz($zl, (int) $m['id'], 'misja', $cel, (string) $m['kategoria'], $jak, $glowna, null, $fals, $pulId, $adn);
+        if (isset($mig['dodatkowa'])) {
+            $dod = !empty($plan['podwojny']) ? wywiad_falszuj($mig['dodatkowa'], null, (int) $m['ziarno'] + 1) : $mig['dodatkowa'];
+            wywiad_raport_zapisz($zl, (int) $m['id'], 'misja', $cel, (string) $mig['dodatkowa']['kategoria'], max(1, $jak - 1), $dod, null, !empty($plan['podwojny']));
+        }
         $db->prepare('UPDATE wywiad_misje SET raport_id = ? WHERE id = ?')->execute([$raportId, (int) $m['id']]);
     }
     if ($m['szpieg_osoba_id']) {
         $nowy = $wynik === 'zatrzymany' ? 'zatrzymany' : 'wolny';
         $db->prepare('UPDATE wywiad_szpiedzy SET stan = ?, planeta = COALESCE(?, planeta), misje_udane = misje_udane + ? WHERE osoba_id = ?')
             ->execute([$nowy, $cel['planeta']['nazwa'] ?? null, $wynik === 'sukces' ? 1 : 0, (int) $m['szpieg_osoba_id']]);
-        if ($wynik === 'zatrzymany') $db->prepare("UPDATE osoby SET stan = 'zatrzymany' WHERE podmiot_id = ?")->execute([(int) $m['szpieg_osoba_id']]);
+        if ($wynik === 'zatrzymany') {
+            $db->prepare("UPDATE osoby SET stan = 'zatrzymany' WHERE podmiot_id = ?")->execute([(int) $m['szpieg_osoba_id']]);
+            if (wywiad_etap2()) $db->prepare('UPDATE wywiad_szpiedzy SET zatrzymal_cel_typ = ?, zatrzymal_cel_id = ?, zatrzymany_s = ?, przewerbowanie_proba = 0 WHERE osoba_id = ?')
+                ->execute([(string) $m['cel_typ'], (string) $m['cel_id'], (int) $m['koniec_s'], (int) $m['szpieg_osoba_id']]);
+        }
     }
     if (!empty($plan['slad'])) wywiad_slad_zapisz($m, (string) $plan['slad'], (int) $m['koniec_s'], $szpieg);
     $tytul = ['sukces' => 'Raport gotowy', 'porazka' => 'Misja przerwana', 'spalony' => 'Szpieg spalony', 'zatrzymany' => 'Szpieg zatrzymany'][$wynik] ?? 'Misja zakończona';
@@ -1046,7 +1222,7 @@ function wywiad_rozlicz_misje(array $m, int $teraz): void
         'sukces' => 'Materiał w teczce (jakość ' . (int) $m['jakosc'] . '/5).',
         'porazka' => 'Wykonawca nie przeszedł jednego z etapów i wycofał się.',
         'spalony' => 'Podniesiono alarm, wykonawca uciekł. Przez 30 dni nie podejdzie do tego celu.',
-        'zatrzymany' => 'Podniesiono alarm, wykonawca nie zdążył uciec.',
+        'zatrzymany' => 'Podniesiono alarm, wykonawca nie zdążył uciec.' . ($m['szpieg_osoba_id'] && wywiad_etap2() ? ' Dopóki cel nie zdecyduje, możesz go wykupić (zakładka Siatka).' : ''),
     ][$wynik];
     wywiad_powiadom_uid((string) $m['zleceniodawca_uid'], $tytul, $tresc);
     if ($m['tryb'] === 'sam' && $wynik === 'zatrzymany') wywiad_powiadom_mg('Postać gracza zatrzymana przy szpiegowaniu', ($szpieg ?: '?') . ' — ' . $tresc);
@@ -1100,7 +1276,8 @@ function wywiad_szpiedzy_gracza(string $uid): array
     $q = polaczenie_bazy()->prepare("SELECT s.*, p.nazwa FROM wywiad_szpiedzy s JOIN podmioty p ON p.id = s.osoba_id WHERE s.wlasciciel_uid = ? AND s.stan <> 'zwolniony' ORDER BY s.zatrudniono_s");
     $q->execute([$uid]);
     return array_map(fn($r) => ['osoba_id' => (int) $r['osoba_id'], 'imie' => $r['nazwa'], 'planeta' => $r['planeta'], 'stan' => $r['stan'],
-        'stawka_kr_doba' => (int) $r['stawka_kr_doba'], 'misje_udane' => (int) $r['misje_udane'], 'eote' => eote_npc_odczytaj((int) $r['osoba_id'])], $q->fetchAll(PDO::FETCH_ASSOC));
+        'stawka_kr_doba' => (int) $r['stawka_kr_doba'], 'misje_udane' => (int) $r['misje_udane'], 'eote' => eote_npc_odczytaj((int) $r['osoba_id']),
+        'kaucja_kr' => $r['stan'] === 'zatrzymany' ? 10 * (int) $r['stawka_kr_doba'] : null], $q->fetchAll(PDO::FETCH_ASSOC));
 }
 
 // Ślady widoczne dla gracza: przeciw jego postaci i firmom, którymi zarządza (oraz ich statkom).
@@ -1165,7 +1342,7 @@ function wywiad_przygotuj(array $u, array $w): array
         if ($szpieg['stan'] !== 'wolny') blad('Ten szpieg nie jest teraz dostępny.');
         $e = eote_npc_odczytaj((int) $szpieg['osoba_id']);
         if (!$e) blad('Szpieg nie ma karty postaci.');
-        $q = $db->prepare("SELECT 1 FROM wywiad_misje WHERE szpieg_osoba_id = ? AND cel_typ = ? AND cel_id = ? AND wynik = 'spalony' AND koniec_s >= ? LIMIT 1");
+        $q = $db->prepare("SELECT 1 FROM wywiad_misje WHERE szpieg_osoba_id = ? AND cel_typ = ? AND cel_id = ? AND wynik IN ('spalony','zatrzymany') AND status = 'zakonczona' AND koniec_s >= ? LIMIT 1");
         $q->execute([(int) $szpieg['osoba_id'], $cel['typ'], $cel['id'], czas_teraz() - WYWIAD_SPALONY_S]);
         if ($q->fetchColumn()) blad('Ten szpieg jest spalony u tego celu — rozpoznają go. Wyślij kogoś innego.');
         $skad = wywiad_planeta_po_nazwie((string) $szpieg['planeta']);
@@ -1308,7 +1485,19 @@ function obsluz_wywiad(string $akcja, bool $post): void
                 if ($wynik !== 'ok') blad('Brakuje środków (' . wy_kr($koszt) . ').');
             }
             $ziarno = random_int(1, 0x7ffffffe);
-            $plan = wywiad_symuluj($p['e'], $p['pod'], $p['ochrona'], $p['wzm'], $ziarno, $p['podroz']);
+            // Podwójny agent przeciw swojemu nowemu panu: cel go „wpuszcza” — misja się udaje, materiał to fałszywka.
+            $podw = $p['szpieg'] && !empty($p['szpieg']['podwojny_cel_id']) ? [(string) $p['szpieg']['podwojny_cel_typ'], (string) $p['szpieg']['podwojny_cel_id']] : null;
+            $przeciwPanu = $podw && $podw[0] === $p['cel']['typ'] && $podw[1] === $p['cel']['id'];
+            if ($przeciwPanu) {
+                for ($i = 0; $i < 25; $i++) {
+                    $plan = wywiad_symuluj($p['e'], $p['pod'], 1, 2, $ziarno + $i, $p['podroz']);
+                    if ($plan['wynik'] === 'sukces') { $ziarno += $i; break; }
+                }
+                if ($plan['wynik'] !== 'sukces') { $plan['wynik'] = 'sukces'; $plan['pozyskanie_h'] = $plan['koniec_h']; $plan['ucieczka'] = null; }
+                $plan['jakosc'] = max(3, (int) $plan['jakosc']); $plan['slad'] = null; $plan['podwojny'] = true;
+            } else {
+                $plan = wywiad_symuluj($p['e'], $p['pod'], $p['ochrona'], $p['wzm'], $ziarno, $p['podroz']);
+            }
             $s = fn(?float $h) => $h === null ? null : $teraz + (int) round($h * 3600);
             $db->prepare('INSERT INTO wywiad_misje (zleceniodawca_uid, tryb, szpieg_osoba_id, cel_typ, cel_id, cel_nazwa, kategoria, podejscie, ochrona, ziarno, plan, start_s, pozyskanie_s, koniec_s, wynik, jakosc, koszt_kr)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -1316,6 +1505,13 @@ function obsluz_wywiad(string $akcja, bool $post): void
                     $p['ochrona'], $ziarno, json_encode($plan, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $teraz, $s($plan['pozyskanie_h']), $s($plan['koniec_h']), $plan['wynik'], $plan['jakosc'], $koszt]);
             $id = (int) $db->lastInsertId();
             if ($p['szpieg']) $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'w_misji' WHERE osoba_id = ?")->execute([(int) $p['szpieg']['osoba_id']]);
+            if ($podw) {
+                $q = $db->prepare('SELECT nazwa FROM podmioty WHERE id = ?'); $q->execute([(int) $p['szpieg']['osoba_id']]);
+                $imie = (string) $q->fetchColumn();
+                wywiad_slad_dodaj($podw[0], $podw[1], $id, $teraz, 'meldunek', $p['kat'],
+                    "Agent {$imie} melduje: " . ($u['postac'] ?? $u['login']) . ' zlecił(a) mu ' . mb_strtolower(WYWIAD_KATEGORIE[$p['kat']][0]) . ' — cel: ' . $p['cel']['nazwa']
+                    . ' (' . $p['pod']['nazwa'] . ')' . ($przeciwPanu ? '. Materiał podmienimy na fałszywkę.' : '.'), $imie, (string) $u['id'], 'Meldunek agenta');
+            }
             odpowiedz(['ok' => true, 'id' => $id, 'koszt_kr' => $koszt]);
 
         case 'wywiad_sesja':
@@ -1342,7 +1538,8 @@ function obsluz_wywiad(string $akcja, bool $post): void
             if (!$r || ($r['wlasciciel_uid'] !== (string) $u['id'] && ($u['rola'] ?? '') !== 'mg')) blad('Nie ma takiego raportu w teczce.', 404);
             odpowiedz(['raport' => ['id' => (int) $r['id'], 'cel_typ' => $r['cel_typ'], 'cel_nazwa' => $r['cel_nazwa'], 'kategoria' => $r['kategoria'],
                 'kategoria_nazwa' => WYWIAD_KATEGORIE[$r['kategoria']][0] ?? $r['kategoria'], 'jakosc' => (int) $r['jakosc'], 'chwila_s' => (int) $r['chwila_s'],
-                'utworzono_s' => (int) $r['utworzono_s'], 'zrodlo' => $r['zrodlo'], 'dane' => json_decode((string) $r['dane'], true)]]);
+                'utworzono_s' => (int) $r['utworzono_s'], 'zrodlo' => $r['zrodlo'], 'dane' => json_decode((string) $r['dane'], true)]
+                + (($u['rola'] ?? '') === 'mg' ? ['falszywy' => (bool) ($r['falszywy'] ?? false)] : [])]);
 
         case 'wywiad_przekaz':
             if (!$post) blad('Zła metoda.', 405);
@@ -1363,6 +1560,150 @@ function obsluz_wywiad(string $akcja, bool $post): void
             wywiad_powiadom_uid((string) $do['id'], 'Przekazano ci raport', ($u['postac'] ?? '?') . ' przekazał(a) raport: ' . (WYWIAD_KATEGORIE[$r['kategoria']][0] ?? '') . ' — ' . $r['cel_nazwa'] . '.');
             odpowiedz(['ok' => true]);
 
+        // ---------- kontrwywiad (etap 2) ----------
+        case 'wywiad_kontrwywiad':
+            $u = wymagaj_logowania();
+            if (!wywiad_etap2()) odpowiedz(['dostepny' => false, 'slady' => wywiad_slady_gracza($u)]);
+            $cele = []; $war = []; $arg = [];
+            foreach (wywiad_moje_cele($u) as $c) {
+                $cel = wywiad_cel($c['typ'], $c['id']);
+                if (!$cel) continue;
+                $q = $db->prepare('SELECT id, kategoria, poziom, od_s, do_s, znieksztalc, ukryj_tabele, nadpisania, zadzialala, przejrzana FROM wywiad_pulapki WHERE cel_typ = ? AND cel_id = ? AND do_s > ? ORDER BY do_s');
+                $q->execute([$c['typ'], $c['id'], $teraz]);
+                $cele[] = $c + ['ochrona_bazowa' => wywiad_ochrona_bazowa($cel), 'ochrona' => wywiad_ochrona($cel), 'kupiona' => wywiad_ochrona_kupiona($cel),
+                    'pulapki' => array_map(fn($r) => ['id' => (int) $r['id'], 'kategoria' => $r['kategoria'], 'poziom' => (int) $r['poziom'], 'do_s' => (int) $r['do_s'],
+                        'znieksztalc' => (bool) $r['znieksztalc'], 'ukryj_tabele' => (bool) $r['ukryj_tabele'], 'nadpisan' => count(json_decode((string) $r['nadpisania'], true) ?: []),
+                        'zadzialala' => (int) $r['zadzialala'], 'przejrzana' => (int) $r['przejrzana']], $q->fetchAll(PDO::FETCH_ASSOC))];
+                $war[] = '(%1$s_cel_typ = ? AND %1$s_cel_id = ?)'; $arg[] = $c['typ']; $arg[] = $c['id'];
+            }
+            $nazwy = array_column(uzytkownicy(), 'postac', 'id');
+            $celNazwa = array_column($cele, 'nazwa', 'id');
+            $zatrzymani = []; $informatorzy = [];
+            if ($war) {
+                $q = $db->prepare('SELECT s.*, p.nazwa FROM wywiad_szpiedzy s JOIN podmioty p ON p.id = s.osoba_id WHERE s.stan = \'zatrzymany\' AND (' . sprintf(implode(' OR ', $war), 'zatrzymal') . ')');
+                $q->execute($arg);
+                foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $zatrzymani[] = ['osoba_id' => (int) $r['osoba_id'], 'imie' => $r['nazwa'], 'cel' => $celNazwa[$r['zatrzymal_cel_id']] ?? '?',
+                    'zatrzymany_s' => (int) $r['zatrzymany_s'], 'proba' => (bool) $r['przewerbowanie_proba'], 'koszt_kr' => 5 * (int) $r['stawka_kr_doba'],
+                    'siatka' => $nazwy[$r['wlasciciel_uid']] ?? '?', 'eote' => eote_npc_odczytaj((int) $r['osoba_id'])];
+                $q = $db->prepare('SELECT s.osoba_id, s.wlasciciel_uid, s.stan, s.podwojny_cel_id, p.nazwa FROM wywiad_szpiedzy s JOIN podmioty p ON p.id = s.osoba_id WHERE s.stan <> \'zwolniony\' AND (' . sprintf(implode(' OR ', $war), 'podwojny') . ')');
+                $q->execute($arg);
+                foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $informatorzy[] = ['imie' => $r['nazwa'], 'siatka' => $nazwy[$r['wlasciciel_uid']] ?? '?', 'stan' => $r['stan'],
+                    'dla' => $celNazwa[$r['podwojny_cel_id']] ?? '?'];
+            }
+            odpowiedz(['dostepny' => true, 'teraz' => $teraz, 'cele' => $cele, 'zatrzymani' => $zatrzymani, 'informatorzy' => $informatorzy, 'slady' => wywiad_slady_gracza($u),
+                'cennik' => ['ochrona' => WYWIAD_OCHRONA_CENA, 'pulapka' => WYWIAD_PULAPKA_CENA, 'dni' => WYWIAD_OKRESY_DNI]]);
+
+        case 'wywiad_ochrona_kup':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!wywiad_etap2()) blad('Kontrwywiad jeszcze nie działa (SQL 022).', 503);
+            $w = wejscie();
+            $typ = (string) ($w['cel_typ'] ?? ''); $cid = (string) ($w['cel_id'] ?? '');
+            $k = wywiad_kontrola($u, $typ, $cid);
+            $cel = $k ? wywiad_cel($typ, $cid) : null;
+            if (!$cel) blad('Nie zarządzasz tym celem.', 403);
+            $plus = max(1, min(2, (int) ($w['plus'] ?? 1)));
+            $dni = in_array((int) ($w['dni'] ?? 0), WYWIAD_OKRESY_DNI, true) ? (int) $w['dni'] : 7;
+            $koszt = (WYWIAD_OCHRONA_CENA[$typ] ?? 1000) * $plus * $plus * $dni;
+            wywiad_pobierz($u, $k['rachunek'], $koszt, "Ochrona +{$plus} na {$dni} dób: " . $cel['nazwa']);
+            $db->prepare('INSERT INTO wywiad_ochrona_kupiona (cel_typ, cel_id, plus, od_s, do_s, koszt_kr, oplacil_uid) VALUES (?,?,?,?,?,?,?)')
+                ->execute([$typ, $cid, $plus, $teraz, $teraz + $dni * 86400, $koszt, (string) $u['id']]);
+            odpowiedz(['ok' => true, 'koszt_kr' => $koszt]);
+
+        case 'wywiad_pulapka_wzor':
+        case 'wywiad_pulapka_ustaw':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!wywiad_etap2()) blad('Kontrwywiad jeszcze nie działa (SQL 022).', 503);
+            $w = wejscie();
+            $typ = (string) ($w['cel_typ'] ?? ''); $cid = (string) ($w['cel_id'] ?? '');
+            $k = wywiad_kontrola($u, $typ, $cid);
+            $cel = $k ? wywiad_cel($typ, $cid) : null;
+            if (!$cel) blad('Nie zarządzasz tym celem.', 403);
+            $kat = (string) ($w['kategoria'] ?? '');
+            if (!isset(WYWIAD_KATEGORIE[$kat]) || !in_array($typ, WYWIAD_KATEGORIE[$kat][1], true)) blad('Tej kategorii nie da się zdobyć o takim celu.');
+            if ($akcja === 'wywiad_pulapka_wzor') {
+                // Własne dane celu — punkt wyjścia do fałszywki.
+                $m = wywiad_migawka($kat, $cel);
+                odpowiedz(['wiersze' => array_map(fn($x) => ['e' => $x['e'], 'w' => is_int($x['w']) || is_float($x['w']) ? number_format((float) $x['w'], 0, ',', ' ') : (string) $x['w'], 'n' => $x['n']], $m['wiersze']),
+                    'tabele' => array_map(fn($t) => $t['t'], $m['tabele'])]);
+            }
+            $poziom = max(1, min(3, (int) ($w['poziom'] ?? 1)));
+            $dni = in_array((int) ($w['dni'] ?? 0), WYWIAD_OKRESY_DNI, true) ? (int) $w['dni'] : 7;
+            $nad = [];
+            foreach (array_slice((array) ($w['nadpisania'] ?? []), 0, 40, true) as $e => $v) {
+                $v = mb_substr(trim((string) $v), 0, 300);
+                if ($v !== '') $nad[mb_substr((string) $e, 0, 160)] = $v;
+            }
+            $zn = !empty($w['znieksztalc']); $uk = !empty($w['ukryj_tabele']);
+            if (!$nad && !$zn && !$uk) blad('Fałszywka musi coś zmieniać: wpisz fałszywe wartości albo zaznacz zniekształcenie liczb lub ukrycie tabel.');
+            $koszt = WYWIAD_PULAPKA_CENA[$poziom] * $dni;
+            wywiad_pobierz($u, $k['rachunek'], $koszt, 'Dezinformacja (' . WYWIAD_KATEGORIE[$kat][0] . "), {$dni} dób: " . $cel['nazwa']);
+            $db->prepare('INSERT INTO wywiad_pulapki (cel_typ, cel_id, kategoria, poziom, nadpisania, znieksztalc, ukryj_tabele, od_s, do_s, koszt_kr, autor_uid) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$typ, $cid, $kat, $poziom, json_encode($nad, JSON_UNESCAPED_UNICODE), $zn ? 1 : 0, $uk ? 1 : 0, $teraz, $teraz + $dni * 86400, $koszt, (string) $u['id']]);
+            odpowiedz(['ok' => true, 'koszt_kr' => $koszt]);
+
+        case 'wywiad_pulapka_usun':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            $pid = (int) (wejscie()['id'] ?? 0);
+            $q = $db->prepare('SELECT cel_typ, cel_id FROM wywiad_pulapki WHERE id = ?');
+            $q->execute([$pid]);
+            $r = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$r || !wywiad_kontrola($u, (string) $r['cel_typ'], (string) $r['cel_id'])) blad('Nie ma takiej fałszywki.', 404);
+            $db->prepare('UPDATE wywiad_pulapki SET do_s = LEAST(do_s, ?) WHERE id = ?')->execute([$teraz, $pid]);
+            odpowiedz(['ok' => true]);
+
+        case 'wywiad_zatrzymany':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!wywiad_etap2()) blad('Kontrwywiad jeszcze nie działa (SQL 022).', 503);
+            $w = wejscie();
+            $q = $db->prepare("SELECT s.*, p.nazwa FROM wywiad_szpiedzy s JOIN podmioty p ON p.id = s.osoba_id WHERE s.osoba_id = ? AND s.stan = 'zatrzymany'");
+            $q->execute([(int) ($w['osoba_id'] ?? 0)]);
+            $s = $q->fetch(PDO::FETCH_ASSOC);
+            $k = $s ? wywiad_kontrola($u, (string) $s['zatrzymal_cel_typ'], (string) $s['zatrzymal_cel_id']) : null;
+            if (!$k) blad('Nie przetrzymujesz tej osoby.', 404);
+            $uwolnij = function (?array $podw) use ($db, $s) {
+                $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'wolny', zatrzymal_cel_typ = NULL, zatrzymal_cel_id = NULL, zatrzymany_s = NULL, podwojny_cel_typ = COALESCE(?, podwojny_cel_typ), podwojny_cel_id = COALESCE(?, podwojny_cel_id) WHERE osoba_id = ?")
+                    ->execute([$podw[0] ?? null, $podw[1] ?? null, (int) $s['osoba_id']]);
+                $db->prepare("UPDATE osoby SET stan = 'zdrowy' WHERE podmiot_id = ?")->execute([(int) $s['osoba_id']]);
+                // Mocodawca dostaje ten sam komunikat przy wypuszczeniu i przy przewerbowaniu — nie wie, kogo odzyskał.
+                wywiad_powiadom_uid((string) $s['wlasciciel_uid'], 'Szpieg wrócił', $s['nazwa'] . ' wrócił(a) do siatki — cel go wypuścił. Jest spalony u tego celu.');
+            };
+            if (($w['decyzja'] ?? '') === 'wypusc') { $uwolnij(null); odpowiedz(['ok' => true, 'komunikat' => $s['nazwa'] . ' wypuszczony.']); }
+            if (($w['decyzja'] ?? '') !== 'przewerbuj') blad('Nieznana decyzja.');
+            if ((int) $s['przewerbowanie_proba']) blad('Próba przewerbowania już była. Ten ktoś nie zmieni zdania.');
+            wywiad_pobierz($u, $k['rachunek'], 5 * (int) $s['stawka_kr_doba'], 'Usługi doradcze');
+            $q = $db->prepare("SELECT wartosc FROM osoby_statystyki WHERE osoba_id = ? AND cecha = 'lojalnosc'");
+            $q->execute([(int) $s['osoba_id']]);
+            $loj = (int) ($q->fetchColumn() ?: 5);
+            if (random_int(1, 100) <= (10 - $loj) * 10) {
+                $uwolnij([(string) $s['zatrzymal_cel_typ'], (string) $s['zatrzymal_cel_id']]);
+                wywiad_slad_dodaj((string) $s['zatrzymal_cel_typ'], (string) $s['zatrzymal_cel_id'], null, $teraz, 'przewerbowanie', null,
+                    $s['nazwa'] . ' przyjął(-ęła) ofertę i wraca do swojej siatki jako nasz agent. Zamelduje o każdym zleceniu.', $s['nazwa'], null, 'Agent przewerbowany');
+                odpowiedz(['ok' => true, 'sukces' => true, 'komunikat' => $s['nazwa'] . ' przyjmuje ofertę. Od teraz melduje o każdym zleceniu swojego mocodawcy.']);
+            }
+            $db->prepare('UPDATE wywiad_szpiedzy SET przewerbowanie_proba = 1 WHERE osoba_id = ?')->execute([(int) $s['osoba_id']]);
+            odpowiedz(['ok' => true, 'sukces' => false, 'komunikat' => $s['nazwa'] . ' odmawia. Lojalność wobec mocodawcy okazała się silniejsza.']);
+
+        case 'wywiad_wykup':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            $q = $db->prepare("SELECT s.*, p.nazwa FROM wywiad_szpiedzy s JOIN podmioty p ON p.id = s.osoba_id WHERE s.osoba_id = ? AND s.wlasciciel_uid = ? AND s.stan = 'zatrzymany'");
+            $q->execute([(int) (wejscie()['osoba_id'] ?? 0), (string) $u['id']]);
+            $s = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$s) blad('Ta osoba nie jest zatrzymana albo nie należy do twojej siatki.', 404);
+            $kaucja = 10 * (int) $s['stawka_kr_doba'];
+            $nazwy = bank_wlasciciele();
+            $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, (string) $u['id'], $kaucja, 'Kaucja (gotówka)', 'Kaucja: ' . $s['nazwa'], $nazwy), bank_pusty());
+            if ($wynik !== 'ok') blad('Brakuje środków na kaucję (' . wy_kr($kaucja) . ').');
+            $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'wolny'" . (wywiad_etap2() ? ', zatrzymal_cel_typ = NULL, zatrzymal_cel_id = NULL, zatrzymany_s = NULL' : '') . ' WHERE osoba_id = ?')->execute([(int) $s['osoba_id']]);
+            $db->prepare("UPDATE osoby SET stan = 'zdrowy' WHERE podmiot_id = ?")->execute([(int) $s['osoba_id']]);
+            if (wywiad_etap2() && $s['zatrzymal_cel_id']) wywiad_slad_dodaj((string) $s['zatrzymal_cel_typ'], (string) $s['zatrzymal_cel_id'], null, $teraz, 'slad', null,
+                'Zatrzymany szpieg ' . $s['nazwa'] . ' wyszedł za kaucją, zanim zdecydowano o jego losie.', $s['nazwa'], null, 'Szpieg wyszedł za kaucją');
+            odpowiedz(['ok' => true, 'siatka' => wywiad_szpiedzy_gracza((string) $u['id'])]);
+
         // ---------- MG ----------
         case 'mg_wywiad':
             wymagaj_mg();
@@ -1376,8 +1717,12 @@ function obsluz_wywiad(string $akcja, bool $post): void
             }
             odpowiedz(['teraz' => $teraz, 'misje' => array_map(fn($x) => wywiad_misja_widok($x, true, $teraz) + ['zleceniodawca' => $nazwy[$x['zleceniodawca_uid']] ?? '?'], $m),
                 'szpiedzy' => array_map(fn($r) => ['osoba_id' => (int) $r['osoba_id'], 'imie' => $r['nazwa'], 'wlasciciel' => $nazwy[$r['wlasciciel_uid']] ?? '?', 'planeta' => $r['planeta'],
-                    'stan' => $r['stan'], 'stawka_kr_doba' => (int) $r['stawka_kr_doba'], 'misje_udane' => (int) $r['misje_udane'], 'ukryte' => $uk[(int) $r['osoba_id']] ?? []], $sz),
+                    'stan' => $r['stan'], 'stawka_kr_doba' => (int) $r['stawka_kr_doba'], 'misje_udane' => (int) $r['misje_udane'], 'ukryte' => $uk[(int) $r['osoba_id']] ?? [],
+                    'zatrzymal' => !empty($r['zatrzymal_cel_id']) ? $r['zatrzymal_cel_typ'] . ' ' . $r['zatrzymal_cel_id'] : null,
+                    'podwojny' => !empty($r['podwojny_cel_id']) ? $r['podwojny_cel_typ'] . ' ' . $r['podwojny_cel_id'] : null], $sz),
                 'ochrona' => $db->query('SELECT * FROM wywiad_ochrona ORDER BY cel_typ, cel_id')->fetchAll(PDO::FETCH_ASSOC),
+                'kupione' => wywiad_etap2() ? $db->query("SELECT cel_typ, cel_id, plus, do_s, koszt_kr FROM wywiad_ochrona_kupiona WHERE do_s > {$teraz} ORDER BY do_s")->fetchAll(PDO::FETCH_ASSOC) : [],
+                'pulapki' => wywiad_etap2() ? $db->query("SELECT id, cel_typ, cel_id, kategoria, poziom, nadpisania, znieksztalc, ukryj_tabele, do_s, zadzialala, przejrzana FROM wywiad_pulapki WHERE do_s > {$teraz} ORDER BY do_s")->fetchAll(PDO::FETCH_ASSOC) : [],
                 'gracze' => array_values(array_map(fn($x) => ['id' => $x['id'], 'nazwa' => $x['postac'] ?? $x['login']], array_filter(uzytkownicy(), fn($x) => ($x['rola'] ?? '') !== 'mg')))]);
 
         case 'mg_wywiad_zamknij':

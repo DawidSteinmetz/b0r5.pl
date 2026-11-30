@@ -1,7 +1,7 @@
 # Wywiad — szpiedzy, misje i raporty
 
-Stan: projekt + etap 1 (30|11|16). Kod: `api/wywiad.php`, `js/aplikacje/wywiad.js`, migracja `api/migracje/113_wywiad.sql`
-(SQL/021 w obu bazach).
+Stan: etap 1 i 2 (30|11|16). Kod: `api/wywiad.php`, `js/aplikacje/wywiad.js`, migracje `api/migracje/113_wywiad.sql`
+i `114_wywiad_kontrwywiad.sql` (SQL/021 i 022 w obu bazach).
 
 ## 1. Założenia
 
@@ -148,7 +148,45 @@ albo kartridż.
 - Dalej (etap 2): wykupienie ochrony przez firmę (koszt doby), dezinformacja (fałszywy raport o wysokiej wiarygodności),
   podwójni agenci (niska lojalność + przekupstwo przez cel).
 
+## 7a. Kontrwywiad — etap 2 (30|11|16, migracja 114, SQL/022)
+
+Kontrolę nad celem ma: postać nad sobą, a zarząd firmy (właściciel, menedżer) nad firmą i jej statkami. Płaci rachunek celu:
+postać ze swojego konta, firma z konta `f:<id>`.
+
+**Wykupiona ochrona** (`wywiad_ochrona_kupiona`)
+- +1 albo +2 do poziomu ochrony (najwyżej 5) na 7 albo 30 dób świata, płatne z góry.
+- Koszt doby: postać 500 kr × plus², firma 1200 kr × plus².
+- Ochrona efektywna to poziom bazowy (MG albo domyślny) plus aktywny zakup. Liczy się ochrona w chwili startu misji.
+
+**Fałszywki** (`wywiad_pulapki`)
+- Pułapka dezinformacyjna dla jednej kategorii o jednym celu, na 7 albo 30 dób.
+- Właściciel widzi prawdziwe pozycje (swoje dane) i wpisuje fałszywe wartości. Do tego dwie opcje:
+  - *zniekształć liczby* (pozostałe liczby × 0,4–2,5),
+  - *ukryj tabele* (zestawienia wychodzą jako nieczytelne).
+- Poziom 1–3 (300 / 800 / 2000 kr za dobę) to trudność wykrycia 2–4.
+- Gdy misja w tej kategorii się uda, a pułapka działała w chwili pozyskania, wykonawca robi test wykrycia
+  (Percepcja, W: Edukacja albo Krętactwo, trudność 1 + poziom, potrzebne **2 sukcesy netto**; rozpoznanie zabezpieczeń
+  celu o jakości 4+ daje −1 do trudności). Szansa przejrzenia przy poziomie 1 / 2 / 3: analityk (Spryt 3, Percepcja 3)
+  51 / 40 / 31%, mistrz (Intelekt 4, W: Edukacja 4) 69 / 58 / 48%, przeciętny 23 / 16 / 11%:
+  - wykrył: raport jest prawdziwy, z adnotacją „wykryto próbę dezinformacji”, a cel dostaje ślad, że pułapkę przejrzano,
+  - nie wykrył: raport jest fałszywy, wygląda jak prawdziwy, a cel dostaje ślad „pułapka zadziałała”.
+- Fałszywość raportu widzi tylko MG (`wywiad_raporty.falszywy`). Raport zabezpieczeń o jakości 5 pokazuje, w których
+  kategoriach cel ma aktywne pułapki, a raport jakości 3+ pokazuje wykupioną ochronę.
+
+**Zatrzymani szpiedzy i podwójni agenci** (`wywiad_szpiedzy`)
+- Zatrzymany szpieg jest w rękach celu (`zatrzymal_cel_*`). Kontrolujący cel może:
+  - *wypuścić* go: szpieg wraca do zleceniodawcy jako wolny, ale jest spalony u tego celu,
+  - *przewerbować* go (koszt 5 × stawka, jedna próba): szansa (10 − lojalność) × 10%. Udane przewerbowanie wygląda
+    dla zleceniodawcy jak wypuszczenie.
+- Zleceniodawca może szpiega *wykupić* (kaucja 10 × stawka), dopóki cel nie zdecyduje.
+- Podwójny agent (`podwojny_cel_*`):
+  - przy każdej misji zleconej mu przez dotychczasowego mocodawcę cel dostaje meldunek (kto, przeciw komu, jaka kategoria),
+  - misja przeciw swojemu nowemu panu zawsze „się udaje”, ale raport jest fałszywką: pułapka celu, a bez niej
+    zniekształcone liczby, bez testu wykrycia.
+- Zdemaskowanie: raport organizacyjny o tym celu, jakości 5, wymienia „informatorów w obcych siatkach”.
+
 ## 8. Dalsze etapy
 
-- Etap 2: kontrwywiad graczy, dezinformacja, rynek raportów (sprzedaż pakietów wiedzy), szpiedzy z agencji.
-- Etap 3: wspólny generator NPC (kapitanowie, szpiedzy, załogi) w jednym pliku; PD dla szpiegów za udane misje.
+- Etap 3: rynek raportów (sprzedaż pakietów wiedzy), szpiedzy z agencji, PD i awans szpiegów, kontrwywiad NPC
+  (frakcje i instytucje z własną ochroną i pułapkami ustawianymi przez MG).
+- Etap 4: wspólny generator NPC (kapitanowie, szpiedzy, załogi) w jednym pliku; PD dla szpiegów za udane misje.

@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dzika planeta</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Jeden ekran: płótno z izometrią na całość, panel planety w lewym górnym rogu. Świat gry jest zawsze ciemny. */
+:root { --mgla: #0d1014; --panel: rgba(13,16,20,.82); --tekst: #e6e2d6; --przygaszony: #9a978c; --akcent: #e0a040;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color-scheme: dark; }
+html, body { height: 100%; }
+body { background: var(--mgla); color: var(--tekst); overflow: hidden; font: 14px/1.4 system-ui, sans-serif; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#panel { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
+  background: var(--panel); border: 1px solid #2a2f36; padding: 10px 12px; max-width: min(320px, calc(100vw - 32px)); display: grid; gap: 4px; }
+#panel h1 { margin: 0; font: 600 17px/1.2 system-ui, sans-serif; letter-spacing: .02em; }
+#panel .w { font: 12px/1.5 var(--mono); color: var(--przygaszony); font-variant-numeric: tabular-nums; }
+#panel .w b { color: var(--tekst); font-weight: 500; }
+#panel button { margin-top: 6px; justify-self: start; background: transparent; color: var(--akcent); border: 1px solid var(--akcent);
+  padding: 5px 10px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+#panel button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
+#pomoc { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h1 id="nazwa">…</h1>
+  <div class="w" id="info"></div>
+  <div class="w" id="poz"></div>
+  <button type="button" id="nowa">Nowa planeta</button>
+</div>
+<div id="pomoc">WSAD / strzałki: idź · Shift: biegnij · klik lub dotyk: idź tam · [LORE: AUTORSKI]</div>
+<script>
+'use strict';
+// PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
+// w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Bez fauny, wraku, skanu i SQL.
+
+// ---------- Jądro ziarna: hash na liczbach całkowitych (ten sam wzór da się przepisać 1:1 do PHP) ----------
+function hash(s, x, y) {
+  let h = Math.imul((s | 0) ^ 0x9E3779B9, 0x85EBCA6B);
+  h = Math.imul(h ^ (x | 0), 0x27D4EB2D); h ^= h >>> 15;
+  h = Math.imul(h ^ (y | 0), 0x85EBCA6B); h ^= h >>> 13;
+  h = Math.imul(h, 0xC2B2AE35); h ^= h >>> 16;
+  return h >>> 0;
+}
+const los = (s, x, y) => hash(s, x, y) / 4294967296;            // 0…1
+function szum(s, x, y) {                                          // szum wartości, −1…1
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = los(s, xi, yi), b = los(s, xi + 1, yi), c = los(s, xi, yi + 1), d = los(s, xi + 1, yi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function fbm(s, x, y, okt) {
+  let w = 0, a = 1, n = 0;
+  for (let i = 0; i < okt; i++) { w += szum(s + i * 101, x, y) * a; n += a; a *= 0.5; x *= 2.03; y *= 2.03; }
+  return w / n;
+}
+
+// ---------- Planeta z ziarna ----------
+// Umiarkowana planeta tylko przy gwiazdach F, G, K, M (udziały jak w api/astro.php, bez O, B, A, WD, RG).
+const GWIAZDY = {
+  F: { nazwa: 'żółtobiała', udzial: 8,  swiatlo: [248, 247, 255], rosliny: [52, 138, 112] },
+  G: { nazwa: 'żółta',      udzial: 15, swiatlo: [255, 244, 225], rosliny: [74, 138, 58] },
+  K: { nazwa: 'pomarańczowa', udzial: 25, swiatlo: [255, 214, 170], rosliny: [112, 128, 48] },
+  M: { nazwa: 'czerwony karzeł', udzial: 40, swiatlo: [255, 178, 135], rosliny: [52, 36, 58] },
+};
+function planeta(z) {
+  let r = hash(z, 1, 0) % 88, typ = 'M';
+  for (const [t, g] of Object.entries(GWIAZDY)) { if (r < g.udzial) { typ = t; break; } r -= g.udzial; }
+  const L = 'ABCDEFGHJKLMNPRSTVXZ';
+  return {
+    z, typ, g: GWIAZDY[typ],
+    nazwa: L[hash(z, 2, 0) % 20] + L[hash(z, 3, 0) % 20] + '-' + String(hash(z, 4, 0) % 10000).padStart(4, '0') + ' ' + 'bcd'[hash(z, 5, 0) % 3],
+    morze: 4 + los(z, 6, 0) * 10,          // przesunięcie poziomu morza (m) — udział lądów
+    wilg: (los(z, 7, 0) - 0.5) * 0.5,       // ogólna wilgotność
+    gory: 0.6 + los(z, 8, 0) * 0.8,         // „szorstkość” gór
+    doba: 18 + hash(z, 9, 0) % 20,
+  };
+}
+
+let P, S;
+function wysokosc(x, y) {
+  const wx = x + 60 * fbm(S + 11, x / 380, y / 380, 3), wy = y + 60 * fbm(S + 13, x / 380, y / 380, 3);
+  const kont = fbm(S + 1, wx / 1100, wy / 1100, 4);
+  const wzg = fbm(S + 2, wx / 140, wy / 140, 4);
+  const g = 1 - Math.abs(fbm(S + 3, wx / 420, wy / 420, 3));
+  const lad = Math.max(0, kont + 0.15);
+  return kont * 34 + wzg * 7 + g * g * g * g * 55 * P.gory * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9 - P.morze + 10;
+}
+function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
+function biom(h, m) {
+  if (h < 0) return 'woda';
+  if (h < 1.3) return 'plaza';
+  if (h > 62) return 'snieg';
+  if (h > 42) return 'skaly';
+  if (m > 0.3 && h < 7) return 'bagno';
+  if (m > 0.02) return 'las';
+  return 'laka';
+}
+const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step' };
+
+const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function barwaGruntu(b, m) {
+  const r = P.g.rosliny;
+  switch (b) {
+    case 'plaza': return [196, 180, 132];
+    case 'snieg': return [232, 236, 240];
+    case 'skaly': return [118, 114, 108];
+    case 'bagno': return mieszaj(r, [70, 62, 44], 0.45);
+    case 'las':   return mieszaj(r, [24, 26, 18], 0.35);
+    default:      return mieszaj(r, [176, 160, 96], 0.25 - m * 0.3);
+  }
+}
+
+// ---------- Izometria ----------
+const A = 12, B = 11;          // px na metr: poziomo i w pionie (wysokość)
+const G = 2, N = 16;           // krok siatki (m), komórek w kawałku
+const KAW = G * N;             // kawałek: 32 m
+const iso = (x, y, h) => [(x - y) * A, (x + y) * A / 2 - h * B];
+const SWIATLO = (() => { const l = [-0.75, -0.25, 0.62], d = Math.hypot(...l); return l.map((v) => v / d); })();
+
+// Wierzchołek siatki: przesunięty z ziarna, żeby teren nie był kratką. Ten sam wierzchołek w sąsiednich kawałkach.
+function wierzcholek(i, j) {
+  const x = i * G + (los(S + 21, i, j) - 0.5) * G * 0.55, y = j * G + (los(S + 22, i, j) - 0.5) * G * 0.55;
+  return [x, y, wysokosc(x, y)];
+}
+
+const kawalki = new Map();
+function kawalek(ci, cj) {
+  const k = ci + ',' + cj;
+  let c = kawalki.get(k);
+  if (c) { c.uzyty = klatka; return c; }
+  const W = [];
+  let hMin = Infinity, hMax = -Infinity;
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+    const v = wierzcholek(ci * N + i, cj * N + j);
+    v[3] = Math.max(0, v[2]);                         // pod wodą rysujemy na poziomie lustra
+    hMin = Math.min(hMin, v[3]); hMax = Math.max(hMax, v[3]);
+    W.push(v);
+  }
+  const X0 = ci * KAW, Y0 = cj * KAW, pad = 24;
+  const ox = (X0 - Y0 - KAW) * A - pad, oy = (X0 + Y0) * A / 2 - hMax * B - pad;
+  const cv = document.createElement('canvas');
+  cv.width = KAW * 2 * A + pad * 2;
+  cv.height = Math.ceil(KAW * A + (hMax - hMin) * B + pad * 2);
+  const g = cv.getContext('2d');
+  g.lineJoin = 'round'; g.lineWidth = 0.8;
+  const obiekty = [];
+  const kom = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) kom.push([i, j]);
+  kom.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+  for (const [i, j] of kom) {
+    const a = W[j * (N + 1) + i], b = W[j * (N + 1) + i + 1], c2 = W[(j + 1) * (N + 1) + i + 1], d = W[(j + 1) * (N + 1) + i];
+    const cx = (a[0] + b[0] + c2[0] + d[0]) / 4, cy = (a[1] + b[1] + c2[1] + d[1]) / 4, ch = (a[2] + b[2] + c2[2] + d[2]) / 4;
+    const m = wilgotnosc(cx, cy), bm = biom(ch, m);
+    let kol;
+    if (bm === 'woda') {
+      kol = mieszaj([70, 150, 160], [18, 42, 84], Math.min(1, -ch / 9));
+      if (ch > -0.5) kol = mieszaj(kol, [150, 200, 200], 0.35);
+      if (P.typ === 'M') kol = mieszaj(kol, [40, 30, 50], 0.3);
+    } else {
+      const dx = (b[2] + c2[2] - a[2] - d[2]) / (2 * G), dy = (d[2] + c2[2] - a[2] - b[2]) / (2 * G);
+      const n = Math.hypot(dx, dy, 1);
+      const cien = Math.max(0.35, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
+      const plama = 1 + fbm(S + 31, cx / 9, cy / 9, 2) * 0.12 + (los(S + 32, i + ci * N, j + cj * N) - 0.5) * 0.06;
+      kol = barwaGruntu(bm, m).map((v) => v * (0.45 + cien * 0.75) * plama);
+    }
+    const s = 'rgb(' + kol.map((v) => Math.max(0, Math.min(255, v | 0))).join(',') + ')';
+    g.fillStyle = s; g.strokeStyle = s;
+    g.beginPath();
+    for (const v of [a, b, c2, d]) { const p = iso(v[0], v[1], v[3]); g.lineTo(p[0] - ox, p[1] - oy); }
+    g.closePath(); g.fill(); g.stroke();
+
+    // Obiekty z ziarna komórki: drzewa, krzewy, skały.
+    const gi = ci * N + i, gj = cj * N + j, r = los(S + 41, gi, gj);
+    const px = cx + (los(S + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(S + 43, gi, gj) - 0.5) * G * 0.6;
+    const rozm = 0.7 + los(S + 44, gi, gj) * 0.6;
+    let t = null;
+    if (bm === 'las') t = r < 0.34 ? (los(S + 45, gi, gj) < 0.5 ? 'swierk' : 'drzewo') : r < 0.42 ? 'krzak' : null;
+    else if (bm === 'laka') t = r < 0.025 ? 'drzewo' : r < 0.09 ? 'krzak' : r < 0.1 ? 'kamien' : null;
+    else if (bm === 'bagno') t = r < 0.08 ? 'drzewo' : r < 0.2 ? 'trzcina' : null;
+    else if (bm === 'skaly') t = r < 0.12 ? 'kamien' : null;
+    else if (bm === 'plaza') t = r < 0.02 ? 'kamien' : null;
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 5) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+  }
+  c = { cv, ox, oy, obiekty, ci, cj, uzyty: klatka };
+  kawalki.set(k, c);
+  if (kawalki.size > 260) for (const [kk, v] of kawalki) if (klatka - v.uzyty > 120) kawalki.delete(kk);
+  return c;
+}
+
+// ---------- Rysowanie obiektów (kod, bez plików grafiki) ----------
+const rgb = (c, f = 1) => 'rgb(' + c.map((v) => Math.max(0, Math.min(255, (v * f) | 0))).join(',') + ')';
+function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + rx * 0.3, y, rx, rx * 0.45, 0, 0, 7); g.fill(); }
+function rysujObiekt(g, o, sx, sy) {
+  const r = P.g.rosliny, s = o.rozm, w = (o.z % 100) / 100;
+  if (o.t === 'drzewo' || o.t === 'swierk') {
+    const wys = (o.t === 'swierk' ? 7 : 5.5) * s * B;
+    cienPod(g, sx, sy, 1.6 * s * A);
+    g.fillStyle = '#4a3a2a'; g.fillRect(sx - 2.5 * s, sy - wys * 0.45, 5 * s, wys * 0.45);
+    const k = mieszaj(r, [20, 24, 16], 0.25 + w * 0.2);
+    if (o.t === 'swierk') {
+      for (let i = 0; i < 3; i++) {
+        const y0 = sy - wys * (0.25 + i * 0.25), sz = (1.5 - i * 0.38) * s * A;
+        g.fillStyle = rgb(k, 0.8 + i * 0.12);
+        g.beginPath(); g.moveTo(sx - sz, y0); g.quadraticCurveTo(sx, y0 + 5, sx + sz, y0); g.lineTo(sx, y0 - wys * 0.38); g.closePath(); g.fill();
+      }
+    } else {
+      const R = 1.5 * s * A;
+      for (const [dx, dy, rr, f] of [[-0.45, -0.75, 0.75, 0.78], [0.45, -0.8, 0.7, 0.86], [0, -1.05, 0.8, 1], [-0.15, -1.25, 0.45, 1.15]]) {
+        g.fillStyle = rgb(k, f); g.beginPath(); g.arc(sx + dx * R, sy - wys * 0.4 + dy * R * 0.9, rr * R, 0, 7); g.fill();
+      }
+    }
+  } else if (o.t === 'krzak') {
+    const R = 0.7 * s * A;
+    cienPod(g, sx, sy, R);
+    const k = mieszaj(r, [30, 30, 20], 0.15 + w * 0.2);
+    for (const [dx, dy, f] of [[-0.5, -0.4, 0.85], [0.5, -0.45, 0.9], [0, -0.8, 1.08]]) { g.fillStyle = rgb(k, f); g.beginPath(); g.arc(sx + dx * R, sy + dy * R, R * 0.62, 0, 7); g.fill(); }
+  } else if (o.t === 'trzcina') {
+    g.strokeStyle = rgb(mieszaj(r, [150, 140, 80], 0.4)); g.lineWidth = 1.2;
+    for (let i = 0; i < 5; i++) { const dx = (i - 2) * 2.5 * s; g.beginPath(); g.moveTo(sx + dx, sy); g.quadraticCurveTo(sx + dx, sy - 10 * s, sx + dx + (w - 0.5) * 8, sy - 20 * s); g.stroke(); }
+  } else if (o.t === 'kamien') {
+    const R = 0.75 * s * A;
+    cienPod(g, sx, sy, R);
+    g.fillStyle = rgb([128, 124, 116], 0.85 + w * 0.25);
+    g.beginPath(); g.moveTo(sx - R, sy); g.lineTo(sx - R * 0.7, sy - R * 0.7); g.lineTo(sx + R * (0.1 + w * 0.3), sy - R * 0.95);
+    g.lineTo(sx + R, sy - R * 0.3); g.lineTo(sx + R * 0.8, sy + R * 0.1); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(sx - R * 0.7, sy - R * 0.7); g.lineTo(sx + R * (0.1 + w * 0.3), sy - R * 0.95); g.lineTo(sx, sy - R * 0.45); g.closePath(); g.fill();
+  } else if (o.t === 'ladownik') {
+    cienPod(g, sx, sy, 4.5 * A);
+    g.fillStyle = '#8c9096'; g.beginPath(); g.moveTo(sx - 52, sy - 10); g.lineTo(sx, sy - 58); g.lineTo(sx + 52, sy - 10); g.lineTo(sx, sy + 8); g.closePath(); g.fill();
+    g.fillStyle = '#b8bcc2'; g.beginPath(); g.moveTo(sx - 52, sy - 10); g.lineTo(sx, sy - 58); g.lineTo(sx, sy - 22); g.closePath(); g.fill();
+    g.fillStyle = '#30404c'; g.beginPath(); g.ellipse(sx, sy - 34, 9, 6, 0, 0, 7); g.fill();
+    g.strokeStyle = '#555'; g.lineWidth = 2; for (const dx of [-30, 30]) { g.beginPath(); g.moveTo(sx + dx, sy - 12); g.lineTo(sx + dx * 1.1, sy + 2); g.stroke(); }
+  }
+}
+function rysujPostac(g, sx, sy, krok, kier) {
+  cienPod(g, sx, sy, 0.55 * A);
+  const n = Math.sin(krok) * 3.5;
+  g.strokeStyle = '#2c2a28'; g.lineWidth = 3; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(sx - 2, sy - 9); g.lineTo(sx - 2 + n, sy - 1); g.moveTo(sx + 2, sy - 9); g.lineTo(sx + 2 - n, sy - 1); g.stroke();
+  g.fillStyle = '#c8742c'; g.beginPath(); g.ellipse(sx, sy - 15, 5, 7.5, 0, 0, 7); g.fill();       // kombinezon
+  g.fillStyle = '#5a5248'; g.fillRect(sx - (kier > 0 ? 6 : -2), sy - 20, 4, 9);                       // plecak
+  g.fillStyle = '#d9d4c8'; g.beginPath(); g.arc(sx, sy - 25, 4.2, 0, 7); g.fill();                   // hełm
+  g.fillStyle = '#1e2a33'; g.beginPath(); g.ellipse(sx + kier * 1.6, sy - 25, 2.4, 1.8, 0, 0, 7); g.fill(); // wizjer
+}
+
+// ---------- Stan gry ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, klatka = 0;
+const gracz = { x: 0, y: 0, krok: 0, kier: 1, cel: null };
+let ladownik;
+const klawisze = new Set();
+
+function wyladuj(z) {
+  S = z >>> 0; P = planeta(S); kawalki.clear();
+  // Szukamy suchej, płaskiej łąki albo skraju lasu po spirali od punktu zero.
+  let x = 0, y = 0;
+  for (let k = 0; k < 600; k++) {
+    const kat = k * 2.4, r = Math.sqrt(k) * 60;
+    const tx = Math.cos(kat) * r, ty = Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty));
+    if ((b === 'laka' || b === 'las') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
+  }
+  ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
+  gracz.x = x + 5; gracz.y = y + 4; gracz.cel = null;
+  document.getElementById('nazwa').textContent = P.nazwa;
+  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b>`;
+  try { history.replaceState(null, '', '#z' + S); } catch (e) { location.hash = 'z' + S; }
+}
+
+function zajete(x, y) {
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = kawalki.get((ci + a) + ',' + (cj + b));
+    if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < 0.55 * o.rozm) return true;
+  }
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 3.5;
+}
+
+function ruch(dt) {
+  let dx = 0, dy = 0;
+  if (klawisze.has('w') || klawisze.has('arrowup')) { dx -= 1; dy -= 1; }
+  if (klawisze.has('s') || klawisze.has('arrowdown')) { dx += 1; dy += 1; }
+  if (klawisze.has('a') || klawisze.has('arrowleft')) { dx -= 1; dy += 1; }
+  if (klawisze.has('d') || klawisze.has('arrowright')) { dx += 1; dy -= 1; }
+  if (dx || dy) gracz.cel = null;
+  else if (gracz.cel) { dx = gracz.cel[0] - gracz.x; dy = gracz.cel[1] - gracz.y; if (Math.hypot(dx, dy) < 0.3) { gracz.cel = null; dx = dy = 0; } }
+  const d = Math.hypot(dx, dy);
+  if (!d) return;
+  const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y));
+  let v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
+  const nx = gracz.x + dx / d * v, ny = gracz.y + dy / d * v, h1 = wysokosc(nx, ny);
+  const spadek = (h1 - h0) / v;
+  if (h1 < -0.8 || spadek > 1.6 || zajete(nx, ny)) { gracz.cel = null; return; } // głęboka woda, urwisko, drzewo
+  gracz.x = nx; gracz.y = ny; gracz.krok += v * 2.2;
+  const sxk = (dx - dy); if (Math.abs(sxk) > 0.01) gracz.kier = sxk > 0 ? 1 : -1;
+}
+
+function rysuj() {
+  klatka++;
+  const hg = wysokosc(gracz.x, gracz.y);
+  const [kx, ky] = iso(gracz.x, gracz.y, Math.max(0, hg));
+  ctx.fillStyle = '#0d1014'; ctx.fillRect(0, 0, W, H);
+  const pci = Math.floor(gracz.x / KAW), pcj = Math.floor(gracz.y / KAW), R = 5;
+  const lista = [];
+  let nowe = 0;
+  for (let s = -2 * R; s <= 2 * R; s++) for (let a = -R; a <= R; a++) {
+    const b = s - a; if (b < -R || b > R) continue;
+    const ci = pci + a, cj = pcj + b, k = ci + ',' + cj;
+    if (!kawalki.has(k)) { if (nowe >= 3) continue; nowe++; }
+    const c = kawalek(ci, cj);
+    const x = c.ox - kx + W / 2, y = c.oy - ky + H / 2;
+    if (x > W || y > H || x + c.cv.width < 0 || y + c.cv.height < 0) continue;
+    ctx.drawImage(c.cv, x, y);
+    for (const o of c.obiekty) lista.push(o);
+  }
+  lista.push(ladownik, { t: 'gracz', x: gracz.x, y: gracz.y, h: hg });
+  lista.sort((p, q) => p.x + p.y - q.x - q.y);
+  for (const o of lista) {
+    const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
+    const x = sx - kx + W / 2, y = sy - ky + H / 2;
+    if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
+    if (o.t === 'gracz') rysujPostac(ctx, x, y + (o.h < 0 ? 4 : 0), gracz.krok, gracz.kier); else rysujObiekt(ctx, o, x, y);
+  }
+  // Światło gwiazdy (barwa) i mgła = zasięg skanu.
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+  const zasieg = 48 * A, gr = ctx.createRadialGradient(W / 2, H / 2, zasieg * 0.55, W / 2, H / 2, zasieg);
+  gr.addColorStop(0, 'rgba(13,16,20,0)'); gr.addColorStop(1, 'rgba(13,16,20,1)');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  if (klatka % 10 === 0) {
+    const b = biom(hg, wilgotnosc(gracz.x, gracz.y));
+    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${NAZWY_BIOMOW[b]}</b> · wys. <b>${hg.toFixed(1)} m</b>`;
+  }
+}
+
+function rozmiar() { W = cv.width = innerWidth; H = cv.height = innerHeight; }
+addEventListener('resize', rozmiar);
+addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault(); klawisze.add(k); });
+addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
+addEventListener('blur', () => klawisze.clear());
+cv.addEventListener('pointerdown', (e) => {
+  const hg = Math.max(0, wysokosc(gracz.x, gracz.y)), [kx, ky] = iso(gracz.x, gracz.y, hg);
+  const sx = (e.clientX - W / 2 + kx) / A, sy = (e.clientY - H / 2 + ky + hg * B) * 2 / A;
+  gracz.cel = [(sx + sy) / 2, (sy - sx) / 2];
+});
+document.getElementById('nowa').addEventListener('click', (e) => { wyladuj((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
+
+rozmiar();
+const zHash = /^#z(\d+)$/.exec(location.hash || '');
+wyladuj(zHash ? Number(zHash[1]) : (Math.random() * 4294967296) >>> 0);
+let t0 = performance.now();
+(function petla(t) { const dt = Math.min(0.05, (t - t0) / 1000); t0 = t; ruch(dt); rysuj(); requestAnimationFrame(petla); })(t0);
+</script>
+</body>
+</html>

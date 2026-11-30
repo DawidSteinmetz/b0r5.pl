@@ -71,7 +71,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 </div>
 <div id="akcje">
   <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
-  <button type="button" id="turbo" title="Turbo za kursorem (domyślne) / sterowanie ręczne (T)" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
+  <button type="button" id="zaplon" title="Zapłon silnika śmigacza (Z)" aria-label="Zapłon"><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg><i>Z</i></button>
+  <button type="button" id="turbo" title="Turbo za kursorem (T), wymaga zapłonu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
   <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
   <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/></svg><i>R</i></button>
   <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
@@ -80,7 +81,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 <div id="komunikat" hidden></div>
 <button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
-<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan · P: próbki (naukowiec) · panel: wybór szturmowca (gra wieloosobowa) · śmigacz domyślnie leci za kursorem (T: sterowanie ręczne) · [LORE: AUTORSKI]</div>
+<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
@@ -478,7 +479,7 @@ function rysujPostac(g, x, y, faza, kier, poza, amp, palZ) {
 }
 
 // ---------- Śmigacz: bryła 3D w metrach (przód, bok, góra), obracana i rzutowana do izometrii ----------
-const smig = { x: 0, y: 0, h: 0, kat: 0, vx: 0, vy: 0 };
+const smig = { x: 0, y: 0, h: 0, kat: 0, vx: 0, vy: 0, zaplon: false };
 window.smigGracza = smig;
 function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
   const c = Math.cos(smig.kat), s = Math.sin(smig.kat);
@@ -831,7 +832,7 @@ function nachylenie(x, y, kx, ky) { const h0 = Math.max(0, wysokosc(x, y)), h1 =
 let komOst = 0;
 function komunikatRzadko(t) { const n = performance.now(); if (n - komOst > 4000) { komOst = n; komunikat(t); } }
 function utonal() {
-  gracz.jazda = false; turbo = false;
+  gracz.jazda = false; turbo = false; smig.zaplon = false;
   Object.assign(smig, { x: ladownik.x + 7, y: ladownik.y + 15, vx: 0, vy: 0, kat: 0.6, woda: WODA_S });
   gracz.x = ladownik.x + 9; gracz.y = ladownik.y + 12; kamera.x = gracz.x; kamera.y = gracz.y;
   komunikat('Śmigacz zatonął. Ewakuacja pod prom, zapasowy śmigacz czeka.');
@@ -909,7 +910,7 @@ function desantKoniec(cicho) {
   desant.aktywny = false;
   przejmijSlot(gracz.slot);
   document.getElementById('pomin').hidden = true;
-  if (!cicho) komunikat(gracz.jazda ? 'Desant zakończony. Prowadzisz śmigacz: leci za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.');
+  if (!cicho) komunikat(gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.');
 }
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
@@ -919,7 +920,7 @@ function przejmijSlot(s) {
   if (z.sm) { Object.assign(smig, z.sm, { vx: 0, vy: 0, woda: WODA_S }); z.sm = smig; }
   gracz.jazda = !!z.sm && z.jazda;
   gracz.x = gracz.jazda ? smig.x : z.x; gracz.y = gracz.jazda ? smig.y : z.y;
-  turbo = gracz.jazda;
+  turbo = false; smig.zaplon = false;
   kamera.x = gracz.x; kamera.y = gracz.y;
 }
 function oddajSlot() {
@@ -989,11 +990,11 @@ function zajete(x, y, r = 0.55) {
 
 function wsiadz() {
   if (gracz.jazda) {
-    if (Math.hypot(smig.vx, smig.vy) > 3) { komunikat('Zatrzymaj śmigacz: kursor na śmigacz albo T i hamowanie.'); return; }
+    if (Math.hypot(smig.vx, smig.vy) > 3) { komunikat('Zatrzymaj śmigacz: wyłącz turbo (T) albo silnik (Z) i poczekaj.'); return; }
     if (wysokosc(smig.x, smig.y) < -0.5) { komunikat('Nad wodą nie zsiądziesz.'); return; }
     gracz.jazda = false; gracz.x = smig.x - Math.sin(smig.kat) * 1.2; gracz.y = smig.y + Math.cos(smig.kat) * 1.2;
   } else if (!gracz.maSmig) { komunikat('Ten szturmowiec idzie pieszo: nie ma śmigacza.');
-  } else if (Math.hypot(smig.x - gracz.x, smig.y - gracz.y) < 4) { gracz.jazda = true; gracz.cel = null; turbo = true; }
+  } else if (Math.hypot(smig.x - gracz.x, smig.y - gracz.y) < 4) { gracz.jazda = true; gracz.cel = null; turbo = false; komunikat(smig.zaplon ? 'Silnik pracuje. T: turbo za kursorem.' : 'Z: zapłon silnika.'); }
 }
 
 let mysz = null;                                     // ostatnia pozycja kursora na ekranie
@@ -1023,10 +1024,11 @@ function kierunek() {
 function ruch(dt) {
   siec.krok(dt);
   if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
-  const [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
+  let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
-    // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (domyślne, za kursorem): drzewa przelatuje,
-    // ale skały (głazy i skaliste zbocza) go zatrzymują. Sterowanie ręczne (T): zatrzymuje się też na drzewach.
+    // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Bez zapłonu (Z) nie ma ciągu, wytraca prędkość.
+    // Turbo (T, za kursorem): drzewa i małe skały przelatuje. Sterowanie ręczne: zatrzymuje się na drzewach.
+    if (!smig.zaplon) { dx = 0; dy = 0; }
     let vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
     // Pod górę: od nachylenia ~10% śmigacz traci prędkość, przy ~50% ledwo pełznie (repulsory nie dają rady).
     const v0 = Math.hypot(smig.vx, smig.vy), kx = v0 > 1 ? smig.vx / v0 : dx, ky = v0 > 1 ? smig.vy / v0 : dy;
@@ -1061,7 +1063,7 @@ function ruch(dt) {
     if (Math.abs(dx - dy) > 0.01) gracz.kier = dx - dy > 0 ? 1 : -1;
   }
   gracz.amp += ((gracz.ruszyl ? 1 : 0) - gracz.amp) * Math.min(1, dt * 8); gracz.ruszyl = false;
-  const cel = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9 + Math.sin(performance.now() / 300) * 0.06;
+  const cel = Math.max(0, wysokosc(smig.x, smig.y)) + (smig.zaplon || wysokosc(smig.x, smig.y) < 0 ? 0.9 + Math.sin(performance.now() / 300) * 0.06 : 0.35);
   smig.h += (cel - smig.h) * Math.min(1, dt * 10);
   // Kamera wyprzedza śmigacz, żeby było widać, co przed nami (i to tam najpierw liczy się teren).
   const lead = gracz.jazda ? Math.min(1, 30 / Math.max(1, Math.hypot(smig.vx, smig.vy))) * 0.6 : 0;
@@ -1145,7 +1147,7 @@ function rysuj() {
   const teraz = performance.now();
   if (teraz - stat.czas > 500) {
     const ust = (id, akt, wyl) => { const b = document.getElementById(id); b.classList.toggle('aktywny', !!akt); b.disabled = !!wyl; };
-    ust('wsiadz', gracz.jazda, false); ust('turbo', turbo, !gracz.jazda); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
+    ust('wsiadz', gracz.jazda, false); ust('zaplon', smig.zaplon && gracz.jazda, !gracz.jazda); ust('turbo', turbo, !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
     ust('probkiBtn', probki.otwarte, rola !== 'naukowiec' || gracz.jazda);
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y));
@@ -1364,7 +1366,8 @@ addEventListener('keydown', (e) => {
   if (probki.otwarte) return;
   if (mapa.otwarta) { if (k === '+' || k === '=') mapa.zoom = Math.min(8, mapa.zoom * 1.25); if (k === '-') mapa.zoom = Math.max(0.3, mapa.zoom / 1.25); return; }
   if (k === 'e' && !e.repeat) wsiadz();
-  if (k === 't' && !e.repeat && gracz.jazda) turbo = !turbo;
+  if (k === 'z' && !e.repeat) zaplon();
+  if (k === 't' && !e.repeat) przelaczTurbo();
   klawisze.add(k);
 });
 addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
@@ -1389,7 +1392,20 @@ document.getElementById('pomin').addEventListener('click', (e) => { if (desant.a
 document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
 document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });
 document.getElementById('wsiadz').addEventListener('click', (e) => { wsiadz(); e.currentTarget.blur(); });
-document.getElementById('turbo').addEventListener('click', (e) => { if (gracz.jazda) turbo = !turbo; e.currentTarget.blur(); });
+function zaplon() {
+  if (!gracz.jazda) { komunikat(gracz.maSmig ? 'Najpierw wsiądź na śmigacz (E).' : 'Ten szturmowiec idzie pieszo: nie ma śmigacza.'); return; }
+  if (smig.zaplon && wysokosc(smig.x, smig.y) < 0) { komunikat('Nad wodą nie wyłączysz silnika.'); return; }
+  smig.zaplon = !smig.zaplon;
+  if (!smig.zaplon) turbo = false;
+  komunikat(smig.zaplon ? 'Zapłon: silnik pracuje. T: turbo za kursorem.' : 'Silnik wyłączony.');
+}
+function przelaczTurbo() {
+  if (!gracz.jazda) return;
+  if (!smig.zaplon) { komunikat('Turbo wymaga zapłonu (Z).'); return; }
+  turbo = !turbo;
+}
+document.getElementById('turbo').addEventListener('click', (e) => { przelaczTurbo(); e.currentTarget.blur(); });
+document.getElementById('zaplon').addEventListener('click', (e) => { zaplon(); e.currentTarget.blur(); });
 
 rozmiar();
 const zHash = /^#z(\d+)/.exec(location.hash || '');

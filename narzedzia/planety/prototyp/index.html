@@ -801,16 +801,14 @@ function rysujProm(g, sx, sy) {
   }
 }
 
-// ---------- Śmigacz: skały i woda ----------
+// ---------- Śmigacz: zbocza i woda ----------
 const WODA_S = 180;
-function skalaNa(x, y) {
-  const h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y));
-  if (b === 'skaly' || b === 'snieg') return true;
-  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
-  for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const o of kawalki.get((ci + a) + ',' + (cj + c))?.obiekty || [])
-    if (o.t === 'kamien' && Math.hypot(o.x - x, o.y - y) < 1.1 * o.rozm) return true;
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 8.5;
-}
+// W turbo jedyną przeszkodą jest prom; małe skały i drzewa śmigacz przelatuje górą.
+function skalaNa(x, y) { return Math.hypot(ladownik.x - x, ladownik.y - y) < 8.5; }
+// Nachylenie w kierunku lotu (m wzniesienia na m drogi, ujemne = z górki). Woda liczy się jak płaskie lustro.
+function nachylenie(x, y, kx, ky) { const h0 = Math.max(0, wysokosc(x, y)), h1 = Math.max(0, wysokosc(x + kx * 3, y + ky * 3)); return (h1 - h0) / 3; }
+let komOst = 0;
+function komunikatRzadko(t) { const n = performance.now(); if (n - komOst > 4000) { komOst = n; komunikat(t); } }
 function utonal() {
   gracz.jazda = false; turbo = false;
   Object.assign(smig, { x: ladownik.x + 7, y: ladownik.y + 15, vx: 0, vy: 0, kat: 0.6, woda: WODA_S });
@@ -902,14 +900,22 @@ function ruch(dt) {
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (domyślne, za kursorem): drzewa przelatuje,
     // ale skały (głazy i skaliste zbocza) go zatrzymują. Sterowanie ręczne (T): zatrzymuje się też na drzewach.
-    const vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
+    let vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
+    // Pod górę: od nachylenia ~10% śmigacz traci prędkość, przy ~50% ledwo pełznie (repulsory nie dają rady).
+    const v0 = Math.hypot(smig.vx, smig.vy), kx = v0 > 1 ? smig.vx / v0 : dx, ky = v0 > 1 ? smig.vy / v0 : dy;
+    const sp = (kx || ky) ? nachylenie(smig.x, smig.y, kx, ky) : 0;
+    const limit = Math.max(0.04, Math.min(1, 1 - (sp - 0.1) * 2.4));
+    vmax *= limit;
     const k = Math.min(1, dt * (dx || dy ? 1.6 : 1.1));
     smig.vx += (dx * vmax - smig.vx) * k; smig.vy += (dy * vmax - smig.vy) * k;
+    if (limit < 1) { const v1 = Math.hypot(smig.vx, smig.vy), lim = (turbo ? 140 : 45) * limit;
+      if (v1 > lim) { const f = 1 - Math.min(1, dt * 4) * (1 - lim / v1); smig.vx *= f; smig.vy *= f; } }   // mocne hamowanie na stoku
+    if (limit < 0.35 && v0 > 8) komunikatRzadko('Za stromo: śmigacz zwalnia na zboczu.');
     const v = Math.hypot(smig.vx, smig.vy), kroki = Math.max(1, Math.ceil(v * dt / 0.8));
     for (let i = 0; i < kroki; i++) {                              // krokami po 0,8 m, żeby nie przeskoczyć głazu
       const nx = smig.x + smig.vx * dt / kroki, ny = smig.y + smig.vy * dt / kroki;
       if (v > 1 && (turbo ? skalaNa(nx, ny) : zajete(nx, ny, 0.9))) {
-        if (v > 25) komunikat('Uderzenie w skały! Śmigacz stanął.');
+        if (v > 25) komunikat('Uderzenie w prom! Śmigacz stanął.');
         smig.vx *= -0.15; smig.vy *= -0.15; gracz.cel = null; break;
       }
       smig.x = nx; smig.y = ny;

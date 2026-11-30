@@ -47,6 +47,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 5px; }
 #woda .pas { height: 8px; background: rgba(120,230,255,.15); } #woda .pas div { height: 100%; width: 100%; }
+#pomin { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--panel); color: var(--akcent);
+  border: 1px solid var(--akcent); padding: 8px 14px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 #komunikat { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
 #pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
@@ -74,6 +76,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 </div>
 <div id="probki" hidden></div>
 <div id="komunikat" hidden></div>
+<button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
 <div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan · P: próbki (naukowiec) · śmigacz domyślnie leci za kursorem (T: sterowanie ręczne) · [LORE: AUTORSKI]</div>
 <script>
@@ -268,7 +271,7 @@ function kawalek(ci, cj) {
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
-    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 15) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
     if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
       const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
@@ -416,8 +419,8 @@ function konczyna(g, p0, p1, p2, w, pal, daleka) {
   kreska(g, z, w + 0.5, ...lerp2(p0, p1, 0.12), ...lerp2(p0, p1, 0.78));
   kreska(g, z, w + 0.4, ...lerp2(p1, p2, 0.24), ...lerp2(p1, p2, 0.96));
 }
-function rysujPostac(g, x, y, faza, kier, poza, amp) {
-  const pal = PALETY[rola], siedzi = poza === 'siedzi';
+function rysujPostac(g, x, y, faza, kier, poza, amp, palZ) {
+  const pal = palZ || PALETY[rola], siedzi = poza === 'siedzi';
   const noga = (f) => siedzi ? [1.35, 0.12] : (() => { const s = Math.sin(f) * amp * 0.45; return [s + 0.04, s - 0.14 - 0.65 * Math.max(0, Math.sin(f + 1.3)) * amp]; })();
   const reka = (f) => siedzi ? [1.0, 0.5] : (() => { const s = -Math.sin(f) * amp * 0.4; return [s, s + 0.35 + 0.4 * Math.max(0, -Math.sin(f)) * amp]; })();
   const L = [noga(faza), noga(faza + Math.PI)];
@@ -474,7 +477,8 @@ function rysujPostac(g, x, y, faza, kier, poza, amp) {
 
 // ---------- Śmigacz: bryła 3D w metrach (przód, bok, góra), obracana i rzutowana do izometrii ----------
 const smig = { x: 0, y: 0, h: 0, kat: 0, vx: 0, vy: 0 };
-function rysujSmigacz(g, kx, ky, jezdziec) {
+window.smigGracza = smig;
+function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
   const c = Math.cos(smig.kat), s = Math.sin(smig.kat);
   const P3 = (f, b, u) => { const q = iso(smig.x + c * f - s * b, smig.y + s * f + c * b, smig.h + u); return [q[0] - kx + W / 2, q[1] - ky + H / 2]; };
   const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
@@ -503,7 +507,7 @@ function rysujSmigacz(g, kx, ky, jezdziec) {
     for (const b of [-0.28, 0.28]) { const a = P3(0.05, b * 0.5, 0.5), z = P3(0.15, b, 0.85); kreska(g, '#27304a', 2, a[0], a[1], z[0], z[1]); } // kierownica
   };
   const kierE = Math.sign(P3(1, 0, 0)[0] - P3(0, 0, 0)[0]) || 1;
-  const jezdzca = () => { if (jezdziec) { const p = P3(-0.45, 0, 0.62); rysujPostac(g, p[0], p[1], 0, kierE, 'siedzi', 0); } };
+  const jezdzca = () => { if (jezdziec) { const p = P3(-0.45, 0, 0.62); rysujPostac(g, p[0], p[1], 0, kierE, 'siedzi', 0, pal); } };
   const doKamery = c + s > 0;                                                                                  // przód bliżej widza
   const o = P3(0, 0, 0); g.save(); g.translate(o[0], o[1]); g.scale(1.3, 1.3); g.translate(-o[0], -o[1]);   // czytelniej: większy niż w skali
   if (doKamery) { kadlub(); jezdzca(); przod(); } else { przod(); kadlub(); jezdzca(); }
@@ -734,7 +738,7 @@ function odswiezProbki() {
 const PROM_KAT = 1.75, PROM_K = 1.35;                 // nos w lewo-dół ekranu
 function rysujProm(g, sx, sy) {
   const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = PROM_K;
-  const P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - u * k * B]; };
+  const lot = promStan.lot, P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - (u * k + lot) * B]; };
   const glebia = (pk) => pk.reduce((m, [f, b, u]) => m + (s * f + c * b) + (c * f - s * b) + u * 0.02, 0) / pk.length;
   const el = [];
   const sc = (kol, ...pk) => el.push([kol, pk, 0]);
@@ -756,13 +760,18 @@ function rysujProm(g, sx, sy) {
   };
   // cień
   g.fillStyle = 'rgba(10,14,6,.32)'; g.beginPath();
-  for (const [f, b] of [[8.5, 0], [5, 3.6], [-6, 3.8], [-7, 7], [-8, 0], [-7, -7], [-6, -3.8], [5, -3.6]]) g.lineTo(...P(f + 2, b + 2, 0)); g.fill();
+  const Pz = (f, b) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2]; };
+  g.globalAlpha = Math.max(0.25, 1 - lot / 90);
+  for (const [f, b] of [[8.5, 0], [5, 3.6], [-6, 3.8], [-7, 7], [-8, 0], [-7, -7], [-6, -3.8], [5, -3.6]]) g.lineTo(...Pz(f + 2 + lot * 0.15, b + 2 + lot * 0.15)); g.fill(); g.globalAlpha = 1;
   // podwozie
-  for (const [f, b] of [[4, 1.4], [4, -1.4], [-4.5, 1.6], [-4.5, -1.6]]) { const a = P(f, b, 1.3), z = P(f, b, 0); kreska(g, '#2a2d31', 3, a[0], a[1], z[0], z[1]); g.fillStyle = '#8f959b'; g.fillRect(z[0] - 5, z[1] - 1.5, 10, 3); }
+  if (promStan.skrzydla > 0.5) for (const [f, b] of [[4, 1.4], [4, -1.4], [-4.5, 1.6], [-4.5, -1.6]]) { const a = P(f, b, 1.3), z = P(f, b, 0); kreska(g, '#2a2d31', 3, a[0], a[1], z[0], z[1]); g.fillStyle = '#8f959b'; g.fillRect(z[0] - 5, z[1] - 1.5, 10, 3); }
   // kadłub i grzbiet
   skrzynia(-6.2, 5, -1.8, 1.8, 1.2, 4.0, ['#c2c6ca', '#6f747a', '#a4a9ae', '#d3d6d9']);
   skrzynia(-4.5, 3.2, -0.9, 0.9, 4.0, 4.7, ['#bcc0c4', '#73787e', '#9ea3a8', '#cdd1d4']);
   sc('#30353a', [2.6, 0.5, 4.71], [1.2, 0.5, 4.71], [1.2, -0.5, 4.71], [2.6, -0.5, 4.71]);                  // właz na grzbiecie
+  { const r = promStan.rampa, fi = r * 2.0, L = 3.2, ef = -6.25 - L * Math.sin(fi), eu = 1.25 + L * Math.cos(fi);   // rampa z tyłu
+    if (r > 0.02) sc('#1d2024', [-6.21, 1.2, 1.25], [-6.21, -1.2, 1.25], [-6.21, -1.2, 3.7], [-6.21, 1.2, 3.7]);
+    sc('#8d9298', [-6.25, 1.2, 1.25], [-6.25, -1.2, 1.25], [ef, -1.2, eu], [ef, 1.2, eu]); }
   for (const z of [1, -1]) { linia('#8a9096', 0.8, [5, 1.0 * z, 4.0], [-6.2, 1.0 * z, 4.0]); linia('#8a9096', 0.8, [-1, 1.8 * z, 1.2], [-1, 1.8 * z, 4.0]); linia('#8a9096', 0.8, [-4, 1.8 * z, 1.2], [-4, 1.8 * z, 4.0]); }
   // klinowy nos z kabiną
   const nb = [[8.4, 1.0, 1.5], [5, 1.8, 1.2], [5, -1.8, 1.2], [8.4, -1.0, 1.5]];
@@ -783,7 +792,8 @@ function rysujProm(g, sx, sy) {
   }
   // skrzydła dolne złożone do góry (na postoju), rozchylone na zewnątrz
   for (const z of [1, -1]) {
-    const RF = [1.6, 2.4 * z, 3.3], RB = [-4.0, 2.4 * z, 3.3], TF = [-2.4, 6.0 * z, 12.0], TB = [-4.4, 6.3 * z, 12.0];
+    const sk = promStan.skrzydla, tu = -3.5 + 15.5 * sk, tb = 5.2 + 0.9 * sk;                    // w locie skrzydła w dół, na postoju złożone do góry
+    const RF = [1.6, 2.4 * z, 3.3], RB = [-4.0, 2.4 * z, 3.3], TF = [-2.4, tb * z, tu], TB = [-4.4, (tb + 0.3) * z, tu];
     const W = (tl, tc) => RF.map((_, i) => { const fr = RF[i] + (TF[i] - RF[i]) * tl, bk = RB[i] + (TB[i] - RB[i]) * tl; return fr + (bk - fr) * tc; });
     sc(z > 0 ? '#c6cace' : '#a5aaaf', RF, RB, TB, TF);
     sc('#7a8086', W(0, 0.55), W(0, 0.75), W(1, 0.75), W(1, 0.55));                                          // ciemniejszy pas
@@ -830,6 +840,81 @@ function pasekWody() {
   document.getElementById('wodaS').textContent = nad ? `do utonięcia: ${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, '0')}` : 'nad lądem: repulsory się odnawiają';
 }
 
+// ---------- Desant: statek opada, składa skrzydła, otwiera rampę; wychodzi 8 szturmowców i 4 śmigacze (ostatni = gracz) ----------
+const promStan = { lot: 0, skrzydla: 1, rampa: 0 };
+const desant = { t: 0, aktywny: false, oddzial: [], smigacze: [] };
+const ss = (a, b, t) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+const T_PIESZY = 6.2, T_SMIG = 10.2, T_KONIEC = 14.5;
+function promNaSwiat(f, b) { const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT); return [ladownik.x + (c * f - s * b) * PROM_K, ladownik.y + (s * f + c * b) * PROM_K]; }
+function desantStart() {
+  desant.t = 0; desant.aktywny = true; turbo = false; gracz.jazda = false;
+  const rampa = promNaSwiat(-9.4, 0);
+  desant.oddzial = [];
+  for (let i = 0; i < 8; i++) {
+    const [x, y] = promNaSwiat(-13.5 - Math.floor(i / 4) * 2.4, -4.5 + (i % 4) * 3);
+    desant.oddzial.push({ x: rampa[0], y: rampa[1], cel: [x, y], start: T_PIESZY + i * 0.45, krok: i, kier: 1, amp: 0, widoczny: false });
+  }
+  desant.smigacze = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = promNaSwiat(-19.5, -6 + i * 4);
+    const sm = i === 3 ? smig : { kat: 0, vx: 0, vy: 0 };
+    Object.assign(sm, { x: rampa[0], y: rampa[1], h: 0, kat: PROM_KAT + Math.PI, vx: 0, vy: 0, woda: WODA_S });
+    desant.smigacze.push({ sm, cel: [x, y], start: T_SMIG + i * 0.8, widoczny: false });
+  }
+  const c = promNaSwiat(-6, 0); kamera.x = c[0]; kamera.y = c[1];
+  gracz.x = desant.smigacze[3].cel[0]; gracz.y = desant.smigacze[3].cel[1];
+  document.getElementById('pomin').hidden = false;
+}
+function desantKrok(dt) {
+  if (!desant.aktywny) return;
+  desant.t += dt; const t = desant.t;
+  promStan.lot = 70 * Math.pow(1 - ss(0, 4.6, t), 2);
+  promStan.skrzydla = ss(3.0, 4.8, t);
+  promStan.rampa = ss(5.0, 6.0, t);
+  for (const o of desant.oddzial) {
+    if (t < o.start) continue;
+    o.widoczny = true;
+    const dx = o.cel[0] - o.x, dy = o.cel[1] - o.y, d = Math.hypot(dx, dy);
+    if (d > 0.15) { const v = Math.min(d, 4.2 * dt); o.x += dx / d * v; o.y += dy / d * v; o.krok += v * 2.2; o.amp += (1 - o.amp) * Math.min(1, dt * 8); if (Math.abs(dx - dy) > 0.01) o.kier = dx - dy > 0 ? 1 : -1; }
+    else { o.amp += (0 - o.amp) * Math.min(1, dt * 6); const [fx, fy] = promNaSwiat(10, 0); o.kier = (fx - fy) - (o.x - o.y) > 0 ? 1 : -1; }
+  }
+  for (const s of desant.smigacze) {
+    if (t < s.start) continue;
+    s.widoczny = true;
+    const sm = s.sm, dx = s.cel[0] - sm.x, dy = s.cel[1] - sm.y, d = Math.hypot(dx, dy);
+    const v = Math.min(d, 9 * dt);
+    if (d > 0.1) { sm.x += dx / d * v; sm.y += dy / d * v; let a = Math.atan2(dy, dx) - sm.kat; a = Math.atan2(Math.sin(a), Math.cos(a)); sm.kat += a * Math.min(1, dt * 5); }
+    else { let a = PROM_KAT + Math.PI - sm.kat; a = Math.atan2(Math.sin(a), Math.cos(a)); sm.kat += a * Math.min(1, dt * 3); }
+    sm.h = Math.max(0, wysokosc(sm.x, sm.y)) + 0.9;
+  }
+  const c = promNaSwiat(-8 - ss(6, 13, t) * 8, 0);                    // kamera powoli przesuwa się za oddziałem
+  kamera.x += (c[0] - kamera.x) * Math.min(1, dt * 2); kamera.y += (c[1] - kamera.y) * Math.min(1, dt * 2);
+  if (t >= T_KONIEC) desantKoniec();
+}
+function desantKoniec() {
+  desant.t = Math.max(desant.t, T_KONIEC);
+  promStan.lot = 0; promStan.skrzydla = 1; promStan.rampa = 1;
+  for (const o of desant.oddzial) { o.x = o.cel[0]; o.y = o.cel[1]; o.widoczny = true; o.amp = 0; }
+  for (const s of desant.smigacze) { s.sm.x = s.cel[0]; s.sm.y = s.cel[1]; s.sm.h = Math.max(0, wysokosc(s.sm.x, s.sm.y)) + 0.9; s.widoczny = true; }
+  desant.aktywny = false; gracz.x = smig.x; gracz.y = smig.y; gracz.jazda = true; turbo = true;
+  document.getElementById('pomin').hidden = true;
+  komunikat('Desant zakończony. Prowadzisz śmigacz: leci za kursorem.');
+}
+function pyl(kx, ky) {                                    // pył przy przyziemieniu i poświata silników
+  const t = desant.t; if (!desant.aktywny) return;
+  const [x0, y0] = iso(ladownik.x, ladownik.y, Math.max(0, wysokosc(ladownik.x, ladownik.y)));
+  const x = x0 - kx + W / 2, y = y0 - ky + H / 2;
+  if (promStan.lot > 0.3) {
+    const a = Math.min(0.5, 12 / (promStan.lot + 6));
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, 120); gr.addColorStop(0, `rgba(180,215,255,${a})`); gr.addColorStop(1, 'rgba(180,215,255,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(x, y, 140, 70, 0, 0, 7); ctx.fill();
+  }
+  if (t > 3.6 && t < 7.5) {
+    const p = (t - 3.6) / 3.9;
+    for (let i = 0; i < 3; i++) { const r = (p + i * 0.12) * 260; ctx.strokeStyle = `rgba(200,185,150,${0.45 * (1 - p)})`; ctx.lineWidth = 10 - i * 3; ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, 0, 7); ctx.stroke(); }
+  }
+}
+
 // ---------- Stan gry ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, klatka = 0, turbo = false;
@@ -853,6 +938,7 @@ function wyladuj(z) {
   Object.assign(smig, { x: x + 7, y: y + 15, woda: WODA_S, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
   kamera.x = gracz.x; kamera.y = gracz.y;
   mapaReset(x, y);
+  desantStart();
   document.getElementById('nazwa').textContent = P.nazwa;
   document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b>`;
   try { history.replaceState(null, '', '#z' + S); } catch (e) { location.hash = 'z' + S; }
@@ -900,6 +986,7 @@ function kierunek() {
 }
 
 function ruch(dt) {
+  if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
   const [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (domyślne, za kursorem): drzewa przelatuje,
@@ -978,16 +1065,24 @@ function rysuj() {
     ctx.drawImage(c.cv, x, y);
     for (const o of c.obiekty) lista.push(o);
   }
-  lista.push(ladownik, { t: 'smigacz', x: smig.x, y: smig.y });
-  if (!gracz.jazda) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
+  lista.push(ladownik);
+  if (!desant.aktywny || desant.smigacze[3]?.widoczny) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
+  for (const o of desant.oddzial) if (o.widoczny) lista.push({ t: 'npc', x: o.x, y: o.y, h: wysokosc(o.x, o.y), o });
+  for (const q of desant.smigacze) if (q.widoczny && q.sm !== smig) lista.push({ t: 'npcSmig', x: q.sm.x, y: q.sm.y, q });
+  if (!gracz.jazda && !desant.aktywny) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   lista.sort((p, q) => p.x + p.y - q.x - q.y);
   for (const o of lista) {
-    if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda); continue; }
+    if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda || desant.aktywny, smig); continue; }
+    if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, true, o.q.sm, PALETY.zwiadowca); continue; }
+    if (o.t === 'ladownik' && promStan.lot > 2) continue;                       // w powietrzu: rysowany na końcu
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
+    if (o.t === 'npc') { ctx.save(); ctx.translate(x, y); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, o.o.krok, o.o.kier, 'chod', o.o.amp, PALETY.zwiadowca); ctx.restore(); continue; }
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
   }
+  if (promStan.lot > 2) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }
+  pyl(kx, ky);
   pierscienSkanu(kx, ky);
   // Światło gwiazdy (barwa) i mgła = zasięg wzroku (wokół bohatera).
   ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
@@ -1021,6 +1116,7 @@ addEventListener('resize', rozmiar);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (desant.aktywny) { if (k === ' ' || k === 'escape') desantKoniec(); return; }
   if (k === 'm' && !e.repeat) { przelaczMape(); return; }
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
   if (k === 'r' && !e.repeat) { skanuj(); return; }
@@ -1048,6 +1144,7 @@ cv.addEventListener('pointerdown', (e) => {
 document.getElementById('nowa').addEventListener('click', (e) => { turbo = false; wyladuj((Math.random() * 4294967296) >>> 0); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); e.currentTarget.blur(); });
 document.getElementById('probkiBtn').addEventListener('click', (e) => { przelaczProbki(); e.currentTarget.blur(); });
 document.getElementById('rola').addEventListener('change', (e) => { rola = e.target.value; if (rola !== 'naukowiec' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); } e.target.blur(); });
+document.getElementById('pomin').addEventListener('click', (e) => { if (desant.aktywny) desantKoniec(); e.currentTarget.blur(); });
 document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
 document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });
 document.getElementById('wsiadz').addEventListener('click', (e) => { wsiadz(); e.currentTarget.blur(); });

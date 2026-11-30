@@ -801,6 +801,10 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   Rama okna jest w budynkach i w miejscach rodzaju „inne” (także w samym Kwartale).
   Okno wychodzi na południe, a cała półkula nieba mieści się w pasie nad horyzontem. Obrazów dnia i nocy nie ma w pamięci
   offline (`sw.js`): bez nich rysuje się zwykły krajobraz.
+- **Okno mostka ISD:** grafika `assets/widoki/rama-isd.webp` (`RAMA_ISD` w `js/rdzen/scena.js`). Środkowe okno jest na
+  środku widocznej części ekranu; na boki obraz odbija się lustrzanie (domyka boczne okna), w górę i w dół odbija się
+  tylko ściana. Planeta, słońce i gwiazdy ustawiają się według tych szyb (`geometriaWidoku`). Bez obrazu rysuje się
+  dawne okno. Ścieżki `assets/…` liczą się od modułu, więc grafiki działają też w podglądzie mostka MG (`gm/mostek.html`).
 - **Widok za oknem:** postać stojąca w lokacji na planecie widzi na pulpicie krajobraz tej
   planety. Krajobraz zależy od pola `typ` planety w katalogu: pustynna (wydmy), lodowa
   (szczyty), oceaniczna (morze z wyspą), leśna (wzgórza z lasem), wulkaniczna (lawa),

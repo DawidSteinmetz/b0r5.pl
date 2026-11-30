@@ -227,6 +227,11 @@ const HANGARY = ['hangar', 'port', 'poklad'];
 // pasów, które zachowują proporcje; rozciągają się tylko proste odcinki między nimi, więc rama pasuje do każdego ekranu.
 // `brzeg`: skrajny pas ściany, który przedłuża ramę pod pasek stanu i dok (okno jest wyśrodkowane między nimi).
 const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233], brzeg: 4 };
+// Rama mostka ISD: kwadratowy obraz ze środkowym oknem (`otwor`: od góry do dołu szyby, `srodek`: jego oś) i połówkami
+// bocznych. `kadr` [szerokość, wysokość] to część obrazu, która musi się zmieścić między paskami ekranu. Boczne szyby
+// dochodzą do krawędzi na tej samej wysokości, więc na boki obraz odbija się lustrzanie (domyka boczne okna). W górę
+// i w dół odbijają się tylko pasy ściany bez okien: `sufit` px od góry i `podloga` px od dołu.
+const RAMA_ISD = { plik: 'assets/widoki/rama-isd.webp', bok: 1024, srodek: 512, otwor: [283, 780], kadr: [720, 690], sufit: 240, podloga: 124 };
 function skalaRamy(W, H) {
   const [l, g, p, d] = RAMA_OKNA.rogi;
   const s = Math.max(0.34, Math.min(W / RAMA_OKNA.szer, H / RAMA_OKNA.wys)); // na telefonie rama nie robi się za cienka
@@ -334,7 +339,7 @@ export function utworzScene(canvas) {
   let planeta = null; // { tekstura, swiatla, d, typ }
   let krajobraz = null; // { klucz, plotno, swiatla: [{x, y}] }
   let chmury = [];
-  let oknoIsd = null; // { w, h, plotno }
+  let oknoIsd = null; // { klucz, plotno }
   let panorama = null; // { ziarno, gwiazdy: [{ k, y, r, a, m, f }] } — niebo 360° widziane z mostka
   const spokojnie = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Gwiazdy narysowane w tej klatce (do zaznaczania): { x, y (px ekranu), klucz, g (układ z serwera) albo i (tło) }.
@@ -528,7 +533,7 @@ export function utworzScene(canvas) {
     // w perspektywie do wylotu doku na wprost (tam widać kosmos i dalszy pierścień). Zasłania całe okno.
     const RAD = Math.PI / 180;
     const vx = w / 2, vy = cy;
-    const okno = stan.okno ? geometriaOkna(stan.okno, w, h) : null;
+    const okno = stan.okno ? geometriaWidoku() : null;
     const wysOkna = okno ? okno.dol - okno.gora : h;
     const oh = wysOkna * 0.1, ow = oh * 2.4;                    // wylot doku (połowy wymiarów)
     const W = w / 2 + 20, Hg = vy + 20, Hd = h - vy + 20;       // zewnętrzne krawędzie (poza oknem)
@@ -728,7 +733,7 @@ export function utworzScene(canvas) {
     if (!g) {
       g = { img: new Image(), gotowy: false };
       g.img.onload = () => { g.gotowy = true; };
-      g.img.src = plik;
+      g.img.src = plik.startsWith('assets/') ? new URL(`../../${plik}`, import.meta.url).href : plik; // także z gm/
       grafiki.set(plik, g);
     }
     return g.gotowy ? g.img : null;
@@ -769,11 +774,59 @@ export function utworzScene(canvas) {
     }
   }
 
+  // Rama ISD na wzorze: skala i lewy górny róg obrazu; środkowe okno na środku widocznej części ekranu.
+  // null = obraz jeszcze się nie wczytał (wtedy okno rysowane kodem).
+  function ukladRamyIsd() {
+    if (stan.okno !== 'isd' || !obrazGrafiki(RAMA_ISD.plik)) return null;
+    const pole = poleRamy(), s = Math.min(pole.w / RAMA_ISD.kadr[0], pole.h / RAMA_ISD.kadr[1]);
+    const [g, d] = RAMA_ISD.otwor;
+    return { s, x: pole.x + pole.w / 2 - RAMA_ISD.srodek * s - kadrX, y: pole.y + pole.h / 2 - (g + d) / 2 * s - kadrYTeraz };
+  }
+  // Góra i dół okna, według których ustawia się planeta, słońce i gwiazdy.
+  function geometriaWidoku() {
+    const u = ukladRamyIsd();
+    return u ? { gora: u.y + RAMA_ISD.otwor[0] * u.s, dol: u.y + RAMA_ISD.otwor[1] * u.s } : geometriaOkna(stan.okno, w, h);
+  }
+
+  // Cały wzór pokryty ramą ISD: obraz w środku, odbicia na boki, w górę i w dół.
+  function rysujRameIsd({ s, x, y }) {
+    const img = obrazGrafiki(RAMA_ISD.plik), { bok, sufit, podloga } = RAMA_ISD;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+    const g = c.getContext('2d'), px = (v) => Math.round(v * dpr);
+    // Części: [początek w obrazie, długość, odbicie, początek i koniec na płótnie (całe piksele, bez szpar)].
+    const kolumny = [], wiersze = [[0, bok, false, px(y), px(y + bok * s)]];
+    for (let i = Math.floor(-x / (bok * s)); x + i * bok * s < w; i++) {
+      kolumny.push([0, bok, i % 2 !== 0, px(x + i * bok * s), px(x + (i + 1) * bok * s)]);
+    }
+    for (let i = 0, od = y; od > 0; i++, od -= sufit * s) wiersze.push([0, sufit, i % 2 === 0, px(od - sufit * s), px(od)]);
+    for (let i = 0, od = y + bok * s; od < h; i++, od += podloga * s) {
+      wiersze.push([bok - podloga, podloga, i % 2 === 0, px(od), px(od + podloga * s)]);
+    }
+    for (const [sx, sw, lustroX, x0, x1] of kolumny) for (const [sy, sh, lustroY, y0, y1] of wiersze) {
+      g.save();
+      g.translate(lustroX ? x1 : x0, lustroY ? y1 : y0);
+      g.scale(lustroX ? -1 : 1, lustroY ? -1 : 1);
+      g.drawImage(img, sx, sy, sw, sh, 0, 0, x1 - x0, y1 - y0);
+      g.restore();
+    }
+    // Dorysowana podłoga i sufit giną w cieniu (poza szybami).
+    const cien = (od, doY) => {
+      const gr = g.createLinearGradient(0, px(od), 0, px(doY));
+      gr.addColorStop(0, 'rgba(8, 10, 12, 0)'); gr.addColorStop(1, 'rgba(8, 10, 12, 0.85)');
+      g.fillStyle = gr; g.fillRect(0, Math.min(px(od), px(doY)), c.width, Math.abs(px(doY) - px(od)));
+    };
+    const dolEkranu = ekranH - kadrYTeraz, goraEkranu = -kadrYTeraz;
+    if (dolEkranu > y + 900 * s) cien(y + 900 * s, Math.max(dolEkranu, y + 1300 * s));
+    if (goraEkranu < y) cien(y + 40 * s, Math.min(goraEkranu, y - 200 * s));
+    return c;
+  }
+
   // Wysokość na ekranie dla ułamka „poziomego” projektu (okno 0,08–0,84 h). W pionie z oknem ISD
   // liczona względem środkowego okna, żeby planeta i słońce nie chowały się pod poszyciem.
   const yWidoku = (u) => {
     if (!stan.okno) return h * u;
-    const { gora, dol } = geometriaOkna(stan.okno, w, h);
+    const { gora, dol } = geometriaWidoku();
     return gora + (u - 0.08) / 0.76 * (dol - gora);
   };
 
@@ -781,7 +834,7 @@ export function utworzScene(canvas) {
   // bez okna względem krótszego boku ekranu.
   const skalaWidoku = () => {
     if (!stan.okno) return Math.min(w, h);
-    const { gora, dol } = geometriaOkna(stan.okno, w, h);
+    const { gora, dol } = geometriaWidoku();
     return (dol - gora) / 0.76;
   };
 
@@ -1283,11 +1336,11 @@ export function utworzScene(canvas) {
   const zOknem = () => OKNA_BUDYNKOW.includes(stan.wnetrze)
     || (stan.wnetrze === 'inne' && Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || ''));
 
-  // Pole na ramę okna: ekran bez pasków; gdy zostaje z niego za mało — cały ekran.
+  // Pole na ramę okna (px ekranu): ekran bez pasków; gdy zostaje z niego za mało — cały ekran.
   function poleRamy() {
     const { lewo, gora, prawo, dol } = marginesy;
-    const p = { x: lewo, y: gora, w: w - lewo - prawo, h: h - gora - dol };
-    return p.w >= 120 && p.h >= 120 ? p : { x: 0, y: 0, w, h };
+    const p = { x: lewo, y: gora, w: ekranW - lewo - prawo, h: ekranH - gora - dol };
+    return p.w >= 120 && p.h >= 120 ? p : { x: 0, y: 0, w: ekranW, h: ekranH };
   }
 
   // Widoczna część sceny: ekran, a przy ramie (okno budynku, wrota hangaru) tylko jej otwór.
@@ -1753,7 +1806,9 @@ export function utworzScene(canvas) {
     }
     if (zHangaru) rysujRame(stan.wnetrze);
     if (OKNA_Z_RAMA.includes(stan.okno)) {
-      if (!oknoIsd || oknoIsd.w !== w || oknoIsd.h !== h || oknoIsd.typ !== stan.okno) oknoIsd = { w, h, typ: stan.okno, plotno: rysujOknoIsd(w, h, dpr, stan.okno) };
+      const uklad = ukladRamyIsd();
+      const klucz = [stan.okno, w, h, dpr, ...(uklad ? [uklad.s, uklad.x, uklad.y] : [])].join('|');
+      if (oknoIsd?.klucz !== klucz) oknoIsd = { klucz, plotno: uklad ? rysujRameIsd(uklad) : rysujOknoIsd(w, h, dpr, stan.okno) };
       ctx.drawImage(oknoIsd.plotno, 0, 0, w, h);
     }
   }

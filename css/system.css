@@ -772,7 +772,7 @@ html.z-tlem #ekran::before {
 .mapa-ttd-bilans { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; font-size: 12px; cursor: pointer; padding: 3px 0; }
 .mapa-ttd-bilans:hover { color: var(--akcent); }
 .mapa-ttd-bilans .slaby { flex-basis: 100%; font-size: 10px; }
-.mapa-ttd-panel { width: min(400px, calc(100% - 24px)); }
+.mapa-floty-panel.mapa-ttd-panel { width: min(400px, calc(100% - 24px)); }
 .mapa-ttd-blok { border: 1px solid var(--linia); border-radius: var(--promien); padding: 10px 12px; margin: 8px 0; background: rgba(5, 8, 10, 0.45); }
 .mapa-ttd-blok input { width: 100%; box-sizing: border-box; }
 .mapa-ttd-katalog { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
@@ -789,14 +789,9 @@ html.z-tlem #ekran::before {
 .mapa-ttd-ranking .wartosc { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mapa-ttd-ranking tr.moja td { color: #ffd166; }
 .mapa-ttd-odnosnik { padding: 0; border: 0; background: none; color: var(--akcent); font: inherit; text-align: left; cursor: pointer; }
-.mapa-ttd-trasa { padding: 8px 0; }
 .mapa-ttd-zakladki { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .mapa-ttd-zakladka:empty { display: none; }
-.mapa-ttd-trasa.wyrozniona { box-shadow: inset 3px 0 0 var(--akcent); padding-left: 10px; background: rgba(77, 226, 201, 0.05); }
-.mapa-ttd-faza { color: var(--akcent); margin-top: 3px; }
-.mapa-ttd-wynik { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--tekst-slaby); margin-top: 4px; }
 .mapa-ttd-komunikat { color: #ffb36b; margin-top: 4px; }
-.mapa-ttd-zatrzymaj { align-items: center; }
 .mapa-ttd-podglad-liczby { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0 6px; }
 .mapa-ttd-podglad-liczby > div { display: flex; flex-direction: column; gap: 2px; }
 .mapa-ttd-podglad-liczby small { font-size: 10px; letter-spacing: 0.08em; color: var(--tekst-slaby); }
@@ -1388,11 +1383,7 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-uwaga-zla { margin-top: 4px; color: #ff8b78; }
 .mapa-ttd-uwaga-ok { margin-top: 4px; color: var(--ok, #3ddc84); }
 
-/* Lista tras (OPEN TTD): stan statku — teraz, wylot, przylot, ładunek, co dalej — i kapitan (premium wyróżniony). */
-.mapa-ttd-stan { margin-top: 4px; }
-.mapa-ttd-stan th { width: 34%; font-size: 11px; letter-spacing: 0.06em; }
-.mapa-ttd-stan th, .mapa-ttd-stan td { padding: 5px 6px; vertical-align: top; }
-.mapa-ttd-kapitan { margin-top: 4px; }
+/* Kapitan premium (OPEN TTD). */
 .mapa-ttd-premium { color: #ffd166; }
 
 /* Współrzędne pod kursorem i data świata mapy galaktyki w dolnym pasku (js/aplikacje/mapa.js → #dok-info). */
@@ -1401,13 +1392,103 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 #dok-info .mapa-wsp { position: static; flex-direction: row; align-items: baseline; gap: 12px; padding: 0 8px; font-size: 12px; white-space: nowrap; text-shadow: none; }
 #dok-info .mapa-czas { font-size: 13px; }
 
-/* Lista tras OPEN TTD jako drzewko (js/aplikacje/mapa_ttd.js): zwinięta — skąd → dokąd, kapitan, ładunek na pokładzie. */
-.mapa-ttd-drzewo > summary { cursor: pointer; list-style: none; }
-.mapa-ttd-drzewo > summary::-webkit-details-marker { display: none; }
-.mapa-ttd-drzewo > summary .rzad > b::before { content: '▸ '; color: var(--akcent); }
-.mapa-ttd-drzewo[open] > summary .rzad > b::before { content: '▾ '; }
-.mapa-ttd-drzewo[open] > summary { margin-bottom: 6px; }
-.mapa-ttd-skrot { margin-top: 2px; }
+/* OPEN TTD — panel z lewej: stałe zakładki, wiersze statków (js/aplikacje/mapa_ttd.js). */
+.mapa-ttd-panel .mapa-publ-glowa h2 { flex: 1; min-width: 0; margin: 0; }
+.mapa-ttd-nawigacja { display: flex; margin: -10px -16px 12px; border-bottom: 1px solid var(--linia); }
+.mapa-ttd-nawigacja button { flex: 1 1 auto; min-height: 38px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--tekst-slaby); font: inherit; font-size: 12px; cursor: pointer; }
+.mapa-ttd-nawigacja button:hover { color: var(--tekst); }
+.mapa-ttd-nawigacja button.wl { color: var(--akcent); border-bottom-color: var(--akcent); }
+.mapa-ttd-kafle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mapa-ttd-kafle > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mapa-ttd-kafle small { font-size: 11px; color: var(--tekst-slaby); }
+.mapa-ttd-kafle b { font-size: 15px; font-weight: normal; font-variant-numeric: tabular-nums; }
+.mapa-ttd-kafle span { font-size: 11px; line-height: 1.35; }
+.mapa-ttd-firma { margin-bottom: 10px; }
+.mapa-ttd-firma-nazwa { display: block; margin-bottom: 6px; color: var(--akcent); font-weight: normal; }
+.przycisk.mapa-ttd-nowa { width: 100%; min-height: 38px; margin: 2px 0 10px; font-size: 14px; }
+.mapa-ttd-flota { display: grid; gap: 6px; }
+.mapa-ttd-wiersz { --stan: var(--tekst-slaby); display: grid; gap: 5px; width: 100%; padding: 9px 11px; text-align: left; border: 1px solid var(--linia); border-left: 3px solid var(--stan);
+  border-radius: var(--promien); background: rgba(5, 8, 10, 0.5); color: var(--tekst); font: inherit; font-size: 12px; cursor: pointer; }
+.mapa-ttd-wiersz:hover, .mapa-ttd-wiersz:focus-visible, .mapa-ttd-wiersz.wybrany { border-color: var(--stan); background: rgba(77, 226, 201, 0.07); }
+.mapa-ttd-wiersz .gora, .mapa-ttd-wiersz .srodek { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mapa-ttd-wiersz .gora > b { min-width: 0; font-size: 14px; font-weight: normal; overflow-wrap: anywhere; }
+.mapa-ttd-wiersz .srodek > b { font-weight: normal; white-space: nowrap; }
+.mapa-ttd-wiersz .mapa-ttd-komunikat { margin: 0; }
+.mapa-ttd-pigulka { flex: none; padding: 2px 8px; border: 1px solid var(--stan, var(--tekst-slaby)); border-radius: 999px; color: var(--stan, var(--tekst-slaby)); font-size: 11px; white-space: nowrap; }
+.stan-lot { --stan: var(--akcent); }
+.stan-port { --stan: #6fa8ff; }
+.stan-uwaga { --stan: #ffb36b; }
+.mapa-ttd-postep { display: block; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.mapa-ttd-postep i { display: block; height: 100%; background: var(--stan); }
+
+/* OPEN TTD — okno na środku mapy: statek i projektant trasy. */
+.mapa-ttd-okno { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(780px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  overflow-y: auto; padding: 0 20px; border: 1px solid var(--linia-mocna); border-radius: 10px; background: #0a1114; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.75); font-size: 13px; line-height: 1.45; outline: none; }
+.mapa-ttd-okno[hidden] { display: none; }
+.mapa-ttd-okno > * { margin: 0 0 14px; }
+.mapa-ttd-okno > div:empty, .mapa-ttd-okno > datalist { margin: 0; }
+.mapa-ttd-okno > .mapa-ttd-okno-glowa { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin: 0 -20px 14px; padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--linia); background: #0a1114; }
+.mapa-ttd-okno-glowa > div, .mapa-ttd-okno-glowa > h2 { flex: 1; min-width: 0; }
+.mapa-ttd-okno-glowa h2 { margin: 0; color: var(--tekst); font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.mapa-ttd-alert { padding: 9px 12px; border: 1px solid rgba(255, 179, 107, 0.5); border-radius: var(--promien); background: rgba(255, 179, 107, 0.08); color: #ffb36b; }
+.mapa-ttd-alert + .mapa-ttd-alert { margin-top: 8px; }
+.mapa-ttd-alert.zwykly { border-color: var(--linia); background: none; color: var(--tekst-slaby); }
+.mapa-ttd-teraz { padding: 14px 16px; border-radius: 8px; background: rgba(77, 226, 201, 0.07); }
+.mapa-ttd-teraz-gora { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; }
+.mapa-ttd-teraz-stan { font-size: 20px; line-height: 1.25; }
+.mapa-ttd-teraz-czas { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.mapa-ttd-teraz-czas b { color: var(--akcent); font-size: 20px; font-weight: normal; line-height: 1.25; }
+.mapa-ttd-teraz-czas span { font-size: 12px; }
+.mapa-ttd-os { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.mapa-ttd-os > div { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); }
+.mapa-ttd-os i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--akcent); }
+.mapa-ttd-os em { position: absolute; top: 50%; transform: translate(-50%, -50%); color: #ffd166; font: normal 17px/1 var(--lat); text-shadow: 0 0 6px #0a1114; }
+.mapa-ttd-kafle.duze { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.mapa-ttd-kafle.duze b { font-size: 19px; }
+.mapa-ttd-kafle.duze small, .mapa-ttd-kafle.duze span { font-size: 12px; }
+.mapa-ttd-kierunki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 12px; }
+.mapa-ttd-kierunek { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--linia); border-radius: 8px; }
+.mapa-ttd-kierunek.teraz { border-color: #ffd166; }
+.mapa-ttd-kierunek-glowa { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; color: var(--tekst-slaby); font-size: 12px; }
+.mapa-ttd-kierunek-glowa b { font-weight: normal; text-align: right; }
+.mapa-ttd-kierunek.teraz .mapa-ttd-kierunek-glowa span::after { content: ' · teraz'; color: #ffd166; }
+.mapa-ttd-kierunek-towar { font-size: 17px; line-height: 1.3; }
+.mapa-ttd-kierunek-wynik { display: grid; justify-items: start; gap: 6px; margin-top: auto; padding-top: 6px; }
+.mapa-ttd-kierunek-wynik b { font-weight: normal; }
+.mapa-ttd-kierunek .mapa-ttd-pole, .mapa-ttd-kierunek .mapa-ttd-chipy, .mapa-ttd-kierunek p { margin: 4px 0; }
+.mapa-ttd-dane { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; }
+.mapa-ttd-dane dt { color: var(--tekst-slaby); }
+.mapa-ttd-dane dd { margin: 0; }
+.mapa-ttd-dane b, .mapa-ttd-historia b { font-weight: normal; }
+.mapa-ttd-historia { width: 100%; }
+.mapa-ttd-historia td { padding: 7px 8px 7px 0; vertical-align: top; }
+.mapa-ttd-historia .wartosc { padding-right: 0; text-align: right; white-space: nowrap; }
+.mapa-ttd-inne { display: grid; gap: 8px; }
+.mapa-ttd-okno > .mapa-ttd-akcje { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -20px; padding: 12px 20px; border-top: 1px solid var(--linia); background: #0a1114; }
+.mapa-ttd-akcje select { flex: 1 1 210px; min-width: 0; max-width: 300px; }
+.mapa-ttd-akcje .slaby { flex: 1 1 200px; }
+.mapa-ttd-okno select, .mapa-ttd-okno input { box-sizing: border-box; min-height: 36px; padding: 6px 10px; border: 1px solid var(--linia); border-radius: var(--promien); background: #05080a; color: var(--tekst); font: inherit; }
+.mapa-ttd-okno select:focus-visible, .mapa-ttd-okno input:focus-visible { border-color: var(--akcent); outline: none; }
+.mapa-ttd-trzy { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+.mapa-ttd-trzy .mapa-ttd-pole { margin: 0; min-width: 0; }
+.mapa-ttd-pole-planety { display: flex; gap: 6px; }
+.mapa-ttd-pole-planety input { min-width: 0; }
+.mapa-ttd-dwa { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; align-items: end; }
+.mapa-ttd-rady { display: grid; gap: 4px; }
+.mapa-ttd-rady button { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--promien); background: rgba(255, 255, 255, 0.04); color: var(--tekst); font: inherit; text-align: left; cursor: pointer; }
+.mapa-ttd-rady button:hover, .mapa-ttd-rady button.wl { border-color: var(--akcent); }
+.mapa-ttd-rady b { color: var(--ok); font-weight: normal; white-space: nowrap; }
+/* Wybór planety na mapie: okno zwinięte do paska u góry. */
+.mapa-ttd-okno.wybor { display: flex; align-items: center; gap: 12px; top: 70px; transform: translateX(-50%); width: min(480px, calc(100% - 24px)); padding: 10px 14px; border-color: #ffd166; }
+.mapa-ttd-okno.wybor > * { margin: 0; }
+button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+@media (max-width: 620px) {
+  .mapa-ttd-okno:not(.wybor) { padding: 0 14px; }
+  .mapa-ttd-okno > .mapa-ttd-okno-glowa { margin: 0 -14px 12px; padding: 10px 10px 10px 14px; }
+  .mapa-ttd-okno > .mapa-ttd-akcje { margin: 0 -14px; padding: 10px 14px; }
+  .mapa-ttd-kafle.duze { grid-template-columns: 1fr 1fr; }
+  .mapa-ttd-teraz-czas { align-items: flex-start; }
+}
 /* Nasłuch (js/aplikacje/nasluch.js) i instalacja kartridża z pulpitu */
 .nasluch { max-width: 760px; }
 .nasluch-plotno { display: block; width: 100%; height: auto; aspect-ratio: 640 / 150; border: 1px solid var(--linia); border-radius: var(--promien); background: #05080a; margin: 8px 0 12px; }

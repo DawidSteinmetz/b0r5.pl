@@ -472,7 +472,7 @@ export default {
       } });
     w.append(plotno,
       h('div.mapa-gora', h('div.mapa-szukajka', szukaj, wyniki), przyciskiRzad = h('div.mapa-przyciski', ttd.pasek, przyciskSzlaki, przyciskFloty, przyciskGwiazd), h('div.mapa-lamanie'), ttd.legenda, skalaEl),
-      panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, podpowiedz, dokInfo ? '' : wsp, ladowanie);
+      panelFlot, panelRadar, panelPatrol, panelPubl, ttd.panel, karta, ttd.okno, podpowiedz, dokInfo ? '' : wsp, ladowanie);
     if (dokInfo) dokInfo.replaceChildren(wsp);
 
     const c = plotno.getContext('2d');
@@ -3410,7 +3410,7 @@ export default {
         }
         const punkt = wUkladzie?.wBrzegu && !wSlonce ? { punkt: { x: uklad.x, y: uklad.y, k: wUkladzie.k, uklad } }
           : uklad ? (wSlonce ? { gwiazda: uklad } : { planeta: uklad }) : { punkt: { x: Math.round(mx * 10) / 10, y: Math.round(my * 10) / 10 } };
-        // Statek transportowy (OPEN TTD): mój — jego trasa na liście tras, cudzy — krótka karta.
+        // Statek transportowy (OPEN TTD): okno na środku mapy (cudzy — krótkie).
         if (!ttd.wybieraPlanete() && ttd.klikStatek(e.offsetX, e.offsetY)) return;
         const traf = trafienie(e.offsetX, e.offsetY);
         // Projektant trasy czeka na planetę: klik ustawia początek albo cel trasy zamiast otwierać kartę.

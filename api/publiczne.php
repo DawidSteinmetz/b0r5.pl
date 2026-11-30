@@ -64,8 +64,12 @@ function publ_dostawy(string $planeta): array
     } catch (Throwable $e) { /* baza bez linii dostaw */ }
     try {
         $teraz = czas_teraz();
-        $q = $db->prepare('SELECT t.towar, SUM(k.ilosc_t) AS t FROM ttd_kursy k JOIN ttd_trasy t ON t.id = k.trasa_id JOIN mapa_planety pb ON pb.id = t.planeta_b
-            WHERE LOWER(pb.nazwa) = LOWER(?) AND k.koniec_s > ? AND k.koniec_s <= ? AND k.ilosc_t > 0 GROUP BY t.towar');
+        // Ładunek powrotny (migracja 121) rozładowuje się na planecie A trasy, a towar kursu jest zapisany przy kursie.
+        $p = function_exists('ttd_kol_powrot') && ttd_kol_powrot();
+        $towar = $p ? 'COALESCE(k.towar, t.towar)' : 't.towar';
+        $cel = $p ? 'CASE WHEN k.powrot = 1 THEN t.planeta_a ELSE t.planeta_b END' : 't.planeta_b';
+        $q = $db->prepare("SELECT {$towar} AS towar, SUM(k.ilosc_t) AS t FROM ttd_kursy k JOIN ttd_trasy t ON t.id = k.trasa_id JOIN mapa_planety pb ON pb.id = {$cel}
+            WHERE LOWER(pb.nazwa) = LOWER(?) AND k.koniec_s > ? AND k.koniec_s <= ? AND k.ilosc_t > 0 GROUP BY {$towar}");
         $q->execute([$planeta, $teraz - 86400, $teraz]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[$r['towar']]['gracze'] = round((float) $r['t']);
     } catch (Throwable $e) { /* baza bez transportu graczy */ }

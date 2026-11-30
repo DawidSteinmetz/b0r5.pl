@@ -987,18 +987,24 @@ function wywiad_migawka(string $kat, array $cel): array
             case 'szlaki':
                 $fid = $cel['typ'] === 'firma' ? $cel['id'] : (string) ($cel['firma']['id'] ?? '');
                 if ($fid !== '' && tabela_sql_dostepna('ttd_trasy')) {
-                    $sql = 'SELECT t.id, t.statek_id, t.towar, t.ilosc_t, t.oplata_kr_t, t.status, a.nazwa AS a_nazwa, b.nazwa AS b_nazwa FROM ttd_trasy t
+                    $sql = 'SELECT t.id, t.statek_id, t.towar, t.ilosc_t, t.oplata_kr_t, t.status' . (ttd_kol_powrot() ? ', t.p_towar, t.p_ilosc_t' : '') . ', a.nazwa AS a_nazwa, b.nazwa AS b_nazwa FROM ttd_trasy t
                         JOIN mapa_planety a ON a.id = t.planeta_a JOIN mapa_planety b ON b.id = t.planeta_b WHERE t.firma_id = ?';
                     $arg = [$fid];
                     if (isset($cel['statek'])) { $sql .= ' AND t.statek_id = ?'; $arg[] = (string) $cel['statek']['id']; }
                     $q = $db->prepare($sql); $q->execute($arg);
                     $trasy = $q->fetchAll(PDO::FETCH_ASSOC);
+                    // Ładunek powrotny (migracja 121) — osobny wiersz w drugą stronę.
+                    $odcinki = [];
+                    foreach ($trasy as $tr) {
+                        $odcinki[] = $tr;
+                        if (ttd_powrot($tr)) $odcinki[] = ttd_noga($tr, 1);
+                    }
                     $tabele[] = wy_t('Trasy', ['Skąd', 'Dokąd', 'Towar', 'Ilość', 'Status'], array_map(fn($t) => [$t['a_nazwa'], $t['b_nazwa'], $t['towar'],
-                        number_format((float) $t['ilosc_t'], 0, ',', ' ') . ' t', $t['status']], $trasy), 1);
+                        number_format((float) $t['ilosc_t'], 0, ',', ' ') . ' t', $t['status']], $odcinki), 1);
                     if (tabela_sql_dostepna('ttd_kursy') && $trasy) {
                         $ids = implode(',', array_map(fn($t) => (int) $t['id'], $trasy));
                         $k = $db->query("SELECT trasa_id, koniec_s, ilosc_t, przychod, koszt FROM ttd_kursy WHERE trasa_id IN ($ids) ORDER BY koniec_s DESC LIMIT 15")->fetchAll(PDO::FETCH_ASSOC);
-                        $nazwa = array_column(array_map(fn($t) => [$t['id'], $t['a_nazwa'] . ' → ' . $t['b_nazwa']], $trasy), 1, 0);
+                        $nazwa = array_column(array_map(fn($t) => [$t['id'], $t['a_nazwa'] . (ttd_powrot($t) ? ' ⇄ ' : ' → ') . $t['b_nazwa']], $trasy), 1, 0);
                         $tabele[] = wy_t('Ostatnie kursy', ['Trasa', 'Rozładunek', 'Ładunek', 'Przychód', 'Koszt'], array_map(fn($r) => [$nazwa[$r['trasa_id']] ?? '?',
                             wy_data((int) $r['koniec_s']), number_format((float) $r['ilosc_t'], 0, ',', ' ') . ' t', wy_kr($r['przychod']), wy_kr($r['koszt'])], $k), 4);
                     }

@@ -334,3 +334,15 @@ przez API jeszcze nie).
 Noc na powierzchni: ciemnoniebieska zasłona, światło tylko z latarek (hełm gracza i NPC, reflektor śmigacza przed
 nim, światła lądownika); o świcie i zmierzchu pomarańczowa poświata. Zasięg wzroku i odkrywania holomapy w nocy
 spada o połowę. W panelu: czas lokalny i pora dnia.
+
+## 18. Planeta jako kula (orbita)
+
+Teren pokrywa całą planetę: mapa świata ma 64 km długości (oś x, zawija się) i 32 km szerokości (oś y, od bieguna
+do bieguna), rzut walcowy. Kontynenty stopni 1–7 to czapy wokół środków na kuli (bez szwu i zniekształceń przy
+biegunach), szum płaski zszywany jest na pasie 2,5 km przy brzegu mapy. Przy biegunach czapy lodowe (bez lądowania).
+Kalibracja presetów liczy próbki równomiernie na kuli.
+
+Widok z orbity: skan do tekstury 768 × 384 (≈ 83 m na piksel), z której liczona jest kula w rzucie ortograficznym.
+Przeciąganie myszą obraca kulę, kółko przybliża (do 8×), siatka południków i równoleżników co 30°, oświetlenie
+słońcem nad równikiem (dzień, zmierzch, noc). W rogu płaska mapa obu półkul z ramką widoku; kliknięcie w nią
+obraca kulę w to miejsce. Kliknięcie (bez przeciągania) na lądzie wybiera lądowisko.

@@ -181,8 +181,8 @@ const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.7
 // ---------- Doba planety: słońce wędruje wzdłuż osi x świata ----------
 // Jedna doba planety (P.doba godzin) trwa P.doba minut gry; zegar jest wspólny dla wszystkich (czas rzeczywisty
 // + przesunięcie). Na orbicie czas płynie 40× szybciej — widać, jak terminator przesuwa się po planecie — i można
-// poczekać na noc albo dzień. Wzdłuż osi x OBW_M metrów to pełna doba różnicy czasu słonecznego.
-const OBW_M = 60000, ORB_PRZYSP = 40;
+// poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba różnicy czasu słonecznego.
+const OBW_M = 64000, ORB_PRZYSP = 40;               // obwód planety (m): mapa świata OBW_M × OBW_M/2
 const zegar = { przes: 0 };
 const czasPlanety = () => Date.now() / 1000 + zegar.przes;
 function fazaDnia(x) { const d = P.doba * 60; return ((czasPlanety() / d + los(S, 16, 0) + x / OBW_M) % 1 + 1) % 1; }   // 0 północ, 0,5 południe
@@ -193,26 +193,30 @@ function poraDnia(x) {
   const pora = n >= 1 ? 'noc' : n <= 0 ? (slonce(x) < 0.3 ? (f < 0.5 ? 'rano' : 'wieczór') : 'dzień') : f < 0.5 ? 'świt' : 'zmierzch';
   return `${String(g).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${pora}`;
 }
-const DYSK_M = 10240;                                    // promień dysku planety widocznego z orbity (ORB_PX/2 × ORB_M)
+// Kąt między dwoma punktami kuli (rad) — kontynenty to „czapy” wokół środków na kuli, więc nie ma szwu ani biegunów.
+const katKuli = (lo1, la1, lo2, la2) => Math.acos(Math.max(-1, Math.min(1, Math.sin(la1) * Math.sin(la2) + Math.cos(la1) * Math.cos(la2) * Math.cos(lo1 - lo2))));
+const naKule = (x, y) => [x / OBW_M * 2 * Math.PI, Math.max(-Math.PI / 2, Math.min(Math.PI / 2, -y / OBW_M * 2 * Math.PI))];
 const kwantyl = (a, q) => { const b = Float64Array.from(a).sort(); return b[Math.max(0, Math.min(b.length - 1, Math.floor(q * b.length)))]; };
 // Kalibracja po wyborze presetów: poziom morza, próg lasu i próg gór z próbek dysku, żeby udziały były takie jak w tabeli.
 function kalibruj() {
   const pr = P.preset, k = pr.kont;
   P.centra = [];
   if (k <= 7) {                                          // kontynenty: środki rozstawione z ziarna, jak najdalej od siebie
-    const rc = DYSK_M * Math.sqrt(1.15 * LAD_UDZIAL[k - 1] / k);
+    // Promień kątowy czapy o polu (udział lądu × 1,15 / k) powierzchni kuli.
+    const th = Math.acos(1 - 2 * Math.min(0.45, 1.15 * LAD_UDZIAL[k - 1] / k));
     for (let n = 0, proba = 0; n < k && proba < 2000; proba++) {
-      const a = los(S + 40, proba, 0) * 2 * Math.PI, r = (k === 1 ? 0.2 : 0.8) * DYSK_M * Math.sqrt(los(S + 40, proba, 1));
-      const c = [Math.cos(a) * r, Math.sin(a) * r, rc * (0.85 + los(S + 40, proba, 2) * 0.3)];
-      const odstep = 2 * rc * Math.max(0.6, 1.1 - proba / 1500);
-      if (P.centra.some((d) => Math.hypot(d[0] - c[0], d[1] - c[1]) < odstep)) continue;
+      const lon = los(S + 40, proba, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 40, proba, 1) - 1) * 0.8;
+      const c = [lon, lat, th * (0.85 + los(S + 40, proba, 2) * 0.3)];
+      const odstep = 2 * th * Math.max(0.6, 1.1 - proba / 1500);
+      if (P.centra.some((d) => katKuli(d[0], d[1], c[0], c[1]) < odstep)) continue;
       P.centra.push(c); n++;
     }
   }
   P.c0 = 0; P.wilg = 0; P.m0 = 9;
   const c = [], m = [], g = [];
   for (let i = 0; i < 3000; i++) {
-    const a = los(S + 41, i, 0) * 2 * Math.PI, r = DYSK_M * Math.sqrt(los(S + 41, i, 1)), x = Math.cos(a) * r, y = Math.sin(a) * r;
+    const lon = los(S + 41, i, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 41, i, 1) - 1);       // równomiernie na kuli
+    const x = lon / (2 * Math.PI) * OBW_M, y = -lat / (2 * Math.PI) * OBW_M;
     const [wx, wy] = zawin(x, y);
     c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
   }
@@ -257,8 +261,9 @@ function kontynent(wx, wy, x, y) {
   let c;
   if (k <= 7) {
     const qx = wx + 1500 * fbm(S + 14, wx / 4000, wy / 4000, 2), qy = wy + 1500 * fbm(S + 15, wx / 4000, wy / 4000, 2);
+    const [lo, la] = naKule(qx, qy);
     c = -1.5;
-    for (const [cx, cy, r] of P.centra) c = Math.max(c, 1 - Math.hypot(qx - cx, qy - cy) / r);
+    for (const [clo, cla, th] of P.centra) c = Math.max(c, 1 - katKuli(lo, la, clo, cla) / th);
     c = Math.max(-1.2, c) * 0.55 + fbm(S + 1, wx / 2600, wy / 2600, 4) * 0.25;
   } else {
     const sk = [2600, 1800, 1100, 480, 210][k - 8];
@@ -271,7 +276,14 @@ function kontynent(wx, wy, x, y) {
   if (v !== null) c = Math.max(c, (P.c0 ?? 0) + (1 - v) * 0.35);
   return c;
 }
+// Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
+const SZEW_M = 2500;
 function wysokosc(x, y) {
+  x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
+  return wysokoscP(x, y);
+}
+function wysokoscP(x, y) {
   const [wx, wy] = zawin(x, y);
   const cs = (kontynent(wx, wy, x, y) - P.c0) * 34;                              // m nad poziomem morza (przed górami)
   const pr = P.preset, rb = poszarpanie(x, y);
@@ -2034,19 +2046,24 @@ function rysujJaskinie(g, sx, sy) {
   g.restore();
 }
 
-// ---------- Orbita: krok 2, planeta z góry przed lądowaniem ----------
-// Statek na orbicie skanuje dysk ok. 20 km (piksel = 80 m): tylko kontynenty i morza. Gracz wskazuje ląd i lądownik
-// schodzi tam (krok 3: skan spod chmur w czasie zejścia, potem desant). W grze wieloosobowej pierwszy, kto wyląduje,
-// zabiera oddział: inni lądują w tym samym miejscu.
-const ORB_PX = 256, ORB_M = 80;
-const orbita = { aktywna: false, cv: null, g: null, img: null, wiersz: 0, cel: null };
+// ---------- Orbita: krok 2, planeta jako kula przed lądowaniem ----------
+// Cała planeta to mapa świata OBW_M × OBW_M/2 (długość × szerokość geograficzna, rzut walcowy). Statek na orbicie
+// skanuje ją w teksturę 768 × 384 (piksel ≈ 83 m): kontynenty, morza i czapy lodowe. Widok to kula (rzut
+// ortograficzny) obracana myszą jak globus w mapach internetowych, z kółkiem do przybliżania i płaską mapą obu
+// półkul w rogu. Gracz wskazuje ląd i lądownik schodzi tam (krok 3: skan spod chmur, potem desant).
+const TEX_W = 768, TEX_H = 384;
+const orbita = { aktywna: false, tex: null, gt: null, img: null, wiersz: 0, cel: null, lon: 0, lat: 0.35, zoom: 1, kula: null, gk: null, rys: 0, ciagnij: null };
+const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
+const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
+function lodNa(lat, x) { return Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 function orbitaStart() {
-  orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0;
-  if (!orbita.cv) { orbita.cv = document.createElement('canvas'); orbita.cv.width = orbita.cv.height = ORB_PX; orbita.g = orbita.cv.getContext('2d'); }
-  orbita.img = orbita.g.createImageData(ORB_PX, ORB_PX);
+  orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0; orbita.rys = -1e9;
+  if (!orbita.tex) { orbita.tex = document.createElement('canvas'); orbita.tex.width = TEX_W; orbita.tex.height = TEX_H; orbita.gt = orbita.tex.getContext('2d'); }
+  orbita.img = orbita.gt.createImageData(TEX_W, TEX_H);
+  for (let k = 3; k < orbita.img.data.length; k += 4) { orbita.img.data[k - 3] = 10; orbita.img.data[k - 2] = 18; orbita.img.data[k - 1] = 30; orbita.img.data[k] = 255; }
   desant.aktywny = false; zolnierze.length = 0; mapa.otwarta = false; gracz.jazda = false; turbo = false;
   orbitaUI();
-  komunikat('Orbita: skan kontynentów…');
+  komunikat('Orbita: skan kontynentów… Przeciągnij myszą, żeby obrócić planetę.');
 }
 function orbitaUI() {
   const o = orbita.aktywna;
@@ -2055,80 +2072,142 @@ function orbitaUI() {
   document.getElementById('pomoc').hidden = o;
   document.getElementById('ladujTu').disabled = !orbita.cel;
   if (!o) document.getElementById('generator').hidden = true;
-  document.getElementById('poz').innerHTML = o ? 'na orbicie' : '';
 }
 function orbitaSkan() {
-  if (orbita.wiersz >= ORB_PX) return;
-  const t0 = performance.now(), d = orbita.img.data, R = ORB_PX / 2;
-  while (orbita.wiersz < ORB_PX && performance.now() - t0 < 6) {
-    const v = orbita.wiersz++;
-    for (let u = 0; u < ORB_PX; u++) {
-      const du = u - R + 0.5, dv = v - R + 0.5; if (du * du + dv * dv > R * R) continue;
-      const h = wysokosc(du * ORB_M, dv * ORB_M);
-      const kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
-      const k = (v * ORB_PX + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
+  if (orbita.wiersz >= TEX_H) return;
+  const t0 = performance.now(), d = orbita.img.data, ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
+  while (orbita.wiersz < TEX_H && performance.now() - t0 < 10) {
+    const v = orbita.wiersz++, y = (v + 0.5) / TEX_H * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
+    for (let u = 0; u < TEX_W; u++) {
+      const x = (u + 0.5) / TEX_W * OBW_M - OBW_M / 2, h = wysokosc(x, y);
+      let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK;
+      if (lodNa(lat, x)) kol = mieszaj([226, 236, 244], kol, 0.12);
+      const k = (v * TEX_W + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
     }
   }
-  orbita.g.putImageData(orbita.img, 0, 0);
-  if (orbita.wiersz >= ORB_PX) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Wskaż ląd i ląduj.' : 'Skan z orbity: kontynenty i morza. Wskaż ląd i ląduj.');
+  orbita.gt.putImageData(orbita.img, 0, 0); orbita.rys = -1e9;
+  if (orbita.wiersz >= TEX_H) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Obracaj planetę myszą, wskaż ląd i ląduj.' : 'Skan z orbity gotowy. Obracaj planetę myszą, wskaż ląd i ląduj.');
 }
-function orbitaGeometria() { const R = Math.min(W, H) * 0.42; return { cx: W / 2, cy: H / 2 + 10, R, s: (2 * R) / ORB_PX }; }
+function orbitaGeometria() { const R = Math.min(W, H) * 0.4 * orbita.zoom; return { cx: W / 2, cy: H / 2 + 10, R }; }
+// Ekran → punkt świata (albo null poza kulą) i świat → ekran (z informacją, czy punkt jest po widocznej stronie).
 function orbitaNaSwiat(mx, my) {
-  const { cx, cy, R, s } = orbitaGeometria(), dx = mx - cx, dy = my - cy;
-  if (Math.hypot(dx, dy) > R) return null;
-  const k = Math.SQRT1_2, u = (dx * k + dy * k) / s, v = (-dx * k + dy * k) / s;
-  return [u * ORB_M, v * ORB_M];
+  const { cx, cy, R } = orbitaGeometria(), X = (mx - cx) / R, Y = -(my - cy) / R, rr = X * X + Y * Y;
+  if (rr > 1) return null;
+  const Zc = Math.sqrt(1 - rr), c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
+  const Y1 = Y * c + Zc * s, Z1 = -Y * s + Zc * c;
+  const lat = Math.asin(Math.max(-1, Math.min(1, Y1))), lon = orbita.lon + Math.atan2(X, Z1);
+  return [lonNaX(lon), latNaY(lat)];
+}
+function orbitaNaEkran(x, y) {
+  const { cx, cy, R } = orbitaGeometria(), lat = yNaLat(y), dl = xNaLon(x) - orbita.lon;
+  const X = Math.cos(lat) * Math.sin(dl), Y = Math.sin(lat), Zw = Math.cos(lat) * Math.cos(dl), c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
+  return [cx + X * R, cy - (Y * c - Zw * s) * R, Y * s + Zw * c > 0];
+}
+// Kula liczona piksel po pikselu (pół rozdzielczości ekranu) tylko po obrocie, przybliżeniu, postępie skanu i co 0,25 s
+// (przesuwa się terminator). Oświetlenie: słońce nad równikiem, w południe lokalne dla długości lon słońca.
+function rysujKule() {
+  const { cx, cy, R } = orbitaGeometria(), q = 0.5, w = Math.ceil(W * q), h = Math.ceil(H * q);
+  if (!orbita.kula) { orbita.kula = document.createElement('canvas'); orbita.gk = orbita.kula.getContext('2d'); }
+  if (orbita.kula.width !== w || orbita.kula.height !== h) { orbita.kula.width = w; orbita.kula.height = h; orbita.kimg = orbita.gk.createImageData(w, h); }
+  const img = orbita.kimg, d = img.data, tex = orbita.img.data; d.fill(0);
+  const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat), Rq = R * q, cxq = cx * q, cyq = cy * q;
+  const lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
+  const j0 = Math.max(0, Math.floor(cyq - Rq)), j1 = Math.min(h, Math.ceil(cyq + Rq)), i0 = Math.max(0, Math.floor(cxq - Rq)), i1 = Math.min(w, Math.ceil(cxq + Rq));
+  for (let j = j0; j < j1; j++) {
+    const Y = -(j + 0.5 - cyq) / Rq;
+    for (let i = i0; i < i1; i++) {
+      const X = (i + 0.5 - cxq) / Rq, rr = X * X + Y * Y; if (rr > 1) continue;
+      const Zc = Math.sqrt(1 - rr), Y1 = Y * c + Zc * s, Z1 = -Y * s + Zc * c;
+      const lat = Math.asin(Y1), lon = orbita.lon + Math.atan2(X, Z1);
+      let u = Math.floor(((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * TEX_W); if (u >= TEX_W) u = TEX_W - 1;
+      const v = Math.min(TEX_H - 1, Math.max(0, Math.floor((0.5 - lat / Math.PI) * TEX_H))), t = (v * TEX_W + u) * 4;
+      const sw = Math.cos(lat) * Math.cos(lon - lonS);                         // wysokość słońca w tym punkcie
+      const dzien = Math.max(0, Math.min(1, (sw + 0.06) / 0.2)), brzeg = 0.55 + 0.45 * Zc;   // przyciemnienie krawędzi kuli
+      const f = (0.16 + 0.84 * dzien) * brzeg, zm = dzien > 0 && dzien < 1 ? (1 - Math.abs(2 * dzien - 1)) * 0.25 : 0;
+      const o = (j * w + i) * 4;
+      d[o] = tex[t] * f + 255 * zm * 0.6; d[o + 1] = tex[t + 1] * f + 110 * zm * 0.4; d[o + 2] = tex[t + 2] * f + (1 - dzien) * 14; d[o + 3] = 255;
+    }
+  }
+  orbita.gk.putImageData(img, 0, 0);
 }
 function rysujOrbite() {
-  const { cx, cy, R, s } = orbitaGeometria(), t = performance.now() / 1000;
+  const { cx, cy, R } = orbitaGeometria(), t = performance.now() / 1000;
+  const teraz = performance.now();
+  if (!orbita.kula || teraz - orbita.rys > 250) { rysujKule(); orbita.rys = teraz; }
   ctx.setTransform(Z, 0, 0, Z, 0, 0);
   ctx.fillStyle = '#03050a'; ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(255,255,255,${0.15 + los(S + 7, i, 1) * 0.6})`; ctx.fillRect(los(S + 7, i, 2) * W, los(S + 7, i, 3) * H, 1.4, 1.4); }
-  const atm = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.12);
+  const atm = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.1);
   atm.addColorStop(0, 'rgba(120,190,255,.45)'); atm.addColorStop(1, 'rgba(120,190,255,0)');
-  ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.12, 0, 7); ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip();
-  ctx.fillStyle = '#0b1420'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
-  ctx.translate(cx, cy); ctx.rotate(Math.PI / 4); ctx.scale(s, s);
-  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.cv, -ORB_PX / 2, -ORB_PX / 2);
-  for (let u = -ORB_PX / 2; u < ORB_PX / 2; u += 2) {                // nocna strona i pas zmierzchu (słońce idzie wzdłuż x)
-    const n = noc((u + 1) * ORB_M);
-    if (n > 0) { ctx.fillStyle = `rgba(2,4,14,${n * 0.8})`; ctx.fillRect(u, -ORB_PX / 2, 2.2, ORB_PX); }
-    if (n > 0 && n < 1) { ctx.fillStyle = `rgba(255,120,50,${(1 - Math.abs(2 * n - 1)) * 0.22})`; ctx.fillRect(u, -ORB_PX / 2, 2.2, ORB_PX); }
-  }
-  if (orbita.wiersz < ORB_PX) {                                     // linia skanu
-    const y = orbita.wiersz - ORB_PX / 2; ctx.fillStyle = 'rgba(140,240,255,.8)'; ctx.fillRect(-ORB_PX / 2, y - 0.6, ORB_PX, 1.2);
-  } else if (wrak) {                                                // anomalia metalu: przybliżone koło
-    const a = 0.45 + Math.sin(t * 3) * 0.25;
-    ctx.strokeStyle = `rgba(255,150,70,${a})`; ctx.lineWidth = 1.2; ctx.setLineDash([3, 2]);
-    ctx.beginPath(); ctx.arc(wrak.ax / ORB_M, wrak.ay / ORB_M, 1200 / ORB_M, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-  }
-  ctx.restore();
-  // Cień kuli (oświetlenie z lewej góry) i światło gwiazdy.
-  const cien = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);
-  cien.addColorStop(0, 'rgba(0,0,0,0)'); cien.addColorStop(0.7, 'rgba(0,0,0,.15)'); cien.addColorStop(1, 'rgba(0,0,0,.75)');
-  ctx.fillStyle = cien; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
-  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.35; ctx.fillStyle = rgb(P.g.swiatlo); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
-  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-  const naEkran = (x, y) => { const u = x / ORB_M * s, v = y / ORB_M * s, k = Math.SQRT1_2; return [cx + (u - v) * k, cy + (u + v) * k]; };
+  ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, 7); ctx.fill();
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.kula, 0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.3; ctx.fillStyle = rgb(P.g.swiatlo);
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.restore();
   ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
-  if (orbita.wiersz >= ORB_PX && wrak) { const [a, b] = naEkran(wrak.ax + 1200, wrak.ay); ctx.fillStyle = '#ffb070'; ctx.fillText('ANOMALIA: METAL?', a + 6, b); }
-  for (const z of zolnierze) if (z.zdalny) { /* inni gracze jeszcze na orbicie: brak pozycji */ }
+  // Siatka południków i równoleżników (co 30°), tylko widoczna strona.
+  ctx.strokeStyle = 'rgba(140,220,255,.13)'; ctx.lineWidth = 1;
+  const linia = (pkt) => { ctx.beginPath(); let poprz = false; for (const [x, y] of pkt) { const [a, b, wid] = orbitaNaEkran(x, y); if (wid) { if (poprz) ctx.lineTo(a, b); else ctx.moveTo(a, b); } poprz = wid; } ctx.stroke(); };
+  for (let lo = -180; lo < 180; lo += 30) { const pk = []; for (let la = -88; la <= 88; la += 4) pk.push([lonNaX(lo * Math.PI / 180), latNaY(la * Math.PI / 180)]); linia(pk); }
+  for (let la = -60; la <= 60; la += 30) { const pk = []; for (let lo = -180; lo <= 180; lo += 4) pk.push([lo / 360 * OBW_M, latNaY(la * Math.PI / 180)]); linia(pk); }
+  if (orbita.wiersz < TEX_H) { ctx.fillStyle = '#8cf0ff'; ctx.textAlign = 'center'; ctx.fillText(`SKAN Z ORBITY ${Math.round(orbita.wiersz / TEX_H * 100)}%`, cx, cy + R + 22); ctx.textAlign = 'left'; }
+  else if (wrak) {                                                  // anomalia metalu: przybliżone koło
+    const [a, b, wid] = orbitaNaEkran(wrak.ax, wrak.ay);
+    if (wid) {
+      const r = 1200 / OBW_M * 2 * Math.PI * R, al = 0.45 + Math.sin(t * 3) * 0.25;
+      ctx.strokeStyle = `rgba(255,150,70,${al})`; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(a, b, Math.max(6, r), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffb070'; ctx.fillText('ANOMALIA: METAL?', a + Math.max(6, r) + 6, b);
+    }
+  }
   if (orbita.cel) {
-    const [a, b] = naEkran(...orbita.cel); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.moveTo(a - 15, b); ctx.lineTo(a - 5, b); ctx.moveTo(a + 5, b); ctx.lineTo(a + 15, b);
-    ctx.moveTo(a, b - 15); ctx.lineTo(a, b - 5); ctx.moveTo(a, b + 5); ctx.lineTo(a, b + 15); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO · ' + poraDnia(orbita.cel[0]), a + 14, b - 10);
+    const [a, b, wid] = orbitaNaEkran(...orbita.cel);
+    if (wid) {
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.moveTo(a - 15, b); ctx.lineTo(a - 5, b); ctx.moveTo(a + 5, b); ctx.lineTo(a + 15, b);
+      ctx.moveTo(a, b - 15); ctx.lineTo(a, b - 5); ctx.moveTo(a, b + 5); ctx.lineTo(a, b + 15); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO · ' + poraDnia(orbita.cel[0]), a + 14, b - 10);
+    }
   }
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(`ORBITA · ${P.nazwa}`, cx, cy - R - 22);
+  ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
-  ctx.fillText(`doba ${P.doba} h · czas na orbicie ×${ORB_PRZYSP} · cień to noc`, cx, cy - R - 6);
+  ctx.fillText(`przeciągnij: obrót · kółko: przybliżenie · doba ${P.doba} h, na orbicie ×${ORB_PRZYSP}`, cx, Math.max(38, cy - R - 6));
   ctx.textAlign = 'left';
+  rysujMiniMape();
+}
+// Płaska mapa obu półkul (rzut walcowy) w rogu: ramka pokazuje środek widoku, kliknięcie obraca tam kulę.
+function miniGeometria() { const w = Math.min(300, W * 0.32), h = w / 2; return { x: 16, y: H - h - 78, w, h }; }
+function rysujMiniMape() {
+  const m = miniGeometria();
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(m.x - 4, m.y - 18, m.w + 8, m.h + 22);
+  ctx.fillStyle = '#8fe6ff'; ctx.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; ctx.fillText('MAPA PLANETY · OBIE PÓŁKULE', m.x, m.y - 6);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.tex, m.x, m.y, m.w, m.h);
+  const lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));   // noc: przyciemnione pasy
+  for (let i = 0; i < 64; i++) {
+    const lon = (i + 0.5) / 64 * 2 * Math.PI - Math.PI, sw = Math.cos(lon - lonS);
+    if (sw < 0.06) { ctx.fillStyle = `rgba(2,4,14,${Math.min(0.7, (0.06 - sw) * 2.5)})`; ctx.fillRect(Math.floor(m.x + i / 64 * m.w), m.y, Math.ceil(m.w / 64) + 1, m.h); }
+  }
+  const px = (x, y) => [m.x + (x / OBW_M + 0.5) * m.w, m.y + (y / (OBW_M / 2) + 0.5) * m.h];
+  const [vx, vy] = px(lonNaX(orbita.lon), latNaY(orbita.lat));
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.strokeRect(vx - m.w / 4 / orbita.zoom, vy - m.h / 2 / orbita.zoom, m.w / 2 / orbita.zoom, m.h / orbita.zoom);
+  if (orbita.cel) { const [a, b] = px(...orbita.cel); ctx.fillStyle = '#ffffff'; ctx.fillRect(a - 2, b - 2, 4, 4); }
+  if (wrak && orbita.wiersz >= TEX_H) { const [a, b] = px(wrak.ax, wrak.ay); ctx.strokeStyle = '#ffb070'; ctx.beginPath(); ctx.arc(a, b, 4, 0, 7); ctx.stroke(); }
+}
+function orbitaMini(mx, my) {
+  const m = miniGeometria();
+  if (mx < m.x || mx > m.x + m.w || my < m.y || my > m.y + m.h) return false;
+  orbita.lon = xNaLon(((mx - m.x) / m.w - 0.5) * OBW_M); orbita.lat = Math.max(-1.3, Math.min(1.3, yNaLat(((my - m.y) / m.h - 0.5) * OBW_M / 2))); orbita.rys = -1e9;
+  return true;
+}
+function orbitaObroc(dx, dy) {
+  const { R } = orbitaGeometria();
+  orbita.lon -= dx / R; orbita.lat = Math.max(-1.3, Math.min(1.3, orbita.lat + dy / R)); orbita.rys = -1e9;
 }
 function orbitaKlik(mx, my) {
-  if (orbita.wiersz < ORB_PX) { komunikat('Poczekaj na koniec skanu.'); return; }
+  if (orbitaMini(mx, my)) return;
+  if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
   const w = orbitaNaSwiat(mx, my); if (!w) return;
+  if (lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
   orbita.cel = w; orbitaUI();
 }
@@ -2170,7 +2249,9 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
-cv.addEventListener('wheel', (e) => { if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
+cv.addEventListener('wheel', (e) => {
+  if (orbita.aktywna) { e.preventDefault(); orbita.zoom = Math.min(8, Math.max(0.7, orbita.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); orbita.rys = -1e9; return; }
+  if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
 // Holomapa: przeciąganie przesuwa widok (mysz i dotyk), WSAD / strzałki też, C lub spacja wraca do gracza.
 function przesunMape(dx, dy) {                          // nie dalej niż poznany obszar (kafelki pamięci) z zapasem 1 km
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
@@ -2183,12 +2264,17 @@ function przesunMape(dx, dy) {                          // nie dalej niż poznan
 let ciagnij = null, klikMapy = null;
 cv.addEventListener('pointermove', (e) => {
   mysz = [e.clientX / Z, e.clientY / Z];
+  if (orbita.aktywna && orbita.ciagnij) { orbitaObroc((e.clientX - orbita.ciagnij[2]) / Z, (e.clientY - orbita.ciagnij[3]) / Z); orbita.ciagnij[2] = e.clientX; orbita.ciagnij[3] = e.clientY; }
   if (ciagnij && mapa.otwarta) {
     const ex = e.clientX - ciagnij[0], ey = e.clientY - ciagnij[1], s = 3 * mapa.zoom; ciagnij = [e.clientX, e.clientY];
     przesunMape(-(ex + 2 * ey) * MK / (2 * s), -(2 * ey - ex) * MK / (2 * s));
   }
 });
 addEventListener('pointerup', (e) => {
+  if (orbita.aktywna && orbita.ciagnij) {
+    if (Math.hypot(e.clientX - orbita.ciagnij[0], e.clientY - orbita.ciagnij[1]) < 6 && e.target === cv) orbitaKlik(e.clientX / Z, e.clientY / Z);
+    orbita.ciagnij = null; cv.style.cursor = '';
+  }
   if (klikMapy && mapa.otwarta && Math.hypot(e.clientX - klikMapy[0], e.clientY - klikMapy[1]) < 6 && e.target === cv) mapaKlik(e.clientX, e.clientY);
   klikMapy = null; ciagnij = null; cv.style.cursor = '';
 });
@@ -2196,7 +2282,7 @@ cv.addEventListener('pointercancel', () => { ciagnij = null; });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
 cv.addEventListener('pointerdown', (e) => {
   mysz = [e.clientX / Z, e.clientY / Z];
-  if (orbita.aktywna) { orbitaKlik(e.clientX / Z, e.clientY / Z); return; }
+  if (orbita.aktywna) { orbita.ciagnij = [e.clientX, e.clientY, e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
   if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; klikMapy = [e.clientX, e.clientY, 0]; cv.style.cursor = 'grabbing'; return; }
   if (probki.otwarte || (gracz.jazda && turbo)) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));

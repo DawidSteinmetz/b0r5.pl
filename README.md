@@ -806,7 +806,7 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   (szczyty), oceaniczna (morze z wyspą), leśna (wzgórza z lasem), wulkaniczna (lawa),
   gazowa (morze chmur z miastem w obłokach), miasto (wieżowce), bagienna, skalista.
   Od 21:00 do 6:00 (zegar tabletu) jest noc z gwiazdami i światłami okien. Rama zależy od
-  miejsca: ośmiokątne okno z grafiki `assets/widoki/rama-okna.webp` (biuro, hotel, kantyna, sklep, garaż; `RAMA_OKNA` w `js/rdzen/scena.js`: rogi w proporcji, rozciągają się proste odcinki), wrota hangaru (hangar,
+  miejsca: ośmiokątne okno z grafiki `assets/widoki/rama-okna.webp` (biuro, hotel, kantyna, sklep, garaż; `RAMA_OKNA` w `js/rdzen/scena.js`: rogi w proporcji, rozciągają się proste odcinki; okno wyśrodkowane między paskiem stanu a dokiem, `ustawMarginesy`), wrota hangaru (hangar,
   port, pokład) albo otwarty widok (bankomat, inne). Scena ustawiona przez MG wygrywa,
   dopóki postać nie zmieni miejsca (liczy się nowsza zmiana).
 - **Start:** na pokładzie statku po obsłudze naziemnej Nawigacja pokazuje „Start”. Wszyscy na

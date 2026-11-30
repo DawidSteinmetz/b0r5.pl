@@ -85,7 +85,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
-// w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Bez fauny, wraku, skanu i SQL.
+// w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Bez fauny i wraku.
 
 // ---------- Jądro ziarna: hash na liczbach całkowitych (ten sam wzór da się przepisać 1:1 do PHP) ----------
 function hash(s, x, y) {
@@ -139,8 +139,19 @@ function wysokosc(x, y) {
   const wzg = fbm(S + 2, wx / 140, wy / 140, 4);
   const g = 1 - Math.abs(fbm(S + 3, wx / 420, wy / 420, 3));
   const lad = Math.max(0, kont + 0.15);
-  return kont * 34 + wzg * 7 + g * g * g * g * 55 * P.gory * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9 - P.morze + 10;
+  const h = kont * 34 + wzg * 7 + g * g * g * g * 55 * P.gory * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9 - P.morze + 10;
+  // Rzeki: koryta wzdłuż linii zerowych osobnego szumu (meandrują), płytkie (da się przejść brodem), z doliną
+  // wokół. Na nizinach pełne, ku górom zanikają (tam są źródła). Uproszczenie: prawdziwa sieć spływu wg
+  // MECHANIKA.md rozdz. 6 policzy się raz z mapy wysokości.
+  if (h <= 0.3 || h > 40) return h;
+  const r = rzeka(wx, wy), zanik = Math.min(1, (40 - h) / 16);
+  if (r >= RZ_DOLINA) return h;
+  const dol = 1 - r / RZ_DOLINA, kor = Math.max(0, 1 - r / RZ_SZER);
+  const hd = h - (h - 1.2) * dol * dol * 0.55 * zanik;                  // łagodna dolina
+  return hd + (-0.6 - hd) * Math.min(1, kor * 2.2) * zanik;             // koryto ok. 0,6 m pod lustrem
 }
+const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
+function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
 function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
 function biom(h, m) {
   if (h < 0) return 'woda';
@@ -518,15 +529,16 @@ function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
 }
 
 // ---------- Holomapa: co odkryte (byłeś w zasięgu wzroku) i co przeskanowane (skaner, tylko w bezruchu) ----------
-// Pamięć mapy to siatka 8×8 m (1024×1024 komórek ≈ 8 km wokół lądowiska): 0 nieznane, 1 przeskanowane, 2 odkryte.
+// Pamięć mapy to siatka 8×8 m (1024×1024 komórek ≈ 8 km wokół lądowiska): 0 nieznane, 1 skan z orbity (przybliżony,
+// bloki 64 m), 2 skaner naziemny, 3 odkryte wzrokiem.
 // W grze docelowo trafi do SQL jako drzewo czwórkowe skanów gracza (MECHANIKA.md, rozdz. 5 i 9).
 const MK = 8, MR = 1024, SKAN_M = 600, SKAN_S = 2.5;
-const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
+const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, orbita: 0, orbitaKrok: -1, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
 function mapaReset(x, y) {
   mapa.cv = document.createElement('canvas'); mapa.cv.width = mapa.cv.height = MR; mapa.g = mapa.cv.getContext('2d');
   mapa.poz = document.createElement('canvas'); mapa.poz.width = mapa.poz.height = MR; mapa.gp = mapa.poz.getContext('2d');
   mapa.x0 = Math.floor(x / MK) - MR / 2; mapa.y0 = Math.floor(y / MK) - MR / 2;
-  mapa.znane.fill(0); mapa.odkryte = mapa.skan = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
+  mapa.znane.fill(0); mapa.odkryte = mapa.skan = mapa.orbita = 0; mapa.orbitaKrok = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
 }
 function oznacz(i, j, poziom) {
   const u = i - mapa.x0, v = j - mapa.y0;
@@ -536,12 +548,13 @@ function oznacz(i, j, poziom) {
   mapa.znane[k] = poziom;
   const x = (i + 0.5) * MK, y = (j + 0.5) * MK, h = wysokosc(x, y);
   let kol;
-  if (!by) {                                                   // poziomice co 8 m: przy pierwszym poznaniu komórki, wzrokiem albo skanem
+  if (by < 2) {                                                // poziomice co 8 m: przy pierwszym poznaniu z bliska, wzrokiem albo skanem
     const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
     if (poziomica) { mapa.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.8)'; mapa.gp.fillRect(u, v, 1, 1); }
   }
-  if (poziom === 2) {
-    mapa.odkryte++; if (by === 1) mapa.skan--;
+  if (by === 1) mapa.orbita--;
+  if (poziom === 3) {
+    mapa.odkryte++; if (by === 2) mapa.skan--;
     const b = biom(h, wilgotnosc(x, y));
     if (b === 'woda') kol = mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
     else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
@@ -567,13 +580,56 @@ function odkrywaj() {
   mapa.ostatni = p;
   const os = mapa.slad[mapa.slad.length - 1];
   if (!os || Math.hypot(p[0] - os[0], p[1] - os[1]) > 12) { mapa.slad.push(p); if (mapa.slad.length > 6000) mapa.slad.shift(); }
-  kolo(p[0], p[1], 0, gracz.jazda ? 72 : 52, 2);
+  kolo(p[0], p[1], 0, gracz.jazda ? 72 : 52, 3);
 }
 function skanujKrok() {                              // pierścień skanu rośnie przez SKAN_S sekund
   const s = mapa.skanuje; if (!s) return;
   const r = Math.min(1, (performance.now() - s.t0) / 1000 / SKAN_S) * SKAN_M;
-  kolo(s.x, s.y, Math.max(0, s.r - MK), r, 1); s.r = r;
+  kolo(s.x, s.y, Math.max(0, s.r - MK), r, 2); s.r = r;
   if (r >= SKAN_M) { mapa.skany.push([s.x, s.y]); mapa.skanuje = null; komunikat('Skan zakończony: teren w promieniu 600 m na holomapie.'); }
+}
+// Skan z orbity: lądownik przed zejściem przeczesuje cały obszar mapy w blokach 64 m. Daje przybliżone
+// kontynenty i wody, góry, większe lasy (blok w ¾ leśny) i zarysy rzek. Liczony po kilka rzędów na klatkę.
+const ORB = 8;                                            // blok = 8×8 komórek mapy = 64 m
+function orbitaKrok() {
+  if (mapa.orbitaKrok < 0) return;
+  const n = MR / ORB, t0 = performance.now();
+  while (mapa.orbitaKrok < n && performance.now() - t0 < 4) {
+    const bv = mapa.orbitaKrok++;
+    for (let bu = 0; bu < n; bu++) {
+      const x = (mapa.x0 + bu * ORB + ORB / 2) * MK, y = (mapa.y0 + bv * ORB + ORB / 2) * MK, d = ORB * MK / 4;
+      let hs = 0, las = 0, woda = 0;
+      for (const [ox, oy] of [[-d, -d], [d, -d], [-d, d], [d, d]]) {
+        const h = wysokosc(x + ox, y + oy); hs += h / 4;
+        if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy)) === 'las') las++;
+      }
+      const wx = x + 60 * fbm(S + 11, x / 380, y / 380, 3), wy = y + 60 * fbm(S + 13, x / 380, y / 380, 3);
+      const rz = woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
+      let kol;
+      if (woda >= 3) kol = mieszaj([22, 70, 110], [8, 26, 52], Math.min(1, -hs / 12));
+      else if (hs > 42) kol = mieszaj([150, 140, 125], [225, 230, 235], Math.min(1, (hs - 42) / 22));
+      else if (hs > 24) kol = mieszaj([95, 105, 85], [150, 140, 120], (hs - 24) / 18);
+      else if (las >= 3) kol = mieszaj(P.g.rosliny, [10, 40, 20], 0.55);
+      else kol = mieszaj(P.g.rosliny, [150, 150, 110], 0.45);
+      kol = mieszaj(kol, [70, 150, 170], 0.35);                         // przygaszone, „holograficzne”: to tylko przybliżenie
+      mapa.g.fillStyle = rgb(kol);
+      for (let v = 0; v < ORB; v++) for (let u = 0; u < ORB; u++) {
+        const k = (bv * ORB + v) * MR + bu * ORB + u;
+        if (mapa.znane[k]) continue;
+        mapa.znane[k] = 1; mapa.orbita++; mapa.g.fillRect(bu * ORB + u, bv * ORB + v, 1, 1);
+      }
+      if (rz) {                                                   // zarys rzeki: próbki co 16 m w bloku, cienka linia
+        mapa.g.fillStyle = 'rgb(95,190,240)';
+        for (let v = 0; v < ORB; v += 2) for (let u = 0; u < ORB; u += 2) {
+          const k = (bv * ORB + v) * MR + bu * ORB + u; if (mapa.znane[k] !== 1) continue;
+          const px = (mapa.x0 + bu * ORB + u + 1) * MK, py = (mapa.y0 + bv * ORB + v + 1) * MK;
+          const qx = px + 60 * fbm(S + 11, px / 380, py / 380, 3), qy = py + 60 * fbm(S + 13, px / 380, py / 380, 3);
+          if (rzeka(qx, qy) < RZ_SZER * 1.6) mapa.g.fillRect(bu * ORB + u, bv * ORB + v, 2, 2);
+        }
+      }
+    }
+  }
+  if (mapa.orbitaKrok >= n) { mapa.orbitaKrok = -1; if (!desant.aktywny) komunikat('Skan z orbity gotowy: kontynenty, góry, lasy i rzeki na holomapie (M).'); }
 }
 function wBezruchu() {
   if (gracz.jazda) return Math.hypot(smig.vx, smig.vy) < 0.6;
@@ -643,16 +699,16 @@ function rysujMapeW() {
   ctx.fillStyle = 'rgba(120,230,255,.035)'; for (let y = (t * 30) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
   // Nagłówek i legenda.
   const L = Math.max(16, W - 300), T = 16;
-  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 150);
-  ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 150);
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 168);
+  ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 168);
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
-  const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
+  const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgb(95,125,110)', 'z orbity (przybliżone, rzeki)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
   leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
   const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
   ctx.fillStyle = '#cfeff8';
-  ctx.fillText(`odkryto ${km2(mapa.odkryte)} km² · skan ${km2(mapa.skan)} km²`, L, T + 116);
-  ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 134);
+  ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · orbita ${km2(mapa.orbita)} km²`, L, T + 134);
+  ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 152);
   ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
   ctx.fillText('M lub Esc: zamknij · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
   ctx.textAlign = 'left';
@@ -910,7 +966,7 @@ function desantKoniec(cicho) {
   desant.aktywny = false;
   przejmijSlot(gracz.slot);
   document.getElementById('pomin').hidden = true;
-  if (!cicho) komunikat(gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.');
+  if (!cicho) komunikat((gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.') + ' Skan z orbity na holomapie (M).');
 }
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
@@ -1022,7 +1078,7 @@ function kierunek() {
 }
 
 function ruch(dt) {
-  siec.krok(dt);
+  siec.krok(dt); orbitaKrok();
   if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
   let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {

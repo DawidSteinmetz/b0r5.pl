@@ -798,14 +798,14 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   niebo). Serwer podaje `widok_miejsca` (`SCENA_WIDOKI_MIEJSC` w `api/sceny.php`), kadr obrazów opisuje `WIDOKI_MIEJSC`
   w `js/rdzen/scena.js`. Dzień: niebo w kolorze poświaty słońc układu i tarcza gwiazdy; noc: czerń, gwiazdy i planeta
   macierzysta z fazą, jeśli jest nad horyzontem (`polozenieNaNiebie` w `js/rdzen/astro.js`); zmierzch łączy oba obrazy.
-  Okno wychodzi na południe, a cała półkula nieba mieści się w pasie nad horyzontem. Obrazów nie ma w pamięci
+  Okno wychodzi na południe, a cała półkula nieba mieści się w pasie nad horyzontem. Obrazów dnia i nocy nie ma w pamięci
   offline (`sw.js`): bez nich rysuje się zwykły krajobraz.
 - **Widok za oknem:** postać stojąca w lokacji na planecie widzi na pulpicie krajobraz tej
   planety. Krajobraz zależy od pola `typ` planety w katalogu: pustynna (wydmy), lodowa
   (szczyty), oceaniczna (morze z wyspą), leśna (wzgórza z lasem), wulkaniczna (lawa),
   gazowa (morze chmur z miastem w obłokach), miasto (wieżowce), bagienna, skalista.
   Od 21:00 do 6:00 (zegar tabletu) jest noc z gwiazdami i światłami okien. Rama zależy od
-  miejsca: okno ze szprosami (biuro, hotel, kantyna, sklep, garaż), wrota hangaru (hangar,
+  miejsca: ośmiokątne okno z grafiki `assets/widoki/rama-okna.webp` (biuro, hotel, kantyna, sklep, garaż; `RAMA_OKNA` w `js/rdzen/scena.js`: rogi w proporcji, rozciągają się proste odcinki), wrota hangaru (hangar,
   port, pokład) albo otwarty widok (bankomat, inne). Scena ustawiona przez MG wygrywa,
   dopóki postać nie zmieni miejsca (liczy się nowsza zmiana).
 - **Start:** na pokładzie statku po obsłudze naziemnej Nawigacja pokazuje „Start”. Wszyscy na

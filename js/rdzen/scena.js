@@ -218,10 +218,19 @@ function geometriaOknaKomrk(w, h) {
   ] };
 }
 
-// Wnętrza z ramą: okno budynku (szyby na środku wzoru, ściana dookoła) i wrota hangaru (widok na całą
-// szerokość, rama tylko u góry i u dołu).
+// Wnętrza z ramą: okno budynku (grafika RAMA_OKNA na cały ekran) i wrota hangaru (kwadratowy wzór: widok na
+// całą szerokość, rama tylko u góry i u dołu).
 const OKNA_BUDYNKOW = ['biuro', 'hotel', 'kantyna', 'sklep', 'garaz'];
 const HANGARY = ['hangar', 'port', 'poklad'];
+
+// Rama okna budynku: obraz z przezroczystym otworem [x0, y0, x1, y1]. `rogi` [lewy, górny, prawy, dolny] to szerokości
+// pasów, które zachowują proporcje; rozciągają się tylko proste odcinki między nimi, więc rama pasuje do każdego ekranu.
+const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233] };
+function skalaRamy(W, H) {
+  const [l, g, p, d] = RAMA_OKNA.rogi;
+  const s = Math.max(0.34, Math.min(W / RAMA_OKNA.szer, H / RAMA_OKNA.wys)); // na telefonie rama nie robi się za cienka
+  return Math.min(s, W / (l + p + 1), H / (g + d + 1));
+}
 
 // Boczne iluminatory w burcie okrętu: rząd prostokątnych okien na środku wzoru (na telefonie w pionie
 // widać jedno–dwa, na szerokim ekranie cały rząd).
@@ -1269,8 +1278,11 @@ export function utworzScene(canvas) {
 
   // Widoczna część sceny: ekran, a przy ramie (okno budynku, wrota hangaru) tylko jej otwór.
   function kadrWidoku() {
-    const okno = OKNA_BUDYNKOW.includes(stan.wnetrze), hangar = HANGARY.includes(stan.wnetrze);
-    const [l, p, g, d] = okno ? [0.1, 0.9, 0.26, 0.74] : hangar ? [0, 1, 0.32, 0.7] : [0, 1, 0, 1];
+    if (OKNA_BUDYNKOW.includes(stan.wnetrze) && obrazGrafiki(RAMA_OKNA.plik)) {
+      const s = skalaRamy(w, h), [x0, y0, x1, y1] = RAMA_OKNA.otwor;
+      return { x: x0 * s, y: y0 * s, w: w - (x0 + RAMA_OKNA.szer - x1) * s, h: h - (y0 + RAMA_OKNA.wys - y1) * s };
+    }
+    const [l, p, g, d] = HANGARY.includes(stan.wnetrze) ? [0, 1, 0.32, 0.7] : [0, 1, 0, 1];
     const x = Math.max(w * l, -kadrX), y = Math.max(h * g, -kadrYTeraz);
     return { x, y, w: Math.min(w * p, ekranW - kadrX) - x, h: Math.min(h * d, ekranH - kadrYTeraz) - y };
   }
@@ -1449,28 +1461,36 @@ export function utworzScene(canvas) {
     rysujRame(stan.wnetrze);
   }
 
-  // Rama okna (biuro, hotel…) albo wrota hangaru, na kwadratowym wzorze. Na zewnątrz — bez ramy.
+  // Okno budynku: rama złożona z dziewięciu części (rogi w proporcji), liczona raz na rozmiar ekranu.
+  let ramaOkna = null; // { klucz, plotno }
+  function rysujRameOkna() {
+    const img = obrazGrafiki(RAMA_OKNA.plik);
+    if (!img || w < 2 || h < 2) return;
+    const klucz = `${w}x${h}x${dpr}`;
+    if (ramaOkna?.klucz !== klucz) {
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      const g = c.getContext('2d'), s = skalaRamy(w, h) * dpr, [l, gora, p, d] = RAMA_OKNA.rogi;
+      // Granice części w całych pikselach, żeby między nimi nie było szpar.
+      const zx = [0, l, RAMA_OKNA.szer - p, RAMA_OKNA.szer], zy = [0, gora, RAMA_OKNA.wys - d, RAMA_OKNA.wys];
+      const nx = [0, Math.round(l * s), c.width - Math.round(p * s), c.width];
+      const ny = [0, Math.round(gora * s), c.height - Math.round(d * s), c.height];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        if (i === 1 && j === 1) continue; // sam otwór
+        g.drawImage(img, zx[i], zy[j], zx[i + 1] - zx[i], zy[j + 1] - zy[j], nx[i], ny[j], nx[i + 1] - nx[i], ny[j + 1] - ny[j]);
+      }
+      ramaOkna = { klucz, plotno: c };
+    }
+    ctx.drawImage(ramaOkna.plotno, 0, 0, w, h);
+  }
+
+  // Rama okna (biuro, hotel…) na cały ekran albo wrota hangaru na kwadratowym wzorze. Na zewnątrz — bez ramy.
   function rysujRame(wnetrze) {
-    const okno = OKNA_BUDYNKOW.includes(wnetrze);
-    const hangar = HANGARY.includes(wnetrze);
-    if (!okno && !hangar) return;
+    if (OKNA_BUDYNKOW.includes(wnetrze)) { rysujRameOkna(); return; }
+    if (!HANGARY.includes(wnetrze)) return;
     ctx.save();
     ctx.fillStyle = '#0a0e12';
-    if (okno) {
-      // Okno z trzema szybami i ślemieniem na środku wzoru; dookoła ściana w kolorze ramy.
-      const L = w * 0.1, R = w * 0.9, T = h * 0.26, B = h * 0.74;
-      const r = Math.max(10, w * 0.018);
-      ctx.fillRect(0, 0, w, T + r); ctx.fillRect(0, B - r * 1.6, w, h - B + r * 1.6);
-      ctx.fillRect(0, T, L + r, B - T); ctx.fillRect(R - r, T, w - R + r, B - T);
-      ctx.fillRect(w / 3 - r / 4, T, r / 2, B - T); ctx.fillRect((2 * w) / 3 - r / 4, T, r / 2, B - T);
-      ctx.fillRect(L, T + (B - T) * 0.25, R - L, r / 2.5);
-      // krawędź ramy i odbicie w szybie
-      ctx.strokeStyle = 'rgba(120, 130, 140, 0.25)'; ctx.lineWidth = 1.5;
-      ctx.strokeRect(L + r, T + r, R - L - 2 * r, B - T - r * 2.6);
-      const g = ctx.createLinearGradient(L, T, R, B);
-      g.addColorStop(0, 'rgba(255,255,255,0.06)'); g.addColorStop(0.4, 'rgba(255,255,255,0)'); g.addColorStop(0.6, 'rgba(255,255,255,0.04)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(L + r, T + r, R - L - 2 * r, B - T - r * 2.6);
-    } else if (stan.kadlub === 'isd') {
+    if (stan.kadlub === 'isd') {
       rysujHangarIsd();
     } else {
       // Wrota hangaru: cały środek to widok; strop z lampami u góry, posadzka z pasami u dołu.
@@ -1630,7 +1650,7 @@ export function utworzScene(canvas) {
   function rysujSwiat(t, dt, ruch) {
     const zHangaru = !stan.okno && stan.scena !== 'powierzchnia' && stan.scena !== 'start' && HANGARY.includes(stan.wnetrze);
     const zRama = OKNA_Z_RAMA.includes(stan.okno) || zHangaru
-      || (stan.scena === 'powierzchnia' && (OKNA_BUDYNKOW.includes(stan.wnetrze) || HANGARY.includes(stan.wnetrze)));
+      || (stan.scena === 'powierzchnia' && HANGARY.includes(stan.wnetrze));
     const bok = zRama ? Math.max(ekranW, ekranH) : 0;
     w = zRama ? bok : ekranW; h = zRama ? bok : ekranH;
     kadrX = zRama ? (ekranW - bok) / 2 : 0;

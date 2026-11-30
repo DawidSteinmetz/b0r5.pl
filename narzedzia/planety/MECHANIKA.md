@@ -604,3 +604,38 @@ Quest z nową, nieodkrytą planetą zapisuje jej układ w bazie od razu, gdy pow
 moduł, powstają przy wczytaniu jego pulpitu. Nowy wrak wybiera gwiazdę spoza katalogu, jeśli taka jest. Wrak
 wylosowany wcześniej zostaje w swoim miejscu i dostaje planetę w bazie. Jeśli jego gwiazda jest już skatalogowana,
 układ jest od razu odkryty. Miejsca nie ma w plikach repo, zapisuje je serwer. Bez migracji 125 wrak działa jak dotąd.
+
+## 26. Desant: Sentinele i lot liczony przez serwer
+
+Sentinele są wyposażeniem hangaru (`mapa_floty_jednostki.sentinel_liczba`, migracja 126, `api/desant.php`). Każdy ISD
+dostaje na początek 4. Każdy Sentinel to osobny desant z własnym lądowiskiem, więc kapitan może wysłać kilka naraz.
+Lądowiska muszą leżeć co najmniej 60 m od siebie. To część serwerowa: konsola „Desant” na mostku i zapis rozkazów
+oddziału dochodzą w kolejnych etapach. Tylko gra właściwa.
+
+**Warunki.** Okręt jest na orbicie: nie w skoku, locie ani manewrze. Planeta musi mieć powierzchnię w bazie: odkryta
+przy gwieździe szumu (po skanie z orbity) albo z map, z wyglądem ustalonym przez MG. Bez niej gra odpowiada „Warunki
+pogodowe uniemożliwiają desant”. MG może zakazać desantu w konsoli, w zakładce „Planety”. Wtedy odpowiedź brzmi
+„Rozkazy mówią wyraźnie: nie desantować się na tej planecie”. Na planecie 100% oceanu nie ma lądowania. Serwer nie liczy
+terenu, więc miejsce na lądzie wybiera przeglądarka.
+
+**Lot z orbity**
+
+| Etap | Czas |
+|---|---|
+| wyjście z hangaru | 2 min |
+| dolot na bliską orbitę | zależnie od orbity okrętu (`floty_dolot_minuty`), z bliskiej 0 |
+| przelot nad cel | 1–5 min: od miejsca pod okrętem po drugą stronę planety |
+| atmosfera i lądowanie | 3 min |
+
+Z bliskiej orbity wychodzi 6–10 min. Dla Sentinela nie używamy lotu w atmosferze z 046: na drugą stronę planety
+wielkości Ziemi trwałby prawie dobę. Serwer zapisuje czasy przy starcie, a etap zawsze wynika z nich, więc jest ten
+sam dla wszystkich i nie zależy od otwartej gry. Pierwsze lądowanie trafia do katalogu odkryć z czasem dotknięcia
+ziemi. Ziarno powierzchni powstaje już przy starcie, żeby można było pokazać podejście.
+
+**Powrót** trwa tyle samo, liczony od bieżącej orbity okrętu, i wymaga okrętu przy planecie. Jeśli okręt odleci, zanim
+prom dotrze, prom wraca na lądowisko. Liczy się miejsce okrętu w chwili powrotu, a nie w chwili odczytu.
+
+**Dowodzenie.** Rozkazy wydaje kapitan (dowódca floty okrętu). Gdy jego postaci nie ma na pokładzie, rozkazy wydaje
+pierwszy oficer, jeśli sam jest na pokładzie. Wyznacza go kapitan spośród załogi na okręcie (`okrety_zastepcy`). Nie
+wybiera go stopień, bo gość, nawet wyższy stopniem, nie dostaje uprawnień bez zgody kapitana. Pozostali na pokładzie i
+konta z dostępem do okrętu tylko patrzą. MG może wszystko.

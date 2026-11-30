@@ -81,6 +81,7 @@ require __DIR__ . '/ttd.php';
 require __DIR__ . '/wywiad.php';
 require __DIR__ . '/planety.php';
 require __DIR__ . '/nasluch.php';
+require __DIR__ . '/desant.php';
 
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS'])]);
 session_name('dp_sesja');
@@ -414,10 +415,11 @@ obsluz_publiczne($akcja, $post);
 obsluz_ttd($akcja, $post);
 obsluz_wywiad($akcja, $post);
 obsluz_widocznosc($akcja, $post);
-// Planety z ziarna, wrak Jedi i nasłuch: tylko gra właściwa (instancje nie mają tabel 117–120, 122 i 124 ani układów z 123).
+// Planety z ziarna, wrak Jedi i nasłuch: tylko gra właściwa (instancje nie mają tabel 117–120, 122 i 124–126 ani układów z 123).
 if (instancja_kod() === null) {
     obsluz_planety($akcja, $post);
     obsluz_nasluch($akcja, $post);
+    obsluz_desant($akcja, $post);
 }
 
 switch ($akcja) {

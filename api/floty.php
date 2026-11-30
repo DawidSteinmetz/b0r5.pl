@@ -1253,6 +1253,8 @@ function floty_moje_jednostki(string $login): array
 function floty_aktualizuj_ruch(): void
 {
     if (!tabela_sql_dostepna('mapa_rozkazy_skokow_jednostki')) return;
+    // Sentinele (api/desant.php) — zanim ruszą okręty: prom, który zdążył przed odlotem okrętu, jest w hangarze.
+    if (function_exists('desant_domknij_cicho')) desant_domknij_cicho();
     // Lot ręczny z mostka (api/lot_reczny.php) — przed domknięciem manewrów, by kurs z mapy przejął ster.
     if (function_exists('lot_reczny_aktualizuj')) lot_reczny_aktualizuj();
     // Starcia (api/starcia.php): ucieczka obrońcy, termin walki.

@@ -131,7 +131,7 @@ function planety_ladowanie(array $u, array $r, array $we): never
     $x = (float) $we['x']; $y = (float) $we['y'];
     $obwod = 64000 * (int) $r['srednica_km'] / 12742;      // m świata gry, jak OBW_M w prototypie
     if (!is_finite($x) || !is_finite($y) || abs($x) > $obwod / 2 + 1 || abs($y) > $obwod / 4 + 1) blad('Lądowisko leży poza planetą.');
-    $q = polaczenie_bazy()->prepare('UPDATE planety_odkrycia SET powierzchnia_ziarno=?, lad_x=?, lad_y=?, lad_konto=?, lad_utc=UTC_TIMESTAMP()
+    $q = polaczenie_bazy()->prepare('UPDATE planety_odkrycia SET powierzchnia_ziarno=COALESCE(powierzchnia_ziarno, ?), lad_x=?, lad_y=?, lad_konto=?, lad_utc=UTC_TIMESTAMP()
         WHERE ziarno=? AND lad_utc IS NULL');
     $q->execute([random_int(1, 4294967295), $x, $y, (string) $u['login'], (int) $r['ziarno']]);
     odpowiedz(['planeta' => planeta_widok(planety_odkrycie((int) $r['ziarno'])), 'pierwsze' => $q->rowCount() > 0]);

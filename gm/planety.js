@@ -24,6 +24,14 @@ export async function panelPlanet(kontener) {
     catch (e) { info.append(msg(e.message)); }
   };
 
+  const zakaz = async (p) => {
+    wyczysc(info);
+    try {
+      p.zakaz = (await api('mg_desant_zakaz', { planeta_id: p.id, zakaz: !p.zakaz })).zakaz; rysuj();
+      info.append(msg(p.zakaz ? `${p.nazwa}: rozkazy zabraniają desantu.` : `${p.nazwa}: zakaz desantu zniesiony.`, 'ok'));
+    } catch (e) { info.append(msg(e.message)); }
+  };
+
   function rysuj() {
     const t = bezOgonkow(szukaj.value.trim()), f = filtr.value;
     const pasuje = planety.filter((p) => (!t || bezOgonkow(p.nazwa).includes(t))
@@ -31,11 +39,12 @@ export async function panelPlanet(kontener) {
     licznik.textContent = pasuje.length > NAJWIECEJ ? `Pokazuję ${NAJWIECEJ} z ${pasuje.length}. Wpisz nazwę, aby zawęzić listę.` : `Planet: ${pasuje.length}`;
     wyczysc(lista).append(h('table', h('tr', h('th', 'Planeta'), h('th', 'Skąd'), h('th', 'Powierzchnia'), h('th', '')),
       ...pasuje.slice(0, NAJWIECEJ).map((p) => h('tr',
-        h('td', p.nazwa, p.typ ? h('div.slaby', p.typ) : null),
+        h('td', p.nazwa, p.typ ? h('div.slaby', p.typ) : null, p.zakaz ? h('div.slaby', 'zakaz desantu') : null),
         h('td', p.kategoria === 'nieodkryta' ? 'quest, jeszcze nieodkryta' : p.odkryta ? 'odkryta' : 'mapa galaktyki', p.kategoria !== 'jawna' && !p.odkryta ? h('div.slaby', p.kategoria) : null),
         h('td', p.ziarno === null ? (p.odkryta ? 'z ziarna' : 'nieustalona') : h('span', 'ustalił MG', h('div.slaby', `${p.zmienil}, ${kiedy(p.zmieniono_utc)}`))),
         h('td', h('div.rzad',
           p.kategoria === 'nieodkryta' ? h('span.slaby', 'edycja po odkryciu') : h('button.btn.glowny', { type: 'button', onclick: () => otworz(p) }, 'Ustal powierzchnię'),
+          p.zakaz == null ? null : h('button.btn', { type: 'button', 'aria-pressed': String(p.zakaz), onclick: () => zakaz(p) }, p.zakaz ? 'Znieś zakaz desantu' : 'Zakaż desantu'),
           p.ziarno === null ? null : h('button.btn.zly', { type: 'button', onclick: () => przywroc(p) }, 'Usuń ustawienia')))))));
   }
   async function wczytaj() { ({ planety } = await api('mg_planety')); rysuj(); }

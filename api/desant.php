@@ -1,0 +1,415 @@
+<?php
+// Desant z okrętu na planetę (narzedzia/planety/MECHANIKA.md 26, migracja 126). Tylko gra właściwa.
+//
+//   GET  api/?a=desant_stan[&okret=…]                       okręt, planeta, hangar Sentineli i trwające desanty
+//   GET  api/?a=desant_plan&okret=…&x=…&y=…                 czasy lotu do wskazanego miejsca (nic nie zapisuje)
+//   POST api/?a=desant_start {okret, planeta_id, x, y}      start jednego Sentinela; kolejny to kolejny rozkaz
+//   POST api/?a=desant_powrot {id}                          powrót Sentinela z powierzchni do hangaru
+//   POST api/?a=desant_zastepca {okret, login}              kapitan wyznacza pierwszego oficera (pusty login: odwołuje)
+//   POST api/?a=mg_desant_zakaz {planeta_id, zakaz}         (MG) rozkaz „nie desantować się na tej planecie”
+//
+// Sentinele są wyposażeniem hangaru (mapa_floty_jednostki.sentinel_liczba). Etap lotu zawsze wynika z czasów zapisanych
+// przy starcie, więc jest ten sam dla wszystkich i nie zależy od tego, kto ma otwartą grę. x, y: metry świata gry
+// z prototypu planety (x na wschód, y na południe, 0 = południk 0 i równik).
+
+declare(strict_types=1);
+
+const DESANT_HANGAR_S = 120;                  // wyjście z hangaru albo wejście do niego
+const DESANT_PRZELOT_S = [60, 300];           // przelot po orbicie nad cel: najbliżej i na drugą stronę planety
+const DESANT_ATMOSFERA_S = 180;               // wejście w atmosferę i lądowanie albo start i wznoszenie
+const DESANT_OBROT = 120.0;                   // zwrotność promu do czasu dolotu (jak Lambda)
+const DESANT_ODSTEP_M = 60.0;                 // najmniejsza odległość między lądowiskami
+const DESANT_POGODA = 'Warunki pogodowe uniemożliwiają desant.';
+const DESANT_ZAKAZ = 'Rozkazy mówią wyraźnie: nie desantować się na tej planecie.';
+
+function desant_dostepny(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try {
+            $db = polaczenie_bazy();
+            $db->query('SELECT ladowanie_utc, powrot_do_utc FROM desanty LIMIT 0');
+            $db->query('SELECT login FROM okrety_zastepcy LIMIT 0');
+            $db->query('SELECT planeta_id FROM planety_desant_zakaz LIMIT 0');
+            $db->query('SELECT sentinel_liczba FROM mapa_floty_jednostki LIMIT 0');
+            $jest = odkrycia_dostepne();
+        } catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+// ---------- łańcuch dowodzenia ----------
+
+// Okręt, na którym jest postać konta (0: na żadnym). Odczyt jest kosztowny, więc raz na żądanie dla każdego konta.
+function desant_okret_postaci(array $u): int
+{
+    static $cache = [];
+    return $cache[(string) $u['id']] ??= bitwa_na_pokladzie($u);
+}
+
+function desant_zastepca(int $okret): ?string
+{
+    $q = polaczenie_bazy()->prepare('SELECT login FROM okrety_zastepcy WHERE obiekt_id=?');
+    $q->execute([$okret]);
+    $login = $q->fetchColumn();
+    return $login === false ? null : (string) $login;
+}
+
+// Kapitan jest obecny, gdy jego postać jest na pokładzie tego okrętu. Kapitan NPC albo jego brak liczy się jak nieobecność.
+function desant_kapitan_obecny(int $okret): bool
+{
+    foreach (uzytkownicy() as $k) {
+        if (($k['rola'] ?? '') !== 'mg' && wskazniki_kapitan('okret:' . $okret, $k) && desant_okret_postaci($k) === $okret) return true;
+    }
+    return false;
+}
+
+// Rola konta w desancie: mg, kapitan, zastepca (pierwszy oficer, gdy kapitana nie ma), zaloga (tylko patrzy) albo null.
+function desant_rola(array $u, int $okret): ?string
+{
+    if (widocznosc_jest_mg($u)) return 'mg';
+    if (wskazniki_kapitan('okret:' . $okret, $u)) return 'kapitan';
+    $tu = desant_okret_postaci($u) === $okret;
+    $zastepca = desant_zastepca($okret);
+    if ($tu && $zastepca !== null && mb_strtolower($zastepca) === mb_strtolower((string) $u['login']) && !desant_kapitan_obecny($okret)) return 'zastepca';
+    if ($tu) return 'zaloga';
+    $q = polaczenie_bazy()->prepare('SELECT 1 FROM mapa_obiekty_dostep WHERE obiekt_id=? AND LOWER(konto_login)=LOWER(?) LIMIT 1');
+    $q->execute([$okret, (string) $u['login']]);
+    return $q->fetchColumn() ? 'zaloga' : null;
+}
+
+function desant_wymagaj_rozkazu(array $u, int $okret): string
+{
+    $rola = desant_rola($u, $okret);
+    if (!in_array($rola, ['mg', 'kapitan', 'zastepca'], true)) blad('Rozkaz wydaje kapitan okrętu, a pod jego nieobecność pierwszy oficer.', 403);
+    return $rola;
+}
+
+// ---------- okręt, planeta, hangar ----------
+
+// Ile Sentineli ma okręt; null: to nie jest okręt z ich hangarem.
+function desant_sentinele(int $okret): ?int
+{
+    $q = polaczenie_bazy()->prepare('SELECT j.sentinel_liczba FROM mapa_floty_jednostki j JOIN mapa_obiekty o ON o.id=j.obiekt_id WHERE j.obiekt_id=? AND o.aktywny=1');
+    $q->execute([$okret]);
+    $n = $q->fetchColumn();
+    return $n === false || $n === null ? null : (int) $n;
+}
+
+function desant_zakazany(int $planetaId): bool
+{
+    $q = polaczenie_bazy()->prepare('SELECT 1 FROM planety_desant_zakaz WHERE planeta_id=?');
+    $q->execute([$planetaId]);
+    return (bool) $q->fetchColumn();
+}
+
+// Planeta pod okrętem: {id, nazwa, odmowa, widok, odkrycie}. widok (jak planeta_widok): null, gdy planeta nie ma powierzchni
+// w bazie. odkrycie: wiersz planety_odkrycia albo null przy planecie z map. odmowa: powód albo null.
+function desant_planeta(int $planetaId): array
+{
+    $m = powierzchnia_wiersz_mapy($planetaId);
+    $widok = null; $odkrycie = null;
+    if ($m && uklad_z_szumu($planetaId)) {
+        $odkrycie = powierzchnia_odkrycie($planetaId);
+        if ($odkrycie) $widok = ['nazwa' => (string) $m['nazwa']] + planeta_widok($odkrycie);
+    } elseif ($m && powierzchnia_dostepna()) {
+        $q = polaczenie_bazy()->prepare('SELECT ziarno FROM planety_powierzchnia WHERE planeta_id=?');
+        $q->execute([$planetaId]);
+        $ziarno = $q->fetchColumn();
+        if ($ziarno !== false) $widok = powierzchnia_z_mapy($m, (int) $ziarno, powierzchnia_parametry($planetaId));
+    }
+    $odmowa = match (true) {
+        desant_zakazany($planetaId) => DESANT_ZAKAZ,
+        $widok === null => DESANT_POGODA,
+        ($widok['parametry']['v'] ?? 0) === 2 => 'Pod nami jest tylko ocean. Prom nie ma gdzie wylądować.',
+        $odkrycie !== null && $odkrycie['skan_utc'] === null => 'Najpierw potrzebny jest skan planety z orbity.',
+        default => null,
+    };
+    return ['id' => $planetaId, 'nazwa' => (string) ($m['nazwa'] ?? ''), 'odmowa' => $odmowa, 'widok' => $widok, 'odkrycie' => $odkrycie];
+}
+
+// Czy okręt był przy planecie w chwili $t. W skoku wiersz okrętu ma jeszcze planetę startu, więc liczy się chwila odlotu.
+function desant_okret_przy(int $okret, int $planetaId, int $t): bool
+{
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT planeta_id' . (floty_lot_dostepny() ? ', lot_od_utc, lot_do_utc' : ', NULL AS lot_od_utc, NULL AS lot_do_utc') . ' FROM mapa_obiekty WHERE id=?');
+    $q->execute([$okret]);
+    $o = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$o || (int) $o['planeta_id'] !== $planetaId) return false;
+    if ($o['lot_do_utc'] !== null && czas_z_utc($o['lot_od_utc']) <= $t) return false;
+    if (!tabela_sql_dostepna('mapa_rozkazy_skokow_jednostki')) return true;
+    $q = $db->prepare("SELECT 1 FROM mapa_rozkazy_skokow_jednostki j JOIN mapa_rozkazy_skokow r ON r.id=j.rozkaz_id
+        WHERE j.obiekt_id=? AND j.status='w_nadprzestrzeni' AND r.status='w_nadprzestrzeni' AND COALESCE(r.wejscie_utc, r.wydano_utc)<=? LIMIT 1");
+    $q->execute([$okret, czas_utc($t)]);
+    return !$q->fetchColumn();
+}
+
+// Powód, dla którego okręt nie może teraz wypuścić ani przyjąć promu, albo null.
+function desant_okret_odmowa(array $o, int $teraz): ?string
+{
+    if (floty_w_skoku((int) $o['id'])) return 'Okręt jest w nadprzestrzeni. Wrota hangaru są zamknięte.';
+    if (floty_lot_dostepny()) {
+        $q = polaczenie_bazy()->prepare('SELECT lot_do_utc FROM mapa_obiekty WHERE id=?');
+        $q->execute([(int) $o['id']]);
+        if ($q->fetchColumn()) return 'Okręt jest w locie. Wrota hangaru są zamknięte.';
+    }
+    if (!empty($o['przelot_do_utc']) && czas_z_utc((string) $o['przelot_do_utc']) > $teraz) return 'Okręt wykonuje manewr na orbicie.';
+    return $o['planeta_id'] ? null : 'Okręt nie jest na orbicie żadnej planety.';
+}
+
+// Czasy lotu (s) między okrętem na orbicie a miejscem x, y: {hangar, dolot, przelot, atmosfera, razem}.
+function desant_czasy(array $o, array $widok, float $x, float $y, int $teraz): array
+{
+    $obwod = desant_obwod($widok);
+    $cykl = astro_cykl((string) $o['planeta']);
+    $podejscie = floty_podejscie_teraz($o, $teraz) ?: 'bliska';
+    [$strona] = przelot_miejsce($o, $teraz) ?? [90.0];
+    $kat = atm_luk_km(1.0, 0.0, atm_dl_pod($cykl, (float) $strona, $teraz), -$y / $obwod * 360, $x / $obwod * 360);   // promień 1, więc radiany 0…π
+    $c = ['hangar' => DESANT_HANGAR_S, 'dolot' => (int) round(60 * floty_dolot_minuty($podejscie, 'bliska', DESANT_OBROT)),
+        'przelot' => (int) round(DESANT_PRZELOT_S[0] + (DESANT_PRZELOT_S[1] - DESANT_PRZELOT_S[0]) * min(1.0, $kat / M_PI)), 'atmosfera' => DESANT_ATMOSFERA_S];
+    return $c + ['razem' => array_sum($c)];
+}
+
+function desant_obwod(array $widok): float
+{
+    return (float) round(64000 * (int) $widok['srednica'] / 12742);      // OBW_M w prototypie
+}
+
+// Wspólna kontrola planu i startu: [okręt, planeta, x, y, czasy]. Przerywa z powodem odmowy.
+function desant_sprawdz(int $okret, array $we, int $teraz): array
+{
+    if (desant_sentinele($okret) === null) blad('Ten okręt nie ma hangaru Sentineli.');
+    $o = przelot_jednostka($okret);
+    if ($powod = desant_okret_odmowa($o, $teraz)) blad($powod, 409);
+    if (isset($we['planeta_id']) && (int) $we['planeta_id'] !== (int) $o['planeta_id']) blad('Okręt jest już na orbicie innej planety.', 409);
+    $p = desant_planeta((int) $o['planeta_id']);
+    if ($p['odmowa']) blad($p['odmowa'], 409);
+    if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Wskaż miejsce lądowania.');
+    $x = (float) $we['x']; $y = (float) $we['y'];
+    $obwod = desant_obwod($p['widok']);
+    if (!is_finite($x) || !is_finite($y) || abs($x) > $obwod / 2 + 1 || abs($y) > $obwod / 4 + 1) blad('To miejsce leży poza planetą.');
+    $q = polaczenie_bazy()->prepare('SELECT cel_x, cel_y FROM desanty WHERE planeta_id=? AND aktywny=1');
+    $q->execute([(int) $o['planeta_id']]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        $dx = abs((float) $d['cel_x'] - $x);                              // mapa zawija się na wschód i zachód
+        if (hypot(min($dx, $obwod - $dx), (float) $d['cel_y'] - $y) < DESANT_ODSTEP_M) blad('Za blisko innego Sentinela. Wskaż miejsce co najmniej 60 m dalej.', 409);
+    }
+    return [$o, $p, $x, $y, desant_czasy($o, $p['widok'], $x, $y, $teraz)];
+}
+
+// ---------- przebieg ----------
+
+// Domyka loty, których czas minął. Woła to też ruch flot, zanim przesunie okręty: prom, który zdążył przed odlotem,
+// jest wtedy w hangarze. Jeśli okrętu nie ma już przy planecie, prom wraca na lądowisko.
+function desant_domknij(): void
+{
+    if (!desant_dostepny()) return;
+    $db = polaczenie_bazy();
+    $teraz = czas_teraz();
+    $q = $db->prepare('SELECT id, planeta_id, cel_x, cel_y, wydal_login, ladowanie_utc FROM desanty WHERE aktywny=1 AND wyladowano=0 AND ladowanie_utc<=? ORDER BY ladowanie_utc, id');
+    $q->execute([czas_utc($teraz)]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        // Pierwsze lądowanie na odkrytej planecie trafia do katalogu (etap 3). Najpierw katalog, potem znacznik: po błędzie zapis się ponowi.
+        if ($r = powierzchnia_odkrycie((int) $d['planeta_id'])) {
+            $db->prepare('UPDATE planety_odkrycia SET lad_x=?, lad_y=?, lad_konto=?, lad_utc=? WHERE ziarno=? AND lad_utc IS NULL')
+                ->execute([(float) $d['cel_x'], (float) $d['cel_y'], (string) $d['wydal_login'], $d['ladowanie_utc'], (int) $r['ziarno']]);
+        }
+        $db->prepare('UPDATE desanty SET wyladowano=1 WHERE id=? AND wyladowano=0')->execute([(int) $d['id']]);
+    }
+    $q = $db->prepare('SELECT id, okret_id, planeta_id, powrot_do_utc FROM desanty WHERE aktywny=1 AND powrot_do_utc<=?');
+    $q->execute([czas_utc($teraz)]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        $w_hangarze = desant_okret_przy((int) $d['okret_id'], (int) $d['planeta_id'], czas_z_utc($d['powrot_do_utc']));
+        $db->prepare($w_hangarze ? 'UPDATE desanty SET aktywny=NULL, zakonczono_utc=powrot_do_utc WHERE id=? AND aktywny=1'
+            : 'UPDATE desanty SET powrot_od_utc=NULL, powrot_do_utc=NULL WHERE id=? AND aktywny=1')->execute([(int) $d['id']]);
+    }
+}
+
+// Jak desant_domknij, ale błąd trafia tylko do dziennika (nie może zatrzymać ruchu flot).
+function desant_domknij_cicho(): void
+{
+    if (instancja_kod() !== null) return;
+    try { desant_domknij(); }
+    catch (Throwable $e) { dziennik_bledow('desant: ' . $e->getMessage()); }
+}
+
+// Desant dla przeglądarki. Etapy w kolejności, od–do w sekundach uniksowych czasu świata.
+function desant_widok(array $d, int $teraz): array
+{
+    $start = czas_z_utc($d['start_utc']);
+    $etapy = []; $t = $start;
+    foreach (['hangar' => 'hangar_s', 'dolot' => 'dolot_s', 'przelot' => 'przelot_s', 'atmosfera' => 'atmosfera_s'] as $etap => $pole) {
+        if ((int) $d[$pole] > 0) $etapy[] = ['etap' => $etap, 'od' => $t, 'do' => $t += (int) $d[$pole]];
+    }
+    $ladowanie = czas_z_utc($d['ladowanie_utc']);
+    $powrot = $d['powrot_do_utc'] === null ? null : ['od' => czas_z_utc($d['powrot_od_utc']), 'do' => czas_z_utc($d['powrot_do_utc'])];
+    return ['id' => (int) $d['id'], 'nazwa' => 'Sentinel ' . (int) $d['numer'], 'numer' => (int) $d['numer'],
+        'planeta_id' => (int) $d['planeta_id'], 'planeta' => (string) $d['planeta'], 'przy_okrecie' => desant_okret_przy((int) $d['okret_id'], (int) $d['planeta_id'], $teraz),
+        'x' => (float) $d['cel_x'], 'y' => (float) $d['cel_y'], 'start' => $start, 'ladowanie' => $ladowanie, 'etapy' => $etapy,
+        'stan' => $teraz < $ladowanie ? 'w_locie' : ($powrot ? 'powrot' : 'na_powierzchni'), 'powrot' => $powrot];
+}
+
+function desant_lista(int $okret, int $teraz): array
+{
+    $q = polaczenie_bazy()->prepare('SELECT d.*, p.nazwa AS planeta FROM desanty d
+        JOIN mapa_planety p ON p.id=d.planeta_id WHERE d.okret_id=? AND d.aktywny=1 ORDER BY d.numer');
+    $q->execute([$okret]);
+    return array_map(fn($d) => desant_widok($d, $teraz), $q->fetchAll(PDO::FETCH_ASSOC));
+}
+
+// Okręty z hangarem Sentineli, które konto może oglądać: [id => nazwa]. Pierwszy jest ten, na którym jest postać.
+function desant_okrety(array $u): array
+{
+    $tu = widocznosc_jest_mg($u) ? 0 : desant_okret_postaci($u);
+    $q = polaczenie_bazy()->prepare('SELECT o.id, o.nazwa FROM mapa_floty_jednostki j JOIN mapa_obiekty o ON o.id=j.obiekt_id
+        WHERE j.sentinel_liczba IS NOT NULL AND o.aktywny=1 ORDER BY (o.id=?) DESC, o.nazwa, o.id');
+    $q->execute([$tu]);
+    $w = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $o) if (desant_rola($u, (int) $o['id']) !== null) $w[(int) $o['id']] = (string) $o['nazwa'];
+    return $w;
+}
+
+function desant_stan(array $u, int $okret, int $teraz): array
+{
+    $rola = desant_rola($u, $okret);
+    $razem = desant_sentinele($okret);
+    if ($rola === null || $razem === null) blad('Nie masz dostępu do hangaru tego okrętu.', 403);
+    $o = przelot_jednostka($okret);
+    $desanty = desant_lista($okret, $teraz);
+    $odmowa = desant_okret_odmowa($o, $teraz);
+    $planeta = $odmowa === null ? desant_planeta((int) $o['planeta_id']) : null;
+    unset($planeta['odkrycie']);
+    $wynik = ['okret' => ['id' => $okret, 'nazwa' => (string) $o['nazwa']], 'rola' => $rola, 'rozkazy' => $rola !== 'zaloga',
+        'odmowa' => $odmowa ?? $planeta['odmowa'], 'planeta' => $planeta,
+        'sentinele' => ['razem' => $razem, 'w_hangarze' => max(0, $razem - count($desanty))], 'desanty' => $desanty, 'teraz' => $teraz];
+    if (in_array($rola, ['mg', 'kapitan'], true)) {                  // kogo można wyznaczyć na pierwszego oficera
+        $zaloga = [];
+        foreach (uzytkownicy() as $k) {
+            if (($k['rola'] ?? '') === 'mg' || wskazniki_kapitan('okret:' . $okret, $k) || desant_okret_postaci($k) !== $okret) continue;
+            $zaloga[] = ['login' => (string) $k['login'], 'postac' => (string) ($k['postac'] ?? $k['login'])];
+        }
+        $wynik += ['zastepca' => desant_zastepca($okret), 'zaloga' => $zaloga];
+    }
+    return $wynik;
+}
+
+function desant_start(array $u, array $we): never
+{
+    $okret = (int) ($we['okret'] ?? 0);
+    desant_wymagaj_rozkazu($u, $okret);
+    if (!isset($we['planeta_id'])) blad('Brak planety desantu.');
+    $teraz = czas_teraz();
+    $db = polaczenie_bazy();
+    $db->beginTransaction();
+    try {
+        // Blokada planety: dwa starty naraz (także z różnych okrętów) nie wybiorą tego samego miejsca.
+        $db->prepare('SELECT id FROM mapa_planety WHERE id=? FOR UPDATE')->execute([(int) $we['planeta_id']]);
+        $poprzednio = $GLOBALS['blad_wyjatkiem'] ?? false;
+        $GLOBALS['blad_wyjatkiem'] = true;                           // odmowa ma wycofać transakcję
+        try { [$o, $p, $x, $y, $c] = desant_sprawdz($okret, $we, $teraz); }
+        finally { $GLOBALS['blad_wyjatkiem'] = $poprzednio; }
+        $q = $db->prepare('SELECT numer FROM desanty WHERE okret_id=? AND aktywny=1');
+        $q->execute([$okret]);
+        $zajete = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+        $numer = 1;
+        while (in_array($numer, $zajete, true)) $numer++;
+        if ($numer > (int) desant_sentinele($okret)) throw new BladGry('W hangarze nie ma wolnego Sentinela.', 409);
+        // Ziarno powierzchni musi być znane przed lądowaniem (widok podejścia). Zostaje to, które zapisano pierwsze.
+        if ($p['odkrycie']) {
+            $db->prepare('UPDATE planety_odkrycia SET powierzchnia_ziarno=? WHERE ziarno=? AND powierzchnia_ziarno IS NULL')
+                ->execute([random_int(1, 4294967295), (int) $p['odkrycie']['ziarno']]);
+        }
+        $db->prepare('INSERT INTO desanty (okret_id, numer, planeta_id, cel_x, cel_y, wydal_login, start_utc, hangar_s, dolot_s, przelot_s, atmosfera_s, ladowanie_utc)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$okret, $numer, (int) $o['planeta_id'], round($x, 2), round($y, 2), (string) $u['login'],
+            czas_utc($teraz), $c['hangar'], $c['dolot'], $c['przelot'], $c['atmosfera'], czas_utc($teraz + $c['razem'])]);
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        if ($e instanceof BladGry) blad($e->getMessage(), $e->getCode() ?: 400);
+        if ($e instanceof PDOException && ($e->errorInfo[1] ?? 0) === 1062) blad('Ten Sentinel właśnie wystartował. Ponów rozkaz.', 409);
+        throw $e;
+    }
+    odpowiedz(['numer' => $numer] + desant_stan($u, $okret, $teraz));
+}
+
+function desant_powrot(array $u, array $we): never
+{
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT id, okret_id, planeta_id, cel_x, cel_y, ladowanie_utc, powrot_do_utc FROM desanty WHERE id=? AND aktywny=1');
+    $q->execute([(int) ($we['id'] ?? 0)]);
+    $d = $q->fetch(PDO::FETCH_ASSOC);
+    // Ten sam komunikat dla desantu nieistniejącego i cudzego.
+    if (!$d || desant_rola($u, (int) $d['okret_id']) === null) blad('Nie ma takiego desantu.', 404);
+    $okret = (int) $d['okret_id'];
+    desant_wymagaj_rozkazu($u, $okret);
+    $teraz = czas_teraz();
+    if (czas_z_utc($d['ladowanie_utc']) > $teraz) blad('Sentinel jeszcze nie wylądował.', 409);
+    if ($d['powrot_do_utc'] !== null) blad('Sentinel już wraca na okręt.', 409);
+    $o = przelot_jednostka($okret);
+    if ($powod = desant_okret_odmowa($o, $teraz)) blad($powod, 409);
+    if ((int) $o['planeta_id'] !== (int) $d['planeta_id']) blad('Okręt nie jest na orbicie tej planety. Prom nie miałby dokąd wrócić.', 409);
+    $p = desant_planeta((int) $d['planeta_id']);                     // powrót jest możliwy także po późniejszym zakazie
+    $c = desant_czasy($o, $p['widok'] ?? ['srednica' => 12742], (float) $d['cel_x'], (float) $d['cel_y'], $teraz);
+    $db->prepare('UPDATE desanty SET powrot_od_utc=?, powrot_do_utc=? WHERE id=? AND aktywny=1 AND powrot_do_utc IS NULL')
+        ->execute([czas_utc($teraz), czas_utc($teraz + $c['razem']), (int) $d['id']]);
+    odpowiedz(desant_stan($u, $okret, $teraz));
+}
+
+function desant_wyznacz_zastepce(array $u, array $we): never
+{
+    $okret = (int) ($we['okret'] ?? 0);
+    if (!in_array(desant_rola($u, $okret), ['mg', 'kapitan'], true)) blad('Pierwszego oficera wyznacza kapitan okrętu.', 403);
+    if (desant_sentinele($okret) === null) blad('Ten okręt nie ma hangaru Sentineli.');
+    $login = trim((string) ($we['login'] ?? ''));
+    $db = polaczenie_bazy();
+    if ($login === '') {
+        $db->prepare('DELETE FROM okrety_zastepcy WHERE obiekt_id=?')->execute([$okret]);
+    } else {
+        $kto = null;
+        foreach (uzytkownicy() as $k) if (mb_strtolower((string) $k['login']) === mb_strtolower($login)) $kto = $k;
+        if (!$kto || ($kto['rola'] ?? '') === 'mg' || desant_okret_postaci($kto) !== $okret) blad('Pierwszym oficerem może być tylko ktoś z załogi na pokładzie.');
+        if (wskazniki_kapitan('okret:' . $okret, $kto)) blad('Kapitan nie może być swoim zastępcą.');
+        $db->prepare('INSERT INTO okrety_zastepcy (obiekt_id, login, wyznaczyl, zmieniono_utc) VALUES (?, ?, ?, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE login=VALUES(login), wyznaczyl=VALUES(wyznaczyl), zmieniono_utc=VALUES(zmieniono_utc)')
+            ->execute([$okret, (string) $kto['login'], (string) $u['login']]);
+    }
+    odpowiedz(desant_stan($u, $okret, czas_teraz()));
+}
+
+function obsluz_desant(string $akcja, bool $post): void
+{
+    if (!in_array($akcja, ['desant_stan', 'desant_plan', 'desant_start', 'desant_powrot', 'desant_zastepca', 'mg_desant_zakaz'], true)) return;
+    if ($post === in_array($akcja, ['desant_stan', 'desant_plan'], true)) blad('Zła metoda.', 405);
+    $u = $akcja === 'mg_desant_zakaz' ? wymagaj_mg() : wymagaj_logowania();
+    if (!desant_dostepny()) {
+        if ($akcja === 'desant_stan') odpowiedz(['okrety' => []]);   // bez migracji 126 ikona po prostu się nie pojawia
+        blad('Zaimportuj SQL/hololink/034_desant.sql.', 503);
+    }
+    if ($akcja === 'mg_desant_zakaz') {
+        $we = wejscie();
+        $id = (int) ($we['planeta_id'] ?? 0);
+        if (!planeta_widoczna_dla($id, $u)) blad('Nie ma takiej planety.', 404);
+        if (empty($we['zakaz'])) polaczenie_bazy()->prepare('DELETE FROM planety_desant_zakaz WHERE planeta_id=?')->execute([$id]);
+        else polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_desant_zakaz (planeta_id, ustawil_login, ustawiono_utc) VALUES (?, ?, UTC_TIMESTAMP())')
+            ->execute([$id, (string) $u['login']]);
+        odpowiedz(['ok' => true, 'zakaz' => desant_zakazany($id)]);
+    }
+    floty_aktualizuj_ruch();                                         // domyka też loty promów, zanim przesunie okręty
+    desant_domknij();
+    if ($akcja === 'desant_stan') {
+        $okrety = desant_okrety($u);
+        $okret = (int) ($_GET['okret'] ?? 0) ?: (int) array_key_first($okrety);
+        if (!$okrety) odpowiedz(['okrety' => []]);
+        if (!isset($okrety[$okret])) blad('Nie masz dostępu do hangaru tego okrętu.', 403);
+        odpowiedz(['okrety' => array_map(fn($id, $n) => ['id' => $id, 'nazwa' => $n], array_keys($okrety), $okrety)] + desant_stan($u, $okret, czas_teraz()));
+    }
+    if ($akcja === 'desant_plan') {
+        desant_wymagaj_rozkazu($u, (int) ($_GET['okret'] ?? 0));
+        [, , $x, $y, $c] = desant_sprawdz((int) ($_GET['okret'] ?? 0), $_GET, czas_teraz());
+        odpowiedz(['x' => $x, 'y' => $y, 'czasy' => $c]);
+    }
+    $we = wejscie();
+    if ($akcja === 'desant_start') desant_start($u, $we);
+    if ($akcja === 'desant_powrot') desant_powrot($u, $we);
+    desant_wyznacz_zastepce($u, $we);
+}

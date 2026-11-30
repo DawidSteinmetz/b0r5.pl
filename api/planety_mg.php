@@ -205,9 +205,10 @@ function obsluz_planety_mg(string $akcja, bool $post): void
             LEFT JOIN planety_gry g ON g.planeta_id=p.id LEFT JOIN planety_powierzchnia s ON s.planeta_id=p.id
             WHERE $warunek AND COALESCE(p.typ_ciala,'') <> 'czarna_dziura' ORDER BY p.nazwa");
         $q->execute($par);
+        $zakazy = desant_dostepny() ? array_fill_keys(array_map('intval', $db->query('SELECT planeta_id FROM planety_desant_zakaz')->fetchAll(PDO::FETCH_COLUMN)), true) : null;
         odpowiedz(['planety' => array_map(fn($p) => ['id' => (int) $p['id'], 'nazwa' => $p['nazwa'], 'kategoria' => $p['kategoria'], 'typ' => $p['typ_planety'],
             'odkryta' => uklad_z_szumu((int) $p['id']), 'ziarno' => $p['ziarno'] === null ? null : (int) $p['ziarno'],
-            'zmienil' => $p['zmienil_login'], 'zmieniono_utc' => $p['zmieniono_utc']], $q->fetchAll(PDO::FETCH_ASSOC))]);
+            'zakaz' => $zakazy === null ? null : isset($zakazy[(int) $p['id']]), 'zmienil' => $p['zmienil_login'], 'zmieniono_utc' => $p['zmieniono_utc']], $q->fetchAll(PDO::FETCH_ASSOC))]);
     }
 
     $we = $post ? wejscie() : $_GET;

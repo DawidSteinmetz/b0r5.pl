@@ -210,3 +210,24 @@ Adres API można też podać przed skryptem: `window.PLANETY_API = '/api/'`.
    dostanie wspólną wersję w PHP (rozdz. 10 p. 1).
 3. Zapis w SQL tego, co ma przetrwać wyprawę: skany i próbki (rozdz. 9), przypisane do wyprawy i konta.
 4. Wspólna holomapa oddziału (scalanie odkrytych komórek) i podział ról w oddziale.
+
+## 13. Wrak Jedi koło Zephyrii — cztery poziomy poznania
+
+Zadanie fabularne: kapitan Dave Stingert (ISB-2137) ma odnaleźć planetę, na której dawno temu rozbił się statek
+Jedi. Planeta krąży wokół jednej z gwiazd szumu (gwiazd tła z ziarna) w promieniu 40 pc od Zephyrii.
+
+| Krok | Co robi gracz | Co poznaje | Stan |
+|---|---|---|---|
+| 1 | skok floty do gwiazdy szumu (koniec skoku do 1 pc od niej) | gwiazda trafia do `gwiazdy_katalog`: ISK, klasa, liczba dzikich planet | gotowe (migracja 117) |
+| 2 | wejście na orbitę dzikiej planety | skan z orbity: kontynenty i morza | do zrobienia |
+| 3 | lądownik | skan spod chmur: rzeki, morza, lasy, góry | prototyp (holomapa), do podziału na poziomy |
+| 4 | szturmowcy na powierzchni | widok z oczu, skaner naziemny, wrak | prototyp, wrak do zrobienia |
+
+**Gwiazdy szumu na serwerze:** `api/gwiazdy_tla.php` to wierna kopia `js/rdzen/gwiazdy_tla.js` (wersja 1).
+Zgodność sprawdza `sh narzedzia/planety/test_gwiazdy_tla.sh [x y R]`. Dzikie planety ma ok. 35% gwiazd F, G, K, M
+(1–2 planety). Ziarno planety nr n to `gt_hash32(tx, ty, i, 100 + n)`, to samo ziarno dostaje prototyp (`#z…`).
+W promieniu 40 pc od Zephyrii jest 19 gwiazd szumu, 10 z nich ma dziką planetę.
+
+**Wrak Jedi:** przy pierwszym użyciu serwer losuje jedną gwiazdę z dziką planetą (dalej niż 3 pc od Zephyrii),
+numer planety i ziarno wraku, i zapisuje je w `planety_wraki`. Nikt nie zna miejsca z góry, MG widzi je w
+`api/?a=gwiazdy_katalog` (gracz dostaje tylko listę skatalogowanych gwiazd).

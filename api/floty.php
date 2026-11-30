@@ -1196,6 +1196,8 @@ function floty_aktualizuj_ruch(): void
             }
             $db->prepare('UPDATE mapa_obiekty SET x=?,y=?,planeta_id=? WHERE id=?')->execute([$koniecX, $koniecY, $planeta, $r['obiekt_id']]);
             if ($uk) floty_ustaw_k($db, (int) $r['obiekt_id'], $planeta ? null : $k);
+            // Skok poza znaną planetą tuż przy gwieździe tła: czujniki katalogują ją (api/planety.php, migracja 117).
+            if (!$planeta && function_exists('katalog_po_skoku')) katalog_po_skoku($koniecX, $koniecY, (int) $r['obiekt_id']);
             $krawedz = false;
             if ($kurs) {
                 // Po wyjściu z nadprzestrzeni: w przestrzeni dziób w kierunku lotu; przy planecie

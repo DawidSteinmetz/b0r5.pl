@@ -15,6 +15,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/gwiazdy_tla.php';
+
 const PLANETY_SLOTY = 12;
 const PLANETY_KOLEJNOSC = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
 const PLANETY_V_MAKS = 160.0;          // m/s, z zapasem nad turbo śmigacza
@@ -116,8 +118,69 @@ function planety_stan(array $u, array $we): never
     odpowiedz(['slot' => $slot, 'gracze' => planety_gracze($id, $login)]);
 }
 
+// ---------- Gwiazdy szumu w katalogu i wrak Jedi (MECHANIKA.md 13, migracja 117) ----------
+
+const KATALOG_ZASIEG_PC = 1.0;        // skok kończy się tak blisko gwiazdy tła: czujniki ją katalogują
+const WRAK_JEDI_SRODEK = [8340.1, -2755.6];   // Zephyria
+const WRAK_JEDI_PROMIEN_PC = 40.0;
+
+function katalog_dostepny(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT nr FROM gwiazdy_katalog LIMIT 0'); polaczenie_bazy()->query('SELECT id FROM planety_wraki LIMIT 0'); $jest = true; }
+        catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+// Wołane po zakończonym skoku jednostki poza znaną planetą: najbliższa gwiazda tła w zasięgu trafia do katalogu.
+// Zwraca gwiazdę (z polem 'nowa') albo null. Błąd katalogu nie może zatrzymać ruchu floty, więc wszystko w try.
+function katalog_po_skoku(float $x, float $y, int $obiektId): ?array
+{
+    if (!katalog_dostepny()) return null;
+    try {
+        $g = gt_przy($x, $y, KATALOG_ZASIEG_PC)[0] ?? null;
+        if (!$g) return null;
+        $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO gwiazdy_katalog (wersja, tx, ty, nr, oznaczenie, x, y, klasa, typ, towarzysz, planety, odkryl_obiekt_id, odkryto_utc)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())');
+        $q->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], $g['oznaczenie'], $g['x'], $g['y'], $g['klasa'], $g['typ'], $g['towarzysz'], $g['planety'], $obiektId]);
+        return $g + ['nowa' => $q->rowCount() > 0];
+    } catch (Throwable $e) {
+        dziennik_bledow('katalog gwiazd: ' . $e->getMessage());
+        return null;
+    }
+}
+
+// Wrak Jedi: przy pierwszym użyciu losuje jedną gwiazdę z dziką planetą w promieniu 40 pc od Zephyrii
+// i zapisuje ją; potem zawsze ta sama.
+function wrak_jedi(): ?array
+{
+    if (!katalog_dostepny()) return null;
+    $db = polaczenie_bazy();
+    $w = $db->query("SELECT * FROM planety_wraki WHERE rodzaj='jedi_zephyria'")->fetch(PDO::FETCH_ASSOC);
+    if (!$w) {
+        $kandydaci = array_values(array_filter(gt_przy(WRAK_JEDI_SRODEK[0], WRAK_JEDI_SRODEK[1], WRAK_JEDI_PROMIEN_PC), fn($g) => $g['planety'] > 0 && $g['odl'] > 3));
+        if (!$kandydaci) return null;
+        $g = $kandydaci[random_int(0, count($kandydaci) - 1)];
+        $db->prepare("INSERT IGNORE INTO planety_wraki (rodzaj, wersja, tx, ty, nr, planeta_nr, ziarno, utworzono_utc) VALUES ('jedi_zephyria', ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())")
+            ->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], random_int(0, $g['planety'] - 1), random_int(0, 0x7FFFFFFF)]);
+        $w = $db->query("SELECT * FROM planety_wraki WHERE rodzaj='jedi_zephyria'")->fetch(PDO::FETCH_ASSOC);
+    }
+    $g = gt_gwiazda((int) $w['tx'], (int) $w['ty'], (int) $w['nr']);
+    return ['rodzaj' => 'jedi_zephyria', 'gwiazda' => $g['oznaczenie'], 'x' => $g['x'], 'y' => $g['y'], 'klasa' => $g['typ'],
+        'planeta_nr' => (int) $w['planeta_nr'], 'ziarno_planety' => gt_ziarno_planety($g, (int) $w['planeta_nr']), 'ziarno_wraku' => (int) $w['ziarno'],
+        'odnaleziono_utc' => $w['odnaleziono_utc'], 'odnalazl' => $w['odnalazl_konto']];
+}
+
 function obsluz_planety(string $akcja, bool $post): void
 {
+    if ($akcja === 'gwiazdy_katalog') {                   // skatalogowane gwiazdy szumu; MG widzi też miejsce wraku Jedi
+        $u = wymagaj_logowania();
+        if (!katalog_dostepny()) blad('Zaimportuj api/migracje/117_gwiazdy_katalog_wrak_jedi.sql.', 503);
+        $lista = polaczenie_bazy()->query('SELECT oznaczenie, x, y, klasa, typ, towarzysz, planety, odkryto_utc FROM gwiazdy_katalog ORDER BY odkryto_utc DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
+        odpowiedz(['gwiazdy' => $lista] + (($u['rola'] ?? '') === 'mg' ? ['wrak_jedi' => wrak_jedi()] : []));
+    }
     if (!in_array($akcja, ['wyprawa_dolacz', 'wyprawa_stan', 'wyprawa_opusc'], true)) return;
     if (!$post) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();

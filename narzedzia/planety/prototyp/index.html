@@ -78,6 +78,8 @@ function planeta(z) {
     wilg: (los(z, 7, 0) - 0.5) * 0.5,       // ogólna wilgotność
     gory: 0.6 + los(z, 8, 0) * 0.8,         // „szorstkość” gór
     doba: 18 + hash(z, 9, 0) % 20,
+    cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
+    kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
   };
 }
 
@@ -128,63 +130,124 @@ function wierzcholek(i, j) {
   return [x, y, wysokosc(x, y)];
 }
 
+// Faktura trawy: wzór z krótkich źdźbeł (jasne i ciemne), zakotwiczony w świecie, więc ciągły między kawałkami.
+let FAKTURA = null, FALE = null;
+function faktury() {
+  const f = document.createElement('canvas'); f.width = f.height = 96;
+  const g = f.getContext('2d'); g.lineCap = 'round';
+  for (let k = 0; k < 520; k++) {
+    const x = los(S + 61, k, 0) * 96, y = los(S + 61, k, 1) * 96, d = 2 + los(S + 61, k, 2) * 4, w = (los(S + 61, k, 3) - 0.5) * 3;
+    g.strokeStyle = k % 3 ? 'rgba(0,0,0,.16)' : 'rgba(255,250,210,.16)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y - d); g.stroke();
+  }
+  const v = document.createElement('canvas'); v.width = 128; v.height = 64;
+  const h = v.getContext('2d'); h.lineCap = 'round';
+  for (let k = 0; k < 40; k++) {
+    const x = los(S + 62, k, 0) * 128, y = los(S + 62, k, 1) * 64, d = 6 + los(S + 62, k, 2) * 14;
+    h.strokeStyle = `rgba(255,255,255,${0.10 + los(S + 62, k, 3) * 0.18})`; h.lineWidth = 1.3;
+    h.beginPath(); h.moveTo(x - d, y); h.quadraticCurveTo(x, y - 2, x + d, y); h.stroke();
+  }
+  FAKTURA = ctx.createPattern(f, 'repeat'); FALE = ctx.createPattern(v, 'repeat');
+}
+
+function barwaKomorki(cx, cy, ch, dx, dy) {
+  const m = wilgotnosc(cx, cy), bm = biom(ch, m);
+  if (bm === 'woda') {
+    let k = mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
+    if (ch > -0.45) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
+    if (P.typ === 'M') k = mieszaj(k, [50, 36, 60], 0.25);
+    return [k, bm, m];
+  }
+  let k = barwaGruntu(bm, m);
+  if (bm === 'laka' || bm === 'las') {
+    // Ścieżki i plamy gołej ziemi (jak wydeptane trakty), plus jaśniejsza trawa na słońcu.
+    const p = fbm(S + 51, cx / 26, cy / 26, 3), sciezka = 1 - Math.abs(fbm(S + 52, cx / 90, cy / 90, 3)) * 14;
+    const ziemia = Math.max(0, Math.min(1, (p - 0.22) * 4), Math.min(1, sciezka) * (bm === 'laka' ? 0.9 : 0.5));
+    k = mieszaj(k, [150, 122, 82], ziemia * 0.85);
+    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(S + 53, cx / 12, cy / 12, 2)) * 0.5);
+  }
+  if (ch < 2.2 && ch >= 1.3) k = mieszaj(k, [196, 180, 132], (2.2 - ch) / 0.9 * 0.7);
+  const n = Math.hypot(dx, dy, 1);
+  const cien = Math.max(0.3, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
+  const f = (0.5 + cien * 0.72) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.05);
+  return [k.map((v) => v * f), bm, m];
+}
+
 const kawalki = new Map();
 function kawalek(ci, cj) {
   const k = ci + ',' + cj;
   let c = kawalki.get(k);
   if (c) { c.uzyty = klatka; return c; }
-  const W = [];
+  if (!FAKTURA) faktury();
+  const M = N + 3, W = [];                           // siatka z obwódką jednej komórki (do miękkiego rozmycia)
   let hMin = Infinity, hMax = -Infinity;
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+  for (let j = -1; j <= N + 1; j++) for (let i = -1; i <= N + 1; i++) {
     const v = wierzcholek(ci * N + i, cj * N + j);
-    v[3] = Math.max(0, v[2]);                         // pod wodą rysujemy na poziomie lustra
+    v[3] = Math.max(0, v[2]);
     hMin = Math.min(hMin, v[3]); hMax = Math.max(hMax, v[3]);
     W.push(v);
   }
-  const X0 = ci * KAW, Y0 = cj * KAW, pad = 24;
+  const X0 = ci * KAW, Y0 = cj * KAW, pad = 40;
   const ox = (X0 - Y0 - KAW) * A - pad, oy = (X0 + Y0) * A / 2 - hMax * B - pad;
-  const cv = document.createElement('canvas');
-  cv.width = KAW * 2 * A + pad * 2;
-  cv.height = Math.ceil(KAW * A + (hMax - hMin) * B + pad * 2);
-  const g = cv.getContext('2d');
-  g.lineJoin = 'round'; g.lineWidth = 0.8;
-  const obiekty = [];
+  const sz = [KAW * 2 * A + pad * 2, Math.ceil(KAW * A + (hMax - hMin) * B + pad * 2)];
+  const kol = document.createElement('canvas'); kol.width = sz[0]; kol.height = sz[1];
+  const gk = kol.getContext('2d'); gk.lineJoin = 'round'; gk.lineWidth = 1;
+  const lad = new Path2D(), woda = new Path2D(), obiekty = [], kepki = [];
   const kom = [];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) kom.push([i, j]);
+  for (let j = -1; j <= N; j++) for (let i = -1; i <= N; i++) kom.push([i, j]);
   kom.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
   for (const [i, j] of kom) {
-    const a = W[j * (N + 1) + i], b = W[j * (N + 1) + i + 1], c2 = W[(j + 1) * (N + 1) + i + 1], d = W[(j + 1) * (N + 1) + i];
+    const w = (ii, jj) => W[(jj + 1) * M + ii + 1];
+    const a = w(i, j), b = w(i + 1, j), c2 = w(i + 1, j + 1), d = w(i, j + 1);
     const cx = (a[0] + b[0] + c2[0] + d[0]) / 4, cy = (a[1] + b[1] + c2[1] + d[1]) / 4, ch = (a[2] + b[2] + c2[2] + d[2]) / 4;
-    const m = wilgotnosc(cx, cy), bm = biom(ch, m);
-    let kol;
-    if (bm === 'woda') {
-      kol = mieszaj([70, 150, 160], [18, 42, 84], Math.min(1, -ch / 9));
-      if (ch > -0.5) kol = mieszaj(kol, [150, 200, 200], 0.35);
-      if (P.typ === 'M') kol = mieszaj(kol, [40, 30, 50], 0.3);
-    } else {
-      const dx = (b[2] + c2[2] - a[2] - d[2]) / (2 * G), dy = (d[2] + c2[2] - a[2] - b[2]) / (2 * G);
-      const n = Math.hypot(dx, dy, 1);
-      const cien = Math.max(0.35, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
-      const plama = 1 + fbm(S + 31, cx / 9, cy / 9, 2) * 0.12 + (los(S + 32, i + ci * N, j + cj * N) - 0.5) * 0.06;
-      kol = barwaGruntu(bm, m).map((v) => v * (0.45 + cien * 0.75) * plama);
-    }
-    const s = 'rgb(' + kol.map((v) => Math.max(0, Math.min(255, v | 0))).join(',') + ')';
-    g.fillStyle = s; g.strokeStyle = s;
-    g.beginPath();
-    for (const v of [a, b, c2, d]) { const p = iso(v[0], v[1], v[3]); g.lineTo(p[0] - ox, p[1] - oy); }
-    g.closePath(); g.fill(); g.stroke();
+    const dx = (b[2] + c2[2] - a[2] - d[2]) / (2 * G), dy = (d[2] + c2[2] - a[2] - b[2]) / (2 * G);
+    const [kk, bm, m] = barwaKomorki(cx, cy, ch, dx, dy);
+    const s = rgb(kk);
+    const p = new Path2D();
+    for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); p.lineTo(q[0] - ox, q[1] - oy); }
+    p.closePath();
+    gk.fillStyle = s; gk.strokeStyle = s; gk.fill(p); gk.stroke(p);
+    const wlasna = i >= 0 && j >= 0 && i < N && j < N;
+    if (!wlasna) continue;
+    // Do przycięcia: komórka lekko powiększona, żeby na styku kawałków nie było ciemnej szczeliny.
+    const pp = new Path2D(), sr = iso(cx, cy, Math.max(0, ch));
+    for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); pp.lineTo(q[0] + (q[0] - sr[0]) * 0.12 - ox, q[1] + (q[1] - sr[1]) * 0.12 - oy); }
+    pp.closePath();
+    (bm === 'woda' ? woda : lad).addPath(pp);
 
-    // Obiekty z ziarna komórki: drzewa, krzewy, skały.
-    const gi = ci * N + i, gj = cj * N + j, r = los(S + 41, gi, gj);
+    // Obiekty z ziarna komórki.
+    const gi = ci * N + i, gj = cj * N + j, r = los(S + 41, gi, gj), r2 = los(S + 45, gi, gj);
     const px = cx + (los(S + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(S + 43, gi, gj) - 0.5) * G * 0.6;
-    const rozm = 0.7 + los(S + 44, gi, gj) * 0.6;
+    const rozm = 0.75 + los(S + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
     let t = null;
-    if (bm === 'las') t = r < 0.34 ? (los(S + 45, gi, gj) < 0.5 ? 'swierk' : 'drzewo') : r < 0.42 ? 'krzak' : null;
-    else if (bm === 'laka') t = r < 0.025 ? 'drzewo' : r < 0.09 ? 'krzak' : r < 0.1 ? 'kamien' : null;
-    else if (bm === 'bagno') t = r < 0.08 ? 'drzewo' : r < 0.2 ? 'trzcina' : null;
-    else if (bm === 'skaly') t = r < 0.12 ? 'kamien' : null;
-    else if (bm === 'plaza') t = r < 0.02 ? 'kamien' : null;
+    if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
+    else if (bm === 'laka') t = r < 0.022 ? (cieplo > 0.55 && r2 < 0.5 ? 'palma' : 'drzewo') : r < 0.06 ? 'krzak' : r < 0.075 ? 'kwiaty' : r < 0.085 ? 'kamien' : r < 0.1 ? 'paproc' : null;
+    else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
+    else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
+    else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
     if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 5) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
+      const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
+      kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
+    }
+  }
+  // Warstwa barw rozmyta (miękkie przejścia biomów), przycięta do własnych komórek; potem faktura i fale.
+  const cv = document.createElement('canvas'); cv.width = sz[0]; cv.height = sz[1];
+  const g = cv.getContext('2d');
+  const obie = new Path2D(); obie.addPath(lad); obie.addPath(woda);
+  g.save(); g.clip(obie); g.filter = 'blur(3px)'; g.drawImage(kol, 0, 0); g.filter = 'none'; g.restore();
+  const przes = new DOMMatrix([1, 0, 0, 1, -ox, -oy]);
+  FAKTURA.setTransform(przes); FALE.setTransform(przes);
+  g.save(); g.clip(lad); g.fillStyle = FAKTURA; g.fillRect(0, 0, sz[0], sz[1]); g.restore();
+  g.save(); g.clip(woda); g.fillStyle = FALE; g.fillRect(0, 0, sz[0], sz[1]); g.restore();
+  // Kępki trawy i drobne kwiaty rysowane wprost na gruncie.
+  g.lineCap = 'round'; g.lineWidth = 1.2;
+  const trawa = P.g.rosliny;
+  for (const [x, y, h, r] of kepki) {
+    const [sx, sy] = iso(x, y, h); const X = sx - ox, Y = sy - oy;
+    g.strokeStyle = rgb(mieszaj(trawa, [220, 214, 140], r * 0.4), 0.75 + r * 0.4);
+    g.beginPath(); g.moveTo(X - 3, Y - 4); g.lineTo(X, Y); g.lineTo(X + 3, Y - 5); g.moveTo(X, Y); g.lineTo(X + 0.5, Y - 6); g.stroke();
+    if (r > 0.93) { g.fillStyle = P.kwiat; g.beginPath(); g.arc(X + 1, Y - 6, 1.6, 0, 7); g.fill(); }
   }
   c = { cv, ox, oy, obiekty, ci, cj, uzyty: klatka };
   kawalki.set(k, c);
@@ -192,50 +255,112 @@ function kawalek(ci, cj) {
   return c;
 }
 
-// ---------- Rysowanie obiektów (kod, bez plików grafiki) ----------
+// ---------- Rysowanie obiektów (kod, bez plików grafiki): gotowe sprite'y w 6 wariantach na typ ----------
 const rgb = (c, f = 1) => 'rgb(' + c.map((v) => Math.max(0, Math.min(255, (v * f) | 0))).join(',') + ')';
-function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + rx * 0.3, y, rx, rx * 0.45, 0, 0, 7); g.fill(); }
-function rysujObiekt(g, o, sx, sy) {
-  const r = P.g.rosliny, s = o.rozm, w = (o.z % 100) / 100;
-  if (o.t === 'drzewo' || o.t === 'swierk') {
-    const wys = (o.t === 'swierk' ? 7 : 5.5) * s * B;
-    cienPod(g, sx, sy, 1.6 * s * A);
-    g.fillStyle = '#4a3a2a'; g.fillRect(sx - 2.5 * s, sy - wys * 0.45, 5 * s, wys * 0.45);
-    const k = mieszaj(r, [20, 24, 16], 0.25 + w * 0.2);
-    if (o.t === 'swierk') {
-      for (let i = 0; i < 3; i++) {
-        const y0 = sy - wys * (0.25 + i * 0.25), sz = (1.5 - i * 0.38) * s * A;
-        g.fillStyle = rgb(k, 0.8 + i * 0.12);
-        g.beginPath(); g.moveTo(sx - sz, y0); g.quadraticCurveTo(sx, y0 + 5, sx + sz, y0); g.lineTo(sx, y0 - wys * 0.38); g.closePath(); g.fill();
-      }
-    } else {
-      const R = 1.5 * s * A;
-      for (const [dx, dy, rr, f] of [[-0.45, -0.75, 0.75, 0.78], [0.45, -0.8, 0.7, 0.86], [0, -1.05, 0.8, 1], [-0.15, -1.25, 0.45, 1.15]]) {
-        g.fillStyle = rgb(k, f); g.beginPath(); g.arc(sx + dx * R, sy - wys * 0.4 + dy * R * 0.9, rr * R, 0, 7); g.fill();
-      }
+let SPRITE = new Map();
+function kropki(g, n, s, cx, cy, rx, ry, kolory) {           // drobne liście / plamki dla malarskiej faktury
+  for (let k = 0; k < n; k++) {
+    const a = los(s, k, 0) * 6.283, r = Math.sqrt(los(s, k, 1));
+    g.fillStyle = kolory[k % kolory.length];
+    g.beginPath(); g.arc(cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r, 1 + los(s, k, 2) * 1.6, 0, 7); g.fill();
+  }
+}
+function lisc(g, x0, y0, x1, y1, szer, kol, list = 0) {      // liść palmy/paproci: zwężający się łuk z listkami
+  const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - Math.abs(x1 - x0) * 0.25;
+  g.strokeStyle = kol; g.lineWidth = szer; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1); g.stroke();
+  g.lineWidth = 1.2;
+  for (let t = 0.15; t < 1; t += list || 0.09) {
+    const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+    const d = (1 - t) * 9 + 2;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x - d * 0.5, y + d); g.moveTo(x, y); g.lineTo(x + d * 0.5, y + d * 0.9); g.stroke();
+  }
+}
+function sprite(t, war) {
+  const klucz = t + war;
+  if (SPRITE.has(klucz)) return SPRITE.get(klucz);
+  const s = S + 900 + war * 17 + t.length * 131, r = P.g.rosliny;
+  const cv = document.createElement('canvas'), g = cv.getContext('2d');
+  let w = 120, h = 150, ax = 60, ay = 140;
+  cv.width = w; cv.height = h;
+  const ciemny = rgb(mieszaj(r, [14, 18, 10], 0.45)), sredni = rgb(r, 0.95), jasny = rgb(mieszaj(r, [235, 235, 150], 0.3)), blysk = rgb(mieszaj(r, [255, 255, 200], 0.55));
+  if (t === 'drzewo') {
+    g.fillStyle = '#4b3826'; g.beginPath(); g.moveTo(ax - 5, ay); g.quadraticCurveTo(ax - 2, ay - 40, ax - 3, ay - 62); g.lineTo(ax + 4, ay - 62); g.quadraticCurveTo(ax + 3, ay - 40, ax + 6, ay); g.fill();
+    g.fillStyle = '#6a5038'; g.fillRect(ax - 1, ay - 60, 2.5, 56);
+    const kl = [];
+    for (let k = 0; k < 16; k++) { const a = los(s, k, 5) * 6.283, d = Math.sqrt(los(s, k, 6)); kl.push([ax + Math.cos(a) * 34 * d, ay - 88 + Math.sin(a) * 26 * d, 13 + los(s, k, 7) * 10]); }
+    g.fillStyle = ciemny; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+    g.fillStyle = sredni; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x - rr * 0.22, y - rr * 0.25, rr * 0.75, 0, 7); g.fill(); }
+    g.fillStyle = jasny; for (const [x, y, rr] of kl) if (x < ax + 8 && y < ay - 84) { g.beginPath(); g.arc(x - rr * 0.35, y - rr * 0.4, rr * 0.42, 0, 7); g.fill(); }
+    kropki(g, 160, s + 1, ax - 4, ay - 92, 36, 28, [ciemny, jasny, blysk, sredni]);
+  } else if (t === 'swierk') {
+    g.fillStyle = '#4b3826'; g.fillRect(ax - 3, ay - 30, 6, 30);
+    for (let i = 0; i < 6; i++) {
+      const y0 = ay - 18 - i * 19, sz = 32 - i * 5;
+      g.fillStyle = ciemny; g.beginPath(); g.moveTo(ax - sz, y0); g.quadraticCurveTo(ax, y0 + 8, ax + sz, y0); g.lineTo(ax, y0 - 30); g.fill();
+      g.fillStyle = sredni; g.beginPath(); g.moveTo(ax - sz * 0.9, y0 - 2); g.quadraticCurveTo(ax - sz * 0.3, y0 + 3, ax, y0); g.lineTo(ax, y0 - 30); g.fill();
     }
-  } else if (o.t === 'krzak') {
-    const R = 0.7 * s * A;
-    cienPod(g, sx, sy, R);
-    const k = mieszaj(r, [30, 30, 20], 0.15 + w * 0.2);
-    for (const [dx, dy, f] of [[-0.5, -0.4, 0.85], [0.5, -0.45, 0.9], [0, -0.8, 1.08]]) { g.fillStyle = rgb(k, f); g.beginPath(); g.arc(sx + dx * R, sy + dy * R, R * 0.62, 0, 7); g.fill(); }
-  } else if (o.t === 'trzcina') {
-    g.strokeStyle = rgb(mieszaj(r, [150, 140, 80], 0.4)); g.lineWidth = 1.2;
-    for (let i = 0; i < 5; i++) { const dx = (i - 2) * 2.5 * s; g.beginPath(); g.moveTo(sx + dx, sy); g.quadraticCurveTo(sx + dx, sy - 10 * s, sx + dx + (w - 0.5) * 8, sy - 20 * s); g.stroke(); }
-  } else if (o.t === 'kamien') {
-    const R = 0.75 * s * A;
-    cienPod(g, sx, sy, R);
-    g.fillStyle = rgb([128, 124, 116], 0.85 + w * 0.25);
-    g.beginPath(); g.moveTo(sx - R, sy); g.lineTo(sx - R * 0.7, sy - R * 0.7); g.lineTo(sx + R * (0.1 + w * 0.3), sy - R * 0.95);
-    g.lineTo(sx + R, sy - R * 0.3); g.lineTo(sx + R * 0.8, sy + R * 0.1); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(sx - R * 0.7, sy - R * 0.7); g.lineTo(sx + R * (0.1 + w * 0.3), sy - R * 0.95); g.lineTo(sx, sy - R * 0.45); g.closePath(); g.fill();
-  } else if (o.t === 'ladownik') {
+    kropki(g, 70, s + 2, ax, ay - 70, 22, 50, [jasny, ciemny]);
+  } else if (t === 'palma') {
+    const zg = (los(s, 1, 1) - 0.5) * 40, top = [ax + zg, ay - 100];
+    for (let k = 0; k <= 14; k++) {                         // pień z pierścieni
+      const q = k / 14, x = ax + zg * q * q, y = ay - q * 100;
+      g.fillStyle = k % 2 ? '#5d4630' : '#7a6044'; g.beginPath(); g.ellipse(x, y, 5.5 - q * 1.5, 4, 0, 0, 7); g.fill();
+    }
+    const n = 8 + (war % 3);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.283 + los(s, k, 2), dl = 40 + los(s, k, 3) * 18;
+      const x1 = top[0] + Math.cos(a) * dl, y1 = top[1] + Math.sin(a) * dl * 0.45 + 22;
+      lisc(g, top[0], top[1], x1, y1, 4, Math.sin(a) > 0 ? ciemny : (k % 2 ? sredni : jasny));
+    }
+    g.fillStyle = '#4a3a22'; g.beginPath(); g.arc(top[0], top[1], 5, 0, 7); g.fill();
+  } else if (t === 'paproc') {
+    w = h = 70; cv.width = w; cv.height = h; ax = 35; ay = 62;
+    for (let k = 0; k < 7; k++) {
+      const a = Math.PI + (k / 6) * Math.PI + (los(s, k, 4) - 0.5) * 0.4, dl = 22 + los(s, k, 5) * 10;
+      lisc(g, ax, ay, ax + Math.cos(a) * dl, ay + Math.sin(a) * dl * 0.75, 2, k % 2 ? sredni : jasny, 0.12);
+    }
+  } else if (t === 'krzak' || t === 'kwiaty') {
+    w = 70; h = 60; cv.width = w; cv.height = h; ax = 35; ay = 52;
+    const kl = []; for (let k = 0; k < 9; k++) { const a = los(s, k, 5) * 6.283, d = Math.sqrt(los(s, k, 6)); kl.push([ax + Math.cos(a) * 16 * d, ay - 16 + Math.sin(a) * 9 * d, 8 + los(s, k, 7) * 5]); }
+    g.fillStyle = ciemny; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+    g.fillStyle = sredni; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x - 2, y - 2.5, rr * 0.7, 0, 7); g.fill(); }
+    kropki(g, 50, s + 3, ax - 2, ay - 19, 18, 10, t === 'kwiaty' ? [P.kwiat, P.kwiat, blysk] : [jasny, ciemny]);
+  } else if (t === 'trzcina') {
+    w = 50; h = 60; cv.width = w; cv.height = h; ax = 25; ay = 56;
+    g.lineCap = 'round';
+    for (let k = 0; k < 9; k++) {
+      const dx = (k - 4) * 2.4, wy = 30 + los(s, k, 1) * 22, wx = (los(s, k, 2) - 0.5) * 14;
+      g.strokeStyle = k % 2 ? rgb(mieszaj(r, [170, 160, 90], 0.45)) : sredni; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(ax + dx, ay); g.quadraticCurveTo(ax + dx, ay - wy * 0.6, ax + dx + wx, ay - wy); g.stroke();
+      if (k % 3 === 0) { g.fillStyle = '#5a3e26'; g.beginPath(); g.ellipse(ax + dx + wx * 0.8, ay - wy * 0.85, 1.8, 4, 0, 0, 7); g.fill(); }
+    }
+  } else if (t === 'kamien') {
+    w = 60; h = 50; cv.width = w; cv.height = h; ax = 30; ay = 42;
+    const pkt = []; for (let k = 0; k < 9; k++) { const a = Math.PI + (k / 8) * Math.PI, rr = 0.75 + los(s, k, 1) * 0.3; pkt.push([ax + Math.cos(a) * 20 * rr, ay + Math.sin(a) * 22 * rr]); }
+    const baza = [124 + war * 4, 118 + war * 3, 108];
+    g.fillStyle = rgb(baza, 0.7); g.beginPath(); g.moveTo(ax + 20, ay); pkt.forEach((p) => g.lineTo(...p)); g.lineTo(ax - 20, ay + 2); g.quadraticCurveTo(ax, ay + 6, ax + 20, ay); g.fill();
+    g.fillStyle = rgb(baza, 1.05); g.beginPath(); g.moveTo(...pkt[1]); for (let k = 2; k < 6; k++) g.lineTo(...pkt[k]); g.lineTo(ax + 2, ay - 6); g.fill();
+    kropki(g, 30, s + 4, ax, ay - 10, 15, 9, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.18)', 'rgba(90,110,60,.5)']);
+  }
+  const sp = { cv, ax, ay };
+  SPRITE.set(klucz, sp);
+  return sp;
+}
+function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(x + rx * 0.45, y + rx * 0.12, rx, rx * 0.42, 0, 0, 7); g.fill(); }
+const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, kamien: 1.1, paproc: 0.9, trzcina: 0.6 };
+function rysujObiekt(g, o, sx, sy) {
+  if (o.t === 'ladownik') {
     cienPod(g, sx, sy, 4.5 * A);
     g.fillStyle = '#8c9096'; g.beginPath(); g.moveTo(sx - 52, sy - 10); g.lineTo(sx, sy - 58); g.lineTo(sx + 52, sy - 10); g.lineTo(sx, sy + 8); g.closePath(); g.fill();
     g.fillStyle = '#b8bcc2'; g.beginPath(); g.moveTo(sx - 52, sy - 10); g.lineTo(sx, sy - 58); g.lineTo(sx, sy - 22); g.closePath(); g.fill();
     g.fillStyle = '#30404c'; g.beginPath(); g.ellipse(sx, sy - 34, 9, 6, 0, 0, 7); g.fill();
     g.strokeStyle = '#555'; g.lineWidth = 2; for (const dx of [-30, 30]) { g.beginPath(); g.moveTo(sx + dx, sy - 12); g.lineTo(sx + dx * 1.1, sy + 2); g.stroke(); }
+    return;
   }
+  const sp = sprite(o.t, o.z % 6), k = o.rozm * (o.t === 'drzewo' || o.t === 'palma' || o.t === 'swierk' ? 1.05 : 1);
+  cienPod(g, sx, sy, (CIENIE[o.t] || 1) * A * o.rozm);
+  g.drawImage(sp.cv, sx - sp.ax * k, sy - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
 }
 function rysujPostac(g, sx, sy, krok, kier) {
   cienPod(g, sx, sy, 0.55 * A);
@@ -256,7 +381,7 @@ let ladownik;
 const klawisze = new Set();
 
 function wyladuj(z) {
-  S = z >>> 0; P = planeta(S); kawalki.clear();
+  S = z >>> 0; P = planeta(S); kawalki.clear(); SPRITE = new Map(); FAKTURA = null;
   // Szukamy suchej, płaskiej łąki albo skraju lasu po spirali od punktu zero.
   let x = 0, y = 0;
   for (let k = 0; k < 600; k++) {
@@ -275,7 +400,7 @@ function zajete(x, y) {
   const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
-    if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < 0.55 * o.rozm) return true;
+    if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < 0.55 * o.rozm) return true;
   }
   return Math.hypot(ladownik.x - x, ladownik.y - y) < 3.5;
 }
@@ -303,7 +428,7 @@ function rysuj() {
   klatka++;
   const hg = wysokosc(gracz.x, gracz.y);
   const [kx, ky] = iso(gracz.x, gracz.y, Math.max(0, hg));
-  ctx.fillStyle = '#0d1014'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   const pci = Math.floor(gracz.x / KAW), pcj = Math.floor(gracz.y / KAW), R = 5;
   const lista = [];
   let nowe = 0;
@@ -326,10 +451,10 @@ function rysuj() {
     if (o.t === 'gracz') rysujPostac(ctx, x, y + (o.h < 0 ? 4 : 0), gracz.krok, gracz.kier); else rysujObiekt(ctx, o, x, y);
   }
   // Światło gwiazdy (barwa) i mgła = zasięg skanu.
-  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   const zasieg = 48 * A, gr = ctx.createRadialGradient(W / 2, H / 2, zasieg * 0.55, W / 2, H / 2, zasieg);
-  gr.addColorStop(0, 'rgba(13,16,20,0)'); gr.addColorStop(1, 'rgba(13,16,20,1)');
+  gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
   if (klatka % 10 === 0) {
     const b = biom(hg, wilgotnosc(gracz.x, gracz.y));

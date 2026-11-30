@@ -1276,9 +1276,14 @@ export function utworzScene(canvas) {
 
   // ---------- widok z wybranej lokacji (obraz z przezroczystym niebem) ----------
 
+  // Rama okna: w budynkach, a w lokacjach z własnym widokiem także w miejscach rodzaju „inne” (np. sama dzielnica).
+  // Za grafiką miejsca z oknem `wnetrze` jest puste (rysuj), więc druga rama się nie pojawi.
+  const zOknem = () => OKNA_BUDYNKOW.includes(stan.wnetrze)
+    || (stan.wnetrze === 'inne' && Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || ''));
+
   // Widoczna część sceny: ekran, a przy ramie (okno budynku, wrota hangaru) tylko jej otwór.
   function kadrWidoku() {
-    if (OKNA_BUDYNKOW.includes(stan.wnetrze) && obrazGrafiki(RAMA_OKNA.plik)) {
+    if (zOknem() && obrazGrafiki(RAMA_OKNA.plik)) {
       const s = skalaRamy(w, h), [x0, y0, x1, y1] = RAMA_OKNA.otwor;
       return { x: x0 * s, y: y0 * s, w: w - (x0 + RAMA_OKNA.szer - x1) * s, h: h - (y0 + RAMA_OKNA.wys - y1) * s };
     }
@@ -1486,7 +1491,7 @@ export function utworzScene(canvas) {
 
   // Rama okna (biuro, hotel…) na cały ekran albo wrota hangaru na kwadratowym wzorze. Na zewnątrz — bez ramy.
   function rysujRame(wnetrze) {
-    if (OKNA_BUDYNKOW.includes(wnetrze)) { rysujRameOkna(); return; }
+    if (zOknem()) { rysujRameOkna(); return; }
     if (!HANGARY.includes(wnetrze)) return;
     ctx.save();
     ctx.fillStyle = '#0a0e12';

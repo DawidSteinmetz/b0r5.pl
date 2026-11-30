@@ -798,6 +798,7 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   niebo). Serwer podaje `widok_miejsca` (`SCENA_WIDOKI_MIEJSC` w `api/sceny.php`), kadr obrazów opisuje `WIDOKI_MIEJSC`
   w `js/rdzen/scena.js`. Dzień: niebo w kolorze poświaty słońc układu i tarcza gwiazdy; noc: czerń, gwiazdy i planeta
   macierzysta z fazą, jeśli jest nad horyzontem (`polozenieNaNiebie` w `js/rdzen/astro.js`); zmierzch łączy oba obrazy.
+  Rama okna jest w budynkach i w miejscach rodzaju „inne” (także w samym Kwartale).
   Okno wychodzi na południe, a cała półkula nieba mieści się w pasie nad horyzontem. Obrazów dnia i nocy nie ma w pamięci
   offline (`sw.js`): bez nich rysuje się zwykły krajobraz.
 - **Widok za oknem:** postać stojąca w lokacji na planecie widzi na pulpicie krajobraz tej

@@ -311,3 +311,13 @@ bez bagien, z piaszczystym stepem). Góry: od 0 do 92% lądu (pasmo = wyżyna z 
 wokół środków rozstawionych z ziarna, zniekształcone szumem; 8–12 coraz drobniejszy szum, przy 11–12 stożki
 wulkaniczne z kraterem. W grze wieloosobowej presety z adresu nie są jeszcze przekazywane innym graczom (ten sam
 adres = ta sama planeta).
+
+## 16. Rozkazy z holomapy
+
+Przy otwartej holomapie (M) panel „Oddział · rozkazy” pokazuje 12 szturmowców i ich stan. Szturmowca wybiera się z
+listy albo kliknięciem jego znacznika na mapie (wtedy od razu czeka na cel). Rozkazy: **Idź do** (kliknięcie celu
+na mapie), **Stój**, **Do mnie**, **Prowadź go** (gracz przejmuje sterowanie, poprzedni szturmowiec zostaje jako
+NPC). NPC idzie pieszo (dalej niż 40 m biegiem) albo leci śmigaczem, obchodzi przeszkody jak gracz, po 3 s bez
+drogi melduje, że nie przejdzie; pieszy nie przyjmie celu w głębokiej wodzie. Po drodze odkrywa holomapę swoimi
+oczami (40 m pieszo, 60 m na śmigaczu). Graczy z sieci nie można wybrać. W grze wieloosobowej rozkazy i ruch NPC
+są na razie lokalne (każdy gracz widzi własne).

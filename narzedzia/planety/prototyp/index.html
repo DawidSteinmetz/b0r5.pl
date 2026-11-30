@@ -23,6 +23,20 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #panel button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
 #panel label { font: 12px var(--mono); color: var(--przygaszony); display: flex; gap: 6px; align-items: center; }
 #panel select { background: #11161b; color: var(--tekst); border: 1px solid #2a2f36; font: 12px var(--mono); padding: 3px; }
+#oddzial { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(44px + env(safe-area-inset-bottom, 0px)); width: min(430px, calc(100vw - 32px));
+  max-height: calc(100vh - 400px); overflow: auto; background: rgba(4,18,26,.9); border: 1px solid rgba(120,230,255,.5); padding: 8px 10px; font: 12px var(--mono); color: #cfeff8; z-index: 3; }
+#oddzial h3 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; letter-spacing: .08em; color: #8fe6ff; }
+#oddzial .lista { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+#oddzial .lista button { display: grid; gap: 0; text-align: left; background: transparent; color: #cfeff8; border: 1px solid transparent; padding: 3px 6px; font: 12px var(--mono); cursor: pointer; }
+#oddzial .lista button:disabled { opacity: .5; cursor: default; }
+#oddzial .lista button.wybrany { border-color: #8fe6ff; background: rgba(120,230,255,.12); }
+#oddzial .lista button small { color: #7fa9b4; font-size: 10px; }
+#oddzial .rozkazy { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+#oddzial .rozkazy button { background: transparent; color: #8fe6ff; border: 1px solid #8fe6ff; padding: 5px 9px; font: 600 11px system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+#oddzial .rozkazy button.aktywny { background: #8fe6ff; color: #04121a; }
+#oddzial .rozkazy button:disabled { opacity: .4; cursor: default; }
+#oddzial .rada { margin-top: 6px; color: #7fa9b4; }
+@media (max-width: 760px) { #oddzial { max-height: 40vh; bottom: 76px; } #oddzial .lista { grid-template-columns: 1fr; } }
 #akcje { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; }
 #akcje button { position: relative; width: 50px; height: 50px; display: grid; place-items: center; background: var(--panel); border: 1px solid #39424c; color: #cfe3ea; cursor: pointer; padding: 0; }
 #akcje button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -78,6 +92,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <div class="w" id="druzyna"></div>
   <div class="przyciski"><label for="slot">Szturmowiec <select id="slot"></select></label></div>
 </div>
+<div id="oddzial" hidden></div>
 <div id="akcje">
   <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
   <button type="button" id="zaplon" title="Zapłon silnika śmigacza (Z)" aria-label="Zapłon"><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg><i>Z</i></button>
@@ -850,6 +865,19 @@ function rysujMapeW() {
   }
   if (!gracz.jazda && gracz.maSmig) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
   for (const z of zolnierze) if (z.zdalny) znacznik(z.x, z.y, '#7dffb0', z.nick || 'GRACZ');
+  zolnierze.forEach((z, i) => {                                                    // szturmowcy z oddziału (NPC) i ich rozkazy
+    if (!z.widoczny || z.lokalny || z.zdalny) return;
+    const [x, y] = pozycjaZ(z), [a, b] = naEkran(x, y), wyb = i === rozkazy.wybrany;
+    if (z.rozkaz) {
+      const [c, d] = naEkran(...z.rozkaz);
+      ctx.strokeStyle = wyb ? 'rgba(143,230,255,.95)' : 'rgba(143,230,255,.45)'; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(c - 4, d - 4); ctx.lineTo(c + 4, d + 4); ctx.moveTo(c + 4, d - 4); ctx.lineTo(c - 4, d + 4); ctx.stroke();
+    }
+    ctx.fillStyle = wyb ? '#ffffff' : '#8fe6ff'; ctx.beginPath(); ctx.arc(a, b, wyb ? 4 : 3, 0, 7); ctx.fill();
+    if (wyb) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(a, b, 10, 5, 0, 0, 7); ctx.stroke(); }
+    if (wyb || mapa.zoom >= 1.2) { ctx.fillStyle = wyb ? '#ffffff' : 'rgba(143,230,255,.8)'; ctx.fillText(nazwaSlotu(i).toUpperCase(), a + 8, b - 4); }
+  });
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
   ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
   znacznik(gracz.x, gracz.y, '#ffffff', 'TY');
@@ -868,7 +896,7 @@ function rysujMapeW() {
   ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · spod chmur ${km2(mapa.chmury)} km²`, L, T + 134);
   ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 152);
   ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
-  ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
+  ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj · klik: szturmowiec albo cel rozkazu', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
   ctx.textAlign = 'left';
 }
 
@@ -1129,7 +1157,7 @@ function desantKoniec(cicho) {
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
   const z = zolnierze[s]; if (!z) return;
-  gracz.slot = s; z.lokalny = true; z.zdalny = false;
+  gracz.slot = s; z.lokalny = true; z.zdalny = false; z.rozkaz = null;
   gracz.maSmig = !!z.sm; gracz.cel = null; gracz.krok = z.krok; gracz.kier = z.kier; gracz.amp = 0;
   if (z.sm) { Object.assign(smig, z.sm, { vx: 0, vy: 0, woda: WODA_S }); z.sm = smig; }
   gracz.jazda = !!z.sm && z.jazda;
@@ -1146,6 +1174,103 @@ function zmienSlot(s) {
   if (s === gracz.slot || s < 0 || s >= SLOTY) return;
   if (desant.aktywny || !zolnierze.length) { gracz.slot = s; siec.odswiezPanel(); return; }
   oddajSlot(); przejmijSlot(s); siec.odswiezPanel();
+}
+
+// ---------- Rozkazy z holomapy: wybór szturmowca, „idź do”, „stój”, przejęcie sterowania ----------
+// NPC z rozkazem idzie (pieszo, dalej biegiem) albo leci śmigaczem do celu, obchodzi drzewa, skały i innych jak gracz,
+// a po drodze odkrywa mapę swoimi oczami. Rozkazy działają lokalnie (w grze wieloosobowej NPC nie są jeszcze wspólne).
+const rozkazy = { wybrany: null, tryb: null };      // tryb 'idz': następne kliknięcie na holomapie wyznacza cel
+const pozycjaZ = (z) => (z.jazda && z.sm ? [z.sm.x, z.sm.y] : [z.x, z.y]);
+const mozeRozkaz = (s) => { const z = zolnierze[s]; return !!z && z.widoczny && !z.lokalny && !z.zdalny && !desant.aktywny; };
+function wydajRozkaz(s, x, y) {
+  if (!mozeRozkaz(s)) return;
+  const z = zolnierze[s], [px, py] = pozycjaZ(z);
+  if (!(z.jazda && z.sm) && wysokosc(x, y) < -0.8) { komunikat(`${nazwaSlotu(s)}: tam głęboka woda, pieszo nie dojdę.`); return; }
+  z.rozkaz = [x, y]; z.utknal = 0; z.odkr = 0;
+  komunikat(`${nazwaSlotu(s)}: przyjąłem, idę do celu (${Math.round(Math.hypot(x - px, y - py))} m).`);
+}
+function npcKrok(dt) {
+  for (let s = 0; s < zolnierze.length; s++) {
+    const z = zolnierze[s];
+    if (!z.rozkaz || z.lokalny || z.zdalny || !z.widoczny) continue;
+    const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z;
+    let dx = z.rozkaz[0] - p.x, dy = z.rozkaz[1] - p.y; const d = Math.hypot(dx, dy);
+    if (d < (jedzie ? 3 : 0.5)) { z.rozkaz = null; z.amp = 0; komunikat(`${nazwaSlotu(s)}: jestem na miejscu.`); continue; }
+    dx /= d; dy /= d;
+    const h0 = wysokosc(p.x, p.y);
+    const v = Math.min(d, (jedzie ? (d > 150 ? 40 : 18) : (d > 40 ? 8 : 4.5) * (h0 < 0 ? 0.55 : 1)) * dt);
+    const wolne = (x, y) => {
+      if (skalaNa(x, y) || Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9) || postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y)) return false;
+      if (jedzie) return !zajete(x, y, 0.9);
+      const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / Math.max(v, 0.01) <= 1.6 && !zajete(x, y);
+    };
+    let ruszyl = false;
+    for (const a of OBEJSCIE) {
+      for (const zn of a ? [z.strona || 1, -(z.strona || 1)] : [1]) {
+        const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c, nx = p.x + kx * v, ny = p.y + ky * v;
+        if (!wolne(nx, ny)) continue;
+        p.x = nx; p.y = ny; ruszyl = true; if (a) z.strona = zn;
+        if (jedzie) { let r = Math.atan2(ky, kx) - z.sm.kat; r = Math.atan2(Math.sin(r), Math.cos(r)); z.sm.kat += r * Math.min(1, dt * 6); z.sm.h = Math.max(0, wysokosc(nx, ny)) + 0.9; z.x = nx; z.y = ny; }
+        else { z.krok += v * 2.2; if (Math.abs(kx - ky) > 0.01) z.kier = kx - ky > 0 ? 1 : -1; }
+        break;
+      }
+      if (ruszyl) break;
+    }
+    z.amp += ((ruszyl && !jedzie ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
+    if (!ruszyl) { z.utknal = (z.utknal || 0) + dt; if (z.utknal > 3) { z.rozkaz = null; komunikat(`${nazwaSlotu(s)}: nie mogę przejść, czekam na rozkazy.`); } continue; }
+    z.utknal = 0; z.odkr = (z.odkr || 0) + v;
+    if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, jedzie ? 60 : 40, 3); }     // oczy szturmowca: odkrywa holomapę
+  }
+}
+function oddzialUI() {
+  const el = document.getElementById('oddzial');
+  el.hidden = !mapa.otwarta || desant.aktywny || !zolnierze.length;
+  if (el.hidden) { rozkazy.tryb = null; return; }
+  if (rozkazy.wybrany != null && !mozeRozkaz(rozkazy.wybrany)) { rozkazy.wybrany = null; rozkazy.tryb = null; }
+  const w = rozkazy.wybrany;
+  const stan = (s, z) => {
+    if (z.lokalny) return 'ty';
+    if (z.zdalny) return z.nick || 'gracz';
+    const [x, y] = pozycjaZ(z), od = Math.round(Math.hypot(x - gracz.x, y - gracz.y));
+    return z.rozkaz ? `w drodze · ${Math.round(Math.hypot(z.rozkaz[0] - x, z.rozkaz[1] - y))} m` : `stoi · ${od} m od ciebie`;
+  };
+  const html = `<h3>ODDZIAŁ · ROZKAZY</h3><div class="lista">${zolnierze.map((z, s) =>
+    `<button type="button" data-s="${s}" class="${s === w ? 'wybrany' : ''}" ${mozeRozkaz(s) ? '' : 'disabled'}><span>${s < 8 ? '🚶' : '🛵'} ${nazwaSlotu(s)}</span><small>${stan(s, z)}</small></button>`).join('')}</div>
+    <div class="rozkazy"><button type="button" data-r="idz" class="${rozkazy.tryb === 'idz' ? 'aktywny' : ''}" ${w == null ? 'disabled' : ''}>Idź do</button>
+    <button type="button" data-r="stoj" ${w == null ? 'disabled' : ''}>Stój</button>
+    <button type="button" data-r="domnie" ${w == null ? 'disabled' : ''}>Do mnie</button>
+    <button type="button" data-r="prowadz" ${w == null ? 'disabled' : ''}>Prowadź go</button></div>
+    <div class="rada">${w == null ? 'Wybierz szturmowca z listy albo kliknij go na holomapie.' : rozkazy.tryb === 'idz' ? 'Kliknij cel na holomapie.' : 'Idź do: wskaż cel na mapie. Prowadź go: przejmujesz sterowanie.'}</div>`;
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
+}
+function oddzialKlik(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s != null) { const s = Number(b.dataset.s); rozkazy.wybrany = rozkazy.wybrany === s ? null : s; rozkazy.tryb = null; }
+  const r = b.dataset.r, s = rozkazy.wybrany;
+  if (r === 'idz') rozkazy.tryb = rozkazy.tryb === 'idz' ? null : 'idz';
+  if (r === 'stoj' && s != null) { zolnierze[s].rozkaz = null; zolnierze[s].amp = 0; rozkazy.tryb = null; komunikat(`${nazwaSlotu(s)}: stoję.`); }
+  if (r === 'domnie' && s != null) { wydajRozkaz(s, gracz.x + 2, gracz.y + 2); rozkazy.tryb = null; }
+  if (r === 'prowadz' && s != null) {
+    zmienSlot(s); rozkazy.wybrany = null; rozkazy.tryb = null; mapa.px = mapa.py = 0; mapa.ostatni = null;
+    komunikat(`Prowadzisz: ${nazwaSlotu(s)}. Poprzedni szturmowiec zostaje na miejscu jako NPC.`);
+  }
+  b.blur(); oddzialUI();
+}
+document.getElementById('oddzial').addEventListener('click', oddzialKlik);
+// Kliknięcie (bez przeciągania) na holomapie: w trybie „idź do” cel rozkazu, inaczej wybór szturmowca przy kursorze.
+function mapaKlik(ex, ey) {
+  const Wc = cv.width, Hc = cv.height, s = 3 * mapa.zoom, cx = Wc / 2, cy = Hc / 2 + 20;
+  const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);
+  const a = (ex - cx) / s, b = (ey - cy) * 2 / s, x = sx0 + (a + b) / 2 * MK, y = sy0 + (b - a) / 2 * MK;
+  if (rozkazy.tryb === 'idz' && rozkazy.wybrany != null) { wydajRozkaz(rozkazy.wybrany, x, y); rozkazy.tryb = null; oddzialUI(); return; }
+  let best = null, dmin = 16;
+  zolnierze.forEach((z, i) => {
+    if (!mozeRozkaz(i)) return;
+    const [zx, zy] = pozycjaZ(z), dx = (zx - sx0) / MK, dy = (zy - sy0) / MK;
+    const d = Math.hypot(cx + (dx - dy) * s - ex, cy + (dx + dy) * s / 2 - ey);
+    if (d < dmin) { dmin = d; best = i; }
+  });
+  if (best != null) { rozkazy.wybrany = best; rozkazy.tryb = 'idz'; oddzialUI(); komunikat(`${nazwaSlotu(best)}: czekam na cel. Kliknij miejsce na holomapie.`); }
 }
 
 function pyl(kx, ky) {                                    // pył przy przyziemieniu i poświata silników
@@ -1276,6 +1401,7 @@ function kierunek() {
 function ruch(dt) {
   siec.krok(dt); chmuryKrok();
   if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
+  npcKrok(dt);
   let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Bez zapłonu (Z) nie ma ciągu, wytraca prędkość.
@@ -1426,6 +1552,7 @@ function rysuj() {
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
   pasekWody();
   if (mapa.otwarta) rysujMape();
+  if (mapa.otwarta || !document.getElementById('oddzial').hidden) oddzialUI();
   const pomoc = document.getElementById('pomoc'); if (pomoc.hidden !== mapa.otwarta) pomoc.hidden = mapa.otwarta;
   const teraz = performance.now();
   if (teraz - stat.czas > 500) {
@@ -2000,7 +2127,7 @@ function przesunMape(dx, dy) {                          // nie dalej niż poznan
   mapa.px = Math.max(a * MK - z - gracz.x, Math.min(c * MK + z - gracz.x, (mapa.px || 0) + dx));
   mapa.py = Math.max(b * MK - z - gracz.y, Math.min(d * MK + z - gracz.y, (mapa.py || 0) + dy));
 }
-let ciagnij = null;
+let ciagnij = null, klikMapy = null;
 cv.addEventListener('pointermove', (e) => {
   mysz = [e.clientX / Z, e.clientY / Z];
   if (ciagnij && mapa.otwarta) {
@@ -2008,13 +2135,16 @@ cv.addEventListener('pointermove', (e) => {
     przesunMape(-(ex + 2 * ey) * MK / (2 * s), -(2 * ey - ex) * MK / (2 * s));
   }
 });
-addEventListener('pointerup', () => { ciagnij = null; cv.style.cursor = ''; });
+addEventListener('pointerup', (e) => {
+  if (klikMapy && mapa.otwarta && Math.hypot(e.clientX - klikMapy[0], e.clientY - klikMapy[1]) < 6 && e.target === cv) mapaKlik(e.clientX, e.clientY);
+  klikMapy = null; ciagnij = null; cv.style.cursor = '';
+});
 cv.addEventListener('pointercancel', () => { ciagnij = null; });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
 cv.addEventListener('pointerdown', (e) => {
   mysz = [e.clientX / Z, e.clientY / Z];
   if (orbita.aktywna) { orbitaKlik(e.clientX / Z, e.clientY / Z); return; }
-  if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
+  if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; klikMapy = [e.clientX, e.clientY, 0]; cv.style.cursor = 'grabbing'; return; }
   if (probki.otwarte || (gracz.jazda && turbo)) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
   const hg = Math.max(0, wysokosc(gracz.x, gracz.y));

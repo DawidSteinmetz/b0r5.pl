@@ -85,6 +85,31 @@ function zalozMG() {
   info, pole('Login MG', login), h('br'), pole('Hasło', klucz), h('br'), h('button.btn.glowny', { type: 'submit' }, 'Załóż konto MG')));
 }
 
+// Przełącznik świata w nagłówku (gra właściwa albo instancja, np. „Od Proklamacji” z OPEN TTD). Po zmianie panel wczytuje
+// się od nowa w tej samej zakładce. Wybór dotyczy całej przeglądarki, także otwartej w niej gry (api/instancje.php).
+async function przelacznikSwiata() {
+  const el = wyczysc(document.getElementById('swiaty'));
+  let d;
+  try { d = await api('instancje'); } catch (e) { el.append(h('span.slaby', `Nie udało się wczytać światów: ${e.message}`)); return; }
+  if (d.instancje.length < 2) { el.append(h('span.slaby', 'Brak instancji w api/konfiguracja-bazy.php')); return; }
+  const przyciski = d.instancje.map((i) => {
+    const wybrany = (i.kod || null) === (d.biezaca.kod || null);
+    return h('button' + (wybrany ? '.on' : ''), { type: 'button', 'aria-pressed': String(wybrany), onclick: async () => {
+      if (wybrany && !swiat().zmieniony) return;
+      for (const p of przyciski) p.disabled = true;
+      try {
+        await api('instancja_wybierz', { kod: i.kod || '' });
+        try { sessionStorage.setItem('mg.zakladka', biezaca); } catch { /* bez pamięci panel otworzy pierwszą zakładkę */ }
+        location.reload();
+      } catch (e) {
+        for (const p of przyciski) p.disabled = false;
+        glowna.prepend(msg(e.message));
+      }
+    } }, i.nazwa);
+  });
+  el.append(...przyciski);
+}
+
 function panel(u) {
   document.getElementById('kto').textContent = 'Zalogowano: ' + u.login;
   // Świat i jego data widoczne w każdej zakładce: wszystkie zmiany w panelu trafiają do tego świata.
@@ -96,8 +121,15 @@ function panel(u) {
   };
   pokazSwiat();
   setInterval(pokazSwiat, 1000);
+  przelacznikSwiata();
   menu.hidden = false;
   const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
+  // Zakładka sprzed przełączenia świata (jednorazowo).
+  try {
+    const z = sessionStorage.getItem('mg.zakladka');
+    sessionStorage.removeItem('mg.zakladka');
+    if (z && Object.hasOwn(zakladki, z)) biezaca = z;
+  } catch { /* bez pamięci przeglądarki */ }
   const rysujMenu = () => wyczysc(menu).append(
     ...Object.entries(zakladki).map(([k, n]) => h('button' + (k === biezaca ? '.on' : ''), { onclick: () => { biezaca = k; rysujMenu(); otworz(); } }, n)),
     h('button', { onclick: async () => { await api('wyloguj', {}); location.reload(); } }, 'Wyloguj'));
@@ -573,7 +605,7 @@ async function bank(edytowany = null) {
 
   glowna.append(
     h('div.karta.przewijana', h('h2', `Rachunki: ${nazwaSwiata}`),
-      h('p.slaby', 'Każdy świat ma osobny bank. Wszystkie operacje z tej zakładki trafiają do świata podanego wyżej. Świat zmienisz w zakładce Czas.'),
+      h('p.slaby', 'Każdy świat ma osobny bank. Wszystkie operacje z tej zakładki trafiają do świata podanego wyżej. Świat zmienisz na górze panelu.'),
       h('table', h('tr', h('th', 'Postać'), h('th', 'Frakcja'), h('th', 'Rachunek'), h('th', 'Saldo')),
         konta.map((k) => h('tr', h('td', k.postac), h('td', k.frakcja), h('td', k.numer), h('td', kr(k.saldo)))))),
     ...inneSwiaty.map((x) => h('div.karta.przewijana', h('h2', `Inny świat: ${x.nazwa} (tylko podgląd)`),

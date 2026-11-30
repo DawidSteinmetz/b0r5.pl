@@ -414,7 +414,7 @@ obsluz_publiczne($akcja, $post);
 obsluz_ttd($akcja, $post);
 obsluz_wywiad($akcja, $post);
 obsluz_widocznosc($akcja, $post);
-// Planety z ziarna, wrak Jedi i nasłuch: tylko gra właściwa (instancje nie mają tabel 117–120 i 122 ani układów z 123).
+// Planety z ziarna, wrak Jedi i nasłuch: tylko gra właściwa (instancje nie mają tabel 117–120, 122 i 124 ani układów z 123).
 if (instancja_kod() === null) {
     obsluz_planety($akcja, $post);
     obsluz_nasluch($akcja, $post);

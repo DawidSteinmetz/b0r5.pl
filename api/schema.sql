@@ -2,7 +2,7 @@
 -- PLIK WYNIKOWY: nie edytuj. Zmiany schematu dopisuj jako nową migrację w api/migracje/
 -- i przebuduj: node narzedzia/sql/zbuduj.js
 -- Działającą bazę aktualizuj pojedynczymi migracjami, nie tym plikiem.
--- Zawiera migracje 001–123 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
+-- Zawiera migracje 001–124 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
 -- Prywatnych paczek danych (archiwum/sql/, poza gitem) tu nie ma — importuje się je osobno.
 
 -- =====================================================================
@@ -24738,4 +24738,29 @@ ON DUPLICATE KEY UPDATE nazwa=VALUES(nazwa), opis=VALUES(opis), tryb=VALUES(tryb
 
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v123-odkryte-uklady', 'Odkryte układy gwiazd szumu w mapa_planety, ukryte na mapie do czasu dodania przez gracza')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/124_planety_powierzchnia.sql
+-- =====================================================================
+
+-- Wygląd powierzchni planet ustalany przez MG (narzedzia/planety/MECHANIKA.md 24). Wymaga 122 i 123.
+-- Jeden wiersz na planetę z mapa_planety: znaną z map (np. Tatooine) albo odkrytą przy gwieździe szumu.
+--   ziarno     — z niego powstaje teren; przy odkrytych planetach zawsze takie jak w planety_odkrycia,
+--                przy planetach z map wyliczone z id albo nadane przez MG
+--   parametry  — JSON z ustawieniami MG (sprawdza je api/planety_mg.php); brak wiersza = planeta bez ustawień MG
+-- Zapisy odkrywców (planety_odkrycia: skan, lądowanie, ziarno powierzchni) zostają osobno i nie zmieniają się.
+
+CREATE TABLE IF NOT EXISTS planety_powierzchnia (
+  planeta_id INT UNSIGNED NOT NULL PRIMARY KEY,
+  ziarno INT UNSIGNED NOT NULL,
+  parametry VARCHAR(500) NOT NULL,
+  zmienil_login VARCHAR(64) NOT NULL,
+  zmieniono_utc DATETIME NOT NULL,
+  UNIQUE KEY ux_planety_powierzchnia_ziarno (ziarno),
+  FOREIGN KEY (planeta_id) REFERENCES mapa_planety (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v124-planety-powierzchnia', 'Wygląd powierzchni planet z konsoli MG (planety z map i odkryte układy)')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);

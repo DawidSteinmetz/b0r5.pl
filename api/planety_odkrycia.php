@@ -72,7 +72,8 @@ function planety_odkrycie(int $ziarno): ?array
     $q = polaczenie_bazy()->prepare('SELECT p.*, o.nazwa AS okret FROM planety_odkrycia p
         LEFT JOIN mapa_obiekty o ON o.id = p.odkryl_obiekt_id WHERE p.ziarno=? LIMIT 1');
     $q->execute([$ziarno]);
-    return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    $r = $q->fetch(PDO::FETCH_ASSOC);
+    return $r ? powierzchnia_naloz($r) : null;             // z ustawieniami MG (api/planety_mg.php)
 }
 
 // Co już wiadomo: etapy 1–3 (bez stopni terenu i ziarna powierzchni, te są tylko w planeta_widok).
@@ -85,7 +86,7 @@ function planety_etapy(array $r): array
         'skan' => $r['skan_utc'] === null ? null : [
             'lad' => (int) $r['skan_lad'], 'morze' => (int) $r['skan_morze'], 'lod' => (int) $r['skan_lod'],
             'las' => (int) $r['skan_las'], 'gory' => (int) $r['skan_gory'],
-            'opis' => ODKRYCIA_LADY[max(1, min(12, (int) $r['st_lady'])) - 1], 'konto' => $r['skan_konto'], 'utc' => $r['skan_utc'],
+            'opis' => powierzchnia_opis_ladow($r), 'konto' => $r['skan_konto'], 'utc' => $r['skan_utc'],
         ],
         'ladowanie' => $r['lad_utc'] === null ? null : [
             'x' => (float) $r['lad_x'], 'y' => (float) $r['lad_y'], 'konto' => $r['lad_konto'], 'utc' => $r['lad_utc'],
@@ -100,6 +101,7 @@ function planeta_widok(array $r): array
         'gwiazda' => $r['gwiazda'], 'gwiazda_typ' => $r['gwiazda_typ'], 'klasa' => $r['gwiazda_klasa'],
         'preset' => ['kont' => (int) $r['st_lady'], 'brzeg' => (int) $r['st_brzeg'], 'las' => (int) $r['st_las'], 'gory' => (int) $r['st_gory']],
         'powierzchnia' => $r['powierzchnia_ziarno'] === null ? null : (int) $r['powierzchnia_ziarno'],
+        'parametry' => $r['parametry'] ?? null,
     ];
 }
 
@@ -113,8 +115,8 @@ function planety_skan(array $u, array $r, array $we): never
     }
     // Wynik liczy przeglądarka, więc musi się zgadzać z tym, co wynika z ziarna planety.
     $suma = $v['lad'] + $v['morze'];
-    $cel = ODKRYCIA_LAD[max(1, min(12, (int) $r['st_lady'])) - 1];
-    if (abs($suma + $v['lod'] - 100) > 2 || $v['lod'] > 20 || $suma < 1 || abs($v['lad'] / $suma - $cel) > ODKRYCIA_LAD_TOLERANCJA) blad('Skan nie zgadza się z pomiarami mostka.');
+    $cel = powierzchnia_udzial_ladu($r);
+    if (abs($suma + $v['lod'] - 100) > 2 || $v['lod'] > 20 || $suma < 1 || ($cel !== null && abs($v['lad'] / $suma - $cel) > ODKRYCIA_LAD_TOLERANCJA)) blad('Skan nie zgadza się z pomiarami mostka.');
     $q = polaczenie_bazy()->prepare('UPDATE planety_odkrycia SET skan_lad=?, skan_morze=?, skan_lod=?, skan_las=?, skan_gory=?, skan_konto=?, skan_utc=UTC_TIMESTAMP()
         WHERE ziarno=? AND skan_utc IS NULL');
     $q->execute([$v['lad'], $v['morze'], $v['lod'], $v['las'], $v['gory'], (string) $u['login'], (int) $r['ziarno']]);
@@ -124,6 +126,7 @@ function planety_skan(array $u, array $r, array $we): never
 function planety_ladowanie(array $u, array $r, array $we): never
 {
     if ($r['skan_utc'] === null) blad('Najpierw potrzebny jest skan planety z orbity.', 409);
+    if (($r['parametry']['v'] ?? 0) === 2) blad('Planeta jest cała pod wodą: prom nie ma gdzie wylądować.', 409);
     if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Nie wskazano lądowiska.');
     $x = (float) $we['x']; $y = (float) $we['y'];
     $obwod = 64000 * (int) $r['srednica_km'] / 12742;      // m świata gry, jak OBW_M w prototypie
@@ -143,6 +146,10 @@ function obsluz_odkrycia(string $akcja, bool $post): void
     $we = $post ? wejscie() : $_GET;
     $ziarno = is_numeric($we['ziarno'] ?? null) ? (int) $we['ziarno'] : -1;
     $r = $ziarno >= 0 && $ziarno <= 4294967295 ? planety_odkrycie($ziarno) : null;
+    // Planeta z map galaktyki z powierzchnią ustaloną przez MG: bez etapów odkrycia i bez wraku.
+    if (!$r && $akcja === 'planeta_dane' && ($mapowa = powierzchnia_planeta($ziarno, $u))) {
+        odpowiedz(['planeta' => $mapowa, 'mg' => widocznosc_jest_mg($u), 'w' => planety_zeton($ziarno, null)]);
+    }
     if (!$r) blad('Tej planety nie ma w katalogu. Otwórz ją z mapy, przy skatalogowanej gwieździe.', 404);
     if ($akcja === 'planeta_skan') planety_skan($u, $r, $we);
     if ($akcja === 'planeta_ladowanie') planety_ladowanie($u, $r, $we);

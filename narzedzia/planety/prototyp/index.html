@@ -81,7 +81,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
 body.gra :is(#nowa, #genPrzycisk, #generator) { display: none !important; }
-body.gra:not(.mg) #stat { display: none; }
+body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !important; }
 #polaczenie { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
   background: #03050a; color: #cfeff8; font: 14px/1.5 var(--mono); }
 #polaczenie button, #mgNarzedzia { background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
@@ -155,7 +155,13 @@ function fbm(s, x, y, okt) {
 // z serwera, parametry w adresie są pomijane, nie ma losowania ani presetów, a etapy odkrycia zapisują się w bazie.
 // Demo: plik z dysku albo strona bez ziarna. Są wszystkie narzędzia, nic się nie zapisuje i nie ma łączności z grą.
 const TRYB_GRY = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '');
-let gra = null;                                         // dane planety z serwera; null w demo i w podglądzie MG
+// Edytor MG: strona z serwera z adresem #mg<id planety>, otwarta z konsoli MG (zakładka „Planety”). Ustawia wygląd
+// planety i zapisuje go w bazie. Bez łączności z wyprawą i bez wraku; uprawnienia MG sprawdza serwer.
+const TRYB_MG = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#mg\d+$/.test(location.hash || '');
+let gra = null;                                         // dane planety z serwera; null w demo, podglądzie i edytorze MG
+let edycja = null;                                      // edytor MG: {id, planeta, odkryta, zapisane, adres}
+const adresZ = (par) => Object.entries(par || {}).map(([k, v]) => `&${k}=${v}`).join('');          // parametry → jak w adresie
+const parZ = (adres) => Object.fromEntries([...adres.matchAll(/&([a-z])=(\d+)/g)].map((m) => [m[1], Number(m[2])]));
 let SP = 0;                                             // ziarno powierzchni (rośliny, kamienie, ścieżki); w demo równe S
 const dataGry = (u) => {
   const d = new Date(String(u).replace(' ', 'T') + 'Z'), p = (v) => String(v).padStart(2, '0');
@@ -163,6 +169,10 @@ const dataGry = (u) => {
 };
 function graInfo() {
   const o = gra.planeta, mg = gra.mg ? `<br>ziarno <b>${S}</b>` : '';
+  if (o.z_mapy) {                                       // planeta z map galaktyki: bez etapów odkrycia
+    document.getElementById('info').innerHTML = `gwiazda <b>${esc(o.gwiazda_typ)}</b> · ${esc(o.typ)}<br>średnica <b>${P.srednica} km</b> · doba <b>${P.doba} h</b> · księżyce <b>${P.ksiezyce}</b>${mg}`;
+    return;
+  }
   document.getElementById('info').innerHTML = `gwiazda <b>${esc(o.gwiazda)}</b> (${esc(o.gwiazda_typ)}) · planeta <b>${o.nr + 1}</b><br>`
     + `${esc(o.typ)} · średnica <b>${o.srednica} km</b> · doba <b>${o.doba} h</b> · księżyce <b>${o.ksiezyce}</b><br>`
     + `odkrycie: <b>${esc(o.okret || 'nieznana jednostka')}</b>, ${dataGry(o.odkryto_utc)}<br>`
@@ -181,7 +191,7 @@ function skanWynik() {
   return { lad: pr(lad, N), morze: pr(morze, N), lod: pr(lod, N), las: pr(las, lad), gory: pr(gory, lad) };
 }
 async function graSkan() {                              // etap 2: zapis skanu, jeśli nikt go jeszcze nie ukończył
-  const g = gra; if (!g || g.planeta.skan) return;
+  const g = gra; if (!g || g.planeta.skan || g.planeta.z_mapy) return;
   g.zapisSkanu ||= siec.post('planeta_skan', { ziarno: S, ...skanWynik() }).finally(() => { g.zapisSkanu = null; });
   const w = await g.zapisSkanu;
   if (gra !== g) return;
@@ -190,6 +200,7 @@ async function graSkan() {                              // etap 2: zapis skanu, 
 }
 async function graLadowanie(m) {                        // etap 3: pierwsze lądowanie ustala ziarno powierzchni
   const g = gra;
+  if (g.planeta.z_mapy) return true;                    // znana planeta: ziarno powierzchni jest stałe, nic się nie zapisuje
   await graSkan();
   const w = await siec.post('planeta_ladowanie', { ziarno: S, x: m[0], y: m[1] });
   if (gra !== g) return false;
@@ -212,7 +223,7 @@ async function graStart() {
     siec.start(true); ruszaj();
   } catch (e) { tekst.textContent = e.message; ponow.hidden = false; }
 }
-document.getElementById('polaczeniePonow').addEventListener('click', graStart);
+document.getElementById('polaczeniePonow').addEventListener('click', () => (TRYB_MG ? mgStart() : graStart()));
 // Podgląd MG: presety i losowanie, ale bez zapisu i bez łączności z wyprawą.
 document.getElementById('mgNarzedzia').addEventListener('click', (e) => {
   if (!gra?.mg) return;
@@ -222,6 +233,31 @@ document.getElementById('mgNarzedzia').addEventListener('click', (e) => {
   przygotuj(S); orbitaStart(); siec.odswiezPanel(true);
   komunikat('Podgląd MG: nic się nie zapisuje. Odśwież stronę z mapy, aby wrócić do gry.');
 });
+
+async function mgStart() {
+  const okno = document.getElementById('polaczenie'), tekst = document.getElementById('polaczenieTekst'), ponow = document.getElementById('polaczeniePonow');
+  document.body.classList.add('edytor'); okno.hidden = false; ponow.hidden = true; tekst.textContent = 'Wczytywanie planety…';
+  try {
+    siec.api = siec.adresApi(); siec.wylaczona = true; siec.tryb = 'brak';
+    const r = await fetch(siec.api + '?a=mg_planeta&id=' + Number(location.hash.slice(3)), { credentials: 'same-origin' }), d = await r.json().catch(() => null);
+    if (!r.ok || !d || !d.planeta) throw new Error((d && d.blad) || 'Węzeł holonetu nie odpowiada.');
+    edycja = { ...d, adres: adresZ(d.planeta.parametry) };
+    przygotuj(d.planeta.ziarno); orbitaStart(); okno.hidden = true;
+    document.getElementById('generator').hidden = false; generatorUI();
+    addEventListener('hashchange', () => location.reload());
+    siec.odswiezPanel(true); ruszaj();
+  } catch (e) { tekst.textContent = e.message; ponow.hidden = false; }
+}
+async function mgZapisz() {
+  const e = edycja, b = document.getElementById('genZapisz'); if (!e || b.disabled) return;
+  b.disabled = true;
+  try {
+    const d = await siec.post('mg_planeta_zapisz', { id: e.id, ...(e.odkryta ? {} : { ziarno: S }), parametry: parZ(e.adres) });
+    edycja = { ...d, adres: adresZ(d.planeta.parametry) };
+    komunikat(`Zapisano wygląd planety ${d.planeta.nazwa}.`);
+  } catch (er) { komunikat('Nie zapisano: ' + er.message); }
+  finally { b.disabled = false; }
+}
 
 // ---------- Planeta z ziarna ----------
 // Umiarkowana planeta tylko przy gwiazdach F, G, K, M (udziały jak w api/astro.php, bez O, B, A, WD, RG).
@@ -244,6 +280,7 @@ function planeta(z) {
     doba: 18 + hash(z, 9, 0) % 20,
     srednica: Math.round((6000 + hash(z, 17, 0) % 14000) / 100) * 100,   // km; świat gry: obwód 64 km na 12 742 km średnicy
     ksiezyce: hash(z, 18, 0) % 4,
+    woda: 0,                                // 0 zwykła, 1 sam ląd, 2 sam ocean (MECHANIKA.md 24)
     miasto: false, zabudowa: 70, oceany: 1, rejony: 6,                // planeta-miasto (MECHANIKA.md 19)
     cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
     kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
@@ -311,7 +348,7 @@ function kalibruj() {
     c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
     if (P.miasto) zb.push(zabudowaR(x, y));
   }
-  P.c0 = kwantyl(c, 1 - LAD_UDZIAL[k - 1]);
+  P.c0 = kwantyl(c, P.woda ? 0.5 : 1 - LAD_UDZIAL[k - 1]);               // sam ląd albo ocean: środek zamiast brzegu
   if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
   if (P.miasto) {
     P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
@@ -325,7 +362,7 @@ function kalibruj() {
   }
   // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
   const ml = [], gl = [];
-  for (let i = 0; i < c.length; i++) if ((c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
+  for (let i = 0; i < c.length; i++) if (P.woda || (c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
   if (ml.length < 50) { ml.push(...m); gl.push(...g); }
   const bagno = pr.las <= 2 ? 0 : 0.04;                                    // bagna z najwilgotniejszych miejsc
   P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
@@ -477,7 +514,8 @@ function wysokoscN(x, y) {                                // teren naturalny (be
 }
 function wysokoscP(x, y) {
   const [wx, wy] = zawin(x, y);
-  const cs = (kontynent(wx, wy, x, y) - P.c0) * 34;                              // m nad poziomem morza (przed górami)
+  // m nad poziomem morza (przed górami); sam ląd i sam ocean mają łagodniejsze różnice, bez brzegów
+  const kont = kontynent(wx, wy, x, y) - P.c0, cs = P.woda === 1 ? 9 + kont * 8 : P.woda === 2 ? -14 + kont * 8 : kont * 34;
   const pr = P.preset, rb = poszarpanie(x, y);
   const wzg = fbm(S + 2, wx / 140, wy / 140, 4) * (1.5 + pr.gory * 0.55);
   const wzgW = rb < 0.3 ? Math.min(1, Math.max(0, cs / 6) + rb * 2) : 1;          // gładki brzeg: pagórki dopiero w głębi lądu
@@ -487,6 +525,9 @@ function wysokoscP(x, y) {
   let h = cs + wzg * wzgW + (22 + g * g * 62 * P.gory) * maska * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9;   // pasmo: wyżyna z graniami
   const v = wulkan(x, y);
   if (v !== null && v < 1) h += (1 - v) ** 1.6 * 48 - (v < 0.16 ? (0.16 - v) / 0.16 * 20 : 0);   // stożek z kraterem
+  // Sam ląd: nigdzie niżej niż 1,6 m (bez mórz, rzek i plaż). Sam ocean: nigdzie wyżej niż 1,6 m pod wodą.
+  if (P.woda === 1) return h < 4 ? 1.6 + 2.4 * Math.exp((h - 4) / 2.4) : h;
+  if (P.woda === 2) return h > -4 ? -1.6 - 2.4 * Math.exp(-(h + 4) / 2.4) : h;
   // Rzeki: koryta wzdłuż linii zerowych osobnego szumu (meandrują), płytkie (da się przejść brodem), z doliną
   // wokół. Na nizinach pełne, ku górom zanikają (tam są źródła). Uproszczenie: prawdziwa sieć spływu wg
   // MECHANIKA.md rozdz. 6 policzy się raz z mapy wysokości.
@@ -1045,7 +1086,7 @@ function chmuryKrok() {
         if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy), x + ox, y + oy) === 'las') las++;
       }
       const [wx, wy] = zawin(x, y);
-      const rz = woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
+      const rz = !P.woda && woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
       let kol;
       if (woda >= 3) kol = mieszaj([22, 70, 110], [8, 26, 52], Math.min(1, -hs / 12));
       else if (hs > 42) kol = mieszaj([150, 140, 125], [225, 230, 235], Math.min(1, (hs - 42) / 22));
@@ -2052,13 +2093,13 @@ const klawisze = new Set();
 // Planeta z ziarna (bez lądowania): parametry, wrak, nazwa w panelu.
 function przygotuj(z) {
   S = z >>> 0; P = planeta(S);
-  SP = gra ? (gra.planeta.powierzchnia ?? S) >>> 0 : S;
-  if (gra) {                                            // gra: parametry z serwera, klasa prawdziwej gwiazdy
-    const o = gra.planeta;
+  const o = gra ? gra.planeta : edycja?.planeta;
+  SP = o && o.ziarno === S ? (o.powierzchnia ?? S) >>> 0 : S;
+  if (o) {                                              // gra i edytor MG: parametry z serwera, klasa prawdziwej gwiazdy
     Object.assign(P, { nazwa: o.nazwa, srednica: o.srednica, doba: o.doba, ksiezyce: o.ksiezyce, preset: { ...o.preset } });
     if (GWIAZDY[o.klasa]) Object.assign(P, { typ: o.klasa, g: GWIAZDY[o.klasa] });
   }
-  const adres = gra ? '' : location.hash || '';          // parametry z adresu tylko w demo
+  const adres = gra ? adresZ(gra.planeta.parametry) : edycja ? edycja.adres : location.hash || '';   // ustawienia MG z serwera; z adresu tylko w demo
   for (const [k, kl] of [['kont', 'k'], ['brzeg', 'b'], ['las', 'l'], ['gory', 'g']]) {             // presety z adresu
     const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(adres);
     if (m) P.preset[k] = Math.max(1, Math.min(12, Number(m[1])));
@@ -2072,12 +2113,15 @@ function przygotuj(z) {
   if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
   if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
   if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
+  P.woda = par('v') !== null ? ogr(par('v'), 0, 2) : 0;
   P.wzor = par('p') && WZORY[par('p')] ? par('p') : 0;
   const wz = WZORY[P.wzor];
   if (wz) {
     Object.assign(P, { nazwa: wz.nazwa, typ: wz.typ, g: GWIAZDY[wz.typ], srednica: wz.srednica, doba: wz.doba, ksiezyce: wz.ksiezyce.length,
       miasto: true, zabudowa: wz.zabudowa, oceany: wz.oceany, rejony: wz.rejony, lody: wz.lody, preset: { ...wz.preset } });
   } else P.lody = false;
+  if (P.miasto) P.woda = 0;                             // planeta-miasto ma własne ustawienie mórz
+  if (o) P.nazwa = o.nazwa;
   OBW_M = Math.round(64000 * P.srednica / 12742);
   // Księżyce: rozmiar względem planety, odległość w promieniach, obieg (s czasu na orbicie), nachylenie, barwa.
   P.ks = Array.from({ length: P.ksiezyce }, (_, i) => ({
@@ -2094,6 +2138,7 @@ function przygotuj(z) {
     + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
   else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   if (gra) { graInfo(); return; }
+  if (edycja) return;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
@@ -3077,7 +3122,7 @@ const TEX_W = 768, TEX_H = 384;
 const orbita = { aktywna: false, tex: null, gt: null, img: null, wiersz: 0, cel: null, lon: 0, lat: 0.35, zoom: 1, kula: null, gk: null, rys: 0, ciagnij: null };
 const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
 const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
-function lodNa(lat, x) { return Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
+function lodNa(lat, x) { return !P.woda && Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 function orbitaStart() {
   orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0; orbita.rys = -1e9;
   if (P.umate) { orbita.lon = xNaLon(P.umate.x); orbita.lat = yNaLat(P.umate.y) + 0.25; }
@@ -3288,6 +3333,7 @@ function orbitaObroc(dx, dy) {
 function orbitaKlik(mx, my) {
   if (widokTryb() === 'kula' && orbitaMini(mx, my)) return;
   if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
+  if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować. Można ją badać tylko z orbity.'); return; }
   const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
   if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
@@ -3296,6 +3342,7 @@ function orbitaKlik(mx, my) {
 async function orbitaLaduj(miejsce, odSieci) {
   if (!orbita.aktywna) return;
   const m = miejsce || orbita.cel; if (!m) return;
+  if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować.'); return; }
   if (gra) {                                            // najpierw serwer: bez ziarna powierzchni nie ma lądowania
     const g = gra;
     if (g.laduje || (odSieci && performance.now() < (g.ponowPo || 0))) return;
@@ -3406,7 +3453,7 @@ document.getElementById('kolko').addEventListener('click', (e) => {
   try { localStorage.setItem('planety-kolko', widok.odwrot ? 'w-gore-przybliza' : 'w-gore-oddala'); } catch (er) { /* bez zapisu */ }
 });
 kolkoUI();
-function nowaPlaneta(z, odSieci) { if (gra) return; if (!wrakDemo) WRAK_T = 0; turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
+function nowaPlaneta(z, odSieci) { if (gra || edycja) return; if (!wrakDemo) WRAK_T = 0; turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
 document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
 document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });
 document.getElementById('zbadaj').addEventListener('click', (e) => { przelaczSledztwo(); e.currentTarget.blur(); });
@@ -3417,11 +3464,15 @@ document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLadu
 function generatorUI() {
   const g = document.getElementById('generator');
   const opc = (v, lista) => lista.map(([w, n]) => `<option value="${w}" ${v === w ? 'selected' : ''}>${n}</option>`).join('');
-  g.innerHTML = `<label><span>Wzór planety</span><select data-p="p">${opc(P.wzor, [[0, 'własne ustawienia'], [1, 'Coruscant (dane z Wookieepedii)']])}</select></label>`
+  const mg = edycja ? `<h4>Edytor MG · ${esc(edycja.planeta.nazwa)}</h4>`
+    + (edycja.planeta.skan || edycja.planeta.ladowanie ? '<div>Gracze już ją badali. Ich skan i miejsce lądowania się nie zmienią, więc po zmianie terenu mogą do niego nie pasować.</div>' : '')
+    + (edycja.odkryta ? '' : `<label><span>Ziarno (układ terenu)</span><input type="number" id="genZiarno" min="0" max="4294967295" step="1" value="${S}"></label>`) : '';
+  g.innerHTML = mg + `<label><span>Wzór planety</span><select data-p="p">${opc(P.wzor, [[0, 'własne ustawienia'], [1, 'Coruscant (dane z Wookieepedii)']])}</select></label>`
     + '<h4>Planeta</h4>'
     + `<label><span>Średnica (km)</span><input type="number" data-p="d" min="1000" max="40000" step="100" value="${P.srednica}"></label>`
     + `<label><span>Doba (godziny)</span><input type="number" data-p="t" min="4" max="200" step="1" value="${P.doba}"></label>`
     + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
+    + `<label id="genWoda" style="display:${P.miasto ? 'none' : 'grid'}"><span>Woda i ląd</span><select data-p="v">${opc(P.woda, [[0, 'zwykła: lądy i morza'], [1, '100% lądu (bez mórz, rzek i lodu)'], [2, '100% oceanu (bez lądu i lodu, bez lądowania)']])}</select></label>`
     + `<label><span>Typ</span><select data-p="c">${opc(P.miasto ? 1 : 0, [[0, 'planeta dzika'], [1, 'planeta-miasto']])}</select></label>`
     + `<div id="genMiasto" style="display:${P.miasto ? 'grid' : 'none'};gap:8px">`
     + `<label><span>Zabudowa: <b id="genU">${P.zabudowa}</b>% powierzchni</span><input type="range" data-p="u" min="5" max="100" step="5" value="${P.zabudowa}"></label>`
@@ -3431,17 +3482,31 @@ function generatorUI() {
     + '<h4>Teren</h4>'
     + Object.entries(PRESETY).map(([k, d]) => `<label><span>${d.nazwa}</span><select data-k="${k}">${d.stopnie.map((n, i) =>
     `<option value="${i + 1}" ${P.preset[k] === i + 1 ? 'selected' : ''}>${i + 1} · ${n}</option>`).join('')}</select></label>`).join('')
-    + '<button type="button" id="genZastosuj">Zastosuj</button><div style="color:var(--przygaszony)">Bez wyboru wartości wynikają z ziarna planety. Na planecie-mieście teren leży pod zabudową: spod niej wychodzi w parkach i na niezabudowanych obszarach.</div>';
-  g.querySelector('[data-p="c"]').addEventListener('change', (e) => { g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; });
+    + `<button type="button" id="genZastosuj">${edycja ? 'Pokaż zmiany' : 'Zastosuj'}</button>${edycja ? '<button type="button" id="genZapisz">Zapisz planetę</button>' : ''}`
+    + '<div style="color:var(--przygaszony)">Bez wyboru wartości wynikają z ziarna planety. Na planecie-mieście teren leży pod zabudową: spod niej wychodzi w parkach i na niezabudowanych obszarach.</div>';
+  g.querySelector('[data-p="c"]').addEventListener('change', (e) => {
+    g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; g.querySelector('#genWoda').style.display = e.target.value === '1' ? 'none' : 'grid';
+  });
   g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
-  g.querySelector('#genZastosuj').addEventListener('click', () => {
-    let hs = (location.hash || '').replace(/&[kblgdtmcuorp]=\d+/g, '');
+  const zastosuj = () => {
+    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpv]=\d+/g, '');
     const wz = g.querySelector('[data-p="p"]').value !== '0';                // wzór: tylko jego numer, reszta z encyklopedii
     for (const el of g.querySelectorAll('[data-p]')) if (!wz || el.dataset.p === 'p') hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
     if (!wz) for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
-    try { history.replaceState(null, '', hs); } catch (e) { location.hash = hs.slice(1); }
-    przygotuj(S); orbitaStart(); generatorUI();
-  });
+    let z = S;
+    if (edycja) {
+      const pole = g.querySelector('#genZiarno');
+      if (pole) {
+        z = Number(pole.value);
+        if (pole.value === '' || !Number.isInteger(z) || z < 0 || z > 4294967295) { komunikat('Ziarno musi być liczbą całkowitą od 0 do 4294967295.'); return false; }
+      }
+      edycja.adres = hs;
+    } else { try { history.replaceState(null, '', hs); } catch (e) { location.hash = hs.slice(1); } }
+    przygotuj(z); orbitaStart(); generatorUI();
+    return true;
+  };
+  g.querySelector('#genZastosuj').addEventListener('click', zastosuj);
+  g.querySelector('#genZapisz')?.addEventListener('click', () => { if (zastosuj()) mgZapisz(); });       // zapisuje dokładnie to, co widać
 }
 document.getElementById('genPrzycisk').addEventListener('click', (e) => {
   const g = document.getElementById('generator'); g.hidden = !g.hidden; if (!g.hidden) generatorUI(); e.currentTarget.blur();
@@ -3482,6 +3547,7 @@ function petla(t) {
 }
 function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
 if (TRYB_GRY) graStart();
+else if (TRYB_MG) mgStart();
 else {
   const zHash = /^#z(\d+)/.exec(location.hash || ''), wH = /[#&]w=(\d+)/.exec(location.hash || '');
   if (wH) WRAK_T = Number(wH[1]);

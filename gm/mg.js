@@ -10,6 +10,7 @@ import { panelWyczynow } from './wyczyny.js';
 import { panelWidocznosci } from './widocznosc.js';
 import { panelGeneratora } from './generator.js';
 import { panelGrafik } from './grafiki.js';
+import { panelPlanet } from './planety.js';
 import { panelZgod } from '../js/rdzen/wskazniki.js';
 
 const FRAKCJE = ['Rebelia', 'Imperium', 'Syndykat'];
@@ -123,7 +124,7 @@ function panel(u) {
   setInterval(pokazSwiat, 1000);
   przelacznikSwiata();
   menu.hidden = false;
-  const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
+  const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', planety: 'Planety', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
   // Zakładka sprzed przełączenia świata (jednorazowo).
   try {
     const z = sessionStorage.getItem('mg.zakladka');
@@ -139,7 +140,7 @@ function panel(u) {
 
 function otworz() {
   wyczysc(glowna);
-  ({ stan: stanPostaci, karty: kartyPostaci, mapa, bitwy: bitwyRadar, floty, czas: () => panelCzasu(glowna), archiwum: () => panelArchiwumCen(glowna), wyczyny: () => panelWyczynow(glowna), widocznosc: () => panelWidocznosci(glowna), generator: () => panelGeneratora(glowna), grafiki: () => panelGrafik(glowna), konta, bank, gielda, wydarzenia, firmy, rekrutacja, katalog, dokumenty, kanaly, holonet, frakcje, harmonogram }[biezaca])().catch((e) => glowna.prepend(msg(e.message)));
+  ({ stan: stanPostaci, karty: kartyPostaci, mapa, bitwy: bitwyRadar, floty, czas: () => panelCzasu(glowna), archiwum: () => panelArchiwumCen(glowna), wyczyny: () => panelWyczynow(glowna), widocznosc: () => panelWidocznosci(glowna), generator: () => panelGeneratora(glowna), grafiki: () => panelGrafik(glowna), planety: () => panelPlanet(glowna), konta, bank, gielda, wydarzenia, firmy, rekrutacja, katalog, dokumenty, kanaly, holonet, frakcje, harmonogram }[biezaca])().catch((e) => glowna.prepend(msg(e.message)));
 }
 
 async function floty() {

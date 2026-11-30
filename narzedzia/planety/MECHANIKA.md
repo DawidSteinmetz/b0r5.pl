@@ -549,3 +549,35 @@ Gwiazdy z planetami i bez wyglądają tak samo, więc okno nie zdradza planet an
 klasę i odległość. Po skoku w pustą przestrzeń w tym zasięgu automat ustawia dziób na najbliższą gwiazdę. Okręt,
 który już tam stoi, zachowuje kurs. Tylko gra właściwa. Okno działa też bez migracji 123, ale układy wtedy nie powstają.
 Błąd odczytu katalogu trafia do dziennika, a okno pokazuje pozostałe gwiazdy.
+
+## 24. Konsola MG: wygląd powierzchni planet
+
+Zakładka **Planety** w panelu MG (`gm/planety.js`) pokazuje wszystkie planety, które widzi MG: z map galaktyki (np.
+Tatooine) i odkryte przy gwiazdach szumu, z wyszukiwaniem i filtrem. Planet zapieczętowanych tam nie ma. „Ustal
+powierzchnię” otwiera prototyp jako edytor (`#mg<id>`): „Pokaż zmiany” rysuje planetę, „Zapisz planetę” zapisuje
+dokładnie to, co widać. „Usuń ustawienia” w konsoli kasuje zapis MG.
+
+- **Zapis** trafia do `planety_powierzchnia` (migracja 124, `api/planety_mg.php`), po jednym wierszu na planetę z
+  `mapa_planety`. Serwer wymaga roli MG przy każdym odczycie i zapisie oraz sprawdza zakresy parametrów.
+- **Ziarno** planety z map wynika z jej `id` albo nadaje je MG. Ziarno odkrytej planety wynika z gwiazdy i się nie
+  zmienia. Dwie planety nie mogą mieć tego samego ziarna.
+- **Odkryta planeta:** ustawienia MG nakładają się przy odczycie (karta, orbita, skan, lądowanie). `planety_odkrycia`
+  się nie zmienia, więc skan i lądowanie odkrywcy zostają. Po zmianie terenu mogą do niego nie pasować, o czym
+  edytor ostrzega.
+- **Planeta z map:** gracz, który widzi ją na mapie, po zapisie MG ma w jej karcie „Orbita planety”. Nie ma etapów
+  odkrycia, a ziarno powierzchni równa się ziarnu planety. Gra nie sprawdza, czy okręt gracza jest przy planecie.
+- **Bez wpływu:** dane planety na mapie galaktyki, czas lotu, gospodarka i widok planety z okna okrętu.
+- **Wrak:** edytor nie dostaje żetonu i nie pokazuje wraku. Położenie wraku zależy od terenu, więc zmiana terenu
+  planety z wrakiem go przesuwa, a na samym oceanie wraku nie da się znaleźć.
+- Tylko gra właściwa. Zapis MG nie zmienia widoku, który gracz ma już otwarty; zobaczy go po odświeżeniu strony.
+
+**Woda i ląd** (parametr `v`, w demo także w adresie jako `&v=`, tylko planety bez miasta):
+
+| `v` | Planeta | Teren |
+|---|---|---|
+| 0 | zwykła | lądy i morza według stopnia |
+| 1 | 100% lądu | nigdzie niżej niż 1,6 m: bez mórz, rzek, plaż i czap lodowych; las i góry według stopni |
+| 2 | 100% oceanu | nigdzie wyżej niż 1,6 m pod wodą: bez wysp i czap lodowych |
+
+Na planecie oceanicznej nie ma gdzie wylądować: prototyp i serwer odmawiają z komunikatem, a skan z orbity działa.
+Przy skanie serwer oczekuje wtedy 100% albo 0% lądu. Przy mieście i wzorze nie porównuje udziału lądu.

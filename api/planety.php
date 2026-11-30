@@ -18,6 +18,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/gwiazdy_tla.php';
 require_once __DIR__ . '/planety_odkrycia.php';
 require_once __DIR__ . '/planety_uklady.php';
+require_once __DIR__ . '/planety_mg.php';
 
 const PLANETY_SLOTY = 12;
 const PLANETY_KOLEJNOSC = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
@@ -65,7 +66,7 @@ function planety_dolacz(array $u, array $we): never
     $login = (string) $u['login'];
     $ziarno = (int) ($we['ziarno'] ?? -1);
     if ($ziarno < 0 || $ziarno > 4294967295) blad('Złe ziarno planety.');
-    if (odkrycia_dostepne() && !planety_odkrycie($ziarno)) blad('Tej planety nie ma w katalogu.', 404);
+    if (odkrycia_dostepne() && !planety_odkrycie($ziarno) && !powierzchnia_planeta($ziarno, $u)) blad('Tej planety nie ma w katalogu.', 404);
     $rola = planety_rola($we['rola'] ?? null);
     $q = $db->prepare('SELECT id, TIMESTAMPDIFF(SECOND, utworzono_utc, UTC_TIMESTAMP()) FROM planety_wyprawy
         WHERE ziarno=? AND aktywnosc_utc > UTC_TIMESTAMP(3) - INTERVAL ' . PLANETY_WYPRAWA_MIN . ' MINUTE ORDER BY id DESC LIMIT 1');
@@ -234,6 +235,7 @@ function obsluz_planety(string $akcja, bool $post): void
 {
     obsluz_odkrycia($akcja, $post);
     obsluz_uklady($akcja, $post);
+    obsluz_planety_mg($akcja, $post);
     if ($akcja === 'gwiazda_szumu') {                     // skatalogowana gwiazda szumu w punkcie mapy i jej dzikie planety
         $u = wymagaj_logowania();
         if (!katalog_dostepny()) odpowiedz(['gwiazda' => null]);

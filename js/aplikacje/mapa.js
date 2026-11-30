@@ -2766,6 +2766,18 @@ export default {
       return sekcja;
     }
 
+    // Planeta z map z powierzchnią ustaloną przez MG (api/planety_mg.php): wejście na orbitę.
+    function sekcjaPowierzchni(p) {
+      const sekcja = h('div');
+      api('planeta_powierzchnia', undefined, { nazwa: p.nazwa }).then((d) => {
+        if (d?.ziarno == null) return;
+        const adres = new URL(`../../narzedzia/planety/prototyp/#z${d.ziarno}`, import.meta.url).href;
+        sekcja.append(h('div.rzad', { style: 'margin-top:6px' },
+          h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres, '_blank', 'noopener') }, 'Orbita planety')));
+      }).catch(() => {});
+      return sekcja;
+    }
+
     function sekcjaPunktu(pkt) {
       const sekcja = h('div.mapa-nawigacja');
       zLadowaniem(sekcja, pobierzFlotyNawigacji(), 'Przeliczanie współrzędnych').then((dane) => {
@@ -3265,7 +3277,9 @@ export default {
               h('div.slaby.maly-tekst', `${liczba(r.wysokosc_km)} km nad powierzchnią · doki ISD: ${r.stanowiska.length} — budowa ${n[0]}, zajęte ${n[1]}, wolne ${n[2]}`));
           })(),
           // Odkryta dzika planeta (nazwa z ziarna, np. „AR-8186 b”): wejście na orbitę i etapy odkrycia.
-          ctx.gosc || zegarSwiata().instancja || !/^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? null : sekcjaGwiazdySzumu(p.x, p.y),
+          // Planeta z map: wejście, jeśli MG ustalił jej powierzchnię.
+          ctx.gosc || zegarSwiata().instancja || p.typCiala === 'czarna_dziura' ? null
+            : /^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? sekcjaGwiazdySzumu(p.x, p.y) : sekcjaPowierzchni(p),
           ctx.gosc ? null : listaObecnych(p),
           ctx.gosc ? null : sekcjaNawigacji(p),
           widokUkladu(p),

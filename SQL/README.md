@@ -63,3 +63,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 029 | `029_ttd_powrot.sql` (migracja 121, ładunek powrotny: trasa wozi towar w obie strony) | ⬜ do wykonania | ⬜ do wykonania |
 | 030 | `030_planety_odkrycia.sql` (migracja 122, odkrycia dzikich planet etapami: katalog, skan z orbity, lądowanie) | ⬜ do wykonania | — |
 | 031 | `031_odkryte_uklady.sql` (migracja 123, odkryte układy gwiazd szumu: w bazie, na mapie dopiero po dodaniu przez gracza) | ⬜ do wykonania | — |
+| 032 | `032_planety_powierzchnia.sql` (migracja 124, wygląd powierzchni planet z konsoli MG) | ⬜ do wykonania | — |

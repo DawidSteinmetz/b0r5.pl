@@ -622,7 +622,7 @@ function rysujMapeW() {
   };
   ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
   for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
-  znacznik(ladownik.x, ladownik.y, '#ffd278', 'PROM', 'romb');
+  znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
   if (!gracz.jazda) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
   ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
@@ -728,74 +728,78 @@ function odswiezProbki() {
   el.querySelectorAll('.pobierz').forEach((b) => (b.onclick = () => pobierz(Number(b.dataset.i))));
 }
 
-// Prom (wzorowany na promie klasy Lambda, rysowany kodem): kabina z dużą szybą, dwie gondole silnikowe z podwójnymi
-// działkami, skrzydła rozchylone w „V” z działkami u nasady, płetwa grzbietowa, podwozie. Bryła w metrach (przód, bok, góra),
-// ściany i lufy sortowane od najdalszej. PROM_K: skala względem postaci (pełna skala byłaby ~2× większa).
-const PROM_KAT = 0.785, PROM_K = 1.6;                 // nos prosto do widza, jak na wzorze
+// Statek desantowy (rysowany kodem, w duchu ciężkich lądowników imperialnych): długi kanciasty kadłub, klinowy nos
+// z kanciastymi oknami, dwie cylindryczne gondole po bokach, wysoka płetwa grzbietowa i dwa skrzydła złożone do góry
+// na postoju. Bryła w metrach (przód, bok, góra), ściany sortowane od najdalszej.
+const PROM_KAT = 1.75, PROM_K = 1.35;                 // nos w lewo-dół ekranu
 function rysujProm(g, sx, sy) {
   const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = PROM_K;
   const P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - u * k * B]; };
   const glebia = (pk) => pk.reduce((m, [f, b, u]) => m + (s * f + c * b) + (c * f - s * b) + u * 0.02, 0) / pk.length;
   const el = [];
   const sc = (kol, ...pk) => el.push([kol, pk, 0]);
-  const lufa = (w, ...pk) => el.push(['#c9cdd1', pk, w]);
   const linia = (kol, w, ...pk) => el.push([kol, pk, -w]);
-  const kolo = (kol, f, b, u, r, n = 10) => sc(kol, ...Array.from({ length: n }, (_, i) => [f, b + Math.cos(i / n * 6.283) * r, u + Math.sin(i / n * 6.283) * r]));
-  const skrzynia = (f0, f1, b0, b1, u0, u1, kol) => {               // prostopadłościan: 5 widocznych ścian
+  const skrzynia = (f0, f1, b0, b1, u0, u1, kol) => {
     sc(kol[0], [f1, b0, u0], [f1, b1, u0], [f1, b1, u1], [f1, b0, u1]);
     sc(kol[1], [f0, b0, u0], [f0, b1, u0], [f0, b1, u1], [f0, b0, u1]);
     sc(kol[2], [f0, b0, u0], [f1, b0, u0], [f1, b0, u1], [f0, b0, u1]);
     sc(kol[2], [f0, b1, u0], [f1, b1, u0], [f1, b1, u1], [f0, b1, u1]);
     sc(kol[3], [f0, b0, u1], [f1, b0, u1], [f1, b1, u1], [f0, b1, u1]);
   };
-  // cień na ziemi
+  const walec = (f0, f1, b, u, r, jasn, n = 10) => {                 // graniastosłup ~ walec wzdłuż osi przód–tył
+    for (let i = 0; i < n; i++) {
+      const a0 = i / n * 6.283, a1 = (i + 1) / n * 6.283, am = (a0 + a1) / 2;
+      const sw = Math.round(jasn * (0.62 + 0.38 * Math.max(0, Math.sin(am)) + 0.1 * Math.cos(am)));
+      sc(`rgb(${sw},${sw + 2},${sw + 5})`, [f0, b + Math.cos(a0) * r, u + Math.sin(a0) * r], [f1, b + Math.cos(a0) * r, u + Math.sin(a0) * r], [f1, b + Math.cos(a1) * r, u + Math.sin(a1) * r], [f0, b + Math.cos(a1) * r, u + Math.sin(a1) * r]);
+    }
+    for (const [f, kol] of [[f0, '#6c7177'], [f1, '#9ea3a8']]) sc(kol, ...Array.from({ length: n }, (_, i) => [f, b + Math.cos(i / n * 6.283) * r, u + Math.sin(i / n * 6.283) * r]));
+  };
+  // cień
   g.fillStyle = 'rgba(10,14,6,.32)'; g.beginPath();
-  for (const [f, b] of [[6.5, 0], [3, 3.4], [-5, 3.6], [-6, 6.5], [-6.5, 0], [-6, -6.5], [-5, -3.6], [3, -3.4]]) g.lineTo(...P(f + 2, b + 2, 0)); g.fill();
+  for (const [f, b] of [[8.5, 0], [5, 3.6], [-6, 3.8], [-7, 7], [-8, 0], [-7, -7], [-6, -3.8], [5, -3.6]]) g.lineTo(...P(f + 2, b + 2, 0)); g.fill();
   // podwozie
-  for (const [f, b] of [[2.2, 2.4], [2.2, -2.4], [-3.4, 1.4], [-3.4, -1.4]]) { const a = P(f, b, 1), z = P(f, b, 0); kreska(g, '#2a2d31', 2.6, a[0], a[1], z[0], z[1]); g.fillStyle = '#9aa0a6'; g.fillRect(z[0] - 4, z[1] - 1.5, 8, 3); }
-  // kadłub
-  skrzynia(-4.4, 2.6, -1.6, 1.6, 0.9, 3.0, ['#d9dcdf', '#7d838a', '#b4b9be', '#e6e9eb']);
-  for (let i = 0; i < 4; i++) { const f0 = 1.6 - i * 0.45; sc('#2c3136', [f0, 0.75, 3.01], [f0 - 0.28, 0.75, 3.01], [f0 - 0.28, -0.75, 3.01], [f0, -0.75, 3.01]); }   // kratki za kabiną
-  skrzynia(-3.8, -0.2, -0.45, 0.45, 3.0, 4.0, ['#d6dade', '#868c92', '#b9bec3', '#e4e7e9']);                // nasada płetwy
-  for (const z of [1, -1]) linia('#9aa0a6', 1, [2.6, 1.2 * z, 3.0], [-4.4, 1.2 * z, 3.0]);                     // krawędzie paneli
-  // gondole silnikowe z podwójnymi działkami
+  for (const [f, b] of [[4, 1.4], [4, -1.4], [-4.5, 1.6], [-4.5, -1.6]]) { const a = P(f, b, 1.3), z = P(f, b, 0); kreska(g, '#2a2d31', 3, a[0], a[1], z[0], z[1]); g.fillStyle = '#8f959b'; g.fillRect(z[0] - 5, z[1] - 1.5, 10, 3); }
+  // kadłub i grzbiet
+  skrzynia(-6.2, 5, -1.8, 1.8, 1.2, 4.0, ['#c2c6ca', '#6f747a', '#a4a9ae', '#d3d6d9']);
+  skrzynia(-4.5, 3.2, -0.9, 0.9, 4.0, 4.7, ['#bcc0c4', '#73787e', '#9ea3a8', '#cdd1d4']);
+  sc('#30353a', [2.6, 0.5, 4.71], [1.2, 0.5, 4.71], [1.2, -0.5, 4.71], [2.6, -0.5, 4.71]);                  // właz na grzbiecie
+  for (const z of [1, -1]) { linia('#8a9096', 0.8, [5, 1.0 * z, 4.0], [-6.2, 1.0 * z, 4.0]); linia('#8a9096', 0.8, [-1, 1.8 * z, 1.2], [-1, 1.8 * z, 4.0]); linia('#8a9096', 0.8, [-4, 1.8 * z, 1.2], [-4, 1.8 * z, 4.0]); }
+  // klinowy nos z kabiną
+  const nb = [[8.4, 1.0, 1.5], [5, 1.8, 1.2], [5, -1.8, 1.2], [8.4, -1.0, 1.5]];
+  const ng = [[7.4, 0.8, 3.0], [5, 1.6, 4.0], [5, -1.6, 4.0], [7.4, -0.8, 3.0]];
+  sc('#b3b8bd', nb[0], nb[1], ng[1], ng[0]); sc('#9ca1a6', nb[3], nb[2], ng[2], ng[3]);
+  sc('#d7dadd', ng[0], ng[1], ng[2], ng[3]);
+  sc('#c9cdd1', nb[0], nb[3], ng[3], ng[0]);
+  sc('#5e6369', [8.45, 0.8, 1.5], [8.45, -0.8, 1.5], [8.45, -0.8, 1.75], [8.45, 0.8, 1.75]);                  // wlot w dziobie
+  sc('#1c1416', [7.2, 0.55, 3.1], [6.2, 1.2, 3.55], [5.6, 1.1, 3.8], [6.4, 0.2, 3.45], [6.4, -0.2, 3.45], [5.6, -1.1, 3.8], [6.2, -1.2, 3.55], [7.2, -0.55, 3.1]);  // okna
+  sc('#2a1d20', [6.8, 1.15, 2.4], [5.4, 1.62, 2.7], [5.4, 1.62, 3.5], [6.6, 1.2, 3.1]);                         // okno boczne
+  linia('#7d838a', 0.8, [8.4, 0, 1.5], [7.4, 0, 3.0]); linia('#7d838a', 0.8, [7.4, 0, 3.0], [5, 0, 4.0]);
+  // gondole boczne
   for (const z of [1, -1]) {
-    skrzynia(-1.6, 2.4, 1.6 * z, 3.0 * z, 0.9, 2.2, ['#cfd3d6', '#80868c', '#a9aeb3', '#dfe2e4']);
-    kolo('#3a3f44', 2.41, 2.3 * z, 1.55, 0.6, 12); kolo('#9aa0a6', 2.42, 2.3 * z, 1.55, 0.42, 12); kolo('#4a4f55', 2.43, 2.3 * z, 1.55, 0.25, 8);   // wlot
-    kolo('#2a2e33', 1.0, 1.58 * z, 2.6, 0.32, 8);                                                              // boczny wlot przy kabinie
-    for (const d of [-0.18, 0.18]) lufa(1.6, [2.4, (2.3 + d) * z, 1.4], [3.9, (2.3 + d) * z, 1.4]);
+    walec(-4.6, 3.4, 2.75 * z, 2.5, 1.0, 196);
+    walec(-5.4, -4.6, 2.75 * z, 2.5, 0.82, 150);                                                              // pierścień dyszy
+    sc('#3b4046', [3.42, 2.45 * z, 2.2], [3.42, 3.05 * z, 2.2], [3.42, 3.05 * z, 2.8], [3.42, 2.45 * z, 2.8]);  // wlot
+    linia('#8a9096', 0.8, [0.5, 3.75 * z, 2.5], [-3.5, 3.75 * z, 2.5]);
   }
-  // kabina: wysunięty, opadający nos z dużą szybą
-  sc('#c3c7cb', [6.2, 0.9, 1.0], [2.6, 1.3, 0.9], [2.6, 1.3, 2.6], [5.4, 0.85, 2.0]);
-  sc('#c3c7cb', [6.2, -0.9, 1.0], [2.6, -1.3, 0.9], [2.6, -1.3, 2.6], [5.4, -0.85, 2.0]);
-  sc('#eceff0', [6.2, 0.9, 1.0], [6.2, -0.9, 1.0], [5.4, -0.85, 2.0], [5.4, 0.85, 2.0]);
-  sc('#e3e6e8', [5.4, 0.85, 2.0], [5.4, -0.85, 2.0], [2.6, -1.3, 2.6], [2.6, 1.3, 2.6]);
-  sc('#1b252d', [5.3, 0.8, 2.02], [5.3, -0.8, 2.02], [3.9, -1.05, 2.33], [3.9, 1.05, 2.33]);               // szyba
-  for (const t of [-0.45, 0, 0.45]) linia('#e8ebed', 1.2, [5.3, t * 0.95, 2.02], [3.9, t * 1.25, 2.33]);          // ramy szyby
-  for (const t of [-0.35, 0.35]) linia('#aab0b5', 0.8, [6.15, t, 1.05], [5.4, t, 1.98]);                         // panele nosa
-  linia('#aab0b5', 0.8, [5.8, 0.88, 1.5], [5.8, -0.88, 1.5]);
-  sc('#3a3f45', [6.21, 0.6, 1.0], [6.21, -0.6, 1.0], [6.21, -0.6, 1.25], [6.21, 0.6, 1.25]);                     // wlot pod nosem
-  sc('#24313a', [5.0, 0.87, 1.45], [3.9, 1.1, 1.6], [3.9, 1.1, 2.3], [5.0, 0.86, 1.95]);                    // boczne okna
-  sc('#24313a', [5.0, -0.87, 1.45], [3.9, -1.1, 1.6], [3.9, -1.1, 2.3], [5.0, -0.86, 1.95]);
-  // skrzydła rozchylone w „V” (u nasady na gondolach), z krawędzią spływu i działkami
+  // skrzydła dolne złożone do góry (na postoju), rozchylone na zewnątrz
   for (const z of [1, -1]) {
-    const RF = [2.2, 2.5 * z, 2.2], RB = [-3.6, 2.6 * z, 2.3], TF = [-0.5, 6.3 * z, 11.2], TB = [-2.6, 6.4 * z, 11.2];
+    const RF = [1.6, 2.4 * z, 3.3], RB = [-4.0, 2.4 * z, 3.3], TF = [-2.4, 6.0 * z, 12.0], TB = [-4.4, 6.3 * z, 12.0];
     const W = (tl, tc) => RF.map((_, i) => { const fr = RF[i] + (TF[i] - RF[i]) * tl, bk = RB[i] + (TB[i] - RB[i]) * tl; return fr + (bk - fr) * tc; });
-    sc(z > 0 ? '#c9ced2' : '#a7adb2', RF, RB, TB, TF);
-    sc('#5a6066', W(0, 0.92), W(0, 1), W(1, 1), W(1, 0.92));                                                  // krawędź spływu
-    sc('#3d4248', W(0.12, 0.74), W(0.12, 0.8), W(0.96, 0.8), W(0.96, 0.74));                                  // długa szczelina
-    for (const tl of [0.25, 0.5, 0.75]) linia('#a2a8ad', 0.8, W(tl, 0.05), W(tl, 0.7));                       // panele
-    linia('#a2a8ad', 0.8, W(0.05, 0.35), W(0.95, 0.35));
-    sc('#7e848a', W(0, 0.1), W(0, 0.6), W(0.08, 0.6), W(0.08, 0.1));                                          // okucie u nasady
-    for (const d of [0, 0.6]) { lufa(1.5, [1.0, (3.0 + d) * z, 2.5], [2.6, (3.8 + d) * z, 7.0]); lufa(2.4, [1.2, (3.1 + d) * z, 3.0], [1.5, (3.25 + d) * z, 3.9]); }
+    sc(z > 0 ? '#c6cace' : '#a5aaaf', RF, RB, TB, TF);
+    sc('#7a8086', W(0, 0.55), W(0, 0.75), W(1, 0.75), W(1, 0.55));                                          // ciemniejszy pas
+    for (const tl of [0.3, 0.6, 0.85]) linia('#969ca2', 0.8, W(tl, 0), W(tl, 1));
+    sc('#5a6066', W(0.98, 0), W(0.98, 1), W(1, 1), W(1, 0));
   }
-  // płetwa grzbietowa
-  sc('#d2d6d9', [0.4, 0, 3.0], [-3.9, 0, 3.2], [-3.0, 0, 13.2], [-1.3, 0, 13.2]);
-  sc('#5d6369', [-3.9, 0, 3.2], [-3.4, 0, 3.2], [-2.6, 0, 13.2], [-3.0, 0, 13.2]);
+  // płetwa grzbietowa (odchylona do tyłu), z panelami
+  const F = [[-0.6, 0, 4.7], [-4.4, 0, 4.7], [-6.8, 0, 15.5], [-4.4, 0, 15.5]];
+  sc('#d0d3d6', ...F);
+  sc('#5f656b', [-4.4, 0, 4.7], [-3.9, 0, 4.7], [-6.2, 0, 15.5], [-6.8, 0, 15.5]);
+  sc('#a9aeb3', [-2.0, 0, 7.5], [-3.6, 0, 7.5], [-4.2, 0, 9.5], [-2.8, 0, 9.5]);
+  for (const u of [6.5, 10.5, 13]) linia('#9aa0a6', 0.8, [-0.6 - (u - 4.7) * 0.35, 0, u], [-4.4 - (u - 4.7) * 0.22, 0, u]);
+  skrzynia(-3.2, -1.4, -0.35, 0.35, 4.7, 5.6, ['#cfd3d6', '#6f747a', '#a7acb1', '#dcdfe1']);              // nasada płetwy
   el.sort((a, b) => glebia(a[1]) - glebia(b[1]));
   for (const [kol, pk, w] of el) {
     if (w < 0) { const a = P(...pk[0]), z = P(...pk[1]); kreska(g, kol, -w, a[0], a[1], z[0], z[1]); continue; }
-    if (w) { const a = P(...pk[0]), z = P(...pk[1]); kreska(g, '#6a7076', w + 1, a[0], a[1], z[0], z[1]); kreska(g, kol, w, a[0], a[1], z[0], z[1]); continue; }
     g.fillStyle = kol; g.strokeStyle = 'rgba(30,34,38,.35)'; g.lineWidth = 0.8;
     g.beginPath(); for (const p of pk) g.lineTo(...P(...p)); g.closePath(); g.fill(); g.stroke();
   }
@@ -804,7 +808,7 @@ function rysujProm(g, sx, sy) {
 // ---------- Śmigacz: zbocza i woda ----------
 const WODA_S = 180;
 // W turbo jedyną przeszkodą jest prom; małe skały i drzewa śmigacz przelatuje górą.
-function skalaNa(x, y) { return Math.hypot(ladownik.x - x, ladownik.y - y) < 8.5; }
+function skalaNa(x, y) { return Math.hypot(ladownik.x - x, ladownik.y - y) < 10; }
 // Nachylenie w kierunku lotu (m wzniesienia na m drogi, ujemne = z górki). Woda liczy się jak płaskie lustro.
 function nachylenie(x, y, kx, ky) { const h0 = Math.max(0, wysokosc(x, y)), h1 = Math.max(0, wysokosc(x + kx * 3, y + ky * 3)); return (h1 - h0) / 3; }
 let komOst = 0;
@@ -860,7 +864,7 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 8.5;
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10;
 }
 
 function wsiadz() {

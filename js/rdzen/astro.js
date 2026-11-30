@@ -37,6 +37,26 @@ export function wysokoscSlonca(cykl, szer, dl, t = terazS()) {
   return Math.asin(Math.sin(fi) * Math.sin(dek) + Math.cos(fi) * Math.cos(dek) * Math.cos(H)) / RAD;
 }
 
+// Obrót nieba nad lokacją (stopnie): kąt godzinny słońca. Przez dobę niebo obraca się o 360° ze wschodu na zachód.
+export const obrotNieba = (cykl, dl, t = terazS()) => katGodzinny(cykl, dl, t);
+
+// Gdzie na niebie lokacji jest ciało leżące w kierunku `kier` (stopnie w układzie mapy, od planety);
+// bez `kier` — słońce. Orbity leżą w płaszczyźnie mapy, więc kąt godzinny i deklinacja wynikają z kąta
+// między ciałem a słońcem. Wynik: składowe kierunku (wschod, polnoc, zenit: −1…1) i wysokość w stopniach.
+export function polozenieNaNiebie(cykl, szer, dl, kier = null, t = terazS()) {
+  const odSlonca = kier === null ? 0 : kier - stanUkladu(cykl, t).katSlonca;
+  const H = (katGodzinny(cykl, dl, t) - odSlonca) * RAD;
+  const dek = cykl.nachylenie * Math.sin((360 * dni(cykl, t) / cykl.rok_dni + cykl.faza_roku + odSlonca) * RAD) * RAD;
+  const fi = szer * RAD;
+  const zenit = Math.sin(fi) * Math.sin(dek) + Math.cos(fi) * Math.cos(dek) * Math.cos(H);
+  return {
+    wschod: -Math.cos(dek) * Math.sin(H),
+    polnoc: Math.cos(fi) * Math.sin(dek) - Math.sin(fi) * Math.cos(dek) * Math.cos(H),
+    zenit,
+    wysokosc: Math.asin(Math.max(-1, Math.min(1, zenit))) / RAD,
+  };
+}
+
 // 'dzien' | 'zmierzch' | 'noc' (zmierzch: słońce do 6° pod horyzontem).
 export function pora(cykl, szer, dl, t = terazS()) {
   const h = wysokoscSlonca(cykl, szer, dl, t);

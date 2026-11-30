@@ -203,6 +203,30 @@ function grafika_miejsca(string $uid): ?string
     return null;
 }
 
+// ---------- widoki z wybranych lokacji ----------
+// Planeta → nazwa lokacji → klucz widoku (WIDOKI_MIEJSC w js/rdzen/scena.js, obrazy w assets/widoki).
+// Ten sam widok mają miejsca wewnątrz lokacji (kompleksy, budynki i ich wnętrza — po rodzic_id).
+const SCENA_WIDOKI_MIEJSC = [
+    'Nar Shaddaa' => ['Sektor Kontroli i Bezpieczeństwa — Kwartał Obserwacyjny' => 'nar-shaddaa-kwartal-obserwacyjny'],
+];
+
+function scena_widok_miejsca(string $planeta, array $gdzie): ?string
+{
+    $widoki = SCENA_WIDOKI_MIEJSC[$planeta] ?? null;
+    if (!$widoki) return null;
+    if (isset($widoki[$gdzie['nazwa'] ?? ''])) return $widoki[$gdzie['nazwa']];
+    $id = (int) ($gdzie['sql_id'] ?? 0);
+    if (!$id || !tabela_sql_dostepna('lokalizacje')) return null;
+    $q = polaczenie_bazy()->prepare('SELECT nazwa, rodzic_id FROM lokalizacje WHERE id = ?');
+    for ($i = 0; $id && $i < 12; $i++) {
+        $q->execute([$id]);
+        if (!($l = $q->fetch(PDO::FETCH_ASSOC))) return null;
+        if (isset($widoki[$l['nazwa']])) return $widoki[$l['nazwa']];
+        $id = (int) $l['rodzic_id'];
+    }
+    return null;
+}
+
 function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
 {
     if (!function_exists('floty_orbita_dostepna') || !tabela_sql_dostepna('mapa_obiekty')
@@ -592,6 +616,7 @@ function scena_efektywna(string $uid): array
         $nazwaPlanety = (string) ($pl['nazwa'] ?? ($gdzie['planeta_nazwa'] ?? ''));
         if ($nazwaPlanety !== '') {
             try { $ziemia['swiatlo'] = astro_swiatlo($nazwaPlanety, $gdzie); } catch (Throwable $e) {}
+            try { $ziemia['widok_miejsca'] = scena_widok_miejsca($nazwaPlanety, $gdzie); } catch (Throwable $e) {}
         }
         if ($ziemia['zmieniono'] >= (int) $zapisana['zmieniono']) return $ziemia;
     }

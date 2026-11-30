@@ -793,6 +793,13 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
 
 ## Widok z planety, start i skok
 
+- **Widok z wybranej lokacji (obraz + żywe niebo):** Nar Shaddaa, „Sektor Kontroli i Bezpieczeństwa — Kwartał
+  Obserwacyjny” i wszystko wewnątrz (po `rodzic_id`) ma własny obraz na dzień i na noc (`assets/widoki/`, przezroczyste
+  niebo). Serwer podaje `widok_miejsca` (`SCENA_WIDOKI_MIEJSC` w `api/sceny.php`), kadr obrazów opisuje `WIDOKI_MIEJSC`
+  w `js/rdzen/scena.js`. Dzień: niebo w kolorze poświaty słońc układu i tarcza gwiazdy; noc: czerń, gwiazdy i planeta
+  macierzysta z fazą, jeśli jest nad horyzontem (`polozenieNaNiebie` w `js/rdzen/astro.js`); zmierzch łączy oba obrazy.
+  Okno wychodzi na południe, a cała półkula nieba mieści się w pasie nad horyzontem. Obrazów nie ma w pamięci
+  offline (`sw.js`): bez nich rysuje się zwykły krajobraz.
 - **Widok za oknem:** postać stojąca w lokacji na planecie widzi na pulpicie krajobraz tej
   planety. Krajobraz zależy od pola `typ` planety w katalogu: pustynna (wydmy), lodowa
   (szczyty), oceaniczna (morze z wyspą), leśna (wzgórza z lasem), wulkaniczna (lawa),

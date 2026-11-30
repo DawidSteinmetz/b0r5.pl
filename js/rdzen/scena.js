@@ -12,10 +12,11 @@
 // środkowego). `widok` (kurs dziobu z manewrem, miejsce na orbicie, cykl planety) przesuwa planetę
 // i słońce w oknie zgodnie z kierunkiem dziobu i oświetla planetę zgodnie z położeniem słońca.
 //
-// Wszystko rysowane kodem na <canvas>, bez obrazków. Animacja zatrzymuje się, gdy scena
+// Wszystko rysowane kodem na <canvas>; obrazki mają tylko grafiki miejsc (assets/wnetrza) i widoki z wybranych
+// lokacji (WIDOKI_MIEJSC, assets/widoki — niebo za nimi też jest rysowane). Animacja zatrzymuje się, gdy scena
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
-import { pora as poraAstro, stanUkladu } from './astro.js';
+import { obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
 import { terazMs, terazData } from './narzedzia.js';
 
 export const TYPY_PLANET = {
@@ -51,6 +52,16 @@ const POWIERZCHNIE = {
   skalista: { niebo: ['#7fa6c4', '#e3e2d6'], teren: ['#a59a8d', '#8a8075', '#675f57'], styl: 'plaskowyze', slonce: '#fffbe8' },
   // Pionowe miasto (Nar Shaddaa): wieże do góry kadru w kilku warstwach, kładki, neony, mgła i łuna.
   pionowe_miasto: { niebo: ['#1a1e2a', '#4b4048'], teren: ['#5a5f6a', '#3a3e47', '#262a31', '#121418'], styl: 'pionowe', slonce: '#ffe2b0' },
+};
+// Widoki z konkretnych lokacji (`stan.widok_miejsca` z serwera, SCENA_WIDOKI_MIEJSC w api/sceny.php): obraz na dzień
+// i na noc z przezroczystym niebem. Wymiary w pikselach obrazu dziennego: szer × wys to kadr wspólny dla obu obrazów,
+// `horyzont` — linia horyzontu, `skalaNocy` — ile pikseli obrazu nocnego przypada na piksel dziennego.
+const WIDOKI_MIEJSC = {
+  'nar-shaddaa-kwartal-obserwacyjny': {
+    dzien: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-dzien.webp',
+    noc: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-noc.webp',
+    szer: 1376, wys: 761, horyzont: 252, skalaNocy: 1.008,
+  },
 };
 const CZAS_STARTU = 300000; // 5 min chmur, potem przejście w kosmos
 
@@ -1226,9 +1237,6 @@ export function utworzScene(canvas) {
   function rysujMacierz() {
     const cykl = stan.swiatlo?.cykl, m = cykl?.macierz;
     if (!m) return;
-    const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
-    const u = stanUkladu(cykl, t);
-    const katKsiezyca = (m.faza + 360 * (t - cykl.epoka) / 86400 / m.okres_dni) % 360; // kierunek planeta → księżyc
     const info = TYPY_PLANET[m.typ] || TYPY_PLANET.skalista;
     // Rozmiar z kąta: średnica planety macierzystej i odległość środek–środek (promień obiegu księżyca).
     const R = Math.max(2, rozmiarKatowy(Number(m.srednica_km) || SREDNICA_DOMYSLNA_KM, Number(m.promien_km) || 400000) * w / POLE_WIDZENIA / 2);
@@ -1240,13 +1248,160 @@ export function utworzScene(canvas) {
     ctx.fillStyle = info.kolory[1];
     for (let i = 0; i < 5; i++) { ctx.globalAlpha *= 0.9; ctx.beginPath(); ctx.ellipse(cx - R * 0.3 + i * R * 0.15, cy - R * 0.4 + i * R * 0.2, R * 0.5, R * 0.08, 0.2, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
-    // cień: faza z kąta słońce–planeta–księżyc (obserwator na księżycu)
-    const k = { slonce: u.katSlonca, orbita: katKsiezyca, doPlanety: katKsiezyca + 180 };
+    rysujCienMacierzy(cx, cy, R, 'rgba(5, 7, 12, 0.88)');
+  }
+
+  const czasSwiataS = () => (terazMs() + (stan.przesuniecie || 0)) / 1000;
+  // Kierunek planeta macierzysta → księżyc (stopnie, układ mapy).
+  const katKsiezyca = (cykl, t) => (cykl.macierz.faza + 360 * (t - cykl.epoka) / 86400 / cykl.macierz.okres_dni) % 360;
+
+  // Cień na planecie macierzystej: faza z kąta słońce–planeta–księżyc (obserwator na księżycu).
+  function rysujCienMacierzy(cx, cy, R, kolor) {
+    const cykl = stan.swiatlo.cykl, t = czasSwiataS(), kat = katKsiezyca(cykl, t);
     const ciemna = new Path2D();
     ciemna.arc(cx, cy, R, 0, Math.PI * 2);
-    ciemna.addPath(sciezkaSwiatla(cx, cy, R, k));
-    ctx.fillStyle = 'rgba(5, 7, 12, 0.88)';
+    ciemna.addPath(sciezkaSwiatla(cx, cy, R, { slonce: stanUkladu(cykl, t).katSlonca, orbita: kat, doPlanety: kat + 180 }));
+    ctx.fillStyle = kolor;
     ctx.fill(ciemna, 'evenodd');
+  }
+
+  // ---------- widok z wybranej lokacji (obraz z przezroczystym niebem) ----------
+
+  // Widoczna część sceny: ekran, a przy ramie (okno budynku, wrota hangaru) tylko jej otwór.
+  function kadrWidoku() {
+    const okno = OKNA_BUDYNKOW.includes(stan.wnetrze), hangar = HANGARY.includes(stan.wnetrze);
+    const [l, p, g, d] = okno ? [0.1, 0.9, 0.26, 0.74] : hangar ? [0, 1, 0.32, 0.7] : [0, 1, 0, 1];
+    const x = Math.max(w * l, -kadrX), y = Math.max(h * g, -kadrYTeraz);
+    return { x, y, w: Math.min(w * p, ekranW - kadrX) - x, h: Math.min(h * d, ekranH - kadrYTeraz) - y };
+  }
+
+  const gwiazdyNocy = (() => {
+    const los = losowe(hash('niebo z powierzchni'));
+    return Array.from({ length: 420 }, () => ({ x: los(), y: los(), r: 0.5 + los() ** 4 * 1.4, a: 0.25 + los() * 0.75, f: los() * 6.3 }));
+  })();
+  let teksturaMacierzy = null; // { klucz, plotno }
+
+  // Obraz widoku bez jasnej obwódki po wycięciu nieba: skrajne piksele (1 px) biorą kolor od sąsiadów z wnętrza,
+  // kontur i cienkie anteny zostają bez zmian. Liczone raz na obraz.
+  const widokiBezObwodki = new Map();
+  function obrazWidoku(plik) {
+    if (widokiBezObwodki.has(plik)) return widokiBezObwodki.get(plik);
+    const img = obrazGrafiki(plik);
+    if (!img) return null;
+    const W = img.naturalWidth, H = img.naturalHeight, sasiedzi = [[-1, 0], [1, 0], [0, 1], [0, -1]];
+    const plotno = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+    const wnetrze = plotno(), g = wnetrze.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.beginPath(); g.rect(1, 1, W - 2, H - 2); g.clip(); // brzegi kadru to nie kontur
+    g.globalCompositeOperation = 'destination-in';
+    for (const [x, y] of sasiedzi) g.drawImage(img, x, y);
+    const wynik = plotno(), r = wynik.getContext('2d');
+    r.drawImage(img, 0, 0);
+    r.globalCompositeOperation = 'source-atop';
+    for (const [x, y] of [...sasiedzi, [0, 0]]) r.drawImage(wnetrze, x, y);
+    widokiBezObwodki.set(plik, wynik);
+    return wynik;
+  }
+
+  // Zwraca false, gdy lokacja nie ma takiego widoku albo obraz się jeszcze nie wczytał (wtedy zwykły krajobraz).
+  // Okno wychodzi na południe: wschód po lewej, zachód po prawej. Cała półkula nieba mieści się w pasie nad
+  // horyzontem, więc gwiazda i planeta macierzysta idą łukiem, gdy tylko są nad horyzontem.
+  function rysujWidokMiejsca(t) {
+    const widok = Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || '') ? WIDOKI_MIEJSC[stan.widok_miejsca] : null;
+    if (!widok) return false;
+    const sw = stan.swiatlo, cykl = sw?.cykl, ts = czasSwiataS();
+    const zCyklu = !!cykl && !stan.pora;
+    const wysSlonca = zCyklu ? polozenieNaNiebie(cykl, sw.szer, sw.dl, null, ts).wysokosc : { dzien: 40, zmierzch: -3.4 }[poraTeraz()] ?? -30;
+    // 0 = dzień, 1 = noc; w zmierzchu (te same progi co w astro.js) obrazy płynnie przechodzą jeden w drugi.
+    const ciemno = gladko(0.833, 6, -wysSlonca);
+    const obrazDnia = ciemno < 1 ? obrazWidoku(widok.dzien) : null;
+    const obrazNocy = ciemno > 0 ? obrazWidoku(widok.noc) : null;
+    if (!obrazDnia && !obrazNocy) return false;
+
+    const kadr = kadrWidoku();
+    if (kadr.w < 1 || kadr.h < 1) return true;
+    // Obraz wypełnia kadr; nadmiar obcinany jest po bokach i od dołu, żeby niebo zostało całe.
+    const skala = Math.max(kadr.w / widok.szer, kadr.h / widok.wys);
+    const srodek = kadr.x + kadr.w / 2, pas = widok.horyzont * skala, horyzont = kadr.y + pas;
+    const pxNaStopien = widok.szer * skala / POLE_WIDZENIA;
+    const naEkran = (p) => [srodek - p.wschod * kadr.w * 0.46, horyzont - p.zenit * pas * 0.82];
+
+    // Niebo: kolor z poświaty słońc układu (średnia ważona jasnością), w nocy czerń kosmosu.
+    const slonca = cykl?.gwiazdy?.length ? cykl.gwiazdy : [{ rgb: [255, 244, 225], rozmiar: 1, moc: 1 }];
+    const wagi = slonca.map((s) => Math.max(0.0001, s.moc || 0)), suma = wagi.reduce((a, b) => a + b, 0);
+    const poswiata = [0, 1, 2].map((i) => slonca.reduce((a, s, n) => a + s.rgb[i] * wagi[n], 0) / suma);
+    const jasno = 0.55 + 0.45 * gladko(0, 30, wysSlonca);
+    const kolor = (biel, moc) => `rgb(${poswiata.map((v) => Math.round((v + (255 - v) * biel) * moc)).join(',')})`;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+    if (ciemno > 0) {
+      const obrot = zCyklu ? obrotNieba(cykl, sw.dl, ts) / 360 : 0;
+      ctx.fillStyle = '#e6edff';
+      for (const s of gwiazdyNocy) {
+        ctx.globalAlpha = ciemno * s.a * (spokojnie ? 1 : 0.85 + 0.15 * Math.sin(t / 900 + s.f));
+        ctx.beginPath();
+        ctx.arc(kadr.x + ((s.x + obrot + 1) % 1) * kadr.w, kadr.y + s.y * pas * 1.05, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (zCyklu && cykl.macierz) rysujMacierzNaNiebie(naEkran, pxNaStopien, ciemno, ts);
+    }
+    if (ciemno < 1) {
+      ctx.save();
+      ctx.globalAlpha = 1 - ciemno;
+      const g = ctx.createLinearGradient(0, kadr.y, 0, horyzont);
+      g.addColorStop(0, kolor(0, 0.62 * jasno)); g.addColorStop(1, kolor(0.3, 0.95 * jasno));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      for (const s of slonca) {
+        const p = zCyklu ? polozenieNaNiebie(cykl, sw.szer, sw.dl, stanUkladu(cykl, ts).katSlonca + (s.przesuniecie || 0), ts)
+          : { wschod: -0.5, zenit: Math.sin(wysSlonca * Math.PI / 180) };
+        const [x, y] = naEkran(p);
+        rysujSlonceNaNiebie(s, x, y - (s.wysokosc || 0) * pas, pxNaStopien, Math.max(kadr.w * 0.45, pas * 1.6), p.zenit > -0.0146);
+      }
+      ctx.restore();
+    }
+
+    const naklej = (img, piksel) => ctx.drawImage(img, srodek - widok.szer * skala / 2, kadr.y,
+      img.width * skala / piksel, img.height * skala / piksel);
+    if (obrazDnia) naklej(obrazDnia, 1);
+    if (obrazNocy) {
+      ctx.globalAlpha = obrazDnia ? ciemno : 1;
+      naklej(obrazNocy, widok.skalaNocy);
+      ctx.globalAlpha = 1;
+    }
+    rysujRame(stan.wnetrze);
+    return true;
+  }
+
+  // Tarcza w prawdziwej wielkości kątowej (jak w rysujSlonce) i poświata w kolorze gwiazdy na promień `R`.
+  // Po zachodzie (0,833° pod horyzontem, jak w astro.js) zostaje sama poświata.
+  function rysujSlonceNaNiebie(s, x, y, pxNaStopien, R, tarcza) {
+    const rozjasnij = (biel) => s.rgb.map((v) => Math.round(v + (255 - v) * biel)).join(',');
+    const dKm = (stan.swiatlo?.cykl?.promien_orbity_au || 1) * KM_NA_AU_SCENA;
+    const r = Math.max(5, rozmiarKatowy(2 * (s.promien_km || 695700 * (s.rozmiar || 1)), dKm) * pxNaStopien / 2);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(${rozjasnij(0.65)},0.95)`); g.addColorStop(0.1, `rgba(${rozjasnij(0.65)},0.6)`);
+    g.addColorStop(0.35, `rgba(${s.rgb.join(',')},0.35)`); g.addColorStop(1, `rgba(${s.rgb.join(',')},0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
+    if (!tarcza) return;
+    ctx.fillStyle = `rgb(${rozjasnij(0.85)})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Planeta macierzysta tam, gdzie jest naprawdę (obieg i obrót księżyca); pod horyzontem jej nie ma.
+  function rysujMacierzNaNiebie(naEkran, pxNaStopien, alfa, ts) {
+    const { cykl, szer, dl } = stan.swiatlo, m = cykl.macierz;
+    const srednica = rozmiarKatowy(Number(m.srednica_km) || SREDNICA_DOMYSLNA_KM, Number(m.promien_km) || 400000);
+    const p = polozenieNaNiebie(cykl, szer, dl, katKsiezyca(cykl, ts) + 180, ts);
+    if (p.wysokosc < -srednica / 2) return;
+    const R = Math.max(4, srednica * pxNaStopien / 2), [x, y] = naEkran(p);
+    const klucz = `${m.typ}|${m.nazwa}`;
+    if (teksturaMacierzy?.klucz !== klucz) teksturaMacierzy = { klucz, plotno: teksturaPlanety(m.typ, 128, hash(m.nazwa || '')) };
+    ctx.save();
+    ctx.globalAlpha = alfa;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(teksturaMacierzy.plotno, 0, 0, 128, 128, x - R, y - R, R * 2, R * 2);
+    rysujCienMacierzy(x, y, R, 'rgba(2, 3, 6, 0.93)');
+    ctx.restore();
   }
 
   // Przelatujące światła pojazdów nad pionowym miastem.
@@ -1261,6 +1416,7 @@ export function utworzScene(canvas) {
   }
 
   function rysujPowierzchnie(t, dt) {
+    if (rysujWidokMiejsca(t)) return;
     const typ = POWIERZCHNIE[stan.planeta] ? stan.planeta : 'skalista';
     const p = POWIERZCHNIE[typ];
     const d = rysujNiebo(typ);
@@ -1580,6 +1736,7 @@ export function utworzScene(canvas) {
         // Ten sam stan, nowy widok z mostka (np. trwa manewr) albo światło: bez restartu animacji.
         stan.widok = nowy.widok; stan.swiatlo = nowy.swiatlo; stan.okno = nowy.okno; stan.burta = nowy.burta; stan.opis = nowy.opis;
         stan.przesuniecie = nowy.przesuniecie; stan.grafika = nowy.grafika; stan.kadlub = nowy.kadlub;
+        stan.widok_miejsca = nowy.widok_miejsca;
         return;
       }
       const zmienionoLokalnie = (nowy.zmieniono || 0) - (nowy.przesuniecie || 0);

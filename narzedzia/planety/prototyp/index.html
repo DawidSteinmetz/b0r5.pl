@@ -21,6 +21,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #panel button { background: transparent; color: var(--akcent); border: 1px solid var(--akcent);
   padding: 5px 10px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 #panel button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
+#komunikat { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
+  background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
 #pomoc { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
 </style>
@@ -35,10 +37,13 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <div class="przyciski">
     <button type="button" id="wsiadz">Wsiądź na śmigacz (E)</button>
     <button type="button" id="turbo">Turbo (T)</button>
+    <button type="button" id="mapa">Holomapa (M)</button>
+    <button type="button" id="skan">Skanuj (R)</button>
     <button type="button" id="nowa">Nowa planeta</button>
   </div>
 </div>
-<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · T: turbo 500 km/h (bez zderzeń) · [LORE: AUTORSKI]</div>
+<div id="komunikat" hidden></div>
+<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan (w bezruchu) · T: turbo 500 km/h (bez zderzeń) · [LORE: AUTORSKI]</div>
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
@@ -448,6 +453,131 @@ function rysujSmigacz(g, kx, ky, jezdziec) {
   g.restore();
 }
 
+// ---------- Holomapa: co odkryte (byłeś w zasięgu wzroku) i co przeskanowane (skaner, tylko w bezruchu) ----------
+// Pamięć mapy to siatka 8×8 m (1024×1024 komórek ≈ 8 km wokół lądowiska): 0 nieznane, 1 przeskanowane, 2 odkryte.
+// W grze docelowo trafi do SQL jako drzewo czwórkowe skanów gracza (MECHANIKA.md, rozdz. 5 i 9).
+const MK = 8, MR = 1024, SKAN_M = 600, SKAN_S = 2.5;
+const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
+function mapaReset(x, y) {
+  mapa.cv = document.createElement('canvas'); mapa.cv.width = mapa.cv.height = MR; mapa.g = mapa.cv.getContext('2d');
+  mapa.x0 = Math.floor(x / MK) - MR / 2; mapa.y0 = Math.floor(y / MK) - MR / 2;
+  mapa.znane.fill(0); mapa.odkryte = mapa.skan = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
+}
+function oznacz(i, j, poziom) {
+  const u = i - mapa.x0, v = j - mapa.y0;
+  if (u < 0 || v < 0 || u >= MR || v >= MR) return;
+  const k = v * MR + u, by = mapa.znane[k];
+  if (by >= poziom) return;
+  mapa.znane[k] = poziom;
+  const x = (i + 0.5) * MK, y = (j + 0.5) * MK, h = wysokosc(x, y);
+  let kol;
+  if (poziom === 2) {
+    mapa.odkryte++; if (by === 1) mapa.skan--;
+    const b = biom(h, wilgotnosc(x, y));
+    kol = b === 'woda' ? mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10)) : barwaGruntu(b, 0).map((c) => c * (0.85 + Math.min(1, h / 60) * 0.4));
+    kol = mieszaj(kol, [110, 225, 255], 0.3);
+  } else {
+    mapa.skan++;
+    const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
+    kol = h < 0 ? mieszaj([20, 80, 130], [6, 26, 56], Math.min(1, -h / 10)) : mieszaj([30, 110, 140], [150, 240, 255], Math.min(1, h / 60));
+    if (poziomica) kol = h < 0 && h > -1 ? [200, 250, 255] : mieszaj(kol, [220, 255, 255], 0.6);
+  }
+  mapa.g.fillStyle = rgb(kol); mapa.g.fillRect(u, v, 1, 1);
+}
+function kolo(x, y, rMin, rMax, poziom) {           // oznacza komórki w pierścieniu rMin…rMax metrów
+  const ci = Math.floor(x / MK), cj = Math.floor(y / MK), rc = Math.ceil(rMax / MK);
+  const a2 = (rMin / MK) ** 2, b2 = (rMax / MK) ** 2;
+  for (let dj = -rc; dj <= rc; dj++) for (let di = -rc; di <= rc; di++) { const d = di * di + dj * dj; if (d <= b2 && d >= a2) oznacz(ci + di, cj + dj, poziom); }
+}
+function odkrywaj() {
+  const p = [gracz.x, gracz.y];
+  if (mapa.ostatni && Math.hypot(p[0] - mapa.ostatni[0], p[1] - mapa.ostatni[1]) < 4) return;
+  mapa.ostatni = p;
+  const os = mapa.slad[mapa.slad.length - 1];
+  if (!os || Math.hypot(p[0] - os[0], p[1] - os[1]) > 12) { mapa.slad.push(p); if (mapa.slad.length > 6000) mapa.slad.shift(); }
+  kolo(p[0], p[1], 0, gracz.jazda ? 60 : 40, 2);
+}
+function skanujKrok() {                              // pierścień skanu rośnie przez SKAN_S sekund
+  const s = mapa.skanuje; if (!s) return;
+  const r = Math.min(1, (performance.now() - s.t0) / 1000 / SKAN_S) * SKAN_M;
+  kolo(s.x, s.y, Math.max(0, s.r - MK), r, 1); s.r = r;
+  if (r >= SKAN_M) { mapa.skany.push([s.x, s.y]); mapa.skanuje = null; komunikat('Skan zakończony: teren w promieniu 600 m na holomapie.'); }
+}
+function wBezruchu() {
+  if (gracz.jazda) return Math.hypot(smig.vx, smig.vy) < 0.6;
+  return !gracz.cel && !['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some((k) => klawisze.has(k));
+}
+let komTimer = 0;
+function komunikat(t) { const k = document.getElementById('komunikat'); k.textContent = t; k.hidden = false; clearTimeout(komTimer); komTimer = setTimeout(() => (k.hidden = true), 2600); }
+function przelaczMape() {
+  if (mapa.otwarta) { mapa.otwarta = false; return; }
+  if (!wBezruchu()) { komunikat('Holomapa działa tylko w bezruchu. Zatrzymaj się.'); return; }
+  mapa.otwarta = true; klawisze.clear();
+}
+function skanuj() {
+  if (mapa.skanuje) return;
+  if (!wBezruchu()) { komunikat('Skaner działa tylko w bezruchu. Zatrzymaj się.'); return; }
+  mapa.skanuje = { t0: performance.now(), x: gracz.x, y: gracz.y, r: 0 };
+  komunikat('Skanowanie…');
+}
+function pierscienSkanu(kx, ky) {
+  const s = mapa.skanuje; if (!s) return;
+  const [sx, sy] = iso(s.x, s.y, Math.max(0, wysokosc(s.x, s.y)));
+  const x = sx - kx + W / 2, y = sy - ky + H / 2, r = s.r * A * Math.SQRT2;
+  ctx.strokeStyle = 'rgba(120,230,255,.75)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,230,255,.25)'; ctx.lineWidth = 10; ctx.stroke();
+}
+function rysujMape() {
+  const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2, cy = H / 2 + 20;
+  ctx.fillStyle = 'rgba(2,10,16,.9)'; ctx.fillRect(0, 0, W, H);
+  const gu = gracz.x / MK - mapa.x0, gv = gracz.y / MK - mapa.y0;
+  const naEkran = (x, y) => { const dx = (x - gracz.x) / MK, dy = (y - gracz.y) / MK; return [cx + (dx - dy) * s, cy + (dx + dy) * s / 2]; };
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s * Math.SQRT2, s * Math.SQRT2 / 2); ctx.rotate(Math.PI / 4); ctx.translate(-gu, -gv);
+  ctx.imageSmoothingEnabled = mapa.zoom < 2.5;
+  ctx.globalAlpha = 0.9 + Math.sin(t * 7) * 0.03;
+  ctx.drawImage(mapa.cv, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(120,230,255,.13)'; ctx.lineWidth = 1 / s;                    // siatka co 500 m
+  for (let k = 0; k <= MR; k += 500 / MK) { ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, MR); ctx.moveTo(0, k); ctx.lineTo(MR, k); ctx.stroke(); }
+  ctx.restore();
+  // Ślad trasy, skany, znaczniki.
+  ctx.strokeStyle = 'rgba(255,214,120,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath();
+  for (const p of mapa.slad) ctx.lineTo(...naEkran(...p)); ctx.lineTo(...naEkran(gracz.x, gracz.y)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(120,230,255,.35)'; ctx.lineWidth = 1;
+  for (const [x, y] of mapa.skany) { const [a, b] = naEkran(x, y), r = SKAN_M / MK * s * Math.SQRT2; ctx.beginPath(); ctx.ellipse(a, b, r, r / 2, 0, 0, 7); ctx.stroke(); }
+  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  const znacznik = (x, y, kol, napis, ksztalt) => {
+    const [a, b] = naEkran(x, y);
+    ctx.fillStyle = kol; ctx.strokeStyle = kol; ctx.beginPath();
+    if (ksztalt === 'romb') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 6, b); ctx.lineTo(a, b + 6); ctx.lineTo(a - 6, b); ctx.closePath(); ctx.fill(); }
+    else { ctx.arc(a, b, 4, 0, 7); ctx.fill(); }
+    ctx.fillText(napis, a + 9, b + 4);
+  };
+  znacznik(ladownik.x, ladownik.y, '#ffd278', 'LĄDOWNIK', 'romb');
+  if (!gracz.jazda) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
+  const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
+  ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
+  znacznik(gracz.x, gracz.y, '#ffffff', 'TY');
+  // Linie skanowania hologramu.
+  ctx.fillStyle = 'rgba(120,230,255,.035)'; for (let y = (t * 30) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+  // Nagłówek i legenda.
+  const L = Math.max(16, W - 300), T = 16;
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 132);
+  ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 132);
+  ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
+  ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
+  const leg = [['rgb(150,190,120)', 'odkryte (byłeś w zasięgu wzroku)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgba(120,230,255,.15)', 'nieznane']];
+  leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
+  const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
+  ctx.fillStyle = '#cfeff8';
+  ctx.fillText(`odkryto ${km2(mapa.odkryte)} km² · skan ${km2(mapa.skan)} km²`, L, T + 98);
+  ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 116);
+  ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
+  ctx.fillText('M lub Esc: zamknij · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
+  ctx.textAlign = 'left';
+}
+
 // ---------- Stan gry ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, klatka = 0, turbo = false;
@@ -470,6 +600,7 @@ function wyladuj(z) {
   gracz.x = x + 5; gracz.y = y + 4; gracz.cel = null; gracz.jazda = false;
   Object.assign(smig, { x: x + 2, y: y + 8, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
   kamera.x = gracz.x; kamera.y = gracz.y;
+  mapaReset(x, y);
   document.getElementById('nazwa').textContent = P.nazwa;
   document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b>`;
   try { history.replaceState(null, '', '#z' + S); } catch (e) { location.hash = 'z' + S; }
@@ -507,7 +638,7 @@ function kierunek() {
 }
 
 function ruch(dt) {
-  const [dx, dy] = kierunek();
+  const [dx, dy] = mapa.otwarta ? [0, 0] : kierunek();
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (T) = przelot testowy bez zderzeń.
     const vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
@@ -533,6 +664,7 @@ function ruch(dt) {
   const lead = gracz.jazda ? Math.min(1, 30 / Math.max(1, Math.hypot(smig.vx, smig.vy))) * 0.6 : 0;
   const kx = gracz.x + (gracz.jazda ? smig.vx * lead : 0), ky = gracz.y + (gracz.jazda ? smig.vy * lead : 0);
   kamera.x += (kx - kamera.x) * Math.min(1, dt * 4); kamera.y += (ky - kamera.y) * Math.min(1, dt * 4);
+  odkrywaj(); skanujKrok();
 }
 
 function rysuj() {
@@ -575,7 +707,8 @@ function rysuj() {
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y); ctx.scale(1.35, 1.35); rysujZwiadowce(ctx, 0, o.h < 0 ? 3 : 0, gracz.krok, gracz.kier); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
   }
-  // Światło gwiazdy (barwa) i mgła = zasięg skanu (wokół bohatera).
+  pierscienSkanu(kx, ky);
+  // Światło gwiazdy (barwa) i mgła = zasięg wzroku (wokół bohatera).
   ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   const [gx, gy] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y)));
@@ -583,6 +716,8 @@ function rysuj() {
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
   gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  if (mapa.otwarta) rysujMape();
+  const pomoc = document.getElementById('pomoc'); if (pomoc.hidden !== mapa.otwarta) pomoc.hidden = mapa.otwarta;
   const teraz = performance.now();
   if (teraz - stat.czas > 500) {
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
@@ -600,19 +735,27 @@ addEventListener('resize', rozmiar);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (k === 'm' && !e.repeat) { przelaczMape(); return; }
+  if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
+  if (k === 'r' && !e.repeat) { skanuj(); return; }
+  if (mapa.otwarta) { if (k === '+' || k === '=') mapa.zoom = Math.min(8, mapa.zoom * 1.25); if (k === '-') mapa.zoom = Math.max(0.3, mapa.zoom / 1.25); return; }
   if (k === 'e' && !e.repeat) wsiadz();
   if (k === 't' && !e.repeat && gracz.jazda) turbo = !turbo;
   klawisze.add(k);
 });
 addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
+cv.addEventListener('wheel', (e) => { if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
 cv.addEventListener('pointerdown', (e) => {
+  if (mapa.otwarta) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
   const hg = Math.max(0, wysokosc(gracz.x, gracz.y));
   const sx = (e.clientX - W / 2 + kx) / A, sy = (e.clientY - H / 2 + ky + hg * B) * 2 / A;
   gracz.cel = [(sx + sy) / 2, (sy - sx) / 2];
 });
 document.getElementById('nowa').addEventListener('click', (e) => { turbo = false; wyladuj((Math.random() * 4294967296) >>> 0); document.getElementById('wsiadz').textContent = 'Wsiądź na śmigacz (E)'; e.currentTarget.blur(); });
+document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
+document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });
 document.getElementById('wsiadz').addEventListener('click', (e) => { wsiadz(); e.currentTarget.blur(); });
 document.getElementById('turbo').addEventListener('click', (e) => { if (gracz.jazda) turbo = !turbo; e.currentTarget.blur(); });
 

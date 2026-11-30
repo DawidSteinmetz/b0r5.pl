@@ -48,6 +48,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; background: var(--panel); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; }
 #orbitaPanel button { background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 #orbitaPanel button:disabled { opacity: .4; cursor: default; }
+#generator { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); right: 16px; width: min(330px, calc(100vw - 32px)); background: var(--panel);
+  border: 1px solid rgba(120,230,255,.5); padding: 10px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 8px; max-height: calc(100vh - 160px); overflow: auto; }
+#generator label { display: grid; gap: 3px; } #generator label span { color: var(--akcent); }
+#generator select { width: 100%; background: #061018; color: #cfeff8; border: 1px solid rgba(120,230,255,.35); padding: 5px; font: 12px var(--mono); max-width: 100%; }
+#generator button { justify-self: start; background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 #woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 5px; }
 #woda .pas { height: 8px; background: rgba(120,230,255,.15); } #woda .pas div { height: 100%; width: 100%; }
@@ -84,7 +89,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 </div>
 <div id="probki" hidden></div>
 <div id="sledztwo" hidden></div>
-<div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.</span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button></div>
+<div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.</span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button><button type="button" id="genPrzycisk">Presety planety</button></div>
+<div id="generator" hidden></div>
 <div id="komunikat" hidden></div>
 <button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
@@ -137,17 +143,116 @@ function planeta(z) {
     doba: 18 + hash(z, 9, 0) % 20,
     cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
     kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
+    // Presety generatora (MECHANIKA.md 15): po 12 stopni w czterech kategoriach, z ziarna albo z adresu (&k= &b= &l= &g=).
+    preset: { kont: 1 + hash(z, 12, 0) % 12, brzeg: 1 + hash(z, 13, 0) % 12, las: 1 + hash(z, 14, 0) % 12, gory: 1 + hash(z, 15, 0) % 12 },
   };
 }
 
+// ---------- Presety: rozdrobnienie lądów, linia brzegowa, lasy, góry ----------
+const PRESETY = {
+  kont: { nazwa: 'Rozdrobnienie kontynentów', stopnie: ['jeden duży kontynent otoczony wodą', 'dwa duże kontynenty', 'trzy kontynenty', 'cztery kontynenty',
+    'pięć kontynentów', 'sześć kontynentów', 'siedem kontynentów (typ ziemski)', 'wiele średnich lądów wśród oceanów', 'bardzo dużo lądów różnej wielkości',
+    'mrowie dużych wysp na oceanie', 'setki wysepek na oceanie', 'mrowie malutkich wysepek, wiele wulkanicznych'] },
+  brzeg: { nazwa: 'Linia brzegowa', stopnie: ['niemal gładka', 'bardzo łagodna', 'łagodna', 'lekko falista', 'falista', 'urozmaicona',
+    'losowa: od gładkiej do poszarpanej (typ ziemski)', 'wyraźnie wcięta', 'zatokowa', 'poszarpana', 'mocno poszarpana', 'bardzo poszarpana, fiordy'] },
+  las: { nazwa: 'Udział lasu', stopnie: ['pustynia, lasu niemal brak (jak Tatooine)', 'step i pustynia', 'sucha sawanna', 'rzadkie zagajniki', 'kępy lasu',
+    'łąki i lasy', 'pół na pół', 'lasy przeważają', 'gęste lasy, polany', 'puszcza z polanami', 'prawie sama puszcza', 'cały glob w lesie (jak Endor)'] },
+  gory: { nazwa: 'Udział gór', stopnie: ['niemal równa', 'prawie płaska', 'pagórki', 'nieliczne pasma', 'kilka pasm', 'umiarkowanie górzysta',
+    'górzysta', 'dużo gór', 'przeważają góry', 'wyżyny i góry', 'prawie same góry', 'niemal same góry'] },
+};
+const LAD_UDZIAL = [0.30, 0.33, 0.35, 0.35, 0.34, 0.32, 0.29, 0.35, 0.33, 0.25, 0.12, 0.06];   // udział lądu w dysku orbity
+const LAS_UDZIAL = [0.005, 0.04, 0.1, 0.18, 0.26, 0.34, 0.45, 0.55, 0.66, 0.77, 0.88, 0.98];
+const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.92];
+const DYSK_M = 10240;                                    // promień dysku planety widocznego z orbity (ORB_PX/2 × ORB_M)
+const kwantyl = (a, q) => { const b = Float64Array.from(a).sort(); return b[Math.max(0, Math.min(b.length - 1, Math.floor(q * b.length)))]; };
+// Kalibracja po wyborze presetów: poziom morza, próg lasu i próg gór z próbek dysku, żeby udziały były takie jak w tabeli.
+function kalibruj() {
+  const pr = P.preset, k = pr.kont;
+  P.centra = [];
+  if (k <= 7) {                                          // kontynenty: środki rozstawione z ziarna, jak najdalej od siebie
+    const rc = DYSK_M * Math.sqrt(1.15 * LAD_UDZIAL[k - 1] / k);
+    for (let n = 0, proba = 0; n < k && proba < 2000; proba++) {
+      const a = los(S + 40, proba, 0) * 2 * Math.PI, r = (k === 1 ? 0.2 : 0.8) * DYSK_M * Math.sqrt(los(S + 40, proba, 1));
+      const c = [Math.cos(a) * r, Math.sin(a) * r, rc * (0.85 + los(S + 40, proba, 2) * 0.3)];
+      const odstep = 2 * rc * Math.max(0.6, 1.1 - proba / 1500);
+      if (P.centra.some((d) => Math.hypot(d[0] - c[0], d[1] - c[1]) < odstep)) continue;
+      P.centra.push(c); n++;
+    }
+  }
+  P.c0 = 0; P.wilg = 0; P.m0 = 9;
+  const c = [], m = [], g = [];
+  for (let i = 0; i < 3000; i++) {
+    const a = los(S + 41, i, 0) * 2 * Math.PI, r = DYSK_M * Math.sqrt(los(S + 41, i, 1)), x = Math.cos(a) * r, y = Math.sin(a) * r;
+    const [wx, wy] = zawin(x, y);
+    c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
+  }
+  P.c0 = kwantyl(c, 1 - LAD_UDZIAL[k - 1]);
+  // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
+  const ml = [], gl = [];
+  for (let i = 0; i < c.length; i++) if ((c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
+  if (ml.length < 50) { ml.push(...m); gl.push(...g); }
+  const bagno = pr.las <= 2 ? 0 : 0.04;                                    // bagna z najwilgotniejszych miejsc
+  P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
+  P.bagno = pr.las <= 2 ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
+  P.m0 = GORY_UDZIAL[pr.gory - 1] > 0 ? kwantyl(gl, 1 - GORY_UDZIAL[pr.gory - 1]) : 9;
+}
+
 let P, S;
+// Poszarpanie brzegu w punkcie: 0 gładki … 1 poszarpany; stopień 7 — zmienne w terenie (od gładkiego do fiordów).
+function poszarpanie(x, y) {
+  const b = P.preset.brzeg;
+  return b === 7 ? Math.max(0, Math.min(1, 0.45 + fbm(S + 34, x / 3000, y / 3000, 2) * 1.8)) : (b - 1) / 11;
+}
+function zawin(x, y) {                                  // zawinięcie współrzędnych: im bardziej poszarpany brzeg, tym mocniej
+  const a = 15 + 110 * poszarpanie(x, y);
+  return [x + a * fbm(S + 11, x / 380, y / 380, 3), y + a * fbm(S + 13, x / 380, y / 380, 3)];
+}
+// Wulkaniczne wysepki (stopień 11–12): stożek w części komórek siatki 500 m. Zwraca [0…1 profil stożka, odległość/promień].
+function wulkan(x, y) {
+  if (P.preset.kont < 11) return null;
+  const ci = Math.floor(x / 500), cj = Math.floor(y / 500);
+  let best = null;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj;
+    if (los(S + 45, i, j) > (P.preset.kont === 12 ? 0.45 : 0.12)) continue;
+    const vx = (i + 0.2 + los(S + 46, i, j) * 0.6) * 500, vy = (j + 0.2 + los(S + 47, i, j) * 0.6) * 500, r = 90 + los(S + 48, i, j) * 80;
+    const d = Math.hypot(x - vx, y - vy) / r;
+    if (d < 1 && (!best || d < best)) best = d;
+  }
+  return best;
+}
+// Kontynentalność: > P.c0 ląd. Stopnie 1–7: tyle kontynentów (plamy wokół środków z ziarna); 8–12: coraz drobniejszy szum.
+function kontynent(wx, wy, x, y) {
+  const pr = P.preset, k = pr.kont;
+  let c;
+  if (k <= 7) {
+    const qx = wx + 1500 * fbm(S + 14, wx / 4000, wy / 4000, 2), qy = wy + 1500 * fbm(S + 15, wx / 4000, wy / 4000, 2);
+    c = -1.5;
+    for (const [cx, cy, r] of P.centra) c = Math.max(c, 1 - Math.hypot(qx - cx, qy - cy) / r);
+    c = Math.max(-1.2, c) * 0.55 + fbm(S + 1, wx / 2600, wy / 2600, 4) * 0.25;
+  } else {
+    const sk = [2600, 1800, 1100, 480, 210][k - 8];
+    c = fbm(S + 1, wx / sk, wy / sk, 4);
+    if (k === 9) c = c * 0.6 + fbm(S + 6, wx / 700, wy / 700, 3) * 0.45;        // lądy bardzo różnej wielkości
+  }
+  const r = poszarpanie(x, y), sk = k >= 11 ? 0.45 : k === 10 ? 0.7 : 1;
+  if (r > 0) c += r * sk * (fbm(S + 31, wx / 350, wy / 350, 4) * 0.2 + fbm(S + 32, wx / 70, wy / 70, 3) * 0.07);
+  const v = wulkan(x, y);
+  if (v !== null) c = Math.max(c, (P.c0 ?? 0) + (1 - v) * 0.35);
+  return c;
+}
 function wysokosc(x, y) {
-  const wx = x + 60 * fbm(S + 11, x / 380, y / 380, 3), wy = y + 60 * fbm(S + 13, x / 380, y / 380, 3);
-  const kont = fbm(S + 1, wx / 1100, wy / 1100, 4);
-  const wzg = fbm(S + 2, wx / 140, wy / 140, 4);
+  const [wx, wy] = zawin(x, y);
+  const cs = (kontynent(wx, wy, x, y) - P.c0) * 34;                              // m nad poziomem morza (przed górami)
+  const pr = P.preset, rb = poszarpanie(x, y);
+  const wzg = fbm(S + 2, wx / 140, wy / 140, 4) * (1.5 + pr.gory * 0.55);
+  const wzgW = rb < 0.3 ? Math.min(1, Math.max(0, cs / 6) + rb * 2) : 1;          // gładki brzeg: pagórki dopiero w głębi lądu
+  const maska = Math.max(0, Math.min(1, (fbm(S + 33, wx / 2400, wy / 2400, 3) - P.m0) / 0.05));
   const g = 1 - Math.abs(fbm(S + 3, wx / 420, wy / 420, 3));
-  const lad = Math.max(0, kont + 0.15);
-  const h = kont * 34 + wzg * 7 + g * g * g * g * 55 * P.gory * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9 - P.morze + 10;
+  const lad = Math.max(0, Math.min(1, cs / 4));
+  let h = cs + wzg * wzgW + (22 + g * g * 62 * P.gory) * maska * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9;   // pasmo: wyżyna z graniami
+  const v = wulkan(x, y);
+  if (v !== null && v < 1) h += (1 - v) ** 1.6 * 48 - (v < 0.16 ? (0.16 - v) / 0.16 * 20 : 0);   // stożek z kraterem
   // Rzeki: koryta wzdłuż linii zerowych osobnego szumu (meandrują), płytkie (da się przejść brodem), z doliną
   // wokół. Na nizinach pełne, ku górom zanikają (tam są źródła). Uproszczenie: prawdziwa sieć spływu wg
   // MECHANIKA.md rozdz. 6 policzy się raz z mapy wysokości.
@@ -161,12 +266,13 @@ function wysokosc(x, y) {
 const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
 function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
 function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
+const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
 function biom(h, m) {
   if (h < 0) return 'woda';
   if (h < 1.3) return 'plaza';
   if (h > 62) return 'snieg';
   if (h > 42) return 'skaly';
-  if (m > 0.3 && h < 7) return 'bagno';
+  if (m > P.bagno && h < 7) return 'bagno';
   if (m > 0.02) return 'las';
   return 'laka';
 }
@@ -181,7 +287,7 @@ function barwaGruntu(b, m) {
     case 'skaly': return [118, 114, 108];
     case 'bagno': return mieszaj(r, [70, 62, 44], 0.45);
     case 'las':   return mieszaj(r, [24, 26, 18], 0.35);
-    default:      return mieszaj(r, [176, 160, 96], 0.25 - m * 0.3);
+    default:      return P.preset.las <= 2 ? mieszaj(r, [206, 176, 118], 0.82 - P.preset.las * 0.08) : mieszaj(r, [176, 160, 96], 0.25 - m * 0.3);
   }
 }
 
@@ -289,6 +395,7 @@ function kawalek(ci, cj) {
     const rozm = 0.75 + los(S + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
     let t = null;
     if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
+    else if (bm === 'laka' && P.preset.las <= 2) t = r < 0.004 * P.preset.las ? 'drzewo' : r < 0.03 ? 'krzak' : r < 0.06 ? 'kamien' : null;   // pustynia
     else if (bm === 'laka') t = r < 0.022 ? (cieplo > 0.55 && r2 < 0.5 ? 'palma' : 'drzewo') : r < 0.06 ? 'krzak' : r < 0.075 ? 'kwiaty' : r < 0.085 ? 'kamien' : r < 0.1 ? 'paproc' : null;
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
@@ -540,28 +647,40 @@ function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
 }
 
 // ---------- Holomapa: co odkryte (byłeś w zasięgu wzroku) i co przeskanowane (skaner, tylko w bezruchu) ----------
-// Pamięć mapy to siatka 8×8 m (1024×1024 komórek ≈ 8 km wokół lądowiska): 0 nieznane, 1 skan spod chmur z lądownika (przybliżony,
+// Pamięć mapy to siatka 8×8 m w kafelkach po 256×256 komórek (2 km), zakładanych tam, dokąd gracz dotrze — bez granicy:
+// 0 nieznane, 1 skan spod chmur z lądownika (tylko koło 4 km wokół lądowiska — dalej statek nie ma zasięgu; przybliżony,
 // bloki 64 m), 2 skaner naziemny, 3 odkryte wzrokiem.
 // W grze docelowo trafi do SQL jako drzewo czwórkowe skanów gracza (MECHANIKA.md, rozdz. 5 i 9).
 const MK = 8, MR = 1024, SKAN_M = 600, SKAN_S = 2.5;
-const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, chmury: 0, chmuryKrok: -1, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
+const KR = 256;                                           // kafelek pamięci mapy: KR×KR komórek
+const mapa = { kafle: new Map(), x0: 0, y0: 0, odkryte: 0, skan: 0, chmury: 0, chmuryKrok: -1, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
 function mapaReset(x, y) {
-  mapa.cv = document.createElement('canvas'); mapa.cv.width = mapa.cv.height = MR; mapa.g = mapa.cv.getContext('2d');
-  mapa.poz = document.createElement('canvas'); mapa.poz.width = mapa.poz.height = MR; mapa.gp = mapa.poz.getContext('2d');
-  mapa.x0 = Math.floor(x / MK) - MR / 2; mapa.y0 = Math.floor(y / MK) - MR / 2;
-  mapa.znane.fill(0); mapa.odkryte = mapa.skan = mapa.chmury = 0; mapa.chmuryKrok = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
+  mapa.kafle.clear();
+  // Obszar skanu spod chmur (koło 4 km); wyrównany do bloków 64 m, żeby blok nie przechodził przez brzeg kafelka.
+  mapa.x0 = Math.floor((x / MK - MR / 2) / 8) * 8; mapa.y0 = Math.floor((y / MK - MR / 2) / 8) * 8;
+  mapa.odkryte = mapa.skan = mapa.chmury = 0; mapa.chmuryKrok = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
 }
+function kafel(i, j, zaloz = true) {                  // kafelek z komórką (i, j); zakładany przy pierwszym użyciu
+  const ti = Math.floor(i / KR), tj = Math.floor(j / KR), klucz = ti + ',' + tj;
+  let t = mapa.kafle.get(klucz);
+  if (!t && zaloz) {
+    const cv = document.createElement('canvas'), poz = document.createElement('canvas'); cv.width = cv.height = poz.width = poz.height = KR;
+    t = { ti, tj, cv, g: cv.getContext('2d'), poz, gp: poz.getContext('2d'), znane: new Uint8Array(KR * KR) };
+    mapa.kafle.set(klucz, t);
+  }
+  return t;
+}
+function znaneW(i, j) { const t = kafel(i, j, false); return t ? t.znane[(j - t.tj * KR) * KR + i - t.ti * KR] : 0; }
 function oznacz(i, j, poziom) {
-  const u = i - mapa.x0, v = j - mapa.y0;
-  if (u < 0 || v < 0 || u >= MR || v >= MR) return;
-  const k = v * MR + u, by = mapa.znane[k];
+  const t = kafel(i, j), u = i - t.ti * KR, v = j - t.tj * KR;
+  const k = v * KR + u, by = t.znane[k];
   if (by >= poziom) return;
-  mapa.znane[k] = poziom;
+  t.znane[k] = poziom;
   const x = (i + 0.5) * MK, y = (j + 0.5) * MK, h = wysokosc(x, y);
   let kol;
   if (by < 2) {                                                // poziomice co 8 m: przy pierwszym poznaniu z bliska, wzrokiem albo skanem
     const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
-    if (poziomica) { mapa.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.8)'; mapa.gp.fillRect(u, v, 1, 1); }
+    if (poziomica) { t.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.8)'; t.gp.fillRect(u, v, 1, 1); }
   }
   if (by === 1) mapa.chmury--;
   if (poziom === 3) {
@@ -578,7 +697,7 @@ function oznacz(i, j, poziom) {
     mapa.skan++;
     kol = h < 0 ? mieszaj([20, 80, 130], [6, 26, 56], Math.min(1, -h / 10)) : mieszaj([30, 110, 140], [150, 240, 255], Math.min(1, h / 60));
   }
-  mapa.g.fillStyle = rgb(kol); mapa.g.fillRect(u, v, 1, 1);
+  t.g.fillStyle = rgb(kol); t.g.fillRect(u, v, 1, 1);
 }
 function kolo(x, y, rMin, rMax, poziom) {           // oznacza komórki w pierścieniu rMin…rMax metrów
   const ci = Math.floor(x / MK), cj = Math.floor(y / MK), rc = Math.ceil(rMax / MK);
@@ -619,7 +738,7 @@ function chmuryKrok() {
         const h = wysokosc(x + ox, y + oy); hs += h / 4;
         if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy)) === 'las') las++;
       }
-      const wx = x + 60 * fbm(S + 11, x / 380, y / 380, 3), wy = y + 60 * fbm(S + 13, x / 380, y / 380, 3);
+      const [wx, wy] = zawin(x, y);
       const rz = woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
       let kol;
       if (woda >= 3) kol = mieszaj([22, 70, 110], [8, 26, 52], Math.min(1, -hs / 12));
@@ -629,19 +748,21 @@ function chmuryKrok() {
       else kol = mieszaj(P.g.rosliny, [150, 150, 110], 0.45);
       if (wrak && odWraku(x, y, 16, 80) < 70) kol = [150, 100, 64];                 // blizna po upadku: kształt w lesie
       kol = mieszaj(kol, [70, 150, 170], 0.35);                         // przygaszone, „holograficzne”: to tylko przybliżenie
-      mapa.g.fillStyle = rgb(kol);
+      const gi = mapa.x0 + bu * BLOK, gj = mapa.y0 + bv * BLOK, t = kafel(gi, gj);  // blok mieści się w jednym kafelku (KR % BLOK = 0)
+      const u0 = gi - t.ti * KR, v0 = gj - t.tj * KR;
+      t.g.fillStyle = rgb(kol);
       for (let v = 0; v < BLOK; v++) for (let u = 0; u < BLOK; u++) {
-        const k = (bv * BLOK + v) * MR + bu * BLOK + u;
-        if (mapa.znane[k]) continue;
-        mapa.znane[k] = 1; mapa.chmury++; mapa.g.fillRect(bu * BLOK + u, bv * BLOK + v, 1, 1);
+        const k = (v0 + v) * KR + u0 + u;
+        if (t.znane[k]) continue;
+        t.znane[k] = 1; mapa.chmury++; t.g.fillRect(u0 + u, v0 + v, 1, 1);
       }
       if (rz) {                                                   // zarys rzeki: próbki co 16 m w bloku, cienka linia
-        mapa.g.fillStyle = 'rgb(95,190,240)';
+        t.g.fillStyle = 'rgb(95,190,240)';
         for (let v = 0; v < BLOK; v += 2) for (let u = 0; u < BLOK; u += 2) {
-          const k = (bv * BLOK + v) * MR + bu * BLOK + u; if (mapa.znane[k] !== 1) continue;
-          const px = (mapa.x0 + bu * BLOK + u + 1) * MK, py = (mapa.y0 + bv * BLOK + v + 1) * MK;
-          const qx = px + 60 * fbm(S + 11, px / 380, py / 380, 3), qy = py + 60 * fbm(S + 13, px / 380, py / 380, 3);
-          if (rzeka(qx, qy) < RZ_SZER * 1.6) mapa.g.fillRect(bu * BLOK + u, bv * BLOK + v, 2, 2);
+          const k = (v0 + v) * KR + u0 + u; if (t.znane[k] !== 1) continue;
+          const px = (gi + u + 1) * MK, py = (gj + v + 1) * MK;
+          const [qx, qy] = zawin(px, py);
+          if (rzeka(qx, qy) < RZ_SZER * 1.6) t.g.fillRect(u0 + u, v0 + v, 2, 2);
         }
       }
     }
@@ -681,18 +802,27 @@ function rysujMapeW() {
   const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2, cy = H / 2 + 20;
   ctx.fillStyle = 'rgba(2,10,16,.9)'; ctx.fillRect(0, 0, W, H);
   const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);         // środek widoku: gracz + przesunięcie
-  const gu = sx0 / MK - mapa.x0, gv = sy0 / MK - mapa.y0;
+  const gu = sx0 / MK, gv = sy0 / MK;                                              // komórki globalne
   const naEkran = (x, y) => { const dx = (x - sx0) / MK, dy = (y - sy0) / MK; return [cx + (dx - dy) * s, cy + (dx + dy) * s / 2]; };
   ctx.save(); ctx.translate(cx, cy); ctx.scale(s * Math.SQRT2, s * Math.SQRT2 / 2); ctx.rotate(Math.PI / 4); ctx.translate(-gu, -gv);
-  ctx.strokeStyle = 'rgba(120,230,255,.45)'; ctx.lineWidth = 2 / s;                  // granica skanu spod chmur (koło 4 km)
-  ctx.beginPath(); ctx.arc(MR / 2, MR / 2, MR / 2, 0, 7); ctx.stroke(); ctx.clip();
-  ctx.imageSmoothingEnabled = mapa.zoom < 2.5;
+  // Kafelki pamięci: wszystko, co odkryte wzrokiem i skanem — także poza kołem skanu spod chmur.
+  const zasieg = Math.hypot(W, H) / s + KR;                                          // komórki widoczne na ekranie (z zapasem)
+  ctx.imageSmoothingEnabled = false;                                                 // bez szwów między kafelkami
   ctx.globalAlpha = 0.9 + Math.sin(t * 7) * 0.03;
-  ctx.drawImage(mapa.cv, 0, 0);
-  ctx.drawImage(mapa.poz, 0, 0);
+  for (const k of mapa.kafle.values()) {
+    if (Math.abs((k.ti + 0.5) * KR - gu) > zasieg || Math.abs((k.tj + 0.5) * KR - gv) > zasieg) continue;
+    const x = k.ti * KR - 0.3, y = k.tj * KR - 0.3, d = KR + 0.6;                      // zakładka 0,3 komórki: bez szczelin
+    ctx.drawImage(k.cv, x, y, d, d); ctx.drawImage(k.poz, x, y, d, d);
+  }
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = 'rgba(120,230,255,.13)'; ctx.lineWidth = 1 / s;                    // siatka co 500 m
-  for (let k = 0; k <= MR; k += 500 / MK) { ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, MR); ctx.moveTo(0, k); ctx.lineTo(MR, k); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(120,230,255,.45)'; ctx.lineWidth = 2 / s;                  // granica skanu spod chmur (koło 4 km)
+  ctx.beginPath(); ctx.arc(mapa.x0 + MR / 2, mapa.y0 + MR / 2, MR / 2, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,230,255,.13)'; ctx.lineWidth = 1 / s;                    // siatka co 500 m wokół widoku
+  const krok = 500 / MK, i0 = Math.floor((gu - zasieg) / krok) * krok, j0 = Math.floor((gv - zasieg) / krok) * krok;
+  ctx.beginPath();
+  for (let k = i0; k <= gu + zasieg; k += krok) { ctx.moveTo(k, gv - zasieg); ctx.lineTo(k, gv + zasieg); }
+  for (let k = j0; k <= gv + zasieg; k += krok) { ctx.moveTo(gu - zasieg, k); ctx.lineTo(gu + zasieg, k); }
+  ctx.stroke();
   ctx.restore();
   // Ślad trasy, skany, znaczniki.
   ctx.strokeStyle = 'rgba(255,214,120,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath();
@@ -1044,10 +1174,16 @@ const klawisze = new Set();
 
 // Planeta z ziarna (bez lądowania): parametry, wrak, nazwa w panelu.
 function przygotuj(z) {
-  S = z >>> 0; P = planeta(S); kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
+  S = z >>> 0; P = planeta(S);
+  for (const [k, kl] of [['kont', 'k'], ['brzeg', 'b'], ['las', 'l'], ['gory', 'g']]) {             // presety z adresu
+    const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || '');
+    if (m) P.preset[k] = Math.max(1, Math.min(12, Number(m[1])));
+  }
+  kalibruj();
+  kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
   wrakUstaw();
   document.getElementById('nazwa').textContent = P.nazwa;
-  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b>`;
+  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b><br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
@@ -1745,6 +1881,7 @@ function orbitaUI() {
   document.getElementById('akcje').hidden = o;
   document.getElementById('pomoc').hidden = o;
   document.getElementById('ladujTu').disabled = !orbita.cel;
+  if (!o) document.getElementById('generator').hidden = true;
   document.getElementById('poz').innerHTML = o ? 'na orbicie' : '';
 }
 function orbitaSkan() {
@@ -1755,7 +1892,7 @@ function orbitaSkan() {
     for (let u = 0; u < ORB_PX; u++) {
       const du = u - R + 0.5, dv = v - R + 0.5; if (du * du + dv * dv > R * R) continue;
       const h = wysokosc(du * ORB_M, dv * ORB_M);
-      const kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : mieszaj(P.g.rosliny, [125, 135, 95], 0.3);
+      const kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
       const k = (v * ORB_PX + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
     }
   }
@@ -1855,9 +1992,13 @@ addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
 cv.addEventListener('wheel', (e) => { if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
 // Holomapa: przeciąganie przesuwa widok (mysz i dotyk), WSAD / strzałki też, C lub spacja wraca do gracza.
-function przesunMape(dx, dy) {
-  const R = MR * MK / 2, cx = mapa.x0 * MK + R - gracz.x, cy = mapa.y0 * MK + R - gracz.y;   // nie dalej niż obszar mapy
-  mapa.px = Math.max(cx - R, Math.min(cx + R, (mapa.px || 0) + dx)); mapa.py = Math.max(cy - R, Math.min(cy + R, (mapa.py || 0) + dy));
+function przesunMape(dx, dy) {                          // nie dalej niż poznany obszar (kafelki pamięci) z zapasem 1 km
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const k of mapa.kafle.values()) { a = Math.min(a, k.ti * KR); b = Math.min(b, k.tj * KR); c = Math.max(c, (k.ti + 1) * KR); d = Math.max(d, (k.tj + 1) * KR); }
+  if (a === Infinity) return;
+  const z = 1000;
+  mapa.px = Math.max(a * MK - z - gracz.x, Math.min(c * MK + z - gracz.x, (mapa.px || 0) + dx));
+  mapa.py = Math.max(b * MK - z - gracz.y, Math.min(d * MK + z - gracz.y, (mapa.py || 0) + dy));
 }
 let ciagnij = null;
 cv.addEventListener('pointermove', (e) => {
@@ -1887,6 +2028,22 @@ document.getElementById('zbadaj').addEventListener('click', (e) => { przelaczSle
 document.getElementById('probkiBtn').addEventListener('click', (e) => { przelaczProbki(); e.currentTarget.blur(); });
 document.getElementById('rola').addEventListener('change', (e) => { rola = e.target.value; if (rola !== 'naukowiec' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); } e.target.blur(); });
 document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLaduj(); e.currentTarget.blur(); });
+// Presety planety (na orbicie): cztery kategorie po 12 stopni. Zastosowanie przelicza planetę i zapisuje stopnie w adresie.
+function generatorUI() {
+  const g = document.getElementById('generator');
+  g.innerHTML = Object.entries(PRESETY).map(([k, d]) => `<label><span>${d.nazwa}</span><select data-k="${k}">${d.stopnie.map((n, i) =>
+    `<option value="${i + 1}" ${P.preset[k] === i + 1 ? 'selected' : ''}>${i + 1} · ${n}</option>`).join('')}</select></label>`).join('')
+    + '<button type="button" id="genZastosuj">Zastosuj</button><div style="color:var(--przygaszony)">Bez wyboru stopnie wynikają z ziarna planety.</div>';
+  g.querySelector('#genZastosuj').addEventListener('click', () => {
+    let hs = (location.hash || '').replace(/&[kblg]=\d+/g, '');
+    for (const sel of g.querySelectorAll('select')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
+    try { history.replaceState(null, '', hs); } catch (e) { location.hash = hs.slice(1); }
+    przygotuj(S); orbitaStart(); generatorUI();
+  });
+}
+document.getElementById('genPrzycisk').addEventListener('click', (e) => {
+  const g = document.getElementById('generator'); g.hidden = !g.hidden; if (!g.hidden) generatorUI(); e.currentTarget.blur();
+});
 document.getElementById('pomin').addEventListener('click', (e) => { if (desant.aktywny) desantKoniec(); e.currentTarget.blur(); });
 document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
 document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });

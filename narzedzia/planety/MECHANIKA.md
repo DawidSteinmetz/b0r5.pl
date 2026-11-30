@@ -282,3 +282,32 @@ Wszystko trafia do dziennika czujników (`czujniki_odkrycia`, w aplikacji Nasłu
 układu nie jest już odrzucany z błędem 403 (to zdradzało, że coś tam jest): komputer prowadzi go jak w pustą
 przestrzeń, a po wyjściu automat chwyta orbitę i czujniki dodają układ do map. Ponieważ odkodowana pozycja ma
 błąd do 0,6 pc, a skok ma własny rozrzut, nie każdy skok kończy się odkryciem; wtedy trzeba skoczyć jeszcze raz.
+
+## 15. Presety planety i holomapa bez granicy
+
+**Holomapa (30.11.2026):** pamięć mapy to kafelki 2 × 2 km (256 × 256 komórek po 8 m) zakładane tam, dokąd gracz
+dotrze. Skan spod chmur lądownika obejmuje tylko koło 4 km wokół lądowiska (dalej statek nie ma zasięgu), ale
+wszystko, co gracz zobaczy albo przeskanuje dalej, zostaje na holomapie. Przesuwanie widoku sięga do granic
+poznanego obszaru z zapasem 1 km.
+
+**Presety:** cztery kategorie po 12 stopni. Bez wyboru stopnie wynikają z ziarna planety; na orbicie panel
+„Presety planety” pozwala je zmienić, a wybór trafia do adresu (`&k= &b= &l= &g=`). Udziały są kalibrowane z 3000
+próbek dysku planety (poziom morza, próg wilgotności lasu, próg maski gór), więc stopień daje zawsze podobny
+wynik niezależnie od ziarna.
+
+| Stopień | Kontynenty (k) | Linia brzegowa (b) | Las (l) | Góry (g) |
+|---|---|---|---|---|
+| 1 | jeden duży kontynent otoczony wodą | niemal gładka | pustynia, lasu niemal brak (jak Tatooine) | niemal równa |
+| 2–6 | 2…6 kontynentów | coraz mniej gładka | od stepu do łąk i lasów | od pagórków do umiarkowanie górzystej |
+| 7 | siedem kontynentów (typ ziemski) | losowa: od gładkiej do poszarpanej, zmienna w terenie | pół na pół | górzysta |
+| 8 | wiele średnich lądów wśród oceanów | wyraźnie wcięta | lasy przeważają | dużo gór |
+| 9 | bardzo dużo lądów różnej wielkości | zatokowa | gęste lasy, polany | przeważają góry |
+| 10 | mrowie dużych wysp | poszarpana | puszcza z polanami | wyżyny i góry |
+| 11 | setki wysepek | mocno poszarpana | prawie sama puszcza | prawie same góry |
+| 12 | mrowie malutkich wysepek, wiele wulkanicznych | bardzo poszarpana, fiordy | cały glob w lesie (jak Endor) | niemal same góry |
+
+Udział lądu w dysku: 30–35% dla stopni 1–9, 25% (10), 12% (11), 6% (12). Las: od 0,5% do 98% lądu (stopnie 1–2
+bez bagien, z piaszczystym stepem). Góry: od 0 do 92% lądu (pasmo = wyżyna z graniami). Kontynenty 1–7 to plamy
+wokół środków rozstawionych z ziarna, zniekształcone szumem; 8–12 coraz drobniejszy szum, przy 11–12 stożki
+wulkaniczne z kraterem. W grze wieloosobowej presety z adresu nie są jeszcze przekazywane innym graczom (ten sam
+adres = ta sama planeta).

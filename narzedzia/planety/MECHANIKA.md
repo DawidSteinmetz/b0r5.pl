@@ -171,3 +171,42 @@ Całość do działającego prototypu: ok. 2–3 miesiące, ok. 8–12 tys. lini
 5. Walka (drapieżniki, droidy z wraku): turowa czy w czasie rzeczywistym? (rekomendacja: turowa, serwer
    sprawdza każdy ruch — bezpieczna dla ekonomii)
 6. Jak często wrak (propozycja co piąta planeta) i czy MG ma wgląd / przejmuje rzadkie warianty (Jedi)?
+
+## 12. Wyprawa wieloosobowa i podpięcie do gry
+
+**Stan (30.11.2026):** prototyp `narzedzia/planety/prototyp/index.html` (jeden plik, bez zależności) obsługuje
+wyprawę kilku graczy. Jednym statkiem desantowym ląduje oddział 12 szturmowców: miejsca 0–7 piesi, 8–11 na
+śmigaczach. Każdy gracz prowadzi inne miejsce (wybór w panelu „Szturmowiec”), wolne miejsca to NPC stojący
+w szyku. Po zmianie miejsca porzucony szturmowiec zostaje tam, gdzie stał (śmigacz też).
+
+**Co jest wspólne, a co liczy każdy sam.** Teren, roślinność, skały i przebieg desantu każdy liczy z ziarna,
+więc przez sieć idą tylko pozycje: gracz (x, y, prędkość, kierunek), śmigacz (x, y, kąt), czy jedzie, rola,
+czy trwa jeszcze desant. Cudzych szturmowców rysujemy z przewidywaniem po prędkości i wygładzaniem.
+Holomapa pokazuje innych graczy na zielono. Skan, próbki i odkryta mapa są na razie osobne dla każdego.
+
+**Dwa łącza (ten sam kształt wiadomości):**
+
+| Łącze | Kiedy | Jak |
+|---|---|---|
+| serwer gry | prototyp otwarty z serwera gry (`…/narzedzia/planety/…`) i gracz zalogowany w datapadzie | `api/planety.php`, ok. 4 stany na sekundę |
+| karty przeglądarki | bez serwera (artefakt, plik z dysku), albo brak logowania / migracji | `BroadcastChannel`, ok. 10 stanów na sekundę |
+
+Adres API można też podać przed skryptem: `window.PLANETY_API = '/api/'`.
+
+**API (`api/planety.php`, migracja `082_planety_wyprawy.sql`):**
+
+- `POST api/?a=wyprawa_dolacz {ziarno, slot, rola}` dołącza do wyprawy na tę planetę (aktywna w ostatnich
+  30 min) albo zakłada nową. Zwraca `{wyprawa, slot, start_s, gracze}`. Zajęte miejsce: pierwsze wolne,
+  najpierw śmigacze. Kto dołącza po 15 s od startu, pomija animację desantu.
+- `POST api/?a=wyprawa_stan {wyprawa, rola, stan}` zapisuje własny stan i zwraca pozostałych (z wiekiem stanu
+  w ms). Serwer przycina skok pozycji do 160 m/s od ostatniego zapisu, jazdę pozwala tylko na miejscach 8–11.
+- `POST api/?a=wyprawa_opusc {wyprawa}`. Miejsce bez stanu przez 15 s i tak się zwalnia.
+
+**Następne kroki podpięcia:**
+
+1. Ziarno z gry zamiast z adresu: `#z<ziarno>` ustawia scena skanu gwiazdy (rozdz. 3, `astro_hash`), wejście
+   z datapadu otwiera `narzedzia/planety/prototyp/#z<ziarno>`.
+2. Podział pliku na moduły `js/rdzen/planety/*.js` (szum i teren, rysowanie, desant, sieć), gdy jądro hash
+   dostanie wspólną wersję w PHP (rozdz. 10 p. 1).
+3. Zapis w SQL tego, co ma przetrwać wyprawę: skany i próbki (rozdz. 9), przypisane do wyprawy i konta.
+4. Wspólna holomapa oddziału (scalanie odkrytych komórek) i podział ról w oddziale.

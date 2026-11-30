@@ -140,6 +140,18 @@ export const terazData = () => new Date(terazMs());
 // Bieżący świat i tempo zegara (pulpit pokazuje znacznik instancji).
 export const zegarSwiata = () => ({ instancja: ZEGAR.instancja || null, tempo: ZEGAR.instancja ? ZEGAR.tempo : 1 });
 
+// Świat z nagłówka X-Swiat „kod;nazwa” (kod „gra” = gra właściwa): kod i nazwa — z ostatniej odpowiedzi, strony — świat,
+// w którym otwarto tę kartę (pierwsza odpowiedź), zmieniony — w innej karcie przełączono świat i trzeba odświeżyć stronę.
+const SWIAT = { kod: '', nazwa: '', strony: '' };
+export function ustawSwiat(naglowek) {
+  if (!naglowek) return;
+  const [kod, nazwa = ''] = String(naglowek).split(';');
+  try { SWIAT.nazwa = decodeURIComponent(nazwa) || kod; } catch { SWIAT.nazwa = kod; }
+  SWIAT.kod = kod;
+  SWIAT.strony ||= kod;
+}
+export const swiat = () => ({ ...SWIAT, zmieniony: SWIAT.kod !== SWIAT.strony });
+
 // ----- czas galaktyczny -----
 // Rok GST liczony od realnego roku (2026 → GST16), daty dni zostają prawdziwe,
 // bo sesje gry odbywają się w prawdziwe dni.

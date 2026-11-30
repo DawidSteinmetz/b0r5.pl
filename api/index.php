@@ -99,6 +99,8 @@ function odpowiedz($dane, int $kod = 200): never
     while (ob_get_level()) ob_end_clean(); // przypadkowe wyjście (ostrzeżenia) nie psuje JSON
     // Zegar świata dla przeglądarki (js/rdzen/narzedzia.js: ustawZegar): instancja;teraz_s;tempo (0 = pauza).
     try { $z = zegar_swiata(); } catch (Throwable $e) { $z = null; } // np. baza niedostępna — odpowiedź bez zegara
+    // Świat, z którego jest ta odpowiedź: kod („gra” = gra właściwa) i nazwa (js/rdzen/api.js, ustawSwiat).
+    if (!headers_sent()) header('X-Swiat: ' . (instancja_kod() ?? 'gra') . ';' . rawurlencode(instancja_opis(instancja_kod())['nazwa']));
     if (!headers_sent() && $z) header('X-Zegar: ' . instancja_kod() . ';' . $z['teraz'] . ';' . zegar_tempo($z));
     http_response_code($kod);
     echo json_encode($dane, JSON_UNESCAPED_UNICODE);
@@ -380,6 +382,12 @@ if ($post && ($_SERVER['HTTP_X_DATAPAD'] ?? '') !== '1') {
     blad('Odrzucono żądanie.', 403);
 }
 
+// Świat wybiera ciasteczko wspólne dla wszystkich kart przeglądarki. Karta otwarta w innym świecie niż wybrany teraz
+// nie może nic zapisać — pieniądze i zmiany trafiłyby do świata, którego ta karta nie pokazuje.
+$swiatStrony = (string) ($_SERVER['HTTP_X_SWIAT'] ?? '');
+if ($post && $swiatStrony !== '' && $swiatStrony !== (instancja_kod() ?? 'gra') && !in_array($akcja, ['instancja_wybierz', 'wyloguj'], true)) {
+    blad('W innej karcie przeglądarki wybrano inny świat (teraz: ' . instancja_opis(instancja_kod())['nazwa'] . '). Nic nie zapisano. Odśwież stronę.', 409);
+}
 obsluz_instancje($akcja, $post);
 obsluz_wydarzenia($akcja, $post);
 obsluz_bank($akcja, $post);

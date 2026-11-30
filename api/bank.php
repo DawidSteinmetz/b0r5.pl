@@ -193,6 +193,39 @@ function bank_numer(string $v): string
     return substr($cyfry, 0, 4) . '-' . substr($cyfry, 4, 4) . '-' . substr($cyfry, 8, 4);
 }
 
+// Rachunki z pozostałych światów (tylko odczyt, dla MG): każdy świat ma osobny bank, a postacie są wspólne, więc wpłata
+// zaksięgowana w niewłaściwym świecie wygląda jak zaginiona. Pomija rachunki puste i bez operacji.
+function bank_inne_swiaty(): array
+{
+    $w = [];
+    foreach ([null, ...array_map('strval', array_keys(instancje_konfiguracja()))] as $kod) {
+        if ($kod === instancja_kod()) continue;
+        $swiat = ['nazwa' => instancja_opis($kod)['nazwa'], 'konta' => [], 'blad' => false];
+        try {
+            $q = polaczenie_swiata($kod)->query("SELECT nazwa, payload FROM datapad_dane WHERE nazwa IN ('bank', 'firmy')");
+            $dok = array_map(fn($p) => json_decode((string) $p, true) ?: [], $q->fetchAll(PDO::FETCH_KEY_PAIR));
+            $nazwy = bank_postacie();
+            foreach ($dok['firmy']['firmy'] ?? [] as $f) $nazwy['f:' . $f['id']] = $f['nazwa'];
+            $ostatnie = [];
+            foreach ($dok['bank']['transakcje'] ?? [] as $t) {
+                foreach ([[$t['od'] ?? null, -1], [$t['do'] ?? null, 1]] as [$klucz, $znak]) {
+                    if ($klucz === null || (isset($ostatnie[$klucz]) && strtotime($t['czas']) < strtotime($ostatnie[$klucz]['czas']))) continue;
+                    $ostatnie[$klucz] = ['czas' => $t['czas'], 'kwota' => $znak * (int) $t['kwota'], 'tytul' => (string) ($t['tytul'] ?? '')];
+                }
+            }
+            foreach ($dok['bank']['konta'] ?? [] as $klucz => $k) {
+                if (!isset($nazwy[$klucz]) || ((int) $k['saldo'] === 0 && !isset($ostatnie[$klucz]))) continue;
+                $swiat['konta'][] = ['wlasciciel' => $nazwy[$klucz], 'saldo' => (int) $k['saldo'], 'ostatnia' => $ostatnie[$klucz] ?? null];
+            }
+        } catch (Throwable $e) {
+            dziennik_bledow('bank_inne_swiaty: ' . $e->getMessage());
+            $swiat['blad'] = true;
+        }
+        $w[] = $swiat;
+    }
+    return $w;
+}
+
 // Obsługuje akcje banku (i kończy żądanie). Dla innych akcji nic nie robi.
 function obsluz_bank(string $akcja, bool $post): void
 {
@@ -307,7 +340,7 @@ function obsluz_bank(string $akcja, bool $post): void
                     })($bank['transakcje']),
                 ];
             }, bank_pusty());
-            odpowiedz($wynik);
+            odpowiedz($wynik + ['inne_swiaty' => bank_inne_swiaty()]);
 
         case 'mg_bank_korekta':
             // Jednorazowa wpłata lub obciążenie (nagroda, kara, łapówka od NPC...).

@@ -1,6 +1,6 @@
 // Łączność z węzłem (api/index.php). Wszystkie komunikaty błędów są „w świecie gry".
 
-import { ustawZegar } from './narzedzia.js';
+import { ustawZegar, ustawSwiat, swiat } from './narzedzia.js';
 
 const ADRES = new URL('../../api/', import.meta.url);
 
@@ -33,12 +33,14 @@ async function zapytanie(akcja, dane, parametry) {
     odp = await fetch(url, {
       method: dane === undefined ? 'GET' : 'POST',
       credentials: 'same-origin',
-      headers: dane === undefined ? {} : { 'Content-Type': 'application/json', 'X-Datapad': '1' },
+      // X-Swiat: świat, w którym otwarto tę kartę — serwer odrzuca zapis, gdy w innej karcie wybrano już inny
+      headers: dane === undefined ? {} : { 'Content-Type': 'application/json', 'X-Datapad': '1', ...(swiat().strony ? { 'X-Swiat': swiat().strony } : {}) },
       body: dane === undefined ? undefined : JSON.stringify(dane),
     });
   } catch {
     throw new BladSieci('Brak połączenia z holonetem. Sprawdź nadajnik.', 0);
   }
+  ustawSwiat(odp.headers.get('X-Swiat'));
   ustawZegar(odp.headers.get('X-Zegar')); // zegar świata instancji; bez nagłówka — czas realny
   let json = null;
   try {

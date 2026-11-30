@@ -76,6 +76,15 @@ function polaczenie_kont(): PDO
     return $pdo;
 }
 
+// Nowe połączenie z bazą podanego świata (null = gra właściwa), bez zegara — np. podgląd banku innego świata dla MG.
+function polaczenie_swiata(?string $kod): PDO
+{
+    if ($kod === null) return polaczenie_kont();
+    $k = konfiguracja_bazy();
+    $i = instancje_konfiguracja()[$kod];
+    return baza_otworz((string) $i['dsn'], (string) ($i['uzytkownik'] ?? $k['uzytkownik'] ?? ''), (string) ($i['haslo'] ?? $k['haslo'] ?? ''));
+}
+
 function polaczenie_bazy(): PDO
 {
     static $pdo = null;
@@ -83,9 +92,7 @@ function polaczenie_bazy(): PDO
     $kod = instancja_kod();
     if ($kod === null) return $pdo = polaczenie_kont();
 
-    $k = konfiguracja_bazy();
-    $i = instancje_konfiguracja()[$kod];
-    $pdo = baza_otworz((string) $i['dsn'], (string) ($i['uzytkownik'] ?? $k['uzytkownik'] ?? ''), (string) ($i['haslo'] ?? $k['haslo'] ?? ''));
+    $pdo = polaczenie_swiata($kod);
     $z = zegar_wczytaj($pdo);
     if ($z) {
         $GLOBALS['zegar_swiata'] = $z;

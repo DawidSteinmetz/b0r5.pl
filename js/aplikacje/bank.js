@@ -1,15 +1,11 @@
 // Bank: saldo, historia operacji, przelewy, stali odbiorcy.
 
-import { h, wyczysc, czekaj } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czekaj, dataKrotka, czasGry, swiat } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 
 const kr = (n) => `${Number(n).toLocaleString('pl-PL')} kr`;
 
-const czas = (iso) => {
-  const d = new Date(iso);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}|${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
+const czas = (iso) => dataKrotka(iso, { rok: true, godz: true });
 
 // Pole numeru rachunku: same cyfry, myślniki dopisują się same (0000-0000-0000).
 function poleNumeru(wartosc = '') {
@@ -57,6 +53,7 @@ export default {
           h('div.slaby.maly-tekst', 'Dostępne środki'),
           h('div.bank-saldo' + (konto.saldo < 0 ? '.ujemne' : ''), kr(konto.saldo)),
           h('div.slaby.maly-tekst', 'Rachunek ', h('span.bank-numer', konto.numer)),
+          h('div.slaby.maly-tekst', [swiat().nazwa, `stan na ${czasGry()}`].filter(Boolean).join(' · ')),
           h('div.rzad', { style: 'margin-top:16px' },
             h('button.przycisk', { onclick: () => przelew() }, 'Nowy przelew'),
             h('button.przycisk.drugi', { onclick: () => odbiorcy() }, `Stali odbiorcy (${dane.odbiorcy.length})`))),

@@ -1,7 +1,7 @@
 // Panel MG: konta graczy, dokumenty dekodera, komunikaty holonetu, dane frakcji, harmonogram.
 // To narzędzie poza światem gry, więc mówi normalnym językiem.
 
-import { h, wyczysc, czasGry, dataKrotka } from '../js/rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, dataKrotka, swiat } from '../js/rdzen/narzedzia.js';
 import { api } from '../js/rdzen/api.js';
 import { panelWydarzen } from './wydarzenia.js';
 import { panelCzasu } from './czas.js';
@@ -87,6 +87,15 @@ function zalozMG() {
 
 function panel(u) {
   document.getElementById('kto').textContent = 'Zalogowano: ' + u.login;
+  // Świat i jego data widoczne w każdej zakładce: wszystkie zmiany w panelu trafiają do tego świata.
+  const znacznik = document.getElementById('swiat');
+  const pokazSwiat = () => {
+    const x = swiat();
+    znacznik.classList.toggle('zmieniony', x.zmieniony);
+    znacznik.textContent = x.zmieniony ? `W innej karcie wybrano świat: ${x.nazwa}. Odśwież stronę.` : x.nazwa ? `Świat: ${x.nazwa} · ${czasGry()}` : '';
+  };
+  pokazSwiat();
+  setInterval(pokazSwiat, 1000);
   menu.hidden = false;
   const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
   const rysujMenu = () => wyczysc(menu).append(
@@ -531,7 +540,8 @@ function nastepnaWyplata(d) {
 }
 
 async function bank(edytowany = null) {
-  const { konta, dochody, transakcje } = await api('mg_bank');
+  const { konta, dochody, transakcje, inne_swiaty: inneSwiaty = [] } = await api('mg_bank');
+  const nazwaSwiata = swiat().nazwa || 'bieżący świat';
   const nazwa = Object.fromEntries(konta.map((k) => [k.uid, k.postac]));
   const wyborPostaci = (wybrana) => h('select', konta.map((k) => h('option', { value: k.uid, selected: k.uid === wybrana }, `${k.postac} (${k.frakcja})`)));
   const odswiez = async (komunikat) => { wyczysc(glowna); await bank(); if (komunikat) glowna.prepend(msg(komunikat, 'ok')); };
@@ -542,7 +552,7 @@ async function bank(edytowany = null) {
     const kwota = Math.trunc(Number(op.kwota.value));
     if (!kwota) throw new Error('Podaj kwotę różną od zera (ujemna = obciążenie).');
     await api('mg_bank_korekta', { uid: op.uid.value, kwota, zrodlo: op.zrodlo.value, tytul: op.tytul.value });
-    await odswiez(`Zaksięgowano ${kr(kwota)} dla: ${nazwa[op.uid.value]}.`);
+    await odswiez(`Zaksięgowano ${kr(kwota)} dla: ${nazwa[op.uid.value]} (${nazwaSwiata}).`);
   });
 
   // Stały dochód
@@ -562,13 +572,20 @@ async function bank(edytowany = null) {
   });
 
   glowna.append(
-    h('div.karta.przewijana', h('h2', 'Rachunki postaci'),
+    h('div.karta.przewijana', h('h2', `Rachunki: ${nazwaSwiata}`),
+      h('p.slaby', 'Każdy świat ma osobny bank. Wszystkie operacje z tej zakładki trafiają do świata podanego wyżej. Świat zmienisz w zakładce Czas.'),
       h('table', h('tr', h('th', 'Postać'), h('th', 'Frakcja'), h('th', 'Rachunek'), h('th', 'Saldo')),
         konta.map((k) => h('tr', h('td', k.postac), h('td', k.frakcja), h('td', k.numer), h('td', kr(k.saldo)))))),
+    ...inneSwiaty.map((x) => h('div.karta.przewijana', h('h2', `Inny świat: ${x.nazwa} (tylko podgląd)`),
+      x.blad ? msg('Nie udało się odczytać banku tego świata. Szczegóły są w dzienniku błędów.')
+        : !x.konta.length ? h('p.slaby', 'Brak rachunków z pieniędzmi albo operacjami.')
+          : h('table', h('tr', h('th', 'Właściciel'), h('th', 'Saldo'), h('th', 'Ostatnia operacja')),
+            x.konta.map((k) => h('tr', h('td', k.wlasciciel), h('td', kr(k.saldo)),
+              h('td', k.ostatnia ? `${dataKrotka(k.ostatnia.czas, { rok: true, godz: true })} · ${k.ostatnia.kwota > 0 ? '+' : ''}${kr(k.ostatnia.kwota)}${k.ostatnia.tytul ? ` · ${k.ostatnia.tytul}` : ''}` : '—')))))),
     h('div.karta', h('h2', 'Operacja jednorazowa'),
       h('p.slaby', 'Wpłata (kwota dodatnia) albo obciążenie (ujemna). Gracz zobaczy „Źródło” jako nadawcę lub odbiorcę.'),
       h('div.siatka', pole('Postać', op.uid), pole('Kwota', op.kwota), pole('Źródło', op.zrodlo), pole('Tytuł', op.tytul)),
-      btn('Zaksięguj', wykonaj, '.glowny')),
+      btn(`Zaksięguj (${nazwaSwiata})`, wykonaj, '.glowny')),
     h('div.karta', h('h2', e.id ? 'Edycja stałego dochodu' : 'Nowy stały dochód'),
       h('p.slaby', 'Wypłacany co miesiąc w podanym dniu (1–28). Kwota ujemna działa jak stała opłata. Nowy dochód wypłaca się pierwszy raz w najbliższym takim dniu. Jeśli nikt nie wchodził do banku, zaległe wypłaty dopiszą się przy pierwszym wejściu.'),
       h('div.siatka', pole('Postać', doch.uid), pole('Kwota miesięczna', doch.kwota), pole('Dzień miesiąca', doch.dzien), pole('Źródło (nadawca)', doch.zrodlo), pole('Tytuł', doch.tytul)),

@@ -14,6 +14,8 @@
     body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--tlo); color: var(--tekst); }
     header { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--linia); background: var(--karta); }
     header h1 { font-size: 17px; margin: 0; }
+    #swiat { font-size: 13px; color: var(--akcent); }
+    #swiat.zmieniony { color: var(--zly); }
     nav { display: flex; gap: 4px; flex-wrap: wrap; }
     nav button, .btn { border: 1px solid var(--linia); background: var(--karta); color: var(--tekst); border-radius: 6px; padding: 8px 12px; cursor: pointer; font: inherit; }
     nav button.on { border-color: var(--akcent); color: var(--akcent); }
@@ -72,6 +74,7 @@
     <h1>Panel MG</h1>
     <nav id="menu" hidden></nav>
     <span class="slaby" id="kto"></span>
+    <b id="swiat"></b>
   </header>
   <main id="glowna"></main>
   <script type="module" src="mg.js"></script>

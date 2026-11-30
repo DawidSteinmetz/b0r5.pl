@@ -224,7 +224,7 @@ Jedi. Planeta krąży wokół jednej z gwiazd szumu (gwiazd tła z ziarna) w pro
 | 4 | szturmowcy na powierzchni | widok z oczu, skaner naziemny (sygnał metalu), wrak z bliska | gotowe (prototyp) |
 
 **Wejście z gry:** karta pustego punktu mapy pyta `api/?a=gwiazda_szumu&x=&y=`. Jeśli w promieniu 1 pc jest
-skatalogowana gwiazda, pokazuje jej dzikie planety; przycisk otwiera `narzedzia/planety/prototyp/#z<ziarno>&w=<żeton>`.
+skatalogowana gwiazda, pokazuje jej dzikie planety; przycisk otwiera `narzedzia/planety/prototyp/#z<ziarno>`. Żeton w nie jest już w adresie: daje go serwer (rozdz. 22).
 Żeton w: na planecie z wrakiem `proto_hash(z, w, 77) % 7 = 0`, na innych losowy, który tego nie spełnia, więc adres
 nie zdradza wraku wprost. Dojście do wraku zgłasza `wrak_zglos` (pierwszy znalazca w `planety_wraki`). W
 grze wieloosobowej pierwszy lądujący zabiera oddział: pozostali lądują w tym samym miejscu, spóźnieni dołączają
@@ -459,7 +459,8 @@ Poziomy miasta (budynki do ok. 6 km) są w prototypie umowne: wysokość budynk�
 Wszystko z tego dokumentu działa tylko w grze właściwej (baza `hololink`). Instancje, takie jak „Od Proklamacji”
 z OPEN TTD (`hololink_i1`), tego nie dostają:
 
-- **SQL:** do wykonania w phpMyAdmin w bazie `hololink`: `SQL/hololink/025`–`028` (kopie migracji 117–120).
+- **SQL:** do wykonania w phpMyAdmin w bazie `hololink`: `SQL/hololink/025`–`028` (kopie migracji 117–120)
+  i `030` (migracja 122, odkrycia planet).
   W `SQL/hololink_i1/` tych numerów nie ma.
 - **Serwer:** `api/index.php` obsługuje akcje planet i nasłuchu tylko, gdy `instancja_kod() === null`. W `api/floty.php`:
   - czujniki po skoku działają tylko w grze właściwej;
@@ -489,3 +490,31 @@ Kółko (albo `+` / `−`) płynnie prowadzi od szturmowców do całej planety i
   teren koło grupy liczy się także poza kadrem, żeby szturmowcy omijali drzewa.
 - Zdjęcie nie pokazuje wraku, obozu ani jaskini. Poza wzrokiem grupy powierzchnia jest przygaszona, a nie czarna.
 - Przed lądowaniem też można przybliżyć zdjęcie i wskazać na nim lądowisko. Czas ×40 płynie tylko przed lądowaniem.
+
+## 22. Odkrycia planet etapami i tryb gry
+
+Dzika planeta w grze jest określana stopniowo. Każdy etap zapisuje pierwszy gracz, a inni widzą ten sam wynik
+(`planety_odkrycia`, migracja 122, `api/planety_odkrycia.php`, tylko gra właściwa).
+
+| Etap | Kiedy | Co zostaje zapisane |
+|---|---|---|
+| 1 | skok kataloguje gwiazdę | gwiazda, nazwa i typ planety, średnica, doba, liczba księżyców, stopnie terenu (gracz poznaje je ze skanu), jednostka i data |
+| 2 | pierwszy ukończony skan z orbity | układ lądów oraz udziały lądu, mórz, lodu, lasów i gór; konto i data |
+| 3 | pierwsze lądowanie (wymaga etapu 2) | losowe ziarno powierzchni i lądowisko; konto i data |
+
+- Parametry etapu 1 serwer liczy z ziarna planety tymi samymi wzorami co `planeta()` w prototypie. Klasa gwiazdy
+  pochodzi z katalogu. Gwiazdy sprzed migracji dostają wpisy przy otwarciu ich karty, z dawną datą i jednostką.
+- Rzeźba, rzeki i zasięg lasów wynikają z ziarna planety, bo widać je ze skanu. Od ziarna powierzchni zależą
+  rośliny, kamienie, kępy i ścieżki.
+- Skan liczy przeglądarka. Serwer odrzuca wynik, gdy udział lądu różni się o ponad 15 punktów od stopnia planety.
+- Bez zapisu na serwerze nie ma lądowania. Nieudany zapis skanu jest ponawiany przed lądowaniem.
+- Karta punktu na mapie pokazuje etapy 1–3 i odkrywców. Wraku nie pokazuje.
+
+**Tryb gry** (strona z serwera z adresem `#z<ziarno>`): planeta musi być w katalogu. Parametry i żeton z adresu są
+pomijane, nie ma „Nowej planety”, presetów ani statystyk rysowania. MG widzi ziarno i statystyki, a przycisk
+„Podgląd MG” włącza narzędzia bez zapisu i bez łączności z wyprawą.
+**Demo** (plik z dysku albo strona bez ziarna): wszystkie narzędzia, bez API gry. Kanał między kartami działa tylko
+w demo, więc demo nie zmieni planety w grze. Nowa planeta nie dziedziczy żetonu wraku. Odświeżenie demo
+otwartego z serwera włącza tryb gry (adres ma już ziarno); wtedy trzeba otworzyć stronę bez ziarna.
+
+Błąd w klatce nie zatrzymuje pętli: jego treść pojawia się na ekranie i w konsoli przeglądarki.

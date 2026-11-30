@@ -16,6 +16,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/gwiazdy_tla.php';
+require_once __DIR__ . '/planety_odkrycia.php';
 
 const PLANETY_SLOTY = 12;
 const PLANETY_KOLEJNOSC = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
@@ -63,6 +64,7 @@ function planety_dolacz(array $u, array $we): never
     $login = (string) $u['login'];
     $ziarno = (int) ($we['ziarno'] ?? -1);
     if ($ziarno < 0 || $ziarno > 4294967295) blad('Złe ziarno planety.');
+    if (odkrycia_dostepne() && !planety_odkrycie($ziarno)) blad('Tej planety nie ma w katalogu.', 404);
     $rola = planety_rola($we['rola'] ?? null);
     $q = $db->prepare('SELECT id, TIMESTAMPDIFF(SECOND, utworzono_utc, UTC_TIMESTAMP()) FROM planety_wyprawy
         WHERE ziarno=? AND aktywnosc_utc > UTC_TIMESTAMP(3) - INTERVAL ' . PLANETY_WYPRAWA_MIN . ' MINUTE ORDER BY id DESC LIMIT 1');
@@ -146,7 +148,18 @@ function katalog_po_skoku(float $x, float $y, int $obiektId): ?array
         $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO gwiazdy_katalog (wersja, tx, ty, nr, oznaczenie, x, y, klasa, typ, towarzysz, planety, odkryl_obiekt_id, odkryto_utc)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())');
         $q->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], $g['oznaczenie'], $g['x'], $g['y'], $g['klasa'], $g['typ'], $g['towarzysz'], $g['planety'], $obiektId]);
-        return $g + ['nowa' => $q->rowCount() > 0];
+        $nowa = $q->rowCount() > 0;
+        // Etap 1 odkrycia planet. Własny try: błąd nie cofa wpisu gwiazdy. Znana już gwiazda zachowuje swojego odkrywcę.
+        try {
+            if ($nowa) planety_okresl($g, $obiektId);
+            else {
+                $s = polaczenie_bazy()->prepare('SELECT odkryl_obiekt_id, odkryto_utc FROM gwiazdy_katalog WHERE wersja=? AND tx=? AND ty=? AND nr=?');
+                $s->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i']]);
+                $k = $s->fetch(PDO::FETCH_ASSOC) ?: [];
+                planety_okresl($g, isset($k['odkryl_obiekt_id']) ? (int) $k['odkryl_obiekt_id'] : null, $k['odkryto_utc'] ?? null);
+            }
+        } catch (Throwable $e) { dziennik_bledow('odkrycia planet: ' . $e->getMessage()); }
+        return $g + ['nowa' => $nowa];
     } catch (Throwable $e) {
         dziennik_bledow('katalog gwiazd: ' . $e->getMessage());
         return null;
@@ -195,22 +208,23 @@ function planety_zeton(int $ziarno, ?int $ziarnoWraku): int
 
 function obsluz_planety(string $akcja, bool $post): void
 {
+    obsluz_odkrycia($akcja, $post);
     if ($akcja === 'gwiazda_szumu') {                     // skatalogowana gwiazda szumu w punkcie mapy i jej dzikie planety
         wymagaj_logowania();
         if (!katalog_dostepny()) odpowiedz(['gwiazda' => null]);
         $x = (float) ($_GET['x'] ?? 0); $y = (float) ($_GET['y'] ?? 0);
-        $q = polaczenie_bazy()->prepare('SELECT wersja, tx, ty, nr FROM gwiazdy_katalog WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
+        $q = polaczenie_bazy()->prepare('SELECT wersja, tx, ty, nr, odkryl_obiekt_id, odkryto_utc FROM gwiazdy_katalog WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
             ORDER BY POW(x - ?, 2) + POW(y - ?, 2) LIMIT 1');
         $q->execute([$x - KATALOG_ZASIEG_PC, $x + KATALOG_ZASIEG_PC, $y - KATALOG_ZASIEG_PC, $y + KATALOG_ZASIEG_PC, $x, $y]);
         $k = $q->fetch(PDO::FETCH_ASSOC);
         if (!$k || (int) $k['wersja'] !== GT_WERSJA) odpowiedz(['gwiazda' => null]);
         $g = gt_gwiazda((int) $k['tx'], (int) $k['ty'], (int) $k['nr']);
-        $w = wrak_jedi();
-        $tuWrak = $w && $w['gwiazda'] === $g['oznaczenie'];
+        planety_okresl($g, $k['odkryl_obiekt_id'] === null ? null : (int) $k['odkryl_obiekt_id'], $k['odkryto_utc']);   // gwiazdy sprzed migracji 122
         $planety = [];
         for ($n = 0; $n < $g['planety']; $n++) {
             $z = gt_ziarno_planety($g, $n);
-            $planety[] = ['nr' => $n, 'ziarno' => $z, 'w' => planety_zeton($z, $tuWrak && $w['planeta_nr'] === $n ? $w['ziarno_wraku'] : null)];
+            $r = odkrycia_dostepne() ? planety_odkrycie($z) : null;
+            $planety[] = $r ? planety_etapy($r) : ['nr' => $n, 'ziarno' => $z];
         }
         odpowiedz(['gwiazda' => ['oznaczenie' => $g['oznaczenie'], 'typ' => $g['typ'], 'x' => $g['x'], 'y' => $g['y']], 'planety' => $planety]);
     }

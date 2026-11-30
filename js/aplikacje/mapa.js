@@ -2734,11 +2734,18 @@ export default {
       const sekcja = h('div');
       api('gwiazda_szumu', undefined, { x, y }).then((d) => {
         const g = d?.gwiazda; if (!g) return;
-        const adres = (p) => new URL(`../../narzedzia/planety/prototyp/#z${p.ziarno}&w=${p.w}`, import.meta.url).href;
+        const adres = (p) => new URL(`../../narzedzia/planety/prototyp/#z${p.ziarno}`, import.meta.url).href;
+        const kiedy = (u) => czasGry(new Date(String(u).replace(' ', 'T') + 'Z'));
+        // Co już określono: 1 katalog (skok), 2 skan z orbity, 3 pierwsze lądowanie (MECHANIKA.md 22).
+        const etapy = (p) => (p.nazwa ? h('div.slaby.maly-tekst', { style: 'margin-top:6px' },
+          h('div', `${p.nazwa} · ${p.typ} · Ø ${liczba(p.srednica)} km · doba ${p.doba} h · księżyce: ${p.ksiezyce}`),
+          h('div', `Odkrycie: ${p.okret || 'nieznana jednostka'}, ${kiedy(p.odkryto_utc)}`),
+          h('div', p.skan ? `Skan z orbity: ${p.skan.opis}; ląd ${p.skan.lad}%, morza ${p.skan.morze}%, lód ${p.skan.lod}% (na lądzie: lasy ${p.skan.las}%, góry ${p.skan.gory}%). ${p.skan.konto}, ${kiedy(p.skan.utc)}` : 'Skan z orbity: jeszcze nikt'),
+          h('div', p.ladowanie ? `Pierwsze lądowanie: ${p.ladowanie.konto}, ${kiedy(p.ladowanie.utc)}` : 'Lądowanie: jeszcze nikt')) : null);
         sekcja.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Gwiazda szumu ${g.oznaczenie} · ${g.typ} (skatalogowana)`),
           d.planety.length
             ? h('div.rzad', { style: 'margin-top:6px;flex-wrap:wrap' }, ...d.planety.map((p) =>
-              h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres(p), '_blank', 'noopener') }, `Orbita planety ${p.nr + 1}`)))
+              h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres(p), '_blank', 'noopener') }, `Orbita planety ${p.nr + 1}`)), ...d.planety.map(etapy))
             : h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.'));
       }).catch(() => {});
       return sekcja;

@@ -61,3 +61,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 027 | `027_wrak_holokron.sql` (migracja 119, holokron na końcu śledztwa przy wraku) | ⬜ do wykonania | — |
 | 028 | `028_nasluch_sygnal.sql` (migracja 120, kartridż ISB NS-12, aplikacja Nasłuch, dziennik czujników) | ⬜ do wykonania | — |
 | 029 | `029_ttd_powrot.sql` (migracja 121, ładunek powrotny: trasa wozi towar w obie strony) | ⬜ do wykonania | ⬜ do wykonania |
+| 030 | `030_planety_odkrycia.sql` (migracja 122, odkrycia dzikich planet etapami: katalog, skan z orbity, lądowanie) | ⬜ do wykonania | — |

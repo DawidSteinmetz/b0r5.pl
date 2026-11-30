@@ -173,7 +173,7 @@ function czujniki_po_skoku(float $x, float $y, int $obiektId, ?int $planeta): vo
         }
         if ($gwiazda) {
             czujniki_zapisz($obiektId, 'gwiazda', ($gwiazda['nowa'] ? 'Nowa gwiazda w katalogu: ' : 'Gwiazda z katalogu: ') . $gwiazda['oznaczenie']
-                . ' (' . $gwiazda['typ'] . ', planet: ' . $gwiazda['planety'] . ').', (float) $gwiazda['x'], (float) $gwiazda['y']);
+                . ' (' . $gwiazda['typ'] . ', planet: ' . $gwiazda['planety'] . ').' . planety_opis_krotki($gwiazda), (float) $gwiazda['x'], (float) $gwiazda['y']);
             $cos = true;
         }
         $r = KATALOG_ZASIEG_PC;

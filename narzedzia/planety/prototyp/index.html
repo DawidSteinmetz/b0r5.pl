@@ -80,6 +80,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
 #pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
+body.gra :is(#nowa, #genPrzycisk, #generator) { display: none !important; }
+body.gra:not(.mg) #stat { display: none; }
+#polaczenie { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
+  background: #03050a; color: #cfeff8; font: 14px/1.5 var(--mono); }
+#polaczenie button, #mgNarzedzia { background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -93,11 +98,13 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
     <label for="rola">Rola <select id="rola"><option value="zwiadowca">Zwiadowca</option><option value="naukowiec">Naukowiec</option></select></label>
     <button type="button" id="nowa">Nowa planeta</button>
     <button type="button" id="kolko"></button>
+    <button type="button" id="mgNarzedzia" hidden>Podgląd MG</button>
   </div>
   <div class="w" id="druzyna"></div>
   <div class="przyciski"><label for="slot">Szturmowiec <select id="slot"></select></label></div>
 </div>
 <div id="oddzial" hidden></div>
+<div id="polaczenie" hidden><div id="polaczenieTekst"></div><button type="button" id="polaczeniePonow" hidden>Spróbuj ponownie</button></div>
 <div id="akcje">
   <button type="button" id="dowodz" title="Mostek ISD / prowadź szturmowca (V)" aria-label="Mostek ISD albo szturmowiec"><svg viewBox="0 0 24 24"><path d="M3 8l18-4-6 8zM15 12l-3 8M9 20h6"/></svg><i>V</i></button>
   <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
@@ -142,6 +149,79 @@ function fbm(s, x, y, okt) {
   for (let i = 0; i < okt; i++) { w += szum(s + i * 101, x, y) * a; n += a; a *= 0.5; x *= 2.03; y *= 2.03; }
   return w / n;
 }
+
+// ---------- Tryb gry i demo (MECHANIKA.md 22) ----------
+// Gra: strona z serwera gry z adresem #z<ziarno> (otwarta z mapy). Planeta, żeton wraku i ziarno powierzchni pochodzą
+// z serwera, parametry w adresie są pomijane, nie ma losowania ani presetów, a etapy odkrycia zapisują się w bazie.
+// Demo: plik z dysku albo strona bez ziarna. Są wszystkie narzędzia, nic się nie zapisuje i nie ma łączności z grą.
+const TRYB_GRY = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '');
+let gra = null;                                         // dane planety z serwera; null w demo i w podglądzie MG
+let SP = 0;                                             // ziarno powierzchni (rośliny, kamienie, ścieżki); w demo równe S
+const dataGry = (u) => {
+  const d = new Date(String(u).replace(' ', 'T') + 'Z'), p = (v) => String(v).padStart(2, '0');
+  return `${p(d.getDate())}|${p(d.getMonth() + 1)}|${p((d.getFullYear() - 2010) % 100)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+function graInfo() {
+  const o = gra.planeta, mg = gra.mg ? `<br>ziarno <b>${S}</b>` : '';
+  document.getElementById('info').innerHTML = `gwiazda <b>${esc(o.gwiazda)}</b> (${esc(o.gwiazda_typ)}) · planeta <b>${o.nr + 1}</b><br>`
+    + `${esc(o.typ)} · średnica <b>${o.srednica} km</b> · doba <b>${o.doba} h</b> · księżyce <b>${o.ksiezyce}</b><br>`
+    + `odkrycie: <b>${esc(o.okret || 'nieznana jednostka')}</b>, ${dataGry(o.odkryto_utc)}<br>`
+    + (o.skan ? `skan: ${esc(o.skan.opis)} · ląd <b>${o.skan.lad}%</b>, lód <b>${o.skan.lod}%</b>, na lądzie lasy <b>${o.skan.las}%</b>, góry <b>${o.skan.gory}%</b> · ${esc(o.skan.konto)}, ${dataGry(o.skan.utc)}` : 'skan z orbity: w toku')
+    + (o.ladowanie ? `<br>pierwsze lądowanie: <b>${esc(o.ladowanie.konto)}</b>, ${dataGry(o.ladowanie.utc)}` : '') + mg;
+}
+// Wynik skanu z orbity: 4000 punktów równomiernie na kuli. Serwer sprawdza go ze stopniami terenu planety.
+function skanWynik() {
+  let lad = 0, morze = 0, lod = 0, las = 0, gory = 0; const N = 4000;
+  for (let i = 0; i < N; i++) {
+    const lat = Math.asin(2 * los(S + 990, i, 1) - 1), x = (los(S + 990, i, 0) - 0.5) * OBW_M, y = latNaY(lat), h = wysokosc(x, y);
+    if (lodNa(lat, x)) lod++; else if (h < 0) morze++;
+    else { lad++; const b = biom(h, wilgotnosc(x, y), x, y); if (b === 'las' || b === 'bagno') las++; if (h > 24) gory++; }
+  }
+  const pr = (a, b) => (b ? Math.round(a / b * 100) : 0);
+  return { lad: pr(lad, N), morze: pr(morze, N), lod: pr(lod, N), las: pr(las, lad), gory: pr(gory, lad) };
+}
+async function graSkan() {                              // etap 2: zapis skanu, jeśli nikt go jeszcze nie ukończył
+  const g = gra; if (!g || g.planeta.skan) return;
+  g.zapisSkanu ||= siec.post('planeta_skan', { ziarno: S, ...skanWynik() }).finally(() => { g.zapisSkanu = null; });
+  const w = await g.zapisSkanu;
+  if (gra !== g) return;
+  g.planeta = w.planeta; graInfo();
+  if (w.pierwszy) komunikat('Skan planety zapisany w katalogu. To pierwszy skan tego świata.');
+}
+async function graLadowanie(m) {                        // etap 3: pierwsze lądowanie ustala ziarno powierzchni
+  const g = gra;
+  await graSkan();
+  const w = await siec.post('planeta_ladowanie', { ziarno: S, x: m[0], y: m[1] });
+  if (gra !== g) return false;
+  g.planeta = w.planeta; SP = w.planeta.powierzchnia >>> 0; graInfo();
+  if (w.pierwsze) komunikat('Pierwsze lądowanie na tej planecie. Wpisane do katalogu.');
+  return true;
+}
+async function graStart() {
+  const okno = document.getElementById('polaczenie'), tekst = document.getElementById('polaczenieTekst'), ponow = document.getElementById('polaczeniePonow');
+  document.body.classList.add('gra'); okno.hidden = false; ponow.hidden = true; tekst.textContent = 'Łączenie z mostkiem ISD…';
+  try {
+    const z = Number(/^#z(\d+)/.exec(location.hash)[1]);
+    siec.api = siec.adresApi();
+    const r = await fetch(siec.api + '?a=planeta_dane&ziarno=' + z, { credentials: 'same-origin' }), d = await r.json().catch(() => null);
+    if (!r.ok || !d || !d.planeta) throw new Error((d && d.blad) || 'Węzeł holonetu nie odpowiada.');
+    gra = d; WRAK_T = Number(d.w) || 0;
+    document.body.classList.toggle('mg', !!d.mg); document.getElementById('mgNarzedzia').hidden = !d.mg;
+    przygotuj(z); orbitaStart(); okno.hidden = true;
+    addEventListener('hashchange', () => { if (gra) location.reload(); });
+    siec.start(true); ruszaj();
+  } catch (e) { tekst.textContent = e.message; ponow.hidden = false; }
+}
+document.getElementById('polaczeniePonow').addEventListener('click', graStart);
+// Podgląd MG: presety i losowanie, ale bez zapisu i bez łączności z wyprawą.
+document.getElementById('mgNarzedzia').addEventListener('click', (e) => {
+  if (!gra?.mg) return;
+  if (siec.tryb === 'api') siec.post('wyprawa_opusc', { wyprawa: siec.wyprawa }).catch(() => {});
+  gra = null; siec.wylaczona = true; siec.tryb = 'brak'; siec.zdalni.clear();
+  document.body.classList.remove('gra'); e.currentTarget.hidden = true;
+  przygotuj(S); orbitaStart(); siec.odswiezPanel(true);
+  komunikat('Podgląd MG: nic się nie zapisuje. Odśwież stronę z mapy, aby wrócić do gry.');
+});
 
 // ---------- Planeta z ziarna ----------
 // Umiarkowana planeta tylko przy gwiazdach F, G, K, M (udziały jak w api/astro.php, bez O, B, A, WD, RG).
@@ -498,10 +578,10 @@ function barwaKomorki(cx, cy, ch, dx, dy) {
   let k = barwaGruntu(bm, m);
   if (bm === 'laka' || bm === 'las') {
     // Ścieżki i plamy gołej ziemi (jak wydeptane trakty), plus jaśniejsza trawa na słońcu.
-    const p = fbm(S + 51, cx / 26, cy / 26, 3), sciezka = 1 - Math.abs(fbm(S + 52, cx / 90, cy / 90, 3)) * 14;
+    const p = fbm(SP + 51, cx / 26, cy / 26, 3), sciezka = 1 - Math.abs(fbm(SP + 52, cx / 90, cy / 90, 3)) * 14;
     const ziemia = Math.max(0, Math.min(1, (p - 0.22) * 4), Math.min(1, sciezka) * (bm === 'laka' ? 0.9 : 0.5));
     k = mieszaj(k, [150, 122, 82], ziemia * 0.85);
-    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(S + 53, cx / 12, cy / 12, 2)) * 0.5);
+    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(SP + 53, cx / 12, cy / 12, 2)) * 0.5);
   }
   if (ch < 2.2 && ch >= 1.3) k = mieszaj(k, [196, 180, 132], (2.2 - ch) / 0.9 * 0.7);
   const n = Math.hypot(dx, dy, 1);
@@ -553,9 +633,9 @@ function kawalek(ci, cj) {
     (bm === 'woda' ? woda : bm === 'miasto' ? bruk : lad).addPath(pp);
 
     // Obiekty z ziarna komórki.
-    const gi = ci * N + i, gj = cj * N + j, r = los(S + 41, gi, gj), r2 = los(S + 45, gi, gj);
-    const px = cx + (los(S + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(S + 43, gi, gj) - 0.5) * G * 0.6;
-    const rozm = 0.75 + los(S + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
+    const gi = ci * N + i, gj = cj * N + j, r = los(SP + 41, gi, gj), r2 = los(SP + 45, gi, gj);
+    const px = cx + (los(SP + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(SP + 43, gi, gj) - 0.5) * G * 0.6;
+    const rozm = 0.75 + los(SP + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
     let t = null;
     if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
     else if (bm === 'laka' && P.preset.las <= 2) t = r < 0.004 * P.preset.las ? 'drzewo' : r < 0.03 ? 'krzak' : r < 0.06 ? 'kamien' : null;   // pustynia
@@ -563,10 +643,10 @@ function kawalek(ci, cj) {
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
-    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9 && !przyTropie(px, py)) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9 && !przyTropie(px, py)) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(SP + 46, gi, gj) });
     if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
-      const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
-      kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
+      const tx = cx + (los(SP + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(SP + 48, gi * 3 + q, gj) - 0.5) * G;
+      kepki.push([tx, ty, Math.max(0, ch), los(SP + 49, gi * 3 + q, gj)]);
     }
   }
   // Warstwa barw rozmyta (miękkie przejścia biomów), przycięta do własnych komórek; potem faktura i fale.
@@ -1972,11 +2052,18 @@ const klawisze = new Set();
 // Planeta z ziarna (bez lądowania): parametry, wrak, nazwa w panelu.
 function przygotuj(z) {
   S = z >>> 0; P = planeta(S);
+  SP = gra ? (gra.planeta.powierzchnia ?? S) >>> 0 : S;
+  if (gra) {                                            // gra: parametry z serwera, klasa prawdziwej gwiazdy
+    const o = gra.planeta;
+    Object.assign(P, { nazwa: o.nazwa, srednica: o.srednica, doba: o.doba, ksiezyce: o.ksiezyce, preset: { ...o.preset } });
+    if (GWIAZDY[o.klasa]) Object.assign(P, { typ: o.klasa, g: GWIAZDY[o.klasa] });
+  }
+  const adres = gra ? '' : location.hash || '';          // parametry z adresu tylko w demo
   for (const [k, kl] of [['kont', 'k'], ['brzeg', 'b'], ['las', 'l'], ['gory', 'g']]) {             // presety z adresu
-    const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || '');
+    const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(adres);
     if (m) P.preset[k] = Math.max(1, Math.min(12, Number(m[1])));
   }
-  const par = (kl) => { const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || ''); return m ? Number(m[1]) : null; };
+  const par = (kl) => { const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(adres); return m ? Number(m[1]) : null; };
   const ogr = (v, a, b) => Math.max(a, Math.min(b, v));
   if (par('d') !== null) P.srednica = ogr(par('d'), 1000, 40000);
   if (par('t') !== null) P.doba = ogr(par('t'), 4, 200);
@@ -2006,6 +2093,7 @@ function przygotuj(z) {
   if (wz) document.getElementById('info').innerHTML = `gwiazda <b>${wz.gwiazda}</b> (typ ${wz.typ}, założony)<br>średnica <b>${wz.srednica} km</b> · doba <b>${wz.doba} h</b> · rok <b>${wz.rok} dni</b><br>`
     + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
   else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
+  if (gra) { graInfo(); return; }
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
@@ -2347,7 +2435,7 @@ const siec = {
   px: null, py: 0, vx: 0, vy: 0, panelT: 0, panelPodpis: '',
 
   start(jawneZiarno) {
-    this.api = this.adresApi();
+    this.api = TRYB_GRY || window.PLANETY_API ? this.adresApi() : null;
     if (this.api) this.dolaczApi(gracz.slot); else this.lokalne(jawneZiarno);
     this.odswiezPanel();
   },
@@ -2466,21 +2554,25 @@ const siec = {
       .finally(() => { this.wTrakcie = false; });
   },
   async post(akcja, dane) {
-    const r = await fetch(this.api + '?a=' + akcja, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1' }, body: JSON.stringify(dane) });
+    const r = await fetch(this.api + '?a=' + akcja, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: JSON.stringify(dane) });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || j.blad) throw Object.assign(new Error((j && j.blad) || 'HTTP ' + r.status), { kod: r.status });
     return j;
   },
   async dolaczApi(slot) {
+    if (this.wylaczona) return;
     try {
       const w = await this.post('wyprawa_dolacz', { ziarno: S, slot, rola });
+      if (this.wylaczona) { this.post('wyprawa_opusc', { wyprawa: w.wyprawa }).catch(() => {}); return; }
       this.tryb = 'api'; this.okres = 250; this.wyprawa = w.wyprawa;
       zmienSlot(w.slot);
       if (w.start_s > 15 && desant.aktywny) { desantKoniec(true); komunikat('Dołączasz do wyprawy w toku: oddział już wylądował.'); }
       this.przyjmijListe(w.gracze || []);
       this.odswiezPanel();
     } catch (e) {
+      if (this.wylaczona) return;
       if (this.tryb === 'api') { komunikat(e.message); return; }
+      if (TRYB_GRY) { this.tryb = 'brak'; komunikat('Wyprawa bez łączności z innymi graczami: ' + e.message); this.odswiezPanel(); return; }
       komunikat(e.kod === 401 ? 'Nie jesteś zalogowany w datapadzie: gra z innymi tylko w kartach tej przeglądarki.'
         : 'Serwer wypraw niedostępny (' + e.message + '): gra z innymi tylko w kartach tej przeglądarki.');
       this.api = null; this.lokalne(true); this.odswiezPanel();
@@ -3010,7 +3102,7 @@ function orbitaUI() {
 function orbitaSkan() {
   if (orbita.wiersz >= TEX_H) return;
   const t0 = performance.now(), d = orbita.img.data, ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
-  while (orbita.wiersz < TEX_H && performance.now() - t0 < 10) {
+  while (orbita.wiersz < TEX_H && performance.now() - t0 < (gra?.planeta.skan ? 30 : 10)) {       // mapa z archiwum wczytuje się szybciej
     const v = orbita.wiersz++, y = (v + 0.5) / TEX_H * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
     for (let u = 0; u < TEX_W; u++) {
       const x = (u + 0.5) / TEX_W * OBW_M - OBW_M / 2, h = wysokosc(x, y);
@@ -3025,6 +3117,7 @@ function orbitaSkan() {
     }
   }
   orbita.gt.putImageData(orbita.img, 0, 0); orbita.rys = -1e9;
+  if (orbita.wiersz >= TEX_H && gra) graSkan().catch((e) => komunikat('Skan nie został zapisany: ' + e.message));
   if (orbita.wiersz >= TEX_H) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Obracaj planetę myszą, wskaż ląd i ląduj.' : 'Skan z orbity gotowy. Obracaj planetę myszą, wskaż ląd i ląduj.');
 }
 function orbitaGeometria() { const R = Math.min(W, H) * 0.4 * orbita.zoom; return { cx: W / 2, cy: H / 2, R }; }
@@ -3200,9 +3293,17 @@ function orbitaKlik(mx, my) {
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
   orbita.cel = w; orbitaUI();
 }
-function orbitaLaduj(miejsce, odSieci) {
+async function orbitaLaduj(miejsce, odSieci) {
   if (!orbita.aktywna) return;
   const m = miejsce || orbita.cel; if (!m) return;
+  if (gra) {                                            // najpierw serwer: bez ziarna powierzchni nie ma lądowania
+    const g = gra;
+    if (g.laduje || (odSieci && performance.now() < (g.ponowPo || 0))) return;
+    g.laduje = true;
+    try { if (!(await graLadowanie(m)) || !orbita.aktywna) return; }
+    catch (e) { g.ponowPo = performance.now() + 5000; komunikat('Lądowanie wstrzymane: ' + e.message); return; }
+    finally { g.laduje = false; }
+  }
   orbita.aktywna = false; orbitaUI();
   wyladuj(S, m);
   if (!odSieci) siec.laduj(m);
@@ -3305,7 +3406,7 @@ document.getElementById('kolko').addEventListener('click', (e) => {
   try { localStorage.setItem('planety-kolko', widok.odwrot ? 'w-gore-przybliza' : 'w-gore-oddala'); } catch (er) { /* bez zapisu */ }
 });
 kolkoUI();
-function nowaPlaneta(z, odSieci) { turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
+function nowaPlaneta(z, odSieci) { if (gra) return; if (!wrakDemo) WRAK_T = 0; turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
 document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
 document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });
 document.getElementById('zbadaj').addEventListener('click', (e) => { przelaczSledztwo(); e.currentTarget.blur(); });
@@ -3365,24 +3466,29 @@ document.getElementById('turbo').addEventListener('click', (e) => { przelaczTurb
 document.getElementById('zaplon').addEventListener('click', (e) => { zaplon(); e.currentTarget.blur(); });
 
 rozmiar();
-const zHash = /^#z(\d+)/.exec(location.hash || '');
-{
-  const z0 = zHash ? Number(zHash[1]) : (Math.random() * 4294967296) >>> 0, wH = /[#&]w=(\d+)/.exec(location.hash || '');
+// Błąd w klatce nie zatrzymuje gry: pętla rusza dalej, a treść błędu widać na ekranie i w konsoli.
+let t0 = 0, bladOst = '';
+function petla(t) {
+  requestAnimationFrame(petla);
+  const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
+  try {
+    if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
+    orbitaSkan();
+    if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    widokKrok(dt); rysujWidok();
+  } catch (e) {
+    if (e.message !== bladOst) { bladOst = e.message; console.error(e); komunikat('Błąd obrazu: ' + e.message + '. Zgłoś go MG i odśwież stronę.'); }
+  }
+}
+function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
+if (TRYB_GRY) graStart();
+else {
+  const zHash = /^#z(\d+)/.exec(location.hash || ''), wH = /[#&]w=(\d+)/.exec(location.hash || '');
   if (wH) WRAK_T = Number(wH[1]);
   else if (!zHash) wrakDemo = true;                        // demo: wrak na każdej planecie
-  przygotuj(z0); orbitaStart();
+  przygotuj(zHash ? Number(zHash[1]) : (Math.random() * 4294967296) >>> 0); orbitaStart();
+  siec.start(!!zHash); ruszaj();
 }
-siec.start(!!zHash);
-let t0 = performance.now();
-(function petla(t) {
-  const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
-  if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
-  orbitaSkan();
-  if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
-  widokKrok(dt); rysujWidok();
-
-  requestAnimationFrame(petla);
-})(t0);
 </script>
 </body>
 </html>

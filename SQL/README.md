@@ -66,3 +66,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 032 | `032_planety_powierzchnia.sql` (migracja 124, wygląd powierzchni planet z konsoli MG) | ⬜ do wykonania | — |
 | 033 | `033_planety_questow.sql` (migracja 125, planety questów w bazie, ukryte przed graczami do odkrycia) | ⬜ do wykonania | — |
 | 034 | `034_desant.sql` (migracja 126, desant: Sentinele w hangarach ISD, loty, pierwszy oficer, zakaz desantu) | ⬜ do wykonania | — |
+| 035 | `035_desant_oddzialy.sql` (migracja 127, oddziały desantu: rozkazy i porucznicy) | ⬜ do wykonania | — |

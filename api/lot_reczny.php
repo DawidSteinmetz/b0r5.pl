@@ -471,6 +471,7 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     $kod = (string) ($w['kod'] ?? '');
     lot_reczny_przelicz($obiektId);
     if ($kod === 'ster') {
+        desant_ostrzez([$obiektId], $w);
         $r = lot_reczny_wiersz($obiektId);
         if (!$r) return ['odmowa' => 'Brak okrętu.'];
         $vMaks = lot_reczny_v_maks((float) $r['g']);

@@ -609,8 +609,7 @@ układ jest od razu odkryty. Miejsca nie ma w plikach repo, zapisuje je serwer. 
 
 Sentinele są wyposażeniem hangaru (`mapa_floty_jednostki.sentinel_liczba`, migracja 126, `api/desant.php`). Każdy ISD
 dostaje na początek 4. Każdy Sentinel to osobny desant z własnym lądowiskiem, więc kapitan może wysłać kilka naraz.
-Lądowiska muszą leżeć co najmniej 60 m od siebie. Zapis rozkazów oddziału i podgląd powierzchni dochodzą w kolejnych
-etapach. Tylko gra właściwa.
+Lądowiska muszą leżeć co najmniej 60 m od siebie. Oddziały i ich rozkazy opisuje rozdz. 27. Tylko gra właściwa.
 
 **Warunki.** Okręt jest na orbicie: nie w skoku, locie ani manewrze. Planeta musi mieć powierzchnię w bazie: odkryta
 przy gwieździe szumu (po skanie z orbity) albo z map, z wyglądem ustalonym przez MG. Bez niej gra odpowiada „Warunki
@@ -632,7 +631,8 @@ wielkości Ziemi trwałby prawie dobę. Serwer zapisuje czasy przy starcie, a et
 sam dla wszystkich i nie zależy od otwartej gry. Pierwsze lądowanie trafia do katalogu odkryć z czasem dotknięcia
 ziemi. Ziarno powierzchni powstaje już przy starcie, żeby można było pokazać podejście.
 
-**Powrót** trwa tyle samo, liczony od bieżącej orbity okrętu, i wymaga okrętu przy planecie. Jeśli okręt odleci, zanim
+**Powrót** trwa tyle samo, liczony od bieżącej orbity okrętu. Wymaga okrętu przy planecie i oddziału pod promem
+(rozdz. 27). Jeśli okręt odleci, zanim
 prom dotrze, prom wraca na lądowisko. Liczy się miejsce okrętu w chwili powrotu, a nie w chwili odczytu.
 
 **Dowodzenie.** Rozkazy wydaje kapitan (dowódca floty okrętu). Gdy jego postaci nie ma na pokładzie, rozkazy wydaje
@@ -654,3 +654,40 @@ przerywa lotu.
 - **Bez powierzchni w bazie** zamiast kuli widać powód odmowy. Przy zakazie MG kula zostaje, ale nie da się wybrać lądowiska.
 
 Przycisk „Orbita planety” na mapie zostaje, dopóki podgląd oddziału nie trafi do konsoli.
+
+## 27. Oddziały: rozkazy, porucznicy, obóz i odlot okrętu
+
+Każdy Sentinel to osobny oddział (75 ludzi) z własnymi rozkazami (migracja 127, `api/desant_oddzial.php`). Serwer zapisuje
+rozkaz, trasę i czasy w `desanty_rozkazy`. Miejsce, etap i obóz zawsze wynikają z czasu, więc oddział działa bez otwartej
+konsoli i wszyscy widzą to samo. Dokładnych kroków pojedynczych szturmowców nie zapisujemy.
+
+| Etap rozkazu | Czas |
+|---|---|
+| narada | 20 s |
+| marsz | długość trasy przy 2,8 m/s |
+| zadanie | marsz i powrót 10 s, skan 20 s, kordon i obrona 60 s, przeczesywanie 5 s i pas przy 1,8 m/s |
+
+- **Trasa:** teren zna tylko przeglądarka, więc to ona liczy drogę (`planTrasy`). Serwer sprawdza odstępy punktów (do
+  100 m, także od miejsca oddziału) i długość (do 12 km) i sam liczy czas. Nie sprawdza, czy trasa omija wodę i urwiska.
+- **Nowy rozkaz i „Stój”** przerywają poprzedni rozkaz tam, gdzie oddział akurat jest.
+- **Kordon i obrona** są potem trzymane do nowego rozkazu albo do odlotu okrętu. Po pozostałych rozkazach, bez rozkazu i
+  po odlocie oddział rozbija obóz. Reszta pilnuje kręgu, a jedna drużyna krąży wokół obozu (zmiana co 10 minut).
+- **Powrót promem** jest możliwy, gdy oddział nie wykonuje rozkazu i jest do 60 m od promu. Nikt nie zostaje na planecie.
+
+**Dowodzenie.** Kapitan, a pod jego nieobecność pierwszy oficer, może wydać każdy rozkaz każdemu oddziałowi. Oddział może
+oddać graczowi z załogi na pokładzie jako porucznikowi, jeden oddział na gracza. Porucznik dowodzi tylko swoim oddziałem
+i nie może zmienić trwającego rozkazu kapitana, także trzymanego kordonu. Prom odwołuje kapitan albo pierwszy oficer. Postać
+porucznika zostaje w grze na okręcie. Role wynikają z dowodzenia okrętem i przydziału. Konta nie mają oznaczenia
+„premium” i od niego nic nie zależy.
+
+**Odlot okrętu.** Gdy oddziały są na planecie albo w drodze, serwer odpowiada na rozkaz odlotu pytaniem
+(`desant_ostrzez`, kod 409 z `potwierdz`). `js/rdzen/api.js` pokazuje je jako ostrzeżenie mostka i po zgodzie ponawia
+rozkaz z `potwierdz_desant`. Dotyczy to skoku, lotu podświetlnego, zmiany orbity na krawędź układu i ręcznego steru.
+Patrol floty i ucieczka ze starcia nie pytają. Po odlocie nie ma łączności: oddział kończy rozkaz, rozbija obóz,
+patroluje i czeka. Nowe rozkazy może dostać, gdy okręt wróci.
+
+**Widok oddziału** („Obserwuj oddział”) to ta sama ramka z `&widok=oddzial` (`ODDZIAL`). `oddzialKrok` ustawia szyk według
+czasu serwera, a szturmowcy dochodzą na miejsca jak w rozdz. 16. Po otwarciu widoku albo dłuższej przerwie oddział
+pojawia się od razu tam, gdzie powinien być. Ikony rozkazów, narada i prowadzenie szturmowca (V, dla dowodzących)
+zostają. Prowadzonego szturmowca widzi tylko ten gracz, a po zamknięciu widoku wraca on do oddziału. Rozkazu
+„Za prowadzonym szturmowcem” i próbek w konsoli nie ma.

@@ -1534,3 +1534,9 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
   .desant { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 46%); }
   .desant-panel { border-left: 0; border-top: 1px solid var(--linia-mocna); }
 }
+
+/* Pytanie mostka przed rozkazem (js/rdzen/api.js) */
+.pytanie { max-width: min(480px, calc(100vw - 32px)); padding: 18px 20px; color: var(--tekst); background: var(--panel-mocny); border: 1px solid var(--niepewny); border-radius: var(--promien); font-family: var(--czcionka); }
+.pytanie::backdrop { background: rgba(0, 0, 0, 0.7); }
+.pytanie h2 { margin: 0 0 10px; font-size: 15px; font-weight: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--niepewny); }
+.pytanie p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }

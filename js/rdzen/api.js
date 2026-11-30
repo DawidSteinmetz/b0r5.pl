@@ -1,6 +1,6 @@
 // Łączność z węzłem (api/index.php). Wszystkie komunikaty błędów są „w świecie gry".
 
-import { ustawZegar, ustawSwiat, swiat } from './narzedzia.js';
+import { h, ustawZegar, ustawSwiat, swiat } from './narzedzia.js';
 
 const ADRES = new URL('../../api/', import.meta.url);
 
@@ -22,6 +22,18 @@ export async function api(akcja, dane, parametry = {}) {
   if (TLO.has(akcja)) return zapytanie(akcja, dane, parametry);
   zglos(1);
   try { return await zapytanie(akcja, dane, parametry); } finally { zglos(-1); }
+}
+
+// Pytanie serwera przed rozkazem, którego skutków łatwo nie zauważyć (odlot okrętu, gdy oddziały są na planecie).
+function zapytajGracza(tekst) {
+  return new Promise((gotowe) => {
+    const okno = h('dialog.pytanie', { 'aria-label': 'Ostrzeżenie mostka' }, h('h2', 'Ostrzeżenie mostka'), h('p', tekst), h('div.rzad',
+      h('button.przycisk', { type: 'button', autofocus: true, onclick: () => okno.close('nie') }, 'Wstrzymaj odlot'),
+      h('button.przycisk.zly', { type: 'button', onclick: () => okno.close('tak') }, 'Odlatuj')));
+    okno.addEventListener('close', () => { okno.remove(); gotowe(okno.returnValue === 'tak'); });
+    document.body.append(okno);
+    okno.showModal();
+  });
 }
 
 async function zapytanie(akcja, dane, parametry) {
@@ -46,6 +58,10 @@ async function zapytanie(akcja, dane, parametry) {
   try {
     json = await odp.json();
   } catch { /* odpowiedź nie jest JSON-em */ }
+  if (odp.status === 409 && json?.potwierdz === 'desant' && dane && !dane.potwierdz_desant) {
+    if (await zapytajGracza(json.blad)) return zapytanie(akcja, { ...dane, potwierdz_desant: true }, parametry);
+    throw new BladSieci('Odlot wstrzymany. Oddziały są nadal poza okrętem.', 409);
+  }
   if (!odp.ok || !json) {
     const b = new BladSieci(json?.blad || 'Węzeł holonetu nie odpowiada. Spróbuj ponownie.', odp.status);
     b.problemy = json?.problemy || [];

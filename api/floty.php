@@ -2187,8 +2187,9 @@ function obsluz_floty(string $akcja, bool $post): void
 
         case 'mapa_flota_rozkaz':
             if (!$post) blad('Zła metoda.', 405);
-            $u = wymagaj_logowania();
-            odpowiedz(floty_rozkaz((string) $u['login'], wejscie()));
+            $u = wymagaj_logowania(); $w = wejscie();
+            if (empty($w['plan'])) desant_ostrzez(floty_odbiorcy((string) $u['login'], $w)[1], $w);
+            odpowiedz(floty_rozkaz((string) $u['login'], $w));
 
         case 'mapa_flota_szyk':
             // Dowódca (albo MG) ustawia szyk floty: rodzaj (pusty — bez szyku) i odstęp w km.
@@ -2235,6 +2236,7 @@ function obsluz_floty(string $akcja, bool $post): void
             if (!$post) blad('Zła metoda.', 405);
             $u = wymagaj_logowania(); $w = wejscie();
             [, $odbiorcy] = floty_odbiorcy((string) $u['login'], $w);
+            if (($w['cel'] ?? '') === 'krawedz') desant_ostrzez($odbiorcy, $w);
             odpowiedz(floty_dolot($odbiorcy, (string) ($w['cel'] ?? '')));
 
         case 'mapa_naprawa':
@@ -2263,6 +2265,7 @@ function obsluz_floty(string $akcja, bool $post): void
             if (!$post) blad('Zła metoda.', 405);
             $u = wymagaj_logowania(); $w = wejscie();
             [, $odbiorcy] = floty_odbiorcy((string) $u['login'], $w);
+            desant_ostrzez($odbiorcy, $w);
             odpowiedz(floty_lot($odbiorcy, $w));
 
         case 'mapa_lot_przerwij':

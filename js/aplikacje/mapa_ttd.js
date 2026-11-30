@@ -38,6 +38,8 @@ function tKrotko(t) {
   if (t >= 1e3) return `${liczba(t / 1e3, 0)} tys. t/d`;
   return `${liczba(t)} t/d`;
 }
+// Rozwój planety od dostaw (0,05 → „+5%”); małe wartości z większą dokładnością, żeby było widać ruch.
+const rozwojTxt = (r) => `+${liczba(r * 100, r < 0.01 ? 3 : 1)}%`;
 function krKrotko(n) {
   const a = Math.abs(n);
   if (a >= 1e9) return `${liczba(n / 1e9, 1)} mld kr`;
@@ -129,6 +131,9 @@ export function utworzTTD(m) {
   let wyborPlanety = null;      // (planeta) => bool — następny klik w planetę (siedziba firmy, stocznia)
   let stoczniePokaz = false;
   let stoczniaWybrana = '';
+  let stoczniaCaly = false;      // katalog: false — oferta wybranej stoczni, true — wszystkie statki
+  let stoczniaTyp = '';          // filtr wielkości: lekki | sredni | ciezki
+  let zakladkaRankingu = 'rozwoj';
   let listaTowarow = null;
   let towarWybrany = null;      // { kod, nazwa, kategoria, planety: Map(klucz → { planeta, bilans, prod, zuz, cena }), maks }
   let kategoriaTowarow = '';
@@ -145,7 +150,8 @@ export function utworzTTD(m) {
       for (const [fid, saldo] of Object.entries(d.salda || {})) {
         for (const el of panel.querySelectorAll(`[data-saldo-firmy="${fid}"]`)) { el.textContent = krKrotko(saldo); el.classList.toggle('status-nieobecny', saldo < 0); }
       }
-      maksPkb = Math.max(1, ...[...pkb.values()].map((p) => p.doba_kr));
+      // Skala od PKB bez rozwoju: bańka każdej planety (także największej) rośnie razem z jej gospodarką.
+      maksPkb = Math.max(1, ...[...pkb.values()].map((p) => p.baza_kr || p.doba_kr));
       const suma = {};
       for (const p of pkb.values()) for (const [k, v] of Object.entries(p.kategorie)) suma[k] = (suma[k] || 0) + v;
       kolejnoscKategorii = Object.keys(suma).sort((a, b) => suma[b] - suma[a]);
@@ -209,7 +215,7 @@ export function utworzTTD(m) {
     gosc || telefonGracza ? null : pFirma,
     gosc || telefonGracza ? null : pStocznia,
     telefonGracza ? null : pTowary,
-    telefonGracza ? null : przycisk('ranking', 'Ranking', 'Ranking planet według PKB', () => m.otworzPubliczne('ranking')),
+    telefonGracza ? null : przycisk('ranking', 'Ranking', gosc ? 'Ranking planet według PKB' : 'Rankingi firm i planet', () => (gosc ? m.otworzPubliczne('ranking') : otworzRanking())),
     telefonGracza ? null : przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')));
 
   // ---------- panel ----------
@@ -845,14 +851,63 @@ export function utworzTTD(m) {
     }
     const firma = d.firmy.find((f) => f.id === firmaId) || d.firmy[0];
     stoczniaWybrana = stocznia || stoczniaWybrana || (d.stocznie.includes(firma.siedziba) ? firma.siedziba : d.stocznie[0]);
-    const wyborStoczni = h('select', { onchange: () => { stoczniaWybrana = wyborStoczni.value; m.pokazPlanete?.(stoczniaWybrana); m.odswiez(); } },
-      d.stocznie.map((s) => h('option', { value: s, selected: s === stoczniaWybrana }, s)));
+    const info = h('div');
+    // Oferta wybranej stoczni albo cały katalog (ceny we wszystkich stoczniach), z filtrem wielkości.
+    const filtry = h('div.mapa-ttd-chipy');
+    const katalog = h('div.mapa-ttd-katalog');
+    const TYPY = [['', 'Wszystkie wielkości'], ['lekki', 'Lekkie'], ['sredni', 'Średnie'], ['ciezki', 'Ciężkie']];
+    const ileWStoczni = (s) => d.katalog.filter((k) => k.stocznie[s] !== undefined).length;
+    const ustawStocznie = (s, zMapy = false) => {
+      stoczniaWybrana = s; wyborStoczni.value = s;
+      if (!zMapy) m.pokazPlanete?.(s);
+      rysujOferte(); m.odswiez();
+    };
+    const chip = (tekst, on, fn) => h('button.mapa-ttd-chip' + (on ? '.wl' : ''), { type: 'button', onclick: fn }, tekst);
+    function kartaStatku(k) {
+      const ceny = Object.entries(k.stocznie).sort((a, b) => a[1] - b[1]);
+      const cena = k.stocznie[stoczniaWybrana];
+      const tutaj = cena !== undefined;
+      const inne = ceny.filter(([s]) => s !== stoczniaWybrana);
+      const nazwa = h('input', { placeholder: 'nazwa statku (opcjonalnie)', maxlength: 80 });
+      const zaDrogo = tutaj && cena > firma.saldo;
+      const roznica = (c) => { const r = Math.round((c / cena - 1) * 100); return r ? ` (${r > 0 ? '+' : '−'}${Math.abs(r)}%)` : ''; };
+      return h('div.mapa-ttd-statek' + (k.dostepny ? '' : '.niedostepny'),
+        h('div.rzad', h('b.rozpycha', k.nazwa), h('span.mapa-ttd-cena', tutaj ? kwota(cena) : `od ${kwota(ceny[0][1])}`)),
+        h('div.mapa-ttd-cechy',
+          ceny.length === 1 ? h('span.wylacznosc', `tylko ${ceny[0][0]}`) : null,
+          h('span', `${liczba(k.ladownosc_t)} t`), h('span', `hipernapęd klasy ${liczba(k.hipernaped, 2)}`),
+          h('span', `przeładunek ${liczba(k.ladowanie_t_h)} t/h`), h('span', `${kwota(k.utrzymanie_kr_doba)}/dobę`),
+          h('span', k.kategorie ? k.kategorie.map(nazwaKategorii).join(', ') : 'każdy ładunek')),
+        h('div.slaby.maly-tekst', k.dostepny ? k.opis : `Dostępny od roku ${k.od_roku}. ${k.opis}`),
+        inne.length ? h('div.mapa-ttd-ceny', h('span.slaby', tutaj ? 'Także:' : 'Kupisz w:'),
+          inne.map(([s, c]) => h('button.mapa-ttd-chip', { type: 'button', title: `Przejdź do stoczni ${s}`, onclick: () => ustawStocznie(s) },
+            `${s} ${kwota(c)}${tutaj ? roznica(c) : ''}`))) : null,
+        k.dostepny && tutaj ? h('div.rzad', { style: 'gap:6px;margin-top:6px' }, nazwa,
+          h('button.przycisk.maly', { type: 'button', disabled: zaDrogo, title: zaDrogo ? 'Za mało środków — weź kredyt w panelu Firma' : '', onclick: async () => {
+            const gdzie = stoczniaWybrana;
+            try {
+              const r = await api('ttd_statek_kup', { firma_id: firma.id, klasa: k.kod, stocznia: gdzie, nazwa: nazwa.value });
+              stanFirm = null; statki = null;
+              otworzFirme(`Kupiono: ${r.statek.nazwa} — czeka w stoczni ${gdzie}.`);
+            } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); info.scrollIntoView({ block: 'nearest' }); }
+          } }, zaDrogo ? 'Za mało środków' : 'Kup')) : null);
+    }
+    function rysujOferte() {
+      wyczysc(filtry).append(
+        chip(`Oferta: ${stoczniaWybrana} · ${ileWStoczni(stoczniaWybrana)}`, !stoczniaCaly, () => { stoczniaCaly = false; rysujOferte(); }),
+        chip(`Cały katalog · ${d.katalog.length}`, stoczniaCaly, () => { stoczniaCaly = true; rysujOferte(); }),
+        ...TYPY.map(([k, n]) => chip(n, stoczniaTyp === k, () => { stoczniaTyp = k; rysujOferte(); })));
+      const lista = d.katalog.filter((k) => (stoczniaCaly || k.stocznie[stoczniaWybrana] !== undefined) && (!stoczniaTyp || k.typ === stoczniaTyp));
+      wyczysc(katalog).append(...(lista.length ? lista.map(kartaStatku)
+        : [h('p.slaby.maly-tekst', `Stocznia ${stoczniaWybrana} nie buduje statków tej wielkości. Wybierz inną stocznię albo cały katalog.`)]));
+    }
+    const wyborStoczni = h('select', { onchange: () => ustawStocznie(wyborStoczni.value) },
+      d.stocznie.map((s) => h('option', { value: s, selected: s === stoczniaWybrana }, `${s} (${ileWStoczni(s)})`)));
     wyborPlanety = (p) => {
       if (!d.stocznie.includes(p.nazwa)) return false; // zwykła planeta — karta jak zawsze
-      stoczniaWybrana = p.nazwa; wyborStoczni.value = p.nazwa; m.odswiez();
+      ustawStocznie(p.nazwa, true);
       return true;
     };
-    const info = h('div');
     tresc.append(
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Firma'),
         d.firmy.length > 1
@@ -860,25 +915,63 @@ export function utworzTTD(m) {
           : h('b', firma.nazwa),
         h('div.slaby.maly-tekst', `rachunek ${kwota(firma.saldo)} · kredyt ${kwota(firma.kredyt)} · rok ${d.rok}`)),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Stocznia — wybierz albo kliknij złoty znacznik na mapie'), wyborStoczni),
-      info,
-      h('div.mapa-ttd-katalog', d.katalog.map((k) => {
-        const nazwa = h('input', { placeholder: 'nazwa statku (opcjonalnie)', maxlength: 80 });
-        const zaDrogo = k.cena_kr > firma.saldo;
-        return h('div.mapa-ttd-statek' + (k.dostepny ? '' : '.niedostepny'),
-          h('div.rzad', h('b.rozpycha', k.nazwa), h('span.mapa-ttd-cena', kwota(k.cena_kr))),
-          h('div.mapa-ttd-cechy',
-            h('span', `${liczba(k.ladownosc_t)} t`), h('span', `hipernapęd klasy ${k.hipernaped}`), h('span', `${kwota(k.utrzymanie_kr_doba)}/dobę`),
-            h('span', k.kategorie ? k.kategorie.map(nazwaKategorii).join(', ') : 'każdy ładunek')),
-          h('div.slaby.maly-tekst', k.dostepny ? k.opis : `Dostępny od roku ${k.od_roku}. ${k.opis}`),
-          k.dostepny ? h('div.rzad', { style: 'gap:6px;margin-top:6px' }, nazwa,
-            h('button.przycisk.maly', { type: 'button', disabled: zaDrogo, title: zaDrogo ? 'Za mało środków — weź kredyt w panelu Firma' : '', onclick: async () => {
-              try {
-                const r = await api('ttd_statek_kup', { firma_id: firma.id, klasa: k.kod, stocznia: stoczniaWybrana, nazwa: nazwa.value });
-                stanFirm = null; statki = null;
-                otworzFirme(`Kupiono: ${r.statek.nazwa} — czeka w stoczni ${stoczniaWybrana}.`);
-              } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); info.scrollIntoView({ block: 'nearest' }); }
-            } }, zaDrogo ? 'Za mało środków' : 'Kup')) : null);
-      })));
+      h('p.slaby.maly-tekst', 'Każda stocznia ma własną ofertę i ceny. Modele „tylko …” kupisz w jednym miejscu.'),
+      info, filtry, katalog);
+    rysujOferte();
+  }
+
+  // ---------- rankingi firm ----------
+  // Pierwsza zakładka: planety (PKB i rozwój od dostaw), dalej rankingi z api/ttd.php (ttd_ranking). W zakładkach
+  // niejawnych serwer przysyła samo miejsce, a wartość tylko przy firmach gracza.
+  async function otworzRanking() {
+    projekt = null; czekaNa = null; wyborPlanety = null; stoczniePokaz = false; towarWybrany = null; rysujLegende();
+    podswietl(null);
+    panel.hidden = false;
+    m.schowajInne?.(panel);
+    m.odswiez();
+    const tresc = h('div', h('p.slaby.maly-tekst', 'Ładowanie rankingów…'));
+    wyczysc(panel).append(glowa('Rankingi'), tresc);
+    let d;
+    try { d = await api('ttd_ranking'); } catch (e) { wyczysc(tresc).append(h('div.komunikat.blad', e.message)); return; }
+    const zakladki = [...d.zakladki.map((z) => [z.kod, z.nazwa]), ['planety', 'PKB planet']];
+    const pasekZ = h('div.mapa-ttd-zakladki');
+    const widok = h('div');
+    let planeta = '';
+    const punkty = (p) => `${liczba(p, p < 1 ? 3 : 2)} pkt`;
+    const wartosc = (z, v) => (z.jednostka === 'pkt' ? punkty(v) : z.jednostka === 'kr' ? krKrotko(v)
+      : z.jednostka === 'kr/dobę' ? `${krKrotko(v)}/dobę` : `${liczba(v)} ${z.jednostka}`);
+    const tabela = (lista, opis) => (lista.length ? h('table.tabela.mapa-ttd-ranking', lista.map((x) => h('tr' + (x.moja ? '.moja' : ''),
+      h('td.miejsce', `${x.miejsce}.`), h('td', x.firma, x.moja ? h('span.slaby.maly-tekst', ' · twoja firma') : null),
+      h('td.wartosc', x.wartosc === null ? '' : opis(x.wartosc)))))
+      : h('p.slaby.maly-tekst', 'Nikt jeszcze nie ma wyniku. Pierwszy rozliczony kurs otworzy ranking.'));
+    const rysuj = () => {
+      wyczysc(pasekZ).append(...zakladki.map(([k, n]) => h('button.mapa-ttd-chip' + (k === zakladkaRankingu ? '.wl' : ''),
+        { type: 'button', onclick: () => { zakladkaRankingu = k; rysuj(); } }, n)));
+      wyczysc(widok);
+      if (!d.dostepny) widok.append(h('div.komunikat.blad', 'Rozwój planet i przewozy nie są jeszcze zapisywane — brakuje aktualizacji SQL/024.'));
+      if (zakladkaRankingu === 'planety') {
+        const lista = [...pkb.values()].sort((a, b) => b.doba_kr - a.doba_kr).slice(0, 50);
+        widok.append(h('p.slaby.maly-tekst', 'Legalne PKB na dobę. Zielony procent to wzrost dzięki dostawom transportowców.'),
+          h('table.tabela.mapa-ttd-ranking', lista.map((p, i) => h('tr', h('td.miejsce', `${i + 1}.`),
+            h('td', h('button.mapa-ttd-odnosnik', { type: 'button', onclick: () => m.doPlanety(p.planeta) }, p.planeta)),
+            h('td.wartosc', krKrotko(p.doba_kr), p.rozwoj > 0 ? h('div.status-dostepny.maly-tekst', rozwojTxt(p.rozwoj)) : null)))));
+        return;
+      }
+      const z = d.zakladki.find((x) => x.kod === zakladkaRankingu) || d.zakladki[0];
+      widok.append(h('p.slaby.maly-tekst', z.opis));
+      if (z.kod === 'rozwoj' && d.planety.length) {
+        const wybor = h('select', { 'aria-label': 'Planeta', onchange: () => { planeta = wybor.value; rysuj(); } },
+          h('option', { value: '' }, 'Wszystkie planety razem'),
+          d.planety.map((p) => h('option', { value: p.planeta, selected: p.planeta === planeta }, `${p.planeta} (${punkty(p.rozwoj)})`)));
+        widok.append(h('div.mapa-ttd-pole', wybor));
+        const p = d.planety.find((x) => x.planeta === planeta);
+        if (p) { widok.append(tabela(p.lista, punkty)); return; }
+      }
+      widok.append(tabela(z.lista, (v) => wartosc(z, v)));
+    };
+    if (!zakladki.some(([k]) => k === zakladkaRankingu)) zakladkaRankingu = 'rozwoj';
+    wyczysc(tresc).append(pasekZ, widok);
+    rysuj();
   }
 
   // Stocznie na mapie (złote sześciokąty), gdy otwarty panel Stoczni.
@@ -1268,11 +1361,12 @@ export function utworzTTD(m) {
     if (d) {
       const suma = Object.values(d.kategorie).reduce((s, v) => s + v, 0) || 1;
       el.append(h('div', h('b', krKrotko(d.doba_kr)), h('span.slaby', ' PKB na dobę' + (d.szacunek ? ' (szacunek)' : ''))),
+        d.rozwoj > 0 ? h('div.status-dostepny.maly-tekst', `${rozwojTxt(d.rozwoj)} dzięki dostawom transportowców`) : null,
         h('div.mapa-ttd-pasek', Object.entries(d.kategorie).map(([k, v]) => h('i', { style: `width:${(v / suma) * 100}%;background:${kolor(k)}`, title: `${nazwaKategorii(k)} ${liczba((v / suma) * 100)}%` }))),
         h('ul.mapa-ttd-udzialy', Object.entries(d.kategorie).map(([k, v]) => h('li', h('i', { style: `background:${kolor(k)}` }),
           `${nazwaKategorii(k)} `, h('b', `${liczba((v / suma) * 100)}%`)))));
     } else {
-      el.append(h('p.slaby.maly-tekst', 'Brak zarejestrowanej produkcji.'));
+      el.append(h('p.slaby.maly-tekst', 'Brak zarejestrowanej gospodarki.'));
     }
     if (!gosc) el.append(h('div.rzad', { style: 'gap:6px;margin-top:8px;flex-wrap:wrap' },
       h('button.przycisk.maly', { type: 'button', onclick: (e) => { e.stopPropagation(); otworzProjekt({ a: p.nazwa }); } }, 'Zaprojektuj trasę stąd'),

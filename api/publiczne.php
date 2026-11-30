@@ -15,6 +15,7 @@
 declare(strict_types=1);
 
 const PUBL_DNI_ROKU = 368; // rok standardowy galaktyki
+const PUBL_PRZETWORSTWO = 0.3; // część PKB: wartość dodana z przetworzenia zużywanych towarów (Kuat prawie nic nie wydobywa, żyje z przetwórstwa)
 
 function publ_zastrzezone(): array
 {
@@ -83,21 +84,25 @@ function publ_rynek(?string $planeta = null, ?string $towar = null): array
     $w = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         if (!publ_jawna((string) $r['planeta'])) continue;
-        $prod = (float) $r['produkcja_t_doba'];
+        // Rozwój planety od dostaw transportowców (api/ttd.php) powiększa produkcję i zużycie.
+        $m = function_exists('ttd_rozwoj') ? 1 + ttd_rozwoj((string) $r['planeta']) : 1;
+        $prod = round((float) $r['produkcja_t_doba'] * $m, 1);
+        $zuz = round((float) $r['zuzycie_t_doba'] * $m, 1);
         $cena = (float) $r['cena_kr_t'];
         $w[] = ['planeta' => $r['planeta'], 'towar' => $r['towar'], 'towar_nazwa' => $r['towar_nazwa'], 'kategoria' => $r['kategoria'],
-            'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => (float) $r['zuzycie_t_doba'], 'cena_kr_t' => $cena,
+            'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => $zuz, 'cena_kr_t' => $cena,
             'cena_indeks' => (float) $r['cena_indeks'], 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
-            'szacunek' => $r['szczegolowosc'] === 'szacunek', 'wartosc_produkcji_doba' => round($prod * $cena)];
+            'szacunek' => $r['szczegolowosc'] === 'szacunek', 'wartosc_produkcji_doba' => round($prod * $cena),
+            'wartosc_pkb_doba' => round(($prod + PUBL_PRZETWORSTWO * $zuz) * $cena)];
     }
     return $w;
 }
 
-// Legalne PKB planety: wartość produkcji zarejestrowanej w B0R5 (produkcja × cena lokalna).
+// Legalne PKB planety (rejestr B0R5): wartość produkcji po cenach lokalnych i przetwórstwo — 30% wartości zużywanych towarów.
 function publ_pkb(array $rynek): array
 {
     $doba = 0.0;
-    foreach ($rynek as $r) $doba += $r['wartosc_produkcji_doba'];
+    foreach ($rynek as $r) $doba += $r['wartosc_pkb_doba'];
     return ['doba_kr' => round($doba), 'rok_kr' => round($doba * PUBL_DNI_ROKU), 'dni_roku' => PUBL_DNI_ROKU];
 }
 
@@ -219,7 +224,7 @@ function obsluz_publiczne(string $akcja, bool $post): void
                 foreach (publ_rynek() as $r) {
                     $k = mb_strtolower($r['planeta']);
                     $pkb[$k] ??= ['planeta' => $r['planeta'], 'doba_kr' => 0.0, 'szacunek' => false];
-                    $pkb[$k]['doba_kr'] += $r['wartosc_produkcji_doba'];
+                    $pkb[$k]['doba_kr'] += $r['wartosc_pkb_doba'];
                     $pkb[$k]['szacunek'] = $pkb[$k]['szacunek'] || $r['szacunek'];
                 }
                 $lista = array_values(array_filter($pkb, fn($x) => $x['doba_kr'] > 0));

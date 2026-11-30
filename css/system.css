@@ -782,6 +782,13 @@ html.z-tlem #ekran::before {
 .mapa-ttd-cena { color: #ffd166; white-space: nowrap; }
 .mapa-ttd-cechy { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
 .mapa-ttd-cechy span { font-size: 10px; letter-spacing: 0.04em; padding: 1px 6px; border: 1px solid var(--linia); border-radius: 999px; color: var(--tekst-slaby); }
+.mapa-ttd-cechy span.wylacznosc { color: #ffd166; border-color: #ffd166; }
+.mapa-ttd-ceny { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; font-size: 11px; }
+.mapa-ttd-ranking td { vertical-align: top; }
+.mapa-ttd-ranking .miejsce { width: 2.4em; color: var(--tekst-slaby); }
+.mapa-ttd-ranking .wartosc { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mapa-ttd-ranking tr.moja td { color: #ffd166; }
+.mapa-ttd-odnosnik { padding: 0; border: 0; background: none; color: var(--akcent); font: inherit; text-align: left; cursor: pointer; }
 .mapa-ttd-trasa { padding: 8px 0; }
 .mapa-ttd-zakladki { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .mapa-ttd-zakladka:empty { display: none; }

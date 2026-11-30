@@ -3036,7 +3036,7 @@ export default {
         }).catch(bladPubl(tresc));
       } else {
         zLadowaniem(tresc, api('publiczne_ranking'), 'Ranking PKB').then((d) => {
-          tresc.append(h('p.slaby.maly-tekst', `Legalne PKB (rejestr B0R5): wartość zarejestrowanej produkcji, rok standardowy ${d.dni_roku} dni. Szara strefa nieoszacowana.`),
+          tresc.append(h('p.slaby.maly-tekst', `Legalne PKB (rejestr B0R5): wartość zarejestrowanej produkcji i przetwórstwa (30% wartości zużywanych towarów), rok standardowy ${d.dni_roku} dni. Szara strefa nieoszacowana.`),
             h('table.tabela', h('tr', h('th', 'Planeta'), h('th', 'PKB / rok')),
               (d.ranking || []).map((x) => h('tr', h('td', linkPlanety(x.planeta), x.szacunek ? h('div.slaby.maly-tekst', 'częściowo szacunek') : null),
                 h('td', kr(x.rok_kr), h('div.slaby.maly-tekst', `${kr(x.doba_kr)}/d`))))));

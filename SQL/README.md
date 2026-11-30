@@ -55,3 +55,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 021 | `021_wywiad.sql` (migracja 113, wywiad: szpiedzy z kartą EotE, misje szpiegowskie w 12 kategoriach, raporty, ochrona celów i ślady) | ⬜ do wykonania | ⬜ do wykonania |
 | 022 | `022_wywiad_kontrwywiad.sql` (migracja 114, kontrwywiad: wynajęta ochrona, fałszywki, zatrzymani i podwójni agenci) | ⬜ do wykonania | ⬜ do wykonania |
 | 023 | `023_wywiad_rynek.sql` (migracja 115, rynek raportów, spreparowane raporty, awans szpiegów) | ⬜ do wykonania | ⬜ do wykonania |
+| 024 | `024_ttd_rozwoj.sql` (migracja 116, rozwój planet od dostaw i rankingi firm) | ⬜ do wykonania | ⬜ do wykonania |

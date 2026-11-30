@@ -1,0 +1,173 @@
+# Planety z ziarna — koncentrat ustaleń
+
+Ogólna mechanika powstawania nowych, dzikich planet w HOLOLINK. Dokument projektowy (bez kodu), do przejęcia
+przez sesję, która będzie to budować. Ustalenia z rozmowy z autorem (29–30.11.2026).
+
+## 1. Idea
+
+- Pod dowolną gwiazdą z rejestru gry może istnieć **dzika, nieskatalogowana planeta** wyłaniająca się z szumu.
+  Zapisane jest tylko **ziarno**; teren, rzeki, roślinność i zwierzęta są **wyliczane**, nie przechowywane.
+- Pierwszy wzorzec: planeta **niezamieszkana, umiarkowana**. Samotny gracz spotyka głównie **roślinożerców,
+  którzy przed nim uciekają**; drapieżniki są **rzadkie**.
+- **Twist fabularny:** ktoś już tu kiedyś był. Dokładny skan ujawnia **wrak** (rozdz. 7).
+- Lore: rok 3 BBY; większość galaktyki to nieskatalogowane światy, więc taka planeta jest naturalna.
+  Wszystko generowane oznaczamy jak w bazie: `[LORE: AUTORSKI]`.
+- Silnik obrazu: rzut **izometryczny** po lądowaniu, ale **nie kwadratowy** — organiczne, „sprytnie rysowane”
+  kształty (wielokąty, gładkie krawędzie, grafika proceduralna z kodu). Styl własny, bez kopiowania cudzych gier.
+
+## 2. Zasady nadrzędne
+
+1. **Wszystko z ziarna, deterministycznie.** Ta sama gwiazda → ta sama planeta dla każdego gracza
+   (galaktyka wspólna). Ten sam punkt terenu → zawsze ten sam wynik.
+2. **Liczy się tylko to, co ktoś widzi**, i tylko z dokładnością, na jaką pozwala jego skan.
+3. **Jeden wzór dla wszystkich poziomów** — góra widziana z orbity jest tą samą górą po lądowaniu;
+   wyższe poziomy dokładają tylko warstwy szczegółu.
+4. **W bazie tylko to, czego nie da się wyliczyć:** parametry planety, raz policzona sieć rzek, skany graczy,
+   zmiany zrobione przez graczy, odkrycia i nazwy.
+5. **Serwer jest źródłem prawdy** dla wszystkiego, co ma wartość (złoża, wrak, łup, odkrycia): liczy te same
+   rzeczy co przeglądarka i sprawdza, czy gracz mógł je zobaczyć. Przeglądarka tylko rysuje.
+
+## 3. Ziarno i hierarchia
+
+```
+ziarno planety = hash(id gwiazdy / układu, numer orbity)
+ ├─ parametry planety (rozmiar, klimat, poziom morza, barwa roślin…)
+ ├─ ziarno terenu  → kontynenty, góry, wilgotność, temperatura, biomy
+ ├─ ziarno rzek    → globalna sieć rzek (liczona raz, zapisana)
+ ├─ ziarno fauny   → gatunki planety
+ ├─ ziarno wraku   → czy jest, gdzie, jaki wariant
+ └─ ziarno kafla   = hash(ziarno planety, współrzędne kafla, poziom) → szczegóły lokalne, stada, skały, drzewa
+```
+
+- **Nie każda gwiazda ma planetę:** ziarno decyduje (propozycja: 20–30% układów), żeby znalezienie świata było
+  nagrodą.
+- Hash na **liczbach całkowitych** — identyczny wynik w PHP i JS (warunek sprawdzania na serwerze).
+
+## 4. Parametry planety (z gwiazdy i ziarna)
+
+- **Typ gwiazdy** (jest już w grze — „Fotograf gwiazd”) → odległość strefy zdatnej do życia, barwa światła,
+  **barwa roślinności** (pod czerwonym karłem ciemna, prawie czarna; pod żółtą zielona).
+- Rozmiar (realistyczny: rzędu planet ziemskich), nachylenie osi (pory roku), poziom morza (udział lądów),
+  średnia temperatura i wilgotność (dla wzorca umiarkowanego — w wąskich widełkach), liczba i wielkość
+  kontynentów, „szorstkość” gór.
+
+## 5. Poziomy widoku i skanu
+
+| Poziom | Gracz widzi | Dokładność | Jak liczone |
+|---|---|---|---|
+| **Orbita** | kontynenty, oceany, czapy lodowe, pasy chmur | km – dziesiątki km | kilka oktaw szumu na kuli |
+| **Skan spod chmur** | zarysy rzek, lasy, pola/łąki, góry, bagna, pustki | dziesiątki – setki m | dodatkowe oktawy + mapy temperatury i wilgotności → biomy; rzeki z zapisanej sieci |
+| **Po lądowaniu** | ścieżki, skały, drzewa, krzewy, potoki, zwierzęta, ślady | metry (izometria) | kafle doliczane wokół gracza w zasięgu skanu |
+
+- Po lądowaniu nie istnieje „cała planeta” — tylko kafle wokół gracza; nowe się dolicza, stare zapomina.
+- **Mgła = zasięg skanu** (jak w makiecie DT-4): czego nie zeskanowano, tego się nie liczy i nie rysuje.
+- To, co gracz zeskanował, zapisuje się (drzewo czwórkowe: duże kafle z orbity, coraz mniejsze przy ziemi),
+  więc mapa odkryta przez gracza zostaje.
+
+## 6. Teren — kolejność wyliczania
+
+1. **Szum na kuli** (3D, bez szwów na biegunach i krawędziach), wiele oktaw, zniekształcanie dziedziny →
+   naturalne linie brzegowe i kontynenty.
+2. **Wysokość:** kontynenty + pasma gór (grzbiety) + wzgórza; poziom morza z parametrów.
+3. **Klimat:** temperatura (szerokość geograficzna, wysokość, oś), wilgotność (odległość od morza,
+   cień opadowy gór).
+4. **Biomy** z temperatury × wilgotności × wysokości: las, łąka/step, bagno, tundra, góry, plaża, jezioro.
+5. **Rzeki** — jedyna rzecz globalna: zgrubna sieć spływu po całym globie liczona **raz** (przy pierwszej wizycie
+   na planecie) i zapisana; niższe poziomy tylko ją dorysowują, wyginają i dokładają dopływy.
+6. **Szczegóły lokalne** w kaflach: skały, drzewa, krzewy, ścieżki zwierząt, kamienie w korycie.
+
+Technika: współrzędne lokalne względem miejsca lądowania (precyzja liczb przy planecie wielkości Ziemi);
+liczenie kafli w osobnych wątkach przeglądarki (Web Workers), żeby obraz nie przycinał.
+
+## 7. Fauna
+
+- **Gatunki z ziarna** (6–15 na planetę): budowa (nogi, szyja, ogon, pancerz, skrzydła), rozmiar, ubarwienie
+  dopasowane do biomu i światła gwiazdy, dźwięk, zachowanie. Rysowane kodem (bez plików grafiki).
+- **Ekologia z biomu:** stada roślinożerców na otwartych terenach, pojedyncze sztuki w lesie, pustka w wysokich
+  górach. Drapieżników ok. 10–20× mniej niż roślinożerców.
+- **Zachowanie:**
+  - roślinożercy: pasą się, czujnie podnoszą głowy, przy zbliżeniu gracza **uciekają stadem**
+    (proste reguły stada: trzymaj się grupy, uciekaj od zagrożenia, nie wpadaj na innych);
+  - drapieżnik: podchodzi z wiatrem, obserwuje, atakuje słabszych/samotnych; gracza rzadko.
+- **Istnieją tylko wokół gracza** (jak kafle). Kafel zawsze daje ten sam gatunek i podobną liczebność stada —
+  świat wydaje się stały, choć w bazie nie ma żadnego zwierzęcia.
+- Zapisywane są tylko **odkrycia gatunków** (kto pierwszy, nadana nazwa).
+
+## 8. Wrak — „ktoś tu już był”
+
+### Częstość i własność
+- Nie na każdej planecie (propozycja: co piąta dzika planeta).
+- Wrak jest **jeden, wspólny**: pierwszy odkrywca trafia do rejestru; dziennik i śledztwo dostępne dla każdego;
+  części do odzysku znikają po pierwszym.
+
+### Wykrywanie — ślady rosną z poziomem skanu
+| Poziom | Ślad |
+|---|---|
+| Orbita | słaba anomalia magnetyczna (tylko dobrym skanerem) |
+| Spod chmur | zbyt prosta linia w lesie (stary pas zniszczeń porośnięty młodszymi drzewami), polana w złym miejscu, metaliczny błysk w korycie |
+| Lądowanie | odłamki niesione rzeką (gracz idzie w górę rzeki), wypalona ziemia, zwierzęta omijające miejsce |
+| Dokładny skan | sam wrak — pod koroną drzew, w mule delty, pod osuwiskiem albo w jaskini |
+
+Położenie z ziarna, zawsze nieoczywiste — nagroda za uważne skanowanie, nie za szczęście.
+
+### Warianty (z ziarna)
+- **Zwiadowca Starej Republiki** sprzed stuleci — zarośnięty, dane szczątkowe, stare mapy nawigacyjne.
+- **Uciekinierzy po rozkazie 66** (3 BBY!) — grób, miejsce medytacji w jaskini, ukryty holocron; bardzo rzadki,
+  ewentualnie do przejęcia przez MG.
+- **Posterunek separatystów z Wojen Klonów** — uśpione droidy bojowe, które mogą się obudzić (walka).
+- **Przemytnicy** — skrytka z towarem i dług, o który ktoś wciąż się upomina.
+- **Statek kolonizacyjny, który nie doleciał** — ślady obozu, ścieżki, próby upraw, potem cisza.
+
+### Główny twist: drapieżniki nie są stąd
+Wrak to frachtowiec z egzotycznymi zwierzętami (np. dla menażerii Hutta). Klatki pękły, drapieżniki się rozeszły —
+dlatego są rzadkie. Gracz może to odkryć: drapieżniki trzymają się okolic wraku; manifest ładunku w dzienniku
+pokładowym; skan biologiczny pokazuje, że nie pasują do ekosystemu (inna biochemia, tutejsze zwierzęta się ich
+nie boją).
+
+### Wrak = małe śledztwo w przeszłości
+Czarna skrzynka, dziennik, datapady załogi, ślady obozu. Treści pisze **moduł AI** (szablony szczegółowe,
+w pola wchodzą tylko dane z ziarna — jak w śledztwach droida), raz, przy pierwszym odkryciu. Droid wyłapuje
+słowa kluczowe, gracz odtwarza: kto przeżył, dokąd poszli, co się z nimi stało → trop prowadzi dalej w teren
+(obóz, grób, jaskinia).
+
+### Nagrody
+Części do odzysku (wartość w ekonomii gry), komputer nawigacyjny ze współrzędnymi kolejnego świata
+(łańcuch odkryć), wyczyny („Odkrywca”, „Archeolog”), przy wariancie Jedi — przedmioty fabularne dla MG.
+
+## 9. Co trafia do SQL (szacunki)
+
+| Dane | Rozmiar |
+|---|---|
+| parametry planety (ziarno, klimat, morze, biomy, barwa) | ok. 0,5 KB |
+| sieć rzek (liczona raz, przy pierwszej wizycie) | ok. 50–300 KB |
+| skany gracza na planecie (drzewo czwórkowe) | ok. 5–50 KB na gracza |
+| zmiany graczy (wydobyte złoża, bazy, wybite gniazda) | bajty na zmianę |
+| odkrycia: planety, gatunki, wrak, nadane nazwy | bajty na wpis |
+| stan wraku (odkryty przez, splądrowany, treści AI) | kilka–kilkadziesiąt KB |
+
+**Planeta wielkości Ziemi ≈ 0,1–0,5 MB w bazie.** Dla porównania zapis całości: przy 1 km ≈ 0,5 GB,
+przy 100 m ≈ 51 GB, przy 1 m ≈ 510 TB — dlatego tylko ziarno. Tysiące gwiazd z potencjalnymi planetami
+nic nie ważą, dopóki nikt tam nie poleci.
+
+## 10. Kolejność prac (prototyp)
+
+1. **Wspólne jądro z ziarnem:** hash całkowitoliczbowy, szum na kuli, losowanie — identyczne w JS i PHP.
+2. **Podgląd spod chmur jako płaska mapa (narzędzie MG):** wpisujesz ziarno / wybierasz gwiazdę → widać lądy,
+   góry, biomy, rzeki. Do strojenia parametrów. *(1–2 tyg. razem z p. 1 — pierwszy widoczny efekt.)*
+3. **Lądowanie w izometrii:** kafle wokół gracza, teren, roślinność, mgła skanu. *(3–5 tyg.)*
+4. **Fauna:** gatunki z ziarna, stada uciekające przed graczem, rzadkie drapieżniki.
+5. **Wrak:** ślady na poziomach skanu, odkrycie, dziennik przez moduł AI, nagrody.
+6. **Zapis w SQL i sprawdzanie na serwerze** (skany, odkrycia, łup).
+7. **Glob z orbity** — na końcu (najładniejszy, najmniej grywalny).
+
+Całość do działającego prototypu: ok. 2–3 miesiące, ok. 8–12 tys. linii kodu, SQL +20–50 KB.
+
+## 11. Otwarte pytania
+
+1. Jaki odsetek gwiazd ma dziką planetę? (propozycja 20–30%)
+2. Odkrycia i nazywanie (planety, gatunki, rzeki) — część gry? Kto ma prawo nazwać?
+3. Gracz pieszo czy też pojazdem (wpływa na zasięg rysowania)?
+4. Kto ląduje: postać gracza, droid, drużyna? Tryb wieloosobowy na żywo — tak/nie?
+5. Walka (drapieżniki, droidy z wraku): turowa czy w czasie rzeczywistym? (rekomendacja: turowa, serwer
+   sprawdza każdy ruch — bezpieczna dla ekonomii)
+6. Jak często wrak (propozycja co piąta planeta) i czy MG ma wgląd / przejmuje rzadkie warianty (Jedi)?

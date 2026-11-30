@@ -321,3 +321,16 @@ NPC). NPC idzie pieszo (dalej niż 40 m biegiem) albo leci śmigaczem, obchodzi 
 drogi melduje, że nie przejdzie; pieszy nie przyjmie celu w głębokiej wodzie. Po drodze odkrywa holomapę swoimi
 oczami (40 m pieszo, 60 m na śmigaczu). Graczy z sieci nie można wybrać. W grze wieloosobowej rozkazy i ruch NPC
 są na razie lokalne (każdy gracz widzi własne).
+
+## 17. Doba planety: dzień i noc
+
+Słońce wędruje wzdłuż osi x świata: 60 km na osi x to pełna doba różnicy czasu słonecznego, więc na dysku orbity
+(20 km) widać około trzeciej części doby i przesuwający się terminator. Jedna doba planety (P.doba godzin, 18–37)
+trwa P.doba minut gry; zegar jest wspólny (czas rzeczywisty + przesunięcie). Na orbicie czas płynie 40× szybciej,
+więc gracz widzi obrót planety i może poczekać, aż miejsce lądowania wejdzie w noc albo w dzień. Przy znaczniku
+lądowiska widać godzinę lokalną i porę dnia. Lądujący pierwszy przekazuje zegar pozostałym (BroadcastChannel;
+przez API jeszcze nie).
+
+Noc na powierzchni: ciemnoniebieska zasłona, światło tylko z latarek (hełm gracza i NPC, reflektor śmigacza przed
+nim, światła lądownika); o świcie i zmierzchu pomarańczowa poświata. Zasięg wzroku i odkrywania holomapy w nocy
+spada o połowę. W panelu: czas lokalny i pora dnia.

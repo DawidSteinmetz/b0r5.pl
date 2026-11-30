@@ -178,6 +178,21 @@ const PRESETY = {
 const LAD_UDZIAL = [0.30, 0.33, 0.35, 0.35, 0.34, 0.32, 0.29, 0.35, 0.33, 0.25, 0.12, 0.06];   // udział lądu w dysku orbity
 const LAS_UDZIAL = [0.005, 0.04, 0.1, 0.18, 0.26, 0.34, 0.45, 0.55, 0.66, 0.77, 0.88, 0.98];
 const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.92];
+// ---------- Doba planety: słońce wędruje wzdłuż osi x świata ----------
+// Jedna doba planety (P.doba godzin) trwa P.doba minut gry; zegar jest wspólny dla wszystkich (czas rzeczywisty
+// + przesunięcie). Na orbicie czas płynie 40× szybciej — widać, jak terminator przesuwa się po planecie — i można
+// poczekać na noc albo dzień. Wzdłuż osi x OBW_M metrów to pełna doba różnicy czasu słonecznego.
+const OBW_M = 60000, ORB_PRZYSP = 40;
+const zegar = { przes: 0 };
+const czasPlanety = () => Date.now() / 1000 + zegar.przes;
+function fazaDnia(x) { const d = P.doba * 60; return ((czasPlanety() / d + los(S, 16, 0) + x / OBW_M) % 1 + 1) % 1; }   // 0 północ, 0,5 południe
+const slonce = (x) => -Math.cos(2 * Math.PI * fazaDnia(x));                       // −1 północ … 1 południe
+const noc = (x) => Math.max(0, Math.min(1, (0.06 - slonce(x)) / 0.2));             // 0 dzień … 1 pełna noc
+function poraDnia(x) {
+  const f = fazaDnia(x), g = Math.floor(f * P.doba), m = Math.floor((f * P.doba - g) * 60), n = noc(x);
+  const pora = n >= 1 ? 'noc' : n <= 0 ? (slonce(x) < 0.3 ? (f < 0.5 ? 'rano' : 'wieczór') : 'dzień') : f < 0.5 ? 'świt' : 'zmierzch';
+  return `${String(g).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${pora}`;
+}
 const DYSK_M = 10240;                                    // promień dysku planety widocznego z orbity (ORB_PX/2 × ORB_M)
 const kwantyl = (a, q) => { const b = Float64Array.from(a).sort(); return b[Math.max(0, Math.min(b.length - 1, Math.floor(q * b.length)))]; };
 // Kalibracja po wyborze presetów: poziom morza, próg lasu i próg gór z próbek dysku, żeby udziały były takie jak w tabeli.
@@ -725,7 +740,7 @@ function odkrywaj() {
   mapa.ostatni = p;
   const os = mapa.slad[mapa.slad.length - 1];
   if (!os || Math.hypot(p[0] - os[0], p[1] - os[1]) > 12) { mapa.slad.push(p); if (mapa.slad.length > 6000) mapa.slad.shift(); }
-  kolo(p[0], p[1], 0, gracz.jazda ? 72 : 52, 3);
+  kolo(p[0], p[1], 0, (gracz.jazda ? 72 : 52) * (1 - 0.5 * noc(p[0])), 3);     // w nocy tylko to, co oświetla latarka
 }
 function skanujKrok() {                              // pierścień skanu rośnie przez SKAN_S sekund
   const s = mapa.skanuje; if (!s) return;
@@ -1219,7 +1234,7 @@ function npcKrok(dt) {
     z.amp += ((ruszyl && !jedzie ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
     if (!ruszyl) { z.utknal = (z.utknal || 0) + dt; if (z.utknal > 3) { z.rozkaz = null; komunikat(`${nazwaSlotu(s)}: nie mogę przejść, czekam na rozkazy.`); } continue; }
     z.utknal = 0; z.odkr = (z.odkr || 0) + v;
-    if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, jedzie ? 60 : 40, 3); }     // oczy szturmowca: odkrywa holomapę
+    if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, (jedzie ? 60 : 40) * (1 - 0.5 * noc(p.x)), 3); }     // oczy szturmowca: odkrywa holomapę
   }
 }
 function oddzialUI() {
@@ -1271,6 +1286,35 @@ function mapaKlik(ex, ey) {
     if (d < dmin) { dmin = d; best = i; }
   });
   if (best != null) { rozkazy.wybrany = best; rozkazy.tryb = 'idz'; oddzialUI(); komunikat(`${nazwaSlotu(best)}: czekam na cel. Kliknij miejsce na holomapie.`); }
+}
+
+// Noc na powierzchni: ciemnoniebieska zasłona z dziurami w świetle latarek (hełm gracza i NPC, reflektor śmigacza,
+// światła lądownika); o zmierzchu i świcie pomarańczowa poświata.
+let NOC_CV = null;
+function nocNaEkranie(kx, ky, n) {
+  if (!NOC_CV) NOC_CV = document.createElement('canvas');
+  if (NOC_CV.width !== cv.width || NOC_CV.height !== cv.height) { NOC_CV.width = cv.width; NOC_CV.height = cv.height; }
+  const g = NOC_CV.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, NOC_CV.width, NOC_CV.height);
+  g.setTransform(Z, 0, 0, Z, 0, 0);
+  g.fillStyle = `rgba(3,6,20,${n * 0.86})`; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-out';
+  const swiatlo = (x, y, h, r, moc = 1) => {
+    const [sx, sy] = iso(x, y, Math.max(0, h)), px = sx - kx + W / 2, py = sy - ky + H / 2, R = r * A;
+    if (px < -R || px > W + R || py < -R || py > H + R) return;
+    const gr = g.createRadialGradient(px, py, 0, px, py, R);
+    gr.addColorStop(0, `rgba(0,0,0,${moc})`); gr.addColorStop(0.55, `rgba(0,0,0,${moc * 0.7})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, R, R / 2, 0, 0, 7); g.fill();
+  };
+  if (gracz.jazda) {                                             // reflektor: plama przed śmigaczem
+    const v = Math.hypot(smig.vx, smig.vy), kx2 = v > 1 ? smig.vx / v : Math.cos(smig.kat), ky2 = v > 1 ? smig.vy / v : Math.sin(smig.kat);
+    swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
+  } else swiatlo(gracz.x, gracz.y, wysokosc(gracz.x, gracz.y), 11, 0.95);
+  if (ladownik) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
+  for (const z of zolnierze) if (z.widoczny && !z.lokalny) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
+  g.globalCompositeOperation = 'source-over';
+  if (n < 1) { g.fillStyle = `rgba(255,110,40,${(1 - Math.abs(2 * n - 1)) * 0.14})`; g.fillRect(0, 0, W, H); }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(NOC_CV, 0, 0); ctx.restore();
 }
 
 function pyl(kx, ky) {                                    // pył przy przyziemieniu i poświata silników
@@ -1546,7 +1590,9 @@ function rysuj() {
   ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   const [gx, gy] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y)));
-  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (gracz.jazda ? 82 : 60) * A;
+  const ciemno = noc(gracz.x);
+  if (ciemno > 0) nocNaEkranie(kx, ky, ciemno);
+  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
   gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
@@ -1563,7 +1609,7 @@ function rysuj() {
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y));
     const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
-    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${NAZWY_BIOMOW[b]}</b> · wys. <b>${hg.toFixed(1)} m</b>`;
+    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${NAZWY_BIOMOW[b]}</b> · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
     document.getElementById('stat').innerHTML = `prędkość <b>${Math.round(v * 3.6)} km/h</b>${turbo ? ' · <b>TURBO</b>' : ''}<br>`
       + `FPS <b>${Math.round(stat.fps)}</b> · teren <b>${stat.genMs.toFixed(1)} ms</b>/kawałek<br>`
       + `liczonych <b>${stat.genNaS.toFixed(0)}/s</b> · w pamięci <b>${kawalki.size}</b> · brak w kadrze <b>${stat.brak}</b>`;
@@ -1611,7 +1657,7 @@ const siec = {
     if (!m || m.id === this.id) return;
     if (m.typ === 'kto') { this.wyslano = 0; return; }
     if (m.typ === 'pa') { for (const [s, r] of this.zdalni) if (r.id === m.id) this.usun(s); this.odswiezPanel(); return; }
-    if (m.typ === 'laduj') { if (m.z === S && orbita.aktywna) { orbitaLaduj([m.x, m.y], true); komunikat(`${m.nick} sprowadza lądownik: oddział schodzi razem.`); } return; }
+    if (m.typ === 'laduj') { if (m.z === S && orbita.aktywna) { if (Number.isFinite(m.c)) zegar.przes = m.c; orbitaLaduj([m.x, m.y], true); komunikat(`${m.nick} sprowadza lądownik: oddział schodzi razem.`); } return; }
     if (m.typ === 'planeta') { if (m.z !== S) { nowaPlaneta(m.z, true); komunikat(`${m.nick} prowadzi oddział na planetę ${P.nazwa}.`); } return; }
     if (m.typ !== 'stan') return;
     if (m.z !== S) {
@@ -1733,7 +1779,7 @@ const siec = {
     for (const s of [...this.zdalni.keys()]) if (!sa.has(s)) this.usun(s);
   },
   laduj(m) {                                            // pierwszy lądujący zabiera oddział
-    if (this.tryb === 'lokalne') this.kanal.postMessage({ typ: 'laduj', id: this.id, z: S, x: m[0], y: m[1], nick: this.nick });
+    if (this.tryb === 'lokalne') this.kanal.postMessage({ typ: 'laduj', id: this.id, z: S, x: m[0], y: m[1], c: zegar.przes, nick: this.nick });
     this.wyslano = 0;
   },
   zglosWrak(co = 'wrak') {                              // serwer gry zapisuje, kto odnalazł wrak i holokron (api/planety.php)
@@ -2045,6 +2091,11 @@ function rysujOrbite() {
   ctx.fillStyle = '#0b1420'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   ctx.translate(cx, cy); ctx.rotate(Math.PI / 4); ctx.scale(s, s);
   ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.cv, -ORB_PX / 2, -ORB_PX / 2);
+  for (let u = -ORB_PX / 2; u < ORB_PX / 2; u += 2) {                // nocna strona i pas zmierzchu (słońce idzie wzdłuż x)
+    const n = noc((u + 1) * ORB_M);
+    if (n > 0) { ctx.fillStyle = `rgba(2,4,14,${n * 0.8})`; ctx.fillRect(u, -ORB_PX / 2, 2.2, ORB_PX); }
+    if (n > 0 && n < 1) { ctx.fillStyle = `rgba(255,120,50,${(1 - Math.abs(2 * n - 1)) * 0.22})`; ctx.fillRect(u, -ORB_PX / 2, 2.2, ORB_PX); }
+  }
   if (orbita.wiersz < ORB_PX) {                                     // linia skanu
     const y = orbita.wiersz - ORB_PX / 2; ctx.fillStyle = 'rgba(140,240,255,.8)'; ctx.fillRect(-ORB_PX / 2, y - 0.6, ORB_PX, 1.2);
   } else if (wrak) {                                                // anomalia metalu: przybliżone koło
@@ -2067,10 +2118,12 @@ function rysujOrbite() {
     const [a, b] = naEkran(...orbita.cel); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.moveTo(a - 15, b); ctx.lineTo(a - 5, b); ctx.moveTo(a + 5, b); ctx.lineTo(a + 15, b);
     ctx.moveTo(a, b - 15); ctx.lineTo(a, b - 5); ctx.moveTo(a, b + 5); ctx.lineTo(a, b + 15); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO', a + 14, b - 10);
+    ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO · ' + poraDnia(orbita.cel[0]), a + 14, b - 10);
   }
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(`ORBITA · ${P.nazwa}`, cx, cy - R - 22);
+  ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
+  ctx.fillText(`doba ${P.doba} h · czas na orbicie ×${ORB_PRZYSP} · cień to noc`, cx, cy - R - 6);
   ctx.textAlign = 'left';
 }
 function orbitaKlik(mx, my) {
@@ -2206,7 +2259,7 @@ let t0 = performance.now();
 (function petla(t) {
   const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
   if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
-  if (orbita.aktywna) { siec.krok(dt); orbitaSkan(); rysujOrbite(); } else { ruch(dt); rysuj(); }
+  if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); orbitaSkan(); rysujOrbite(); } else { ruch(dt); rysuj(); }
   requestAnimationFrame(petla);
 })(t0);
 </script>

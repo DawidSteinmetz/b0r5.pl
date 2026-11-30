@@ -2,7 +2,7 @@
 -- PLIK WYNIKOWY: nie edytuj. Zmiany schematu dopisuj jako nową migrację w api/migracje/
 -- i przebuduj: node narzedzia/sql/zbuduj.js
 -- Działającą bazę aktualizuj pojedynczymi migracjami, nie tym plikiem.
--- Zawiera migracje 001–115 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
+-- Zawiera migracje 001–119 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
 -- Prywatnych paczek danych (archiwum/sql/, poza gitem) tu nie ma — importuje się je osobno.
 
 -- =====================================================================
@@ -24423,3 +24423,143 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v115-wywiad-rynek', 'Wywiad, etap 3: rynek raportów, spreparowane raporty, awans szpiegów')
 ON DUPLICATE KEY UPDATE opis=VALUES(opis);
+
+-- =====================================================================
+-- migracje/116_planety_wyprawy.sql
+-- =====================================================================
+
+-- Wyprawy na dzikie planety z ziarna (narzedzia/planety/MECHANIKA.md 12, api/planety.php): kilku graczy ląduje
+-- jednym statkiem desantowym na tej samej planecie (to samo ziarno) i każdy prowadzi innego szturmowca z oddziału
+-- 12 miejsc (0–7 piesi, 8–11 na śmigaczach). planety_wyprawy — wyprawa (ziarno, start, ostatnia aktywność);
+-- planety_wyprawy_gracze — zajęte miejsca i ostatni stan ruchu gracza (pozycja, śmigacz), odświeżany ok. 4 razy
+-- na sekundę. Teren nie trafia do SQL: liczy się po stronie przeglądarki z ziarna.
+
+CREATE TABLE IF NOT EXISTS planety_wyprawy (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  ziarno INT UNSIGNED NOT NULL,
+  utworzono_utc DATETIME(3) NOT NULL,
+  aktywnosc_utc DATETIME(3) NOT NULL,
+  KEY ix_planety_wyprawy_ziarno (ziarno, aktywnosc_utc)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS planety_wyprawy_gracze (
+  wyprawa_id BIGINT UNSIGNED NOT NULL,
+  slot TINYINT UNSIGNED NOT NULL,
+  konto_login VARCHAR(64) NOT NULL,
+  rola VARCHAR(20) NOT NULL DEFAULT 'zwiadowca',
+  x FLOAT NOT NULL DEFAULT 0,
+  y FLOAT NOT NULL DEFAULT 0,
+  stan VARCHAR(500) NOT NULL DEFAULT '{}',
+  dolaczyl_utc DATETIME(3) NOT NULL,
+  ts_utc DATETIME(3) NOT NULL,
+  PRIMARY KEY (wyprawa_id, slot),
+  UNIQUE KEY ux_planety_wyprawy_gracz (wyprawa_id, konto_login),
+  FOREIGN KEY (wyprawa_id) REFERENCES planety_wyprawy (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v116-planety-wyprawy', 'Wyprawy na dzikie planety z ziarna: wspólny desant, miejsca w oddziale i ruch graczy')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/117_gwiazdy_katalog_wrak_jedi.sql
+-- =====================================================================
+
+-- Gwiazdy szumu w bazie (narzedzia/planety/MECHANIKA.md 13): gwiazda tła z ziarna (js/rdzen/gwiazdy_tla.js,
+-- api/gwiazdy_tla.php) trafia do katalogu, gdy skok floty kończy się w odległości do 1 pc od niej. Klucz to
+-- (wersja generatora, kafel, numer) — z niego serwer odtwarza gwiazdę, jej dzikie planety i ziarna planet.
+-- planety_wraki: wraki na dzikich planetach. Wrak Jedi koło Zephyrii dostaje gwiazdę i ziarno losowo przy
+-- pierwszym użyciu (nikt, także autor kodu, nie zna miejsca, MG widzi je w API). Wymaga 116.
+
+CREATE TABLE IF NOT EXISTS gwiazdy_katalog (
+  wersja TINYINT UNSIGNED NOT NULL,
+  tx SMALLINT UNSIGNED NOT NULL,
+  ty SMALLINT UNSIGNED NOT NULL,
+  nr SMALLINT UNSIGNED NOT NULL,
+  oznaczenie VARCHAR(40) NOT NULL,
+  x DOUBLE NOT NULL,
+  y DOUBLE NOT NULL,
+  klasa VARCHAR(4) NOT NULL,
+  typ VARCHAR(12) NOT NULL,
+  towarzysz VARCHAR(12) NULL,
+  planety TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  odkryl_obiekt_id BIGINT UNSIGNED NULL,
+  odkryto_utc DATETIME NOT NULL,
+  PRIMARY KEY (wersja, tx, ty, nr),
+  KEY ix_gwiazdy_katalog_xy (x, y)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS planety_wraki (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  rodzaj VARCHAR(30) NOT NULL,
+  wersja TINYINT UNSIGNED NOT NULL,
+  tx SMALLINT UNSIGNED NOT NULL,
+  ty SMALLINT UNSIGNED NOT NULL,
+  nr SMALLINT UNSIGNED NOT NULL,
+  planeta_nr TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  ziarno INT UNSIGNED NOT NULL,
+  utworzono_utc DATETIME NOT NULL,
+  odnaleziono_utc DATETIME NULL,
+  odnalazl_konto VARCHAR(64) NULL,
+  UNIQUE KEY ux_planety_wraki_rodzaj (rodzaj),
+  KEY ix_planety_wraki_gwiazda (wersja, tx, ty, nr)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v117-gwiazdy-katalog-wrak-jedi', 'Katalog gwiazd szumu odkrytych skokiem floty i wraki na dzikich planetach (wrak Jedi koło Zephyrii)')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/118_wrak_holokron.sql
+-- =====================================================================
+
+-- Śledztwo przy wraku Jedi (narzedzia/planety/MECHANIKA.md 13): kto pierwszy znalazł holokron na końcu tropu
+-- (wrak → obóz ocalałych → jaskinia). Zgłasza prototyp przez api/?a=wrak_zglos {co: 'holokron'}. Wymaga 117.
+
+-- Ponowne wykonanie bezpieczne: kolumny dodawane tylko, gdy ich nie ma.
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'planety_wraki' AND column_name = 'holokron_utc');
+SET @sql := IF(@jest = 0, 'ALTER TABLE planety_wraki ADD COLUMN holokron_utc DATETIME NULL AFTER odnalazl_konto, ADD COLUMN holokron_konto VARCHAR(64) NULL AFTER holokron_utc', 'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v118-wrak-holokron', 'Wrak Jedi: zapis pierwszego znalazcy holokronu')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/119_nasluch_sygnal.sql
+-- =====================================================================
+
+-- Nasłuch sygnału awaryjnego wraku Jedi (narzedzia/planety/MECHANIKA.md 14). Wymaga 117.
+--   nasluch_moduly     — kartridż nasłuchu przyznany kontu (artefakt); po instalacji w HOLOLINK pojawia się
+--                        aplikacja „Nasłuch”. Kapitan Dave Stingert (ISB-2137) dostaje go od razu.
+--   czujniki_odkrycia  — co czujniki jednostki zobaczyły po wyjściu ze skoku poza znanym układem: gwiazda szumu,
+--                        ukryta planeta z bazy (od razu staje się widoczna dla kont jednostki) albo pusta przestrzeń.
+
+CREATE TABLE IF NOT EXISTS nasluch_moduly (
+  konto_login VARCHAR(64) NOT NULL,
+  przyznano_utc DATETIME NOT NULL,
+  przyznal VARCHAR(64) NULL,
+  zainstalowano_utc DATETIME NULL,
+  proby INT UNSIGNED NOT NULL DEFAULT 0,
+  odkodowano_utc DATETIME NULL,
+  PRIMARY KEY (konto_login)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS czujniki_odkrycia (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  obiekt_id BIGINT UNSIGNED NOT NULL,
+  rodzaj VARCHAR(16) NOT NULL,          -- gwiazda | planeta | pusto
+  opis VARCHAR(255) NOT NULL,
+  x DOUBLE NOT NULL,
+  y DOUBLE NOT NULL,
+  planeta_id INT UNSIGNED NULL,
+  utc DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_czujniki_obiekt (obiekt_id, utc)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO nasluch_moduly (konto_login, przyznano_utc, przyznal) VALUES ('ISB-2137', UTC_TIMESTAMP(), 'fabuła: wrak Jedi');
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v119-nasluch-sygnal', 'Kartridż nasłuchu, sygnał awaryjny wraku Jedi, odkrycia czujników po skoku')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);

@@ -2,7 +2,7 @@
 // dokąd leci i gdzie stoją statki jej firm. Dane astronawigacyjne są pobierane z SQL
 // przez API i buforowane przez service worker do pracy bez zasięgu.
 
-import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata } from '../rdzen/narzedzia.js';
 import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
@@ -2728,6 +2728,22 @@ export default {
 
     // Blok lotu podświetlnego dla floty: trwający lot (przerwij) albo wyliczenie i rozkaz lotu do celu.
     // Karta punktu mapy dla dowódcy floty: krok 1 — skok albo lot; krok 3 — szczegóły i rozkaz.
+    // Gwiazda szumu skatalogowana skokiem floty (api/planety.php, narzedzia/planety/MECHANIKA.md 13): jej dzikie planety.
+    // „Orbita planety” otwiera prototyp planety z ziarnem (krok 2: orbita, 3: lądownik, 4: oddział na powierzchni).
+    function sekcjaGwiazdySzumu(x, y) {
+      const sekcja = h('div');
+      api('gwiazda_szumu', undefined, { x, y }).then((d) => {
+        const g = d?.gwiazda; if (!g) return;
+        const adres = (p) => new URL(`../../narzedzia/planety/prototyp/#z${p.ziarno}&w=${p.w}`, import.meta.url).href;
+        sekcja.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Gwiazda szumu ${g.oznaczenie} · ${g.typ} (skatalogowana)`),
+          d.planety.length
+            ? h('div.rzad', { style: 'margin-top:6px;flex-wrap:wrap' }, ...d.planety.map((p) =>
+              h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres(p), '_blank', 'noopener') }, `Orbita planety ${p.nr + 1}`)))
+            : h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.'));
+      }).catch(() => {});
+      return sekcja;
+    }
+
     function sekcjaPunktu(pkt) {
       const sekcja = h('div.mapa-nawigacja');
       zLadowaniem(sekcja, pobierzFlotyNawigacji(), 'Przeliczanie współrzędnych').then((dane) => {
@@ -2739,7 +2755,11 @@ export default {
         const opcja = (napis, opis, akcja) => h('button.przycisk.mapa-krok-opcja', { type: 'button', onclick: akcja }, h('span', napis), opis ? h('small', opis) : null);
         const krok1 = () => h('div', wyborFloty(floty, (nowa) => { f = nowa; k.zamien(null, krok1()); }), wTokuFloty(f),
           h('div.mapa-krok-lista',
-            opcja('Skok w nadprzestrzeń', 'szybko, z obliczeniami i obrotem', () => krokSkoku(k, { flota_id: f.id, ...cel })),
+            // Punkt poza znanymi układami: skok w nieznane. Po wyjściu czujniki (ok. 1 pc) katalogują gwiazdę szumu,
+            // dodają nieznany układ do map albo meldują pustą przestrzeń (api/nasluch.php, dziennik w aplikacji Nasłuch).
+            pkt.k || zegarSwiata().instancja
+              ? opcja('Skok w nadprzestrzeń', 'szybko, z obliczeniami i obrotem', () => krokSkoku(k, { flota_id: f.id, ...cel }))
+              : opcja('Skok w nieznane', 'poza mapą nawigacyjną; po wyjściu czujniki zbadają okolicę (ok. 1 pc)', () => krokSkoku(k, { flota_id: f.id, ...cel })),
             opcja('Lot podświetlny', pkt.k ? 'w układzie: ostrożnie, minuty–godziny' : 'silniki podświetlne', () => krokLotu(k, f, cel))));
         k.dalej(null, krok1());
         sekcja.append(h('div.slaby.maly-tekst', 'Nawigacja floty'), k.el);
@@ -3268,6 +3288,7 @@ export default {
             k ? wiersz('Od słońca', odlKm(Math.hypot(k[0], k[1]))) : null,
             odPlanety != null ? wiersz(`Od planety ${uklad.nazwa}`, odlKm(odPlanety)) : null,
             moj ? h('tr', h('th', 'Odległość od ciebie'), zywa(() => opisOdleglosci(pozycjaTeraz(mojZnacznik()), { x, y, k: k || null }) ?? (odl !== null ? `${liczba(odl, 1)} pc` : null))) : null),
+          k || zegarSwiata().instancja ? null : sekcjaGwiazdySzumu(x, y),
           sekcjaPunktu(obiekt.punkt));
       } else {
         const s = obiekt.szlak;
@@ -3872,6 +3893,9 @@ export default {
       widokGotowy = true;
       ladowanie.remove();
       odswiez();
+      // Wejście z innej aplikacji (np. Nasłuch: odkodowana pozycja nadawcy) — przelot i karta punktu.
+      const pp = ctx.parametr?.punkt;
+      if (pp && Number.isFinite(+pp.x) && Number.isFinite(+pp.y)) przelec(+pp.x, +pp.y, Math.max(skala, 0.6), () => wybierz({ punkt: { x: +pp.x, y: +pp.y } }));
     }).catch(() => {
       wyczysc(ladowanie).append(h('div.komunikat.blad', 'Baza astronawigacyjna niedostępna. Połącz się z holonetem, aby ją pobrać.'));
     });

@@ -1401,3 +1401,21 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-drzewo[open] > summary .rzad > b::before { content: '▾ '; }
 .mapa-ttd-drzewo[open] > summary { margin-bottom: 6px; }
 .mapa-ttd-skrot { margin-top: 2px; }
+/* Nasłuch (js/aplikacje/nasluch.js) i instalacja kartridża z pulpitu */
+.nasluch { max-width: 760px; }
+.nasluch-plotno { display: block; width: 100%; height: auto; aspect-ratio: 640 / 150; border: 1px solid var(--linia); border-radius: var(--promien); background: #05080a; margin: 8px 0 12px; }
+.nasluch-etapy { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.nasluch-etap { border: 1px solid var(--linia); border-radius: var(--promien); padding: 8px 12px 10px; margin: 0; min-width: 0; transition: opacity 0.3s; }
+.nasluch-etap.wyciszony { opacity: 0.55; }
+.nasluch-etap legend { display: flex; gap: 12px; padding: 0 6px; }
+.nasluch-etap legend b { color: var(--akcent); font-weight: normal; font-variant-numeric: tabular-nums; }
+.nasluch-etap.wyciszony legend b { color: var(--tekst-slaby); }
+.nasluch-param { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
+.nasluch-wiersz { display: flex; gap: 6px; align-items: center; }
+.nasluch-wiersz input { flex: 1; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.nasluch-tekst { margin-top: 4px; padding: 10px 12px; border: 1px dashed var(--linia); border-radius: var(--promien); font-family: var(--lat); font-size: 13px; line-height: 1.6; color: var(--tekst-slaby); word-break: break-word; }
+.nasluch-tekst.czysty { color: var(--ok); border-style: solid; }
+.kafel-kartridz { color: var(--zph); animation: pulsuj 1.6s ease-in-out infinite; }
+.instalacja-kartridza { z-index: 20; background: rgba(5, 8, 10, 0.94); }
+.nasluch input:not([type="range"]) { background: rgba(0, 0, 0, 0.35); border: 1px solid var(--linia); border-radius: 4px; padding: 6px 8px; min-height: 36px; }
+.nasluch input:not([type="range"]):focus { border-color: var(--akcent); outline: none; }

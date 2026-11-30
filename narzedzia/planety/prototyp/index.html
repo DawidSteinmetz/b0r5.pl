@@ -1,0 +1,2680 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dzika planeta</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Jeden ekran: płótno z izometrią na całość, panel planety w lewym górnym rogu. Świat gry jest zawsze ciemny. */
+:root { --mgla: #0d1014; --panel: rgba(13,16,20,.82); --tekst: #e6e2d6; --przygaszony: #9a978c; --akcent: #e0a040;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color-scheme: dark; }
+html, body { height: 100%; }
+body { background: var(--mgla); color: var(--tekst); overflow: hidden; font: 14px/1.4 system-ui, sans-serif; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+#panel { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
+  background: var(--panel); border: 1px solid #2a2f36; padding: 10px 12px; max-width: min(320px, calc(100vw - 32px)); display: grid; gap: 4px; }
+#panel h1 { margin: 0; font: 600 17px/1.2 system-ui, sans-serif; letter-spacing: .02em; }
+#panel .w { font: 12px/1.5 var(--mono); color: var(--przygaszony); font-variant-numeric: tabular-nums; }
+#panel .w b { color: var(--tekst); font-weight: 500; }
+#panel .przyciski { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+#panel button { background: transparent; color: var(--akcent); border: 1px solid var(--akcent);
+  padding: 5px 10px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+#panel button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
+#panel label { font: 12px var(--mono); color: var(--przygaszony); display: flex; gap: 6px; align-items: center; }
+#panel select { background: #11161b; color: var(--tekst); border: 1px solid #2a2f36; font: 12px var(--mono); padding: 3px; }
+#oddzial { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(44px + env(safe-area-inset-bottom, 0px)); width: min(430px, calc(100vw - 32px));
+  max-height: calc(100vh - 400px); overflow: auto; background: rgba(4,18,26,.9); border: 1px solid rgba(120,230,255,.5); padding: 8px 10px; font: 12px var(--mono); color: #cfeff8; z-index: 3; }
+#oddzial h3 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; letter-spacing: .08em; color: #8fe6ff; }
+#oddzial .lista { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+#oddzial .lista button { display: grid; gap: 0; text-align: left; background: transparent; color: #cfeff8; border: 1px solid transparent; padding: 3px 6px; font: 12px var(--mono); cursor: pointer; }
+#oddzial .lista button:disabled { opacity: .5; cursor: default; }
+#oddzial .lista button.wybrany { border-color: #8fe6ff; background: rgba(120,230,255,.12); }
+#oddzial .lista button small { color: #7fa9b4; font-size: 10px; }
+#oddzial .rozkazy { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+#oddzial .rozkazy button { background: transparent; color: #8fe6ff; border: 1px solid #8fe6ff; padding: 5px 9px; font: 600 11px system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+#oddzial .rozkazy button.aktywny { background: #8fe6ff; color: #04121a; }
+#oddzial .rozkazy button:disabled { opacity: .4; cursor: default; }
+#oddzial .rada { margin-top: 6px; color: #7fa9b4; }
+@media (max-width: 760px) { #oddzial { max-height: 40vh; bottom: 76px; } #oddzial .lista { grid-template-columns: 1fr; } }
+#akcje { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; }
+#akcje button { position: relative; width: 50px; height: 50px; display: grid; place-items: center; background: var(--panel); border: 1px solid #39424c; color: #cfe3ea; cursor: pointer; padding: 0; }
+#akcje button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#akcje button i { position: absolute; right: 3px; bottom: 1px; font: 600 10px var(--mono); font-style: normal; color: var(--przygaszony); }
+#akcje button.aktywny { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(224,160,64,.35) inset; }
+#akcje button:disabled { opacity: .35; cursor: default; }
+#akcje button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
+:is(#probki, #sledztwo) { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: min(330px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px); overflow: auto; background: rgba(13,16,20,.92); border: 1px solid #3b4a3a; padding: 10px 12px; font: 12px/1.45 var(--mono); color: var(--tekst); display: grid; gap: 6px; }
+:is(#probki, #sledztwo) .ph { display: flex; justify-content: space-between; align-items: center; font: 600 15px system-ui, sans-serif; }
+:is(#probki, #sledztwo) .ph button { background: none; border: 0; color: var(--tekst); font-size: 20px; cursor: pointer; }
+:is(#probki, #sledztwo) .sekcja { color: var(--przygaszony); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin-top: 4px; }
+:is(#probki, #sledztwo) .pobierz { text-align: left; background: #151b17; color: #d8e6c8; border: 1px solid #3b4a3a; padding: 6px 8px; font: 12px var(--mono); cursor: pointer; }
+:is(#probki, #sledztwo) .pobierz:disabled { opacity: .5; }
+:is(#probki, #sledztwo) .pobierz span { color: var(--akcent); }
+:is(#probki, #sledztwo) .probka { border-left: 2px solid var(--akcent); padding-left: 8px; color: var(--przygaszony); }
+:is(#probki, #sledztwo) .probka b { color: var(--tekst); font-weight: 500; display: block; }
+:is(#probki, #sledztwo) .pusto { color: var(--przygaszony); }
+:is(#probki, #sledztwo) .pasek { height: 4px; background: #222; } #probki .pasek div { height: 100%; width: 0; background: var(--akcent); }
+@media (max-width: 760px) { #pomoc { display: none; } }
+[hidden] { display: none !important; }
+#orbitaPanel { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; background: var(--panel); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; }
+#orbitaPanel button { background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+#orbitaPanel button:disabled { opacity: .4; cursor: default; }
+#generator { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); right: 16px; width: min(330px, calc(100vw - 32px)); background: var(--panel);
+  border: 1px solid rgba(120,230,255,.5); padding: 10px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 8px; max-height: calc(100vh - 160px); overflow: auto; }
+#generator label { display: grid; gap: 3px; } #generator label span { color: var(--akcent); }
+#generator input[type=number] { width: 100%; background: #061018; color: #cfeff8; border: 1px solid rgba(120,230,255,.35); padding: 5px; font: 12px var(--mono); box-sizing: border-box; }
+#generator input[type=range] { width: 100%; } #generator .rejony { display: flex; flex-wrap: wrap; gap: 4px 10px; } #generator .rejony i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; }
+#generator h4 { margin: 4px 0 0; font: 600 11px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8fe6ff; }
+#generator select { width: 100%; background: #061018; color: #cfeff8; border: 1px solid rgba(120,230,255,.35); padding: 5px; font: 12px var(--mono); max-width: 100%; }
+#generator button { justify-self: start; background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+#woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
+  background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 5px; }
+#woda .pas { height: 8px; background: rgba(120,230,255,.15); } #woda .pas div { height: 100%; width: 100%; }
+#pomin { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--panel); color: var(--akcent);
+  border: 1px solid var(--akcent); padding: 8px 14px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+#komunikat { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
+  background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
+#pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h1 id="nazwa">…</h1>
+  <div class="w" id="info"></div>
+  <div class="w" id="poz"></div>
+  <div class="w" id="stat"></div>
+  <div class="przyciski">
+    <label for="rola">Rola <select id="rola"><option value="zwiadowca">Zwiadowca</option><option value="naukowiec">Naukowiec</option></select></label>
+    <button type="button" id="nowa">Nowa planeta</button>
+  </div>
+  <div class="w" id="druzyna"></div>
+  <div class="przyciski"><label for="slot">Szturmowiec <select id="slot"></select></label></div>
+</div>
+<div id="oddzial" hidden></div>
+<div id="akcje">
+  <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
+  <button type="button" id="zaplon" title="Zapłon silnika śmigacza (Z)" aria-label="Zapłon"><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg><i>Z</i></button>
+  <button type="button" id="turbo" title="Turbo za kursorem (T), wymaga zapłonu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
+  <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
+  <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/></svg><i>R</i></button>
+  <button type="button" id="zbadaj" title="Zbadaj (F): wrak, obóz, jaskinia" aria-label="Zbadaj"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/></svg><i>F</i></button>
+  <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
+</div>
+<div id="probki" hidden></div>
+<div id="sledztwo" hidden></div>
+<div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.</span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button><button type="button" id="genPrzycisk">Presety planety</button></div>
+<div id="generator" hidden></div>
+<div id="komunikat" hidden></div>
+<button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
+<div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
+<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · F: zbadaj (wrak, tropy) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
+<script>
+'use strict';
+// PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
+// w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Kroki: orbita, lądownik (skan spod chmur), oczy
+// szturmowca; wrak Jedi tylko na planecie z żetonem w. Bez fauny.
+
+// ---------- Jądro ziarna: hash na liczbach całkowitych (ten sam wzór da się przepisać 1:1 do PHP) ----------
+function hash(s, x, y) {
+  let h = Math.imul((s | 0) ^ 0x9E3779B9, 0x85EBCA6B);
+  h = Math.imul(h ^ (x | 0), 0x27D4EB2D); h ^= h >>> 15;
+  h = Math.imul(h ^ (y | 0), 0x85EBCA6B); h ^= h >>> 13;
+  h = Math.imul(h, 0xC2B2AE35); h ^= h >>> 16;
+  return h >>> 0;
+}
+const los = (s, x, y) => hash(s, x, y) / 4294967296;            // 0…1
+function szum(s, x, y) {                                          // szum wartości, −1…1
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = los(s, xi, yi), b = los(s, xi + 1, yi), c = los(s, xi, yi + 1), d = los(s, xi + 1, yi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function fbm(s, x, y, okt) {
+  let w = 0, a = 1, n = 0;
+  for (let i = 0; i < okt; i++) { w += szum(s + i * 101, x, y) * a; n += a; a *= 0.5; x *= 2.03; y *= 2.03; }
+  return w / n;
+}
+
+// ---------- Planeta z ziarna ----------
+// Umiarkowana planeta tylko przy gwiazdach F, G, K, M (udziały jak w api/astro.php, bez O, B, A, WD, RG).
+const GWIAZDY = {
+  F: { nazwa: 'żółtobiała', udzial: 8,  swiatlo: [248, 247, 255], rosliny: [52, 138, 112] },
+  G: { nazwa: 'żółta',      udzial: 15, swiatlo: [255, 244, 225], rosliny: [74, 138, 58] },
+  K: { nazwa: 'pomarańczowa', udzial: 25, swiatlo: [255, 214, 170], rosliny: [112, 128, 48] },
+  M: { nazwa: 'czerwony karzeł', udzial: 40, swiatlo: [255, 178, 135], rosliny: [52, 36, 58] },
+};
+function planeta(z) {
+  let r = hash(z, 1, 0) % 88, typ = 'M';
+  for (const [t, g] of Object.entries(GWIAZDY)) { if (r < g.udzial) { typ = t; break; } r -= g.udzial; }
+  const L = 'ABCDEFGHJKLMNPRSTVXZ';
+  return {
+    z, typ, g: GWIAZDY[typ],
+    nazwa: L[hash(z, 2, 0) % 20] + L[hash(z, 3, 0) % 20] + '-' + String(hash(z, 4, 0) % 10000).padStart(4, '0') + ' ' + 'bcd'[hash(z, 5, 0) % 3],
+    morze: 4 + los(z, 6, 0) * 10,          // przesunięcie poziomu morza (m) — udział lądów
+    wilg: (los(z, 7, 0) - 0.5) * 0.5,       // ogólna wilgotność
+    gory: 0.6 + los(z, 8, 0) * 0.8,         // „szorstkość” gór
+    doba: 18 + hash(z, 9, 0) % 20,
+    srednica: Math.round((6000 + hash(z, 17, 0) % 14000) / 100) * 100,   // km; świat gry: obwód 64 km na 12 742 km średnicy
+    ksiezyce: hash(z, 18, 0) % 4,
+    miasto: false, zabudowa: 70, oceany: 1, rejony: 6,                // planeta-miasto (MECHANIKA.md 19)
+    cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
+    kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
+    // Presety generatora (MECHANIKA.md 15): po 12 stopni w czterech kategoriach, z ziarna albo z adresu (&k= &b= &l= &g=).
+    preset: { kont: 1 + hash(z, 12, 0) % 12, brzeg: 1 + hash(z, 13, 0) % 12, las: 1 + hash(z, 14, 0) % 12, gory: 1 + hash(z, 15, 0) % 12 },
+  };
+}
+
+// ---------- Presety: rozdrobnienie lądów, linia brzegowa, lasy, góry ----------
+const PRESETY = {
+  kont: { nazwa: 'Rozdrobnienie kontynentów', stopnie: ['jeden duży kontynent otoczony wodą', 'dwa duże kontynenty', 'trzy kontynenty', 'cztery kontynenty',
+    'pięć kontynentów', 'sześć kontynentów', 'siedem kontynentów (typ ziemski)', 'wiele średnich lądów wśród oceanów', 'bardzo dużo lądów różnej wielkości',
+    'mrowie dużych wysp na oceanie', 'setki wysepek na oceanie', 'mrowie malutkich wysepek, wiele wulkanicznych'] },
+  brzeg: { nazwa: 'Linia brzegowa', stopnie: ['niemal gładka', 'bardzo łagodna', 'łagodna', 'lekko falista', 'falista', 'urozmaicona',
+    'losowa: od gładkiej do poszarpanej (typ ziemski)', 'wyraźnie wcięta', 'zatokowa', 'poszarpana', 'mocno poszarpana', 'bardzo poszarpana, fiordy'] },
+  las: { nazwa: 'Udział lasu', stopnie: ['pustynia, lasu niemal brak (jak Tatooine)', 'step i pustynia', 'sucha sawanna', 'rzadkie zagajniki', 'kępy lasu',
+    'łąki i lasy', 'pół na pół', 'lasy przeważają', 'gęste lasy, polany', 'puszcza z polanami', 'prawie sama puszcza', 'cały glob w lesie (jak Endor)'] },
+  gory: { nazwa: 'Udział gór', stopnie: ['niemal równa', 'prawie płaska', 'pagórki', 'nieliczne pasma', 'kilka pasm', 'umiarkowanie górzysta',
+    'górzysta', 'dużo gór', 'przeważają góry', 'wyżyny i góry', 'prawie same góry', 'niemal same góry'] },
+};
+const LAD_UDZIAL = [0.30, 0.33, 0.35, 0.35, 0.34, 0.32, 0.29, 0.35, 0.33, 0.25, 0.12, 0.06];   // udział lądu w dysku orbity
+const LAS_UDZIAL = [0.005, 0.04, 0.1, 0.18, 0.26, 0.34, 0.45, 0.55, 0.66, 0.77, 0.88, 0.98];
+const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.92];
+// ---------- Doba planety: słońce wędruje wzdłuż osi x świata ----------
+// Jedna doba planety (P.doba godzin) trwa P.doba minut gry; zegar jest wspólny dla wszystkich (czas rzeczywisty
+// + przesunięcie). Na orbicie czas płynie 40× szybciej — widać, jak terminator przesuwa się po planecie — i można
+// poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba różnicy czasu słonecznego.
+let OBW_M = 64000;                                  // obwód planety (m): mapa świata OBW_M × OBW_M/2; z średnicy (64 km ≙ 12 742 km)
+const ORB_PRZYSP = 40;
+const zegar = { przes: 0 };
+const czasPlanety = () => Date.now() / 1000 + zegar.przes;
+function fazaDnia(x) { const d = P.doba * 60; return ((czasPlanety() / d + los(S, 16, 0) + x / OBW_M) % 1 + 1) % 1; }   // 0 północ, 0,5 południe
+const slonce = (x) => -Math.cos(2 * Math.PI * fazaDnia(x));                       // −1 północ … 1 południe
+const noc = (x) => Math.max(0, Math.min(1, (0.06 - slonce(x)) / 0.2));             // 0 dzień … 1 pełna noc
+function poraDnia(x) {
+  const f = fazaDnia(x), g = Math.floor(f * P.doba), m = Math.floor((f * P.doba - g) * 60), n = noc(x);
+  const pora = n >= 1 ? 'noc' : n <= 0 ? (slonce(x) < 0.3 ? (f < 0.5 ? 'rano' : 'wieczór') : 'dzień') : f < 0.5 ? 'świt' : 'zmierzch';
+  return `${String(g).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${pora}`;
+}
+// Kąt między dwoma punktami kuli (rad) — kontynenty to „czapy” wokół środków na kuli, więc nie ma szwu ani biegunów.
+const katKuli = (lo1, la1, lo2, la2) => Math.acos(Math.max(-1, Math.min(1, Math.sin(la1) * Math.sin(la2) + Math.cos(la1) * Math.cos(la2) * Math.cos(lo1 - lo2))));
+const naKule = (x, y) => [x / OBW_M * 2 * Math.PI, Math.max(-Math.PI / 2, Math.min(Math.PI / 2, -y / OBW_M * 2 * Math.PI))];
+const kwantyl = (a, q) => { const b = Float64Array.from(a).sort(); return b[Math.max(0, Math.min(b.length - 1, Math.floor(q * b.length)))]; };
+// Kalibracja po wyborze presetów: poziom morza, próg lasu i próg gór z próbek dysku, żeby udziały były takie jak w tabeli.
+function kalibruj() {
+  const pr = P.preset, k = pr.kont;
+  P.centra = [];
+  if (k <= 7) {                                          // kontynenty: środki rozstawione z ziarna, jak najdalej od siebie
+    // Promień kątowy czapy o polu (udział lądu × 1,15 / k) powierzchni kuli.
+    const th = Math.acos(1 - 2 * Math.min(0.45, 1.15 * LAD_UDZIAL[k - 1] / k));
+    for (let n = 0, proba = 0; n < k && proba < 2000; proba++) {
+      const lon = los(S + 40, proba, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 40, proba, 1) - 1) * 0.8;
+      const c = [lon, lat, th * (0.85 + los(S + 40, proba, 2) * 0.3)];
+      const odstep = 2 * th * Math.max(0.6, 1.1 - proba / 1500);
+      if (P.centra.some((d) => katKuli(d[0], d[1], c[0], c[1]) < odstep)) continue;
+      P.centra.push(c); n++;
+    }
+  }
+  P.c0 = 0; P.wilg = 0; P.m0 = 9;
+  const c = [], m = [], g = [], zb = [];
+  for (let i = 0; i < 3000; i++) {
+    const lon = los(S + 41, i, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 41, i, 1) - 1);       // równomiernie na kuli
+    const x = lon / (2 * Math.PI) * OBW_M, y = -lat / (2 * Math.PI) * OBW_M;
+    const [wx, wy] = zawin(x, y);
+    c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
+    if (P.miasto) zb.push(zabudowaR(x, y));
+  }
+  P.c0 = kwantyl(c, 1 - LAD_UDZIAL[k - 1]);
+  if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
+  if (P.miasto) {
+    P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
+    P.nazwane = new Map(); P.umate = null;
+    const wz = WZORY[P.wzor];
+    if (wz) {
+      for (const [di, dj, typ, nazwa] of wz.dzielnice) P.nazwane.set((((di % P.dzN) + P.dzN) % P.dzN) + ',' + dj, { typ, nazwa });
+      const [ux, uy] = srodekRejonu(0, 0); P.umate = { x: Math.round(ux / 16) * 16 + 10, y: Math.round(uy / 16) * 16 + 10 };
+    }
+    P.zprog = P.zabudowa >= 100 ? -9 : kwantyl(zb, 1 - P.zabudowa / 100);
+  }
+  // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
+  const ml = [], gl = [];
+  for (let i = 0; i < c.length; i++) if ((c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
+  if (ml.length < 50) { ml.push(...m); gl.push(...g); }
+  const bagno = pr.las <= 2 ? 0 : 0.04;                                    // bagna z najwilgotniejszych miejsc
+  P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
+  P.bagno = pr.las <= 2 ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
+  P.m0 = GORY_UDZIAL[pr.gory - 1] > 0 ? kwantyl(gl, 1 - GORY_UDZIAL[pr.gory - 1]) : 9;
+}
+
+let P, S;
+// Poszarpanie brzegu w punkcie: 0 gładki … 1 poszarpany; stopień 7 — zmienne w terenie (od gładkiego do fiordów).
+function poszarpanie(x, y) {
+  const b = P.preset.brzeg;
+  return b === 7 ? Math.max(0, Math.min(1, 0.45 + fbm(S + 34, x / 3000, y / 3000, 2) * 1.8)) : (b - 1) / 11;
+}
+function zawin(x, y) {                                  // zawinięcie współrzędnych: im bardziej poszarpany brzeg, tym mocniej
+  const a = 15 + 110 * poszarpanie(x, y);
+  return [x + a * fbm(S + 11, x / 380, y / 380, 3), y + a * fbm(S + 13, x / 380, y / 380, 3)];
+}
+// Wulkaniczne wysepki (stopień 11–12): stożek w części komórek siatki 500 m. Zwraca [0…1 profil stożka, odległość/promień].
+function wulkan(x, y) {
+  if (P.preset.kont < 11) return null;
+  const ci = Math.floor(x / 500), cj = Math.floor(y / 500);
+  let best = null;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj;
+    if (los(S + 45, i, j) > (P.preset.kont === 12 ? 0.45 : 0.12)) continue;
+    const vx = (i + 0.2 + los(S + 46, i, j) * 0.6) * 500, vy = (j + 0.2 + los(S + 47, i, j) * 0.6) * 500, r = 90 + los(S + 48, i, j) * 80;
+    const d = Math.hypot(x - vx, y - vy) / r;
+    if (d < 1 && (!best || d < best)) best = d;
+  }
+  return best;
+}
+// Kontynentalność: > P.c0 ląd. Stopnie 1–7: tyle kontynentów (plamy wokół środków z ziarna); 8–12: coraz drobniejszy szum.
+function kontynent(wx, wy, x, y) {
+  const pr = P.preset, k = pr.kont;
+  let c;
+  if (k <= 7) {
+    const qx = wx + 1500 * fbm(S + 14, wx / 4000, wy / 4000, 2), qy = wy + 1500 * fbm(S + 15, wx / 4000, wy / 4000, 2);
+    const [lo, la] = naKule(qx, qy);
+    c = -1.5;
+    for (const [clo, cla, th] of P.centra) c = Math.max(c, 1 - katKuli(lo, la, clo, cla) / th);
+    c = Math.max(-1.2, c) * 0.55 + fbm(S + 1, wx / 2600, wy / 2600, 4) * 0.25;
+  } else {
+    const sk = [2600, 1800, 1100, 480, 210][k - 8];
+    c = fbm(S + 1, wx / sk, wy / sk, 4);
+    if (k === 9) c = c * 0.6 + fbm(S + 6, wx / 700, wy / 700, 3) * 0.45;        // lądy bardzo różnej wielkości
+  }
+  const r = poszarpanie(x, y), sk = k >= 11 ? 0.45 : k === 10 ? 0.7 : 1;
+  if (r > 0) c += r * sk * (fbm(S + 31, wx / 350, wy / 350, 4) * 0.2 + fbm(S + 32, wx / 70, wy / 70, 3) * 0.07);
+  const v = wulkan(x, y);
+  if (v !== null) c = Math.max(c, (P.c0 ?? 0) + (1 - v) * 0.35);
+  return c;
+}
+// ---------- Planeta-miasto: rejony zamiast kontynentów, zabudowa w % powierzchni ----------
+// Rejony to komórki Voronoja (siatka z drganiem, zawinięta w długości), granice lekko pofalowane szumem. Zabudowa
+// to szum skalibrowany tak, by zajmował zadany % kuli; na zabudowanym terenie grunt jest wyrównany (góry spłaszczone),
+// a morze, jeśli zostało, przykrywają platformy na wysokości 2 m.
+const DZIELNICE = [
+  { k: 'mieszkalny',      w: 30, luki: 0.04,  wys: [9, 30],  kol: [184, 168, 146], dach: [132, 98, 82],   okna: 0.55, swiatlo: 0.75 },
+  { k: 'przemysłowy',     w: 18, luki: 0.02,  wys: [6, 15],  kol: [132, 120, 104], dach: [92, 88, 82],    okna: 0.25, swiatlo: 0.55 },
+  { k: 'handlowy',        w: 14, luki: 0.06,  wys: [10, 28], kol: [150, 168, 184], dach: [96, 110, 124],  okna: 0.75, swiatlo: 0.95 },
+  { k: 'rozrywkowy',      w: 10, luki: 0.08,  wys: [10, 40], kol: [148, 96, 164],  dach: [78, 54, 96],    okna: 0.9,  swiatlo: 1, neon: true },
+  { k: 'elitarny',        w: 8,  luki: 0.3,   wys: [26, 52], kol: [226, 228, 234], dach: [182, 190, 200], okna: 0.6,  swiatlo: 0.65 },
+  { k: 'administracyjny', w: 8,  luki: 0.1,   wys: [18, 44], kol: [198, 190, 166], dach: [146, 136, 116], okna: 0.5,  swiatlo: 0.7 },
+  { k: 'portowy',         w: 6,  luki: 0.25,  wys: [4, 12],  kol: [108, 116, 124], dach: [176, 112, 52],  okna: 0.3,  swiatlo: 0.85 },
+];
+const DZ_SUMA = DZIELNICE.reduce((a, d) => a + d.w, 0);
+const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600];   // m, stopnie 1–12
+const zawinX = (x) => ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+function rejon(x, y) { return rejonKom(x, y)[0]; }
+// Nazwa rejonu: nazwana dzielnica wzoru (np. Coruscant) albo sektor z ziarna komórki.
+function rejonNazwa(x, y) {
+  const [t, i, j] = rejonKom(x, y), n = P.nazwane?.get(i + ',' + j);
+  if (n) return n.nazwa;
+  const L = 'ABCDEFGHJKLMNPRSTVXZ', h = hash(S + 96, i, j);
+  return `sektor ${L[h % 20]}-${10 + (h >>> 5) % 90} · rejon ${DZIELNICE[t].k}`;
+}
+function rejonKom(x, y) {
+  x = zawinX(x);
+  const s = P.dzS, n = P.dzN, cw = OBW_M / n;
+  const qx = x + 0.22 * s * fbm(S + 81, x / (s * 0.5), y / (s * 0.5), 2), qy = y + 0.22 * s * fbm(S + 82, x / (s * 0.5), y / (s * 0.5), 2);
+  const ci = Math.floor(qx / cw), cj = Math.floor(qy / s);
+  let best = Infinity, typ = 0, bi = 0, bj = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
+    const px = (i + 0.15 + 0.7 * los(S + 83, iw, j)) * cw, py = (j + 0.15 + 0.7 * los(S + 84, iw, j)) * s, d = (qx - px) ** 2 + (qy - py) ** 2;
+    if (d < best) { best = d; bi = iw; bj = j; typ = typRejonu(iw, j); }
+  }
+  return [typ, bi, bj];
+}
+function typRejonu(iw, j) {
+  const n = P.nazwane?.get(iw + ',' + j);
+  if (n) return n.typ;
+  let r = hash(S + 85, iw, j) % DZ_SUMA, typ = 0; while (r >= DZIELNICE[typ].w) { r -= DZIELNICE[typ].w; typ++; }
+  return typ;
+}
+const srodekRejonu = (iw, j) => [zawinX((iw + 0.15 + 0.7 * los(S + 83, iw, j)) * OBW_M / P.dzN), (j + 0.15 + 0.7 * los(S + 84, iw, j)) * P.dzS];
+
+// ---------- Wzory planet z kanonu (dane: Wookieepedia, starwars.fandom.com/wiki/Coruscant) ----------
+// Liczby i nazwy z encyklopedii; wygląd rysowany kodem jak wszystko inne. Typ gwiazdy Coruscant Prime nie jest
+// podany w źródle: przyjęta żółta (G).
+const WZORY = {
+  1: {
+    nazwa: 'Coruscant', gwiazda: 'Coruscant Prime', typ: 'G', srednica: 12240, doba: 24, rok: 368, grawitacja: '1 G (9,81 m/s²)',
+    ludnosc: 'ok. 1 biliona', wspolrzedne: '0, 0, 0',
+    ksiezyce: ['Centax-1', 'Centax-2', 'Centax-3', 'Hesperidium'],
+    zabudowa: 100, oceany: 0, rejony: 7, preset: { kont: 1, brzeg: 1, las: 4, gory: 1 }, lody: true,
+    // Dzielnice: [di, dj] względem komórki Dzielnicy Federalnej, typ rejonu, nazwa.
+    dzielnice: [
+      [0, 0, 5, 'Dzielnica Federalna (Senatu)'], [1, 0, 4, '500 Republica'], [-1, 0, 5, 'Dzielnica Verity'],
+      [2, -1, 3, 'Dzielnica Rozrywki Uscru'], [-2, 1, 2, 'Coco Town'], [0, 2, 2, 'Sektor Starego Rynku'],
+      [5, 1, 1, 'The Works'], [5, 0, 1, 'The Works'], [6, 1, 1, 'The Works'],
+    ],
+  },
+};
+
+// Szczyt Umate: ostatnia góra na powierzchni, wystaje na placu Monument w Dzielnicy Federalnej.
+function rysujSzczyt(g, sx, sy) {
+  const sk = [[-60, 0], [-40, -60], [-22, -120], [-6, -168], [8, -150], [24, -100], [46, -46], [64, 0]];
+  g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(sx + 10, sy + 6, 74, 26, 0, 0, 7); g.fill();
+  g.fillStyle = '#7d766c'; g.beginPath(); sk.forEach(([x, y], i) => (i ? g.lineTo(sx + x, sy + y) : g.moveTo(sx + x, sy + y))); g.closePath(); g.fill();
+  g.fillStyle = '#5c564f'; g.beginPath(); g.moveTo(sx - 6, sy - 168); g.lineTo(sx + 8, sy - 150); g.lineTo(sx + 24, sy - 100); g.lineTo(sx + 46, sy - 46); g.lineTo(sx + 64, sy); g.lineTo(sx + 4, sy + 8); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(40,36,32,.6)'; g.lineWidth = 1.4;
+  for (const [a, b, c, d] of [[-30, -90, -10, -40], [-14, -140, 2, -96], [10, -60, 30, -20], [-46, -30, -28, -8]]) { g.beginPath(); g.moveTo(sx + a, sy + b); g.lineTo(sx + c, sy + d); g.stroke(); }
+  g.fillStyle = 'rgba(230,236,240,.85)'; g.beginPath(); g.moveTo(sx - 6, sy - 168); g.lineTo(sx + 8, sy - 150); g.lineTo(sx - 2, sy - 146); g.lineTo(sx - 14, sy - 140); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(255,220,150,.55)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx + 2, sy + 2, 70, 24, 0, 0, 7); g.stroke();   // ogrodzenie placu
+}
+const zabudowaR = (x, y) => fbm(S + 80, x / 1600, y / 1600, 3);
+function zabudowa(x, y) {                                // 0 … 1; od 0,5 zabudowane
+  if (!P.miasto) return 0;
+  x = zawinX(x);
+  let v = zabudowaR(x, y);
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); v = v * (1 - u) + zabudowaR(x - OBW_M, y) * u; }
+  return Math.max(0, Math.min(1, (v - P.zprog) / 0.06 + 0.5));
+}
+function miastoH(x, y, h) {
+  const s = zabudowa(x, y);
+  if (s <= 0) return h;
+  if (h < 2) return s >= 0.5 ? 2 : h < 0 ? h : h + (2 - h) * s * 2;      // platformy nad wodą: uskok na brzegu zabudowy
+  return h + (2 + (h - 2) * 0.4 - h) * s;                                // góry spłaszczone do 40%
+}
+
+// Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
+const SZEW_M = 2500;
+function wysokosc(x, y) { const h = wysokoscN(x, y); return P.miasto ? miastoH(x, y, h) : h; }
+function wysokoscN(x, y) {                                // teren naturalny (bez zabudowy)
+  x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
+  return wysokoscP(x, y);
+}
+function wysokoscP(x, y) {
+  const [wx, wy] = zawin(x, y);
+  const cs = (kontynent(wx, wy, x, y) - P.c0) * 34;                              // m nad poziomem morza (przed górami)
+  const pr = P.preset, rb = poszarpanie(x, y);
+  const wzg = fbm(S + 2, wx / 140, wy / 140, 4) * (1.5 + pr.gory * 0.55);
+  const wzgW = rb < 0.3 ? Math.min(1, Math.max(0, cs / 6) + rb * 2) : 1;          // gładki brzeg: pagórki dopiero w głębi lądu
+  const maska = Math.max(0, Math.min(1, (fbm(S + 33, wx / 2400, wy / 2400, 3) - P.m0) / 0.05));
+  const g = 1 - Math.abs(fbm(S + 3, wx / 420, wy / 420, 3));
+  const lad = Math.max(0, Math.min(1, cs / 4));
+  let h = cs + wzg * wzgW + (22 + g * g * 62 * P.gory) * maska * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9;   // pasmo: wyżyna z graniami
+  const v = wulkan(x, y);
+  if (v !== null && v < 1) h += (1 - v) ** 1.6 * 48 - (v < 0.16 ? (0.16 - v) / 0.16 * 20 : 0);   // stożek z kraterem
+  // Rzeki: koryta wzdłuż linii zerowych osobnego szumu (meandrują), płytkie (da się przejść brodem), z doliną
+  // wokół. Na nizinach pełne, ku górom zanikają (tam są źródła). Uproszczenie: prawdziwa sieć spływu wg
+  // MECHANIKA.md rozdz. 6 policzy się raz z mapy wysokości.
+  if (h <= 0.3 || h > 40) return h;
+  const r = rzeka(wx, wy), zanik = Math.min(1, (40 - h) / 16);
+  if (r >= RZ_DOLINA) return h;
+  const dol = 1 - r / RZ_DOLINA, kor = Math.max(0, 1 - r / RZ_SZER);
+  const hd = h - (h - 1.2) * dol * dol * 0.55 * zanik;                  // łagodna dolina
+  return hd + (-0.6 - hd) * Math.min(1, kor * 2.2) * zanik;             // koryto ok. 0,6 m pod lustrem
+}
+const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
+function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
+function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
+const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
+function biom(h, m, x, y) {
+  if (h < 0) return 'woda';
+  if (P.miasto && x !== undefined && zabudowa(x, y) >= 0.5) return 'miasto';
+  if (h < 1.3) return 'plaza';
+  if (h > 62) return 'snieg';
+  if (h > 42) return 'skaly';
+  if (m > P.bagno && h < 7) return 'bagno';
+  if (m > 0.02) return 'las';
+  return 'laka';
+}
+const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step', miasto: 'zabudowa' };
+
+const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+function barwaGruntu(b, m) {
+  const r = P.g.rosliny;
+  switch (b) {
+    case 'plaza': return [196, 180, 132];
+    case 'snieg': return [232, 236, 240];
+    case 'skaly': return [118, 114, 108];
+    case 'bagno': return mieszaj(r, [70, 62, 44], 0.45);
+    case 'las':   return mieszaj(r, [24, 26, 18], 0.35);
+    default:      return P.preset.las <= 2 ? mieszaj(r, [206, 176, 118], 0.82 - P.preset.las * 0.08) : mieszaj(r, [176, 160, 96], 0.25 - m * 0.3);
+  }
+}
+
+// ---------- Izometria ----------
+const A = 12, B = 11;          // px na metr: poziomo i w pionie (wysokość)
+const G = 2, N = 16;           // krok siatki (m), komórek w kawałku
+const KAW = G * N;             // kawałek: 32 m
+const iso = (x, y, h) => [(x - y) * A, (x + y) * A / 2 - h * B];
+const SWIATLO = (() => { const l = [-0.75, -0.25, 0.62], d = Math.hypot(...l); return l.map((v) => v / d); })();
+
+// Wierzchołek siatki: przesunięty z ziarna, żeby teren nie był kratką. Ten sam wierzchołek w sąsiednich kawałkach.
+function wierzcholek(i, j) {
+  const x = i * G + (los(S + 21, i, j) - 0.5) * G * 0.55, y = j * G + (los(S + 22, i, j) - 0.5) * G * 0.55;
+  return [x, y, wysokosc(x, y)];
+}
+
+// Faktura trawy: wzór z krótkich źdźbeł (jasne i ciemne), zakotwiczony w świecie, więc ciągły między kawałkami.
+let FAKTURA = null, FALE = null;
+function faktury() {
+  const f = document.createElement('canvas'); f.width = f.height = 96;
+  const g = f.getContext('2d'); g.lineCap = 'round';
+  for (let k = 0; k < 520; k++) {
+    const x = los(S + 61, k, 0) * 96, y = los(S + 61, k, 1) * 96, d = 2 + los(S + 61, k, 2) * 4, w = (los(S + 61, k, 3) - 0.5) * 3;
+    g.strokeStyle = k % 3 ? 'rgba(0,0,0,.16)' : 'rgba(255,250,210,.16)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y - d); g.stroke();
+  }
+  const v = document.createElement('canvas'); v.width = 128; v.height = 64;
+  const h = v.getContext('2d'); h.lineCap = 'round';
+  for (let k = 0; k < 40; k++) {
+    const x = los(S + 62, k, 0) * 128, y = los(S + 62, k, 1) * 64, d = 6 + los(S + 62, k, 2) * 14;
+    h.strokeStyle = `rgba(255,255,255,${0.10 + los(S + 62, k, 3) * 0.18})`; h.lineWidth = 1.3;
+    h.beginPath(); h.moveTo(x - d, y); h.quadraticCurveTo(x, y - 2, x + d, y); h.stroke();
+  }
+  FAKTURA = ctx.createPattern(f, 'repeat'); FALE = ctx.createPattern(v, 'repeat');
+}
+
+function barwaKomorki(cx, cy, ch, dx, dy) {
+  const m = wilgotnosc(cx, cy), bm = biom(ch, m, cx, cy);
+  if (bm === 'woda') {
+    let k = mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
+    if (ch > -0.45) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
+    if (P.typ === 'M') k = mieszaj(k, [50, 36, 60], 0.25);
+    return [k, bm, m];
+  }
+  if (bm === 'miasto') {                                         // ulice co 16 m (4 m jezdni) i chodniki w barwie rejonu
+    const u = ((cx % 16) + 16) % 16, v = ((cy % 16) + 16) % 16, ul = u < 4 || v < 4, dz = DZIELNICE[rejon(cx, cy)];
+    let k = ul ? [64, 66, 72] : mieszaj(dz.kol, [150, 150, 146], 0.55);
+    if (!ul && wysokoscN(cx, cy) < 0) k = mieszaj([96, 104, 116], k, 0.3);   // platforma nad morzem
+    const n = Math.hypot(dx, dy, 1), cien = Math.max(0.3, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
+    const f = (0.55 + cien * 0.62) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.06);
+    return [k.map((c) => c * f), bm, m];
+  }
+  let k = barwaGruntu(bm, m);
+  if (bm === 'laka' || bm === 'las') {
+    // Ścieżki i plamy gołej ziemi (jak wydeptane trakty), plus jaśniejsza trawa na słońcu.
+    const p = fbm(S + 51, cx / 26, cy / 26, 3), sciezka = 1 - Math.abs(fbm(S + 52, cx / 90, cy / 90, 3)) * 14;
+    const ziemia = Math.max(0, Math.min(1, (p - 0.22) * 4), Math.min(1, sciezka) * (bm === 'laka' ? 0.9 : 0.5));
+    k = mieszaj(k, [150, 122, 82], ziemia * 0.85);
+    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(S + 53, cx / 12, cy / 12, 2)) * 0.5);
+  }
+  if (ch < 2.2 && ch >= 1.3) k = mieszaj(k, [196, 180, 132], (2.2 - ch) / 0.9 * 0.7);
+  const n = Math.hypot(dx, dy, 1);
+  const cien = Math.max(0.3, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
+  const f = (0.5 + cien * 0.72) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.05);
+  return [k.map((v) => v * f), bm, m];
+}
+
+const kawalki = new Map();
+function kawalek(ci, cj) {
+  const k = ci + ',' + cj;
+  let c = kawalki.get(k);
+  if (c) { c.uzyty = klatka; return c; }
+  if (!FAKTURA) faktury();
+  const M = N + 3, W = [];                           // siatka z obwódką jednej komórki (do miękkiego rozmycia)
+  let hMin = Infinity, hMax = -Infinity;
+  for (let j = -1; j <= N + 1; j++) for (let i = -1; i <= N + 1; i++) {
+    const v = wierzcholek(ci * N + i, cj * N + j);
+    v[3] = Math.max(0, v[2]);
+    hMin = Math.min(hMin, v[3]); hMax = Math.max(hMax, v[3]);
+    W.push(v);
+  }
+  const X0 = ci * KAW, Y0 = cj * KAW, pad = 40;
+  const ox = (X0 - Y0 - KAW) * A - pad, oy = (X0 + Y0) * A / 2 - hMax * B - pad;
+  const sz = [KAW * 2 * A + pad * 2, Math.ceil(KAW * A + (hMax - hMin) * B + pad * 2)];
+  const kol = document.createElement('canvas'); kol.width = sz[0]; kol.height = sz[1];
+  const gk = kol.getContext('2d'); gk.lineJoin = 'round'; gk.lineWidth = 1;
+  const lad = new Path2D(), woda = new Path2D(), bruk = new Path2D(), obiekty = [], kepki = [];
+  const kom = [];
+  for (let j = -1; j <= N; j++) for (let i = -1; i <= N; i++) kom.push([i, j]);
+  kom.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+  for (const [i, j] of kom) {
+    const w = (ii, jj) => W[(jj + 1) * M + ii + 1];
+    const a = w(i, j), b = w(i + 1, j), c2 = w(i + 1, j + 1), d = w(i, j + 1);
+    const cx = (a[0] + b[0] + c2[0] + d[0]) / 4, cy = (a[1] + b[1] + c2[1] + d[1]) / 4, ch = (a[2] + b[2] + c2[2] + d[2]) / 4;
+    const dx = (b[2] + c2[2] - a[2] - d[2]) / (2 * G), dy = (d[2] + c2[2] - a[2] - b[2]) / (2 * G);
+    const [kk, bm, m] = barwaKomorki(cx, cy, ch, dx, dy);
+    const s = rgb(kk);
+    const p = new Path2D();
+    for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); p.lineTo(q[0] - ox, q[1] - oy); }
+    p.closePath();
+    gk.fillStyle = s; gk.strokeStyle = s; gk.fill(p); gk.stroke(p);
+    const wlasna = i >= 0 && j >= 0 && i < N && j < N;
+    if (!wlasna) continue;
+    // Do przycięcia: komórka lekko powiększona, żeby na styku kawałków nie było ciemnej szczeliny.
+    const pp = new Path2D(), sr = iso(cx, cy, Math.max(0, ch));
+    for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); pp.lineTo(q[0] + (q[0] - sr[0]) * 0.12 - ox, q[1] + (q[1] - sr[1]) * 0.12 - oy); }
+    pp.closePath();
+    (bm === 'woda' ? woda : bm === 'miasto' ? bruk : lad).addPath(pp);
+
+    // Obiekty z ziarna komórki.
+    const gi = ci * N + i, gj = cj * N + j, r = los(S + 41, gi, gj), r2 = los(S + 45, gi, gj);
+    const px = cx + (los(S + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(S + 43, gi, gj) - 0.5) * G * 0.6;
+    const rozm = 0.75 + los(S + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
+    let t = null;
+    if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
+    else if (bm === 'laka' && P.preset.las <= 2) t = r < 0.004 * P.preset.las ? 'drzewo' : r < 0.03 ? 'krzak' : r < 0.06 ? 'kamien' : null;   // pustynia
+    else if (bm === 'laka') t = r < 0.022 ? (cieplo > 0.55 && r2 < 0.5 ? 'palma' : 'drzewo') : r < 0.06 ? 'krzak' : r < 0.075 ? 'kwiaty' : r < 0.085 ? 'kamien' : r < 0.1 ? 'paproc' : null;
+    else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
+    else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
+    else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9 && !przyTropie(px, py)) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
+      const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
+      kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
+    }
+  }
+  // Warstwa barw rozmyta (miękkie przejścia biomów), przycięta do własnych komórek; potem faktura i fale.
+  const cv = document.createElement('canvas'); cv.width = sz[0]; cv.height = sz[1];
+  const g = cv.getContext('2d');
+  const obie = new Path2D(); obie.addPath(lad); obie.addPath(woda); obie.addPath(bruk);
+  g.save(); g.clip(obie); g.filter = 'blur(3px)'; g.drawImage(kol, 0, 0); g.filter = 'none'; g.restore();
+  const przes = new DOMMatrix([1, 0, 0, 1, -ox, -oy]);
+  FAKTURA.setTransform(przes); FALE.setTransform(przes);
+  g.save(); g.clip(lad); g.fillStyle = FAKTURA; g.fillRect(0, 0, sz[0], sz[1]); g.restore();
+  g.save(); g.clip(woda); g.fillStyle = FALE; g.fillRect(0, 0, sz[0], sz[1]); g.restore();
+  // Kępki trawy i drobne kwiaty rysowane wprost na gruncie.
+  g.lineCap = 'round'; g.lineWidth = 1.2;
+  const trawa = P.g.rosliny;
+  for (const [x, y, h, r] of kepki) {
+    const [sx, sy] = iso(x, y, h); const X = sx - ox, Y = sy - oy;
+    g.strokeStyle = rgb(mieszaj(trawa, [220, 214, 140], r * 0.4), 0.75 + r * 0.4);
+    g.beginPath(); g.moveTo(X - 3, Y - 4); g.lineTo(X, Y); g.lineTo(X + 3, Y - 5); g.moveTo(X, Y); g.lineTo(X + 0.5, Y - 6); g.stroke();
+    if (r > 0.93) { g.fillStyle = P.kwiat; g.beginPath(); g.arc(X + 1, Y - 6, 1.6, 0, 7); g.fill(); }
+  }
+  // Planeta-miasto: w kawałku 2 × 2 kwartały po 16 m (ulica 4 m), w każdym najwyżej jeden budynek; latarnie na skrzyżowaniach.
+  if (P.miasto) for (let bj = 0; bj < 2; bj++) for (let bi = 0; bi < 2; bi++) {
+    const bx = X0 + bi * 16, by = Y0 + bj * 16, gi = Math.floor(bx / 16), gj = Math.floor(by / 16);
+    const lx = bx + 2, ly = by + 2, hl = wysokosc(lx, ly);
+    if (hl >= 0 && zabudowa(lx, ly) >= 0.5 && los(S + 94, gi, gj) < 0.75 && Math.hypot(lx - ladownik.x, ly - ladownik.y) > 12) obiekty.push({ t: 'latarnia', x: lx, y: ly, h: hl, rozm: 1, z: 0 });
+    const sx0 = bx + 10, sy0 = by + 10;
+    if (zabudowa(sx0, sy0) < 0.5) continue;
+    const dzi = rejon(sx0, sy0), dz = DZIELNICE[dzi];
+    if (los(S + 86, gi, gj) > 0.94 - dz.luki) continue;                          // pusty plac
+    const a = 3.4 + los(S + 87, gi, gj) * 2.3, b = 3.4 + los(S + 87, gi, gj + 7777) * 2.3;
+    const x = sx0 + (los(S + 88, gi, gj) - 0.5) * 2 * (5.8 - a), y = sy0 + (los(S + 88, gi + 7777, gj) - 0.5) * 2 * (5.8 - b);
+    if (Math.hypot(x - ladownik.x, y - ladownik.y) < 30 || odWraku(x, y) < 16 || (P.umate && Math.hypot(x - P.umate.x, y - P.umate.y) < 40)) continue;
+    let hb = Infinity; for (const [dx, dy] of [[-a, -b], [a, -b], [a, b], [-a, b]]) hb = Math.min(hb, wysokosc(x + dx, y + dy));
+    if (hb < 0) continue;
+    const wys = dz.wys[0] + (dz.wys[1] - dz.wys[0]) * los(S + 89, gi + 3, gj) ** 1.6;
+    obiekty.push({ t: 'budynek', x, y, h: hb, a, b, wys, dz: dzi, z: hash(S + 90, gi, gj), kol: dz.kol.map((v) => v * (0.86 + los(S + 91, gi, gj) * 0.26)) });
+  }
+  if (P.umate && Math.floor(P.umate.x / KAW) === ci && Math.floor(P.umate.y / KAW) === cj) obiekty.push({ t: 'szczyt', x: P.umate.x, y: P.umate.y, h: wysokosc(P.umate.x, P.umate.y), rozm: 1, z: 0 });
+  c = { cv, ox, oy, obiekty, ci, cj, uzyty: klatka };
+  kawalki.set(k, c);
+  if (kawalki.size > 260) for (const [kk, v] of kawalki) if (klatka - v.uzyty > 120) kawalki.delete(kk);
+  return c;
+}
+
+// ---------- Rysowanie obiektów (kod, bez plików grafiki): gotowe sprite'y w 6 wariantach na typ ----------
+const rgb = (c, f = 1) => 'rgb(' + c.map((v) => Math.max(0, Math.min(255, (v * f) | 0))).join(',') + ')';
+let SPRITE = new Map();
+function kropki(g, n, s, cx, cy, rx, ry, kolory) {           // drobne liście / plamki dla malarskiej faktury
+  for (let k = 0; k < n; k++) {
+    const a = los(s, k, 0) * 6.283, r = Math.sqrt(los(s, k, 1));
+    g.fillStyle = kolory[k % kolory.length];
+    g.beginPath(); g.arc(cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r, 1 + los(s, k, 2) * 1.6, 0, 7); g.fill();
+  }
+}
+function lisc(g, x0, y0, x1, y1, szer, kol, list = 0) {      // liść palmy/paproci: zwężający się łuk z listkami
+  const mx = (x0 + x1) / 2, my = Math.min(y0, y1) - Math.abs(x1 - x0) * 0.25;
+  g.strokeStyle = kol; g.lineWidth = szer; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(mx, my, x1, y1); g.stroke();
+  g.lineWidth = 1.2;
+  for (let t = 0.15; t < 1; t += list || 0.09) {
+    const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+    const d = (1 - t) * 9 + 2;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x - d * 0.5, y + d); g.moveTo(x, y); g.lineTo(x + d * 0.5, y + d * 0.9); g.stroke();
+  }
+}
+function sprite(t, war) {
+  const klucz = t + war;
+  if (SPRITE.has(klucz)) return SPRITE.get(klucz);
+  const s = S + 900 + war * 17 + t.length * 131, r = P.g.rosliny;
+  const cv = document.createElement('canvas'), g = cv.getContext('2d');
+  let w = 120, h = 150, ax = 60, ay = 140;
+  cv.width = w; cv.height = h;
+  const ciemny = rgb(mieszaj(r, [14, 18, 10], 0.45)), sredni = rgb(r, 0.95), jasny = rgb(mieszaj(r, [235, 235, 150], 0.3)), blysk = rgb(mieszaj(r, [255, 255, 200], 0.55));
+  if (t === 'drzewo') {
+    g.fillStyle = '#4b3826'; g.beginPath(); g.moveTo(ax - 5, ay); g.quadraticCurveTo(ax - 2, ay - 40, ax - 3, ay - 62); g.lineTo(ax + 4, ay - 62); g.quadraticCurveTo(ax + 3, ay - 40, ax + 6, ay); g.fill();
+    g.fillStyle = '#6a5038'; g.fillRect(ax - 1, ay - 60, 2.5, 56);
+    const kl = [];
+    for (let k = 0; k < 16; k++) { const a = los(s, k, 5) * 6.283, d = Math.sqrt(los(s, k, 6)); kl.push([ax + Math.cos(a) * 34 * d, ay - 88 + Math.sin(a) * 26 * d, 13 + los(s, k, 7) * 10]); }
+    g.fillStyle = ciemny; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+    g.fillStyle = sredni; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x - rr * 0.22, y - rr * 0.25, rr * 0.75, 0, 7); g.fill(); }
+    g.fillStyle = jasny; for (const [x, y, rr] of kl) if (x < ax + 8 && y < ay - 84) { g.beginPath(); g.arc(x - rr * 0.35, y - rr * 0.4, rr * 0.42, 0, 7); g.fill(); }
+    kropki(g, 160, s + 1, ax - 4, ay - 92, 36, 28, [ciemny, jasny, blysk, sredni]);
+  } else if (t === 'swierk') {
+    g.fillStyle = '#4b3826'; g.fillRect(ax - 3, ay - 30, 6, 30);
+    for (let i = 0; i < 6; i++) {
+      const y0 = ay - 18 - i * 19, sz = 32 - i * 5;
+      g.fillStyle = ciemny; g.beginPath(); g.moveTo(ax - sz, y0); g.quadraticCurveTo(ax, y0 + 8, ax + sz, y0); g.lineTo(ax, y0 - 30); g.fill();
+      g.fillStyle = sredni; g.beginPath(); g.moveTo(ax - sz * 0.9, y0 - 2); g.quadraticCurveTo(ax - sz * 0.3, y0 + 3, ax, y0); g.lineTo(ax, y0 - 30); g.fill();
+    }
+    kropki(g, 70, s + 2, ax, ay - 70, 22, 50, [jasny, ciemny]);
+  } else if (t === 'palma') {
+    const zg = (los(s, 1, 1) - 0.5) * 40, top = [ax + zg, ay - 100];
+    for (let k = 0; k <= 14; k++) {                         // pień z pierścieni
+      const q = k / 14, x = ax + zg * q * q, y = ay - q * 100;
+      g.fillStyle = k % 2 ? '#5d4630' : '#7a6044'; g.beginPath(); g.ellipse(x, y, 5.5 - q * 1.5, 4, 0, 0, 7); g.fill();
+    }
+    const n = 8 + (war % 3);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.283 + los(s, k, 2), dl = 40 + los(s, k, 3) * 18;
+      const x1 = top[0] + Math.cos(a) * dl, y1 = top[1] + Math.sin(a) * dl * 0.45 + 22;
+      lisc(g, top[0], top[1], x1, y1, 4, Math.sin(a) > 0 ? ciemny : (k % 2 ? sredni : jasny));
+    }
+    g.fillStyle = '#4a3a22'; g.beginPath(); g.arc(top[0], top[1], 5, 0, 7); g.fill();
+  } else if (t === 'paproc') {
+    w = h = 70; cv.width = w; cv.height = h; ax = 35; ay = 62;
+    for (let k = 0; k < 7; k++) {
+      const a = Math.PI + (k / 6) * Math.PI + (los(s, k, 4) - 0.5) * 0.4, dl = 22 + los(s, k, 5) * 10;
+      lisc(g, ax, ay, ax + Math.cos(a) * dl, ay + Math.sin(a) * dl * 0.75, 2, k % 2 ? sredni : jasny, 0.12);
+    }
+  } else if (t === 'krzak' || t === 'kwiaty') {
+    w = 70; h = 60; cv.width = w; cv.height = h; ax = 35; ay = 52;
+    const kl = []; for (let k = 0; k < 9; k++) { const a = los(s, k, 5) * 6.283, d = Math.sqrt(los(s, k, 6)); kl.push([ax + Math.cos(a) * 16 * d, ay - 16 + Math.sin(a) * 9 * d, 8 + los(s, k, 7) * 5]); }
+    g.fillStyle = ciemny; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+    g.fillStyle = sredni; for (const [x, y, rr] of kl) { g.beginPath(); g.arc(x - 2, y - 2.5, rr * 0.7, 0, 7); g.fill(); }
+    kropki(g, 50, s + 3, ax - 2, ay - 19, 18, 10, t === 'kwiaty' ? [P.kwiat, P.kwiat, blysk] : [jasny, ciemny]);
+  } else if (t === 'trzcina') {
+    w = 50; h = 60; cv.width = w; cv.height = h; ax = 25; ay = 56;
+    g.lineCap = 'round';
+    for (let k = 0; k < 9; k++) {
+      const dx = (k - 4) * 2.4, wy = 30 + los(s, k, 1) * 22, wx = (los(s, k, 2) - 0.5) * 14;
+      g.strokeStyle = k % 2 ? rgb(mieszaj(r, [170, 160, 90], 0.45)) : sredni; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(ax + dx, ay); g.quadraticCurveTo(ax + dx, ay - wy * 0.6, ax + dx + wx, ay - wy); g.stroke();
+      if (k % 3 === 0) { g.fillStyle = '#5a3e26'; g.beginPath(); g.ellipse(ax + dx + wx * 0.8, ay - wy * 0.85, 1.8, 4, 0, 0, 7); g.fill(); }
+    }
+  } else if (t === 'kamien') {
+    w = 60; h = 50; cv.width = w; cv.height = h; ax = 30; ay = 42;
+    const pkt = []; for (let k = 0; k < 9; k++) { const a = Math.PI + (k / 8) * Math.PI, rr = 0.75 + los(s, k, 1) * 0.3; pkt.push([ax + Math.cos(a) * 20 * rr, ay + Math.sin(a) * 22 * rr]); }
+    const baza = [124 + war * 4, 118 + war * 3, 108];
+    g.fillStyle = rgb(baza, 0.7); g.beginPath(); g.moveTo(ax + 20, ay); pkt.forEach((p) => g.lineTo(...p)); g.lineTo(ax - 20, ay + 2); g.quadraticCurveTo(ax, ay + 6, ax + 20, ay); g.fill();
+    g.fillStyle = rgb(baza, 1.05); g.beginPath(); g.moveTo(...pkt[1]); for (let k = 2; k < 6; k++) g.lineTo(...pkt[k]); g.lineTo(ax + 2, ay - 6); g.fill();
+    kropki(g, 30, s + 4, ax, ay - 10, 15, 9, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.18)', 'rgba(90,110,60,.5)']);
+  }
+  const sp = { cv, ax, ay };
+  SPRITE.set(klucz, sp);
+  return sp;
+}
+function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(x + rx * 0.45, y + rx * 0.12, rx, rx * 0.42, 0, 0, 7); g.fill(); }
+const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, kamien: 1.1, paproc: 0.9, trzcina: 0.6 };
+// Budynek: prostopadłościan (dwie widoczne ściany i dach) z oknami co piętro (3,4 m); ścieżki liczone raz na budynek,
+// względem punktu zaczepienia (środek podstawy). Nocą część okien świeci, w rejonie rozrywkowym neon pod dachem.
+function budynekGeom(o) {
+  if (o.geo) return o.geo;
+  const a = o.a, b = o.b, top = o.wys, dol = -1.5, dz = DZIELNICE[o.dz];
+  const p = (dx, dy, dh) => [(dx - dy) * A, (dx + dy) * A / 2 - dh * B];
+  const quad = (pts, q = new Path2D()) => { pts.forEach((v, i) => { const [X, Y] = p(...v); if (i) q.lineTo(X, Y); else q.moveTo(X, Y); }); q.closePath(); return q; };
+  const geo = {
+    sx: quad([[a, -b, dol], [a, b, dol], [a, b, top], [a, -b, top]]),
+    sy: quad([[-a, b, dol], [a, b, dol], [a, b, top], [-a, b, top]]),
+    dach: quad([[-a, -b, top], [a, -b, top], [a, b, top], [-a, b, top]]),
+    sylw: quad([[-a, -b, top], [a, -b, top], [a, -b, dol], [a, b, dol], [-a, b, dol], [-a, b, top]]),
+    szklo: new Path2D(), lit: new Path2D(), neon: null,
+    ramka: [(-a - b) * A, (-a - b) * A / 2 - top * B, (a + b) * A, (a + b) * A / 2 - dol * B],
+  };
+  let n = 0;
+  for (let hh = 1.6; hh + 1.7 < top - 0.7; hh += 3.4) {
+    for (let yy = -b + 0.9; yy + 1.3 < b - 0.5; yy += 2.6) { const q = [[a, yy, hh], [a, yy + 1.3, hh], [a, yy + 1.3, hh + 1.7], [a, yy, hh + 1.7]]; quad(q, geo.szklo); if (los(o.z, n++, 1) < dz.okna) quad(q, geo.lit); }
+    for (let xx = -a + 0.9; xx + 1.3 < a - 0.5; xx += 2.6) { const q = [[xx, b, hh], [xx + 1.3, b, hh], [xx + 1.3, b, hh + 1.7], [xx, b, hh + 1.7]]; quad(q, geo.szklo); if (los(o.z, n++, 1) < dz.okna) quad(q, geo.lit); }
+  }
+  if (dz.neon) { geo.neon = new Path2D(); quad([[a, -b, top - 1.3], [a, b, top - 1.3], [a, b, top - 0.6], [a, -b, top - 0.6]], geo.neon); quad([[-a, b, top - 1.3], [a, b, top - 1.3], [a, b, top - 0.6], [-a, b, top - 0.6]], geo.neon); }
+  o.geo = geo;
+  return geo;
+}
+const NEONY = ['#ff4fd8', '#4ff0ff', '#ffe14f', '#7dff6a'];
+function rysujBudynek(g, o, x, y, przez) {
+  const G2 = budynekGeom(o), dz = DZIELNICE[o.dz], n = noc(o.x), al = przez ? 0.3 : 1;
+  g.save(); g.translate(x, y); g.globalAlpha = al;
+  g.fillStyle = rgb(o.kol, 0.6); g.fill(G2.sx);
+  g.fillStyle = rgb(o.kol, 0.8); g.fill(G2.sy);
+  g.fillStyle = rgb(dz.dach, 1.02); g.fill(G2.dach);
+  g.fillStyle = 'rgba(26,38,54,.9)'; g.fill(G2.szklo);
+  if (n > 0.05) { g.globalAlpha = al * Math.min(1, n * 1.4); g.fillStyle = dz.neon ? '#ffd0f2' : '#ffd88e'; g.fill(G2.lit); g.globalAlpha = al; }
+  else { g.fillStyle = 'rgba(170,210,240,.2)'; g.fill(G2.szklo); }
+  if (G2.neon) { g.fillStyle = NEONY[o.z % 4]; g.fill(G2.neon); }
+  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; g.stroke(G2.sylw);
+  g.restore();
+}
+function rysujObiekt(g, o, sx, sy) {
+  if (o.t === 'ladownik') { rysujProm(g, sx, sy); return; }
+  if (o.t === 'szczyt') { rysujSzczyt(g, sx, sy); return; }
+  if (o.t === 'latarnia') {
+    const n = noc(o.x), hy = sy - 5.2 * B;
+    kreska(g, '#3a3f46', 1.8, sx, sy, sx, hy); kreska(g, '#3a3f46', 1.4, sx, hy, sx + 6, hy + 1);
+    g.fillStyle = n > 0.1 ? '#fff2c0' : '#9aa4ad'; g.fillRect(sx + 3, hy, 6, 2.6); return;
+  }
+  if (o.t === 'wrak') { rysujWrak(g, sx, sy); return; }
+  if (o.t === 'oboz') { rysujOboz(g, sx, sy); return; }
+  if (o.t === 'jaskinia') { rysujJaskinie(g, sx, sy); return; }
+  const sp = sprite(o.t, o.z % 6), k = o.rozm * (o.t === 'drzewo' || o.t === 'palma' || o.t === 'swierk' ? 1.05 : 1);
+  cienPod(g, sx, sy, (CIENIE[o.t] || 1) * A * o.rozm);
+  g.drawImage(sp.cv, sx - sp.ax * k, sy - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
+}
+// ---------- Bohater: szturmowiec zwiadowca (biały pancerz, czarny kombinezon), rysowany kodem ----------
+const BIEL = '#eceeee', CIEN_B = '#b9bfc4', CZERN = '#16181b';
+function kreska(g, kol, w, ...p) { g.strokeStyle = kol; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }
+// Postać: szkielet biodro–kolano–kostka i bark–łokieć–nadgarstek, z płytami pancerza na segmentach.
+// Patrzy w prawo; kier = −1 odbija ją w poziomie. Kąt 0 = w dół, dodatni = do przodu.
+const PALETY = {
+  zwiadowca: { pancerz: '#eceeee', cien: '#b4bac0', spod: '#17191c', pas: '#8c9298', plecak: '#3c4046', glowa: 'helm' },
+  naukowiec: { pancerz: '#8b9075', cien: '#6b7059', spod: '#3a3429', pas: '#5b4a36', plecak: '#5f5647', glowa: 'twarz' },
+};
+let rola = 'zwiadowca';
+const pkt = (p, a, l) => [p[0] + Math.sin(a) * l, p[1] + Math.cos(a) * l];
+const lerp2 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+function konczyna(g, p0, p1, p2, w, pal, daleka) {
+  const z = daleka ? pal.cien : pal.pancerz;
+  kreska(g, pal.spod, w, ...p0, ...p1, ...p2);
+  kreska(g, z, w + 0.5, ...lerp2(p0, p1, 0.12), ...lerp2(p0, p1, 0.78));
+  kreska(g, z, w + 0.4, ...lerp2(p1, p2, 0.24), ...lerp2(p1, p2, 0.96));
+}
+function rysujPostac(g, x, y, faza, kier, poza, amp, palZ) {
+  const pal = palZ || PALETY[rola], siedzi = poza === 'siedzi';
+  const noga = (f) => siedzi ? [1.35, 0.12] : (() => { const s = Math.sin(f) * amp * 0.45; return [s + 0.04, s - 0.14 - 0.65 * Math.max(0, Math.sin(f + 1.3)) * amp]; })();
+  const reka = (f) => siedzi ? [1.0, 0.5] : (() => { const s = -Math.sin(f) * amp * 0.4; return [s, s + 0.35 + 0.4 * Math.max(0, -Math.sin(f)) * amp]; })();
+  const L = [noga(faza), noga(faza + Math.PI)];
+  let biodro = [0, 0];
+  if (!siedzi) {                                                      // stopy na ziemi: biodro na wysokości dłuższej nogi
+    const dol = Math.max(...L.map(([a1, a2]) => Math.cos(a1) * 7.6 + Math.cos(a2) * 7.4));
+    biodro = [0, -dol - 1.1];
+  }
+  const tilt = siedzi ? 0.38 : 0.06 + amp * 0.05;
+  const bark = pkt(biodro, Math.PI - tilt, 9.6), glowa = pkt(bark, Math.PI - tilt * 1.2, 4.6);
+  g.save(); g.translate(x, y); g.scale(kier, 1);
+  if (!siedzi) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(2, 0, 7, 2.6, 0, 0, 7); g.fill(); }
+  const rysujNoge = (i) => {
+    const [a1, a2] = L[i], kol = pkt(biodro, a1, 7.6), kos = pkt(kol, a2, 7.4);
+    konczyna(g, biodro, kol, kos, 3.1, pal, i === 1);
+    kreska(g, i === 1 ? pal.cien : pal.pancerz, 2.9, kos[0] - 0.6, kos[1] + 0.2, kos[0] + 2.4, kos[1] + 0.5);   // but
+    kreska(g, pal.spod, 1, kos[0] - 1, kos[1] + 1.4, kos[0] + 2.8, kos[1] + 1.5);
+  };
+  const rysujReke = (i) => {
+    const [s1, e] = reka(i ? faza + Math.PI : faza), b = [bark[0] + (i ? -0.6 : 0.4), bark[1] + 1];
+    const lok = pkt(b, s1, 5.4), dlon = pkt(lok, s1 + e, 5);
+    konczyna(g, b, lok, dlon, 2.4, pal, i === 1);
+    g.fillStyle = pal.spod; g.beginPath(); g.arc(dlon[0], dlon[1], 1.25, 0, 7); g.fill();
+  };
+  rysujNoge(1); rysujReke(1);
+  // Tułów: kombinezon, napierśnik, płyta brzucha, pas, plecak.
+  const r = (dx, dy) => { const c = Math.cos(tilt), s = Math.sin(tilt); return [biodro[0] + dx * c - dy * s, biodro[1] + dx * s + dy * c]; };
+  const wielo = (kol, ...p) => { g.fillStyle = kol; g.beginPath(); p.forEach((q) => g.lineTo(...q)); g.closePath(); g.fill(); };
+  wielo(pal.plecak, r(-5.6, -9.2), r(-2.6, -9.6), r(-2.6, -3.6), r(-5.4, -3.8));
+  wielo(pal.spod, r(-2.7, 0.6), r(2.7, 0.6), r(3.3, -9.8), r(-3.1, -9.8));
+  wielo(pal.pancerz, r(-3, -5.6), r(3.2, -5.4), r(3.5, -9.3), r(1.5, -10.3), r(-3, -10));
+  wielo(pal.cien, r(-3, -5.6), r(3.2, -5.4), r(3.25, -6.3), r(-3, -6.5));
+  wielo(pal.pancerz, r(-1.6, -1.6), r(2.6, -1.6), r(2.7, -4.3), r(-1.4, -4.5));
+  wielo(pal.pas, r(-2.8, 0.4), r(2.8, 0.4), r(2.8, -0.9), r(-2.8, -0.9));
+  rysujNoge(0);
+  // Głowa.
+  const [hx, hy] = glowa;
+  if (pal.glowa === 'helm') {
+    g.fillStyle = pal.pancerz; g.beginPath(); g.arc(hx, hy, 3.7, 0, 7); g.fill();
+    g.fillStyle = pal.cien; g.beginPath(); g.ellipse(hx + 1.3, hy + 1.2, 4.5, 1.05, -0.08, 0, 7); g.fill();     // daszek
+    g.fillStyle = pal.pancerz; g.beginPath(); g.ellipse(hx + 1.3, hy + 0.85, 4.3, 0.8, -0.08, 0, 7); g.fill();
+    g.fillStyle = pal.spod; g.beginPath(); g.roundRect(hx + 0.5, hy - 1.7, 3.4, 1.9, 0.8); g.fill();              // wizjer
+    g.fillRect(hx + 2.2, hy + 1.5, 1.4, 2.6);                                                                      // filtr
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(hx - 2.4, hy - 2.6, 1.6, 0.8);
+  } else {
+    g.fillStyle = '#c69c78'; g.beginPath(); g.arc(hx, hy, 3.3, 0, 7); g.fill();
+    g.fillStyle = '#3a2a1e'; g.beginPath(); g.arc(hx - 0.4, hy - 0.4, 3.4, Math.PI * 0.95, Math.PI * 2.05); g.fill();  // włosy
+    g.fillStyle = '#2a2a2a'; g.fillRect(hx - 3.3, hy - 1.2, 6.6, 1.2);                                              // gogle
+    g.fillStyle = '#e0a040'; g.beginPath(); g.arc(hx + 2.4, hy - 0.6, 1.1, 0, 7); g.fill();
+  }
+  rysujReke(0);
+  g.restore();
+}
+
+// ---------- Śmigacz: bryła 3D w metrach (przód, bok, góra), obracana i rzutowana do izometrii ----------
+const smig = { x: 0, y: 0, h: 0, kat: 0, vx: 0, vy: 0, zaplon: false };
+window.smigGracza = smig;
+function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
+  const c = Math.cos(smig.kat), s = Math.sin(smig.kat);
+  const P3 = (f, b, u) => { const q = iso(smig.x + c * f - s * b, smig.y + s * f + c * b, smig.h + u); return [q[0] - kx + W / 2, q[1] - ky + H / 2]; };
+  const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
+  const grunt = Math.max(0, wysokosc(smig.x, smig.y));
+  { const q = iso(smig.x, smig.y, grunt); const x = q[0] - kx + W / 2, y = q[1] - ky + H / 2;
+    g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(x + 8, y + 2, 2.2 * A, 0.9 * A, Math.atan2((c + s) * 0.5, c - s) , 0, 7); g.fill(); }
+  const przod = () => {
+    for (const b of [-0.13, 0.13]) {                                                                          // wysięgniki
+      const a = P3(0.5, b, 0.36), z = P3(2.7, b * 1.4, 0.3);
+      kreska(g, '#27304a', 3.2, a[0], a[1], z[0], z[1]); kreska(g, '#4a5777', 1, a[0], a[1] - 1, z[0], z[1] - 1);
+    }
+    for (const b of [-0.2, 0.2]) {                                                                            // łopatki sterujące
+      wielo(CIEN_B, [[2.4, b, 0.12], [2.95, b, 0.2], [2.95, b, 0.62], [2.55, b, 0.52]]);
+      wielo(BIEL, [[2.45, b, 0.3], [2.9, b, 0.36], [2.9, b, 0.58], [2.55, b, 0.5]]);
+    }
+  };
+  const kadlub = () => {
+    const obrys = [[1.0, 0, 0.36], [0.35, 0.3, 0.4], [-0.9, 0.32, 0.46], [-1.35, 0.22, 0.5], [-1.35, -0.22, 0.5], [-0.9, -0.32, 0.46], [0.35, -0.3, 0.4]];
+    wielo('#8d949a', obrys.map(([f, b, u]) => [f, b, u - 0.3]));
+    wielo(BIEL, obrys);
+    wielo('#2b3038', [[0.15, 0.12, 0.45], [-0.35, 0.16, 0.5], [-0.35, -0.16, 0.5], [0.15, -0.12, 0.45]]);   // pulpit
+    wielo(CIEN_B, [[-0.75, 0.3, 0.55], [-1.45, 0.3, 0.6], [-1.45, -0.3, 0.6], [-0.75, -0.3, 0.55]]);        // silnik
+    wielo(BIEL, [[-0.75, 0.24, 0.82], [-1.45, 0.24, 0.86], [-1.45, -0.24, 0.86], [-0.75, -0.24, 0.82]]);
+    for (const b of [-0.32, 0.32]) wielo('#27304a', [[-0.2, b, 0.2], [0.25, b, 0.25], [0.25, b, 0.55], [-0.2, b, 0.5]]); // osłony nóg
+    const t = P3(-1.48, 0, 0.7); g.fillStyle = 'rgba(255,170,90,.75)'; g.beginPath(); g.arc(t[0], t[1], 2.4, 0, 7); g.fill();  // dysza
+    for (const b of [-0.28, 0.28]) { const a = P3(0.05, b * 0.5, 0.5), z = P3(0.15, b, 0.85); kreska(g, '#27304a', 2, a[0], a[1], z[0], z[1]); } // kierownica
+  };
+  const kierE = Math.sign(P3(1, 0, 0)[0] - P3(0, 0, 0)[0]) || 1;
+  const jezdzca = () => { if (jezdziec) { const p = P3(-0.45, 0, 0.62); rysujPostac(g, p[0], p[1], 0, kierE, 'siedzi', 0, pal); } };
+  const doKamery = c + s > 0;                                                                                  // przód bliżej widza
+  const o = P3(0, 0, 0); g.save(); g.translate(o[0], o[1]); g.scale(1.3, 1.3); g.translate(-o[0], -o[1]);   // czytelniej: większy niż w skali
+  if (doKamery) { kadlub(); jezdzca(); przod(); } else { przod(); kadlub(); jezdzca(); }
+  g.restore();
+}
+
+// ---------- Holomapa: co odkryte (byłeś w zasięgu wzroku) i co przeskanowane (skaner, tylko w bezruchu) ----------
+// Pamięć mapy to siatka 8×8 m w kafelkach po 256×256 komórek (2 km), zakładanych tam, dokąd gracz dotrze — bez granicy:
+// 0 nieznane, 1 skan spod chmur z lądownika (tylko koło 4 km wokół lądowiska — dalej statek nie ma zasięgu; przybliżony,
+// bloki 64 m), 2 skaner naziemny, 3 odkryte wzrokiem.
+// W grze docelowo trafi do SQL jako drzewo czwórkowe skanów gracza (MECHANIKA.md, rozdz. 5 i 9).
+const MK = 8, MR = 1024, SKAN_M = 600, SKAN_S = 2.5;
+const KR = 256;                                           // kafelek pamięci mapy: KR×KR komórek
+const mapa = { kafle: new Map(), x0: 0, y0: 0, odkryte: 0, skan: 0, chmury: 0, chmuryKrok: -1, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
+function mapaReset(x, y) {
+  mapa.kafle.clear();
+  // Obszar skanu spod chmur (koło 4 km); wyrównany do bloków 64 m, żeby blok nie przechodził przez brzeg kafelka.
+  mapa.x0 = Math.floor((x / MK - MR / 2) / 8) * 8; mapa.y0 = Math.floor((y / MK - MR / 2) / 8) * 8;
+  mapa.odkryte = mapa.skan = mapa.chmury = 0; mapa.chmuryKrok = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
+}
+function kafel(i, j, zaloz = true) {                  // kafelek z komórką (i, j); zakładany przy pierwszym użyciu
+  const ti = Math.floor(i / KR), tj = Math.floor(j / KR), klucz = ti + ',' + tj;
+  let t = mapa.kafle.get(klucz);
+  if (!t && zaloz) {
+    const cv = document.createElement('canvas'), poz = document.createElement('canvas'); cv.width = cv.height = poz.width = poz.height = KR;
+    t = { ti, tj, cv, g: cv.getContext('2d'), poz, gp: poz.getContext('2d'), znane: new Uint8Array(KR * KR) };
+    mapa.kafle.set(klucz, t);
+  }
+  return t;
+}
+function znaneW(i, j) { const t = kafel(i, j, false); return t ? t.znane[(j - t.tj * KR) * KR + i - t.ti * KR] : 0; }
+function oznacz(i, j, poziom) {
+  const t = kafel(i, j), u = i - t.ti * KR, v = j - t.tj * KR;
+  const k = v * KR + u, by = t.znane[k];
+  if (by >= poziom) return;
+  t.znane[k] = poziom;
+  const x = (i + 0.5) * MK, y = (j + 0.5) * MK, h = wysokosc(x, y);
+  let kol;
+  if (by < 2) {                                                // poziomice co 8 m: przy pierwszym poznaniu z bliska, wzrokiem albo skanem
+    const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
+    if (poziomica) { t.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.8)'; t.gp.fillRect(u, v, 1, 1); }
+  }
+  if (by === 1) mapa.chmury--;
+  if (poziom === 3) {
+    mapa.odkryte++; if (by === 2) mapa.skan--;
+    const b = biom(h, wilgotnosc(x, y), x, y);
+    if (b === 'woda') kol = mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
+    else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
+    else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
+    else if (b === 'miasto') kol = DZIELNICE[rejon(x, y)].kol.map((c) => c * (((i ^ j) & 1) ? 0.85 : 0.68));
+    else kol = barwaGruntu(b, 0);
+    // wysokość w odcieniu: nisko ciemniej, wysoko jaśniej, plus lekkie pasy co 8 m
+    const jasn = (0.62 + Math.min(1, Math.max(0, h) / 50) * 0.75) * (h >= 0 && Math.floor(h / 8) % 2 ? 0.92 : 1);
+    kol = mieszaj(kol.map((c) => c * jasn), [110, 225, 255], 0.18);
+  } else {
+    mapa.skan++;
+    kol = h < 0 ? mieszaj([20, 80, 130], [6, 26, 56], Math.min(1, -h / 10)) : mieszaj([30, 110, 140], [150, 240, 255], Math.min(1, h / 60));
+  }
+  t.g.fillStyle = rgb(kol); t.g.fillRect(u, v, 1, 1);
+}
+function kolo(x, y, rMin, rMax, poziom) {           // oznacza komórki w pierścieniu rMin…rMax metrów
+  const ci = Math.floor(x / MK), cj = Math.floor(y / MK), rc = Math.ceil(rMax / MK);
+  const a2 = (rMin / MK) ** 2, b2 = (rMax / MK) ** 2;
+  for (let dj = -rc; dj <= rc; dj++) for (let di = -rc; di <= rc; di++) { const d = di * di + dj * dj; if (d <= b2 && d >= a2) oznacz(ci + di, cj + dj, poziom); }
+}
+function odkrywaj() {
+  const p = [gracz.x, gracz.y];
+  if (mapa.ostatni && Math.hypot(p[0] - mapa.ostatni[0], p[1] - mapa.ostatni[1]) < 4) return;
+  mapa.ostatni = p;
+  const os = mapa.slad[mapa.slad.length - 1];
+  if (!os || Math.hypot(p[0] - os[0], p[1] - os[1]) > 12) { mapa.slad.push(p); if (mapa.slad.length > 6000) mapa.slad.shift(); }
+  kolo(p[0], p[1], 0, (gracz.jazda ? 72 : 52) * (1 - 0.5 * noc(p[0])), 3);     // w nocy tylko to, co oświetla latarka
+}
+function skanujKrok() {                              // pierścień skanu rośnie przez SKAN_S sekund
+  const s = mapa.skanuje; if (!s) return;
+  const r = Math.min(1, (performance.now() - s.t0) / 1000 / SKAN_S) * SKAN_M;
+  kolo(s.x, s.y, Math.max(0, s.r - MK), r, 2); s.r = r;
+  if (r >= SKAN_M) {
+    mapa.skany.push([s.x, s.y]); mapa.skanuje = null;
+    if (wrak && !wrak.sygnal && Math.hypot(wrak.x - s.x, wrak.y - s.y) < SKAN_M) { wrak.sygnal = true; komunikat('Skaner: silny sygnał metalu! Znacznik na holomapie.'); }
+    else komunikat('Skan zakończony: teren w promieniu 600 m na holomapie.');
+  }
+}
+// Skan spod chmur: lądownik w czasie zejścia przeczesuje koło 4 km wokół lądowiska w blokach 64 m. Daje przybliżone
+// kontynenty i wody, góry, większe lasy (blok w ¾ leśny) i zarysy rzek. Liczony po kilka rzędów na klatkę.
+const BLOK = 8;                                           // blok = 8×8 komórek mapy = 64 m
+function chmuryKrok() {
+  if (mapa.chmuryKrok < 0) return;
+  const n = MR / BLOK, t0 = performance.now();
+  while (mapa.chmuryKrok < n && performance.now() - t0 < 4) {
+    const bv = mapa.chmuryKrok++;
+    for (let bu = 0; bu < n; bu++) {
+      if ((bu + 0.5 - n / 2) ** 2 + (bv + 0.5 - n / 2) ** 2 > (n / 2) ** 2) continue;   // obszar skanu: koło
+      const x = (mapa.x0 + bu * BLOK + BLOK / 2) * MK, y = (mapa.y0 + bv * BLOK + BLOK / 2) * MK, d = BLOK * MK / 4;
+      let hs = 0, las = 0, woda = 0;
+      for (const [ox, oy] of [[-d, -d], [d, -d], [-d, d], [d, d]]) {
+        const h = wysokosc(x + ox, y + oy); hs += h / 4;
+        if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy), x + ox, y + oy) === 'las') las++;
+      }
+      const [wx, wy] = zawin(x, y);
+      const rz = woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
+      let kol;
+      if (woda >= 3) kol = mieszaj([22, 70, 110], [8, 26, 52], Math.min(1, -hs / 12));
+      else if (hs > 42) kol = mieszaj([150, 140, 125], [225, 230, 235], Math.min(1, (hs - 42) / 22));
+      else if (hs > 24) kol = mieszaj([95, 105, 85], [150, 140, 120], (hs - 24) / 18);
+      else if (P.miasto && zabudowa(x, y) >= 0.5) kol = mieszaj(DZIELNICE[rejon(x, y)].kol, [60, 60, 70], 0.3);
+      else if (las >= 3) kol = mieszaj(P.g.rosliny, [10, 40, 20], 0.55);
+      else kol = mieszaj(P.g.rosliny, [150, 150, 110], 0.45);
+      if (wrak && odWraku(x, y, 16, 80) < 70) kol = [150, 100, 64];                 // blizna po upadku: kształt w lesie
+      kol = mieszaj(kol, [70, 150, 170], 0.35);                         // przygaszone, „holograficzne”: to tylko przybliżenie
+      const gi = mapa.x0 + bu * BLOK, gj = mapa.y0 + bv * BLOK, t = kafel(gi, gj);  // blok mieści się w jednym kafelku (KR % BLOK = 0)
+      const u0 = gi - t.ti * KR, v0 = gj - t.tj * KR;
+      t.g.fillStyle = rgb(kol);
+      for (let v = 0; v < BLOK; v++) for (let u = 0; u < BLOK; u++) {
+        const k = (v0 + v) * KR + u0 + u;
+        if (t.znane[k]) continue;
+        t.znane[k] = 1; mapa.chmury++; t.g.fillRect(u0 + u, v0 + v, 1, 1);
+      }
+      if (rz) {                                                   // zarys rzeki: próbki co 16 m w bloku, cienka linia
+        t.g.fillStyle = 'rgb(95,190,240)';
+        for (let v = 0; v < BLOK; v += 2) for (let u = 0; u < BLOK; u += 2) {
+          const k = (v0 + v) * KR + u0 + u; if (t.znane[k] !== 1) continue;
+          const px = (gi + u + 1) * MK, py = (gj + v + 1) * MK;
+          const [qx, qy] = zawin(px, py);
+          if (rzeka(qx, qy) < RZ_SZER * 1.6) t.g.fillRect(u0 + u, v0 + v, 2, 2);
+        }
+      }
+    }
+  }
+  if (mapa.chmuryKrok >= n) { mapa.chmuryKrok = -1; if (!desant.aktywny) komunikat('Skan spod chmur gotowy: rzeki, morza, lasy i góry na holomapie (M).'); }
+}
+function wBezruchu() {
+  if (gracz.jazda) return Math.hypot(smig.vx, smig.vy) < 0.6;
+  return !gracz.cel && !['w', 's', 'a', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some((k) => klawisze.has(k));
+}
+let komTimer = 0;
+function komunikat(t) { const k = document.getElementById('komunikat'); k.textContent = t; k.hidden = false; clearTimeout(komTimer); komTimer = setTimeout(() => (k.hidden = true), 2600); }
+function przelaczMape() {
+  if (mapa.otwarta) { mapa.otwarta = false; return; }
+  if (!wBezruchu()) { komunikat('Holomapa działa tylko w bezruchu. Zatrzymaj się.'); return; }
+  mapa.otwarta = true; mapa.px = mapa.py = 0; klawisze.clear();
+}
+function skanuj() {
+  if (mapa.skanuje) return;
+  if (!wBezruchu()) { komunikat('Skaner działa tylko w bezruchu. Zatrzymaj się.'); return; }
+  mapa.skanuje = { t0: performance.now(), x: gracz.x, y: gracz.y, r: 0 };
+  komunikat('Skanowanie…');
+}
+function pierscienSkanu(kx, ky) {
+  const s = mapa.skanuje; if (!s) return;
+  const [sx, sy] = iso(s.x, s.y, Math.max(0, wysokosc(s.x, s.y)));
+  const x = sx - kx + W / 2, y = sy - ky + H / 2, r = s.r * A * Math.SQRT2;
+  ctx.strokeStyle = 'rgba(120,230,255,.75)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,230,255,.25)'; ctx.lineWidth = 10; ctx.stroke();
+}
+function rysujMape() {
+  const wW = W, wH = H; W = cv.width; H = cv.height; ctx.setTransform(1, 0, 0, 1, 0, 0);
+  try { rysujMapeW(); } finally { W = wW; H = wH; }
+}
+function rysujMapeW() {
+  const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2, cy = H / 2 + 20;
+  ctx.fillStyle = 'rgba(2,10,16,.9)'; ctx.fillRect(0, 0, W, H);
+  const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);         // środek widoku: gracz + przesunięcie
+  const gu = sx0 / MK, gv = sy0 / MK;                                              // komórki globalne
+  const naEkran = (x, y) => { const dx = (x - sx0) / MK, dy = (y - sy0) / MK; return [cx + (dx - dy) * s, cy + (dx + dy) * s / 2]; };
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s * Math.SQRT2, s * Math.SQRT2 / 2); ctx.rotate(Math.PI / 4); ctx.translate(-gu, -gv);
+  // Kafelki pamięci: wszystko, co odkryte wzrokiem i skanem — także poza kołem skanu spod chmur.
+  const zasieg = Math.hypot(W, H) / s + KR;                                          // komórki widoczne na ekranie (z zapasem)
+  ctx.imageSmoothingEnabled = false;                                                 // bez szwów między kafelkami
+  ctx.globalAlpha = 0.9 + Math.sin(t * 7) * 0.03;
+  for (const k of mapa.kafle.values()) {
+    if (Math.abs((k.ti + 0.5) * KR - gu) > zasieg || Math.abs((k.tj + 0.5) * KR - gv) > zasieg) continue;
+    const x = k.ti * KR - 0.3, y = k.tj * KR - 0.3, d = KR + 0.6;                      // zakładka 0,3 komórki: bez szczelin
+    ctx.drawImage(k.cv, x, y, d, d); ctx.drawImage(k.poz, x, y, d, d);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(120,230,255,.45)'; ctx.lineWidth = 2 / s;                  // granica skanu spod chmur (koło 4 km)
+  ctx.beginPath(); ctx.arc(mapa.x0 + MR / 2, mapa.y0 + MR / 2, MR / 2, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,230,255,.13)'; ctx.lineWidth = 1 / s;                    // siatka co 500 m wokół widoku
+  const krok = 500 / MK, i0 = Math.floor((gu - zasieg) / krok) * krok, j0 = Math.floor((gv - zasieg) / krok) * krok;
+  ctx.beginPath();
+  for (let k = i0; k <= gu + zasieg; k += krok) { ctx.moveTo(k, gv - zasieg); ctx.lineTo(k, gv + zasieg); }
+  for (let k = j0; k <= gv + zasieg; k += krok) { ctx.moveTo(gu - zasieg, k); ctx.lineTo(gu + zasieg, k); }
+  ctx.stroke();
+  ctx.restore();
+  // Ślad trasy, skany, znaczniki.
+  ctx.strokeStyle = 'rgba(255,214,120,.7)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath();
+  for (const p of mapa.slad) ctx.lineTo(...naEkran(...p)); ctx.lineTo(...naEkran(gracz.x, gracz.y)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(120,230,255,.35)'; ctx.lineWidth = 1;
+  for (const [x, y] of mapa.skany) { const [a, b] = naEkran(x, y), r = SKAN_M / MK * s * Math.SQRT2; ctx.beginPath(); ctx.ellipse(a, b, r, r / 2, 0, 0, 7); ctx.stroke(); }
+  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  const znacznik = (x, y, kol, napis, ksztalt) => {
+    const [a, b] = naEkran(x, y);
+    ctx.fillStyle = kol; ctx.strokeStyle = kol; ctx.beginPath();
+    if (ksztalt === 'romb') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 6, b); ctx.lineTo(a, b + 6); ctx.lineTo(a - 6, b); ctx.closePath(); ctx.fill(); }
+    else { ctx.arc(a, b, 4, 0, 7); ctx.fill(); }
+    ctx.fillText(napis, a + 9, b + 4);
+  };
+  ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
+  for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
+  znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
+  if (wrak && wrak.sygnal) znacznik(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK JEDI' : 'SYGNAŁ METALU', 'romb');
+  if (wrak) for (const [od, cel, r, nTrop, nJest, widz] of [[2, wrak.oboz, 150, 'TROP: OBÓZ?', 'OBÓZ', wrak.obozWidziany], [4, wrak.jaskinia, 250, 'TROP: JASKINIA?', 'JASKINIA', wrak.jaskiniaWidziana]]) {
+    if (sled.etap < od) continue;
+    if (widz) { znacznik(cel.x, cel.y, '#9ad0ff', nJest, 'romb'); continue; }
+    const [a, b] = naEkran(cel.tx, cel.ty), rr = r / MK * s * Math.SQRT2;
+    ctx.strokeStyle = 'rgba(154,208,255,.8)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(a, b, rr, rr / 2, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#9ad0ff'; ctx.fillText(nTrop, a + rr + 6, b + 4);
+  }
+  if (!gracz.jazda && gracz.maSmig) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
+  for (const z of zolnierze) if (z.zdalny) znacznik(z.x, z.y, '#7dffb0', z.nick || 'GRACZ');
+  zolnierze.forEach((z, i) => {                                                    // szturmowcy z oddziału (NPC) i ich rozkazy
+    if (!z.widoczny || z.lokalny || z.zdalny) return;
+    const [x, y] = pozycjaZ(z), [a, b] = naEkran(x, y), wyb = i === rozkazy.wybrany;
+    if (z.rozkaz) {
+      const [c, d] = naEkran(...z.rozkaz);
+      ctx.strokeStyle = wyb ? 'rgba(143,230,255,.95)' : 'rgba(143,230,255,.45)'; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(c - 4, d - 4); ctx.lineTo(c + 4, d + 4); ctx.moveTo(c + 4, d - 4); ctx.lineTo(c - 4, d + 4); ctx.stroke();
+    }
+    ctx.fillStyle = wyb ? '#ffffff' : '#8fe6ff'; ctx.beginPath(); ctx.arc(a, b, wyb ? 4 : 3, 0, 7); ctx.fill();
+    if (wyb) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(a, b, 10, 5, 0, 0, 7); ctx.stroke(); }
+    if (wyb || mapa.zoom >= 1.2) { ctx.fillStyle = wyb ? '#ffffff' : 'rgba(143,230,255,.8)'; ctx.fillText(nazwaSlotu(i).toUpperCase(), a + 8, b - 4); }
+  });
+  const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
+  ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
+  znacznik(gracz.x, gracz.y, '#ffffff', 'TY');
+  // Linie skanowania hologramu.
+  ctx.fillStyle = 'rgba(120,230,255,.035)'; for (let y = (t * 30) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+  // Nagłówek i legenda.
+  const L = Math.max(16, W - 300), T = 16;
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 168);
+  ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 168);
+  ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
+  ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
+  const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgb(95,125,110)', 'spod chmur (przybliżone, rzeki)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
+  leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
+  const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
+  ctx.fillStyle = '#cfeff8';
+  ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · spod chmur ${km2(mapa.chmury)} km²`, L, T + 134);
+  ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 152);
+  ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
+  ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj · klik: szturmowiec albo cel rozkazu', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
+  ctx.textAlign = 'left';
+}
+
+// ---------- Próbki: tylko naukowiec, pieszo, w bezruchu. Wyniki z ziarna (to samo miejsce = ten sam wynik). ----------
+// Docelowo wynik liczy i zapisuje serwer (wartość naukowa i rynkowa), przeglądarka tylko pokazuje.
+const SYL = ['ka', 'ri', 'to', 'vel', 'an', 'sha', 'mor', 'ix', 'ul', 'de', 'ne', 'go', 'tha', 'ser', 'lo', 'qu'];
+function nazwaGatunku(id) {
+  const h = hash(S + 801, id, 0); let n = '';
+  for (let i = 0; i < 2 + (h % 2); i++) n += SYL[(h >>> (i * 4 + 3)) % 16];
+  return n[0].toUpperCase() + n.slice(1) + ' ' + ['vulgaris', 'minor', 'gigantea', 'umbrosa', 'rubra', 'aquatica'][(h >>> 20) % 6];
+}
+const ROSLINY = { drzewo: 'drzewo', swierk: 'drzewo iglaste', palma: 'palma', krzak: 'krzew', kwiaty: 'krzew kwitnący', paproc: 'paproć', trzcina: 'trzcina' };
+const IKONY_PROB = { gleba: '◒', roslina: '❦', woda: '≈', skala: '◆' };
+const probki = { otwarte: false, lista: [], pobrane: new Set(), trwa: null };
+function okolica() {
+  const x = gracz.x, y = gracz.y, h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y), x, y), o = [];
+  if (b !== 'skaly' && b !== 'snieg' && b !== 'woda') o.push({ typ: 'gleba', opis: 'gleba spod stóp' });
+  let bliska = null, kamien = null, dr = 3, dk = 3;
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const ob of kawalki.get((ci + a) + ',' + (cj + c))?.obiekty || []) {
+    const d = Math.hypot(ob.x - x, ob.y - y);
+    if (ROSLINY[ob.t] && d < dr) { dr = d; bliska = ob; }
+    if (ob.t === 'kamien' && d < dk) { dk = d; kamien = ob; }
+  }
+  if (bliska) o.push({ typ: 'roslina', opis: ROSLINY[bliska.t] + ` (${dr.toFixed(1)} m)`, ob: bliska });
+  for (let k = 0; k < 12; k++) { const a = k * 0.52, r = 2 + (k % 3) * 2; if (wysokosc(x + Math.cos(a) * r, y + Math.sin(a) * r) < 0) { o.push({ typ: 'woda', opis: 'woda (brzeg)' }); break; } }
+  if (kamien || b === 'skaly') o.push({ typ: 'skala', opis: kamien ? `głaz (${dk.toFixed(1)} m)` : 'lita skała' });
+  return o;
+}
+function kluczProbki(op) {
+  if (op.typ === 'roslina') return 'r' + op.ob.t + (op.ob.z % 6) + ':' + Math.round(op.ob.x) + ',' + Math.round(op.ob.y);
+  return op.typ + ':' + Math.floor(gracz.x / 4) + ',' + Math.floor(gracz.y / 4);
+}
+function wynikProbki(op) {
+  const ci = Math.floor(gracz.x / 4), cj = Math.floor(gracz.y / 4), r = (n) => los(S + 810 + n, ci, cj);
+  const m = wilgotnosc(gracz.x, gracz.y);
+  if (op.typ === 'gleba') return ['Gleba', [`pH ${(4.6 + r(1) * 3.8).toFixed(1)} · wilgotność ${Math.round(Math.min(70, Math.max(4, 22 + m * 45 + r(2) * 12)))}%`,
+    `materia organiczna ${(1 + r(3) * 11).toFixed(1)}%`, `mikroorganizmy: ${r(4) < 0.6 ? 'obecne, nieznane nauce' : r(4) < 0.9 ? 'śladowe' : 'brak'}`]];
+  if (op.typ === 'roslina') {
+    const id = Object.keys(ROSLINY).indexOf(op.ob.t) * 10 + (op.ob.z % 6), q = los(S + 820, id, 0), nowy = !probki.lista.some((p) => p.gatunek === id);
+    const pigment = { F: 'niebieskozielony', G: 'zielony (chlorofilopodobny)', K: 'oliwkowy, szeroki zakres', M: 'prawie czarny, chłonie czerwień' }[P.typ];
+    return ['Roślina: ' + nazwaGatunku(id), [`${ROSLINY[op.ob.t]} · pigment ${pigment}`, q < 0.45 ? 'jadalna po obróbce' : q < 0.8 ? 'lekko toksyczna' : 'silnie toksyczna',
+      nowy ? 'nowy gatunek w pojemniku (wartość naukowa: wysoka)' : 'gatunek już w pojemniku'], id];
+  }
+  if (op.typ === 'woda') { const sol = r(5) < 0.5 ? r(6) * 1.2 : 8 + r(6) * 30;
+    return ['Woda', [`zasolenie ${sol.toFixed(1)}‰ · temp. ${(8 + P.cieplo * 18 + r(7) * 4).toFixed(1)}°C`, sol < 1 ? 'pitna po filtracji' : 'niepitna bez odsalania', `życie mikroskopijne: ${r(8) < 0.7 ? 'bogate' : 'ubogie'}`]]; }
+  return ['Skała', [`krzemiany ${Math.round(40 + r(9) * 35)}% · żelazo ${Math.round(2 + r(10) * 14)}%`, `metale rzadkie: ${r(11) < 0.08 ? 'obiecujące złoże' : r(11) < 0.3 ? 'ślad' : 'brak'}`]];
+}
+function przelaczProbki() {
+  if (probki.otwarte) { probki.otwarte = false; odswiezProbki(); return; }
+  if (rola !== 'naukowiec') { komunikat('Próbki pobiera naukowiec. Zmień rolę w panelu.'); return; }
+  if (gracz.jazda) { komunikat('Zsiądź ze śmigacza, żeby pobrać próbki.'); return; }
+  if (!wBezruchu()) { komunikat('Próbki pobiera się w bezruchu. Zatrzymaj się.'); return; }
+  probki.otwarte = true; klawisze.clear(); odswiezProbki();
+}
+function pobierz(i) {
+  const op = okolica()[i]; if (!op || probki.trwa) return;
+  const k = kluczProbki(op);
+  if (probki.pobrane.has(k)) { komunikat('Tę próbkę już tu pobrano.'); return; }
+  if (probki.lista.length >= 12) { komunikat('Pojemnik pełny (12 próbek).'); return; }
+  probki.trwa = { t0: performance.now(), op, k }; odswiezProbki();
+}
+function probkiKrok() {
+  const t = probki.trwa; if (!t) return;
+  const p = Math.min(1, (performance.now() - t.t0) / 1500);
+  const pas = document.getElementById('pasek'); if (pas) pas.style.width = (p * 100) + '%';
+  if (p < 1) return;
+  const [tytul, linie, gatunek] = wynikProbki(t.op);
+  probki.lista.unshift({ typ: t.op.typ, tytul, linie, gatunek, x: gracz.x, y: gracz.y });
+  probki.pobrane.add(t.k); probki.trwa = null; odswiezProbki();
+}
+function odswiezProbki() {
+  const el = document.getElementById('probki'); el.hidden = !probki.otwarte;
+  if (!probki.otwarte) return;
+  const op = okolica();
+  el.innerHTML = `<div class="ph"><b>Próbki terenu</b><button type="button" id="probki-x" aria-label="Zamknij">×</button></div>
+    <div class="sekcja">Tutaj</div>
+    ${op.length ? op.map((o, i) => `<button type="button" class="pobierz" data-i="${i}" ${probki.trwa ? 'disabled' : ''}><span>${IKONY_PROB[o.typ]}</span> Pobierz: ${o.opis}${probki.pobrane.has(kluczProbki(o)) ? ' · pobrano' : ''}</button>`).join('') : '<div class="pusto">Nic do pobrania w zasięgu ręki.</div>'}
+    ${probki.trwa ? '<div class="pasek"><div id="pasek"></div></div><div class="pusto">Analiza w toku…</div>' : ''}
+    <div class="sekcja">Pojemnik ${probki.lista.length}/12</div>
+    ${probki.lista.length ? probki.lista.map((p) => `<div class="probka"><b>${IKONY_PROB[p.typ]} ${p.tytul}</b>${p.linie.map((l) => `<div>${l}</div>`).join('')}</div>`).join('') : '<div class="pusto">Pusty. Podejdź do rośliny, wody albo głazu.</div>'}`;
+  el.querySelector('#probki-x').onclick = () => { probki.otwarte = false; odswiezProbki(); };
+  el.querySelectorAll('.pobierz').forEach((b) => (b.onclick = () => pobierz(Number(b.dataset.i))));
+}
+
+// Statek desantowy (rysowany kodem, w duchu ciężkich lądowników imperialnych): długi kanciasty kadłub, klinowy nos
+// z kanciastymi oknami, dwie cylindryczne gondole po bokach, wysoka płetwa grzbietowa i dwa skrzydła złożone do góry
+// na postoju. Bryła w metrach (przód, bok, góra), ściany sortowane od najdalszej.
+const PROM_KAT = 1.75, PROM_K = 1.35;                 // nos w lewo-dół ekranu
+function rysujProm(g, sx, sy) {
+  const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = PROM_K;
+  const lot = promStan.lot, P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - (u * k + lot) * B]; };
+  const glebia = (pk) => pk.reduce((m, [f, b, u]) => m + (s * f + c * b) + (c * f - s * b) + u * 0.02, 0) / pk.length;
+  const el = [];
+  const sc = (kol, ...pk) => el.push([kol, pk, 0]);
+  const linia = (kol, w, ...pk) => el.push([kol, pk, -w]);
+  const skrzynia = (f0, f1, b0, b1, u0, u1, kol) => {
+    sc(kol[0], [f1, b0, u0], [f1, b1, u0], [f1, b1, u1], [f1, b0, u1]);
+    sc(kol[1], [f0, b0, u0], [f0, b1, u0], [f0, b1, u1], [f0, b0, u1]);
+    sc(kol[2], [f0, b0, u0], [f1, b0, u0], [f1, b0, u1], [f0, b0, u1]);
+    sc(kol[2], [f0, b1, u0], [f1, b1, u0], [f1, b1, u1], [f0, b1, u1]);
+    sc(kol[3], [f0, b0, u1], [f1, b0, u1], [f1, b1, u1], [f0, b1, u1]);
+  };
+  const walec = (f0, f1, b, u, r, jasn, n = 10) => {                 // graniastosłup ~ walec wzdłuż osi przód–tył
+    for (let i = 0; i < n; i++) {
+      const a0 = i / n * 6.283, a1 = (i + 1) / n * 6.283, am = (a0 + a1) / 2;
+      const sw = Math.round(jasn * (0.62 + 0.38 * Math.max(0, Math.sin(am)) + 0.1 * Math.cos(am)));
+      sc(`rgb(${sw},${sw + 2},${sw + 5})`, [f0, b + Math.cos(a0) * r, u + Math.sin(a0) * r], [f1, b + Math.cos(a0) * r, u + Math.sin(a0) * r], [f1, b + Math.cos(a1) * r, u + Math.sin(a1) * r], [f0, b + Math.cos(a1) * r, u + Math.sin(a1) * r]);
+    }
+    for (const [f, kol] of [[f0, '#6c7177'], [f1, '#9ea3a8']]) sc(kol, ...Array.from({ length: n }, (_, i) => [f, b + Math.cos(i / n * 6.283) * r, u + Math.sin(i / n * 6.283) * r]));
+  };
+  // cień
+  g.fillStyle = 'rgba(10,14,6,.32)'; g.beginPath();
+  const Pz = (f, b) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2]; };
+  g.globalAlpha = Math.max(0.25, 1 - lot / 90);
+  for (const [f, b] of [[8.5, 0], [5, 3.6], [-6, 3.8], [-7, 7], [-8, 0], [-7, -7], [-6, -3.8], [5, -3.6]]) g.lineTo(...Pz(f + 2 + lot * 0.15, b + 2 + lot * 0.15)); g.fill(); g.globalAlpha = 1;
+  // podwozie
+  if (promStan.skrzydla > 0.5) for (const [f, b] of [[4, 1.4], [4, -1.4], [-4.5, 1.6], [-4.5, -1.6]]) { const a = P(f, b, 1.3), z = P(f, b, 0); kreska(g, '#2a2d31', 3, a[0], a[1], z[0], z[1]); g.fillStyle = '#8f959b'; g.fillRect(z[0] - 5, z[1] - 1.5, 10, 3); }
+  // kadłub i grzbiet
+  skrzynia(-6.2, 5, -1.8, 1.8, 1.2, 4.0, ['#c2c6ca', '#6f747a', '#a4a9ae', '#d3d6d9']);
+  skrzynia(-4.5, 3.2, -0.9, 0.9, 4.0, 4.7, ['#bcc0c4', '#73787e', '#9ea3a8', '#cdd1d4']);
+  sc('#30353a', [2.6, 0.5, 4.71], [1.2, 0.5, 4.71], [1.2, -0.5, 4.71], [2.6, -0.5, 4.71]);                  // właz na grzbiecie
+  { const r = promStan.rampa, fi = r * 2.0, L = 3.2, ef = -6.25 - L * Math.sin(fi), eu = 1.25 + L * Math.cos(fi);   // rampa z tyłu
+    if (r > 0.02) sc('#1d2024', [-6.21, 1.2, 1.25], [-6.21, -1.2, 1.25], [-6.21, -1.2, 3.7], [-6.21, 1.2, 3.7]);
+    sc('#8d9298', [-6.25, 1.2, 1.25], [-6.25, -1.2, 1.25], [ef, -1.2, eu], [ef, 1.2, eu]); }
+  for (const z of [1, -1]) { linia('#8a9096', 0.8, [5, 1.0 * z, 4.0], [-6.2, 1.0 * z, 4.0]); linia('#8a9096', 0.8, [-1, 1.8 * z, 1.2], [-1, 1.8 * z, 4.0]); linia('#8a9096', 0.8, [-4, 1.8 * z, 1.2], [-4, 1.8 * z, 4.0]); }
+  // klinowy nos z kabiną
+  const nb = [[8.4, 1.0, 1.5], [5, 1.8, 1.2], [5, -1.8, 1.2], [8.4, -1.0, 1.5]];
+  const ng = [[7.4, 0.8, 3.0], [5, 1.6, 4.0], [5, -1.6, 4.0], [7.4, -0.8, 3.0]];
+  sc('#b3b8bd', nb[0], nb[1], ng[1], ng[0]); sc('#9ca1a6', nb[3], nb[2], ng[2], ng[3]);
+  sc('#d7dadd', ng[0], ng[1], ng[2], ng[3]);
+  sc('#c9cdd1', nb[0], nb[3], ng[3], ng[0]);
+  sc('#5e6369', [8.45, 0.8, 1.5], [8.45, -0.8, 1.5], [8.45, -0.8, 1.75], [8.45, 0.8, 1.75]);                  // wlot w dziobie
+  sc('#1c1416', [7.2, 0.55, 3.1], [6.2, 1.2, 3.55], [5.6, 1.1, 3.8], [6.4, 0.2, 3.45], [6.4, -0.2, 3.45], [5.6, -1.1, 3.8], [6.2, -1.2, 3.55], [7.2, -0.55, 3.1]);  // okna
+  sc('#2a1d20', [6.8, 1.15, 2.4], [5.4, 1.62, 2.7], [5.4, 1.62, 3.5], [6.6, 1.2, 3.1]);                         // okno boczne
+  linia('#7d838a', 0.8, [8.4, 0, 1.5], [7.4, 0, 3.0]); linia('#7d838a', 0.8, [7.4, 0, 3.0], [5, 0, 4.0]);
+  // gondole boczne
+  for (const z of [1, -1]) {
+    walec(-4.6, 3.4, 2.75 * z, 2.5, 1.0, 196);
+    walec(-5.4, -4.6, 2.75 * z, 2.5, 0.82, 150);                                                              // pierścień dyszy
+    sc('#3b4046', [3.42, 2.45 * z, 2.2], [3.42, 3.05 * z, 2.2], [3.42, 3.05 * z, 2.8], [3.42, 2.45 * z, 2.8]);  // wlot
+    linia('#8a9096', 0.8, [0.5, 3.75 * z, 2.5], [-3.5, 3.75 * z, 2.5]);
+  }
+  // skrzydła dolne złożone do góry (na postoju), rozchylone na zewnątrz
+  for (const z of [1, -1]) {
+    const sk = promStan.skrzydla, tu = -3.5 + 15.5 * sk, tb = 5.2 + 0.9 * sk;                    // w locie skrzydła w dół, na postoju złożone do góry
+    const RF = [1.6, 2.4 * z, 3.3], RB = [-4.0, 2.4 * z, 3.3], TF = [-2.4, tb * z, tu], TB = [-4.4, (tb + 0.3) * z, tu];
+    const W = (tl, tc) => RF.map((_, i) => { const fr = RF[i] + (TF[i] - RF[i]) * tl, bk = RB[i] + (TB[i] - RB[i]) * tl; return fr + (bk - fr) * tc; });
+    sc(z > 0 ? '#c6cace' : '#a5aaaf', RF, RB, TB, TF);
+    sc('#7a8086', W(0, 0.55), W(0, 0.75), W(1, 0.75), W(1, 0.55));                                          // ciemniejszy pas
+    for (const tl of [0.3, 0.6, 0.85]) linia('#969ca2', 0.8, W(tl, 0), W(tl, 1));
+    sc('#5a6066', W(0.98, 0), W(0.98, 1), W(1, 1), W(1, 0));
+  }
+  // płetwa grzbietowa (odchylona do tyłu), z panelami
+  const F = [[-0.6, 0, 4.7], [-4.4, 0, 4.7], [-6.8, 0, 15.5], [-4.4, 0, 15.5]];
+  sc('#d0d3d6', ...F);
+  sc('#5f656b', [-4.4, 0, 4.7], [-3.9, 0, 4.7], [-6.2, 0, 15.5], [-6.8, 0, 15.5]);
+  sc('#a9aeb3', [-2.0, 0, 7.5], [-3.6, 0, 7.5], [-4.2, 0, 9.5], [-2.8, 0, 9.5]);
+  for (const u of [6.5, 10.5, 13]) linia('#9aa0a6', 0.8, [-0.6 - (u - 4.7) * 0.35, 0, u], [-4.4 - (u - 4.7) * 0.22, 0, u]);
+  skrzynia(-3.2, -1.4, -0.35, 0.35, 4.7, 5.6, ['#cfd3d6', '#6f747a', '#a7acb1', '#dcdfe1']);              // nasada płetwy
+  el.sort((a, b) => glebia(a[1]) - glebia(b[1]));
+  for (const [kol, pk, w] of el) {
+    if (w < 0) { const a = P(...pk[0]), z = P(...pk[1]); kreska(g, kol, -w, a[0], a[1], z[0], z[1]); continue; }
+    g.fillStyle = kol; g.strokeStyle = 'rgba(30,34,38,.35)'; g.lineWidth = 0.8;
+    g.beginPath(); for (const p of pk) g.lineTo(...P(...p)); g.closePath(); g.fill(); g.stroke();
+  }
+}
+
+// ---------- Śmigacz: zbocza i woda ----------
+const WODA_S = 180;
+// W turbo jedyną przeszkodą jest prom; małe skały i drzewa śmigacz przelatuje górą.
+function skalaNa(x, y) { return Math.hypot(ladownik.x - x, ladownik.y - y) < 10; }
+// Nachylenie w kierunku lotu (m wzniesienia na m drogi, ujemne = z górki). Woda liczy się jak płaskie lustro.
+function nachylenie(x, y, kx, ky) { const h0 = Math.max(0, wysokosc(x, y)), h1 = Math.max(0, wysokosc(x + kx * 3, y + ky * 3)); return (h1 - h0) / 3; }
+let komOst = 0;
+function komunikatRzadko(t) { const n = performance.now(); if (n - komOst > 4000) { komOst = n; komunikat(t); } }
+function utonal() {
+  gracz.jazda = false; turbo = false; smig.zaplon = false;
+  Object.assign(smig, { x: ladownik.x + 7, y: ladownik.y + 15, vx: 0, vy: 0, kat: 0.6, woda: WODA_S });
+  gracz.x = ladownik.x + 9; gracz.y = ladownik.y + 12; kamera.x = gracz.x; kamera.y = gracz.y;
+  komunikat('Śmigacz zatonął. Ewakuacja pod prom, zapasowy śmigacz czeka.');
+}
+function pasekWody() {
+  const el = document.getElementById('woda'), nad = gracz.jazda && wysokosc(smig.x, smig.y) < 0;
+  const pokaz = gracz.jazda && (nad || smig.woda < WODA_S - 0.5);
+  if (el.hidden === pokaz) el.hidden = !pokaz;
+  if (!pokaz) return;
+  const p = smig.woda / WODA_S, sek = Math.ceil(smig.woda);
+  const pas = document.getElementById('wodaPas'); pas.style.width = (p * 100) + '%';
+  pas.style.background = p > 0.5 ? '#5fc8e8' : p > 0.2 ? '#e0a040' : '#e8553c';
+  document.getElementById('wodaS').textContent = nad ? `do utonięcia: ${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, '0')}` : 'nad lądem: repulsory się odnawiają';
+}
+
+// ---------- Desant: statek opada, składa skrzydła, otwiera rampę; wychodzi 8 szturmowców i 4 śmigacze (ostatni = gracz) ----------
+const promStan = { lot: 0, skrzydla: 1, rampa: 0 };
+const desant = { t: 0, aktywny: false };
+// Oddział: 12 miejsc. 0–7 piesi, 8–11 na śmigaczach. Każde miejsce może prowadzić gracz (lokalny albo z sieci),
+// wolne miejsca to NPC, które po desancie stoją w szyku. Miejsce lokalnego gracza: gracz.slot.
+const SLOTY = 12, nazwaSlotu = (s) => s < 8 ? `pieszy ${s + 1}` : `śmigacz ${s - 7}`;
+const zolnierze = [];
+const ss = (a, b, t) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+const T_PIESZY = 6.2, T_SMIG = 10.2, T_KONIEC = 14.5;
+function promNaSwiat(f, b) { const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT); return [ladownik.x + (c * f - s * b) * PROM_K, ladownik.y + (s * f + c * b) * PROM_K]; }
+function desantStart() {
+  desant.t = 0; desant.aktywny = true; turbo = false; gracz.jazda = false; gracz.maSmig = false;
+  const rampa = promNaSwiat(-9.4, 0);
+  zolnierze.length = 0;
+  for (let i = 0; i < 8; i++) {
+    const [x, y] = promNaSwiat(-13.5 - Math.floor(i / 4) * 2.4, -4.5 + (i % 4) * 3);
+    zolnierze.push({ x: rampa[0], y: rampa[1], cel: [x, y], start: T_PIESZY + i * 0.45, krok: i, kier: 1, amp: 0, jazda: false, sm: null, widoczny: false });
+  }
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = promNaSwiat(-19.5, -6 + i * 4);
+    const sm = { x: rampa[0], y: rampa[1], h: 0, kat: PROM_KAT + Math.PI, vx: 0, vy: 0, woda: WODA_S };
+    zolnierze.push({ x: rampa[0], y: rampa[1], cel: [x, y], start: T_SMIG + i * 0.8, krok: 0, kier: 1, amp: 0, jazda: true, sm, widoczny: false });
+  }
+  const c = promNaSwiat(-6, 0); kamera.x = c[0]; kamera.y = c[1];
+  const m = zolnierze[gracz.slot] || zolnierze[11]; gracz.x = m.cel[0]; gracz.y = m.cel[1];
+  document.getElementById('pomin').hidden = false;
+}
+function desantKrok(dt) {
+  if (!desant.aktywny) return;
+  desant.t += dt; const t = desant.t;
+  promStan.lot = 70 * Math.pow(1 - ss(0, 4.6, t), 2);
+  promStan.skrzydla = ss(3.0, 4.8, t);
+  promStan.rampa = ss(5.0, 6.0, t);
+  for (const o of zolnierze) {
+    if (t < o.start) continue;
+    o.widoczny = true;
+    if (o.sm) {
+      const sm = o.sm, dx = o.cel[0] - sm.x, dy = o.cel[1] - sm.y, d = Math.hypot(dx, dy);
+      const v = Math.min(d, 9 * dt);
+      if (d > 0.1) { sm.x += dx / d * v; sm.y += dy / d * v; let a = Math.atan2(dy, dx) - sm.kat; a = Math.atan2(Math.sin(a), Math.cos(a)); sm.kat += a * Math.min(1, dt * 5); }
+      else { let a = PROM_KAT + Math.PI - sm.kat; a = Math.atan2(Math.sin(a), Math.cos(a)); sm.kat += a * Math.min(1, dt * 3); }
+      sm.h = Math.max(0, wysokosc(sm.x, sm.y)) + 0.9; o.x = sm.x; o.y = sm.y;
+      continue;
+    }
+    const dx = o.cel[0] - o.x, dy = o.cel[1] - o.y, d = Math.hypot(dx, dy);
+    if (d > 0.15) { const v = Math.min(d, 4.2 * dt); o.x += dx / d * v; o.y += dy / d * v; o.krok += v * 2.2; o.amp += (1 - o.amp) * Math.min(1, dt * 8); if (Math.abs(dx - dy) > 0.01) o.kier = dx - dy > 0 ? 1 : -1; }
+    else { o.amp += (0 - o.amp) * Math.min(1, dt * 6); const [fx, fy] = promNaSwiat(10, 0); o.kier = (fx - fy) - (o.x - o.y) > 0 ? 1 : -1; }
+  }
+  const c = promNaSwiat(-8 - ss(6, 13, t) * 8, 0);                    // kamera powoli przesuwa się za oddziałem
+  kamera.x += (c[0] - kamera.x) * Math.min(1, dt * 2); kamera.y += (c[1] - kamera.y) * Math.min(1, dt * 2);
+  if (t >= T_KONIEC) desantKoniec();
+}
+function desantKoniec(cicho) {
+  desant.t = Math.max(desant.t, T_KONIEC);
+  promStan.lot = 0; promStan.skrzydla = 1; promStan.rampa = 1;
+  for (const o of zolnierze) {
+    if (o.sm) { o.sm.x = o.cel[0]; o.sm.y = o.cel[1]; o.sm.h = Math.max(0, wysokosc(o.sm.x, o.sm.y)) + 0.9; }
+    o.x = o.cel[0]; o.y = o.cel[1]; o.widoczny = true; o.amp = 0;
+  }
+  desant.aktywny = false;
+  przejmijSlot(gracz.slot);
+  document.getElementById('pomin').hidden = true;
+  if (!cicho) komunikat((gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.') + ' Skan spod chmur na holomapie (M).');
+}
+// Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
+function przejmijSlot(s) {
+  const z = zolnierze[s]; if (!z) return;
+  gracz.slot = s; z.lokalny = true; z.zdalny = false; z.rozkaz = null;
+  gracz.maSmig = !!z.sm; gracz.cel = null; gracz.krok = z.krok; gracz.kier = z.kier; gracz.amp = 0;
+  if (z.sm) { Object.assign(smig, z.sm, { vx: 0, vy: 0, woda: WODA_S }); z.sm = smig; }
+  gracz.jazda = !!z.sm && z.jazda;
+  gracz.x = gracz.jazda ? smig.x : z.x; gracz.y = gracz.jazda ? smig.y : z.y;
+  turbo = false; smig.zaplon = false;
+  kamera.x = gracz.x; kamera.y = gracz.y;
+}
+function oddajSlot() {
+  const z = zolnierze[gracz.slot]; if (!z) return;
+  z.lokalny = false; z.x = gracz.x; z.y = gracz.y; z.kier = gracz.kier; z.krok = gracz.krok; z.amp = 0; z.jazda = gracz.jazda;
+  if (z.sm === smig) z.sm = { x: smig.x, y: smig.y, h: smig.h, kat: smig.kat, vx: 0, vy: 0, woda: WODA_S };
+}
+function zmienSlot(s) {
+  if (s === gracz.slot || s < 0 || s >= SLOTY) return;
+  if (desant.aktywny || !zolnierze.length) { gracz.slot = s; siec.odswiezPanel(); return; }
+  oddajSlot(); przejmijSlot(s); siec.odswiezPanel();
+}
+
+// ---------- Rozkazy z holomapy: wybór szturmowca, „idź do”, „stój”, przejęcie sterowania ----------
+// NPC z rozkazem idzie (pieszo, dalej biegiem) albo leci śmigaczem do celu, obchodzi drzewa, skały i innych jak gracz,
+// a po drodze odkrywa mapę swoimi oczami. Rozkazy działają lokalnie (w grze wieloosobowej NPC nie są jeszcze wspólne).
+const rozkazy = { wybrany: null, tryb: null };      // tryb 'idz': następne kliknięcie na holomapie wyznacza cel
+const pozycjaZ = (z) => (z.jazda && z.sm ? [z.sm.x, z.sm.y] : [z.x, z.y]);
+const mozeRozkaz = (s) => { const z = zolnierze[s]; return !!z && z.widoczny && !z.lokalny && !z.zdalny && !desant.aktywny; };
+function wydajRozkaz(s, x, y) {
+  if (!mozeRozkaz(s)) return;
+  const z = zolnierze[s], [px, py] = pozycjaZ(z);
+  if (!(z.jazda && z.sm) && wysokosc(x, y) < -0.8) { komunikat(`${nazwaSlotu(s)}: tam głęboka woda, pieszo nie dojdę.`); return; }
+  z.rozkaz = [x, y]; z.utknal = 0; z.odkr = 0;
+  komunikat(`${nazwaSlotu(s)}: przyjąłem, idę do celu (${Math.round(Math.hypot(x - px, y - py))} m).`);
+}
+function npcKrok(dt) {
+  for (let s = 0; s < zolnierze.length; s++) {
+    const z = zolnierze[s];
+    if (!z.rozkaz || z.lokalny || z.zdalny || !z.widoczny) continue;
+    const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z;
+    let dx = z.rozkaz[0] - p.x, dy = z.rozkaz[1] - p.y; const d = Math.hypot(dx, dy);
+    if (d < (jedzie ? 3 : 0.5)) { z.rozkaz = null; z.amp = 0; komunikat(`${nazwaSlotu(s)}: jestem na miejscu.`); continue; }
+    dx /= d; dy /= d;
+    const h0 = wysokosc(p.x, p.y);
+    const v = Math.min(d, (jedzie ? (d > 150 ? 40 : 18) : (d > 40 ? 8 : 4.5) * (h0 < 0 ? 0.55 : 1)) * dt);
+    const wolne = (x, y) => {
+      if (skalaNa(x, y) || Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9) || postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y)) return false;
+      if (jedzie) return !zajete(x, y, 0.9);
+      const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / Math.max(v, 0.01) <= 1.6 && !zajete(x, y);
+    };
+    let ruszyl = false;
+    for (const a of OBEJSCIE) {
+      for (const zn of a ? [z.strona || 1, -(z.strona || 1)] : [1]) {
+        const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c, nx = p.x + kx * v, ny = p.y + ky * v;
+        if (!wolne(nx, ny)) continue;
+        p.x = nx; p.y = ny; ruszyl = true; if (a) z.strona = zn;
+        if (jedzie) { let r = Math.atan2(ky, kx) - z.sm.kat; r = Math.atan2(Math.sin(r), Math.cos(r)); z.sm.kat += r * Math.min(1, dt * 6); z.sm.h = Math.max(0, wysokosc(nx, ny)) + 0.9; z.x = nx; z.y = ny; }
+        else { z.krok += v * 2.2; if (Math.abs(kx - ky) > 0.01) z.kier = kx - ky > 0 ? 1 : -1; }
+        break;
+      }
+      if (ruszyl) break;
+    }
+    z.amp += ((ruszyl && !jedzie ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
+    if (!ruszyl) { z.utknal = (z.utknal || 0) + dt; if (z.utknal > 3) { z.rozkaz = null; komunikat(`${nazwaSlotu(s)}: nie mogę przejść, czekam na rozkazy.`); } continue; }
+    z.utknal = 0; z.odkr = (z.odkr || 0) + v;
+    if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, (jedzie ? 60 : 40) * (1 - 0.5 * noc(p.x)), 3); }     // oczy szturmowca: odkrywa holomapę
+  }
+}
+function oddzialUI() {
+  const el = document.getElementById('oddzial');
+  el.hidden = !mapa.otwarta || desant.aktywny || !zolnierze.length;
+  if (el.hidden) { rozkazy.tryb = null; return; }
+  if (rozkazy.wybrany != null && !mozeRozkaz(rozkazy.wybrany)) { rozkazy.wybrany = null; rozkazy.tryb = null; }
+  const w = rozkazy.wybrany;
+  const stan = (s, z) => {
+    if (z.lokalny) return 'ty';
+    if (z.zdalny) return z.nick || 'gracz';
+    const [x, y] = pozycjaZ(z), od = Math.round(Math.hypot(x - gracz.x, y - gracz.y));
+    return z.rozkaz ? `w drodze · ${Math.round(Math.hypot(z.rozkaz[0] - x, z.rozkaz[1] - y))} m` : `stoi · ${od} m od ciebie`;
+  };
+  const html = `<h3>ODDZIAŁ · ROZKAZY</h3><div class="lista">${zolnierze.map((z, s) =>
+    `<button type="button" data-s="${s}" class="${s === w ? 'wybrany' : ''}" ${mozeRozkaz(s) ? '' : 'disabled'}><span>${s < 8 ? '🚶' : '🛵'} ${nazwaSlotu(s)}</span><small>${stan(s, z)}</small></button>`).join('')}</div>
+    <div class="rozkazy"><button type="button" data-r="idz" class="${rozkazy.tryb === 'idz' ? 'aktywny' : ''}" ${w == null ? 'disabled' : ''}>Idź do</button>
+    <button type="button" data-r="stoj" ${w == null ? 'disabled' : ''}>Stój</button>
+    <button type="button" data-r="domnie" ${w == null ? 'disabled' : ''}>Do mnie</button>
+    <button type="button" data-r="prowadz" ${w == null ? 'disabled' : ''}>Prowadź go</button></div>
+    <div class="rada">${w == null ? 'Wybierz szturmowca z listy albo kliknij go na holomapie.' : rozkazy.tryb === 'idz' ? 'Kliknij cel na holomapie.' : 'Idź do: wskaż cel na mapie. Prowadź go: przejmujesz sterowanie.'}</div>`;
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
+}
+function oddzialKlik(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.s != null) { const s = Number(b.dataset.s); rozkazy.wybrany = rozkazy.wybrany === s ? null : s; rozkazy.tryb = null; }
+  const r = b.dataset.r, s = rozkazy.wybrany;
+  if (r === 'idz') rozkazy.tryb = rozkazy.tryb === 'idz' ? null : 'idz';
+  if (r === 'stoj' && s != null) { zolnierze[s].rozkaz = null; zolnierze[s].amp = 0; rozkazy.tryb = null; komunikat(`${nazwaSlotu(s)}: stoję.`); }
+  if (r === 'domnie' && s != null) { wydajRozkaz(s, gracz.x + 2, gracz.y + 2); rozkazy.tryb = null; }
+  if (r === 'prowadz' && s != null) {
+    zmienSlot(s); rozkazy.wybrany = null; rozkazy.tryb = null; mapa.px = mapa.py = 0; mapa.ostatni = null;
+    komunikat(`Prowadzisz: ${nazwaSlotu(s)}. Poprzedni szturmowiec zostaje na miejscu jako NPC.`);
+  }
+  b.blur(); oddzialUI();
+}
+document.getElementById('oddzial').addEventListener('click', oddzialKlik);
+// Kliknięcie (bez przeciągania) na holomapie: w trybie „idź do” cel rozkazu, inaczej wybór szturmowca przy kursorze.
+function mapaKlik(ex, ey) {
+  const Wc = cv.width, Hc = cv.height, s = 3 * mapa.zoom, cx = Wc / 2, cy = Hc / 2 + 20;
+  const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);
+  const a = (ex - cx) / s, b = (ey - cy) * 2 / s, x = sx0 + (a + b) / 2 * MK, y = sy0 + (b - a) / 2 * MK;
+  if (rozkazy.tryb === 'idz' && rozkazy.wybrany != null) { wydajRozkaz(rozkazy.wybrany, x, y); rozkazy.tryb = null; oddzialUI(); return; }
+  let best = null, dmin = 16;
+  zolnierze.forEach((z, i) => {
+    if (!mozeRozkaz(i)) return;
+    const [zx, zy] = pozycjaZ(z), dx = (zx - sx0) / MK, dy = (zy - sy0) / MK;
+    const d = Math.hypot(cx + (dx - dy) * s - ex, cy + (dx + dy) * s / 2 - ey);
+    if (d < dmin) { dmin = d; best = i; }
+  });
+  if (best != null) { rozkazy.wybrany = best; rozkazy.tryb = 'idz'; oddzialUI(); komunikat(`${nazwaSlotu(best)}: czekam na cel. Kliknij miejsce na holomapie.`); }
+}
+
+// Noc na powierzchni: ciemnoniebieska zasłona z dziurami w świetle latarek (hełm gracza i NPC, reflektor śmigacza,
+// światła lądownika); o zmierzchu i świcie pomarańczowa poświata.
+let NOC_CV = null;
+const widoczneB = [], widoczneL = [];
+function nocNaEkranie(kx, ky, n) {
+  if (!NOC_CV) NOC_CV = document.createElement('canvas');
+  if (NOC_CV.width !== cv.width || NOC_CV.height !== cv.height) { NOC_CV.width = cv.width; NOC_CV.height = cv.height; }
+  const g = NOC_CV.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, NOC_CV.width, NOC_CV.height);
+  g.setTransform(Z, 0, 0, Z, 0, 0);
+  g.fillStyle = `rgba(3,6,20,${n * 0.86})`; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-out';
+  const swiatlo = (x, y, h, r, moc = 1) => {
+    const [sx, sy] = iso(x, y, Math.max(0, h)), px = sx - kx + W / 2, py = sy - ky + H / 2, R = r * A;
+    if (px < -R || px > W + R || py < -R || py > H + R) return;
+    const gr = g.createRadialGradient(px, py, 0, px, py, R);
+    gr.addColorStop(0, `rgba(0,0,0,${moc})`); gr.addColorStop(0.55, `rgba(0,0,0,${moc * 0.7})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, R, R / 2, 0, 0, 7); g.fill();
+  };
+  for (const o of widoczneL) swiatlo(o.x, o.y, o.h, 8, 0.8);         // latarnie: światło na ulicy, zasłaniane budynkami
+  for (const [o, x, y] of widoczneB) {                            // budynki po kolei: zasłaniają okna dalszych, własne świecą
+    const G2 = budynekGeom(o);
+    g.save(); g.translate(x, y);
+    g.fillStyle = '#000'; g.fill(G2.sylw);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(3,6,20,${n * 0.86})`; g.fill(G2.sylw);
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.92)'; g.fill(G2.lit); if (G2.neon) g.fill(G2.neon);
+    g.restore();
+  }
+  if (gracz.jazda) {                                             // reflektor: plama przed śmigaczem
+    const v = Math.hypot(smig.vx, smig.vy), kx2 = v > 1 ? smig.vx / v : Math.cos(smig.kat), ky2 = v > 1 ? smig.vy / v : Math.sin(smig.kat);
+    swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
+  } else swiatlo(gracz.x, gracz.y, wysokosc(gracz.x, gracz.y), 11, 0.95);
+  if (ladownik) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
+  for (const z of zolnierze) if (z.widoczny && !z.lokalny) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
+  g.globalCompositeOperation = 'source-over';
+  if (n < 1) { g.fillStyle = `rgba(255,110,40,${(1 - Math.abs(2 * n - 1)) * 0.14})`; g.fillRect(0, 0, W, H); }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(NOC_CV, 0, 0); ctx.restore();
+}
+
+function pyl(kx, ky) {                                    // pył przy przyziemieniu i poświata silników
+  const t = desant.t; if (!desant.aktywny) return;
+  const [x0, y0] = iso(ladownik.x, ladownik.y, Math.max(0, wysokosc(ladownik.x, ladownik.y)));
+  const x = x0 - kx + W / 2, y = y0 - ky + H / 2;
+  if (promStan.lot > 0.3) {
+    const a = Math.min(0.5, 12 / (promStan.lot + 6));
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, 120); gr.addColorStop(0, `rgba(180,215,255,${a})`); gr.addColorStop(1, 'rgba(180,215,255,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(x, y, 140, 70, 0, 0, 7); ctx.fill();
+  }
+  if (t > 3.6 && t < 7.5) {
+    const p = (t - 3.6) / 3.9;
+    for (let i = 0; i < 3; i++) { const r = (p + i * 0.12) * 260; ctx.strokeStyle = `rgba(200,185,150,${0.45 * (1 - p)})`; ctx.lineWidth = 10 - i * 3; ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, 0, 7); ctx.stroke(); }
+  }
+}
+
+// ---------- Stan gry ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, klatka = 0, turbo = false;
+const gracz = { x: 0, y: 0, krok: 0, kier: 1, cel: null, jazda: false, amp: 0, slot: 11, maSmig: true };
+const kamera = { x: 0, y: 0 };
+const stat = { fps: 60, genMs: 0, genIle: 0, genOkno: 0, genNaS: 0, brak: 0, czas: performance.now() };
+let ladownik;
+const klawisze = new Set();
+
+// Planeta z ziarna (bez lądowania): parametry, wrak, nazwa w panelu.
+function przygotuj(z) {
+  S = z >>> 0; P = planeta(S);
+  for (const [k, kl] of [['kont', 'k'], ['brzeg', 'b'], ['las', 'l'], ['gory', 'g']]) {             // presety z adresu
+    const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || '');
+    if (m) P.preset[k] = Math.max(1, Math.min(12, Number(m[1])));
+  }
+  const par = (kl) => { const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(location.hash || ''); return m ? Number(m[1]) : null; };
+  const ogr = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (par('d') !== null) P.srednica = ogr(par('d'), 1000, 40000);
+  if (par('t') !== null) P.doba = ogr(par('t'), 4, 200);
+  if (par('m') !== null) P.ksiezyce = ogr(par('m'), 0, 6);
+  if (par('c') !== null) P.miasto = par('c') === 1;
+  if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
+  if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
+  if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
+  P.wzor = par('p') && WZORY[par('p')] ? par('p') : 0;
+  const wz = WZORY[P.wzor];
+  if (wz) {
+    Object.assign(P, { nazwa: wz.nazwa, typ: wz.typ, g: GWIAZDY[wz.typ], srednica: wz.srednica, doba: wz.doba, ksiezyce: wz.ksiezyce.length,
+      miasto: true, zabudowa: wz.zabudowa, oceany: wz.oceany, rejony: wz.rejony, lody: wz.lody, preset: { ...wz.preset } });
+  } else P.lody = false;
+  OBW_M = Math.round(64000 * P.srednica / 12742);
+  // Księżyce: rozmiar względem planety, odległość w promieniach, obieg (s czasu na orbicie), nachylenie, barwa.
+  P.ks = Array.from({ length: P.ksiezyce }, (_, i) => ({
+    r: 0.05 + los(S + 95, i, 0) * 0.15, D: 1.5 + i * 0.3 + los(S + 95, i, 1) * 0.15, T: 40 + i * 25 + los(S + 95, i, 2) * 50,
+    f: los(S + 95, i, 3) * 6.283, inc: (los(S + 95, i, 4) - 0.5) * 0.7,
+    nazwa: wz?.ksiezyce[i] || 'księżyc ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i],
+    kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
+  }));
+  kalibruj();
+  kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
+  wrakUstaw();
+  document.getElementById('nazwa').textContent = P.nazwa;
+  if (wz) document.getElementById('info').innerHTML = `gwiazda <b>${wz.gwiazda}</b> (typ ${wz.typ}, założony)<br>średnica <b>${wz.srednica} km</b> · doba <b>${wz.doba} h</b> · rok <b>${wz.rok} dni</b><br>`
+    + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
+  else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
+  const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
+  try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
+}
+function wyladuj(z, miejsce) {
+  if ((z >>> 0) !== S || !P) przygotuj(z);
+  kawalki.clear();
+  // Szukamy suchej, płaskiej łąki albo skraju lasu po spirali od wskazanego miejsca.
+  const [mx, my] = miejsce || [0, 0];
+  let x = mx, y = my;
+  for (let k = 0; k < 600; k++) {
+    const kat = k * 2.4, r = Math.sqrt(k) * 60;
+    const tx = mx + Math.cos(kat) * r, ty = my + Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty), tx, ty);
+    if (odWraku(tx, ty) < 120) continue;
+    if ((b === 'laka' || b === 'las' || b === 'miasto') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
+  }
+  ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
+  gracz.x = x + 9; gracz.y = y + 12; gracz.cel = null; gracz.jazda = false;
+  Object.assign(smig, { x: x + 7, y: y + 15, woda: WODA_S, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
+  kamera.x = gracz.x; kamera.y = gracz.y;
+  mapaReset(x, y);
+  orbita.aktywna = false; orbitaUI();
+  desantStart();
+}
+
+function zajete(x, y, r = 0.55) {
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = kawalki.get((ci + a) + ',' + (cj + b));
+    if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
+  }
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
+}
+// Budynki zatrzymują też śmigacz w turbo (drzewa i skały przelatuje górą).
+function budynekNa(x, y, r) {
+  if (!P.miasto) return false;
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = kawalki.get((ci + a) + ',' + (cj + b));
+    if (c) for (const o of c.obiekty) if (o.t === 'budynek' && Math.abs(o.x - x) < o.a + r && Math.abs(o.y - y) < o.b + r) return true;
+  }
+  return false;
+}
+// Inni szturmowcy (NPC i gracze z sieci) i ich śmigacze to przeszkody jak drzewa. Odchodzenie od kogoś, z kim już
+// się nachodzimy, jest dozwolone (żeby nikt nie utknął). r: promień własny.
+function postacNa(x, y, r, ox, oy) {
+  const blok = (px, py, rp) => { const d = Math.hypot(px - x, py - y); return d < r + rp && d < Math.hypot(px - ox, py - oy) - 1e-6; };
+  for (const z of zolnierze) {
+    if (!z.widoczny || z.lokalny) continue;
+    if (z.sm && blok(z.sm.x, z.sm.y, 1.1)) return true;
+    if (!(z.jazda && z.sm) && blok(z.x, z.y, 0.45)) return true;
+  }
+  return false;
+}
+// Najbliższe drzewo, skała albo postać (m) — do drgań ekranu przy przelocie w turbo.
+function najblizej(x, y, R) {
+  let m = R; const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const c = kawalki.get((ci + a) + ',' + (cj + b));
+    if (c) for (const o of c.obiekty) if (o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') m = Math.min(m, Math.hypot(o.x - x, o.y - y) - 0.4 * o.rozm);
+    else if (o.t === 'budynek') m = Math.min(m, Math.hypot(Math.max(0, Math.abs(o.x - x) - o.a), Math.max(0, Math.abs(o.y - y) - o.b)));
+  }
+  for (const z of zolnierze) if (z.widoczny && !z.lokalny) m = Math.min(m, Math.hypot(z.x - x, z.y - y));
+  return Math.max(0, m);
+}
+const OBEJSCIE = [0, 0.45, 0.9, 1.35];               // kąty prób obejścia (rad), w obie strony
+let drgania = 0;
+
+function wsiadz() {
+  if (gracz.jazda) {
+    if (Math.hypot(smig.vx, smig.vy) > 3) { komunikat('Zatrzymaj śmigacz: wyłącz turbo (T) albo silnik (Z) i poczekaj.'); return; }
+    if (wysokosc(smig.x, smig.y) < -0.5) { komunikat('Nad wodą nie zsiądziesz.'); return; }
+    gracz.jazda = false; gracz.x = smig.x - Math.sin(smig.kat) * 1.2; gracz.y = smig.y + Math.cos(smig.kat) * 1.2;
+  } else if (!gracz.maSmig) { komunikat('Ten szturmowiec idzie pieszo: nie ma śmigacza.');
+  } else if (Math.hypot(smig.x - gracz.x, smig.y - gracz.y) < 4) { gracz.jazda = true; gracz.cel = null; turbo = false; komunikat(smig.zaplon ? 'Silnik pracuje. T: turbo za kursorem.' : 'Z: zapłon silnika.'); }
+}
+
+let mysz = null;                                     // ostatnia pozycja kursora na ekranie
+// Turbo: śmigacz leci tam, gdzie wskazuje kursor (kierunek od śmigacza na ekranie, przeliczony na świat).
+function kierunekMyszy() {
+  const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
+  const [sx, sy] = iso(smig.x, smig.y, smig.h);
+  const ex = mysz[0] - (sx - kx + W / 2), ey = mysz[1] - (sy - ky + H / 2), d = Math.hypot(ex, ey);
+  if (d < 40) return [0, 0];                          // kursor na śmigaczu: hamuj
+  const wx = (ex / A + 2 * ey / A) / 2, wy = (2 * ey / A - ex / A) / 2, n = Math.hypot(wx, wy);
+  return [wx / n, wy / n];
+}
+function kierunek() {
+  if (gracz.jazda && turbo && mysz) { gracz.cel = null; return kierunekMyszy(); }
+  let dx = 0, dy = 0;
+  if (klawisze.has('w') || klawisze.has('arrowup')) { dx -= 1; dy -= 1; }
+  if (klawisze.has('s') || klawisze.has('arrowdown')) { dx += 1; dy += 1; }
+  if (klawisze.has('a') || klawisze.has('arrowleft')) { dx -= 1; dy += 1; }
+  if (klawisze.has('d') || klawisze.has('arrowright')) { dx += 1; dy -= 1; }
+  const ja = gracz.jazda ? smig : gracz;
+  if (dx || dy) gracz.cel = null;
+  else if (gracz.cel) { dx = gracz.cel[0] - ja.x; dy = gracz.cel[1] - ja.y; if (Math.hypot(dx, dy) < (gracz.jazda ? 3 : 0.3)) { gracz.cel = null; dx = dy = 0; } }
+  const d = Math.hypot(dx, dy);
+  return d ? [dx / d, dy / d] : [0, 0];
+}
+
+function ruch(dt) {
+  siec.krok(dt); chmuryKrok();
+  if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
+  npcKrok(dt);
+  let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
+  if (gracz.jazda) {
+    // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Bez zapłonu (Z) nie ma ciągu, wytraca prędkość.
+    // Turbo (T, za kursorem): drzewa i małe skały przelatuje. Sterowanie ręczne: zatrzymuje się na drzewach.
+    if (!smig.zaplon) { dx = 0; dy = 0; }
+    let vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
+    // Pod górę: od nachylenia ~10% śmigacz traci prędkość, przy ~50% ledwo pełznie (repulsory nie dają rady).
+    const v0 = Math.hypot(smig.vx, smig.vy), kx = v0 > 1 ? smig.vx / v0 : dx, ky = v0 > 1 ? smig.vy / v0 : dy;
+    const sp = (kx || ky) ? nachylenie(smig.x, smig.y, kx, ky) : 0;
+    const limit = Math.max(0.04, Math.min(1, 1 - (sp - 0.1) * 2.4));
+    vmax *= limit;
+    const k = Math.min(1, dt * (dx || dy ? 1.6 : 1.1));
+    smig.vx += (dx * vmax - smig.vx) * k; smig.vy += (dy * vmax - smig.vy) * k;
+    if (limit < 1) { const v1 = Math.hypot(smig.vx, smig.vy), lim = (turbo ? 140 : 45) * limit;
+      if (v1 > lim) { const f = 1 - Math.min(1, dt * 4) * (1 - lim / v1); smig.vx *= f; smig.vy *= f; } }   // mocne hamowanie na stoku
+    if (limit < 0.35 && v0 > 8) komunikatRzadko('Za stromo: śmigacz zwalnia na zboczu.');
+    const v = Math.hypot(smig.vx, smig.vy), kroki = Math.max(1, Math.ceil(v * dt / 0.8));
+    for (let i = 0; i < kroki; i++) {                              // krokami po 0,8 m, żeby nie przeskoczyć głazu
+      let nx = smig.x + smig.vx * dt / kroki, ny = smig.y + smig.vy * dt / kroki;
+      // W turbo drzewa i skały przelatuje górą, ale innych szturmowców omija; ręcznie omija wszystko.
+      const stoi = (x, y) => postacNa(x, y, turbo ? 1.6 : 1.0, smig.x, smig.y) || (!turbo && zajete(x, y, 0.9)) || (turbo && budynekNa(x, y, 1.0));
+      if (v > 1 && !skalaNa(nx, ny) && stoi(nx, ny)) {
+        const st = Math.hypot(nx - smig.x, ny - smig.y); let ok = false;
+        for (const a of OBEJSCIE.slice(1)) for (const zn of [gracz.strona || 1, -(gracz.strona || 1)]) {
+          if (ok) break;
+          const kat = Math.atan2(smig.vy, smig.vx) + a * zn, tx = smig.x + Math.cos(kat) * st, ty = smig.y + Math.sin(kat) * st;
+          if (!skalaNa(tx, ty) && !stoi(tx, ty)) { nx = tx; ny = ty; ok = true; gracz.strona = zn;
+            const vv = Math.hypot(smig.vx, smig.vy) * 0.97; smig.vx = Math.cos(kat) * vv; smig.vy = Math.sin(kat) * vv; }
+        }
+        if (!ok) { smig.vx *= -0.15; smig.vy *= -0.15; gracz.cel = null; break; }
+      }
+      if (v > 1 && skalaNa(nx, ny)) {
+        if (v > 25) komunikat('Uderzenie w prom! Śmigacz stanął.');
+        smig.vx *= -0.15; smig.vy *= -0.15; gracz.cel = null; break;
+      }
+      smig.x = nx; smig.y = ny;
+      if (turbo && v > 30 && i % 2 === 0) {                     // przelot tuż obok drzewa, skały, postaci: drganie
+        const d = najblizej(nx, ny, 4);
+        if (d < 4) drgania = Math.max(drgania, (1 - d / 4) * Math.min(1, v / 140) * 6);
+      }
+    }
+    if (v > 0.8) { const cel = Math.atan2(smig.vy, smig.vx); let d = cel - smig.kat; d = Math.atan2(Math.sin(d), Math.cos(d)); smig.kat += d * Math.min(1, dt * 8); }
+    // Nad wodą repulsory mają zapas na WODA_S sekund; nad lądem szybko się odnawia.
+    if (wysokosc(smig.x, smig.y) < 0) smig.woda -= dt; else smig.woda = Math.min(WODA_S, smig.woda + dt * 30);
+    if (smig.woda <= 0) { utonal(); return; }
+    gracz.x = smig.x; gracz.y = smig.y;
+  } else if (dx || dy) {
+    const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
+    const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
+    // Głęboka woda, urwisko, drzewo, inny szturmowiec: najpierw próbujemy obejść (coraz szerszym łukiem, najpierw
+    // w stronę, w którą obchodziliśmy ostatnio), dopiero gdy się nie da, stajemy.
+    const wolne = (x, y) => { const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / v <= 1.6 && !zajete(x, y) && !postacNa(x, y, 0.45, gracz.x, gracz.y); };
+    let ruszyl = false;
+    for (const a of OBEJSCIE) {
+      for (const zn of a ? [gracz.strona || 1, -(gracz.strona || 1)] : [1]) {
+        const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c;
+        const nx = gracz.x + kx * v, ny = gracz.y + ky * v;
+        if (wolne(nx, ny)) { gracz.x = nx; gracz.y = ny; gracz.krok += v * 2.2; gracz.ruszyl = ruszyl = true; if (a) gracz.strona = zn; break; }
+      }
+      if (ruszyl) break;
+    }
+    if (!ruszyl) gracz.cel = null;
+    if (Math.abs(dx - dy) > 0.01) gracz.kier = dx - dy > 0 ? 1 : -1;
+  }
+  gracz.amp += ((gracz.ruszyl ? 1 : 0) - gracz.amp) * Math.min(1, dt * 8); gracz.ruszyl = false;
+  const cel = Math.max(0, wysokosc(smig.x, smig.y)) + (smig.zaplon || wysokosc(smig.x, smig.y) < 0 ? 0.9 + Math.sin(performance.now() / 300) * 0.06 : 0.35);
+  smig.h += (cel - smig.h) * Math.min(1, dt * 10);
+  // Kamera wyprzedza śmigacz, żeby było widać, co przed nami (i to tam najpierw liczy się teren).
+  const lead = gracz.jazda ? Math.min(1, 30 / Math.max(1, Math.hypot(smig.vx, smig.vy))) * 0.6 : 0;
+  const kx = gracz.x + (gracz.jazda ? smig.vx * lead : 0), ky = gracz.y + (gracz.jazda ? smig.vy * lead : 0);
+  kamera.x += (kx - kamera.x) * Math.min(1, dt * 4); kamera.y += (ky - kamera.y) * Math.min(1, dt * 4);
+  odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz(); sledztwoKrok();
+}
+
+function rysuj() {
+  klatka++;
+  const hk = Math.max(0, wysokosc(kamera.x, kamera.y));
+  const [kx, ky] = iso(kamera.x, kamera.y, hk);
+  drgania *= Math.exp(-(1 / Math.max(20, stat.fps)) * 14);
+  const dr = drgania > 0.2 ? drgania : 0;
+  ctx.setTransform(Z, 0, 0, Z, (Math.random() - 0.5) * 2 * dr * Z, (Math.random() - 0.5) * 2 * dr * Z);
+  ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
+  const pci = Math.floor(kamera.x / KAW), pcj = Math.floor(kamera.y / KAW), R = 6;
+  // Brakujące kawałki liczymy od najbliższych, w budżecie 7 ms na klatkę (min. 1).
+  const brak = [];
+  for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (!kawalki.has((pci + a) + ',' + (pcj + b))) brak.push([a * a + b * b, pci + a, pcj + b]);
+  brak.sort((p, q) => p[0] - q[0]);
+  const t0 = performance.now();
+  for (const [, ci, cj] of brak) {
+    if (performance.now() - t0 > 7 && stat.genOkno) break;
+    const t = performance.now(); kawalek(ci, cj); const ms = performance.now() - t;
+    stat.genMs = stat.genMs ? stat.genMs * 0.9 + ms * 0.1 : ms; stat.genIle++; stat.genOkno++;
+  }
+  const lista = [];
+  stat.brak = 0;
+  for (let s = -2 * R; s <= 2 * R; s++) for (let a = -R; a <= R; a++) {
+    const b = s - a; if (b < -R || b > R) continue;
+    const c = kawalki.get((pci + a) + ',' + (pcj + b));
+    const ox = ((pci + a) * KAW - (pcj + b) * KAW) * A - kx + W / 2, oy = ((pci + a) * KAW + (pcj + b) * KAW) * A / 2 - ky + H / 2;
+    const widoczny = ox > -KAW * A * 1.2 && ox < W + KAW * A * 1.2 && oy > -KAW * A && oy < H + KAW * A * 0.3;
+    if (!c) { if (widoczny && Math.abs(a) < 4 && Math.abs(b) < 4) stat.brak++; continue; }
+    c.uzyty = klatka;
+    const x = c.ox - kx + W / 2, y = c.oy - ky + H / 2;
+    if (x > W || y > H || x + c.cv.width < 0 || y + c.cv.height < 0) {
+      if (P.miasto && y <= H + 700 && x <= W + 200 && x + c.cv.width >= -200 && y + c.cv.height >= 0) for (const o of c.obiekty) if (o.t === 'budynek') lista.push(o);
+      continue;
+    }
+    ctx.drawImage(c.cv, x, y);
+    for (const o of c.obiekty) lista.push(o);
+  }
+  lista.push(ladownik);
+  if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
+  if (wrak && Math.hypot(wrak.oboz.x - kamera.x, wrak.oboz.y - kamera.y) < 200) lista.push({ t: 'oboz', x: wrak.oboz.x, y: wrak.oboz.y, h: wrak.oboz.h });
+  if (wrak && Math.hypot(wrak.jaskinia.x - kamera.x, wrak.jaskinia.y - kamera.y) < 200) lista.push({ t: 'jaskinia', x: wrak.jaskinia.x, y: wrak.jaskinia.y, h: wrak.jaskinia.h });
+  if (gracz.maSmig && !desant.aktywny) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
+  for (const z of zolnierze) {
+    if (!z.widoczny || z.lokalny) continue;
+    if (z.sm) lista.push({ t: 'npcSmig', x: z.sm.x, y: z.sm.y, z });
+    if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
+  }
+  if (!gracz.jazda && !desant.aktywny) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
+  for (const o of lista) o.k = o.x + o.y;
+  if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
+    if (!(o.t === 'gracz' || o.t === 'npc' || o.t === 'npcSmig' || o.t === 'smigacz')) continue;
+    const ci = Math.floor(o.x / KAW), cj = Math.floor(o.y / KAW);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const B2 of kawalki.get((ci + a) + ',' + (cj + b))?.obiekty || []) {
+      if (B2.t !== 'budynek' || Math.abs(B2.x - o.x) > 16 || Math.abs(B2.y - o.y) > 16) continue;
+      if (o.x > B2.x + B2.a || o.y > B2.y + B2.b) o.k = Math.max(o.k, B2.x + B2.y + 0.01);
+      else if (o.x < B2.x - B2.a || o.y < B2.y - B2.b) o.k = Math.min(o.k, B2.x + B2.y - 0.01);
+    }
+  }
+  lista.sort((p, q) => p.k - q.k);
+  const etykiety = [];
+  widoczneB.length = 0; widoczneL.length = 0;
+  let graczJuz = false;
+  const [gpx, gpy] = (() => { const [a, b] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y))); return [a - kx + W / 2, b - ky + H / 2 - 18]; })();
+  for (const o of lista) {
+    if (o.t === 'gracz' || (o.t === 'smigacz' && gracz.jazda)) graczJuz = true;
+    if (o.t === 'budynek') {
+      const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h)), x = sx - kx + W / 2, y = sy - ky + H / 2, r = budynekGeom(o).ramka;
+      if (x + r[2] < 0 || x + r[0] > W || y + r[1] > H || y + r[3] < 0) continue;
+      const przez = graczJuz && gpx > x + r[0] && gpx < x + r[2] && gpy > y + r[1] && gpy < y + r[3];
+      rysujBudynek(ctx, o, x, y, przez); widoczneB.push([o, x, y]); continue;
+    }
+    if (o.t === 'latarnia') widoczneL.push(o);
+    if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda, smig, PALETY[rola]); continue; }
+    if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, PALETY[o.z.rola] || PALETY.zwiadowca); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }
+    if (o.t === 'ladownik' && promStan.lot > 2) continue;                       // w powietrzu: rysowany na końcu
+    const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
+    const x = sx - kx + W / 2, y = sy - ky + H / 2;
+    if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
+    if (o.t === 'npc') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, o.z.krok, o.z.kier, 'chod', o.z.amp, PALETY[o.z.rola] || PALETY.zwiadowca); ctx.restore(); if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
+    if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp, PALETY[rola]); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
+  }
+  if (promStan.lot > 2) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }
+  pyl(kx, ky);
+  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';   // nazwy innych graczy
+  for (const [ex, ey, eh, n] of etykiety) {
+    const [sx, sy] = iso(ex, ey, eh), x = sx - kx + W / 2, y = sy - ky + H / 2 - 30;
+    ctx.fillStyle = 'rgba(4,18,26,.75)'; const w = ctx.measureText(n).width + 10; ctx.fillRect(x - w / 2, y - 11, w, 15);
+    ctx.fillStyle = '#7dffb0'; ctx.fillText(n, x, y);
+  }
+  ctx.textAlign = 'left';
+  pierscienSkanu(kx, ky);
+  // Światło gwiazdy (barwa) i mgła = zasięg wzroku (wokół bohatera).
+  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  const [gx, gy] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y)));
+  const ciemno = noc(gracz.x);
+  if (ciemno > 0) nocNaEkranie(kx, ky, ciemno);
+  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
+  const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
+  gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  pasekWody();
+  if (mapa.otwarta) rysujMape();
+  if (mapa.otwarta || !document.getElementById('oddzial').hidden) oddzialUI();
+  const pomoc = document.getElementById('pomoc'); if (pomoc.hidden !== mapa.otwarta) pomoc.hidden = mapa.otwarta;
+  const teraz = performance.now();
+  if (teraz - stat.czas > 500) {
+    const ust = (id, akt, wyl) => { const b = document.getElementById(id); b.classList.toggle('aktywny', !!akt); b.disabled = !!wyl; };
+    ust('wsiadz', gracz.jazda, false); ust('zaplon', smig.zaplon && gracz.jazda, !gracz.jazda); ust('turbo', turbo, !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
+    ust('probkiBtn', probki.otwarte, rola !== 'naukowiec' || gracz.jazda);
+    ust('zbadaj', sled.otwarte, !sledztwoMiejsce());
+    stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
+    const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
+    const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
+    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${b === 'miasto' ? rejonNazwa(gracz.x, gracz.y) : NAZWY_BIOMOW[b]}</b>${P.umate && Math.hypot(gracz.x - P.umate.x, gracz.y - P.umate.y) < 60 ? '<br>plac Monument · szczyt Umate' : ''} · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
+    document.getElementById('stat').innerHTML = `prędkość <b>${Math.round(v * 3.6)} km/h</b>${turbo ? ' · <b>TURBO</b>' : ''}<br>`
+      + `FPS <b>${Math.round(stat.fps)}</b> · teren <b>${stat.genMs.toFixed(1)} ms</b>/kawałek<br>`
+      + `liczonych <b>${stat.genNaS.toFixed(0)}/s</b> · w pamięci <b>${kawalki.size}</b> · brak w kadrze <b>${stat.brak}</b>`;
+  }
+}
+
+// ---------- Wyprawa wieloosobowa: każdy gracz prowadzi innego szturmowca z oddziału ----------
+// Dwa łącza o tym samym kształcie wiadomości:
+//  'api'     — serwer gry (api/?a=wyprawa_*, api/planety.php), gdy prototyp jest otwarty z serwera gry, a gracz jest
+//              zalogowany w datapadzie; serwer przydziela miejsca i przycina zbyt duże skoki pozycji;
+//  'lokalne' — BroadcastChannel: kilka kart tej samej przeglądarki (test bez serwera). Konflikt o miejsce wygrywa
+//              ten, kto dołączył wcześniej.
+// Teren i desant każdy liczy sam z ziarna; przesyłamy tylko pozycje (ok. 10/s lokalnie, 4/s przez serwer),
+// a cudzych szturmowców rysujemy z przewidywaniem po prędkości i wygładzaniem.
+const r2 = (v) => Math.round(v * 100) / 100;
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const siec = {
+  tryb: 'brak', id: Math.floor(Math.random() * 2147483647), od: Date.now(),
+  nick: 'TK-' + (1000 + Math.floor(Math.random() * 9000)),
+  zdalni: new Map(),                  // miejsce -> { id, nick, rola, od, st (ostatni stan), odebrano }
+  wyslano: 0, okres: 100, kanal: null, api: null, wyprawa: 0, wTrakcie: false, szukam: false,
+  px: null, py: 0, vx: 0, vy: 0, panelT: 0, panelPodpis: '',
+
+  start(jawneZiarno) {
+    this.api = this.adresApi();
+    if (this.api) this.dolaczApi(gracz.slot); else this.lokalne(jawneZiarno);
+    this.odswiezPanel();
+  },
+  adresApi() {
+    if (window.PLANETY_API) return window.PLANETY_API;
+    if (!/^https?:$/.test(location.protocol)) return null;
+    const i = location.pathname.indexOf('/narzedzia/planety/');
+    return i < 0 ? null : location.origin + location.pathname.slice(0, i) + '/api/';
+  },
+  lokalne(jawneZiarno) {
+    try { this.kanal = new BroadcastChannel('b0r5-planety-wyprawa'); } catch (e) { this.tryb = 'brak'; return; }
+    this.tryb = 'lokalne'; this.okres = 100;
+    this.kanal.onmessage = (e) => this.odbierz(e.data);
+    this.szukam = !jawneZiarno;           // przez chwilę przyjmujemy ziarno wyprawy, która już trwa w innej karcie
+    setTimeout(() => { this.szukam = false; }, 700);
+    this.kanal.postMessage({ typ: 'kto', id: this.id });
+    addEventListener('pagehide', () => { try { this.kanal.postMessage({ typ: 'pa', id: this.id }); } catch (e) {} });
+  },
+  odbierz(m) {
+    if (!m || m.id === this.id) return;
+    if (m.typ === 'kto') { this.wyslano = 0; return; }
+    if (m.typ === 'pa') { for (const [s, r] of this.zdalni) if (r.id === m.id) this.usun(s); this.odswiezPanel(); return; }
+    if (m.typ === 'laduj') { if (m.z === S && orbita.aktywna) { if (Number.isFinite(m.c)) zegar.przes = m.c; orbitaLaduj([m.x, m.y], true); komunikat(`${m.nick} sprowadza lądownik: oddział schodzi razem.`); } return; }
+    if (m.typ === 'planeta') { if (m.z !== S) { nowaPlaneta(m.z, true); komunikat(`${m.nick} prowadzi oddział na planetę ${P.nazwa}.`); } return; }
+    if (m.typ !== 'stan') return;
+    if (m.z !== S) {
+      if (!this.szukam) return;
+      this.szukam = false; nowaPlaneta(m.z, true); komunikat(`Dołączasz do wyprawy: ${P.nazwa}.`);
+    }
+    this.szukam = false;
+    this.przyjmij(m);
+  },
+  przyjmij(m) {
+    const s = m.slot; if (!(s >= 0 && s < SLOTY)) return;
+    // Ktoś już wylądował: schodzimy w to samo miejsce; jeśli jest już po desancie, pomijamy animację.
+    if (orbita.aktywna && m.lx != null && !m.o) { orbitaLaduj([m.lx, m.ly], true); komunikat('Dołączasz do oddziału na powierzchni.'); }
+    if (desant.aktywny && !m.o && ladownik && m.lx != null && Math.hypot(m.lx - ladownik.x, m.ly - ladownik.y) < 1) {
+      if (!m.d) { desantKoniec(true); komunikat('Dołączasz do wyprawy w toku: oddział już wylądował.'); }
+      else if (m.dt > desant.t + 0.5) desant.t = m.dt;
+    }
+    for (const [k, r] of this.zdalni) if (r.id === m.id && k !== s) this.usun(k);      // zmienił miejsce
+    const r = this.zdalni.get(s);
+    const wczesniej = (a, b) => a.od < b.od || (a.od === b.od && a.id < b.id);
+    if (r && r.id !== m.id && wczesniej(r, m)) return;
+    const nowy = !r || r.id !== m.id;
+    this.zdalni.set(s, { id: m.id, nick: m.nick, rola: m.rola, od: m.od, st: m, odebrano: performance.now() - (m.wiek || 0) });
+    if (nowy) this.odswiezPanel();
+    if (this.tryb === 'lokalne' && s === gracz.slot && !wczesniej(this, m)) {
+      const w = this.wolny();
+      if (w != null) { zmienSlot(w); komunikat(`To miejsce prowadzi już ${m.nick}. Ty prowadzisz: ${nazwaSlotu(w)}.`); this.wyslano = 0; }
+    }
+  },
+  usun(s) {
+    const z = zolnierze[s];
+    if (z && !z.lokalny) { z.zdalny = false; z.nick = null; z.rola = null; z.amp = 0; }      // zostaje w miejscu jako NPC
+    this.zdalni.delete(s);
+  },
+  wolny() {
+    for (let s = SLOTY - 1; s >= 0; s--) if (s !== gracz.slot && !this.zdalni.has(s)) return s;
+    return null;
+  },
+  stan() {
+    const j = gracz.jazda;
+    return { typ: 'stan', id: this.id, od: this.od, nick: this.nick, rola, z: S, slot: gracz.slot, d: desant.aktywny, dt: r2(desant.t),
+      x: r2(gracz.x), y: r2(gracz.y), vx: r2(j ? smig.vx : this.vx), vy: r2(j ? smig.vy : this.vy), j,
+      sx: r2(smig.x), sy: r2(smig.y), kat: r2(smig.kat), kier: gracz.kier,
+      o: orbita.aktywna, lx: ladownik ? r2(ladownik.x) : null, ly: ladownik ? r2(ladownik.y) : null };
+  },
+  krok(dt) {
+    if (this.tryb === 'brak') return;
+    if (this.px != null && dt > 0) {                     // prędkość pieszego, do przewidywania u innych
+      const k = Math.min(1, dt * 8);
+      this.vx += ((gracz.x - this.px) / dt - this.vx) * k; this.vy += ((gracz.y - this.py) / dt - this.vy) * k;
+      if (Math.hypot(this.vx, this.vy) > 60) this.vx = this.vy = 0;    // przeskok (np. przejęcie innego szturmowca)
+    }
+    this.px = gracz.x; this.py = gracz.y;
+    const teraz = performance.now();
+    for (const [s, r] of this.zdalni) {
+      if (teraz - r.odebrano > 5000) { this.usun(s); this.odswiezPanel(); continue; }
+      const z = zolnierze[s];
+      if (z && !z.lokalny && !desant.aktywny && !r.st.d) this.prowadz(z, r, dt, teraz);
+    }
+    if (teraz - this.wyslano > this.okres) { this.wyslano = teraz; this.wyslij(); }
+    if (teraz - this.panelT > 1000) { this.panelT = teraz; this.odswiezPanel(); }
+  },
+  prowadz(z, r, dt, teraz) {
+    const m = r.st, wiek = Math.min(0.5, (teraz - r.odebrano) / 1000), k = Math.min(1, dt * 10);
+    z.zdalny = true; z.nick = r.nick; z.rola = r.rola; z.widoczny = true;
+    const zbliz = (o, tx, ty) => { if (Math.hypot(tx - o.x, ty - o.y) > 40) { o.x = tx; o.y = ty; } else { o.x += (tx - o.x) * k; o.y += (ty - o.y) * k; } };
+    if (z.sm) {
+      const sm = z.sm;
+      zbliz(sm, m.sx + (m.j ? m.vx * wiek : 0), m.sy + (m.j ? m.vy * wiek : 0));
+      let a = m.kat - sm.kat; a = Math.atan2(Math.sin(a), Math.cos(a)); sm.kat += a * k;
+      sm.vx = m.j ? m.vx : 0; sm.vy = m.j ? m.vy : 0; sm.h = Math.max(0, wysokosc(sm.x, sm.y)) + 0.9;
+    }
+    z.jazda = !!(m.j && z.sm);
+    if (z.jazda) { z.x = z.sm.x; z.y = z.sm.y; return; }
+    const ox = z.x, oy = z.y;
+    zbliz(z, m.x + m.vx * wiek, m.y + m.vy * wiek);
+    const d = Math.hypot(z.x - ox, z.y - oy);
+    z.krok += Math.min(d, 1) * 2.2; z.amp += ((d > dt * 0.4 ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
+    if (m.kier) z.kier = m.kier;
+  },
+  wyslij() {
+    if (this.tryb === 'lokalne') { this.kanal.postMessage(this.stan()); return; }
+    if (this.tryb !== 'api' || this.wTrakcie) return;
+    this.wTrakcie = true;
+    const { x, y, vx, vy, j, sx, sy, kat, kier, d, dt, o, lx, ly } = this.stan();
+    this.post('wyprawa_stan', { wyprawa: this.wyprawa, rola, stan: { x, y, vx, vy, j, sx, sy, kat, kier, d, dt, o, lx, ly } })
+      .then((w) => {
+        if (w.slot == null) { if (w.komunikat) komunikat(w.komunikat); return this.dolaczApi(gracz.slot); }
+        if (w.slot !== gracz.slot) zmienSlot(w.slot);
+        this.przyjmijListe(w.gracze || []);
+      })
+      .catch(() => {})
+      .finally(() => { this.wTrakcie = false; });
+  },
+  async post(akcja, dane) {
+    const r = await fetch(this.api + '?a=' + akcja, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1' }, body: JSON.stringify(dane) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.blad) throw Object.assign(new Error((j && j.blad) || 'HTTP ' + r.status), { kod: r.status });
+    return j;
+  },
+  async dolaczApi(slot) {
+    try {
+      const w = await this.post('wyprawa_dolacz', { ziarno: S, slot, rola });
+      this.tryb = 'api'; this.okres = 250; this.wyprawa = w.wyprawa;
+      zmienSlot(w.slot);
+      if (w.start_s > 15 && desant.aktywny) { desantKoniec(true); komunikat('Dołączasz do wyprawy w toku: oddział już wylądował.'); }
+      this.przyjmijListe(w.gracze || []);
+      this.odswiezPanel();
+    } catch (e) {
+      if (this.tryb === 'api') { komunikat(e.message); return; }
+      komunikat(e.kod === 401 ? 'Nie jesteś zalogowany w datapadzie: gra z innymi tylko w kartach tej przeglądarki.'
+        : 'Serwer wypraw niedostępny (' + e.message + '): gra z innymi tylko w kartach tej przeglądarki.');
+      this.api = null; this.lokalne(true); this.odswiezPanel();
+    }
+  },
+  przyjmijListe(lista) {
+    const sa = new Set();
+    for (const g of lista) { sa.add(g.slot); this.przyjmij({ ...g, id: 'konto:' + g.nick, typ: 'stan' }); }
+    for (const s of [...this.zdalni.keys()]) if (!sa.has(s)) this.usun(s);
+  },
+  laduj(m) {                                            // pierwszy lądujący zabiera oddział
+    if (this.tryb === 'lokalne') this.kanal.postMessage({ typ: 'laduj', id: this.id, z: S, x: m[0], y: m[1], c: zegar.przes, nick: this.nick });
+    this.wyslano = 0;
+  },
+  zglosWrak(co = 'wrak') {                              // serwer gry zapisuje, kto odnalazł wrak i holokron (api/planety.php)
+    if (this.tryb === 'api') this.post('wrak_zglos', { ziarno: S, w: WRAK_T, co }).catch(() => {});
+  },
+  prosbaSlot(s) {
+    if (s === gracz.slot) return;
+    if (this.tryb === 'api') { this.dolaczApi(s); return; }
+    const r = this.zdalni.get(s);
+    if (r) { komunikat(`To miejsce prowadzi ${r.nick}.`); this.odswiezPanel(true); return; }
+    zmienSlot(s); this.wyslano = 0;
+  },
+  planeta(odSieci) {                                    // po lądowaniu na nowej planecie
+    this.zdalni.clear(); this.px = null;
+    if (this.tryb === 'lokalne' && !odSieci) this.kanal.postMessage({ typ: 'planeta', id: this.id, z: S, nick: this.nick });
+    if (this.tryb === 'api') this.dolaczApi(gracz.slot);
+    this.odswiezPanel();
+  },
+  odswiezPanel(wymus) {
+    const el = document.getElementById('druzyna'), sel = document.getElementById('slot');
+    if (!el || !sel) return;
+    const lacze = { api: 'serwer gry', lokalne: 'karty tej przeglądarki', brak: 'brak łącza' }[this.tryb];
+    const inni = [...this.zdalni.entries()].sort((a, b) => b[0] - a[0]);
+    el.innerHTML = `wyprawa: <b>${1 + inni.length} ${inni.length ? 'graczy' : 'gracz'}</b> · ${lacze}<br>`
+      + `ty: <b>${esc(this.tryb === 'api' ? 'Ty' : this.nick)}</b> · ${nazwaSlotu(gracz.slot)}`
+      + inni.map(([s, r]) => `<br><b>${esc(r.nick)}</b> · ${nazwaSlotu(s)}${r.rola === 'naukowiec' ? ' · naukowiec' : ''}`).join('');
+    const podpis = gracz.slot + '|' + inni.map(([s, r]) => s + r.nick).join(',');
+    if (!wymus && podpis === this.panelPodpis) return;
+    this.panelPodpis = podpis;
+    sel.innerHTML = '';
+    for (let s = SLOTY - 1; s >= 0; s--) {
+      const r = this.zdalni.get(s), o = document.createElement('option');
+      o.value = s; o.textContent = nazwaSlotu(s) + (s === gracz.slot ? ' · ty' : r ? ' · ' + r.nick : '');
+      o.disabled = !!r && s !== gracz.slot; o.selected = s === gracz.slot;
+      sel.appendChild(o);
+    }
+  },
+};
+
+// ---------- Wrak Jedi: dawno rozbity statek (MECHANIKA.md 8 i 13) ----------
+// Jest tylko na planecie, dla której serwer dał żeton w (#z…&w=…) spełniający hash(z, w, 77) % 7 = 0; adres nie
+// zdradza więc wprost, czy wrak tu leży. Bez adresu (artefakt, demo) wrak jest na każdej planecie.
+// Ślady: z orbity anomalia metalu (koło 1,2 km, wrak nie w środku), spod chmur blizna w lesie, skaner naziemny
+// „sygnał metalu”, a z bliska sam wrak: przełamany kadłub w bruździe, porośnięty.
+let WRAK_T = 0, wrak = null, wrakDemo = false;
+function wrakUstaw() {
+  wrak = null; sled.otwarte = false; sled.etap = 0;
+  if (P.wzor) return;
+  if (wrakDemo) { WRAK_T = 1; while (hash(S, WRAK_T, 77) % 7 !== 0) WRAK_T++; }
+  if (!WRAK_T || hash(S, WRAK_T, 77) % 7 !== 0) return;
+  const kat0 = los(WRAK_T, S, 1) * 6.283, r0 = 2000 + los(WRAK_T, S, 2) * 5500;
+  const bx = Math.cos(kat0) * r0, by = Math.sin(kat0) * r0;
+  for (let k = 0; k < 3000; k++) {
+    const kat = k * 2.4, r = Math.sqrt(k) * 50, x = bx + Math.cos(kat) * r, y = by + Math.sin(kat) * r, h = wysokosc(x, y);
+    if (h < 2 || h > 30 || Math.abs(wysokosc(x + 10, y) - h) > 2 || Math.abs(wysokosc(x, y + 10) - h) > 2) continue;
+    const a = los(WRAK_T, S, 4) * 6.283, d = 200 + los(WRAK_T, S, 5) * 700;
+    wrak = { x, y, h, kat: los(WRAK_T, S, 3) * 6.283, ax: x + Math.cos(a) * d, ay: y + Math.sin(a) * d, sygnal: false, znaleziony: false };
+    sledztwoUstaw();
+    return;
+  }
+}
+// Odległość punktu od osi kadłuba (odcinek ok. 30 m) — do kolizji, polany i blizny.
+function odWraku(x, y, przod = 16, tyl = 14) {
+  if (!wrak) return Infinity;
+  const c = Math.cos(wrak.kat), s = Math.sin(wrak.kat), dx = x - wrak.x, dy = y - wrak.y;
+  const f = Math.max(-tyl, Math.min(przod, dx * c + dy * s)), b = -dx * s + dy * c;
+  return Math.hypot(dx * c + dy * s - f, b);
+}
+function rysujWrak(g, sx, sy) {
+  const c = Math.cos(wrak.kat), s = Math.sin(wrak.kat);
+  const P3 = (f, b, u) => { const wx = c * f - s * b, wy = s * f + c * b; return [sx + (wx - wy) * A, sy + (wx + wy) * A / 2 - u * B]; };
+  const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
+  // Bruzda po upadku: ciemna, częściowo zarośnięta smuga za rufą.
+  for (let i = 0; i < 9; i++) { const f = -16 - i * 7, w = 4.5 - i * 0.3; wielo(`rgba(52,40,28,${0.55 - i * 0.05})`, [[f + 4, -w, 0], [f + 4, w, 0], [f - 4, w * 0.9, 0], [f - 4, -w * 0.9, 0]]); }
+  // Bryła: od f0 do f1, połowa szerokości w0 → w1, wysokość u (z przechyłem nos), barwy: góra, bok, czoło.
+  const bryla = (f0, f1, w0, w1, u0, u1, kGora, kBok, kCzolo, dol = 0) => {
+    const boki = [[1, [[f0, w0, dol], [f1, w1, dol], [f1, w1, u1], [f0, w0, u0]]], [-1, [[f0, -w0, dol], [f1, -w1, dol], [f1, -w1, u1], [f0, -w0, u0]]]];
+    boki.sort((p, q) => (-s * p[0] + c * p[0]) - (-s * q[0] + c * q[0]));          // dalszy bok najpierw
+    for (const [, pk] of boki) wielo(kBok, pk);
+    if (c + s > 0) wielo(kCzolo, [[f1, -w1, dol], [f1, w1, dol], [f1, w1, u1], [f1, -w1, u1]]);
+    else wielo(kCzolo, [[f0, -w0, dol], [f0, w0, dol], [f0, w0, u0], [f0, -w0, u0]]);
+    wielo(kGora, [[f0, -w0, u0], [f1, -w1, u1], [f1, w1, u1], [f0, w0, u0]]);
+  };
+  const g0 = mieszaj([214, 206, 188], [120, 128, 90], 0.25), bok = mieszaj(g0, [40, 40, 36], 0.45), czolo = mieszaj(g0, [30, 30, 28], 0.3);
+  // Rufa z dwiema gondolami silników, przechylona, i odłamany dziób wbity w ziemię kawałek dalej.
+  bryla(-14, -2, 3.6, 4.2, 2.6, 3.2, rgb(g0), rgb(bok), rgb(czolo));
+  bryla(-15, -6, 1.3, 1.3, 1.6, 1.6, rgb(mieszaj(g0, [60, 60, 55], 0.3)), rgb(bok), rgb(czolo), 0.2);
+  bryla(-2, 6, 4.2, 3.0, 3.2, 2.0, rgb(mieszaj(g0, [90, 80, 70], 0.2)), rgb(bok), rgb(mieszaj(czolo, [10, 8, 6], 0.5)));
+  bryla(8, 17, 2.8, 0.6, 1.6, 0.3, rgb(g0), rgb(bok), rgb(czolo));
+  // Wyblakły czerwony pas, mech i rdza, osmalenia.
+  wielo('rgba(150,46,38,.75)', [[-13, -0.7, 2.75], [5, -0.7, 2.15], [5, 0.7, 2.15], [-13, 0.7, 2.75]]);
+  wielo('rgba(150,46,38,.7)', [[9, -0.5, 1.5], [15, -0.25, 0.6], [15, 0.25, 0.6], [9, 0.5, 1.5]]);
+  for (let i = 0; i < 14; i++) {
+    const f = -13 + los(S + 91, i, 0) * 28, b = (los(S + 92, i, 0) - 0.5) * 5, u = f < 8 ? 3 - Math.abs(f) * 0.04 : 1.2;
+    const [px, py] = P3(f, b, u); g.fillStyle = i % 3 ? 'rgba(70,96,40,.55)' : 'rgba(110,64,30,.5)';
+    g.beginPath(); g.ellipse(px, py, 5 + los(S + 93, i, 0) * 8, 3 + los(S + 94, i, 0) * 4, 0, 0, 7); g.fill();
+  }
+  g.fillStyle = 'rgba(20,16,12,.6)'; { const [px, py] = P3(-2, 0, 3.0); g.beginPath(); g.ellipse(px, py, 16, 7, 0.3, 0, 7); g.fill(); }
+}
+function wrakSprawdz() {
+  if (!wrak || wrak.znaleziony || desant.aktywny) return;
+  if (odWraku(gracz.x, gracz.y) < 40) {
+    wrak.znaleziony = wrak.sygnal = true;
+    komunikat('Wrak! Przełamany kadłub dawnego statku Jedi, porośnięty mchem. Leży tu od dziesięcioleci.');
+    siec.zglosWrak();
+  }
+}
+
+// ---------- Śledztwo przy wraku (MECHANIKA.md 8, wariant „uciekinierzy po rozkazie 66”) ----------
+// Trop prowadzi: wrak (czarna skrzynka, datapad padawana) → obóz ocalałych z grobem (drugi datapad) → jaskinia
+// w skałach z miejscem medytacji i holokronem. Imiona, statek, kierunki i odległości z ziarna; treści z szablonów
+// (docelowo pisze je raz moduł AI). F (albo ikona lupy) przy wraku, obozie lub jaskini otwiera panel.
+const KIERUNKI = ['północ', 'północny wschód', 'wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód'];
+// Kierunek świata z wektora mapy: „północ” = góra ekranu (−x, −y w izometrii).
+function kierunekSwiata(dx, dy) {
+  const sx = dx - dy, sy = (dx + dy) / 2, kat = Math.atan2(sx, -sy);
+  return KIERUNKI[((Math.round(kat / (Math.PI / 4)) % 8) + 8) % 8];
+}
+function imie(n) {
+  const h = hash(S + 900, WRAK_T, n); let t = '';
+  for (let i = 0; i < 2 + (h % 2); i++) t += SYL[(h >>> (i * 4 + 3)) % 16];
+  return t[0].toUpperCase() + t.slice(1);
+}
+const sled = { otwarte: false, etap: 0, wpisy: [] };      // etap: 0 nic, 1 skrzynka, 2 datapad 1 (trop obozu), 3 obóz, 4 datapad 2 (trop jaskini), 5 holokron
+function sledztwoUstaw() {
+  sled.otwarte = false; sled.etap = 0; sled.wpisy = [];
+  if (!wrak) return;
+  const szukaj = (x0, y0, ok, krok = 30, n = 1500) => {
+    for (let k = 0; k < n; k++) { const kat = k * 2.4, r = Math.sqrt(k) * krok, x = x0 + Math.cos(kat) * r, y = y0 + Math.sin(kat) * r; if (ok(x, y, wysokosc(x, y))) return [x, y]; }
+    return null;
+  };
+  const plasko = (x, y, h) => Math.abs(wysokosc(x + 6, y) - h) < 1.2 && Math.abs(wysokosc(x, y + 6) - h) < 1.2;
+  const a = los(WRAK_T, S, 11) * 6.283, d = 450 + los(WRAK_T, S, 12) * 400;
+  const ob = szukaj(wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d, (x, y, h) => h > 0.8 && h < 14 && plasko(x, y, h) && odWraku(x, y) > 200, 20)
+    || [wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d];
+  wrak.oboz = { x: ob[0], y: ob[1], h: wysokosc(ob[0], ob[1]), tx: ob[0] + (los(WRAK_T, S, 13) - 0.5) * 220, ty: ob[1] + (los(WRAK_T, S, 14) - 0.5) * 220 };
+  // Jaskinia: najwyższe miejsce (wzgórze, skały) w promieniu ok. 2,5 km od obozu, ale nie dalej niż do 60 m n.p.m.
+  let naj = null;
+  for (let k = 0; k < 900; k++) {
+    const kat = k * 2.4, r = 300 + Math.sqrt(k) * 75, x = ob[0] + Math.cos(kat) * r, y = ob[1] + Math.sin(kat) * r, h = wysokosc(x, y);
+    if (h > 0 && h < 60 && (!naj || h > naj[2])) naj = [x, y, h];
+  }
+  wrak.jaskinia = { x: naj[0], y: naj[1], h: naj[2], tx: naj[0] + (los(WRAK_T, S, 15) - 0.5) * 400, ty: naj[1] + (los(WRAK_T, S, 16) - 0.5) * 400 };
+  const N = ['Cichy Wędrowiec', 'Lazurowy Szept', 'Biała Czapla', 'Pieśń Ciszy', 'Świt nad Jeziorem', 'Ostatni Brzask'];
+  wrak.statek = N[hash(S + 901, WRAK_T, 0) % N.length];
+  wrak.mistrz = imie(1); wrak.padawan = imie(2); wrak.pilot = imie(3);
+}
+const odlNa = (m) => `${Math.round(m / 50) * 50} m`;
+function sledztwoWpisy() {
+  const w = wrak, o = w.oboz, j = w.jaskinia, kierOb = kierunekSwiata(o.x - w.x, o.y - w.y), kierJa = kierunekSwiata(j.x - o.x, j.y - o.y);
+  return [
+    { etap: 1, tytul: `Czarna skrzynka: „${w.statek}”`, linie: [
+      `Dziennik pokładowy, pilot ${w.pilot}. Dzień pierwszy po rozkazie. Klony otworzyły ogień do naszych. Mistrz ${w.mistrz} każe lecieć bez kursu, byle dalej od szlaków.`,
+      'Dzień czwarty. Hipernapęd ledwie żyje. Wychodzimy przy gwieździe, której nie ma w żadnym katalogu.',
+      `Wejście w atmosferę ${P.nazwa}: za stromo, tracimy stabilizator… [szum] …kontakt z gruntem… [koniec zapisu]`] },
+    { etap: 2, tytul: `Datapad padawana ${w.padawan}`, linie: [
+      `Przeżyliśmy we troje. ${w.pilot} ma zmiażdżone nogi, Mistrz ${w.mistrz} jest ranny, ale prowadzi nas dalej.`,
+      `Rozbijamy obóz przy wodzie, na ${kierOb} od wraku, jakieś ${odlNa(Math.hypot(o.x - w.x, o.y - w.y))}. Nie zapalamy świateł.`] },
+    { etap: 3, tytul: 'Obóz ocalałych', linie: [
+      'Dwa zapadnięte namioty, krąg kamieni po ognisku, puste skrzynki po racjach. Wszystko zarosło.',
+      `Grób usypany z kamieni. Na płaskim głazie wydrapane: „${w.pilot}. Doleciał najdalej z nas”.`] },
+    { etap: 4, tytul: `Drugi datapad ${w.padawan}`, linie: [
+      `Mistrz ${w.mistrz} odszedł do jaskini w skałach, na ${kierJa} stąd, ok. ${odlNa(Math.hypot(j.x - o.x, j.y - o.y))}. Mówi, że Moc jest tam spokojniejsza.`,
+      'Zabrał holokron. Kazał mi czekać na statek, który nigdy nie przyleci. Jeśli to czytasz, idź do niego. Ja zostaję przy grobie.'] },
+    { etap: 5, tytul: 'Jaskinia: miejsce medytacji', linie: [
+      'Wejście przysypane, w środku sucho. Krąg wygładzonych kamieni, wypalone świece, ślady po długim czekaniu.',
+      `Na kamiennej półce leży holokron, ciepły w dłoni, z niebieską poświatą. Mistrza ${w.mistrz} tu nie ma.`,
+      'Znalezisko fabularne: holokron Jedi. Przekaż je MG.'] },
+  ];
+}
+// Co jest w zasięgu ręki: wrak (do 25 m od kadłuba), obóz (15 m), jaskinia (14 m).
+function sledztwoMiejsce() {
+  if (!wrak || desant.aktywny || gracz.jazda) return null;
+  if (odWraku(gracz.x, gracz.y) < 25) return 'wrak';
+  if (Math.hypot(wrak.oboz.x - gracz.x, wrak.oboz.y - gracz.y) < 15) return 'oboz';
+  if (Math.hypot(wrak.jaskinia.x - gracz.x, wrak.jaskinia.y - gracz.y) < 14) return 'jaskinia';
+  return null;
+}
+function przelaczSledztwo() {
+  if (sled.otwarte) { sled.otwarte = false; odswiezSledztwo(); return; }
+  const m = sledztwoMiejsce();
+  if (!m) { komunikat(gracz.jazda ? 'Zsiądź ze śmigacza, żeby coś zbadać.' : sled.etap ? 'Nic tu do zbadania. Szukaj dalej według tropu.' : 'Nic tu do zbadania.'); return; }
+  sled.otwarte = true; klawisze.clear(); odswiezSledztwo();
+}
+function sledztwoAkcja(etap) {
+  if (etap !== sled.etap + 1) return;
+  sled.etap = etap;
+  const komunikaty = { 2: 'Nowy trop: obóz ocalałych. Znacznik na holomapie (przybliżony).', 4: 'Nowy trop: jaskinia w skałach. Znacznik na holomapie (przybliżony).',
+    5: 'Holokron Jedi! Śledztwo zakończone.' };
+  if (komunikaty[etap]) komunikat(komunikaty[etap]);
+  if (etap === 5) siec.zglosWrak('holokron');
+  odswiezSledztwo();
+}
+function odswiezSledztwo() {
+  const el = document.getElementById('sledztwo'); el.hidden = !sled.otwarte;
+  if (!sled.otwarte) return;
+  const m = sledztwoMiejsce(), wpisy = sledztwoWpisy();
+  const akcje = { wrak: [[1, 'Odczytaj czarną skrzynkę'], [2, 'Przeszukaj kadłub']], oboz: [[3, 'Zbadaj obóz i grób'], [4, 'Przeszukaj namioty']], jaskinia: [[5, 'Zbadaj miejsce medytacji']] }[m] || [];
+  const tytul = { wrak: `Wrak „${wrak.statek}”`, oboz: 'Obóz ocalałych', jaskinia: 'Jaskinia w skałach' }[m] || 'Śledztwo';
+  el.innerHTML = `<div class="ph"><b>${tytul}</b><button type="button" id="sledztwo-x" aria-label="Zamknij">×</button></div>
+    ${akcje.map(([e, n]) => `<button type="button" class="pobierz" data-e="${e}" ${e !== sled.etap + 1 ? 'disabled' : ''}><span>${e <= sled.etap ? '✓' : '›'}</span> ${n}${e > sled.etap + 1 ? ' · najpierw poprzedni trop' : ''}</button>`).join('')}
+    <div class="sekcja">Zapiski ${sled.etap}/5</div>
+    ${sled.etap ? wpisy.filter((w) => w.etap <= sled.etap).reverse().map((w) => `<div class="probka"><b>${w.tytul}</b>${w.linie.map((l) => `<div>${l}</div>`).join('')}</div>`).join('') : '<div class="pusto">Jeszcze nic. Zacznij od czarnej skrzynki.</div>'}`;
+  el.querySelector('#sledztwo-x').onclick = () => { sled.otwarte = false; odswiezSledztwo(); };
+  el.querySelectorAll('.pobierz').forEach((b) => (b.onclick = () => sledztwoAkcja(Number(b.dataset.e))));
+}
+function sledztwoKrok() {
+  const m = sledztwoMiejsce();
+  if (sled.otwarte && m !== sled.miejsce) { if (!m) sled.otwarte = false; odswiezSledztwo(); }
+  sled.miejsce = m;
+  if (!wrak) return;
+  if (sled.etap >= 2 && !wrak.obozWidziany && Math.hypot(wrak.oboz.x - gracz.x, wrak.oboz.y - gracz.y) < 30) { wrak.obozWidziany = true; komunikat('Obóz ocalałych! F: zbadaj.'); }
+  if (sled.etap >= 4 && !wrak.jaskiniaWidziana && Math.hypot(wrak.jaskinia.x - gracz.x, wrak.jaskinia.y - gracz.y) < 30) { wrak.jaskiniaWidziana = true; komunikat('Wejście do jaskini. F: zbadaj.'); }
+}
+// Polany: wokół obozu i wejścia do jaskini nie rosną drzewa.
+function przyTropie(x, y) {
+  if (!wrak || !wrak.oboz) return false;
+  return Math.hypot(wrak.oboz.x - x, wrak.oboz.y - y) < 17 || Math.hypot(wrak.jaskinia.x - x, wrak.jaskinia.y - y) < 14;
+}
+function rysujOboz(g, sx, sy) {
+  g.save(); g.translate(sx, sy); g.scale(1.5, 1.5); g.translate(-sx, -sy);
+  const P3 = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
+  const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
+  // Ognisko: krąg kamieni i popiół.
+  g.fillStyle = 'rgba(30,26,22,.7)'; { const [x, y] = P3(0, 0, 0); g.beginPath(); g.ellipse(x, y, 16, 8, 0, 0, 7); g.fill(); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, [x, y] = P3(Math.cos(a) * 1.4, Math.sin(a) * 1.4, 0.2); g.fillStyle = i % 2 ? '#8a8478' : '#6e695f'; g.beginPath(); g.ellipse(x, y, 4, 2.6, 0, 0, 7); g.fill(); }
+  // Dwa zapadnięte namioty (wyblakłe płótno na krzywych stelażach).
+  for (const [f, b, k] of [[-6, -4, '#8f8a6e'], [-4, 5, '#7d7a62']]) {
+    wielo(k, [[f - 2, b - 1.6, 0], [f + 2, b - 1.6, 0], [f + 1.4, b, 1.1], [f - 1.6, b, 0.7]]);
+    wielo('rgba(70,68,52,.9)', [[f - 2, b + 1.6, 0], [f + 2, b + 1.6, 0], [f + 1.4, b, 1.1], [f - 1.6, b, 0.7]]);
+  }
+  // Skrzynki po racjach.
+  for (const [f, b] of [[3, -5], [4.2, -4.4]]) { wielo('#5d6a5a', [[f, b, 0.6], [f + 0.9, b, 0.6], [f + 0.9, b + 0.6, 0.6], [f, b + 0.6, 0.6]]); wielo('#3f483d', [[f, b + 0.6, 0], [f + 0.9, b + 0.6, 0], [f + 0.9, b + 0.6, 0.6], [f, b + 0.6, 0.6]]); }
+  // Grób: kopiec z kamieni i płaski głaz.
+  const [gx, gy] = P3(6, 3, 0); g.fillStyle = '#6f6a5e'; g.beginPath(); g.ellipse(gx, gy, 22, 10, 0.5, 0, 7); g.fill();
+  for (let i = 0; i < 12; i++) { const [x, y] = P3(5 + los(S + 95, i, 0) * 2.2, 2 + los(S + 96, i, 0) * 2, 0.3 + los(S + 97, i, 0) * 0.4); g.fillStyle = i % 3 ? '#8d887c' : '#a39e90'; g.beginPath(); g.ellipse(x, y, 4, 3, 0, 0, 7); g.fill(); }
+  wielo('#b2ad9f', [[7.6, 3.4, 0], [8.2, 3.4, 0], [8.2, 3.6, 1.3], [7.6, 3.6, 1.3]]);
+  g.restore();
+}
+function rysujJaskinie(g, sx, sy) {
+  g.save(); g.translate(sx, sy); g.scale(2.2, 2.2); g.translate(-sx, -sy);
+  const P3 = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
+  // Skalny garb z ciemnym wlotem i ledwie widoczną niebieską poświatą w środku.
+  for (let i = 0; i < 14; i++) {
+    const a = los(S + 98, i, 0) * 3.14 + 3.14, r = 3 + los(S + 99, i, 0) * 3, [x, y] = P3(Math.cos(a) * r - 2, Math.sin(a) * r - 2, 1 + los(S + 100, i, 0) * 3);
+    g.fillStyle = i % 2 ? '#6d6862' : '#58544f'; g.beginPath(); g.ellipse(x, y, 16 + los(S + 101, i, 0) * 12, 11 + los(S + 102, i, 0) * 8, 0, 0, 7); g.fill();
+  }
+  const [wx, wy] = P3(0, 0, 1.2);
+  g.fillStyle = '#0c0d10'; g.beginPath(); g.ellipse(wx, wy, 15, 13, 0, Math.PI, 0); g.lineTo(wx + 15, wy + 6); g.lineTo(wx - 15, wy + 6); g.closePath(); g.fill();
+  const t = performance.now() / 1000, gl = g.createRadialGradient(wx, wy, 0, wx, wy, 14);
+  gl.addColorStop(0, `rgba(110,180,255,${0.35 + Math.sin(t * 1.7) * 0.12})`); gl.addColorStop(1, 'rgba(110,180,255,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(wx, wy, 14, 0, 7); g.fill();
+  g.restore();
+}
+
+// ---------- Orbita: krok 2, planeta jako kula przed lądowaniem ----------
+// Cała planeta to mapa świata OBW_M × OBW_M/2 (długość × szerokość geograficzna, rzut walcowy). Statek na orbicie
+// skanuje ją w teksturę 768 × 384 (piksel ≈ 83 m): kontynenty, morza i czapy lodowe. Widok to kula (rzut
+// ortograficzny) obracana myszą jak globus w mapach internetowych, z kółkiem do przybliżania i płaską mapą obu
+// półkul w rogu. Gracz wskazuje ląd i lądownik schodzi tam (krok 3: skan spod chmur, potem desant).
+const TEX_W = 768, TEX_H = 384;
+const orbita = { aktywna: false, tex: null, gt: null, img: null, wiersz: 0, cel: null, lon: 0, lat: 0.35, zoom: 1, kula: null, gk: null, rys: 0, ciagnij: null };
+const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
+const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
+function lodNa(lat, x) { return Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
+function orbitaStart() {
+  orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0; orbita.rys = -1e9;
+  if (P.umate) { orbita.lon = xNaLon(P.umate.x); orbita.lat = yNaLat(P.umate.y) + 0.25; }
+  if (!orbita.tex) { orbita.tex = document.createElement('canvas'); orbita.tex.width = TEX_W; orbita.tex.height = TEX_H; orbita.gt = orbita.tex.getContext('2d'); }
+  orbita.img = orbita.gt.createImageData(TEX_W, TEX_H); orbita.sw = new Float32Array(TEX_W * TEX_H);
+  for (let k = 3; k < orbita.img.data.length; k += 4) { orbita.img.data[k - 3] = 10; orbita.img.data[k - 2] = 18; orbita.img.data[k - 1] = 30; orbita.img.data[k] = 255; }
+  desant.aktywny = false; zolnierze.length = 0; mapa.otwarta = false; gracz.jazda = false; turbo = false;
+  orbitaUI();
+  komunikat('Orbita: skan kontynentów… Przeciągnij myszą, żeby obrócić planetę.');
+}
+function orbitaUI() {
+  const o = orbita.aktywna;
+  document.getElementById('orbitaPanel').hidden = !o;
+  document.getElementById('akcje').hidden = o;
+  document.getElementById('pomoc').hidden = o;
+  if (o) document.getElementById('oddzial').hidden = true;
+  document.getElementById('ladujTu').disabled = !orbita.cel;
+  if (!o) document.getElementById('generator').hidden = true;
+}
+function orbitaSkan() {
+  if (orbita.wiersz >= TEX_H) return;
+  const t0 = performance.now(), d = orbita.img.data, ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
+  while (orbita.wiersz < TEX_H && performance.now() - t0 < 10) {
+    const v = orbita.wiersz++, y = (v + 0.5) / TEX_H * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
+    for (let u = 0; u < TEX_W; u++) {
+      const x = (u + 0.5) / TEX_W * OBW_M - OBW_M / 2, h = wysokosc(x, y);
+      let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK, sw = 0;
+      if (P.miasto && h >= 0 && zabudowa(x, y) >= 0.5) {                 // zabudowa w barwie rejonu, nocą światła
+        const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
+        kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); sw = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
+      }
+      if ((!sw || P.lody) && lodNa(lat, x)) { kol = mieszaj([226, 236, 244], kol, 0.12); sw = 0; }
+      orbita.sw[v * TEX_W + u] = sw;
+      const k = (v * TEX_W + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
+    }
+  }
+  orbita.gt.putImageData(orbita.img, 0, 0); orbita.rys = -1e9;
+  if (orbita.wiersz >= TEX_H) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Obracaj planetę myszą, wskaż ląd i ląduj.' : 'Skan z orbity gotowy. Obracaj planetę myszą, wskaż ląd i ląduj.');
+}
+function orbitaGeometria() { const R = Math.min(W, H) * 0.4 * orbita.zoom; return { cx: W / 2, cy: H / 2 + 10, R }; }
+// Ekran → punkt świata (albo null poza kulą) i świat → ekran (z informacją, czy punkt jest po widocznej stronie).
+function orbitaNaSwiat(mx, my) {
+  const { cx, cy, R } = orbitaGeometria(), X = (mx - cx) / R, Y = -(my - cy) / R, rr = X * X + Y * Y;
+  if (rr > 1) return null;
+  const Zc = Math.sqrt(1 - rr), c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
+  const Y1 = Y * c + Zc * s, Z1 = -Y * s + Zc * c;
+  const lat = Math.asin(Math.max(-1, Math.min(1, Y1))), lon = orbita.lon + Math.atan2(X, Z1);
+  return [lonNaX(lon), latNaY(lat)];
+}
+function orbitaNaEkran(x, y) {
+  const { cx, cy, R } = orbitaGeometria(), lat = yNaLat(y), dl = xNaLon(x) - orbita.lon;
+  const X = Math.cos(lat) * Math.sin(dl), Y = Math.sin(lat), Zw = Math.cos(lat) * Math.cos(dl), c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
+  return [cx + X * R, cy - (Y * c - Zw * s) * R, Y * s + Zw * c > 0];
+}
+// Kula liczona piksel po pikselu (pół rozdzielczości ekranu) tylko po obrocie, przybliżeniu, postępie skanu i co 0,25 s
+// (przesuwa się terminator). Oświetlenie: słońce nad równikiem, w południe lokalne dla długości lon słońca.
+function rysujKule() {
+  const { cx, cy, R } = orbitaGeometria(), q = 0.5, w = Math.ceil(W * q), h = Math.ceil(H * q);
+  if (!orbita.kula) { orbita.kula = document.createElement('canvas'); orbita.gk = orbita.kula.getContext('2d'); }
+  if (orbita.kula.width !== w || orbita.kula.height !== h) { orbita.kula.width = w; orbita.kula.height = h; orbita.kimg = orbita.gk.createImageData(w, h); }
+  const img = orbita.kimg, d = img.data, tex = orbita.img.data; d.fill(0);
+  const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat), Rq = R * q, cxq = cx * q, cyq = cy * q;
+  const lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
+  const j0 = Math.max(0, Math.floor(cyq - Rq)), j1 = Math.min(h, Math.ceil(cyq + Rq)), i0 = Math.max(0, Math.floor(cxq - Rq)), i1 = Math.min(w, Math.ceil(cxq + Rq));
+  for (let j = j0; j < j1; j++) {
+    const Y = -(j + 0.5 - cyq) / Rq;
+    for (let i = i0; i < i1; i++) {
+      const X = (i + 0.5 - cxq) / Rq, rr = X * X + Y * Y; if (rr > 1) continue;
+      const Zc = Math.sqrt(1 - rr), Y1 = Y * c + Zc * s, Z1 = -Y * s + Zc * c;
+      const lat = Math.asin(Y1), lon = orbita.lon + Math.atan2(X, Z1);
+      let u = Math.floor(((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * TEX_W); if (u >= TEX_W) u = TEX_W - 1;
+      const v = Math.min(TEX_H - 1, Math.max(0, Math.floor((0.5 - lat / Math.PI) * TEX_H))), t = (v * TEX_W + u) * 4;
+      const sw = Math.cos(lat) * Math.cos(lon - lonS);                         // wysokość słońca w tym punkcie
+      const dzien = Math.max(0, Math.min(1, (sw + 0.06) / 0.2)), brzeg = 0.55 + 0.45 * Zc;   // przyciemnienie krawędzi kuli
+      const f = (0.16 + 0.84 * dzien) * brzeg, zm = dzien > 0 && dzien < 1 ? (1 - Math.abs(2 * dzien - 1)) * 0.25 : 0;
+      const o = (j * w + i) * 4, L = orbita.sw[t >> 2] * (1 - dzien) * brzeg;
+      d[o] = tex[t] * f + 255 * zm * 0.6 + 255 * L; d[o + 1] = tex[t + 1] * f + 110 * zm * 0.4 + 200 * L; d[o + 2] = tex[t + 2] * f + (1 - dzien) * 14 + 110 * L; d[o + 3] = 255;
+    }
+  }
+  orbita.gk.putImageData(img, 0, 0);
+}
+function rysujOrbite() {
+  const { cx, cy, R } = orbitaGeometria(), t = performance.now() / 1000;
+  const teraz = performance.now();
+  if (!orbita.kula || teraz - orbita.rys > 250) { rysujKule(); orbita.rys = teraz; }
+  ctx.setTransform(Z, 0, 0, Z, 0, 0);
+  ctx.fillStyle = '#03050a'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(255,255,255,${0.15 + los(S + 7, i, 1) * 0.6})`; ctx.fillRect(los(S + 7, i, 2) * W, los(S + 7, i, 3) * H, 1.4, 1.4); }
+  const atm = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.1);
+  atm.addColorStop(0, 'rgba(120,190,255,.45)'); atm.addColorStop(1, 'rgba(120,190,255,0)');
+  ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, 7); ctx.fill();
+  rysujKsiezyce(false);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.kula, 0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.3; ctx.fillStyle = rgb(P.g.swiatlo);
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.restore();
+  rysujKsiezyce(true);
+  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  // Siatka południków i równoleżników (co 30°), tylko widoczna strona.
+  ctx.strokeStyle = 'rgba(140,220,255,.13)'; ctx.lineWidth = 1;
+  const linia = (pkt) => { ctx.beginPath(); let poprz = false; for (const [x, y] of pkt) { const [a, b, wid] = orbitaNaEkran(x, y); if (wid) { if (poprz) ctx.lineTo(a, b); else ctx.moveTo(a, b); } poprz = wid; } ctx.stroke(); };
+  for (let lo = -180; lo < 180; lo += 30) { const pk = []; for (let la = -88; la <= 88; la += 4) pk.push([lonNaX(lo * Math.PI / 180), latNaY(la * Math.PI / 180)]); linia(pk); }
+  for (let la = -60; la <= 60; la += 30) { const pk = []; for (let lo = -180; lo <= 180; lo += 4) pk.push([lo / 360 * OBW_M, latNaY(la * Math.PI / 180)]); linia(pk); }
+  if (orbita.wiersz < TEX_H) { ctx.fillStyle = '#8cf0ff'; ctx.textAlign = 'center'; ctx.fillText(`SKAN Z ORBITY ${Math.round(orbita.wiersz / TEX_H * 100)}%`, cx, cy + R + 22); ctx.textAlign = 'left'; }
+  else if (wrak) {                                                  // anomalia metalu: przybliżone koło
+    const [a, b, wid] = orbitaNaEkran(wrak.ax, wrak.ay);
+    if (wid) {
+      const r = 1200 / OBW_M * 2 * Math.PI * R, al = 0.45 + Math.sin(t * 3) * 0.25;
+      ctx.strokeStyle = `rgba(255,150,70,${al})`; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(a, b, Math.max(6, r), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffb070'; ctx.fillText('ANOMALIA: METAL?', a + Math.max(6, r) + 6, b);
+    }
+  }
+  if (P.nazwane?.size && orbita.wiersz >= TEX_H) {                    // nazwy dzielnic wzoru
+    ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
+    const juz = new Set();
+    for (const [kl, n] of P.nazwane) {
+      if (juz.has(n.nazwa)) continue; juz.add(n.nazwa);
+      const [iw, j] = kl.split(',').map(Number), [x, y] = srodekRejonu(iw, j), [a, b, wid] = orbitaNaEkran(x, y);
+      if (!wid) continue;
+      ctx.fillStyle = 'rgba(4,18,26,.6)'; const w2 = ctx.measureText(n.nazwa).width + 8; ctx.fillRect(a - w2 / 2, b - 11, w2, 15);
+      ctx.fillStyle = '#ffe7a8'; ctx.fillText(n.nazwa, a, b);
+    }
+    ctx.textAlign = 'left';
+  }
+  if (orbita.cel) {
+    const [a, b, wid] = orbitaNaEkran(...orbita.cel);
+    if (wid) {
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.moveTo(a - 15, b); ctx.lineTo(a - 5, b); ctx.moveTo(a + 5, b); ctx.lineTo(a + 15, b);
+      ctx.moveTo(a, b - 15); ctx.lineTo(a, b - 5); ctx.moveTo(a, b + 5); ctx.lineTo(a, b + 15); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO · ' + poraDnia(orbita.cel[0]), a + 14, b - 10);
+    }
+  }
+  ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
+  ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
+  ctx.fillText(`przeciągnij: obrót · kółko: przybliżenie · Ø ${P.srednica} km · doba ${P.doba} h (na orbicie ×${ORB_PRZYSP}) · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
+  ctx.textAlign = 'left';
+  rysujMiniMape();
+}
+// Księżyce krążą wokół planety (orbity nachylone do równika); te za kulą są nią zasłonięte. Oświetlone od tej samej
+// gwiazdy co planeta: jasna strona zwrócona ku słońcu. Dwa przebiegi: za planetą (przed rysowaniem kuli) i przed nią.
+function ksiezycPoz(k) {
+  const a = k.f + 2 * Math.PI * czasPlanety() / (k.T * ORB_PRZYSP);
+  const X = Math.cos(a), Y = Math.sin(a) * Math.sin(k.inc), Zw0 = Math.sin(a) * Math.cos(k.inc);
+  const dl = -orbita.lon, X1 = X * Math.cos(dl) + Zw0 * Math.sin(dl), Z1 = -X * Math.sin(dl) + Zw0 * Math.cos(dl);
+  const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
+  return [X1, Y * c - Z1 * s, Y * s + Z1 * c];
+}
+function rysujKsiezyce(przod) {
+  if (!P.ks?.length) return;
+  const { cx, cy, R } = orbitaGeometria(), lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
+  const dl = lonS - orbita.lon, sx = Math.sin(dl), sz0 = Math.cos(dl), sy = -sz0 * Math.sin(orbita.lat), sz = sz0 * Math.cos(orbita.lat);
+  P.ks.forEach((k, i) => {
+    ctx.strokeStyle = 'rgba(160,220,255,.16)'; ctx.lineWidth = 1; ctx.beginPath();          // orbita: odcinki po właściwej stronie
+    let poprz = false;
+    for (let n = 0; n <= 96; n++) {
+      const a = n / 96 * 2 * Math.PI, X = Math.cos(a), Y = Math.sin(a) * Math.sin(k.inc), Zw0 = Math.sin(a) * Math.cos(k.inc);
+      const X1 = X * Math.cos(-orbita.lon) + Zw0 * Math.sin(-orbita.lon), Z1 = -X * Math.sin(-orbita.lon) + Zw0 * Math.cos(-orbita.lon);
+      const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat), yy = Y * c - Z1 * s, zz = Y * s + Z1 * c;
+      const wid = (zz >= 0) === przod, px = cx + X1 * k.D * R, py = cy - yy * k.D * R;
+      if (wid) { if (poprz) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+      poprz = wid;
+    }
+    ctx.stroke();
+    const [X, Y, Zd] = ksiezycPoz(k);
+    if ((Zd >= 0) !== przod) return;
+    const mx = cx + X * k.D * R, my = cy - Y * k.D * R, r = Math.max(3, k.r * R);
+    const jasn = 0.3 + 0.7 * (1 + sz) / 2;
+    const gr = ctx.createRadialGradient(mx + sx * r * 0.75, my - sy * r * 0.75, r * 0.05, mx, my, r * 1.25);
+    gr.addColorStop(0, rgb(k.kol, 1.15 * jasn + 0.15)); gr.addColorStop(0.55, rgb(k.kol, 0.75 * jasn)); gr.addColorStop(1, rgb(k.kol, 0.12));
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mx, my, r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(184,240,255,.6)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+    ctx.fillText(k.nazwa, mx + r + 4, my - r * 0.4);
+  });
+}
+// Płaska mapa obu półkul (rzut walcowy) w rogu: ramka pokazuje środek widoku, kliknięcie obraca tam kulę.
+function miniGeometria() { const w = Math.min(300, W * 0.32), h = w / 2; return { x: 16, y: H - h - 78, w, h }; }
+function rysujMiniMape() {
+  const m = miniGeometria();
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(m.x - 4, m.y - 18, m.w + 8, m.h + 22);
+  ctx.fillStyle = '#8fe6ff'; ctx.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; ctx.fillText('MAPA PLANETY · OBIE PÓŁKULE', m.x, m.y - 6);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.tex, m.x, m.y, m.w, m.h);
+  const lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));   // noc: przyciemnione pasy
+  for (let i = 0; i < 64; i++) {
+    const lon = (i + 0.5) / 64 * 2 * Math.PI - Math.PI, sw = Math.cos(lon - lonS);
+    if (sw < 0.06) { ctx.fillStyle = `rgba(2,4,14,${Math.min(0.7, (0.06 - sw) * 2.5)})`; ctx.fillRect(Math.floor(m.x + i / 64 * m.w), m.y, Math.ceil(m.w / 64) + 1, m.h); }
+  }
+  const px = (x, y) => [m.x + (x / OBW_M + 0.5) * m.w, m.y + (y / (OBW_M / 2) + 0.5) * m.h];
+  const [vx, vy] = px(lonNaX(orbita.lon), latNaY(orbita.lat));
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.strokeRect(vx - m.w / 4 / orbita.zoom, vy - m.h / 2 / orbita.zoom, m.w / 2 / orbita.zoom, m.h / orbita.zoom);
+  if (orbita.cel) { const [a, b] = px(...orbita.cel); ctx.fillStyle = '#ffffff'; ctx.fillRect(a - 2, b - 2, 4, 4); }
+  if (wrak && orbita.wiersz >= TEX_H) { const [a, b] = px(wrak.ax, wrak.ay); ctx.strokeStyle = '#ffb070'; ctx.beginPath(); ctx.arc(a, b, 4, 0, 7); ctx.stroke(); }
+}
+function orbitaMini(mx, my) {
+  const m = miniGeometria();
+  if (mx < m.x || mx > m.x + m.w || my < m.y || my > m.y + m.h) return false;
+  orbita.lon = xNaLon(((mx - m.x) / m.w - 0.5) * OBW_M); orbita.lat = Math.max(-1.3, Math.min(1.3, yNaLat(((my - m.y) / m.h - 0.5) * OBW_M / 2))); orbita.rys = -1e9;
+  return true;
+}
+function orbitaObroc(dx, dy) {
+  const { R } = orbitaGeometria();
+  orbita.lon -= dx / R; orbita.lat = Math.max(-1.3, Math.min(1.3, orbita.lat + dy / R)); orbita.rys = -1e9;
+}
+function orbitaKlik(mx, my) {
+  if (orbitaMini(mx, my)) return;
+  if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
+  const w = orbitaNaSwiat(mx, my); if (!w) return;
+  if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
+  if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
+  orbita.cel = w; orbitaUI();
+}
+function orbitaLaduj(miejsce, odSieci) {
+  if (!orbita.aktywna) return;
+  const m = miejsce || orbita.cel; if (!m) return;
+  orbita.aktywna = false; orbitaUI();
+  wyladuj(S, m);
+  if (!odSieci) siec.laduj(m);
+}
+
+const Z = 0.72;                                      // oddalenie kamery
+function rozmiar() { cv.width = innerWidth; cv.height = innerHeight; W = innerWidth / Z; H = innerHeight / Z; }
+addEventListener('resize', rozmiar);
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (orbita.aktywna) { if ((k === 'enter' || k === ' ') && orbita.cel) orbitaLaduj(); return; }
+  if (desant.aktywny) { if (k === ' ' || k === 'escape') desantKoniec(); return; }
+  if (k === 'm' && !e.repeat) { przelaczMape(); return; }
+  if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
+  if (k === 'r' && !e.repeat) { skanuj(); return; }
+  if (k === 'p' && !e.repeat) { przelaczProbki(); return; }
+  if (k === 'f' && !e.repeat) { przelaczSledztwo(); return; }
+  if (k === 'escape' && sled.otwarte) { sled.otwarte = false; odswiezSledztwo(); return; }
+  if (k === 'escape' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); return; }
+  if (probki.otwarte) return;
+  if (mapa.otwarta) {
+    if (k === '+' || k === '=') mapa.zoom = Math.min(8, mapa.zoom * 1.25); if (k === '-') mapa.zoom = Math.max(0.3, mapa.zoom / 1.25);
+    const kr = 120 / mapa.zoom, ruchy = { w: [-1, -1], arrowup: [-1, -1], s: [1, 1], arrowdown: [1, 1], a: [-1, 1], arrowleft: [-1, 1], d: [1, -1], arrowright: [1, -1] };
+    if (ruchy[k]) przesunMape(ruchy[k][0] * kr, ruchy[k][1] * kr);
+    if (k === 'c' || k === ' ') mapa.px = mapa.py = 0;
+    return;
+  }
+  if (k === 'e' && !e.repeat) wsiadz();
+  if (k === 'z' && !e.repeat) zaplon();
+  if (k === 't' && !e.repeat) przelaczTurbo();
+  klawisze.add(k);
+});
+addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
+addEventListener('blur', () => klawisze.clear());
+cv.addEventListener('wheel', (e) => {
+  if (orbita.aktywna) { e.preventDefault(); orbita.zoom = Math.min(8, Math.max(0.7, orbita.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); orbita.rys = -1e9; return; }
+  if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
+// Holomapa: przeciąganie przesuwa widok (mysz i dotyk), WSAD / strzałki też, C lub spacja wraca do gracza.
+function przesunMape(dx, dy) {                          // nie dalej niż poznany obszar (kafelki pamięci) z zapasem 1 km
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const k of mapa.kafle.values()) { a = Math.min(a, k.ti * KR); b = Math.min(b, k.tj * KR); c = Math.max(c, (k.ti + 1) * KR); d = Math.max(d, (k.tj + 1) * KR); }
+  if (a === Infinity) return;
+  const z = 1000;
+  mapa.px = Math.max(a * MK - z - gracz.x, Math.min(c * MK + z - gracz.x, (mapa.px || 0) + dx));
+  mapa.py = Math.max(b * MK - z - gracz.y, Math.min(d * MK + z - gracz.y, (mapa.py || 0) + dy));
+}
+let ciagnij = null, klikMapy = null;
+cv.addEventListener('pointermove', (e) => {
+  mysz = [e.clientX / Z, e.clientY / Z];
+  if (orbita.aktywna && orbita.ciagnij) { orbitaObroc((e.clientX - orbita.ciagnij[2]) / Z, (e.clientY - orbita.ciagnij[3]) / Z); orbita.ciagnij[2] = e.clientX; orbita.ciagnij[3] = e.clientY; }
+  if (ciagnij && mapa.otwarta) {
+    const ex = e.clientX - ciagnij[0], ey = e.clientY - ciagnij[1], s = 3 * mapa.zoom; ciagnij = [e.clientX, e.clientY];
+    przesunMape(-(ex + 2 * ey) * MK / (2 * s), -(2 * ey - ex) * MK / (2 * s));
+  }
+});
+addEventListener('pointerup', (e) => {
+  if (orbita.aktywna && orbita.ciagnij) {
+    if (Math.hypot(e.clientX - orbita.ciagnij[0], e.clientY - orbita.ciagnij[1]) < 6 && e.target === cv) orbitaKlik(e.clientX / Z, e.clientY / Z);
+    orbita.ciagnij = null; cv.style.cursor = '';
+  }
+  if (klikMapy && mapa.otwarta && Math.hypot(e.clientX - klikMapy[0], e.clientY - klikMapy[1]) < 6 && e.target === cv) mapaKlik(e.clientX, e.clientY);
+  klikMapy = null; ciagnij = null; cv.style.cursor = '';
+});
+cv.addEventListener('pointercancel', () => { ciagnij = null; });
+cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
+cv.addEventListener('pointerdown', (e) => {
+  mysz = [e.clientX / Z, e.clientY / Z];
+  if (orbita.aktywna) { orbita.ciagnij = [e.clientX, e.clientY, e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
+  if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; klikMapy = [e.clientX, e.clientY, 0]; cv.style.cursor = 'grabbing'; return; }
+  if (probki.otwarte || (gracz.jazda && turbo)) return;
+  const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
+  const hg = Math.max(0, wysokosc(gracz.x, gracz.y));
+  const sx = (e.clientX / Z - W / 2 + kx) / A, sy = (e.clientY / Z - H / 2 + ky + hg * B) * 2 / A;
+  gracz.cel = [(sx + sy) / 2, (sy - sx) / 2];
+});
+function nowaPlaneta(z, odSieci) { turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
+document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
+document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });
+document.getElementById('zbadaj').addEventListener('click', (e) => { przelaczSledztwo(); e.currentTarget.blur(); });
+document.getElementById('probkiBtn').addEventListener('click', (e) => { przelaczProbki(); e.currentTarget.blur(); });
+document.getElementById('rola').addEventListener('change', (e) => { rola = e.target.value; if (rola !== 'naukowiec' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); } e.target.blur(); });
+document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLaduj(); e.currentTarget.blur(); });
+// Presety planety (na orbicie): cztery kategorie po 12 stopni. Zastosowanie przelicza planetę i zapisuje stopnie w adresie.
+function generatorUI() {
+  const g = document.getElementById('generator');
+  const opc = (v, lista) => lista.map(([w, n]) => `<option value="${w}" ${v === w ? 'selected' : ''}>${n}</option>`).join('');
+  g.innerHTML = `<label><span>Wzór planety</span><select data-p="p">${opc(P.wzor, [[0, 'własne ustawienia'], [1, 'Coruscant (dane z Wookieepedii)']])}</select></label>`
+    + '<h4>Planeta</h4>'
+    + `<label><span>Średnica (km)</span><input type="number" data-p="d" min="1000" max="40000" step="100" value="${P.srednica}"></label>`
+    + `<label><span>Doba (godziny)</span><input type="number" data-p="t" min="4" max="200" step="1" value="${P.doba}"></label>`
+    + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
+    + `<label><span>Typ</span><select data-p="c">${opc(P.miasto ? 1 : 0, [[0, 'planeta dzika'], [1, 'planeta-miasto']])}</select></label>`
+    + `<div id="genMiasto" style="display:${P.miasto ? 'grid' : 'none'};gap:8px">`
+    + `<label><span>Zabudowa: <b id="genU">${P.zabudowa}</b>% powierzchni</span><input type="range" data-p="u" min="5" max="100" step="5" value="${P.zabudowa}"></label>`
+    + `<label><span>Morza i oceany</span><select data-p="o">${opc(P.oceany, [[0, 'brak: ląd na całej planecie'], [1, 'zabudowane platformami (reszta zostaje wodą)']])}</select></label>`
+    + `<label><span>Wielkość rejonów</span><select data-p="r">${opc(P.rejony, ROZMIAR_REJONU.map((m, i) => [i + 1, `${i + 1} · ok. ${(m / 1000).toFixed(1)} km`]))}</select></label>`
+    + `<div class="rejony">${DZIELNICE.map((d) => `<span><i style="background:${rgb(d.kol)}"></i>${d.k}</span>`).join('')}</div></div>`
+    + '<h4>Teren</h4>'
+    + Object.entries(PRESETY).map(([k, d]) => `<label><span>${d.nazwa}</span><select data-k="${k}">${d.stopnie.map((n, i) =>
+    `<option value="${i + 1}" ${P.preset[k] === i + 1 ? 'selected' : ''}>${i + 1} · ${n}</option>`).join('')}</select></label>`).join('')
+    + '<button type="button" id="genZastosuj">Zastosuj</button><div style="color:var(--przygaszony)">Bez wyboru wartości wynikają z ziarna planety. Na planecie-mieście teren leży pod zabudową: spod niej wychodzi w parkach i na niezabudowanych obszarach.</div>';
+  g.querySelector('[data-p="c"]').addEventListener('change', (e) => { g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; });
+  g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
+  g.querySelector('#genZastosuj').addEventListener('click', () => {
+    let hs = (location.hash || '').replace(/&[kblgdtmcuorp]=\d+/g, '');
+    const wz = g.querySelector('[data-p="p"]').value !== '0';                // wzór: tylko jego numer, reszta z encyklopedii
+    for (const el of g.querySelectorAll('[data-p]')) if (!wz || el.dataset.p === 'p') hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
+    if (!wz) for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
+    try { history.replaceState(null, '', hs); } catch (e) { location.hash = hs.slice(1); }
+    przygotuj(S); orbitaStart(); generatorUI();
+  });
+}
+document.getElementById('genPrzycisk').addEventListener('click', (e) => {
+  const g = document.getElementById('generator'); g.hidden = !g.hidden; if (!g.hidden) generatorUI(); e.currentTarget.blur();
+});
+document.getElementById('pomin').addEventListener('click', (e) => { if (desant.aktywny) desantKoniec(); e.currentTarget.blur(); });
+document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
+document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });
+document.getElementById('wsiadz').addEventListener('click', (e) => { wsiadz(); e.currentTarget.blur(); });
+function zaplon() {
+  if (!gracz.jazda) { komunikat(gracz.maSmig ? 'Najpierw wsiądź na śmigacz (E).' : 'Ten szturmowiec idzie pieszo: nie ma śmigacza.'); return; }
+  if (smig.zaplon && wysokosc(smig.x, smig.y) < 0) { komunikat('Nad wodą nie wyłączysz silnika.'); return; }
+  smig.zaplon = !smig.zaplon;
+  if (!smig.zaplon) turbo = false;
+  komunikat(smig.zaplon ? 'Zapłon: silnik pracuje. T: turbo za kursorem.' : 'Silnik wyłączony.');
+}
+function przelaczTurbo() {
+  if (!gracz.jazda) return;
+  if (!smig.zaplon) { komunikat('Turbo wymaga zapłonu (Z).'); return; }
+  turbo = !turbo;
+}
+document.getElementById('turbo').addEventListener('click', (e) => { przelaczTurbo(); e.currentTarget.blur(); });
+document.getElementById('zaplon').addEventListener('click', (e) => { zaplon(); e.currentTarget.blur(); });
+
+rozmiar();
+const zHash = /^#z(\d+)/.exec(location.hash || '');
+{
+  const z0 = zHash ? Number(zHash[1]) : (Math.random() * 4294967296) >>> 0, wH = /[#&]w=(\d+)/.exec(location.hash || '');
+  if (wH) WRAK_T = Number(wH[1]);
+  else if (!zHash) wrakDemo = true;                        // demo: wrak na każdej planecie
+  przygotuj(z0); orbitaStart();
+}
+siec.start(!!zHash);
+let t0 = performance.now();
+(function petla(t) {
+  const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
+  if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
+  if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); orbitaSkan(); rysujOrbite(); } else { ruch(dt); rysuj(); }
+  requestAnimationFrame(petla);
+})(t0);
+</script>
+</body>
+</html>

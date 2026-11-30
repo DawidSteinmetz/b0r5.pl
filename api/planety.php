@@ -171,7 +171,8 @@ function wrak_jedi(): ?array
     $g = gt_gwiazda((int) $w['tx'], (int) $w['ty'], (int) $w['nr']);
     return ['rodzaj' => 'jedi_zephyria', 'gwiazda' => $g['oznaczenie'], 'x' => $g['x'], 'y' => $g['y'], 'klasa' => $g['typ'],
         'planeta_nr' => (int) $w['planeta_nr'], 'ziarno_planety' => gt_ziarno_planety($g, (int) $w['planeta_nr']), 'ziarno_wraku' => (int) $w['ziarno'],
-        'odnaleziono_utc' => $w['odnaleziono_utc'], 'odnalazl' => $w['odnalazl_konto']];
+        'odnaleziono_utc' => $w['odnaleziono_utc'], 'odnalazl' => $w['odnalazl_konto'],
+        'holokron_utc' => $w['holokron_utc'] ?? null, 'holokron' => $w['holokron_konto'] ?? null];
 }
 
 // Hash prototypu (narzedzia/planety/prototyp: hash(s, x, y)) — do żetonu wraku w adresie.
@@ -220,6 +221,10 @@ function obsluz_planety(string $akcja, bool $post): void
         $ok = $w && (int) ($we['ziarno'] ?? -1) === $w['ziarno_planety'] && (int) ($we['w'] ?? 0) === planety_zeton($w['ziarno_planety'], $w['ziarno_wraku']);
         if ($ok && !$w['odnaleziono_utc']) polaczenie_bazy()->prepare("UPDATE planety_wraki SET odnaleziono_utc=UTC_TIMESTAMP(), odnalazl_konto=? WHERE rodzaj='jedi_zephyria' AND odnaleziono_utc IS NULL")
             ->execute([(string) $u['login']]);
+        if ($ok && ($we['co'] ?? '') === 'holokron') {       // koniec śledztwa (migracja 118; bez niej tylko pomijamy zapis)
+            try { polaczenie_bazy()->prepare("UPDATE planety_wraki SET holokron_utc=UTC_TIMESTAMP(), holokron_konto=? WHERE rodzaj='jedi_zephyria' AND holokron_utc IS NULL")
+                ->execute([(string) $u['login']]); } catch (Throwable $e) { dziennik_bledow('wrak holokron: ' . $e->getMessage()); }
+        }
         odpowiedz(['ok' => $ok]);
     }
     if ($akcja === 'gwiazdy_katalog') {                   // skatalogowane gwiazdy szumu; MG widzi też miejsce wraku Jedi

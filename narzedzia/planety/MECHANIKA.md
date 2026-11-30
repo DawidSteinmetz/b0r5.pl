@@ -238,3 +238,9 @@ W promieniu 40 pc od Zephyrii jest 19 gwiazd szumu, 10 z nich ma dziką planetę
 **Wrak Jedi:** przy pierwszym użyciu serwer losuje jedną gwiazdę z dziką planetą (dalej niż 3 pc od Zephyrii),
 numer planety i ziarno wraku, i zapisuje je w `planety_wraki`. Nikt nie zna miejsca z góry, MG widzi je w
 `api/?a=gwiazdy_katalog` (gracz dostaje tylko listę skatalogowanych gwiazd).
+
+**Śledztwo (prototyp, 30.11.2026):** wariant „uciekinierzy po rozkazie 66”. F przy wraku: czarna skrzynka (dziennik
+pilota) i datapad padawana → trop obozu ocalałych (przybliżone koło na holomapie, 400–900 m od wraku, przy wodzie).
+Obóz: zapadnięte namioty, ognisko, grób pilota, drugi datapad → trop jaskini (najwyższe miejsce do 2,5 km od
+obozu). Jaskinia: miejsce medytacji i holokron (przedmiot fabularny dla MG, zapis `wrak_zglos {co: 'holokron'}`,
+migracja 118). Imiona, nazwa statku, kierunki i odległości z ziarna; treści z szablonów (docelowo moduł AI).

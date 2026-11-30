@@ -30,18 +30,18 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #akcje button.aktywny { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(224,160,64,.35) inset; }
 #akcje button:disabled { opacity: .35; cursor: default; }
 #akcje button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
-#probki { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: min(330px, calc(100vw - 32px));
+:is(#probki, #sledztwo) { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: min(330px, calc(100vw - 32px));
   max-height: calc(100vh - 120px); overflow: auto; background: rgba(13,16,20,.92); border: 1px solid #3b4a3a; padding: 10px 12px; font: 12px/1.45 var(--mono); color: var(--tekst); display: grid; gap: 6px; }
-#probki .ph { display: flex; justify-content: space-between; align-items: center; font: 600 15px system-ui, sans-serif; }
-#probki .ph button { background: none; border: 0; color: var(--tekst); font-size: 20px; cursor: pointer; }
-#probki .sekcja { color: var(--przygaszony); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin-top: 4px; }
-#probki .pobierz { text-align: left; background: #151b17; color: #d8e6c8; border: 1px solid #3b4a3a; padding: 6px 8px; font: 12px var(--mono); cursor: pointer; }
-#probki .pobierz:disabled { opacity: .5; }
-#probki .pobierz span { color: var(--akcent); }
-#probki .probka { border-left: 2px solid var(--akcent); padding-left: 8px; color: var(--przygaszony); }
-#probki .probka b { color: var(--tekst); font-weight: 500; display: block; }
-#probki .pusto { color: var(--przygaszony); }
-#probki .pasek { height: 4px; background: #222; } #probki .pasek div { height: 100%; width: 0; background: var(--akcent); }
+:is(#probki, #sledztwo) .ph { display: flex; justify-content: space-between; align-items: center; font: 600 15px system-ui, sans-serif; }
+:is(#probki, #sledztwo) .ph button { background: none; border: 0; color: var(--tekst); font-size: 20px; cursor: pointer; }
+:is(#probki, #sledztwo) .sekcja { color: var(--przygaszony); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin-top: 4px; }
+:is(#probki, #sledztwo) .pobierz { text-align: left; background: #151b17; color: #d8e6c8; border: 1px solid #3b4a3a; padding: 6px 8px; font: 12px var(--mono); cursor: pointer; }
+:is(#probki, #sledztwo) .pobierz:disabled { opacity: .5; }
+:is(#probki, #sledztwo) .pobierz span { color: var(--akcent); }
+:is(#probki, #sledztwo) .probka { border-left: 2px solid var(--akcent); padding-left: 8px; color: var(--przygaszony); }
+:is(#probki, #sledztwo) .probka b { color: var(--tekst); font-weight: 500; display: block; }
+:is(#probki, #sledztwo) .pusto { color: var(--przygaszony); }
+:is(#probki, #sledztwo) .pasek { height: 4px; background: #222; } #probki .pasek div { height: 100%; width: 0; background: var(--akcent); }
 @media (max-width: 760px) { #pomoc { display: none; } }
 [hidden] { display: none !important; }
 #orbitaPanel { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
@@ -79,14 +79,16 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <button type="button" id="turbo" title="Turbo za kursorem (T), wymaga zapłonu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
   <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
   <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/></svg><i>R</i></button>
+  <button type="button" id="zbadaj" title="Zbadaj (F): wrak, obóz, jaskinia" aria-label="Zbadaj"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/></svg><i>F</i></button>
   <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
 </div>
 <div id="probki" hidden></div>
+<div id="sledztwo" hidden></div>
 <div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.</span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button></div>
 <div id="komunikat" hidden></div>
 <button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
-<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
+<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · F: zbadaj (wrak, tropy) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
@@ -291,7 +293,7 @@ function kawalek(ci, cj) {
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
-    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9 && !przyTropie(px, py)) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
     if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
       const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
@@ -418,6 +420,8 @@ const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, 
 function rysujObiekt(g, o, sx, sy) {
   if (o.t === 'ladownik') { rysujProm(g, sx, sy); return; }
   if (o.t === 'wrak') { rysujWrak(g, sx, sy); return; }
+  if (o.t === 'oboz') { rysujOboz(g, sx, sy); return; }
+  if (o.t === 'jaskinia') { rysujJaskinie(g, sx, sy); return; }
   const sp = sprite(o.t, o.z % 6), k = o.rozm * (o.t === 'drzewo' || o.t === 'palma' || o.t === 'swierk' ? 1.05 : 1);
   cienPod(g, sx, sy, (CIENIE[o.t] || 1) * A * o.rozm);
   g.drawImage(sp.cv, sx - sp.ax * k, sy - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
@@ -707,6 +711,13 @@ function rysujMapeW() {
   for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
   znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
   if (wrak && wrak.sygnal) znacznik(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK JEDI' : 'SYGNAŁ METALU', 'romb');
+  if (wrak) for (const [od, cel, r, nTrop, nJest, widz] of [[2, wrak.oboz, 150, 'TROP: OBÓZ?', 'OBÓZ', wrak.obozWidziany], [4, wrak.jaskinia, 250, 'TROP: JASKINIA?', 'JASKINIA', wrak.jaskiniaWidziana]]) {
+    if (sled.etap < od) continue;
+    if (widz) { znacznik(cel.x, cel.y, '#9ad0ff', nJest, 'romb'); continue; }
+    const [a, b] = naEkran(cel.tx, cel.ty), rr = r / MK * s * Math.SQRT2;
+    ctx.strokeStyle = 'rgba(154,208,255,.8)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(a, b, rr, rr / 2, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#9ad0ff'; ctx.fillText(nTrop, a + rr + 6, b + 4);
+  }
   if (!gracz.jazda && gracz.maSmig) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
   for (const z of zolnierze) if (z.zdalny) znacznik(z.x, z.y, '#7dffb0', z.nick || 'GRACZ');
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
@@ -1200,7 +1211,7 @@ function ruch(dt) {
   const lead = gracz.jazda ? Math.min(1, 30 / Math.max(1, Math.hypot(smig.vx, smig.vy))) * 0.6 : 0;
   const kx = gracz.x + (gracz.jazda ? smig.vx * lead : 0), ky = gracz.y + (gracz.jazda ? smig.vy * lead : 0);
   kamera.x += (kx - kamera.x) * Math.min(1, dt * 4); kamera.y += (ky - kamera.y) * Math.min(1, dt * 4);
-  odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz();
+  odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz(); sledztwoKrok();
 }
 
 function rysuj() {
@@ -1238,6 +1249,8 @@ function rysuj() {
   }
   lista.push(ladownik);
   if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
+  if (wrak && Math.hypot(wrak.oboz.x - kamera.x, wrak.oboz.y - kamera.y) < 200) lista.push({ t: 'oboz', x: wrak.oboz.x, y: wrak.oboz.y, h: wrak.oboz.h });
+  if (wrak && Math.hypot(wrak.jaskinia.x - kamera.x, wrak.jaskinia.y - kamera.y) < 200) lista.push({ t: 'jaskinia', x: wrak.jaskinia.x, y: wrak.jaskinia.y, h: wrak.jaskinia.h });
   if (gracz.maSmig && !desant.aktywny) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
   for (const z of zolnierze) {
     if (!z.widoczny || z.lokalny) continue;
@@ -1283,6 +1296,7 @@ function rysuj() {
     const ust = (id, akt, wyl) => { const b = document.getElementById(id); b.classList.toggle('aktywny', !!akt); b.disabled = !!wyl; };
     ust('wsiadz', gracz.jazda, false); ust('zaplon', smig.zaplon && gracz.jazda, !gracz.jazda); ust('turbo', turbo, !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
     ust('probkiBtn', probki.otwarte, rola !== 'naukowiec' || gracz.jazda);
+    ust('zbadaj', sled.otwarte, !sledztwoMiejsce());
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y));
     const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
@@ -1459,8 +1473,8 @@ const siec = {
     if (this.tryb === 'lokalne') this.kanal.postMessage({ typ: 'laduj', id: this.id, z: S, x: m[0], y: m[1], nick: this.nick });
     this.wyslano = 0;
   },
-  zglosWrak() {                                         // serwer gry zapisuje, kto odnalazł wrak (api/planety.php)
-    if (this.tryb === 'api') this.post('wrak_zglos', { ziarno: S, w: WRAK_T }).catch(() => {});
+  zglosWrak(co = 'wrak') {                              // serwer gry zapisuje, kto odnalazł wrak i holokron (api/planety.php)
+    if (this.tryb === 'api') this.post('wrak_zglos', { ziarno: S, w: WRAK_T, co }).catch(() => {});
   },
   prosbaSlot(s) {
     if (s === gracz.slot) return;
@@ -1503,7 +1517,7 @@ const siec = {
 // „sygnał metalu”, a z bliska sam wrak: przełamany kadłub w bruździe, porośnięty.
 let WRAK_T = 0, wrak = null, wrakDemo = false;
 function wrakUstaw() {
-  wrak = null;
+  wrak = null; sled.otwarte = false; sled.etap = 0;
   if (wrakDemo) { WRAK_T = 1; while (hash(S, WRAK_T, 77) % 7 !== 0) WRAK_T++; }
   if (!WRAK_T || hash(S, WRAK_T, 77) % 7 !== 0) return;
   const kat0 = los(WRAK_T, S, 1) * 6.283, r0 = 2000 + los(WRAK_T, S, 2) * 5500;
@@ -1513,6 +1527,7 @@ function wrakUstaw() {
     if (h < 2 || h > 30 || Math.abs(wysokosc(x + 10, y) - h) > 2 || Math.abs(wysokosc(x, y + 10) - h) > 2) continue;
     const a = los(WRAK_T, S, 4) * 6.283, d = 200 + los(WRAK_T, S, 5) * 700;
     wrak = { x, y, h, kat: los(WRAK_T, S, 3) * 6.283, ax: x + Math.cos(a) * d, ay: y + Math.sin(a) * d, sygnal: false, znaleziony: false };
+    sledztwoUstaw();
     return;
   }
 }
@@ -1561,6 +1576,153 @@ function wrakSprawdz() {
     komunikat('Wrak! Przełamany kadłub dawnego statku Jedi, porośnięty mchem. Leży tu od dziesięcioleci.');
     siec.zglosWrak();
   }
+}
+
+// ---------- Śledztwo przy wraku (MECHANIKA.md 8, wariant „uciekinierzy po rozkazie 66”) ----------
+// Trop prowadzi: wrak (czarna skrzynka, datapad padawana) → obóz ocalałych z grobem (drugi datapad) → jaskinia
+// w skałach z miejscem medytacji i holokronem. Imiona, statek, kierunki i odległości z ziarna; treści z szablonów
+// (docelowo pisze je raz moduł AI). F (albo ikona lupy) przy wraku, obozie lub jaskini otwiera panel.
+const KIERUNKI = ['północ', 'północny wschód', 'wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód'];
+// Kierunek świata z wektora mapy: „północ” = góra ekranu (−x, −y w izometrii).
+function kierunekSwiata(dx, dy) {
+  const sx = dx - dy, sy = (dx + dy) / 2, kat = Math.atan2(sx, -sy);
+  return KIERUNKI[((Math.round(kat / (Math.PI / 4)) % 8) + 8) % 8];
+}
+function imie(n) {
+  const h = hash(S + 900, WRAK_T, n); let t = '';
+  for (let i = 0; i < 2 + (h % 2); i++) t += SYL[(h >>> (i * 4 + 3)) % 16];
+  return t[0].toUpperCase() + t.slice(1);
+}
+const sled = { otwarte: false, etap: 0, wpisy: [] };      // etap: 0 nic, 1 skrzynka, 2 datapad 1 (trop obozu), 3 obóz, 4 datapad 2 (trop jaskini), 5 holokron
+function sledztwoUstaw() {
+  sled.otwarte = false; sled.etap = 0; sled.wpisy = [];
+  if (!wrak) return;
+  const szukaj = (x0, y0, ok, krok = 30, n = 1500) => {
+    for (let k = 0; k < n; k++) { const kat = k * 2.4, r = Math.sqrt(k) * krok, x = x0 + Math.cos(kat) * r, y = y0 + Math.sin(kat) * r; if (ok(x, y, wysokosc(x, y))) return [x, y]; }
+    return null;
+  };
+  const plasko = (x, y, h) => Math.abs(wysokosc(x + 6, y) - h) < 1.2 && Math.abs(wysokosc(x, y + 6) - h) < 1.2;
+  const a = los(WRAK_T, S, 11) * 6.283, d = 450 + los(WRAK_T, S, 12) * 400;
+  const ob = szukaj(wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d, (x, y, h) => h > 0.8 && h < 14 && plasko(x, y, h) && odWraku(x, y) > 200, 20)
+    || [wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d];
+  wrak.oboz = { x: ob[0], y: ob[1], h: wysokosc(ob[0], ob[1]), tx: ob[0] + (los(WRAK_T, S, 13) - 0.5) * 220, ty: ob[1] + (los(WRAK_T, S, 14) - 0.5) * 220 };
+  // Jaskinia: najwyższe miejsce (wzgórze, skały) w promieniu ok. 2,5 km od obozu, ale nie dalej niż do 60 m n.p.m.
+  let naj = null;
+  for (let k = 0; k < 900; k++) {
+    const kat = k * 2.4, r = 300 + Math.sqrt(k) * 75, x = ob[0] + Math.cos(kat) * r, y = ob[1] + Math.sin(kat) * r, h = wysokosc(x, y);
+    if (h > 0 && h < 60 && (!naj || h > naj[2])) naj = [x, y, h];
+  }
+  wrak.jaskinia = { x: naj[0], y: naj[1], h: naj[2], tx: naj[0] + (los(WRAK_T, S, 15) - 0.5) * 400, ty: naj[1] + (los(WRAK_T, S, 16) - 0.5) * 400 };
+  const N = ['Cichy Wędrowiec', 'Lazurowy Szept', 'Biała Czapla', 'Pieśń Ciszy', 'Świt nad Jeziorem', 'Ostatni Brzask'];
+  wrak.statek = N[hash(S + 901, WRAK_T, 0) % N.length];
+  wrak.mistrz = imie(1); wrak.padawan = imie(2); wrak.pilot = imie(3);
+}
+const odlNa = (m) => `${Math.round(m / 50) * 50} m`;
+function sledztwoWpisy() {
+  const w = wrak, o = w.oboz, j = w.jaskinia, kierOb = kierunekSwiata(o.x - w.x, o.y - w.y), kierJa = kierunekSwiata(j.x - o.x, j.y - o.y);
+  return [
+    { etap: 1, tytul: `Czarna skrzynka: „${w.statek}”`, linie: [
+      `Dziennik pokładowy, pilot ${w.pilot}. Dzień pierwszy po rozkazie. Klony otworzyły ogień do naszych. Mistrz ${w.mistrz} każe lecieć bez kursu, byle dalej od szlaków.`,
+      'Dzień czwarty. Hipernapęd ledwie żyje. Wychodzimy przy gwieździe, której nie ma w żadnym katalogu.',
+      `Wejście w atmosferę ${P.nazwa}: za stromo, tracimy stabilizator… [szum] …kontakt z gruntem… [koniec zapisu]`] },
+    { etap: 2, tytul: `Datapad padawana ${w.padawan}`, linie: [
+      `Przeżyliśmy we troje. ${w.pilot} ma zmiażdżone nogi, Mistrz ${w.mistrz} jest ranny, ale prowadzi nas dalej.`,
+      `Rozbijamy obóz przy wodzie, na ${kierOb} od wraku, jakieś ${odlNa(Math.hypot(o.x - w.x, o.y - w.y))}. Nie zapalamy świateł.`] },
+    { etap: 3, tytul: 'Obóz ocalałych', linie: [
+      'Dwa zapadnięte namioty, krąg kamieni po ognisku, puste skrzynki po racjach. Wszystko zarosło.',
+      `Grób usypany z kamieni. Na płaskim głazie wydrapane: „${w.pilot}. Doleciał najdalej z nas”.`] },
+    { etap: 4, tytul: `Drugi datapad ${w.padawan}`, linie: [
+      `Mistrz ${w.mistrz} odszedł do jaskini w skałach, na ${kierJa} stąd, ok. ${odlNa(Math.hypot(j.x - o.x, j.y - o.y))}. Mówi, że Moc jest tam spokojniejsza.`,
+      'Zabrał holokron. Kazał mi czekać na statek, który nigdy nie przyleci. Jeśli to czytasz, idź do niego. Ja zostaję przy grobie.'] },
+    { etap: 5, tytul: 'Jaskinia: miejsce medytacji', linie: [
+      'Wejście przysypane, w środku sucho. Krąg wygładzonych kamieni, wypalone świece, ślady po długim czekaniu.',
+      `Na kamiennej półce leży holokron, ciepły w dłoni, z niebieską poświatą. Mistrza ${w.mistrz} tu nie ma.`,
+      'Znalezisko fabularne: holokron Jedi. Przekaż je MG.'] },
+  ];
+}
+// Co jest w zasięgu ręki: wrak (do 25 m od kadłuba), obóz (15 m), jaskinia (14 m).
+function sledztwoMiejsce() {
+  if (!wrak || desant.aktywny || gracz.jazda) return null;
+  if (odWraku(gracz.x, gracz.y) < 25) return 'wrak';
+  if (Math.hypot(wrak.oboz.x - gracz.x, wrak.oboz.y - gracz.y) < 15) return 'oboz';
+  if (Math.hypot(wrak.jaskinia.x - gracz.x, wrak.jaskinia.y - gracz.y) < 14) return 'jaskinia';
+  return null;
+}
+function przelaczSledztwo() {
+  if (sled.otwarte) { sled.otwarte = false; odswiezSledztwo(); return; }
+  const m = sledztwoMiejsce();
+  if (!m) { komunikat(gracz.jazda ? 'Zsiądź ze śmigacza, żeby coś zbadać.' : sled.etap ? 'Nic tu do zbadania. Szukaj dalej według tropu.' : 'Nic tu do zbadania.'); return; }
+  sled.otwarte = true; klawisze.clear(); odswiezSledztwo();
+}
+function sledztwoAkcja(etap) {
+  if (etap !== sled.etap + 1) return;
+  sled.etap = etap;
+  const komunikaty = { 2: 'Nowy trop: obóz ocalałych. Znacznik na holomapie (przybliżony).', 4: 'Nowy trop: jaskinia w skałach. Znacznik na holomapie (przybliżony).',
+    5: 'Holokron Jedi! Śledztwo zakończone.' };
+  if (komunikaty[etap]) komunikat(komunikaty[etap]);
+  if (etap === 5) siec.zglosWrak('holokron');
+  odswiezSledztwo();
+}
+function odswiezSledztwo() {
+  const el = document.getElementById('sledztwo'); el.hidden = !sled.otwarte;
+  if (!sled.otwarte) return;
+  const m = sledztwoMiejsce(), wpisy = sledztwoWpisy();
+  const akcje = { wrak: [[1, 'Odczytaj czarną skrzynkę'], [2, 'Przeszukaj kadłub']], oboz: [[3, 'Zbadaj obóz i grób'], [4, 'Przeszukaj namioty']], jaskinia: [[5, 'Zbadaj miejsce medytacji']] }[m] || [];
+  const tytul = { wrak: `Wrak „${wrak.statek}”`, oboz: 'Obóz ocalałych', jaskinia: 'Jaskinia w skałach' }[m] || 'Śledztwo';
+  el.innerHTML = `<div class="ph"><b>${tytul}</b><button type="button" id="sledztwo-x" aria-label="Zamknij">×</button></div>
+    ${akcje.map(([e, n]) => `<button type="button" class="pobierz" data-e="${e}" ${e !== sled.etap + 1 ? 'disabled' : ''}><span>${e <= sled.etap ? '✓' : '›'}</span> ${n}${e > sled.etap + 1 ? ' · najpierw poprzedni trop' : ''}</button>`).join('')}
+    <div class="sekcja">Zapiski ${sled.etap}/5</div>
+    ${sled.etap ? wpisy.filter((w) => w.etap <= sled.etap).reverse().map((w) => `<div class="probka"><b>${w.tytul}</b>${w.linie.map((l) => `<div>${l}</div>`).join('')}</div>`).join('') : '<div class="pusto">Jeszcze nic. Zacznij od czarnej skrzynki.</div>'}`;
+  el.querySelector('#sledztwo-x').onclick = () => { sled.otwarte = false; odswiezSledztwo(); };
+  el.querySelectorAll('.pobierz').forEach((b) => (b.onclick = () => sledztwoAkcja(Number(b.dataset.e))));
+}
+function sledztwoKrok() {
+  const m = sledztwoMiejsce();
+  if (sled.otwarte && m !== sled.miejsce) { if (!m) sled.otwarte = false; odswiezSledztwo(); }
+  sled.miejsce = m;
+  if (!wrak) return;
+  if (sled.etap >= 2 && !wrak.obozWidziany && Math.hypot(wrak.oboz.x - gracz.x, wrak.oboz.y - gracz.y) < 30) { wrak.obozWidziany = true; komunikat('Obóz ocalałych! F: zbadaj.'); }
+  if (sled.etap >= 4 && !wrak.jaskiniaWidziana && Math.hypot(wrak.jaskinia.x - gracz.x, wrak.jaskinia.y - gracz.y) < 30) { wrak.jaskiniaWidziana = true; komunikat('Wejście do jaskini. F: zbadaj.'); }
+}
+// Polany: wokół obozu i wejścia do jaskini nie rosną drzewa.
+function przyTropie(x, y) {
+  if (!wrak || !wrak.oboz) return false;
+  return Math.hypot(wrak.oboz.x - x, wrak.oboz.y - y) < 17 || Math.hypot(wrak.jaskinia.x - x, wrak.jaskinia.y - y) < 14;
+}
+function rysujOboz(g, sx, sy) {
+  g.save(); g.translate(sx, sy); g.scale(1.5, 1.5); g.translate(-sx, -sy);
+  const P3 = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
+  const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
+  // Ognisko: krąg kamieni i popiół.
+  g.fillStyle = 'rgba(30,26,22,.7)'; { const [x, y] = P3(0, 0, 0); g.beginPath(); g.ellipse(x, y, 16, 8, 0, 0, 7); g.fill(); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, [x, y] = P3(Math.cos(a) * 1.4, Math.sin(a) * 1.4, 0.2); g.fillStyle = i % 2 ? '#8a8478' : '#6e695f'; g.beginPath(); g.ellipse(x, y, 4, 2.6, 0, 0, 7); g.fill(); }
+  // Dwa zapadnięte namioty (wyblakłe płótno na krzywych stelażach).
+  for (const [f, b, k] of [[-6, -4, '#8f8a6e'], [-4, 5, '#7d7a62']]) {
+    wielo(k, [[f - 2, b - 1.6, 0], [f + 2, b - 1.6, 0], [f + 1.4, b, 1.1], [f - 1.6, b, 0.7]]);
+    wielo('rgba(70,68,52,.9)', [[f - 2, b + 1.6, 0], [f + 2, b + 1.6, 0], [f + 1.4, b, 1.1], [f - 1.6, b, 0.7]]);
+  }
+  // Skrzynki po racjach.
+  for (const [f, b] of [[3, -5], [4.2, -4.4]]) { wielo('#5d6a5a', [[f, b, 0.6], [f + 0.9, b, 0.6], [f + 0.9, b + 0.6, 0.6], [f, b + 0.6, 0.6]]); wielo('#3f483d', [[f, b + 0.6, 0], [f + 0.9, b + 0.6, 0], [f + 0.9, b + 0.6, 0.6], [f, b + 0.6, 0.6]]); }
+  // Grób: kopiec z kamieni i płaski głaz.
+  const [gx, gy] = P3(6, 3, 0); g.fillStyle = '#6f6a5e'; g.beginPath(); g.ellipse(gx, gy, 22, 10, 0.5, 0, 7); g.fill();
+  for (let i = 0; i < 12; i++) { const [x, y] = P3(5 + los(S + 95, i, 0) * 2.2, 2 + los(S + 96, i, 0) * 2, 0.3 + los(S + 97, i, 0) * 0.4); g.fillStyle = i % 3 ? '#8d887c' : '#a39e90'; g.beginPath(); g.ellipse(x, y, 4, 3, 0, 0, 7); g.fill(); }
+  wielo('#b2ad9f', [[7.6, 3.4, 0], [8.2, 3.4, 0], [8.2, 3.6, 1.3], [7.6, 3.6, 1.3]]);
+  g.restore();
+}
+function rysujJaskinie(g, sx, sy) {
+  g.save(); g.translate(sx, sy); g.scale(2.2, 2.2); g.translate(-sx, -sy);
+  const P3 = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
+  // Skalny garb z ciemnym wlotem i ledwie widoczną niebieską poświatą w środku.
+  for (let i = 0; i < 14; i++) {
+    const a = los(S + 98, i, 0) * 3.14 + 3.14, r = 3 + los(S + 99, i, 0) * 3, [x, y] = P3(Math.cos(a) * r - 2, Math.sin(a) * r - 2, 1 + los(S + 100, i, 0) * 3);
+    g.fillStyle = i % 2 ? '#6d6862' : '#58544f'; g.beginPath(); g.ellipse(x, y, 16 + los(S + 101, i, 0) * 12, 11 + los(S + 102, i, 0) * 8, 0, 0, 7); g.fill();
+  }
+  const [wx, wy] = P3(0, 0, 1.2);
+  g.fillStyle = '#0c0d10'; g.beginPath(); g.ellipse(wx, wy, 15, 13, 0, Math.PI, 0); g.lineTo(wx + 15, wy + 6); g.lineTo(wx - 15, wy + 6); g.closePath(); g.fill();
+  const t = performance.now() / 1000, gl = g.createRadialGradient(wx, wy, 0, wx, wy, 14);
+  gl.addColorStop(0, `rgba(110,180,255,${0.35 + Math.sin(t * 1.7) * 0.12})`); gl.addColorStop(1, 'rgba(110,180,255,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(wx, wy, 14, 0, 7); g.fill();
+  g.restore();
 }
 
 // ---------- Orbita: krok 2, planeta z góry przed lądowaniem ----------
@@ -1673,6 +1835,8 @@ addEventListener('keydown', (e) => {
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
   if (k === 'r' && !e.repeat) { skanuj(); return; }
   if (k === 'p' && !e.repeat) { przelaczProbki(); return; }
+  if (k === 'f' && !e.repeat) { przelaczSledztwo(); return; }
+  if (k === 'escape' && sled.otwarte) { sled.otwarte = false; odswiezSledztwo(); return; }
   if (k === 'escape' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); return; }
   if (probki.otwarte) return;
   if (mapa.otwarta) {
@@ -1719,6 +1883,7 @@ cv.addEventListener('pointerdown', (e) => {
 function nowaPlaneta(z, odSieci) { turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
 document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
 document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });
+document.getElementById('zbadaj').addEventListener('click', (e) => { przelaczSledztwo(); e.currentTarget.blur(); });
 document.getElementById('probkiBtn').addEventListener('click', (e) => { przelaczProbki(); e.currentTarget.blur(); });
 document.getElementById('rola').addEventListener('change', (e) => { rola = e.target.value; if (rola !== 'naukowiec' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); } e.target.blur(); });
 document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLaduj(); e.currentTarget.blur(); });

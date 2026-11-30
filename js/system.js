@@ -21,8 +21,9 @@ import symulacje from './aplikacje/symulacje.js';
 import mostek from './aplikacje/mostek.js';
 import starcia from './aplikacje/starcia.js';
 import sledztwa from './aplikacje/sledztwa.js';
+import wywiad from './aplikacje/wywiad.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, symulacje, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');

@@ -232,6 +232,12 @@ function kalibruj() {
   if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
   if (P.miasto) {
     P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
+    P.nazwane = new Map(); P.umate = null;
+    const wz = WZORY[P.wzor];
+    if (wz) {
+      for (const [di, dj, typ, nazwa] of wz.dzielnice) P.nazwane.set((((di % P.dzN) + P.dzN) % P.dzN) + ',' + dj, { typ, nazwa });
+      const [ux, uy] = srodekRejonu(0, 0); P.umate = { x: Math.round(ux / 16) * 16 + 10, y: Math.round(uy / 16) * 16 + 10 };
+    }
     P.zprog = P.zabudowa >= 100 ? -9 : kwantyl(zb, 1 - P.zabudowa / 100);
   }
   // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
@@ -305,18 +311,63 @@ const DZIELNICE = [
 const DZ_SUMA = DZIELNICE.reduce((a, d) => a + d.w, 0);
 const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600];   // m, stopnie 1–12
 const zawinX = (x) => ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
-function rejon(x, y) {
+function rejon(x, y) { return rejonKom(x, y)[0]; }
+// Nazwa rejonu: nazwana dzielnica wzoru (np. Coruscant) albo sektor z ziarna komórki.
+function rejonNazwa(x, y) {
+  const [t, i, j] = rejonKom(x, y), n = P.nazwane?.get(i + ',' + j);
+  if (n) return n.nazwa;
+  const L = 'ABCDEFGHJKLMNPRSTVXZ', h = hash(S + 96, i, j);
+  return `sektor ${L[h % 20]}-${10 + (h >>> 5) % 90} · rejon ${DZIELNICE[t].k}`;
+}
+function rejonKom(x, y) {
   x = zawinX(x);
   const s = P.dzS, n = P.dzN, cw = OBW_M / n;
   const qx = x + 0.22 * s * fbm(S + 81, x / (s * 0.5), y / (s * 0.5), 2), qy = y + 0.22 * s * fbm(S + 82, x / (s * 0.5), y / (s * 0.5), 2);
   const ci = Math.floor(qx / cw), cj = Math.floor(qy / s);
-  let best = Infinity, typ = 0;
+  let best = Infinity, typ = 0, bi = 0, bj = 0;
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
     const px = (i + 0.15 + 0.7 * los(S + 83, iw, j)) * cw, py = (j + 0.15 + 0.7 * los(S + 84, iw, j)) * s, d = (qx - px) ** 2 + (qy - py) ** 2;
-    if (d < best) { best = d; let r = hash(S + 85, iw, j) % DZ_SUMA; typ = 0; while (r >= DZIELNICE[typ].w) { r -= DZIELNICE[typ].w; typ++; } }
+    if (d < best) { best = d; bi = iw; bj = j; typ = typRejonu(iw, j); }
   }
+  return [typ, bi, bj];
+}
+function typRejonu(iw, j) {
+  const n = P.nazwane?.get(iw + ',' + j);
+  if (n) return n.typ;
+  let r = hash(S + 85, iw, j) % DZ_SUMA, typ = 0; while (r >= DZIELNICE[typ].w) { r -= DZIELNICE[typ].w; typ++; }
   return typ;
+}
+const srodekRejonu = (iw, j) => [zawinX((iw + 0.15 + 0.7 * los(S + 83, iw, j)) * OBW_M / P.dzN), (j + 0.15 + 0.7 * los(S + 84, iw, j)) * P.dzS];
+
+// ---------- Wzory planet z kanonu (dane: Wookieepedia, starwars.fandom.com/wiki/Coruscant) ----------
+// Liczby i nazwy z encyklopedii; wygląd rysowany kodem jak wszystko inne. Typ gwiazdy Coruscant Prime nie jest
+// podany w źródle: przyjęta żółta (G).
+const WZORY = {
+  1: {
+    nazwa: 'Coruscant', gwiazda: 'Coruscant Prime', typ: 'G', srednica: 12240, doba: 24, rok: 368, grawitacja: '1 G (9,81 m/s²)',
+    ludnosc: 'ok. 1 biliona', wspolrzedne: '0, 0, 0',
+    ksiezyce: ['Centax-1', 'Centax-2', 'Centax-3', 'Hesperidium'],
+    zabudowa: 100, oceany: 0, rejony: 7, preset: { kont: 1, brzeg: 1, las: 4, gory: 1 }, lody: true,
+    // Dzielnice: [di, dj] względem komórki Dzielnicy Federalnej, typ rejonu, nazwa.
+    dzielnice: [
+      [0, 0, 5, 'Dzielnica Federalna (Senatu)'], [1, 0, 4, '500 Republica'], [-1, 0, 5, 'Dzielnica Verity'],
+      [2, -1, 3, 'Dzielnica Rozrywki Uscru'], [-2, 1, 2, 'Coco Town'], [0, 2, 2, 'Sektor Starego Rynku'],
+      [5, 1, 1, 'The Works'], [5, 0, 1, 'The Works'], [6, 1, 1, 'The Works'],
+    ],
+  },
+};
+
+// Szczyt Umate: ostatnia góra na powierzchni, wystaje na placu Monument w Dzielnicy Federalnej.
+function rysujSzczyt(g, sx, sy) {
+  const sk = [[-60, 0], [-40, -60], [-22, -120], [-6, -168], [8, -150], [24, -100], [46, -46], [64, 0]];
+  g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(sx + 10, sy + 6, 74, 26, 0, 0, 7); g.fill();
+  g.fillStyle = '#7d766c'; g.beginPath(); sk.forEach(([x, y], i) => (i ? g.lineTo(sx + x, sy + y) : g.moveTo(sx + x, sy + y))); g.closePath(); g.fill();
+  g.fillStyle = '#5c564f'; g.beginPath(); g.moveTo(sx - 6, sy - 168); g.lineTo(sx + 8, sy - 150); g.lineTo(sx + 24, sy - 100); g.lineTo(sx + 46, sy - 46); g.lineTo(sx + 64, sy); g.lineTo(sx + 4, sy + 8); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(40,36,32,.6)'; g.lineWidth = 1.4;
+  for (const [a, b, c, d] of [[-30, -90, -10, -40], [-14, -140, 2, -96], [10, -60, 30, -20], [-46, -30, -28, -8]]) { g.beginPath(); g.moveTo(sx + a, sy + b); g.lineTo(sx + c, sy + d); g.stroke(); }
+  g.fillStyle = 'rgba(230,236,240,.85)'; g.beginPath(); g.moveTo(sx - 6, sy - 168); g.lineTo(sx + 8, sy - 150); g.lineTo(sx - 2, sy - 146); g.lineTo(sx - 14, sy - 140); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(255,220,150,.55)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx + 2, sy + 2, 70, 24, 0, 0, 7); g.stroke();   // ogrodzenie placu
 }
 const zabudowaR = (x, y) => fbm(S + 80, x / 1600, y / 1600, 3);
 function zabudowa(x, y) {                                // 0 … 1; od 0,5 zabudowane
@@ -544,12 +595,13 @@ function kawalek(ci, cj) {
     if (los(S + 86, gi, gj) > 0.94 - dz.luki) continue;                          // pusty plac
     const a = 3.4 + los(S + 87, gi, gj) * 2.3, b = 3.4 + los(S + 87, gi, gj + 7777) * 2.3;
     const x = sx0 + (los(S + 88, gi, gj) - 0.5) * 2 * (5.8 - a), y = sy0 + (los(S + 88, gi + 7777, gj) - 0.5) * 2 * (5.8 - b);
-    if (Math.hypot(x - ladownik.x, y - ladownik.y) < 30 || odWraku(x, y) < 16) continue;
+    if (Math.hypot(x - ladownik.x, y - ladownik.y) < 30 || odWraku(x, y) < 16 || (P.umate && Math.hypot(x - P.umate.x, y - P.umate.y) < 40)) continue;
     let hb = Infinity; for (const [dx, dy] of [[-a, -b], [a, -b], [a, b], [-a, b]]) hb = Math.min(hb, wysokosc(x + dx, y + dy));
     if (hb < 0) continue;
     const wys = dz.wys[0] + (dz.wys[1] - dz.wys[0]) * los(S + 89, gi + 3, gj) ** 1.6;
     obiekty.push({ t: 'budynek', x, y, h: hb, a, b, wys, dz: dzi, z: hash(S + 90, gi, gj), kol: dz.kol.map((v) => v * (0.86 + los(S + 91, gi, gj) * 0.26)) });
   }
+  if (P.umate && Math.floor(P.umate.x / KAW) === ci && Math.floor(P.umate.y / KAW) === cj) obiekty.push({ t: 'szczyt', x: P.umate.x, y: P.umate.y, h: wysokosc(P.umate.x, P.umate.y), rozm: 1, z: 0 });
   c = { cv, ox, oy, obiekty, ci, cj, uzyty: klatka };
   kawalki.set(k, c);
   if (kawalki.size > 260) for (const [kk, v] of kawalki) if (klatka - v.uzyty > 120) kawalki.delete(kk);
@@ -690,6 +742,7 @@ function rysujBudynek(g, o, x, y, przez) {
 }
 function rysujObiekt(g, o, sx, sy) {
   if (o.t === 'ladownik') { rysujProm(g, sx, sy); return; }
+  if (o.t === 'szczyt') { rysujSzczyt(g, sx, sy); return; }
   if (o.t === 'latarnia') {
     const n = noc(o.x), hy = sy - 5.2 * B;
     kreska(g, '#3a3f46', 1.8, sx, sy, sx, hy); kreska(g, '#3a3f46', 1.4, sx, hy, sx + 6, hy + 1);
@@ -1508,18 +1561,27 @@ function przygotuj(z) {
   if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
   if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
   if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
+  P.wzor = par('p') && WZORY[par('p')] ? par('p') : 0;
+  const wz = WZORY[P.wzor];
+  if (wz) {
+    Object.assign(P, { nazwa: wz.nazwa, typ: wz.typ, g: GWIAZDY[wz.typ], srednica: wz.srednica, doba: wz.doba, ksiezyce: wz.ksiezyce.length,
+      miasto: true, zabudowa: wz.zabudowa, oceany: wz.oceany, rejony: wz.rejony, lody: wz.lody, preset: { ...wz.preset } });
+  } else P.lody = false;
   OBW_M = Math.round(64000 * P.srednica / 12742);
   // Księżyce: rozmiar względem planety, odległość w promieniach, obieg (s czasu na orbicie), nachylenie, barwa.
   P.ks = Array.from({ length: P.ksiezyce }, (_, i) => ({
     r: 0.05 + los(S + 95, i, 0) * 0.15, D: 1.5 + i * 0.3 + los(S + 95, i, 1) * 0.15, T: 40 + i * 25 + los(S + 95, i, 2) * 50,
     f: los(S + 95, i, 3) * 6.283, inc: (los(S + 95, i, 4) - 0.5) * 0.7,
+    nazwa: wz?.ksiezyce[i] || 'księżyc ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i],
     kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
   }));
   kalibruj();
   kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
   wrakUstaw();
   document.getElementById('nazwa').textContent = P.nazwa;
-  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
+  if (wz) document.getElementById('info').innerHTML = `gwiazda <b>${wz.gwiazda}</b> (typ ${wz.typ}, założony)<br>średnica <b>${wz.srednica} km</b> · doba <b>${wz.doba} h</b> · rok <b>${wz.rok} dni</b><br>`
+    + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
+  else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
@@ -1550,7 +1612,7 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8 || budynekNa(x, y, r);
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
 }
 // Budynki zatrzymują też śmigacz w turbo (drzewa i skały przelatuje górą).
 function budynekNa(x, y, r) {
@@ -1811,7 +1873,7 @@ function rysuj() {
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
     const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
-    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${b === 'miasto' ? 'rejon ' + DZIELNICE[rejon(gracz.x, gracz.y)].k : NAZWY_BIOMOW[b]}</b> · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
+    document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${b === 'miasto' ? rejonNazwa(gracz.x, gracz.y) : NAZWY_BIOMOW[b]}</b>${P.umate && Math.hypot(gracz.x - P.umate.x, gracz.y - P.umate.y) < 60 ? '<br>plac Monument · szczyt Umate' : ''} · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
     document.getElementById('stat').innerHTML = `prędkość <b>${Math.round(v * 3.6)} km/h</b>${turbo ? ' · <b>TURBO</b>' : ''}<br>`
       + `FPS <b>${Math.round(stat.fps)}</b> · teren <b>${stat.genMs.toFixed(1)} ms</b>/kawałek<br>`
       + `liczonych <b>${stat.genNaS.toFixed(0)}/s</b> · w pamięci <b>${kawalki.size}</b> · brak w kadrze <b>${stat.brak}</b>`;
@@ -2029,6 +2091,7 @@ const siec = {
 let WRAK_T = 0, wrak = null, wrakDemo = false;
 function wrakUstaw() {
   wrak = null; sled.otwarte = false; sled.etap = 0;
+  if (P.wzor) return;
   if (wrakDemo) { WRAK_T = 1; while (hash(S, WRAK_T, 77) % 7 !== 0) WRAK_T++; }
   if (!WRAK_T || hash(S, WRAK_T, 77) % 7 !== 0) return;
   const kat0 = los(WRAK_T, S, 1) * 6.283, r0 = 2000 + los(WRAK_T, S, 2) * 5500;
@@ -2248,6 +2311,7 @@ const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_
 function lodNa(lat, x) { return Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 function orbitaStart() {
   orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0; orbita.rys = -1e9;
+  if (P.umate) { orbita.lon = xNaLon(P.umate.x); orbita.lat = yNaLat(P.umate.y) + 0.25; }
   if (!orbita.tex) { orbita.tex = document.createElement('canvas'); orbita.tex.width = TEX_W; orbita.tex.height = TEX_H; orbita.gt = orbita.tex.getContext('2d'); }
   orbita.img = orbita.gt.createImageData(TEX_W, TEX_H); orbita.sw = new Float32Array(TEX_W * TEX_H);
   for (let k = 3; k < orbita.img.data.length; k += 4) { orbita.img.data[k - 3] = 10; orbita.img.data[k - 2] = 18; orbita.img.data[k - 1] = 30; orbita.img.data[k] = 255; }
@@ -2276,7 +2340,7 @@ function orbitaSkan() {
         const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
         kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); sw = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
       }
-      if (!sw && lodNa(lat, x)) kol = mieszaj([226, 236, 244], kol, 0.12);
+      if ((!sw || P.lody) && lodNa(lat, x)) { kol = mieszaj([226, 236, 244], kol, 0.12); sw = 0; }
       orbita.sw[v * TEX_W + u] = sw;
       const k = (v * TEX_W + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
     }
@@ -2357,6 +2421,18 @@ function rysujOrbite() {
       ctx.fillStyle = '#ffb070'; ctx.fillText('ANOMALIA: METAL?', a + Math.max(6, r) + 6, b);
     }
   }
+  if (P.nazwane?.size && orbita.wiersz >= TEX_H) {                    // nazwy dzielnic wzoru
+    ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
+    const juz = new Set();
+    for (const [kl, n] of P.nazwane) {
+      if (juz.has(n.nazwa)) continue; juz.add(n.nazwa);
+      const [iw, j] = kl.split(',').map(Number), [x, y] = srodekRejonu(iw, j), [a, b, wid] = orbitaNaEkran(x, y);
+      if (!wid) continue;
+      ctx.fillStyle = 'rgba(4,18,26,.6)'; const w2 = ctx.measureText(n.nazwa).width + 8; ctx.fillRect(a - w2 / 2, b - 11, w2, 15);
+      ctx.fillStyle = '#ffe7a8'; ctx.fillText(n.nazwa, a, b);
+    }
+    ctx.textAlign = 'left';
+  }
   if (orbita.cel) {
     const [a, b, wid] = orbitaNaEkran(...orbita.cel);
     if (wid) {
@@ -2406,7 +2482,7 @@ function rysujKsiezyce(przod) {
     gr.addColorStop(0, rgb(k.kol, 1.15 * jasn + 0.15)); gr.addColorStop(0.55, rgb(k.kol, 0.75 * jasn)); gr.addColorStop(1, rgb(k.kol, 0.12));
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mx, my, r, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(184,240,255,.6)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
-    ctx.fillText('księżyc ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i], mx + r + 4, my - r * 0.4);
+    ctx.fillText(k.nazwa, mx + r + 4, my - r * 0.4);
   });
 }
 // Płaska mapa obu półkul (rzut walcowy) w rogu: ramka pokazuje środek widoku, kliknięcie obraca tam kulę.
@@ -2441,7 +2517,7 @@ function orbitaKlik(mx, my) {
   if (orbitaMini(mx, my)) return;
   if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
   const w = orbitaNaSwiat(mx, my); if (!w) return;
-  if (zabudowa(w[0], w[1]) < 0.5 && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
+  if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
   orbita.cel = w; orbitaUI();
 }
@@ -2535,7 +2611,8 @@ document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLadu
 function generatorUI() {
   const g = document.getElementById('generator');
   const opc = (v, lista) => lista.map(([w, n]) => `<option value="${w}" ${v === w ? 'selected' : ''}>${n}</option>`).join('');
-  g.innerHTML = '<h4>Planeta</h4>'
+  g.innerHTML = `<label><span>Wzór planety</span><select data-p="p">${opc(P.wzor, [[0, 'własne ustawienia'], [1, 'Coruscant (dane z Wookieepedii)']])}</select></label>`
+    + '<h4>Planeta</h4>'
     + `<label><span>Średnica (km)</span><input type="number" data-p="d" min="1000" max="40000" step="100" value="${P.srednica}"></label>`
     + `<label><span>Doba (godziny)</span><input type="number" data-p="t" min="4" max="200" step="1" value="${P.doba}"></label>`
     + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
@@ -2552,9 +2629,10 @@ function generatorUI() {
   g.querySelector('[data-p="c"]').addEventListener('change', (e) => { g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; });
   g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
   g.querySelector('#genZastosuj').addEventListener('click', () => {
-    let hs = (location.hash || '').replace(/&[kblgdtmcuor]=\d+/g, '');
-    for (const el of g.querySelectorAll('[data-p]')) hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
-    for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
+    let hs = (location.hash || '').replace(/&[kblgdtmcuorp]=\d+/g, '');
+    const wz = g.querySelector('[data-p="p"]').value !== '0';                // wzór: tylko jego numer, reszta z encyklopedii
+    for (const el of g.querySelectorAll('[data-p]')) if (!wz || el.dataset.p === 'p') hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
+    if (!wz) for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;
     try { history.replaceState(null, '', hs); } catch (e) { location.hash = hs.slice(1); }
     przygotuj(S); orbitaStart(); generatorUI();
   });

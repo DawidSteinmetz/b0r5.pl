@@ -389,3 +389,30 @@ rejonu: rozrywkowy i handlowy świecą najjaśniej.
 
 Ograniczenia: rejony nie mają jeszcze własnej zawartości (sklepy, NPC cywile) i nie wpływają na fabułę. Ustawienia
 generatora nie są wspólne w grze wieloosobowej.
+
+### 19.1 Wzór: Coruscant
+
+Wzór `&p=1` (w generatorze: „Wzór planety”) ustawia planetę według danych z Wookieepedii (starwars.fandom.com,
+hasło Coruscant). Wygląd jest rysowany kodem, a z encyklopedii pochodzą tylko liczby i nazwy:
+
+- **Dane planety:** średnica 12 240 km, doba 24 h, rok 368 dni, grawitacja standardowa 1 G, ok. 1 biliona
+  mieszkańców, współrzędne galaktyczne 0, 0, 0.
+- **Księżyce:** Centax-1, Centax-2, Centax-3 i Hesperidium.
+- **Gwiazda:** Coruscant Prime. Źródło nie podaje jej typu, więc przyjęto żółtą (G).
+- **Powierzchnia:** ekumenopolis, 100% zabudowy, bez mórz, czapy lodowe przy biegunach (według infoboksu woda
+  powierzchniowa jest w lodzie).
+- **Nazwane dzielnice:**
+  - Dzielnica Federalna (Senatu), administracyjna;
+  - 500 Republica, elitarna;
+  - Dzielnica Verity, administracyjna;
+  - Dzielnica Rozrywki Uscru;
+  - Coco Town, handlowa;
+  - Sektor Starego Rynku;
+  - The Works, przemysłowa, trzy komórki.
+
+  Pozostałe rejony to sektory z ziarna (litera i numer).
+- **Plac Monument:** w Dzielnicy Federalnej, ze szczytem Umate, ostatnią górą wystającą ponad miasto.
+- **Bez wraku Jedi.**
+- **Orbita:** startuje nad Dzielnicą Federalną, a nazwy dzielnic są wypisane na kuli.
+
+Poziomy miasta (budynki do ok. 6 km) są w prototypie umowne: wysokość budynków ma skalę gry.

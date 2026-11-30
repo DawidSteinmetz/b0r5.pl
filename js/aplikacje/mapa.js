@@ -2205,7 +2205,11 @@ export default {
         const opcja = (napis, opis, akcja) => h('button.przycisk.mapa-krok-opcja', { type: 'button', onclick: akcja }, h('span', napis), opis ? h('small', opis) : null);
         const krok1 = () => h('div', wyborFloty(floty, (nowa) => { f = nowa; k.zamien(null, krok1()); }), wTokuFloty(f),
           h('div.mapa-krok-lista',
-            opcja('Skok w nadprzestrzeń', 'szybko, z obliczeniami i obrotem', () => krokSkoku(k, { flota_id: f.id, ...cel })),
+            // Punkt poza znanymi układami: skok w nieznane. Po wyjściu czujniki (ok. 1 pc) katalogują gwiazdę szumu,
+            // dodają nieznany układ do map albo meldują pustą przestrzeń (api/nasluch.php, dziennik w aplikacji Nasłuch).
+            pkt.k
+              ? opcja('Skok w nadprzestrzeń', 'szybko, z obliczeniami i obrotem', () => krokSkoku(k, { flota_id: f.id, ...cel }))
+              : opcja('Skok w nieznane', 'poza mapą nawigacyjną; po wyjściu czujniki zbadają okolicę (ok. 1 pc)', () => krokSkoku(k, { flota_id: f.id, ...cel })),
             opcja('Lot podświetlny', pkt.k ? 'w układzie: ostrożnie, minuty–godziny' : 'silniki podświetlne', () => krokLotu(k, f, cel))));
         k.dalej(null, krok1());
         sekcja.append(h('div.slaby.maly-tekst', 'Nawigacja floty'), k.el);
@@ -2919,6 +2923,9 @@ export default {
       widokGotowy = true;
       ladowanie.remove();
       odswiez();
+      // Wejście z innej aplikacji (np. Nasłuch: odkodowana pozycja nadawcy) — przelot i karta punktu.
+      const pp = ctx.parametr?.punkt;
+      if (pp && Number.isFinite(+pp.x) && Number.isFinite(+pp.y)) przelec(+pp.x, +pp.y, Math.max(skala, 0.6), () => wybierz({ punkt: { x: +pp.x, y: +pp.y } }));
     }).catch(() => {
       wyczysc(ladowanie).append(h('div.komunikat.blad', 'Baza astronawigacyjna niedostępna. Połącz się z holonetem, aby ją pobrać.'));
     });

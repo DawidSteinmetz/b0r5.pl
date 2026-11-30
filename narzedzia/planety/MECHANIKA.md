@@ -244,3 +244,41 @@ pilota) i datapad padawana → trop obozu ocalałych (przybliżone koło na holo
 Obóz: zapadnięte namioty, ognisko, grób pilota, drugi datapad → trop jaskini (najwyższe miejsce do 2,5 km od
 obozu). Jaskinia: miejsce medytacji i holokron (przedmiot fabularny dla MG, zapis `wrak_zglos {co: 'holokron'}`,
 migracja 118). Imiona, nazwa statku, kierunki i odległości z ziarna; treści z szablonów (docelowo moduł AI).
+
+## 14. Sygnał awaryjny, kartridż nasłuchu i skok w nieznane
+
+Wejście w zadanie wraku Jedi z gry (30.11.2026). Kod: `api/nasluch.php`, `js/aplikacje/nasluch.js`, migracja 119
+(wymaga 116–118).
+
+**Artefakt:** kapitan Dave Stingert (ISB-2137) dostaje kartridż ISB NS-12 (wiersz w `nasluch_moduly`, wstawiany
+migracją). Na pulpicie HOLOLINK pojawia się pulsujący kafelek „Kartridż”; dotknięcie uruchamia instalację
+(wymuszona instalacja z podpisem ISB, wtrącenie ZPH, kalibracja) i na pulpicie zostaje aplikacja **Nasłuch**. MG
+widzi aplikację zawsze i może przyznać kartridż innemu kontu (panel „Mistrz Gry” w aplikacji).
+
+**Sygnał:** wrak nadaje cichutki sygnał awaryjny, który ginie w szumie galaktyki. 12 parametrów, liczby całkowite,
+w czterech etapach:
+
+| Etap | Parametry (zakres) |
+|---|---|
+| Nośna | częstotliwość 1000–9999 MHz, szerokość pasma 1–250 kHz, polaryzacja 0–359° |
+| Demodulacja | indeks modulacji 1–99, szybkość symboli 10–9999 Bd, przesunięcie fazy 0–359° |
+| Dekodowanie | kod rozpraszający 1–4095, głębokość przeplotu 1–256, korekcja błędów 1–64 |
+| Odszyfrowanie | klucze A, B, C 0–999 |
+
+Właściwe wartości wynikają z ziarna wraku (`proto_hash(ziarno, i, 1301)`) i nie wychodzą do gracza. Jakość
+parametru: szeroki stok (słychać, że gdzieś tu jest) razy ostry szczyt (pomyłka o 1 obniża jakość do 87,5%).
+Etap pokazuje jakość, dopiero gdy poprzednie razem trzymają co najmniej 35%; wcześniej widać „szum”. Treść
+wiadomości wyłania się z zakłóceń wraz z jakością, cyfry i nazwa gwiazdy dopiero po dokładnym ustawieniu
+wszystkich 12. Wtedy serwer podaje nazwę gwiazdy, numer planety i pozycję z błędem 0,3–0,6 pc (zaokrągloną do
+0,1 pc), a aplikacja otwiera mapę w tym punkcie.
+
+**Skok w nieznane:** punkt mapy poza znanym układem ma opcję „Skok w nieznane” (zwykły skok floty na
+współrzędne). Po wyjściu ze skoku czujniki (`czujniki_po_skoku`, ok. 1 pc):
+- gwiazda szumu w zasięgu trafia do katalogu, karta punktu pokazuje jej dzikie planety („Orbita planety N”);
+- planeta z bazy, której konto nie zna (zastrzeżona, bez wpisu w `planety_widocznosc_konta`), staje się
+  widoczna dla wszystkich kont jednostki — ta sama procedura co dla gwiazdy szumu;
+- nic w zasięgu: wpis „Pusta przestrzeń”.
+Wszystko trafia do dziennika czujników (`czujniki_odkrycia`, w aplikacji Nasłuch). Skok w punkt w studni ukrytego
+układu nie jest już odrzucany z błędem 403 (to zdradzało, że coś tam jest): komputer prowadzi go jak w pustą
+przestrzeń, a po wyjściu automat chwyta orbitę i czujniki dodają układ do map. Ponieważ odkodowana pozycja ma
+błąd do 0,6 pc, a skok ma własny rozrzut, nie każdy skok kończy się odkryciem; wtedy trzeba skoczyć jeszcze raz.

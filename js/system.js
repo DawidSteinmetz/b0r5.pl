@@ -20,8 +20,9 @@ import gielda from './aplikacje/gielda.js';
 import symulacje from './aplikacje/symulacje.js';
 import mostek from './aplikacje/mostek.js';
 import starcia from './aplikacje/starcia.js';
+import nasluch from './aplikacje/nasluch.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, symulacje, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, symulacje, nasluch, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -463,6 +464,36 @@ function komunikatPulpitu(tekst) {
   document.getElementById('pulpit')?.append(el);
   setTimeout(() => el.remove(), 6000);
 }
+// Instalacja kartridża nasłuchu: wsunięcie modułu, zakłócenia i wstrzyknięcie jak przy module ZPH, potem ikona.
+const IKONA_KARTRIDZA = '<rect x="13" y="8" width="22" height="32" rx="2"/><path d="M18 8v-3h12v3"/><path d="M18 16h12M18 21h12M18 26h7"/><path d="M19 40v3M24 40v3M29 40v3"/>';
+async function instalujKartridz(siatka) {
+  const r = h('div.rozruch.instalacja-kartridza');
+  pulpit.append(r);
+  const linia = async (tekst, klasa = '', pauza = 260) => { r.append(h('div.linia' + (klasa ? '.' + klasa : ''), tekst)); await czekaj(pauza); };
+  try {
+    await linia('Gniazdo rozszerzeń: wykryto nowy kartridż', '', 420);
+    await linia('Producent: nieznany · oznaczenie ISB NS-12', '', 320);
+    await linia('Weryfikacja podpisu oprogramowania...', '', 500);
+    await linia('!! Podpis Służby Bezpieczeństwa Imperium: wymuszona instalacja', 'zph', 380);
+    zaklocenia();
+    await linia('>> ZPH // przepuszczam. Ładny sprzęt, przyjacielu.', 'zph', 420);
+    const wynik = api('nasluch_instaluj', {});
+    await linia('Kalibracja odbiornika szerokopasmowego', 'ok', 380);
+    await linia('Filtr szumu galaktycznego', 'ok', 380);
+    await linia('Dekoder wieloetapowy (12 parametrów)', 'ok', 380);
+    await wynik;
+    stan.nasluch = { ...(stan.nasluch || {}), przyznano: true, zainstalowano: true };
+    await linia('Aplikacja „Nasłuch” dodana do pulpitu.', '', 900);
+    zaklocenia();
+  } catch (e) {
+    await linia('!! Instalacja przerwana: ' + e.message, 'zph', 1600);
+  }
+  r.remove();
+  const kafel = siatka.querySelector('[data-kartridz]');
+  if (kafel) kafel.hidden = !!stan.nasluch?.zainstalowano;
+  if (siatka.isConnected) rysujIkony(siatka);
+}
+
 async function zrobZdjecie(e) {
   const przycisk = e.currentTarget;
   przycisk.disabled = true;
@@ -881,13 +912,22 @@ function ekranPulpitu() {
       h('div.ikona-aplikacji.kafel-odliczanie', { 'data-odliczanie': '', hidden: !liczniki?.odliczanie }),
       h('div.kafle-napraw', { 'data-naprawy': '' }),
       h('div.ikona-aplikacji.kafel-liczniki', { 'data-liczniki': '', hidden: !liczniki }),
-      h('button.ikona-aplikacji.kafel-aparat', { 'data-aparat': '', hidden: true, onclick: zrobZdjecie, title: 'Zdjęcie słońca' }, ikona(IKONA_APARATU), h('span', 'Zdjęcie'))),
+      h('button.ikona-aplikacji.kafel-aparat', { 'data-aparat': '', hidden: true, onclick: zrobZdjecie, title: 'Zdjęcie słońca' }, ikona(IKONA_APARATU), h('span', 'Zdjęcie')),
+      h('button.ikona-aplikacji.kafel-kartridz', { 'data-kartridz': '', hidden: true, onclick: () => instalujKartridz(siatka), title: 'Nowy kartridż: moduł nasłuchu' }, ikona(IKONA_KARTRIDZA), h('span', 'Kartridż'))),
   );
   if (przewodnik) pokazPrzewodnik();
   else wczytajPrzewodnik().then(() => { if (document.querySelector('.siatka-aplikacji')) pokazPrzewodnik(); });
   const pierwszy = ukryte === null;
   rysujIkony(siatka);
   if (pierwszy) wczytajPulpit().then(() => siatka.isConnected && rysujIkony(siatka));
+  // Kartridż nasłuchu (artefakt, api/nasluch.php): przyznany, ale nie zainstalowany — kafelek do instalacji;
+  // po instalacji na pulpicie jest aplikacja Nasłuch.
+  api('nasluch_dostep').then((d) => {
+    stan.nasluch = d;
+    const kafel = siatka.querySelector('[data-kartridz]');
+    if (kafel) kafel.hidden = !(d?.przyznano && !d.zainstalowano);
+    if (d?.zainstalowano && siatka.isConnected) rysujIkony(siatka);
+  }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;
     const poprzednioSymulacje = stan.symulacje;

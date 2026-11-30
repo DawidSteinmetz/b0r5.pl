@@ -80,7 +80,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
 #pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
-body.gra :is(#nowa, #genPrzycisk, #generator) { display: none !important; }
+body.gra :is(#nowa, #genPrzycisk, #generator), body.konsola :is(#panel, #orbitaPanel, #akcje, #oddzial, #pomoc) { display: none !important; }
 body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !important; }
 #polaczenie { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
   background: #03050a; color: #cfeff8; font: 14px/1.5 var(--mono); }
@@ -158,6 +158,22 @@ const TRYB_GRY = /^https?:$/.test(location.protocol) && location.pathname.includ
 // Edytor MG: strona z serwera z adresem #mg<id planety>, otwarta z konsoli MG (zakładka „Planety”). Ustawia wygląd
 // planety i zapisuje go w bazie. Bez łączności z wyprawą i bez wraku; uprawnienia MG sprawdza serwer.
 const TRYB_MG = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#mg\d+$/.test(location.hash || '');
+// Konsola „Desant” na okręcie (js/aplikacje/desant.js) otwiera tę stronę w ramce z ?konsola=1. Zostaje sama kula: bez
+// paneli, wyprawy i lądowania. Wskazane lądowisko trafia do konsoli, a Sentinela wysyła serwer (api/desant.php).
+const KONSOLA = TRYB_GRY && window.parent !== window && new URLSearchParams(location.search).get('konsola') === '1';
+const konsola = { znaczniki: [] };                      // Sentinele na tej planecie: {x, y, nazwa, stan}
+const konsolaWyslij = (dane) => { if (KONSOLA) window.parent.postMessage({ zrodlo: 'planeta', ...dane }, location.origin); };
+if (KONSOLA) {
+  document.body.classList.add('konsola');
+  addEventListener('message', (e) => {
+    if (e.source !== window.parent || e.origin !== location.origin || e.data?.zrodlo !== 'desant') return;
+    if (e.data.typ === 'bez_celu') orbita.cel = null;
+    if (e.data.typ === 'znaczniki' && Array.isArray(e.data.lista)) {
+      if (typeof e.data.okret === 'string' && e.data.okret) ISD = e.data.okret.slice(0, 60);
+      konsola.znaczniki = e.data.lista.filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)).slice(0, 50);
+    }
+  });
+}
 let gra = null;                                         // dane planety z serwera; null w demo, podglądzie i edytorze MG
 let edycja = null;                                      // edytor MG: {id, planeta, odkryta, zapisane, adres}
 const adresZ = (par) => Object.entries(par || {}).map(([k, v]) => `&${k}=${v}`).join('');          // parametry → jak w adresie
@@ -220,7 +236,8 @@ async function graStart() {
     document.body.classList.toggle('mg', !!d.mg); document.getElementById('mgNarzedzia').hidden = !d.mg;
     przygotuj(z); orbitaStart(); okno.hidden = true;
     addEventListener('hashchange', () => { if (gra) location.reload(); });
-    siec.start(true); ruszaj();
+    if (KONSOLA) { siec.wylaczona = true; siec.tryb = 'brak'; } else siec.start(true);
+    ruszaj(); konsolaWyslij({ typ: 'gotowa' });
   } catch (e) { tekst.textContent = e.message; ponow.hidden = false; }
 }
 document.getElementById('polaczeniePonow').addEventListener('click', () => (TRYB_MG ? mgStart() : graStart()));
@@ -1534,7 +1551,7 @@ function zmienSlot(s) {
 // i naradza się (w tym czasie naprawdę liczy trasę po terenie, a w naradzie padają jej prawdziwe dane), potem
 // idzie w szyku za wspólną kotwicą. Kotwica zwalnia i czeka, gdy ktoś zostaje z tyłu. Graczy z sieci i szturmowca,
 // którego prowadzi gracz, rozkazy nie ruszają. Rozkazy są na razie lokalne (bez sieci).
-const ISD = 'ISD Walako';
+let ISD = 'ISD Walako';                              // w konsoli prawdziwa nazwa okrętu
 const SENTINEL = { min: 54, max: 75, skutery: 6, eweb: 12, zaloga: 5 };   // prom klasy Sentinel: pojemność i wyposażenie
 const sentinelOpis = () => `Prom klasy <b>Sentinel</b>, załoga skanująco-poszukiwawcza: żołnierze <b>${LUDZIE}</b> z ${SENTINEL.max} (${DRUZYN} drużyn po 12 i 3 osoby dowodzenia) · skutery 74-Z <b>${SKUTERY}</b> z ${SENTINEL.skutery} · E-Web <b>${SENTINEL.eweb}</b>, po 2 na drużynę · załoga promu ${SENTINEL.zaloga} (na pokładzie)`;
 const ROZKAZY = [
@@ -2142,18 +2159,20 @@ function przygotuj(z) {
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
-function wyladuj(z, miejsce) {
-  if ((z >>> 0) !== S || !P) przygotuj(z);
-  kawalki.clear();
-  // Szukamy suchej, płaskiej łąki albo skraju lasu po spirali od wskazanego miejsca.
-  const [mx, my] = miejsce || [0, 0];
-  let x = mx, y = my;
+// Sucha, płaska łąka albo skraj lasu najbliżej wskazanego miejsca: szukanie po spirali. Gdy jej nie ma: samo miejsce.
+function ladowiskoPrzy(mx, my) {
   for (let k = 0; k < 600; k++) {
     const kat = k * 2.4, r = Math.sqrt(k) * 60;
     const tx = mx + Math.cos(kat) * r, ty = my + Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty), tx, ty);
     if (odWraku(tx, ty) < 120) continue;
-    if ((b === 'laka' || b === 'las' || b === 'miasto') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
+    if ((b === 'laka' || b === 'las' || b === 'miasto') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) return [tx, ty];
   }
+  return [mx, my];
+}
+function wyladuj(z, miejsce) {
+  if ((z >>> 0) !== S || !P) przygotuj(z);
+  kawalki.clear();
+  const [x, y] = ladowiskoPrzy(...(miejsce || [0, 0]));
   ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
   gracz.x = x + 9; gracz.y = y + 12; gracz.cel = null; gracz.jazda = false;
   Object.assign(smig, { x: x + 7, y: y + 15, woda: WODA_S, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
@@ -3038,6 +3057,7 @@ function rysujTaktyke() {
     ctx.fillStyle = kol; ctx.beginPath(); ctx.moveTo(a, b - 6); ctx.lineTo(a + 6, b); ctx.lineTo(a, b + 6); ctx.lineTo(a - 6, b); ctx.closePath(); ctx.fill();
     ctx.fillText(napis, a + 10, b + 4);
   };
+  if (tr === 'sat') for (const q of konsola.znaczniki) znak(q.x, q.y, '#8cf0ff', String(q.nazwa || ''));
   if (tr === 'sat' && orbita.aktywna && orbita.cel) znak(...orbita.cel, '#ffffff', 'LĄDOWISKO');
   if (naZiemi) {
     if (tr !== 'pow') {
@@ -3162,7 +3182,7 @@ function orbitaSkan() {
     }
   }
   orbita.gt.putImageData(orbita.img, 0, 0); orbita.rys = -1e9;
-  if (orbita.wiersz >= TEX_H && gra) graSkan().catch((e) => komunikat('Skan nie został zapisany: ' + e.message));
+  if (orbita.wiersz >= TEX_H && gra) graSkan().then(() => konsolaWyslij({ typ: 'skan' })).catch((e) => komunikat('Skan nie został zapisany: ' + e.message));
   if (orbita.wiersz >= TEX_H) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Obracaj planetę myszą, wskaż ląd i ląduj.' : 'Skan z orbity gotowy. Obracaj planetę myszą, wskaż ląd i ląduj.');
 }
 function orbitaGeometria() { const R = Math.min(W, H) * 0.4 * orbita.zoom; return { cx: W / 2, cy: H / 2, R }; }
@@ -3250,6 +3270,14 @@ function rysujOrbite() {
     }
     ctx.textAlign = 'left';
   }
+  for (const q of konsola.znaczniki) {                               // Sentinele: na ziemi pełny trójkąt, w locie sam obrys
+    const [a, b, wid] = orbitaNaEkran(q.x, q.y);
+    if (!wid) continue;
+    ctx.beginPath(); ctx.moveTo(a, b - 7); ctx.lineTo(a + 6, b + 5); ctx.lineTo(a - 6, b + 5); ctx.closePath();
+    ctx.strokeStyle = ctx.fillStyle = '#8cf0ff'; ctx.lineWidth = 1.5;
+    if (q.stan === 'na_powierzchni') ctx.fill(); else ctx.stroke();
+    ctx.fillText(String(q.nazwa || ''), a + 10, b + 4);
+  }
   if (orbita.cel && orbita.aktywna) {
     const [a, b, wid] = orbitaNaEkran(...orbita.cel);
     if (wid) {
@@ -3262,7 +3290,7 @@ function rysujOrbite() {
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
-  ctx.fillText(`przeciągnij: obrót · kółko: ${orbita.aktywna ? 'przybliżenie' : 'zoom aż do oddziału'} · Ø ${P.srednica} km · doba ${P.doba} h${orbita.aktywna ? ` (na orbicie ×${ORB_PRZYSP})` : ''} · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
+  ctx.fillText(KONSOLA ? `Ø ${P.srednica} km · doba ${P.doba} h` : `przeciągnij: obrót · kółko: ${orbita.aktywna ? 'przybliżenie' : 'zoom aż do oddziału'} · Ø ${P.srednica} km · doba ${P.doba} h${orbita.aktywna ? ` (na orbicie ×${ORB_PRZYSP})` : ''} · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
   ctx.textAlign = 'left';
   rysujMiniMape();
 }
@@ -3337,10 +3365,16 @@ function orbitaKlik(mx, my) {
   const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
   if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
+  if (KONSOLA) {                                        // od razu miejsce, w którym prom naprawdę usiądzie
+    const [x, y] = ladowiskoPrzy(w[0], w[1]);
+    orbita.cel = [zawinX(x), y];
+    konsolaWyslij({ typ: 'cel', x: orbita.cel[0], y: orbita.cel[1] });
+    return;
+  }
   orbita.cel = w; orbitaUI();
 }
 async function orbitaLaduj(miejsce, odSieci) {
-  if (!orbita.aktywna) return;
+  if (!orbita.aktywna || KONSOLA) return;
   const m = miejsce || orbita.cel; if (!m) return;
   if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować.'); return; }
   if (gra) {                                            // najpierw serwer: bez ziarna powierzchni nie ma lądowania
@@ -3539,7 +3573,7 @@ function petla(t) {
   try {
     if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
     orbitaSkan();
-    if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    if (orbita.aktywna) { if (!KONSOLA) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
     widokKrok(dt); rysujWidok();
   } catch (e) {
     if (e.message !== bladOst) { bladOst = e.message; console.error(e); komunikat('Błąd obrazu: ' + e.message + '. Zgłoś go MG i odśwież stronę.'); }

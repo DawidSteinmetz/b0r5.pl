@@ -609,8 +609,8 @@ układ jest od razu odkryty. Miejsca nie ma w plikach repo, zapisuje je serwer. 
 
 Sentinele są wyposażeniem hangaru (`mapa_floty_jednostki.sentinel_liczba`, migracja 126, `api/desant.php`). Każdy ISD
 dostaje na początek 4. Każdy Sentinel to osobny desant z własnym lądowiskiem, więc kapitan może wysłać kilka naraz.
-Lądowiska muszą leżeć co najmniej 60 m od siebie. To część serwerowa: konsola „Desant” na mostku i zapis rozkazów
-oddziału dochodzą w kolejnych etapach. Tylko gra właściwa.
+Lądowiska muszą leżeć co najmniej 60 m od siebie. Zapis rozkazów oddziału i podgląd powierzchni dochodzą w kolejnych
+etapach. Tylko gra właściwa.
 
 **Warunki.** Okręt jest na orbicie: nie w skoku, locie ani manewrze. Planeta musi mieć powierzchnię w bazie: odkryta
 przy gwieździe szumu (po skanie z orbity) albo z map, z wyglądem ustalonym przez MG. Bez niej gra odpowiada „Warunki
@@ -639,3 +639,18 @@ prom dotrze, prom wraca na lądowisko. Liczy się miejsce okrętu w chwili powro
 pierwszy oficer, jeśli sam jest na pokładzie. Wyznacza go kapitan spośród załogi na okręcie (`okrety_zastepcy`). Nie
 wybiera go stopień, bo gość, nawet wyższy stopniem, nie dostaje uprawnień bez zgody kapitana. Pozostali na pokładzie i
 konta z dostępem do okrętu tylko patrzą. MG może wszystko.
+
+**Konsola „Desant”** (`js/aplikacje/desant.js`) to jedna ikona na pulpicie. Ma ją MG, kapitan, załoga na pokładzie i konto
+z dostępem do okrętu z hangarem Sentineli. Wygląda jak konsola okrętu, bez nazw i objaśnień spoza świata gry. Z panelu
+wysyła się i zawraca Sentinele, śledzi ich loty i wyznacza pierwszego oficera. Zamknięcie konsoli wraca na mostek i nie
+przerywa lotu.
+
+- **Kula** to prototyp w ramce z `?konsola=1` (`KONSOLA`): bez paneli, wyprawy i własnego lądowania, z czasem 1:1. Ładuje
+  się od nowa tylko przy zmianie planety albo jej wyglądu. Skan z orbity zapisuje się jak w rozdz. 22.
+- **Lądowisko:** kula przekazuje konsoli miejsce, w którym prom naprawdę usiądzie (`ladowiskoPrzy`, ta sama reguła co
+  w `wyladuj`). Serwer podaje czasy, a prom startuje dopiero po „Wyślij Sentinela”.
+- **Łączność** ramki z konsolą (`postMessage`): tylko ta sama domena i dokładnie to okno. Kula wysyła `gotowa`, `skan` i
+  `cel`, a konsola `znaczniki` i `bez_celu`. Uprawnienia i warunki sprawdza zawsze serwer.
+- **Bez powierzchni w bazie** zamiast kuli widać powód odmowy. Przy zakazie MG kula zostaje, ale nie da się wybrać lądowiska.
+
+Przycisk „Orbita planety” na mapie zostaje, dopóki podgląd oddziału nie trafi do konsoli.

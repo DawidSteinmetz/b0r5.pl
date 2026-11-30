@@ -23,8 +23,9 @@ import starcia from './aplikacje/starcia.js';
 import sledztwa from './aplikacje/sledztwa.js';
 import wywiad from './aplikacje/wywiad.js';
 import nasluch from './aplikacje/nasluch.js';
+import desant from './aplikacje/desant.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1276,6 +1277,12 @@ function ekranPulpitu() {
     const kafel = siatka.querySelector('[data-kartridz]');
     if (kafel) kafel.hidden = !(d?.przyznano && !d.zainstalowano);
     if (d?.zainstalowano && siatka.isConnected) rysujIkony(siatka);
+  }).catch(() => {});
+  // Konsola „Desant”: tylko na okręcie z hangarem Sentineli (api/desant.php). Brak okrętu albo migracji = brak ikony.
+  if (!zegarSwiata().instancja) api('desant_stan').then((d) => {
+    const zmiana = !!d?.okrety?.length !== !!stan.desant?.okrety?.length;
+    stan.desant = { okrety: d?.okrety || [] };
+    if (zmiana && siatka.isConnected) rysujIkony(siatka);
   }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;

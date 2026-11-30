@@ -15,6 +15,9 @@
 //                wywiad_pulapka_wzor / wywiad_pulapka_ustaw {cel_typ, cel_id, kategoria, poziom, dni, nadpisania, znieksztalc,
 //                ukryj_tabele}, wywiad_pulapka_usun {id}, wywiad_zatrzymany {osoba_id, decyzja: wypusc | przewerbuj},
 //                wywiad_wykup {osoba_id}
+// Rynek (etap 3, migracja 115): GET wywiad_rynek; POST wywiad_rynek_wystaw {raport_id, cena, wylacznosc, opis},
+//                wywiad_rynek_wycofaj {id}, wywiad_rynek_kup {id}, wywiad_rynek_ocen {id (zakup), ocena}, wywiad_rynek_spreparuj
+//                {cel_typ, cel_id, kategoria, jakosc, nadpisania, znieksztalc, ukryj_tabele, cena, wylacznosc, opis}
 // Akcje MG:      GET mg_wywiad; POST mg_wywiad_zamknij {id, wynik, jakosc, slad}, mg_wywiad_raport {uid, cel_typ, cel_id,
 //                kategoria, jakosc}, mg_wywiad_ochrona {cel_typ, cel_id, poziom, uwagi}, mg_wywiad_anuluj {id}
 
@@ -588,6 +591,19 @@ function wywiad_falszuj(array $mig, ?array $pulapka, int $ziarno): array
         }
     }
     unset($w);
+    // Raport zabezpieczeń: poziom ochrony w meta (prognozy kupującego) zgodny z fałszywką, nie z prawdą.
+    if (isset($mig['meta']['ochrona'])) {
+        $o = (int) $mig['meta']['ochrona'];
+        if (isset($nad['Poziom ochrony']) && preg_match('/\d/', (string) $nad['Poziom ochrony'], $mm)) $o = max(1, min(5, (int) $mm[0]));
+        elseif ($znieksztalc) $o = max(1, min(5, $o + [-2, -1, 1][$r(3)]));
+        $mig['meta']['ochrona'] = $o;
+        foreach ($mig['wiersze'] as &$w) {
+            if (isset($nad[$w['e']]) && trim((string) $nad[$w['e']]) !== '') continue;
+            if ($w['e'] === 'Poziom ochrony') $w['w'] = $o . ' / 5';
+            if ($w['e'] === 'Ochrona (ocena)') $w['w'] = ['', 'słaba', 'przeciętna', 'solidna', 'mocna', 'twierdza'][$o];
+        }
+        unset($w);
+    }
     if ($pulapka && (int) $pulapka['ukryj_tabele']) foreach ($mig['tabele'] as &$t) $t['p'] = 6;
     unset($t);
     $mig['meta'] = array_diff_key($mig['meta'], ['dostep_zlecen' => 1]);
@@ -608,6 +624,8 @@ function wywiad_wykryj(?array $e, int $poziom, int $ulga, int $ziarno): array
 function wywiad_kontrola(array $u, string $typ, string $id): ?array
 {
     $uid = (string) $u['id'];
+    // MG prowadzi kontrwywiad NPC (i każdego innego celu) bez opłat.
+    if (($u['rola'] ?? '') === 'mg') return ['rachunek' => null, 'nazwa' => 'MG'];
     if ($typ === 'gracz') return $id === $uid ? ['rachunek' => $uid, 'nazwa' => (string) ($u['postac'] ?? $u['login'])] : null;
     $fid = $typ === 'firma' ? $id : (preg_match('/^t:([^:]+):/', $id, $m) ? $m[1] : null);
     if ($fid === null) return null;
@@ -628,8 +646,9 @@ function wywiad_moje_cele(array $u): array
     return $w;
 }
 
-function wywiad_pobierz(array $u, string $rachunek, int $kwota, string $tytul): void
+function wywiad_pobierz(array $u, ?string $rachunek, int $kwota, string $tytul): void
 {
+    if ($rachunek === null) return;   // MG
     $nazwy = bank_wlasciciele();
     $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, $rachunek, $kwota, 'Usługi ochrony (gotówka)', $tytul, $nazwy), bank_pusty());
     if ($wynik !== 'ok') blad('Na rachunku brakuje środków (' . wy_kr($kwota) . ').');
@@ -639,10 +658,113 @@ const WYWIAD_OCHRONA_CENA = ['gracz' => 500, 'firma' => 1200, 'statek' => 1200, 
 const WYWIAD_PULAPKA_CENA = [1 => 300, 2 => 800, 3 => 2000];                                    // za dobę
 const WYWIAD_OKRESY_DNI = [7, 30];
 
-// Świeży raport „zabezpieczenia” o tym celu daje kości wzmocnienia (1, przy jakości 4+ — 2).
-function wywiad_wzmocnienie(string $uid, array $cel): int
+// ---------- rynek raportów, awans (etap 3, migracja 115) ----------
+
+const WYWIAD_CENY_BAZOWE = ['zlecenia' => 8000, 'finanse' => 4000, 'szlaki' => 3500, 'kompetencje' => 3000, 'flota' => 3000, 'gospodarka' => 3000,
+    'lacznosc' => 3000, 'lokalizacja' => 2500, 'technika' => 2500, 'osobowe' => 2000, 'zabezpieczenia' => 2000, 'organizacja' => 2000];
+const WYWIAD_PROWIZJA = 0.10;          // pośrednik rynku
+const WYWIAD_OFERTA_S = 2592000;       // oferta wygasa po 30 dobach świata
+
+function wywiad_etap3(): bool
 {
-    $q = polaczenie_bazy()->prepare("SELECT MAX(jakosc) FROM wywiad_raporty WHERE wlasciciel_uid = ? AND cel_typ = ? AND cel_id = ? AND kategoria = 'zabezpieczenia' AND chwila_s >= ?");
+    static $jest = null;
+    if ($jest === null) {
+        try {
+            $db = polaczenie_bazy();
+            $db->query('SELECT 1 FROM wywiad_oferty LIMIT 0'); $db->query('SELECT 1 FROM wywiad_zakupy LIMIT 0'); $db->query('SELECT 1 FROM wywiad_sprzedawcy LIMIT 0');
+            $db->query('SELECT doswiadczenie FROM wywiad_szpiedzy LIMIT 0');
+            $jest = wywiad_etap2();
+        } catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+function wywiad_cena_sugerowana(string $kat, int $jakosc, int $chwila): int
+{
+    $wiek = max(0, czas_teraz() - $chwila) / 86400;
+    $cena = (WYWIAD_CENY_BAZOWE[$kat] ?? 2000) * $jakosc / 3 * max(0.2, 1 - $wiek / 30);
+    return (int) (round($cena / 50) * 50);
+}
+
+// Losowy pseudonim, zapisany przy pierwszym użyciu (nie z uid — gracze je znają).
+function wywiad_pseudonim(string $uid): string
+{
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT pseudonim FROM wywiad_sprzedawcy WHERE uid = ?');
+    for ($i = 0; $i < 5; $i++) {
+        $q->execute([$uid]);
+        $p = $q->fetchColumn();
+        if ($p !== false) return (string) $p;
+        $db->prepare('INSERT IGNORE INTO wywiad_sprzedawcy (uid, pseudonim) VALUES (?, ?)')->execute([$uid, strtoupper(bin2hex(random_bytes(3)))]);
+    }
+    return '------';
+}
+
+// Notowanie sprzedawcy na rynku (kupujący widzą tylko to, nie nazwisko).
+function wywiad_notowanie(string $uid): array
+{
+    $q = polaczenie_bazy()->prepare('SELECT COUNT(*) AS n, SUM(ocena = 1) AS plus, SUM(ocena = -1) AS minus FROM wywiad_zakupy WHERE sprzedawca_uid = ?');
+    $q->execute([$uid]);
+    $r = $q->fetch(PDO::FETCH_ASSOC) ?: [];
+    return ['sprzedaze' => (int) ($r['n'] ?? 0), 'plus' => (int) ($r['plus'] ?? 0), 'minus' => (int) ($r['minus'] ?? 0)];
+}
+
+// Kopia raportu dla innego konta (przekaz, zakup): jakość, data, fałszywość; planety niejawne maskowane dla odbiorcy.
+function wywiad_raport_kopiuj(array $r, array $do, string $zrodlo, ?string $przekazal): int
+{
+    $db = polaczenie_bazy();
+    $dane = json_decode((string) $r['dane'], true) ?: [];
+    if (function_exists('planety_niewidoczne_dla')) {
+        $nazwy = array_values(array_filter(array_map(fn($p) => (string) $p['nazwa'], planety_niewidoczne_dla($do)), fn($n) => mb_strlen($n) >= 3));
+        $dane = wywiad_ukryj_planety($dane, $nazwy);
+    }
+    $db->prepare('INSERT INTO wywiad_raporty (wlasciciel_uid, misja_id, zrodlo, cel_typ, cel_id, cel_nazwa, kategoria, jakosc, chwila_s, dane, przekazal_uid, utworzono_s) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([(string) $do['id'], null, $zrodlo, $r['cel_typ'], $r['cel_id'], $r['cel_nazwa'], $r['kategoria'], (int) $r['jakosc'], (int) $r['chwila_s'],
+            json_encode($dane, JSON_UNESCAPED_UNICODE), $przekazal, czas_teraz()]);
+    $id = (int) $db->lastInsertId();
+    if (wywiad_etap2() && (!empty($r['falszywy']) || !empty($r['pulapka_id'])))
+        $db->prepare('UPDATE wywiad_raporty SET falszywy = ?, pulapka_id = ? WHERE id = ?')->execute([(int) ($r['falszywy'] ?? 0), $r['pulapka_id'] ?? null, $id]);
+    return $id;
+}
+
+// Doświadczenie szpiega: punkt za każdy zaliczony etap udanej misji; ranga r → r + 1 za 2 × (r + 1) punktów.
+function wywiad_awans(int $osoba, array $plan): ?string
+{
+    if (!wywiad_etap3()) return null;
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT doswiadczenie FROM wywiad_szpiedzy WHERE osoba_id = ?');
+    $q->execute([$osoba]);
+    $dos = json_decode((string) $q->fetchColumn(), true) ?: [];
+    foreach ($plan['etapy'] ?? [] as $et) {
+        if (($et['kod'] ?? '') === 'podroz' || empty($et['zaliczony']) || empty($et['umiejetnosc'])) continue;
+        $dos[$et['umiejetnosc']] = (int) ($dos[$et['umiejetnosc']] ?? 0) + 1;
+    }
+    $e = eote_npc_odczytaj($osoba);
+    $awanse = [];
+    if ($e) {
+        foreach ($dos as $k => $pkt) {
+            $r = wywiad_ranga($e, (string) $k);
+            $nowa = $r;
+            while ($nowa < 5 && $pkt >= 2 * ($nowa + 1)) { $pkt -= 2 * ($nowa + 1); $nowa++; }
+            $dos[$k] = $pkt;
+            if ($nowa > $r) {
+                $stare = $e['umiejetnosci'][$k] ?? [];
+                $e['umiejetnosci'][$k] = ['ranga' => $nowa] + (is_array($stare) ? $stare : []);
+                $awanse[] = (WYWIAD_UMIEJ[$k][0] ?? $k) . ' ' . $nowa;
+            }
+        }
+        if ($awanse) eote_npc_zapisz($osoba, $e);
+    }
+    $db->prepare('UPDATE wywiad_szpiedzy SET doswiadczenie = ? WHERE osoba_id = ?')->execute([json_encode($dos, JSON_UNESCAPED_UNICODE), $osoba]);
+    return $awanse ? implode(', ', $awanse) : null;
+}
+
+// Świeży raport „zabezpieczenia” o tym celu daje kości wzmocnienia (1, przy jakości 4+ — 2).
+// $prawdziwe — tylko z prawdziwych raportów (rozgrywka). Prognoza liczy też fałszywe, inaczej zdradziłaby fałszywkę.
+function wywiad_wzmocnienie(string $uid, array $cel, bool $prawdziwe = false): int
+{
+    $war = $prawdziwe && wywiad_etap2() ? ' AND falszywy = 0' : '';
+    $q = polaczenie_bazy()->prepare("SELECT MAX(jakosc) FROM wywiad_raporty WHERE wlasciciel_uid = ? AND cel_typ = ? AND cel_id = ? AND kategoria = 'zabezpieczenia' AND chwila_s >= ?{$war}");
     $q->execute([$uid, $cel['typ'], $cel['id'], czas_teraz() - WYWIAD_SPALONY_S]);
     $j = (int) $q->fetchColumn();
     return $j >= 4 ? 2 : ($j >= 2 ? 1 : 0);
@@ -1185,7 +1307,7 @@ function wywiad_rozlicz_misje(array $m, int $teraz): void
             $glowna = wywiad_falszuj($glowna, $pul, (int) $m['ziarno']); $fals = true; $pulId = $pul ? (int) $pul['id'] : null;
         } elseif ($pul) {
             $pulId = (int) $pul['id'];
-            $ulga = wywiad_wzmocnienie($zl, $cel) >= 2 ? 1 : 0;
+            $ulga = wywiad_wzmocnienie($zl, $cel, true) >= 2 ? 1 : 0;
             $wyk = wywiad_wykryj(wywiad_karta_wykonawcy($m), (int) $pul['poziom'], $ulga, (int) $m['ziarno']);
             if ($wyk['ok']) {
                 $adn = 'wykryto próbę dezinformacji — sprzeczne wpisy odrzucone, materiał oczyszczony';
@@ -1215,6 +1337,12 @@ function wywiad_rozlicz_misje(array $m, int $teraz): void
             if (wywiad_etap2()) $db->prepare('UPDATE wywiad_szpiedzy SET zatrzymal_cel_typ = ?, zatrzymal_cel_id = ?, zatrzymany_s = ?, przewerbowanie_proba = 0 WHERE osoba_id = ?')
                 ->execute([(string) $m['cel_typ'], (string) $m['cel_id'], (int) $m['koniec_s'], (int) $m['szpieg_osoba_id']]);
         }
+    }
+    // Etap 3: szpieg nabiera wprawy w umiejętnościach z udanych etapów; postać działająca osobiście dostaje PD.
+    if ($wynik === 'sukces' && $m['szpieg_osoba_id'] && ($aw = wywiad_awans((int) $m['szpieg_osoba_id'], $plan)))
+        wywiad_powiadom_uid((string) $m['zleceniodawca_uid'], 'Szpieg nabiera wprawy', ($szpieg ?: 'Szpieg') . ': ' . $aw . '.');
+    if ($m['tryb'] === 'sam' && wywiad_etap3() && function_exists('eote_gracz_dodaj_pd')) {
+        try { eote_gracz_dodaj_pd((string) $m['zleceniodawca_uid'], $wynik === 'sukces' ? 3 : 1); } catch (Throwable $e) { /* PD nie przerywa rozliczenia */ }
     }
     if (!empty($plan['slad'])) wywiad_slad_zapisz($m, (string) $plan['slad'], (int) $m['koniec_s'], $szpieg);
     $tytul = ['sukces' => 'Raport gotowy', 'porazka' => 'Misja przerwana', 'spalony' => 'Szpieg spalony', 'zatrzymany' => 'Szpieg zatrzymany'][$wynik] ?? 'Misja zakończona';
@@ -1353,9 +1481,10 @@ function wywiad_przygotuj(array $u, array $w): array
     $ochrona = wywiad_ochrona($cel);
     $znana = wywiad_ochrona_znana((string) $u['id'], $cel);
     $wzm = wywiad_wzmocnienie((string) $u['id'], $cel);
+    $wzmPrawdziwe = wywiad_wzmocnienie((string) $u['id'], $cel, true);
     $podroz = wywiad_podroz_h($skad, $cel['planeta']);
     return ['cel' => $cel, 'kat' => $kat, 'pod_kod' => $podKod, 'pod' => $pod, 'e' => $e, 'szpieg' => $szpieg, 'tryb' => $wyk === 'sam' ? 'sam' : 'npc',
-        'ochrona' => $ochrona, 'ochrona_znana' => $znana, 'wzm' => $wzm, 'podroz' => $podroz, 'stawka' => $stawka, 'w_toku' => (int) $q->fetchColumn()];
+        'ochrona' => $ochrona, 'ochrona_znana' => $znana, 'wzm' => $wzm, 'wzm_prawdziwe' => $wzmPrawdziwe, 'podroz' => $podroz, 'stawka' => $stawka, 'w_toku' => (int) $q->fetchColumn()];
 }
 
 function wywiad_koszt(array $p, array $prog): int
@@ -1480,10 +1609,22 @@ function obsluz_wywiad(string $akcja, bool $post): void
             if ($p['w_toku'] >= 8) blad('Masz już 8 misji w toku. Poczekaj na raporty.');
             $nazwy = bank_wlasciciele();
             $tytul = 'Usługi doradcze: ' . WYWIAD_KATEGORIE[$p['kat']][0];
-            if ($koszt > 0) {
-                $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, (string) $u['id'], $koszt, $p['szpieg'] ? 'Pośrednik (gotówka)' : 'Koszty operacyjne (gotówka)', $tytul, $nazwy), bank_pusty());
-                if ($wynik !== 'ok') blad('Brakuje środków (' . wy_kr($koszt) . ').');
+            // Opłata, zajęcie wykonawcy i zapis misji w jednej transakcji: podwójne kliknięcie nie wyśle go dwa razy.
+            $db->beginTransaction();
+            try {
+            $wynik = zmien('bank', fn(&$bank) => $koszt > 0
+                ? bank_obciaz($bank, (string) $u['id'], $koszt, $p['szpieg'] ? 'Pośrednik (gotówka)' : 'Koszty operacyjne (gotówka)', $tytul, $nazwy) : 'ok', bank_pusty());
+            $przeszkoda = $wynik !== 'ok' ? 'Brakuje środków (' . wy_kr($koszt) . ').' : null;
+            if (!$przeszkoda && $p['szpieg']) {
+                $q = $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'w_misji' WHERE osoba_id = ? AND wlasciciel_uid = ? AND stan = 'wolny'");
+                $q->execute([(int) $p['szpieg']['osoba_id'], (string) $u['id']]);
+                if ($q->rowCount() !== 1) $przeszkoda = 'Ten szpieg nie jest już dostępny.';
+            } elseif (!$przeszkoda) {
+                $q = $db->prepare("SELECT id FROM wywiad_misje WHERE zleceniodawca_uid = ? AND tryb = 'sam' AND status = 'w_toku' LIMIT 1 FOR UPDATE");
+                $q->execute([(string) $u['id']]);
+                if ($q->fetchColumn()) $przeszkoda = 'Twoja postać jest już na misji. Nie może być w dwóch miejscach naraz.';
             }
+            if ($przeszkoda) { $db->rollBack(); blad($przeszkoda); }
             $ziarno = random_int(1, 0x7ffffffe);
             // Podwójny agent przeciw swojemu nowemu panu: cel go „wpuszcza” — misja się udaje, materiał to fałszywka.
             $podw = $p['szpieg'] && !empty($p['szpieg']['podwojny_cel_id']) ? [(string) $p['szpieg']['podwojny_cel_typ'], (string) $p['szpieg']['podwojny_cel_id']] : null;
@@ -1496,7 +1637,7 @@ function obsluz_wywiad(string $akcja, bool $post): void
                 if ($plan['wynik'] !== 'sukces') { $plan['wynik'] = 'sukces'; $plan['pozyskanie_h'] = $plan['koniec_h']; $plan['ucieczka'] = null; }
                 $plan['jakosc'] = max(3, (int) $plan['jakosc']); $plan['slad'] = null; $plan['podwojny'] = true;
             } else {
-                $plan = wywiad_symuluj($p['e'], $p['pod'], $p['ochrona'], $p['wzm'], $ziarno, $p['podroz']);
+                $plan = wywiad_symuluj($p['e'], $p['pod'], $p['ochrona'], $p['wzm_prawdziwe'], $ziarno, $p['podroz']);
             }
             $s = fn(?float $h) => $h === null ? null : $teraz + (int) round($h * 3600);
             $db->prepare('INSERT INTO wywiad_misje (zleceniodawca_uid, tryb, szpieg_osoba_id, cel_typ, cel_id, cel_nazwa, kategoria, podejscie, ochrona, ziarno, plan, start_s, pozyskanie_s, koniec_s, wynik, jakosc, koszt_kr)
@@ -1504,7 +1645,8 @@ function obsluz_wywiad(string $akcja, bool $post): void
                 ->execute([(string) $u['id'], $p['tryb'], $p['szpieg'] ? (int) $p['szpieg']['osoba_id'] : null, $p['cel']['typ'], $p['cel']['id'], $p['cel']['nazwa'], $p['kat'], $p['pod_kod'],
                     $p['ochrona'], $ziarno, json_encode($plan, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $teraz, $s($plan['pozyskanie_h']), $s($plan['koniec_h']), $plan['wynik'], $plan['jakosc'], $koszt]);
             $id = (int) $db->lastInsertId();
-            if ($p['szpieg']) $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'w_misji' WHERE osoba_id = ?")->execute([(int) $p['szpieg']['osoba_id']]);
+            $db->commit();
+            } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
             if ($podw) {
                 $q = $db->prepare('SELECT nazwa FROM podmioty WHERE id = ?'); $q->execute([(int) $p['szpieg']['osoba_id']]);
                 $imie = (string) $q->fetchColumn();
@@ -1536,9 +1678,25 @@ function obsluz_wywiad(string $akcja, bool $post): void
             $q->execute([(int) ($_GET['id'] ?? 0)]);
             $r = $q->fetch(PDO::FETCH_ASSOC);
             if (!$r || ($r['wlasciciel_uid'] !== (string) $u['id'] && ($u['rola'] ?? '') !== 'mg')) blad('Nie ma takiego raportu w teczce.', 404);
+            $rynek = [];
+            if (wywiad_etap3() && $r['wlasciciel_uid'] === (string) $u['id']) {
+                $q = $db->prepare("SELECT id, cena_kr, wylacznosc, opis, wygasa_s, sprzedano FROM wywiad_oferty WHERE raport_id = ? AND status = 'aktywna' AND wygasa_s > ? LIMIT 1");
+                $q->execute([(int) $r['id'], $teraz]);
+                $of = $q->fetch(PDO::FETCH_ASSOC);
+                $q = $db->prepare('SELECT id, ocena FROM wywiad_zakupy WHERE raport_id = ? AND kupujacy_uid = ?');
+                $q->execute([(int) $r['id'], (string) $u['id']]);
+                $zk = $q->fetch(PDO::FETCH_ASSOC);
+                $rynek = ['sugestia_kr' => wywiad_cena_sugerowana((string) $r['kategoria'], (int) $r['jakosc'], (int) $r['chwila_s']),
+                    'oferta' => $of ? ['id' => (int) $of['id'], 'cena_kr' => (int) $of['cena_kr'], 'wylacznosc' => (bool) $of['wylacznosc'], 'opis' => $of['opis'],
+                        'wygasa_s' => (int) $of['wygasa_s'], 'sprzedano' => (int) $of['sprzedano']] : null,
+                    'zakup' => $zk ? ['id' => (int) $zk['id'], 'ocena' => $zk['ocena'] === null ? null : (int) $zk['ocena']] : null];
+            }
+            // meta jest dla serwera; w fałszywkach wygląda inaczej, więc gracz rozpoznałby po niej fałszywkę.
+            $tresc = json_decode((string) $r['dane'], true) ?: ['wiersze' => [], 'tabele' => []];
+            if (($u['rola'] ?? '') !== 'mg') unset($tresc['meta']);
             odpowiedz(['raport' => ['id' => (int) $r['id'], 'cel_typ' => $r['cel_typ'], 'cel_nazwa' => $r['cel_nazwa'], 'kategoria' => $r['kategoria'],
                 'kategoria_nazwa' => WYWIAD_KATEGORIE[$r['kategoria']][0] ?? $r['kategoria'], 'jakosc' => (int) $r['jakosc'], 'chwila_s' => (int) $r['chwila_s'],
-                'utworzono_s' => (int) $r['utworzono_s'], 'zrodlo' => $r['zrodlo'], 'dane' => json_decode((string) $r['dane'], true)]
+                'utworzono_s' => (int) $r['utworzono_s'], 'zrodlo' => $r['zrodlo'], 'dane' => $tresc, 'rynek' => $rynek ?: null]
                 + (($u['rola'] ?? '') === 'mg' ? ['falszywy' => (bool) ($r['falszywy'] ?? false)] : [])]);
 
         case 'wywiad_przekaz':
@@ -1551,14 +1709,157 @@ function obsluz_wywiad(string $akcja, bool $post): void
             if (!$r) blad('Nie ma takiego raportu w teczce.', 404);
             $do = wywiad_konto((string) ($w['uid'] ?? ''));
             if (!$do || $do['id'] === $u['id']) blad('Wybierz odbiorcę.');
-            if (function_exists('planety_niewidoczne_dla')) {
-                $nazwy = array_values(array_filter(array_map(fn($p) => (string) $p['nazwa'], planety_niewidoczne_dla($do)), fn($n) => mb_strlen($n) >= 3));
-                $r['dane'] = json_encode(wywiad_ukryj_planety(json_decode((string) $r['dane'], true) ?: [], $nazwy), JSON_UNESCAPED_UNICODE);
-            }
-            $db->prepare('INSERT INTO wywiad_raporty (wlasciciel_uid, misja_id, zrodlo, cel_typ, cel_id, cel_nazwa, kategoria, jakosc, chwila_s, dane, przekazal_uid, utworzono_s) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([(string) $do['id'], null, 'przekaz', $r['cel_typ'], $r['cel_id'], $r['cel_nazwa'], $r['kategoria'], (int) $r['jakosc'], (int) $r['chwila_s'], $r['dane'], (string) $u['id'], $teraz]);
+            wywiad_raport_kopiuj($r, $do, 'przekaz', (string) $u['id']);
             wywiad_powiadom_uid((string) $do['id'], 'Przekazano ci raport', ($u['postac'] ?? '?') . ' przekazał(a) raport: ' . (WYWIAD_KATEGORIE[$r['kategoria']][0] ?? '') . ' — ' . $r['cel_nazwa'] . '.');
             odpowiedz(['ok' => true]);
+
+        // ---------- rynek raportów (etap 3) ----------
+        case 'wywiad_rynek':
+            $u = wymagaj_logowania();
+            if (!wywiad_etap3()) odpowiedz(['dostepny' => false]);
+            $q = $db->prepare("SELECT o.*, r.cel_typ, r.cel_id, r.cel_nazwa, r.kategoria, r.jakosc, r.chwila_s FROM wywiad_oferty o JOIN wywiad_raporty r ON r.id = o.raport_id
+                WHERE o.status = 'aktywna' AND o.wygasa_s > ? ORDER BY o.wystawiono_s DESC LIMIT 300");
+            $q->execute([$teraz]);
+            $oferty = $q->fetchAll(PDO::FETCH_ASSOC);
+            $q = $db->prepare('SELECT oferta_id FROM wywiad_zakupy WHERE kupujacy_uid = ?');
+            $q->execute([(string) $u['id']]);
+            $kupione = array_flip(array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN)));
+            $noty = [];
+            $widok = function (array $o) use (&$noty, $u, $kupione) {
+                $s = (string) $o['sprzedawca_uid'];
+                $noty[$s] ??= wywiad_notowanie($s);
+                return ['id' => (int) $o['id'], 'cel_typ' => $o['cel_typ'], 'cel_nazwa' => $o['cel_nazwa'], 'kategoria' => $o['kategoria'], 'jakosc' => (int) $o['jakosc'],
+                    'chwila_s' => (int) $o['chwila_s'], 'cena_kr' => (int) $o['cena_kr'], 'wylacznosc' => (bool) $o['wylacznosc'], 'opis' => $o['opis'],
+                    'wygasa_s' => (int) $o['wygasa_s'], 'sprzedano' => (int) $o['sprzedano'], 'moja' => $s === (string) $u['id'], 'kupiona' => isset($kupione[(int) $o['id']]),
+                    // Sprzedawca anonimowy: kupujący widzi tylko jego numer na rynku i notowanie.
+                    'sprzedawca' => 'Pośrednik ' . wywiad_pseudonim($s), 'notowanie' => $noty[$s]];
+            };
+            $q = $db->prepare("SELECT o.*, r.cel_typ, r.cel_id, r.cel_nazwa, r.kategoria, r.jakosc, r.chwila_s FROM wywiad_oferty o JOIN wywiad_raporty r ON r.id = o.raport_id
+                WHERE o.sprzedawca_uid = ? ORDER BY o.wystawiono_s DESC LIMIT 50");
+            $q->execute([(string) $u['id']]);
+            $moje = $q->fetchAll(PDO::FETCH_ASSOC);
+            odpowiedz(['dostepny' => true, 'teraz' => $teraz, 'prowizja' => WYWIAD_PROWIZJA, 'oferty' => array_map($widok, $oferty),
+                'moje' => array_map(fn($o) => $widok($o) + ['status' => $o['wygasa_s'] <= $teraz && $o['status'] === 'aktywna' ? 'wygasla' : $o['status']], $moje),
+                'notowanie' => wywiad_notowanie((string) $u['id'])]);
+
+        case 'wywiad_rynek_wystaw':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!wywiad_etap3()) blad('Rynek raportów jeszcze nie działa (SQL 023).', 503);
+            $w = wejscie();
+            $q = $db->prepare('SELECT * FROM wywiad_raporty WHERE id = ? AND wlasciciel_uid = ?');
+            $q->execute([(int) ($w['raport_id'] ?? 0), (string) $u['id']]);
+            $r = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$r) blad('Nie ma takiego raportu w teczce.', 404);
+            $q = $db->prepare("SELECT 1 FROM wywiad_oferty WHERE raport_id = ? AND status = 'aktywna' AND wygasa_s > ?");
+            $q->execute([(int) $r['id'], $teraz]);
+            if ($q->fetchColumn()) blad('Ten raport już jest wystawiony.');
+            $cena = (int) ($w['cena'] ?? 0);
+            if ($cena < 50 || $cena > 100000000) blad('Podaj cenę (od 50 kr).');
+            $db->prepare('INSERT INTO wywiad_oferty (raport_id, sprzedawca_uid, cena_kr, wylacznosc, opis, wystawiono_s, wygasa_s) VALUES (?,?,?,?,?,?,?)')
+                ->execute([(int) $r['id'], (string) $u['id'], $cena, !empty($w['wylacznosc']) ? 1 : 0, mb_substr(trim((string) ($w['opis'] ?? '')), 0, 500), $teraz, $teraz + WYWIAD_OFERTA_S]);
+            odpowiedz(['ok' => true, 'id' => (int) $db->lastInsertId()]);
+
+        case 'wywiad_rynek_wycofaj':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            $q = $db->prepare("UPDATE wywiad_oferty SET status = 'wycofana' WHERE id = ? AND sprzedawca_uid = ? AND status = 'aktywna'");
+            $q->execute([(int) (wejscie()['id'] ?? 0), (string) $u['id']]);
+            if ($q->rowCount() !== 1) blad('Nie ma takiej aktywnej oferty.', 404);
+            odpowiedz(['ok' => true]);
+
+        case 'wywiad_rynek_kup':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!wywiad_etap3()) blad('Rynek raportów jeszcze nie działa (SQL 023).', 503);
+            // Jedna transakcja z blokadą oferty: oryginału nie kupią dwie osoby, a opłata nie przejdzie bez raportu.
+            $db->beginTransaction();
+            try {
+            $q = $db->prepare("SELECT r.*, o.id AS oferta_id, o.raport_id, o.sprzedawca_uid, o.cena_kr, o.wylacznosc FROM wywiad_oferty o JOIN wywiad_raporty r ON r.id = o.raport_id
+                WHERE o.id = ? AND o.status = 'aktywna' AND o.wygasa_s > ? AND r.wlasciciel_uid = o.sprzedawca_uid FOR UPDATE");
+            $q->execute([(int) (wejscie()['id'] ?? 0), $teraz]);
+            $o = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$o) { $db->rollBack(); blad('Oferta już nieaktualna.', 404); }
+            $sprz = (string) $o['sprzedawca_uid'];
+            if ($sprz === (string) $u['id']) { $db->rollBack(); blad('To twoja oferta.'); }
+            $q = $db->prepare('SELECT 1 FROM wywiad_zakupy WHERE oferta_id = ? AND kupujacy_uid = ?');
+            $q->execute([(int) $o['oferta_id'], (string) $u['id']]);
+            if ($q->fetchColumn()) { $db->rollBack(); blad('Ten raport masz już w teczce.'); }
+            $cena = (int) $o['cena_kr'];
+            $netto = (int) floor($cena * (1 - WYWIAD_PROWIZJA));
+            $nazwy = bank_wlasciciele();
+            $tytul = 'Usługi informacyjne';
+            $wynik = zmien('bank', function (&$bank) use ($u, $sprz, $cena, $netto, $nazwy, $tytul) {
+                $r = bank_obciaz($bank, (string) $u['id'], $cena, 'Pośrednik (gotówka)', $tytul, $nazwy);
+                if ($r === 'ok' && $netto > 0) bank_uznaj($bank, $sprz, $netto, 'Pośrednik (gotówka)', $tytul, $nazwy);
+                return $r;
+            }, bank_pusty());
+            if ($wynik !== 'ok') { $db->rollBack(); blad('Brakuje środków (' . wy_kr($cena) . ').'); }
+            if ((int) $o['wylacznosc']) {
+                // Na wyłączność: oryginał zmienia właściciela (planety niejawne maskowane dla kupującego), oferta się zamyka.
+                $dane = json_decode((string) $o['dane'], true) ?: [];
+                if (function_exists('planety_niewidoczne_dla')) {
+                    $nazwy = array_values(array_filter(array_map(fn($p) => (string) $p['nazwa'], planety_niewidoczne_dla($u)), fn($n) => mb_strlen($n) >= 3));
+                    $dane = wywiad_ukryj_planety($dane, $nazwy);
+                }
+                $db->prepare("UPDATE wywiad_raporty SET wlasciciel_uid = ?, zrodlo = 'rynek', przekazal_uid = NULL, dane = ?, utworzono_s = ? WHERE id = ?")
+                    ->execute([(string) $u['id'], json_encode($dane, JSON_UNESCAPED_UNICODE), $teraz, (int) $o['raport_id']]);
+                $nowyId = (int) $o['raport_id'];
+            } else {
+                $nowyId = wywiad_raport_kopiuj($o, $u, 'rynek', null);
+                $db->prepare('UPDATE wywiad_oferty SET sprzedano = sprzedano + 1 WHERE id = ?')->execute([(int) $o['oferta_id']]);
+            }
+            $db->prepare('INSERT INTO wywiad_zakupy (oferta_id, kupujacy_uid, sprzedawca_uid, raport_id, cena_kr, chwila_s) VALUES (?,?,?,?,?,?)')
+                ->execute([(int) $o['oferta_id'], (string) $u['id'], $sprz, $nowyId, $cena, $teraz]);
+            if ((int) $o['wylacznosc']) $db->prepare("UPDATE wywiad_oferty SET status = 'sprzedana', sprzedano = sprzedano + 1 WHERE id = ?")->execute([(int) $o['oferta_id']]);
+            // Zlecenia specjalne: kupiony prawdziwy raport jakości 3+ daje dostęp do zlecenia.
+            $dane = json_decode((string) $o['dane'], true) ?: [];
+            if ($o['kategoria'] === 'zlecenia' && (int) $o['jakosc'] >= 3 && empty($o['falszywy']) && !empty($dane['meta']['dostep_zlecen']) && tabela_sql_dostepna('artefakty_zlecenia_dostep')) {
+                $qd = $db->prepare("INSERT IGNORE INTO artefakty_zlecenia_dostep (zlecenie_id, konto_login, zrodlo) VALUES (?, ?, 'wywiad')");
+                foreach ($dane['meta']['dostep_zlecen'] as $zid) { try { $qd->execute([(int) $zid, (string) $u['login']]); } catch (Throwable $e) { /* stary ENUM */ } }
+            }
+            $db->commit();
+            } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+            wywiad_powiadom_uid($sprz, 'Raport sprzedany', (WYWIAD_KATEGORIE[$o['kategoria']][0] ?? '') . ' — ' . $o['cel_nazwa'] . ': ' . wy_kr($netto) . ' po prowizji pośrednika.');
+            odpowiedz(['ok' => true, 'raport_id' => $nowyId]);
+
+        case 'wywiad_rynek_ocen':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            $w = wejscie();
+            $ocena = (int) ($w['ocena'] ?? 0) >= 0 ? 1 : -1;
+            $q = $db->prepare('UPDATE wywiad_zakupy SET ocena = ? WHERE id = ? AND kupujacy_uid = ? AND ocena IS NULL');
+            $q->execute([$ocena, (int) ($w['id'] ?? 0), (string) $u['id']]);
+            if ($q->rowCount() !== 1) blad('Ten zakup już oceniono.');
+            odpowiedz(['ok' => true]);
+
+        case 'wywiad_rynek_spreparuj':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            if (!wywiad_etap3()) blad('Rynek raportów jeszcze nie działa (SQL 023).', 503);
+            $w = wejscie();
+            $typ = (string) ($w['cel_typ'] ?? ''); $cid = (string) ($w['cel_id'] ?? '');
+            $k = wywiad_kontrola($u, $typ, $cid);
+            $cel = $k ? wywiad_cel($typ, $cid) : null;
+            if (!$cel) blad('Nie zarządzasz tym celem.', 403);
+            $kat = (string) ($w['kategoria'] ?? '');
+            if (!isset(WYWIAD_KATEGORIE[$kat]) || !in_array($typ, WYWIAD_KATEGORIE[$kat][1], true)) blad('Tej kategorii nie da się zdobyć o takim celu.');
+            $nad = [];
+            foreach (array_slice((array) ($w['nadpisania'] ?? []), 0, 40, true) as $e => $v) {
+                $v = mb_substr(trim((string) $v), 0, 300);
+                if ($v !== '') $nad[mb_substr((string) $e, 0, 160)] = $v;
+            }
+            $zn = !empty($w['znieksztalc']); $uk = !empty($w['ukryj_tabele']);
+            if (!$nad && !$zn && !$uk) blad('Fałszywka musi coś zmieniać: wpisz fałszywe wartości albo zaznacz zniekształcenie liczb lub ukrycie tabel.');
+            $cena = (int) ($w['cena'] ?? 0);
+            if ($cena < 50 || $cena > 100000000) blad('Podaj cenę (od 50 kr do 100 mln kr).');
+            $jak = max(1, min(5, (int) ($w['jakosc'] ?? 4)));
+            $falsz = wywiad_falszuj(wywiad_migawka($kat, $cel), ['nadpisania' => json_encode($nad, JSON_UNESCAPED_UNICODE), 'znieksztalc' => $zn ? 1 : 0, 'ukryj_tabele' => $uk ? 1 : 0],
+                random_int(1, 0x7ffffffe));
+            $rid = wywiad_raport_zapisz((string) $u['id'], null, 'spreparowany', $cel, $kat, $jak, $falsz, null, true);
+            $db->prepare('INSERT INTO wywiad_oferty (raport_id, sprzedawca_uid, cena_kr, wylacznosc, opis, wystawiono_s, wygasa_s) VALUES (?,?,?,?,?,?,?)')
+                ->execute([$rid, (string) $u['id'], $cena, !empty($w['wylacznosc']) ? 1 : 0, mb_substr(trim((string) ($w['opis'] ?? '')), 0, 500), $teraz, $teraz + WYWIAD_OFERTA_S]);
+            odpowiedz(['ok' => true, 'raport_id' => $rid]);
 
         // ---------- kontrwywiad (etap 2) ----------
         case 'wywiad_kontrwywiad':
@@ -1723,6 +2024,11 @@ function obsluz_wywiad(string $akcja, bool $post): void
                 'ochrona' => $db->query('SELECT * FROM wywiad_ochrona ORDER BY cel_typ, cel_id')->fetchAll(PDO::FETCH_ASSOC),
                 'kupione' => wywiad_etap2() ? $db->query("SELECT cel_typ, cel_id, plus, do_s, koszt_kr FROM wywiad_ochrona_kupiona WHERE do_s > {$teraz} ORDER BY do_s")->fetchAll(PDO::FETCH_ASSOC) : [],
                 'pulapki' => wywiad_etap2() ? $db->query("SELECT id, cel_typ, cel_id, kategoria, poziom, nadpisania, znieksztalc, ukryj_tabele, do_s, zadzialala, przejrzana FROM wywiad_pulapki WHERE do_s > {$teraz} ORDER BY do_s")->fetchAll(PDO::FETCH_ASSOC) : [],
+                'rynek' => wywiad_etap3() ? array_map(fn($o) => ['id' => (int) $o['id'], 'sprzedawca' => $nazwy[$o['sprzedawca_uid']] ?? '?', 'cel_nazwa' => $o['cel_nazwa'],
+                    'kategoria' => $o['kategoria'], 'jakosc' => (int) $o['jakosc'], 'cena_kr' => (int) $o['cena_kr'], 'sprzedano' => (int) $o['sprzedano'],
+                    'falszywy' => (bool) $o['falszywy'], 'zrodlo' => $o['zrodlo'], 'raport_id' => (int) $o['raport_id']],
+                    $db->query("SELECT o.id, o.sprzedawca_uid, o.cena_kr, o.sprzedano, o.raport_id, r.cel_nazwa, r.kategoria, r.jakosc, r.falszywy, r.zrodlo FROM wywiad_oferty o
+                        JOIN wywiad_raporty r ON r.id = o.raport_id WHERE o.status = 'aktywna' AND o.wygasa_s > {$teraz} ORDER BY o.wystawiono_s DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC)) : [],
                 'gracze' => array_values(array_map(fn($x) => ['id' => $x['id'], 'nazwa' => $x['postac'] ?? $x['login']], array_filter(uzytkownicy(), fn($x) => ($x['rola'] ?? '') !== 'mg')))]);
 
         case 'mg_wywiad_zamknij':

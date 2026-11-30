@@ -54,3 +54,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 020 | `020_archiwum_cen.sql` (migracja 112, archiwum cen: punkty przegięcia kursów giełdy i rynków planet) | — | ⬜ do wykonania |
 | 021 | `021_wywiad.sql` (migracja 113, wywiad: szpiedzy z kartą EotE, misje szpiegowskie w 12 kategoriach, raporty, ochrona celów i ślady) | ⬜ do wykonania | ⬜ do wykonania |
 | 022 | `022_wywiad_kontrwywiad.sql` (migracja 114, kontrwywiad: wynajęta ochrona, fałszywki, zatrzymani i podwójni agenci) | ⬜ do wykonania | ⬜ do wykonania |
+| 023 | `023_wywiad_rynek.sql` (migracja 115, rynek raportów, spreparowane raporty, awans szpiegów) | ⬜ do wykonania | ⬜ do wykonania |

@@ -1,7 +1,7 @@
 # Wywiad — szpiedzy, misje i raporty
 
-Stan: etap 1 i 2 (30|11|16). Kod: `api/wywiad.php`, `js/aplikacje/wywiad.js`, migracje `api/migracje/113_wywiad.sql`
-i `114_wywiad_kontrwywiad.sql` (SQL/021 i 022 w obu bazach).
+Stan: etapy 1–3 (30|11|16). Kod: `api/wywiad.php`, `js/aplikacje/wywiad.js`, migracje `api/migracje/113_wywiad.sql`
+`114_wywiad_kontrwywiad.sql` i `115_wywiad_rynek.sql` (SQL/021–023 w obu bazach).
 
 ## 1. Założenia
 
@@ -124,7 +124,8 @@ Każde podejście ma listę kategorii, które może dostarczyć. Aplikacja pokaz
 | Haker (Oszustwo 2, Komputery 5, Intelekt 4) | 18% / 46% / 14 h | 97% / 0% / 67 h | 46% / 0% / 58 h |
 | Przeciętny (wszystko 2) | 20% / 60% | 39% / 0% | 51% / 0% |
 
-Przy ochronie 4 spalenia rosną mniej więcej dwukrotnie. Wtedy opłaca się najpierw rozpoznać zabezpieczenia
+Przy ochronie 4 spalenia rosną nierówno: kameleon w przykrywce z 8% do 47%, haker z 46% do 69% (w węźle z 0% do 18%),
+a kupiony informator z 0% do 31–40%. Wtedy opłaca się najpierw rozpoznać zabezpieczenia
 (kości wzmocnienia). Symulację da się powtórzyć w przeglądarce, bo to ten sam algorytm co `wywiad_symuluj`.
 
 ## 5a. Planety niejawne
@@ -185,8 +186,37 @@ postać ze swojego konta, firma z konta `f:<id>`.
     zniekształcone liczby, bez testu wykrycia.
 - Zdemaskowanie: raport organizacyjny o tym celu, jakości 5, wymienia „informatorów w obcych siatkach”.
 
+## 7b. Rynek raportów, awans szpiegów, kontrwywiad NPC — etap 3 (30|11|16, migracja 115, SQL/023)
+
+**Rynek** (`wywiad_oferty`, `wywiad_zakupy`) to giełda półświatka, wspólna dla całej galaktyki i anonimowa:
+kupujący nie wie, kto sprzedaje, i widzi tylko jego losowy, stały pseudonim (`wywiad_sprzedawcy`) i notowanie.
+- Wystawić można każdy raport z teczki: cena, krótki opis, oferta *kopii* (sprzedaje się wielokrotnie, sprzedawca
+  zachowuje raport) albo *na wyłączność* (oryginał przechodzi na kupującego, oferta się zamyka). Oferta wygasa po 30
+  dobach świata. Pośrednik bierze 10% od każdej sprzedaży.
+- Kupujący przed zakupem widzi cel, kategorię, jakość, datę danych, cenę i opis. Treść widzi dopiero po zakupie.
+  Kopia trafia do teczki ze źródłem „rynek”: z tą samą jakością i datą, z flagą fałszywki, jeśli oryginał był fałszywy
+  (sprzedawca też mógł o tym nie wiedzieć), i z maskowaniem planet niejawnych kupującego. Raport „zlecenia specjalne”
+  jakości 3+ daje kupującemu dostęp do zlecenia, chyba że jest fałszywką.
+- **Cena sugerowana** = baza kategorii × jakość/3 × świeżość (1 − wiek/30 dób, najmniej 0,2). Bazy: zlecenia 8000,
+  finanse 4000, szlaki 3500, kompetencje, flota, gospodarka i łączność 3000, lokalizacja i technika 2500, reszta 2000 kr.
+- **Notowanie sprzedawcy**: liczba sprzedaży oraz oceny kupujących („zgodny” albo „podejrzany”, jedna ocena na zakup).
+  Prawdę zna tylko MG.
+- **Spreparowany raport**: kontrolujący cel (albo MG o dowolnym celu) może wystawić na rynek fałszywkę o sobie samym,
+  z pozorną jakością, wpisanymi wartościami i zniekształconymi liczbami. To dezinformacja bez czekania na szpiega.
+  Raport ma źródło „spreparowany” i flagę fałszywki (widzi ją MG).
+
+**Awans szpiegów** (`wywiad_szpiedzy.doswiadczenie`)
+- Każdy zaliczony etap udanej misji daje 1 punkt w użytej umiejętności. Awans z rangi r na r + 1 kosztuje 2 × (r + 1)
+  punktów (najwyżej ranga 5). Karta EotE szpiega zmienia się od razu, a gracz dostaje powiadomienie.
+- Postać gracza działająca osobiście dostaje PD do karty EotE: 3 za sukces, 1 za każdy inny wynik. Może prowadzić
+  tylko jedną taką misję naraz.
+
+**Fałszywki nie zdradzają się same**: gracz nie dostaje pola `meta` raportu. Fałszywe rozpoznanie zabezpieczeń pokazuje
+kości wzmocnienia w prognozie, ale w prawdziwej misji ich nie daje.
+
+**Kontrwywiad NPC**: MG ustawia ochronę (już było) oraz fałszywki o dowolnym celu (NPC, statki floty, firmy), bez opłat.
+
 ## 8. Dalsze etapy
 
-- Etap 3: rynek raportów (sprzedaż pakietów wiedzy), szpiedzy z agencji, PD i awans szpiegów, kontrwywiad NPC
-  (frakcje i instytucje z własną ochroną i pułapkami ustawianymi przez MG).
-- Etap 4: wspólny generator NPC (kapitanowie, szpiedzy, załogi) w jednym pliku; PD dla szpiegów za udane misje.
+- Etap 4: szpiedzy z agencji (agenci ISB jako najemnicy z legendą), wspólny generator NPC (kapitanowie, szpiedzy,
+  załogi) w jednym pliku, zlecenia wywiadowcze od NPC (kontrakty na raporty).

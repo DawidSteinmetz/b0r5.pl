@@ -19,6 +19,7 @@ export default {
 
   uruchom(w, ctx) {
     let def = null, wartosci = null, wynik = null, zegar = 0, ramka = 0, zywy = true, numer = 0;
+    let naEkranie = false, doStrojenia = false;             // naEkranie: choć kawałek aplikacji widać (obserwator niżej)
     const etapyEl = h('div.nasluch-etapy');
     const tekst = h('div.nasluch-tekst', '…');
     const pozycja = h('div');
@@ -87,10 +88,19 @@ export default {
       }
     }
 
+    // Nasłuch pracuje tylko otwarty i widoczny: nie po zamknięciu, nie w ukrytym oknie ani w karcie w tle.
+    const widoczny = () => zywy && naEkranie && !document.hidden && w.isConnected;
+
     // Strojenie: zapytanie po chwili bez zmian (suwak nie zasypuje serwera); starsze odpowiedzi są pomijane.
+    // Niewidoczny Nasłuch nie pyta serwera: zaległe strojenie rusza po powrocie (stanWidoku).
     function strojenie() {
-      clearTimeout(zegar);
+      clearTimeout(zegar); zegar = 0;
+      doStrojenia = true;
+      if (!widoczny()) return;
       zegar = setTimeout(async () => {
+        zegar = 0;
+        if (!widoczny()) return;
+        doStrojenia = false;
         const moj = ++numer;
         try {
           const r = await api('nasluch_strojenie', { wartosci });
@@ -101,22 +111,26 @@ export default {
     }
 
     // Wodospad widma: szum z cichą linią nadajnika pośrodku (jasność rośnie z jakością nośnej) i konstelacja
-    // symboli po prawej (skupia się, gdy demodulacja trzyma).
-    const wiersze = [];
-    function rysujWidmo() {
-      if (!zywy) return;
+    // symboli po prawej (skupia się, gdy demodulacja trzyma). Rysowany ok. 20 razy na sekundę, ale przewija się
+    // tak samo szybko jak przy 60: na klatkę przybywa tyle wierszy, ile wynika z czasu, a reszta obrazu tylko się przesuwa.
+    const KLATKA_MS = 50, WIERSZ_MS = 1000 / 60;
+    let obraz = null, ostatnio = 0;
+    function rysujWidmo(teraz) {
+      ramka = 0;
+      if (!def || !widoczny()) return;
+      ramka = requestAnimationFrame(rysujWidmo);
+      if (teraz - ostatnio < KLATKA_MS - 4) return;           // 4 ms zapasu na nierówny rytm odświeżania
+      const nowe = Math.max(1, Math.min(6, Math.round((teraz - ostatnio) / WIERSZ_MS)));
+      ostatnio = teraz;
       const W = plotno.width, H = plotno.height, szer = W - H;
       const s1 = wynik?.etapy?.[0]?.lacznie ?? 0, s2 = wynik?.etapy?.[1]?.lacznie ?? 0, s4 = wynik?.jakosc ?? 0;
-      const wiersz = new Float32Array(szer);
-      for (let x = 0; x < szer; x++) {
-        const d = (x - szer / 2) / (4 + 40 * (1 - s1));
-        wiersz[x] = Math.random() * 0.55 + Math.random() * Math.random() * 0.3 + s1 * 0.9 * Math.exp(-d * d) * (0.7 + Math.random() * 0.3);
-      }
-      wiersze.unshift(wiersz); if (wiersze.length > H) wiersze.pop();
-      const obraz = g.createImageData(szer, H);
-      for (let y = 0; y < wiersze.length; y++) for (let x = 0; x < szer; x++) {
-        const v = Math.min(1, wiersze[y][x]), o = (y * szer + x) * 4;
-        obraz.data[o] = 30 + 200 * v * v; obraz.data[o + 1] = 60 + 170 * v; obraz.data[o + 2] = 70 + 150 * v; obraz.data[o + 3] = 255;
+      obraz ||= g.createImageData(szer, H);
+      const piks = obraz.data;
+      piks.copyWithin(nowe * szer * 4, 0, (H - nowe) * szer * 4);
+      for (let y = 0; y < nowe; y++) for (let x = 0; x < szer; x++) {
+        const d = (x - szer / 2) / (4 + 40 * (1 - s1)), o = (y * szer + x) * 4;
+        const v = Math.min(1, Math.random() * 0.55 + Math.random() * Math.random() * 0.3 + s1 * 0.9 * Math.exp(-d * d) * (0.7 + Math.random() * 0.3));
+        piks[o] = 30 + 200 * v * v; piks[o + 1] = 60 + 170 * v; piks[o + 2] = 70 + 150 * v; piks[o + 3] = 255;
       }
       g.putImageData(obraz, 0, 0);
       g.fillStyle = '#05080a'; g.fillRect(szer, 0, H, H);
@@ -128,12 +142,23 @@ export default {
         const r = 30 * Math.min(1, s2 * 3);
         g.fillRect(cx + Math.cos(a) * r + (Math.random() - 0.5) * rozrzut * 2, cy + Math.sin(a) * r + (Math.random() - 0.5) * rozrzut * 2, 2, 2);
       }
-      ramka = requestAnimationFrame(rysujWidmo);
     }
+
+    // Widać / nie widać: wstrzymuje pętlę i strojenie albo je wznawia.
+    function stanWidoku() {
+      if (!widoczny()) { cancelAnimationFrame(ramka); ramka = 0; clearTimeout(zegar); zegar = 0; return; }
+      if (!def) return;
+      if (!ramka) ramka = requestAnimationFrame(rysujWidmo);
+      if (doStrojenia && !zegar) strojenie();
+    }
+    const obserwator = new IntersectionObserver((wpisy) => { naEkranie = wpisy[wpisy.length - 1].isIntersecting; stanWidoku(); });
+    obserwator.observe(w.querySelector('.nasluch'));
+    document.addEventListener('visibilitychange', stanWidoku);
 
     async function wczytajDziennik() {
       try {
         const d = await api('czujniki_odkrycia');
+        if (!zywy) return;
         wyczysc(dziennik);
         if (!d.odczyty.length) dziennik.append(h('li.pusto', 'Brak odczytów. Czujniki notują, co zobaczyły po skoku poza znanym układem.'));
         for (const o of d.odczyty) dziennik.append(h('li', h('div', o.opis),
@@ -169,10 +194,16 @@ export default {
       rysujEtapy();
       strojenie();
       panelMg(d);
-      rysujWidmo();
-    }).catch((e) => wyczysc(komunikat).append(h('div.komunikat.blad', e.message)));
+      stanWidoku();
+    }).catch((e) => zywy && wyczysc(komunikat).append(h('div.komunikat.blad', e.message)));
     wczytajDziennik();
 
-    return () => { zywy = false; clearTimeout(zegar); cancelAnimationFrame(ramka); };
+    return () => {
+      zywy = false; numer++;
+      clearTimeout(zegar); cancelAnimationFrame(ramka); zegar = ramka = 0;
+      obserwator.disconnect();
+      document.removeEventListener('visibilitychange', stanWidoku);
+      obraz = null;
+    };
   },
 };

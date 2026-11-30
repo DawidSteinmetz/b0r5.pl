@@ -21,9 +21,32 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #panel button { background: transparent; color: var(--akcent); border: 1px solid var(--akcent);
   padding: 5px 10px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 #panel button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
+#panel label { font: 12px var(--mono); color: var(--przygaszony); display: flex; gap: 6px; align-items: center; }
+#panel select { background: #11161b; color: var(--tekst); border: 1px solid #2a2f36; font: 12px var(--mono); padding: 3px; }
+#akcje { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; }
+#akcje button { position: relative; width: 50px; height: 50px; display: grid; place-items: center; background: var(--panel); border: 1px solid #39424c; color: #cfe3ea; cursor: pointer; padding: 0; }
+#akcje button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#akcje button i { position: absolute; right: 3px; bottom: 1px; font: 600 10px var(--mono); font-style: normal; color: var(--przygaszony); }
+#akcje button.aktywny { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(224,160,64,.35) inset; }
+#akcje button:disabled { opacity: .35; cursor: default; }
+#akcje button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
+#probki { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: min(330px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px); overflow: auto; background: rgba(13,16,20,.92); border: 1px solid #3b4a3a; padding: 10px 12px; font: 12px/1.45 var(--mono); color: var(--tekst); display: grid; gap: 6px; }
+#probki .ph { display: flex; justify-content: space-between; align-items: center; font: 600 15px system-ui, sans-serif; }
+#probki .ph button { background: none; border: 0; color: var(--tekst); font-size: 20px; cursor: pointer; }
+#probki .sekcja { color: var(--przygaszony); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin-top: 4px; }
+#probki .pobierz { text-align: left; background: #151b17; color: #d8e6c8; border: 1px solid #3b4a3a; padding: 6px 8px; font: 12px var(--mono); cursor: pointer; }
+#probki .pobierz:disabled { opacity: .5; }
+#probki .pobierz span { color: var(--akcent); }
+#probki .probka { border-left: 2px solid var(--akcent); padding-left: 8px; color: var(--przygaszony); }
+#probki .probka b { color: var(--tekst); font-weight: 500; display: block; }
+#probki .pusto { color: var(--przygaszony); }
+#probki .pasek { height: 4px; background: #222; } #probki .pasek div { height: 100%; width: 0; background: var(--akcent); }
+@media (max-width: 760px) { #pomoc { display: none; } }
+[hidden] { display: none !important; }
 #komunikat { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
-#pomoc { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
+#pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
 </style>
 </head>
@@ -35,15 +58,20 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <div class="w" id="poz"></div>
   <div class="w" id="stat"></div>
   <div class="przyciski">
-    <button type="button" id="wsiadz">Wsiądź na śmigacz (E)</button>
-    <button type="button" id="turbo">Turbo (T)</button>
-    <button type="button" id="mapa">Holomapa (M)</button>
-    <button type="button" id="skan">Skanuj (R)</button>
+    <label for="rola">Rola <select id="rola"><option value="zwiadowca">Zwiadowca</option><option value="naukowiec">Naukowiec</option></select></label>
     <button type="button" id="nowa">Nowa planeta</button>
   </div>
 </div>
+<div id="akcje">
+  <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
+  <button type="button" id="turbo" title="Turbo za kursorem (T), tylko na śmigaczu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
+  <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
+  <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/></svg><i>R</i></button>
+  <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
+</div>
+<div id="probki" hidden></div>
 <div id="komunikat" hidden></div>
-<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan (w bezruchu) · T: turbo 500 km/h za kursorem (bez zderzeń) · [LORE: AUTORSKI]</div>
+<div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · M: holomapa · R: skan · P: próbki (naukowiec) · T: turbo 500 km/h za kursorem (bez zderzeń) · [LORE: AUTORSKI]</div>
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
@@ -236,7 +264,7 @@ function kawalek(ci, cj) {
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
-    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 5) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 9) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
     if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
       const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
@@ -361,14 +389,7 @@ function sprite(t, war) {
 function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(x + rx * 0.45, y + rx * 0.12, rx, rx * 0.42, 0, 0, 7); g.fill(); }
 const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, kamien: 1.1, paproc: 0.9, trzcina: 0.6 };
 function rysujObiekt(g, o, sx, sy) {
-  if (o.t === 'ladownik') {
-    cienPod(g, sx, sy, 4.5 * A);
-    g.fillStyle = '#8c9096'; g.beginPath(); g.moveTo(sx - 52, sy - 10); g.lineTo(sx, sy - 58); g.lineTo(sx + 52, sy - 10); g.lineTo(sx, sy + 8); g.closePath(); g.fill();
-    g.fillStyle = '#b8bcc2'; g.beginPath(); g.moveTo(sx - 52, sy - 10); g.lineTo(sx, sy - 58); g.lineTo(sx, sy - 22); g.closePath(); g.fill();
-    g.fillStyle = '#30404c'; g.beginPath(); g.ellipse(sx, sy - 34, 9, 6, 0, 0, 7); g.fill();
-    g.strokeStyle = '#555'; g.lineWidth = 2; for (const dx of [-30, 30]) { g.beginPath(); g.moveTo(sx + dx, sy - 12); g.lineTo(sx + dx * 1.1, sy + 2); g.stroke(); }
-    return;
-  }
+  if (o.t === 'ladownik') { rysujProm(g, sx, sy); return; }
   const sp = sprite(o.t, o.z % 6), k = o.rozm * (o.t === 'drzewo' || o.t === 'palma' || o.t === 'swierk' ? 1.05 : 1);
   cienPod(g, sx, sy, (CIENIE[o.t] || 1) * A * o.rozm);
   g.drawImage(sp.cv, sx - sp.ax * k, sy - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
@@ -376,34 +397,75 @@ function rysujObiekt(g, o, sx, sy) {
 // ---------- Bohater: szturmowiec zwiadowca (biały pancerz, czarny kombinezon), rysowany kodem ----------
 const BIEL = '#eceeee', CIEN_B = '#b9bfc4', CZERN = '#16181b';
 function kreska(g, kol, w, ...p) { g.strokeStyle = kol; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }
-function helm(g, x, y, kier) {
-  g.fillStyle = BIEL; g.beginPath(); g.arc(x, y, 4.8, Math.PI, 0); g.lineTo(x + 4.8, y + 3.5); g.lineTo(x - 4.8, y + 3.5); g.fill();
-  g.fillStyle = CIEN_B; g.beginPath(); g.ellipse(x + kier * 1.5, y + 0.4, 6.4, 1.5, 0, 0, 7); g.fill();          // daszek
-  g.fillStyle = BIEL; g.beginPath(); g.ellipse(x + kier * 1.5, y - 0.1, 6.0, 1.1, 0, 0, 7); g.fill();
-  g.fillStyle = CZERN; g.beginPath(); g.roundRect(x + kier * 1.2 - 2.4, y - 2.6, 4.8, 2.1, 1); g.fill();       // wizjer
-  g.fillRect(x + kier * 2.3 - 0.9, y + 1, 1.8, 3.2);                                                           // filtr pod wizjerem
-  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x - kier * 2.5 - 0.6, y - 3.5, 1.2, 2);
+// Postać: szkielet biodro–kolano–kostka i bark–łokieć–nadgarstek, z płytami pancerza na segmentach.
+// Patrzy w prawo; kier = −1 odbija ją w poziomie. Kąt 0 = w dół, dodatni = do przodu.
+const PALETY = {
+  zwiadowca: { pancerz: '#eceeee', cien: '#b4bac0', spod: '#17191c', pas: '#8c9298', plecak: '#3c4046', glowa: 'helm' },
+  naukowiec: { pancerz: '#8b9075', cien: '#6b7059', spod: '#3a3429', pas: '#5b4a36', plecak: '#5f5647', glowa: 'twarz' },
+};
+let rola = 'zwiadowca';
+const pkt = (p, a, l) => [p[0] + Math.sin(a) * l, p[1] + Math.cos(a) * l];
+const lerp2 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+function konczyna(g, p0, p1, p2, w, pal, daleka) {
+  const z = daleka ? pal.cien : pal.pancerz;
+  kreska(g, pal.spod, w, ...p0, ...p1, ...p2);
+  kreska(g, z, w + 0.5, ...lerp2(p0, p1, 0.12), ...lerp2(p0, p1, 0.78));
+  kreska(g, z, w + 0.4, ...lerp2(p1, p2, 0.24), ...lerp2(p1, p2, 0.96));
 }
-function tulow(g, x, y, kier, pochyl = 0) {
-  g.fillStyle = CZERN; g.beginPath(); g.roundRect(x - 4.6 + pochyl, y - 21, 9.2, 11, 2.5); g.fill();
-  g.fillStyle = BIEL; g.beginPath(); g.roundRect(x - 4.2 + pochyl, y - 21, 8.4, 5.2, 2); g.fill();             // napierśnik
-  g.fillStyle = BIEL; g.fillRect(x - 3.6 + pochyl * 0.5, y - 14.6, 7.2, 2.4);                                  // brzuch
-  g.fillStyle = '#8c9298'; g.fillRect(x - 4.4, y - 11.6, 8.8, 1.6);                                            // pas
-  g.fillStyle = '#3c4046'; g.fillRect(x - kier * 6.3 - 1.6, y - 20, 3.2, 7);                                   // plecak
-}
-function rysujZwiadowce(g, sx, sy, krok, kier) {
-  cienPod(g, sx, sy, 0.6 * A);
-  const n = Math.sin(krok) * 3.2;
-  for (const [dx, s] of [[-1.9, 1], [1.9, -1]]) {                                                              // nogi
-    kreska(g, BIEL, 3.4, sx + dx, sy - 11, sx + dx + n * s * 0.5, sy - 6, sx + dx + n * s, sy - 1.2);
-    kreska(g, CZERN, 3.5, sx + dx + n * s * 0.5 - 0.1, sy - 6.6, sx + dx + n * s * 0.5 + 0.1, sy - 5.4);
+function rysujPostac(g, x, y, faza, kier, poza, amp) {
+  const pal = PALETY[rola], siedzi = poza === 'siedzi';
+  const noga = (f) => siedzi ? [1.35, 0.12] : (() => { const s = Math.sin(f) * amp * 0.45; return [s + 0.04, s - 0.14 - 0.65 * Math.max(0, Math.sin(f + 1.3)) * amp]; })();
+  const reka = (f) => siedzi ? [1.0, 0.5] : (() => { const s = -Math.sin(f) * amp * 0.4; return [s, s + 0.35 + 0.4 * Math.max(0, -Math.sin(f)) * amp]; })();
+  const L = [noga(faza), noga(faza + Math.PI)];
+  let biodro = [0, 0];
+  if (!siedzi) {                                                      // stopy na ziemi: biodro na wysokości dłuższej nogi
+    const dol = Math.max(...L.map(([a1, a2]) => Math.cos(a1) * 7.6 + Math.cos(a2) * 7.4));
+    biodro = [0, -dol - 1.1];
   }
-  tulow(g, sx, sy, kier);
-  for (const [dx, s] of [[-5, -1], [5, 1]]) {                                                                   // ręce
-    kreska(g, BIEL, 2.8, sx + dx, sy - 19, sx + dx * 1.08 + n * s * 0.4, sy - 15, sx + dx + n * s * 0.6, sy - 11.5);
-    kreska(g, CZERN, 2.9, sx + dx * 1.06 + n * s * 0.4, sy - 15.5, sx + dx * 1.08 + n * s * 0.4, sy - 14.5);
+  const tilt = siedzi ? 0.38 : 0.06 + amp * 0.05;
+  const bark = pkt(biodro, Math.PI - tilt, 9.6), glowa = pkt(bark, Math.PI - tilt * 1.2, 4.6);
+  g.save(); g.translate(x, y); g.scale(kier, 1);
+  if (!siedzi) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(2, 0, 7, 2.6, 0, 0, 7); g.fill(); }
+  const rysujNoge = (i) => {
+    const [a1, a2] = L[i], kol = pkt(biodro, a1, 7.6), kos = pkt(kol, a2, 7.4);
+    konczyna(g, biodro, kol, kos, 3.1, pal, i === 1);
+    kreska(g, i === 1 ? pal.cien : pal.pancerz, 2.9, kos[0] - 0.6, kos[1] + 0.2, kos[0] + 2.4, kos[1] + 0.5);   // but
+    kreska(g, pal.spod, 1, kos[0] - 1, kos[1] + 1.4, kos[0] + 2.8, kos[1] + 1.5);
+  };
+  const rysujReke = (i) => {
+    const [s1, e] = reka(i ? faza + Math.PI : faza), b = [bark[0] + (i ? -0.6 : 0.4), bark[1] + 1];
+    const lok = pkt(b, s1, 5.4), dlon = pkt(lok, s1 + e, 5);
+    konczyna(g, b, lok, dlon, 2.4, pal, i === 1);
+    g.fillStyle = pal.spod; g.beginPath(); g.arc(dlon[0], dlon[1], 1.25, 0, 7); g.fill();
+  };
+  rysujNoge(1); rysujReke(1);
+  // Tułów: kombinezon, napierśnik, płyta brzucha, pas, plecak.
+  const r = (dx, dy) => { const c = Math.cos(tilt), s = Math.sin(tilt); return [biodro[0] + dx * c - dy * s, biodro[1] + dx * s + dy * c]; };
+  const wielo = (kol, ...p) => { g.fillStyle = kol; g.beginPath(); p.forEach((q) => g.lineTo(...q)); g.closePath(); g.fill(); };
+  wielo(pal.plecak, r(-5.6, -9.2), r(-2.6, -9.6), r(-2.6, -3.6), r(-5.4, -3.8));
+  wielo(pal.spod, r(-2.7, 0.6), r(2.7, 0.6), r(3.3, -9.8), r(-3.1, -9.8));
+  wielo(pal.pancerz, r(-3, -5.6), r(3.2, -5.4), r(3.5, -9.3), r(1.5, -10.3), r(-3, -10));
+  wielo(pal.cien, r(-3, -5.6), r(3.2, -5.4), r(3.25, -6.3), r(-3, -6.5));
+  wielo(pal.pancerz, r(-1.6, -1.6), r(2.6, -1.6), r(2.7, -4.3), r(-1.4, -4.5));
+  wielo(pal.pas, r(-2.8, 0.4), r(2.8, 0.4), r(2.8, -0.9), r(-2.8, -0.9));
+  rysujNoge(0);
+  // Głowa.
+  const [hx, hy] = glowa;
+  if (pal.glowa === 'helm') {
+    g.fillStyle = pal.pancerz; g.beginPath(); g.arc(hx, hy, 3.7, 0, 7); g.fill();
+    g.fillStyle = pal.cien; g.beginPath(); g.ellipse(hx + 1.3, hy + 1.2, 4.5, 1.05, -0.08, 0, 7); g.fill();     // daszek
+    g.fillStyle = pal.pancerz; g.beginPath(); g.ellipse(hx + 1.3, hy + 0.85, 4.3, 0.8, -0.08, 0, 7); g.fill();
+    g.fillStyle = pal.spod; g.beginPath(); g.roundRect(hx + 0.5, hy - 1.7, 3.4, 1.9, 0.8); g.fill();              // wizjer
+    g.fillRect(hx + 2.2, hy + 1.5, 1.4, 2.6);                                                                      // filtr
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(hx - 2.4, hy - 2.6, 1.6, 0.8);
+  } else {
+    g.fillStyle = '#c69c78'; g.beginPath(); g.arc(hx, hy, 3.3, 0, 7); g.fill();
+    g.fillStyle = '#3a2a1e'; g.beginPath(); g.arc(hx - 0.4, hy - 0.4, 3.4, Math.PI * 0.95, Math.PI * 2.05); g.fill();  // włosy
+    g.fillStyle = '#2a2a2a'; g.fillRect(hx - 3.3, hy - 1.2, 6.6, 1.2);                                              // gogle
+    g.fillStyle = '#e0a040'; g.beginPath(); g.arc(hx + 2.4, hy - 0.6, 1.1, 0, 7); g.fill();
   }
-  helm(g, sx + kier * 0.4, sy - 26, kier);
+  rysujReke(0);
+  g.restore();
 }
 
 // ---------- Śmigacz: bryła 3D w metrach (przód, bok, góra), obracana i rzutowana do izometrii ----------
@@ -437,18 +499,9 @@ function rysujSmigacz(g, kx, ky, jezdziec) {
     for (const b of [-0.28, 0.28]) { const a = P3(0.05, b * 0.5, 0.5), z = P3(0.15, b, 0.85); kreska(g, '#27304a', 2, a[0], a[1], z[0], z[1]); } // kierownica
   };
   const kierE = Math.sign(P3(1, 0, 0)[0] - P3(0, 0, 0)[0]) || 1;
-  const jezdzca = () => {
-    if (!jezdziec) return;
-    const p = P3(-0.45, 0, 0.5), r = P3(0.12, 0, 0.85);
-    const x = p[0], y = p[1] + 10;
-    kreska(g, BIEL, 3.4, x, y - 11, x + kierE * 4.5, y - 11.5, x + kierE * 5, y - 6);                          // noga
-    kreska(g, CZERN, 3.5, x + kierE * 4.3, y - 11.8, x + kierE * 4.6, y - 11.2);
-    tulow(g, x, y, kierE, kierE * 1.5);
-    kreska(g, BIEL, 2.8, x + kierE * 2, y - 19, r[0], r[1] - 1);                                               // ręce do kierownicy
-    helm(g, x + kierE * 2.6, y - 25, kierE);
-  };
+  const jezdzca = () => { if (jezdziec) { const p = P3(-0.45, 0, 0.62); rysujPostac(g, p[0], p[1], 0, kierE, 'siedzi', 0); } };
   const doKamery = c + s > 0;                                                                                  // przód bliżej widza
-  const o = P3(0, 0, 0); g.save(); g.translate(o[0], o[1]); g.scale(1.45, 1.45); g.translate(-o[0], -o[1]);   // czytelniej: większy niż w skali
+  const o = P3(0, 0, 0); g.save(); g.translate(o[0], o[1]); g.scale(1.3, 1.3); g.translate(-o[0], -o[1]);   // czytelniej: większy niż w skali
   if (doKamery) { kadlub(); jezdzca(); przod(); } else { przod(); kadlub(); jezdzca(); }
   g.restore();
 }
@@ -460,6 +513,7 @@ const MK = 8, MR = 1024, SKAN_M = 600, SKAN_S = 2.5;
 const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
 function mapaReset(x, y) {
   mapa.cv = document.createElement('canvas'); mapa.cv.width = mapa.cv.height = MR; mapa.g = mapa.cv.getContext('2d');
+  mapa.poz = document.createElement('canvas'); mapa.poz.width = mapa.poz.height = MR; mapa.gp = mapa.poz.getContext('2d');
   mapa.x0 = Math.floor(x / MK) - MR / 2; mapa.y0 = Math.floor(y / MK) - MR / 2;
   mapa.znane.fill(0); mapa.odkryte = mapa.skan = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
 }
@@ -474,13 +528,16 @@ function oznacz(i, j, poziom) {
   if (poziom === 2) {
     mapa.odkryte++; if (by === 1) mapa.skan--;
     const b = biom(h, wilgotnosc(x, y));
-    kol = b === 'woda' ? mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10)) : barwaGruntu(b, 0).map((c) => c * (0.85 + Math.min(1, h / 60) * 0.4));
-    kol = mieszaj(kol, [110, 225, 255], 0.3);
+    if (b === 'woda') kol = mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
+    else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
+    else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
+    else kol = barwaGruntu(b, 0);
+    kol = mieszaj(kol.map((c) => c * (0.85 + Math.min(1, Math.max(0, h) / 60) * 0.35)), [110, 225, 255], 0.18);
   } else {
     mapa.skan++;
     const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
     kol = h < 0 ? mieszaj([20, 80, 130], [6, 26, 56], Math.min(1, -h / 10)) : mieszaj([30, 110, 140], [150, 240, 255], Math.min(1, h / 60));
-    if (poziomica) kol = h < 0 && h > -1 ? [200, 250, 255] : mieszaj(kol, [220, 255, 255], 0.6);
+    if (poziomica) { mapa.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.85)'; mapa.gp.fillRect(u, v, 1, 1); }   // poziomice: osobna warstwa, widoczna też na odkrytym
   }
   mapa.g.fillStyle = rgb(kol); mapa.g.fillRect(u, v, 1, 1);
 }
@@ -495,7 +552,7 @@ function odkrywaj() {
   mapa.ostatni = p;
   const os = mapa.slad[mapa.slad.length - 1];
   if (!os || Math.hypot(p[0] - os[0], p[1] - os[1]) > 12) { mapa.slad.push(p); if (mapa.slad.length > 6000) mapa.slad.shift(); }
-  kolo(p[0], p[1], 0, gracz.jazda ? 60 : 40, 2);
+  kolo(p[0], p[1], 0, gracz.jazda ? 72 : 52, 2);
 }
 function skanujKrok() {                              // pierścień skanu rośnie przez SKAN_S sekund
   const s = mapa.skanuje; if (!s) return;
@@ -529,6 +586,10 @@ function pierscienSkanu(kx, ky) {
   ctx.strokeStyle = 'rgba(120,230,255,.25)'; ctx.lineWidth = 10; ctx.stroke();
 }
 function rysujMape() {
+  const wW = W, wH = H; W = cv.width; H = cv.height; ctx.setTransform(1, 0, 0, 1, 0, 0);
+  try { rysujMapeW(); } finally { W = wW; H = wH; }
+}
+function rysujMapeW() {
   const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2, cy = H / 2 + 20;
   ctx.fillStyle = 'rgba(2,10,16,.9)'; ctx.fillRect(0, 0, W, H);
   const gu = gracz.x / MK - mapa.x0, gv = gracz.y / MK - mapa.y0;
@@ -537,6 +598,7 @@ function rysujMape() {
   ctx.imageSmoothingEnabled = mapa.zoom < 2.5;
   ctx.globalAlpha = 0.9 + Math.sin(t * 7) * 0.03;
   ctx.drawImage(mapa.cv, 0, 0);
+  ctx.drawImage(mapa.poz, 0, 0);
   ctx.globalAlpha = 1;
   ctx.strokeStyle = 'rgba(120,230,255,.13)'; ctx.lineWidth = 1 / s;                    // siatka co 500 m
   for (let k = 0; k <= MR; k += 500 / MK) { ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k, MR); ctx.moveTo(0, k); ctx.lineTo(MR, k); ctx.stroke(); }
@@ -554,7 +616,9 @@ function rysujMape() {
     else { ctx.arc(a, b, 4, 0, 7); ctx.fill(); }
     ctx.fillText(napis, a + 9, b + 4);
   };
-  znacznik(ladownik.x, ladownik.y, '#ffd278', 'LĄDOWNIK', 'romb');
+  ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
+  for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
+  znacznik(ladownik.x, ladownik.y, '#ffd278', 'PROM', 'romb');
   if (!gracz.jazda) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
   ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
@@ -563,25 +627,148 @@ function rysujMape() {
   ctx.fillStyle = 'rgba(120,230,255,.035)'; for (let y = (t * 30) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
   // Nagłówek i legenda.
   const L = Math.max(16, W - 300), T = 16;
-  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 132);
-  ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 132);
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 150);
+  ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 150);
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
-  const leg = [['rgb(150,190,120)', 'odkryte (byłeś w zasięgu wzroku)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgba(120,230,255,.15)', 'nieznane']];
+  const leg = [['rgb(150,190,120)', 'odkryte (byłeś w zasięgu wzroku)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
   leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
   const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
   ctx.fillStyle = '#cfeff8';
-  ctx.fillText(`odkryto ${km2(mapa.odkryte)} km² · skan ${km2(mapa.skan)} km²`, L, T + 98);
-  ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 116);
+  ctx.fillText(`odkryto ${km2(mapa.odkryte)} km² · skan ${km2(mapa.skan)} km²`, L, T + 116);
+  ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 134);
   ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
   ctx.fillText('M lub Esc: zamknij · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
   ctx.textAlign = 'left';
 }
 
+// ---------- Próbki: tylko naukowiec, pieszo, w bezruchu. Wyniki z ziarna (to samo miejsce = ten sam wynik). ----------
+// Docelowo wynik liczy i zapisuje serwer (wartość naukowa i rynkowa), przeglądarka tylko pokazuje.
+const SYL = ['ka', 'ri', 'to', 'vel', 'an', 'sha', 'mor', 'ix', 'ul', 'de', 'ne', 'go', 'tha', 'ser', 'lo', 'qu'];
+function nazwaGatunku(id) {
+  const h = hash(S + 801, id, 0); let n = '';
+  for (let i = 0; i < 2 + (h % 2); i++) n += SYL[(h >>> (i * 4 + 3)) % 16];
+  return n[0].toUpperCase() + n.slice(1) + ' ' + ['vulgaris', 'minor', 'gigantea', 'umbrosa', 'rubra', 'aquatica'][(h >>> 20) % 6];
+}
+const ROSLINY = { drzewo: 'drzewo', swierk: 'drzewo iglaste', palma: 'palma', krzak: 'krzew', kwiaty: 'krzew kwitnący', paproc: 'paproć', trzcina: 'trzcina' };
+const IKONY_PROB = { gleba: '◒', roslina: '❦', woda: '≈', skala: '◆' };
+const probki = { otwarte: false, lista: [], pobrane: new Set(), trwa: null };
+function okolica() {
+  const x = gracz.x, y = gracz.y, h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y)), o = [];
+  if (b !== 'skaly' && b !== 'snieg' && b !== 'woda') o.push({ typ: 'gleba', opis: 'gleba spod stóp' });
+  let bliska = null, kamien = null, dr = 3, dk = 3;
+  const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
+  for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const ob of kawalki.get((ci + a) + ',' + (cj + c))?.obiekty || []) {
+    const d = Math.hypot(ob.x - x, ob.y - y);
+    if (ROSLINY[ob.t] && d < dr) { dr = d; bliska = ob; }
+    if (ob.t === 'kamien' && d < dk) { dk = d; kamien = ob; }
+  }
+  if (bliska) o.push({ typ: 'roslina', opis: ROSLINY[bliska.t] + ` (${dr.toFixed(1)} m)`, ob: bliska });
+  for (let k = 0; k < 12; k++) { const a = k * 0.52, r = 2 + (k % 3) * 2; if (wysokosc(x + Math.cos(a) * r, y + Math.sin(a) * r) < 0) { o.push({ typ: 'woda', opis: 'woda (brzeg)' }); break; } }
+  if (kamien || b === 'skaly') o.push({ typ: 'skala', opis: kamien ? `głaz (${dk.toFixed(1)} m)` : 'lita skała' });
+  return o;
+}
+function kluczProbki(op) {
+  if (op.typ === 'roslina') return 'r' + op.ob.t + (op.ob.z % 6) + ':' + Math.round(op.ob.x) + ',' + Math.round(op.ob.y);
+  return op.typ + ':' + Math.floor(gracz.x / 4) + ',' + Math.floor(gracz.y / 4);
+}
+function wynikProbki(op) {
+  const ci = Math.floor(gracz.x / 4), cj = Math.floor(gracz.y / 4), r = (n) => los(S + 810 + n, ci, cj);
+  const m = wilgotnosc(gracz.x, gracz.y);
+  if (op.typ === 'gleba') return ['Gleba', [`pH ${(4.6 + r(1) * 3.8).toFixed(1)} · wilgotność ${Math.round(Math.min(70, Math.max(4, 22 + m * 45 + r(2) * 12)))}%`,
+    `materia organiczna ${(1 + r(3) * 11).toFixed(1)}%`, `mikroorganizmy: ${r(4) < 0.6 ? 'obecne, nieznane nauce' : r(4) < 0.9 ? 'śladowe' : 'brak'}`]];
+  if (op.typ === 'roslina') {
+    const id = Object.keys(ROSLINY).indexOf(op.ob.t) * 10 + (op.ob.z % 6), q = los(S + 820, id, 0), nowy = !probki.lista.some((p) => p.gatunek === id);
+    const pigment = { F: 'niebieskozielony', G: 'zielony (chlorofilopodobny)', K: 'oliwkowy, szeroki zakres', M: 'prawie czarny, chłonie czerwień' }[P.typ];
+    return ['Roślina: ' + nazwaGatunku(id), [`${ROSLINY[op.ob.t]} · pigment ${pigment}`, q < 0.45 ? 'jadalna po obróbce' : q < 0.8 ? 'lekko toksyczna' : 'silnie toksyczna',
+      nowy ? 'nowy gatunek w pojemniku (wartość naukowa: wysoka)' : 'gatunek już w pojemniku'], id];
+  }
+  if (op.typ === 'woda') { const sol = r(5) < 0.5 ? r(6) * 1.2 : 8 + r(6) * 30;
+    return ['Woda', [`zasolenie ${sol.toFixed(1)}‰ · temp. ${(8 + P.cieplo * 18 + r(7) * 4).toFixed(1)}°C`, sol < 1 ? 'pitna po filtracji' : 'niepitna bez odsalania', `życie mikroskopijne: ${r(8) < 0.7 ? 'bogate' : 'ubogie'}`]]; }
+  return ['Skała', [`krzemiany ${Math.round(40 + r(9) * 35)}% · żelazo ${Math.round(2 + r(10) * 14)}%`, `metale rzadkie: ${r(11) < 0.08 ? 'obiecujące złoże' : r(11) < 0.3 ? 'ślad' : 'brak'}`]];
+}
+function przelaczProbki() {
+  if (probki.otwarte) { probki.otwarte = false; odswiezProbki(); return; }
+  if (rola !== 'naukowiec') { komunikat('Próbki pobiera naukowiec. Zmień rolę w panelu.'); return; }
+  if (gracz.jazda) { komunikat('Zsiądź ze śmigacza, żeby pobrać próbki.'); return; }
+  if (!wBezruchu()) { komunikat('Próbki pobiera się w bezruchu. Zatrzymaj się.'); return; }
+  probki.otwarte = true; klawisze.clear(); odswiezProbki();
+}
+function pobierz(i) {
+  const op = okolica()[i]; if (!op || probki.trwa) return;
+  const k = kluczProbki(op);
+  if (probki.pobrane.has(k)) { komunikat('Tę próbkę już tu pobrano.'); return; }
+  if (probki.lista.length >= 12) { komunikat('Pojemnik pełny (12 próbek).'); return; }
+  probki.trwa = { t0: performance.now(), op, k }; odswiezProbki();
+}
+function probkiKrok() {
+  const t = probki.trwa; if (!t) return;
+  const p = Math.min(1, (performance.now() - t.t0) / 1500);
+  const pas = document.getElementById('pasek'); if (pas) pas.style.width = (p * 100) + '%';
+  if (p < 1) return;
+  const [tytul, linie, gatunek] = wynikProbki(t.op);
+  probki.lista.unshift({ typ: t.op.typ, tytul, linie, gatunek, x: gracz.x, y: gracz.y });
+  probki.pobrane.add(t.k); probki.trwa = null; odswiezProbki();
+}
+function odswiezProbki() {
+  const el = document.getElementById('probki'); el.hidden = !probki.otwarte;
+  if (!probki.otwarte) return;
+  const op = okolica();
+  el.innerHTML = `<div class="ph"><b>Próbki terenu</b><button type="button" id="probki-x" aria-label="Zamknij">×</button></div>
+    <div class="sekcja">Tutaj</div>
+    ${op.length ? op.map((o, i) => `<button type="button" class="pobierz" data-i="${i}" ${probki.trwa ? 'disabled' : ''}><span>${IKONY_PROB[o.typ]}</span> Pobierz: ${o.opis}${probki.pobrane.has(kluczProbki(o)) ? ' · pobrano' : ''}</button>`).join('') : '<div class="pusto">Nic do pobrania w zasięgu ręki.</div>'}
+    ${probki.trwa ? '<div class="pasek"><div id="pasek"></div></div><div class="pusto">Analiza w toku…</div>' : ''}
+    <div class="sekcja">Pojemnik ${probki.lista.length}/12</div>
+    ${probki.lista.length ? probki.lista.map((p) => `<div class="probka"><b>${IKONY_PROB[p.typ]} ${p.tytul}</b>${p.linie.map((l) => `<div>${l}</div>`).join('')}</div>`).join('') : '<div class="pusto">Pusty. Podejdź do rośliny, wody albo głazu.</div>'}`;
+  el.querySelector('#probki-x').onclick = () => { probki.otwarte = false; odswiezProbki(); };
+  el.querySelectorAll('.pobierz').forEach((b) => (b.onclick = () => pobierz(Number(b.dataset.i))));
+}
+
+// Prom (styl promu klasy Lambda, rysowany kodem): kadłub, kabina, dwa skrzydła złożone do góry i płetwa grzbietowa.
+// Bryła w metrach (przód, bok, góra), ściany sortowane od najdalszej; wymiary lekko ściśnięte jak w grach RTS.
+const PROM_KAT = 1.05;
+function rysujProm(g, sx, sy) {
+  const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT), k = 1;
+  const P = (f, b, u) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2 - u * k * B]; };
+  const glebia = (pk) => pk.reduce((m, [f, b, u]) => m + (s * f + c * b) + (c * f - s * b) + u * 0.02, 0) / pk.length;
+  const sciany = [];
+  const sc = (kol, ...pk) => sciany.push([kol, pk]);
+  // cień
+  g.fillStyle = 'rgba(10,14,6,.32)'; g.beginPath();
+  for (const [f, b] of [[5.5, 0], [3, 2.6], [-6, 2.6], [-6, -2.6], [3, -2.6]]) g.lineTo(...P(f + 1.2, b + 1.2, 0)); g.fill();
+  // podwozie i rampa
+  for (const [f, b] of [[2.5, 1.2], [2.5, -1.2], [-3, 1.3], [-3, -1.3]]) { const a = P(f, b, 0.9), z = P(f, b, 0); kreska(g, '#2a2d31', 2.2, a[0], a[1], z[0], z[1]); }
+  sc('#7c8187', [-4.2, 0.9, 0.9], [-4.2, -0.9, 0.9], [-6.6, -0.9, 0], [-6.6, 0.9, 0]);
+  // kadłub (skrzynia z pochylonym dachem)
+  const K = (f, b, u) => [f, b, u];
+  const dol = [K(3, 1.7, 0.9), K(-4.2, 1.7, 0.9), K(-4.2, -1.7, 0.9), K(3, -1.7, 0.9)];
+  const gora = [K(3, 1.3, 3.0), K(-4.2, 1.4, 3.2), K(-4.2, -1.4, 3.2), K(3, -1.3, 3.0)];
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sc(i % 2 ? '#c9cdd1' : '#aeb3b8', dol[i], dol[j], gora[j], gora[i]); }
+  sc('#e3e6e8', ...gora);
+  sc('#5f646a', [-4.25, 1.0, 1.2], [-4.25, -1.0, 1.2], [-4.25, -1.0, 2.6], [-4.25, 1.0, 2.6]);            // dysze
+  // kabina z oknami
+  const kb = [K(5.2, 0.7, 1.4), K(3, 1.3, 1.0), K(3, -1.3, 1.0)], kg = [K(4.9, 0.5, 2.2), K(3, 1.1, 2.8), K(3, -1.1, 2.8)];
+  sc('#d3d7da', kb[0], kb[1], kg[1], kg[0]); sc('#d3d7da', kb[0], kb[2], kg[2], kg[0]);
+  sc('#c3c7cb', [5.2, 0.7, 1.4], [5.2, -0.7, 1.4], [4.9, -0.5, 2.2], [4.9, 0.5, 2.2]);
+  sc('#eceff0', kg[0], kg[1], kg[2]);
+  sc('#1d2a33', [4.95, 0.45, 2.05], [4.95, -0.45, 2.05], [4.3, -0.75, 2.45], [4.3, 0.75, 2.45]);           // szyba
+  // skrzydła złożone do góry i płetwa
+  for (const z of [1, -1]) {
+    sc('#bfc4c8', [1.8, 1.5 * z, 2.7], [-3.4, 1.5 * z, 2.9], [-2.0, 2.9 * z, 9.6], [0.4, 2.9 * z, 9.6]);
+    sc('#8e949a', [1.0, 1.75 * z, 4.5], [-2.9, 1.8 * z, 4.6], [-2.7, 1.85 * z, 5.0], [0.9, 1.8 * z, 4.9]);   // pas na skrzydle
+  }
+  sc('#d6dadd', [0.2, 0, 3.0], [-3.6, 0, 3.2], [-2.6, 0, 10.6], [-1.0, 0, 10.6]);
+  sciany.sort((a, b) => glebia(a[1]) - glebia(b[1]));
+  for (const [kol, pk] of sciany) {
+    g.fillStyle = kol; g.strokeStyle = 'rgba(30,34,38,.35)'; g.lineWidth = 0.8;
+    g.beginPath(); for (const p of pk) g.lineTo(...P(...p)); g.closePath(); g.fill(); g.stroke();
+  }
+}
+
 // ---------- Stan gry ----------
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, klatka = 0, turbo = false;
-const gracz = { x: 0, y: 0, krok: 0, kier: 1, cel: null, jazda: false };
+const gracz = { x: 0, y: 0, krok: 0, kier: 1, cel: null, jazda: false, amp: 0 };
 const kamera = { x: 0, y: 0 };
 const stat = { fps: 60, genMs: 0, genIle: 0, genOkno: 0, genNaS: 0, brak: 0, czas: performance.now() };
 let ladownik;
@@ -597,8 +784,8 @@ function wyladuj(z) {
     if ((b === 'laka' || b === 'las') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
   }
   ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
-  gracz.x = x + 5; gracz.y = y + 4; gracz.cel = null; gracz.jazda = false;
-  Object.assign(smig, { x: x + 2, y: y + 8, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
+  gracz.x = x + 6; gracz.y = y + 9; gracz.cel = null; gracz.jazda = false;
+  Object.assign(smig, { x: x + 4, y: y + 11, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
   kamera.x = gracz.x; kamera.y = gracz.y;
   mapaReset(x, y);
   document.getElementById('nazwa').textContent = P.nazwa;
@@ -612,16 +799,14 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 3.5;
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 5.5;
 }
 
 function wsiadz() {
-  const btn = document.getElementById('wsiadz');
   if (gracz.jazda) {
     if (Math.hypot(smig.vx, smig.vy) > 3) return;                         // zsiadamy dopiero po zatrzymaniu
     gracz.jazda = false; gracz.x = smig.x - Math.sin(smig.kat) * 1.2; gracz.y = smig.y + Math.cos(smig.kat) * 1.2;
   } else if (Math.hypot(smig.x - gracz.x, smig.y - gracz.y) < 4) { gracz.jazda = true; gracz.cel = null; }
-  btn.textContent = gracz.jazda ? 'Zsiądź (E)' : 'Wsiądź na śmigacz (E)';
 }
 
 let mysz = null;                                     // ostatnia pozycja kursora na ekranie
@@ -649,7 +834,7 @@ function kierunek() {
 }
 
 function ruch(dt) {
-  const [dx, dy] = mapa.otwarta ? [0, 0] : kierunek();
+  const [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Turbo (T) = przelot testowy bez zderzeń.
     const vmax = turbo ? 140 : klawisze.has('shift') ? 45 : 22;
@@ -666,22 +851,24 @@ function ruch(dt) {
     const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
     const nx = gracz.x + dx * v, ny = gracz.y + dy * v, h1 = wysokosc(nx, ny);
     if (h1 < -0.8 || (h1 - h0) / v > 1.6 || zajete(nx, ny)) gracz.cel = null; // głęboka woda, urwisko, drzewo
-    else { gracz.x = nx; gracz.y = ny; gracz.krok += v * 2.2; }
+    else { gracz.x = nx; gracz.y = ny; gracz.krok += v * 2.2; gracz.ruszyl = true; }
     if (Math.abs(dx - dy) > 0.01) gracz.kier = dx - dy > 0 ? 1 : -1;
   }
+  gracz.amp += ((gracz.ruszyl ? 1 : 0) - gracz.amp) * Math.min(1, dt * 8); gracz.ruszyl = false;
   const cel = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9 + Math.sin(performance.now() / 300) * 0.06;
   smig.h += (cel - smig.h) * Math.min(1, dt * 10);
   // Kamera wyprzedza śmigacz, żeby było widać, co przed nami (i to tam najpierw liczy się teren).
   const lead = gracz.jazda ? Math.min(1, 30 / Math.max(1, Math.hypot(smig.vx, smig.vy))) * 0.6 : 0;
   const kx = gracz.x + (gracz.jazda ? smig.vx * lead : 0), ky = gracz.y + (gracz.jazda ? smig.vy * lead : 0);
   kamera.x += (kx - kamera.x) * Math.min(1, dt * 4); kamera.y += (ky - kamera.y) * Math.min(1, dt * 4);
-  odkrywaj(); skanujKrok();
+  odkrywaj(); skanujKrok(); probkiKrok();
 }
 
 function rysuj() {
   klatka++;
   const hk = Math.max(0, wysokosc(kamera.x, kamera.y));
   const [kx, ky] = iso(kamera.x, kamera.y, hk);
+  ctx.setTransform(Z, 0, 0, Z, 0, 0);
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   const pci = Math.floor(kamera.x / KAW), pcj = Math.floor(kamera.y / KAW), R = 6;
   // Brakujące kawałki liczymy od najbliższych, w budżecie 7 ms na klatkę (min. 1).
@@ -716,14 +903,14 @@ function rysuj() {
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
-    if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y); ctx.scale(1.35, 1.35); rysujZwiadowce(ctx, 0, o.h < 0 ? 3 : 0, gracz.krok, gracz.kier); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
+    if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
   }
   pierscienSkanu(kx, ky);
   // Światło gwiazdy (barwa) i mgła = zasięg wzroku (wokół bohatera).
   ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   const [gx, gy] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y)));
-  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (gracz.jazda ? 70 : 48) * A;
+  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (gracz.jazda ? 82 : 60) * A;
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
   gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
@@ -731,6 +918,9 @@ function rysuj() {
   const pomoc = document.getElementById('pomoc'); if (pomoc.hidden !== mapa.otwarta) pomoc.hidden = mapa.otwarta;
   const teraz = performance.now();
   if (teraz - stat.czas > 500) {
+    const ust = (id, akt, wyl) => { const b = document.getElementById(id); b.classList.toggle('aktywny', !!akt); b.disabled = !!wyl; };
+    ust('wsiadz', gracz.jazda, false); ust('turbo', turbo, !gracz.jazda); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
+    ust('probkiBtn', probki.otwarte, rola !== 'naukowiec' || gracz.jazda);
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y));
     const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
@@ -741,7 +931,8 @@ function rysuj() {
   }
 }
 
-function rozmiar() { W = cv.width = innerWidth; H = cv.height = innerHeight; }
+const Z = 0.72;                                      // oddalenie kamery
+function rozmiar() { cv.width = innerWidth; cv.height = innerHeight; W = innerWidth / Z; H = innerHeight / Z; }
 addEventListener('resize', rozmiar);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
@@ -749,6 +940,9 @@ addEventListener('keydown', (e) => {
   if (k === 'm' && !e.repeat) { przelaczMape(); return; }
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
   if (k === 'r' && !e.repeat) { skanuj(); return; }
+  if (k === 'p' && !e.repeat) { przelaczProbki(); return; }
+  if (k === 'escape' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); return; }
+  if (probki.otwarte) return;
   if (mapa.otwarta) { if (k === '+' || k === '=') mapa.zoom = Math.min(8, mapa.zoom * 1.25); if (k === '-') mapa.zoom = Math.max(0.3, mapa.zoom / 1.25); return; }
   if (k === 'e' && !e.repeat) wsiadz();
   if (k === 't' && !e.repeat && gracz.jazda) turbo = !turbo;
@@ -757,17 +951,19 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
 cv.addEventListener('wheel', (e) => { if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
-cv.addEventListener('pointermove', (e) => { mysz = [e.clientX, e.clientY]; });
+cv.addEventListener('pointermove', (e) => { mysz = [e.clientX / Z, e.clientY / Z]; });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
 cv.addEventListener('pointerdown', (e) => {
-  mysz = [e.clientX, e.clientY];
-  if (mapa.otwarta || (gracz.jazda && turbo)) return;
+  mysz = [e.clientX / Z, e.clientY / Z];
+  if (mapa.otwarta || probki.otwarte || (gracz.jazda && turbo)) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
   const hg = Math.max(0, wysokosc(gracz.x, gracz.y));
-  const sx = (e.clientX - W / 2 + kx) / A, sy = (e.clientY - H / 2 + ky + hg * B) * 2 / A;
+  const sx = (e.clientX / Z - W / 2 + kx) / A, sy = (e.clientY / Z - H / 2 + ky + hg * B) * 2 / A;
   gracz.cel = [(sx + sy) / 2, (sy - sx) / 2];
 });
-document.getElementById('nowa').addEventListener('click', (e) => { turbo = false; wyladuj((Math.random() * 4294967296) >>> 0); document.getElementById('wsiadz').textContent = 'Wsiądź na śmigacz (E)'; e.currentTarget.blur(); });
+document.getElementById('nowa').addEventListener('click', (e) => { turbo = false; wyladuj((Math.random() * 4294967296) >>> 0); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); e.currentTarget.blur(); });
+document.getElementById('probkiBtn').addEventListener('click', (e) => { przelaczProbki(); e.currentTarget.blur(); });
+document.getElementById('rola').addEventListener('change', (e) => { rola = e.target.value; if (rola !== 'naukowiec' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); } e.target.blur(); });
 document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
 document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });
 document.getElementById('wsiadz').addEventListener('click', (e) => { wsiadz(); e.currentTarget.blur(); });

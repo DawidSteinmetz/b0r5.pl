@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/gwiazdy_tla.php';
 require_once __DIR__ . '/planety_odkrycia.php';
+require_once __DIR__ . '/planety_uklady.php';
 
 const PLANETY_SLOTY = 12;
 const PLANETY_KOLEJNOSC = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
@@ -159,6 +160,7 @@ function katalog_po_skoku(float $x, float $y, int $obiektId): ?array
                 planety_okresl($g, isset($k['odkryl_obiekt_id']) ? (int) $k['odkryl_obiekt_id'] : null, $k['odkryto_utc'] ?? null);
             }
         } catch (Throwable $e) { dziennik_bledow('odkrycia planet: ' . $e->getMessage()); }
+        uklad_utworz_cicho($g);                        // układ w bazie, na mapach jeszcze niewidoczny
         return $g + ['nowa' => $nowa];
     } catch (Throwable $e) {
         dziennik_bledow('katalog gwiazd: ' . $e->getMessage());
@@ -166,23 +168,25 @@ function katalog_po_skoku(float $x, float $y, int $obiektId): ?array
     }
 }
 
-// Najbliższa skatalogowana gwiazda szumu w zasięgu czujników (z planetami albo bez, więc niczego nie zdradza).
-// Tylko zapytanie po indeksie, bez generatora: woła to scena z okna co kilka sekund. Błąd = brak gwiazdy.
-function katalog_przy(float $x, float $y): ?array
+// Skatalogowane gwiazdy szumu w zasięgu czujników (KATALOG_ZASIEG_PC), od najbliższej, z planetami i bez, więc niczego
+// nie zdradzają. Tylko zapytanie po indeksie, bez generatora: woła to scena z okna co kilka sekund. Błąd = pusta lista.
+function katalog_w_zasiegu(float $x, float $y): array
 {
-    if (!katalog_dostepny()) return null;
+    if (!katalog_dostepny()) return [];
     try {
         $r = KATALOG_ZASIEG_PC;
         $q = polaczenie_bazy()->prepare('SELECT oznaczenie, x, y, klasa, typ, towarzysz FROM gwiazdy_katalog
-            WHERE wersja=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY POW(x - ?, 2) + POW(y - ?, 2) LIMIT 1');
+            WHERE wersja=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY POW(x - ?, 2) + POW(y - ?, 2)');
         $q->execute([GT_WERSJA, $x - $r, $x + $r, $y - $r, $y + $r, $x, $y]);
-        $g = $q->fetch(PDO::FETCH_ASSOC);
-        if (!$g) return null;
-        $g['odl'] = hypot((float) $g['x'] - $x, (float) $g['y'] - $y);
-        return $g['odl'] <= $r ? $g : null;
+        $w = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            $g['odl'] = hypot((float) $g['x'] - $x, (float) $g['y'] - $y);
+            if ($g['odl'] <= $r) $w[] = $g;
+        }
+        return $w;
     } catch (Throwable $e) {
-        dziennik_bledow('gwiazda w pobliżu: ' . $e->getMessage());
-        return null;
+        dziennik_bledow('gwiazdy w pobliżu: ' . $e->getMessage());
+        return [];
     }
 }
 
@@ -229,24 +233,27 @@ function planety_zeton(int $ziarno, ?int $ziarnoWraku): int
 function obsluz_planety(string $akcja, bool $post): void
 {
     obsluz_odkrycia($akcja, $post);
+    obsluz_uklady($akcja, $post);
     if ($akcja === 'gwiazda_szumu') {                     // skatalogowana gwiazda szumu w punkcie mapy i jej dzikie planety
-        wymagaj_logowania();
+        $u = wymagaj_logowania();
         if (!katalog_dostepny()) odpowiedz(['gwiazda' => null]);
         $x = (float) ($_GET['x'] ?? 0); $y = (float) ($_GET['y'] ?? 0);
-        $q = polaczenie_bazy()->prepare('SELECT wersja, tx, ty, nr, odkryl_obiekt_id, odkryto_utc FROM gwiazdy_katalog WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
+        $q = polaczenie_bazy()->prepare('SELECT wersja, tx, ty, nr, x, y, planety, odkryl_obiekt_id, odkryto_utc FROM gwiazdy_katalog WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
             ORDER BY POW(x - ?, 2) + POW(y - ?, 2) LIMIT 1');
         $q->execute([$x - KATALOG_ZASIEG_PC, $x + KATALOG_ZASIEG_PC, $y - KATALOG_ZASIEG_PC, $y + KATALOG_ZASIEG_PC, $x, $y]);
         $k = $q->fetch(PDO::FETCH_ASSOC);
         if (!$k || (int) $k['wersja'] !== GT_WERSJA) odpowiedz(['gwiazda' => null]);
         $g = gt_gwiazda((int) $k['tx'], (int) $k['ty'], (int) $k['nr']);
         planety_okresl($g, $k['odkryl_obiekt_id'] === null ? null : (int) $k['odkryl_obiekt_id'], $k['odkryto_utc']);   // gwiazdy sprzed migracji 122
+        uklad_utworz_cicho($g);                                                                                          // i sprzed 123
         $planety = [];
         for ($n = 0; $n < $g['planety']; $n++) {
             $z = gt_ziarno_planety($g, $n);
             $r = odkrycia_dostepne() ? planety_odkrycie($z) : null;
             $planety[] = $r ? planety_etapy($r) : ['nr' => $n, 'ziarno' => $z];
         }
-        odpowiedz(['gwiazda' => ['oznaczenie' => $g['oznaczenie'], 'typ' => $g['typ'], 'x' => $g['x'], 'y' => $g['y']], 'planety' => $planety]);
+        odpowiedz(['gwiazda' => ['oznaczenie' => $g['oznaczenie'], 'typ' => $g['typ'], 'x' => $g['x'], 'y' => $g['y']], 'planety' => $planety,
+            'mapa' => uklad_stan_mapy($u, $k)]);
     }
     if ($akcja === 'wrak_zglos') {                        // prototyp: gracz dotarł do wraku (zapis pierwszego znalazcy)
         if (!$post) blad('Zła metoda.', 405);

@@ -164,6 +164,15 @@ function czujniki_po_skoku(float $x, float $y, int $obiektId, ?int $planeta): vo
         $konta = czujniki_konta($obiektId);
         $db = polaczenie_bazy();
         $cos = false;
+        if ($planeta && uklad_z_szumu($planeta)) {              // tylko zapis wizyty: do swojej mapy gracz dodaje układ sam
+            $q = $db->prepare('SELECT 1 FROM czujniki_odkrycia WHERE obiekt_id=? AND planeta_id=? LIMIT 1');
+            $q->execute([$obiektId, $planeta]);
+            if (!$q->fetchColumn()) {
+                $n = $db->prepare('SELECT nazwa FROM mapa_planety WHERE id=?'); $n->execute([$planeta]);
+                czujniki_zapisz($obiektId, 'planeta', 'Układ z katalogu: ' . $n->fetchColumn() . '. Można go dodać do własnej mapy.', $x, $y, $planeta);
+            }
+            return;
+        }
         if ($planeta) {
             if (czujniki_odkryj_planete($planeta, $konta)) {
                 $n = $db->prepare('SELECT nazwa FROM mapa_planety WHERE id=?'); $n->execute([$planeta]);
@@ -180,7 +189,7 @@ function czujniki_po_skoku(float $x, float $y, int $obiektId, ?int $planeta): vo
         $q = $db->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? AND POW(x-?,2)+POW(y-?,2) <= ?');
         $q->execute([$x - $r, $x + $r, $y - $r, $y + $r, $x, $y, $r * $r]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
-            if (!czujniki_odkryj_planete((int) $p['id'], $konta)) continue;
+            if (uklad_z_szumu((int) $p['id']) || !czujniki_odkryj_planete((int) $p['id'], $konta)) continue;
             czujniki_zapisz($obiektId, 'planeta', 'Nieznany układ w zasięgu czujników: ' . $p['nazwa'] . '. Dodano do map nawigacyjnych.', (float) $p['x'], (float) $p['y'], (int) $p['id']);
             $cos = true;
         }

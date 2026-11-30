@@ -99,8 +99,10 @@ function planety_niewidoczne_dla(?array $u): array
     $widoczne = planety_widoczne_dla($u);
     $wynik = [];
     try {
+        // Układy z gwiazd szumu (api/planety_uklady.php) ukrywa tylko mapa. Ich nazwy zostają w odpowiedziach, bo karta
+        // gwiazdy, widok z orbity i okno muszą działać przed dodaniem układu do mapy.
         $sql = widocznosc_kategorie_dostepne()
-            ? "SELECT p.id,p.nazwa FROM mapa_planety p WHERE p.kategoria<>'jawna'"
+            ? "SELECT p.id,p.nazwa FROM mapa_planety p WHERE p.kategoria<>'jawna' AND p.id < " . UKLAD_ID_OD
             : 'SELECT p.id,p.nazwa FROM mapa_planety p JOIN planety_gry g ON g.planeta_id=p.id WHERE g.zastrzezona=1';
         foreach (polaczenie_bazy()->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $p) {
             if (!isset($widoczne[(int) $p['id']])) $wynik[] = ['id' => (string) $p['id'], 'nazwa' => (string) $p['nazwa']];

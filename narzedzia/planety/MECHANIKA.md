@@ -519,15 +519,33 @@ otwartego z serwera włącza tryb gry (adres ma już ziarno); wtedy trzeba otwor
 
 Błąd w klatce nie zatrzymuje pętli: jego treść pojawia się na ekranie i w konsoli przeglądarki.
 
-## 23. Pobliska gwiazda w oknie okrętu
+## 23. Odkryte układy: w bazie, w oknie i na własnej mapie
 
-Okręt w pustej przestrzeni, do ok. 1 pc od skatalogowanej gwiazdy szumu, widzi ją przez okno jako dużą, jasną
-gwiazdę z poświatą (`scena_bliska_gwiazda` w `api/sceny.php`, `rysujBliskaGwiazde` w `js/rdzen/scena.js`).
+**W bazie (migracja 123, `api/planety_uklady.php`).** Skatalogowana gwiazda z dzikimi planetami staje się układem w
+`mapa_planety`: kategoria `odkryta`, tryb `wiedza` (`api/widocznosc.php`).
 
-- Kierunek jest prawdziwy (z pozycji okrętu i gwiazdy), barwa i wielkość zależą od klasy (barwy jak w `api/astro.php`).
-  Wielkość jest celowo przesadzona i rośnie z bliska. W układzie podwójnym obok świeci towarzysz.
-- Po skoku w pustą przestrzeń przy takiej gwieździe automat ustawia dziób na nią. Potem okręt można obracać jak dotąd.
-  Okręt, który już stoi przy gwieździe, zachowuje swój kurs: gwiazda jest w kadrze dopiero po obrocie ku niej.
-- Dotyczy to każdej skatalogowanej gwiazdy, z planetami i bez, więc okno nie zdradza planety ani wraku. Dotknięcie
-  pokazuje oznaczenie, klasę i odległość.
-- Tylko gra właściwa. Wymaga katalogu (migracja 118), bez nowej migracji. Błąd odczytu katalogu = brak gwiazdy w oknie.
+- Planety dostają parametry z ziarna, księżyce, orbitę i rok, a `planety_cykle.gwiazda_typ` klasę z katalogu. Druga
+  planeta krąży dalej. `id` jest stałe (od 1 000 000 000), wyliczone z miejsca gwiazdy. Od tej chwili to zwykły układ:
+  ma słońce, orbity i studnie grawitacyjne.
+- Wiersze powstają przy katalogowaniu. Dla wcześniej skatalogowanych gwiazd tworzy je otwarcie karty albo dodanie do
+  mapy. Gwiazda bez planet zostaje w `gwiazdy_katalog`: widać ją w oknie, ale nie da się jej dodać do mapy.
+- W układzie podwójnym planety mają dwa słońca, ale klasa drugiego na razie wynika z nazwy planety, nie z katalogu.
+
+**Na mapie** układ widzi tylko MG i konto z wpisem w `planety_wiedza`. Skok nie dodaje go sam. Gdy jednostka, do której
+konto ma dostęp, skatalogowała gwiazdę albo była przy niej, karta punktu pokazuje „Dodaj do mojej mapy” (`uklad_dodaj`,
+źródło `odkrycie`). Inne konta muszą tam dotrzeć same. Dodany układ ma zwykłą kartę planety z wejściem na orbitę i
+można do niego skoczyć po nazwie. Same nazwy nie są tajne: API ich nie wycina, bo karta gwiazdy i widok z orbity
+działają przed dodaniem do mapy. Ukryte jest tylko miejsce na mapie.
+
+**W oknie** (`scena_bliskie_gwiazdy`, `rysujBliskieGwiazdy`) widać wszystkie skatalogowane gwiazdy szumu w zasięgu
+czujników, czyli do `KATALOG_ZASIEG_PC` = 1 pc. To ten sam zasięg, w którym czujniki katalogują gwiazdę po skoku.
+
+- Kierunki i klasy są prawdziwe. Im bliżej, tym większa i jaśniejsza gwiazda (tarcza z bliska ok. 3,5 razy większa niż
+  na granicy zasięgu). Wielkość jest celowo przesadzona, a w układzie podwójnym obok świeci towarzysz.
+- Widać je w pustej przestrzeni, przy planecie i w układzie. Własną gwiazdę układu rysuje tam słońce.
+- Gwiazd szumu poza zasięgiem okno nie pokazuje. Układy z map galaktyki nadal widać jak dotąd, do 1000 pc.
+
+Gwiazdy z planetami i bez wyglądają tak samo, więc okno nie zdradza planet ani wraku. Dotknięcie pokazuje oznaczenie,
+klasę i odległość. Po skoku w pustą przestrzeń w tym zasięgu automat ustawia dziób na najbliższą gwiazdę. Okręt,
+który już tam stoi, zachowuje kurs. Tylko gra właściwa. Okno działa też bez migracji 123, ale układy wtedy nie powstają.
+Błąd odczytu katalogu trafia do dziennika, a okno pokazuje pozostałe gwiazdy.

@@ -2747,7 +2747,22 @@ export default {
             ? h('div.rzad', { style: 'margin-top:6px;flex-wrap:wrap' }, ...d.planety.map((p) =>
               h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres(p), '_blank', 'noopener') }, `Orbita planety ${p.nr + 1}`)), ...d.planety.map(etapy))
             : h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.'));
+        // Układ jest w bazie, ale na mapie dopiero wtedy, gdy gracz, który tu był, sam go doda (api/planety_uklady.php).
+        if (d.mapa?.jest) sekcja.append(h('p.slaby.maly-tekst', 'Układ jest na twojej mapie.'));
+        else if (d.mapa?.mozna) {
+          const info = h('div.slaby.maly-tekst');
+          const dodaj = h('button.przycisk.maly', { type: 'button', onclick: async () => {
+            dodaj.disabled = true;
+            try {
+              await api('uklad_dodaj', { gwiazda: g.oznaczenie });
+              dane = null;                                   // następne otwarcie mapy pobierze planety od nowa
+              dodaj.remove(); info.textContent = 'Układ dodany do twojej mapy. Zobaczysz go po ponownym otwarciu mapy.';
+            } catch (e) { info.textContent = e.message; dodaj.disabled = false; }
+          } }, 'Dodaj do mojej mapy');
+          sekcja.append(h('div.rzad', { style: 'margin-top:6px' }, dodaj), info);
+        }
       }).catch(() => {});
+
       return sekcja;
     }
 
@@ -3249,6 +3264,8 @@ export default {
             return h('div.mapa-statki', h('div.slaby.maly-tekst', 'Orbita'), h('div', h('b', r.nazwa)),
               h('div.slaby.maly-tekst', `${liczba(r.wysokosc_km)} km nad powierzchnią · doki ISD: ${r.stanowiska.length} — budowa ${n[0]}, zajęte ${n[1]}, wolne ${n[2]}`));
           })(),
+          // Odkryta dzika planeta (nazwa z ziarna, np. „AR-8186 b”): wejście na orbitę i etapy odkrycia.
+          ctx.gosc || zegarSwiata().instancja || !/^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? null : sekcjaGwiazdySzumu(p.x, p.y),
           ctx.gosc ? null : listaObecnych(p),
           ctx.gosc ? null : sekcjaNawigacji(p),
           widokUkladu(p),

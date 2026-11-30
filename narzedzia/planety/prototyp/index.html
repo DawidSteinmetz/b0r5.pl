@@ -1303,10 +1303,14 @@ const promStan = { lot: 0, skrzydla: 1, rampa: 0 };
 const desant = { t: 0, aktywny: false };
 // Oddział: 12 miejsc. 0–7 piesi, 8–11 na śmigaczach. Każde miejsce może prowadzić gracz (lokalny albo z sieci),
 // wolne miejsca to NPC, które po desancie stoją w szyku. Miejsce lokalnego gracza: gracz.slot.
+// Pełny Sentinel: 75 ludzi, w tym 6 na skuterach. Miejsca 0–11 (drużyna 1) mogą prowadzić gracze, reszta to NPC:
+// 6 drużyn po 12 (pierwszy pieszy dowodzi drużyną) i 3 osoby dowodzenia. Skutery: miejsca 8–13.
+const LUDZIE = 75, SKUTERY = 6, DRUZYN = 6;
 const SLOTY = 12, nazwaSlotu = (s) => s < 8 ? `pieszy ${s + 1}` : `śmigacz ${s - 7}`;
 const zolnierze = [];
 const ss = (a, b, t) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
-const T_PIESZY = 6.2, T_SMIG = 10.2, T_KONIEC = 14.5;
+const T_PIESZY = 6.2, T_SMIG = 10.2;
+let T_KONIEC = 14.5;                                // zależy od tego, kto dochodzi na miejsce ostatni
 function promNaSwiat(f, b) { const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT); return [ladownik.x + (c * f - s * b) * PROM_K, ladownik.y + (s * f + c * b) * PROM_K]; }
 function desantStart() {
   desant.t = 0; desant.aktywny = true; turbo = false; gracz.jazda = false; gracz.maSmig = false;
@@ -1321,6 +1325,24 @@ function desantStart() {
     const sm = { x: rampa[0], y: rampa[1], h: 0, kat: PROM_KAT + Math.PI, vx: 0, vy: 0, woda: WODA_S };
     zolnierze.push({ x: rampa[0], y: rampa[1], cel: [x, y], start: T_SMIG + i * 0.8, krok: 0, kier: 1, amp: 0, jazda: true, sm, widoczny: false });
   }
+  for (let i = 0; i < 2; i++) {                          // dwa dodatkowe skutery
+    const [x, y] = promNaSwiat(-23, -2 + i * 4);
+    zolnierze.push({ x: rampa[0], y: rampa[1], cel: [x, y], start: T_SMIG + 3.2 + i * 0.8, krok: 0, kier: 1, amp: 0, jazda: true, sm: { x: rampa[0], y: rampa[1], h: 0, kat: PROM_KAT + Math.PI, vx: 0, vy: 0, woda: WODA_S }, widoczny: false });
+  }
+  // Pozostali piesi trzema strumieniami z rampy, na oba boki; najpierw ci, którzy idą najdalej.
+  const miejsca = [];
+  for (let w = 0; w < 7; w++) for (let k = 0; k < 5; k++) for (const bok of [-1, 1]) miejsca.push([-10.5 - w * 1.7, bok * (8 + k * 1.7)]);
+  miejsca.sort((a, b) => Math.hypot(a[0] + 9.4, a[1]) - Math.hypot(b[0] + 9.4, b[1])).length = LUDZIE - zolnierze.length;
+  miejsca.reverse().forEach(([f, b], i) => {
+    let cel = promNaSwiat(f, b);
+    for (const m of [1, 0.8, 0.6, 0.4]) { const x = rampa[0] + (cel[0] - rampa[0]) * m, y = rampa[1] + (cel[1] - rampa[1]) * m; if (wysokosc(x, y) > -0.3) { cel = [x, y]; break; } }
+    const [x, y] = promNaSwiat(-9.4, (i % 3 - 1) * 1.2);
+    zolnierze.push({ x, y, cel, start: T_PIESZY + 3.8 + Math.floor(i / 3) * 0.5, krok: i, kier: 1, amp: 0, jazda: false, sm: null, widoczny: false });
+  });
+  let np = 0, nb = 0;
+  zolnierze.forEach((z, i) => { z.nr = i; z.dr = Math.min(DRUZYN, Math.floor(i / 12)); if (z.sm) z.nb = nb++; else z.np = np++; z.eweb = 0; });
+  for (let k = 0; k < DRUZYN; k++) zolnierze.find((z) => z.dr === k && !z.sm).dowodzi = true;
+  T_KONIEC = Math.max(...zolnierze.map((z) => z.start + Math.hypot(z.cel[0] - z.x, z.cel[1] - z.y) / (z.sm ? 9 : 4.2))) + 0.8;
   const c = promNaSwiat(-6, 0); kamera.x = c[0]; kamera.y = c[1];
   const m = zolnierze[gracz.slot] || zolnierze[11]; gracz.x = m.cel[0]; gracz.y = m.cel[1];
   document.getElementById('pomin').hidden = false;
@@ -1360,7 +1382,7 @@ function desantKoniec(cicho) {
   desant.aktywny = false;
   przejmijSlot(gracz.slot); wlaczDowodzenie(true);
   od.sx = ladownik.x; od.sy = ladownik.y; [od.x, od.y] = przyRampie(); od.kat = PROM_KAT + Math.PI;
-  meldunek(znakZ(zolnierze[0]), 'Oddział na ziemi. Czekamy na rozkazy.', zolnierze[0]);
+  meldunek(znakZ(dowodca()), 'Wszystkie drużyny na ziemi. Czekamy na rozkazy.', dowodca());
   document.getElementById('pomin').hidden = true;
   if (!cicho) komunikat(`Desant zakończony. Dowodzisz z mostka ${ISD}: wybierz rozkaz ikoną.`);
 }
@@ -1393,7 +1415,7 @@ function zmienSlot(s) {
 // którego prowadzi gracz, rozkazy nie ruszają. Rozkazy są na razie lokalne (bez sieci).
 const ISD = 'ISD Walako';
 const SENTINEL = { min: 54, max: 75, skutery: 6, eweb: 12, zaloga: 5 };   // prom klasy Sentinel: pojemność i wyposażenie
-const sentinelOpis = () => `Prom klasy <b>Sentinel</b>: żołnierze <b>${SLOTY}</b> z ${SENTINEL.min}–${SENTINEL.max} · skutery 74-Z <b>4</b> z ${SENTINEL.skutery} · E-Web w ładowni ${SENTINEL.eweb} · załoga ${SENTINEL.zaloga} · wolne miejsca ${SENTINEL.min - SLOTY}–${SENTINEL.max - SLOTY}`;
+const sentinelOpis = () => `Prom klasy <b>Sentinel</b>, załoga skanująco-poszukiwawcza: żołnierze <b>${LUDZIE}</b> z ${SENTINEL.max} (${DRUZYN} drużyn po 12 i 3 osoby dowodzenia) · skutery 74-Z <b>${SKUTERY}</b> z ${SENTINEL.skutery} · E-Web <b>${SENTINEL.eweb}</b>, po 2 na drużynę · załoga promu ${SENTINEL.zaloga} (na pokładzie)`;
 const ROZKAZY = [
   { k: 'marsz', n: 'Marsz do punktu', cel: true, i: '<path d="M4 20l5-9 4 4 7-11M14 4h6v6"/>' },
   { k: 'przeczesz', n: 'Przeczesać teren', cel: true, i: '<path d="M4 4v16M9 20V4M14 4v16M19 20V4M4 20h5M9 4h5M14 20h5"/>' },
@@ -1404,18 +1426,19 @@ const ROZKAZY = [
   { k: 'zamna', n: 'Za prowadzonym szturmowcem', i: '<circle cx="16" cy="6" r="2.4"/><path d="M16 10v10M4 12h7M8 9l3 3-3 3"/>' },
   { k: 'stoj', n: 'Stój', i: '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 12h6"/>' },
 ];
-const PRZECZES_R = 65, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 24, R_OBRONA = 9;
+const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 18;
 let dowodzenie = false;                              // true: gracz dowodzi z ISD, false: prowadzi szturmowca gracz.slot
 const od = {};
 function odReset() {
   Object.assign(od, { x: 0, y: 0, sx: 0, sy: 0, kat: 0, szyk: 'desant', ox: 0, oy: 0, rozkaz: null, faza: 'czeka', t: 0, tryb: null,
-    trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0 });
+    trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0, slad: [], przebyte: 0 });
 }
 odReset();
 const pozycjaZ = (z) => (z.jazda && z.sm ? [z.sm.x, z.sm.y] : [z.x, z.y]);
 const podRozkazami = (z) => z.widoczny && !z.lokalny && !z.zdalny;
 const czlonkowie = () => zolnierze.filter(podRozkazami);
-const znakZ = (z) => 'TK-' + (1000 + hash(S + 300, zolnierze.indexOf(z), 0) % 9000);
+const znakZ = (z) => 'TK-' + (1000 + hash(S + 300, z.nr, 0) % 9000) + (z.dr >= DRUZYN ? (z.nr === LUDZIE - 3 ? ' · dowódca' : ' · dowodzenie') : ` · dr. ${z.dr + 1}`);
+const dowodca = () => { const cz = czlonkowie(); return cz.find((z) => z.dr >= DRUZYN) || cz[0]; };
 const metry = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m');
 const ogran = (v, a, b) => Math.max(a, Math.min(b, v));
 const katW = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -1521,9 +1544,9 @@ function planKoniec(p, doszedl) {
 }
 
 // ----- Wydanie rozkazu -----
-const przyRampie = () => promNaSwiat(-17, 0);
+const przyRampie = () => promNaSwiat(-20, 0);
 function punktZbiorki() {                              // środek grupy, a po kordonie wokół statku: rampa
-  return Math.hypot(od.sx - ladownik.x, od.sy - ladownik.y) < 15 ? przyRampie() : [od.sx, od.sy];
+  return wolnyPunkt(od.sx, od.sy);
 }
 function uzbroj(k) {                                   // kliknięcie ikony: od razu rozkaz albo czekanie na wskazanie celu
   const r = ROZKAZY.find((q) => q.k === k); if (!r || !ladownik || desant.aktywny) return;
@@ -1533,7 +1556,7 @@ function uzbroj(k) {                                   // kliknięcie ikony: od 
 function wydajRozkaz(k, x, y) {
   od.tryb = null;
   if (!ladownik || desant.aktywny || !czlonkowie().length) return;
-  const r = ROZKAZY.find((q) => q.k === k), s = czlonkowie()[0];
+  const r = ROZKAZY.find((q) => q.k === k), s = dowodca();
   if (k === 'zamna' && dowodzenie) { komunikat('Najpierw przejmij szturmowca (V).'); return; }
   if (r.cel && wysokosc(x, y) < -0.5) {                  // cel w wodzie: najbliższy brzeg w promieniu 150 m
     let brzeg = null;
@@ -1546,11 +1569,19 @@ function wydajRozkaz(k, x, y) {
   if (k === 'kordon' || k === 'powrot') [x, y] = przyRampie();
   if (k === 'stoj') {
     meldunek(ISD, 'Stój.'); od.rozkaz = null; od.faza = 'czeka'; od.trasa = null; od.narada = null; od.plan = null;
-    if (od.szyk === 'tyraliera') od.szyk = 'kolumna';
+    if (od.szyk === 'tyraliera') { [od.x, od.y] = wolnyPunkt(od.x, od.y); od.szyk = 'blok'; }
     meldunek(znakZ(s), 'Stoimy.', s); return;
   }
   od.trasa = null; od.narada = null; od.plan = null; od.proba = 0; od.czek = 0;
-  od.rozkaz = { k, n: r.n, x, y }; od.faza = 'lacze'; od.t = 0;
+  let mx = x, my = y;                                    // dokąd grupa idzie; przeczesywanie zaczyna się na skraju koła
+  if (k === 'przeczesz') {
+    const a = Math.atan2(od.sy - y, od.sx - x);
+    for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, 3.1]) {
+      const px = x + Math.cos(a + o) * PRZECZES_R, py = y + Math.sin(a + o) * PRZECZES_R;
+      if (wysokosc(px, py) > 0.3 && Math.hypot(px - ladownik.x, py - ladownik.y) > 25) { mx = px; my = py; break; }
+    }
+  }
+  od.rozkaz = { k, n: r.n, x, y, mx, my }; od.faza = 'lacze'; od.t = 0;
   meldunek(ISD, r.n + (r.cel ? `, ${metry(Math.hypot(x - od.sx, y - od.sy))} od was.` : '.'));
 }
 
@@ -1560,7 +1591,7 @@ function naradaStart() {
   const r = od.rozkaz, pyt = { marsz: 'Mamy punkt. Którędy?', przeczesz: 'Mamy przeczesać teren. Jak to robimy?', kordon: 'Kordon wokół statku. Jak się rozstawiamy?',
     obrona: 'Zabezpieczamy miejsce. Kto co bierze?', skan: 'Mostek chce skanu. Dobre miejsce?', powrot: 'Wracamy pod prom. Którędy?', zamna: 'Idziemy za prowadzącym. Wszyscy gotowi?' }[r.k];
   od.narada = { kwestie: [[0, pyt]], n: 0, t: 1.6, fakty: false };
-  if (idzieDo(r.k)) { const [zx, zy] = punktZbiorki(); if (Math.hypot(r.x - zx, r.y - zy) > 8) od.plan = planTrasy(zx, zy, r.x, r.y); }
+  if (idzieDo(r.k)) { const [zx, zy] = punktZbiorki(); if (Math.hypot(r.mx - zx, r.my - zy) > 8) od.plan = planTrasy(zx, zy, r.mx, r.my); }
 }
 function naradaFakty() {
   const r = od.rozkaz, p = od.plan, q = od.narada.kwestie; let m = 1;
@@ -1574,9 +1605,9 @@ function naradaFakty() {
     if (q.length === 1) mow(`Teren łatwy, ${metry(p.dl)}. Osłony mało, idziemy równo.`);
   }
   if (noc(od.sx) > 0.5) mow('Ciemno. Latarki na hełmach i krótkie odstępy.');
-  if (r.k === 'przeczesz') { mow('Może podzielimy się na dwie grupy?'); q.push([0, 'Nie. Idziemy razem, tyraliera co 5 m.']); }
-  if (r.k === 'kordon') mow('Kadłub zasłania widok. Każdy bierze jeden sektor, skutery na zewnątrz.');
-  if (r.k === 'obrona') mow('Krąg, twarzą na zewnątrz. Skutery o krok dalej.');
+  if (r.k === 'przeczesz') { mow('Rozdzielamy drużyny po całym terenie?'); q.push([0, 'Nie. Idziemy razem: jedna tyraliera, każda drużyna ma swój pas.']); }
+  if (r.k === 'kordon') mow('Kadłub zasłania widok. Każda drużyna bierze sektor i dwa E-Weby, skutery na zewnątrz.');
+  if (r.k === 'obrona') mow('Krąg, sektor na drużynę, po dwa E-Weby. Dowodzenie w środku.');
   if (r.k === 'skan') mow('Skaner potrzebuje bezruchu. Nikt się nie rusza.');
   q.push([0, !p ? 'Zrozumiałem. Wykonujemy.' : p.doszedl ? `Ustalone: ${metry(p.dl)}, około ${Math.max(1, Math.round(p.dl / V_MARSZ / 60))} min. Ruszamy.` : 'Podchodzimy najbliżej, jak się da. Ruszamy.']);
 }
@@ -1587,69 +1618,110 @@ function naradaKrok(dt) {
   if (!n.fakty && n.n >= 1 && (!od.plan || od.plan.gotowe)) { n.fakty = true; naradaFakty(); }
   if (n.t < 2.2) return;
   if (n.n < n.kwestie.length) {
-    const cz = czlonkowie(), [kto, tekst] = n.kwestie[n.n++], z = cz[kto % cz.length];
+    const dow = czlonkowie().filter((q) => q.dowodzi), [kto, tekst] = n.kwestie[n.n++], z = kto && dow.length ? dow[(kto - 1) % dow.length] : dowodca();   // mówią dowódca i dowódcy drużyn
     meldunek(znakZ(z), tekst, z); n.t = 0;
   } else if (n.fakty) wykonaj();
 }
 function wykonaj() {
   const r = od.rozkaz, plan = od.plan; od.narada = null; od.plan = null; od.t = 0; od.czek = 0;
   r.niedojscie = !!plan && !plan.doszedl;
-  if (r.k === 'zamna' || idzieDo(r.k)) {
-    if (od.szyk !== 'kolumna') [od.x, od.y] = punktZbiorki();
-    od.szyk = 'kolumna'; od.faza = 'marsz'; od.trasa = plan ? plan.trasa : []; od.i = 0;
-  } else { if (od.szyk === 'desant') [od.x, od.y] = punktZbiorki(); zadanie(); }
+  if (r.k === 'zamna' || idzieDo(r.k)) {                 // najpierw zbiórka w bloku, potem wymarsz kolumną
+    for (const z of zolnierze) z.eweb = 0;                // E-Weby złożone
+    od.trasa = plan ? plan.trasa : []; od.i = 0;
+    if (!plan && r.k !== 'zamna' && od.szyk === 'blok') { zadanie(); return; }
+    const c = od.trasa[0] || (r.k === 'zamna' ? [gracz.x, gracz.y] : null);
+    [od.x, od.y] = punktZbiorki(); if (c) od.kat = Math.atan2(c[1] - od.y, c[0] - od.x);
+    od.szyk = 'blok'; od.faza = 'zbiorka';
+  } else { if (od.szyk === 'desant') { [od.x, od.y] = punktZbiorki(); od.szyk = 'blok'; } zadanie(); }
+}
+function wymarsz() {                                   // kolumna wychodzi z bloku: rząd rusza, gdy przyjdzie jego kolej
+  for (const z of czlonkowie()) z.baza = z.m || pozycjaZ(z);
+  od.slad = [[od.x, od.y]]; od.przebyte = 0; od.szyk = 'kolumna'; od.faza = 'marsz'; od.t = 0; od.czek = 0;
 }
 function zadanie() {                                   // grupa jest na miejscu: właściwa część rozkazu
-  const r = od.rozkaz, s = czlonkowie()[0]; od.faza = 'zadanie'; od.t = 0; od.czek = 0; od.trasa = null;
+  const r = od.rozkaz; od.faza = 'zadanie'; od.t = 0; od.czek = 0; od.trasa = null;
   if (r.k === 'marsz' || r.k === 'powrot' || (r.niedojscie && r.k !== 'obrona' && r.k !== 'skan')) {
-    koniecRozkazu(r.niedojscie ? 'Dalej nie przejdziemy. Jesteśmy najbliżej celu, jak się da.' : r.k === 'powrot' ? 'Jesteśmy przy rampie, w komplecie.' : 'Jesteśmy w punkcie, w komplecie.');
+    [od.x, od.y] = wolnyPunkt(od.x, od.y); od.szyk = 'blok';                       // zbiórka na miejscu, meldunek po niej
   } else if (r.k === 'przeczesz') {
     od.bylo = mapa.odkryte;
-    let a = Math.atan2(r.y - od.sy, r.x - od.sx); if (Math.hypot(r.y - od.sy, r.x - od.sx) < 5) a = od.kat;
-    const c = Math.cos(a), sn = Math.sin(a), pkt = [];
-    [-45, 0, 45].forEach((b, n) => {
-      for (let m = 0; m <= 10; m++) { const f = (n % 2 ? 1 : -1) * (PRZECZES_R - m * PRZECZES_R / 5), x = r.x + c * f - sn * b, y = r.y + sn * f + c * b;
-        if (wysokosc(x, y) > -0.5 && Math.hypot(x - ladownik.x, y - ladownik.y) > 15) pkt.push([x, y]); }
-    });
-    od.szyk = 'tyraliera'; od.trasa = pkt; od.i = 0;
-    meldunek(znakZ(s), 'Tyraliera. Zaczynamy.', s);
-  } else if (r.k === 'kordon' || r.k === 'obrona') rozstaw(r.k === 'kordon' ? ladownik.x : od.x, r.k === 'kordon' ? ladownik.y : od.y, r.k === 'kordon' ? R_KORDON : R_OBRONA);
+    const a = Math.atan2(r.y - od.y, r.x - od.x), dl = Math.hypot(r.x - od.x, r.y - od.y) + PRZECZES_R, pkt = [];
+    for (let f = 12; f <= dl; f += 12) { const x = od.x + Math.cos(a) * f, y = od.y + Math.sin(a) * f; if (wysokosc(x, y) > -0.5 && Math.hypot(x - ladownik.x, y - ladownik.y) > 15) pkt.push([x, y]); }
+    od.szyk = 'tyraliera'; od.kat = a; od.trasa = pkt; od.i = 0;
+    meldunek(znakZ(dowodca()), 'Tyraliera. Każda drużyna ma swój pas. Zaczynamy.', dowodca());
+  } else if (r.k === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON);
+  else if (r.k === 'obrona') { const [x, y] = od.szyk === 'krag' ? [od.ox, od.oy] : [od.sx, od.sy]; rozstaw(x, y, Math.hypot(x - ladownik.x, y - ladownik.y) < R_OBRONA + 14 ? R_KORDON : R_OBRONA); }
   else if (r.k === 'skan') { if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: od.sx, y: od.sy, r: 0 }; }
 }
 function koniecRozkazu(tekst, trzyma) {
-  const s = czlonkowie()[0]; od.faza = trzyma ? 'trzyma' : 'czeka'; od.trasa = null;
-  if (!trzyma) { od.rozkaz = null; if (od.szyk === 'tyraliera') od.szyk = 'kolumna'; }
+  const s = dowodca(); od.faza = trzyma ? 'trzyma' : 'czeka'; od.trasa = null;
+  if (!trzyma) { od.rozkaz = null; if (od.szyk === 'tyraliera') { [od.x, od.y] = wolnyPunkt(od.x, od.y); od.szyk = 'blok'; } }
   if (s) meldunek(znakZ(s), tekst, s);
   komunikat(tekst);
 }
-// Krąg: szturmowcy po kolei według kąta, w którym już stoją, więc nikt nie przecina drogi innym.
+// Krąg: każda drużyna ma swój sektor (60°) i dwa E-Weby, w sektorze ludzie stoją według kąta, z którego przyszli.
+// Sektory są obrócone tak, żeby suma dróg była najmniejsza. Dowodzenie zostaje w środku (przy promie: koło rampy).
 function rozstaw(cx, cy, r) {
-  const cz = czlonkowie().map((z) => { const [x, y] = pozycjaZ(z); return [Math.atan2(y - cy, x - cx), z]; }).sort((a, b) => a[0] - b[0]);
-  const n = cz.length; let c = 0, s = 0;
-  cz.forEach(([a], i) => { c += Math.cos(a - i / n * 2 * Math.PI); s += Math.sin(a - i / n * 2 * Math.PI); });
-  const a0 = Math.atan2(s, c);
-  cz.forEach(([, z], i) => {
-    const a = a0 + i / n * 2 * Math.PI, rr = r + (z.jazda && z.sm ? 5 : 0);
-    z.krag = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
-    for (const f of [1, 0.85, 1.15, 1.3, 1.5]) { const x = cx + Math.cos(a) * rr * f, y = cy + Math.sin(a) * rr * f; if (miejsceOk(x, y)) { z.krag = [x, y]; break; } }
+  const naKregu = new Map(), kat = (z) => { const [x, y] = pozycjaZ(z); return Math.atan2(y - cy, x - cx); };
+  for (const z of czlonkowie()) { if (z.dr >= DRUZYN) continue; if (!naKregu.has(z.dr)) naKregu.set(z.dr, []); naKregu.get(z.dr).push(z); }
+  const dr = [...naKregu.entries()].map(([, l]) => { let c = 0, s = 0; for (const z of l) { c += Math.cos(kat(z)); s += Math.sin(kat(z)); } return { l, a: Math.atan2(s, c) }; }).sort((p, q) => p.a - q.a);
+  const n = dr.length, sek = 2 * Math.PI / Math.max(1, n); let a0 = 0, best = Infinity;
+  for (let k = 0; k < 24; k++) { const a = k / 24 * 2 * Math.PI; let s = 0; dr.forEach((d, i) => { s += Math.abs(katW(a + i * sek - d.a)); }); if (s < best) { best = s; a0 = a; } }
+  for (const z of czlonkowie()) z.eweb = 0;
+  dr.forEach((d, i) => {
+    const sr = a0 + i * sek, l = d.l.map((z) => [katW(kat(z) - sr), z]).sort((p, q) => p[0] - q[0]);
+    l.forEach(([, z], k) => {
+      const a = sr + ((k + 0.5) / l.length - 0.5) * sek, rr = r + (z.jazda && z.sm ? 5 : 0);
+      z.krag = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+      for (const f of [1, 0.93, 1.07, 0.86, 1.15, 1.3]) { const x = cx + Math.cos(a) * rr * f, y = cy + Math.sin(a) * rr * f; if (miejsceOk(x, y)) { z.krag = [x, y]; break; } }
+    });
+    const piesi = l.map((q) => q[1]).filter((z) => !(z.jazda && z.sm));
+    for (const f of [0.25, 0.75]) { const z = piesi[Math.floor(f * piesi.length)]; if (z) { z.eweb = -1; z.ewebKat = Math.atan2(z.krag[1] - cy, z.krag[0] - cx); } }   // −1: do rozstawienia
   });
+  const [rx, ry] = r === R_KORDON && Math.hypot(cx - ladownik.x, cy - ladownik.y) < 1 ? promNaSwiat(-14, 0) : [cx, cy];
+  czlonkowie().filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = [rx + (i - 1) * 1.6, ry + (i - 1) * 1.6]; });
   od.szyk = 'krag'; od.ox = cx; od.oy = cy;
 }
 
 // ----- Szyk i ruch -----
-const SZYKI = {                                        // miejsce w szyku względem kotwicy: [do przodu, w bok] (m)
-  kolumna: (i) => (i < 8 ? [4 - Math.floor(i / 2) * 2.6, i % 2 ? 1.4 : -1.4] : [[11, -3.5], [11, 3.5], [-10, -3.5], [-10, 3.5]][i - 8]),
-  tyraliera: (i) => (i < 8 ? [0, (i - 3.5) * 5] : [[0, -23], [0, 23], [-7, -12], [-7, 12]][i - 8]),
+const PIESI_W_LINII = LUDZIE - SKUTERY - 3;            // bez skuterów i dowodzenia
+const SZYKI = {                                        // miejsce względem kotwicy: [do przodu, w bok] (m)
+  blok: (z) => (z.nb != null ? [(z.nb >> 1) * 5 - 5, z.nb % 2 ? 14 : -14] : [8 - Math.floor(z.np / 9) * 2.2, (z.np % 9 - 4) * 2.2]),
+  tyraliera: (z) => (z.nb != null ? [z.nb < 2 ? 0 : -12, (z.nb % 2 ? 1 : -1) * (z.nb < 2 ? PIESI_W_LINII * 1.25 + 4 : z.nb < 4 ? 50 : 18)]
+    : z.np >= PIESI_W_LINII ? [-14, (z.np - PIESI_W_LINII - 1) * 2.5] : [z.np % 2 ? -5 : 0, (z.np / 2 - (PIESI_W_LINII - 1) / 4) * 5]),
 };
 const miejsceOk = (x, y) => wysokosc(x, y) > -0.5 && !zajete(x, y, 0.8);
-function miejsceWSzyku(z) {
+function wolnyPunkt(x, y) {                            // suche miejsce bez drzewa i z dala od kadłuba, najbliżej (x, y)
+  if (ladownik && Math.hypot(x - ladownik.x, y - ladownik.y) < 25) return przyRampie();
+  for (let k = 0; k < 60; k++) { const r = Math.sqrt(k) * 2.5, a = k * 2.4, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (miejsceOk(px, py)) return [px, py]; }
+  return [x, y];
+}
+function naSladzie(s) {                                // punkt śladu kolumny s metrów za czołem i kierunek marszu
+  let i = od.slad.length - 1, px = od.x, py = od.y;
+  for (; i >= 0; i--) {
+    const [x, y] = od.slad[i], d = Math.hypot(px - x, py - y);
+    if (d > 1e-6 && d >= s) { const t = s / d; return [px + (x - px) * t, py + (y - py) * t, Math.atan2(py - y, px - x)]; }
+    s -= d; px = x; py = y;
+  }
+  return [px, py, od.kat];
+}
+function policzMiejsce(z) {
   if (od.szyk === 'desant') return z.cel;
   if (od.szyk === 'krag') return z.krag || [od.sx, od.sy];
-  const [f, b] = SZYKI[od.szyk](zolnierze.indexOf(z)), c = Math.cos(od.kat), s = Math.sin(od.kat);
-  for (const m of [1, 0.75, 0.5, 0.25]) {               // woda, drzewo albo skała w tym miejscu: bliżej środka
-    const x = od.x + (c * f - s * b) * m, y = od.y + (s * f + c * b) * m; if (miejsceOk(x, y)) return [x, y];
+  if (z.zgub > 0) return od.szyk === 'kolumna' ? naSladzie(Math.min(6, od.przebyte)).slice(0, 2) : [od.x, od.y];   // nie może dojść: wraca do środka grupy
+  let x, y, sx, sy;
+  if (od.szyk === 'kolumna') {                           // czwórki po śladzie czoła; 2 skutery na szpicy, 2 w środku, 2 z tyłu
+    const s = z.nb == null ? 2 + Math.floor(z.np / 4) * 2 : z.nb < 2 ? 0 : z.nb < 4 ? 18 : 40, b = z.nb == null ? (z.np % 4 - 1.5) * 1.6 : z.nb < 2 ? (z.nb ? 3 : -3) : z.nb % 2 ? 6.5 : -6.5;
+    if (s > od.przebyte) return z.baza || pozycjaZ(z);
+    const [px, py, a] = naSladzie(s), f = z.nb != null && z.nb < 2 ? 8 : 0;
+    sx = px; sy = py; x = px + Math.cos(a) * f - Math.sin(a) * b; y = py + Math.sin(a) * f + Math.cos(a) * b;
+  } else {
+    const [f, b] = SZYKI[od.szyk](z), c = Math.cos(od.kat), s = Math.sin(od.kat);
+    sx = od.x; sy = od.y; x = sx + c * f - s * b; y = sy + s * f + c * b;
   }
-  return [od.x, od.y];
+  if (miejsceOk(x, y)) return [x, y];                    // drzewo, skała, woda: najpierw tuż obok, potem bliżej środka szyku
+  for (let k = 1; k < 7; k++) { const a = k * 2.4, r = 0.8 + k * 0.5, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (miejsceOk(px, py)) return [px, py]; }
+  for (const m of [0.85, 0.7, 0.5, 0.3]) { const px = sx + (x - sx) * m, py = sy + (y - sy) * m; if (miejsceOk(px, py)) return [px, py]; }
+  return [sx, sy];
 }
 function omijaStatek(px, py, tx, ty) {                 // droga przez kadłub: idź po łuku wokół statku
   const R = 13, ax = px - ladownik.x, ay = py - ladownik.y, dx = tx - px, dy = ty - py, dd = dx * dx + dy * dy;
@@ -1666,8 +1738,7 @@ function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca 
   const h0 = wysokosc(p.x, p.y), v = Math.min(d, vmax * (!jedzie && h0 < 0 ? 0.55 : 1) * dt), luz = z.luz > 0;
   const wolne = (x, y) => {
     if (skalaNa(x, y)) return false;
-    const h1 = wysokosc(x, y);
-    if (!jedzie && ((h1 < -0.8 && h1 < h0) || (h1 - h0) / Math.max(v, 0.01) > 1.6)) return false;
+    if (!jedzie) { const h1 = wysokosc(x, y); if ((h1 < -0.8 && h1 < h0) || (h1 - h0) / Math.max(v, 0.01) > 1.6) return false; }
     if (luz) return !budynekNa(x, y, 0.5);               // zaklinowany: przeciska się między drzewami i ludźmi
     if (!dowodzenie && Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9)) return false;
     return !postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y) && !zajete(x, y, jedzie ? 0.9 : 0.55);
@@ -1682,38 +1753,44 @@ function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca 
   }
   return 0;
 }
+const doMiejsca = (z) => { const [x, y] = pozycjaZ(z), m = z.m || [x, y]; return Math.hypot(m[0] - x, m[1] - y); };
 function kotwicaKrok(dt, v) {                          // true, gdy cała trasa przebyta; stoi, gdy grupa nie nadąża
   const cel = od.trasa[od.i]; if (!cel) return true;
-  const odl = czlonkowie().map((z) => { const [x, y] = pozycjaZ(z), [a, b] = miejsceWSzyku(z); return Math.hypot(a - x, b - y); }).sort((a, b) => a - b);
-  const p = odl[Math.floor(0.75 * (odl.length - 1))];
+  const odl = czlonkowie().map(doMiejsca).sort((a, b) => a - b), p = odl[Math.floor(0.8 * (odl.length - 1))];
   let tempo = odl[odl.length - 1] > 20 ? 0 : ogran(1 - (p - 4) / 8, 0, 1);
   od.czek = tempo < 0.1 ? od.czek + dt : 0;
   const dx = cel[0] - od.x, dy = cel[1] - od.y, d = Math.hypot(dx, dy);
   if (d < 0.5) { od.i++; return od.i >= od.trasa.length; }
-  const r = katW(Math.atan2(dy, dx) - od.kat); od.kat += ogran(r, -0.9 * dt, 0.9 * dt);
-  if (Math.abs(r) > 0.9) tempo *= 0.25;
+  const r = katW(Math.atan2(dy, dx) - od.kat);
+  if (od.szyk !== 'tyraliera') { od.kat += ogran(r, -0.9 * dt, 0.9 * dt); if (Math.abs(r) > 0.9) tempo *= 0.4; }
   const h = wysokosc(od.x, od.y), b = biom(h, wilgotnosc(od.x, od.y), od.x, od.y);
   const st = Math.max(0, nachylenie(od.x, od.y, dx / d, dy / d));
   const kr = Math.min(d, v * tempo * ({ las: 0.8, bagno: 0.55, woda: 0.55 }[b] || 1) / (1 + st * 2) * dt);
   od.x += dx / d * kr; od.y += dy / d * kr;
+  if (od.szyk === 'kolumna') {
+    od.przebyte += kr; const o = od.slad[od.slad.length - 1];
+    if (Math.hypot(od.x - o[0], od.y - o[1]) > 1) { od.slad.push([od.x, od.y]); if (od.slad.length > 90) od.slad.shift(); }
+  }
   return false;
 }
 function przeszkoda() {                                // grupa od 20 s nie może dojść do szyku
-  const s = czlonkowie()[0]; od.czek = 0; [od.x, od.y] = punktZbiorki();
-  if (od.szyk === 'tyraliera') { od.i++; return; }        // przeczesywanie: pomiń ten fragment
+  const s = dowodca(); od.czek = 0;
+  if (od.szyk === 'tyraliera') { const q = od.trasa[od.i]; if (q) [od.x, od.y] = q; od.i++; return; }        // pomiń ten fragment
   if (od.proba++ < 1 && od.rozkaz && idzieDo(od.rozkaz.k)) {
     meldunek(znakZ(s), 'Tędy nie przejdziemy razem. Zmieniamy trasę.', s);
     od.faza = 'namysl'; od.t = 0; naradaStart();
-  } else koniecRozkazu('Nie utrzymamy szyku. Stajemy i czekamy na rozkazy.');
+  } else { [od.x, od.y] = punktZbiorki(); od.szyk = 'blok'; koniecRozkazu('Nie utrzymamy szyku. Zbieramy się i czekamy na rozkazy.'); }
 }
 function npcKrok(dt) {
   const cz = czlonkowie(); if (!cz.length || desant.aktywny) return;
   let mx = 0, my = 0; for (const z of cz) { const [x, y] = pozycjaZ(z); mx += x / cz.length; my += y / cz.length; }
   od.sx = mx; od.sy = my; od.rozrzut = Math.max(...cz.map((z) => { const [x, y] = pozycjaZ(z); return Math.hypot(x - mx, y - my); }));
   od.t += dt;
-  const r = od.rozkaz;
+  for (const z of cz) { z.zgub = Math.max(0, (z.zgub || 0) - dt); z.m = policzMiejsce(z); }       // raz na krok: kosztowne
+  const r = od.rozkaz, naMiejscu = () => cz.reduce((n, z) => n + (doMiejsca(z) < 3 ? 1 : 0), 0);
   if (od.faza === 'lacze') { if (od.t > 1.2) { od.faza = 'namysl'; od.t = 0; naradaStart(); } }
   else if (od.faza === 'namysl') naradaKrok(dt);
+  else if (od.faza === 'zbiorka') { if (od.t > 1 && (naMiejscu() >= cz.length * 0.95 || od.t > 40)) wymarsz(); }
   else if (od.faza === 'marsz') {
     if (r.k === 'zamna') {                                // za prowadzonym szturmowcem, nie bliżej niż 9 m
       if (Math.hypot(gracz.x - od.x, gracz.y - od.y) > 9) { od.trasa = [[gracz.x, gracz.y]]; od.i = 0; kotwicaKrok(dt, 4.4); }
@@ -1721,31 +1798,42 @@ function npcKrok(dt) {
     } else if (kotwicaKrok(dt, V_MARSZ)) zadanie();
     if (od.czek > 20) przeszkoda();
   } else if (od.faza === 'zadanie') {
-    if (r.k === 'przeczesz') {
-      if (kotwicaKrok(dt, V_PRZECZES)) koniecRozkazu(`Teren przeczesany. Nowo odkryte: ${Math.round((mapa.odkryte - od.bylo) * MK * MK / 100) / 100} ha.${wrak?.znaleziony && odWraku(r.x, r.y) < PRZECZES_R + 40 ? ' W rejonie leży wrak.' : ''}`);
-      else if (od.czek > 20) przeszkoda();
+    if (r.k === 'przeczesz' && od.szyk === 'tyraliera') {
+      if (od.t < 4) { /* rozwinięcie w tyralierę */ }
+      else if (kotwicaKrok(dt, V_PRZECZES)) koniecRozkazu(`Teren przeczesany. Nowo odkryte: ${String(Math.round((mapa.odkryte - od.bylo) * MK * MK / 100) / 100).replace('.', ',')} ha.${wrak?.znaleziony && odWraku(r.x, r.y) < PRZECZES_R + 40 ? ' W rejonie leży wrak.' : ''}`);
+      else if (od.czek > 45) przeszkoda();
     } else if (r.k === 'skan') { if (!mapa.skanuje) koniecRozkazu('Skan gotowy, dane na holomapie.'); }
-    else if (od.t > 3) {
-      const ile = cz.filter((z) => { const [x, y] = pozycjaZ(z); return z.krag && Math.hypot(z.krag[0] - x, z.krag[1] - y) < 3; }).length;
-      if (ile === cz.length || od.t > 45) koniecRozkazu((r.k === 'kordon' ? 'Kordon wokół statku' : 'Obrona okrężna') + (ile === cz.length ? ' gotowa, wszystkie sektory obsadzone.' : `: na miejscach ${ile} z ${cz.length}.`).replace('gotowa', r.k === 'kordon' ? 'gotowy' : 'gotowa'), true);
+    else if (od.szyk === 'blok') {
+      const ile = cz.reduce((n, z) => n + (doMiejsca(z) < 3 || (z.dosc && doMiejsca(z) < 15) ? 1 : 0), 0);   // miejsce za ścianą: stoi obok, ale z grupą
+      if (od.t > 2 && (ile === cz.length || od.t > 40)) koniecRozkazu((r.niedojscie ? 'Dalej nie przejdziemy. Jesteśmy najbliżej celu, jak się da' : r.k === 'powrot' ? 'Jesteśmy przy rampie' : 'Jesteśmy w punkcie')
+        + (ile === cz.length ? ', w komplecie.' : `. Z grupą ${ile} z ${cz.length}.`));
+    } else if (od.t > 3) {
+      const ile = naMiejscu(), ew = cz.filter((z) => z.eweb === 1).length, plan = cz.filter((z) => z.eweb).length;
+      if ((ile === cz.length && ew === plan) || od.t > 90) koniecRozkazu(`${r.k === 'kordon' ? 'Kordon wokół statku' : 'Obrona okrężna'}: na pozycjach ${ile} z ${cz.length}, E-Weby ${ew} z ${plan}.`, true);
     }
   }
-  const idzie = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk !== 'krag'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
+  const wRuchu = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk === 'tyraliera'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
   const stoiKazdy = od.faza === 'lacze' || od.faza === 'namysl' || (od.faza === 'zadanie' && r.k === 'skan');
   for (const z of cz) {
-    const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z; let v = 0;
-    const [tx, ty] = miejsceWSzyku(z), d = Math.hypot(tx - p.x, ty - p.y);
-    if (stoiKazdy) z.rusza = false; else if (d > (idzie ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
+    const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = z.m, d = Math.hypot(tx - p.x, ty - p.y); let v = 0;
+    if (z.dosc && Math.hypot(z.dosc[0] - tx, z.dosc[1] - ty) > 1) z.dosc = null;                // nowe miejsce: próbuje od nowa
+    if (stoiKazdy || z.dosc) z.rusza = false; else if (d > (wRuchu ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
     if (z.rusza) {
       v = idzKu(z, tx, ty, d < 1 ? vk * 0.8 : Math.min(jedzie ? 12 : 6.5, vk + d * 0.6), dt);
       // Utknięcie: przez 2 s prawie bez przesunięcia (drganie w miejscu też się liczy); wtedy 2,5 s przeciska się.
+      // Daleko od miejsca i dalej bez skutku: na 12 s wraca do środka grupy. Blisko, w postoju: zostaje tam, gdzie stoi.
       z.luz = Math.max(0, (z.luz || 0) - dt); z.spr = (z.spr || 0) + dt;
       if (!z.od0) z.od0 = [p.x, p.y];
-      if (z.spr > 2) { if (d > 2 && Math.hypot(p.x - z.od0[0], p.y - z.od0[1]) < 1) z.luz = 2.5; z.spr = 0; z.od0 = [p.x, p.y]; }
+      if (z.spr > 2) {
+        if (Math.hypot(p.x - z.od0[0], p.y - z.od0[1]) >= 1) z.stoi = 0;
+        else if (d > 1) { z.luz = 2.5; z.stoi = (z.stoi || 0) + 1; if (z.stoi >= 3) { if (d > 15) z.zgub = 12; else if (!wRuchu) z.dosc = [tx, ty]; z.stoi = 0; } }
+        z.spr = 0; z.od0 = [p.x, p.y];
+      }
       z.odkr = (z.odkr || 0) + v;
       if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, (jedzie ? 60 : 40) * (1 - 0.5 * noc(p.x)), 3); }   // oczy szturmowca: odkrywa holomapę
     } else {
-      z.luz = z.spr = 0; z.od0 = null;
+      z.luz = z.spr = z.stoi = 0; z.od0 = null;
+      if (z.eweb < 0 && od.szyk === 'krag' && !stoiKazdy && d < 3) { z.eweb += dt / 4; if (z.eweb >= 0) z.eweb = 1; }   // rozstawianie trwa 4 s
       const k = od.szyk === 'krag' && !stoiKazdy ? [2 * p.x - od.ox, 2 * p.y - od.oy] : od.faza === 'namysl' ? [mx, my] : null;   // krąg: na zewnątrz, narada: do siebie
       if (k && jedzie && od.szyk === 'krag') z.sm.kat += katW(Math.atan2(k[1] - p.y, k[0] - p.x) - z.sm.kat) * Math.min(1, dt * 2);
       else if (k && !jedzie) { const e = (k[0] - k[1]) - (p.x - p.y); if (Math.abs(e) > 0.5) z.kier = e > 0 ? 1 : -1; }
@@ -1755,12 +1843,35 @@ function npcKrok(dt) {
   }
 }
 
+// E-Web: własny, uproszczony rysunek (trójnóg, skrzynka zasilania i działo), lufa w stronę sektora.
+function rysujEweb(g, sx, sy, kat) {
+  const q = (f, b, u) => { const c = Math.cos(kat), s = Math.sin(kat), x = c * f - s * b, y = s * f + c * b; return [sx + (x - y) * A, sy + (x + y) * A / 2 - u * B]; };
+  g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(sx + 2, sy + 1, 11, 5, 0, 0, 7); g.fill();
+  const top = q(0, 0, 1);
+  for (const [f, b] of [[0.6, 0], [-0.45, 0.5], [-0.45, -0.5]]) kreska(g, '#3d444c', 2, ...top, ...q(f, b, 0));
+  kreska(g, '#6c757f', 6, ...q(-0.5, 0, 1.1), ...q(0.25, 0, 1.15));
+  kreska(g, '#2a2f35', 3, ...q(0.25, 0, 1.15), ...q(1.3, 0, 1.2));
+  kreska(g, '#8c959e', 5, ...q(-0.75, 0.55, 0.15), ...q(-0.75, 0.55, 0.5));
+}
+// LOD: pieszy NPC z gotowych klatek tej samej postaci (12 faz kroku, 3 siły ruchu), zamiast rysowania od zera.
+const KLATKI = new Map();
+function rysujPiechura(g, x, y, z) {
+  const am = Math.round(Math.max(0, Math.min(1, z.amp)) * 2), fa = am ? Math.floor(((z.krok / (2 * Math.PI)) % 1 + 1) % 1 * 12) : 0, kl = (z.rola || '') + '|' + z.kier + '|' + am + '|' + fa;
+  let k = KLATKI.get(kl);
+  if (!k) {
+    k = document.createElement('canvas'); k.width = 108; k.height = 120;
+    const h = k.getContext('2d'); h.scale(2.4, 2.4); rysujPostac(h, 22.5, 45, fa / 12 * 2 * Math.PI, z.kier, 'chod', am / 2, PALETY[z.rola] || PALETY.zwiadowca);
+    KLATKI.set(kl, k);
+  }
+  g.drawImage(k, x - 22.5 * 1.15, y - 45 * 1.15, 45 * 1.15, 50 * 1.15);
+}
+
 // ----- Panel oddziału: przyciski stałe (żeby kliknięcie nie ginęło), zmienia się tylko treść -----
 function stanOddzialu() {
   const r = od.rozkaz, n = czlonkowie().length;
   if (!r) return `czeka na rozkaz · ${n} w grupie`;
   const zost = () => { let s = 0, x = od.x, y = od.y; for (const [a, b] of od.trasa.slice(od.i)) { s += Math.hypot(a - x, b - y); x = a; y = b; } return metry(s); };
-  const f = { lacze: 'łącze z mostkiem…', namysl: od.plan && !od.plan.gotowe ? 'narada, sprawdzają trasę…' : 'narada…',
+  const f = { lacze: 'łącze z mostkiem…', zbiorka: 'zbiórka przed wymarszem', namysl: od.plan && !od.plan.gotowe ? 'narada, sprawdzają trasę…' : 'narada…',
     marsz: r.k === 'zamna' ? 'idzie za prowadzonym' : od.czek > 1 ? 'czeka na resztę grupy' : 'w marszu, zostało ' + (od.trasa ? zost() : ''),
     zadanie: r.k === 'przeczesz' && od.trasa ? `przeczesuje, pas ${Math.round(od.i / Math.max(1, od.trasa.length) * 100)}%` : r.k === 'skan' ? 'skanuje' : 'zajmuje pozycje',
     trzyma: 'utrzymuje pozycje' }[od.faza] || '';
@@ -2136,6 +2247,7 @@ function rysuj() {
     if (!z.widoczny || z.lokalny) continue;
     if (z.sm) lista.push({ t: 'npcSmig', x: z.sm.x, y: z.sm.y, z });
     if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
+    if (z.eweb === 1) { const ex = z.x + Math.cos(z.ewebKat) * 1.1, ey = z.y + Math.sin(z.ewebKat) * 1.1; lista.push({ t: 'eweb', x: ex, y: ey, h: wysokosc(ex, ey), kat: z.ewebKat }); }
   }
   if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   for (const o of lista) o.k = o.x + o.y;
@@ -2162,13 +2274,14 @@ function rysuj() {
       rysujBudynek(ctx, o, x, y, przez); widoczneB.push([o, x, y]); continue;
     }
     if (o.t === 'latarnia') widoczneL.push(o);
+    if (o.t === 'eweb') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujEweb(ctx, ex - kx + W / 2, ey - ky + H / 2, o.kat); continue; }
     if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda, smig, PALETY[rola]); continue; }
     if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, PALETY[o.z.rola] || PALETY.zwiadowca); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }
     if (o.t === 'ladownik' && promStan.lot > 2) continue;                       // w powietrzu: rysowany na końcu
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
-    if (o.t === 'npc') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, o.z.krok, o.z.kier, 'chod', o.z.amp, PALETY[o.z.rola] || PALETY.zwiadowca); ctx.restore(); if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
+    if (o.t === 'npc') { rysujPiechura(ctx, x, y + (o.h < 0 ? 3 : 0), o.z); if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp, PALETY[rola]); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
   }
   if (promStan.lot > 2) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }
@@ -2823,7 +2936,7 @@ function rysujTaktyke() {
       const teraz = performance.now(); ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center';
       const cz = czlonkowie(), mowi = (z) => z.dymek && z.dymek.do > teraz;
       for (const z of [...cz.filter((q) => !mowi(q)), ...cz.filter(mowi)]) {
-        const tekst = mowi(z) ? z.dymek.tekst : od.faza === 'namysl' ? '·'.repeat(1 + Math.floor(teraz / 400 + zolnierze.indexOf(z)) % 3) : null;
+        const tekst = mowi(z) ? z.dymek.tekst : od.faza === 'namysl' && (z.dowodzi || z.dr >= DRUZYN) ? '·'.repeat(1 + Math.floor(teraz / 400 + z.nr) % 3) : null;
         if (!tekst) continue;
         const [px, py] = pozycjaZ(z), [a, b0] = naEkranW(px, py, Math.max(0, wysokosc(px, py)) + 3), b = b0 - 8, sz = ctx.measureText(tekst).width + 14;
         ctx.fillStyle = mowi(z) ? 'rgba(4,18,26,.94)' : 'rgba(4,18,26,.6)'; ctx.fillRect(a - sz / 2, b - 14, sz, 19);

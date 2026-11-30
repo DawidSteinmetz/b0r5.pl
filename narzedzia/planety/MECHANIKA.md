@@ -322,10 +322,10 @@ szturmowcem wybranym w panelu „Szturmowiec”; ponowne V albo oddalenie widoku
 
 | Nr | Rozkaz | Co robi grupa |
 |---|---|---|
-| 1 | Marsz do punktu (także prawy przycisk myszy) | idzie w kolumnie, skutery z przodu i z tyłu |
-| 2 | Przeczesać teren | dochodzi do koła o promieniu 65 m i przechodzi je tyralierą (co 5 m) trzema pasami |
-| 3 | Kordon wokół statku | wraca pod prom i staje kręgiem 24 m, skutery 5 m dalej |
-| 4 | Obrona okrężna tutaj | krąg 9 m w obecnym miejscu, twarzą na zewnątrz |
+| 1 | Marsz do punktu (także prawy przycisk myszy) | zbiórka w bloku, potem kolumna czwórkami po śladzie czoła; po 2 skutery na szpicy, w środku i z tyłu |
+| 2 | Przeczesać teren | dochodzi na skraj koła o promieniu 85 m i przechodzi je raz jedną tyralierą (ok. 165 m, dwa rzuty); każda drużyna ma swój pas |
+| 3 | Kordon wokół statku | wraca pod prom i staje kręgiem 30 m, skutery 5 m dalej; sektor i 2 E-Weby na drużynę |
+| 4 | Obrona okrężna tutaj | krąg 18 m w obecnym miejscu (tuż przy promie kordon 30 m), sektor i 2 E-Weby na drużynę, dowodzenie w środku |
 | 5 | Skan terenu z miejsca | stoi bez ruchu do końca skanu (600 m) |
 | 6 | Powrót pod prom | zbiórka przy rampie |
 | 7 | Za prowadzonym szturmowcem | idzie za szturmowcem, którego prowadzi gracz |
@@ -339,14 +339,23 @@ więcej. Kwestie w dymkach i dzienniku łączności to szablony z danymi tej tra
 lasu, brody) i pory dnia. Gdy celu nie da się osiągnąć, grupa mówi o tym i podchodzi najbliżej, jak się da. Cel na
 głębokiej wodzie przenosi się na brzeg do 150 m albo rozkaz jest odrzucany.
 
-**Zawsze w grupie.** Wszyscy trzymają miejsca w szyku wokół wspólnej kotwicy. Kotwica zwalnia, gdy ludzie zostają z
+**Zawsze w grupie.** Wszyscy trzymają miejsca w szyku wokół wspólnej kotwicy. Przed marszem i po nim grupa zbiera się w bloku. Kotwica zwalnia, gdy ludzie zostają z
 tyłu, i staje, gdy ktoś jest dalej niż 20 m od swojego miejsca. Po 20 s czekania grupa raz zmienia trasę, a potem
-melduje, że nie utrzyma szyku (w czasie przeczesywania pomija fragment). Kto przez 2 s się nie przesunie, przez 2,5 s
-przeciska się między drzewami i ludźmi. Marsz 3,4 m/s, przeczesywanie 1,8 m/s. Grupa odkrywa holomapę swoimi oczami.
+melduje, że nie utrzyma szyku (w czasie przeczesywania po 45 s pomija fragment). Kto przez 2 s się nie przesunie, przez 2,5 s
+przeciska się między drzewami i ludźmi. Gdy to nie pomoże, a miejsce jest dalej niż 15 m, wraca na 12 s do środka grupy;
+w postoju zostaje tam, gdzie stoi. Marsz 3,4 m/s, przeczesywanie 1,8 m/s. Grupa odkrywa holomapę swoimi oczami.
 
-**Prom Sentinel** (dane w panelu, rysunek promu bez zmian): 54–75 żołnierzy, 6 skuterów 74-Z, 12 ciężkich blasterów
-E-Web, załoga 5. Oddział to 12 ludzi i 4 skutery, więc zostają 42–63 miejsca. Większy desant i E-Weby w polu nie są
-jeszcze w grze (API ma 12 miejsc).
+**Pełny Sentinel: załoga skanująco-poszukiwawcza.** Na powierzchnię schodzi 75 ludzi: 6 drużyn po 12 i 3 osoby
+dowodzenia. Sześć osób jedzie na skuterach 74-Z (miejsca 8–13). Pierwszy pieszy drużyny nią dowodzi; w naradzie
+mówią dowódca i dowódcy drużyn. Załoga promu (5 osób) zostaje na pokładzie. Miejsca 0–11
+(drużyna 1) mogą prowadzić gracze, zgodnie z API; pozostałe 63 osoby to NPC. Wyjście z rampy trwa ok. 23 s: piesi
+spoza pierwszej ósemki schodzą trzema strumieniami.
+
+**E-Weby:** 12, po 2 na drużynę. Rozstawiają się przez 4 s w kordonie i obronie okrężnej, a przed wymarszem są
+składane. To na razie element obrazu i meldunku, bez walki. Rysunek jest własny i uproszczony (trójnóg i działo).
+
+**Wydajność:** piesi NPC są rysowani z gotowych klatek tej samej postaci (12 faz kroku), a miejsce w szyku liczy się
+raz na krok. W oknie 1024 × 768 klatka przy 75 postaciach to ok. 6–7,4 ms (przy 12 ok. 4,4 ms).
 
 W grze wieloosobowej rozkazy i ruch NPC są na razie lokalne, a graczy z sieci rozkazy nie ruszają.
 

@@ -691,3 +691,10 @@ czasu serwera, a szturmowcy dochodzą na miejsca jak w rozdz. 16. Po otwarciu wi
 pojawia się od razu tam, gdzie powinien być. Ikony rozkazów, narada i prowadzenie szturmowca (V, dla dowodzących)
 zostają. Prowadzonego szturmowca widzi tylko ten gracz, a po zamknięciu widoku wraca on do oddziału. Rozkazu
 „Za prowadzonym szturmowcem” i próbek w konsoli nie ma.
+
+**„Podążaj za”** w czasie lotu otwiera ten sam widok. Na kuli widać prom w drodze od okrętu nad lądowisko, a w atmosferze
+widok schodzi coraz niżej. Na 4,6 s przed dotknięciem ziemi (`ZEJSCIE_S`) rusza animacja lądowania i wyjścia oddziału,
+zgrana z czasem serwera. Kto dołączy w jej trakcie, zobaczy ją od właściwej chwili, a kto później, od razu oddział. Na kuli
+miejsce okrętu i tor lotu są poglądowe, dokładne są etapy i czasy. Można też czekać na pulpicie: konto, które wysłało
+prom, dostaje powiadomienie o lądowaniu, o powrocie do hangaru i o tym, że prom nie zastał okrętu. „Widok planety” i
+zamknięcie konsoli działają w każdej chwili.

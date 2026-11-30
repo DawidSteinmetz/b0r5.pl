@@ -201,6 +201,13 @@ function desant_sprawdz(int $okret, array $we, int $teraz): array
 
 // ---------- przebieg ----------
 
+// Powiadomienie (migracja 099) dla konta, które wysłało Sentinela. Błąd trafia tylko do dziennika.
+function desant_powiadom(array $d, string $co, string $tresc): void
+{
+    try { patrol_powiadom((string) $d['wydal_login'], 'desant', 'Sentinel ' . (int) $d['numer'] . ' ' . $co, $tresc, (int) $d['okret_id']); }
+    catch (Throwable $e) { dziennik_bledow('powiadomienie o desancie: ' . $e->getMessage()); }
+}
+
 // Domyka loty, których czas minął. Woła to też ruch flot, zanim przesunie okręty: prom, który zdążył przed odlotem,
 // jest wtedy w hangarze. Jeśli okrętu nie ma już przy planecie, prom wraca na lądowisko.
 function desant_domknij(): void
@@ -208,7 +215,7 @@ function desant_domknij(): void
     if (!desant_dostepny()) return;
     $db = polaczenie_bazy();
     $teraz = czas_teraz();
-    $q = $db->prepare('SELECT id, planeta_id, cel_x, cel_y, wydal_login, ladowanie_utc FROM desanty WHERE aktywny=1 AND wyladowano=0 AND ladowanie_utc<=? ORDER BY ladowanie_utc, id');
+    $q = $db->prepare('SELECT id, okret_id, numer, planeta_id, cel_x, cel_y, wydal_login, ladowanie_utc FROM desanty WHERE aktywny=1 AND wyladowano=0 AND ladowanie_utc<=? ORDER BY ladowanie_utc, id');
     $q->execute([czas_utc($teraz)]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
         // Pierwsze lądowanie na odkrytej planecie trafia do katalogu (etap 3). Najpierw katalog, potem znacznik: po błędzie zapis się ponowi.
@@ -216,14 +223,18 @@ function desant_domknij(): void
             $db->prepare('UPDATE planety_odkrycia SET lad_x=?, lad_y=?, lad_konto=?, lad_utc=? WHERE ziarno=? AND lad_utc IS NULL')
                 ->execute([(float) $d['cel_x'], (float) $d['cel_y'], (string) $d['wydal_login'], $d['ladowanie_utc'], (int) $r['ziarno']]);
         }
-        $db->prepare('UPDATE desanty SET wyladowano=1 WHERE id=? AND wyladowano=0')->execute([(int) $d['id']]);
+        $u = $db->prepare('UPDATE desanty SET wyladowano=1 WHERE id=? AND wyladowano=0');
+        $u->execute([(int) $d['id']]);
+        if ($u->rowCount()) desant_powiadom($d, 'wylądował', 'Oddział wychodzi na powierzchnię i czeka na rozkazy.');
     }
-    $q = $db->prepare('SELECT id, okret_id, planeta_id, powrot_do_utc FROM desanty WHERE aktywny=1 AND powrot_do_utc<=?');
+    $q = $db->prepare('SELECT id, okret_id, numer, planeta_id, wydal_login, powrot_do_utc FROM desanty WHERE aktywny=1 AND powrot_do_utc<=?');
     $q->execute([czas_utc($teraz)]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
         $w_hangarze = desant_okret_przy((int) $d['okret_id'], (int) $d['planeta_id'], czas_z_utc($d['powrot_do_utc']));
-        $db->prepare($w_hangarze ? 'UPDATE desanty SET aktywny=NULL, zakonczono_utc=powrot_do_utc WHERE id=? AND aktywny=1'
-            : 'UPDATE desanty SET powrot_od_utc=NULL, powrot_do_utc=NULL WHERE id=? AND aktywny=1')->execute([(int) $d['id']]);
+        $u = $db->prepare($w_hangarze ? 'UPDATE desanty SET aktywny=NULL, zakonczono_utc=powrot_do_utc WHERE id=? AND aktywny=1'
+            : 'UPDATE desanty SET powrot_od_utc=NULL, powrot_do_utc=NULL WHERE id=? AND aktywny=1 AND powrot_do_utc IS NOT NULL');
+        $u->execute([(int) $d['id']]);
+        if ($u->rowCount()) desant_powiadom($d, $w_hangarze ? 'jest w hangarze' : 'nie zastał okrętu', $w_hangarze ? 'Oddział wrócił na pokład.' : 'Prom wrócił na lądowisko. Oddział rozbija obóz i czeka.');
     }
 }
 

@@ -1517,7 +1517,7 @@ function desantKrok(dt) {
   }
   const c = promNaSwiat(-8 - ss(6, 13, t) * 8, 0);                    // kamera powoli przesuwa się za oddziałem
   kamera.x += (c[0] - kamera.x) * Math.min(1, dt * 2); kamera.y += (c[1] - kamera.y) * Math.min(1, dt * 2);
-  if (t >= T_KONIEC) desantKoniec();
+  if (t >= T_KONIEC) desantKoniec(ODDZIAL);
 }
 function desantKoniec(cicho) {
   desant.t = Math.max(desant.t, T_KONIEC);
@@ -2018,23 +2018,45 @@ function przeniesZ(z, x, y) {
   if (z.jazda && z.sm) { z.sm.x = x; z.sm.y = y; z.sm.h = Math.max(0, wysokosc(x, y)) + 0.9; }
   z.x = x; z.y = y; z.od0 = null; z.luz = z.spr = z.stoi = 0; z.dosc = null; z.zgub = 0;
 }
-function oddzialDane(d) {                              // dane z konsoli; pierwsze otwierają widok powierzchni
-  if (![d.teraz, d.prom?.x, d.prom?.y, d.oddzial?.x, d.oddzial?.y].every(Number.isFinite) || !P) return;
-  const pierwsze = !konsola.desant;
+const ZEJSCIE_S = 4.6;                                 // tyle przed dotknięciem ziemi zaczyna się animacja lądowania (desantKrok)
+function oddzialDane(d) {                              // dane z konsoli; w locie oddzial = null i widok śledzi prom
+  if (![d.teraz, d.prom?.x, d.prom?.y, d.lot?.ladowanie].every(Number.isFinite) || !Array.isArray(d.lot.etapy) || !P) return;
   konsola.desant = d; konsola.przes = d.teraz - Date.now() / 1000;
   if (typeof d.okret === 'string' && d.okret) ISD = d.okret.slice(0, 60);
-  if (!d.prowadzi && !dowodzenie && !pierwsze) wlaczDowodzenie(true);
-  if (!pierwsze) return;
-  orbita.aktywna = false; orbitaUI();
+  if (ladownik) { if (!d.prowadzi && !dowodzenie) wlaczDowodzenie(true); return; }
+  if (serwerTeraz() >= d.lot.ladowanie - ZEJSCIE_S) oddzialWejdz();
+  else if (!konsola.znaczniki.length) widok.sledz = true;                 // początek śledzenia lotu
+}
+function oddzialWejdz() {                              // na powierzchnię: animacja lądowania od właściwej chwili albo od razu oddział
+  const d = konsola.desant, t = serwerTeraz() - (d.lot.ladowanie - ZEJSCIE_S);
+  konsola.znaczniki = []; orbita.aktywna = false; orbitaUI();
   wyladuj(S, [d.prom.x, d.prom.y]);
+  if (t < T_KONIEC) {
+    konsola.klucz = 'desant';                            // po wyjściu z promu oddział idzie na miejsca pieszo
+    for (let u = 0; u < t; u += 0.1) desantKrok(Math.min(0.1, t - u));
+    return;
+  }
   desantKoniec(true);
   od.log.length = 0; for (const z of zolnierze) z.dymek = null;
-  kamera.x = d.oddzial.x; kamera.y = d.oddzial.y; widok.q = widok.cel = Q0; widok.sledz = true;
+  const e = oddzialEtap(); kamera.x = e.x; kamera.y = e.y; widok.q = widok.cel = Q0; widok.sledz = true;
+}
+// Lot Sentinela na kuli: od okrętu nad lądowisko. W atmosferze widok schodzi coraz niżej, potem rusza animacja lądowania.
+function lotKrok() {
+  const d = konsola.desant, t = serwerTeraz();
+  if (t >= d.lot.ladowanie - ZEJSCIE_S) { oddzialWejdz(); return; }
+  const czesc = (n) => { const e = d.lot.etapy.find((q) => q.etap === n); return e ? ogran((t - e.od) / Math.max(1, e.do - e.od), 0, 1) : 1; };
+  const atm = czesc('atmosfera'), f = 0.9 * ss(0, 1, czesc('przelot')) + 0.1 * atm, [ix, iy] = widok.isd;
+  const x = zawinDx(ix + zawinDx(d.prom.x - ix) * f), y = iy + (d.prom.y - iy) * f;
+  konsola.znaczniki = [{ x, y, nazwa: String(d.nazwa || 'Sentinel'), stan: 'w_locie' }];
+  orbita.cel = [d.prom.x, d.prom.y];
+  if (!widok.sledz) return;                              // gracz przesunął widok: kamera zostaje tam, gdzie ją zostawił
+  const k = 0.12; kamera.x = zawinDx(kamera.x + zawinDx(x - kamera.x) * k); kamera.y += (y - kamera.y) * k;
+  widok.cel = Math.exp(Math.log(qKuli(1.4)) + (Math.log(2) - Math.log(qKuli(1.4))) * ss(0, 1, atm));
 }
 const obokPromu = (x, y) => Math.hypot(x - ladownik.x, y - ladownik.y) < 45;
 function oddzialRozstaw(x, y) { if (obokPromu(x, y)) rozstaw(ladownik.x, ladownik.y, R_KORDON); else rozstaw(x, y, R_OBRONA); }
 function oddzialEtap() {                               // {etap, r, x, y, kat, slad, droga} w tej chwili
-  const s = konsola.desant.oddzial, r = s.rozkaz, t = serwerTeraz();
+  const s = konsola.desant.oddzial || { ...konsola.desant.prom, rozkaz: null }, r = s.rozkaz, t = serwerTeraz();   // tuż po lądowaniu: jeszcze bez danych oddziału
   if (!r) return { etap: 'oboz', r: null, x: s.x, y: s.y };
   if (t < r.narada_do) return { etap: 'narada', r, x: r.trasa[0][0], y: r.trasa[0][1] };
   if (t < r.marsz_do) return { etap: 'marsz', r, ...naLamanej(r.trasa, (t - r.narada_do) / Math.max(1, r.marsz_do - r.narada_do)) };
@@ -2431,7 +2453,13 @@ function kierunek() {
 
 function ruch(dt) {
   siec.krok(dt); chmuryKrok();
-  if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
+  if (desant.aktywny) {
+    if (ODDZIAL) {                                       // animacja idzie za czasem serwera, także przy małej liczbie klatek
+      const c = serwerTeraz() - (konsola.desant.lot.ladowanie - ZEJSCIE_S);
+      while (desant.aktywny && desant.t < c) desantKrok(ogran(c - desant.t, 0.01, 0.1));
+    } else desantKrok(dt);
+    odkrywaj(); return;
+  }
   npcKrok(dt);
   if (dowodzenie) {                                      // mostek ISD: kamera śledzi grupę albo jest przesuwana
     odbijGracza();
@@ -3531,6 +3559,7 @@ function orbitaObroc(dx, dy) {
 }
 function orbitaKlik(mx, my) {
   if (widokTryb() === 'kula' && orbitaMini(mx, my)) return;
+  if (ODDZIAL) return;                                  // śledzenie lotu: cel jest już wybrany
   if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
   if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować. Można ją badać tylko z orbity.'); return; }
   const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
@@ -3745,6 +3774,7 @@ function petla(t) {
     if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
     orbitaSkan();
     if (orbita.aktywna) { if (!KONSOLA) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    if (ODDZIAL && konsola.desant && !ladownik) lotKrok();
     widokKrok(dt); rysujWidok();
   } catch (e) {
     if (e.message !== bladOst) { bladOst = e.message; console.error(e); komunikat('Błąd obrazu: ' + e.message + '. Zgłoś go MG i odśwież stronę.'); }

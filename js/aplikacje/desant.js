@@ -35,12 +35,13 @@ export default {
     const znaczniki = () => doKuli({ typ: 'znaczniki', okret: d.okret.nazwa, lista: d.desanty.filter((x) => x.planeta_id === d.planeta?.id).map((x) => ({ x: x.x, y: x.y, nazwa: x.nazwa, stan: x.stan })) });
     const zapomnijCel = () => { cel = plan = null; numerPlanu++; doKuli({ typ: 'bez_celu' }); };
 
-    const obserwowany = () => d.desanty.find((x) => x.id === podglad && x.oddzial && x.stan === 'na_powierzchni' && x.planeta_id === d.planeta?.id);
+    const obserwowany = () => d.desanty.find((x) => x.id === podglad && (x.stan === 'w_locie' || (x.stan === 'na_powierzchni' && x.oddzial)) && x.planeta_id === d.planeta?.id);
     const daneOddzialu = () => {
       const x = obserwowany(); if (!x) return;
       const o = x.oddzial;
-      doKuli({ typ: 'oddzial', teraz: teraz(), okret: d.okret.nazwa, prom: { x: x.x, y: x.y }, oddzial: { x: o.x, y: o.y, rozkaz: o.rozkaz },
-        przy_okrecie: x.przy_okrecie, odmowa: wRozkazie ? 'Rozkaz w drodze.' : o.odmowa, prowadzi: d.rozkazy || !!o.porucznik?.ja });
+      doKuli({ typ: 'oddzial', teraz: teraz(), okret: d.okret.nazwa, nazwa: x.nazwa, prom: { x: x.x, y: x.y }, lot: { ladowanie: x.ladowanie, etapy: x.etapy },
+        oddzial: o ? { x: o.x, y: o.y, rozkaz: o.rozkaz } : null, przy_okrecie: x.przy_okrecie,
+        odmowa: wRozkazie ? 'Rozkaz w drodze.' : o ? o.odmowa : 'Oddział opuszcza Sentinela.', prowadzi: d.rozkazy || !!o?.porucznik?.ja });
     };
 
     // Ramka ładuje się tylko przy zmianie planety, jej wyglądu albo oglądanego oddziału.
@@ -128,7 +129,6 @@ export default {
     }
     function oddzial(x) {
       const o = x.oddzial; if (!o || x.stan !== 'na_powierzchni') return null;
-      const mozna = x.planeta_id === d.planeta?.id && d.planeta?.widok && x.przy_okrecie;
       const wybor = d.zaloga ? h('select', { 'aria-label': `Porucznik: ${x.nazwa}`, disabled: wRozkazie }, h('option', { value: '' }, 'dowodzi kapitan'),
         ...(o.porucznik && !d.zaloga.some((k) => k.login === o.porucznik.login) ? [h('option', { value: o.porucznik.login }, `${o.porucznik.postac} (poza pokładem)`)] : []),
         ...d.zaloga.map((k) => h('option', { value: k.login }, k.postac))) : null;
@@ -137,10 +137,14 @@ export default {
         wybor ? h('div.rzad', wybor, h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
           if (wybor.value !== (o.porucznik?.login || '')) rozkaz('desant_porucznik', { id: x.id, login: wybor.value }, () => (wybor.value ? `${x.nazwa}: oddział przejmuje porucznik.` : `${x.nazwa}: oddziałem dowodzi kapitan.`));
         } }, 'Przydziel'))
-          : h('div.desant-wiersz', h('span', 'Porucznik'), h('b', o.porucznik ? (o.porucznik.ja ? 'Ty' : o.porucznik.postac) : 'nie wyznaczono')),
-        mozna ? h('div.rzad', podglad === x.id
-          ? h('button.przycisk.maly', { type: 'button', onclick: () => { podglad = null; ustawKule(); rysuj(); } }, 'Widok planety')
-          : h('button.przycisk.maly', { type: 'button', onclick: () => { podglad = x.id; ustawKule(); rysuj(); } }, 'Obserwuj oddział')) : null);
+          : h('div.desant-wiersz', h('span', 'Porucznik'), h('b', o.porucznik ? (o.porucznik.ja ? 'Ty' : o.porucznik.postac) : 'nie wyznaczono')));
+    }
+    // W locie „Podążaj za”, po lądowaniu „Obserwuj oddział”. To ten sam widok, więc lądowanie ogląda się bez przerwy.
+    function przyciskPodgladu(x) {
+      if (x.stan === 'powrot' || x.planeta_id !== d.planeta?.id || !d.planeta?.widok || !x.przy_okrecie) return null;
+      const wlacz = (id) => { if (id) zapomnijCel(); podglad = id; pokaz(''); ustawKule(); rysuj(); };
+      return h('div.rzad', podglad === x.id ? h('button.przycisk.maly', { type: 'button', onclick: () => wlacz(null) }, 'Widok planety')
+        : h('button.przycisk.maly', { type: 'button', onclick: () => wlacz(x.id) }, x.stan === 'w_locie' ? 'Podążaj za' : 'Obserwuj oddział'));
     }
     function sentinel(x) {
       const wraca = d.rozkazy && x.stan === 'na_powierzchni' && x.przy_okrecie, wolno = wraca && x.gotowy !== false;
@@ -150,6 +154,7 @@ export default {
         h('div.desant-pasek', h('i', { 'data-pasek': '' })),
         x.stan !== 'w_locie' && !x.przy_okrecie ? h('div.desant-odmowa', 'Okręt nie jest przy tej planecie.') : null,
         oddzial(x),
+        przyciskPodgladu(x),
         wraca && !wolno ? h('div.slaby', 'Powrót na okręt, gdy oddział wróci pod prom.') : null,
         wolno ? h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => rozkaz('desant_powrot', { id: x.id }, () => `${x.nazwa} wraca na okręt.`) }, 'Powrót na okręt') : null);
     }

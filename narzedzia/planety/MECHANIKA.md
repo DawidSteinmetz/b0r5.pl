@@ -193,7 +193,7 @@ Holomapa pokazuje innych graczy na zielono. Skan, próbki i odkryta mapa są na 
 
 Adres API można też podać przed skryptem: `window.PLANETY_API = '/api/'`.
 
-**API (`api/planety.php`, migracja `082_planety_wyprawy.sql`):**
+**API (`api/planety.php`, migracja `116_planety_wyprawy.sql`):**
 
 - `POST api/?a=wyprawa_dolacz {ziarno, slot, rola}` dołącza do wyprawy na tę planetę (aktywna w ostatnich
   30 min) albo zakłada nową. Zwraca `{wyprawa, slot, start_s, gracze}`. Zajęte miejsce: pierwsze wolne,

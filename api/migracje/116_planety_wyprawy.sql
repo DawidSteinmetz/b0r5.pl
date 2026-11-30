@@ -28,5 +28,5 @@ CREATE TABLE IF NOT EXISTS planety_wyprawy_gracze (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO schema_migracje (wersja, opis)
-VALUES ('v082-planety-wyprawy', 'Wyprawy na dzikie planety z ziarna: wspólny desant, miejsca w oddziale i ruch graczy')
+VALUES ('v116-planety-wyprawy', 'Wyprawy na dzikie planety z ziarna: wspólny desant, miejsca w oddziale i ruch graczy')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);

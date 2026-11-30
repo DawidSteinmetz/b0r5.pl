@@ -1,7 +1,7 @@
 <?php
 // Wyprawy na dzikie planety z ziarna (narzedzia/planety/MECHANIKA.md 12). Teren, obiekty i desant liczy przeglądarka
 // z ziarna (narzedzia/planety/prototyp/index.html), serwer tylko łączy graczy: kto jest na której planecie, które
-// miejsce w oddziale zajmuje (0–7 piesi, 8–11 na śmigaczach) i gdzie jest. Migracja 082.
+// miejsce w oddziale zajmuje (0–7 piesi, 8–11 na śmigaczach) i gdzie jest. Migracja 116.
 //
 //   POST api/?a=wyprawa_dolacz {ziarno, slot?, rola}  → {wyprawa, slot, start_s, gracze}
 //        dołącza do trwającej wyprawy na tę planetę (aktywność w ostatnich 30 min) albo zakłada nową; slot zajęty
@@ -121,7 +121,7 @@ function obsluz_planety(string $akcja, bool $post): void
     if (!in_array($akcja, ['wyprawa_dolacz', 'wyprawa_stan', 'wyprawa_opusc'], true)) return;
     if (!$post) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();
-    if (!planety_dostepne()) blad('Zaimportuj api/migracje/082_planety_wyprawy.sql.', 503);
+    if (!planety_dostepne()) blad('Zaimportuj api/migracje/116_planety_wyprawy.sql.', 503);
     $we = wejscie();
     if ($akcja === 'wyprawa_dolacz') planety_dolacz($u, $we);
     if ($akcja === 'wyprawa_stan') planety_stan($u, $we);

@@ -533,6 +533,10 @@ function oznacz(i, j, poziom) {
   mapa.znane[k] = poziom;
   const x = (i + 0.5) * MK, y = (j + 0.5) * MK, h = wysokosc(x, y);
   let kol;
+  if (!by) {                                                   // poziomice co 8 m: przy pierwszym poznaniu komórki, wzrokiem albo skanem
+    const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
+    if (poziomica) { mapa.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.8)'; mapa.gp.fillRect(u, v, 1, 1); }
+  }
   if (poziom === 2) {
     mapa.odkryte++; if (by === 1) mapa.skan--;
     const b = biom(h, wilgotnosc(x, y));
@@ -540,12 +544,12 @@ function oznacz(i, j, poziom) {
     else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
     else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
     else kol = barwaGruntu(b, 0);
-    kol = mieszaj(kol.map((c) => c * (0.85 + Math.min(1, Math.max(0, h) / 60) * 0.35)), [110, 225, 255], 0.18);
+    // wysokość w odcieniu: nisko ciemniej, wysoko jaśniej, plus lekkie pasy co 8 m
+    const jasn = (0.62 + Math.min(1, Math.max(0, h) / 50) * 0.75) * (h >= 0 && Math.floor(h / 8) % 2 ? 0.92 : 1);
+    kol = mieszaj(kol.map((c) => c * jasn), [110, 225, 255], 0.18);
   } else {
     mapa.skan++;
-    const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
     kol = h < 0 ? mieszaj([20, 80, 130], [6, 26, 56], Math.min(1, -h / 10)) : mieszaj([30, 110, 140], [150, 240, 255], Math.min(1, h / 60));
-    if (poziomica) { mapa.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.85)'; mapa.gp.fillRect(u, v, 1, 1); }   // poziomice: osobna warstwa, widoczna też na odkrytym
   }
   mapa.g.fillStyle = rgb(kol); mapa.g.fillRect(u, v, 1, 1);
 }
@@ -639,7 +643,7 @@ function rysujMapeW() {
   ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 150);
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
-  const leg = [['rgb(150,190,120)', 'odkryte (byłeś w zasięgu wzroku)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
+  const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
   leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
   const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
   ctx.fillStyle = '#cfeff8';

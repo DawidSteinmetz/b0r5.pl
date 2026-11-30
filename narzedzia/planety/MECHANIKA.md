@@ -312,15 +312,43 @@ wokół środków rozstawionych z ziarna, zniekształcone szumem; 8–12 coraz d
 wulkaniczne z kraterem. W grze wieloosobowej presety z adresu nie są jeszcze przekazywane innym graczom (ten sam
 adres = ta sama planeta).
 
-## 16. Rozkazy z holomapy
+## 16. Dowodzenie z ISD: rozkazy dla całego oddziału
 
-Przy otwartej holomapie (M) panel „Oddział · rozkazy” pokazuje 12 szturmowców i ich stan. Szturmowca wybiera się z
-listy albo kliknięciem jego znacznika na mapie (wtedy od razu czeka na cel). Rozkazy: **Idź do** (kliknięcie celu
-na mapie), **Stój**, **Do mnie**, **Prowadź go** (gracz przejmuje sterowanie, poprzedni szturmowiec zostaje jako
-NPC). NPC idzie pieszo (dalej niż 40 m biegiem) albo leci śmigaczem, obchodzi przeszkody jak gracz, po 3 s bez
-drogi melduje, że nie przejdzie; pieszy nie przyjmie celu w głębokiej wodzie. Po drodze odkrywa holomapę swoimi
-oczami (40 m pieszo, 60 m na śmigaczu). Graczy z sieci nie można wybrać. W grze wieloosobowej rozkazy i ruch NPC
-są na razie lokalne (każdy gracz widzi własne).
+Po desancie gracz jest na mostku ISD („ISD Walako”, na orbicie prosty klin z podpisem i linią łącza) i dowodzi
+całym oddziałem. Pojedynczym szturmowcom nie wydaje się rozkazów. Klawisz **V** (albo przycisk) przejmuje sterowanie
+szturmowcem wybranym w panelu „Szturmowiec”; ponowne V albo oddalenie widoku wraca na mostek, a szturmowiec do grupy.
+
+**Rozkazy ogólne** to ikony w panelu „Łączność” (klawisze 1–8):
+
+| Nr | Rozkaz | Co robi grupa |
+|---|---|---|
+| 1 | Marsz do punktu (także prawy przycisk myszy) | idzie w kolumnie, skutery z przodu i z tyłu |
+| 2 | Przeczesać teren | dochodzi do koła o promieniu 65 m i przechodzi je tyralierą (co 5 m) trzema pasami |
+| 3 | Kordon wokół statku | wraca pod prom i staje kręgiem 24 m, skutery 5 m dalej |
+| 4 | Obrona okrężna tutaj | krąg 9 m w obecnym miejscu, twarzą na zewnątrz |
+| 5 | Skan terenu z miejsca | stoi bez ruchu do końca skanu (600 m) |
+| 6 | Powrót pod prom | zbiórka przy rampie |
+| 7 | Za prowadzonym szturmowcem | idzie za szturmowcem, którego prowadzi gracz |
+| 8 | Stój | zatrzymuje się od razu, bez narady |
+
+Rozkazy 1 i 2 wymagają wskazania miejsca: na terenie, na zdjęciu z orbity, na kuli albo na holomapie.
+
+**Namysł.** Rozkaz dociera łączem po ok. 1,2 s. Oddział staje i naradza się, zwykle 8–15 s. W tym czasie liczy trasę
+(A* po siatce terenu, porcjami na klatkę): omija głęboką wodę i urwiska, a las, bagno, bród i stromizna kosztują
+więcej. Kwestie w dymkach i dzienniku łączności to szablony z danymi tej trasy (długość, obejście, podejścia, udział
+lasu, brody) i pory dnia. Gdy celu nie da się osiągnąć, grupa mówi o tym i podchodzi najbliżej, jak się da. Cel na
+głębokiej wodzie przenosi się na brzeg do 150 m albo rozkaz jest odrzucany.
+
+**Zawsze w grupie.** Wszyscy trzymają miejsca w szyku wokół wspólnej kotwicy. Kotwica zwalnia, gdy ludzie zostają z
+tyłu, i staje, gdy ktoś jest dalej niż 20 m od swojego miejsca. Po 20 s czekania grupa raz zmienia trasę, a potem
+melduje, że nie utrzyma szyku (w czasie przeczesywania pomija fragment). Kto przez 2 s się nie przesunie, przez 2,5 s
+przeciska się między drzewami i ludźmi. Marsz 3,4 m/s, przeczesywanie 1,8 m/s. Grupa odkrywa holomapę swoimi oczami.
+
+**Prom Sentinel** (dane w panelu, rysunek promu bez zmian): 54–75 żołnierzy, 6 skuterów 74-Z, 12 ciężkich blasterów
+E-Web, załoga 5. Oddział to 12 ludzi i 4 skutery, więc zostają 42–63 miejsca. Większy desant i E-Weby w polu nie są
+jeszcze w grze (API ma 12 miejsc).
+
+W grze wieloosobowej rozkazy i ruch NPC są na razie lokalne, a graczy z sieci rozkazy nie ruszają.
 
 ## 17. Doba planety: dzień i noc
 
@@ -343,7 +371,7 @@ biegunach), szum płaski zszywany jest na pasie 2,5 km przy brzegu mapy. Przy bi
 Kalibracja presetów liczy próbki równomiernie na kuli.
 
 Widok z orbity: skan do tekstury 768 × 384 (≈ 83 m na piksel), z której liczona jest kula w rzucie ortograficznym.
-Przeciąganie myszą obraca kulę, kółko przybliża (do 8×), siatka południków i równoleżników co 30°, oświetlenie
+Przeciąganie myszą obraca kulę, kółko zmienia przybliżenie (rozdz. 21), siatka południków i równoleżników co 30°, oświetlenie
 słońcem nad równikiem (dzień, zmierzch, noc). W rogu płaska mapa obu półkul z ramką widoku; kliknięcie w nią
 obraca kulę w to miejsce. Kliknięcie (bez przeciągania) na lądzie wybiera lądowisko.
 
@@ -434,3 +462,21 @@ z OPEN TTD (`hololink_i1`), tego nie dostają:
   który by ich używał.
 - **Generator gwiazd tła** w PHP odpowiada wersji 2 z `js/rdzen/gwiazdy_tla.js` (środek galaktyki 0, −2131,4).
   Test zgodności: `narzedzia/planety/test_gwiazdy_tla.sh`.
+
+## 21. Ciągły zoom: od całej planety do oddziału
+
+Kółko (albo `+` / `−`) płynnie prowadzi od szturmowców do całej planety i z powrotem, także po lądowaniu. Domyślnie
+**kółko w górę = wyżej**, aż do całej planety; przycisk „Kółko w górę” w panelu odwraca kierunek (zapis w przeglądarce).
+
+| Poziom | Obraz |
+|---|---|
+| cała planeta | kula z rozdz. 18, ISD, łącze i znak oddziału |
+| zdjęcie z orbity | kafelki 64 × 64 px liczone z tego samego wzoru terenu (2–128 m na piksel), znaki, trasa i cel rozkazu |
+| powierzchnia | izometria, dymki narady, trasa na ziemi |
+
+- Widok ma jedną skalę (piksele na metr) i jeden środek. Sąsiednie poziomy przenikają się. Zdjęcie leży płasko
+  przy kuli, a przy powierzchni obraca się i pochyla jak izometria.
+- Z mostka widok przesuwa przeciąganie albo WASD, a **C** wraca do oddziału. Symulacja działa na każdym poziomie;
+  teren koło grupy liczy się także poza kadrem, żeby szturmowcy omijali drzewa.
+- Zdjęcie nie pokazuje wraku, obozu ani jaskini. Poza wzrokiem grupy powierzchnia jest przygaszona, a nie czarna.
+- Przed lądowaniem też można przybliżyć zdjęcie i wskazać na nim lądowisko. Czas ×40 płynie tylko przed lądowaniem.

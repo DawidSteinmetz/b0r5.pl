@@ -26,17 +26,18 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #oddzial { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(44px + env(safe-area-inset-bottom, 0px)); width: min(430px, calc(100vw - 32px));
   max-height: calc(100vh - 400px); overflow: auto; background: rgba(4,18,26,.9); border: 1px solid rgba(120,230,255,.5); padding: 8px 10px; font: 12px var(--mono); color: #cfeff8; z-index: 3; }
 #oddzial h3 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; letter-spacing: .08em; color: #8fe6ff; }
-#oddzial .lista { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
-#oddzial .lista button { display: grid; gap: 0; text-align: left; background: transparent; color: #cfeff8; border: 1px solid transparent; padding: 3px 6px; font: 12px var(--mono); cursor: pointer; }
-#oddzial .lista button:disabled { opacity: .5; cursor: default; }
-#oddzial .lista button.wybrany { border-color: #8fe6ff; background: rgba(120,230,255,.12); }
-#oddzial .lista button small { color: #7fa9b4; font-size: 10px; }
+#oddzial .stan b, #oddzial .prom b { color: #fff; font-weight: 500; }
+#oddzial .log { margin-top: 6px; display: grid; gap: 1px; min-height: 8.4em; align-content: end; } #oddzial .log b { color: #8fe6ff; font-weight: 500; } #oddzial .log .isd b { color: var(--akcent); }
+#oddzial .prom { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(120,230,255,.25); color: #7fa9b4; font-size: 11px; }
 #oddzial .rozkazy { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-#oddzial .rozkazy button { background: transparent; color: #8fe6ff; border: 1px solid #8fe6ff; padding: 5px 9px; font: 600 11px system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+#oddzial .rozkazy button { position: relative; width: 44px; height: 44px; display: grid; place-items: center; background: transparent; color: #8fe6ff; border: 1px solid #8fe6ff; padding: 0; cursor: pointer; }
+#oddzial .rozkazy button svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#oddzial .rozkazy button i { position: absolute; right: 3px; bottom: 1px; font: 600 9px var(--mono); font-style: normal; opacity: .7; }
+#oddzial .rozkazy button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
 #oddzial .rozkazy button.aktywny { background: #8fe6ff; color: #04121a; }
 #oddzial .rozkazy button:disabled { opacity: .4; cursor: default; }
 #oddzial .rada { margin-top: 6px; color: #7fa9b4; }
-@media (max-width: 760px) { #oddzial { max-height: 40vh; bottom: 76px; } #oddzial .lista { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { #oddzial { max-height: 40vh; bottom: 76px; } }
 #akcje { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; }
 #akcje button { position: relative; width: 50px; height: 50px; display: grid; place-items: center; background: var(--panel); border: 1px solid #39424c; color: #cfe3ea; cursor: pointer; padding: 0; }
 #akcje button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -91,12 +92,14 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <div class="przyciski">
     <label for="rola">Rola <select id="rola"><option value="zwiadowca">Zwiadowca</option><option value="naukowiec">Naukowiec</option></select></label>
     <button type="button" id="nowa">Nowa planeta</button>
+    <button type="button" id="kolko"></button>
   </div>
   <div class="w" id="druzyna"></div>
   <div class="przyciski"><label for="slot">Szturmowiec <select id="slot"></select></label></div>
 </div>
 <div id="oddzial" hidden></div>
 <div id="akcje">
+  <button type="button" id="dowodz" title="Mostek ISD / prowadź szturmowca (V)" aria-label="Mostek ISD albo szturmowiec"><svg viewBox="0 0 24 24"><path d="M3 8l18-4-6 8zM15 12l-3 8M9 20h6"/></svg><i>V</i></button>
   <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
   <button type="button" id="zaplon" title="Zapłon silnika śmigacza (Z)" aria-label="Zapłon"><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg><i>Z</i></button>
   <button type="button" id="turbo" title="Turbo za kursorem (T), wymaga zapłonu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
@@ -107,7 +110,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 </div>
 <div id="probki" hidden></div>
 <div id="sledztwo" hidden></div>
-<div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.</span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button><button type="button" id="genPrzycisk">Presety planety</button></div>
+<div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.<br><span id="promOpis"></span></span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button><button type="button" id="genPrzycisk">Presety planety</button></div>
 <div id="generator" hidden></div>
 <div id="komunikat" hidden></div>
 <button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
@@ -1006,6 +1009,7 @@ function przelaczMape() {
 }
 function skanuj() {
   if (mapa.skanuje) return;
+  if (dowodzenie) { uzbroj('skan'); return; }
   if (!wBezruchu()) { komunikat('Skaner działa tylko w bezruchu. Zatrzymaj się.'); return; }
   mapa.skanuje = { t0: performance.now(), x: gracz.x, y: gracz.y, r: 0 };
   komunikat('Skanowanie…');
@@ -1074,22 +1078,17 @@ function rysujMapeW() {
   }
   if (!gracz.jazda && gracz.maSmig) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
   for (const z of zolnierze) if (z.zdalny) znacznik(z.x, z.y, '#7dffb0', z.nick || 'GRACZ');
-  zolnierze.forEach((z, i) => {                                                    // szturmowcy z oddziału (NPC) i ich rozkazy
-    if (!z.widoczny || z.lokalny || z.zdalny) return;
-    const [x, y] = pozycjaZ(z), [a, b] = naEkran(x, y), wyb = i === rozkazy.wybrany;
-    if (z.rozkaz) {
-      const [c, d] = naEkran(...z.rozkaz);
-      ctx.strokeStyle = wyb ? 'rgba(143,230,255,.95)' : 'rgba(143,230,255,.45)'; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(c - 4, d - 4); ctx.lineTo(c + 4, d + 4); ctx.moveTo(c + 4, d - 4); ctx.lineTo(c - 4, d + 4); ctx.stroke();
-    }
-    ctx.fillStyle = wyb ? '#ffffff' : '#8fe6ff'; ctx.beginPath(); ctx.arc(a, b, wyb ? 4 : 3, 0, 7); ctx.fill();
-    if (wyb) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(a, b, 10, 5, 0, 0, 7); ctx.stroke(); }
-    if (wyb || mapa.zoom >= 1.2) { ctx.fillStyle = wyb ? '#ffffff' : 'rgba(143,230,255,.8)'; ctx.fillText(nazwaSlotu(i).toUpperCase(), a + 8, b - 4); }
-  });
+  ctx.fillStyle = '#8fe6ff';                                                       // oddział, jego trasa i cel rozkazu
+  for (const z of zolnierze) if (podRozkazami(z)) { const [a, b] = naEkran(...pozycjaZ(z)); ctx.beginPath(); ctx.arc(a, b, 3, 0, 7); ctx.fill(); }
+  if (od.trasa && od.i < od.trasa.length) {
+    ctx.strokeStyle = 'rgba(255,214,120,.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]); ctx.beginPath();
+    for (const q of [[od.x, od.y], ...od.trasa.slice(od.i)]) ctx.lineTo(...naEkran(...q));
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (od.rozkaz && od.rozkaz.x != null && od.faza !== 'trzyma') znacznik(od.rozkaz.x, od.rozkaz.y, '#ffd278', od.rozkaz.n.toUpperCase(), 'romb');
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
   ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
-  znacznik(gracz.x, gracz.y, '#ffffff', 'TY');
+  znacznik(gracz.x, gracz.y, '#ffffff', dowodzenie ? 'ODDZIAŁ' : 'TY');
   // Linie skanowania hologramu.
   ctx.fillStyle = 'rgba(120,230,255,.035)'; for (let y = (t * 30) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
   // Nagłówek i legenda.
@@ -1105,7 +1104,7 @@ function rysujMapeW() {
   ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · spod chmur ${km2(mapa.chmury)} km²`, L, T + 134);
   ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 152);
   ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
-  ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj · klik: szturmowiec albo cel rozkazu', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
+  ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj · klik: cel rozkazu', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
   ctx.textAlign = 'left';
 }
 
@@ -1359,14 +1358,16 @@ function desantKoniec(cicho) {
     o.x = o.cel[0]; o.y = o.cel[1]; o.widoczny = true; o.amp = 0;
   }
   desant.aktywny = false;
-  przejmijSlot(gracz.slot);
+  przejmijSlot(gracz.slot); wlaczDowodzenie(true);
+  od.sx = ladownik.x; od.sy = ladownik.y; [od.x, od.y] = przyRampie(); od.kat = PROM_KAT + Math.PI;
+  meldunek(znakZ(zolnierze[0]), 'Oddział na ziemi. Czekamy na rozkazy.', zolnierze[0]);
   document.getElementById('pomin').hidden = true;
-  if (!cicho) komunikat((gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.') + ' Skan spod chmur na holomapie (M).');
+  if (!cicho) komunikat(`Desant zakończony. Dowodzisz z mostka ${ISD}: wybierz rozkaz ikoną.`);
 }
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
   const z = zolnierze[s]; if (!z) return;
-  gracz.slot = s; z.lokalny = true; z.zdalny = false; z.rozkaz = null;
+  gracz.slot = s; z.lokalny = true; z.zdalny = false;
   gracz.maSmig = !!z.sm; gracz.cel = null; gracz.krok = z.krok; gracz.kier = z.kier; gracz.amp = 0;
   if (z.sm) { Object.assign(smig, z.sm, { vx: 0, vy: 0, woda: WODA_S }); z.sm = smig; }
   gracz.jazda = !!z.sm && z.jazda;
@@ -1381,106 +1382,418 @@ function oddajSlot() {
 }
 function zmienSlot(s) {
   if (s === gracz.slot || s < 0 || s >= SLOTY) return;
-  if (desant.aktywny || !zolnierze.length) { gracz.slot = s; siec.odswiezPanel(); return; }
+  if (desant.aktywny || dowodzenie || !zolnierze.length) { gracz.slot = s; siec.odswiezPanel(); return; }
   oddajSlot(); przejmijSlot(s); siec.odswiezPanel();
 }
 
-// ---------- Rozkazy z holomapy: wybór szturmowca, „idź do”, „stój”, przejęcie sterowania ----------
-// NPC z rozkazem idzie (pieszo, dalej biegiem) albo leci śmigaczem do celu, obchodzi drzewa, skały i innych jak gracz,
-// a po drodze odkrywa mapę swoimi oczami. Rozkazy działają lokalnie (w grze wieloosobowej NPC nie są jeszcze wspólne).
-const rozkazy = { wybrany: null, tryb: null };      // tryb 'idz': następne kliknięcie na holomapie wyznacza cel
+// ---------- Dowodzenie z ISD: rozkazy ogólne ikonami, namysł oddziału, ruch zawsze w grupie (MECHANIKA.md 16) ----------
+// Mostek ISD wydaje rozkaz całemu oddziałowi, nie pojedynczym szturmowcom. Rozkaz dociera łączem, oddział staje
+// i naradza się (w tym czasie naprawdę liczy trasę po terenie, a w naradzie padają jej prawdziwe dane), potem
+// idzie w szyku za wspólną kotwicą. Kotwica zwalnia i czeka, gdy ktoś zostaje z tyłu. Graczy z sieci i szturmowca,
+// którego prowadzi gracz, rozkazy nie ruszają. Rozkazy są na razie lokalne (bez sieci).
+const ISD = 'ISD Walako';
+const SENTINEL = { min: 54, max: 75, skutery: 6, eweb: 12, zaloga: 5 };   // prom klasy Sentinel: pojemność i wyposażenie
+const sentinelOpis = () => `Prom klasy <b>Sentinel</b>: żołnierze <b>${SLOTY}</b> z ${SENTINEL.min}–${SENTINEL.max} · skutery 74-Z <b>4</b> z ${SENTINEL.skutery} · E-Web w ładowni ${SENTINEL.eweb} · załoga ${SENTINEL.zaloga} · wolne miejsca ${SENTINEL.min - SLOTY}–${SENTINEL.max - SLOTY}`;
+const ROZKAZY = [
+  { k: 'marsz', n: 'Marsz do punktu', cel: true, i: '<path d="M4 20l5-9 4 4 7-11M14 4h6v6"/>' },
+  { k: 'przeczesz', n: 'Przeczesać teren', cel: true, i: '<path d="M4 4v16M9 20V4M14 4v16M19 20V4M4 20h5M9 4h5M14 20h5"/>' },
+  { k: 'kordon', n: 'Kordon wokół statku', i: '<path d="M12 8l3 7h-6z"/><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3.1"/>' },
+  { k: 'obrona', n: 'Obrona okrężna tutaj', i: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>' },
+  { k: 'skan', n: 'Skan terenu z miejsca', i: '<circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/>' },
+  { k: 'powrot', n: 'Powrót pod prom', i: '<path d="M9 6l-5 5 5 5M4 11h10a5 5 0 0 1 0 10h-2"/>' },
+  { k: 'zamna', n: 'Za prowadzonym szturmowcem', i: '<circle cx="16" cy="6" r="2.4"/><path d="M16 10v10M4 12h7M8 9l3 3-3 3"/>' },
+  { k: 'stoj', n: 'Stój', i: '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 12h6"/>' },
+];
+const PRZECZES_R = 65, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 24, R_OBRONA = 9;
+let dowodzenie = false;                              // true: gracz dowodzi z ISD, false: prowadzi szturmowca gracz.slot
+const od = {};
+function odReset() {
+  Object.assign(od, { x: 0, y: 0, sx: 0, sy: 0, kat: 0, szyk: 'desant', ox: 0, oy: 0, rozkaz: null, faza: 'czeka', t: 0, tryb: null,
+    trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0 });
+}
+odReset();
 const pozycjaZ = (z) => (z.jazda && z.sm ? [z.sm.x, z.sm.y] : [z.x, z.y]);
-const mozeRozkaz = (s) => { const z = zolnierze[s]; return !!z && z.widoczny && !z.lokalny && !z.zdalny && !desant.aktywny; };
-function wydajRozkaz(s, x, y) {
-  if (!mozeRozkaz(s)) return;
-  const z = zolnierze[s], [px, py] = pozycjaZ(z);
-  if (!(z.jazda && z.sm) && wysokosc(x, y) < -0.8) { komunikat(`${nazwaSlotu(s)}: tam głęboka woda, pieszo nie dojdę.`); return; }
-  z.rozkaz = [x, y]; z.utknal = 0; z.odkr = 0;
-  komunikat(`${nazwaSlotu(s)}: przyjąłem, idę do celu (${Math.round(Math.hypot(x - px, y - py))} m).`);
+const podRozkazami = (z) => z.widoczny && !z.lokalny && !z.zdalny;
+const czlonkowie = () => zolnierze.filter(podRozkazami);
+const znakZ = (z) => 'TK-' + (1000 + hash(S + 300, zolnierze.indexOf(z), 0) % 9000);
+const metry = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m');
+const ogran = (v, a, b) => Math.max(a, Math.min(b, v));
+const katW = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function meldunek(kto, tekst, z) {
+  od.log.push([kto, tekst]); if (od.log.length > 8) od.log.shift();
+  if (z) z.dymek = { tekst, do: performance.now() + 2600 };
+}
+function wlaczDowodzenie(cicho) {
+  if (dowodzenie || !zolnierze.length || desant.aktywny) return;
+  oddajSlot(); dowodzenie = true; turbo = false; smig.zaplon = false; gracz.cel = null; klawisze.clear();
+  if (od.rozkaz?.k === 'zamna') { od.rozkaz = null; od.faza = 'czeka'; od.trasa = null; }
+  widok.sledz = true; siec.odswiezPanel(true);
+  if (!cicho) komunikat(`Dowodzisz z mostka ${ISD}. Szturmowiec wraca do grupy.`);
+}
+function wylaczDowodzenie() {
+  if (!dowodzenie) return;
+  dowodzenie = false; od.tryb = null; klawisze.clear();
+  przejmijSlot(gracz.slot); widok.cel = Q0; siec.odswiezPanel(true);
+  komunikat(`Prowadzisz: ${nazwaSlotu(gracz.slot)}. V albo oddalenie kółkiem: powrót na mostek.`);
+}
+// W trybie dowodzenia szturmowiec gracza jest zwykłym członkiem grupy; jego stan idzie do sieci, mapy i śledztwa.
+function odbijGracza() {
+  const z = zolnierze[gracz.slot]; if (!z) return;
+  [gracz.x, gracz.y] = pozycjaZ(z);
+  gracz.jazda = !!(z.jazda && z.sm); gracz.maSmig = !!z.sm; gracz.kier = z.kier;
+  if (z.sm) Object.assign(smig, { x: z.sm.x, y: z.sm.y, h: z.sm.h, kat: z.sm.kat, vx: 0, vy: 0, woda: WODA_S });
+}
+
+// ----- Trasa: A* po siatce terenu, liczony porcjami w czasie narady. Woda głębsza niż 0,5 m i urwiska są nie do
+// przejścia; las, bagno, bród i stromizna kosztują więcej. Gdy celu nie da się osiągnąć, trasa kończy się najbliżej.
+function planTrasy(x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0), k = ogran(d / 45, 6, 40);
+  const p = { x0, y0, x1, y1, d, k, lim: d * 1.7 + 350, g: new Map(), skad: new Map(), zamk: new Set(), teren: new Map(), kopiec: [], ile: 0, gotowe: false, best: null, bestH: Infinity };
+  planWloz(p, 0, 0, 0, null);
+  return p;
+}
+const planKl = (i, j) => (i + 5000) * 10001 + j + 5000;
+function planWloz(p, i, j, g, skad) {
+  const kl = planKl(i, j); if (p.zamk.has(kl) || (p.g.has(kl) && p.g.get(kl) <= g)) return;
+  const h = Math.hypot(p.x0 + i * p.k - p.x1, p.y0 + j * p.k - p.y1);
+  if (g && Math.hypot(i, j) * p.k + h > p.lim) return;
+  p.g.set(kl, g); p.skad.set(kl, skad);
+  const K = p.kopiec; let n = K.push([g + h, i, j, g, h]) - 1;
+  while (n > 0) { const r = (n - 1) >> 1; if (K[r][0] <= K[n][0]) break; [K[r], K[n]] = [K[n], K[r]]; n = r; }
+}
+function planWyjmij(K) {
+  const w = K[0], o = K.pop();
+  if (K.length) {
+    K[0] = o; let n = 0;
+    for (;;) { let m = n; for (const c of [2 * n + 1, 2 * n + 2]) if (c < K.length && K[c][0] < K[m][0]) m = c; if (m === n) break; [K[m], K[n]] = [K[n], K[m]]; n = m; }
+  }
+  return w;
+}
+function planTeren(p, i, j) {                          // [wysokość, mnożnik kosztu] albo null (nie do przejścia)
+  const kl = planKl(i, j); let t = p.teren.get(kl);
+  if (t !== undefined) return t;
+  const x = p.x0 + i * p.k, y = p.y0 + j * p.k, h = wysokosc(x, y);
+  if (h < -0.5 || Math.hypot(x - ladownik.x, y - ladownik.y) < 15 || odWraku(x, y) < 7) t = null;
+  else { const b = biom(h, wilgotnosc(x, y), x, y); t = [h, { las: 1.35, bagno: 2, woda: 1.8, skaly: 1.3, snieg: 1.5 }[b] || 1]; }
+  p.teren.set(kl, t); return t;
+}
+function planKrok(p, ms) {
+  const t0 = performance.now();
+  while (!p.gotowe && performance.now() - t0 < ms) {
+    if (!p.kopiec.length || p.ile > 12000) { planKoniec(p, false); break; }
+    const [, i, j, g, h] = planWyjmij(p.kopiec), kl = planKl(i, j);
+    if (p.zamk.has(kl)) continue;
+    p.zamk.add(kl); p.ile++;
+    if (h < p.bestH) { p.bestH = h; p.best = [i, j]; }
+    if (h < p.k * 0.75) { planKoniec(p, true); break; }
+    const a = planTeren(p, i, j) || [wysokosc(p.x0 + i * p.k, p.y0 + j * p.k), 1];
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue;
+      const b = planTeren(p, i + di, j + dj); if (!b) continue;
+      const dl = Math.hypot(di, dj) * p.k, st = Math.abs(b[0] - a[0]) / dl;
+      if (st > 0.9) continue;
+      if (p.k > 10) {                                    // rzadka siatka: między węzłami też nie może być głębokiej wody
+        const x = p.x0 + i * p.k, y = p.y0 + j * p.k; let zle = false;
+        for (const f of [0.33, 0.67]) if (wysokosc(x + di * p.k * f, y + dj * p.k * f) < -0.7) { zle = true; break; }
+        if (zle) continue;
+      }
+      planWloz(p, i + di, j + dj, g + dl * b[1] * (1 + st * 2.5), [i, j]);
+    }
+  }
+  return p.gotowe;
+}
+function planKoniec(p, doszedl) {
+  p.gotowe = true; p.doszedl = doszedl;
+  const pkt = []; let n = p.best || [0, 0];
+  while (n) { pkt.push([p.x0 + n[0] * p.k, p.y0 + n[1] * p.k]); n = p.skad.get(planKl(n[0], n[1])); }
+  pkt.reverse(); if (pkt.length > 1) pkt.shift();
+  if (doszedl) pkt[pkt.length - 1] = [p.x1, p.y1];
+  p.trasa = pkt;
+  // Dane do narady: długość, suma podejść, udział lasu i brodów.
+  let dl = 0, wznios = 0, las = 0, brod = 0, px = p.x0, py = p.y0, ph = wysokosc(px, py);
+  for (const [x, y] of pkt) {
+    const h = wysokosc(x, y), b = biom(h, wilgotnosc(x, y), x, y);
+    dl += Math.hypot(x - px, y - py); wznios += Math.max(0, h - ph); if (b === 'las') las++; if (h < 0.2) brod++;
+    px = x; py = y; ph = h;
+  }
+  Object.assign(p, { dl, wznios, las: las / pkt.length, brod });
+}
+
+// ----- Wydanie rozkazu -----
+const przyRampie = () => promNaSwiat(-17, 0);
+function punktZbiorki() {                              // środek grupy, a po kordonie wokół statku: rampa
+  return Math.hypot(od.sx - ladownik.x, od.sy - ladownik.y) < 15 ? przyRampie() : [od.sx, od.sy];
+}
+function uzbroj(k) {                                   // kliknięcie ikony: od razu rozkaz albo czekanie na wskazanie celu
+  const r = ROZKAZY.find((q) => q.k === k); if (!r || !ladownik || desant.aktywny) return;
+  if (r.cel) { od.tryb = od.tryb === k ? null : k; if (od.tryb) komunikat(`${r.n}: wskaż miejsce.`); return; }
+  wydajRozkaz(k);
+}
+function wydajRozkaz(k, x, y) {
+  od.tryb = null;
+  if (!ladownik || desant.aktywny || !czlonkowie().length) return;
+  const r = ROZKAZY.find((q) => q.k === k), s = czlonkowie()[0];
+  if (k === 'zamna' && dowodzenie) { komunikat('Najpierw przejmij szturmowca (V).'); return; }
+  if (r.cel && wysokosc(x, y) < -0.5) {                  // cel w wodzie: najbliższy brzeg w promieniu 150 m
+    let brzeg = null;
+    for (let d = 8; d <= 150 && !brzeg; d += 8) for (let n = 0; n < 16 && !brzeg; n++) {
+      const bx = x + Math.cos(n / 8 * Math.PI) * d, by = y + Math.sin(n / 8 * Math.PI) * d; if (wysokosc(bx, by) > 0.2) brzeg = [bx, by];
+    }
+    if (!brzeg) { meldunek(znakZ(s), 'Cel na głębokiej wodzie. Nie wykonamy.', s); komunikat('Cel leży na głębokiej wodzie.'); return; }
+    [x, y] = brzeg;
+  }
+  if (k === 'kordon' || k === 'powrot') [x, y] = przyRampie();
+  if (k === 'stoj') {
+    meldunek(ISD, 'Stój.'); od.rozkaz = null; od.faza = 'czeka'; od.trasa = null; od.narada = null; od.plan = null;
+    if (od.szyk === 'tyraliera') od.szyk = 'kolumna';
+    meldunek(znakZ(s), 'Stoimy.', s); return;
+  }
+  od.trasa = null; od.narada = null; od.plan = null; od.proba = 0; od.czek = 0;
+  od.rozkaz = { k, n: r.n, x, y }; od.faza = 'lacze'; od.t = 0;
+  meldunek(ISD, r.n + (r.cel ? `, ${metry(Math.hypot(x - od.sx, y - od.sy))} od was.` : '.'));
+}
+
+// ----- Narada: kto mówi i co. Kwestie biorą się z policzonej trasy, pory dnia i rodzaju rozkazu. -----
+const idzieDo = (k) => ['marsz', 'przeczesz', 'kordon', 'powrot'].includes(k);
+function naradaStart() {
+  const r = od.rozkaz, pyt = { marsz: 'Mamy punkt. Którędy?', przeczesz: 'Mamy przeczesać teren. Jak to robimy?', kordon: 'Kordon wokół statku. Jak się rozstawiamy?',
+    obrona: 'Zabezpieczamy miejsce. Kto co bierze?', skan: 'Mostek chce skanu. Dobre miejsce?', powrot: 'Wracamy pod prom. Którędy?', zamna: 'Idziemy za prowadzącym. Wszyscy gotowi?' }[r.k];
+  od.narada = { kwestie: [[0, pyt]], n: 0, t: 1.6, fakty: false };
+  if (idzieDo(r.k)) { const [zx, zy] = punktZbiorki(); if (Math.hypot(r.x - zx, r.y - zy) > 8) od.plan = planTrasy(zx, zy, r.x, r.y); }
+}
+function naradaFakty() {
+  const r = od.rozkaz, p = od.plan, q = od.narada.kwestie; let m = 1;
+  const mow = (t) => q.push([m++, t]);
+  if (p) {
+    if (!p.doszedl) mow(`Do samego celu nie dojdziemy. Zostanie ${metry(p.bestH)}.`);
+    else if (p.dl > p.d * 1.25) mow(`Na wprost nie przejdziemy. Obejście doda ${metry(p.dl - p.d)}.`);
+    if (p.brod) mow('Po drodze płytka woda. Przejdziemy brodem.');
+    if (p.las > 0.35) mow(`Las na ${Math.round(p.las * 100)}% trasy. Mało widać, trzymajmy się blisko.`);
+    if (p.wznios > 12) mow(`Pod górę razem ${metry(p.wznios)}. Zwolnimy.`);
+    if (q.length === 1) mow(`Teren łatwy, ${metry(p.dl)}. Osłony mało, idziemy równo.`);
+  }
+  if (noc(od.sx) > 0.5) mow('Ciemno. Latarki na hełmach i krótkie odstępy.');
+  if (r.k === 'przeczesz') { mow('Może podzielimy się na dwie grupy?'); q.push([0, 'Nie. Idziemy razem, tyraliera co 5 m.']); }
+  if (r.k === 'kordon') mow('Kadłub zasłania widok. Każdy bierze jeden sektor, skutery na zewnątrz.');
+  if (r.k === 'obrona') mow('Krąg, twarzą na zewnątrz. Skutery o krok dalej.');
+  if (r.k === 'skan') mow('Skaner potrzebuje bezruchu. Nikt się nie rusza.');
+  q.push([0, !p ? 'Zrozumiałem. Wykonujemy.' : p.doszedl ? `Ustalone: ${metry(p.dl)}, około ${Math.max(1, Math.round(p.dl / V_MARSZ / 60))} min. Ruszamy.` : 'Podchodzimy najbliżej, jak się da. Ruszamy.']);
+}
+function naradaKrok(dt) {
+  const n = od.narada;
+  if (od.plan && !od.plan.gotowe) planKrok(od.plan, 5);
+  n.t += dt;
+  if (!n.fakty && n.n >= 1 && (!od.plan || od.plan.gotowe)) { n.fakty = true; naradaFakty(); }
+  if (n.t < 2.2) return;
+  if (n.n < n.kwestie.length) {
+    const cz = czlonkowie(), [kto, tekst] = n.kwestie[n.n++], z = cz[kto % cz.length];
+    meldunek(znakZ(z), tekst, z); n.t = 0;
+  } else if (n.fakty) wykonaj();
+}
+function wykonaj() {
+  const r = od.rozkaz, plan = od.plan; od.narada = null; od.plan = null; od.t = 0; od.czek = 0;
+  r.niedojscie = !!plan && !plan.doszedl;
+  if (r.k === 'zamna' || idzieDo(r.k)) {
+    if (od.szyk !== 'kolumna') [od.x, od.y] = punktZbiorki();
+    od.szyk = 'kolumna'; od.faza = 'marsz'; od.trasa = plan ? plan.trasa : []; od.i = 0;
+  } else { if (od.szyk === 'desant') [od.x, od.y] = punktZbiorki(); zadanie(); }
+}
+function zadanie() {                                   // grupa jest na miejscu: właściwa część rozkazu
+  const r = od.rozkaz, s = czlonkowie()[0]; od.faza = 'zadanie'; od.t = 0; od.czek = 0; od.trasa = null;
+  if (r.k === 'marsz' || r.k === 'powrot' || (r.niedojscie && r.k !== 'obrona' && r.k !== 'skan')) {
+    koniecRozkazu(r.niedojscie ? 'Dalej nie przejdziemy. Jesteśmy najbliżej celu, jak się da.' : r.k === 'powrot' ? 'Jesteśmy przy rampie, w komplecie.' : 'Jesteśmy w punkcie, w komplecie.');
+  } else if (r.k === 'przeczesz') {
+    od.bylo = mapa.odkryte;
+    let a = Math.atan2(r.y - od.sy, r.x - od.sx); if (Math.hypot(r.y - od.sy, r.x - od.sx) < 5) a = od.kat;
+    const c = Math.cos(a), sn = Math.sin(a), pkt = [];
+    [-45, 0, 45].forEach((b, n) => {
+      for (let m = 0; m <= 10; m++) { const f = (n % 2 ? 1 : -1) * (PRZECZES_R - m * PRZECZES_R / 5), x = r.x + c * f - sn * b, y = r.y + sn * f + c * b;
+        if (wysokosc(x, y) > -0.5 && Math.hypot(x - ladownik.x, y - ladownik.y) > 15) pkt.push([x, y]); }
+    });
+    od.szyk = 'tyraliera'; od.trasa = pkt; od.i = 0;
+    meldunek(znakZ(s), 'Tyraliera. Zaczynamy.', s);
+  } else if (r.k === 'kordon' || r.k === 'obrona') rozstaw(r.k === 'kordon' ? ladownik.x : od.x, r.k === 'kordon' ? ladownik.y : od.y, r.k === 'kordon' ? R_KORDON : R_OBRONA);
+  else if (r.k === 'skan') { if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: od.sx, y: od.sy, r: 0 }; }
+}
+function koniecRozkazu(tekst, trzyma) {
+  const s = czlonkowie()[0]; od.faza = trzyma ? 'trzyma' : 'czeka'; od.trasa = null;
+  if (!trzyma) { od.rozkaz = null; if (od.szyk === 'tyraliera') od.szyk = 'kolumna'; }
+  if (s) meldunek(znakZ(s), tekst, s);
+  komunikat(tekst);
+}
+// Krąg: szturmowcy po kolei według kąta, w którym już stoją, więc nikt nie przecina drogi innym.
+function rozstaw(cx, cy, r) {
+  const cz = czlonkowie().map((z) => { const [x, y] = pozycjaZ(z); return [Math.atan2(y - cy, x - cx), z]; }).sort((a, b) => a[0] - b[0]);
+  const n = cz.length; let c = 0, s = 0;
+  cz.forEach(([a], i) => { c += Math.cos(a - i / n * 2 * Math.PI); s += Math.sin(a - i / n * 2 * Math.PI); });
+  const a0 = Math.atan2(s, c);
+  cz.forEach(([, z], i) => {
+    const a = a0 + i / n * 2 * Math.PI, rr = r + (z.jazda && z.sm ? 5 : 0);
+    z.krag = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
+    for (const f of [1, 0.85, 1.15, 1.3, 1.5]) { const x = cx + Math.cos(a) * rr * f, y = cy + Math.sin(a) * rr * f; if (miejsceOk(x, y)) { z.krag = [x, y]; break; } }
+  });
+  od.szyk = 'krag'; od.ox = cx; od.oy = cy;
+}
+
+// ----- Szyk i ruch -----
+const SZYKI = {                                        // miejsce w szyku względem kotwicy: [do przodu, w bok] (m)
+  kolumna: (i) => (i < 8 ? [4 - Math.floor(i / 2) * 2.6, i % 2 ? 1.4 : -1.4] : [[11, -3.5], [11, 3.5], [-10, -3.5], [-10, 3.5]][i - 8]),
+  tyraliera: (i) => (i < 8 ? [0, (i - 3.5) * 5] : [[0, -23], [0, 23], [-7, -12], [-7, 12]][i - 8]),
+};
+const miejsceOk = (x, y) => wysokosc(x, y) > -0.5 && !zajete(x, y, 0.8);
+function miejsceWSzyku(z) {
+  if (od.szyk === 'desant') return z.cel;
+  if (od.szyk === 'krag') return z.krag || [od.sx, od.sy];
+  const [f, b] = SZYKI[od.szyk](zolnierze.indexOf(z)), c = Math.cos(od.kat), s = Math.sin(od.kat);
+  for (const m of [1, 0.75, 0.5, 0.25]) {               // woda, drzewo albo skała w tym miejscu: bliżej środka
+    const x = od.x + (c * f - s * b) * m, y = od.y + (s * f + c * b) * m; if (miejsceOk(x, y)) return [x, y];
+  }
+  return [od.x, od.y];
+}
+function omijaStatek(px, py, tx, ty) {                 // droga przez kadłub: idź po łuku wokół statku
+  const R = 13, ax = px - ladownik.x, ay = py - ladownik.y, dx = tx - px, dy = ty - py, dd = dx * dx + dy * dy;
+  const t = dd ? -(ax * dx + ay * dy) / dd : 0;
+  if (t <= 0 || t >= 1 || Math.hypot(ax + dx * t, ay + dy * t) >= R - 0.5) return [tx, ty];
+  const a = Math.atan2(ay, ax), r = katW(Math.atan2(ty - ladownik.y, tx - ladownik.x) - a), a2 = a + Math.sign(r || 1) * Math.min(Math.abs(r), 0.5);
+  return [ladownik.x + Math.cos(a2) * (R + 1.5), ladownik.y + Math.sin(a2) * (R + 1.5)];
+}
+const OBEJSCIE_Z = [0, 0.45, 0.9, 1.35, 1.8, 2.2];
+function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca albo śmigacza; zwraca przebytą drogę
+  const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = omijaStatek(p.x, p.y, cx, cy);
+  let dx = tx - p.x, dy = ty - p.y; const d = Math.hypot(dx, dy); if (d < 1e-6) return 0;
+  dx /= d; dy /= d;
+  const h0 = wysokosc(p.x, p.y), v = Math.min(d, vmax * (!jedzie && h0 < 0 ? 0.55 : 1) * dt), luz = z.luz > 0;
+  const wolne = (x, y) => {
+    if (skalaNa(x, y)) return false;
+    const h1 = wysokosc(x, y);
+    if (!jedzie && ((h1 < -0.8 && h1 < h0) || (h1 - h0) / Math.max(v, 0.01) > 1.6)) return false;
+    if (luz) return !budynekNa(x, y, 0.5);               // zaklinowany: przeciska się między drzewami i ludźmi
+    if (!dowodzenie && Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9)) return false;
+    return !postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y) && !zajete(x, y, jedzie ? 0.9 : 0.55);
+  };
+  for (const a of OBEJSCIE_Z) for (const zn of a ? [z.strona || 1, -(z.strona || 1)] : [1]) {
+    const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c, nx = p.x + kx * v, ny = p.y + ky * v;
+    if (!wolne(nx, ny)) continue;
+    p.x = nx; p.y = ny; if (a) z.strona = zn;
+    if (jedzie) { z.sm.kat += katW(Math.atan2(ky, kx) - z.sm.kat) * Math.min(1, dt * 4); z.x = nx; z.y = ny; }
+    else { z.krok += v * 2.2; if (Math.abs(kx - ky) > 0.01) z.kier = kx - ky > 0 ? 1 : -1; }
+    return v;
+  }
+  return 0;
+}
+function kotwicaKrok(dt, v) {                          // true, gdy cała trasa przebyta; stoi, gdy grupa nie nadąża
+  const cel = od.trasa[od.i]; if (!cel) return true;
+  const odl = czlonkowie().map((z) => { const [x, y] = pozycjaZ(z), [a, b] = miejsceWSzyku(z); return Math.hypot(a - x, b - y); }).sort((a, b) => a - b);
+  const p = odl[Math.floor(0.75 * (odl.length - 1))];
+  let tempo = odl[odl.length - 1] > 20 ? 0 : ogran(1 - (p - 4) / 8, 0, 1);
+  od.czek = tempo < 0.1 ? od.czek + dt : 0;
+  const dx = cel[0] - od.x, dy = cel[1] - od.y, d = Math.hypot(dx, dy);
+  if (d < 0.5) { od.i++; return od.i >= od.trasa.length; }
+  const r = katW(Math.atan2(dy, dx) - od.kat); od.kat += ogran(r, -0.9 * dt, 0.9 * dt);
+  if (Math.abs(r) > 0.9) tempo *= 0.25;
+  const h = wysokosc(od.x, od.y), b = biom(h, wilgotnosc(od.x, od.y), od.x, od.y);
+  const st = Math.max(0, nachylenie(od.x, od.y, dx / d, dy / d));
+  const kr = Math.min(d, v * tempo * ({ las: 0.8, bagno: 0.55, woda: 0.55 }[b] || 1) / (1 + st * 2) * dt);
+  od.x += dx / d * kr; od.y += dy / d * kr;
+  return false;
+}
+function przeszkoda() {                                // grupa od 20 s nie może dojść do szyku
+  const s = czlonkowie()[0]; od.czek = 0; [od.x, od.y] = punktZbiorki();
+  if (od.szyk === 'tyraliera') { od.i++; return; }        // przeczesywanie: pomiń ten fragment
+  if (od.proba++ < 1 && od.rozkaz && idzieDo(od.rozkaz.k)) {
+    meldunek(znakZ(s), 'Tędy nie przejdziemy razem. Zmieniamy trasę.', s);
+    od.faza = 'namysl'; od.t = 0; naradaStart();
+  } else koniecRozkazu('Nie utrzymamy szyku. Stajemy i czekamy na rozkazy.');
 }
 function npcKrok(dt) {
-  for (let s = 0; s < zolnierze.length; s++) {
-    const z = zolnierze[s];
-    if (!z.rozkaz || z.lokalny || z.zdalny || !z.widoczny) continue;
-    const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z;
-    let dx = z.rozkaz[0] - p.x, dy = z.rozkaz[1] - p.y; const d = Math.hypot(dx, dy);
-    if (d < (jedzie ? 3 : 0.5)) { z.rozkaz = null; z.amp = 0; komunikat(`${nazwaSlotu(s)}: jestem na miejscu.`); continue; }
-    dx /= d; dy /= d;
-    const h0 = wysokosc(p.x, p.y);
-    const v = Math.min(d, (jedzie ? (d > 150 ? 40 : 18) : (d > 40 ? 8 : 4.5) * (h0 < 0 ? 0.55 : 1)) * dt);
-    const wolne = (x, y) => {
-      if (skalaNa(x, y) || Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9) || postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y)) return false;
-      if (jedzie) return !zajete(x, y, 0.9);
-      const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / Math.max(v, 0.01) <= 1.6 && !zajete(x, y);
-    };
-    let ruszyl = false;
-    for (const a of OBEJSCIE) {
-      for (const zn of a ? [z.strona || 1, -(z.strona || 1)] : [1]) {
-        const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c, nx = p.x + kx * v, ny = p.y + ky * v;
-        if (!wolne(nx, ny)) continue;
-        p.x = nx; p.y = ny; ruszyl = true; if (a) z.strona = zn;
-        if (jedzie) { let r = Math.atan2(ky, kx) - z.sm.kat; r = Math.atan2(Math.sin(r), Math.cos(r)); z.sm.kat += r * Math.min(1, dt * 6); z.sm.h = Math.max(0, wysokosc(nx, ny)) + 0.9; z.x = nx; z.y = ny; }
-        else { z.krok += v * 2.2; if (Math.abs(kx - ky) > 0.01) z.kier = kx - ky > 0 ? 1 : -1; }
-        break;
-      }
-      if (ruszyl) break;
+  const cz = czlonkowie(); if (!cz.length || desant.aktywny) return;
+  let mx = 0, my = 0; for (const z of cz) { const [x, y] = pozycjaZ(z); mx += x / cz.length; my += y / cz.length; }
+  od.sx = mx; od.sy = my; od.rozrzut = Math.max(...cz.map((z) => { const [x, y] = pozycjaZ(z); return Math.hypot(x - mx, y - my); }));
+  od.t += dt;
+  const r = od.rozkaz;
+  if (od.faza === 'lacze') { if (od.t > 1.2) { od.faza = 'namysl'; od.t = 0; naradaStart(); } }
+  else if (od.faza === 'namysl') naradaKrok(dt);
+  else if (od.faza === 'marsz') {
+    if (r.k === 'zamna') {                                // za prowadzonym szturmowcem, nie bliżej niż 9 m
+      if (Math.hypot(gracz.x - od.x, gracz.y - od.y) > 9) { od.trasa = [[gracz.x, gracz.y]]; od.i = 0; kotwicaKrok(dt, 4.4); }
+      else od.czek = 0;
+    } else if (kotwicaKrok(dt, V_MARSZ)) zadanie();
+    if (od.czek > 20) przeszkoda();
+  } else if (od.faza === 'zadanie') {
+    if (r.k === 'przeczesz') {
+      if (kotwicaKrok(dt, V_PRZECZES)) koniecRozkazu(`Teren przeczesany. Nowo odkryte: ${Math.round((mapa.odkryte - od.bylo) * MK * MK / 100) / 100} ha.${wrak?.znaleziony && odWraku(r.x, r.y) < PRZECZES_R + 40 ? ' W rejonie leży wrak.' : ''}`);
+      else if (od.czek > 20) przeszkoda();
+    } else if (r.k === 'skan') { if (!mapa.skanuje) koniecRozkazu('Skan gotowy, dane na holomapie.'); }
+    else if (od.t > 3) {
+      const ile = cz.filter((z) => { const [x, y] = pozycjaZ(z); return z.krag && Math.hypot(z.krag[0] - x, z.krag[1] - y) < 3; }).length;
+      if (ile === cz.length || od.t > 45) koniecRozkazu((r.k === 'kordon' ? 'Kordon wokół statku' : 'Obrona okrężna') + (ile === cz.length ? ' gotowa, wszystkie sektory obsadzone.' : `: na miejscach ${ile} z ${cz.length}.`).replace('gotowa', r.k === 'kordon' ? 'gotowy' : 'gotowa'), true);
     }
-    z.amp += ((ruszyl && !jedzie ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
-    if (!ruszyl) { z.utknal = (z.utknal || 0) + dt; if (z.utknal > 3) { z.rozkaz = null; komunikat(`${nazwaSlotu(s)}: nie mogę przejść, czekam na rozkazy.`); } continue; }
-    z.utknal = 0; z.odkr = (z.odkr || 0) + v;
-    if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, (jedzie ? 60 : 40) * (1 - 0.5 * noc(p.x)), 3); }     // oczy szturmowca: odkrywa holomapę
   }
+  const idzie = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk !== 'krag'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
+  const stoiKazdy = od.faza === 'lacze' || od.faza === 'namysl' || (od.faza === 'zadanie' && r.k === 'skan');
+  for (const z of cz) {
+    const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z; let v = 0;
+    const [tx, ty] = miejsceWSzyku(z), d = Math.hypot(tx - p.x, ty - p.y);
+    if (stoiKazdy) z.rusza = false; else if (d > (idzie ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
+    if (z.rusza) {
+      v = idzKu(z, tx, ty, d < 1 ? vk * 0.8 : Math.min(jedzie ? 12 : 6.5, vk + d * 0.6), dt);
+      // Utknięcie: przez 2 s prawie bez przesunięcia (drganie w miejscu też się liczy); wtedy 2,5 s przeciska się.
+      z.luz = Math.max(0, (z.luz || 0) - dt); z.spr = (z.spr || 0) + dt;
+      if (!z.od0) z.od0 = [p.x, p.y];
+      if (z.spr > 2) { if (d > 2 && Math.hypot(p.x - z.od0[0], p.y - z.od0[1]) < 1) z.luz = 2.5; z.spr = 0; z.od0 = [p.x, p.y]; }
+      z.odkr = (z.odkr || 0) + v;
+      if (z.odkr > 6) { z.odkr = 0; kolo(p.x, p.y, 0, (jedzie ? 60 : 40) * (1 - 0.5 * noc(p.x)), 3); }   // oczy szturmowca: odkrywa holomapę
+    } else {
+      z.luz = z.spr = 0; z.od0 = null;
+      const k = od.szyk === 'krag' && !stoiKazdy ? [2 * p.x - od.ox, 2 * p.y - od.oy] : od.faza === 'namysl' ? [mx, my] : null;   // krąg: na zewnątrz, narada: do siebie
+      if (k && jedzie && od.szyk === 'krag') z.sm.kat += katW(Math.atan2(k[1] - p.y, k[0] - p.x) - z.sm.kat) * Math.min(1, dt * 2);
+      else if (k && !jedzie) { const e = (k[0] - k[1]) - (p.x - p.y); if (Math.abs(e) > 0.5) z.kier = e > 0 ? 1 : -1; }
+    }
+    if (jedzie) z.sm.h = Math.max(0, wysokosc(p.x, p.y)) + 0.9;
+    z.amp += ((v > 0 && !jedzie ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
+  }
+}
+
+// ----- Panel oddziału: przyciski stałe (żeby kliknięcie nie ginęło), zmienia się tylko treść -----
+function stanOddzialu() {
+  const r = od.rozkaz, n = czlonkowie().length;
+  if (!r) return `czeka na rozkaz · ${n} w grupie`;
+  const zost = () => { let s = 0, x = od.x, y = od.y; for (const [a, b] of od.trasa.slice(od.i)) { s += Math.hypot(a - x, b - y); x = a; y = b; } return metry(s); };
+  const f = { lacze: 'łącze z mostkiem…', namysl: od.plan && !od.plan.gotowe ? 'narada, sprawdzają trasę…' : 'narada…',
+    marsz: r.k === 'zamna' ? 'idzie za prowadzonym' : od.czek > 1 ? 'czeka na resztę grupy' : 'w marszu, zostało ' + (od.trasa ? zost() : ''),
+    zadanie: r.k === 'przeczesz' && od.trasa ? `przeczesuje, pas ${Math.round(od.i / Math.max(1, od.trasa.length) * 100)}%` : r.k === 'skan' ? 'skanuje' : 'zajmuje pozycje',
+    trzyma: 'utrzymuje pozycje' }[od.faza] || '';
+  return `<b>${r.n}</b> · ${f}`;
 }
 function oddzialUI() {
   const el = document.getElementById('oddzial');
-  el.hidden = !mapa.otwarta || desant.aktywny || !zolnierze.length;
-  if (el.hidden) { rozkazy.tryb = null; return; }
-  if (rozkazy.wybrany != null && !mozeRozkaz(rozkazy.wybrany)) { rozkazy.wybrany = null; rozkazy.tryb = null; }
-  const w = rozkazy.wybrany;
-  const stan = (s, z) => {
-    if (z.lokalny) return 'ty';
-    if (z.zdalny) return z.nick || 'gracz';
-    const [x, y] = pozycjaZ(z), od = Math.round(Math.hypot(x - gracz.x, y - gracz.y));
-    return z.rozkaz ? `w drodze · ${Math.round(Math.hypot(z.rozkaz[0] - x, z.rozkaz[1] - y))} m` : `stoi · ${od} m od ciebie`;
-  };
-  const html = `<h3>ODDZIAŁ · ROZKAZY</h3><div class="lista">${zolnierze.map((z, s) =>
-    `<button type="button" data-s="${s}" class="${s === w ? 'wybrany' : ''}" ${mozeRozkaz(s) ? '' : 'disabled'}><span>${s < 8 ? '🚶' : '🛵'} ${nazwaSlotu(s)}</span><small>${stan(s, z)}</small></button>`).join('')}</div>
-    <div class="rozkazy"><button type="button" data-r="idz" class="${rozkazy.tryb === 'idz' ? 'aktywny' : ''}" ${w == null ? 'disabled' : ''}>Idź do</button>
-    <button type="button" data-r="stoj" ${w == null ? 'disabled' : ''}>Stój</button>
-    <button type="button" data-r="domnie" ${w == null ? 'disabled' : ''}>Do mnie</button>
-    <button type="button" data-r="prowadz" ${w == null ? 'disabled' : ''}>Prowadź go</button></div>
-    <div class="rada">${w == null ? 'Wybierz szturmowca z listy albo kliknij go na holomapie.' : rozkazy.tryb === 'idz' ? 'Kliknij cel na holomapie.' : 'Idź do: wskaż cel na mapie. Prowadź go: przejmujesz sterowanie.'}</div>`;
-  if (el._html !== html) { el.innerHTML = html; el._html = html; }
-}
-function oddzialKlik(e) {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.s != null) { const s = Number(b.dataset.s); rozkazy.wybrany = rozkazy.wybrany === s ? null : s; rozkazy.tryb = null; }
-  const r = b.dataset.r, s = rozkazy.wybrany;
-  if (r === 'idz') rozkazy.tryb = rozkazy.tryb === 'idz' ? null : 'idz';
-  if (r === 'stoj' && s != null) { zolnierze[s].rozkaz = null; zolnierze[s].amp = 0; rozkazy.tryb = null; komunikat(`${nazwaSlotu(s)}: stoję.`); }
-  if (r === 'domnie' && s != null) { wydajRozkaz(s, gracz.x + 2, gracz.y + 2); rozkazy.tryb = null; }
-  if (r === 'prowadz' && s != null) {
-    zmienSlot(s); rozkazy.wybrany = null; rozkazy.tryb = null; mapa.px = mapa.py = 0; mapa.ostatni = null;
-    komunikat(`Prowadzisz: ${nazwaSlotu(s)}. Poprzedni szturmowiec zostaje na miejscu jako NPC.`);
+  el.hidden = orbita.aktywna || desant.aktywny || !zolnierze.length;
+  if (el.hidden) { od.tryb = null; return; }
+  if (!el.firstChild) {
+    el.innerHTML = `<h3>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</h3><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) =>
+      `<button type="button" data-r="${r.k}" title="${r.n} (${i + 1})" aria-label="${r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${i + 1}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
+    el.querySelector('.prom').innerHTML = sentinelOpis();
   }
-  b.blur(); oddzialUI();
+  const ust = (kl, html) => { const e = el.querySelector(kl); if (e._html !== html) { e.innerHTML = html; e._html = html; } };
+  ust('.stan', stanOddzialu());
+  ust('.rada', od.tryb ? 'Wskaż miejsce: kliknij teren, zdjęcie z orbity albo holomapę. Esc: anuluj.'
+    : dowodzenie ? 'Ikona albo 1–8: rozkaz dla całej grupy. Prawy przycisk: marsz. WASD lub przeciąganie: widok. C: do oddziału. V: prowadź szturmowca.'
+      : 'Prowadzisz szturmowca. WASD: ruch · E: śmigacz · Z: zapłon · T: turbo · V: mostek ISD.');
+  ust('.log', od.log.slice(-6).map(([k, t]) => `<div class="${k === ISD ? 'isd' : ''}"><b>${esc(k)}</b> ${esc(t)}</div>`).join(''));
+  for (const b of el.querySelectorAll('button[data-r]')) {
+    const wyl = b.dataset.r === 'zamna' && dowodzenie, akt = od.tryb === b.dataset.r || (!od.tryb && od.rozkaz?.k === b.dataset.r);
+    if (b.disabled !== wyl) b.disabled = wyl;
+    b.classList.toggle('aktywny', akt);
+  }
 }
-document.getElementById('oddzial').addEventListener('click', oddzialKlik);
-// Kliknięcie (bez przeciągania) na holomapie: w trybie „idź do” cel rozkazu, inaczej wybór szturmowca przy kursorze.
-function mapaKlik(ex, ey) {
-  const Wc = cv.width, Hc = cv.height, s = 3 * mapa.zoom, cx = Wc / 2, cy = Hc / 2 + 20;
-  const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);
-  const a = (ex - cx) / s, b = (ey - cy) * 2 / s, x = sx0 + (a + b) / 2 * MK, y = sy0 + (b - a) / 2 * MK;
-  if (rozkazy.tryb === 'idz' && rozkazy.wybrany != null) { wydajRozkaz(rozkazy.wybrany, x, y); rozkazy.tryb = null; oddzialUI(); return; }
-  let best = null, dmin = 16;
-  zolnierze.forEach((z, i) => {
-    if (!mozeRozkaz(i)) return;
-    const [zx, zy] = pozycjaZ(z), dx = (zx - sx0) / MK, dy = (zy - sy0) / MK;
-    const d = Math.hypot(cx + (dx - dy) * s - ex, cy + (dx + dy) * s / 2 - ey);
-    if (d < dmin) { dmin = d; best = i; }
-  });
-  if (best != null) { rozkazy.wybrany = best; rozkazy.tryb = 'idz'; oddzialUI(); komunikat(`${nazwaSlotu(best)}: czekam na cel. Kliknij miejsce na holomapie.`); }
+document.getElementById('oddzial').addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (b) { uzbroj(b.dataset.r); b.blur(); oddzialUI(); } });
+// Kliknięcie (bez przeciągania) na holomapie: cel rozkazu, który czeka na wskazanie miejsca.
+function mapaNaSwiat(ex, ey) {
+  const s = 3 * mapa.zoom, a = (ex - cv.width / 2) / s, b = (ey - cv.height / 2 - 20) * 2 / s;
+  return [gracz.x + (mapa.px || 0) + (a + b) / 2 * MK, gracz.y + (mapa.py || 0) + (b - a) / 2 * MK];
 }
+function mapaKlik(ex, ey) { if (od.tryb) wydajRozkaz(od.tryb, ...mapaNaSwiat(ex, ey)); }
 
 // Noc na powierzchni: ciemnoniebieska zasłona z dziurami w świetle latarek (hełm gracza i NPC, reflektor śmigacza,
 // światła lądownika); o zmierzchu i świcie pomarańczowa poświata.
@@ -1576,7 +1889,7 @@ function przygotuj(z) {
     kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
   }));
   kalibruj();
-  kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
+  kawalki.clear(); satKafle.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
   wrakUstaw();
   document.getElementById('nazwa').textContent = P.nazwa;
   if (wz) document.getElementById('info').innerHTML = `gwiazda <b>${wz.gwiazda}</b> (typ ${wz.typ}, założony)<br>średnica <b>${wz.srednica} km</b> · doba <b>${wz.doba} h</b> · rok <b>${wz.rok} dni</b><br>`
@@ -1603,6 +1916,8 @@ function wyladuj(z, miejsce) {
   kamera.x = gracz.x; kamera.y = gracz.y;
   mapaReset(x, y);
   orbita.aktywna = false; orbitaUI();
+  dowodzenie = false; odReset(); widok.sledz = true; widok.cel = Q0; widok.tempo = 2.4;     // zejście: od planety do lądowiska
+  widok.isd = [lonNaX(xNaLon(x) + 0.5), ogran(y - OBW_M * 0.04, -OBW_M / 5, OBW_M / 5)];
   desantStart();
 }
 
@@ -1686,6 +2001,16 @@ function ruch(dt) {
   siec.krok(dt); chmuryKrok();
   if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
   npcKrok(dt);
+  if (dowodzenie) {                                      // mostek ISD: kamera śledzi grupę albo jest przesuwana
+    odbijGracza();
+    if (!mapa.otwarta && !probki.otwarte) {
+      const kl = (a, b) => (klawisze.has(a) || klawisze.has(b) ? 1 : 0), kx = kl('a', 'arrowleft') - kl('d', 'arrowright'), ky = kl('w', 'arrowup') - kl('s', 'arrowdown');
+      if (kx || ky) przesunWidok(kx * 700 * dt, ky * 700 * dt);
+    }
+    if (widok.sledz) { const k = Math.min(1, dt * 4); kamera.x += (od.sx - kamera.x) * k; kamera.y += (od.sy - kamera.y) * k; }
+    odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz(); sledztwoKrok();
+    return;
+  }
   let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Bez zapłonu (Z) nie ma ciągu, wytraca prędkość.
@@ -1760,6 +2085,21 @@ function ruch(dt) {
   odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz(); sledztwoKrok();
 }
 
+// Dolicza brakujące kawałki terenu od najbliższych, w budżecie 7 ms na klatkę (min. 1), i trzyma je w pamięci. Wołane
+// też wokół oddziału poza kadrem, żeby szturmowcy omijali drzewa i skały także wtedy, gdy patrzysz z orbity.
+function kawalkiWokol(x, y, R) {
+  const pci = Math.floor(x / KAW), pcj = Math.floor(y / KAW), brak = [];
+  for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
+    const c = kawalki.get((pci + a) + ',' + (pcj + b)); if (c) c.uzyty = klatka; else brak.push([a * a + b * b, pci + a, pcj + b]);
+  }
+  brak.sort((p, q) => p[0] - q[0]);
+  const t0 = performance.now();
+  for (const [, ci, cj] of brak) {
+    if (performance.now() - t0 > 7 && stat.genOkno) break;
+    const t = performance.now(); kawalek(ci, cj); const ms = performance.now() - t;
+    stat.genMs = stat.genMs ? stat.genMs * 0.9 + ms * 0.1 : ms; stat.genIle++; stat.genOkno++;
+  }
+}
 function rysuj() {
   klatka++;
   const hk = Math.max(0, wysokosc(kamera.x, kamera.y));
@@ -1769,16 +2109,7 @@ function rysuj() {
   ctx.setTransform(Z, 0, 0, Z, (Math.random() - 0.5) * 2 * dr * Z, (Math.random() - 0.5) * 2 * dr * Z);
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   const pci = Math.floor(kamera.x / KAW), pcj = Math.floor(kamera.y / KAW), R = 6;
-  // Brakujące kawałki liczymy od najbliższych, w budżecie 7 ms na klatkę (min. 1).
-  const brak = [];
-  for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (!kawalki.has((pci + a) + ',' + (pcj + b))) brak.push([a * a + b * b, pci + a, pcj + b]);
-  brak.sort((p, q) => p[0] - q[0]);
-  const t0 = performance.now();
-  for (const [, ci, cj] of brak) {
-    if (performance.now() - t0 > 7 && stat.genOkno) break;
-    const t = performance.now(); kawalek(ci, cj); const ms = performance.now() - t;
-    stat.genMs = stat.genMs ? stat.genMs * 0.9 + ms * 0.1 : ms; stat.genIle++; stat.genOkno++;
-  }
+  kawalkiWokol(kamera.x, kamera.y, R);
   const lista = [];
   stat.brak = 0;
   for (let s = -2 * R; s <= 2 * R; s++) for (let a = -R; a <= R; a++) {
@@ -1800,13 +2131,13 @@ function rysuj() {
   if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
   if (wrak && Math.hypot(wrak.oboz.x - kamera.x, wrak.oboz.y - kamera.y) < 200) lista.push({ t: 'oboz', x: wrak.oboz.x, y: wrak.oboz.y, h: wrak.oboz.h });
   if (wrak && Math.hypot(wrak.jaskinia.x - kamera.x, wrak.jaskinia.y - kamera.y) < 200) lista.push({ t: 'jaskinia', x: wrak.jaskinia.x, y: wrak.jaskinia.y, h: wrak.jaskinia.h });
-  if (gracz.maSmig && !desant.aktywny) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
+  if (gracz.maSmig && !desant.aktywny && !dowodzenie) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
   for (const z of zolnierze) {
     if (!z.widoczny || z.lokalny) continue;
     if (z.sm) lista.push({ t: 'npcSmig', x: z.sm.x, y: z.sm.y, z });
     if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
   }
-  if (!gracz.jazda && !desant.aktywny) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
+  if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   for (const o of lista) o.k = o.x + o.y;
   if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
     if (!(o.t === 'gracz' || o.t === 'npc' || o.t === 'npcSmig' || o.t === 'smigacz')) continue;
@@ -1853,26 +2184,31 @@ function rysuj() {
   // Światło gwiazdy (barwa) i mgła = zasięg wzroku (wokół bohatera).
   ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-  const [gx, gy] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y)));
+  const wz = dowodzenie ? { x: od.sx, y: od.sy } : gracz;      // z mostka: wzrok całej grupy, dalej przygaszony obraz z orbity
+  const [gx, gy] = iso(wz.x, wz.y, Math.max(0, wysokosc(wz.x, wz.y)));
   const ciemno = noc(gracz.x);
   if (ciemno > 0) nocNaEkranie(kx, ky, ciemno);
-  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
+  const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (dowodzenie ? 60 + od.rozrzut : gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
-  gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, 'rgba(5,7,10,1)');
+  gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, dowodzenie ? 'rgba(5,7,10,.5)' : 'rgba(5,7,10,1)');
   ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+}
+
+// Panele, holomapa i statystyki: wspólne dla każdego przybliżenia.
+function nakladki() {
   pasekWody();
   if (mapa.otwarta) rysujMape();
-  if (mapa.otwarta || !document.getElementById('oddzial').hidden) oddzialUI();
-  const pomoc = document.getElementById('pomoc'); if (pomoc.hidden !== mapa.otwarta) pomoc.hidden = mapa.otwarta;
+  oddzialUI();
+  const pomoc = document.getElementById('pomoc'); if (!pomoc.hidden) pomoc.hidden = true;        // skróty są w panelu oddziału
   const teraz = performance.now();
   if (teraz - stat.czas > 500) {
     const ust = (id, akt, wyl) => { const b = document.getElementById(id); b.classList.toggle('aktywny', !!akt); b.disabled = !!wyl; };
-    ust('wsiadz', gracz.jazda, false); ust('zaplon', smig.zaplon && gracz.jazda, !gracz.jazda); ust('turbo', turbo, !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
-    ust('probkiBtn', probki.otwarte, rola !== 'naukowiec' || gracz.jazda);
+    ust('dowodz', dowodzenie, desant.aktywny); ust('wsiadz', gracz.jazda && !dowodzenie, dowodzenie); ust('zaplon', smig.zaplon && gracz.jazda, dowodzenie || !gracz.jazda); ust('turbo', turbo, dowodzenie || !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
+    ust('probkiBtn', probki.otwarte, dowodzenie || rola !== 'naukowiec' || gracz.jazda);
     ust('zbadaj', sled.otwarte, !sledztwoMiejsce());
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
-    const v = gracz.jazda ? Math.hypot(smig.vx, smig.vy) : 0;
+    const v = gracz.jazda && !dowodzenie ? Math.hypot(smig.vx, smig.vy) : 0;
     document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${b === 'miasto' ? rejonNazwa(gracz.x, gracz.y) : NAZWY_BIOMOW[b]}</b>${P.umate && Math.hypot(gracz.x - P.umate.x, gracz.y - P.umate.y) < 60 ? '<br>plac Monument · szczyt Umate' : ''} · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
     document.getElementById('stat').innerHTML = `prędkość <b>${Math.round(v * 3.6)} km/h</b>${turbo ? ' · <b>TURBO</b>' : ''}<br>`
       + `FPS <b>${Math.round(stat.fps)}</b> · teren <b>${stat.genMs.toFixed(1)} ms</b>/kawałek<br>`
@@ -2216,16 +2552,18 @@ function sledztwoWpisy() {
 }
 // Co jest w zasięgu ręki: wrak (do 25 m od kadłuba), obóz (15 m), jaskinia (14 m).
 function sledztwoMiejsce() {
-  if (!wrak || desant.aktywny || gracz.jazda) return null;
-  if (odWraku(gracz.x, gracz.y) < 25) return 'wrak';
-  if (Math.hypot(wrak.oboz.x - gracz.x, wrak.oboz.y - gracz.y) < 15) return 'oboz';
-  if (Math.hypot(wrak.jaskinia.x - gracz.x, wrak.jaskinia.y - gracz.y) < 14) return 'jaskinia';
+  if (!wrak || desant.aktywny || orbita.aktywna || (gracz.jazda && !dowodzenie)) return null;
+  const kto = dowodzenie ? czlonkowie().filter((z) => !(z.jazda && z.sm)) : [gracz];      // z mostka: bada dowolny pieszy z grupy
+  const blisko = (o, r) => kto.some((z) => Math.hypot(o.x - z.x, o.y - z.y) < r);
+  if (kto.some((z) => odWraku(z.x, z.y) < 25)) return 'wrak';
+  if (blisko(wrak.oboz, 15)) return 'oboz';
+  if (blisko(wrak.jaskinia, 14)) return 'jaskinia';
   return null;
 }
 function przelaczSledztwo() {
   if (sled.otwarte) { sled.otwarte = false; odswiezSledztwo(); return; }
   const m = sledztwoMiejsce();
-  if (!m) { komunikat(gracz.jazda ? 'Zsiądź ze śmigacza, żeby coś zbadać.' : sled.etap ? 'Nic tu do zbadania. Szukaj dalej według tropu.' : 'Nic tu do zbadania.'); return; }
+  if (!m) { komunikat(gracz.jazda && !dowodzenie ? 'Zsiądź ze śmigacza, żeby coś zbadać.' : sled.etap ? 'Nic tu do zbadania. Szukaj dalej według tropu.' : 'Nic tu do zbadania.'); return; }
   sled.otwarte = true; klawisze.clear(); odswiezSledztwo();
 }
 function sledztwoAkcja(etap) {
@@ -2299,6 +2637,232 @@ function rysujJaskinie(g, sx, sy) {
   g.restore();
 }
 
+// ---------- Ciągły zoom: cała planeta → zdjęcie z orbity → powierzchnia (MECHANIKA.md 21) ----------
+// Jedna skala widoku q (piksele ekranu na metr) i jeden środek (kamera). Do progu b widać kulę, od a do d zdjęcie
+// z orbity liczone z tego samego wzoru terenu, od c izometrię powierzchni. Na styku widoki przenikają się. Zdjęcie
+// przy kuli leży płasko, północą do góry, a przy powierzchni jest obrócone i pochylone dokładnie jak izometria.
+const Z0 = 0.72, Q0 = Math.SQRT2 * A * Z0, Q_MAX = Math.SQRT2 * A * 1.4;
+const widok = { q: 0.03, cel: 0.03, tempo: 6, sledz: true, isd: [0, 0], odwrot: false };
+try { widok.odwrot = localStorage.getItem('planety-kolko') === 'w-gore-przybliza'; } catch (e) { /* brak pamięci: ustawienie domyślne */ }
+const qKuli = (zoom) => 0.4 * Math.min(cv.width, cv.height) * zoom / (OBW_M / (2 * Math.PI));
+function progi() { const b = Math.min(3.2, qKuli(7)); return { a: b * 0.64, b, c: 5, d: 9 }; }
+function ustawZ(z) { Z = z; W = cv.width / Z; H = cv.height / Z; }
+function kulaNaKamere() { kamera.x = lonNaX(orbita.lon); kamera.y = latNaY(orbita.lat); widok.sledz = false; }
+function zoomuj(razy) {
+  if (desant.aktywny) return;
+  widok.tempo = 6; widok.cel = ogran(widok.cel * razy, qKuli(0.7), orbita.aktywna ? 2 : Q_MAX);
+  if (!orbita.aktywna && !dowodzenie && widok.cel < progi().d) wlaczDowodzenie();   // oddalenie: z hełmu na mostek
+}
+function widokKrok(dt) {
+  widok.cel = ogran(widok.cel, qKuli(0.7), orbita.aktywna ? 2 : Q_MAX);
+  widok.q = Math.exp(Math.log(widok.q) + Math.log(widok.cel / widok.q) * (1 - Math.exp(-dt * widok.tempo)));
+  if (Math.abs(widok.q / widok.cel - 1) < 0.002) { widok.q = widok.cel; widok.tempo = 6; }
+  const lon = xNaLon(kamera.x), lat = ogran(yNaLat(kamera.y), -1.3, 1.3), zoom = widok.q / qKuli(1);
+  if (lon !== orbita.lon || lat !== orbita.lat || zoom !== orbita.zoom) { orbita.lon = lon; orbita.lat = lat; orbita.zoom = zoom; orbita.rys = Math.min(orbita.rys, performance.now() - 210); }
+}
+const widokTryb = () => { const p = progi(), q = widok.q; return q < Math.sqrt(p.a * p.b) ? 'kula' : q < Math.sqrt(p.c * p.d) ? 'sat' : 'pow'; };
+
+function satPar() {
+  const p = progi(), q = widok.q, t = ss(Math.log(p.b), Math.log(p.c), Math.log(q)), th = t * Math.PI / 4;
+  const cl = Math.cos(ogran(yNaLat(kamera.y), -1.3, 1.3)), sx = cl + (1 - cl) * t;
+  return { q, sx, sq: 1 - 0.5 * t, c: Math.cos(th), s: Math.sin(th) };
+}
+const zawinDx = (dx) => ((dx + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+// Świat → piksele ekranu: [x, y, czy widać]; h to wysokość nad poziomem morza (tylko powierzchnia).
+function naEkranW(x, y, h) {
+  const tr = widokTryb();
+  if (tr === 'kula') { const [a, b, w] = orbitaNaEkran(x, y); return [a * Z0, b * Z0, w]; }
+  if (tr === 'sat') {
+    const p = satPar(), dx = zawinDx(x - kamera.x) * p.sx, dy = y - kamera.y;
+    return [cv.width / 2 + (dx * p.c - dy * p.s) * p.q, cv.height / 2 + (dx * p.s + dy * p.c) * p.q * p.sq, true];
+  }
+  const z = widok.q / (Math.SQRT2 * A), [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y))), [a, b] = iso(x, y, h ?? Math.max(0, wysokosc(x, y)));
+  return [cv.width / 2 + (a - kx) * z, cv.height / 2 + (b - ky) * z, true];
+}
+function naSwiatW(ex, ey) {                            // piksel ekranu → punkt świata albo null (poza kulą)
+  if (mapa.otwarta) return mapaNaSwiat(ex, ey);
+  const tr = widokTryb();
+  if (tr === 'kula') return orbitaNaSwiat(ex / Z0, ey / Z0);
+  if (tr === 'sat') { const [dx, dy] = deltaSwiata(ex - cv.width / 2, ey - cv.height / 2); return [zawinDx(kamera.x + dx), kamera.y + dy]; }
+  const z = widok.q / (Math.SQRT2 * A), [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
+  const a = (ex - cv.width / 2) / z + kx, b = (ey - cv.height / 2) / z + ky;
+  let h = Math.max(0, wysokosc(kamera.x, kamera.y)), x = 0, y = 0;
+  for (let n = 0; n < 4; n++) { const u = a / A, v = (b + h * B) * 2 / A; x = (u + v) / 2; y = (v - u) / 2; h = Math.max(0, wysokosc(x, y)); }
+  return [x, y];
+}
+function deltaSwiata(ex, ey) {                         // przesunięcie na ekranie (px) → metry świata (zdjęcie i powierzchnia)
+  const p = satPar(), u = ex / p.q, v = ey / (p.q * p.sq);
+  return [(u * p.c + v * p.s) / p.sx, -u * p.s + v * p.c];
+}
+function przesunWidok(ex, ey) {                        // przeciąganie: teren idzie za kursorem
+  widok.sledz = false;
+  if (widokTryb() === 'kula') { orbitaObroc(ex / Z0, ey / Z0); return; }
+  const [dx, dy] = deltaSwiata(ex, ey);
+  kamera.x = zawinDx(kamera.x - dx); kamera.y = ogran(kamera.y - dy, -OBW_M / 4 * 0.98, OBW_M / 4 * 0.98);
+}
+
+// ----- Zdjęcie z orbity: kafelki 64 × 64 px, poziom l = 2^l metrów na piksel, liczone wiersz po wierszu (do 8 ms na klatkę).
+// Widać lądy, wody, lasy, góry i zabudowę. Wraku, obozu i jaskini zdjęcie nie pokazuje: te trzeba znaleźć na dole.
+const SAT_N = 64, satKafle = new Map();
+let SAT_CV = null;
+function satBarwa(x, y, h) {
+  if (lodNa(yNaLat(y), x) && (P.lody || !(P.miasto && zabudowa(x, y) >= 0.5))) return [222, 232, 240];
+  if (h < 0) return mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25));
+  const m = wilgotnosc(x, y), b = biom(h, m, x, y);
+  if (b === 'miasto') return DZIELNICE[rejon(x, y)].kol.map((c) => c * (0.6 + los(S + 92, Math.floor(x / 8), Math.floor(y / 8)) * 0.35));
+  return b === 'las' ? mieszaj(P.g.rosliny, [10, 40, 20], 0.5) : barwaGruntu(b, m);
+}
+function satLicz(t, koniec) {                          // dolicza wiersze kafelka do czasu `koniec`; true, gdy gotowy
+  const mp = 2 ** t.l, X = t.i * SAT_N * mp, Y = t.j * SAT_N * mp, d = t.img.data;
+  const rzad = (v) => { const r = new Float32Array(SAT_N + 1); for (let u = 0; u <= SAT_N; u++) r[u] = wysokosc(X + (u + 0.5) * mp, Y + (v + 0.5) * mp); return r; };
+  while (t.w < SAT_N && performance.now() < koniec) {
+    const v = t.w++, a = t.rz || rzad(v), b = rzad(v + 1); t.rz = b;
+    for (let u = 0; u < SAT_N; u++) {
+      const h = a[u], kol = satBarwa(X + (u + 0.5) * mp, Y + (v + 0.5) * mp, h);
+      let f = 1;
+      if (h >= 0) { const sx = (Math.max(0, a[u + 1]) - h) / mp, sy = (Math.max(0, b[u]) - h) / mp; f = ogran(1 + (sx * 0.75 + sy * 0.25) * 1.1, 0.55, 1.4); }
+      const k = (v * SAT_N + u) * 4; d[k] = kol[0] * f; d[k + 1] = kol[1] * f; d[k + 2] = kol[2] * f; d[k + 3] = 255;
+    }
+  }
+  if (t.w < SAT_N) return false;
+  t.cv = document.createElement('canvas'); t.cv.width = t.cv.height = SAT_N; t.cv.getContext('2d').putImageData(t.img, 0, 0);
+  t.img = t.rz = null; return true;
+}
+function rysujSat(alfa) {
+  if (!SAT_CV) SAT_CV = document.createElement('canvas');
+  const w = cv.width, h = cv.height; if (SAT_CV.width !== w || SAT_CV.height !== h) { SAT_CV.width = w; SAT_CV.height = h; }
+  const g = SAT_CV.getContext('2d'), p = satPar(), kx = kamera.x, ky = kamera.y;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#03050a'; g.fillRect(0, 0, w, h);
+  g.setTransform(p.q * p.sx * p.c, p.q * p.sx * p.s * p.sq, -p.q * p.s, p.q * p.c * p.sq, w / 2, h / 2);
+  g.imageSmoothingEnabled = true;
+  const rogi = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map((r) => deltaSwiata(...r));
+  const zx = Math.max(...rogi.map((r) => Math.abs(r[0]))), zy = Math.max(...rogi.map((r) => Math.abs(r[1])));
+  const mt = OBW_M / TEX_W;                               // podkład: skan całej planety, tylko widoczny wycinek
+  for (const prz of [-OBW_M, 0, OBW_M]) {
+    const u0 = Math.max(0, Math.floor((kx - zx - prz + OBW_M / 2) / mt)), u1 = Math.min(TEX_W, Math.ceil((kx + zx - prz + OBW_M / 2) / mt));
+    const v0 = Math.max(0, Math.floor((ky - zy + OBW_M / 4) / mt)), v1 = Math.min(TEX_H, Math.ceil((ky + zy + OBW_M / 4) / mt));
+    if (u1 > u0 && v1 > v0) g.drawImage(orbita.tex, u0, v0, u1 - u0, v1 - v0, u0 * mt - OBW_M / 2 + prz - kx, v0 * mt - OBW_M / 4 - ky, (u1 - u0) * mt, (v1 - v0) * mt);
+  }
+  const l0 = ogran(Math.round(Math.log2(2.8 / p.q)), 1, 7), brak = [];
+  for (const l of [l0 + 2, l0]) {
+    const roz = SAT_N * 2 ** l, zak = 2 ** l * 0.1, r = Math.hypot(w, h / p.sq) / 2 / p.q / p.sx + roz;
+    for (let j = Math.floor((ky - zy) / roz); j <= Math.floor((ky + zy) / roz); j++) for (let i = Math.floor((kx - zx) / roz); i <= Math.floor((kx + zx) / roz); i++) {
+      const dx = (i + 0.5) * roz - kx, dy = (j + 0.5) * roz - ky, ox = Math.abs((dx * p.sx * p.c - dy * p.s) * p.q) - w / 2, oy = Math.abs((dx * p.sx * p.s + dy * p.c) * p.q * p.sq) - h / 2;
+      if (ox > roz * p.q || oy > roz * p.q || Math.hypot(dx, dy) > r || Math.abs((j + 0.5) * roz) > OBW_M / 4 + roz) continue;
+      const kl = l + ',' + i + ',' + j; let t = satKafle.get(kl);
+      if (!t) { t = { l, i, j, w: 0, img: null, rz: null, cv: null, uz: 0 }; satKafle.set(kl, t); }
+      t.uz = klatka;
+      if (t.cv) g.drawImage(t.cv, i * roz - kx - zak, j * roz - ky - zak, roz + 2 * zak, roz + 2 * zak);
+      else brak.push([(l === l0 ? 1e9 : 0) + Math.hypot(dx, dy), t]);
+    }
+  }
+  if (orbita.wiersz >= TEX_H) {
+    brak.sort((a, b) => a[0] - b[0]);
+    const koniec = performance.now() + 8;
+    for (const [, t] of brak) { if (!t.img) t.img = new ImageData(SAT_N, SAT_N); if (!satLicz(t, koniec)) break; }
+  }
+  if (satKafle.size > 700) for (const [k, t] of satKafle) if (klatka - t.uz > 60) satKafle.delete(k);
+  const n = noc(kx);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alfa; ctx.drawImage(SAT_CV, 0, 0);
+  if (n > 0) { ctx.globalAlpha = alfa * n * 0.6; ctx.fillStyle = '#03061a'; ctx.fillRect(0, 0, w, h); }
+  ctx.restore();
+}
+
+// ----- Obraz taktyczny mostka: ISD, łącze, prom, grupa, trasa i cel rozkazu, dymki narady. Rysowany w pikselach ekranu.
+function rysujTaktyke() {
+  const tr = widokTryb(); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left'; ctx.lineWidth = 1.5;
+  const naZiemi = !orbita.aktywna && ladownik && !desant.aktywny;
+  if (tr === 'kula') {                                     // ISD: prosty klin konturem nad miejscem operacji
+    const { cx, cy, R } = orbitaGeometria(), [a, b, wid] = orbitaNaEkran(...widok.isd), w = 1.22;
+    const x = (cx + (a - cx) * w) * Z0, y = (cy + (b - cy) * w) * Z0;
+    if (wid || Math.hypot(x / Z0 - cx, y / Z0 - cy) > R) {
+      if (naZiemi) { const [ox, oy, ow] = naEkranW(od.sx, od.sy); if (ow) { ctx.strokeStyle = 'rgba(140,240,255,.6)'; ctx.setLineDash([3, 5]); ctx.lineDashOffset = -performance.now() / 40; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ox, oy); ctx.stroke(); ctx.setLineDash([]); } }
+      ctx.strokeStyle = '#e6f6ff'; ctx.fillStyle = 'rgba(4,18,26,.8)';
+      ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.lineTo(x + 9, y - 7); ctx.lineTo(x + 9, y + 7); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e6f6ff'; ctx.fillText(ISD, x + 15, y + 4);
+    }
+  }
+  const znak = (x, y, kol, napis) => {
+    const [a, b, wid] = naEkranW(x, y); if (!wid) return;
+    ctx.fillStyle = kol; ctx.beginPath(); ctx.moveTo(a, b - 6); ctx.lineTo(a + 6, b); ctx.lineTo(a, b + 6); ctx.lineTo(a - 6, b); ctx.closePath(); ctx.fill();
+    ctx.fillText(napis, a + 10, b + 4);
+  };
+  if (tr === 'sat' && orbita.aktywna && orbita.cel) znak(...orbita.cel, '#ffffff', 'LĄDOWISKO');
+  if (naZiemi) {
+    if (tr !== 'pow') {
+      const razem = widok.q < 1.2;
+      znak(ladownik.x, ladownik.y, '#ffd278', razem ? '' : 'PROM');
+      if (wrak?.sygnal) znak(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK' : 'SYGNAŁ METALU');
+      if (razem) {
+        const [a, b, wid] = naEkranW(od.sx, od.sy);
+        if (wid) { ctx.strokeStyle = '#8fe6ff'; ctx.strokeRect(a - 9, b - 22, 18, 12); ctx.beginPath(); ctx.moveTo(a - 9, b - 22); ctx.lineTo(a + 9, b - 10); ctx.moveTo(a + 9, b - 22); ctx.lineTo(a - 9, b - 10); ctx.moveTo(a, b - 10); ctx.lineTo(a, b); ctx.stroke();
+          ctx.fillStyle = '#8fe6ff'; ctx.fillText(`ODDZIAŁ ${zolnierze.length}`, a + 14, b - 12); }
+      } else for (const z of zolnierze) {
+        if (!z.widoczny) continue;
+        const [a, b] = naEkranW(...pozycjaZ(z)); ctx.fillStyle = z.zdalny ? '#7dffb0' : '#8fe6ff';
+        ctx.beginPath(); ctx.arc(a, b, z.jazda && z.sm ? 3.6 : 2.6, 0, 7); ctx.fill();
+      }
+    }
+    const r = od.rozkaz;
+    if (r && r.x != null) {
+      if (od.trasa && od.i < od.trasa.length) {
+        ctx.strokeStyle = 'rgba(255,214,120,.85)'; ctx.setLineDash([6, 5]); ctx.beginPath(); let poprz = false;
+        for (const q of [[od.x, od.y], ...od.trasa.slice(od.i)]) { const [a, b, wid] = naEkranW(...q); if (wid && poprz) ctx.lineTo(a, b); else ctx.moveTo(a, b); poprz = wid; }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (tr !== 'kula' && od.faza !== 'trzyma') znak(r.x, r.y, '#ffd278', r.n.toUpperCase());
+    }
+    const pole = (x, y, R, kol) => { ctx.strokeStyle = kol; ctx.setLineDash([4, 4]); ctx.beginPath();
+      for (let n = 0; n <= 40; n++) { const [a, b] = naEkranW(x + Math.cos(n / 20 * Math.PI) * R, y + Math.sin(n / 20 * Math.PI) * R); ctx.lineTo(a, b); } ctx.stroke(); ctx.setLineDash([]); };
+    if (tr !== 'kula') {
+      if (r?.k === 'przeczesz') pole(r.x, r.y, PRZECZES_R, 'rgba(255,214,120,.7)');
+      if (od.tryb && mysz && !mapa.otwarta) { const m = naSwiatW(mysz[2], mysz[3]); if (m) pole(...m, od.tryb === 'przeczesz' ? PRZECZES_R : 4, '#ffffff'); }
+    }
+    if (tr === 'pow') {                                    // narada: dymki z tym, co mówią, a nad resztą trzy kropki
+      const teraz = performance.now(); ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center';
+      const cz = czlonkowie(), mowi = (z) => z.dymek && z.dymek.do > teraz;
+      for (const z of [...cz.filter((q) => !mowi(q)), ...cz.filter(mowi)]) {
+        const tekst = mowi(z) ? z.dymek.tekst : od.faza === 'namysl' ? '·'.repeat(1 + Math.floor(teraz / 400 + zolnierze.indexOf(z)) % 3) : null;
+        if (!tekst) continue;
+        const [px, py] = pozycjaZ(z), [a, b0] = naEkranW(px, py, Math.max(0, wysokosc(px, py)) + 3), b = b0 - 8, sz = ctx.measureText(tekst).width + 14;
+        ctx.fillStyle = mowi(z) ? 'rgba(4,18,26,.94)' : 'rgba(4,18,26,.6)'; ctx.fillRect(a - sz / 2, b - 14, sz, 19);
+        if (mowi(z)) { ctx.strokeStyle = 'rgba(143,230,255,.8)'; ctx.lineWidth = 1; ctx.strokeRect(a - sz / 2, b - 14, sz, 19); }
+        ctx.fillStyle = '#e6f6ff'; ctx.fillText(tekst, a, b);
+      }
+    }
+  }
+  if (!desant.aktywny) {                                   // podziałka
+    let m = 1; while (m * widok.q < 70) m *= (String(m)[0] === '2' ? 2.5 : 2);
+    const dl = m * widok.q, x = cv.width - 18 - dl, y = orbita.aktywna ? document.getElementById('orbitaPanel').getBoundingClientRect().top - 12 : cv.height - 78;   // nad panelem albo nad przyciskami
+    ctx.textAlign = 'right'; ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+    ctx.strokeStyle = ctx.fillStyle = 'rgba(184,240,255,.85)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + dl, y); ctx.lineTo(x + dl, y - 5); ctx.stroke();
+    ctx.fillText(`${metry(m)} · ${{ kula: 'cała planeta', sat: 'zdjęcie z orbity', pow: 'powierzchnia' }[tr]}`, cv.width - 18, y - 9);
+  }
+  ctx.restore();
+}
+
+// ----- Jedna klatka obrazu niezależnie od przybliżenia -----
+function rysujWidok() {
+  const p = progi(), q = widok.q, zmiesz = (a, b) => ss(Math.log(a), Math.log(b), Math.log(q));
+  if (q < p.c) klatka++;
+  if (q < p.b) {
+    ustawZ(Z0); rysujOrbite();
+    if (q > p.a) {
+      const t = zmiesz(p.a, p.b); rysujSat(t);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(214,230,240,${(1 - Math.abs(2 * t - 1)) * 0.3})`; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore();   // wejście w atmosferę
+    }
+  } else {
+    ustawZ(Math.max(q, p.c) / (Math.SQRT2 * A));
+    if (q > p.c) rysuj();
+    if (q < p.d) rysujSat(q > p.c ? 1 - zmiesz(p.c, p.d) : 1);
+  }
+  if (!orbita.aktywna && ladownik && !desant.aktywny && (q < p.c || Math.hypot(od.sx - kamera.x, od.sy - kamera.y) > 120)) kawalkiWokol(od.sx, od.sy, 2);
+  rysujTaktyke();
+  if (!orbita.aktywna) nakladki();
+}
+
 // ---------- Orbita: krok 2, planeta jako kula przed lądowaniem ----------
 // Cała planeta to mapa świata OBW_M × OBW_M/2 (długość × szerokość geograficzna, rzut walcowy). Statek na orbicie
 // skanuje ją w teksturę 768 × 384 (piksel ≈ 83 m): kontynenty, morza i czapy lodowe. Widok to kula (rzut
@@ -2315,6 +2879,8 @@ function orbitaStart() {
   if (!orbita.tex) { orbita.tex = document.createElement('canvas'); orbita.tex.width = TEX_W; orbita.tex.height = TEX_H; orbita.gt = orbita.tex.getContext('2d'); }
   orbita.img = orbita.gt.createImageData(TEX_W, TEX_H); orbita.sw = new Float32Array(TEX_W * TEX_H);
   for (let k = 3; k < orbita.img.data.length; k += 4) { orbita.img.data[k - 3] = 10; orbita.img.data[k - 2] = 18; orbita.img.data[k - 1] = 30; orbita.img.data[k] = 255; }
+  dowodzenie = false; odReset(); kulaNaKamere(); widok.q = widok.cel = qKuli(1); widok.sledz = true;
+  widok.isd = [lonNaX(orbita.lon + 0.5), latNaY(orbita.lat + 0.3)];
   desant.aktywny = false; zolnierze.length = 0; mapa.otwarta = false; gracz.jazda = false; turbo = false;
   orbitaUI();
   komunikat('Orbita: skan kontynentów… Przeciągnij myszą, żeby obrócić planetę.');
@@ -2324,7 +2890,7 @@ function orbitaUI() {
   document.getElementById('orbitaPanel').hidden = !o;
   document.getElementById('akcje').hidden = o;
   document.getElementById('pomoc').hidden = o;
-  if (o) document.getElementById('oddzial').hidden = true;
+  if (o) { document.getElementById('oddzial').hidden = true; document.getElementById('promOpis').innerHTML = sentinelOpis(); }
   document.getElementById('ladujTu').disabled = !orbita.cel;
   if (!o) document.getElementById('generator').hidden = true;
 }
@@ -2348,7 +2914,7 @@ function orbitaSkan() {
   orbita.gt.putImageData(orbita.img, 0, 0); orbita.rys = -1e9;
   if (orbita.wiersz >= TEX_H) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Obracaj planetę myszą, wskaż ląd i ląduj.' : 'Skan z orbity gotowy. Obracaj planetę myszą, wskaż ląd i ląduj.');
 }
-function orbitaGeometria() { const R = Math.min(W, H) * 0.4 * orbita.zoom; return { cx: W / 2, cy: H / 2 + 10, R }; }
+function orbitaGeometria() { const R = Math.min(W, H) * 0.4 * orbita.zoom; return { cx: W / 2, cy: H / 2, R }; }
 // Ekran → punkt świata (albo null poza kulą) i świat → ekran (z informacją, czy punkt jest po widocznej stronie).
 function orbitaNaSwiat(mx, my) {
   const { cx, cy, R } = orbitaGeometria(), X = (mx - cx) / R, Y = -(my - cy) / R, rr = X * X + Y * Y;
@@ -2433,7 +2999,7 @@ function rysujOrbite() {
     }
     ctx.textAlign = 'left';
   }
-  if (orbita.cel) {
+  if (orbita.cel && orbita.aktywna) {
     const [a, b, wid] = orbitaNaEkran(...orbita.cel);
     if (wid) {
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
@@ -2445,7 +3011,7 @@ function rysujOrbite() {
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
-  ctx.fillText(`przeciągnij: obrót · kółko: przybliżenie · Ø ${P.srednica} km · doba ${P.doba} h (na orbicie ×${ORB_PRZYSP}) · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
+  ctx.fillText(`przeciągnij: obrót · kółko: ${orbita.aktywna ? 'przybliżenie' : 'zoom aż do oddziału'} · Ø ${P.srednica} km · doba ${P.doba} h${orbita.aktywna ? ` (na orbicie ×${ORB_PRZYSP})` : ''} · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
   ctx.textAlign = 'left';
   rysujMiniMape();
 }
@@ -2486,7 +3052,7 @@ function rysujKsiezyce(przod) {
   });
 }
 // Płaska mapa obu półkul (rzut walcowy) w rogu: ramka pokazuje środek widoku, kliknięcie obraca tam kulę.
-function miniGeometria() { const w = Math.min(300, W * 0.32), h = w / 2; return { x: 16, y: H - h - 78, w, h }; }
+function miniGeometria() { const w = Math.min(300, W * 0.32), h = w / 2; return { x: orbita.aktywna ? 16 : W - w - 22, y: H - h - (orbita.aktywna ? 78 : 150), w, h }; }
 function rysujMiniMape() {
   const m = miniGeometria();
   ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(m.x - 4, m.y - 18, m.w + 8, m.h + 22);
@@ -2506,17 +3072,17 @@ function rysujMiniMape() {
 function orbitaMini(mx, my) {
   const m = miniGeometria();
   if (mx < m.x || mx > m.x + m.w || my < m.y || my > m.y + m.h) return false;
-  orbita.lon = xNaLon(((mx - m.x) / m.w - 0.5) * OBW_M); orbita.lat = Math.max(-1.3, Math.min(1.3, yNaLat(((my - m.y) / m.h - 0.5) * OBW_M / 2))); orbita.rys = -1e9;
+  orbita.lon = xNaLon(((mx - m.x) / m.w - 0.5) * OBW_M); orbita.lat = Math.max(-1.3, Math.min(1.3, yNaLat(((my - m.y) / m.h - 0.5) * OBW_M / 2))); orbita.rys = -1e9; kulaNaKamere();
   return true;
 }
 function orbitaObroc(dx, dy) {
   const { R } = orbitaGeometria();
-  orbita.lon -= dx / R; orbita.lat = Math.max(-1.3, Math.min(1.3, orbita.lat + dy / R)); orbita.rys = -1e9;
+  orbita.lon -= dx / R; orbita.lat = Math.max(-1.3, Math.min(1.3, orbita.lat + dy / R)); orbita.rys = -1e9; kulaNaKamere();
 }
 function orbitaKlik(mx, my) {
-  if (orbitaMini(mx, my)) return;
+  if (widokTryb() === 'kula' && orbitaMini(mx, my)) return;
   if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
-  const w = orbitaNaSwiat(mx, my); if (!w) return;
+  const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
   if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
   if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
   orbita.cel = w; orbitaUI();
@@ -2529,14 +3095,18 @@ function orbitaLaduj(miejsce, odSieci) {
   if (!odSieci) siec.laduj(m);
 }
 
-const Z = 0.72;                                      // oddalenie kamery
-function rozmiar() { cv.width = innerWidth; cv.height = innerHeight; W = innerWidth / Z; H = innerHeight / Z; }
+let Z = 0.72;                                        // skala rysowania; zmienia ją ciągły zoom (ustawZ)
+function rozmiar() { cv.width = innerWidth; cv.height = innerHeight; ustawZ(Z); }
 addEventListener('resize', rozmiar);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if ((k === '+' || k === '=' || k === '-') && !mapa.otwarta) { zoomuj(k === '-' ? 1 / 1.3 : 1.3); return; }
   if (orbita.aktywna) { if ((k === 'enter' || k === ' ') && orbita.cel) orbitaLaduj(); return; }
   if (desant.aktywny) { if (k === ' ' || k === 'escape') desantKoniec(); return; }
+  if (k === 'v' && !e.repeat) { przelaczDowodzenie(); return; }
+  if (k === 'escape' && od.tryb) { od.tryb = null; return; }
+  if (/^[1-9]$/.test(k) && Number(k) <= ROZKAZY.length) { if (!e.repeat) uzbroj(ROZKAZY[Number(k) - 1].k); return; }
   if (k === 'm' && !e.repeat) { przelaczMape(); return; }
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
   if (k === 'r' && !e.repeat) { skanuj(); return; }
@@ -2552,6 +3122,7 @@ addEventListener('keydown', (e) => {
     if (k === 'c' || k === ' ') mapa.px = mapa.py = 0;
     return;
   }
+  if (dowodzenie) { if (k === 'c') widok.sledz = true; klawisze.add(k); return; }
   if (k === 'e' && !e.repeat) wsiadz();
   if (k === 'z' && !e.repeat) zaplon();
   if (k === 't' && !e.repeat) przelaczTurbo();
@@ -2560,8 +3131,9 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
 cv.addEventListener('wheel', (e) => {
-  if (orbita.aktywna) { e.preventDefault(); orbita.zoom = Math.min(8, Math.max(0.7, orbita.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); orbita.rys = -1e9; return; }
-  if (!mapa.otwarta) return; e.preventDefault(); mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
+  e.preventDefault();
+  if (!mapa.otwarta) { zoomuj((e.deltaY < 0) === widok.odwrot ? 1.25 : 1 / 1.25); return; }      // w górę = wyżej, aż do całej planety
+  mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
 // Holomapa: przeciąganie przesuwa widok (mysz i dotyk), WSAD / strzałki też, C lub spacja wraca do gracza.
 function przesunMape(dx, dy) {                          // nie dalej niż poznany obszar (kafelki pamięci) z zapasem 1 km
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
@@ -2571,35 +3143,55 @@ function przesunMape(dx, dy) {                          // nie dalej niż poznan
   mapa.px = Math.max(a * MK - z - gracz.x, Math.min(c * MK + z - gracz.x, (mapa.px || 0) + dx));
   mapa.py = Math.max(b * MK - z - gracz.y, Math.min(d * MK + z - gracz.y, (mapa.py || 0) + dy));
 }
-let ciagnij = null, klikMapy = null;
+let ciagnij = null, klikMapy = null, panow = null;       // panow: przeciąganie widoku z mostka albo z orbity
 cv.addEventListener('pointermove', (e) => {
-  mysz = [e.clientX / Z, e.clientY / Z];
-  if (orbita.aktywna && orbita.ciagnij) { orbitaObroc((e.clientX - orbita.ciagnij[2]) / Z, (e.clientY - orbita.ciagnij[3]) / Z); orbita.ciagnij[2] = e.clientX; orbita.ciagnij[3] = e.clientY; }
+  mysz = [e.clientX / Z, e.clientY / Z, e.clientX, e.clientY];
+  if (panow) {
+    if (Math.hypot(e.clientX - panow[0], e.clientY - panow[1]) >= 6) panow.ruch = true;
+    if (panow.ruch) przesunWidok(e.clientX - panow[2], e.clientY - panow[3]);
+    panow[2] = e.clientX; panow[3] = e.clientY;
+  }
   if (ciagnij && mapa.otwarta) {
     const ex = e.clientX - ciagnij[0], ey = e.clientY - ciagnij[1], s = 3 * mapa.zoom; ciagnij = [e.clientX, e.clientY];
     przesunMape(-(ex + 2 * ey) * MK / (2 * s), -(2 * ey - ex) * MK / (2 * s));
   }
 });
 addEventListener('pointerup', (e) => {
-  if (orbita.aktywna && orbita.ciagnij) {
-    if (Math.hypot(e.clientX - orbita.ciagnij[0], e.clientY - orbita.ciagnij[1]) < 6 && e.target === cv) orbitaKlik(e.clientX / Z, e.clientY / Z);
-    orbita.ciagnij = null; cv.style.cursor = '';
+  if (panow && !panow.ruch && e.target === cv) {
+    if (orbita.aktywna) orbitaKlik(e.clientX / Z0, e.clientY / Z0);
+    else if (widokTryb() === 'kula' && orbitaMini(e.clientX / Z0, e.clientY / Z0)) { /* skok widoku z mapy w rogu */ }
+    else if (od.tryb) { const m = naSwiatW(e.clientX, e.clientY); if (m) wydajRozkaz(od.tryb, ...m); }
   }
+  panow = null;
   if (klikMapy && mapa.otwarta && Math.hypot(e.clientX - klikMapy[0], e.clientY - klikMapy[1]) < 6 && e.target === cv) mapaKlik(e.clientX, e.clientY);
   klikMapy = null; ciagnij = null; cv.style.cursor = '';
 });
-cv.addEventListener('pointercancel', () => { ciagnij = null; });
+cv.addEventListener('pointercancel', () => { ciagnij = null; panow = null; });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
 cv.addEventListener('pointerdown', (e) => {
-  mysz = [e.clientX / Z, e.clientY / Z];
-  if (orbita.aktywna) { orbita.ciagnij = [e.clientX, e.clientY, e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
+  mysz = [e.clientX / Z, e.clientY / Z, e.clientX, e.clientY];
+  if (e.button !== 0 || desant.aktywny) return;
   if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; klikMapy = [e.clientX, e.clientY, 0]; cv.style.cursor = 'grabbing'; return; }
+  if (orbita.aktywna || dowodzenie) { panow = [e.clientX, e.clientY, e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
+  if (od.tryb) { const m = naSwiatW(e.clientX, e.clientY); if (m) wydajRozkaz(od.tryb, ...m); return; }
   if (probki.otwarte || (gracz.jazda && turbo)) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
   const hg = Math.max(0, wysokosc(gracz.x, gracz.y));
   const sx = (e.clientX / Z - W / 2 + kx) / A, sy = (e.clientY / Z - H / 2 + ky + hg * B) * 2 / A;
   gracz.cel = [(sx + sy) / 2, (sy - sx) / 2];
 });
+cv.addEventListener('contextmenu', (e) => {              // prawy przycisk: marsz całej grupy
+  e.preventDefault(); if (orbita.aktywna || desant.aktywny || !dowodzenie) return;
+  const m = naSwiatW(e.clientX, e.clientY); if (m) wydajRozkaz('marsz', ...m);
+});
+function przelaczDowodzenie() { if (orbita.aktywna || desant.aktywny) return; if (dowodzenie) wylaczDowodzenie(); else wlaczDowodzenie(); }
+document.getElementById('dowodz').addEventListener('click', (e) => { przelaczDowodzenie(); e.currentTarget.blur(); });
+function kolkoUI() { document.getElementById('kolko').textContent = widok.odwrot ? 'Kółko w górę: bliżej' : 'Kółko w górę: wyżej'; }
+document.getElementById('kolko').addEventListener('click', (e) => {
+  widok.odwrot = !widok.odwrot; kolkoUI(); e.currentTarget.blur();
+  try { localStorage.setItem('planety-kolko', widok.odwrot ? 'w-gore-przybliza' : 'w-gore-oddala'); } catch (er) { /* bez zapisu */ }
+});
+kolkoUI();
 function nowaPlaneta(z, odSieci) { turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
 document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
 document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });
@@ -2672,7 +3264,10 @@ let t0 = performance.now();
 (function petla(t) {
   const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
   if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
-  if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); orbitaSkan(); rysujOrbite(); } else { ruch(dt); rysuj(); }
+  orbitaSkan();
+  if (orbita.aktywna) { zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+  widokKrok(dt); rysujWidok();
+
   requestAnimationFrame(petla);
 })(t0);
 </script>

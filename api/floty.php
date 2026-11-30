@@ -1310,6 +1310,9 @@ function floty_aktualizuj_ruch(): void
             }
             $db->prepare('UPDATE mapa_obiekty SET x=?,y=?,planeta_id=? WHERE id=?')->execute([$koniecX, $koniecY, $planeta, $r['obiekt_id']]);
             if ($uk) floty_ustaw_k($db, (int) $r['obiekt_id'], $planeta ? null : $k);
+            // Czujniki po wyjściu ze skoku (api/nasluch.php): gwiazda tła w zasięgu trafia do katalogu (migracja 118),
+            // ukryta planeta z bazy staje się znana kontom jednostki, pusta przestrzeń trafia do dziennika (120).
+            if (function_exists('czujniki_po_skoku') && instancja_kod() === null) czujniki_po_skoku($koniecX, $koniecY, (int) $r['obiekt_id'], $planeta);
             $krawedz = false;
             if ($kurs) {
                 // Po wyjściu z nadprzestrzeni: w przestrzeni dziób w kierunku lotu; przy planecie
@@ -1481,7 +1484,13 @@ function floty_rozkaz(string $login, array $w): array
         if (abs($x) > 1000000 || abs($y) > 1000000) blad('Współrzędne wykraczają poza zakres mapy.');
         // Punkt w studni grawitacyjnej układu: komputer prowadzi skok do tego układu (nie w głąb studni).
         $planetaCel = floty_planeta_w_punkcie($x, $y);
-        if ($planetaCel && !mapa_planeta_widoczna($planetaCel, ja())) blad('Nie masz dostępu do wskazanego obszaru.', 403);
+        // Skok w nieznane prosto w układ, którego konto nie zna: komputer prowadzi skok w podany punkt jak w pustą
+        // przestrzeń (bez zdradzania, że coś tam jest); po wyjściu automat chwyta orbitę, a czujniki dodają układ
+        // do map konta (czujniki_po_skoku). Komputer nie zna celu, więc wariant orbity nie obowiązuje.
+        // Tylko gra właściwa: w instancjach układ nieznany kontu zostaje zamknięty jak dotąd.
+        $nieznany = $planetaCel && !mapa_planeta_widoczna($planetaCel, ja());
+        if ($nieznany && instancja_kod() !== null) blad('Nie masz dostępu do wskazanego obszaru.', 403);
+        if ($nieznany) { $celPlanetaId = $planetaCel; $planetaCel = null; }
         if ($planetaCel) { $celPlanetaId = $planetaCel; [$x, $y] = floty_wsp_planety($planetaCel); }
         // Punkt w układzie (km od słońca): wyjście dokładnie tam (poza studniami ciał i w granicach układu).
         if ($planetaCel && floty_uklad_dostepny() && is_numeric($w['kx'] ?? null) && is_numeric($w['ky'] ?? null)) {

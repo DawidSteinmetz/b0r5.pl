@@ -56,3 +56,7 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 022 | `022_wywiad_kontrwywiad.sql` (migracja 114, kontrwywiad: wynajęta ochrona, fałszywki, zatrzymani i podwójni agenci) | ⬜ do wykonania | ⬜ do wykonania |
 | 023 | `023_wywiad_rynek.sql` (migracja 115, rynek raportów, spreparowane raporty, awans szpiegów) | ⬜ do wykonania | ⬜ do wykonania |
 | 024 | `024_ttd_rozwoj.sql` (migracja 116, rozwój planet od dostaw i rankingi firm) | ⬜ do wykonania | ⬜ do wykonania |
+| 025 | `025_planety_wyprawy.sql` (migracja 117, wyprawy na dzikie planety z ziarna) | ⬜ do wykonania | — |
+| 026 | `026_gwiazdy_katalog_wrak_jedi.sql` (migracja 118, gwiazdy szumu w katalogu, wrak Jedi koło Zephyrii) | ⬜ do wykonania | — |
+| 027 | `027_wrak_holokron.sql` (migracja 119, holokron na końcu śledztwa przy wraku) | ⬜ do wykonania | — |
+| 028 | `028_nasluch_sygnal.sql` (migracja 120, kartridż ISB NS-12, aplikacja Nasłuch, dziennik czujników) | ⬜ do wykonania | — |

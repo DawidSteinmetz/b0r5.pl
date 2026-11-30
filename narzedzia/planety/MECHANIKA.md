@@ -1,0 +1,436 @@
+# Planety z ziarna — koncentrat ustaleń
+
+Ogólna mechanika powstawania nowych, dzikich planet w HOLOLINK. Dokument projektowy (bez kodu), do przejęcia
+przez sesję, która będzie to budować. Ustalenia z rozmowy z autorem (29–30.11.2026).
+
+## 1. Idea
+
+- Pod dowolną gwiazdą z rejestru gry może istnieć **dzika, nieskatalogowana planeta** wyłaniająca się z szumu.
+  Zapisane jest tylko **ziarno**; teren, rzeki, roślinność i zwierzęta są **wyliczane**, nie przechowywane.
+- Pierwszy wzorzec: planeta **niezamieszkana, umiarkowana**. Samotny gracz spotyka głównie **roślinożerców,
+  którzy przed nim uciekają**; drapieżniki są **rzadkie**.
+- **Twist fabularny:** ktoś już tu kiedyś był. Dokładny skan ujawnia **wrak** (rozdz. 7).
+- Lore: rok 3 BBY; większość galaktyki to nieskatalogowane światy, więc taka planeta jest naturalna.
+  Wszystko generowane oznaczamy jak w bazie: `[LORE: AUTORSKI]`.
+- Silnik obrazu: rzut **izometryczny** po lądowaniu, ale **nie kwadratowy** — organiczne, „sprytnie rysowane”
+  kształty (wielokąty, gładkie krawędzie, grafika proceduralna z kodu). Styl własny, bez kopiowania cudzych gier.
+
+## 2. Zasady nadrzędne
+
+1. **Wszystko z ziarna, deterministycznie.** Ta sama gwiazda → ta sama planeta dla każdego gracza
+   (galaktyka wspólna). Ten sam punkt terenu → zawsze ten sam wynik.
+2. **Liczy się tylko to, co ktoś widzi**, i tylko z dokładnością, na jaką pozwala jego skan.
+3. **Jeden wzór dla wszystkich poziomów** — góra widziana z orbity jest tą samą górą po lądowaniu;
+   wyższe poziomy dokładają tylko warstwy szczegółu.
+4. **W bazie tylko to, czego nie da się wyliczyć:** parametry planety, raz policzona sieć rzek, skany graczy,
+   zmiany zrobione przez graczy, odkrycia i nazwy.
+5. **Serwer jest źródłem prawdy** dla wszystkiego, co ma wartość (złoża, wrak, łup, odkrycia): liczy te same
+   rzeczy co przeglądarka i sprawdza, czy gracz mógł je zobaczyć. Przeglądarka tylko rysuje.
+
+## 3. Ziarno i hierarchia
+
+```
+ziarno planety = hash(id gwiazdy / układu, numer orbity)
+ ├─ parametry planety (rozmiar, klimat, poziom morza, barwa roślin…)
+ ├─ ziarno terenu  → kontynenty, góry, wilgotność, temperatura, biomy
+ ├─ ziarno rzek    → globalna sieć rzek (liczona raz, zapisana)
+ ├─ ziarno fauny   → gatunki planety
+ ├─ ziarno wraku   → czy jest, gdzie, jaki wariant
+ └─ ziarno kafla   = hash(ziarno planety, współrzędne kafla, poziom) → szczegóły lokalne, stada, skały, drzewa
+```
+
+- **Nie każda gwiazda ma planetę:** ziarno decyduje (propozycja: 20–30% układów), żeby znalezienie świata było
+  nagrodą.
+- Hash na **liczbach całkowitych** — identyczny wynik w PHP i JS (warunek sprawdzania na serwerze).
+
+## 4. Parametry planety (z gwiazdy i ziarna)
+
+- **Typ gwiazdy** (jest już w grze — „Fotograf gwiazd”) → odległość strefy zdatnej do życia, barwa światła,
+  **barwa roślinności** (pod czerwonym karłem ciemna, prawie czarna; pod żółtą zielona).
+- Rozmiar (realistyczny: rzędu planet ziemskich), nachylenie osi (pory roku), poziom morza (udział lądów),
+  średnia temperatura i wilgotność (dla wzorca umiarkowanego — w wąskich widełkach), liczba i wielkość
+  kontynentów, „szorstkość” gór.
+
+## 5. Poziomy widoku i skanu
+
+| Poziom | Gracz widzi | Dokładność | Jak liczone |
+|---|---|---|---|
+| **Orbita** | kontynenty, oceany, czapy lodowe, pasy chmur | km – dziesiątki km | kilka oktaw szumu na kuli |
+| **Skan spod chmur** | zarysy rzek, lasy, pola/łąki, góry, bagna, pustki | dziesiątki – setki m | dodatkowe oktawy + mapy temperatury i wilgotności → biomy; rzeki z zapisanej sieci |
+| **Po lądowaniu** | ścieżki, skały, drzewa, krzewy, potoki, zwierzęta, ślady | metry (izometria) | kafle doliczane wokół gracza w zasięgu skanu |
+
+- Po lądowaniu nie istnieje „cała planeta” — tylko kafle wokół gracza; nowe się dolicza, stare zapomina.
+- **Mgła = zasięg skanu** (jak w makiecie DT-4): czego nie zeskanowano, tego się nie liczy i nie rysuje.
+- To, co gracz zeskanował, zapisuje się (drzewo czwórkowe: duże kafle z orbity, coraz mniejsze przy ziemi),
+  więc mapa odkryta przez gracza zostaje.
+
+## 6. Teren — kolejność wyliczania
+
+1. **Szum na kuli** (3D, bez szwów na biegunach i krawędziach), wiele oktaw, zniekształcanie dziedziny →
+   naturalne linie brzegowe i kontynenty.
+2. **Wysokość:** kontynenty + pasma gór (grzbiety) + wzgórza; poziom morza z parametrów.
+3. **Klimat:** temperatura (szerokość geograficzna, wysokość, oś), wilgotność (odległość od morza,
+   cień opadowy gór).
+4. **Biomy** z temperatury × wilgotności × wysokości: las, łąka/step, bagno, tundra, góry, plaża, jezioro.
+5. **Rzeki** — jedyna rzecz globalna: zgrubna sieć spływu po całym globie liczona **raz** (przy pierwszej wizycie
+   na planecie) i zapisana; niższe poziomy tylko ją dorysowują, wyginają i dokładają dopływy.
+6. **Szczegóły lokalne** w kaflach: skały, drzewa, krzewy, ścieżki zwierząt, kamienie w korycie.
+
+Technika: współrzędne lokalne względem miejsca lądowania (precyzja liczb przy planecie wielkości Ziemi);
+liczenie kafli w osobnych wątkach przeglądarki (Web Workers), żeby obraz nie przycinał.
+
+## 7. Fauna
+
+- **Gatunki z ziarna** (6–15 na planetę): budowa (nogi, szyja, ogon, pancerz, skrzydła), rozmiar, ubarwienie
+  dopasowane do biomu i światła gwiazdy, dźwięk, zachowanie. Rysowane kodem (bez plików grafiki).
+- **Ekologia z biomu:** stada roślinożerców na otwartych terenach, pojedyncze sztuki w lesie, pustka w wysokich
+  górach. Drapieżników ok. 10–20× mniej niż roślinożerców.
+- **Zachowanie:**
+  - roślinożercy: pasą się, czujnie podnoszą głowy, przy zbliżeniu gracza **uciekają stadem**
+    (proste reguły stada: trzymaj się grupy, uciekaj od zagrożenia, nie wpadaj na innych);
+  - drapieżnik: podchodzi z wiatrem, obserwuje, atakuje słabszych/samotnych; gracza rzadko.
+- **Istnieją tylko wokół gracza** (jak kafle). Kafel zawsze daje ten sam gatunek i podobną liczebność stada —
+  świat wydaje się stały, choć w bazie nie ma żadnego zwierzęcia.
+- Zapisywane są tylko **odkrycia gatunków** (kto pierwszy, nadana nazwa).
+
+## 8. Wrak — „ktoś tu już był”
+
+### Częstość i własność
+- Nie na każdej planecie (propozycja: co piąta dzika planeta).
+- Wrak jest **jeden, wspólny**: pierwszy odkrywca trafia do rejestru; dziennik i śledztwo dostępne dla każdego;
+  części do odzysku znikają po pierwszym.
+
+### Wykrywanie — ślady rosną z poziomem skanu
+| Poziom | Ślad |
+|---|---|
+| Orbita | słaba anomalia magnetyczna (tylko dobrym skanerem) |
+| Spod chmur | zbyt prosta linia w lesie (stary pas zniszczeń porośnięty młodszymi drzewami), polana w złym miejscu, metaliczny błysk w korycie |
+| Lądowanie | odłamki niesione rzeką (gracz idzie w górę rzeki), wypalona ziemia, zwierzęta omijające miejsce |
+| Dokładny skan | sam wrak — pod koroną drzew, w mule delty, pod osuwiskiem albo w jaskini |
+
+Położenie z ziarna, zawsze nieoczywiste — nagroda za uważne skanowanie, nie za szczęście.
+
+### Warianty (z ziarna)
+- **Zwiadowca Starej Republiki** sprzed stuleci — zarośnięty, dane szczątkowe, stare mapy nawigacyjne.
+- **Uciekinierzy po rozkazie 66** (3 BBY!) — grób, miejsce medytacji w jaskini, ukryty holocron; bardzo rzadki,
+  ewentualnie do przejęcia przez MG.
+- **Posterunek separatystów z Wojen Klonów** — uśpione droidy bojowe, które mogą się obudzić (walka).
+- **Przemytnicy** — skrytka z towarem i dług, o który ktoś wciąż się upomina.
+- **Statek kolonizacyjny, który nie doleciał** — ślady obozu, ścieżki, próby upraw, potem cisza.
+
+### Główny twist: drapieżniki nie są stąd
+Wrak to frachtowiec z egzotycznymi zwierzętami (np. dla menażerii Hutta). Klatki pękły, drapieżniki się rozeszły —
+dlatego są rzadkie. Gracz może to odkryć: drapieżniki trzymają się okolic wraku; manifest ładunku w dzienniku
+pokładowym; skan biologiczny pokazuje, że nie pasują do ekosystemu (inna biochemia, tutejsze zwierzęta się ich
+nie boją).
+
+### Wrak = małe śledztwo w przeszłości
+Czarna skrzynka, dziennik, datapady załogi, ślady obozu. Treści pisze **moduł AI** (szablony szczegółowe,
+w pola wchodzą tylko dane z ziarna — jak w śledztwach droida), raz, przy pierwszym odkryciu. Droid wyłapuje
+słowa kluczowe, gracz odtwarza: kto przeżył, dokąd poszli, co się z nimi stało → trop prowadzi dalej w teren
+(obóz, grób, jaskinia).
+
+### Nagrody
+Części do odzysku (wartość w ekonomii gry), komputer nawigacyjny ze współrzędnymi kolejnego świata
+(łańcuch odkryć), wyczyny („Odkrywca”, „Archeolog”), przy wariancie Jedi — przedmioty fabularne dla MG.
+
+## 9. Co trafia do SQL (szacunki)
+
+| Dane | Rozmiar |
+|---|---|
+| parametry planety (ziarno, klimat, morze, biomy, barwa) | ok. 0,5 KB |
+| sieć rzek (liczona raz, przy pierwszej wizycie) | ok. 50–300 KB |
+| skany gracza na planecie (drzewo czwórkowe) | ok. 5–50 KB na gracza |
+| zmiany graczy (wydobyte złoża, bazy, wybite gniazda) | bajty na zmianę |
+| odkrycia: planety, gatunki, wrak, nadane nazwy | bajty na wpis |
+| stan wraku (odkryty przez, splądrowany, treści AI) | kilka–kilkadziesiąt KB |
+
+**Planeta wielkości Ziemi ≈ 0,1–0,5 MB w bazie.** Dla porównania zapis całości: przy 1 km ≈ 0,5 GB,
+przy 100 m ≈ 51 GB, przy 1 m ≈ 510 TB — dlatego tylko ziarno. Tysiące gwiazd z potencjalnymi planetami
+nic nie ważą, dopóki nikt tam nie poleci.
+
+## 10. Kolejność prac (prototyp)
+
+1. **Wspólne jądro z ziarnem:** hash całkowitoliczbowy, szum na kuli, losowanie — identyczne w JS i PHP.
+2. **Podgląd spod chmur jako płaska mapa (narzędzie MG):** wpisujesz ziarno / wybierasz gwiazdę → widać lądy,
+   góry, biomy, rzeki. Do strojenia parametrów. *(1–2 tyg. razem z p. 1 — pierwszy widoczny efekt.)*
+3. **Lądowanie w izometrii:** kafle wokół gracza, teren, roślinność, mgła skanu. *(3–5 tyg.)*
+4. **Fauna:** gatunki z ziarna, stada uciekające przed graczem, rzadkie drapieżniki.
+5. **Wrak:** ślady na poziomach skanu, odkrycie, dziennik przez moduł AI, nagrody.
+6. **Zapis w SQL i sprawdzanie na serwerze** (skany, odkrycia, łup).
+7. **Glob z orbity** — na końcu (najładniejszy, najmniej grywalny).
+
+Całość do działającego prototypu: ok. 2–3 miesiące, ok. 8–12 tys. linii kodu, SQL +20–50 KB.
+
+## 11. Otwarte pytania
+
+1. Jaki odsetek gwiazd ma dziką planetę? (propozycja 20–30%)
+2. Odkrycia i nazywanie (planety, gatunki, rzeki) — część gry? Kto ma prawo nazwać?
+3. Gracz pieszo czy też pojazdem (wpływa na zasięg rysowania)?
+4. Kto ląduje: postać gracza, droid, drużyna? Tryb wieloosobowy na żywo — tak/nie?
+5. Walka (drapieżniki, droidy z wraku): turowa czy w czasie rzeczywistym? (rekomendacja: turowa, serwer
+   sprawdza każdy ruch — bezpieczna dla ekonomii)
+6. Jak często wrak (propozycja co piąta planeta) i czy MG ma wgląd / przejmuje rzadkie warianty (Jedi)?
+
+## 12. Wyprawa wieloosobowa i podpięcie do gry
+
+**Stan (30.11.2026):** prototyp `narzedzia/planety/prototyp/index.html` (jeden plik, bez zależności) obsługuje
+wyprawę kilku graczy. Jednym statkiem desantowym ląduje oddział 12 szturmowców: miejsca 0–7 piesi, 8–11 na
+śmigaczach. Każdy gracz prowadzi inne miejsce (wybór w panelu „Szturmowiec”), wolne miejsca to NPC stojący
+w szyku. Po zmianie miejsca porzucony szturmowiec zostaje tam, gdzie stał (śmigacz też).
+
+**Co jest wspólne, a co liczy każdy sam.** Teren, roślinność, skały i przebieg desantu każdy liczy z ziarna,
+więc przez sieć idą tylko pozycje: gracz (x, y, prędkość, kierunek), śmigacz (x, y, kąt), czy jedzie, rola,
+czy trwa jeszcze desant. Cudzych szturmowców rysujemy z przewidywaniem po prędkości i wygładzaniem.
+Holomapa pokazuje innych graczy na zielono. Skan, próbki i odkryta mapa są na razie osobne dla każdego.
+
+**Dwa łącza (ten sam kształt wiadomości):**
+
+| Łącze | Kiedy | Jak |
+|---|---|---|
+| serwer gry | prototyp otwarty z serwera gry (`…/narzedzia/planety/…`) i gracz zalogowany w datapadzie | `api/planety.php`, ok. 4 stany na sekundę |
+| karty przeglądarki | bez serwera (artefakt, plik z dysku), albo brak logowania / migracji | `BroadcastChannel`, ok. 10 stanów na sekundę |
+
+Adres API można też podać przed skryptem: `window.PLANETY_API = '/api/'`.
+
+**API (`api/planety.php`, migracja `117_planety_wyprawy.sql`):**
+
+- `POST api/?a=wyprawa_dolacz {ziarno, slot, rola}` dołącza do wyprawy na tę planetę (aktywna w ostatnich
+  30 min) albo zakłada nową. Zwraca `{wyprawa, slot, start_s, gracze}`. Zajęte miejsce: pierwsze wolne,
+  najpierw śmigacze. Kto dołącza po 15 s od startu, pomija animację desantu.
+- `POST api/?a=wyprawa_stan {wyprawa, rola, stan}` zapisuje własny stan i zwraca pozostałych (z wiekiem stanu
+  w ms). Serwer przycina skok pozycji do 160 m/s od ostatniego zapisu, jazdę pozwala tylko na miejscach 8–11.
+- `POST api/?a=wyprawa_opusc {wyprawa}`. Miejsce bez stanu przez 15 s i tak się zwalnia.
+
+**Następne kroki podpięcia:**
+
+1. Ziarno z gry zamiast z adresu: `#z<ziarno>` ustawia scena skanu gwiazdy (rozdz. 3, `astro_hash`), wejście
+   z datapadu otwiera `narzedzia/planety/prototyp/#z<ziarno>`.
+2. Podział pliku na moduły `js/rdzen/planety/*.js` (szum i teren, rysowanie, desant, sieć), gdy jądro hash
+   dostanie wspólną wersję w PHP (rozdz. 10 p. 1).
+3. Zapis w SQL tego, co ma przetrwać wyprawę: skany i próbki (rozdz. 9), przypisane do wyprawy i konta.
+4. Wspólna holomapa oddziału (scalanie odkrytych komórek) i podział ról w oddziale.
+
+## 13. Wrak Jedi koło Zephyrii — cztery poziomy poznania
+
+Zadanie fabularne: kapitan Dave Stingert (ISB-2137) ma odnaleźć planetę, na której dawno temu rozbił się statek
+Jedi. Planeta krąży wokół jednej z gwiazd szumu (gwiazd tła z ziarna) w promieniu 40 pc od Zephyrii.
+
+| Krok | Co robi gracz | Co poznaje | Stan |
+|---|---|---|---|
+| 1 | skok floty do gwiazdy szumu (koniec skoku do 1 pc od niej) | gwiazda trafia do `gwiazdy_katalog`: ISK, klasa, liczba dzikich planet | gotowe (migracja 118) |
+| 2 | „Orbita planety N” w karcie punktu mapy przy skatalogowanej gwieździe | skan z orbity: kontynenty i morza (dysk 20 km), anomalia metalu | gotowe (prototyp) |
+| 3 | wskazanie lądu i „Ląduj tutaj” | skan spod chmur w czasie zejścia: rzeki, morza, lasy, góry (koło 4 km), blizna po upadku | gotowe (holomapa) |
+| 4 | szturmowcy na powierzchni | widok z oczu, skaner naziemny (sygnał metalu), wrak z bliska | gotowe (prototyp) |
+
+**Wejście z gry:** karta pustego punktu mapy pyta `api/?a=gwiazda_szumu&x=&y=`. Jeśli w promieniu 1 pc jest
+skatalogowana gwiazda, pokazuje jej dzikie planety; przycisk otwiera `narzedzia/planety/prototyp/#z<ziarno>&w=<żeton>`.
+Żeton w: na planecie z wrakiem `proto_hash(z, w, 77) % 7 = 0`, na innych losowy, który tego nie spełnia, więc adres
+nie zdradza wraku wprost. Dojście do wraku zgłasza `wrak_zglos` (pierwszy znalazca w `planety_wraki`). W
+grze wieloosobowej pierwszy lądujący zabiera oddział: pozostali lądują w tym samym miejscu, spóźnieni dołączają
+na powierzchni.
+
+**Gwiazdy szumu na serwerze:** `api/gwiazdy_tla.php` to wierna kopia `js/rdzen/gwiazdy_tla.js` (wersja 1).
+Zgodność sprawdza `sh narzedzia/planety/test_gwiazdy_tla.sh [x y R]`. Dzikie planety ma ok. 35% gwiazd F, G, K, M
+(1–2 planety). Ziarno planety nr n to `gt_hash32(tx, ty, i, 100 + n)`, to samo ziarno dostaje prototyp (`#z…`).
+W promieniu 40 pc od Zephyrii jest 19 gwiazd szumu, 10 z nich ma dziką planetę.
+
+**Wrak Jedi:** przy pierwszym użyciu serwer losuje jedną gwiazdę z dziką planetą (dalej niż 3 pc od Zephyrii),
+numer planety i ziarno wraku, i zapisuje je w `planety_wraki`. Nikt nie zna miejsca z góry, MG widzi je w
+`api/?a=gwiazdy_katalog` (gracz dostaje tylko listę skatalogowanych gwiazd).
+
+**Śledztwo (prototyp, 30.11.2026):** wariant „uciekinierzy po rozkazie 66”. F przy wraku: czarna skrzynka (dziennik
+pilota) i datapad padawana → trop obozu ocalałych (przybliżone koło na holomapie, 400–900 m od wraku, przy wodzie).
+Obóz: zapadnięte namioty, ognisko, grób pilota, drugi datapad → trop jaskini (najwyższe miejsce do 2,5 km od
+obozu). Jaskinia: miejsce medytacji i holokron (przedmiot fabularny dla MG, zapis `wrak_zglos {co: 'holokron'}`,
+migracja 119). Imiona, nazwa statku, kierunki i odległości z ziarna; treści z szablonów (docelowo moduł AI).
+
+## 14. Sygnał awaryjny, kartridż nasłuchu i skok w nieznane
+
+Wejście w zadanie wraku Jedi z gry (30.11.2026). Kod: `api/nasluch.php`, `js/aplikacje/nasluch.js`, migracja 120
+(wymaga 117–119).
+
+**Artefakt:** kapitan Dave Stingert (ISB-2137) dostaje kartridż ISB NS-12 (wiersz w `nasluch_moduly`, wstawiany
+migracją). Na pulpicie HOLOLINK pojawia się pulsujący kafelek „Kartridż”; dotknięcie uruchamia instalację
+(wymuszona instalacja z podpisem ISB, wtrącenie ZPH, kalibracja) i na pulpicie zostaje aplikacja **Nasłuch**. MG
+widzi aplikację zawsze i może przyznać kartridż innemu kontu (panel „Mistrz Gry” w aplikacji).
+
+**Sygnał:** wrak nadaje cichutki sygnał awaryjny, który ginie w szumie galaktyki. 12 parametrów, liczby całkowite,
+w czterech etapach:
+
+| Etap | Parametry (zakres) |
+|---|---|
+| Nośna | częstotliwość 1000–9999 MHz, szerokość pasma 1–250 kHz, polaryzacja 0–359° |
+| Demodulacja | indeks modulacji 1–99, szybkość symboli 10–9999 Bd, przesunięcie fazy 0–359° |
+| Dekodowanie | kod rozpraszający 1–4095, głębokość przeplotu 1–256, korekcja błędów 1–64 |
+| Odszyfrowanie | klucze A, B, C 0–999 |
+
+Właściwe wartości wynikają z ziarna wraku (`proto_hash(ziarno, i, 1301)`) i nie wychodzą do gracza. Jakość
+parametru: szeroki stok (słychać, że gdzieś tu jest) razy ostry szczyt (pomyłka o 1 obniża jakość do 87,5%).
+Etap pokazuje jakość, dopiero gdy poprzednie razem trzymają co najmniej 35%; wcześniej widać „szum”. Treść
+wiadomości wyłania się z zakłóceń wraz z jakością, cyfry i nazwa gwiazdy dopiero po dokładnym ustawieniu
+wszystkich 12. Wtedy serwer podaje nazwę gwiazdy, numer planety i pozycję z błędem 0,3–0,6 pc (zaokrągloną do
+0,1 pc), a aplikacja otwiera mapę w tym punkcie.
+
+**Skok w nieznane:** punkt mapy poza znanym układem ma opcję „Skok w nieznane” (zwykły skok floty na
+współrzędne). Po wyjściu ze skoku czujniki (`czujniki_po_skoku`, ok. 1 pc):
+- gwiazda szumu w zasięgu trafia do katalogu, karta punktu pokazuje jej dzikie planety („Orbita planety N”);
+- planeta z bazy, której konto nie zna (zastrzeżona, bez wpisu w `planety_widocznosc_konta`), staje się
+  widoczna dla wszystkich kont jednostki — ta sama procedura co dla gwiazdy szumu;
+- nic w zasięgu: wpis „Pusta przestrzeń”.
+Wszystko trafia do dziennika czujników (`czujniki_odkrycia`, w aplikacji Nasłuch). Skok w punkt w studni ukrytego
+układu nie jest już odrzucany z błędem 403 (to zdradzało, że coś tam jest): komputer prowadzi go jak w pustą
+przestrzeń, a po wyjściu automat chwyta orbitę i czujniki dodają układ do map. Ponieważ odkodowana pozycja ma
+błąd do 0,6 pc, a skok ma własny rozrzut, nie każdy skok kończy się odkryciem; wtedy trzeba skoczyć jeszcze raz.
+
+## 15. Presety planety i holomapa bez granicy
+
+**Holomapa (30.11.2026):** pamięć mapy to kafelki 2 × 2 km (256 × 256 komórek po 8 m) zakładane tam, dokąd gracz
+dotrze. Skan spod chmur lądownika obejmuje tylko koło 4 km wokół lądowiska (dalej statek nie ma zasięgu), ale
+wszystko, co gracz zobaczy albo przeskanuje dalej, zostaje na holomapie. Przesuwanie widoku sięga do granic
+poznanego obszaru z zapasem 1 km.
+
+**Presety:** cztery kategorie po 12 stopni. Bez wyboru stopnie wynikają z ziarna planety; na orbicie panel
+„Presety planety” pozwala je zmienić, a wybór trafia do adresu (`&k= &b= &l= &g=`). Udziały są kalibrowane z 3000
+próbek dysku planety (poziom morza, próg wilgotności lasu, próg maski gór), więc stopień daje zawsze podobny
+wynik niezależnie od ziarna.
+
+| Stopień | Kontynenty (k) | Linia brzegowa (b) | Las (l) | Góry (g) |
+|---|---|---|---|---|
+| 1 | jeden duży kontynent otoczony wodą | niemal gładka | pustynia, lasu niemal brak (jak Tatooine) | niemal równa |
+| 2–6 | 2…6 kontynentów | coraz mniej gładka | od stepu do łąk i lasów | od pagórków do umiarkowanie górzystej |
+| 7 | siedem kontynentów (typ ziemski) | losowa: od gładkiej do poszarpanej, zmienna w terenie | pół na pół | górzysta |
+| 8 | wiele średnich lądów wśród oceanów | wyraźnie wcięta | lasy przeważają | dużo gór |
+| 9 | bardzo dużo lądów różnej wielkości | zatokowa | gęste lasy, polany | przeważają góry |
+| 10 | mrowie dużych wysp | poszarpana | puszcza z polanami | wyżyny i góry |
+| 11 | setki wysepek | mocno poszarpana | prawie sama puszcza | prawie same góry |
+| 12 | mrowie malutkich wysepek, wiele wulkanicznych | bardzo poszarpana, fiordy | cały glob w lesie (jak Endor) | niemal same góry |
+
+Udział lądu w dysku: 30–35% dla stopni 1–9, 25% (10), 12% (11), 6% (12). Las: od 0,5% do 98% lądu (stopnie 1–2
+bez bagien, z piaszczystym stepem). Góry: od 0 do 92% lądu (pasmo = wyżyna z graniami). Kontynenty 1–7 to plamy
+wokół środków rozstawionych z ziarna, zniekształcone szumem; 8–12 coraz drobniejszy szum, przy 11–12 stożki
+wulkaniczne z kraterem. W grze wieloosobowej presety z adresu nie są jeszcze przekazywane innym graczom (ten sam
+adres = ta sama planeta).
+
+## 16. Rozkazy z holomapy
+
+Przy otwartej holomapie (M) panel „Oddział · rozkazy” pokazuje 12 szturmowców i ich stan. Szturmowca wybiera się z
+listy albo kliknięciem jego znacznika na mapie (wtedy od razu czeka na cel). Rozkazy: **Idź do** (kliknięcie celu
+na mapie), **Stój**, **Do mnie**, **Prowadź go** (gracz przejmuje sterowanie, poprzedni szturmowiec zostaje jako
+NPC). NPC idzie pieszo (dalej niż 40 m biegiem) albo leci śmigaczem, obchodzi przeszkody jak gracz, po 3 s bez
+drogi melduje, że nie przejdzie; pieszy nie przyjmie celu w głębokiej wodzie. Po drodze odkrywa holomapę swoimi
+oczami (40 m pieszo, 60 m na śmigaczu). Graczy z sieci nie można wybrać. W grze wieloosobowej rozkazy i ruch NPC
+są na razie lokalne (każdy gracz widzi własne).
+
+## 17. Doba planety: dzień i noc
+
+Słońce wędruje wzdłuż osi x świata: 60 km na osi x to pełna doba różnicy czasu słonecznego, więc na dysku orbity
+(20 km) widać około trzeciej części doby i przesuwający się terminator. Jedna doba planety (P.doba godzin, 18–37)
+trwa P.doba minut gry; zegar jest wspólny (czas rzeczywisty + przesunięcie). Na orbicie czas płynie 40× szybciej,
+więc gracz widzi obrót planety i może poczekać, aż miejsce lądowania wejdzie w noc albo w dzień. Przy znaczniku
+lądowiska widać godzinę lokalną i porę dnia. Lądujący pierwszy przekazuje zegar pozostałym (BroadcastChannel;
+przez API jeszcze nie).
+
+Noc na powierzchni: ciemnoniebieska zasłona, światło tylko z latarek (hełm gracza i NPC, reflektor śmigacza przed
+nim, światła lądownika); o świcie i zmierzchu pomarańczowa poświata. Zasięg wzroku i odkrywania holomapy w nocy
+spada o połowę. W panelu: czas lokalny i pora dnia.
+
+## 18. Planeta jako kula (orbita)
+
+Teren pokrywa całą planetę: mapa świata ma 64 km długości (oś x, zawija się) i 32 km szerokości (oś y, od bieguna
+do bieguna), rzut walcowy. Kontynenty stopni 1–7 to czapy wokół środków na kuli (bez szwu i zniekształceń przy
+biegunach), szum płaski zszywany jest na pasie 2,5 km przy brzegu mapy. Przy biegunach czapy lodowe (bez lądowania).
+Kalibracja presetów liczy próbki równomiernie na kuli.
+
+Widok z orbity: skan do tekstury 768 × 384 (≈ 83 m na piksel), z której liczona jest kula w rzucie ortograficznym.
+Przeciąganie myszą obraca kulę, kółko przybliża (do 8×), siatka południków i równoleżników co 30°, oświetlenie
+słońcem nad równikiem (dzień, zmierzch, noc). W rogu płaska mapa obu półkul z ramką widoku; kliknięcie w nią
+obraca kulę w to miejsce. Kliknięcie (bez przeciągania) na lądzie wybiera lądowisko.
+
+## 19. Średnica, doba, księżyce i planeta-miasto
+
+Generator (przycisk „Presety planety” na orbicie) ma sekcję Planeta. Wartości trafiają do adresu, a bez wyboru
+wynikają z ziarna:
+
+- **Średnica** 1 000–40 000 km (`&d=`, z ziarna 6 000–20 000). Skala gry: 12 742 km ≙ 64 km obwodu świata, więc
+  planeta o średnicy 9 000 km ma 45 km obwodu, a 20 000 km ma 100 km.
+- **Doba** 4–200 h (`&t=`, z ziarna 18–37).
+- **Księżyce** 0–6 (`&m=`, z ziarna 0–3). Krążą wokół kuli po orbitach nachylonych do równika. Te za planetą
+  są nią zasłonięte, a jasna strona każdego jest zwrócona ku gwieździe.
+
+**Planeta-miasto** (`&c=1`) zastępuje kontynenty rejonami:
+
+- **Rejony.** Siedem rodzajów: mieszkalny, przemysłowy, handlowy, rozrywkowy, elitarny, administracyjny i portowy.
+  To komórki Voronoja z ziarna, zawinięte w długości, z pofalowanymi granicami. Wielkość rejonów ustawia się
+  stopniami 1–12 (`&r=`), od około 14 km do 1,6 km.
+- **Zabudowa** 5–100% powierzchni planety (`&u=`). To szum skalibrowany próbkami na kuli. Na zabudowanym terenie
+  grunt jest wyrównany, a góry spłaszczone do 40%.
+- **Morza i oceany** (`&o=`) w jednym z dwóch wariantów:
+  - `0`: planeta bez mórz. Poziom morza spada pod najniższe dno, a dawne dna stają się nizinami.
+  - `1`: zabudowana część mórz leży na platformach 2 m nad wodą, z uskokiem na brzegu zabudowy. Reszta zostaje wodą.
+- **Teren pod miastem.** Presety terenu nadal działają: teren wychodzi w parkach i na obszarach niezabudowanych.
+
+**Z orbity** zabudowa ma barwę rejonu. Po nocnej stronie świeci rozproszonymi światłami, a ich gęstość zależy od
+rejonu: rozrywkowy i handlowy świecą najjaśniej.
+
+**Na powierzchni:**
+
+- **Ulice.** Siatka ulic co 16 m (jezdnia 4 m), chodniki w barwie rejonu, platformy w odcieniu stali.
+- **Budynki.** W każdym kwartale stoi najwyżej jeden budynek, chyba że kwartał jest placem. Budynek to
+  prostopadłościan o boku 7–11 m. Wysokość zależy od rejonu: przemysłowy i portowy do 15 m, elitarny do 52 m.
+- **Okna.** Okna są co piętro (3,4 m). Nocą świeci ich część, a w rejonie rozrywkowym pod dachem świeci neon.
+- **Latarnie.** Stoją na skrzyżowaniach.
+- **Noc.** Zasłona nocy jest wycinana w oknach. Budynki zasłaniają okna dalszych budynków i światło latarni.
+- **Kolizje.** Budynki blokują pieszych, NPC i śmigacz także w turbo.
+- **Kolejność rysowania.** Postać przed ścianą lub za nią jest rysowana względem prostopadłościanu, a nie jego
+  środka. Budynek zasłaniający gracza robi się półprzezroczysty.
+- **Rośliny.** Na zabudowie nie rosną drzewa.
+- **Mapy.** Holomapa i skan spod chmur pokazują zabudowę w barwach rejonów.
+
+Ograniczenia: rejony nie mają jeszcze własnej zawartości (sklepy, NPC cywile) i nie wpływają na fabułę. Ustawienia
+generatora nie są wspólne w grze wieloosobowej.
+
+### 19.1 Wzór: Coruscant
+
+Wzór `&p=1` (w generatorze: „Wzór planety”) ustawia planetę według danych z Wookieepedii (starwars.fandom.com,
+hasło Coruscant). Wygląd jest rysowany kodem, a z encyklopedii pochodzą tylko liczby i nazwy:
+
+- **Dane planety:** średnica 12 240 km, doba 24 h, rok 368 dni, grawitacja standardowa 1 G, ok. 1 biliona
+  mieszkańców, współrzędne galaktyczne 0, 0, 0.
+- **Księżyce:** Centax-1, Centax-2, Centax-3 i Hesperidium.
+- **Gwiazda:** Coruscant Prime. Źródło nie podaje jej typu, więc przyjęto żółtą (G).
+- **Powierzchnia:** ekumenopolis, 100% zabudowy, bez mórz, czapy lodowe przy biegunach (według infoboksu woda
+  powierzchniowa jest w lodzie).
+- **Nazwane dzielnice:**
+  - Dzielnica Federalna (Senatu), administracyjna;
+  - 500 Republica, elitarna;
+  - Dzielnica Verity, administracyjna;
+  - Dzielnica Rozrywki Uscru;
+  - Coco Town, handlowa;
+  - Sektor Starego Rynku;
+  - The Works, przemysłowa, trzy komórki.
+
+  Pozostałe rejony to sektory z ziarna (litera i numer).
+- **Plac Monument:** w Dzielnicy Federalnej, ze szczytem Umate, ostatnią górą wystającą ponad miasto.
+- **Bez wraku Jedi.**
+- **Orbita:** startuje nad Dzielnicą Federalną, a nazwy dzielnic są wypisane na kuli.
+
+Poziomy miasta (budynki do ok. 6 km) są w prototypie umowne: wysokość budynków ma skalę gry.
+
+## 20. Instalacja w grze (tylko gra właściwa)
+
+Wszystko z tego dokumentu działa tylko w grze właściwej (baza `hololink`). Instancje, takie jak „Od Proklamacji”
+z OPEN TTD (`hololink_i1`), tego nie dostają:
+
+- **SQL:** do wykonania w phpMyAdmin w bazie `hololink`: `SQL/hololink/025`–`028` (kopie migracji 117–120).
+  W `SQL/hololink_i1/` tych numerów nie ma.
+- **Serwer:** `api/index.php` obsługuje akcje planet i nasłuchu tylko, gdy `instancja_kod() === null`. W `api/floty.php`:
+  - czujniki po skoku działają tylko w grze właściwej;
+  - skok w nieznany układ w instancji kończy się jak dawniej odmową 403.
+- **Przeglądarka:**
+  - aplikacja Nasłuch i kafelek kartridża pojawiają się tylko bez instancji (`zegarSwiata().instancja`);
+  - na mapie „Skok w nieznane” i karta gwiazdy szumu też pojawiają się tylko bez instancji.
+- **`api/schema.sql`** zawiera tabele 117–120, więc nowa instancja założona ze schematu je ma, ale bez kodu,
+  który by ich używał.
+- **Generator gwiazd tła** w PHP odpowiada wersji 2 z `js/rdzen/gwiazdy_tla.js` (środek galaktyki 0, −2131,4).
+  Test zgodności: `narzedzia/planety/test_gwiazdy_tla.sh`.

@@ -161,6 +161,7 @@ function teksturaSwiatel(d, ziarno) {
 
 const POLE_WIDZENIA = 100;
 const KM_NA_AU_SCENA = 149597870.7; // stopnie w poziomie na całą szerokość ekranu
+const KM_NA_PC_SCENA = 3.0857e13;
 const norm180 = (k) => ((((k + 180) % 360) + 360) % 360) - 180;
 
 // Kurs dziobu teraz (z trwającym manewrem). Kąty w układzie mapy: 0° = wschód, 90° = północ.
@@ -925,6 +926,31 @@ export function utworzScene(canvas) {
       zbierz(x, y, `s:${stan.miejsce || ''}:${gw.typ || ''}:${gw.przesuniecie || 0}`,
         { cialo: { rodzaj: 'gwiazda', nazwa: stan.miejsce || '', typ: gw.typ || 'G', opis: gw.nazwa || '', km: dKm, r: Math.max(r, 6) } });
     }
+  }
+
+  // Pobliska gwiazda szumu (`widok.bliska`, do ok. 1 pc; api/sceny.php): w swoim prawdziwym kierunku, ale celowo dużo
+  // większa i jaśniejsza niż w naturze. Barwa i wielkość według klasy, z bliska większa; w układzie podwójnym towarzysz obok.
+  const WIELKOSC_BLISKIEJ = { O: 1.5, B: 1.4, A: 1.25, F: 1.15, G: 1.08, K: 1, M: 0.9, RG: 1.6, WD: 0.75 };
+  function rysujBliskaGwiazde() {
+    const b = stan.widok?.bliska, k = kierunki();
+    if (!b || !k) return;
+    const S = skalaWidoku(), wielkosc = (WIELKOSC_BLISKIEJ[b.klasa] || 1) * (1 - 0.35 * Math.max(0, Math.min(1, b.d)));
+    const r = S * 0.042 * wielkosc, R = S * 0.66 * Math.sqrt(wielkosc);
+    if (Math.abs(norm180(b.k - k.kurs)) > POLE_WIDZENIA / 2 + R / w * POLE_WIDZENIA) return;
+    const x = xKierunku(k.kurs, b.k), y = yWidoku(0.34);
+    const tarcza = (tx, ty, tr, tR, [cr, cg, cb]) => {
+      const g = ctx.createRadialGradient(tx, ty, 0, tx, ty, tR);
+      g.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0.95)`); g.addColorStop(0.1, `rgba(${cr}, ${cg}, ${cb}, 0.6)`);
+      g.addColorStop(0.28, `rgba(${cr}, ${cg}, ${cb}, 0.22)`); g.addColorStop(0.6, `rgba(${cr}, ${cg}, ${cb}, 0.06)`); g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+      ctx.fillStyle = g; ctx.fillRect(tx - tR, ty - tR, tR * 2, tR * 2);
+      const t = ctx.createRadialGradient(tx, ty, 0, tx, ty, tr);            // tarcza: biały środek, brzeg w barwie klasy
+      t.addColorStop(0, 'rgb(255, 254, 250)'); t.addColorStop(0.55, 'rgb(255, 252, 244)');
+      t.addColorStop(1, `rgb(${Math.min(255, cr + 20)}, ${Math.min(255, cg + 20)}, ${Math.min(255, cb + 20)})`);
+      ctx.fillStyle = t; ctx.beginPath(); ctx.arc(tx, ty, tr, 0, Math.PI * 2); ctx.fill();
+    };
+    if (b.towarzysz) tarcza(x + r * 3.2, y - r * 0.9, r * 0.45, R * 0.35, b.towarzysz);
+    tarcza(x, y, r, R, b.rgb);
+    zbierz(x, y, `bl:${b.nazwa}`, { cialo: { rodzaj: 'gwiazda', nazwa: b.nazwa, typ: b.typ, opis: '', km: b.d * KM_NA_PC_SCENA, r } });
   }
 
   // Czy słońce układu jest teraz w kadrze (przycisk „Zdjęcie” na pulpicie): na mostku — w polu
@@ -1721,7 +1747,7 @@ export function utworzScene(canvas) {
             ctx.globalAlpha = zanik;
             if (zanik > 0) { rysujPanorame(t, false); rysujSasiednieGwiazdy(); }
             ctx.globalAlpha = zanikSlonca;
-            if (zanikSlonca > 0) rysujSlonce();
+            if (zanikSlonca > 0) { rysujSlonce(); rysujBliskaGwiazde(); }
             ctx.restore();
             if (zanik > 0 && !stan.widok.bez_planety) rysujPlanete(t, zanik);
           }
@@ -1750,7 +1776,7 @@ export function utworzScene(canvas) {
         if (f > 0.45) {
           // Słońce i gwiazdy sąsiednich układów wyłaniają się razem z planetą, gdy smugi gasną.
           ctx.save(); ctx.globalAlpha = Math.min(1, (f - 0.45) / 0.55);
-          rysujSasiednieGwiazdy(); rysujSlonce();
+          rysujSasiednieGwiazdy(); rysujSlonce(); rysujBliskaGwiazde();
           ctx.restore();
         }
         if (f > 0.45 && !stan.widok?.bez_planety) rysujPlanete(t, Math.min(1, (f - 0.45) / 0.55));
@@ -1775,6 +1801,7 @@ export function utworzScene(canvas) {
       default:
         if (!rysujPanorame(t)) { tlo(); rysujGwiazdy(0.00003 * ruch, dt, 1, 0.05); }
         rysujSasiednieGwiazdy();
+        rysujBliskaGwiazde();
     }
     if (zHangaru) rysujRame(stan.wnetrze);
     if (OKNA_Z_RAMA.includes(stan.okno)) {

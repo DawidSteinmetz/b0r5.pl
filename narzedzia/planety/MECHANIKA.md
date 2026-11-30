@@ -518,3 +518,16 @@ w demo, więc demo nie zmieni planety w grze. Nowa planeta nie dziedziczy żeton
 otwartego z serwera włącza tryb gry (adres ma już ziarno); wtedy trzeba otworzyć stronę bez ziarna.
 
 Błąd w klatce nie zatrzymuje pętli: jego treść pojawia się na ekranie i w konsoli przeglądarki.
+
+## 23. Pobliska gwiazda w oknie okrętu
+
+Okręt w pustej przestrzeni, do ok. 1 pc od skatalogowanej gwiazdy szumu, widzi ją przez okno jako dużą, jasną
+gwiazdę z poświatą (`scena_bliska_gwiazda` w `api/sceny.php`, `rysujBliskaGwiazde` w `js/rdzen/scena.js`).
+
+- Kierunek jest prawdziwy (z pozycji okrętu i gwiazdy), barwa i wielkość zależą od klasy (barwy jak w `api/astro.php`).
+  Wielkość jest celowo przesadzona i rośnie z bliska. W układzie podwójnym obok świeci towarzysz.
+- Po skoku w pustą przestrzeń przy takiej gwieździe automat ustawia dziób na nią. Potem okręt można obracać jak dotąd.
+  Okręt, który już stoi przy gwieździe, zachowuje swój kurs: gwiazda jest w kadrze dopiero po obrocie ku niej.
+- Dotyczy to każdej skatalogowanej gwiazdy, z planetami i bez, więc okno nie zdradza planety ani wraku. Dotknięcie
+  pokazuje oznaczenie, klasę i odległość.
+- Tylko gra właściwa. Wymaga katalogu (migracja 118), bez nowej migracji. Błąd odczytu katalogu = brak gwiazdy w oknie.

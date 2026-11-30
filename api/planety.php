@@ -166,6 +166,26 @@ function katalog_po_skoku(float $x, float $y, int $obiektId): ?array
     }
 }
 
+// Najbliższa skatalogowana gwiazda szumu w zasięgu czujników (z planetami albo bez, więc niczego nie zdradza).
+// Tylko zapytanie po indeksie, bez generatora: woła to scena z okna co kilka sekund. Błąd = brak gwiazdy.
+function katalog_przy(float $x, float $y): ?array
+{
+    if (!katalog_dostepny()) return null;
+    try {
+        $r = KATALOG_ZASIEG_PC;
+        $q = polaczenie_bazy()->prepare('SELECT oznaczenie, x, y, klasa, typ, towarzysz FROM gwiazdy_katalog
+            WHERE wersja=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY POW(x - ?, 2) + POW(y - ?, 2) LIMIT 1');
+        $q->execute([GT_WERSJA, $x - $r, $x + $r, $y - $r, $y + $r, $x, $y]);
+        $g = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$g) return null;
+        $g['odl'] = hypot((float) $g['x'] - $x, (float) $g['y'] - $y);
+        return $g['odl'] <= $r ? $g : null;
+    } catch (Throwable $e) {
+        dziennik_bledow('gwiazda w pobliżu: ' . $e->getMessage());
+        return null;
+    }
+}
+
 // Wrak Jedi: przy pierwszym użyciu losuje jedną gwiazdę z dziką planetą w promieniu 40 pc od Zephyrii
 // i zapisuje ją; potem zawsze ta sama.
 function wrak_jedi(): ?array

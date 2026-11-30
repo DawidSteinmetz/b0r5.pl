@@ -84,6 +84,21 @@ function scena_gwiazdy(float $x, float $y): array
     return $wynik;
 }
 
+// Pobliska gwiazda szumu (do ok. 1 pc) dla okrętu w pustej przestrzeni: kierunek, odległość, klasa i barwa jak w
+// api/astro.php. Przeglądarka rysuje ją dużą i jasną. Tylko gra właściwa. Pusta tablica = brak gwiazdy.
+function scena_bliska_gwiazda(float $x, float $y, float $kurs): array
+{
+    if (instancja_kod() !== null || !function_exists('katalog_przy') || !($g = katalog_przy($x, $y))) return [];
+    $kat = $g['odl'] > 1e-6 ? rad2deg(atan2((float) $g['y'] - $y, (float) $g['x'] - $x)) : $kurs;   // dokładnie w gwieździe: przed dziobem
+    $klasa = (string) $g['klasa'];
+    $w = ['k' => round(floty_kat($kat), 2), 'd' => round($g['odl'], 3), 'nazwa' => (string) $g['oznaczenie'], 'klasa' => $klasa,
+        'typ' => in_array($klasa, ['RG', 'WD'], true) ? $klasa : strtok((string) $g['typ'], ' '), 'rgb' => astro_gwiazda($klasa)['rgb']];
+    // Towarzysz w układzie podwójnym: klasa z typu widmowego („K2 III” = czerwony olbrzym, „DA5” = biały karzeł).
+    $t = (string) ($g['towarzysz'] ?? '');
+    if ($t !== '') $w['towarzysz'] = astro_gwiazda(str_ends_with($t, ' III') ? 'RG' : (str_starts_with($t, 'DA') ? 'WD' : $t[0]))['rgb'];
+    return ['bliska' => $w];
+}
+
 // Znacznik nieznanej gwiazdy (do skanu): id układu podpisane kluczem sesji — gracz nie zgadnie innych.
 function scena_znacznik_gwiazdy(int $id): string
 {
@@ -296,6 +311,7 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
         // Wejście jest krótkim zdarzeniem, nie stanem całego skoku. Jeśli API zwracałoby je
         // przez cały lot, ponowne otwarcie pulpitu odtwarzałoby hiper_wejscie.mp3 w kółko.
         $scenaSkoku = ($teraz - $wejscie) * 1000 < 3600 ? 'wejscie' : 'nadswietlna';
+        if (!$start) $widok += scena_bliska_gwiazda((float) $skok['start_x'], (float) $skok['start_y'], (float) ($widok['kurs'] ?? 0));
         return $baza + ['scena' => $scenaSkoku, 'hiper' => true, 'planeta' => $start['typ'] ?? $typ,
             'odleglosc' => $odlegloscWejscia, 'miejsce' => 'Nadprzestrzeń',
             'zmieniono' => max($wejscie * 1000, $zmianaPozycjiMs), 'widok' => $widok + ($widacPlanete ? [] : ['bez_planety' => true])];
@@ -341,6 +357,7 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
             return $baza + ['scena' => 'orbita', 'planeta' => (string) (($cel['typ_planety'] ?? '') ?: 'skalista'), 'odleglosc' => 'daleko',
                 'miejsce' => (string) $cel['nazwa'], 'zmieniono' => max($lotOd * 1000, $zmianaPozycjiMs), 'widok' => $widok];
         }
+        if ($planeta === '') $widok += scena_bliska_gwiazda((float) ($o['x'] ?? 0), (float) ($o['y'] ?? 0), (float) ($widok['kurs'] ?? 0));
         return $baza + ['scena' => 'kosmos', 'planeta' => 'skalista', 'odleglosc' => 'srednio', 'miejsce' => 'Przestrzeń',
             'zmieniono' => max($lotOd * 1000, $zmianaPozycjiMs), 'widok' => $widok];
     }
@@ -356,7 +373,8 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
         // Świeże wyjście ze skoku w pustej przestrzeni (także awaryjne): animacja wyjścia bez planety.
         $swieze = $przylot && $teraz - $przylot < 8;
         return $baza + ['scena' => $swieze ? 'wyjscie' : 'kosmos', 'hiper' => $swieze, 'planeta' => 'skalista', 'odleglosc' => 'srednio', 'miejsce' => 'Przestrzeń', 'zmieniono' => $zmieniono,
-            'widok' => mapa_kurs_pola($o) + ['gwiazdy' => $gwiazdy] + ($swieze ? ['bez_planety' => true] : [])];
+            'widok' => mapa_kurs_pola($o) + ['gwiazdy' => $gwiazdy] + ($swieze ? ['bez_planety' => true] : [])
+                + scena_bliska_gwiazda((float) ($o['x'] ?? 0), (float) ($o['y'] ?? 0), (float) ($o['kurs_deg'] ?? 0))];
     }
     if (!empty($o['ladowisko_id'])) {
         // Na lądowisku: za oknem kokpitu powierzchnia planety (dzień/noc z cyklu planety i miejsca).

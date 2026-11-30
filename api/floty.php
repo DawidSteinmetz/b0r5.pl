@@ -1326,6 +1326,12 @@ function floty_aktualizuj_ruch(): void
                     $qk->execute([$r['obiekt_id']]);
                     $kierunek = floty_kat((float) $qk->fetchColumn());
                 }
+                // Pusta przestrzeń przy skatalogowanej gwieździe (do ok. 1 pc, tylko gra właściwa): automat ustawia dziób
+                // na nią, więc od razu widać ją przez okno mostka.
+                if ($daleki && !$planeta && !$k && instancja_kod() === null && function_exists('katalog_przy')
+                    && ($bliska = katalog_przy($koniecX, $koniecY)) && $bliska['odl'] > 1e-6) {
+                    $kierunek = floty_kat(rad2deg(atan2((float) $bliska['y'] - $koniecY, (float) $bliska['x'] - $koniecX)));
+                }
                 if ($daleki) $db->prepare('UPDATE mapa_obiekty SET kurs_deg=?, kurs_start_deg=NULL, kurs_cel_deg=NULL, manewr_od_utc=NULL, manewr_do_utc=NULL WHERE id=?')
                     ->execute([round($kierunek, 2), $r['obiekt_id']]);
                 if (floty_orbita_dostepna()) {

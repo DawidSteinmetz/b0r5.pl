@@ -111,7 +111,8 @@ function planety_stan(array $u, array $we): never
     $jazda = !empty($s['j']) && $slot >= 8;
     $stan = ['x' => round($x, 2), 'y' => round($y, 2), 'vx' => round($liczba('vx'), 2), 'vy' => round($liczba('vy'), 2), 'j' => $jazda,
         'sx' => round($jazda ? $x : $liczba('sx', $x), 2), 'sy' => round($jazda ? $y : $liczba('sy', $y), 2),
-        'kat' => round($liczba('kat'), 3), 'kier' => $liczba('kier') < 0 ? -1 : 1, 'd' => !empty($s['d'])];
+        'kat' => round($liczba('kat'), 3), 'kier' => $liczba('kier') < 0 ? -1 : 1, 'd' => !empty($s['d']), 'dt' => round($liczba('dt'), 2),
+        'o' => !empty($s['o']), 'lx' => is_numeric($s['lx'] ?? null) ? round((float) $s['lx'], 2) : null, 'ly' => is_numeric($s['ly'] ?? null) ? round((float) $s['ly'], 2) : null];
     $db->prepare('UPDATE planety_wyprawy_gracze SET x=?, y=?, stan=?, rola=?, ts_utc=UTC_TIMESTAMP(3) WHERE wyprawa_id=? AND konto_login=?')
         ->execute([$x, $y, json_encode($stan), planety_rola($we['rola'] ?? null), $id, $login]);
     $db->prepare('UPDATE planety_wyprawy SET aktywnosc_utc=UTC_TIMESTAMP(3) WHERE id=?')->execute([$id]);
@@ -173,8 +174,54 @@ function wrak_jedi(): ?array
         'odnaleziono_utc' => $w['odnaleziono_utc'], 'odnalazl' => $w['odnalazl_konto']];
 }
 
+// Hash prototypu (narzedzia/planety/prototyp: hash(s, x, y)) — do żetonu wraku w adresie.
+function proto_hash(int $s, int $x, int $y): int
+{
+    $h = gt_imul(($s ^ 0x9E3779B9) & 0xFFFFFFFF, 0x85EBCA6B);
+    $h = gt_imul($h ^ ($x & 0xFFFFFFFF), 0x27D4EB2D); $h ^= $h >> 15;
+    $h = gt_imul($h ^ ($y & 0xFFFFFFFF), 0x85EBCA6B); $h ^= $h >> 13;
+    $h = gt_imul($h, 0xC2B2AE35); $h ^= $h >> 16;
+    return $h & 0xFFFFFFFF;
+}
+// Żeton w dla adresu prototypu: na planecie z wrakiem proto_hash(z, w, 77) % 7 = 0 (stały, z ziarna wraku),
+// na pozostałych losowy, który tego nie spełnia — z adresu nie widać, gdzie leży wrak.
+function planety_zeton(int $ziarno, ?int $ziarnoWraku): int
+{
+    if ($ziarnoWraku !== null) { $w = max(1, $ziarnoWraku % 1000000); while (proto_hash($ziarno, $w, 77) % 7 !== 0) $w++; return $w; }
+    do { $w = random_int(1, 999999); } while (proto_hash($ziarno, $w, 77) % 7 === 0);
+    return $w;
+}
+
 function obsluz_planety(string $akcja, bool $post): void
 {
+    if ($akcja === 'gwiazda_szumu') {                     // skatalogowana gwiazda szumu w punkcie mapy i jej dzikie planety
+        wymagaj_logowania();
+        if (!katalog_dostepny()) odpowiedz(['gwiazda' => null]);
+        $x = (float) ($_GET['x'] ?? 0); $y = (float) ($_GET['y'] ?? 0);
+        $q = polaczenie_bazy()->prepare('SELECT wersja, tx, ty, nr FROM gwiazdy_katalog WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
+            ORDER BY POW(x - ?, 2) + POW(y - ?, 2) LIMIT 1');
+        $q->execute([$x - KATALOG_ZASIEG_PC, $x + KATALOG_ZASIEG_PC, $y - KATALOG_ZASIEG_PC, $y + KATALOG_ZASIEG_PC, $x, $y]);
+        $k = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$k || (int) $k['wersja'] !== GT_WERSJA) odpowiedz(['gwiazda' => null]);
+        $g = gt_gwiazda((int) $k['tx'], (int) $k['ty'], (int) $k['nr']);
+        $w = wrak_jedi();
+        $tuWrak = $w && $w['gwiazda'] === $g['oznaczenie'];
+        $planety = [];
+        for ($n = 0; $n < $g['planety']; $n++) {
+            $z = gt_ziarno_planety($g, $n);
+            $planety[] = ['nr' => $n, 'ziarno' => $z, 'w' => planety_zeton($z, $tuWrak && $w['planeta_nr'] === $n ? $w['ziarno_wraku'] : null)];
+        }
+        odpowiedz(['gwiazda' => ['oznaczenie' => $g['oznaczenie'], 'typ' => $g['typ'], 'x' => $g['x'], 'y' => $g['y']], 'planety' => $planety]);
+    }
+    if ($akcja === 'wrak_zglos') {                        // prototyp: gracz dotarł do wraku (zapis pierwszego znalazcy)
+        if (!$post) blad('Zła metoda.', 405);
+        $u = wymagaj_logowania();
+        $w = wrak_jedi(); $we = wejscie();
+        $ok = $w && (int) ($we['ziarno'] ?? -1) === $w['ziarno_planety'] && (int) ($we['w'] ?? 0) === planety_zeton($w['ziarno_planety'], $w['ziarno_wraku']);
+        if ($ok && !$w['odnaleziono_utc']) polaczenie_bazy()->prepare("UPDATE planety_wraki SET odnaleziono_utc=UTC_TIMESTAMP(), odnalazl_konto=? WHERE rodzaj='jedi_zephyria' AND odnaleziono_utc IS NULL")
+            ->execute([(string) $u['login']]);
+        odpowiedz(['ok' => $ok]);
+    }
     if ($akcja === 'gwiazdy_katalog') {                   // skatalogowane gwiazdy szumu; MG widzi też miejsce wraku Jedi
         $u = wymagaj_logowania();
         if (!katalog_dostepny()) blad('Zaimportuj api/migracje/117_gwiazdy_katalog_wrak_jedi.sql.', 503);

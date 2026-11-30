@@ -219,9 +219,16 @@ Jedi. Planeta krąży wokół jednej z gwiazd szumu (gwiazd tła z ziarna) w pro
 | Krok | Co robi gracz | Co poznaje | Stan |
 |---|---|---|---|
 | 1 | skok floty do gwiazdy szumu (koniec skoku do 1 pc od niej) | gwiazda trafia do `gwiazdy_katalog`: ISK, klasa, liczba dzikich planet | gotowe (migracja 117) |
-| 2 | wejście na orbitę dzikiej planety | skan z orbity: kontynenty i morza | do zrobienia |
-| 3 | lądownik | skan spod chmur: rzeki, morza, lasy, góry | prototyp (holomapa), do podziału na poziomy |
-| 4 | szturmowcy na powierzchni | widok z oczu, skaner naziemny, wrak | prototyp, wrak do zrobienia |
+| 2 | „Orbita planety N” w karcie punktu mapy przy skatalogowanej gwieździe | skan z orbity: kontynenty i morza (dysk 20 km), anomalia metalu | gotowe (prototyp) |
+| 3 | wskazanie lądu i „Ląduj tutaj” | skan spod chmur w czasie zejścia: rzeki, morza, lasy, góry (koło 4 km), blizna po upadku | gotowe (holomapa) |
+| 4 | szturmowcy na powierzchni | widok z oczu, skaner naziemny (sygnał metalu), wrak z bliska | gotowe (prototyp) |
+
+**Wejście z gry:** karta pustego punktu mapy pyta `api/?a=gwiazda_szumu&x=&y=`. Jeśli w promieniu 1 pc jest
+skatalogowana gwiazda, pokazuje jej dzikie planety; przycisk otwiera `narzedzia/planety/prototyp/#z<ziarno>&w=<żeton>`.
+Żeton w: na planecie z wrakiem `proto_hash(z, w, 77) % 7 = 0`, na innych losowy, który tego nie spełnia, więc adres
+nie zdradza wraku wprost. Dojście do wraku zgłasza `wrak_zglos` (pierwszy znalazca w `planety_wraki`). W
+grze wieloosobowej pierwszy lądujący zabiera oddział: pozostali lądują w tym samym miejscu, spóźnieni dołączają
+na powierzchni.
 
 **Gwiazdy szumu na serwerze:** `api/gwiazdy_tla.php` to wierna kopia `js/rdzen/gwiazdy_tla.js` (wersja 1).
 Zgodność sprawdza `sh narzedzia/planety/test_gwiazdy_tla.sh [x y R]`. Dzikie planety ma ok. 35% gwiazd F, G, K, M

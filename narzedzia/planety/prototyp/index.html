@@ -44,6 +44,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #probki .pasek { height: 4px; background: #222; } #probki .pasek div { height: 100%; width: 0; background: var(--akcent); }
 @media (max-width: 760px) { #pomoc { display: none; } }
 [hidden] { display: none !important; }
+#orbitaPanel { position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; background: var(--panel); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; }
+#orbitaPanel button { background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+#orbitaPanel button:disabled { opacity: .4; cursor: default; }
 #woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
   background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 5px; }
 #woda .pas { height: 8px; background: rgba(120,230,255,.15); } #woda .pas div { height: 100%; width: 100%; }
@@ -78,6 +82,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
   <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
 </div>
 <div id="probki" hidden></div>
+<div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.</span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button></div>
 <div id="komunikat" hidden></div>
 <button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
@@ -85,7 +90,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 <script>
 'use strict';
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
-// w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Bez fauny i wraku.
+// w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Kroki: orbita, lądownik (skan spod chmur), oczy
+// szturmowca; wrak Jedi tylko na planecie z żetonem w. Bez fauny.
 
 // ---------- Jądro ziarna: hash na liczbach całkowitych (ten sam wzór da się przepisać 1:1 do PHP) ----------
 function hash(s, x, y) {
@@ -285,7 +291,7 @@ function kawalek(ci, cj) {
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
-    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
+    if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(S + 46, gi, gj) });
     if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
       const tx = cx + (los(S + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(S + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(S + 49, gi * 3 + q, gj)]);
@@ -411,6 +417,7 @@ function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath();
 const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, kamien: 1.1, paproc: 0.9, trzcina: 0.6 };
 function rysujObiekt(g, o, sx, sy) {
   if (o.t === 'ladownik') { rysujProm(g, sx, sy); return; }
+  if (o.t === 'wrak') { rysujWrak(g, sx, sy); return; }
   const sp = sprite(o.t, o.z % 6), k = o.rozm * (o.t === 'drzewo' || o.t === 'palma' || o.t === 'swierk' ? 1.05 : 1);
   cienPod(g, sx, sy, (CIENIE[o.t] || 1) * A * o.rozm);
   g.drawImage(sp.cv, sx - sp.ax * k, sy - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
@@ -529,16 +536,16 @@ function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
 }
 
 // ---------- Holomapa: co odkryte (byłeś w zasięgu wzroku) i co przeskanowane (skaner, tylko w bezruchu) ----------
-// Pamięć mapy to siatka 8×8 m (1024×1024 komórek ≈ 8 km wokół lądowiska): 0 nieznane, 1 skan z orbity (przybliżony,
+// Pamięć mapy to siatka 8×8 m (1024×1024 komórek ≈ 8 km wokół lądowiska): 0 nieznane, 1 skan spod chmur z lądownika (przybliżony,
 // bloki 64 m), 2 skaner naziemny, 3 odkryte wzrokiem.
 // W grze docelowo trafi do SQL jako drzewo czwórkowe skanów gracza (MECHANIKA.md, rozdz. 5 i 9).
 const MK = 8, MR = 1024, SKAN_M = 600, SKAN_S = 2.5;
-const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, orbita: 0, orbitaKrok: -1, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
+const mapa = { cv: null, g: null, x0: 0, y0: 0, znane: new Uint8Array(MR * MR), odkryte: 0, skan: 0, chmury: 0, chmuryKrok: -1, otwarta: false, zoom: 1.5, slad: [], ostatni: null, skanuje: null, skany: [] };
 function mapaReset(x, y) {
   mapa.cv = document.createElement('canvas'); mapa.cv.width = mapa.cv.height = MR; mapa.g = mapa.cv.getContext('2d');
   mapa.poz = document.createElement('canvas'); mapa.poz.width = mapa.poz.height = MR; mapa.gp = mapa.poz.getContext('2d');
   mapa.x0 = Math.floor(x / MK) - MR / 2; mapa.y0 = Math.floor(y / MK) - MR / 2;
-  mapa.znane.fill(0); mapa.odkryte = mapa.skan = mapa.orbita = 0; mapa.orbitaKrok = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
+  mapa.znane.fill(0); mapa.odkryte = mapa.skan = mapa.chmury = 0; mapa.chmuryKrok = 0; mapa.slad = []; mapa.ostatni = null; mapa.otwarta = false; mapa.skanuje = null; mapa.skany = [];
 }
 function oznacz(i, j, poziom) {
   const u = i - mapa.x0, v = j - mapa.y0;
@@ -552,7 +559,7 @@ function oznacz(i, j, poziom) {
     const poziomica = Math.floor(h / 8) !== Math.floor(wysokosc(x + MK, y) / 8) || Math.floor(h / 8) !== Math.floor(wysokosc(x, y + MK) / 8);
     if (poziomica) { mapa.gp.fillStyle = h < 0 ? 'rgba(200,250,255,.55)' : 'rgba(225,255,255,.8)'; mapa.gp.fillRect(u, v, 1, 1); }
   }
-  if (by === 1) mapa.orbita--;
+  if (by === 1) mapa.chmury--;
   if (poziom === 3) {
     mapa.odkryte++; if (by === 2) mapa.skan--;
     const b = biom(h, wilgotnosc(x, y));
@@ -586,19 +593,23 @@ function skanujKrok() {                              // pierścień skanu rośni
   const s = mapa.skanuje; if (!s) return;
   const r = Math.min(1, (performance.now() - s.t0) / 1000 / SKAN_S) * SKAN_M;
   kolo(s.x, s.y, Math.max(0, s.r - MK), r, 2); s.r = r;
-  if (r >= SKAN_M) { mapa.skany.push([s.x, s.y]); mapa.skanuje = null; komunikat('Skan zakończony: teren w promieniu 600 m na holomapie.'); }
+  if (r >= SKAN_M) {
+    mapa.skany.push([s.x, s.y]); mapa.skanuje = null;
+    if (wrak && !wrak.sygnal && Math.hypot(wrak.x - s.x, wrak.y - s.y) < SKAN_M) { wrak.sygnal = true; komunikat('Skaner: silny sygnał metalu! Znacznik na holomapie.'); }
+    else komunikat('Skan zakończony: teren w promieniu 600 m na holomapie.');
+  }
 }
-// Skan z orbity: lądownik przed zejściem przeczesuje cały obszar mapy w blokach 64 m. Daje przybliżone
+// Skan spod chmur: lądownik w czasie zejścia przeczesuje koło 4 km wokół lądowiska w blokach 64 m. Daje przybliżone
 // kontynenty i wody, góry, większe lasy (blok w ¾ leśny) i zarysy rzek. Liczony po kilka rzędów na klatkę.
-const ORB = 8;                                            // blok = 8×8 komórek mapy = 64 m
-function orbitaKrok() {
-  if (mapa.orbitaKrok < 0) return;
-  const n = MR / ORB, t0 = performance.now();
-  while (mapa.orbitaKrok < n && performance.now() - t0 < 4) {
-    const bv = mapa.orbitaKrok++;
+const BLOK = 8;                                           // blok = 8×8 komórek mapy = 64 m
+function chmuryKrok() {
+  if (mapa.chmuryKrok < 0) return;
+  const n = MR / BLOK, t0 = performance.now();
+  while (mapa.chmuryKrok < n && performance.now() - t0 < 4) {
+    const bv = mapa.chmuryKrok++;
     for (let bu = 0; bu < n; bu++) {
       if ((bu + 0.5 - n / 2) ** 2 + (bv + 0.5 - n / 2) ** 2 > (n / 2) ** 2) continue;   // obszar skanu: koło
-      const x = (mapa.x0 + bu * ORB + ORB / 2) * MK, y = (mapa.y0 + bv * ORB + ORB / 2) * MK, d = ORB * MK / 4;
+      const x = (mapa.x0 + bu * BLOK + BLOK / 2) * MK, y = (mapa.y0 + bv * BLOK + BLOK / 2) * MK, d = BLOK * MK / 4;
       let hs = 0, las = 0, woda = 0;
       for (const [ox, oy] of [[-d, -d], [d, -d], [-d, d], [d, d]]) {
         const h = wysokosc(x + ox, y + oy); hs += h / 4;
@@ -612,25 +623,26 @@ function orbitaKrok() {
       else if (hs > 24) kol = mieszaj([95, 105, 85], [150, 140, 120], (hs - 24) / 18);
       else if (las >= 3) kol = mieszaj(P.g.rosliny, [10, 40, 20], 0.55);
       else kol = mieszaj(P.g.rosliny, [150, 150, 110], 0.45);
+      if (wrak && odWraku(x, y, 16, 80) < 70) kol = [150, 100, 64];                 // blizna po upadku: kształt w lesie
       kol = mieszaj(kol, [70, 150, 170], 0.35);                         // przygaszone, „holograficzne”: to tylko przybliżenie
       mapa.g.fillStyle = rgb(kol);
-      for (let v = 0; v < ORB; v++) for (let u = 0; u < ORB; u++) {
-        const k = (bv * ORB + v) * MR + bu * ORB + u;
+      for (let v = 0; v < BLOK; v++) for (let u = 0; u < BLOK; u++) {
+        const k = (bv * BLOK + v) * MR + bu * BLOK + u;
         if (mapa.znane[k]) continue;
-        mapa.znane[k] = 1; mapa.orbita++; mapa.g.fillRect(bu * ORB + u, bv * ORB + v, 1, 1);
+        mapa.znane[k] = 1; mapa.chmury++; mapa.g.fillRect(bu * BLOK + u, bv * BLOK + v, 1, 1);
       }
       if (rz) {                                                   // zarys rzeki: próbki co 16 m w bloku, cienka linia
         mapa.g.fillStyle = 'rgb(95,190,240)';
-        for (let v = 0; v < ORB; v += 2) for (let u = 0; u < ORB; u += 2) {
-          const k = (bv * ORB + v) * MR + bu * ORB + u; if (mapa.znane[k] !== 1) continue;
-          const px = (mapa.x0 + bu * ORB + u + 1) * MK, py = (mapa.y0 + bv * ORB + v + 1) * MK;
+        for (let v = 0; v < BLOK; v += 2) for (let u = 0; u < BLOK; u += 2) {
+          const k = (bv * BLOK + v) * MR + bu * BLOK + u; if (mapa.znane[k] !== 1) continue;
+          const px = (mapa.x0 + bu * BLOK + u + 1) * MK, py = (mapa.y0 + bv * BLOK + v + 1) * MK;
           const qx = px + 60 * fbm(S + 11, px / 380, py / 380, 3), qy = py + 60 * fbm(S + 13, px / 380, py / 380, 3);
-          if (rzeka(qx, qy) < RZ_SZER * 1.6) mapa.g.fillRect(bu * ORB + u, bv * ORB + v, 2, 2);
+          if (rzeka(qx, qy) < RZ_SZER * 1.6) mapa.g.fillRect(bu * BLOK + u, bv * BLOK + v, 2, 2);
         }
       }
     }
   }
-  if (mapa.orbitaKrok >= n) { mapa.orbitaKrok = -1; if (!desant.aktywny) komunikat('Skan z orbity gotowy: kontynenty, góry, lasy i rzeki na holomapie (M).'); }
+  if (mapa.chmuryKrok >= n) { mapa.chmuryKrok = -1; if (!desant.aktywny) komunikat('Skan spod chmur gotowy: rzeki, morza, lasy i góry na holomapie (M).'); }
 }
 function wBezruchu() {
   if (gracz.jazda) return Math.hypot(smig.vx, smig.vy) < 0.6;
@@ -668,7 +680,7 @@ function rysujMapeW() {
   const gu = sx0 / MK - mapa.x0, gv = sy0 / MK - mapa.y0;
   const naEkran = (x, y) => { const dx = (x - sx0) / MK, dy = (y - sy0) / MK; return [cx + (dx - dy) * s, cy + (dx + dy) * s / 2]; };
   ctx.save(); ctx.translate(cx, cy); ctx.scale(s * Math.SQRT2, s * Math.SQRT2 / 2); ctx.rotate(Math.PI / 4); ctx.translate(-gu, -gv);
-  ctx.strokeStyle = 'rgba(120,230,255,.45)'; ctx.lineWidth = 2 / s;                  // granica skanu z orbity (koło 4 km)
+  ctx.strokeStyle = 'rgba(120,230,255,.45)'; ctx.lineWidth = 2 / s;                  // granica skanu spod chmur (koło 4 km)
   ctx.beginPath(); ctx.arc(MR / 2, MR / 2, MR / 2, 0, 7); ctx.stroke(); ctx.clip();
   ctx.imageSmoothingEnabled = mapa.zoom < 2.5;
   ctx.globalAlpha = 0.9 + Math.sin(t * 7) * 0.03;
@@ -694,6 +706,7 @@ function rysujMapeW() {
   ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
   for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
   znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
+  if (wrak && wrak.sygnal) znacznik(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK JEDI' : 'SYGNAŁ METALU', 'romb');
   if (!gracz.jazda && gracz.maSmig) znacznik(smig.x, smig.y, '#b8f0ff', 'ŚMIGACZ');
   for (const z of zolnierze) if (z.zdalny) znacznik(z.x, z.y, '#7dffb0', z.nick || 'GRACZ');
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
@@ -707,11 +720,11 @@ function rysujMapeW() {
   ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 168);
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
-  const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgb(95,125,110)', 'z orbity (przybliżone, rzeki)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
+  const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgb(95,125,110)', 'spod chmur (przybliżone, rzeki)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
   leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
   const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
   ctx.fillStyle = '#cfeff8';
-  ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · orbita ${km2(mapa.orbita)} km²`, L, T + 134);
+  ctx.fillText(`odkryto ${km2(mapa.odkryte)} · skan ${km2(mapa.skan)} · spod chmur ${km2(mapa.chmury)} km²`, L, T + 134);
   ctx.fillStyle = 'rgba(207,239,248,.7)'; ctx.fillText('skala: siatka co 500 m', L, T + 152);
   ctx.fillStyle = 'rgba(207,239,248,.8)'; ctx.textAlign = 'center';
   ctx.fillText('M lub Esc: zamknij · przeciągnij lub WSAD: przesuń · C: do mnie · kółko lub +/−: przybliż · R: skanuj', W / 2, H - 18 - (innerWidth < 600 ? 20 : 0));
@@ -970,7 +983,7 @@ function desantKoniec(cicho) {
   desant.aktywny = false;
   przejmijSlot(gracz.slot);
   document.getElementById('pomin').hidden = true;
-  if (!cicho) komunikat((gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.') + ' Skan z orbity na holomapie (M).');
+  if (!cicho) komunikat((gracz.jazda ? 'Desant zakończony. Siedzisz na śmigaczu: Z zapłon, T turbo za kursorem.' : 'Desant zakończony. Prowadzisz pieszego szturmowca.') + ' Skan spod chmur na holomapie (M).');
 }
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
@@ -1018,13 +1031,25 @@ const stat = { fps: 60, genMs: 0, genIle: 0, genOkno: 0, genNaS: 0, brak: 0, cza
 let ladownik;
 const klawisze = new Set();
 
-function wyladuj(z) {
-  S = z >>> 0; P = planeta(S); kawalki.clear(); SPRITE = new Map(); FAKTURA = null;
-  // Szukamy suchej, płaskiej łąki albo skraju lasu po spirali od punktu zero.
-  let x = 0, y = 0;
+// Planeta z ziarna (bez lądowania): parametry, wrak, nazwa w panelu.
+function przygotuj(z) {
+  S = z >>> 0; P = planeta(S); kawalki.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
+  wrakUstaw();
+  document.getElementById('nazwa').textContent = P.nazwa;
+  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b>`;
+  const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
+  try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
+}
+function wyladuj(z, miejsce) {
+  if ((z >>> 0) !== S || !P) przygotuj(z);
+  kawalki.clear();
+  // Szukamy suchej, płaskiej łąki albo skraju lasu po spirali od wskazanego miejsca.
+  const [mx, my] = miejsce || [0, 0];
+  let x = mx, y = my;
   for (let k = 0; k < 600; k++) {
     const kat = k * 2.4, r = Math.sqrt(k) * 60;
-    const tx = Math.cos(kat) * r, ty = Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty));
+    const tx = mx + Math.cos(kat) * r, ty = my + Math.sin(kat) * r, h = wysokosc(tx, ty), b = biom(h, wilgotnosc(tx, ty));
+    if (odWraku(tx, ty) < 120) continue;
     if ((b === 'laka' || b === 'las') && h < 25 && Math.abs(wysokosc(tx + 6, ty) - h) < 1.5 && Math.abs(wysokosc(tx, ty + 6) - h) < 1.5) { x = tx; y = ty; break; }
   }
   ladownik = { t: 'ladownik', x, y, h: wysokosc(x, y), rozm: 1, z: 0 };
@@ -1032,11 +1057,8 @@ function wyladuj(z) {
   Object.assign(smig, { x: x + 7, y: y + 15, woda: WODA_S, kat: 0.6, vx: 0, vy: 0 }); smig.h = Math.max(0, wysokosc(smig.x, smig.y)) + 0.9;
   kamera.x = gracz.x; kamera.y = gracz.y;
   mapaReset(x, y);
+  orbita.aktywna = false; orbitaUI();
   desantStart();
-  document.getElementById('nazwa').textContent = P.nazwa;
-  document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · ziarno <b>${S}</b>`;
-  const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
-  try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
 
 function zajete(x, y, r = 0.55) {
@@ -1045,7 +1067,7 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10;
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8;
 }
 // Inni szturmowcy (NPC i gracze z sieci) i ich śmigacze to przeszkody jak drzewa. Odchodzenie od kogoś, z kim już
 // się nachodzimy, jest dozwolone (żeby nikt nie utknął). r: promień własny.
@@ -1105,7 +1127,7 @@ function kierunek() {
 }
 
 function ruch(dt) {
-  siec.krok(dt); orbitaKrok();
+  siec.krok(dt); chmuryKrok();
   if (desant.aktywny) { desantKrok(dt); odkrywaj(); return; }
   let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
@@ -1178,7 +1200,7 @@ function ruch(dt) {
   const lead = gracz.jazda ? Math.min(1, 30 / Math.max(1, Math.hypot(smig.vx, smig.vy))) * 0.6 : 0;
   const kx = gracz.x + (gracz.jazda ? smig.vx * lead : 0), ky = gracz.y + (gracz.jazda ? smig.vy * lead : 0);
   kamera.x += (kx - kamera.x) * Math.min(1, dt * 4); kamera.y += (ky - kamera.y) * Math.min(1, dt * 4);
-  odkrywaj(); skanujKrok(); probkiKrok();
+  odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz();
 }
 
 function rysuj() {
@@ -1215,6 +1237,7 @@ function rysuj() {
     for (const o of c.obiekty) lista.push(o);
   }
   lista.push(ladownik);
+  if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
   if (gracz.maSmig && !desant.aktywny) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
   for (const z of zolnierze) {
     if (!z.widoczny || z.lokalny) continue;
@@ -1311,6 +1334,7 @@ const siec = {
     if (!m || m.id === this.id) return;
     if (m.typ === 'kto') { this.wyslano = 0; return; }
     if (m.typ === 'pa') { for (const [s, r] of this.zdalni) if (r.id === m.id) this.usun(s); this.odswiezPanel(); return; }
+    if (m.typ === 'laduj') { if (m.z === S && orbita.aktywna) { orbitaLaduj([m.x, m.y], true); komunikat(`${m.nick} sprowadza lądownik: oddział schodzi razem.`); } return; }
     if (m.typ === 'planeta') { if (m.z !== S) { nowaPlaneta(m.z, true); komunikat(`${m.nick} prowadzi oddział na planetę ${P.nazwa}.`); } return; }
     if (m.typ !== 'stan') return;
     if (m.z !== S) {
@@ -1318,14 +1342,16 @@ const siec = {
       this.szukam = false; nowaPlaneta(m.z, true); komunikat(`Dołączasz do wyprawy: ${P.nazwa}.`);
     }
     this.szukam = false;
-    if (desant.aktywny) {
-      if (!m.d) { desantKoniec(true); komunikat('Dołączasz do wyprawy w toku: oddział już wylądował.'); }
-      else if (m.dt > desant.t + 0.5) desant.t = m.dt;
-    }
     this.przyjmij(m);
   },
   przyjmij(m) {
     const s = m.slot; if (!(s >= 0 && s < SLOTY)) return;
+    // Ktoś już wylądował: schodzimy w to samo miejsce; jeśli jest już po desancie, pomijamy animację.
+    if (orbita.aktywna && m.lx != null && !m.o) { orbitaLaduj([m.lx, m.ly], true); komunikat('Dołączasz do oddziału na powierzchni.'); }
+    if (desant.aktywny && !m.o && ladownik && m.lx != null && Math.hypot(m.lx - ladownik.x, m.ly - ladownik.y) < 1) {
+      if (!m.d) { desantKoniec(true); komunikat('Dołączasz do wyprawy w toku: oddział już wylądował.'); }
+      else if (m.dt > desant.t + 0.5) desant.t = m.dt;
+    }
     for (const [k, r] of this.zdalni) if (r.id === m.id && k !== s) this.usun(k);      // zmienił miejsce
     const r = this.zdalni.get(s);
     const wczesniej = (a, b) => a.od < b.od || (a.od === b.od && a.id < b.id);
@@ -1351,7 +1377,8 @@ const siec = {
     const j = gracz.jazda;
     return { typ: 'stan', id: this.id, od: this.od, nick: this.nick, rola, z: S, slot: gracz.slot, d: desant.aktywny, dt: r2(desant.t),
       x: r2(gracz.x), y: r2(gracz.y), vx: r2(j ? smig.vx : this.vx), vy: r2(j ? smig.vy : this.vy), j,
-      sx: r2(smig.x), sy: r2(smig.y), kat: r2(smig.kat), kier: gracz.kier };
+      sx: r2(smig.x), sy: r2(smig.y), kat: r2(smig.kat), kier: gracz.kier,
+      o: orbita.aktywna, lx: ladownik ? r2(ladownik.x) : null, ly: ladownik ? r2(ladownik.y) : null };
   },
   krok(dt) {
     if (this.tryb === 'brak') return;
@@ -1392,8 +1419,8 @@ const siec = {
     if (this.tryb === 'lokalne') { this.kanal.postMessage(this.stan()); return; }
     if (this.tryb !== 'api' || this.wTrakcie) return;
     this.wTrakcie = true;
-    const { x, y, vx, vy, j, sx, sy, kat, kier, d } = this.stan();
-    this.post('wyprawa_stan', { wyprawa: this.wyprawa, rola, stan: { x, y, vx, vy, j, sx, sy, kat, kier, d } })
+    const { x, y, vx, vy, j, sx, sy, kat, kier, d, dt, o, lx, ly } = this.stan();
+    this.post('wyprawa_stan', { wyprawa: this.wyprawa, rola, stan: { x, y, vx, vy, j, sx, sy, kat, kier, d, dt, o, lx, ly } })
       .then((w) => {
         if (w.slot == null) { if (w.komunikat) komunikat(w.komunikat); return this.dolaczApi(gracz.slot); }
         if (w.slot !== gracz.slot) zmienSlot(w.slot);
@@ -1403,7 +1430,7 @@ const siec = {
       .finally(() => { this.wTrakcie = false; });
   },
   async post(akcja, dane) {
-    const r = await fetch(this.api + '?a=' + akcja, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dane) });
+    const r = await fetch(this.api + '?a=' + akcja, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1' }, body: JSON.stringify(dane) });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || j.blad) throw Object.assign(new Error((j && j.blad) || 'HTTP ' + r.status), { kod: r.status });
     return j;
@@ -1427,6 +1454,13 @@ const siec = {
     const sa = new Set();
     for (const g of lista) { sa.add(g.slot); this.przyjmij({ ...g, id: 'konto:' + g.nick, typ: 'stan' }); }
     for (const s of [...this.zdalni.keys()]) if (!sa.has(s)) this.usun(s);
+  },
+  laduj(m) {                                            // pierwszy lądujący zabiera oddział
+    if (this.tryb === 'lokalne') this.kanal.postMessage({ typ: 'laduj', id: this.id, z: S, x: m[0], y: m[1], nick: this.nick });
+    this.wyslano = 0;
+  },
+  zglosWrak() {                                         // serwer gry zapisuje, kto odnalazł wrak (api/planety.php)
+    if (this.tryb === 'api') this.post('wrak_zglos', { ziarno: S, w: WRAK_T }).catch(() => {});
   },
   prosbaSlot(s) {
     if (s === gracz.slot) return;
@@ -1462,12 +1496,178 @@ const siec = {
   },
 };
 
+// ---------- Wrak Jedi: dawno rozbity statek (MECHANIKA.md 8 i 13) ----------
+// Jest tylko na planecie, dla której serwer dał żeton w (#z…&w=…) spełniający hash(z, w, 77) % 7 = 0; adres nie
+// zdradza więc wprost, czy wrak tu leży. Bez adresu (artefakt, demo) wrak jest na każdej planecie.
+// Ślady: z orbity anomalia metalu (koło 1,2 km, wrak nie w środku), spod chmur blizna w lesie, skaner naziemny
+// „sygnał metalu”, a z bliska sam wrak: przełamany kadłub w bruździe, porośnięty.
+let WRAK_T = 0, wrak = null, wrakDemo = false;
+function wrakUstaw() {
+  wrak = null;
+  if (wrakDemo) { WRAK_T = 1; while (hash(S, WRAK_T, 77) % 7 !== 0) WRAK_T++; }
+  if (!WRAK_T || hash(S, WRAK_T, 77) % 7 !== 0) return;
+  const kat0 = los(WRAK_T, S, 1) * 6.283, r0 = 2000 + los(WRAK_T, S, 2) * 5500;
+  const bx = Math.cos(kat0) * r0, by = Math.sin(kat0) * r0;
+  for (let k = 0; k < 3000; k++) {
+    const kat = k * 2.4, r = Math.sqrt(k) * 50, x = bx + Math.cos(kat) * r, y = by + Math.sin(kat) * r, h = wysokosc(x, y);
+    if (h < 2 || h > 30 || Math.abs(wysokosc(x + 10, y) - h) > 2 || Math.abs(wysokosc(x, y + 10) - h) > 2) continue;
+    const a = los(WRAK_T, S, 4) * 6.283, d = 200 + los(WRAK_T, S, 5) * 700;
+    wrak = { x, y, h, kat: los(WRAK_T, S, 3) * 6.283, ax: x + Math.cos(a) * d, ay: y + Math.sin(a) * d, sygnal: false, znaleziony: false };
+    return;
+  }
+}
+// Odległość punktu od osi kadłuba (odcinek ok. 30 m) — do kolizji, polany i blizny.
+function odWraku(x, y, przod = 16, tyl = 14) {
+  if (!wrak) return Infinity;
+  const c = Math.cos(wrak.kat), s = Math.sin(wrak.kat), dx = x - wrak.x, dy = y - wrak.y;
+  const f = Math.max(-tyl, Math.min(przod, dx * c + dy * s)), b = -dx * s + dy * c;
+  return Math.hypot(dx * c + dy * s - f, b);
+}
+function rysujWrak(g, sx, sy) {
+  const c = Math.cos(wrak.kat), s = Math.sin(wrak.kat);
+  const P3 = (f, b, u) => { const wx = c * f - s * b, wy = s * f + c * b; return [sx + (wx - wy) * A, sy + (wx + wy) * A / 2 - u * B]; };
+  const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
+  // Bruzda po upadku: ciemna, częściowo zarośnięta smuga za rufą.
+  for (let i = 0; i < 9; i++) { const f = -16 - i * 7, w = 4.5 - i * 0.3; wielo(`rgba(52,40,28,${0.55 - i * 0.05})`, [[f + 4, -w, 0], [f + 4, w, 0], [f - 4, w * 0.9, 0], [f - 4, -w * 0.9, 0]]); }
+  // Bryła: od f0 do f1, połowa szerokości w0 → w1, wysokość u (z przechyłem nos), barwy: góra, bok, czoło.
+  const bryla = (f0, f1, w0, w1, u0, u1, kGora, kBok, kCzolo, dol = 0) => {
+    const boki = [[1, [[f0, w0, dol], [f1, w1, dol], [f1, w1, u1], [f0, w0, u0]]], [-1, [[f0, -w0, dol], [f1, -w1, dol], [f1, -w1, u1], [f0, -w0, u0]]]];
+    boki.sort((p, q) => (-s * p[0] + c * p[0]) - (-s * q[0] + c * q[0]));          // dalszy bok najpierw
+    for (const [, pk] of boki) wielo(kBok, pk);
+    if (c + s > 0) wielo(kCzolo, [[f1, -w1, dol], [f1, w1, dol], [f1, w1, u1], [f1, -w1, u1]]);
+    else wielo(kCzolo, [[f0, -w0, dol], [f0, w0, dol], [f0, w0, u0], [f0, -w0, u0]]);
+    wielo(kGora, [[f0, -w0, u0], [f1, -w1, u1], [f1, w1, u1], [f0, w0, u0]]);
+  };
+  const g0 = mieszaj([214, 206, 188], [120, 128, 90], 0.25), bok = mieszaj(g0, [40, 40, 36], 0.45), czolo = mieszaj(g0, [30, 30, 28], 0.3);
+  // Rufa z dwiema gondolami silników, przechylona, i odłamany dziób wbity w ziemię kawałek dalej.
+  bryla(-14, -2, 3.6, 4.2, 2.6, 3.2, rgb(g0), rgb(bok), rgb(czolo));
+  bryla(-15, -6, 1.3, 1.3, 1.6, 1.6, rgb(mieszaj(g0, [60, 60, 55], 0.3)), rgb(bok), rgb(czolo), 0.2);
+  bryla(-2, 6, 4.2, 3.0, 3.2, 2.0, rgb(mieszaj(g0, [90, 80, 70], 0.2)), rgb(bok), rgb(mieszaj(czolo, [10, 8, 6], 0.5)));
+  bryla(8, 17, 2.8, 0.6, 1.6, 0.3, rgb(g0), rgb(bok), rgb(czolo));
+  // Wyblakły czerwony pas, mech i rdza, osmalenia.
+  wielo('rgba(150,46,38,.75)', [[-13, -0.7, 2.75], [5, -0.7, 2.15], [5, 0.7, 2.15], [-13, 0.7, 2.75]]);
+  wielo('rgba(150,46,38,.7)', [[9, -0.5, 1.5], [15, -0.25, 0.6], [15, 0.25, 0.6], [9, 0.5, 1.5]]);
+  for (let i = 0; i < 14; i++) {
+    const f = -13 + los(S + 91, i, 0) * 28, b = (los(S + 92, i, 0) - 0.5) * 5, u = f < 8 ? 3 - Math.abs(f) * 0.04 : 1.2;
+    const [px, py] = P3(f, b, u); g.fillStyle = i % 3 ? 'rgba(70,96,40,.55)' : 'rgba(110,64,30,.5)';
+    g.beginPath(); g.ellipse(px, py, 5 + los(S + 93, i, 0) * 8, 3 + los(S + 94, i, 0) * 4, 0, 0, 7); g.fill();
+  }
+  g.fillStyle = 'rgba(20,16,12,.6)'; { const [px, py] = P3(-2, 0, 3.0); g.beginPath(); g.ellipse(px, py, 16, 7, 0.3, 0, 7); g.fill(); }
+}
+function wrakSprawdz() {
+  if (!wrak || wrak.znaleziony || desant.aktywny) return;
+  if (odWraku(gracz.x, gracz.y) < 40) {
+    wrak.znaleziony = wrak.sygnal = true;
+    komunikat('Wrak! Przełamany kadłub dawnego statku Jedi, porośnięty mchem. Leży tu od dziesięcioleci.');
+    siec.zglosWrak();
+  }
+}
+
+// ---------- Orbita: krok 2, planeta z góry przed lądowaniem ----------
+// Statek na orbicie skanuje dysk ok. 20 km (piksel = 80 m): tylko kontynenty i morza. Gracz wskazuje ląd i lądownik
+// schodzi tam (krok 3: skan spod chmur w czasie zejścia, potem desant). W grze wieloosobowej pierwszy, kto wyląduje,
+// zabiera oddział: inni lądują w tym samym miejscu.
+const ORB_PX = 256, ORB_M = 80;
+const orbita = { aktywna: false, cv: null, g: null, img: null, wiersz: 0, cel: null };
+function orbitaStart() {
+  orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0;
+  if (!orbita.cv) { orbita.cv = document.createElement('canvas'); orbita.cv.width = orbita.cv.height = ORB_PX; orbita.g = orbita.cv.getContext('2d'); }
+  orbita.img = orbita.g.createImageData(ORB_PX, ORB_PX);
+  desant.aktywny = false; zolnierze.length = 0; mapa.otwarta = false; gracz.jazda = false; turbo = false;
+  orbitaUI();
+  komunikat('Orbita: skan kontynentów…');
+}
+function orbitaUI() {
+  const o = orbita.aktywna;
+  document.getElementById('orbitaPanel').hidden = !o;
+  document.getElementById('akcje').hidden = o;
+  document.getElementById('pomoc').hidden = o;
+  document.getElementById('ladujTu').disabled = !orbita.cel;
+  document.getElementById('poz').innerHTML = o ? 'na orbicie' : '';
+}
+function orbitaSkan() {
+  if (orbita.wiersz >= ORB_PX) return;
+  const t0 = performance.now(), d = orbita.img.data, R = ORB_PX / 2;
+  while (orbita.wiersz < ORB_PX && performance.now() - t0 < 6) {
+    const v = orbita.wiersz++;
+    for (let u = 0; u < ORB_PX; u++) {
+      const du = u - R + 0.5, dv = v - R + 0.5; if (du * du + dv * dv > R * R) continue;
+      const h = wysokosc(du * ORB_M, dv * ORB_M);
+      const kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : mieszaj(P.g.rosliny, [125, 135, 95], 0.3);
+      const k = (v * ORB_PX + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
+    }
+  }
+  orbita.g.putImageData(orbita.img, 0, 0);
+  if (orbita.wiersz >= ORB_PX) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Wskaż ląd i ląduj.' : 'Skan z orbity: kontynenty i morza. Wskaż ląd i ląduj.');
+}
+function orbitaGeometria() { const R = Math.min(W, H) * 0.42; return { cx: W / 2, cy: H / 2 + 10, R, s: (2 * R) / ORB_PX }; }
+function orbitaNaSwiat(mx, my) {
+  const { cx, cy, R, s } = orbitaGeometria(), dx = mx - cx, dy = my - cy;
+  if (Math.hypot(dx, dy) > R) return null;
+  const k = Math.SQRT1_2, u = (dx * k + dy * k) / s, v = (-dx * k + dy * k) / s;
+  return [u * ORB_M, v * ORB_M];
+}
+function rysujOrbite() {
+  const { cx, cy, R, s } = orbitaGeometria(), t = performance.now() / 1000;
+  ctx.setTransform(Z, 0, 0, Z, 0, 0);
+  ctx.fillStyle = '#03050a'; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(255,255,255,${0.15 + los(S + 7, i, 1) * 0.6})`; ctx.fillRect(los(S + 7, i, 2) * W, los(S + 7, i, 3) * H, 1.4, 1.4); }
+  const atm = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.12);
+  atm.addColorStop(0, 'rgba(120,190,255,.45)'); atm.addColorStop(1, 'rgba(120,190,255,0)');
+  ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.12, 0, 7); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip();
+  ctx.fillStyle = '#0b1420'; ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  ctx.translate(cx, cy); ctx.rotate(Math.PI / 4); ctx.scale(s, s);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.cv, -ORB_PX / 2, -ORB_PX / 2);
+  if (orbita.wiersz < ORB_PX) {                                     // linia skanu
+    const y = orbita.wiersz - ORB_PX / 2; ctx.fillStyle = 'rgba(140,240,255,.8)'; ctx.fillRect(-ORB_PX / 2, y - 0.6, ORB_PX, 1.2);
+  } else if (wrak) {                                                // anomalia metalu: przybliżone koło
+    const a = 0.45 + Math.sin(t * 3) * 0.25;
+    ctx.strokeStyle = `rgba(255,150,70,${a})`; ctx.lineWidth = 1.2; ctx.setLineDash([3, 2]);
+    ctx.beginPath(); ctx.arc(wrak.ax / ORB_M, wrak.ay / ORB_M, 1200 / ORB_M, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+  // Cień kuli (oświetlenie z lewej góry) i światło gwiazdy.
+  const cien = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.2, cx, cy, R * 1.02);
+  cien.addColorStop(0, 'rgba(0,0,0,0)'); cien.addColorStop(0.7, 'rgba(0,0,0,.15)'); cien.addColorStop(1, 'rgba(0,0,0,.75)');
+  ctx.fillStyle = cien; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.35; ctx.fillStyle = rgb(P.g.swiatlo); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  const naEkran = (x, y) => { const u = x / ORB_M * s, v = y / ORB_M * s, k = Math.SQRT1_2; return [cx + (u - v) * k, cy + (u + v) * k]; };
+  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  if (orbita.wiersz >= ORB_PX && wrak) { const [a, b] = naEkran(wrak.ax + 1200, wrak.ay); ctx.fillStyle = '#ffb070'; ctx.fillText('ANOMALIA: METAL?', a + 6, b); }
+  for (const z of zolnierze) if (z.zdalny) { /* inni gracze jeszcze na orbicie: brak pozycji */ }
+  if (orbita.cel) {
+    const [a, b] = naEkran(...orbita.cel); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.moveTo(a - 15, b); ctx.lineTo(a - 5, b); ctx.moveTo(a + 5, b); ctx.lineTo(a + 15, b);
+    ctx.moveTo(a, b - 15); ctx.lineTo(a, b - 5); ctx.moveTo(a, b + 5); ctx.lineTo(a, b + 15); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO', a + 14, b - 10);
+  }
+  ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`ORBITA · ${P.nazwa}`, cx, cy - R - 22);
+  ctx.textAlign = 'left';
+}
+function orbitaKlik(mx, my) {
+  if (orbita.wiersz < ORB_PX) { komunikat('Poczekaj na koniec skanu.'); return; }
+  const w = orbitaNaSwiat(mx, my); if (!w) return;
+  if (wysokosc(w[0], w[1]) < 1) { komunikat('To morze. Wskaż ląd.'); return; }
+  orbita.cel = w; orbitaUI();
+}
+function orbitaLaduj(miejsce, odSieci) {
+  if (!orbita.aktywna) return;
+  const m = miejsce || orbita.cel; if (!m) return;
+  orbita.aktywna = false; orbitaUI();
+  wyladuj(S, m);
+  if (!odSieci) siec.laduj(m);
+}
+
 const Z = 0.72;                                      // oddalenie kamery
 function rozmiar() { cv.width = innerWidth; cv.height = innerHeight; W = innerWidth / Z; H = innerHeight / Z; }
 addEventListener('resize', rozmiar);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (orbita.aktywna) { if ((k === 'enter' || k === ' ') && orbita.cel) orbitaLaduj(); return; }
   if (desant.aktywny) { if (k === ' ' || k === 'escape') desantKoniec(); return; }
   if (k === 'm' && !e.repeat) { przelaczMape(); return; }
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
@@ -1508,6 +1708,7 @@ cv.addEventListener('pointercancel', () => { ciagnij = null; });
 cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mysz = null; });
 cv.addEventListener('pointerdown', (e) => {
   mysz = [e.clientX / Z, e.clientY / Z];
+  if (orbita.aktywna) { orbitaKlik(e.clientX / Z, e.clientY / Z); return; }
   if (mapa.otwarta) { ciagnij = [e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; return; }
   if (probki.otwarte || (gracz.jazda && turbo)) return;
   const [kx, ky] = iso(kamera.x, kamera.y, Math.max(0, wysokosc(kamera.x, kamera.y)));
@@ -1515,11 +1716,12 @@ cv.addEventListener('pointerdown', (e) => {
   const sx = (e.clientX / Z - W / 2 + kx) / A, sy = (e.clientY / Z - H / 2 + ky + hg * B) * 2 / A;
   gracz.cel = [(sx + sy) / 2, (sy - sx) / 2];
 });
-function nowaPlaneta(z, odSieci) { turbo = false; wyladuj(z); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
+function nowaPlaneta(z, odSieci) { turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
 document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
 document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });
 document.getElementById('probkiBtn').addEventListener('click', (e) => { przelaczProbki(); e.currentTarget.blur(); });
 document.getElementById('rola').addEventListener('change', (e) => { rola = e.target.value; if (rola !== 'naukowiec' && probki.otwarte) { probki.otwarte = false; odswiezProbki(); } e.target.blur(); });
+document.getElementById('ladujTu').addEventListener('click', (e) => { orbitaLaduj(); e.currentTarget.blur(); });
 document.getElementById('pomin').addEventListener('click', (e) => { if (desant.aktywny) desantKoniec(); e.currentTarget.blur(); });
 document.getElementById('mapa').addEventListener('click', (e) => { przelaczMape(); e.currentTarget.blur(); });
 document.getElementById('skan').addEventListener('click', (e) => { skanuj(); e.currentTarget.blur(); });
@@ -1541,13 +1743,19 @@ document.getElementById('zaplon').addEventListener('click', (e) => { zaplon(); e
 
 rozmiar();
 const zHash = /^#z(\d+)/.exec(location.hash || '');
-wyladuj(zHash ? Number(zHash[1]) : (Math.random() * 4294967296) >>> 0);
+{
+  const z0 = zHash ? Number(zHash[1]) : (Math.random() * 4294967296) >>> 0, wH = /[#&]w=(\d+)/.exec(location.hash || '');
+  if (wH) WRAK_T = Number(wH[1]);
+  else if (!zHash) wrakDemo = true;                        // demo: wrak na każdej planecie
+  przygotuj(z0); orbitaStart();
+}
 siec.start(!!zHash);
 let t0 = performance.now();
 (function petla(t) {
   const dt = Math.min(0.05, (t - t0) / 1000); t0 = t;
   if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
-  ruch(dt); rysuj(); requestAnimationFrame(petla);
+  if (orbita.aktywna) { siec.krok(dt); orbitaSkan(); rysujOrbite(); } else { ruch(dt); rysuj(); }
+  requestAnimationFrame(petla);
 })(t0);
 </script>
 </body>

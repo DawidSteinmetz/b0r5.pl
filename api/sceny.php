@@ -649,6 +649,18 @@ function scena_efektywna(string $uid): array
     return $zapisana;
 }
 
+// Dodaje do sceny wygląd planety z ziarna (MECHANIKA.md 29). Wspólne dla wszystkich widoków z planetą w oknie, także
+// w locie i w punkcie układu. Błąd trafia do dziennika, a okno rysuje planetę po staremu.
+function scena_z_wygladem(array $s): array
+{
+    $id = (int) ($s['widok']['cykl']['mapa_id'] ?? 0);
+    if (!$id || instancja_kod() !== null || !empty($s['widok']['bez_planety']) || !function_exists('planeta_wyglad_okna')) return $s;
+    try {
+        if ($wyglad = planeta_wyglad_okna($id)) $s['widok']['wyglad'] = $wyglad;
+    } catch (Throwable $e) { dziennik_bledow('planeta w oknie: ' . $e->getMessage()); }
+    return $s;
+}
+
 function teraz_ms(): int
 {
     // Milisekundy świata (instancja: jej zegar); ułamek sekundy z zegara realnego, żeby kolejne zapisy rosły.
@@ -667,7 +679,7 @@ function obsluz_sceny(string $akcja, bool $post): void
                 $teraz = teraz_ms();
                 $podglad = scena_okretu($testowanyOkret, $teraz);
                 if (!$podglad) blad('Nie udało się odczytać widoku tej jednostki. Sprawdź, czy obsługuje scenę mostka i czy wykonano wymagane migracje.');
-                odpowiedz(['scena' => $podglad, 'teraz' => $teraz]);
+                odpowiedz(['scena' => scena_z_wygladem($podglad), 'teraz' => $teraz]);
             }
             ruch_dokoncz($u['id']);
             // Przy szybkim tempie (powyżej x60) świat nadrabiany krokami, nie przy każdym odpytaniu (czas.php, swiat_pora).
@@ -678,7 +690,7 @@ function obsluz_sceny(string $akcja, bool $post): void
             if (function_exists('ttd_rozlicz_jesli_trzeba')) { try { ttd_rozlicz_jesli_trzeba(); } catch (Throwable $e) {} }
             $liczniki = null;
             try { $liczniki = liczniki_postaci($u['id']); } catch (Throwable $e) {}
-            $scena = scena_efektywna($u['id']);
+            $scena = scena_z_wygladem(scena_efektywna($u['id']));
             // Grafika miejsca (pomieszczenie okrętu albo lokacja), przypisana przez MG: tło pulpitu zamiast rysunku.
             try { $scena['grafika'] = grafika_miejsca((string) $u['id']); } catch (Throwable $e) {}
             odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki,

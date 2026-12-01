@@ -16,8 +16,9 @@
 // lokacji (WIDOKI_MIEJSC, assets/widoki — niebo za nimi też jest rysowane). Animacja zatrzymuje się, gdy scena
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
-import { obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
+import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
 import { terazMs, terazData } from './narzedzia.js';
+import { utworzKuleOkna } from './planety/kula_okna.js';
 
 export const TYPY_PLANET = {
   pustynna: { nazwa: 'pustynna', kolory: ['#d9a35b', '#b97834', '#e8c58a'], atmosfera: '#f3c27a', chmury: 0.15 },
@@ -74,6 +75,8 @@ const gladko = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 const CZAS_WEJSCIA = 3600;  // ms
 const CZAS_WYJSCIA = 3200;
+
+const ATMOSFERA_Z_ZIARNA = '#78beff';   // poświata planet z ziarna, jak na kuli w prototypie
 
 // Prosty generator liczb pseudolosowych z ziarnem (ta sama planeta wygląda zawsze tak samo).
 function losowe(ziarno) {
@@ -334,7 +337,8 @@ export function utworzScene(canvas) {
   let gwiazdy = [];
   let tunel = [];
   let gwiazdyBok = []; // z bocznego iluminatora: gwiazdy przesuwają się poziomo (x, y w ułamkach wzoru, z = odległość)
-  let planeta = null; // { tekstura, swiatla, d, typ }
+  let planeta = null; // { tekstura, swiatla, d, typ }; tekstura: null, dopóki nie jest potrzebna
+  const kulaOkna = utworzKuleOkna(); // planeta z ziarna (`widok.wyglad`)
   let krajobraz = null; // { klucz, plotno, swiatla: [{x, y}] }
   let chmury = [];
   let oknoIsd = null; // { klucz, plotno }
@@ -593,8 +597,21 @@ export function utworzScene(canvas) {
     // Tekstura w rozmiarach potęgi dwójki (8–1024 px): przy zbliżaniu i oddalaniu nie generuje się co klatkę.
     const dt = Math.min(1024, 2 ** Math.ceil(Math.log2(Math.max(8, d))));
     if (planeta && planeta.typ === typ && planeta.dt === dt) { planeta.d = d; return; }
-    const ziarno = hash((stan.miejsce || '') + typ);
-    planeta = { typ, d, dt, tekstura: teksturaPlanety(typ, dt, ziarno), swiatla: TYPY_PLANET[typ].swiatla ? teksturaSwiatel(dt, ziarno) : null };
+    planeta = { typ, d, dt, tekstura: null, swiatla: null };
+  }
+  function przygotujTeksture() {
+    if (planeta.tekstura) return;
+    const { typ, dt } = planeta, ziarno = hash((stan.miejsce || '') + typ);
+    planeta.tekstura = teksturaPlanety(typ, dt, ziarno);
+    planeta.swiatla = TYPY_PLANET[typ].swiatla ? teksturaSwiatel(dt, ziarno) : null;
+  }
+  // Planeta z ziarna (`widok.wyglad`): płótno tarczy, null (jeszcze się liczy) albo false (zwykła planeta z typu).
+  // Teren i obrót z cyklu planety, światło od jej słońca: to samo co na kuli w konsoli „Desant”.
+  function tarczaZZiarna(k, srednicaPx) {
+    const { wyglad, cykl } = stan.widok || {};
+    if (!wyglad || !k || !(cykl?.doba_h > 0)) return false;
+    const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
+    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t));
   }
 
   // ---------- warstwy ----------
@@ -988,7 +1005,7 @@ export function utworzScene(canvas) {
 
   function rysujPlanete(t, pojawienie = 1) {
     przygotujPlanete();
-    const { d, dt, tekstura, swiatla, typ } = planeta;
+    const { d, dt, typ } = planeta;
     const r = d / 2;
     // Położenie: duża planeta wchodzi od dołu ekranu, mała wisi z boku. Z mostka: tam, gdzie
     // wskazuje kierunek na planetę względem dziobu (za plecami — nie widać jej wcale).
@@ -1011,20 +1028,31 @@ export function utworzScene(canvas) {
         opis: TYPY_PLANET[typ]?.nazwa || '', km: sr / 2 + wysokoscOrbity(sr), r: Math.max(R, 6) } });
     }
     const info = TYPY_PLANET[typ];
+    const tarcza = tarczaZZiarna(k, d * dpr);
+    const atmosfera = tarcza === false ? info.atmosfera : ATMOSFERA_Z_ZIARNA;
     ctx.save();
     ctx.globalAlpha = pojawienie;
     // poświata atmosfery (z krawędzi układu szersza: mała tarcza ma być widać także od nocnej strony)
     const zasieg = stan.odleglosc === 'krawedz' ? 2.4 : 1.25;
     const glow = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * zasieg);
-    glow.addColorStop(0, info.atmosfera + 'aa');
-    glow.addColorStop(1, info.atmosfera + '00');
+    glow.addColorStop(0, atmosfera + 'aa');
+    glow.addColorStop(1, atmosfera + '00');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(cx, cy, R * zasieg, 0, Math.PI * 2);
     ctx.fill();
-    // powierzchnia (przewijana = obrót)
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    if (tarcza !== false) {                                     // z ziarna: obraz tarczy jest już oświetlony
+      ctx.fillStyle = '#05080e';                                // zanim Worker policzy pierwszy obraz: ciemna tarcza
+      ctx.fill();
+      if (tarcza) { ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.drawImage(tarcza, cx - R, cy - R, R * 2, R * 2); }
+      ctx.restore();
+      return;
+    }
+    przygotujTeksture();
+    const { tekstura, swiatla } = planeta;
+    // powierzchnia (przewijana = obrót)
     ctx.clip();
     // Obrót planety pod okrętem: pełny obrót tekstury w stałym czasie (z bliska szybciej — tak przesuwa się powierzchnia
     // pod orbitującym okrętem), liczony z zegara, więc taki sam na wszystkich tabletach. Nie wyłącza go systemowe

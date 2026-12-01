@@ -1,4 +1,4 @@
-# Lokalny serwer plików js/, gm/, css/, assets/ do sprawdzania modułów JS w przeglądarce (bez Node, PHP i Pythona).
+# Lokalny serwer plików js/, gm/, css/, assets/, narzedzia/planety/ do sprawdzania modułów JS w przeglądarce (bez Node, PHP i Pythona).
 # Uruchomienie: .claude/launch.json → "pliki-js" (port 8799). Strona testowa: http://localhost:8799/ —
 # w konsoli: await import('/js/system.js') zgłosi każdy błąd składni w całym łańcuchu importów. API (PHP) tu nie działa.
 param([int]$Port = 8799, [string]$Root = 'D:\b0rs.pl')
@@ -15,7 +15,7 @@ while ($l.IsListening) {
   if ($sciezka -eq 'proba.html') {
     $b = [Text.Encoding]::UTF8.GetBytes('<!doctype html><meta charset="utf-8"><title>proba</title><body>proba</body>')
     $c.Response.ContentType = 'text/html'
-  } elseif ((Test-Path $plik -PathType Leaf) -and ($plik -like "$Root\js\*" -or $plik -like "$Root\gm\*" -or $plik -like "$Root\css\*" -or $plik -like "$Root\assets\*")) {
+  } elseif ((Test-Path $plik -PathType Leaf) -and ($plik -like "$Root\js\*" -or $plik -like "$Root\gm\*" -or $plik -like "$Root\css\*" -or $plik -like "$Root\assets\*" -or $plik -like "$Root\narzedzia\planety\*")) {
     $b = [IO.File]::ReadAllBytes($plik)
     $e = [IO.Path]::GetExtension($plik)
     $c.Response.ContentType = $(if ($typy[$e]) { $typy[$e] } else { 'application/octet-stream' })

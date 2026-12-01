@@ -174,7 +174,7 @@ Całość do działającego prototypu: ok. 2–3 miesiące, ok. 8–12 tys. lini
 
 ## 12. Wyprawa wieloosobowa i podpięcie do gry
 
-**Stan (30.11.2026):** prototyp `narzedzia/planety/prototyp/index.html` (jeden plik, bez zależności) obsługuje
+**Stan (30.11.2026):** prototyp `narzedzia/planety/prototyp/index.html` (wzory terenu w osobnym pliku, rozdz. 29) obsługuje
 wyprawę kilku graczy. Jednym statkiem desantowym ląduje oddział 12 szturmowców: miejsca 0–7 piesi, 8–11 na
 śmigaczach. Każdy gracz prowadzi inne miejsce (wybór w panelu „Szturmowiec”), wolne miejsca to NPC stojący
 w szyku. Po zmianie miejsca porzucony szturmowiec zostaje tam, gdzie stał (śmigacz też).
@@ -361,6 +361,9 @@ W grze wieloosobowej rozkazy i ruch NPC są na razie lokalne, a graczy z sieci r
 
 ## 17. Doba planety: dzień i noc
 
+W grze dzień i noc wynikają z cyklu planety na serwerze, a czas płynie normalnie (rozdz. 29). Skrócona doba i
+przyspieszenie 40× opisane niżej działają tylko w demo, w edytorze i w podglądzie MG.
+
 Słońce wędruje wzdłuż osi x świata: 60 km na osi x to pełna doba różnicy czasu słonecznego, więc na dysku orbity
 (20 km) widać około trzeciej części doby i przesuwający się terminator. Jedna doba planety (P.doba godzin, 18–37)
 trwa P.doba minut gry; zegar jest wspólny (czas rzeczywisty + przesunięcie). Na orbicie czas płynie 40× szybciej,
@@ -489,7 +492,7 @@ Kółko (albo `+` / `−`) płynnie prowadzi od szturmowców do całej planety i
 - Z mostka widok przesuwa przeciąganie albo WASD, a **C** wraca do oddziału. Symulacja działa na każdym poziomie;
   teren koło grupy liczy się także poza kadrem, żeby szturmowcy omijali drzewa.
 - Zdjęcie nie pokazuje wraku, obozu ani jaskini. Poza wzrokiem grupy powierzchnia jest przygaszona, a nie czarna.
-- Przed lądowaniem też można przybliżyć zdjęcie i wskazać na nim lądowisko. Czas ×40 płynie tylko przed lądowaniem.
+- Przed lądowaniem też można przybliżyć zdjęcie i wskazać na nim lądowisko. Czas ×40 płynie tylko przed lądowaniem i tylko poza grą (rozdz. 17).
 
 ## 22. Odkrycia planet etapami i tryb gry
 
@@ -566,7 +569,10 @@ dokładnie to, co widać. „Usuń ustawienia” w konsoli kasuje zapis MG.
   edytor ostrzega.
 - **Planeta z map:** gracz, który widzi ją na mapie, po zapisie MG ma w jej karcie „Orbita planety”. Nie ma etapów
   odkrycia, a ziarno powierzchni równa się ziarnu planety. Gra nie sprawdza, czy okręt gracza jest przy planecie.
-- **Bez wpływu:** dane planety na mapie galaktyki, czas lotu, gospodarka i widok planety z okna okrętu.
+- **Okno okrętu** pokazuje teren ustalony przez MG (rozdz. 29).
+- **Bez wpływu:** dane planety na mapie galaktyki, czas lotu i gospodarka. Doba ustawiona w edytorze (`t`) też nie zmienia
+  obrotu ani dnia i nocy w grze: liczy się doba z cyklu planety. Parametr działa w edytorze i podglądzie MG, a karta
+  odkrytej planety nadal go pokazuje.
 - **Wrak:** edytor nie dostaje żetonu i nie pokazuje wraku. Położenie wraku zależy od terenu, więc zmiana terenu
   planety z wrakiem go przesuwa, a na samym oceanie wraku nie da się znaleźć.
 - Tylko gra właściwa. Zapis MG nie zmienia widoku, który gracz ma już otwarty; zobaczy go po odświeżeniu strony.
@@ -713,5 +719,39 @@ co okno mostka (`astro_cykl`, `przelot_miejsce`). Demo, w którym nie ma serwera
 - **Księżyce** mają rozmiar i odległość w skali 1:1 względem średnicy planety. Z daleka zostaje najwyżej punkt o
   promieniu 1 px. Bez średnicy w danych przyjmujemy 3000 km, jak w oknie. Księżyc poza kadrem wskazuje strzałka na krawędzi z nazwą
   i odległością od środka planety. Kulę można oddalić aż do najdalszego księżyca.
-- Światło na kuli nadal wynika z czasu planety w prototypie, nie z prawdziwego kierunku gwiazdy, więc strona dzienna
-  może się różnić od tej w oknie.
+- **Światło** na kuli wynika z cyklu planety, tak jak w oknie (rozdz. 29).
+
+## 29. Planeta w oknie mostka: wspólny teren i światło
+
+Okno okrętu i kula w konsoli pokazują tę samą planetę: te same lądy, obrót i granicę dnia i nocy (etap A, 1.12.2026).
+Tylko gra właściwa. Bez nowych migracji.
+
+**Wspólne wzory** są w `js/rdzen/planety/teren.js`: teren, `ustawPlanete`, `wierszTekstury` i `kulaPiksele`. Prototyp
+ładuje go przez `<script src>`, a Worker przez `importScripts`. To zwykły skrypt, nie moduł, więc demo działa także z dysku
+(potrzebny jest cały folder, nie sam `index.html`). **Zmiana tych wzorów zmienia już odkryte planety**, ich skany i
+lądowiska. Przy przenoszeniu porównano 8 planet (zwykłe, wyspy, sam ląd, sam ocean, miasto, Coruscant): tekstura, teren,
+skan i lądowisko zgadzają się co do bitu.
+
+**Kiedy okno zna teren** (`planeta_wyglad_okna` w `api/planety_mg.php`, w scenie `widok.wyglad`):
+
+| Planeta | Okno rysuje teren z ziarna |
+|---|---|
+| gwiazdy szumu | po zapisanym skanie z orbity; wcześniej ogólna wodna planeta, a scena nie wysyła ziarna ani stopni terenu |
+| z map galaktyki | gdy MG ustalił powierzchnię, a konto widzi planetę na mapie |
+| pozostałe | nigdy, zostaje rysunek z typu planety |
+
+**Obrót i światło** wynikają z `astro_cykl`: `dlugoscPod` w `js/rdzen/astro.js` liczy to samo co `atm_dl_pod` w PHP. Środek
+tarczy to miejsce pod okrętem. Prototyp dostaje cykl i czas serwera z `planeta_dane`. Z nich liczy światło na kuli, porę
+dnia na powierzchni i miejsca księżyców. Gdy planety nie ma jeszcze na mapie, używa własnego zegara.
+
+- Planeta obraca się w prawdziwym tempie (przy dobie 24 h o 15° na godzinę), więc z okna nie widać jej ruchu. Planety
+  rysowane z typu obracają się po staremu.
+- Słońce stoi nad równikiem, tak jak w oknie dotychczas. Pory roku (`nachylenie`) są tylko w lokacjach.
+
+**Rysowanie** (`kula_okna.js`, `tekstura_worker.js`): wszystko liczy Worker, więc okno się nie zacina. Tekstura ma kolejno
+192, 768 i 1536 px szerokości (na komputerze gotowe po ok. 0,05, 0,7 i 3,5 s). Do pierwszego obrazu tarcza jest ciemna.
+Obraz tarczy ma do 768 px i powstaje na nowo tylko po obrocie albo zmianie światła o pół piksela, zmianie rozmiaru albo
+gdy jest dokładniejsza tekstura. Gdy Worker zawiedzie, okno rysuje planetę z typu, a błąd trafia do konsoli przeglądarki.
+
+**Dalej:** etap B (WebGL na średniej i dalekiej orbicie) i etap C (bliska orbita, po teście B na tabletach). Z bliskiej
+orbity teren jest już prawdziwy, ale rozmyty, a rzut pokazuje całą półkulę zamiast jej fragmentu pod okrętem.

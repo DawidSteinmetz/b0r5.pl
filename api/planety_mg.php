@@ -148,6 +148,34 @@ function powierzchnia_odkrycie(int $planetaId): ?array
     return $z === false ? null : planety_odkrycie((int) $z);
 }
 
+// Z czego okno okrętu rysuje planetę z ziarna (MECHANIKA.md 29) albo null: wtedy rysuje ją po staremu, z typu planety.
+// Planeta gwiazdy szumu dopiero po zapisanym skanie z orbity, żeby okno nie zdradziło lądów. Planeta z map, gdy MG
+// ustalił jej powierzchnię, a bieżące konto widzi ją na mapie.
+function planeta_wyglad_okna(int $planetaId): ?array
+{
+    if (!odkrycia_dostepne()) return null;
+    if (uklad_z_szumu($planetaId)) {
+        $r = powierzchnia_odkrycie($planetaId);
+        $widok = $r && $r['skan_utc'] !== null ? planeta_widok($r) : null;
+    } else {
+        $p = powierzchnia_parametry($planetaId);
+        if ($p === null || !mapa_planeta_widoczna($planetaId) || !($m = powierzchnia_wiersz_mapy($planetaId))) return null;
+        $q = polaczenie_bazy()->prepare('SELECT ziarno FROM planety_powierzchnia WHERE planeta_id=?');
+        $q->execute([$planetaId]);
+        $widok = powierzchnia_z_mapy($m, (int) $q->fetchColumn(), $p);
+    }
+    return $widok ? array_intersect_key($widok, array_flip(['ziarno', 'srednica', 'klasa', 'preset', 'parametry'])) : null;
+}
+
+// Obrót, obieg i księżyce planety o nazwie z mapy dla widoku z orbity: ten sam cykl co w oknie okrętu. Null, gdy planety
+// nie ma na mapie (układ jeszcze nie powstał); prototyp ma wtedy własny zegar.
+function planeta_cykl_widoku(string $nazwa): ?array
+{
+    $c = astro_cykl($nazwa);
+    if (empty($c['mapa_id']) || $c['doba_h'] <= 0 || $c['rok_dni'] <= 0) return null;
+    return array_intersect_key($c, array_flip(['epoka', 'doba_h', 'rok_dni', 'faza_obrotu', 'faza_orbity', 'ksiezyce']));
+}
+
 // Dane do edytora MG: [widok planety, czy z gwiazdy szumu]. Odmawia, gdy MG jej nie widzi (np. zapieczętowana).
 function powierzchnia_dla_mg(int $id, array $u): array
 {

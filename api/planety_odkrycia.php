@@ -1,7 +1,8 @@
 <?php
 // Odkrycia dzikich planet etapami (narzedzia/planety/MECHANIKA.md 22, migracja 122). Tylko gra właściwa.
 //
-//   GET  api/?a=planeta_dane&ziarno=…                              → {planeta, w, mg}: dane dla widoku z orbity
+//   GET  api/?a=planeta_dane&ziarno=…                              → {planeta, w, mg, cykl, teraz}: dane dla widoku z orbity
+//        cykl: obrót, obieg i księżyce jak w oknie okrętu (albo null), teraz: czas serwera w sekundach
 //   POST api/?a=planeta_skan {ziarno, lad, morze, lod, las, gory}  → {planeta, pierwszy}: koniec skanu z orbity (%)
 //   POST api/?a=planeta_ladowanie {ziarno, x, y}                   → {planeta, pierwsze}: ziarno powierzchni
 //
@@ -148,12 +149,16 @@ function obsluz_odkrycia(string $akcja, bool $post): void
     $r = $ziarno >= 0 && $ziarno <= 4294967295 ? planety_odkrycie($ziarno) : null;
     // Planeta z map galaktyki z powierzchnią ustaloną przez MG: bez etapów odkrycia i bez wraku.
     if (!$r && $akcja === 'planeta_dane' && ($mapowa = powierzchnia_planeta($ziarno, $u))) {
-        odpowiedz(['planeta' => $mapowa, 'mg' => widocznosc_jest_mg($u), 'w' => planety_zeton($ziarno, null)]);
+        odpowiedz(['planeta' => $mapowa, 'mg' => widocznosc_jest_mg($u), 'w' => planety_zeton($ziarno, null),
+            'cykl' => planeta_cykl_widoku((string) $mapowa['nazwa']), 'teraz' => czas_teraz()]);
     }
     if (!$r) blad('Tej planety nie ma w katalogu. Otwórz ją z mapy, przy skatalogowanej gwieździe.', 404);
     if ($akcja === 'planeta_skan') planety_skan($u, $r, $we);
     if ($akcja === 'planeta_ladowanie') planety_ladowanie($u, $r, $we);
     $w = wrak_jedi();
+    // Nazwa z mapy może się różnić od katalogowej (gdy ta była zajęta), a cykl szuka planety po nazwie z mapy.
+    $m = powierzchnia_wiersz_mapy(uklad_planeta_id((int) $r['tx'], (int) $r['ty'], (int) $r['nr'], (int) $r['planeta_nr']));
     odpowiedz(['planeta' => planeta_widok($r), 'mg' => ($u['rola'] ?? '') === 'mg',
+        'cykl' => $m ? planeta_cykl_widoku((string) $m['nazwa']) : null, 'teraz' => czas_teraz(),
         'w' => planety_zeton($ziarno, $w && $w['ziarno_planety'] === $ziarno ? $w['ziarno_wraku'] : null)]);
 }

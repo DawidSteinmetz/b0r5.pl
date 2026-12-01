@@ -29,6 +29,13 @@ function katGodzinny(cykl, dl, t) {
   return norm360(cykl.faza_obrotu + 360 * (t - cykl.epoka) / (cykl.doba_h * 3600) + dl + 180) - 180;
 }
 
+// Długość geograficzna (−180…180), nad którą jest ciało w kierunku `kier` (układ mapy, od planety); bez `kier` słońce.
+// To samo co atm_dl_pod w api/atmosfera.php.
+export function dlugoscPod(cykl, kier = null, t = terazS()) {
+  const odSlonca = kier === null ? 0 : kier - stanUkladu(cykl, t).katSlonca;
+  return norm360(odSlonca - cykl.faza_obrotu - 360 * (t - cykl.epoka) / (cykl.doba_h * 3600) + 180) - 180;
+}
+
 // Wysokość słońca nad horyzontem w lokacji (stopnie).
 export function wysokoscSlonca(cykl, szer, dl, t = terazS()) {
   const dek = deklinacja(cykl, t) * RAD;

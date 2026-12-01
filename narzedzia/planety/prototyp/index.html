@@ -125,32 +125,14 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
 <button type="button" id="pomin" hidden>Pomiń desant (spacja)</button>
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
 <div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · F: zbadaj (wrak, tropy) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
+<script src="../../../js/rdzen/planety/teren.js"></script>
 <script>
 'use strict';
+// Wzory terenu, tekstury i światła kuli są w js/rdzen/planety/teren.js, wspólne z oknem mostka (MECHANIKA.md 29).
 // PROTOTYP „Planety z ziarna” (narzedzia/planety/MECHANIKA.md): lądowanie na dzikiej, umiarkowanej planecie i spacer
 // w izometrii. Wszystko liczone z jednego ziarna, nic nie jest zapisane. Kroki: orbita, lądownik (skan spod chmur), oczy
 // szturmowca; wrak Jedi tylko na planecie z żetonem w. Bez fauny.
 
-// ---------- Jądro ziarna: hash na liczbach całkowitych (ten sam wzór da się przepisać 1:1 do PHP) ----------
-function hash(s, x, y) {
-  let h = Math.imul((s | 0) ^ 0x9E3779B9, 0x85EBCA6B);
-  h = Math.imul(h ^ (x | 0), 0x27D4EB2D); h ^= h >>> 15;
-  h = Math.imul(h ^ (y | 0), 0x85EBCA6B); h ^= h >>> 13;
-  h = Math.imul(h, 0xC2B2AE35); h ^= h >>> 16;
-  return h >>> 0;
-}
-const los = (s, x, y) => hash(s, x, y) / 4294967296;            // 0…1
-function szum(s, x, y) {                                          // szum wartości, −1…1
-  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
-  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
-  const a = los(s, xi, yi), b = los(s, xi + 1, yi), c = los(s, xi, yi + 1), d = los(s, xi + 1, yi + 1);
-  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
-}
-function fbm(s, x, y, okt) {
-  let w = 0, a = 1, n = 0;
-  for (let i = 0; i < okt; i++) { w += szum(s + i * 101, x, y) * a; n += a; a *= 0.5; x *= 2.03; y *= 2.03; }
-  return w / n;
-}
 
 // ---------- Tryb gry i demo (MECHANIKA.md 22) ----------
 // Gra: strona z serwera gry z adresem #z<ziarno> (otwarta z mapy). Planeta, żeton wraku i ziarno powierzchni pochodzą
@@ -186,7 +168,6 @@ if (KONSOLA) {
 }
 let gra = null;                                         // dane planety z serwera; null w demo, podglądzie i edytorze MG
 let edycja = null;                                      // edytor MG: {id, planeta, odkryta, zapisane, adres}
-const adresZ = (par) => Object.entries(par || {}).map(([k, v]) => `&${k}=${v}`).join('');          // parametry → jak w adresie
 const parZ = (adres) => Object.fromEntries([...adres.matchAll(/&([a-z])=(\d+)/g)].map((m) => [m[1], Number(m[2])]));
 let SP = 0;                                             // ziarno powierzchni (rośliny, kamienie, ścieżki); w demo równe S
 const dataGry = (u) => {
@@ -196,11 +177,11 @@ const dataGry = (u) => {
 function graInfo() {
   const o = gra.planeta, mg = gra.mg ? `<br>ziarno <b>${S}</b>` : '';
   if (o.z_mapy) {                                       // planeta z map galaktyki: bez etapów odkrycia
-    document.getElementById('info').innerHTML = `gwiazda <b>${esc(o.gwiazda_typ)}</b> · ${esc(o.typ)}<br>średnica <b>${P.srednica} km</b> · doba <b>${P.doba} h</b> · księżyce <b>${P.ksiezyce}</b>${mg}`;
+    document.getElementById('info').innerHTML = `gwiazda <b>${esc(o.gwiazda_typ)}</b> · ${esc(o.typ)}<br>średnica <b>${P.srednica} km</b> · doba <b>${dobaOpis()} h</b> · księżyce <b>${P.ksiezyce}</b>${mg}`;
     return;
   }
   document.getElementById('info').innerHTML = `gwiazda <b>${esc(o.gwiazda)}</b> (${esc(o.gwiazda_typ)}) · planeta <b>${o.nr + 1}</b><br>`
-    + `${esc(o.typ)} · średnica <b>${o.srednica} km</b> · doba <b>${o.doba} h</b> · księżyce <b>${o.ksiezyce}</b><br>`
+    + `${esc(o.typ)} · średnica <b>${o.srednica} km</b> · doba <b>${dobaOpis()} h</b> · księżyce <b>${o.ksiezyce}</b><br>`
     + `odkrycie: <b>${esc(o.okret || 'nieznana jednostka')}</b>, ${dataGry(o.odkryto_utc)}<br>`
     + (o.skan ? `skan: ${esc(o.skan.opis)} · ląd <b>${o.skan.lad}%</b>, lód <b>${o.skan.lod}%</b>, na lądzie lasy <b>${o.skan.las}%</b>, góry <b>${o.skan.gory}%</b> · ${esc(o.skan.konto)}, ${dataGry(o.skan.utc)}` : 'skan z orbity: w toku')
     + (o.ladowanie ? `<br>pierwsze lądowanie: <b>${esc(o.ladowanie.konto)}</b>, ${dataGry(o.ladowanie.utc)}` : '') + mg;
@@ -242,7 +223,7 @@ async function graStart() {
     siec.api = siec.adresApi();
     const r = await fetch(siec.api + '?a=planeta_dane&ziarno=' + z, { credentials: 'same-origin' }), d = await r.json().catch(() => null);
     if (!r.ok || !d || !d.planeta) throw new Error((d && d.blad) || 'Węzeł holonetu nie odpowiada.');
-    gra = d; WRAK_T = Number(d.w) || 0;
+    gra = { ...d, przes: Number.isFinite(d.teraz) ? d.teraz - Date.now() / 1000 : 0 }; WRAK_T = Number(d.w) || 0;
     document.body.classList.toggle('mg', !!d.mg); document.getElementById('mgNarzedzia').hidden = !d.mg;
     przygotuj(z); orbitaStart(); okno.hidden = true;
     addEventListener('hashchange', () => { if (gra) location.reload(); });
@@ -255,7 +236,7 @@ document.getElementById('polaczeniePonow').addEventListener('click', () => (TRYB
 document.getElementById('mgNarzedzia').addEventListener('click', (e) => {
   if (!gra?.mg) return;
   if (siec.tryb === 'api') siec.post('wyprawa_opusc', { wyprawa: siec.wyprawa }).catch(() => {});
-  gra = null; siec.wylaczona = true; siec.tryb = 'brak'; siec.zdalni.clear();
+  gra = null; zegar.przes = 0; siec.wylaczona = true; siec.tryb = 'brak'; siec.zdalni.clear();
   document.body.classList.remove('gra'); e.currentTarget.hidden = true;
   przygotuj(S); orbitaStart(); siec.odswiezPanel(true);
   komunikat('Podgląd MG: nic się nie zapisuje. Odśwież stronę z mapy, aby wrócić do gry.');
@@ -286,60 +267,22 @@ async function mgZapisz() {
   finally { b.disabled = false; }
 }
 
-// ---------- Planeta z ziarna ----------
-// Umiarkowana planeta tylko przy gwiazdach F, G, K, M (udziały jak w api/astro.php, bez O, B, A, WD, RG).
-const GWIAZDY = {
-  F: { nazwa: 'żółtobiała', udzial: 8,  swiatlo: [248, 247, 255], rosliny: [52, 138, 112] },
-  G: { nazwa: 'żółta',      udzial: 15, swiatlo: [255, 244, 225], rosliny: [74, 138, 58] },
-  K: { nazwa: 'pomarańczowa', udzial: 25, swiatlo: [255, 214, 170], rosliny: [112, 128, 48] },
-  M: { nazwa: 'czerwony karzeł', udzial: 40, swiatlo: [255, 178, 135], rosliny: [52, 36, 58] },
-};
-function planeta(z) {
-  let r = hash(z, 1, 0) % 88, typ = 'M';
-  for (const [t, g] of Object.entries(GWIAZDY)) { if (r < g.udzial) { typ = t; break; } r -= g.udzial; }
-  const L = 'ABCDEFGHJKLMNPRSTVXZ';
-  return {
-    z, typ, g: GWIAZDY[typ],
-    nazwa: L[hash(z, 2, 0) % 20] + L[hash(z, 3, 0) % 20] + '-' + String(hash(z, 4, 0) % 10000).padStart(4, '0') + ' ' + 'bcd'[hash(z, 5, 0) % 3],
-    morze: 4 + los(z, 6, 0) * 10,          // przesunięcie poziomu morza (m) — udział lądów
-    wilg: (los(z, 7, 0) - 0.5) * 0.5,       // ogólna wilgotność
-    gory: 0.6 + los(z, 8, 0) * 0.8,         // „szorstkość” gór
-    doba: 18 + hash(z, 9, 0) % 20,
-    srednica: Math.round((6000 + hash(z, 17, 0) % 14000) / 100) * 100,   // km; świat gry: obwód 64 km na 12 742 km średnicy
-    ksiezyce: hash(z, 18, 0) % 4,
-    woda: 0,                                // 0 zwykła, 1 sam ląd, 2 sam ocean (MECHANIKA.md 24)
-    miasto: false, zabudowa: 70, oceany: 1, rejony: 6,                // planeta-miasto (MECHANIKA.md 19)
-    cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
-    kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
-    // Presety generatora (MECHANIKA.md 15): po 12 stopni w czterech kategoriach, z ziarna albo z adresu (&k= &b= &l= &g=).
-    preset: { kont: 1 + hash(z, 12, 0) % 12, brzeg: 1 + hash(z, 13, 0) % 12, las: 1 + hash(z, 14, 0) % 12, gory: 1 + hash(z, 15, 0) % 12 },
-  };
-}
-
-// ---------- Presety: rozdrobnienie lądów, linia brzegowa, lasy, góry ----------
-const PRESETY = {
-  kont: { nazwa: 'Rozdrobnienie kontynentów', stopnie: ['jeden duży kontynent otoczony wodą', 'dwa duże kontynenty', 'trzy kontynenty', 'cztery kontynenty',
-    'pięć kontynentów', 'sześć kontynentów', 'siedem kontynentów (typ ziemski)', 'wiele średnich lądów wśród oceanów', 'bardzo dużo lądów różnej wielkości',
-    'mrowie dużych wysp na oceanie', 'setki wysepek na oceanie', 'mrowie malutkich wysepek, wiele wulkanicznych'] },
-  brzeg: { nazwa: 'Linia brzegowa', stopnie: ['niemal gładka', 'bardzo łagodna', 'łagodna', 'lekko falista', 'falista', 'urozmaicona',
-    'losowa: od gładkiej do poszarpanej (typ ziemski)', 'wyraźnie wcięta', 'zatokowa', 'poszarpana', 'mocno poszarpana', 'bardzo poszarpana, fiordy'] },
-  las: { nazwa: 'Udział lasu', stopnie: ['pustynia, lasu niemal brak (jak Tatooine)', 'step i pustynia', 'sucha sawanna', 'rzadkie zagajniki', 'kępy lasu',
-    'łąki i lasy', 'pół na pół', 'lasy przeważają', 'gęste lasy, polany', 'puszcza z polanami', 'prawie sama puszcza', 'cały glob w lesie (jak Endor)'] },
-  gory: { nazwa: 'Udział gór', stopnie: ['niemal równa', 'prawie płaska', 'pagórki', 'nieliczne pasma', 'kilka pasm', 'umiarkowanie górzysta',
-    'górzysta', 'dużo gór', 'przeważają góry', 'wyżyny i góry', 'prawie same góry', 'niemal same góry'] },
-};
-const LAD_UDZIAL = [0.30, 0.33, 0.35, 0.35, 0.34, 0.32, 0.29, 0.35, 0.33, 0.25, 0.12, 0.06];   // udział lądu w dysku orbity
-const LAS_UDZIAL = [0.005, 0.04, 0.1, 0.18, 0.26, 0.34, 0.45, 0.55, 0.66, 0.77, 0.88, 0.98];
-const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.92];
 // ---------- Doba planety: słońce wędruje wzdłuż osi x świata ----------
-// Jedna doba planety (P.doba godzin) trwa P.doba minut gry; zegar jest wspólny dla wszystkich (czas rzeczywisty
-// + przesunięcie). Na orbicie czas płynie 40× szybciej — widać, jak terminator przesuwa się po planecie — i można
-// poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba różnicy czasu słonecznego.
-let OBW_M = 64000;                                  // obwód planety (m): mapa świata OBW_M × OBW_M/2; z średnicy (64 km ≙ 12 742 km)
+// W grze obrót i światło wynikają z cyklu planety z serwera (zegar.cykl: api/astro.php, jak w oknie mostka), a czas płynie
+// normalnie. W demo, edytorze i podglądzie MG jedna doba planety (P.doba godzin) trwa P.doba minut, a na orbicie czas
+// płynie 40× szybciej, więc można poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba
+// różnicy czasu słonecznego. przes: zegar serwera − zegar przeglądarki (gra) albo własne przesunięcie (demo), w sekundach.
 const ORB_PRZYSP = 40;
-const zegar = { przes: 0 };
+const zegar = { przes: 0, cykl: null };
 const czasPlanety = () => Date.now() / 1000 + zegar.przes;
-function fazaDnia(x) { const d = P.doba * 60; return ((czasPlanety() / d + los(S, 16, 0) + x / OBW_M) % 1 + 1) % 1; }   // 0 północ, 0,5 południe
+const dniCyklu = () => (czasPlanety() - zegar.cykl.epoka) / 86400;
+function obrotPlanety() {                               // w pełnych obrotach; 0 = północ na południku 0
+  const c = zegar.cykl;
+  return c ? 0.5 + c.faza_obrotu / 360 + dniCyklu() * 24 / c.doba_h : czasPlanety() / (P.doba * 60) + los(S, 16, 0);
+}
+const lonSlonca = () => 2 * Math.PI * (0.5 - obrotPlanety());                     // długość, nad którą stoi słońce (rad)
+const dobaOpis = () => String(Math.round(P.doba * 10) / 10).replace('.', ',');
+function fazaDnia(x) { return ((obrotPlanety() + x / OBW_M) % 1 + 1) % 1; }        // 0 północ, 0,5 południe
 const slonce = (x) => -Math.cos(2 * Math.PI * fazaDnia(x));                       // −1 północ … 1 południe
 const noc = (x) => Math.max(0, Math.min(1, (0.06 - slonce(x)) / 0.2));             // 0 dzień … 1 pełna noc
 function poraDnia(x) {
@@ -347,164 +290,6 @@ function poraDnia(x) {
   const pora = n >= 1 ? 'noc' : n <= 0 ? (slonce(x) < 0.3 ? (f < 0.5 ? 'rano' : 'wieczór') : 'dzień') : f < 0.5 ? 'świt' : 'zmierzch';
   return `${String(g).padStart(2, '0')}:${String(m).padStart(2, '0')} · ${pora}`;
 }
-// Kąt między dwoma punktami kuli (rad) — kontynenty to „czapy” wokół środków na kuli, więc nie ma szwu ani biegunów.
-const katKuli = (lo1, la1, lo2, la2) => Math.acos(Math.max(-1, Math.min(1, Math.sin(la1) * Math.sin(la2) + Math.cos(la1) * Math.cos(la2) * Math.cos(lo1 - lo2))));
-const naKule = (x, y) => [x / OBW_M * 2 * Math.PI, Math.max(-Math.PI / 2, Math.min(Math.PI / 2, -y / OBW_M * 2 * Math.PI))];
-const kwantyl = (a, q) => { const b = Float64Array.from(a).sort(); return b[Math.max(0, Math.min(b.length - 1, Math.floor(q * b.length)))]; };
-// Kalibracja po wyborze presetów: poziom morza, próg lasu i próg gór z próbek dysku, żeby udziały były takie jak w tabeli.
-function kalibruj() {
-  const pr = P.preset, k = pr.kont;
-  P.centra = [];
-  if (k <= 7) {                                          // kontynenty: środki rozstawione z ziarna, jak najdalej od siebie
-    // Promień kątowy czapy o polu (udział lądu × 1,15 / k) powierzchni kuli.
-    const th = Math.acos(1 - 2 * Math.min(0.45, 1.15 * LAD_UDZIAL[k - 1] / k));
-    for (let n = 0, proba = 0; n < k && proba < 2000; proba++) {
-      const lon = los(S + 40, proba, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 40, proba, 1) - 1) * 0.8;
-      const c = [lon, lat, th * (0.85 + los(S + 40, proba, 2) * 0.3)];
-      const odstep = 2 * th * Math.max(0.6, 1.1 - proba / 1500);
-      if (P.centra.some((d) => katKuli(d[0], d[1], c[0], c[1]) < odstep)) continue;
-      P.centra.push(c); n++;
-    }
-  }
-  P.c0 = 0; P.wilg = 0; P.m0 = 9;
-  const c = [], m = [], g = [], zb = [];
-  for (let i = 0; i < 3000; i++) {
-    const lon = los(S + 41, i, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 41, i, 1) - 1);       // równomiernie na kuli
-    const x = lon / (2 * Math.PI) * OBW_M, y = -lat / (2 * Math.PI) * OBW_M;
-    const [wx, wy] = zawin(x, y);
-    c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
-    if (P.miasto) zb.push(zabudowaR(x, y));
-  }
-  P.c0 = kwantyl(c, P.woda ? 0.5 : 1 - LAD_UDZIAL[k - 1]);               // sam ląd albo ocean: środek zamiast brzegu
-  if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
-  if (P.miasto) {
-    P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
-    P.nazwane = new Map(); P.umate = null;
-    const wz = WZORY[P.wzor];
-    if (wz) {
-      for (const [di, dj, typ, nazwa] of wz.dzielnice) P.nazwane.set((((di % P.dzN) + P.dzN) % P.dzN) + ',' + dj, { typ, nazwa });
-      const [ux, uy] = srodekRejonu(0, 0); P.umate = { x: Math.round(ux / 16) * 16 + 10, y: Math.round(uy / 16) * 16 + 10 };
-    }
-    P.zprog = P.zabudowa >= 100 ? -9 : kwantyl(zb, 1 - P.zabudowa / 100);
-  }
-  // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
-  const ml = [], gl = [];
-  for (let i = 0; i < c.length; i++) if (P.woda || (c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
-  if (ml.length < 50) { ml.push(...m); gl.push(...g); }
-  const bagno = pr.las <= 2 ? 0 : 0.04;                                    // bagna z najwilgotniejszych miejsc
-  P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
-  P.bagno = pr.las <= 2 ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
-  P.m0 = GORY_UDZIAL[pr.gory - 1] > 0 ? kwantyl(gl, 1 - GORY_UDZIAL[pr.gory - 1]) : 9;
-}
-
-let P, S;
-// Poszarpanie brzegu w punkcie: 0 gładki … 1 poszarpany; stopień 7 — zmienne w terenie (od gładkiego do fiordów).
-function poszarpanie(x, y) {
-  const b = P.preset.brzeg;
-  return b === 7 ? Math.max(0, Math.min(1, 0.45 + fbm(S + 34, x / 3000, y / 3000, 2) * 1.8)) : (b - 1) / 11;
-}
-function zawin(x, y) {                                  // zawinięcie współrzędnych: im bardziej poszarpany brzeg, tym mocniej
-  const a = 15 + 110 * poszarpanie(x, y);
-  return [x + a * fbm(S + 11, x / 380, y / 380, 3), y + a * fbm(S + 13, x / 380, y / 380, 3)];
-}
-// Wulkaniczne wysepki (stopień 11–12): stożek w części komórek siatki 500 m. Zwraca [0…1 profil stożka, odległość/promień].
-function wulkan(x, y) {
-  if (P.preset.kont < 11) return null;
-  const ci = Math.floor(x / 500), cj = Math.floor(y / 500);
-  let best = null;
-  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-    const i = ci + di, j = cj + dj;
-    if (los(S + 45, i, j) > (P.preset.kont === 12 ? 0.45 : 0.12)) continue;
-    const vx = (i + 0.2 + los(S + 46, i, j) * 0.6) * 500, vy = (j + 0.2 + los(S + 47, i, j) * 0.6) * 500, r = 90 + los(S + 48, i, j) * 80;
-    const d = Math.hypot(x - vx, y - vy) / r;
-    if (d < 1 && (!best || d < best)) best = d;
-  }
-  return best;
-}
-// Kontynentalność: > P.c0 ląd. Stopnie 1–7: tyle kontynentów (plamy wokół środków z ziarna); 8–12: coraz drobniejszy szum.
-function kontynent(wx, wy, x, y) {
-  const pr = P.preset, k = pr.kont;
-  let c;
-  if (k <= 7) {
-    const qx = wx + 1500 * fbm(S + 14, wx / 4000, wy / 4000, 2), qy = wy + 1500 * fbm(S + 15, wx / 4000, wy / 4000, 2);
-    const [lo, la] = naKule(qx, qy);
-    c = -1.5;
-    for (const [clo, cla, th] of P.centra) c = Math.max(c, 1 - katKuli(lo, la, clo, cla) / th);
-    c = Math.max(-1.2, c) * 0.55 + fbm(S + 1, wx / 2600, wy / 2600, 4) * 0.25;
-  } else {
-    const sk = [2600, 1800, 1100, 480, 210][k - 8];
-    c = fbm(S + 1, wx / sk, wy / sk, 4);
-    if (k === 9) c = c * 0.6 + fbm(S + 6, wx / 700, wy / 700, 3) * 0.45;        // lądy bardzo różnej wielkości
-  }
-  const r = poszarpanie(x, y), sk = k >= 11 ? 0.45 : k === 10 ? 0.7 : 1;
-  if (r > 0) c += r * sk * (fbm(S + 31, wx / 350, wy / 350, 4) * 0.2 + fbm(S + 32, wx / 70, wy / 70, 3) * 0.07);
-  const v = wulkan(x, y);
-  if (v !== null) c = Math.max(c, (P.c0 ?? 0) + (1 - v) * 0.35);
-  return c;
-}
-// ---------- Planeta-miasto: rejony zamiast kontynentów, zabudowa w % powierzchni ----------
-// Rejony to komórki Voronoja (siatka z drganiem, zawinięta w długości), granice lekko pofalowane szumem. Zabudowa
-// to szum skalibrowany tak, by zajmował zadany % kuli; na zabudowanym terenie grunt jest wyrównany (góry spłaszczone),
-// a morze, jeśli zostało, przykrywają platformy na wysokości 2 m.
-const DZIELNICE = [
-  { k: 'mieszkalny',      w: 30, luki: 0.04,  wys: [9, 30],  kol: [184, 168, 146], dach: [132, 98, 82],   okna: 0.55, swiatlo: 0.75 },
-  { k: 'przemysłowy',     w: 18, luki: 0.02,  wys: [6, 15],  kol: [132, 120, 104], dach: [92, 88, 82],    okna: 0.25, swiatlo: 0.55 },
-  { k: 'handlowy',        w: 14, luki: 0.06,  wys: [10, 28], kol: [150, 168, 184], dach: [96, 110, 124],  okna: 0.75, swiatlo: 0.95 },
-  { k: 'rozrywkowy',      w: 10, luki: 0.08,  wys: [10, 40], kol: [148, 96, 164],  dach: [78, 54, 96],    okna: 0.9,  swiatlo: 1, neon: true },
-  { k: 'elitarny',        w: 8,  luki: 0.3,   wys: [26, 52], kol: [226, 228, 234], dach: [182, 190, 200], okna: 0.6,  swiatlo: 0.65 },
-  { k: 'administracyjny', w: 8,  luki: 0.1,   wys: [18, 44], kol: [198, 190, 166], dach: [146, 136, 116], okna: 0.5,  swiatlo: 0.7 },
-  { k: 'portowy',         w: 6,  luki: 0.25,  wys: [4, 12],  kol: [108, 116, 124], dach: [176, 112, 52],  okna: 0.3,  swiatlo: 0.85 },
-];
-const DZ_SUMA = DZIELNICE.reduce((a, d) => a + d.w, 0);
-const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600];   // m, stopnie 1–12
-const zawinX = (x) => ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
-function rejon(x, y) { return rejonKom(x, y)[0]; }
-// Nazwa rejonu: nazwana dzielnica wzoru (np. Coruscant) albo sektor z ziarna komórki.
-function rejonNazwa(x, y) {
-  const [t, i, j] = rejonKom(x, y), n = P.nazwane?.get(i + ',' + j);
-  if (n) return n.nazwa;
-  const L = 'ABCDEFGHJKLMNPRSTVXZ', h = hash(S + 96, i, j);
-  return `sektor ${L[h % 20]}-${10 + (h >>> 5) % 90} · rejon ${DZIELNICE[t].k}`;
-}
-function rejonKom(x, y) {
-  x = zawinX(x);
-  const s = P.dzS, n = P.dzN, cw = OBW_M / n;
-  const qx = x + 0.22 * s * fbm(S + 81, x / (s * 0.5), y / (s * 0.5), 2), qy = y + 0.22 * s * fbm(S + 82, x / (s * 0.5), y / (s * 0.5), 2);
-  const ci = Math.floor(qx / cw), cj = Math.floor(qy / s);
-  let best = Infinity, typ = 0, bi = 0, bj = 0;
-  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-    const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
-    const px = (i + 0.15 + 0.7 * los(S + 83, iw, j)) * cw, py = (j + 0.15 + 0.7 * los(S + 84, iw, j)) * s, d = (qx - px) ** 2 + (qy - py) ** 2;
-    if (d < best) { best = d; bi = iw; bj = j; typ = typRejonu(iw, j); }
-  }
-  return [typ, bi, bj];
-}
-function typRejonu(iw, j) {
-  const n = P.nazwane?.get(iw + ',' + j);
-  if (n) return n.typ;
-  let r = hash(S + 85, iw, j) % DZ_SUMA, typ = 0; while (r >= DZIELNICE[typ].w) { r -= DZIELNICE[typ].w; typ++; }
-  return typ;
-}
-const srodekRejonu = (iw, j) => [zawinX((iw + 0.15 + 0.7 * los(S + 83, iw, j)) * OBW_M / P.dzN), (j + 0.15 + 0.7 * los(S + 84, iw, j)) * P.dzS];
-
-// ---------- Wzory planet z kanonu (dane: Wookieepedia, starwars.fandom.com/wiki/Coruscant) ----------
-// Liczby i nazwy z encyklopedii; wygląd rysowany kodem jak wszystko inne. Typ gwiazdy Coruscant Prime nie jest
-// podany w źródle: przyjęta żółta (G).
-const WZORY = {
-  1: {
-    nazwa: 'Coruscant', gwiazda: 'Coruscant Prime', typ: 'G', srednica: 12240, doba: 24, rok: 368, grawitacja: '1 G (9,81 m/s²)',
-    ludnosc: 'ok. 1 biliona', wspolrzedne: '0, 0, 0',
-    ksiezyce: ['Centax-1', 'Centax-2', 'Centax-3', 'Hesperidium'],
-    zabudowa: 100, oceany: 0, rejony: 7, preset: { kont: 1, brzeg: 1, las: 4, gory: 1 }, lody: true,
-    // Dzielnice: [di, dj] względem komórki Dzielnicy Federalnej, typ rejonu, nazwa.
-    dzielnice: [
-      [0, 0, 5, 'Dzielnica Federalna (Senatu)'], [1, 0, 4, '500 Republica'], [-1, 0, 5, 'Dzielnica Verity'],
-      [2, -1, 3, 'Dzielnica Rozrywki Uscru'], [-2, 1, 2, 'Coco Town'], [0, 2, 2, 'Sektor Starego Rynku'],
-      [5, 1, 1, 'The Works'], [5, 0, 1, 'The Works'], [6, 1, 1, 'The Works'],
-    ],
-  },
-};
-
 // Szczyt Umate: ostatnia góra na powierzchni, wystaje na placu Monument w Dzielnicy Federalnej.
 function rysujSzczyt(g, sx, sy) {
   const sk = [[-60, 0], [-40, -60], [-22, -120], [-6, -168], [8, -150], [24, -100], [46, -46], [64, 0]];
@@ -516,72 +301,6 @@ function rysujSzczyt(g, sx, sy) {
   g.fillStyle = 'rgba(230,236,240,.85)'; g.beginPath(); g.moveTo(sx - 6, sy - 168); g.lineTo(sx + 8, sy - 150); g.lineTo(sx - 2, sy - 146); g.lineTo(sx - 14, sy - 140); g.closePath(); g.fill();
   g.strokeStyle = 'rgba(255,220,150,.55)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx + 2, sy + 2, 70, 24, 0, 0, 7); g.stroke();   // ogrodzenie placu
 }
-const zabudowaR = (x, y) => fbm(S + 80, x / 1600, y / 1600, 3);
-function zabudowa(x, y) {                                // 0 … 1; od 0,5 zabudowane
-  if (!P.miasto) return 0;
-  x = zawinX(x);
-  let v = zabudowaR(x, y);
-  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); v = v * (1 - u) + zabudowaR(x - OBW_M, y) * u; }
-  return Math.max(0, Math.min(1, (v - P.zprog) / 0.06 + 0.5));
-}
-function miastoH(x, y, h) {
-  const s = zabudowa(x, y);
-  if (s <= 0) return h;
-  if (h < 2) return s >= 0.5 ? 2 : h < 0 ? h : h + (2 - h) * s * 2;      // platformy nad wodą: uskok na brzegu zabudowy
-  return h + (2 + (h - 2) * 0.4 - h) * s;                                // góry spłaszczone do 40%
-}
-
-// Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
-const SZEW_M = 2500;
-function wysokosc(x, y) { const h = wysokoscN(x, y); return P.miasto ? miastoH(x, y, h) : h; }
-function wysokoscN(x, y) {                                // teren naturalny (bez zabudowy)
-  x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
-  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
-  return wysokoscP(x, y);
-}
-function wysokoscP(x, y) {
-  const [wx, wy] = zawin(x, y);
-  // m nad poziomem morza (przed górami); sam ląd i sam ocean mają łagodniejsze różnice, bez brzegów
-  const kont = kontynent(wx, wy, x, y) - P.c0, cs = P.woda === 1 ? 9 + kont * 8 : P.woda === 2 ? -14 + kont * 8 : kont * 34;
-  const pr = P.preset, rb = poszarpanie(x, y);
-  const wzg = fbm(S + 2, wx / 140, wy / 140, 4) * (1.5 + pr.gory * 0.55);
-  const wzgW = rb < 0.3 ? Math.min(1, Math.max(0, cs / 6) + rb * 2) : 1;          // gładki brzeg: pagórki dopiero w głębi lądu
-  const maska = Math.max(0, Math.min(1, (fbm(S + 33, wx / 2400, wy / 2400, 3) - P.m0) / 0.05));
-  const g = 1 - Math.abs(fbm(S + 3, wx / 420, wy / 420, 3));
-  const lad = Math.max(0, Math.min(1, cs / 4));
-  let h = cs + wzg * wzgW + (22 + g * g * 62 * P.gory) * maska * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9;   // pasmo: wyżyna z graniami
-  const v = wulkan(x, y);
-  if (v !== null && v < 1) h += (1 - v) ** 1.6 * 48 - (v < 0.16 ? (0.16 - v) / 0.16 * 20 : 0);   // stożek z kraterem
-  // Sam ląd: nigdzie niżej niż 1,6 m (bez mórz, rzek i plaż). Sam ocean: nigdzie wyżej niż 1,6 m pod wodą.
-  if (P.woda === 1) return h < 4 ? 1.6 + 2.4 * Math.exp((h - 4) / 2.4) : h;
-  if (P.woda === 2) return h > -4 ? -1.6 - 2.4 * Math.exp(-(h + 4) / 2.4) : h;
-  // Rzeki: koryta wzdłuż linii zerowych osobnego szumu (meandrują), płytkie (da się przejść brodem), z doliną
-  // wokół. Na nizinach pełne, ku górom zanikają (tam są źródła). Uproszczenie: prawdziwa sieć spływu wg
-  // MECHANIKA.md rozdz. 6 policzy się raz z mapy wysokości.
-  if (h <= 0.3 || h > 40) return h;
-  const r = rzeka(wx, wy), zanik = Math.min(1, (40 - h) / 16);
-  if (r >= RZ_DOLINA) return h;
-  const dol = 1 - r / RZ_DOLINA, kor = Math.max(0, 1 - r / RZ_SZER);
-  const hd = h - (h - 1.2) * dol * dol * 0.55 * zanik;                  // łagodna dolina
-  return hd + (-0.6 - hd) * Math.min(1, kor * 2.2) * zanik;             // koryto ok. 0,6 m pod lustrem
-}
-const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
-function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
-function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
-const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
-function biom(h, m, x, y) {
-  if (h < 0) return 'woda';
-  if (P.miasto && x !== undefined && zabudowa(x, y) >= 0.5) return 'miasto';
-  if (h < 1.3) return 'plaza';
-  if (h > 62) return 'snieg';
-  if (h > 42) return 'skaly';
-  if (m > P.bagno && h < 7) return 'bagno';
-  if (m > 0.02) return 'las';
-  return 'laka';
-}
-const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step', miasto: 'zabudowa' };
-
-const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 function barwaGruntu(b, m) {
   const r = P.g.rosliny;
   switch (b) {
@@ -2301,37 +2020,12 @@ const klawisze = new Set();
 
 // Planeta z ziarna (bez lądowania): parametry, wrak, nazwa w panelu.
 function przygotuj(z) {
-  S = z >>> 0; P = planeta(S);
-  const o = gra ? gra.planeta : edycja?.planeta;
+  const o = gra ? gra.planeta : edycja?.planeta;        // gra i edytor MG: parametry z serwera, klasa prawdziwej gwiazdy
+  ustawPlanete(z, o, gra ? adresZ(gra.planeta.parametry) : edycja ? edycja.adres : location.hash || '');   // ustawienia MG z serwera; z adresu tylko w demo
   SP = o && o.ziarno === S ? (o.powierzchnia ?? S) >>> 0 : S;
-  if (o) {                                              // gra i edytor MG: parametry z serwera, klasa prawdziwej gwiazdy
-    Object.assign(P, { nazwa: o.nazwa, srednica: o.srednica, doba: o.doba, ksiezyce: o.ksiezyce, preset: { ...o.preset } });
-    if (GWIAZDY[o.klasa]) Object.assign(P, { typ: o.klasa, g: GWIAZDY[o.klasa] });
-  }
-  const adres = gra ? adresZ(gra.planeta.parametry) : edycja ? edycja.adres : location.hash || '';   // ustawienia MG z serwera; z adresu tylko w demo
-  for (const [k, kl] of [['kont', 'k'], ['brzeg', 'b'], ['las', 'l'], ['gory', 'g']]) {             // presety z adresu
-    const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(adres);
-    if (m) P.preset[k] = Math.max(1, Math.min(12, Number(m[1])));
-  }
-  const par = (kl) => { const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(adres); return m ? Number(m[1]) : null; };
-  const ogr = (v, a, b) => Math.max(a, Math.min(b, v));
-  if (par('d') !== null) P.srednica = ogr(par('d'), 1000, 40000);
-  if (par('t') !== null) P.doba = ogr(par('t'), 4, 200);
-  if (par('m') !== null) P.ksiezyce = ogr(par('m'), 0, 6);
-  if (par('c') !== null) P.miasto = par('c') === 1;
-  if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
-  if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
-  if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
-  P.woda = par('v') !== null ? ogr(par('v'), 0, 2) : 0;
-  P.wzor = par('p') && WZORY[par('p')] ? par('p') : 0;
+  zegar.cykl = gra?.cykl || null;
+  if (zegar.cykl) { zegar.przes = gra.przes; P.doba = zegar.cykl.doba_h; }
   const wz = WZORY[P.wzor];
-  if (wz) {
-    Object.assign(P, { nazwa: wz.nazwa, typ: wz.typ, g: GWIAZDY[wz.typ], srednica: wz.srednica, doba: wz.doba, ksiezyce: wz.ksiezyce.length,
-      miasto: true, zabudowa: wz.zabudowa, oceany: wz.oceany, rejony: wz.rejony, lody: wz.lody, preset: { ...wz.preset } });
-  } else P.lody = false;
-  if (P.miasto) P.woda = 0;                             // planeta-miasto ma własne ustawienie mórz
-  if (o) P.nazwa = o.nazwa;
-  OBW_M = Math.round(64000 * P.srednica / 12742);
   // Księżyce w skali 1:1: promień i odległość od środka planety w jej promieniach. Bez danych z gry liczone jak
   // w api/astro.php (15–60 promieni, średnica 3000 km). lon: długość geograficzna z serwera albo null (z czasu planety).
   P.ks = Array.from({ length: P.ksiezyce }, (_, i) => ({
@@ -2340,7 +2034,10 @@ function przygotuj(z) {
     kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
   }));
   for (const k of P.ks) k.T = Math.max(0.2, 27.32 * (k.D * P.srednica / 2 / 384400) ** 1.5 * (12742 / P.srednica) ** 1.5) * 1440;   // obieg: doba planety trwa P.doba minut
-  kalibruj();
+  // W grze także obieg księżyca (okres, faza), więc widać go tam, gdzie w oknie mostka.
+  (zegar.cykl?.ksiezyce || []).forEach((q, i) => {
+    if (P.ks[i]) Object.assign(P.ks[i], { nazwa: q.nazwa, D: q.promien_km / (P.srednica / 2), r: (q.srednica_km || 3000) / P.srednica, okres: q.okres_dni, faza: q.faza });
+  });
   kawalki.clear(); satKafle.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
   wrakUstaw();
   document.getElementById('nazwa').textContent = P.nazwa;
@@ -3339,9 +3036,6 @@ function rysujWidok() {
 // półkul w rogu. Gracz wskazuje ląd i lądownik schodzi tam (krok 3: skan spod chmur, potem desant).
 const TEX_W = 768, TEX_H = 384;
 const orbita = { aktywna: false, tex: null, gt: null, img: null, wiersz: 0, cel: null, lon: 0, lat: 0.35, zoom: 1, kula: null, gk: null, rys: 0, ciagnij: null };
-const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
-const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
-function lodNa(lat, x) { return !P.woda && Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 function orbitaStart() {
   orbita.aktywna = true; orbita.cel = null; orbita.wiersz = 0; orbita.rys = -1e9;
   if (P.umate) { orbita.lon = xNaLon(P.umate.x); orbita.lat = yNaLat(P.umate.y) + 0.25; }
@@ -3365,21 +3059,8 @@ function orbitaUI() {
 }
 function orbitaSkan() {
   if (orbita.wiersz >= TEX_H) return;
-  const t0 = performance.now(), d = orbita.img.data, ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
-  while (orbita.wiersz < TEX_H && performance.now() - t0 < (gra?.planeta.skan ? 30 : 10)) {       // mapa z archiwum wczytuje się szybciej
-    const v = orbita.wiersz++, y = (v + 0.5) / TEX_H * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
-    for (let u = 0; u < TEX_W; u++) {
-      const x = (u + 0.5) / TEX_W * OBW_M - OBW_M / 2, h = wysokosc(x, y);
-      let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK, sw = 0;
-      if (P.miasto && h >= 0 && zabudowa(x, y) >= 0.5) {                 // zabudowa w barwie rejonu, nocą światła
-        const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
-        kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); sw = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
-      }
-      if ((!sw || P.lody) && lodNa(lat, x)) { kol = mieszaj([226, 236, 244], kol, 0.12); sw = 0; }
-      orbita.sw[v * TEX_W + u] = sw;
-      const k = (v * TEX_W + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
-    }
-  }
+  const t0 = performance.now(), budzet = gra?.planeta.skan ? 30 : 10;       // ms na klatkę; mapa z archiwum wczytuje się szybciej
+  while (orbita.wiersz < TEX_H && performance.now() - t0 < budzet) wierszTekstury(orbita.img.data, orbita.sw, TEX_W, TEX_H, orbita.wiersz++);
   orbita.gt.putImageData(orbita.img, 0, 0); orbita.rys = -1e9;
   if (orbita.wiersz >= TEX_H && gra) graSkan().then(() => konsolaWyslij({ typ: 'skan' })).catch((e) => komunikat('Skan nie został zapisany: ' + e.message));
   if (orbita.wiersz >= TEX_H && !ODDZIAL) komunikat(wrak ? 'Skan z orbity: kontynenty i morza. Czujniki wskazują anomalię metalu. Obracaj planetę myszą, wskaż ląd i ląduj.' : 'Skan z orbity gotowy. Obracaj planetę myszą, wskaż ląd i ląduj.');
@@ -3405,26 +3086,9 @@ function rysujKule() {
   const { cx, cy, R } = orbitaGeometria(), q = 0.5, w = Math.ceil(W * q), h = Math.ceil(H * q);
   if (!orbita.kula) { orbita.kula = document.createElement('canvas'); orbita.gk = orbita.kula.getContext('2d'); }
   if (orbita.kula.width !== w || orbita.kula.height !== h) { orbita.kula.width = w; orbita.kula.height = h; orbita.kimg = orbita.gk.createImageData(w, h); }
-  const img = orbita.kimg, d = img.data, tex = orbita.img.data; d.fill(0);
-  const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat), Rq = R * q, cxq = cx * q, cyq = cy * q;
-  const lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
-  const j0 = Math.max(0, Math.floor(cyq - Rq)), j1 = Math.min(h, Math.ceil(cyq + Rq)), i0 = Math.max(0, Math.floor(cxq - Rq)), i1 = Math.min(w, Math.ceil(cxq + Rq));
-  for (let j = j0; j < j1; j++) {
-    const Y = -(j + 0.5 - cyq) / Rq;
-    for (let i = i0; i < i1; i++) {
-      const X = (i + 0.5 - cxq) / Rq, rr = X * X + Y * Y; if (rr > 1) continue;
-      const Zc = Math.sqrt(1 - rr), Y1 = Y * c + Zc * s, Z1 = -Y * s + Zc * c;
-      const lat = Math.asin(Y1), lon = orbita.lon + Math.atan2(X, Z1);
-      let u = Math.floor(((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * TEX_W); if (u >= TEX_W) u = TEX_W - 1;
-      const v = Math.min(TEX_H - 1, Math.max(0, Math.floor((0.5 - lat / Math.PI) * TEX_H))), t = (v * TEX_W + u) * 4;
-      const sw = Math.cos(lat) * Math.cos(lon - lonS);                         // wysokość słońca w tym punkcie
-      const dzien = Math.max(0, Math.min(1, (sw + 0.06) / 0.2)), brzeg = 0.55 + 0.45 * Zc;   // przyciemnienie krawędzi kuli
-      const f = (0.16 + 0.84 * dzien) * brzeg, zm = dzien > 0 && dzien < 1 ? (1 - Math.abs(2 * dzien - 1)) * 0.25 : 0;
-      const o = (j * w + i) * 4, L = orbita.sw[t >> 2] * (1 - dzien) * brzeg;
-      d[o] = tex[t] * f + 255 * zm * 0.6 + 255 * L; d[o + 1] = tex[t + 1] * f + 110 * zm * 0.4 + 200 * L; d[o + 2] = tex[t + 2] * f + (1 - dzien) * 14 + 110 * L; d[o + 3] = 255;
-    }
-  }
-  orbita.gk.putImageData(img, 0, 0);
+  orbita.kimg.data.fill(0);
+  kulaPiksele(orbita.kimg.data, w, h, cx * q, cy * q, R * q, orbita.lon, orbita.lat, lonSlonca(), { d: orbita.img.data, sw: orbita.sw, szer: TEX_W, wys: TEX_H });
+  orbita.gk.putImageData(orbita.kimg, 0, 0);
 }
 function rysujOrbite() {
   const { cx, cy, R } = orbitaGeometria(), t = performance.now() / 1000;
@@ -3489,7 +3153,7 @@ function rysujOrbite() {
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
   ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
-  ctx.fillText(KONSOLA ? `Ø ${P.srednica} km · doba ${P.doba} h` : `przeciągnij: obrót · kółko: ${orbita.aktywna ? 'przybliżenie' : 'zoom aż do oddziału'} · Ø ${P.srednica} km · doba ${P.doba} h${orbita.aktywna ? ` (na orbicie ×${ORB_PRZYSP})` : ''} · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
+  ctx.fillText(KONSOLA ? `Ø ${P.srednica} km · doba ${dobaOpis()} h` : `przeciągnij: obrót · kółko: ${orbita.aktywna ? 'przybliżenie' : 'zoom aż do oddziału'} · Ø ${P.srednica} km · doba ${dobaOpis()} h${orbita.aktywna && !zegar.cykl ? ` (na orbicie ×${ORB_PRZYSP})` : ''} · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
   ctx.textAlign = 'left';
   rysujMiniMape();
   rysujStrzalkiKsiezycow();
@@ -3502,9 +3166,12 @@ function kierunekWidoku(lon, lat = 0) {
   const c = Math.cos(orbita.lat), s = Math.sin(orbita.lat);
   return [X, Y * c - Zw * s, Y * s + Zw * c];
 }
-const lonSlonca = () => 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
-// Obroty liczone względem powierzchni: planeta obraca się pod księżycem.
-const lonKsiezyca = (k) => k.lon ?? k.f + 2 * Math.PI * (czasPlanety() / k.T - czasPlanety() / (P.doba * 60));
+// Obroty liczone względem powierzchni: planeta obraca się pod księżycem. W grze kąt od słońca jak w js/rdzen/astro.js.
+function lonKsiezyca(k) {
+  const c = zegar.cykl;
+  if (c && k.okres) return (k.faza - c.faza_orbity - 180 + 360 * dniCyklu() * (1 / Math.max(0.01, k.okres) - 1 / c.rok_dni)) * Math.PI / 180 + lonSlonca();
+  return k.lon ?? k.f + 2 * Math.PI * (czasPlanety() / k.T - czasPlanety() / (P.doba * 60));
+}
 const ksiezycPoz = (k) => kierunekWidoku(lonKsiezyca(k));
 function ustawNiebo(n) {                               // okręt i księżyce z serwera (te same dane co okno mostka)
   if (!P || !Number.isFinite(n?.okret?.lon)) return;
@@ -3517,7 +3184,7 @@ function ustawNiebo(n) {                               // okręt i księżyce z 
 }
 function rysujKsiezyce(przod) {
   if (!P.ks?.length) return;
-  const { cx, cy, R } = orbitaGeometria(), lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));
+  const { cx, cy, R } = orbitaGeometria(), lonS = lonSlonca();
   const dl = lonS - orbita.lon, sx = Math.sin(dl), sz0 = Math.cos(dl), sy = -sz0 * Math.sin(orbita.lat), sz = sz0 * Math.cos(orbita.lat);
   P.ks.forEach((k, i) => {
     ctx.strokeStyle = 'rgba(160,220,255,.16)'; ctx.lineWidth = 1; ctx.beginPath();          // orbita: odcinki po właściwej stronie
@@ -3637,7 +3304,7 @@ function rysujMiniMape() {
   ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(m.x - 4, m.y - 18, m.w + 8, m.h + 22);
   ctx.fillStyle = '#8fe6ff'; ctx.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; ctx.fillText('MAPA PLANETY · OBIE PÓŁKULE', m.x, m.y - 6);
   ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.tex, m.x, m.y, m.w, m.h);
-  const lonS = 2 * Math.PI * (0.5 - (czasPlanety() / (P.doba * 60) + los(S, 16, 0)));   // noc: przyciemnione pasy
+  const lonS = lonSlonca();                            // noc: przyciemnione pasy
   for (let i = 0; i < 64; i++) {
     const lon = (i + 0.5) / 64 * 2 * Math.PI - Math.PI, sw = Math.cos(lon - lonS);
     if (sw < 0.06) { ctx.fillStyle = `rgba(2,4,14,${Math.min(0.7, (0.06 - sw) * 2.5)})`; ctx.fillRect(Math.floor(m.x + i / 64 * m.w), m.y, Math.ceil(m.w / 64) + 1, m.h); }
@@ -3875,7 +3542,7 @@ function petla(t) {
   try {
     if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
     orbitaSkan();
-    if (orbita.aktywna) { if (!KONSOLA) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    if (orbita.aktywna) { if (!KONSOLA && !zegar.cykl) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
     if (ODDZIAL && konsola.desant && !ladownik) lotKrok();
     widokKrok(dt); rysujWidok();
   } catch (e) {

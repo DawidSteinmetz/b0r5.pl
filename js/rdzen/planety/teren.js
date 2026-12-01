@@ -1,0 +1,393 @@
+'use strict';
+// Teren, tekstura i światło planety z ziarna (narzedzia/planety/MECHANIKA.md 29). Jedno źródło dla prototypu planety
+// (kula, zdjęcie z orbity, powierzchnia) i dla okna mostka (js/rdzen/planety/tekstura_worker.js).
+//
+// To zwykły skrypt, nie moduł: prototyp ładuje go przez <script src>, także z dysku, a Worker przez importScripts.
+// Bieżąca planeta jest jedna: S (ziarno), P (parametry), OBW_M (obwód). Ustawia ją ustawPlanete().
+// Zmiana wzorów zmienia już odkryte planety: lądy, skany i lądowiska zapisane w bazie. Nie zmieniać bez decyzji MG.
+
+// ---------- Jądro ziarna: hash na liczbach całkowitych (ten sam wzór da się przepisać 1:1 do PHP) ----------
+function hash(s, x, y) {
+  let h = Math.imul((s | 0) ^ 0x9E3779B9, 0x85EBCA6B);
+  h = Math.imul(h ^ (x | 0), 0x27D4EB2D); h ^= h >>> 15;
+  h = Math.imul(h ^ (y | 0), 0x85EBCA6B); h ^= h >>> 13;
+  h = Math.imul(h, 0xC2B2AE35); h ^= h >>> 16;
+  return h >>> 0;
+}
+const los = (s, x, y) => hash(s, x, y) / 4294967296;            // 0…1
+function szum(s, x, y) {                                          // szum wartości, −1…1
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = los(s, xi, yi), b = los(s, xi + 1, yi), c = los(s, xi, yi + 1), d = los(s, xi + 1, yi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function fbm(s, x, y, okt) {
+  let w = 0, a = 1, n = 0;
+  for (let i = 0; i < okt; i++) { w += szum(s + i * 101, x, y) * a; n += a; a *= 0.5; x *= 2.03; y *= 2.03; }
+  return w / n;
+}
+
+// ---------- Planeta z ziarna ----------
+// Umiarkowana planeta tylko przy gwiazdach F, G, K, M (udziały jak w api/astro.php, bez O, B, A, WD, RG).
+const GWIAZDY = {
+  F: { nazwa: 'żółtobiała', udzial: 8,  swiatlo: [248, 247, 255], rosliny: [52, 138, 112] },
+  G: { nazwa: 'żółta',      udzial: 15, swiatlo: [255, 244, 225], rosliny: [74, 138, 58] },
+  K: { nazwa: 'pomarańczowa', udzial: 25, swiatlo: [255, 214, 170], rosliny: [112, 128, 48] },
+  M: { nazwa: 'czerwony karzeł', udzial: 40, swiatlo: [255, 178, 135], rosliny: [52, 36, 58] },
+};
+function planeta(z) {
+  let r = hash(z, 1, 0) % 88, typ = 'M';
+  for (const [t, g] of Object.entries(GWIAZDY)) { if (r < g.udzial) { typ = t; break; } r -= g.udzial; }
+  const L = 'ABCDEFGHJKLMNPRSTVXZ';
+  return {
+    z, typ, g: GWIAZDY[typ],
+    nazwa: L[hash(z, 2, 0) % 20] + L[hash(z, 3, 0) % 20] + '-' + String(hash(z, 4, 0) % 10000).padStart(4, '0') + ' ' + 'bcd'[hash(z, 5, 0) % 3],
+    morze: 4 + los(z, 6, 0) * 10,          // przesunięcie poziomu morza (m) — udział lądów
+    wilg: (los(z, 7, 0) - 0.5) * 0.5,       // ogólna wilgotność
+    gory: 0.6 + los(z, 8, 0) * 0.8,         // „szorstkość” gór
+    doba: 18 + hash(z, 9, 0) % 20,
+    srednica: Math.round((6000 + hash(z, 17, 0) % 14000) / 100) * 100,   // km; świat gry: obwód 64 km na 12 742 km średnicy
+    ksiezyce: hash(z, 18, 0) % 4,
+    woda: 0,                                // 0 zwykła, 1 sam ląd, 2 sam ocean (MECHANIKA.md 24)
+    miasto: false, zabudowa: 70, oceany: 1, rejony: 6,                // planeta-miasto (MECHANIKA.md 19)
+    cieplo: los(z, 10, 0),                 // od chłodnej do tropikalnej
+    kwiat: ['#e8452c', '#f2c230', '#f4f0e6', '#d94f9a', '#ff7a2a'][hash(z, 11, 0) % 5],
+    // Presety generatora (MECHANIKA.md 15): po 12 stopni w czterech kategoriach, z ziarna albo z adresu (&k= &b= &l= &g=).
+    preset: { kont: 1 + hash(z, 12, 0) % 12, brzeg: 1 + hash(z, 13, 0) % 12, las: 1 + hash(z, 14, 0) % 12, gory: 1 + hash(z, 15, 0) % 12 },
+  };
+}
+
+// ---------- Presety: rozdrobnienie lądów, linia brzegowa, lasy, góry ----------
+const PRESETY = {
+  kont: { nazwa: 'Rozdrobnienie kontynentów', stopnie: ['jeden duży kontynent otoczony wodą', 'dwa duże kontynenty', 'trzy kontynenty', 'cztery kontynenty',
+    'pięć kontynentów', 'sześć kontynentów', 'siedem kontynentów (typ ziemski)', 'wiele średnich lądów wśród oceanów', 'bardzo dużo lądów różnej wielkości',
+    'mrowie dużych wysp na oceanie', 'setki wysepek na oceanie', 'mrowie malutkich wysepek, wiele wulkanicznych'] },
+  brzeg: { nazwa: 'Linia brzegowa', stopnie: ['niemal gładka', 'bardzo łagodna', 'łagodna', 'lekko falista', 'falista', 'urozmaicona',
+    'losowa: od gładkiej do poszarpanej (typ ziemski)', 'wyraźnie wcięta', 'zatokowa', 'poszarpana', 'mocno poszarpana', 'bardzo poszarpana, fiordy'] },
+  las: { nazwa: 'Udział lasu', stopnie: ['pustynia, lasu niemal brak (jak Tatooine)', 'step i pustynia', 'sucha sawanna', 'rzadkie zagajniki', 'kępy lasu',
+    'łąki i lasy', 'pół na pół', 'lasy przeważają', 'gęste lasy, polany', 'puszcza z polanami', 'prawie sama puszcza', 'cały glob w lesie (jak Endor)'] },
+  gory: { nazwa: 'Udział gór', stopnie: ['niemal równa', 'prawie płaska', 'pagórki', 'nieliczne pasma', 'kilka pasm', 'umiarkowanie górzysta',
+    'górzysta', 'dużo gór', 'przeważają góry', 'wyżyny i góry', 'prawie same góry', 'niemal same góry'] },
+};
+const LAD_UDZIAL = [0.30, 0.33, 0.35, 0.35, 0.34, 0.32, 0.29, 0.35, 0.33, 0.25, 0.12, 0.06];   // udział lądu w dysku orbity
+const LAS_UDZIAL = [0.005, 0.04, 0.1, 0.18, 0.26, 0.34, 0.45, 0.55, 0.66, 0.77, 0.88, 0.98];
+const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.92];
+
+let OBW_M = 64000;                                  // obwód planety (m): mapa świata OBW_M × OBW_M/2; z średnicy (64 km ≙ 12 742 km)
+
+// Kąt między dwoma punktami kuli (rad) — kontynenty to „czapy” wokół środków na kuli, więc nie ma szwu ani biegunów.
+const katKuli = (lo1, la1, lo2, la2) => Math.acos(Math.max(-1, Math.min(1, Math.sin(la1) * Math.sin(la2) + Math.cos(la1) * Math.cos(la2) * Math.cos(lo1 - lo2))));
+const naKule = (x, y) => [x / OBW_M * 2 * Math.PI, Math.max(-Math.PI / 2, Math.min(Math.PI / 2, -y / OBW_M * 2 * Math.PI))];
+const kwantyl = (a, q) => { const b = Float64Array.from(a).sort(); return b[Math.max(0, Math.min(b.length - 1, Math.floor(q * b.length)))]; };
+// Kalibracja po wyborze presetów: poziom morza, próg lasu i próg gór z próbek dysku, żeby udziały były takie jak w tabeli.
+function kalibruj() {
+  const pr = P.preset, k = pr.kont;
+  P.centra = [];
+  if (k <= 7) {                                          // kontynenty: środki rozstawione z ziarna, jak najdalej od siebie
+    // Promień kątowy czapy o polu (udział lądu × 1,15 / k) powierzchni kuli.
+    const th = Math.acos(1 - 2 * Math.min(0.45, 1.15 * LAD_UDZIAL[k - 1] / k));
+    for (let n = 0, proba = 0; n < k && proba < 2000; proba++) {
+      const lon = los(S + 40, proba, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 40, proba, 1) - 1) * 0.8;
+      const c = [lon, lat, th * (0.85 + los(S + 40, proba, 2) * 0.3)];
+      const odstep = 2 * th * Math.max(0.6, 1.1 - proba / 1500);
+      if (P.centra.some((d) => katKuli(d[0], d[1], c[0], c[1]) < odstep)) continue;
+      P.centra.push(c); n++;
+    }
+  }
+  P.c0 = 0; P.wilg = 0; P.m0 = 9;
+  const c = [], m = [], g = [], zb = [];
+  for (let i = 0; i < 3000; i++) {
+    const lon = los(S + 41, i, 0) * 2 * Math.PI - Math.PI, lat = Math.asin(2 * los(S + 41, i, 1) - 1);       // równomiernie na kuli
+    const x = lon / (2 * Math.PI) * OBW_M, y = -lat / (2 * Math.PI) * OBW_M;
+    const [wx, wy] = zawin(x, y);
+    c.push(kontynent(wx, wy, x, y)); m.push(fbm(S + 5, x / 260, y / 260, 3)); g.push(fbm(S + 33, wx / 2400, wy / 2400, 3));
+    if (P.miasto) zb.push(zabudowaR(x, y));
+  }
+  P.c0 = kwantyl(c, P.woda ? 0.5 : 1 - LAD_UDZIAL[k - 1]);               // sam ląd albo ocean: środek zamiast brzegu
+  if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
+  if (P.miasto) {
+    P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
+    P.nazwane = new Map(); P.umate = null;
+    const wz = WZORY[P.wzor];
+    if (wz) {
+      for (const [di, dj, typ, nazwa] of wz.dzielnice) P.nazwane.set((((di % P.dzN) + P.dzN) % P.dzN) + ',' + dj, { typ, nazwa });
+      const [ux, uy] = srodekRejonu(0, 0); P.umate = { x: Math.round(ux / 16) * 16 + 10, y: Math.round(uy / 16) * 16 + 10 };
+    }
+    P.zprog = P.zabudowa >= 100 ? -9 : kwantyl(zb, 1 - P.zabudowa / 100);
+  }
+  // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
+  const ml = [], gl = [];
+  for (let i = 0; i < c.length; i++) if (P.woda || (c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
+  if (ml.length < 50) { ml.push(...m); gl.push(...g); }
+  const bagno = pr.las <= 2 ? 0 : 0.04;                                    // bagna z najwilgotniejszych miejsc
+  P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
+  P.bagno = pr.las <= 2 ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
+  P.m0 = GORY_UDZIAL[pr.gory - 1] > 0 ? kwantyl(gl, 1 - GORY_UDZIAL[pr.gory - 1]) : 9;
+}
+
+let P, S;
+// Poszarpanie brzegu w punkcie: 0 gładki … 1 poszarpany; stopień 7 — zmienne w terenie (od gładkiego do fiordów).
+function poszarpanie(x, y) {
+  const b = P.preset.brzeg;
+  return b === 7 ? Math.max(0, Math.min(1, 0.45 + fbm(S + 34, x / 3000, y / 3000, 2) * 1.8)) : (b - 1) / 11;
+}
+function zawin(x, y) {                                  // zawinięcie współrzędnych: im bardziej poszarpany brzeg, tym mocniej
+  const a = 15 + 110 * poszarpanie(x, y);
+  return [x + a * fbm(S + 11, x / 380, y / 380, 3), y + a * fbm(S + 13, x / 380, y / 380, 3)];
+}
+// Wulkaniczne wysepki (stopień 11–12): stożek w części komórek siatki 500 m. Zwraca [0…1 profil stożka, odległość/promień].
+function wulkan(x, y) {
+  if (P.preset.kont < 11) return null;
+  const ci = Math.floor(x / 500), cj = Math.floor(y / 500);
+  let best = null;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj;
+    if (los(S + 45, i, j) > (P.preset.kont === 12 ? 0.45 : 0.12)) continue;
+    const vx = (i + 0.2 + los(S + 46, i, j) * 0.6) * 500, vy = (j + 0.2 + los(S + 47, i, j) * 0.6) * 500, r = 90 + los(S + 48, i, j) * 80;
+    const d = Math.hypot(x - vx, y - vy) / r;
+    if (d < 1 && (!best || d < best)) best = d;
+  }
+  return best;
+}
+// Kontynentalność: > P.c0 ląd. Stopnie 1–7: tyle kontynentów (plamy wokół środków z ziarna); 8–12: coraz drobniejszy szum.
+function kontynent(wx, wy, x, y) {
+  const pr = P.preset, k = pr.kont;
+  let c;
+  if (k <= 7) {
+    const qx = wx + 1500 * fbm(S + 14, wx / 4000, wy / 4000, 2), qy = wy + 1500 * fbm(S + 15, wx / 4000, wy / 4000, 2);
+    const [lo, la] = naKule(qx, qy);
+    c = -1.5;
+    for (const [clo, cla, th] of P.centra) c = Math.max(c, 1 - katKuli(lo, la, clo, cla) / th);
+    c = Math.max(-1.2, c) * 0.55 + fbm(S + 1, wx / 2600, wy / 2600, 4) * 0.25;
+  } else {
+    const sk = [2600, 1800, 1100, 480, 210][k - 8];
+    c = fbm(S + 1, wx / sk, wy / sk, 4);
+    if (k === 9) c = c * 0.6 + fbm(S + 6, wx / 700, wy / 700, 3) * 0.45;        // lądy bardzo różnej wielkości
+  }
+  const r = poszarpanie(x, y), sk = k >= 11 ? 0.45 : k === 10 ? 0.7 : 1;
+  if (r > 0) c += r * sk * (fbm(S + 31, wx / 350, wy / 350, 4) * 0.2 + fbm(S + 32, wx / 70, wy / 70, 3) * 0.07);
+  const v = wulkan(x, y);
+  if (v !== null) c = Math.max(c, (P.c0 ?? 0) + (1 - v) * 0.35);
+  return c;
+}
+// ---------- Planeta-miasto: rejony zamiast kontynentów, zabudowa w % powierzchni ----------
+// Rejony to komórki Voronoja (siatka z drganiem, zawinięta w długości), granice lekko pofalowane szumem. Zabudowa
+// to szum skalibrowany tak, by zajmował zadany % kuli; na zabudowanym terenie grunt jest wyrównany (góry spłaszczone),
+// a morze, jeśli zostało, przykrywają platformy na wysokości 2 m.
+const DZIELNICE = [
+  { k: 'mieszkalny',      w: 30, luki: 0.04,  wys: [9, 30],  kol: [184, 168, 146], dach: [132, 98, 82],   okna: 0.55, swiatlo: 0.75 },
+  { k: 'przemysłowy',     w: 18, luki: 0.02,  wys: [6, 15],  kol: [132, 120, 104], dach: [92, 88, 82],    okna: 0.25, swiatlo: 0.55 },
+  { k: 'handlowy',        w: 14, luki: 0.06,  wys: [10, 28], kol: [150, 168, 184], dach: [96, 110, 124],  okna: 0.75, swiatlo: 0.95 },
+  { k: 'rozrywkowy',      w: 10, luki: 0.08,  wys: [10, 40], kol: [148, 96, 164],  dach: [78, 54, 96],    okna: 0.9,  swiatlo: 1, neon: true },
+  { k: 'elitarny',        w: 8,  luki: 0.3,   wys: [26, 52], kol: [226, 228, 234], dach: [182, 190, 200], okna: 0.6,  swiatlo: 0.65 },
+  { k: 'administracyjny', w: 8,  luki: 0.1,   wys: [18, 44], kol: [198, 190, 166], dach: [146, 136, 116], okna: 0.5,  swiatlo: 0.7 },
+  { k: 'portowy',         w: 6,  luki: 0.25,  wys: [4, 12],  kol: [108, 116, 124], dach: [176, 112, 52],  okna: 0.3,  swiatlo: 0.85 },
+];
+const DZ_SUMA = DZIELNICE.reduce((a, d) => a + d.w, 0);
+const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600];   // m, stopnie 1–12
+const zawinX = (x) => ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+function rejon(x, y) { return rejonKom(x, y)[0]; }
+// Nazwa rejonu: nazwana dzielnica wzoru (np. Coruscant) albo sektor z ziarna komórki.
+function rejonNazwa(x, y) {
+  const [t, i, j] = rejonKom(x, y), n = P.nazwane?.get(i + ',' + j);
+  if (n) return n.nazwa;
+  const L = 'ABCDEFGHJKLMNPRSTVXZ', h = hash(S + 96, i, j);
+  return `sektor ${L[h % 20]}-${10 + (h >>> 5) % 90} · rejon ${DZIELNICE[t].k}`;
+}
+function rejonKom(x, y) {
+  x = zawinX(x);
+  const s = P.dzS, n = P.dzN, cw = OBW_M / n;
+  const qx = x + 0.22 * s * fbm(S + 81, x / (s * 0.5), y / (s * 0.5), 2), qy = y + 0.22 * s * fbm(S + 82, x / (s * 0.5), y / (s * 0.5), 2);
+  const ci = Math.floor(qx / cw), cj = Math.floor(qy / s);
+  let best = Infinity, typ = 0, bi = 0, bj = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
+    const px = (i + 0.15 + 0.7 * los(S + 83, iw, j)) * cw, py = (j + 0.15 + 0.7 * los(S + 84, iw, j)) * s, d = (qx - px) ** 2 + (qy - py) ** 2;
+    if (d < best) { best = d; bi = iw; bj = j; typ = typRejonu(iw, j); }
+  }
+  return [typ, bi, bj];
+}
+function typRejonu(iw, j) {
+  const n = P.nazwane?.get(iw + ',' + j);
+  if (n) return n.typ;
+  let r = hash(S + 85, iw, j) % DZ_SUMA, typ = 0; while (r >= DZIELNICE[typ].w) { r -= DZIELNICE[typ].w; typ++; }
+  return typ;
+}
+const srodekRejonu = (iw, j) => [zawinX((iw + 0.15 + 0.7 * los(S + 83, iw, j)) * OBW_M / P.dzN), (j + 0.15 + 0.7 * los(S + 84, iw, j)) * P.dzS];
+
+// ---------- Wzory planet z kanonu (dane: Wookieepedia, starwars.fandom.com/wiki/Coruscant) ----------
+// Liczby i nazwy z encyklopedii; wygląd rysowany kodem jak wszystko inne. Typ gwiazdy Coruscant Prime nie jest
+// podany w źródle: przyjęta żółta (G).
+const WZORY = {
+  1: {
+    nazwa: 'Coruscant', gwiazda: 'Coruscant Prime', typ: 'G', srednica: 12240, doba: 24, rok: 368, grawitacja: '1 G (9,81 m/s²)',
+    ludnosc: 'ok. 1 biliona', wspolrzedne: '0, 0, 0',
+    ksiezyce: ['Centax-1', 'Centax-2', 'Centax-3', 'Hesperidium'],
+    zabudowa: 100, oceany: 0, rejony: 7, preset: { kont: 1, brzeg: 1, las: 4, gory: 1 }, lody: true,
+    // Dzielnice: [di, dj] względem komórki Dzielnicy Federalnej, typ rejonu, nazwa.
+    dzielnice: [
+      [0, 0, 5, 'Dzielnica Federalna (Senatu)'], [1, 0, 4, '500 Republica'], [-1, 0, 5, 'Dzielnica Verity'],
+      [2, -1, 3, 'Dzielnica Rozrywki Uscru'], [-2, 1, 2, 'Coco Town'], [0, 2, 2, 'Sektor Starego Rynku'],
+      [5, 1, 1, 'The Works'], [5, 0, 1, 'The Works'], [6, 1, 1, 'The Works'],
+    ],
+  },
+};
+
+const zabudowaR = (x, y) => fbm(S + 80, x / 1600, y / 1600, 3);
+function zabudowa(x, y) {                                // 0 … 1; od 0,5 zabudowane
+  if (!P.miasto) return 0;
+  x = zawinX(x);
+  let v = zabudowaR(x, y);
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); v = v * (1 - u) + zabudowaR(x - OBW_M, y) * u; }
+  return Math.max(0, Math.min(1, (v - P.zprog) / 0.06 + 0.5));
+}
+function miastoH(x, y, h) {
+  const s = zabudowa(x, y);
+  if (s <= 0) return h;
+  if (h < 2) return s >= 0.5 ? 2 : h < 0 ? h : h + (2 - h) * s * 2;      // platformy nad wodą: uskok na brzegu zabudowy
+  return h + (2 + (h - 2) * 0.4 - h) * s;                                // góry spłaszczone do 40%
+}
+
+// Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
+const SZEW_M = 2500;
+function wysokosc(x, y) { const h = wysokoscN(x, y); return P.miasto ? miastoH(x, y, h) : h; }
+function wysokoscN(x, y) {                                // teren naturalny (bez zabudowy)
+  x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
+  return wysokoscP(x, y);
+}
+function wysokoscP(x, y) {
+  const [wx, wy] = zawin(x, y);
+  // m nad poziomem morza (przed górami); sam ląd i sam ocean mają łagodniejsze różnice, bez brzegów
+  const kont = kontynent(wx, wy, x, y) - P.c0, cs = P.woda === 1 ? 9 + kont * 8 : P.woda === 2 ? -14 + kont * 8 : kont * 34;
+  const pr = P.preset, rb = poszarpanie(x, y);
+  const wzg = fbm(S + 2, wx / 140, wy / 140, 4) * (1.5 + pr.gory * 0.55);
+  const wzgW = rb < 0.3 ? Math.min(1, Math.max(0, cs / 6) + rb * 2) : 1;          // gładki brzeg: pagórki dopiero w głębi lądu
+  const maska = Math.max(0, Math.min(1, (fbm(S + 33, wx / 2400, wy / 2400, 3) - P.m0) / 0.05));
+  const g = 1 - Math.abs(fbm(S + 3, wx / 420, wy / 420, 3));
+  const lad = Math.max(0, Math.min(1, cs / 4));
+  let h = cs + wzg * wzgW + (22 + g * g * 62 * P.gory) * maska * lad + fbm(S + 4, x / 14, y / 14, 2) * 0.9;   // pasmo: wyżyna z graniami
+  const v = wulkan(x, y);
+  if (v !== null && v < 1) h += (1 - v) ** 1.6 * 48 - (v < 0.16 ? (0.16 - v) / 0.16 * 20 : 0);   // stożek z kraterem
+  // Sam ląd: nigdzie niżej niż 1,6 m (bez mórz, rzek i plaż). Sam ocean: nigdzie wyżej niż 1,6 m pod wodą.
+  if (P.woda === 1) return h < 4 ? 1.6 + 2.4 * Math.exp((h - 4) / 2.4) : h;
+  if (P.woda === 2) return h > -4 ? -1.6 - 2.4 * Math.exp(-(h + 4) / 2.4) : h;
+  // Rzeki: koryta wzdłuż linii zerowych osobnego szumu (meandrują), płytkie (da się przejść brodem), z doliną
+  // wokół. Na nizinach pełne, ku górom zanikają (tam są źródła). Uproszczenie: prawdziwa sieć spływu wg
+  // MECHANIKA.md rozdz. 6 policzy się raz z mapy wysokości.
+  if (h <= 0.3 || h > 40) return h;
+  const r = rzeka(wx, wy), zanik = Math.min(1, (40 - h) / 16);
+  if (r >= RZ_DOLINA) return h;
+  const dol = 1 - r / RZ_DOLINA, kor = Math.max(0, 1 - r / RZ_SZER);
+  const hd = h - (h - 1.2) * dol * dol * 0.55 * zanik;                  // łagodna dolina
+  return hd + (-0.6 - hd) * Math.min(1, kor * 2.2) * zanik;             // koryto ok. 0,6 m pod lustrem
+}
+const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
+function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
+function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
+const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
+function biom(h, m, x, y) {
+  if (h < 0) return 'woda';
+  if (P.miasto && x !== undefined && zabudowa(x, y) >= 0.5) return 'miasto';
+  if (h < 1.3) return 'plaza';
+  if (h > 62) return 'snieg';
+  if (h > 42) return 'skaly';
+  if (m > P.bagno && h < 7) return 'bagno';
+  if (m > 0.02) return 'las';
+  return 'laka';
+}
+const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step', miasto: 'zabudowa' };
+
+const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
+const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
+function lodNa(lat, x) { return !P.woda && Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
+
+const adresZ = (par) => Object.entries(par || {}).map(([k, v]) => `&${k}=${v}`).join('');          // parametry → jak w adresie
+
+// Ustawia bieżącą planetę (S, P, OBW_M) i kalibruje jej teren. o: dane planety z serwera (klasa prawdziwej gwiazdy, średnica,
+// stopnie terenu) albo nic w demo. adres: ustawienia w zapisie jak w adresie prototypu. Kolejność nakładania: ziarno, o, adres, wzór.
+function ustawPlanete(z, o, adres) {
+  S = z >>> 0; P = planeta(S);
+  if (o) {
+    for (const k of ['nazwa', 'srednica', 'doba', 'ksiezyce']) if (o[k] !== undefined) P[k] = o[k];
+    P.preset = { ...o.preset };
+    if (GWIAZDY[o.klasa]) Object.assign(P, { typ: o.klasa, g: GWIAZDY[o.klasa] });
+  }
+  const par = (kl) => { const m = new RegExp('[#&]' + kl + '=(\\d+)').exec(adres); return m ? Number(m[1]) : null; };
+  const ogr = (v, a, b) => Math.max(a, Math.min(b, v));
+  for (const [k, kl] of [['kont', 'k'], ['brzeg', 'b'], ['las', 'l'], ['gory', 'g']]) if (par(kl) !== null) P.preset[k] = ogr(par(kl), 1, 12);
+  if (par('d') !== null) P.srednica = ogr(par('d'), 1000, 40000);
+  if (par('t') !== null) P.doba = ogr(par('t'), 4, 200);
+  if (par('m') !== null) P.ksiezyce = ogr(par('m'), 0, 6);
+  if (par('c') !== null) P.miasto = par('c') === 1;
+  if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
+  if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
+  if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
+  P.woda = par('v') !== null ? ogr(par('v'), 0, 2) : 0;
+  P.wzor = par('p') && WZORY[par('p')] ? par('p') : 0;
+  const wz = WZORY[P.wzor];
+  if (wz) {
+    Object.assign(P, { nazwa: wz.nazwa, typ: wz.typ, g: GWIAZDY[wz.typ], srednica: wz.srednica, doba: wz.doba, ksiezyce: wz.ksiezyce.length,
+      miasto: true, zabudowa: wz.zabudowa, oceany: wz.oceany, rejony: wz.rejony, lody: wz.lody, preset: { ...wz.preset } });
+  } else P.lody = false;
+  if (P.miasto) P.woda = 0;                             // planeta-miasto ma własne ustawienie mórz
+  if (o?.nazwa !== undefined) P.nazwa = o.nazwa;
+  OBW_M = Math.round(64000 * P.srednica / 12742);
+  kalibruj();
+}
+
+// Jeden wiersz v mapy planety szer × wys (rzut walcowy): barwy do d (RGBA), światła miast do sw.
+function wierszTekstury(d, sw, szer, wys, v) {
+  const ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
+  const y = (v + 0.5) / wys * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
+  for (let u = 0; u < szer; u++) {
+    const x = (u + 0.5) / szer * OBW_M - OBW_M / 2, h = wysokosc(x, y);
+    let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK, s = 0;
+    if (P.miasto && h >= 0 && zabudowa(x, y) >= 0.5) {                 // zabudowa w barwie rejonu, nocą światła
+      const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
+      kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); s = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
+    }
+    if ((!s || P.lody) && lodNa(lat, x)) { kol = mieszaj([226, 236, 244], kol, 0.12); s = 0; }
+    sw[v * szer + u] = s;
+    const k = (v * szer + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
+  }
+}
+
+// Kula w rzucie ortograficznym: d (RGBA, w × h), środek cx, cy i promień R w pikselach. lon, lat: punkt pośrodku tarczy,
+// lonS: długość, nad którą stoi słońce (nad równikiem), w radianach. tex: {d, sw, szer, wys} z wierszTekstury.
+// okno = true (okno mostka): tekstura wygładzona, a piksele poza tarczą powtarzają jej brzeg (tarczę przycina scena).
+function kulaPiksele(d, w, h, cx, cy, R, lon0, lat0, lonS, tex, okno = false) {
+  const c = Math.cos(lat0), s = Math.sin(lat0), { d: t, sw: miasta, szer, wys } = tex;
+  const j0 = okno ? 0 : Math.max(0, Math.floor(cy - R)), j1 = okno ? h : Math.min(h, Math.ceil(cy + R));
+  const i0 = okno ? 0 : Math.max(0, Math.floor(cx - R)), i1 = okno ? w : Math.min(w, Math.ceil(cx + R));
+  for (let j = j0; j < j1; j++) {
+    for (let i = i0; i < i1; i++) {
+      let X = (i + 0.5 - cx) / R, Y = -(j + 0.5 - cy) / R, rr = X * X + Y * Y;
+      if (rr > 1) { if (!okno) continue; const q = 1 / Math.sqrt(rr); X *= q; Y *= q; rr = 1; }
+      const Zc = Math.sqrt(1 - rr), Y1 = Math.max(-1, Math.min(1, Y * c + Zc * s)), Z1 = -Y * s + Zc * c;
+      const lat = Math.asin(Y1), lon = lon0 + Math.atan2(X, Z1);
+      const fu = ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * szer, fv = (0.5 - lat / Math.PI) * wys;
+      let r, g, b, m;
+      if (okno) {
+        const uu = Math.floor(fu - 0.5), du = fu - 0.5 - uu, vv = Math.max(0, Math.min(wys - 1, fv - 0.5)), v0 = Math.floor(vv), dv = vv - v0;
+        const u0 = (uu + szer) % szer, u1 = (uu + 1) % szer, v1 = Math.min(wys - 1, v0 + 1);
+        const p00 = v0 * szer + u0, p10 = v0 * szer + u1, p01 = v1 * szer + u0, p11 = v1 * szer + u1;
+        const a = (1 - du) * (1 - dv), e = du * (1 - dv), f = (1 - du) * dv, q = du * dv;
+        r = t[p00 * 4] * a + t[p10 * 4] * e + t[p01 * 4] * f + t[p11 * 4] * q;
+        g = t[p00 * 4 + 1] * a + t[p10 * 4 + 1] * e + t[p01 * 4 + 1] * f + t[p11 * 4 + 1] * q;
+        b = t[p00 * 4 + 2] * a + t[p10 * 4 + 2] * e + t[p01 * 4 + 2] * f + t[p11 * 4 + 2] * q;
+        m = miasta[p00] * a + miasta[p10] * e + miasta[p01] * f + miasta[p11] * q;
+      } else {
+        const p = Math.min(wys - 1, Math.max(0, Math.floor(fv))) * szer + Math.min(szer - 1, Math.floor(fu));
+        r = t[p * 4]; g = t[p * 4 + 1]; b = t[p * 4 + 2]; m = miasta[p];
+      }
+      const wysS = Math.cos(lat) * Math.cos(lon - lonS);                       // wysokość słońca w tym punkcie
+      const dzien = Math.max(0, Math.min(1, (wysS + 0.06) / 0.2)), brzeg = 0.55 + 0.45 * Zc;   // przyciemnienie krawędzi kuli
+      const f = (0.16 + 0.84 * dzien) * brzeg, zm = dzien > 0 && dzien < 1 ? (1 - Math.abs(2 * dzien - 1)) * 0.25 : 0;
+      const o = (j * w + i) * 4, L = m * (1 - dzien) * brzeg;
+      d[o] = r * f + 255 * zm * 0.6 + 255 * L; d[o + 1] = g * f + 110 * zm * 0.4 + 200 * L; d[o + 2] = b * f + (1 - dzien) * 14 + 110 * L; d[o + 3] = 255;
+    }
+  }
+}

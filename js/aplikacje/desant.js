@@ -32,14 +32,14 @@ export default {
     const teraz = () => terazS() + roznica;
     const pokaz = (tekst, rodzaj = 'blad') => { wyczysc(komunikat); if (tekst) komunikat.append(h(`div.komunikat.${rodzaj}`, tekst)); };
     const doKuli = (dane) => ramka?.contentWindow?.postMessage({ zrodlo: 'desant', ...dane }, location.origin);
-    const znaczniki = () => doKuli({ typ: 'znaczniki', okret: d.okret.nazwa, lista: d.desanty.filter((x) => x.planeta_id === d.planeta?.id).map((x) => ({ x: x.x, y: x.y, nazwa: x.nazwa, stan: x.stan })) });
+    const znaczniki = () => doKuli({ typ: 'znaczniki', okret: d.okret.nazwa, niebo: d.niebo, lista: d.desanty.filter((x) => x.planeta_id === d.planeta?.id).map((x) => ({ x: x.x, y: x.y, nazwa: x.nazwa, stan: x.stan })) });
     const zapomnijCel = () => { cel = plan = null; numerPlanu++; doKuli({ typ: 'bez_celu' }); };
 
     const obserwowany = () => d.desanty.find((x) => x.id === podglad && (x.stan === 'w_locie' || (x.stan === 'na_powierzchni' && x.oddzial)) && x.planeta_id === d.planeta?.id);
     const daneOddzialu = () => {
       const x = obserwowany(); if (!x) return;
       const o = x.oddzial;
-      doKuli({ typ: 'oddzial', teraz: teraz(), okret: d.okret.nazwa, nazwa: x.nazwa, prom: { x: x.x, y: x.y }, lot: { ladowanie: x.ladowanie, etapy: x.etapy },
+      doKuli({ typ: 'oddzial', teraz: teraz(), okret: d.okret.nazwa, niebo: d.niebo, nazwa: x.nazwa, prom: { x: x.x, y: x.y }, lot: { ladowanie: x.ladowanie, etapy: x.etapy },
         oddzial: o ? { x: o.x, y: o.y, rozkaz: o.rozkaz } : null, przy_okrecie: x.przy_okrecie,
         odmowa: wRozkazie ? 'Rozkaz w drodze.' : o ? o.odmowa : 'Oddział opuszcza Sentinela.', prowadzi: d.rozkazy || !!o?.porucznik?.ja });
     };
@@ -62,7 +62,7 @@ export default {
       d = nowe; roznica = d.teraz - terazS(); okret = d.okret.id;
       ustawKule();
       if (cel && (!d.rozkazy || d.odmowa || podglad)) zapomnijCel();
-      const nowyPodpis = JSON.stringify({ ...d, teraz: 0, cel, plan, wRozkazie });
+      const nowyPodpis = JSON.stringify({ ...d, teraz: 0, niebo: 0, cel, plan, wRozkazie });
       if (nowyPodpis !== podpis && !panel.contains(document.activeElement?.closest?.('select'))) rysuj();   // nie zwijaj otwartej listy
       tik();
     }
@@ -171,7 +171,7 @@ export default {
     }
     function rysuj() {
       if (!d || !zywy) return;
-      podpis = JSON.stringify({ ...d, teraz: 0, cel, plan, wRozkazie });
+      podpis = JSON.stringify({ ...d, teraz: 0, niebo: 0, cel, plan, wRozkazie });
       const okrety = d.lista.length > 1 ? h('select', { 'aria-label': 'Okręt', disabled: wRozkazie, onchange: (e) => { okret = Number(e.target.value); pokaz(''); e.target.blur(); wczytaj(); } },
         ...d.lista.map((o) => h('option', { value: o.id }, o.nazwa))) : h('h2', d.okret.nazwa);
       if (d.lista.length > 1) okrety.value = String(d.okret.id);

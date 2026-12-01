@@ -284,6 +284,18 @@ function desant_okrety(array $u): array
     return $w;
 }
 
+// Okręt i księżyce dla kuli w konsoli, z tych samych danych co okno mostka (astro_cykl): lon to długość geograficzna (°),
+// nad którą ciało teraz jest (orbity leżą w płaszczyźnie równika), r_km to odległość od środka planety.
+function desant_niebo(array $o, int $teraz): array
+{
+    $cykl = astro_cykl((string) $o['planeta']);
+    [$strona, $r] = przelot_miejsce($o, $teraz) ?? [90.0, (float) $cykl['srednica_km']];
+    $dni = ($teraz - $cykl['epoka']) / 86400;
+    return ['okret' => ['lon' => round(atm_dl_pod($cykl, (float) $strona, $teraz), 3), 'r_km' => round((float) $r, 1), 'wys_km' => round((float) $r - (float) $cykl['srednica_km'] / 2)],
+        'ksiezyce' => array_map(fn($k) => ['nazwa' => (string) $k['nazwa'], 'r_km' => (float) $k['promien_km'], 'srednica_km' => (float) ($k['srednica_km'] ?: 3000),
+            'lon' => round(atm_dl_pod($cykl, (float) $k['faza'] + 360 * $dni / max(0.01, (float) $k['okres_dni']), $teraz), 3)], $cykl['ksiezyce'])];
+}
+
 function desant_stan(array $u, int $okret, int $teraz): array
 {
     $rola = desant_rola($u, $okret);
@@ -295,7 +307,7 @@ function desant_stan(array $u, int $okret, int $teraz): array
     $planeta = $odmowa === null ? desant_planeta((int) $o['planeta_id']) : null;
     unset($planeta['odkrycie']);
     $wynik = ['okret' => ['id' => $okret, 'nazwa' => (string) $o['nazwa']], 'rola' => $rola, 'rozkazy' => $rola !== 'zaloga',
-        'odmowa' => $odmowa ?? $planeta['odmowa'], 'planeta' => $planeta,
+        'odmowa' => $odmowa ?? $planeta['odmowa'], 'planeta' => $planeta, 'niebo' => $planeta ? desant_niebo($o, $teraz) : null,
         'sentinele' => ['razem' => $razem, 'w_hangarze' => max(0, $razem - count($desanty))], 'desanty' => $desanty, 'teraz' => $teraz];
     if ($rola !== 'zaloga') {                                       // kogo można wyznaczyć na pierwszego oficera i porucznika
         $zaloga = [];

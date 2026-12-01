@@ -698,3 +698,20 @@ zgrana z czasem serwera. Kto dołączy w jej trakcie, zobaczy ją od właściwej
 miejsce okrętu i tor lotu są poglądowe, dokładne są etapy i czasy. Można też czekać na pulpicie: konto, które wysłało
 prom, dostaje powiadomienie o lądowaniu, o powrocie do hangaru i o tym, że prom nie zastał okrętu. „Widok planety” i
 zamknięcie konsoli działają w każdej chwili.
+
+## 28. Kula w konsoli: niszczyciel i księżyce
+
+Konsola wysyła do kuli `niebo` (`desant_niebo` w `api/desant.php`, `ustawNiebo` w prototypie), liczone z tych samych danych
+co okno mostka (`astro_cykl`, `przelot_miejsce`). Demo, w którym nie ma serwera, liczy je samo według wzoru z `api/astro.php`.
+
+- **Niszczyciel** (`rysujNiszczyciel`) to własna, uproszczona bryła 3D: klinowy kadłub, dwa tarasy nadbudówki, wieża z
+  mostkiem, dwa maszty i trzy silniki na rufie. Jest zwrócony dziobem do środka planety, górą do północy, i obraca się z
+  kulą. Cieniuje go światło gwiazdy na kuli, słabsze odbija się od planety. Planeta zasłania to, co jest za nią.
+- **Miejsce i wielkość okrętu:** strona orbity jest prawdziwa. Okręt jest celowo powiększony (ok. 42% promienia planety,
+  40–150 px), bo w skali 1:1 byłby niewidoczny. Dystans na kuli jest skrócony, a podpis podaje prawdziwą wysokość.
+  Dziób na kuli jest zawsze skierowany do planety, także gdy kurs okrętu w grze jest inny.
+- **Księżyce** mają rozmiar i odległość w skali 1:1 względem średnicy planety. Z daleka zostaje najwyżej punkt o
+  promieniu 1 px. Bez średnicy w danych przyjmujemy 3000 km, jak w oknie. Księżyc poza kadrem wskazuje strzałka na krawędzi z nazwą
+  i odległością od środka planety. Kulę można oddalić aż do najdalszego księżyca.
+- Światło na kuli nadal wynika z czasu planety w prototypie, nie z prawdziwego kierunku gwiazdy, więc strona dzienna
+  może się różnić od tej w oknie.

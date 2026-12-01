@@ -304,6 +304,8 @@ function przelot_miejsce(array $o, int $t): ?array
     }
     $podejscie = (floty_podejscie_teraz($o, $t) ?: ($o['podejscie'] ?: 'bliska'));
     $r = floty_promien_orbity_km($rp, $podejscie) ?? $rp * 15;
+    // Lot nad współrzędne albo utrzymywanie pozycji nad punktem: kąt z czasu (szerokość geograficzną podaje nad_szer).
+    if (function_exists('nad_okretu') && ($n = nad_okretu((int) $o['id']))) return [nad_stan($n, $t)['orbita'], $r];
     return [(float) ($o['orbita_deg'] ?? fmod((float) ($o['kurs_deg'] ?? 90) + 180, 360)), $r];
 }
 

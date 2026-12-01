@@ -1530,6 +1530,9 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .desant-pasek { height: 4px; margin: 6px 0 8px; background: rgba(120, 220, 210, 0.14); }
 .desant-pasek i { display: block; height: 100%; width: 0; background: var(--akcent); }
 .desant-odmowa { color: var(--niepewny); }
+.desant-wspolrzedne { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.desant-wsp { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--tekst-slaby); }
+.desant-wsp input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 34px; padding: 4px 8px; color: var(--tekst); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--linia); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .desant { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 46%); }
   .desant-panel { border-left: 0; border-top: 1px solid var(--linia-mocna); }

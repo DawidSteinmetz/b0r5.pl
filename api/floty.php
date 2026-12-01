@@ -944,6 +944,7 @@ function floty_poklad(array $u, int $statekId): array
 
 function floty_blokada_ladowiska(array $odbiorcy): void
 {
+    if (function_exists('nad_blokada')) nad_blokada($odbiorcy);      // lot nad współrzędne (api/lot_nad.php)
     if (!floty_ladowanie_dostepne() || !$odbiorcy) return;
     $marks = implode(',', array_fill(0, count($odbiorcy), '?'));
     $q = polaczenie_bazy()->prepare("SELECT nazwa FROM mapa_obiekty WHERE id IN ($marks) AND ladowisko_id IS NOT NULL LIMIT 1");
@@ -1261,6 +1262,7 @@ function floty_aktualizuj_ruch(): void
     if (function_exists('starcia_aktualizuj')) starcia_aktualizuj();
     floty_domknij_manewry();
     floty_aktualizuj_loty();
+    if (function_exists('nad_aktualizuj')) nad_aktualizuj();         // okręty nad współrzędnymi: bieżący kąt orbity i kurs
     // Jednostka przypisana do planety stoi na współrzędnych jej układu (porządkuje dawne przesunięcia,
     // przez które komputer brał „obok planety” za inny punkt i pozwalał skoczyć w jej studnię).
     polaczenie_bazy()->exec("UPDATE mapa_obiekty o JOIN mapa_planety p ON p.id = o.planeta_id SET o.x = p.x, o.y = p.y

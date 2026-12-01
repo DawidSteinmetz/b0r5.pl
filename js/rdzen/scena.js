@@ -19,6 +19,7 @@
 import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
+import './planety/lot_nad.js';           // ustawia globalThis.LotNad
 
 export const TYPY_PLANET = {
   pustynna: { nazwa: 'pustynna', kolory: ['#d9a35b', '#b97834', '#e8c58a'], atmosfera: '#f3c27a', chmury: 0.15 },
@@ -385,6 +386,11 @@ export function utworzScene(canvas) {
       }
       if (v.dok) return { ...v, orbita: v.dok.kat, wysokosc_km: v.dok.wysokosc_km };
     }
+    // Lot nad współrzędne (api/lot_nad.php): miejsce, szerokość i kurs z czasu. Kursu nie ma, gdy przejął go inny rozkaz.
+    if (v?.lot_nad && v.cykl && !v.slonce && !v.podswietlny && stan.scena !== 'nadswietlna') {
+      const s = globalThis.LotNad.stan(v.lot_nad, (terazMs() + (stan.przesuniecie || 0)) / 1000);
+      return { ...v, orbita: s.orbita, szer: s.szer, ...(v.lot_nad.kurs ? { kurs: s.kurs, manewr: null } : {}) };
+    }
     const l = v?.podswietlny;
     if (!l?.k0 || !l?.k1 || !v.cykl || !v.slonce) return v;
     const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
@@ -612,7 +618,7 @@ export function utworzScene(canvas) {
     const { wyglad, cykl } = stan.widok || {};
     if (!wyglad || !k || !(cykl?.doba_h > 0)) return false;
     const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
-    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), stan.odleglosc !== 'blisko');
+    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), stan.odleglosc !== 'blisko', k.szer);
   }
 
   // ---------- warstwy ----------
@@ -844,7 +850,7 @@ export function utworzScene(canvas) {
     // Oświetlenie planety zależy od kierunku planeta → słońce (nie okręt → słońce): z daleka, np. z brzegu układu,
     // te kierunki bardzo się różnią i planeta wychodziła cała czarna zamiast w połowie oświetlona.
     const swiatloPlanety = v.cykl ? stanUkladu(v.cykl, t).katSlonca : slonce;
-    return { kurs, orbita, doPlanety, slonce, swiatloPlanety };
+    return { kurs, orbita, doPlanety, slonce, swiatloPlanety, szer: v.szer || 0 };   // szer: szerokość geograficzna pod okrętem
   }
   // Pozioma pozycja na ekranie obiektu w danym kierunku (cel na lewo od dziobu → na lewo w oknie).
   const xKierunku = (kurs, kierunek) => w / 2 - norm180(kierunek - kurs) * (w / POLE_WIDZENIA);
@@ -1014,7 +1020,8 @@ export function utworzScene(canvas) {
     const k = kierunki();
     let cx = blisko ? w * 0.62 : w * 0.68;
     if (k) {
-      if (Math.abs(norm180(k.doPlanety - k.kurs)) > POLE_WIDZENIA / 2 + 40) return;
+      // Z bliska tarcza jest szersza niż okno, więc jej brzeg widać także, gdy środek planety jest daleko z boku.
+      if (Math.abs(norm180(k.doPlanety - k.kurs)) > POLE_WIDZENIA / 2 + Math.max(40, (r / w) * POLE_WIDZENIA * 1.3)) return;
       cx = xKierunku(k.kurs, k.doPlanety);
     }
     // Z okna mostka planeta na wprost wisi dokładnie w środku okna (0,46 = środek pasa 0,08–0,84).

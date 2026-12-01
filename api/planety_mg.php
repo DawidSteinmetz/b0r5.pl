@@ -173,7 +173,7 @@ function planeta_cykl_widoku(string $nazwa): ?array
 {
     $c = astro_cykl($nazwa);
     if (empty($c['mapa_id']) || $c['doba_h'] <= 0 || $c['rok_dni'] <= 0) return null;
-    return array_intersect_key($c, array_flip(['epoka', 'doba_h', 'rok_dni', 'faza_obrotu', 'faza_orbity', 'ksiezyce']));
+    return array_intersect_key($c, array_flip(['epoka', 'doba_h', 'rok_dni', 'faza_obrotu', 'faza_orbity', 'ksiezyce', 'srednica_km']));   // srednica_km: do współrzędnych
 }
 
 // Dane do edytora MG: [widok planety, czy z gwiazdy szumu]. Odmawia, gdy MG jej nie widzi (np. zapieczętowana).

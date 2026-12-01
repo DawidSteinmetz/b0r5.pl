@@ -166,7 +166,7 @@ function desant_czasy(array $o, array $widok, float $x, float $y, int $teraz): a
     $cykl = astro_cykl((string) $o['planeta']);
     $podejscie = floty_podejscie_teraz($o, $teraz) ?: 'bliska';
     [$strona] = przelot_miejsce($o, $teraz) ?? [90.0];
-    $kat = atm_luk_km(1.0, 0.0, atm_dl_pod($cykl, (float) $strona, $teraz), -$y / $obwod * 360, $x / $obwod * 360);   // promień 1, więc radiany 0…π
+    $kat = atm_luk_km(1.0, nad_szer((int) $o['id'], $teraz), atm_dl_pod($cykl, (float) $strona, $teraz), -$y / $obwod * 360, $x / $obwod * 360);   // promień 1, więc radiany 0…π
     $c = ['hangar' => DESANT_HANGAR_S, 'dolot' => (int) round(60 * floty_dolot_minuty($podejscie, 'bliska', DESANT_OBROT)),
         'przelot' => (int) round(DESANT_PRZELOT_S[0] + (DESANT_PRZELOT_S[1] - DESANT_PRZELOT_S[0]) * min(1.0, $kat / M_PI)), 'atmosfera' => DESANT_ATMOSFERA_S];
     return $c + ['razem' => array_sum($c)];
@@ -182,7 +182,7 @@ function desant_sprawdz(int $okret, array $we, int $teraz): array
 {
     if (desant_sentinele($okret) === null) blad('Ten okręt nie ma hangaru Sentineli.');
     $o = przelot_jednostka($okret);
-    if ($powod = desant_okret_odmowa($o, $teraz)) blad($powod, 409);
+    if ($powod = desant_okret_odmowa($o, $teraz) ?? nad_w_drodze($okret, $teraz)) blad($powod, 409);
     if (isset($we['planeta_id']) && (int) $we['planeta_id'] !== (int) $o['planeta_id']) blad('Okręt jest już na orbicie innej planety.', 409);
     $p = desant_planeta((int) $o['planeta_id']);
     if ($p['odmowa']) blad($p['odmowa'], 409);
@@ -285,13 +285,14 @@ function desant_okrety(array $u): array
 }
 
 // Okręt i księżyce dla kuli w konsoli, z tych samych danych co okno mostka (astro_cykl): lon to długość geograficzna (°),
-// nad którą ciało teraz jest (orbity leżą w płaszczyźnie równika), r_km to odległość od środka planety.
+// nad którą ciało teraz jest (orbity leżą w płaszczyźnie równika), r_km to odległość od środka planety. Okręt po locie nad
+// współrzędne może być też na północ albo południe od równika (lat), a jego bieżące miejsce kula liczy z `lot` (api/lot_nad.php).
 function desant_niebo(array $o, int $teraz): array
 {
     $cykl = astro_cykl((string) $o['planeta']);
     [$strona, $r] = przelot_miejsce($o, $teraz) ?? [90.0, (float) $cykl['srednica_km']];
     $dni = ($teraz - $cykl['epoka']) / 86400;
-    return ['okret' => ['lon' => round(atm_dl_pod($cykl, (float) $strona, $teraz), 3), 'r_km' => round((float) $r, 1), 'wys_km' => round((float) $r - (float) $cykl['srednica_km'] / 2)],
+    return ['okret' => ['lon' => round(atm_dl_pod($cykl, (float) $strona, $teraz), 3), 'lat' => round(nad_szer((int) $o['id'], $teraz), 3), 'lot' => nad_okretu((int) $o['id']), 'r_km' => round((float) $r, 1), 'wys_km' => round((float) $r - (float) $cykl['srednica_km'] / 2)],
         'ksiezyce' => array_map(fn($k) => ['nazwa' => (string) $k['nazwa'], 'r_km' => (float) $k['promien_km'], 'srednica_km' => (float) ($k['srednica_km'] ?: 3000),
             'lon' => round(atm_dl_pod($cykl, (float) $k['faza'] + 360 * $dni / max(0.01, (float) $k['okres_dni']), $teraz), 3)], $cykl['ksiezyce'])];
 }
@@ -307,7 +308,8 @@ function desant_stan(array $u, int $okret, int $teraz): array
     $planeta = $odmowa === null ? desant_planeta((int) $o['planeta_id']) : null;
     unset($planeta['odkrycie']);
     $wynik = ['okret' => ['id' => $okret, 'nazwa' => (string) $o['nazwa']], 'rola' => $rola, 'rozkazy' => $rola !== 'zaloga',
-        'odmowa' => $odmowa ?? $planeta['odmowa'], 'planeta' => $planeta, 'niebo' => $planeta ? desant_niebo($o, $teraz) : null,
+        'odmowa' => $odmowa ?? nad_w_drodze($okret, $teraz) ?? $planeta['odmowa'], 'planeta' => $planeta, 'niebo' => $planeta ? desant_niebo($o, $teraz) : null,
+        'nawigacja' => $planeta ? nad_nawigacja($u, $o) : null,
         'sentinele' => ['razem' => $razem, 'w_hangarze' => max(0, $razem - count($desanty))], 'desanty' => $desanty, 'teraz' => $teraz];
     if ($rola !== 'zaloga') {                                       // kogo można wyznaczyć na pierwszego oficera i porucznika
         $zaloga = [];
@@ -373,7 +375,7 @@ function desant_powrot(array $u, array $we): never
     if (czas_z_utc($d['ladowanie_utc']) > $teraz) blad('Sentinel jeszcze nie wylądował.', 409);
     if ($d['powrot_do_utc'] !== null) blad('Sentinel już wraca na okręt.', 409);
     $o = przelot_jednostka($okret);
-    if ($powod = desant_okret_odmowa($o, $teraz)) blad($powod, 409);
+    if ($powod = desant_okret_odmowa($o, $teraz) ?? nad_w_drodze($okret, $teraz)) blad($powod, 409);
     if ((int) $o['planeta_id'] !== (int) $d['planeta_id']) blad('Okręt nie jest na orbicie tej planety. Prom nie miałby dokąd wrócić.', 409);
     $p = desant_planeta((int) $d['planeta_id']);                     // powrót jest możliwy także po późniejszym zakazie
     $c = desant_czasy($o, $p['widok'] ?? ['srednica' => 12742], (float) $d['cel_x'], (float) $d['cel_y'], $teraz);

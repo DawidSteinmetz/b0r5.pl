@@ -7,6 +7,7 @@ import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
+import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
 
 const KOLOR_WYKRYCIA = '#ffb347'; // wykrycia radarowe skoków
@@ -57,6 +58,7 @@ export function recznyTeraz(o, t = teraz()) {
 // Kurs jednostki teraz (stopnie, układ mapy: 0° = wschód, 90° = północ), z trwającym manewrem.
 export function kursTeraz(o, t = teraz()) {
   if (o?.reczny) return recznyTeraz(o, t).kurs;
+  if (o?.lot_nad?.kurs) return globalThis.LotNad.stan(o.lot_nad, t).kurs;
   const m = o?.manewr;
   if (m && t < m.do) {
     const p = Math.max(0, Math.min(1, (t - m.od) / Math.max(1, m.do - m.od)));
@@ -68,7 +70,7 @@ export function kursTeraz(o, t = teraz()) {
 }
 
 // Miejsce na orbicie (°): zapisane albo — bez zapisu — po stronie przeciwnej do dziobu (dziób ku planecie).
-const miejsceNaOrbicie = (o, t = teraz()) => o?.orbita ?? (kursTeraz(o, t) + 180) % 360;
+const miejsceNaOrbicie = (o, t = teraz()) => (o?.lot_nad ? globalThis.LotNad.stan(o.lot_nad, t).orbita : o?.orbita) ?? (kursTeraz(o, t) + 180) % 360;
 
 // Jednostka jest w nadprzestrzeni dopiero po manewrze (wejście w skok).
 const wNadprzestrzeni = (o, t = teraz()) => !!o?.lot && t >= (o.lot.wejscie || 0);
@@ -1431,6 +1433,8 @@ export default {
         const Rpl = (uklad.srednicaKm || 12000) / 2;
         const km = { bliska: Rpl + 300, srednia: Rpl * 4, daleka: Rpl * 15 }[o.podejscie || 'daleka'] || Rpl * 15;
         promien = km * uklad.skm;
+        // Okręt na północ albo południe od równika: mapa to widok z góry, więc bliżej bieguna jest bliżej środka planety.
+        if (o.lot_nad) promien *= Math.cos((globalThis.LotNad.stan(o.lot_nad, teraz()).szer * Math.PI) / 180);
         rozrzutReal = { st: ((3 * Math.max(0.05, dlugoscOkretu(o) / 1000)) / km) / RAD };
       }
       const [px, py] = pozycjaPlanety(p);

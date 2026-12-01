@@ -714,10 +714,10 @@ co okno mostka (`astro_cykl`, `przelot_miejsce`). Demo, w którym nie ma serwera
 
 - **Niszczyciel** (`rysujNiszczyciel`) to własna, uproszczona bryła 3D: klinowy kadłub, dwa tarasy nadbudówki, wieża z
   mostkiem, dwa maszty i trzy silniki na rufie. Jest zwrócony dziobem do środka planety, górą do północy, i obraca się z
-  kulą. Cieniuje go światło gwiazdy na kuli, słabsze odbija się od planety. Planeta zasłania to, co jest za nią.
+  kulą. W locie nad współrzędne dziób pokazuje kurs (rozdz. 31). Cieniuje go światło gwiazdy na kuli, słabsze odbija się od planety. Planeta zasłania to, co jest za nią.
 - **Miejsce i wielkość okrętu:** strona orbity jest prawdziwa. Okręt jest celowo powiększony (ok. 42% promienia planety,
   40–150 px), bo w skali 1:1 byłby niewidoczny. Dystans na kuli jest skrócony, a podpis podaje prawdziwą wysokość.
-  Dziób na kuli jest zawsze skierowany do planety, także gdy kurs okrętu w grze jest inny.
+  Poza lotem nad współrzędne dziób na kuli jest zawsze skierowany do planety, także gdy kurs okrętu w grze jest inny.
 - **Księżyce** mają rozmiar i odległość w skali 1:1 względem średnicy planety. Z daleka zostaje najwyżej punkt o
   promieniu 1 px. Bez średnicy w danych przyjmujemy 3000 km, jak w oknie. Księżyc poza kadrem wskazuje strzałka na krawędzi z nazwą
   i odległością od środka planety. Kulę można oddalić aż do najdalszego księżyca.
@@ -779,3 +779,46 @@ etap B, 1.12.2026). Bez zmian w SQL i na serwerze. Teksturę nadal liczy Worker.
 
 **Dalej:** etap C (bliska orbita) po teście B na tabletach. Z bliskiej orbity teren jest już prawdziwy, ale rozmyty, a rzut
 pokazuje całą półkulę zamiast jej fragmentu pod okrętem. Będą potrzebne perspektywa i kafelki terenu.
+
+## 31. Współrzędne i lot nad współrzędne
+
+Kapitan podaje współrzędne w konsoli „Desant” (sekcja „Nawigacja”), a okręt leci nad ten punkt i się nad nim utrzymuje
+(migracja 128, `api/lot_nad.php`). Działa przy każdej planecie ze znanym obrotem, także bez powierzchni w bazie. Tylko gra
+właściwa.
+
+**Współrzędne** są takie jak `x_km` i `y_km` w tabeli `lokalizacje`: kilometry na wschód i na północ od punktu 0/0 na
+równiku. Na szerokość i długość geograficzną zamienia je `astro_wsp_lokacji`, przez obwód z prawdziwej średnicy planety
+(`astro_cykl`). X jest od −obwód/2 do obwód/2, Y od −obwód/4 do obwód/4. Na kuli są opisy siatki w kilometrach, współrzędne
+pod kursorem, przy lądowisku i przy celu oraz znane graczowi miejsca (`nad_lokacje`: reguły `ruch_znane`, MG widzi
+wszystkie). Pomijane są miejsca bez własnych współrzędnych w SQL. Cel można wpisać, wybrać z listy miejsc albo wskazać na
+planecie, także na morzu.
+
+| Etap | Czas | Co robi okręt |
+|---|---|---|
+| obrót | kąt / tempo obrotu okrętu (ISD 30° na minutę) | stoi w miejscu i skręca dziób krótszą drogą na kurs do celu |
+| lot | długość łuku / prędkość manewru, jak w `przelot_ustaw`, najmniej 20 s | leci po łuku wielkiego koła bez zmiany wysokości orbity, dziób wskazuje kierunek lotu |
+| zwrot | jak obrót | zwraca dziób ku planecie, więc cel widać z mostka |
+| nad punktem | do innego rozkazu ruchu | obraca się razem z planetą i zostaje nad punktem |
+
+- **Tor** jest liczony względem powierzchni, więc obrót planety nie odsuwa celu. Okręt rusza i hamuje płynnie. Punkt po
+  drugiej stronie planety osiąga łukiem, który zaczyna się na wschód. Zwrot dziobu o 180° prowadzi przez kierunek ku planecie.
+- **Z czasu:** w bazie są tylko początek, cel i czasy (`okrety_lot_nad`). Miejsce i dziób liczy `nad_stan` w PHP i
+  `LotNad.stan` w `js/rdzen/planety/lot_nad.js`. **Wzory trzeba zmieniać w obu miejscach.** Kula, okno i mapa korzystają
+  ze wspólnego pliku JS.
+- **Reszta gry** nie zna szerokości geograficznej okrętu. `nad_aktualizuj` (wołane z ruchu flot) wpisuje bieżący kąt i kurs do
+  `orbita_deg` i `kurs_deg`. Szerokość uwzględniają czas lotu Sentinela, kula, okno i mapa. Zasięgi i odległości liczone z
+  `orbita_deg` traktują okręt, jakby był nad równikiem.
+- **Koniec:** gdy `orbita_deg` jest inny niż ostatnio wpisany albo okręt zmienił planetę, jest w locie, przelocie, doku lub na
+  lądowisku, przestawiło go coś innego. Wiersz wtedy znika i okręt wraca nad równik. Gdy zmienił się tylko kurs (obrót, MG,
+  przygotowanie skoku), okręt dalej trzyma się nad punktem, ale jego kursem rządzi nowy rozkaz (`kurs_wolny`).
+- **W czasie obrotu i lotu** nie można wydać rozkazu skoku, kursu, zmiany orbity ani lotu podświetlnego
+  (`floty_blokada_ladowiska`), wysłać Sentinela ani go odwołać. Można podać nowe współrzędne albo „Zatrzymaj okręt”: okręt
+  zostaje wtedy nad miejscem, nad którym jest. Nie można zacząć lotu w skoku, w doku, w czasie zmiany orbity ani z krawędzi
+  układu. Ten lot nie jest odlotem od planety, więc nie ma ostrzeżenia o oddziałach.
+- **Rozkaz** wydaje kapitan, pod jego nieobecność pierwszy oficer, albo MG. Leci tylko ten okręt, bez reszty floty. Zmiana
+  wpisanych współrzędnych usuwa policzony kurs razem z przyciskiem „Leć nad współrzędne”.
+- **Okno mostka:** w czasie lotu planeta jest z boku. Z bliskiej orbity może być widać jej brzeg, a z dalszych chowa się poza
+  okno. Nad celem tarcza pokazuje miejsce pod okrętem, także z dala od równika (`lat` w shaderze i w Workerze). Niebo w oknie
+  nadal jest płaskie: słońce i księżyce nie zmieniają wysokości z szerokością geograficzną. Przy locie blisko bieguna gwiazdy
+  szybko przesuwają się w bok.
+- **Mapa** to widok z góry, więc okręt bliżej bieguna jest bliżej środka planety.

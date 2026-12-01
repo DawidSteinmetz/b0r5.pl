@@ -7,13 +7,13 @@ const PORCJA = 1 << 20;                // tyle bajtów tekstury trafia do karty 
 const WIERZCHOLKI = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }`;
 
-// Rzut ortograficzny, okręt nad równikiem. u0: miejsce pod okrętem na teksturze (0–1), odSlonca: jego długość minus długość
-// słońca. Piksele poza tarczą powtarzają jej brzeg (tarczę przycina scena). Alfa tekstury to światła miast.
+// Rzut ortograficzny. u0: długość pod okrętem na teksturze (0–1), szer: jego szerokość (rad), odSlonca: długość pod okrętem
+// minus długość słońca. Piksele poza tarczą powtarzają jej brzeg (tarczę przycina scena). Alfa tekstury to światła miast.
 const PIKSELE = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D tekstura;
-uniform float n, u0, odSlonca;
+uniform float n, u0, szer, odSlonca;
 uniform vec3 barwa;
 out vec4 kolor;
 const float PI = 3.14159265358979;
@@ -21,8 +21,12 @@ void main() {
   vec2 p = gl_FragCoord.xy / n * 2.0 - 1.0;
   float rr = dot(p, p);
   if (rr > 1.0) { p *= inversesqrt(rr); rr = 1.0; }
-  float z = sqrt(1.0 - rr), dl = atan(p.x, max(z, 1e-5)), lat = asin(clamp(p.y, -1.0, 1.0));
-  vec4 t = texture(tekstura, vec2(u0 + dl / (2.0 * PI), 0.5 - lat / PI));
+  float z = sqrt(1.0 - rr), y1 = p.y * cos(szer) + z * sin(szer), z1 = z * cos(szer) - p.y * sin(szer);
+  if (abs(p.x) + abs(z1) < 1e-5) z1 = 1e-5;                  // dokładnie na biegunie
+  float dl = atan(p.x, z1), lat = asin(clamp(y1, -1.0, 1.0));
+  // Za biegunem długość przeskakuje o cały obrót. Z dwóch zapisów tej samej długości brany jest ciągły, inaczej byłby widoczny szew.
+  float ua = u0 + dl / (2.0 * PI), ub = fract(ua + 0.5) - 0.5, uc = fract(ua);
+  vec4 t = texture(tekstura, vec2(fwidth(ub) < fwidth(uc) ? ub : uc, 0.5 - lat / PI));
   float wysS = cos(lat) * cos(dl + odSlonca);
   float dzien = clamp((wysS + 0.06) / 0.2, 0.0, 1.0), brzeg = 0.55 + 0.45 * z;
   float f = (0.16 + 0.84 * dzien) * brzeg, zm = dzien > 0.0 && dzien < 1.0 ? (1.0 - abs(2.0 * dzien - 1.0)) * 0.25 : 0.0;
@@ -41,7 +45,7 @@ export function utworzKuleGl(poPowrocie) {
   let zmienne = null, aniso = null, bok = 1, dziala = false;
   let tekstura = null;                 // gotowa: {t, szer, barwa}
   let wgrywana = null;                 // {t, szer, wys, px, barwa, wiersz}
-  let stan = null;                     // {n, lon, lonS}: co jest na płótnie
+  let stan = null;                     // {n, lon, lat, lonS}: co jest na płótnie
 
   function przygotuj() {
     const shader = (typ, kod) => {
@@ -55,7 +59,7 @@ export function utworzKuleGl(poPowrocie) {
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'shader się nie połączył');
     gl.useProgram(prog);
-    zmienne = Object.fromEntries(['n', 'u0', 'odSlonca', 'barwa'].map((z) => [z, gl.getUniformLocation(prog, z)]));
+    zmienne = Object.fromEntries(['n', 'u0', 'szer', 'odSlonca', 'barwa'].map((z) => [z, gl.getUniformLocation(prog, z)]));
     gl.bindVertexArray(gl.createVertexArray());
     aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     dziala = true;
@@ -109,21 +113,22 @@ export function utworzKuleGl(poPowrocie) {
       return true;
     },
     // Tarcza o średnicy srednicaPx: wycinek płótna {plotno, x, y, n}. Kąty w radianach. Rysuje tylko, gdy coś się zmieniło.
-    rysuj(srednicaPx, lon, lonS) {
+    rysuj(srednicaPx, lon, lonS, lat = 0) {
       const n = Math.max(1, Math.min(N_MAKS, Math.round(srednicaPx)));
       const roznica = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
       const prog = 0.5 / n;                                     // ćwierć piksela na środku tarczy
-      if (!stan || stan.n !== n || roznica(stan.lon, lon) > prog || roznica(stan.lonS, lonS) > prog) {
+      if (!stan || stan.n !== n || roznica(stan.lon, lon) > prog || Math.abs(stan.lat - lat) > prog || roznica(stan.lonS, lonS) > prog) {
         if (n > bok) { bok = Math.min(N_MAKS, 2 ** Math.ceil(Math.log2(n))); plotno.width = plotno.height = bok; }
         const obroty = lon / (2 * Math.PI) + 0.5;
         gl.viewport(0, 0, n, n);
         gl.bindTexture(gl.TEXTURE_2D, tekstura.t);
         gl.uniform1f(zmienne.n, n);
         gl.uniform1f(zmienne.u0, obroty - Math.floor(obroty));
+        gl.uniform1f(zmienne.szer, lat);
         gl.uniform1f(zmienne.odSlonca, Math.atan2(Math.sin(lon - lonS), Math.cos(lon - lonS)));
         gl.uniform3fv(zmienne.barwa, tekstura.barwa);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        stan = { n, lon, lonS };
+        stan = { n, lon, lat, lonS };
       }
       return { plotno, x: 0, y: bok - n, n };                   // WebGL liczy wiersze od dołu płótna
     },

@@ -246,6 +246,8 @@ function mapa_kurs_pola(array $r): array
     if (!empty($r['rozbity'])) $w['rozbity'] = true;
     if (!empty($r['ladowisko_id'])) $w['na_ladowisku'] = (string) ($r['ladowisko_nazwa'] ?? '') ?: 'lądowisko';
     if (function_exists('atm_pola') && array_key_exists('atm_do_utc', $r)) $w += atm_pola($r);
+    // Lot nad współrzędne planety: tablet liczy z tego miejsce i kurs (js/rdzen/planety/lot_nad.js).
+    if (isset($r['id']) && function_exists('nad_okretu') && ($nad = nad_okretu((int) $r['id']))) $w['lot_nad'] = $nad;
     // Przelot orbitalny (dok, powrót do hangaru): łuk od (kąt0, r0) do (kąt1, r1) — km od środka planety.
     if (!empty($r['przelot_do_utc']) && $r['przelot_kat0'] !== null) {
         $w['przelot'] = ['cel' => $r['przelot_cel'], 'od' => czas_z_utc((string) $r['przelot_od_utc']), 'do' => czas_z_utc((string) $r['przelot_do_utc']),

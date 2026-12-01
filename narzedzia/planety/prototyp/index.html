@@ -126,6 +126,7 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
 <div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · F: zbadaj (wrak, tropy) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
 <script src="../../../js/rdzen/planety/teren.js"></script>
+<script src="../../../js/rdzen/planety/lot_nad.js"></script>
 <script>
 'use strict';
 // Wzory terenu, tekstury i światła kuli są w js/rdzen/planety/teren.js, wspólne z oknem mostka (MECHANIKA.md 29).
@@ -149,7 +150,8 @@ const KONSOLA = TRYB_GRY && window.parent !== window && new URLSearchParams(loca
 // serwera (api/desant_oddzial.php), więc oddział działa dalej po zamknięciu okna i każdy widzi to samo.
 const ODDZIAL = KONSOLA && new URLSearchParams(location.search).get('widok') === 'oddzial';
 // znaczniki: Sentinele na planecie {x, y, nazwa, stan}; desant: dane oddziału z konsoli; przes: zegar serwera − zegar przeglądarki (s)
-const konsola = { znaczniki: [], desant: null, przes: 0, klucz: '', poz: null, oboz: null, patrol: -1, liczy: false };
+// punkt: kliknięcie wskazuje cel lotu okrętu, planLotu: trasa policzona przed rozkazem, lokacje: znane miejsca {nazwa, x, y} w km
+const konsola = { punkt: false, planLotu: null, lokacje: [], znaczniki: [], desant: null, przes: 0, klucz: '', poz: null, oboz: null, patrol: -1, liczy: false };
 const konsolaWyslij = (dane) => { if (KONSOLA) window.parent.postMessage({ zrodlo: 'planeta', ...dane }, location.origin); };
 if (KONSOLA) {
   document.body.classList.add('konsola');
@@ -158,6 +160,10 @@ if (KONSOLA) {
     if (e.source !== window.parent || e.origin !== location.origin || e.data?.zrodlo !== 'desant') return;
     if (e.data.niebo) ustawNiebo(e.data.niebo);
     if (e.data.typ === 'bez_celu') orbita.cel = null;
+    if (e.data.typ === 'nawigacja') {
+      konsola.punkt = !!e.data.punkt; konsola.planLotu = e.data.plan || null;
+      konsola.lokacje = (Array.isArray(e.data.lokacje) ? e.data.lokacje : []).filter((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)).slice(0, 300);
+    }
     if (e.data.typ === 'oddzial' && ODDZIAL) oddzialDane(e.data);
     if (e.data.typ === 'odpowiedz' && ODDZIAL) { konsola.liczy = false; if (e.data.blad) komunikat(String(e.data.blad)); }
     if (e.data.typ === 'znaczniki' && Array.isArray(e.data.lista)) {
@@ -2998,6 +3004,7 @@ function rysujTaktyke() {
       }
     }
   }
+  if (tr !== 'pow') { ctx.textAlign = 'left'; ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; rysujLotOkretu(); if (KONSOLA) rysujWspKursora(); }
   if (!desant.aktywny) {                                   // podziałka
     let m = 1; while (m * widok.q < 70) m *= (String(m)[0] === '2' ? 2.5 : 2);
     const dl = m * widok.q, x = cv.width - 18 - dl, y = orbita.aktywna ? document.getElementById('orbitaPanel').getBoundingClientRect().top - 12 : cv.height - 78;   // nad panelem albo nad przyciskami
@@ -3133,6 +3140,13 @@ function rysujOrbite() {
     }
     ctx.textAlign = 'left';
   }
+  rysujSiatkeKm();
+  for (const q of konsola.lokacje) {                                 // znane miejsca; nazwy, gdy jest ich mało albo obok kursora
+    const [a, b, wid] = orbitaNaEkran(...kmNaSwiat(q.x, q.y));
+    if (!wid) continue;
+    ctx.fillStyle = '#ffd278'; ctx.fillRect(a - 2.5, b - 2.5, 5, 5);
+    if (konsola.lokacje.length <= 12 || (mysz && Math.hypot(mysz[0] - a, mysz[1] - b) < 14)) ctx.fillText(String(q.nazwa || ''), a + 7, b + 4);
+  }
   for (const q of konsola.znaczniki) {                               // Sentinele: na ziemi pełny trójkąt, w locie sam obrys
     const [a, b, wid] = orbitaNaEkran(q.x, q.y);
     if (!wid) continue;
@@ -3148,6 +3162,7 @@ function rysujOrbite() {
       ctx.beginPath(); ctx.arc(a, b, 9, 0, 7); ctx.moveTo(a - 15, b); ctx.lineTo(a - 5, b); ctx.moveTo(a + 5, b); ctx.lineTo(a + 15, b);
       ctx.moveTo(a, b - 15); ctx.lineTo(a, b - 5); ctx.moveTo(a, b + 5); ctx.lineTo(a, b + 15); ctx.stroke();
       ctx.fillStyle = '#ffffff'; ctx.fillText('LĄDOWISKO · ' + poraDnia(orbita.cel[0]), a + 14, b - 10);
+      ctx.fillText(wspOpis(...orbita.cel), a + 14, b + 4);
     }
   }
   ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -3173,14 +3188,67 @@ function lonKsiezyca(k) {
   return k.lon ?? k.f + 2 * Math.PI * (czasPlanety() / k.T - czasPlanety() / (P.doba * 60));
 }
 const ksiezycPoz = (k) => kierunekWidoku(lonKsiezyca(k));
+
+// ---------- Współrzędne w km i lot okrętu nad współrzędne (MECHANIKA.md 31) ----------
+// Jak x_km i y_km w tabeli lokalizacje: na wschód i na północ od punktu 0/0 na równiku, w prawdziwych kilometrach planety.
+const kmNaRadian = () => (zegar.cykl?.srednica_km || P.srednica) / 2;
+const swiatNaKm = (x, y) => [xNaLon(zawinX(x)) * kmNaRadian(), yNaLat(y) * kmNaRadian()];
+const kmNaSwiat = (x, y) => [lonNaX(x / kmNaRadian()), latNaY(y / kmNaRadian())];
+const kmOpis = (v) => { const k = Math.round(v); return (k < 0 ? '−' : '') + String(Math.abs(k)).replace(/\B(?=(\d{3})+$)/g, ' '); };
+const wspOpis = (x, y) => swiatNaKm(x, y).map(kmOpis).join(' / ') + ' km';
+function rysujSiatkeKm() {                             // opisy siatki: X wzdłuż równika, Y wzdłuż południka najbliżej środka widoku
+  const opis = (lon, lat, tekst) => { const [a, b, wid] = orbitaNaEkran(lonNaX(lon), latNaY(lat)); if (wid) ctx.fillText(tekst, a + 3, b - 3); };
+  const krok = Math.PI / 6, srodek = Math.round(orbita.lon / krok) * krok;
+  ctx.fillStyle = 'rgba(184,240,255,.55)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  for (let i = -2; i <= 2; i++) opis(srodek + i * krok, 0, 'X ' + kmOpis(xNaLon(lonNaX(srodek + i * krok)) * kmNaRadian()));
+  for (const i of [-2, -1, 1, 2]) opis(srodek, i * krok, 'Y ' + kmOpis(i * krok * kmNaRadian()));
+  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+}
+const lotOkretu = () => konsola.niebo?.okret.lot || null;
+function niebKrok() {                                  // okręt w locie albo nad punktem: miejsce z czasu, co klatkę
+  const lot = lotOkretu();
+  konsola.lotStan = lot ? LotNad.stan(lot, czasPlanety()) : null;
+  if (konsola.lotStan) widok.isd = [lonNaX(konsola.lotStan.dl * Math.PI / 180), latNaY(konsola.lotStan.szer * Math.PI / 180)];
+}
+function rysujLotOkretu() {                            // trasa po łuku i cel: przed rozkazem biała, w locie żółta
+  const lot = lotOkretu(), s = konsola.lotStan, plan = konsola.planLotu, tr = widokTryb(), rad = Math.PI / 180;
+  if (tr === 'pow') return;
+  const rysuj = (nad, od, kol, napis) => {
+    const pkt = (szer, dl) => naEkranW(lonNaX(dl * rad), latNaY(szer * rad));
+    if (tr === 'kula' && nad.lot > 0) {
+      ctx.strokeStyle = kol; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]); ctx.beginPath();
+      let poprz = false;
+      for (const q of LotNad.trasa(nad, od)) { const [a, b, wid] = pkt(...q); if (wid && poprz) ctx.lineTo(a, b); else ctx.moveTo(a, b); poprz = wid; }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    const [a, b, wid] = pkt(nad.szer1, nad.dl1);
+    if (!wid) return;
+    ctx.strokeStyle = ctx.fillStyle = kol; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(a, b, 7, 0, 7); ctx.moveTo(a - 12, b); ctx.lineTo(a + 12, b); ctx.moveTo(a, b - 12); ctx.lineTo(a, b + 12); ctx.stroke();
+    ctx.fillText(napis, a + 10, b - 26);                // nad znakiem, żeby nie zasłonić nazwy miejsca obok niego
+    ctx.fillText(wspOpis(lonNaX(nad.dl1 * rad), latNaY(nad.szer1 * rad)), a + 10, b - 13);
+  };
+  if (lot && s && (s.faza === 'obrot' || s.faza === 'lot')) rysuj(lot, LotNad.przebyte(lot, czasPlanety()), '#ffd278', 'CEL LOTU');
+  if (plan) rysuj(plan, 0, '#ffffff', 'KURS DO ZATWIERDZENIA');
+}
+function rysujWspKursora() {                           // współrzędne pod kursorem (na ekranie dotykowym: ostatnio dotknięte miejsce)
+  if (widokTryb() === 'pow' || !mysz) return;
+  const m = naSwiatW(mysz[2], mysz[3]); if (!m) return;
+  const tekst = 'X / Y  ' + wspOpis(...m);
+  ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  const sz = ctx.measureText(tekst).width + 16;
+  ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(16, 14, sz, 24);
+  ctx.fillStyle = '#b8f0ff'; ctx.fillText(tekst, 24, 31);
+}
 function ustawNiebo(n) {                               // okręt i księżyce z serwera (te same dane co okno mostka)
   if (!P || !Number.isFinite(n?.okret?.lon)) return;
   const pierwsze = !konsola.niebo, Rp = P.srednica / 2, rad = Math.PI / 180;
-  konsola.niebo = n; widok.isd = [lonNaX(n.okret.lon * rad), 0];
+  konsola.niebo = n; widok.isd = [lonNaX(n.okret.lon * rad), latNaY((Number(n.okret.lat) || 0) * rad)];
+  niebKrok();
   (Array.isArray(n.ksiezyce) ? n.ksiezyce : []).forEach((q, i) => {
     if (P.ks[i] && [q.lon, q.r_km, q.srednica_km].every(Number.isFinite)) Object.assign(P.ks[i], { nazwa: String(q.nazwa || P.ks[i].nazwa), lon: q.lon * rad, D: q.r_km / Rp, r: q.srednica_km / 2 / Rp });
   });
-  if (pierwsze && !ODDZIAL && orbita.aktywna) { orbita.lon = n.okret.lon * rad - ISD_KAT; orbita.lat = ISD_LAT; kulaNaKamere(); }   // okręt z boku
+  if (pierwsze && !ODDZIAL && orbita.aktywna) { orbita.lon = xNaLon(widok.isd[0]) - ISD_KAT; orbita.lat = ogran(ISD_LAT + 0.6 * yNaLat(widok.isd[1]), -1.2, 1.2); kulaNaKamere(); }   // okręt z boku
 }
 function rysujKsiezyce(przod) {
   if (!P.ks?.length) return;
@@ -3252,8 +3320,11 @@ function rysujNiszczyciel() {                          // zwraca [x, y] na ekran
   const g = orbitaGeometria(), cx = g.cx * Z0, cy = g.cy * Z0, R = g.R * Z0, n = konsola.niebo;
   const L = ogran(R * 0.42, 40, 150), l = L / R;       // długość okrętu: piksele i promienie planety
   const D = Math.max(ogran(n ? n.okret.r_km / (P.srednica / 2) : 1.2, 1.15, 1.4), 1.06 + 0.62 * l);
-  const lon = xNaLon(widok.isd[0]), lat = yNaLat(widok.isd[1]), r = kierunekWidoku(lon, lat), u = kierunekWidoku(lon, lat + Math.PI / 2);
-  const f = r.map((q) => -q), b = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
+  const lon = xNaLon(widok.isd[0]), lat = yNaLat(widok.isd[1]), r = kierunekWidoku(lon, lat), polnoc = kierunekWidoku(lon, lat + Math.PI / 2);
+  // Dziób: ku planecie, a w locie nad współrzędne na kurs. Góra okrętu jest obrócona z północy razem z dziobem, bez przechyłu.
+  const wschod = kierunekWidoku(lon + Math.PI / 2), [nd, ne, nn0] = konsola.lotStan?.nos || [1, 0, 0];
+  const f = [0, 1, 2].map((i) => -r[i] * nd + wschod[i] * ne + polnoc[i] * nn0);
+  const u = [0, 1, 2].map((i) => polnoc[i] - nn0 / Math.max(1e-3, 1 + nd) * (f[i] - r[i])), b = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
   const sr = r.map((q) => q * D);
   if (sr[2] < 0 && Math.hypot(sr[0], sr[1]) < 1 - 0.2 * l) return null;
   const kier = (x, y, z) => [0, 1, 2].map((i) => x * f[i] + y * u[i] + z * b[i]);
@@ -3268,7 +3339,7 @@ function rysujNiszczyciel() {                          // zwraca [x, y] na ekran
       const d = Math.hypot(...nn) || 1, sS = [0, 1, 2].map((i) => pk.reduce((a, q) => a + q[i], 0) / pk.length);
       nn = nn.map((q) => q / d); if (il(nn, sS.map((q, i) => q - srodek[i])) < 0) nn = nn.map((q) => -q);   // normalna na zewnątrz bryły
       if (nn[2] <= 0.01) continue;
-      sciany.push({ z: sS[2], pk: pk.map(ekran), j: 0.26 + 0.74 * Math.max(0, il(nn, slonce)) + 0.14 * Math.max(0, il(nn, f)) });
+      sciany.push({ z: sS[2], pk: pk.map(ekran), j: 0.26 + 0.74 * Math.max(0, il(nn, slonce)) - 0.14 * Math.min(0, il(nn, r)) });
     }
   }
   sciany.sort((p, q) => p.z - q.z);
@@ -3330,6 +3401,11 @@ function orbitaKlik(mx, my) {
   if (widokTryb() === 'kula' && orbitaMini(mx, my)) return;
   if (ODDZIAL) return;                                  // śledzenie lotu: cel jest już wybrany
   if (orbita.wiersz < TEX_H) { komunikat('Poczekaj na koniec skanu.'); return; }
+  if (KONSOLA && konsola.punkt) {                       // cel lotu okrętu: każdy punkt planety, także na morzu
+    const q = naSwiatW(mx * Z0, my * Z0); if (!q) return;
+    const [x, y] = swiatNaKm(...q); konsolaWyslij({ typ: 'punkt', x, y });
+    return;
+  }
   if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować. Można ją badać tylko z orbity.'); return; }
   const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
   if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
@@ -3543,6 +3619,7 @@ function petla(t) {
     if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
     orbitaSkan();
     if (orbita.aktywna) { if (!KONSOLA && !zegar.cykl) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    niebKrok();
     if (ODDZIAL && konsola.desant && !ladownik) lotKrok();
     widokKrok(dt); rysujWidok();
   } catch (e) {

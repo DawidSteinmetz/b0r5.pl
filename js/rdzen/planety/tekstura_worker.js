@@ -3,11 +3,11 @@
 // prototyp (teren.js), poza głównym wątkiem, więc okno się nie zacina. Tekstura powstaje coraz dokładniej (SZEROKOSCI).
 //
 //   do Workera: {typ: 'planeta', klucz, wyglad}                  nowa planeta; poprzednie liczenie jest przerywane
-//               {typ: 'kula', klucz, n, lon, lonS}               kula n × n px, tarcza na całą szerokość (kąty w radianach)
+//               {typ: 'kula', klucz, n, lon, lat, lonS}          kula n × n px, tarcza na całą szerokość (kąty w radianach)
 //               {typ: 'dane', klucz}                             najdokładniejsza gotowa tekstura dla WebGL
 //               {typ: 'duza', klucz}                             po SZEROKOSCI policz jeszcze teksturę DUZA dla WebGL
 //   z Workera:  {typ: 'tekstura', klucz, szer}                   gotowa tekstura o tej szerokości
-//               {typ: 'kula', klucz, n, lon, lonS, szer, px}     px: ArrayBuffer RGBA
+//               {typ: 'kula', klucz, n, lon, lat, lonS, szer, px}   px: ArrayBuffer RGBA
 //               {typ: 'dane', klucz, szer, px, barwa}            px: RGBA, alfa = światła miast; barwa gwiazdy (mnożniki)
 //               {typ: 'blad', klucz, tresc}
 
@@ -73,13 +73,13 @@ function planetaNowa(klucz, wyglad) {
   dalej();
 }
 
-function kula({ klucz, n, lon, lonS }) {
+function kula({ klucz, n, lon, lat, lonS }) {
   const q = gotowe.get(klucz);
   if (!q?.tex) return;
   const px = new Uint8ClampedArray(n * n * 4), f = q.barwa;
-  kulaPiksele(px, n, n, n / 2, n / 2, n / 2, lon, 0, lonS, q.tex, true);
+  kulaPiksele(px, n, n, n / 2, n / 2, n / 2, lon, lat, lonS, q.tex, true);
   for (let i = 0; i < px.length; i += 4) { px[i] *= f[0]; px[i + 1] *= f[1]; px[i + 2] *= f[2]; }
-  postMessage({ typ: 'kula', klucz, n, lon, lonS, szer: q.tex.szer, px: px.buffer }, [px.buffer]);
+  postMessage({ typ: 'kula', klucz, n, lon, lat, lonS, szer: q.tex.szer, px: px.buffer }, [px.buffer]);
 }
 
 onmessage = (e) => {

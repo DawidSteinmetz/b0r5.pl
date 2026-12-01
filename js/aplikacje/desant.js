@@ -3,13 +3,16 @@
 
 import { h, wyczysc, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
+import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 
 const IKONA = '<path d="M24 5l5 13 12 9H30l-6 6-6-6H7l12-9z"/><path d="M10 40c8-5 20-5 28 0"/>';
 const ETAPY = { hangar: 'Wyjście z hangaru', dolot: 'Dolot na bliską orbitę', przelot: 'Przelot nad cel', atmosfera: 'Wejście w atmosferę' };
 const ROLE = { mg: 'Dowodzenie: dowództwo', kapitan: 'Dowodzenie: kapitan', zastepca: 'Dowodzenie: pierwszy oficer, kapitana nie ma na pokładzie',
   zaloga: 'Podgląd. Rozkazy wydaje kapitan, a pod jego nieobecność pierwszy oficer.' };
 const ROZKAZY = { marsz: 'Marsz', przeczesz: 'Przeczesywanie terenu', kordon: 'Kordon wokół Sentinela', obrona: 'Obrona okrężna', skan: 'Skan terenu', powrot: 'Powrót pod prom' };
+const FAZY_LOTU = { obrot: 'Obrót na kurs', lot: 'Lot po łuku', powrot: 'Zwrot ku planecie', nad: 'Okręt utrzymuje pozycję' };
 const ODSWIEZ_MS = 10000;
+const km = (v) => { const k = Math.round(v); return (k < 0 ? '−' : '') + String(Math.abs(k)).replace(/\B(?=(\d{3})+$)/g, ' '); };
 const zegar = (s) => { const t = Math.max(0, Math.ceil(s)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 
 export default {
@@ -21,6 +24,8 @@ export default {
   uruchom(w) {
     let d = null, zywy = true, numer = 0, numerPlanu = 0, wRozkazie = false, okret = null, cel = null, plan = null, podglad = null;      // podglad: id desantu, którego oddział pokazuje kula
     let roznica = 0, ramka = null, kluczRamki = '', ponowPo = 0, podpis = '';
+    // Nawigacja (api/lot_nad.php): wpisane współrzędne (tekst), plan lotu, wskazywanie celu na planecie
+    const nav = { x: '', y: '', plan: null, punkt: false, liczy: false, numer: 0, planeta: null };
     w.classList.add('widok-desant');
     const kula = h('div.desant-kula');
     const panel = h('div.desant-panel');
@@ -33,6 +38,8 @@ export default {
     const pokaz = (tekst, rodzaj = 'blad') => { wyczysc(komunikat); if (tekst) komunikat.append(h(`div.komunikat.${rodzaj}`, tekst)); };
     const doKuli = (dane) => ramka?.contentWindow?.postMessage({ zrodlo: 'desant', ...dane }, location.origin);
     const znaczniki = () => doKuli({ typ: 'znaczniki', okret: d.okret.nazwa, niebo: d.niebo, lista: d.desanty.filter((x) => x.planeta_id === d.planeta?.id).map((x) => ({ x: x.x, y: x.y, nazwa: x.nazwa, stan: x.stan })) });
+    const nawigacjaDoKuli = () => doKuli({ typ: 'nawigacja', punkt: nav.punkt && !podglad, plan: nav.plan?.nad || null, lokacje: d.nawigacja?.lokacje || [] });
+    const zapomnijKurs = () => { nav.plan = null; nav.punkt = false; nav.liczy = false; nav.numer++; nawigacjaDoKuli(); };
     const zapomnijCel = () => { cel = plan = null; numerPlanu++; doKuli({ typ: 'bez_celu' }); };
 
     const obserwowany = () => d.desanty.find((x) => x.id === podglad && (x.stan === 'w_locie' || (x.stan === 'na_powierzchni' && x.oddzial)) && x.planeta_id === d.planeta?.id);
@@ -62,8 +69,11 @@ export default {
       d = nowe; roznica = d.teraz - terazS(); okret = d.okret.id;
       ustawKule();
       if (cel && (!d.rozkazy || d.odmowa || podglad)) zapomnijCel();
-      const nowyPodpis = JSON.stringify({ ...d, teraz: 0, niebo: 0, cel, plan, wRozkazie });
-      if (nowyPodpis !== podpis && !panel.contains(document.activeElement?.closest?.('select'))) rysuj();   // nie zwijaj otwartej listy
+      const planetaId = d.nawigacja ? d.planeta.id : null;
+      if (nav.planeta !== planetaId || !d.rozkazy) { if (nav.planeta !== planetaId) { nav.x = nav.y = ''; } nav.planeta = planetaId; zapomnijKurs(); }
+      nawigacjaDoKuli();
+      const nowyPodpis = podpisStanu();
+      if (nowyPodpis !== podpis && !panel.contains(document.activeElement?.closest?.('select, input'))) rysuj();   // nie zwijaj otwartej listy i nie przerywaj wpisywania
       tik();
     }
     async function wczytaj() {
@@ -104,6 +114,61 @@ export default {
         plan = p.czasy; pokaz('');
       } catch (e) { if (!zywy || n !== numerPlanu) return; zapomnijCel(); pokaz(e.message); }
       rysuj();
+    }
+
+    // Liczba wpisana po polsku: spacje między tysiącami, przecinek i minus typograficzny. NaN: to nie liczba.
+    const liczba = (t) => { const s = String(t).replace(/[\s ]/g, '').replace('−', '-').replace(',', '.'); return /^[+-]?\d+(\.\d+)?$/.test(s) ? Number(s) : NaN; };
+    async function policzKurs() {
+      const x = liczba(nav.x), y = liczba(nav.y), n = ++nav.numer;
+      nav.plan = null; nav.punkt = false;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) { nawigacjaDoKuli(); pokaz('Wpisz obie współrzędne w kilometrach, np. 1200 i −350.'); rysuj(); return; }
+      nav.liczy = true; nawigacjaDoKuli(); pokaz(''); rysuj();
+      let odp = null;
+      try { odp = await api('lot_nad_plan', undefined, { okret, planeta_id: d.planeta.id, x, y }); }
+      catch (e) { if (zywy && n === nav.numer) pokaz(e.message); }
+      if (!zywy || n !== nav.numer) return;
+      nav.liczy = false; nav.plan = odp; nawigacjaDoKuli(); rysuj();
+    }
+    const ustawWsp = (x, y) => { nav.x = km(x); nav.y = km(y); };
+    function sekcjaNawigacji() {
+      const n = d.nawigacja; if (!n) return null;
+      const faza = n.lot && globalThis.LotNad.stan(n.lot, teraz()).faza, wDrodze = faza === 'obrot' || faza === 'lot';
+      const pole = (os, opis) => h('label.desant-wsp', h('span', opis), h('input', { type: 'text', inputmode: 'text', autocomplete: 'off', value: nav[os], disabled: wRozkazie,
+        // Zmiana współrzędnych unieważnia policzony kurs: znika razem z przyciskiem, który by go wykonał.
+        oninput: (e) => { nav[os] = e.target.value; if (nav.plan || nav.liczy) { nav.plan = null; nav.liczy = false; nav.numer++; nawigacjaDoKuli(); tresc.querySelector('[data-plan]')?.remove(); } },
+        onkeydown: (e) => { if (e.key === 'Enter') { e.target.blur(); policzKurs(); } } }));
+      const miejsca = n.lokacje.length ? h('select', { 'aria-label': 'Znane miejsce', disabled: wRozkazie,
+        onchange: (e) => { const m = n.lokacje[Number(e.target.value)]; e.target.blur(); if (m) { nav.x = String(m.x).replace('.', ','); nav.y = String(m.y).replace('.', ','); policzKurs(); } } },
+      h('option', { value: '' }, 'znane miejsce…'), ...n.lokacje.map((m, i) => h('option', { value: String(i) }, m.nazwa))) : null;
+      const p = nav.plan;
+      return h('section', h('h2', 'Nawigacja'),
+        h('div.desant-wiersz', h('span', 'Pozycja X / Y'), h('b', { 'data-poz': '' })),
+        n.lot ? h('div', { 'data-lot': '' }, h('div.desant-wiersz', h('span', { 'data-faza': '' }), h('b', { 'data-lot-czas': '' })),
+          h('div.desant-wiersz', h('span', 'Cel X / Y'), h('b', `${km(n.cel[0])} / ${km(n.cel[1])} km`))) : null,
+        d.rozkazy && wDrodze ? h('div.rzad', h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie,
+          onclick: () => { zapomnijKurs(); rozkaz('lot_nad_stop', { okret }, () => 'Okręt zatrzymuje się i zwraca dziób ku planecie.'); } }, 'Zatrzymaj okręt')) : null,
+        ...(d.rozkazy ? [
+          h('div.desant-wspolrzedne', pole('x', 'X, na wschód (km)'), pole('y', 'Y, na północ (km)')),
+          miejsca ? h('div.rzad', miejsca) : null,
+          h('div.rzad',
+            h('button.przycisk.maly', { type: 'button', disabled: wRozkazie || nav.liczy, onclick: policzKurs }, nav.liczy ? 'Komputer liczy…' : 'Oblicz kurs'),
+            ramka && !podglad ? h('button.przycisk.maly.drugi', { type: 'button', 'aria-pressed': String(nav.punkt), disabled: wRozkazie,
+              onclick: () => { nav.punkt = !nav.punkt; if (nav.punkt) { nav.plan = null; nav.liczy = false; nav.numer++; zapomnijCel(); } nawigacjaDoKuli(); rysuj(); } }, nav.punkt ? 'Anuluj wskazywanie' : 'Wskaż na planecie') : null),
+          nav.punkt ? h('div.slaby', 'Dotknij miejsca na planecie. Może to być także morze.') : null,
+          p ? h('div', { 'data-plan': '' },
+            p.kurs_lotu !== null ? wiersz('Kurs', `${String(p.kurs_lotu).padStart(3, '0')}°`) : null,
+            p.obrot ? wiersz('Obrót na kurs', zegar(p.obrot)) : null,
+            p.lot ? wiersz(`Lot po łuku, ${km(p.km)} km`, zegar(p.lot)) : null,
+            p.powrot ? wiersz('Zwrot ku planecie', zegar(p.powrot)) : null,
+            wiersz('Razem', zegar(p.razem)),
+            h('div.rzad',
+              h('button.przycisk', { type: 'button', disabled: wRozkazie, onclick: async () => {
+                if (nav.plan !== p) return;
+                const powod = await rozkaz('lot_nad_start', { okret, planeta_id: d.planeta.id, x: p.x, y: p.y }, () => `Kurs ${p.kurs_lotu === null ? 'bez zmian' : `${String(p.kurs_lotu).padStart(3, '0')}°`}. Okręt rozpoczyna manewr.`);
+                if (zywy && !powod) { zapomnijKurs(); rysuj(); }
+              } }, 'Leć nad współrzędne'),
+              h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie, onclick: () => { zapomnijKurs(); rysuj(); } }, 'Anuluj'))) : null,
+        ] : []).filter(Boolean));
     }
 
     const opisRoli = () => {
@@ -169,9 +234,10 @@ export default {
         rozkaz('desant_zastepca', { okret, login: wybor.value }, (r) => (r.zastepca ? 'Pierwszy oficer wyznaczony.' : 'Pierwszy oficer odwołany.'));
       } }, 'Wyznacz')));
     }
+    const podpisStanu = () => JSON.stringify({ ...d, teraz: 0, niebo: 0, cel, plan, wRozkazie, kurs: [nav.plan, nav.punkt, nav.liczy], faza: d.nawigacja?.lot && globalThis.LotNad.stan(d.nawigacja.lot, teraz()).faza });
     function rysuj() {
       if (!d || !zywy) return;
-      podpis = JSON.stringify({ ...d, teraz: 0, niebo: 0, cel, plan, wRozkazie });
+      podpis = podpisStanu();
       const okrety = d.lista.length > 1 ? h('select', { 'aria-label': 'Okręt', disabled: wRozkazie, onchange: (e) => { okret = Number(e.target.value); pokaz(''); e.target.blur(); wczytaj(); } },
         ...d.lista.map((o) => h('option', { value: o.id }, o.nazwa))) : h('h2', d.okret.nazwa);
       if (d.lista.length > 1) okrety.value = String(d.okret.id);
@@ -182,6 +248,7 @@ export default {
           wiersz('Sentinele w hangarze', `${d.sentinele.w_hangarze} z ${d.sentinele.razem}`)),
         h('section', h('h2', 'Sentinele w akcji'), ...(d.desanty.length ? d.desanty.map(sentinel) : [h('div.slaby', 'Brak.')])),
         sekcjaLadowiska(),
+        sekcjaNawigacji(),
         sekcjaZastepcy(),
       ].filter(Boolean));
       tik();
@@ -208,11 +275,25 @@ export default {
         el.querySelector('[data-pasek]').style.width = doT ? `${Math.min(100, Math.max(0, (t - od) / Math.max(1, doT - od) * 100))}%` : '100%';
         if (doT && t >= doT) koniec = true;
       }
+      const n = d.nawigacja, poz = tresc.querySelector('[data-poz]');
+      if (n && poz) {
+        const s = n.lot ? globalThis.LotNad.stan(n.lot, t) : null, naKm = (st) => km((st / 360) * Math.PI * n.srednica_km);
+        poz.textContent = `${naKm(s ? s.dl : d.niebo.okret.lon)} / ${naKm(s ? s.szer : d.niebo.okret.lat || 0)} km`;
+        const faza = tresc.querySelector('[data-faza]');
+        if (s && faza) {
+          const { od, obrot, lot } = n.lot, do1 = { obrot: od + obrot, lot: od + obrot + lot }[s.faza];
+          if (faza.textContent && faza.textContent !== FAZY_LOTU[s.faza]) koniec = true;          // nowy etap: serwer zna już nowe uprawnienia
+          faza.textContent = FAZY_LOTU[s.faza];
+          tresc.querySelector('[data-lot-czas]').textContent = do1 ? zegar(do1 - t) : s.doKonca > 0 ? zegar(s.doKonca) : '';
+        }
+      }
       if (koniec && performance.now() > ponowPo) { ponowPo = performance.now() + 3000; wczytaj(); }
     }
 
     function odKuli(e) {
       if (!ramka || e.source !== ramka.contentWindow || e.origin !== location.origin || e.data?.zrodlo !== 'planeta' || !d) return;
+      if (e.data.typ === 'gotowa') nawigacjaDoKuli();
+      if (e.data.typ === 'punkt' && nav.punkt && d.rozkazy && !wRozkazie && Number.isFinite(e.data.x) && Number.isFinite(e.data.y)) { ustawWsp(e.data.x, e.data.y); policzKurs(); }
       if (e.data.typ === 'gotowa') { if (podglad) daneOddzialu(); else { znaczniki(); if (!cel) doKuli({ typ: 'bez_celu' }); } }
       if (e.data.typ === 'rozkaz' && podglad) rozkazOddzialu(e.data);
       if (e.data.typ === 'skan' && d.odmowa) wczytaj();             // pierwszy skan odblokowuje desant

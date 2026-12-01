@@ -23,6 +23,9 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 
 ## Stan baz
 
+> **Nieaktualne (sprawdzone 1.12):** tabela pokazuje stan z 29.11, a kolejka sięga już 036. Po imporcie wpisz
+> tu ostatni wykonany numer każdej bazy.
+
 | Baza | Ostatni wykonany numer | Data |
 |---|---|---|
 | `hololink` | 001 | 29\|11\|16 |

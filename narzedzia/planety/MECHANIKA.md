@@ -653,6 +653,8 @@ przerywa lotu.
 
 - **Kula** to prototyp w ramce z `?konsola=1` (`KONSOLA`): bez paneli, wyprawy i własnego lądowania, z czasem 1:1. Ładuje
   się od nowa tylko przy zmianie planety albo jej wyglądu. Skan z orbity zapisuje się jak w rozdz. 22.
+- **Świeża wersja:** serwer nie wysyła `Cache-Control`, więc przeglądarka długo trzymała starą kulę. Strona prototypu jest
+  dlatego na liście w `sw.js`, który zawsze pyta o nią serwer. Porównuje adres bez części po `?` i po `#` (`#z<ziarno>`).
 - **Lądowisko:** kula przekazuje konsoli miejsce, w którym prom naprawdę usiądzie (`ladowiskoPrzy`, ta sama reguła co
   w `wyladuj`). Serwer podaje czasy, a prom startuje dopiero po „Wyślij Sentinela”.
 - **Łączność** ramki z konsolą (`postMessage`): tylko ta sama domena i dokładnie to okno. Kula wysyła `gotowa`, `skan` i

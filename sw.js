@@ -1,11 +1,12 @@
 // Pliki systemu w pamięci tabletu: datapad uruchamia się nawet przy słabym zasięgu.
 // Dane gry (api/) zawsze idą z sieci. Po zmianie plików systemu podbijcie WERSJA.
-const WERSJA = 'hololink-203';
+const WERSJA = 'hololink-204';
 const PLIKI = [
   './', 'index.html', 'manifest.webmanifest', 'css/system.css', 'css/cv.css', 'js/rdzen/eote.js', 'assets/ikona.svg', 'assets/czcionki/aurebesh-original.otf',
   'assets/wnetrza/isd-winda.svg', 'assets/wnetrza/isd-stolowka.svg', 'assets/wnetrza/isd-umywalnia.svg', 'assets/wnetrza/isd-szatnia.svg', 'assets/wnetrza/isd-reaktor.svg', 'assets/wnetrza/isd-korytarz.svg', 'assets/wnetrza/isd-kajuta.svg', 'assets/wnetrza/isd-koszary.svg', 'assets/wnetrza/isd-hangar.svg', 'assets/wnetrza/isd-ambulatorium.svg', 'assets/wnetrza/isd-cela.svg', 'assets/wnetrza/isd-maszynownia.svg', 'assets/wnetrza/isd-centrum.svg', 'assets/wnetrza/isd-zbrojownia.svg', 'assets/wnetrza/isd-magazyn.svg', 'assets/wnetrza/isd-iluminator-okno.svg', 'assets/wnetrza/isd-panorama-okno.svg',
   'assets/frakcje/imperium.webp', 'assets/widoki/rama-okna.webp', 'assets/widoki/rama-isd.webp',
   'js/system.js', 'js/rdzen/api.js', 'js/rdzen/narzedzia.js', 'js/rdzen/urzadzenie.js', 'js/rdzen/scena.js', 'js/rdzen/planety/kula_okna.js', 'js/rdzen/planety/kula_gl.js', 'js/rdzen/planety/tekstura_worker.js', 'js/rdzen/planety/teren.js', 'js/rdzen/astro.js', 'js/rdzen/gwiazdy_tla.js', 'js/rdzen/wskazniki.js', 'js/rdzen/dzwiek.js',
+  'narzedzia/planety/prototyp/',           // kula w konsoli „Desant” i widok z orbity: strona otwierana w ramce albo w nowej karcie
   'js/rdzen/odtwarzacz_dzwiekow.js', 'js/rdzen/dzwieki_baza.js', 'js/rdzen/dzwieki_baza.json', 'narzedzia/dzwieki/osłona_isd_i_1.json', 'js/rdzen/dzwiek_oslon.js',
   'js/rdzen/dzwiek_trafienia.js', 'js/rdzen/dzwiek_wystrzalu.js', 'js/rdzen/oslony_worklet.js',
   'js/aplikacje/holonet.js', 'js/aplikacje/dekoder.js', 'js/aplikacje/kalendarz.js', 'js/aplikacje/symulacje.js', 'js/aplikacje/konsole.js', 'js/aplikacje/mostek.js', 'js/rdzen/kultury.js',
@@ -38,7 +39,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).catch(() => new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })));
     return;
   }
-  url.search = '';
+  url.search = ''; url.hash = '';          // np. prototyp/?konsola=1#z123: adres strony w ramce ma też część po #
   if (e.request.method !== 'GET' || !NASZE.has(url.href)) return;
   // Najpierw sieć (świeże pliki), pamięć tylko gdy sieci brak. no-cache: przeglądarka zawsze pyta serwer (304, gdy plik
   // się nie zmienił) — bez tego telefon potrafi dniami brać stary plik z własnej pamięci HTTP.

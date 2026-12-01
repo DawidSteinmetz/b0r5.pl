@@ -357,6 +357,7 @@ function wierszTekstury(d, sw, szer, wys, v) {
 
 // Kula w rzucie ortograficznym: d (RGBA, w × h), środek cx, cy i promień R w pikselach. lon, lat: punkt pośrodku tarczy,
 // lonS: długość, nad którą stoi słońce (nad równikiem), w radianach. tex: {d, sw, szer, wys} z wierszTekstury.
+// Ten sam wzór światła ma shader w kula_gl.js (okno z dalszych orbit): zmiany rób w obu miejscach.
 // okno = true (okno mostka): tekstura wygładzona, a piksele poza tarczą powtarzają jej brzeg (tarczę przycina scena).
 function kulaPiksele(d, w, h, cx, cy, R, lon0, lat0, lonS, tex, okno = false) {
   const c = Math.cos(lat0), s = Math.sin(lat0), { d: t, sw: miasta, szer, wys } = tex;

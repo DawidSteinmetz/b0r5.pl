@@ -748,10 +748,32 @@ dnia na powierzchni i miejsca księżyców. Gdy planety nie ma jeszcze na mapie,
   rysowane z typu obracają się po staremu.
 - Słońce stoi nad równikiem, tak jak w oknie dotychczas. Pory roku (`nachylenie`) są tylko w lokacjach.
 
-**Rysowanie** (`kula_okna.js`, `tekstura_worker.js`): wszystko liczy Worker, więc okno się nie zacina. Tekstura ma kolejno
+**Rysowanie** (`kula_okna.js`, `tekstura_worker.js`) na bliskiej orbicie i wszędzie tam, gdzie nie ma WebGL (z dalszych orbit
+rysuje on, rozdz. 30): wszystko liczy Worker, więc okno się nie zacina. Tekstura ma kolejno
 192, 768 i 1536 px szerokości (na komputerze gotowe po ok. 0,05, 0,7 i 3,5 s). Do pierwszego obrazu tarcza jest ciemna.
 Obraz tarczy ma do 768 px i powstaje na nowo tylko po obrocie albo zmianie światła o pół piksela, zmianie rozmiaru albo
 gdy jest dokładniejsza tekstura. Gdy Worker zawiedzie, okno rysuje planetę z typu, a błąd trafia do konsoli przeglądarki.
 
-**Dalej:** etap B (WebGL na średniej i dalekiej orbicie) i etap C (bliska orbita, po teście B na tabletach). Z bliskiej
-orbity teren jest już prawdziwy, ale rozmyty, a rzut pokazuje całą półkulę zamiast jej fragmentu pod okrętem.
+## 30. Planeta w oknie mostka: WebGL z dalszych orbit
+
+Na średniej i dalekiej orbicie oraz z krawędzi układu tarczę planety z ziarna rysuje WebGL 2 (`js/rdzen/planety/kula_gl.js`,
+etap B, 1.12.2026). Bez zmian w SQL i na serwerze. Teksturę nadal liczy Worker. Kiedy okno zna teren, opisuje rozdz. 29.
+
+- **Płótno** WebGL jest poza stroną, a scena wkleja z niego tarczę pod ramę okna, tak samo jak obraz z Workera. Tarcza ma
+  dokładnie tyle pikseli, ile zajmuje na ekranie (do 2048). Rysuje się na nowo po zmianie rozmiaru lub tekstury albo gdy
+  obrót lub światło zmienią się o ćwierć piksela.
+- **Światło:** shader powtarza wzór z `kulaPiksele` w `teren.js`. **Zmiany trzeba robić w obu miejscach.** Na 3 planetach
+  średnia różnica między shaderem a `kulaPiksele` to 0,15–0,6 na 255, a jasność różni się najwyżej o 1%. Pojedyncze piksele
+  różnią się bardziej, bo karta wygładza zmniejszaną teksturę (mipmapy i filtr anizotropowy). Z daleka łagodzi to też
+  światła miast.
+- **Duża tekstura** 3072 px powstaje tylko dla tarczy większej niż 640 px (na komputerze po ok. 7 s). Wcześniej i na mniejszej
+  tarczy używana jest tekstura do 1536 px. Worker oddaje dużą od razu i jej nie trzyma, więc po powrocie do planety albo
+  po utracie karty liczy ją od nowa. Karta dostaje tekstury po kawałku, do 1 MB na klatkę.
+- **Zapas:** bez sprzętowego WebGL 2, po błędzie shadera albo gdy karta nie przyjmie tekstury, rysuje Worker (rozdz. 29),
+  do ponownego wczytania strony. Gdy system zabierze kartę (np. po przełączeniu aplikacji na tablecie), Worker rysuje
+  tylko do jej powrotu. Błędy trafiają do konsoli przeglądarki.
+- **Koszt na komputerze** (Radeon 780M, okno 1800 × 1800): wklejenie tarczy 560 px razem z tłem trwa 1,1 ms, tyle samo co
+  obrazu z Workera, a z rysowaniem w każdej klatce ok. 1,4 ms. Na tabletach jeszcze niemierzone.
+
+**Dalej:** etap C (bliska orbita) po teście B na tabletach. Z bliskiej orbity teren jest już prawdziwy, ale rozmyty, a rzut
+pokazuje całą półkulę zamiast jej fragmentu pod okrętem. Będą potrzebne perspektywa i kafelki terenu.

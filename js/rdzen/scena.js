@@ -605,13 +605,14 @@ export function utworzScene(canvas) {
     planeta.tekstura = teksturaPlanety(typ, dt, ziarno);
     planeta.swiatla = TYPY_PLANET[typ].swiatla ? teksturaSwiatel(dt, ziarno) : null;
   }
-  // Planeta z ziarna (`widok.wyglad`): płótno tarczy, null (jeszcze się liczy) albo false (zwykła planeta z typu).
+  // Planeta z ziarna (`widok.wyglad`): wycinek płótna z tarczą, null (jeszcze się liczy) albo false (zwykła planeta z typu).
+  // Z bliskiej orbity rysuje ją Worker, z dalszych WebGL (MECHANIKA.md 30).
   // Teren i obrót z cyklu planety, światło od jej słońca: to samo co na kuli w konsoli „Desant”.
   function tarczaZZiarna(k, srednicaPx) {
     const { wyglad, cykl } = stan.widok || {};
     if (!wyglad || !k || !(cykl?.doba_h > 0)) return false;
     const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
-    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t));
+    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), stan.odleglosc !== 'blisko');
   }
 
   // ---------- warstwy ----------
@@ -1028,7 +1029,7 @@ export function utworzScene(canvas) {
         opis: TYPY_PLANET[typ]?.nazwa || '', km: sr / 2 + wysokoscOrbity(sr), r: Math.max(R, 6) } });
     }
     const info = TYPY_PLANET[typ];
-    const tarcza = tarczaZZiarna(k, d * dpr);
+    const tarcza = tarczaZZiarna(k, R * 2 * dpr);
     const atmosfera = tarcza === false ? info.atmosfera : ATMOSFERA_Z_ZIARNA;
     ctx.save();
     ctx.globalAlpha = pojawienie;
@@ -1046,7 +1047,7 @@ export function utworzScene(canvas) {
     if (tarcza !== false) {                                     // z ziarna: obraz tarczy jest już oświetlony
       ctx.fillStyle = '#05080e';                                // zanim Worker policzy pierwszy obraz: ciemna tarcza
       ctx.fill();
-      if (tarcza) { ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.drawImage(tarcza, cx - R, cy - R, R * 2, R * 2); }
+      if (tarcza) { ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.drawImage(tarcza.plotno, tarcza.x, tarcza.y, tarcza.n, tarcza.n, cx - R, cy - R, R * 2, R * 2); }
       ctx.restore();
       return;
     }

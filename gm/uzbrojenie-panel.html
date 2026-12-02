@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#05080a">
+  <title>Uzbrojenie Kom'rka — podgląd z symulacją</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #020405; overflow: hidden; }
+    #okno { position: absolute; inset: 0; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+    #gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #kokpit { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+    #przyciemnienie { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.65) 70%); pointer-events: none; }
+    #panel { position: absolute; left: 50%; bottom: 1vh; transform: translateX(-50%); width: min(96vw, 160vh); filter: drop-shadow(0 -10px 30px rgba(0,0,0,.8)); }
+    #panel svg { display: block; width: 100%; height: auto; }
+    #legenda { position: absolute; top: 10px; left: 12px; color: #ffb347; font: 12px Consolas, monospace; background: rgba(0,0,0,.6); padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; }
+    #legenda button { margin-left: 8px; font: inherit; color: inherit; background: #120d06; border: 1px solid #5a3d14; border-radius: 3px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="okno"><canvas id="gwiazdy"></canvas><img id="kokpit" alt=""><div id="przyciemnienie"></div></div>
+  <div id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legenda">Kom'rk · podgląd uzbrojenia (dane symulowane; w grze: stanowisko 5 kokpitu)
+    <button id="ladowisko" type="button">lądowisko</button><button id="podglad" type="button">tylko odczyt</button></div>
+<script type="module">
+// Podgląd pulpitu uzbrojenia (js/aplikacje/uzbrojenie_panel.js) bez serwera: radar, rakiety i moc reaktora symulowane w tej karcie.
+import { utworzPanelUzbrojenia, NASTAWY_DOMYSLNE, poprawNastawy, poborUzbrojenia, RAKIETY } from '../js/aplikacje/uzbrojenie_panel.js';
+import { gwiazdyZaSzyba, OKNO_KOMRK } from '../js/aplikacje/kokpit_panel.js';
+
+document.getElementById('kokpit').src = OKNO_KOMRK;
+gwiazdyZaSzyba(document.getElementById('gwiazdy'));
+const teraz = () => Math.floor(Date.now() / 1000);
+const S = { nastawy: NASTAWY_DOMYSLNE(), ladowisko: false, sterowanie: true, rakiety: [5, 9], t0: Date.now() };
+function radar() {
+  const t = (Date.now() - S.t0) / 1000;
+  return { zasieg_pc: 0.5, kontakty: [
+    { klucz: '101', nazwa: 'Łowca Vexa', klasa: 'Z-95', strona: 'wrog', pc: 0.18 + 0.03 * Math.sin(t / 9), namiar: 12 + 8 * Math.sin(t / 13), blisko: false },
+    { klucz: '102', nazwa: 'Skrzydłowy Dren', klasa: 'Z-95', strona: 'wrog', pc: 0.33, namiar: -38 + 4 * Math.cos(t / 11), blisko: false },
+    { klucz: '7', nazwa: 'Iskra', klasa: "Kom'rk", strona: 'wlasny', pc: 0.09, namiar: -6, blisko: false },
+    { klucz: '55', nazwa: 'Frachtowiec Ord', klasa: 'GR-75', strona: 'neutralny', pc: 0.41, namiar: 61, blisko: false },
+    { klucz: '90', nazwa: 'Patrol', klasa: 'Arquitens', strona: 'nieznany', pc: 0.27, namiar: 150, blisko: false },
+  ] };
+}
+function stan() {
+  return {
+    teraz: teraz(), statek: { id: 1, nazwa: 'Tracyn', klasa: "Kom'rk", planeta: 'Concord Dawn', ladowisko: S.ladowisko }, sterowanie: S.sterowanie,
+    nastawy: S.nastawy, rakiety: { wyrzutnia: S.rakiety[0], zapas: S.rakiety[1], maks: RAKIETY },
+    pobor: +poborUzbrojenia(S.nastawy, 900).toFixed(4), oslony_pobor: 0.12, oslony_hz: 900, moc: 0.72, podzial: { naped: 0.5, oslony: 0.3 },
+    radar: radar(), alarm: null,
+  };
+}
+async function akcja(op) {
+  await new Promise((r) => setTimeout(r, 200));
+  if (op === 'uzupelnij') {
+    if (!S.ladowisko) throw new Error('Rakiety uzupełnia obsługa naziemna na lądowisku.');
+    S.rakiety = [...RAKIETY];
+    odswiez();
+    return { ok: true, komunikat: `Obsługa naziemna uzupełniła rakiety: wyrzutnia ${RAKIETY[0]}, zapas ${RAKIETY[1]}.`, ...stan() };
+  }
+  throw new Error('Nieznane polecenie uzbrojenia.');
+}
+const panel = utworzPanelUzbrojenia(document.getElementById('svg'), { zmiana: (n) => { S.nastawy = poprawNastawy(n); odswiez(); }, akcja, odswiez: () => odswiez() });
+function odswiez() { panel.ustaw({ nastawy: S.nastawy, dane: stan() }); }
+document.getElementById('ladowisko').onclick = (e) => { S.ladowisko = !S.ladowisko; if (S.ladowisko) S.nastawy = { ...S.nastawy, uzbrojone: false }; e.target.textContent = S.ladowisko ? 'w przestrzeni' : 'lądowisko'; odswiez(); };
+document.getElementById('podglad').onclick = (e) => { S.sterowanie = !S.sterowanie; e.target.textContent = S.sterowanie ? 'tylko odczyt' : 'sterowanie'; odswiez(); };
+odswiez();
+setInterval(odswiez, 2000);
+window.panel = panel; window.S = S;
+</script>
+</body>
+</html>

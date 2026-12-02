@@ -11,6 +11,7 @@ import { utworzPanelReaktora } from './reaktor_panel.js';
 import { utworzPanelBiblioteki } from './biblioteka_panel.js';
 import { utworzPanelNawigacji } from './nawigacja_panel.js';
 import { utworzPanelMaszynowni } from './maszynownia_panel.js';
+import { utworzPanelUzbrojenia } from './uzbrojenie_panel.js';
 
 const ODSWIEZ_MS = 6000;
 const ZAPIS_PO_MS = 400;
@@ -69,7 +70,12 @@ export const STANOWISKA = [
       return { nastawy, dane: n, radar: d.radar, teraz: n.teraz + (Date.now() - (n._pobrano || pobrano)) / 1000 };
     },
     poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.nawigacja = r; } } },
-  { id: 'wolne5', nazwa: 'Wolne' },
+  // Uzbrojenie: grupy broni, tryb ognia, cel z radaru, przełącznik UZBROJENIE; rakiety przez srodki.akcja.
+  { id: 'uzbrojenie', nazwa: 'Uzbrojenie', klucz: 'uzbrojenie', zrodlo: 'kokpit_uzbrojenie', zapis: 'kokpit_uzbrojenie',
+    blad: 'Nie udało się zapisać nastaw uzbrojenia.', podglad: 'Podgląd: uzbrojeniem steruje właściciel statku albo kapitan.',
+    utworz: (svg, zmiana, srodki) => utworzPanelUzbrojenia(svg, { zmiana, akcja: srodki.akcja, odswiez: srodki.odswiez }),
+    dane: (d, nastawy) => ({ nastawy, dane: d.uzbrojenie }),
+    poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.uzbrojenie = r; } } },
   // Biblioteka ma własne źródło danych (pobierane, gdy stanowisko jest na wierzchu) i działania przez srodki.akcja.
   { id: 'archiwum', nazwa: 'Biblioteka i archiwum', klucz: 'biblioteka', zrodlo: 'kokpit_biblioteka', zapis: 'kokpit_biblioteka', wysoki: true,
     blad: 'Nie udało się zapisać nastaw biblioteki.', podglad: '',

@@ -16,6 +16,9 @@
 //   GET  api/?a=kokpit_maszynownia         → stanowisko 3, maszynownia: podzespoły, napęd, paliwo, naprawa polowa, stocznia,
 //                                          alarm okrętu, nastawy (pulpit: js/aplikacje/maszynownia_panel.js)
 //   POST api/?a=kokpit_maszynownia {op, …} nastawy {nastawy} | napraw {podzespol} | stocznia | odbierz | alarm {poziom, powod}
+//   GET  api/?a=kokpit_uzbrojenie          → stanowisko 5, uzbrojenie: nastawy grup broni, rakiety, pobór, moc reaktora,
+//                                          radar (cele), alarm (pulpit: js/aplikacje/uzbrojenie_panel.js)
+//   POST api/?a=kokpit_uzbrojenie {op, …}  nastawy {nastawy} (właściciel albo kapitan) | uzupelnij (rakiety, na lądowisku)
 //
 // Panel działa w kokpicie (sterowni) statku klasy Kom'rk; poza kokpitem przychodzi tylko `odmowa`.
 // Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
@@ -986,6 +989,121 @@ function kokpit_masz_dzialaj(array $u, array $o, string $op, array $we): string
     blad('Nieznane polecenie maszynowni.');
 }
 
+// ---------- uzbrojenie (stanowisko 5) ----------
+// Nastawy uzbrojenia: grupy broni (włączona, Hz, stożek ostrzału), tryb ognia, cel z radaru, synchronizacje
+// (osłony, radar, IFF), przełącznik UZBROJENIE i zapas rakiet. Poza bitwą broń nie strzela (MECHANIKA.md 11.5:
+// rozkazy baterii działają tylko w symulacji): pulpit szykuje statek do walki, a uzbrojone baterie biorą moc reaktora
+// jak osłony (kokpit_pobor_uzbrojenia, doliczany do obciążenia w api/sceny.php). Na lądowisku broń jest zablokowana;
+// rakiety uzupełnia tam obsługa naziemna. Dokument `kokpit_uzbrojenie_<id statku>`.
+// Mechanika jak w js/aplikacje/uzbrojenie_panel.js (GRUPY, TRYBY, poborUzbrojenia): zmiana tu = zmiana tam.
+
+const KOKPIT_UZBR_GRUPY = [
+    'dziob' => ['hz' => true, 'stozki' => [15, 30], 'pobor' => 0.10],
+    'wiez_g' => ['hz' => true, 'stozki' => [30, 60, 360], 'pobor' => 0.05],
+    'wiez_d' => ['hz' => true, 'stozki' => [30, 60, 360], 'pobor' => 0.05],
+    'rakiety' => ['hz' => false, 'stozki' => [30, 60], 'pobor' => 0.01],
+    'jon' => ['hz' => true, 'stozki' => [15, 30], 'pobor' => 0.08],
+];
+const KOKPIT_UZBR_TRYBY = ['salwa' => 1.0, 'pojedynczy' => 0.6, 'zaporowy' => 1.3, 'wstrzymaj' => 0.15];
+const KOKPIT_UZBR_RAKIETY = [8, 16]; // wyrzutnia, zapas
+
+function kokpit_uzbr_dok(int $id): string
+{
+    return 'kokpit_uzbrojenie_' . $id;
+}
+
+function kokpit_uzbr_nastawy_popraw($n): array
+{
+    $n = is_array($n) ? $n : [];
+    $g = is_array($n['grupy'] ?? null) ? $n['grupy'] : [];
+    $w = ['grupy' => []];
+    foreach (KOKPIT_UZBR_GRUPY as $k => $def) {
+        $x = is_array($g[$k] ?? null) ? $g[$k] : [];
+        $hz = is_numeric($x['hz'] ?? null) ? (float) $x['hz'] : 600;
+        $s = is_numeric($x['stozek'] ?? null) ? (int) $x['stozek'] : 0;
+        $w['grupy'][$k] = ['wl' => array_key_exists('wl', $x) ? (bool) $x['wl'] : $k !== 'jon',
+            'hz' => (int) (round(max(0.0, min((float) KOKPIT_HZ_MAKS, $hz)) / 10) * 10),
+            'stozek' => max(0, min(count($def['stozki']) - 1, $s))];
+    }
+    $w['grupa'] = array_key_exists((string) ($n['grupa'] ?? ''), KOKPIT_UZBR_GRUPY) ? (string) $n['grupa'] : 'dziob';
+    $w['tryb'] = array_key_exists((string) ($n['tryb'] ?? ''), KOKPIT_UZBR_TRYBY) ? (string) $n['tryb'] : 'wstrzymaj';
+    $w['uzbrojone'] = !empty($n['uzbrojone']);
+    $sy = is_array($n['sync'] ?? null) ? $n['sync'] : [];
+    $w['sync'] = ['oslony' => !empty($sy['oslony']), 'radar' => !empty($sy['radar']), 'iff' => !array_key_exists('iff', $sy) || !empty($sy['iff'])];
+    $cel = trim((string) ($n['cel'] ?? ''));
+    $w['cel'] = $cel === '' ? null : mb_substr($cel, 0, 64);
+    return $w;
+}
+
+// Średni Hz przednich ćwiartek osłon (synchronizacja baterii z osłonami).
+function kokpit_uzbr_hz_oslon(int $id): int
+{
+    $o = kokpit_nastawy($id);
+    return (int) round(($o['hz']['LP'] + $o['hz']['PP']) / 2);
+}
+
+// Pobór uzbrojenia jako część mocy reaktora (0–~0,38); 0, gdy broń zabezpieczona albo nikt nie ustawiał pulpitu.
+function kokpit_pobor_uzbrojenia(int $id, ?array $n = null): float
+{
+    if ($n === null) {
+        $d = wczytaj(kokpit_uzbr_dok($id), []);
+        if (!is_array($d['nastawy'] ?? null)) return 0.0;
+        $n = kokpit_uzbr_nastawy_popraw($d['nastawy']);
+    }
+    if (!$n['uzbrojone']) return 0.0;
+    $hzOslon = $n['sync']['oslony'] ? kokpit_uzbr_hz_oslon($id) : null;
+    $suma = 0.0;
+    foreach (KOKPIT_UZBR_GRUPY as $k => $def) {
+        $g = $n['grupy'][$k];
+        if (!$g['wl']) continue;
+        $hz = $def['hz'] ? ($hzOslon ?? $g['hz']) / KOKPIT_HZ_MAKS : 1.0;
+        $suma += $def['pobor'] * $hz * KOKPIT_UZBR_TRYBY[$n['tryb']];
+    }
+    return $suma;
+}
+
+function kokpit_uzbrojenie(array $u): array
+{
+    $teraz = czas_teraz();
+    if (function_exists('floty_aktualizuj_ruch')) floty_aktualizuj_ruch();
+    $o = kokpit_statek($u);
+    if (!$o) return ['statek' => null, 'teraz' => $teraz];
+    $id = (int) $o['id'];
+    $ladowisko = !empty($o['ladowisko_id']);
+    $w = ['teraz' => $teraz, 'statek' => ['id' => $id, 'nazwa' => (string) $o['nazwa'], 'klasa' => (string) ($o['klasa'] ?? ''),
+        'planeta' => (string) ($o['planeta'] ?? '') ?: null, 'ladowisko' => $ladowisko]];
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
+    $d = wczytaj(kokpit_uzbr_dok($id), []);
+    $n = kokpit_uzbr_nastawy_popraw($d['nastawy'] ?? null);
+    $r = is_array($d['rakiety'] ?? null) ? $d['rakiety'] : KOKPIT_UZBR_RAKIETY;
+    $reaktor = kokpit_reaktor_nastawy($id);
+    return $w + ['sterowanie' => kokpit_rozkazy($u, $o), 'nastawy' => $n,
+        'rakiety' => ['wyrzutnia' => max(0, min(KOKPIT_UZBR_RAKIETY[0], (int) ($r[0] ?? 0))), 'zapas' => max(0, min(KOKPIT_UZBR_RAKIETY[1], (int) ($r[1] ?? 0))),
+            'maks' => KOKPIT_UZBR_RAKIETY],
+        'pobor' => round(kokpit_pobor_uzbrojenia($id, $n), 4), 'oslony_pobor' => round(kokpit_pobor_oslon($id), 4),
+        'oslony_hz' => kokpit_uzbr_hz_oslon($id), 'moc' => round(kokpit_moc_reaktora($id) ?? KOKPIT_REAKTOR_MOC_NOM, 4),
+        'podzial' => $reaktor['podzial'], 'radar' => kokpit_radar($u, $o), 'alarm' => kokpit_masz_alarm($id)];
+}
+
+function kokpit_uzbr_dzialaj(array $u, array $o, string $op, array $we): string
+{
+    $id = (int) $o['id'];
+    $ladowisko = !empty($o['ladowisko_id']);
+    if ($op === 'uzupelnij') {
+        // Uzupełnienie rakiet: obsługa naziemna na lądowisku, zamawia każdy w kokpicie.
+        if (!$ladowisko) blad('Rakiety uzupełnia obsługa naziemna na lądowisku.');
+        zmien(kokpit_uzbr_dok($id), function (&$x) { $x = is_array($x) ? $x : []; $x['rakiety'] = KOKPIT_UZBR_RAKIETY; return $x; });
+        return 'Obsługa naziemna uzupełniła rakiety: wyrzutnia ' . KOKPIT_UZBR_RAKIETY[0] . ', zapas ' . KOKPIT_UZBR_RAKIETY[1] . '.';
+    }
+    if ($op !== 'nastawy') blad('Nieznane polecenie uzbrojenia.');
+    if (!kokpit_rozkazy($u, $o)) blad('Uzbrojeniem steruje właściciel statku albo jego kapitan.', 403);
+    $n = kokpit_uzbr_nastawy_popraw($we['nastawy'] ?? null);
+    $komunikat = '';
+    if ($n['uzbrojone'] && $ladowisko) { $n['uzbrojone'] = false; $komunikat = 'Na lądowisku broń jest zablokowana.'; }
+    zmien(kokpit_uzbr_dok($id), function (&$x) use ($n, $u) { $x = is_array($x) ? $x : []; $x['nastawy'] = $n; $x['kto'] = (string) $u['login']; return $x; });
+    return $komunikat;
+}
+
 // ---------- obsługa ----------
 
 // Statek, przy którym postać może pracować na konsoli (w kokpicie), albo odpowiedź bez statku / z odmową.
@@ -1005,13 +1123,14 @@ function kokpit_stan(array $u): array
 
 function obsluz_kokpit(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia'], true)) return;
-    if (!in_array($akcja, ['kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia'], true) && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
+    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia', 'kokpit_uzbrojenie'], true)) return;
+    if (!in_array($akcja, ['kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia', 'kokpit_uzbrojenie'], true) && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();
     if ($akcja === 'kokpit_stan') odpowiedz(kokpit_stan($u));
     if ($akcja === 'kokpit_biblioteka' && !$post) odpowiedz(kokpit_biblioteka($u));
     if ($akcja === 'kokpit_nawigacja' && !$post) odpowiedz(kokpit_nawigacja($u));
     if ($akcja === 'kokpit_maszynownia' && !$post) odpowiedz(kokpit_maszynownia($u));
+    if ($akcja === 'kokpit_uzbrojenie' && !$post) odpowiedz(kokpit_uzbrojenie($u));
 
     $o = kokpit_statek($u);
     if (!$o) blad("Nie jesteś na pokładzie Kom'rka.", 409);
@@ -1034,6 +1153,12 @@ function obsluz_kokpit(string $akcja, bool $post): void
         $we = wejscie();
         $komunikat = kokpit_masz_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
         odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_maszynownia($u));
+    }
+    if ($akcja === 'kokpit_uzbrojenie') {
+        // Nastawy — kto steruje statkiem; uzupełnienie rakiet — każdy w kokpicie (kokpit_uzbr_dzialaj).
+        $we = wejscie();
+        $komunikat = kokpit_uzbr_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
+        odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_uzbrojenie($u));
     }
     if ($akcja === 'kokpit_reaktor') {
         if (!kokpit_rozkazy($u, $o)) blad('Reaktorem steruje właściciel statku albo jego kapitan.', 403);

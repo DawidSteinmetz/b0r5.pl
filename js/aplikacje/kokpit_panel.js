@@ -141,8 +141,8 @@ export function utworzPanelKomrk(svg, opcje = {}) {
     hzEt[k] = txt(A, RX + Math.cos(sr) * (RO + 14), RY + Math.sin(sr) * (RO + 14) + 3, '', { 'font-size': 9, 'text-anchor': Math.cos(sr) < 0 ? 'end' : 'start', fill: K.jasny });
   }
   // sylwetka Kom'rka (dziób w górę)
-  el('path', { d: KOMRK.map(([x, y], i) => `${i ? 'L' : 'M'}${RX + y * 32},${RY - x * 32}`).join(' ') + ' Z', fill: K.stal, stroke: K.jasny, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, A);
-  el('circle', { cx: RX, cy: RY + 9, r: 2.5, fill: K.zielJ }, A);
+  el('path', { d: KOMRK.map(([x, y], i) => `${i ? 'L' : 'M'}${RX + y * 20},${RY - x * 20}`).join(' ') + ' Z', fill: K.stal, stroke: K.jasny, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, A);
+  el('circle', { cx: RX, cy: RY + 6, r: 2, fill: K.zielJ }, A);
 
   // odczyty burt (bez ramek): lewa x 222–462, prawa 914–1154 (lustrzanie)
   function burta(s) {

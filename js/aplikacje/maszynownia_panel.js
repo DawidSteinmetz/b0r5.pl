@@ -145,7 +145,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   txt(ekran, EKRAN.x0 + 16, EKRAN.y0 + 28, 'PRZEKRÓJ STATKU', { 'font-size': 18, fill: K.biel, 'letter-spacing': 2 });
   el('line', { x1: 770, y1: EKRAN.y0 + 14, x2: 770, y2: 380, stroke: K.linia, 'stroke-dasharray': '2 4' }, ekran);
   // statek (widok z góry, dziób w prawo): sylwetka Gauntleta z sylwetka_komrk.js, L = pół długości w px
-  const S = { cx: 512, cy: 236, L: 125 };
+  const S = { cx: 512, cy: 236, L: 80 };
   const P = (f, s) => [S.cx + f * S.L, S.cy + s * S.L];
   const kadlubD = KOMRK.map(([f, s], i) => `${i ? 'L' : 'M'}${P(f, s).join(' ')}`).join(' ') + ' Z';
   const strefyG = g(ekran);
@@ -158,7 +158,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     komputer: el('rect', { x: kx0, y: ky0, width: kx1 - kx0, height: ky1 - ky0, rx: 4, 'stroke-width': 2.5 }, strefyG),
   };
   // dysze: rufa piasty i tylne krawędzie skrzydeł
-  for (const [f, s] of [[-0.9, 0], [-1.02, -0.6], [-1.02, 0.6]]) { const [x, y] = P(f, s); el('circle', { cx: x, cy: y, r: 9, fill: '#ffb347', opacity: 0.35, filter: `url(#${p}poswiata)` }, strefyG); }
+  for (const [f, s] of [[-0.9, 0], [-1.02, -0.6], [-1.02, 0.6]]) { const [x, y] = P(f, s); el('circle', { cx: x, cy: y, r: 6, fill: '#ffb347', opacity: 0.35, filter: `url(#${p}poswiata)` }, strefyG); }
   el('path', { d: `M${P(-0.32, 0).join(' ')} L${P(0.18, 0).join(' ')}`, stroke: K.linia, 'stroke-dasharray': '3 5' }, strefyG);
   const ikonyStref = g(ekran);
   const skanLinia = el('rect', { x: 330, y: EKRAN.y0 + 30, width: 6, height: 320, fill: K.jasny, opacity: 0, filter: `url(#${p}poswiata)` }, ekran);

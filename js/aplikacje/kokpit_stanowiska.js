@@ -103,11 +103,12 @@ export function uruchomKokpit(w, start = 0) {
   const miejsce = h('div.kokpit-panel');
   const nazwa = h('div.kokpit-nazwa');
   const komunikat = h('div.kokpit-komunikat', { role: 'status', hidden: true });
-  const numer = h('span.kokpit-stanowisko');
+  // podpisy strzałek: dokąd prowadzi strzałka (widoczne po najechaniu, css .kokpit-dalej:hover + .kokpit-stanowisko)
+  const numer = h('span.kokpit-stanowisko'), numerWstecz = h('span.kokpit-stanowisko');
   const dalej = h('button.kokpit-dalej', { type: 'button', title: 'Następne stanowisko', 'aria-label': 'Następne stanowisko', onclick: () => przelacz((i + 1) % STANOWISKA.length) }, '›');
   const wstecz = h('button.kokpit-dalej.kokpit-wstecz', { type: 'button', title: 'Poprzednie stanowisko', 'aria-label': 'Poprzednie stanowisko', onclick: () => przelacz((i - 1 + STANOWISKA.length) % STANOWISKA.length) }, '‹');
   w.append(h('div.kokpit', plotno, h('img.kokpit-okno', { src: OKNO_KOMRK, alt: '' }), h('div.kokpit-cien'), miejsce, nazwa, komunikat,
-    h('div.kokpit-przelacznik', numer, dalej), h('div.kokpit-przelacznik.kokpit-przelacznik-lewy', wstecz)));
+    h('div.kokpit-przelacznik', dalej, numer), h('div.kokpit-przelacznik.kokpit-przelacznik-lewy', wstecz, numerWstecz)));
   const zatrzymajGwiazdy = gwiazdyZaSzyba(plotno);
 
   const pokaz = (tekst) => { komunikat.hidden = !tekst; komunikat.textContent = tekst || ''; };
@@ -139,7 +140,9 @@ export function uruchomKokpit(w, start = 0) {
   }
   function opisz() {
     const s = st();
-    numer.textContent = `${i + 1}/${STANOWISKA.length} · ${s.nazwa}`;
+    const podpis = (k) => `${k + 1}/${STANOWISKA.length} · ${STANOWISKA[k].nazwa}`;
+    numer.textContent = podpis((i + 1) % STANOWISKA.length);
+    numerWstecz.textContent = podpis((i - 1 + STANOWISKA.length) % STANOWISKA.length);
     wyczysc(nazwa);
     if (d?.statek) nazwa.append(h('b', d.statek.nazwa), h('span', `${d.statek.klasa || 'Kom\'rk'} · ${s.nazwa.toLowerCase()}`));
     if (!d) return;

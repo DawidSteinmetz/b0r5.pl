@@ -612,13 +612,13 @@ export function utworzScene(canvas) {
     planeta.swiatla = TYPY_PLANET[typ].swiatla ? teksturaSwiatel(dt, ziarno) : null;
   }
   // Planeta z ziarna (`widok.wyglad`): wycinek płótna z tarczą, null (jeszcze się liczy) albo false (zwykła planeta z typu).
-  // Z bliskiej orbity rysuje ją Worker, z dalszych WebGL (MECHANIKA.md 30).
+  // Rysuje ją WebGL, a bez niego Worker (MECHANIKA.md 30).
   // Teren i obrót z cyklu planety, światło od jej słońca: to samo co na kuli w konsoli „Desant”.
   function tarczaZZiarna(k, srednicaPx) {
     const { wyglad, cykl } = stan.widok || {};
     if (!wyglad || !k || !(cykl?.doba_h > 0)) return false;
     const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
-    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), stan.odleglosc !== 'blisko', k.szer);
+    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), true, k.szer);
   }
 
   // ---------- warstwy ----------

@@ -7,6 +7,9 @@ import { utworzKuleGl } from './kula_gl.js';
 
 const N_MIN = 16, N_MAKS = 768;        // bok obrazu tarczy z Workera (px); większą tarczę scena powiększa
 const DUZA = 3072, DUZA_OD = 640;      // dokładniejsza tekstura, tylko dla WebGL i tarczy od tylu pikseli
+// Duża tekstura to ok. 25 MB w karcie i kilkadziesiąt sekund liczenia na tablecie: tylko przy co najmniej 4 GB pamięci.
+// Przeglądarki, które jej nie podają (Safari, Firefox), traktujemy jak komputer.
+const DUZA_WOLNO = (navigator.deviceMemory ?? 8) >= 4;
 
 export function utworzKuleOkna() {
   let worker = null, klucz = '', wyglad0 = null, szer = 0;      // szer: szerokość gotowej tekstury w Workerze (0: jeszcze żadnej)
@@ -58,7 +61,7 @@ export function utworzKuleOkna() {
     if (kulaGl === undefined) kulaGl = naGl(() => utworzKuleGl(odNowaGl));
     if (!kulaGl?.dziala) return null;
     if (szer > szerGl) { szerGl = szer; worker.postMessage({ typ: 'dane', klucz }); }
-    if (!duzaProszona && szer && srednicaPx > DUZA_OD && kulaGl.maksSzer >= DUZA) { duzaProszona = true; worker.postMessage({ typ: 'duza', klucz }); }
+    if (DUZA_WOLNO && !duzaProszona && szer && srednicaPx > DUZA_OD && kulaGl.maksSzer >= DUZA) { duzaProszona = true; worker.postMessage({ typ: 'duza', klucz }); }
     return naGl(() => {
       if (!kulaGl.krok()) { bezGl('karta nie przyjęła tekstury'); return null; }
       return kulaGl.szer ? kulaGl.rysuj(srednicaPx, lon, lonS, lat) : null;

@@ -756,10 +756,17 @@ rysuje on, rozdz. 30): wszystko liczy Worker, więc okno się nie zacina. Tekstu
 Obraz tarczy ma do 768 px i powstaje na nowo tylko po obrocie albo zmianie światła o pół piksela, zmianie rozmiaru albo
 gdy jest dokładniejsza tekstura. Gdy Worker zawiedzie, okno rysuje planetę z typu, a błąd trafia do konsoli przeglądarki.
 
-## 30. Planeta w oknie mostka: WebGL z dalszych orbit
+## 30. Planeta w oknie mostka i na kuli: WebGL
 
-Na średniej i dalekiej orbicie oraz z krawędzi układu tarczę planety z ziarna rysuje WebGL 2 (`js/rdzen/planety/kula_gl.js`,
-etap B, 1.12.2026). Bez zmian w SQL i na serwerze. Teksturę nadal liczy Worker. Kiedy okno zna teren, opisuje rozdz. 29.
+Tarczę planety z ziarna w oknie rysuje WebGL 2 (`js/rdzen/planety/kula_gl.js`, etap B, 1.12.2026), od 2.12.2026 także z
+bliskiej orbity (wcześniej Worker, przez co w locie tarcza doganiała okręt skokami). Bez zmian w SQL i na serwerze. Teksturę
+nadal liczy Worker. Kiedy okno zna teren, opisuje rozdz. 29.
+
+**Kula w prototypie** (konsola „Desant”, widok z orbity, edytor MG) też używa `kula_gl.js`, gdy jest WebGL i skończył się
+skan: tekstura 768 px trafia do karty raz, a klatka trwa ok. 1,3 ms (na komputerze z rozdz. 30 poniżej). Wcześniej procesor liczył
+kulę piksel po pikselu co 250 ms (31 ms, po przybliżeniu 90 ms; na tablecie kilka razy dłużej), więc obraz regularnie się
+zacinał. Bez WebGL, w czasie skanu i przy otwarciu pliku z dysku kulę nadal liczy procesor, ale tylko po obrocie, przybliżeniu,
+postępie skanu albo gdy terminator przesunie się o pół piksela. W grze słońce przesuwa się bardzo wolno, więc prawie nigdy.
 
 - **Płótno** WebGL jest poza stroną, a scena wkleja z niego tarczę pod ramę okna, tak samo jak obraz z Workera. Tarcza ma
   dokładnie tyle pikseli, ile zajmuje na ekranie (do 2048). Rysuje się na nowo po zmianie rozmiaru lub tekstury albo gdy
@@ -768,7 +775,9 @@ etap B, 1.12.2026). Bez zmian w SQL i na serwerze. Teksturę nadal liczy Worker.
   średnia różnica między shaderem a `kulaPiksele` to 0,15–0,6 na 255, a jasność różni się najwyżej o 1%. Pojedyncze piksele
   różnią się bardziej, bo karta wygładza zmniejszaną teksturę (mipmapy i filtr anizotropowy). Z daleka łagodzi to też
   światła miast.
-- **Duża tekstura** 3072 px powstaje tylko dla tarczy większej niż 640 px (na komputerze po ok. 7 s). Wcześniej i na mniejszej
+- **Duża tekstura** 3072 px powstaje tylko dla tarczy większej niż 640 px (na komputerze po ok. 7 s) i tylko na urządzeniu,
+  które podaje co najmniej 4 GB pamięci (Safari i Firefox jej nie podają, więc traktujemy je jak komputer). Worker trzyma
+  teksturę jednej, bieżącej planety (1536 px: ok. 9 MB). Wcześniej i na mniejszej
   tarczy używana jest tekstura do 1536 px. Worker oddaje dużą od razu i jej nie trzyma, więc po powrocie do planety albo
   po utracie karty liczy ją od nowa. Karta dostaje tekstury po kawałku, do 1 MB na klatkę.
 - **Zapas:** bez sprzętowego WebGL 2, po błędzie shadera albo gdy karta nie przyjmie tekstury, rysuje Worker (rozdz. 29),

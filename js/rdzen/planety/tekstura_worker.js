@@ -16,7 +16,7 @@ importScripts('teren.js');
 const SZEROKOSCI = [192, 768, 1536];
 const DUZA = 3072;                     // ok. 40 MB, więc Worker jej nie trzyma: od razu oddaje ją WebGL
 const PORCJA_MS = 12;                  // po takiej porcji Worker odbiera wiadomości
-const PAMIEC = 3;                      // ile ostatnich planet trzymać
+const PAMIEC = 1;                      // ile ostatnich planet trzymać (tekstura 1536 px to ok. 9 MB, a okręt widzi naraz jedną planetę)
 
 const gotowe = new Map();              // klucz → {wyglad, tex, barwa, etap}
 let biezaca = '';                      // planeta, dla której liczymy

@@ -2832,7 +2832,7 @@ function widokKrok(dt) {
   widok.q = Math.exp(Math.log(widok.q) + Math.log(widok.cel / widok.q) * (1 - Math.exp(-dt * widok.tempo)));
   if (Math.abs(widok.q / widok.cel - 1) < 0.002) { widok.q = widok.cel; widok.tempo = 6; }
   const lon = xNaLon(kamera.x), lat = ogran(yNaLat(kamera.y), -1.3, 1.3), zoom = widok.q / qKuli(1);
-  if (lon !== orbita.lon || lat !== orbita.lat || zoom !== orbita.zoom) { orbita.lon = lon; orbita.lat = lat; orbita.zoom = zoom; orbita.rys = Math.min(orbita.rys, performance.now() - 210); }
+  if (lon !== orbita.lon || lat !== orbita.lat || zoom !== orbita.zoom) { orbita.lon = lon; orbita.lat = lat; orbita.zoom = zoom; orbita.rys = Math.min(orbita.rys, -1); }
 }
 const widokTryb = () => { const p = progi(), q = widok.q; return q < Math.sqrt(p.a * p.b) ? 'kula' : q < Math.sqrt(p.c * p.d) ? 'sat' : 'pow'; };
 
@@ -3089,8 +3089,28 @@ function orbitaNaEkran(x, y) {
 }
 // Kula liczona piksel po pikselu (pół rozdzielczości ekranu) tylko po obrocie, przybliżeniu, postępie skanu i co 0,25 s
 // (przesuwa się terminator). Oświetlenie: słońce nad równikiem, w południe lokalne dla długości lon słońca.
+// Kula przez WebGL (js/rdzen/planety/kula_gl.js, jak okno mostka): po skanie tekstura trafia raz do karty, a kula rysuje
+// się w ułamku milisekundy i w pełnej rozdzielczości. Bez WebGL (plik z dysku, stara karta) liczy ją procesor (rysujKule).
+const kulaGl = { gl: undefined, tex: null };
+import('../../../js/rdzen/planety/kula_gl.js').then((m) => {
+  kulaGl.gl = m.utworzKuleGl(() => { kulaGl.tex = null; }) || null;
+}).catch(() => { kulaGl.gl = null; });
+function tarczaGl(R) {                                  // wycinek płótna z tarczą albo null: wtedy rysuje procesor
+  const g = kulaGl.gl;
+  if (!g?.dziala || orbita.wiersz < TEX_H) return null;
+  try {
+    if (kulaGl.tex !== orbita.img) {                    // nowa planeta albo nowy skan: tekstura do karty (alfa = światła miast)
+      const px = new Uint8Array(orbita.img.data);
+      for (let i = 0; i < orbita.sw.length; i++) px[i * 4 + 3] = orbita.sw[i] * 255;
+      g.wgraj(TEX_W, px.buffer, [1, 1, 1]); kulaGl.tex = orbita.img;           // barwę gwiazdy kładzie rysujOrbite
+    }
+    if (!g.krok()) { kulaGl.gl = null; return null; }
+    return g.szer ? g.rysuj(2 * R * Z, orbita.lon, lonSlonca(), orbita.lat) : null;
+  } catch (e) { console.error('Kula, WebGL:', e); kulaGl.gl = null; return null; }
+}
 function rysujKule() {
   const { cx, cy, R } = orbitaGeometria(), q = 0.5, w = Math.ceil(W * q), h = Math.ceil(H * q);
+  orbita.lonSRys = lonSlonca();
   if (!orbita.kula) { orbita.kula = document.createElement('canvas'); orbita.gk = orbita.kula.getContext('2d'); }
   if (orbita.kula.width !== w || orbita.kula.height !== h) { orbita.kula.width = w; orbita.kula.height = h; orbita.kimg = orbita.gk.createImageData(w, h); }
   orbita.kimg.data.fill(0);
@@ -3099,8 +3119,10 @@ function rysujKule() {
 }
 function rysujOrbite() {
   const { cx, cy, R } = orbitaGeometria(), t = performance.now() / 1000;
-  const teraz = performance.now();
-  if (!orbita.kula || teraz - orbita.rys > 250) { rysujKule(); orbita.rys = teraz; }
+  const teraz = performance.now(), tarcza = tarczaGl(R);
+  // Procesor: od nowa po obrocie, przybliżeniu i postępie skanu (rys cofnięte) albo gdy terminator przesunie się o pół piksela.
+  if (!tarcza && (!orbita.kula || (teraz - orbita.rys > 250 && (orbita.rys < 0 || orbita.wiersz < TEX_H
+    || Math.abs(lonSlonca() - (orbita.lonSRys ?? 0)) * R * 0.5 > 0.5)))) { rysujKule(); orbita.rys = teraz; }
   ctx.setTransform(Z, 0, 0, Z, 0, 0);
   ctx.fillStyle = '#03050a'; ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(255,255,255,${0.15 + los(S + 7, i, 1) * 0.6})`; ctx.fillRect(los(S + 7, i, 2) * W, los(S + 7, i, 3) * H, 1.4, 1.4); }
@@ -3108,7 +3130,9 @@ function rysujOrbite() {
   atm.addColorStop(0, 'rgba(120,190,255,.45)'); atm.addColorStop(1, 'rgba(120,190,255,0)');
   ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, 7); ctx.fill();
   rysujKsiezyce(false);
-  ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.kula, 0, 0, W, H);
+  ctx.imageSmoothingEnabled = true;
+  if (tarcza) { ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.clip(); ctx.drawImage(tarcza.plotno, tarcza.x, tarcza.y, tarcza.n, tarcza.n, cx - R, cy - R, 2 * R, 2 * R); ctx.restore(); }
+  else ctx.drawImage(orbita.kula, 0, 0, W, H);
   ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.3; ctx.fillStyle = rgb(P.g.swiatlo);
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.restore();
   rysujKsiezyce(true);

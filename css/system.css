@@ -1553,6 +1553,7 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .kokpit-cien { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0, 0, 0, 0.65) 70%); pointer-events: none; }
 .kokpit-panel { position: absolute; left: 50%; bottom: 1%; transform: translateX(-50%); width: min(98%, 160vh); filter: drop-shadow(0 -10px 30px rgba(0, 0, 0, 0.8)); }
 .kokpit-panel svg { display: block; width: 100%; height: auto; }
+.kokpit-panel.kokpit-panel-wysoki { width: min(98%, 132vh); } /* ramka biblioteki (1585×992) — wyższa niż pozostałe pulpity */
 .kokpit-nazwa { position: absolute; top: 10px; left: 12px; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 12px Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
 .kokpit-nazwa:empty { display: none; }
 .kokpit-nazwa b { font-weight: normal; color: #e8f4ee; }

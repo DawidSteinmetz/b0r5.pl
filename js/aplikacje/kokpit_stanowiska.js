@@ -1,6 +1,6 @@
 // Stanowiska kokpitu Kom'rka: jeden widok (gwiazdy za szybą, okno kokpitu, pulpit) i siedem stanowisk przełączanych
 // strzałką w prawo (z ostatniego wraca na pierwsze): 1 osłony (kokpit_panel.js), 2 reaktor (reaktor_panel.js),
-// 3–5 wolne, 6 biblioteka i archiwum (w budowie), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
+// 3–5 wolne, 6 biblioteka i archiwum (biblioteka_panel.js, dane z kokpit_biblioteka), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
 // na swoim stanowisku. Dane: api/kokpit.php — kokpit_stan co ODSWIEZ_MS; każdy pulpit zapisuje swoje nastawy po chwili
 // od ruchu kontrolką (kilka ruchów = jeden zapis), a własny ruch wygrywa z odczytem, dopóki się nie zapisze.
 
@@ -8,6 +8,7 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK } from './kokpit_panel.js';
 import { utworzPanelReaktora } from './reaktor_panel.js';
+import { utworzPanelBiblioteki } from './biblioteka_panel.js';
 
 const ODSWIEZ_MS = 6000;
 const ZAPIS_PO_MS = 400;
@@ -51,7 +52,15 @@ export const STANOWISKA = [
   { id: 'wolne3', nazwa: 'Wolne' },
   { id: 'wolne4', nazwa: 'Wolne' },
   { id: 'wolne5', nazwa: 'Wolne' },
-  { id: 'archiwum', nazwa: 'Biblioteka i archiwum', wBudowie: true },
+  // Biblioteka ma własne źródło danych (pobierane, gdy stanowisko jest na wierzchu) i działania przez srodki.akcja.
+  { id: 'archiwum', nazwa: 'Biblioteka i archiwum', klucz: 'biblioteka', zrodlo: 'kokpit_biblioteka', zapis: 'kokpit_biblioteka', wysoki: true,
+    blad: 'Nie udało się zapisać nastaw biblioteki.', podglad: '',
+    utworz: (svg, zmiana, srodki) => utworzPanelBiblioteki(svg, { zmiana, akcja: srodki.akcja, odswiez: srodki.odswiez }),
+    dane: (d, nastawy, pobrano) => {
+      const b = d.biblioteka;
+      return { nastawy, dane: b, teraz: b.teraz + (Date.now() - (b._pobrano || pobrano)) / 1000 };
+    },
+    poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.biblioteka = r; } } },
   { id: 'wolne7', nazwa: 'Wolne' },
 ];
 
@@ -127,17 +136,28 @@ export function uruchomKokpit(w, start = 0) {
     miejsce.append(svg);
     i = k;
     const s = st();
+    miejsce.classList.toggle('kokpit-panel-wysoki', !!s.wysoki);
+    const srodki = {
+      akcja: (op, dane) => api(s.zapis, { op, ...dane }).then((r) => { if (zywy && d) { s.poZapisie(d, r); odswiezPanel(); } return r; }),
+      odswiez: () => wczytaj(),
+    };
     panel = s.utworz
-      ? s.utworz(svg, (n) => { stan[k].nastawy = n; stan[k].zmienionoMs = Date.now(); odswiezPanel(); zaplanujZapis(k); })
+      ? s.utworz(svg, (n) => { stan[k].nastawy = n; stan[k].zmienionoMs = Date.now(); odswiezPanel(); zaplanujZapis(k); }, srodki)
       : pustyPulpit(svg, k + 1, s);
     opisz();
     odswiezPanel();
+    if (s.zrodlo && d) wczytaj();
   }
 
   async function wczytaj() {
     try {
-      const nowe = await api('kokpit_stan');
+      const s = st();
+      const [nowe, dodatkowe] = await Promise.all([api('kokpit_stan'), s?.zrodlo ? api(s.zrodlo).catch(() => null) : null]);
       if (!zywy) return;
+      if (s?.zrodlo) {
+        if (dodatkowe) { dodatkowe._pobrano = Date.now(); nowe[s.klucz] = dodatkowe; }
+        else if (d?.[s.klucz]) nowe[s.klucz] = d[s.klucz];
+      }
       d = nowe; pobrano = Date.now();
       STANOWISKA.forEach((s, k) => {
         const z = stan[k];

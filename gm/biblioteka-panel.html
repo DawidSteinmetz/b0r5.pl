@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#05080a">
+  <title>Biblioteka i archiwum Kom'rka — podgląd z symulacją</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #020405; overflow: hidden; }
+    #okno { position: absolute; inset: 0; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+    #gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #kokpit { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+    #przyciemnienie { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.65) 70%); pointer-events: none; }
+    #panel { position: absolute; left: 50%; bottom: 1vh; transform: translateX(-50%); width: min(96vw, 132vh); filter: drop-shadow(0 -10px 30px rgba(0,0,0,.8)); }
+    #panel svg { display: block; width: 100%; height: auto; }
+    #legenda { position: absolute; top: 10px; left: 12px; color: #ffb347; font: 12px Consolas, monospace; background: rgba(0,0,0,.6); padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="okno"><canvas id="gwiazdy"></canvas><img id="kokpit" alt=""><div id="przyciemnienie"></div></div>
+  <div id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legenda">Kom'rk · podgląd biblioteki i archiwum (dane symulowane; w grze: stanowisko 6 kokpitu)</div>
+<script type="module">
+// Podgląd pulpitu biblioteki (js/aplikacje/biblioteka_panel.js) bez serwera: dane i działania symulowane w tej karcie.
+import { utworzPanelBiblioteki, NASTAWY_DOMYSLNE, poprawNastawy } from '../js/aplikacje/biblioteka_panel.js';
+import { gwiazdyZaSzyba, OKNO_KOMRK } from '../js/aplikacje/kokpit_panel.js';
+
+document.getElementById('kokpit').src = OKNO_KOMRK;
+gwiazdyZaSzyba(document.getElementById('gwiazdy'));
+const T0 = Math.floor(Date.now() / 1000);
+const teraz = () => Math.floor(Date.now() / 1000);
+const KONTAKTY = [
+  ['s101', 'Mściciel', 'Gwiezdny niszczyciel typu Imperial', 'wrog', 'Imperium', 1.2, 30, 2],
+  ['s102', 'Szara Czapla', 'YT-1300', 'neutralny', 'Syndykat', 0.6, -50, 140],
+  ['s103', 'Tantive VI', 'Korweta CR90', 'sojusznik', 'Rebelia', 0.35, 120, 270],
+  ['s104', 'Cień-3', "Kom'rk", 'wlasny', '', 0.0, 200, 0],
+  ['s-7', 'Cywilna jednostka', 'Frachtowiec', 'nieznany', '', 0.9, -150, 80],
+  ['s105', 'Dhow', 'Prom Lambda', 'wrog', 'Imperium', 1.4, 70, 300],
+  ['s106', 'Rdzawy Grot', 'Z-95', 'neutralny', 'Syndykat', 1.1, -100, 10],
+];
+const S = {
+  nastawy: NASTAWY_DOMYSLNE(),
+  archiwum: {}, dziennik: [], migawki: [],
+  kartridze: [{ id: 1, nazwa: 'Mapy Zewnętrznych Rubieży', opis: 'Kartridż nawigacyjny z danymi siedmiu układów Zewnętrznych Rubieży.', wgrano: false, planety: [] },
+    { id: 2, nazwa: 'Katalog Kessel', opis: 'Szlak przemytniczy i planety w pobliżu Otchłani.', wgrano: true, planety: ['Kessel', 'Oovo IV'] }],
+};
+const wpis = (t, tekst, rodzaj = 'system') => S.dziennik.push({ t, tekst, rodzaj });
+// historia: 3 godziny migawek co 10 minut
+for (let i = 18; i > 0; i--) {
+  const t = T0 - i * 600;
+  S.migawki.push({ t, k: KONTAKTY.slice(0, 3 + (i % 4)).map(([k, n, , s, , pcV, nam]) => [k, n, s, +(pcV * (1 + i * 0.03)).toFixed(3), nam + i * 3]) });
+}
+wpis(T0 - 10800, 'Wejście na orbitę: Corellia.', 'lot');
+wpis(T0 - 9000, 'Nowy kontakt: Mściciel (Gwiezdny niszczyciel typu Imperial).', 'kontakt');
+wpis(T0 - 7000, 'Skan aktywny: Szara Czapla (YT-1300).', 'skan');
+wpis(T0 - 6000, 'Zapisano w archiwum: Szara Czapla (YT-1300).', 'archiwum');
+wpis(T0 - 3000, 'Nowy kontakt: Tantive VI (Korweta CR90).', 'kontakt');
+wpis(T0 - 1200, 'Przekazano Mściciel do: Cień-3.', 'przekaz');
+for (const [k, n, kl, s, f, pcV] of KONTAKTY) S.archiwum[k] = { klucz: k, rodzaj: 'statek', nazwa: n, klasa: kl, strona: s, frakcja: f, pc: pcV, pierwszy: T0 - 9000, ostatni: T0 - 300, ile: 12, zapisany: k === 's102', ukryty: false };
+S.archiwum.s102.skan = { od: T0 - 7008, do: T0 - 7000, dane: { klasa: 'YT-1300', dlugosc_m: 34.7, kurs: 140, frakcja: 'Syndykat' } };
+S.archiwum.s090 = { klucz: 's090', rodzaj: 'statek', nazwa: 'Złoty Sęp', klasa: 'Kanonierka', strona: 'wrog', frakcja: 'Imperium', pc: 2.1, pierwszy: T0 - 20000, ostatni: T0 - 15000, ile: 3, zapisany: true, ukryty: false, zrodlo: 'Cień-3' };
+S.archiwum.p12 = { klucz: 'p12', rodzaj: 'planeta', nazwa: 'Drall', pierwszy: T0 - 30000, ostatni: T0 - 29000, ile: 1, zapisany: true, ukryty: false };
+
+function kontakty() {
+  const c = (Date.now() / 1000 - T0) / 60;
+  return KONTAKTY.map(([klucz, nazwa, klasa, strona, frakcja, pcV, namiar, kurs], i) => {
+    const r = S.archiwum[klucz];
+    const skan = skanOut(r);
+    const k = { klucz, id: 1, rodzaj: 'statek', nazwa, klasa, strona, frakcja, pc: Math.max(0, +(pcV + Math.sin(c + i) * 0.05).toFixed(4)), namiar: +(namiar + c * (i % 3 - 1) * 2).toFixed(1), blisko: pcV === 0, kurs, zidentyfikowany: i === 2 };
+    if (!S.nastawy.skan && !skan?.dane) { delete k.klasa; delete k.kurs; delete k.frakcja; k.ukryte = true; }
+    if (skan) k.skan = skan;
+    return k;
+  });
+}
+const PLANETY = [
+  { klucz: 'p5', rodzaj: 'planeta', nazwa: 'Corellia', pc: 0, orbita: true, dane: { grawitacja: 1, slonca: 1, ksiezyce: 0, doba: 25, rok: 329, srednica: 11000 } },
+  { klucz: 'p6', rodzaj: 'planeta', nazwa: 'Selonia', pc: 3.4, orbita: false, dane: { grawitacja: 0.9, slonca: 1, ksiezyce: 1, doba: 31, rok: 349, srednica: 10500 } },
+  { klucz: 'p7', rodzaj: 'planeta', nazwa: 'Talus', pc: 4.1, orbita: false, dane: { grawitacja: 1.1, slonca: 1, ksiezyce: 0, doba: 22, rok: 337, srednica: 9800 } },
+  { klucz: 'i40', rodzaj: 'instalacja', nazwa: 'Stocznia Coronet', pc: 0.0, orbita: true, dane: { klasa: 'Stocznia orbitalna', typ: 'stacja', planeta: 'Corellia' } },
+];
+const skanOut = (r) => (!r?.skan ? null : r.skan.do > teraz() ? { trwa: r.skan.do, od: r.skan.od } : { t: r.skan.do, dane: r.skan.dane });
+function stan() {
+  const k = kontakty();
+  const ja = 'Rebelia';
+  const rel = (f) => (f === ja ? 'sojusznik' : f === 'Imperium' ? 'wrog' : 'neutralny');
+  return {
+    teraz: teraz(), statek: { id: 1, nazwa: 'Iskra', klasa: "Kom'rk", dlugosc_m: 18, zasieg_pc: 1.5, planeta: 'Corellia' }, sterowanie: true, nastawy: S.nastawy,
+    kontakty: k, planety: PLANETY.map((p) => { const s = skanOut(S.archiwum[p.klucz]); const q = { ...p, ...(s ? { skan: s } : {}) }; if (!S.nastawy.skan && !s?.dane) { delete q.dane; q.ukryte = true; } return q; }),
+    frakcje: [...['Rebelia', 'Imperium', 'Syndykat'].map((f) => ({ klucz: 'f' + f, rodzaj: 'frakcja', nazwa: f, strona: rel(f), twoja: f === ja, kontakty: k.filter((x) => x.frakcja === f).length,
+      archiwum: Object.values(S.archiwum).filter((a) => a.frakcja === f).length })), { klucz: 'f-', rodzaj: 'frakcja', nazwa: 'Bez przynależności', strona: 'nieznany', twoja: false, kontakty: 2, archiwum: 1 }],
+    archiwum: Object.values(S.archiwum).map((r) => { const { skan, ...reszta } = r; const s = skanOut(r); return s ? { ...reszta, skan: s } : reszta; }),
+    dziennik: S.dziennik, migawki: S.migawki, kartridze: S.kartridze,
+  };
+}
+async function akcja(op, dane) {
+  await new Promise((r) => setTimeout(r, 250));
+  const t = teraz(), wszystkie = [...kontakty(), ...PLANETY, ...stan().frakcje];
+  const ob = wszystkie.find((x) => x.klucz === dane.klucz);
+  const rek = (k) => (S.archiwum[k] ??= { klucz: k, rodzaj: ob?.rodzaj || 'statek', nazwa: ob?.nazwa || k, klasa: ob?.klasa || '', strona: ob?.strona || '', frakcja: ob?.frakcja || '', pc: ob?.pc, pierwszy: t, ostatni: t, ile: 1, zapisany: false, ukryty: false });
+  let komunikat = '';
+  if (op === 'skanuj') {
+    const r = rek(dane.klucz);
+    if (r.skan?.do > t) throw new Error('Skan tego obiektu już trwa.');
+    r.skan = { od: t, do: t + 8, dane: ob.rodzaj === 'planeta' || ob.rodzaj === 'instalacja' ? ob.dane : { klasa: ob.klasa || KONTAKTY.find((x) => x[0] === ob.klucz)?.[2], dlugosc_m: 120 + Math.round(Math.random() * 1500), kurs: ob.kurs ?? 90, frakcja: ob.frakcja ?? '' } };
+    wpis(t, `Skan aktywny: ${ob.nazwa}.`, 'skan'); komunikat = 'Skan aktywny: 8 s.';
+  } else if (op === 'zapisz') {
+    const r = rek(dane.klucz);
+    if (r.zapisany) komunikat = 'Wpis jest już w archiwum.'; else { r.zapisany = true; wpis(t, `Zapisano w archiwum: ${r.nazwa}.`, 'archiwum'); komunikat = 'Zapisano w archiwum statku.'; }
+  } else if (op === 'ukryj') {
+    const r = rek(dane.klucz); r.ukryty = !r.ukryty; wpis(t, `${r.ukryty ? 'Ukryto' : 'Przywrócono'} wpis: ${r.nazwa}.`, 'archiwum'); komunikat = r.ukryty ? 'Wpis ukryty.' : 'Wpis przywrócony.';
+  } else if (op === 'przekaz') {
+    const r = rek(dane.klucz); r.przekazano = t; wpis(t, `Przekazano ${r.nazwa} do: Cień-3.`, 'przekaz'); komunikat = 'Przekazano do: Cień-3.';
+  } else if (op === 'kartridz') {
+    const k = S.kartridze.find((x) => x.id === dane.id); k.wgrano = true; k.planety = ['Ord Mantell', 'Nar Shaddaa']; wpis(t, `Kartridż wgrany: ${k.nazwa}.`, 'kartridz'); komunikat = 'Kartridż wgrany.';
+  }
+  odswiez();
+  return { ok: true, komunikat, ...stan() };
+}
+const panel = utworzPanelBiblioteki(document.getElementById('svg'), {
+  zmiana: (n) => {
+    if (n.sledz !== S.nastawy.sledz) wpis(teraz(), n.sledz ? `Śledzenie kontaktu: ${S.archiwum[n.sledz]?.nazwa || n.sledz}.` : 'Śledzenie zakończone.', 'sledz');
+    S.nastawy = poprawNastawy(n); odswiez();
+  },
+  akcja, odswiez: () => odswiez(),
+});
+function odswiez() { const d = stan(); panel.ustaw({ nastawy: S.nastawy, dane: d, teraz: d.teraz }); }
+odswiez();
+setInterval(odswiez, 3000);
+window.panel = panel; window.S = S;
+</script>
+</body>
+</html>

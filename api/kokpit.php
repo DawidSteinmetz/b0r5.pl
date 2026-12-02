@@ -6,6 +6,9 @@
 //   POST api/?a=kokpit_oslony {nastawy}    zapis nastaw osłon (suwaki Hz, pokrętła odległości, przełączniki trybów)
 //   POST api/?a=kokpit_reaktor {nastawy}   zapis nastaw głównego reaktora (aplikacja Reaktor, js/aplikacje/reaktor.js;
 //                                          pulpit i mechanika: js/aplikacje/reaktor_panel.js, podgląd: gm/reaktor-panel.html)
+//   GET  api/?a=kokpit_biblioteka          → stanowisko 6, biblioteka i archiwum: kontakty, planety, frakcje, archiwum,
+//                                          dziennik, migawki taśmy czasu, kartridże (pulpit: js/aplikacje/biblioteka_panel.js)
+//   POST api/?a=kokpit_biblioteka {op, …}  nastawy {nastawy} | skanuj / zapisz / ukryj / przekaz {klucz} | kartridz {id}
 //
 // Panel działa w kokpicie (sterowni) statku klasy Kom'rk; poza kokpitem przychodzi tylko `odmowa`.
 // Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
@@ -190,6 +193,391 @@ function kokpit_radar(array $u, array $o): ?array
     return ['zasieg_pc' => round($zasieg, 2), 'kontakty' => array_slice($kontakty, 0, KOKPIT_KONTAKTY_MAKS)];
 }
 
+// ---------- biblioteka i archiwum (stanowisko 6) ----------
+// Pokładowa baza danych statku: kontakty radaru, statki, planety i stacje w pobliżu, frakcje, archiwum i dziennik.
+// Dokument `kokpit_biblioteka_<id statku>`: nastawy konsoli (skan pasywny, auto-zapis, filtry stron, śledzony kontakt),
+// archiwum wpisów (klucz: s<id> statek/jednostka, p<id> planeta, i<id> stacja, f<nazwa> frakcja), dziennik pokładowy
+// i migawki radaru dla taśmy czasu. Auto-zapis dopisuje kontakty i migawki przy każdym odczycie konsoli.
+// Bez skanu pasywnego konsola pokazuje tylko nazwę, stronę i odległość; skan aktywny (Skanuj) daje szczegóły wpisu.
+
+const KOKPIT_BIBL_ARCHIWUM_MAKS = 150;
+const KOKPIT_BIBL_DZIENNIK_MAKS = 120;
+const KOKPIT_BIBL_MIGAWKI_MAKS = 36;
+const KOKPIT_BIBL_MIGAWKA_KONTAKTY = 25;
+const KOKPIT_BIBL_MIGAWKA_S = 600;   // co ile sekund gry auto-zapis robi migawkę radaru
+const KOKPIT_BIBL_ODCZYT_S = 60;     // auto-zapis odświeża wpis kontaktu nie częściej niż co tyle
+const KOKPIT_BIBL_SKAN_S = 8;        // skan aktywny
+const KOKPIT_BIBL_PLANETY = 8;
+const KOKPIT_BIBL_STRONY = ['wrog', 'sojusznik', 'neutralny', 'nieznany'];
+
+function kokpit_bibl_dok(int $id): string
+{
+    return 'kokpit_biblioteka_' . $id;
+}
+
+function kokpit_bibl_nastawy_popraw($n): array
+{
+    $n = is_array($n) ? $n : [];
+    $f = is_array($n['filtry'] ?? null) ? $n['filtry'] : [];
+    $filtry = [];
+    foreach (KOKPIT_BIBL_STRONY as $s) $filtry[$s] = array_key_exists($s, $f) ? (bool) $f[$s] : true;
+    return ['skan' => array_key_exists('skan', $n) ? (bool) $n['skan'] : true, 'autozapis' => array_key_exists('autozapis', $n) ? (bool) $n['autozapis'] : true,
+        'filtry' => $filtry, 'sledz' => mb_substr((string) ($n['sledz'] ?? ''), 0, 60)];
+}
+
+function kokpit_bibl_norm($d): array
+{
+    $d = is_array($d) ? $d : [];
+    $d['nastawy'] = kokpit_bibl_nastawy_popraw($d['nastawy'] ?? null);
+    foreach (['archiwum', 'dziennik', 'migawki'] as $k) if (!is_array($d[$k] ?? null)) $d[$k] = [];
+    return $d;
+}
+
+function kokpit_bibl_wpis(array &$d, int $t, string $tekst, string $rodzaj = 'system'): void
+{
+    $d['dziennik'][] = ['t' => $t, 'tekst' => mb_substr($tekst, 0, 200), 'rodzaj' => $rodzaj];
+    if (count($d['dziennik']) > KOKPIT_BIBL_DZIENNIK_MAKS) $d['dziennik'] = array_slice($d['dziennik'], -KOKPIT_BIBL_DZIENNIK_MAKS);
+}
+
+// Archiwum ponad limit: najpierw znikają najdawniej widziane wpisy auto-zapisu (zapisane ręcznie zostają).
+function kokpit_bibl_przytnij(array &$d): void
+{
+    if (count($d['archiwum']) <= KOKPIT_BIBL_ARCHIWUM_MAKS) return;
+    $auto = array_filter($d['archiwum'], fn($a) => empty($a['zapisany']));
+    uasort($auto, fn($a, $b) => ($a['ostatni'] ?? 0) <=> ($b['ostatni'] ?? 0));
+    foreach (array_keys($auto) as $k) {
+        if (count($d['archiwum']) <= KOKPIT_BIBL_ARCHIWUM_MAKS) break;
+        unset($d['archiwum'][$k]);
+    }
+}
+
+function kokpit_bibl_opis(array $k): string
+{
+    return trim((string) ($k['nazwa'] ?? '') . (($k['klasa'] ?? '') !== '' ? ' (' . $k['klasa'] . ')' : ''));
+}
+
+// Wpis archiwum z obiektu konsoli (kontakt, planeta, stacja, frakcja): dane bieżące nadpisują stare, licznik odczytów rośnie.
+function kokpit_bibl_rekord(array $k, int $t, ?array $stary): array
+{
+    $r = $stary ?? ['klucz' => (string) $k['klucz'], 'pierwszy' => $t, 'ile' => 0, 'zapisany' => false, 'ukryty' => false];
+    foreach (['rodzaj', 'nazwa', 'klasa', 'strona', 'frakcja', 'planeta'] as $p) {
+        $v = (string) ($k[$p] ?? '');
+        if ($v !== '' || !isset($r[$p])) $r[$p] = $v;
+    }
+    if (isset($k['pc'])) $r['pc'] = $k['pc'];
+    $r['ostatni'] = $t;
+    $r['ile'] = (int) ($r['ile'] ?? 0) + 1;
+    return $r;
+}
+
+// Kontakty w zasięgu radaru statku (jak kokpit_radar, z klasą, kursem, frakcją i identyfikacją radaru).
+function kokpit_bibl_kontakty(array $u, array $o): array
+{
+    if (!function_exists('radar_dostepny') || !radar_dostepny() || ($o['x'] ?? null) === null) return [];
+    $id = (int) $o['id'];
+    $x0 = (float) $o['x']; $y0 = (float) $o['y'];
+    $zasieg = radar_zasieg($o);
+    $kurs = (float) ($o['kurs_deg'] ?? 0);
+    $w = [];
+    $dodaj = function (array $r, string $strona) use (&$w, $id, $x0, $y0, $zasieg, $kurs): void {
+        if (!isset($r['x'], $r['y']) || (int) ($r['id'] ?? 0) === $id) return;
+        $dx = (float) $r['x'] - $x0; $dy = (float) $r['y'] - $y0;
+        $d = hypot($dx, $dy);
+        if ($d > $zasieg) return;
+        $blisko = $d < 1e-4;
+        $klucz = 's' . (string) ($r['id'] ?? ($r['nazwa'] ?? ''));
+        $frakcja = (string) ($r['frakcja'] ?? '');
+        if ($frakcja === 'brak') $frakcja = '';
+        if ($strona === 'neutralny' && $frakcja === '') $strona = 'nieznany';
+        $radar = is_array($r['radar'] ?? null) ? $r['radar'] : [];
+        $w[] = ['klucz' => $klucz, 'id' => (int) ($r['id'] ?? 0), 'rodzaj' => (string) ($r['typ'] ?? 'statek'), 'nazwa' => (string) ($r['nazwa'] ?? ''),
+            'klasa' => (string) ($r['klasa'] ?? ''), 'strona' => $strona, 'frakcja' => $frakcja, 'pc' => round($d, 4),
+            'namiar' => round($blisko ? (float) (crc32($klucz) % 360) : floty_kat_roznica($kurs, rad2deg(atan2($dy, $dx))), 1), 'blisko' => $blisko,
+            'kurs' => isset($r['kurs']) ? round((float) $r['kurs'], 1) : null, 'planeta' => (string) ($r['planeta'] ?? ''),
+            'zidentyfikowany' => !empty($radar['zidentyfikowany']), 'poszukiwany' => $radar['poszukiwany'] ?? null];
+    };
+    foreach (radar_kontakty($u, []) as $r) $dodaj($r, (string) ($r['strona'] ?? 'neutralny'));
+    foreach (radar_moje_okrety($u) as $m) $dodaj($m + ['typ' => 'statek'], 'wlasny');
+    usort($w, fn($a, $b) => $a['pc'] <=> $b['pc']);
+    return array_slice($w, 0, KOKPIT_KONTAKTY_MAKS);
+}
+
+// Najbliższe planety, które konto zna, i stacje (instalacje) w zasięgu radaru albo przy tej samej planecie.
+function kokpit_bibl_planety(array $u, array $o): array
+{
+    if (($o['x'] ?? null) === null || !tabela_sql_dostepna('mapa_planety')) return [];
+    $db = polaczenie_bazy();
+    $x0 = (float) $o['x']; $y0 = (float) $o['y'];
+    $tu = (int) ($o['planeta_id'] ?? 0);
+    $widoczne = planety_widoczne_dla($u);
+    $q = $db->prepare('SELECT id,nazwa,x,y,grawitacja,slonca,ksiezyce,doba,rok,srednica FROM mapa_planety ORDER BY POW(x-?,2)+POW(y-?,2) LIMIT 60');
+    $q->execute([$x0, $y0]);
+    $w = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
+        if (!isset($widoczne[(int) $p['id']])) continue;
+        $w[] = ['klucz' => 'p' . $p['id'], 'rodzaj' => 'planeta', 'nazwa' => (string) $p['nazwa'], 'pc' => round(hypot((float) $p['x'] - $x0, (float) $p['y'] - $y0), 2),
+            'orbita' => (int) $p['id'] === $tu, 'dane' => ['grawitacja' => (float) $p['grawitacja'], 'slonca' => (int) $p['slonca'], 'ksiezyce' => (int) $p['ksiezyce'],
+                'doba' => (float) $p['doba'], 'rok' => (float) $p['rok'], 'srednica' => (float) $p['srednica']]];
+        if (count($w) >= KOKPIT_BIBL_PLANETY) break;
+    }
+    $zasieg = function_exists('radar_zasieg') ? radar_zasieg($o) : 0.5;
+    $q = $db->prepare("SELECT m.id,m.nazwa,m.klasa,m.rodzaj,m.x,m.y,m.planeta_id,p.nazwa AS planeta FROM mapa_obiekty m LEFT JOIN mapa_planety p ON p.id=m.planeta_id
+        WHERE m.aktywny=1 AND m.typ='instalacja' AND m.x IS NOT NULL ORDER BY POW(m.x-?,2)+POW(m.y-?,2) LIMIT 12");
+    $q->execute([$x0, $y0]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $s) {
+        $d = hypot((float) $s['x'] - $x0, (float) $s['y'] - $y0);
+        $pl = (int) ($s['planeta_id'] ?? 0);
+        if ($d > $zasieg && !($pl && $pl === $tu)) continue;
+        if ($pl && !isset($widoczne[$pl])) continue;
+        $w[] = ['klucz' => 'i' . $s['id'], 'rodzaj' => 'instalacja', 'nazwa' => (string) $s['nazwa'], 'pc' => round($d, 4), 'planeta' => (string) ($s['planeta'] ?? ''),
+            'orbita' => $pl && $pl === $tu, 'dane' => ['klasa' => (string) ($s['klasa'] ?? ''), 'typ' => (string) ($s['rodzaj'] ?? ''), 'planeta' => (string) ($s['planeta'] ?? '')]];
+    }
+    return $w;
+}
+
+function kokpit_bibl_frakcje(array $u, array $kontakty, array $archiwum): array
+{
+    $ja = in_array($u['frakcja'] ?? '', FRAKCJE, true) ? $u['frakcja'] : null;
+    $w = [];
+    foreach ([...FRAKCJE, ''] as $f) {
+        $w[] = ['klucz' => 'f' . ($f === '' ? '-' : $f), 'rodzaj' => 'frakcja', 'nazwa' => $f === '' ? 'Bez przynależności' : $f,
+            'strona' => $f === '' ? 'nieznany' : ($ja === null ? 'neutralny' : mapa_relacja($ja, $f)), 'twoja' => $ja !== null && $ja === $f,
+            'kontakty' => count(array_filter($kontakty, fn($k) => $k['frakcja'] === $f)),
+            'archiwum' => count(array_filter($archiwum, fn($a) => ($a['frakcja'] ?? '') === $f && str_starts_with((string) ($a['klucz'] ?? ''), 's')))];
+    }
+    return $w;
+}
+
+// Auto-zapis kontaktów i migawki radaru, zmiana orbity, utrata śledzonego kontaktu. Zwraca, czy dokument się zmienił.
+function kokpit_bibl_aktualizuj(array &$d, array $o, array $kontakty, int $t): bool
+{
+    $zm = false;
+    $n = $d['nastawy'];
+    if ($n['autozapis']) {
+        foreach ($kontakty as $k) {
+            $r = $d['archiwum'][$k['klucz']] ?? null;
+            if ($r && ($r['ostatni'] ?? 0) > $t - KOKPIT_BIBL_ODCZYT_S) continue;
+            if (!$r) kokpit_bibl_wpis($d, $t, 'Nowy kontakt: ' . kokpit_bibl_opis($k) . '.', 'kontakt');
+            $d['archiwum'][$k['klucz']] = kokpit_bibl_rekord($k, $t, $r);
+            $zm = true;
+        }
+        $ost = $d['migawki'] ? $d['migawki'][count($d['migawki']) - 1] : null;
+        if (!$ost || (int) $ost['t'] <= $t - KOKPIT_BIBL_MIGAWKA_S) {
+            $d['migawki'][] = ['t' => $t, 'k' => array_map(fn($k) => [$k['klucz'], $k['nazwa'], $k['strona'], $k['pc'], $k['namiar']],
+                array_slice($kontakty, 0, KOKPIT_BIBL_MIGAWKA_KONTAKTY))];
+            if (count($d['migawki']) > KOKPIT_BIBL_MIGAWKI_MAKS) $d['migawki'] = array_slice($d['migawki'], -KOKPIT_BIBL_MIGAWKI_MAKS);
+            $zm = true;
+        }
+    }
+    $pl = (string) ($o['planeta'] ?? '');
+    if (!array_key_exists('planeta', $d)) { $d['planeta'] = $pl; $zm = true; }
+    elseif ($pl !== (string) $d['planeta']) {
+        kokpit_bibl_wpis($d, $t, $pl !== '' ? "Wejście na orbitę: $pl." : 'Opuszczono orbitę ' . $d['planeta'] . '.', 'lot');
+        $d['planeta'] = $pl;
+        $zm = true;
+    }
+    if (str_starts_with($n['sledz'], 's')) {
+        $jest = (bool) array_filter($kontakty, fn($k) => $k['klucz'] === $n['sledz']);
+        $nazwa = (string) ($d['archiwum'][$n['sledz']]['nazwa'] ?? $n['sledz']);
+        if (!$jest && empty($d['sledz_utracony'])) { kokpit_bibl_wpis($d, $t, "Śledzony kontakt poza zasięgiem: $nazwa.", 'sledz'); $d['sledz_utracony'] = true; $zm = true; }
+        elseif ($jest && !empty($d['sledz_utracony'])) { kokpit_bibl_wpis($d, $t, "Śledzony kontakt znów w zasięgu: $nazwa.", 'sledz'); $d['sledz_utracony'] = false; $zm = true; }
+    }
+    if ($zm) kokpit_bibl_przytnij($d);
+    return $zm;
+}
+
+// Skan aktywny wpisu: null, trwający {trwa: koniec} albo gotowy {t, dane}.
+function kokpit_bibl_skan(?array $rek, int $t): ?array
+{
+    $s = $rek['skan'] ?? null;
+    if (!is_array($s)) return null;
+    return (int) $s['do'] > $t ? ['trwa' => (int) $s['do'], 'od' => (int) $s['od']] : ['t' => (int) $s['do'], 'dane' => $s['dane'] ?? []];
+}
+
+function kokpit_bibl_skan_dane(array $ob): array
+{
+    if (in_array($ob['rodzaj'] ?? '', ['planeta', 'instalacja'], true)) return $ob['dane'] ?? [];
+    $w = ['klasa' => (string) ($ob['klasa'] ?? ''), 'kurs' => $ob['kurs'] ?? null, 'frakcja' => (string) ($ob['frakcja'] ?? '')];
+    $id = (int) ($ob['id'] ?? 0);
+    if ($id > 0) {
+        $dl = function_exists('mapa_dlugosc_dostepna') && mapa_dlugosc_dostepna() ? ',dlugosc_m' : '';
+        $q = polaczenie_bazy()->prepare("SELECT klasa,rodzaj{$dl} FROM mapa_obiekty WHERE id=?");
+        $q->execute([$id]);
+        if ($r = $q->fetch(PDO::FETCH_ASSOC)) {
+            if ((string) $r['klasa'] !== '') $w['klasa'] = (string) $r['klasa'];
+            $w['typ'] = (string) ($r['rodzaj'] ?? '');
+            if (isset($r['dlugosc_m'])) $w['dlugosc_m'] = (float) $r['dlugosc_m'];
+        }
+    }
+    if (($ob['poszukiwany'] ?? null) !== null) $w['poszukiwany'] = (int) $ob['poszukiwany'];
+    return $w;
+}
+
+// Obiekt bieżący (kontakt w zasięgu, planeta lub stacja z listy, frakcja) o danym kluczu albo null.
+function kokpit_bibl_obiekt(array $u, array $kontakty, array $planety, string $klucz): ?array
+{
+    foreach ([$kontakty, $planety, kokpit_bibl_frakcje($u, $kontakty, [])] as $lista) {
+        foreach ($lista as $k) if ($k['klucz'] === $klucz) return $k;
+    }
+    return null;
+}
+
+// Bez skanu pasywnego (i bez skanu aktywnego wpisu) — tylko nazwa, strona i odległość.
+function kokpit_bibl_jawne(array $k, bool $pasywny, ?array $skan): array
+{
+    if (!$pasywny && !($skan['dane'] ?? null)) {
+        foreach (['klasa', 'kurs', 'frakcja', 'dane'] as $p) unset($k[$p]);
+        $k['ukryte'] = true;
+    }
+    if (!isset($skan['dane'])) unset($k['poszukiwany']);
+    if ($skan) $k['skan'] = $skan;
+    return $k;
+}
+
+function kokpit_biblioteka(array $u): array
+{
+    $teraz = czas_teraz();
+    if (function_exists('floty_aktualizuj_ruch')) floty_aktualizuj_ruch();
+    $o = kokpit_statek($u);
+    if (!$o) return ['statek' => null, 'teraz' => $teraz];
+    $id = (int) $o['id'];
+    $w = ['teraz' => $teraz, 'statek' => ['id' => $id, 'nazwa' => (string) $o['nazwa'], 'klasa' => (string) ($o['klasa'] ?? ''),
+        'dlugosc_m' => isset($o['dlugosc_m']) ? (float) $o['dlugosc_m'] : null, 'zasieg_pc' => function_exists('radar_zasieg') ? round(radar_zasieg($o), 2) : null,
+        'planeta' => (string) ($o['planeta'] ?? '')]];
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
+    $kontakty = kokpit_bibl_kontakty($u, $o);
+    $planety = kokpit_bibl_planety($u, $o);
+    $d = kokpit_bibl_norm(wczytaj(kokpit_bibl_dok($id), []));
+    $proba = $d;
+    if (kokpit_bibl_aktualizuj($proba, $o, $kontakty, $teraz)) {
+        $d = zmien(kokpit_bibl_dok($id), function (&$x) use ($o, $kontakty, $teraz) {
+            $x = kokpit_bibl_norm($x);
+            kokpit_bibl_aktualizuj($x, $o, $kontakty, $teraz);
+            return $x;
+        });
+    }
+    $pas = $d['nastawy']['skan'];
+    $arch = $d['archiwum'];
+    $archiwum = [];
+    foreach ($arch as $r) {
+        $s = kokpit_bibl_skan($r, $teraz);
+        unset($r['skan']);
+        $archiwum[] = $r + ($s ? ['skan' => $s] : []);
+    }
+    $kartridze = function_exists('kartridze_konta') ? array_map(fn($k) => ['id' => $k['id'], 'nazwa' => $k['nazwa'], 'opis' => $k['opis'],
+        'wgrano' => $k['wgrano'] !== null, 'planety' => $k['planety']], kartridze_konta($u)) : [];
+    return $w + ['sterowanie' => true, 'nastawy' => $d['nastawy'],
+        'kontakty' => array_map(fn($k) => kokpit_bibl_jawne($k, $pas, kokpit_bibl_skan($arch[$k['klucz']] ?? null, $teraz)), $kontakty),
+        'planety' => array_map(fn($k) => kokpit_bibl_jawne($k, $pas, kokpit_bibl_skan($arch[$k['klucz']] ?? null, $teraz)), $planety),
+        'frakcje' => kokpit_bibl_frakcje($u, $kontakty, $arch), 'archiwum' => $archiwum, 'dziennik' => $d['dziennik'], 'migawki' => $d['migawki'],
+        'kartridze' => $kartridze];
+}
+
+// Działania konsoli: nastawy, skanuj, zapisz, ukryj, przekaz, kartridz. Zwraca komunikat dla pulpitu.
+function kokpit_bibl_dzialaj(array $u, array $o, string $op, array $we): string
+{
+    $id = (int) $o['id'];
+    $t = czas_teraz();
+    $dok = kokpit_bibl_dok($id);
+    if ($op === 'nastawy') {
+        $n = kokpit_bibl_nastawy_popraw($we['nastawy'] ?? null);
+        $ob = $n['sledz'] !== '' ? kokpit_bibl_obiekt($u, kokpit_bibl_kontakty($u, $o), [], $n['sledz']) : null;
+        zmien($dok, function (&$d) use ($n, $t, $ob) {
+            $d = kokpit_bibl_norm($d);
+            $s = $d['nastawy'];
+            if ($n['sledz'] !== $s['sledz']) {
+                if ($ob) $d['archiwum'][$ob['klucz']] = kokpit_bibl_rekord($ob, $t, $d['archiwum'][$ob['klucz']] ?? null);
+                $nazwa = (string) ($d['archiwum'][$n['sledz']]['nazwa'] ?? $n['sledz']);
+                kokpit_bibl_wpis($d, $t, $n['sledz'] === '' ? 'Śledzenie zakończone.' : "Śledzenie kontaktu: $nazwa.", 'sledz');
+                $d['sledz_utracony'] = false;
+            }
+            if ($n['skan'] !== $s['skan']) kokpit_bibl_wpis($d, $t, $n['skan'] ? 'Skan pasywny włączony.' : 'Skan pasywny wyłączony.');
+            if ($n['autozapis'] !== $s['autozapis']) kokpit_bibl_wpis($d, $t, $n['autozapis'] ? 'Auto-zapis włączony.' : 'Auto-zapis wyłączony.');
+            $d['nastawy'] = $n;
+            kokpit_bibl_przytnij($d);
+        });
+        return '';
+    }
+    if ($op === 'kartridz') {
+        if (!function_exists('kartridz_wgraj')) blad('Konsola nie obsługuje kartridży.');
+        $kid = (int) ($we['id'] ?? 0);
+        $nazwa = '';
+        foreach (kartridze_konta($u) as $k) if ($k['id'] === $kid) $nazwa = $k['nazwa'];
+        $nowe = kartridz_wgraj($kid, $u);
+        zmien($dok, function (&$d) use ($t, $nazwa, $nowe) {
+            $d = kokpit_bibl_norm($d);
+            kokpit_bibl_wpis($d, $t, "Kartridż wgrany: $nazwa" . ($nowe ? ' · nowe planety: ' . implode(', ', $nowe) : '') . '.', 'kartridz');
+        });
+        return $nowe ? 'Kartridż wgrany. Nowe planety: ' . implode(', ', $nowe) . '.' : 'Kartridż wgrany.';
+    }
+    if (!in_array($op, ['skanuj', 'zapisz', 'ukryj', 'przekaz'], true)) blad('Nieznane działanie konsoli.');
+    $klucz = mb_substr((string) ($we['klucz'] ?? ''), 0, 60);
+    if ($klucz === '') blad('Wybierz wpis.');
+    $kontakty = kokpit_bibl_kontakty($u, $o);
+    $planety = kokpit_bibl_planety($u, $o);
+    $ob = kokpit_bibl_obiekt($u, $kontakty, $planety, $klucz);
+    $stary = kokpit_bibl_norm(wczytaj($dok, []))['archiwum'][$klucz] ?? null;
+    if (!$ob && !$stary) blad('Tego wpisu nie ma ani na radarze, ani w archiwum.');
+
+    if ($op === 'skanuj') {
+        if (!$ob || ($ob['rodzaj'] ?? '') === 'frakcja') blad('Skan aktywny działa tylko na obiekt w zasięgu czujników.');
+        if (($stary['skan']['do'] ?? 0) > $t) blad('Skan tego obiektu już trwa.');
+        $dane = kokpit_bibl_skan_dane($ob);
+        return zmien($dok, function (&$d) use ($ob, $t, $dane) {
+            $d = kokpit_bibl_norm($d);
+            $r = kokpit_bibl_rekord($ob, $t, $d['archiwum'][$ob['klucz']] ?? null);
+            $r['skan'] = ['od' => $t, 'do' => $t + KOKPIT_BIBL_SKAN_S, 'dane' => $dane];
+            $d['archiwum'][$ob['klucz']] = $r;
+            kokpit_bibl_wpis($d, $t, 'Skan aktywny: ' . kokpit_bibl_opis($ob) . '.', 'skan');
+            kokpit_bibl_przytnij($d);
+            return 'Skan aktywny: ' . KOKPIT_BIBL_SKAN_S . ' s.';
+        });
+    }
+    if ($op === 'zapisz' || $op === 'ukryj') {
+        return zmien($dok, function (&$d) use ($ob, $klucz, $t, $op) {
+            $d = kokpit_bibl_norm($d);
+            $r = $d['archiwum'][$klucz] ?? null;
+            if ($ob) $r = kokpit_bibl_rekord($ob, $t, $r);
+            if (!$r) return 'Wpisu nie ma już w archiwum.';
+            if ($op === 'zapisz') {
+                if (!empty($r['zapisany'])) { $d['archiwum'][$klucz] = $r; return 'Wpis jest już w archiwum.'; }
+                $r['zapisany'] = true;
+                $r['zapisano'] = $t;
+                kokpit_bibl_wpis($d, $t, 'Zapisano w archiwum: ' . kokpit_bibl_opis($r) . '.', 'archiwum');
+                $msg = 'Zapisano w archiwum statku.';
+            } else {
+                $r['ukryty'] = empty($r['ukryty']);
+                kokpit_bibl_wpis($d, $t, ($r['ukryty'] ? 'Ukryto wpis: ' : 'Przywrócono wpis: ') . kokpit_bibl_opis($r) . '.', 'archiwum');
+                $msg = $r['ukryty'] ? 'Wpis ukryty — widać go tylko w archiwum.' : 'Wpis przywrócony.';
+            }
+            $d['archiwum'][$klucz] = $r;
+            kokpit_bibl_przytnij($d);
+            return $msg;
+        });
+    }
+    // przekaz: kopia wpisu do archiwów pozostałych jednostek gracza (jego flota i statki z dostępem)
+    $cele = array_filter(radar_moje_okrety($u), fn($m) => (int) $m['id'] !== $id);
+    if (!$cele) blad('Brak innych jednostek, do których można przekazać wpis.');
+    $r = $ob ? kokpit_bibl_rekord($ob, $t, $stary) : $stary;
+    unset($r['skan'], $r['ukryty']);
+    $zrodlo = (string) $o['nazwa'];
+    foreach ($cele as $c) {
+        zmien(kokpit_bibl_dok((int) $c['id']), function (&$d) use ($r, $t, $zrodlo, $klucz) {
+            $d = kokpit_bibl_norm($d);
+            $d['archiwum'][$klucz] = array_merge($d['archiwum'][$klucz] ?? [], $r, ['zapisany' => true, 'zrodlo' => $zrodlo, 'ostatni' => $t]);
+            kokpit_bibl_wpis($d, $t, "Odebrano wpis od $zrodlo: " . kokpit_bibl_opis($r) . '.', 'przekaz');
+            kokpit_bibl_przytnij($d);
+        });
+    }
+    $nazwy = implode(', ', array_map(fn($c) => (string) $c['nazwa'], $cele));
+    zmien($dok, function (&$d) use ($r, $klucz, $t, $nazwy) {
+        $d = kokpit_bibl_norm($d);
+        $d['archiwum'][$klucz] = array_merge($d['archiwum'][$klucz] ?? [], $r, ['przekazano' => $t]);
+        kokpit_bibl_wpis($d, $t, 'Przekazano ' . kokpit_bibl_opis($r) . " do: $nazwy.", 'przekaz');
+    });
+    return "Przekazano do: $nazwy.";
+}
+
 // ---------- obsługa ----------
 
 // Statek, przy którym postać może pracować na konsoli (w kokpicie), albo odpowiedź bez statku / z odmową.
@@ -209,15 +597,22 @@ function kokpit_stan(array $u): array
 
 function obsluz_kokpit(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor'], true)) return;
-    if ($post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
+    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka'], true)) return;
+    if ($akcja !== 'kokpit_biblioteka' && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();
     if ($akcja === 'kokpit_stan') odpowiedz(kokpit_stan($u));
+    if ($akcja === 'kokpit_biblioteka' && !$post) odpowiedz(kokpit_biblioteka($u));
 
     $o = kokpit_statek($u);
     if (!$o) blad("Nie jesteś na pokładzie Kom'rka.", 409);
     $id = (int) $o['id'];
     if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) blad('Konsola działa w kokpicie.', 409);
+    if ($akcja === 'kokpit_biblioteka') {
+        // Bibliotekę obsługuje każdy w kokpicie (to baza danych, nie sterowanie statkiem).
+        $we = wejscie();
+        $komunikat = kokpit_bibl_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
+        odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_biblioteka($u));
+    }
     if ($akcja === 'kokpit_reaktor') {
         if (!kokpit_rozkazy($u, $o)) blad('Reaktorem steruje właściciel statku albo jego kapitan.', 403);
         $n = kokpit_reaktor_popraw(wejscie()['nastawy'] ?? null);

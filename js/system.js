@@ -422,12 +422,29 @@ function gwiazdaWPunkcie(e) {
   const r = plotno.getBoundingClientRect();
   return scena.gwiazdaPod(e.clientX - r.left, e.clientY - r.top);
 }
+let ostatniaMysz = null; // punkt kursora nad tłem (clientX, clientY) — do odświeżania podpowiedzi bez ruchu myszy
 pulpit.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse' || gwiazdaPrzypieta) return;
-  const s = gwiazdaZdarzenia(e) ? gwiazdaWPunkcie(e) : null;
+  if (e.pointerType !== 'mouse') return;
+  ostatniaMysz = gwiazdaZdarzenia(e) ? { clientX: e.clientX, clientY: e.clientY } : null;
+  if (gwiazdaPrzypieta) return;
+  const s = ostatniaMysz ? gwiazdaWPunkcie(ostatniaMysz) : null;
   pulpit.style.cursor = s ? 'pointer' : '';
   pokazGwiazde(s, false);
 });
+pulpit.addEventListener('pointerleave', () => { ostatniaMysz = null; });
+// Ciała układu za oknem ruszają się (lot, zmiana orbity, obrót okrętu): podpowiedź nad ciałem — odległość
+// i położenie — odświeża się sama, także gdy kursor stoi. Przypięta podpowiedź gwiazdy (skan) zostaje bez zmian.
+setInterval(() => {
+  if (gwiazdaInfo.hidden || !html.classList.contains('z-tlem')) return;
+  if (gwiazdaPrzypieta) {
+    const s = scena.punkt(gwiazdaPrzypieta);
+    if (s?.cialo) pokazCialo(s, s.cialo);
+    return;
+  }
+  if (!ostatniaMysz) return;
+  const s = gwiazdaWPunkcie(ostatniaMysz);
+  if (!s || s.cialo) { pulpit.style.cursor = s ? 'pointer' : ''; pokazGwiazde(s, false); }
+}, 500);
 pulpit.addEventListener('click', (e) => {
   if (e.target.closest('.gwiazda-info')) return;
   if (!gwiazdaZdarzenia(e)) return;

@@ -3,7 +3,7 @@
 // przez API i buforowane przez service worker do pracy bez zasięgu.
 
 import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata } from '../rdzen/narzedzia.js';
-import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
+import { promienOrbityTeraz, stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
@@ -1431,7 +1431,7 @@ export default {
         // Prawdziwa skala: promień orbity według podejścia (bliska 300 km nad powierzchnią, średnia 4 R,
         // daleka 15 R), ale nie bliżej kropki planety niż kilka pikseli; okręty obok siebie co trzy długości.
         const Rpl = (uklad.srednicaKm || 12000) / 2;
-        const km = { bliska: Rpl + 300, srednia: Rpl * 4, daleka: Rpl * 15 }[o.podejscie || 'daleka'] || Rpl * 15;
+        const km = promienOrbityTeraz(Rpl, o.podejscie, o.podlot, teraz());
         promien = km * uklad.skm;
         // Okręt na północ albo południe od równika: mapa to widok z góry, więc bliżej bieguna jest bliżej środka planety.
         if (o.lot_nad) promien *= Math.cos((globalThis.LotNad.stan(o.lot_nad, teraz()).szer * Math.PI) / 180);
@@ -1635,7 +1635,7 @@ export default {
           const kP = kmWUkladzie(pl);
           if (kP) {
             const Rpl = (c?.srednica_km || 12000) / 2;
-            const ro = { bliska: Rpl + 300, srednia: Rpl * 4 }[o.podejscie] ?? Rpl * 15;
+            const ro = promienOrbityTeraz(Rpl, o.podejscie, o.podlot, teraz());
             const a = miejsceNaOrbicie(o) * RAD;
             if (o.dok) { const [kd, rd] = miejsceWDoku(o); k = [kP[0] + Math.cos(kd * RAD) * rd, kP[1] + Math.sin(kd * RAD) * rd]; return { x: poz.x, y: poz.y, k, p: pl }; }
             k = [kP[0] + Math.cos(a) * ro, kP[1] + Math.sin(a) * ro];
@@ -2657,14 +2657,41 @@ export default {
               }));
             }
           }
-          if (tutaj.length) {
-            const obecna = tutaj[0].podejscie_teraz || 'bliska';
-            opcje.push(opcja('Zmiana orbity', `teraz: ${(NAZWY_WARIANTOW[obecna] || obecna).toLowerCase()}`
-              + (tutaj[0].podlot_do > teraz() ? ` · dolot do ${czasGry(tutaj[0].podlot_do)}` : ''), () => {
+          // Zmiana orbity: tylko okręty swobodne na orbicie — w doku, w przelocie do doku/hangaru, rozbite i w locie
+          // podświetlnym zostają (wcześniej jeden zadokowany okręt blokował rozkaz całej floty).
+          const naOrbicie = tutaj.filter((j) => {
+            const o = obiektyMapy.find((x) => x.id === j.obiekt_id);
+            return !o?.dok && !(o?.przelot && o.przelot.do > teraz()) && !Number(j.rozbity) && !o?.rozbity && !(j.lot && j.lot.do > teraz());
+          });
+          // Okręty na krawędzi tego układu (albo w innym jego punkcie, bez planety): powrót na orbitę planety. Lot
+          // podświetlny kończy się na dalekiej orbicie, dalej zwykła zmiana orbity (wcześniej z krawędzi nie było drogi
+          // z tego menu — opcja znikała, bo okręt nie stoi już przy planecie).
+          const pozaOrbita = obokWUkladzie.filter((j) => !j.planeta && !(j.lot && j.lot.do > teraz()) && !Number(j.rozbity)
+            && obiektyMapy.find((x) => x.id === j.obiekt_id)?.uklad_k);
+          if (pozaOrbita.length && !naOrbicie.length) {
+            opcje.push(opcja('Zmiana orbity', 'teraz: krawędź / punkt układu', () => {
+              k.dalej('Zmiana orbity', h('div.mapa-krok-lista',
+                opcja(NAZWY_WARIANTOW.daleka, `lot podświetlny do ${p.nazwa}; potem średnia i bliska jak zwykle`, async () => {
+                  try {
+                    const w = await api('mapa_flota_lot', { flota_id: f.id, jednostki: pozaOrbita.map((j) => j.obiekt_id), cel_planeta: p.nazwa });
+                    k.zamien('Zmiana orbity', tabelaPlanu([['Cel', `${NAZWY_WARIANTOW.daleka} · ${p.nazwa}`], ['Koniec', czasGry(w.eta)]]));
+                    await pobierzPozycje(); await odswiezFloty();
+                  } catch (e) { info.textContent = e.message; k.doPoczatku(); }
+                })));
+            }));
+          }
+          if (naOrbicie.length) {
+            const orbity =[...new Set(naOrbicie.map((j) => j.podejscie_teraz || 'bliska'))];
+            const obecna = orbity.length === 1 ? orbity[0] : null;
+            const wDolocie = naOrbicie.find((j) => j.podlot_do > teraz());
+            const pominiete = tutaj.length - naOrbicie.length;
+            opcje.push(opcja('Zmiana orbity', `teraz: ${orbity.map((x) => (NAZWY_WARIANTOW[x] || x).toLowerCase()).join(' / ')}`
+              + (wDolocie ? ` · dolot do ${czasGry(wDolocie.podlot_do)}` : '')
+              + (pominiete ? ` · bez ${pominiete} (dok, przelot albo wrak)` : ''), () => {
               k.dalej('Zmiana orbity', h('div.mapa-krok-lista', ...Object.keys(NAZWY_WARIANTOW).filter((x) => x !== obecna).map((x) =>
                 opcja(NAZWY_WARIANTOW[x], x === 'krawedz' ? 'lot podświetlny na brzeg układu' : null, async () => {
                   try {
-                    const w = await api('mapa_flota_dolot', { flota_id: f.id, jednostki: tutaj.map((j) => j.obiekt_id), cel: x });
+                    const w = await api('mapa_flota_dolot', { flota_id: f.id, jednostki: naOrbicie.map((j) => j.obiekt_id), cel: x });
                     k.zamien('Zmiana orbity', tabelaPlanu([['Cel', NAZWY_WARIANTOW[x]], w.koniec > teraz() ? ['Koniec', czasGry(w.koniec)] : null]));
                     await pobierzPozycje(); await odswiezFloty();
                   } catch (e) { info.textContent = e.message; k.doPoczatku(); }

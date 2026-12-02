@@ -16,7 +16,7 @@
 // lokacji (WIDOKI_MIEJSC, assets/widoki — niebo za nimi też jest rysowane). Animacja zatrzymuje się, gdy scena
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
-import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
+import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, promienOrbityTeraz, stanUkladu } from './astro.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import './planety/lot_nad.js';           // ustawia globalThis.LotNad
@@ -392,6 +392,21 @@ export function utworzScene(canvas) {
       return { ...v, orbita: s.orbita, szer: s.szer, ...(v.lot_nad.kurs ? { kurs: s.kurs, manewr: null } : {}) };
     }
     const l = v?.podswietlny;
+    // Zmiana orbity (dolot): okręt płynnie zbliża się do planety albo od niej oddala (ten sam promień co na mapie).
+    if (v?.podlot && v.cykl && !l) {
+      const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
+      const Rp = (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2;
+      return { ...v, wysokosc_km: Math.max(50, promienOrbityTeraz(Rp, v.podejscie, v.podlot, t) - Rp) };
+    }
+    // Lot z innego układu do planety (bez km od słońca): planeta przed dziobem rośnie z pozostałą drogą,
+    // tak jak liczy serwer (api/sceny.php) — między jego odczytami co klatkę, nie co kilka sekund.
+    if (l && !l.k0 && l.planeta && v.cykl && !v.slonce && v.wysokosc_km != null) {
+      const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
+      if (t < l.od || t >= l.do) return v;
+      const f = (t - l.od) / Math.max(1, l.do - l.od);
+      const sr = Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM;
+      return { ...v, wysokosc_km: Math.max(300, (Number(l.km) || 0) * (1 - f) + sr * 15 / 2) };
+    }
     if (!l?.k0 || !l?.k1 || !v.cykl || !v.slonce) return v;
     const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
     if (t < l.od || t >= l.do) return v;
@@ -1903,6 +1918,8 @@ export function utworzScene(canvas) {
       }
       return naj;
     },
+    // Ciało albo gwiazda o tym kluczu w ostatniej klatce (aktualne położenie i odległość) albo null.
+    punkt(klucz) { return narysowane.find((s) => s.klucz === klucz) || null; },
     zaznacz(klucz) { zaznaczona = klucz; },
     // Miniatura bieżącego widoku (z oknem mostka) jako JPEG, najwyżej 480 px szerokości.
     zdjecie() {

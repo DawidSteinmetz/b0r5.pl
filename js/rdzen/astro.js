@@ -90,3 +90,32 @@ export function stronaOrbity(cykl, kat, t = terazS()) {
     ksiezyc: u.ksiezyce.find((k) => roznica(kat, k.kat) < 20)?.nazwa || null,
   };
 }
+
+// Promień orbity okrętu wokół planety (km od jej środka) dla podejścia — tak samo jak serwer
+// (api/floty.php, floty_promien_orbity_km): bliska 300 km nad powierzchnią, średnia 4 R, daleka 15 R.
+// Brak podejścia przy planecie = bliska orbita (jak w rozkazach serwera). „krawedz” przy planecie (stare dane) — daleko.
+const ORBITY_KOLEJ = ['krawedz', 'daleka', 'srednia', 'bliska'];
+const ETAPY_DOLOTU_MIN = [60, 15, 8]; // krawędź↔daleka, daleka↔średnia, średnia↔bliska (api/floty.php DOLOT_ETAPY_MIN)
+export function promienOrbity(R, podejscie) {
+  return { srednia: R * 4, daleka: R * 15, krawedz: R + 5000000 }[podejscie] ?? R + 300;
+}
+// To samo w chwili t, z trwającą zmianą orbity (podlot: { od, do, start, cel }, sekundy): okręt przesuwa się płynnie
+// między orbitami, etap po etapie, w tempie etapów serwera (geometrycznie — planeta rośnie równo).
+export function promienOrbityTeraz(R, podejscie, podlot, t) {
+  const i = podlot ? ORBITY_KOLEJ.indexOf(podlot.start) : -1;
+  const j = podlot ? ORBITY_KOLEJ.indexOf(podlot.cel) : -1;
+  if (i < 0 || j < 0 || i === j || !(t < podlot.do)) return promienOrbity(R, podlot && t >= podlot.do ? podlot.cel : podejscie);
+  if (t <= podlot.od) return promienOrbity(R, podlot.start);
+  const krok = j > i ? 1 : -1;
+  const etapy = [];
+  for (let k = i; k !== j; k += krok) etapy.push([ORBITY_KOLEJ[k], ORBITY_KOLEJ[k + krok], ETAPY_DOLOTU_MIN[Math.min(k, k + krok)]]);
+  let reszta = ((t - podlot.od) / Math.max(1, podlot.do - podlot.od)) * etapy.reduce((s, e) => s + e[2], 0);
+  for (const [a, b, c] of etapy) {
+    if (reszta <= c) {
+      const ra = promienOrbity(R, a), rb = promienOrbity(R, b);
+      return ra * (rb / ra) ** (reszta / c);
+    }
+    reszta -= c;
+  }
+  return promienOrbity(R, podlot.cel);
+}

@@ -13,10 +13,13 @@
 // z odpowiedzią serwera (api/?a=kokpit_maszynownia, api/kokpit.php). Podgląd bez serwera: gm/maszynownia-panel.html.
 
 import { czasGry } from '../rdzen/narzedzia.js';
+import { ramkaBezSzachownicy } from './nawigacja_panel.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let licznikPaneli = 0;
 const W = 1440, H = 820;
+// Ramka z obrazka (szablon: narzedzia/kokpit_szablony/maszynownia-ramka-szablon.png). Gdy pliku nie ma, zostaje ramka rysowana.
+export const RAMKI_MASZYNOWNIA = ['webp', 'png'].map((r) => new URL(`../../assets/wnetrza/maszynownia-panel-ramka.${r}`, import.meta.url).href);
 
 export const NASTAWY_DOMYSLNE = () => ({ rezerwa: 20, ostrzegaj: true, strefa: 'reaktor' });
 export function poprawNastawy(n) {
@@ -52,7 +55,7 @@ const POKRETLA = [
 ];
 const PRZYCISKI_Y = [566, 660];
 const PRZYCISKI = ['diagnostyka', 'napraw', 'stocznia', 'odbierz', 'odczyt'].map((k, i) => {
-  const w = (EKRAN.x1 - EKRAN.x0 - 4 * 14) / 5, x0 = EKRAN.x0 + i * (w + 14);
+  const w = (EKRAN.x1 - EKRAN.x0 - 4 * 11) / 5, x0 = EKRAN.x0 + i * (w + 11); // 140 px, przerwa 11 px
   return { k, x0, x1: x0 + w, nazwa: { diagnostyka: 'Diagnostyka', napraw: 'Naprawa polowa', stocznia: 'Do stoczni', odbierz: 'Odbierz z doku', odczyt: 'Odczyt' }[k],
     opis: { diagnostyka: 'Diagnostyka: przegląd całego przekroju i karta wszystkich stref',
       napraw: 'Naprawa polowa wybranej strefy: test Mechaniki, raz na 12 h, najwyżej do 80%',
@@ -126,7 +129,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     el('rect', { x: o.x0 - 6, y: o.y0 - 6, width: o.x1 - o.x0 + 12, height: o.y1 - o.y0 + 12, rx: r + 4, fill: '#07090a', stroke: '#2c3337', 'stroke-width': 2 });
     el('rect', { x: o.x0 - 2, y: o.y0 - 2, width: o.x1 - o.x0 + 4, height: o.y1 - o.y0 + 4, rx: r + 1, fill: 'none', stroke: '#7a1a14', 'stroke-width': 2, opacity: 0.85 });
   };
-  napis(svg, W / 2, 25, 'MASZYNOWNIA · NAPĘD · PALIWO · USZKODZENIA', 13, { fill: '#8d7d6a', 'letter-spacing': 3, 'font-weight': 400 });
+  const tytul = napis(svg, W / 2, 25, 'MASZYNOWNIA · NAPĘD · PALIWO · USZKODZENIA', 13, { fill: '#8d7d6a', 'letter-spacing': 3, 'font-weight': 400 });
 
   // ================= ekran: przekrój i lista =================
   wneka(EKRAN);
@@ -254,8 +257,22 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   });
   const alarmOpis = g(svg);
 
+  // ramka z obrazka (jeśli jest): nad treścią, pod diodami; przezroczysta dla kliknięć
+  const ramkaObraz = el('image', { x: 0, y: 0, width: W, height: H, 'pointer-events': 'none', visibility: 'hidden' });
+  const oprawki = g(svg);
+  (async () => {
+    for (const url of RAMKI_MASZYNOWNIA) {
+      try {
+        ramkaObraz.setAttribute('href', await ramkaBezSzachownicy(url, W, H));
+        ramkaObraz.setAttribute('visibility', 'visible');
+        tytul.setAttribute('visibility', 'hidden');
+        oprawki.setAttribute('visibility', 'hidden');
+        return;
+      } catch { /* następny format albo ramka rysowana */ }
+    }
+  })();
   // diody na ramce
-  for (const [x, y] of Object.values(LED)) el('circle', { cx: x, cy: y, r: 6, fill: '#1a1f22', stroke: '#050607', 'stroke-width': 1.5 });
+  for (const [x, y] of Object.values(LED)) el('circle', { cx: x, cy: y, r: 6, fill: '#1a1f22', stroke: '#050607', 'stroke-width': 1.5 }, oprawki);
   const ledZ = el('circle', { cx: LED.zielona[0], cy: LED.zielona[1], r: 12, fill: `url(#${p}ledZ)`, opacity: 0, 'pointer-events': 'none' });
   const ledC = el('circle', { cx: LED.czerwona[0], cy: LED.czerwona[1], r: 12, fill: `url(#${p}ledC)`, opacity: 0, 'pointer-events': 'none' });
 

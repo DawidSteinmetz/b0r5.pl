@@ -74,24 +74,29 @@ function wytnijSzachownice(px, w, h) {
   }
 }
 
-let ramkaObietnica = null;
-export function ramkaNawigacji() {
-  ramkaObietnica ??= (async () => {
-    const img = new Image();
-    img.src = RAMKA_NAWIGACJA;
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, W, H);
-    const obraz = g.getImageData(0, 0, W, H);
-    wytnijSzachownice(obraz.data, W, H);
-    g.putImageData(obraz, 0, 0);
-    const blob = (await new Promise((r) => c.toBlob(r, 'image/webp', 0.92))) || (await new Promise((r) => c.toBlob(r, 'image/png')));
-    return URL.createObjectURL(blob);
-  })().catch(() => { ramkaObietnica = null; return RAMKA_NAWIGACJA; });
-  return ramkaObietnica;
+// Obraz ramki z wyciętą szachownicą (i z prawdziwą przezroczystością — bez zmian) jako adres blob:, raz na adres.
+// Odrzuca, gdy obrazka nie ma — wtedy pulpit zostaje przy swojej ramce.
+const ramki = new Map();
+export function ramkaBezSzachownicy(url, w, h) {
+  if (!ramki.has(url)) {
+    ramki.set(url, (async () => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, w, h);
+      const obraz = g.getImageData(0, 0, w, h);
+      wytnijSzachownice(obraz.data, w, h);
+      g.putImageData(obraz, 0, 0);
+      const blob = (await new Promise((r) => c.toBlob(r, 'image/webp', 0.92))) || (await new Promise((r) => c.toBlob(r, 'image/png')));
+      return URL.createObjectURL(blob);
+    })().catch((e) => { ramki.delete(url); throw e; }));
+  }
+  return ramki.get(url);
 }
+export const ramkaNawigacji = () => ramkaBezSzachownicy(RAMKA_NAWIGACJA, W, H).catch(() => RAMKA_NAWIGACJA);
 
 // ---------- kontrolki ramki (piksele obrazu) ----------
 const EKRAN = { x0: 297, y0: 97, x1: 1061, y1: 609 };

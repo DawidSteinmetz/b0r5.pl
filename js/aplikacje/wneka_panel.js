@@ -1,5 +1,7 @@
-// Wolne stanowisko kokpitu: pusta wnęka po panelu (układ 1440×820) — szyny montażowe, listwa gniazd i zwisające
-// kable z wtyczkami, gotowe do podłączenia panelu gracza. Bez danych z serwera; kable kołyszą się lekko (SMIL).
+// Wolne stanowisko kokpitu: pusta wnęka po panelu z kablami i wtyczkami, gotowa do podłączenia panelu gracza.
+// Grafika: assets/wnetrza/wneka-panel.webp (1377×768, ramka w 36–1343 × 32–737; czarne tło przycięte viewBoxem),
+// na niej mrugające diody i napis na górnej tabliczce. Bez pliku — wnęka rysowana w SVG (układ 1440×820, kable
+// kołyszą się lekko). Bez danych z serwera.
 
 const NS = 'http://www.w3.org/2000/svg';
 let licznik = 0;
@@ -19,7 +21,25 @@ const KABLE = [
   { x: 1170, dl: 300, dx: -30, kolor: '#c9c2b0', wtyk: 'uziem', opis: 'Uziemienie ramy' },
 ];
 
+export const OBRAZ_WNEKI = new URL('../../assets/wnetrza/wneka-panel.webp', import.meta.url).href;
+const KADR = { x: 34, y: 30, w: 1312, h: 710 };
+
 export function utworzWneke(svg, nr = 7) {
+  const el = (tag, at = {}, rodzic = svg, tekst) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (tekst != null) e.textContent = tekst; rodzic.appendChild(e); return e; };
+  svg.setAttribute('viewBox', `${KADR.x} ${KADR.y} ${KADR.w} ${KADR.h}`);
+  const obraz = el('image', { href: OBRAZ_WNEKI, x: 0, y: 0, width: 1377, height: 768 });
+  el('title', {}, obraz, `Stanowisko ${nr}: wolne gniazdo — kable i wtyczki czekają na panel gracza`);
+  // diody zasilania gniazda (zielone na bocznych listwach) i napis na górnej tabliczce
+  for (const [x, y, d] of [[69, 404, '2.4s'], [1311, 380, '3.1s']]) {
+    const l = el('circle', { cx: x, cy: y, r: 9, fill: '#5dff6a', opacity: 0.5, 'pointer-events': 'none', style: 'mix-blend-mode:screen;filter:blur(2px)' });
+    el('animate', { attributeName: 'opacity', values: '0.7;0.1;0.7', dur: d, repeatCount: 'indefinite' }, l);
+  }
+  el('text', { x: 689, y: 82, 'text-anchor': 'middle', 'font-family': MONO, 'font-size': 13, 'letter-spacing': 2, fill: '#8d969b', 'pointer-events': 'none' }, svg, `GNIAZDO ${nr}`);
+  obraz.addEventListener('error', () => { while (svg.firstChild) svg.firstChild.remove(); rysujWneke(svg, nr); });
+  return { ustaw() {}, zatrzymaj() {} };
+}
+
+function rysujWneke(svg, nr) {
   const p = `wn${++licznik}-`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const el = (tag, at = {}, rodzic = svg, tekst) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (tekst != null) e.textContent = tekst; rodzic.appendChild(e); return e; };

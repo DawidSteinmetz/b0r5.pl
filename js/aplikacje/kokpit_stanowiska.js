@@ -1,0 +1,161 @@
+// Stanowiska kokpitu Kom'rka: jeden widok (gwiazdy za szybą, okno kokpitu, pulpit) i siedem stanowisk przełączanych
+// strzałką w prawo (z ostatniego wraca na pierwsze): 1 osłony (kokpit_panel.js), 2 reaktor (reaktor_panel.js),
+// 3–5 wolne, 6 biblioteka i archiwum (w budowie), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
+// na swoim stanowisku. Dane: api/kokpit.php — kokpit_stan co ODSWIEZ_MS; każdy pulpit zapisuje swoje nastawy po chwili
+// od ruchu kontrolką (kilka ruchów = jeden zapis), a własny ruch wygrywa z odczytem, dopóki się nie zapisze.
+
+import { h, wyczysc } from '../rdzen/narzedzia.js';
+import { api } from '../rdzen/api.js';
+import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK } from './kokpit_panel.js';
+import { utworzPanelReaktora } from './reaktor_panel.js';
+
+const ODSWIEZ_MS = 6000;
+const ZAPIS_PO_MS = 400;
+const NS = 'http://www.w3.org/2000/svg';
+const hash = (s) => { let x = 0; for (const z of String(s)) x = (x * 31 + z.charCodeAt(0)) | 0; return Math.abs(x); };
+
+// Kontakty radaru z serwera → echa panelu osłon: a (rad, 0 = dziób, dodatnie w prawo), r (0–1 zasięgu).
+export function echaRadaru(radar) {
+  if (!radar) return null;
+  const z = Math.max(1e-6, radar.zasieg_pc);
+  const typ = (s) => (s === 'wrog' ? 'wrog' : s === 'sojusznik' || s === 'wlasny' ? 'swoj' : 'nieznany');
+  return { zasieg: `${String(radar.zasieg_pc).replace('.', ',')} PC`, kontakty: radar.kontakty.map((k) => ({
+    klucz: k.klucz, typ: typ(k.strona), a: -k.namiar * Math.PI / 180,
+    r: k.blisko ? 0.04 + (hash(k.klucz) % 8) / 100 : Math.min(1, k.pc / z) })) };
+}
+
+// Stanowisko: klucz w kokpit_stan (dane i prawo sterowania), akcja zapisu, panel i dane dla niego.
+// Bez `utworz` — puste miejsce (wolne albo w budowie).
+export const STANOWISKA = [
+  { id: 'oslony', nazwa: 'Osłony', klucz: 'oslony', zapis: 'kokpit_oslony', blad: 'Nie udało się zapisać nastaw osłon.',
+    podglad: 'Podgląd: osłonami steruje właściciel statku albo kapitan.',
+    utworz: (svg, zmiana) => utworzPanelKomrk(svg, { zmiana }),
+    dane: (d, nastawy) => {
+      const l = d.liczniki;
+      // Liczniki serwera mają już pobór zapisanych osłon; panel dolicza pobór bieżących nastaw do „bazy”.
+      const baza = l?.reaktor != null ? Math.max(0, l.reaktor / 100 - (d.oslony?.pobor ?? 0)) : null;
+      return { nastawy, sterowanie: !!d.oslony?.sterowanie, radar: echaRadaru(d.radar), reaktor: baza, kadlub: l?.kadlub != null ? l.kadlub / 100 : null };
+    },
+    poZapisie: (d, r) => { if (d.oslony) d.oslony.pobor = r.pobor; } },
+  { id: 'reaktor', nazwa: 'Reaktor', klucz: 'reaktor', zapis: 'kokpit_reaktor', blad: 'Nie udało się zapisać nastaw reaktora.',
+    podglad: 'Podgląd: reaktorem steruje właściciel statku albo kapitan.',
+    utworz: (svg, zmiana) => utworzPanelReaktora(svg, { zmiana }),
+    dane: (d, nastawy, pobrano) => {
+      const l = d.liczniki;
+      // Liczniki serwera: obciążenie względem mocy z zapisanych nastaw; zapotrzebowanie w jednostkach mocy panelu.
+      const zap = l?.reaktor != null ? (l.reaktor / 100) * d.reaktor.moc : null;
+      return { nastawy, sterowanie: !!d.reaktor?.sterowanie, teraz: d.teraz + (Date.now() - pobrano) / 1000,
+        zapotrzebowanie: zap, kadlub: l?.kadlub != null ? l.kadlub / 100 : null };
+    },
+    poZapisie: (d, r) => { if (d.reaktor) d.reaktor.moc = r.moc; } },
+  { id: 'wolne3', nazwa: 'Wolne' },
+  { id: 'wolne4', nazwa: 'Wolne' },
+  { id: 'wolne5', nazwa: 'Wolne' },
+  { id: 'archiwum', nazwa: 'Biblioteka i archiwum', wBudowie: true },
+  { id: 'wolne7', nazwa: 'Wolne' },
+];
+
+// Puste stanowisko: ciemna płyta w kształcie pulpitu z numerem i podpisem.
+function pustyPulpit(svg, nr, st) {
+  svg.setAttribute('viewBox', '0 0 1376 768');
+  const el = (tag, at, tekst) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (tekst != null) e.textContent = tekst; svg.appendChild(e); return e; };
+  el('rect', { x: 8, y: 8, width: 1360, height: 752, rx: 22, fill: '#0c0f11', stroke: '#2b3236', 'stroke-width': 4 });
+  el('rect', { x: 190, y: 90, width: 996, height: 520, rx: 14, fill: '#07090a', stroke: '#1d2326', 'stroke-width': 3, 'stroke-dasharray': '14 10' });
+  const t = { 'font-family': 'Consolas, "Lucida Console", monospace', 'text-anchor': 'middle', 'letter-spacing': 3 };
+  el('text', { ...t, x: 688, y: 330, 'font-size': 26, fill: '#4f585d' }, `STANOWISKO ${nr}`);
+  el('text', { ...t, x: 688, y: 375, 'font-size': 18, fill: st.wBudowie ? '#ffb347' : '#3a4246' }, st.wBudowie ? `${st.nazwa.toUpperCase()} · W BUDOWIE` : 'WOLNE');
+  return { ustaw() {}, zatrzymaj() {} };
+}
+
+export function uruchomKokpit(w, start = 0) {
+  let d = null, zywy = true, pobrano = 0, i = -1, panel = null;
+  const stan = STANOWISKA.map(() => ({ nastawy: null, zmienionoMs: 0, zapis: null }));
+  let wysylam = Promise.resolve();
+  w.classList.add('widok-kokpit');
+  const plotno = h('canvas.kokpit-gwiazdy');
+  const miejsce = h('div.kokpit-panel');
+  const nazwa = h('div.kokpit-nazwa');
+  const komunikat = h('div.kokpit-komunikat', { role: 'status', hidden: true });
+  const numer = h('span.kokpit-stanowisko');
+  const dalej = h('button.kokpit-dalej', { type: 'button', title: 'Następne stanowisko', 'aria-label': 'Następne stanowisko', onclick: () => przelacz((i + 1) % STANOWISKA.length) }, '›');
+  w.append(h('div.kokpit', plotno, h('img.kokpit-okno', { src: OKNO_KOMRK, alt: '' }), h('div.kokpit-cien'), miejsce, nazwa, komunikat,
+    h('div.kokpit-przelacznik', numer, dalej)));
+  const zatrzymajGwiazdy = gwiazdyZaSzyba(plotno);
+
+  const pokaz = (tekst) => { komunikat.hidden = !tekst; komunikat.textContent = tekst || ''; };
+  const st = () => STANOWISKA[i];
+
+  function wyslij(k, nastawy) {
+    const s = STANOWISKA[k];
+    wysylam = wysylam.then(() => api(s.zapis, { nastawy })
+      .then((r) => { if (zywy && d) s.poZapisie(d, r); if (zywy && i === k) pokaz(''); })
+      .catch((e) => { if (zywy) pokaz(e?.message || s.blad); }));
+  }
+  function zaplanujZapis(k) {
+    const z = stan[k];
+    clearTimeout(z.zapis);
+    z.zapis = setTimeout(() => { z.zapis = null; wyslij(k, z.nastawy); }, ZAPIS_PO_MS);
+  }
+  function dokonczZapis(k) {
+    const z = stan[k];
+    if (!z.zapis) return;
+    clearTimeout(z.zapis); z.zapis = null;
+    wyslij(k, z.nastawy);
+  }
+
+  function odswiezPanel() {
+    const s = st();
+    if (!s?.utworz || !panel) return;
+    if (!d?.statek || d.odmowa || !d[s.klucz]) { panel.ustaw({}); return; }
+    panel.ustaw(s.dane(d, stan[i].nastawy, pobrano));
+  }
+  function opisz() {
+    const s = st();
+    numer.textContent = `${i + 1}/${STANOWISKA.length} · ${s.nazwa}`;
+    wyczysc(nazwa);
+    if (d?.statek) nazwa.append(h('b', d.statek.nazwa), h('span', `${d.statek.klasa || 'Kom\'rk'} · ${s.nazwa.toLowerCase()}`));
+    if (!d) return;
+    if (!d.statek) pokaz('Nie jesteś na pokładzie Kom\'rka.');
+    else pokaz(d.odmowa || (s.utworz && !d[s.klucz]?.sterowanie ? s.podglad : ''));
+  }
+  function przelacz(k) {
+    if (k === i) return;
+    if (i >= 0) dokonczZapis(i);
+    panel?.zatrzymaj();
+    wyczysc(miejsce);
+    const svg = document.createElementNS(NS, 'svg');
+    miejsce.append(svg);
+    i = k;
+    const s = st();
+    panel = s.utworz
+      ? s.utworz(svg, (n) => { stan[k].nastawy = n; stan[k].zmienionoMs = Date.now(); odswiezPanel(); zaplanujZapis(k); })
+      : pustyPulpit(svg, k + 1, s);
+    opisz();
+    odswiezPanel();
+  }
+
+  async function wczytaj() {
+    try {
+      const nowe = await api('kokpit_stan');
+      if (!zywy) return;
+      d = nowe; pobrano = Date.now();
+      STANOWISKA.forEach((s, k) => {
+        const z = stan[k];
+        if (s.klucz && d[s.klucz]?.nastawy && !z.zapis && Date.now() - z.zmienionoMs > ZAPIS_PO_MS + 2500) z.nastawy = d[s.klucz].nastawy;
+      });
+      opisz();
+      odswiezPanel();
+    } catch (e) { if (zywy) pokaz(e?.message || 'Brak łączności z komputerem pokładowym.'); }
+  }
+
+  przelacz(Math.max(0, Math.min(STANOWISKA.length - 1, start)));
+  const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible') wczytaj(); }, ODSWIEZ_MS);
+  wczytaj();
+
+  return () => {
+    zywy = false;
+    clearInterval(odswiezanie);
+    STANOWISKA.forEach((s, k) => { const z = stan[k]; if (z.zapis) { clearTimeout(z.zapis); api(s.zapis, { nastawy: z.nastawy }).catch(() => {}); } });
+    panel?.zatrzymaj(); zatrzymajGwiazdy();
+  };
+}

@@ -1555,3 +1555,8 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .kokpit-nazwa:empty { display: none; }
 .kokpit-nazwa b { font-weight: normal; color: #e8f4ee; }
 .kokpit-komunikat { position: absolute; top: 10px; right: 12px; max-width: 46%; padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 12px Consolas, monospace; }
+.kokpit-przelacznik { position: absolute; right: 12px; top: 42%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.kokpit-stanowisko { padding: 4px 8px; border: 1px solid #5a3d14; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 12px Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.kokpit-dalej { width: 52px; height: 52px; border: 1px solid #5a3d14; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 34px/1 Consolas, monospace; cursor: pointer; padding: 0 0 4px 4px; }
+.kokpit-dalej:hover { background: rgba(40, 26, 8, 0.85); border-color: #ffb347; }
+.kokpit-dalej:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }

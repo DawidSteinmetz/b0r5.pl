@@ -132,6 +132,14 @@ export function ustawZegar(naglowek) {
   const korekta = blisko && serwer > teraz ? serwer - teraz : 0;
   Object.assign(ZEGAR, { instancja, baza, lokalnie: Date.now(), tempo: nowe, korekta });
 }
+// Różnica zegara serwera i urządzenia w ms (z nagłówka Date, dokładność ok. 1 s; > 0: urządzenie się spóźnia).
+// Gra właściwa liczy czas zegarem urządzenia, więc źle ustawiony zegar tabletu przesuwa manewry i loty.
+// Na razie tylko do diagnostyki (rejestrator mapy).
+export const ROZNICA_ZEGARA = { ms: null };
+export function ustawDateSerwera(naglowek) {
+  const t = Date.parse(naglowek || '');
+  if (Number.isFinite(t)) ROZNICA_ZEGARA.ms = t + 500 - Date.now();
+}
 export function terazMs() {
   return ZEGAR.instancja ? przewidziany() : Date.now();
 }

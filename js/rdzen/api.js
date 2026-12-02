@@ -1,6 +1,6 @@
 // Łączność z węzłem (api/index.php). Wszystkie komunikaty błędów są „w świecie gry".
 
-import { h, ustawZegar, ustawSwiat, swiat } from './narzedzia.js';
+import { h, ustawZegar, ustawSwiat, swiat, ustawDateSerwera } from './narzedzia.js';
 
 const ADRES = new URL('../../api/', import.meta.url);
 
@@ -12,7 +12,7 @@ export class BladSieci extends Error {
 }
 
 // Zapytania w toku (bez cyklicznego tła sceny) — ekran ładowania aplikacji czeka, aż spadną do zera.
-const TLO = new Set(['scena', 'bitwa_stan', 'desant_stan', 'powiadomienia_przeczytane']); // zapytania w tle: bez wskaźnika ładowania
+const TLO = new Set(['scena', 'bitwa_stan', 'desant_stan', 'kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia', 'kokpit_uzbrojenie', 'powiadomienia_przeczytane']); // zapytania w tle: bez wskaźnika ładowania
 const sluchacze = new Set();
 let wToku = 0;
 export function nasluchujApi(fn) { sluchacze.add(fn); return () => sluchacze.delete(fn); }
@@ -54,6 +54,7 @@ async function zapytanie(akcja, dane, parametry) {
   }
   ustawSwiat(odp.headers.get('X-Swiat'));
   ustawZegar(odp.headers.get('X-Zegar')); // zegar świata instancji; bez nagłówka — czas realny
+  ustawDateSerwera(odp.headers.get('Date'));
   let json = null;
   try {
     json = await odp.json();

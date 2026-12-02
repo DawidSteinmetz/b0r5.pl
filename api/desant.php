@@ -124,6 +124,7 @@ function desant_planeta(int $planetaId): array
         desant_zakazany($planetaId) => DESANT_ZAKAZ,
         $widok === null => DESANT_POGODA,
         ($widok['parametry']['v'] ?? 0) === 2 => 'Pod nami jest tylko ocean. Prom nie ma gdzie wylądować.',
+        ($widok['parametry']['y'] ?? 0) === 4 => 'To gazowy olbrzym: nie ma powierzchni, prom nie ma gdzie wylądować.',
         $odkrycie !== null && $odkrycie['skan_utc'] === null => 'Najpierw potrzebny jest skan planety z orbity.',
         default => null,
     };
@@ -292,7 +293,9 @@ function desant_niebo(array $o, int $teraz): array
     $cykl = astro_cykl((string) $o['planeta']);
     [$strona, $r] = przelot_miejsce($o, $teraz) ?? [90.0, (float) $cykl['srednica_km']];
     $dni = ($teraz - $cykl['epoka']) / 86400;
-    return ['okret' => ['lon' => round(atm_dl_pod($cykl, (float) $strona, $teraz), 3), 'lat' => round(nad_szer((int) $o['id'], $teraz), 3), 'lot' => nad_okretu((int) $o['id']), 'r_km' => round((float) $r, 1), 'wys_km' => round((float) $r - (float) $cykl['srednica_km'] / 2)],
+    return ['okret' => ['lon' => round(atm_dl_pod($cykl, (float) $strona, $teraz), 3), 'lat' => round(nad_szer((int) $o['id'], $teraz), 3), 'lot' => nad_okretu((int) $o['id']), 'r_km' => round((float) $r, 1), 'wys_km' => round((float) $r - (float) $cykl['srednica_km'] / 2),
+            // Dziób względem kierunku na planetę (°, w płaszczyźnie orbity, dodatni ku wschodowi): obrót okrętu widać na kuli.
+            'kurs' => round(floty_kat_roznica((float) $strona + 180, floty_kurs_teraz($o, $teraz)), 2)],
         'ksiezyce' => array_map(fn($k) => ['nazwa' => (string) $k['nazwa'], 'r_km' => (float) $k['promien_km'], 'srednica_km' => (float) ($k['srednica_km'] ?: 3000),
             'lon' => round(atm_dl_pod($cykl, (float) $k['faza'] + 360 * $dni / max(0.01, (float) $k['okres_dni']), $teraz), 3)], $cykl['ksiezyce'])];
 }

@@ -59,6 +59,7 @@ function uklad_utworz(array $g, bool $odkryty = true): void
             if ($odkryty && $kategoria === PLANETA_NIEODKRYTA) {
                 $db->prepare('UPDATE mapa_planety SET nazwa=?, kategoria=? WHERE id=? AND kategoria=?')
                     ->execute([$nazwa, UKLAD_KATEGORIA, $id, PLANETA_NIEODKRYTA]);
+                ksiezyce_jako_ciala($id);                    // odkryty układ questa: księżyce z prawdziwą nazwą planety
             }
             continue;
         }
@@ -85,6 +86,7 @@ function uklad_utworz(array $g, bool $odkryty = true): void
                 if (tabela_sql_dostepna('planety_gry')) {
                     $db->prepare("INSERT IGNORE INTO planety_gry (planeta_id, typ_planety) VALUES (?, 'oceaniczna')")->execute([$id]);
                 }
+                ksiezyce_jako_ciala($id);                    // księżyce jako cele lotu i orbity (migracja 132)
             }
             if (!$zagniezdzona) $db->commit();
         } catch (Throwable $e) {

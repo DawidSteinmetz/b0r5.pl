@@ -227,7 +227,9 @@ async function graStart() {
   try {
     const z = Number(/^#z(\d+)/.exec(location.hash)[1]);
     siec.api = siec.adresApi();
-    const r = await fetch(siec.api + '?a=planeta_dane&ziarno=' + z, { credentials: 'same-origin' }), d = await r.json().catch(() => null);
+    // planeta=<id>: planeta z map bez wpisu MG (konsola Lądowanie), rozpoznawana po ziarnie domyślnym
+    const pid = Number(new URLSearchParams(location.search).get('planeta')) || 0;
+    const r = await fetch(siec.api + '?a=planeta_dane&ziarno=' + z + (pid ? '&planeta=' + pid : ''), { credentials: 'same-origin' }), d = await r.json().catch(() => null);
     if (!r.ok || !d || !d.planeta) throw new Error((d && d.blad) || 'Węzeł holonetu nie odpowiada.');
     gra = { ...d, przes: Number.isFinite(d.teraz) ? d.teraz - Date.now() / 1000 : 0 }; WRAK_T = Number(d.w) || 0;
     document.body.classList.toggle('mg', !!d.mg); document.getElementById('mgNarzedzia').hidden = !d.mg;
@@ -308,6 +310,7 @@ function rysujSzczyt(g, sx, sy) {
   g.strokeStyle = 'rgba(255,220,150,.55)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx + 2, sy + 2, 70, 24, 0, 0, 7); g.stroke();   // ogrodzenie placu
 }
 function barwaGruntu(b, m) {
+  const br = barwaBiomu(b); if (br) return br;              // rodzaj planety (teren.js): własne barwy biomów
   const r = P.g.rosliny;
   switch (b) {
     case 'plaza': return [196, 180, 132];
@@ -355,8 +358,8 @@ function faktury() {
 function barwaKomorki(cx, cy, ch, dx, dy) {
   const m = wilgotnosc(cx, cy), bm = biom(ch, m, cx, cy);
   if (bm === 'woda') {
-    let k = mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
-    if (ch > -0.45) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
+    let k = barwaWody(Math.min(1, -ch / 8)) || mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
+    if (ch > -0.45 && !rodzaj()?.lawa) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
     if (P.typ === 'M') k = mieszaj(k, [50, 36, 60], 0.25);
     return [k, bm, m];
   }
@@ -784,7 +787,8 @@ function oznacz(i, j, poziom) {
   if (poziom === 3) {
     mapa.odkryte++; if (by === 2) mapa.skan--;
     const b = biom(h, wilgotnosc(x, y), x, y);
-    if (b === 'woda') kol = mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
+    if (b === 'woda') kol = barwaWody(Math.min(1, -h / 10)) || mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
+    else if (barwaBiomu(b)) kol = barwaBiomu(b);
     else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
     else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
     else if (b === 'miasto') kol = DZIELNICE[rejon(x, y)].kol.map((c) => c * (((i ^ j) & 1) ? 0.85 : 0.68));
@@ -2049,7 +2053,7 @@ function przygotuj(z) {
   document.getElementById('nazwa').textContent = P.nazwa;
   if (wz) document.getElementById('info').innerHTML = `gwiazda <b>${wz.gwiazda}</b> (typ ${wz.typ}, założony)<br>średnica <b>${wz.srednica} km</b> · doba <b>${wz.doba} h</b> · rok <b>${wz.rok} dni</b><br>`
     + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
-  else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
+  else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.rodzaj ? ` · <b>${RODZAJE[P.rodzaj].nazwa}</b>` : ''}${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   if (gra) { graInfo(); return; }
   if (edycja) return;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
@@ -2880,6 +2884,7 @@ function przesunWidok(ex, ey) {                        // przeciąganie: teren i
 const SAT_N = 64, satKafle = new Map();
 let SAT_CV = null;
 function satBarwa(x, y, h) {
+  if (P.rodzaj) return barwaTerenu(x, y, yNaLat(y))[0];
   if (lodNa(yNaLat(y), x) && (P.lody || !(P.miasto && zabudowa(x, y) >= 0.5))) return [222, 232, 240];
   if (h < 0) return mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25));
   const m = wilgotnosc(x, y), b = biom(h, m, x, y);
@@ -3168,8 +3173,10 @@ function rysujOrbite() {
   for (const q of konsola.lokacje) {                                 // znane miejsca; nazwy, gdy jest ich mało albo obok kursora
     const [a, b, wid] = orbitaNaEkran(...kmNaSwiat(q.x, q.y));
     if (!wid) continue;
-    ctx.fillStyle = '#ffd278'; ctx.fillRect(a - 2.5, b - 2.5, 5, 5);
-    if (konsola.lokacje.length <= 12 || (mysz && Math.hypot(mysz[0] - a, mysz[1] - b) < 14)) ctx.fillText(String(q.nazwa || ''), a + 7, b + 4);
+    // l: lądowisko (konsola Lądowanie), w: wybrane lądowisko
+    ctx.fillStyle = q.w ? '#7dffb0' : q.l ? '#78d8ff' : '#ffd278'; ctx.fillRect(a - (q.l ? 3.5 : 2.5), b - (q.l ? 3.5 : 2.5), q.l ? 7 : 5, q.l ? 7 : 5);
+    if (q.w) { ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(a, b, 10, 0, Math.PI * 2); ctx.stroke(); }
+    if (q.w || konsola.lokacje.length <= 12 || (mysz && Math.hypot(mysz[0] - a, mysz[1] - b) < 14)) ctx.fillText(String(q.nazwa || ''), a + 7, b + 4);
   }
   for (const q of konsola.znaczniki) {                               // Sentinele: na ziemi pełny trójkąt, w locie sam obrys
     const [a, b, wid] = orbitaNaEkran(q.x, q.y);
@@ -3323,8 +3330,8 @@ function rysujStrzalkiKsiezycow() {
 
 // ---------- Niszczyciel na orbicie: własna, uproszczona bryła 3D, dziobem do środka planety ----------
 // Bryła obraca się razem z kulą, górą do północy, jak w oknie mostka (tam płaszczyzna równika jest pozioma). Światło pada
-// od gwiazdy, słabsze odbija się od planety. Strona orbity jest prawdziwa. Wielkość jest umowna (w skali 1:1 okręt byłby
-// niewidoczny), a dystans skrócony, więc na podpisie jest prawdziwa wysokość orbity.
+// od gwiazdy, słabsze odbija się od planety. Strona orbity, wysokość, wielkość (1,6 km) i kurs dziobu są prawdziwe: z daleka
+// okręt to tylko znacznik, bryłę widać po przybliżeniu kuli.
 const ISD_KAT = 0.72, ISD_LAT = 0.35;                  // o ile w bok i z jakiej szerokości patrzy kamera na początku
 const ISD_BRYLY = (() => {                             // wierzchołki [do dziobu, w górę, w bok], długość kadłuba = 1
   const klin = (x0, w0, x1, w1, y0, y1, zs = 0) => {   // graniastosłup: przód x0 (połowa szerokości w0), tył x1 (w1)
@@ -3340,17 +3347,34 @@ const ISD_BRYLY = (() => {                             // wierzchołki [do dziob
   ];
 })();
 const ISD_SILNIKI = [[0.008, -0.14, 0.036], [0.018, 0, 0.048], [0.008, 0.14, 0.036]];               // na rufie: [w górę, w bok, promień]
+const ISD_DLUGOSC_KM = 1.6, ISD_BRYLA_OD_PX = 6;    // poniżej tylu pikseli długości zamiast bryły znacznik
 function rysujNiszczyciel() {                          // zwraca [x, y] na ekranie albo null, gdy okręt zasłania planeta
   const g = orbitaGeometria(), cx = g.cx * Z0, cy = g.cy * Z0, R = g.R * Z0, n = konsola.niebo;
-  const L = ogran(R * 0.42, 40, 150), l = L / R;       // długość okrętu: piksele i promienie planety
-  const D = Math.max(ogran(n ? n.okret.r_km / (P.srednica / 2) : 1.2, 1.15, 1.4), 1.06 + 0.62 * l);
+  const Rkm = (zegar.cykl?.srednica_km || P.srednica) / 2;
+  const L = R * ISD_DLUGOSC_KM / Rkm;                  // długość okrętu w skali (piksele)
+  const D = Math.max(n ? n.okret.r_km / Rkm : 1 + 300 / Rkm, 1.0005);
   const lon = xNaLon(widok.isd[0]), lat = yNaLat(widok.isd[1]), r = kierunekWidoku(lon, lat), polnoc = kierunekWidoku(lon, lat + Math.PI / 2);
   // Dziób: ku planecie, a w locie nad współrzędne na kurs. Góra okrętu jest obrócona z północy razem z dziobem, bez przechyłu.
-  const wschod = kierunekWidoku(lon + Math.PI / 2), [nd, ne, nn0] = konsola.lotStan?.nos || [1, 0, 0];
+  // Bez lotu: kurs z serwera (n.okret.kurs, ° od kierunku na planetę, dodatni ku wschodowi) — obrót okrętu na orbicie.
+  const kurs = Number.isFinite(n?.okret?.kurs) ? n.okret.kurs * Math.PI / 180 : 0;
+  const wschod = kierunekWidoku(lon + Math.PI / 2), [nd, ne, nn0] = konsola.lotStan?.nos || [Math.cos(kurs), Math.sin(kurs), 0];
   const f = [0, 1, 2].map((i) => -r[i] * nd + wschod[i] * ne + polnoc[i] * nn0);
   const u = [0, 1, 2].map((i) => polnoc[i] - nn0 / Math.max(1e-3, 1 + nd) * (f[i] - r[i])), b = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
   const sr = r.map((q) => q * D);
-  if (sr[2] < 0 && Math.hypot(sr[0], sr[1]) < 1 - 0.2 * l) return null;
+  if (sr[2] < 0 && Math.hypot(sr[0], sr[1]) < 1) return null;
+  const podpis = (x, pod) => {
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e6f6ff'; ctx.fillText(ISD, x, pod);
+    if (n) { ctx.fillStyle = 'rgba(184,240,255,.75)'; ctx.fillText(`wysokość ${n.okret.wys_km >= 10000 ? Math.round(n.okret.wys_km / 1000) + ' tys.' : Math.round(n.okret.wys_km)} km`, x, pod + 14); }
+    ctx.textAlign = 'left';
+  };
+  if (L < ISD_BRYLA_OD_PX) {                            // z daleka: znacznik w miejscu okrętu i kreska w stronę dziobu
+    const x = cx + sr[0] * R, y = cy - sr[1] * R, dl = Math.hypot(f[0], f[1]) || 1;
+    ctx.fillStyle = '#e6f6ff'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(230,246,255,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7);
+    ctx.moveTo(x + f[0] / dl * 6, y - f[1] / dl * 6); ctx.lineTo(x + f[0] / dl * 13, y - f[1] / dl * 13); ctx.stroke();
+    podpis(x, y + 20);
+    return [x, y];
+  }
   const kier = (x, y, z) => [0, 1, 2].map((i) => x * f[i] + y * u[i] + z * b[i]);
   const ekran = (w) => { const q = L / (1 - 0.3 * w[2]); return [cx + sr[0] * R + w[0] * q, cy - sr[1] * R - w[1] * q]; };   // lekka perspektywa
   const il = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], slonce = kierunekWidoku(lonSlonca());
@@ -3387,9 +3411,7 @@ function rysujNiszczyciel() {                          // zwraca [x, y] na ekran
   }
   ctx.restore();
   const [x, y] = ekran([0, 0, 0]), pod = Math.max(...sciany.flatMap((s) => s.pk.map((q) => q[1])), y) + 16;
-  ctx.textAlign = 'center'; ctx.fillStyle = '#e6f6ff'; ctx.fillText(ISD, x, pod);
-  if (n) { ctx.fillStyle = 'rgba(184,240,255,.75)'; ctx.fillText(`wysokość ${n.okret.wys_km >= 10000 ? Math.round(n.okret.wys_km / 1000) + ' tys.' : Math.round(n.okret.wys_km)} km`, x, pod + 14); }
-  ctx.textAlign = 'left';
+  podpis(x, pod);
   return [x, y];
 }
 // Płaska mapa obu półkul (rzut walcowy) w rogu: ramka pokazuje środek widoku, kliknięcie obraca tam kulę.
@@ -3430,6 +3452,7 @@ function orbitaKlik(mx, my) {
     const [x, y] = swiatNaKm(...q); konsolaWyslij({ typ: 'punkt', x, y });
     return;
   }
+  if (P.rodzaj === 4) { komunikat('Gazowy olbrzym nie ma powierzchni: prom nie ma gdzie wylądować. Można go badać tylko z orbity.'); return; }
   if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować. Można ją badać tylko z orbity.'); return; }
   const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
   if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
@@ -3445,7 +3468,7 @@ function orbitaKlik(mx, my) {
 async function orbitaLaduj(miejsce, odSieci) {
   if (!orbita.aktywna || KONSOLA) return;
   const m = miejsce || orbita.cel; if (!m) return;
-  if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować.'); return; }
+  if (P.woda === 2 || P.rodzaj === 4) { komunikat(P.rodzaj === 4 ? 'Gazowy olbrzym nie ma powierzchni: prom nie ma gdzie wylądować.' : 'Planeta jest cała pod wodą: prom nie ma gdzie wylądować.'); return; }
   if (gra) {                                            // najpierw serwer: bez ziarna powierzchni nie ma lądowania
     const g = gra;
     if (g.laduje || (odSieci && performance.now() < (g.ponowPo || 0))) return;
@@ -3576,6 +3599,7 @@ function generatorUI() {
     + `<label><span>Doba (godziny)</span><input type="number" data-p="t" min="4" max="200" step="1" value="${P.doba}"></label>`
     + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
     + `<label id="genWoda" style="display:${P.miasto ? 'none' : 'grid'}"><span>Woda i ląd</span><select data-p="v">${opc(P.woda, [[0, 'zwykła: lądy i morza'], [1, '100% lądu (bez mórz, rzek i lodu)'], [2, '100% oceanu (bez lądu i lodu, bez lądowania)']])}</select></label>`
+    + `<label id="genRodzaj" style="display:${P.miasto ? 'none' : 'grid'}"><span>Rodzaj planety</span><select data-p="y">${opc(P.rodzaj, RODZAJE.map((r, i) => [i, r ? r.nazwa : 'umiarkowana']))}</select></label>`
     + `<label><span>Typ</span><select data-p="c">${opc(P.miasto ? 1 : 0, [[0, 'planeta dzika'], [1, 'planeta-miasto']])}</select></label>`
     + `<div id="genMiasto" style="display:${P.miasto ? 'grid' : 'none'};gap:8px">`
     + `<label><span>Zabudowa: <b id="genU">${P.zabudowa}</b>% powierzchni</span><input type="range" data-p="u" min="5" max="100" step="5" value="${P.zabudowa}"></label>`
@@ -3589,10 +3613,17 @@ function generatorUI() {
     + '<div style="color:var(--przygaszony)">Bez wyboru wartości wynikają z ziarna planety. Na planecie-mieście teren leży pod zabudową: spod niej wychodzi w parkach i na niezabudowanych obszarach.</div>';
   g.querySelector('[data-p="c"]').addEventListener('change', (e) => {
     g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; g.querySelector('#genWoda').style.display = e.target.value === '1' ? 'none' : 'grid';
+    g.querySelector('#genRodzaj').style.display = e.target.value === '1' ? 'none' : 'grid';
+  });
+  // Rodzaj podpowiada wodę, las i góry (MG może je potem zmienić): to samo co api/planety_mg.php przy wyglądzie z typu planety.
+  g.querySelector('[data-p="y"]').addEventListener('change', (e) => {
+    const ust = { 1: { v: 1, las: 1 }, 2: { las: 2 }, 3: { gory: 10 }, 5: { las: 10, gory: 2 }, 6: { v: 1, las: 1 } }[e.target.value] || {};
+    if (ust.v !== undefined) g.querySelector('[data-p="v"]').value = ust.v;
+    for (const k of ['las', 'gory']) if (ust[k]) g.querySelector(`select[data-k="${k}"]`).value = ust[k];
   });
   g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
   const zastosuj = () => {
-    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpv]=\d+/g, '');
+    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpvy]=\d+/g, '');
     const wz = g.querySelector('[data-p="p"]').value !== '0';                // wzór: tylko jego numer, reszta z encyklopedii
     for (const el of g.querySelectorAll('[data-p]')) if (!wz || el.dataset.p === 'p') hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
     if (!wz) for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;

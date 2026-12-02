@@ -16,7 +16,8 @@
 // lokacji (WIDOKI_MIEJSC, assets/widoki — niebo za nimi też jest rysowane). Animacja zatrzymuje się, gdy scena
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
-import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, promienOrbityTeraz, stanUkladu } from './astro.js';
+import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
+import { promienOrbity } from './orbity.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
@@ -395,10 +396,10 @@ export function utworzScene(canvas) {
     }
     const l = v?.podswietlny;
     // Zmiana orbity (dolot): okręt płynnie zbliża się do planety albo od niej oddala (ten sam promień co na mapie).
-    if (v?.podlot && v.cykl && !l) {
+    if (v?.dolot && v.cykl && !l) {
       const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
       const Rp = (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2;
-      return { ...v, wysokosc_km: Math.max(50, promienOrbityTeraz(Rp, v.podejscie, v.podlot, t) - Rp) };
+      return { ...v, wysokosc_km: Math.max(50, promienOrbity(Rp, v, t) - Rp) };
     }
     // Lot z innego układu do planety (bez km od słońca): planeta przed dziobem rośnie z pozostałą drogą,
     // tak jak liczy serwer (api/sceny.php) — między jego odczytami co klatkę, nie co kilka sekund.

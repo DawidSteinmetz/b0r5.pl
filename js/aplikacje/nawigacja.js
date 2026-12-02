@@ -18,6 +18,9 @@ export function czasSwiata(min) {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`;
 }
 
+// Czas przejścia po statku (minuty z ułamkiem): poniżej minuty w sekundach.
+const minuty = (m) => (m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : `${Math.round(m * 10) / 10} min`);
+
 // Odliczanie rzeczywiste: „1:05”.
 export function odliczanie(sek) {
   const s = Math.max(0, Math.ceil(sek));
@@ -83,9 +86,18 @@ export default {
       }, 1000);
     }
 
-    // Układ: nagłówek „gdzie jestem” i zakładki — Tutaj (co trwa, działania w miejscu), Idź po okręcie / Dokąd?,
-    // Statek (start, lądowanie, skok, łączność, promy, stocznia), Statki i pojazdy. Zakładka zostaje po odświeżeniu.
+    // Układ: nagłówek „gdzie jestem” i zakładki — Tutaj (co trwa, działania w miejscu), Idź po okręcie albo na planecie
+    // Pieszo / Taksówka / Statkiem / Dalej (MECHANIKA.md 34), Statki i pojazdy. Zakładka zostaje po odświeżeniu.
     let zakladka = 'miejsce';
+    // Miejsca na planecie według zasięgu: pieszo do godziny marszu, taksówką do jej zasięgu, reszta „Dalej” (własny pojazd).
+    function grupyMiejsc() {
+      const z = d.zasieg || {}, pk = z.pieszo_km ?? 5, tk = z.taksowka_km ?? null;
+      return {
+        pieszo: d.miejsca.filter((m) => m.km <= pk),
+        taksowka: tk ? d.miejsca.filter((m) => m.km <= tk) : [],
+        dalej: d.miejsca.filter((m) => m.km > Math.max(pk, tk || 0)),
+      };
+    }
     function rysuj() {
       if (!d.gdzie) {
         wyczysc(tresc).append(h('div.panel', h('div.pusto', 'Brak sygnału pozycjonowania. Nadajnik nie ustalił twojego położenia.')));
@@ -95,16 +107,26 @@ export default {
       // Pierwsza zakładka nosi nazwę miejsca, w którym jest postać (zamiast „Tutaj”).
       const nazwaMiejsca = (wn ? `${wn.tu.nazwa} — ${okr.nazwa}` : d.gdzie.nazwa) || 'Miejsce';
       const zak = [['miejsce', nazwaMiejsca.length > 34 ? `${nazwaMiejsca.slice(0, 33)}…` : nazwaMiejsca]];
-      if (wn) zak.push(['idz', 'Idź po okręcie']);
-      else if (!d.podroz && !d.poklad?.w_locie && d.miejsca.length) zak.push(['idz', 'Dokąd?']);
+      const gr = grupyMiejsc(), mozeIsc = !wn && !d.podroz && !d.poklad?.w_locie;
+      if (wn) zak.push(['idz', wn.kategoria && wn.kategoria !== 'duzy' ? 'Idź po statku' : 'Idź po okręcie']);
+      else if (mozeIsc) {
+        if (gr.pieszo.length) zak.push(['pieszo', 'Pieszo']);
+        if (gr.taksowka.length) zak.push(['taksowka', 'Taksówka']);
+      }
+      if (!d.podroz && d.przelot?.cele?.length) zak.push(['statkiem', 'Statkiem']);
+      if (mozeIsc && gr.dalej.length) zak.push(['dalej', 'Dalej']);
       // Pokład i statek to jedno: panel statku jest w zakładce miejsca (osobna zakładka „Statek” zniknęła).
       if (d.statki.length || d.moje_statki?.length || d.pojazdy.length) zak.push(['pojazdy', 'Statki i pojazdy']);
       if (!zak.some(([k]) => k === zakladka)) zakladka = 'miejsce';
       const tresci = {
         miejsce: () => [d.podroz ? podroz() : null, wn ? stanPrzejscia(wn) : null, wn ? panelInspekcji(wn.inspekcja) : null,
           d.poklad ? poklad(d.poklad) : null, okr ? pokladOkretu(okr) : null, akcjeWMiejscu(),
-          !wn && !d.podroz && !d.poklad?.w_locie && d.miejsca.length ? h('div.panel', h('button.przycisk.drugi', { onclick: () => { zakladka = 'idz'; rysuj(); } }, `Dokąd? (${d.miejsca.length} znanych miejsc)`)) : null],
-        idz: () => [wn ? listaPomieszczen(wn) : dokad()],
+          mozeIsc && d.miejsca.length ? h('div.panel', h('button.przycisk.drugi', { onclick: () => { zakladka = zak.find(([k]) => ['pieszo', 'taksowka', 'dalej'].includes(k))?.[0] || 'miejsce'; rysuj(); } }, `Dokąd? (${d.miejsca.length} znanych miejsc)`)) : null],
+        idz: () => [listaPomieszczen(wn)],
+        pieszo: () => [dokad('Pieszo', gr.pieszo, `Do godziny marszu (${d.zasieg?.pieszo_km ?? 5} km).`)],
+        taksowka: () => [dokad('Taksówka', gr.taksowka, `Taksówka jeździ do ${d.zasieg?.taksowka_km} km. Cenę i czas zobaczysz po wybraniu miejsca.`)],
+        dalej: () => [dokad('Dalej', gr.dalej, 'Poza zasięgiem taksówki: własnym pojazdem, pieszo (długo) albo statkiem na lądowisko w pobliżu.')],
+        statkiem: () => [statkiem()],
         pojazdy: () => [d.statki.length ? statki() : null, d.moje_statki?.length ? mojeStatki() : null, d.pojazdy.length ? pojazdy() : null],
       };
       wyczysc(tresc).append(...[kartaMiejsca(),
@@ -309,7 +331,7 @@ export default {
     // Jeden sposób chodzenia po okręcie: każdy cel (lista, ulubione, skrót „Idź do promu”) to ten sam rozkaz poklad_idz.
     // Nowy cel w trakcie przejścia zastępuje poprzedni (serwer liczy od pomieszczenia, z którego się wyszło).
     // Po wyborze celu widok wraca na „Tutaj” (licznik przejścia, Zmień cel, Zawróć).
-    const idzPoklad = (id) => { zakladka = 'miejsce'; return akcja('poklad_idz', { cel: id }, (r) => (r.cel ? `Idziesz: ${r.cel} (${r.min} min).` : 'Zostajesz na miejscu.')); };
+    const idzPoklad = (id) => { zakladka = 'miejsce'; return akcja('poklad_idz', { cel: id }, (r) => (r.cel ? `Idziesz: ${r.cel} (${minuty(r.min)}).` : 'Zostajesz na miejscu.')); };
 
     // Ulubione pomieszczenia: ustawienie konta na serwerze, kopia na urządzeniu.
     const kluczUlubionych = `hololink.ulubione.${ctx.uzytkownik.id ?? ctx.uzytkownik.postac}`;
@@ -335,7 +357,7 @@ export default {
       if (wn.przejscie?.cel === cel) return h('div.slaby.maly-tekst', 'Idziesz do hangaru promów — tam wsiądziesz do promu.');
       const s = wn.skroty.find((x) => x.id === cel);
       return h('div.rzad', { style: 'margin-top:6px' }, h('span.slaby.maly-tekst.rozpycha', 'Promy stoją w hangarze promów.'),
-        h('button.przycisk.drugi', { onclick: () => idzPoklad(cel) }, `Idź do promu${s ? ` (${s.min} min)` : ''}`));
+        h('button.przycisk.drugi', { onclick: () => idzPoklad(cel) }, `Idź do promu${s ? ` (${minuty(s.min)})` : ''}`));
     }
 
     // Przejście w toku albo szybkie cele (skróty i ulubione) — w zakładce „Tutaj”.
@@ -356,7 +378,7 @@ export default {
       const szybkie = [...wn.skroty, ...ulub.filter((x) => !wn.skroty.some((s) => s.id === x.id)).map((x) => ({ ...x, nazwa: `★ ${x.nazwa}` }))];
       if (!szybkie.length) return null;
       return h('div.panel', h('h2', 'Szybko'),
-        h('div.nawi-chipy', szybkie.map((x) => h('button.przycisk.drugi.maly', { onclick: () => idzPoklad(x.id) }, `${x.nazwa} · ${x.min} min`))));
+        h('div.nawi-chipy', szybkie.map((x) => h('button.przycisk.drugi.maly', { onclick: () => idzPoklad(x.id) }, `${x.nazwa} · ${minuty(x.min)}`))));
     }
 
     // Inspekcja załogi w obecnym pomieszczeniu: rozmowa ok. 15 min, potem test Przywództwa — PD dla ciebie
@@ -400,7 +422,7 @@ export default {
       const wiersz = (x) => h('div.nawi-pom-wiersz' + (x.zamkniete ? '.zamkniete' : '') + (p?.cel === x.id ? '.cel' : ''),
         h('button.nawi-pom-idz', { type: 'button', disabled: !!x.zamkniete, title: x.zamkniete || `Idź: ${x.nazwa}`, onclick: () => idzPoklad(x.id) },
           h('span.nawi-pom-nazwa', `${x.zamkniete ? '🔒 ' : ''}${x.nazwa}`),
-          h('span.slaby.maly-tekst', p?.cel === x.id ? 'tu idziesz' : x.zamkniete ? 'zamknięte' : `${x.min} min`)),
+          h('span.slaby.maly-tekst', p?.cel === x.id ? 'tu idziesz' : x.zamkniete ? 'zamknięte' : minuty(x.min))),
         h('button.nawi-gwiazdka', { type: 'button', title: ulubione.includes(x.id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych', onclick: () => przelaczUlubione(x.id) },
           ulubione.includes(x.id) ? '★' : '☆'));
       const rysujListe = () => {
@@ -434,7 +456,8 @@ export default {
             h('div.rzad', { style: 'margin-top:10px' },
               p.kapitan ? h('button.przycisk', { onclick: () => akcja('mapa_flota_start', { obiekt_id: p.id }, 'Start! Wznoszenie przez atmosferę.') }, 'Start') : null,
               h('button.przycisk.drugi', { onclick: () => akcja('statek_zejdz', {}, 'Zszedłeś na lądowisko.') }, 'Zejdź z pokładu')))
-          : h('div.slaby.maly-tekst', 'Statek w locie. Kurs, skok, dolot i lądowanie: mapa galaktyki → karta planety.'),
+          : h('div', h('div.slaby.maly-tekst', 'Statek w locie. Kurs, skok i dolot: mapa galaktyki → karta planety.'),
+            ctx.ladowanie ? h('button.przycisk', { style: 'margin-top:8px', onclick: () => ctx.otworzApp?.('ladowanie') }, 'Lądowanie') : null),
         panelPromow(p),
         panelDoku(p),
         panelStoczni(p),
@@ -613,15 +636,32 @@ export default {
       }));
     }
 
-    function dokad() {
-      if (!d.miejsca.length) return h('div.panel', h('h2', 'Dokąd?'), h('div.slaby', 'Nie znasz tu żadnych innych miejsc.'));
-      return h('div.panel', h('h2', 'Dokąd?'), h('ul.lista', d.miejsca.map((m) => {
+    function dokad(tytul, lista, opis) {
+      if (!lista.length) return h('div.panel', h('h2', tytul), h('div.slaby', 'Nie znasz tu żadnych innych miejsc.'));
+      return h('div.panel', h('h2', tytul), opis ? h('div.slaby.maly-tekst', opis) : null, h('ul.lista', lista.map((m) => {
         const [typNazwa, znak] = TYPY[m.typ] || TYPY.inne;
         return h('li', h('div.rzad',
           h('span.nawi-znak.maly', znak),
           h('div.rozpycha', h('div', m.nazwa), h('div.slaby.maly-tekst', `${typNazwa} · ${m.km} km`)),
           h('button.przycisk.drugi.maly', { onclick: () => trasa(m.klucz, m.nazwa) }, 'Trasa')));
       })));
+    }
+
+    // Statkiem: przelot własnym statkiem na inne lądowisko planety (po niskiej orbicie). Gdy postać stoi obok statku,
+    // najpierw wchodzi na pokład. „Na planecie”: konsola Lądowanie z tym lądowiskiem (kula i wybór klikiem).
+    function statkiem() {
+      const p = d.przelot;
+      const lec = async (c) => {
+        if (!confirm(`Lecieć statkiem ${p.statek.nazwa} na: ${c.nazwa}? ${c.km} km, ok. ${czasSwiata(c.minuty)}.`)) return;
+        if (!p.na_pokladzie && !(await akcja('statek_wejdz', { obiekt_id: p.statek.id }))) return;
+        await akcja('ladowanie_przelot', { lokacja_id: c.id }, (r) => `Start! ${r.ladowisko}: przyziemienie za ${odliczanie((r.koniec || teraz()) - teraz())}.`);
+      };
+      return h('div.panel', h('h2', `Statkiem: ${p.statek.nazwa}`),
+        h('div.slaby.maly-tekst', `Stoi na: ${p.statek.ladowisko}. Start, niska orbita i lądowanie na wybranym lądowisku tej planety.`),
+        h('ul.lista', p.cele.map((c) => h('li', h('div.rzad',
+          h('div.rozpycha', h('div', c.nazwa), h('div.slaby.maly-tekst', `${c.rodzaj || 'lądowisko'} · ${c.km} km · ok. ${czasSwiata(c.minuty)}`)),
+          p.na_pokladzie && ctx.ladowanie ? h('button.przycisk.drugi.maly', { onclick: () => ctx.otworzApp?.('ladowanie', { lokacja: c.id }) }, 'Na planecie') : null,
+          h('button.przycisk.maly', { onclick: () => lec(c) }, 'Leć'))))));
     }
 
     function pojazdy() {

@@ -831,3 +831,91 @@ planecie, także na morzu.
   nadal jest płaskie: słońce i księżyce nie zmieniają wysokości z szerokością geograficzną. Przy locie blisko bieguna gwiazdy
   szybko przesuwają się w bok.
 - **Mapa** to widok z góry, więc okręt bliżej bieguna jest bliżej środka planety.
+
+## 32. Rodzaje planet i ponowne generowanie przez MG
+
+Od 2.12.2026 generator zna rodzaj planety: parametr `y` (`RODZAJE` w `js/rdzen/planety/teren.js`, `POWIERZCHNIA_PARAMETRY` w
+`api/planety_mg.php`). W bazie nadal jest tylko ziarno i kilka liczb, a obraz liczy przeglądarka.
+
+| y | rodzaj | co się zmienia |
+|---|--------|----------------|
+| 0 | umiarkowana | nic: te same wzory co przed rodzajami (sprawdzone skrótami tekstur 10 planet) |
+| 1 | pustynna | piasek i suche zarośla, czerwone skały, bez czap lodowych |
+| 2 | lodowa | lód i śnieg, zamarznięte morza, duże czapy (do ok. 40% kuli) |
+| 3 | wulkaniczna | bazalt i popiół, morza lawy świecą nocą przy brzegu i w pęknięciach skorupy |
+| 4 | gazowy olbrzym | pasy chmur i jedna wielka burza; bez powierzchni, więc bez lądowania i desantu |
+| 5 | bagienna | mętna woda, mokradła na nizinach, ciemna zieleń |
+| 6 | skalista | goła skała z kraterami w trzech wielkościach, bez czap |
+
+Rodzaj nie zmienia kształtu lądów z ziarna, tylko barwy, lód i dodatki. Oceaniczna, leśna, miasto i pionowe miasto to zwykłe
+ustawienia (wysepki, las, zabudowa). Na teksturze barwy rodzaju pochodzą z łagodnych pól (szum wilgotności po kole długości,
+maska pasm górskich), bo biom liczony piksel po pikselu dawał „pieprz i sól”. Z bliska (powierzchnia, zdjęcie z orbity) biomy
+są jak dotąd, tylko w barwach rodzaju.
+
+**Planety z map.** Każda ma w oknie okrętu wygląd z ziarna domyślnego (`powierzchnia_ziarno_domyslne`) i z `planety_gry.typ_planety`
+(`POWIERZCHNIA_Z_TYPU`). To tylko obraz: wejście na orbitę z karty planety i desant nadal wymagają wpisu MG. Planety, które MG już
+ustalił, wyglądają jak dotąd, bo ich wpis nie ma `y`.
+
+**Planety dzikie.** Rodzaj losuje się z ziarna (`planeta_rodzaj`, udziały w `ODKRYCIA_RODZAJE`) tylko przy nowym wpisie katalogu
+i trafia do `planety_odkrycia.typ`. Dawne odkrycia mają typ „umiarkowana” i taki zostaje. Okno pokazuje rodzaj dopiero po skanie.
+
+**Konsola MG, zakładka Planety.** „Ustal powierzchnię” otwiera edytor z wyborem rodzaju (podpowiada wodę, las i góry jak
+`POWIERZCHNIA_Z_TYPU`). „Wygeneruj ponownie” daje planecie z map nowe losowe ziarno, a rodzaj i ustawienia zostają. Przed zmianą
+konsola ostrzega o lokacjach z kilometrami i o desantach na planecie. Każda zmiana (zapis, usunięcie ustawień, nowe ziarno)
+zapisuje poprzedni stan w `planety_powierzchnia_historia` (SQL 037), a „Cofnij” go przywraca. Planeta dzika ma ziarno z gwiazdy,
+więc da się zmienić tylko jej ustawienia.
+
+## 33. Lądowanie prywatnym statkiem
+
+Od 2.12.2026 przycisk konsoli ma dwie nazwy. **Desant**: okręt z hangarem Sentineli (Imperium), koordynacja promów i oddziałów
+(rozdz. 26–27). **Lądowanie**: każdy inny statek z SQL (`mapa_obiekty`), który może lądować (`mapa_naped_jednostki.moze_ladowac`),
+gdy postać jest na jego pokładzie (`js/aplikacje/ladowanie.js`, `api/ladowanie.php`).
+
+- **Kula** to ten sam prototyp w trybie konsoli co w Desancie. Pokazuje wszystkie miejsca z SQL, które postać zna albo które są
+  publiczne (żółte), i znane lądowiska (niebieskie, wybrane zielone). Klik na planecie wybiera najbliższe lądowisko.
+- **Lądowanie** to lot w atmosferze z bliskiej orbity (`floty_ladowanie`, rozdz. o atmosferze). Z dalszej orbity konsola
+  najpierw sprowadza statek na bliską (`floty_dolot`).
+- **Zgoda MG** nie jest potrzebna: to lądowiska z SQL, a nie desant w dowolnym terenie. Planeta z map bez wpisu MG ma na kuli
+  wygląd z typu planety (rozdz. 32): prototyp dostaje `?planeta=<id>`, a serwer rozpoznaje ją po ziarnie domyślnym.
+- **Rozkaz** wydaje właściciel statku, jego kapitan, dowódca floty, konto z dostępem do statku albo MG. Reszta załogi widzi podgląd.
+- **Nawigacja** na pokładzie statku w locie ma przycisk „Lądowanie”. Stary panel lądowania w Nawigacji (autopilot i ręczne
+  współrzędne „x / y”) został tylko dla dawnych statków firm z JSON.
+
+## 34. Nawigacja na planecie: pieszo, taksówką, statkiem
+
+Od 2.12.2026 Nawigacja na planecie dzieli znane miejsca na zakładki (`js/aplikacje/nawigacja.js`, `api/ruch.php`):
+
+- **Pieszo:** miejsca do godziny marszu (`PIESZO_MAKS_KM` = 5 km przy 5 km/h).
+- **Taksówka:** miejsca w zasięgu taksówki (`TAKSOWKI[…]['zasieg_km']`: 400 km przy wysokiej urbanizacji, 150 km przy niskiej).
+  Dalej taksówka już nie jedzie, także w opcjach trasy.
+- **Statkiem:** gdy postać stoi przy własnym statku na lądowisku albo jest na jego pokładzie. Lista znanych lądowisk tej
+  planety z odległością i czasem przelotu. „Leć” wchodzi na pokład (jeśli trzeba) i wysyła statek; „Na planecie” otwiera konsolę
+  Lądowanie (rozdz. 33) z tym lądowiskiem wybranym na kuli.
+- **Dalej:** reszta znanych miejsc (własny pojazd albo bardzo długi marsz).
+
+**Przelot po niskiej orbicie** (`ladowanie_przelot` w `api/ladowanie.php`, migracja 131, SQL 038): `atm_rodzaj = 'przelot'`.
+Wznoszenie nad lądowiskiem (`START_WZNOSZENIE_S`, 5 min), łuk wielkiego koła z prędkością orbitalną (`PRZELOT_KMH` = 25 000 km/h,
+albo większą prędkością w atmosferze statku) i zejście nad celem (`ATM_WEJSCIE_S`, 3 min). Na drugą stronę planety
+wielkości Ziemi to ok. 55 minut; zwykły lot w atmosferze z prędkością ok. 1000 km/h trwałby prawie dobę. Przyziemienie robi ten sam
+kod co przy promach (`ladowanie_cel_id` w `floty_aktualizuj_hangary`). Mapa rysuje wznoszenie, łuk na wysokości bliskiej orbity
+(promień × cos szerokości, bo to widok z góry) i zejście.
+
+## 35. Wnętrza statków: mały, średni, duży
+
+Od 2.12.2026 każdy statek z SQL ma pomieszczenia, po których postać chodzi w Nawigacji („Idź po statku” albo „Idź po okręcie”).
+Okręt z planem w SQL (`mapa_obiekty.plan_wnetrza_id`, np. ISD) zostaje przy swoim planie. Reszta dostaje **plan wirtualny**
+liczony w PHP (`wnetrze_szablon` w `api/poklad.php`), bez wierszy w SQL. Id planu i pomieszczeń są ujemne (−id statku × 1000
+i w dół), więc nie mieszają się z `lokalizacje`.
+
+Kategoria (`wnetrze_kategoria`) wynika z rodzaju i klasy statku, a bez nich z długości kadłuba (< 100 m mały, < 350 m średni):
+
+| kategoria | jakie statki | pomieszczenia | przejście |
+|-----------|--------------|---------------|-----------|
+| mały | frachtowiec, myśliwiec, prom, kurier, jacht | kokpit, wieżyczka górna i dolna, kajuta i mesa, ładownia, maszynownia (myśliwiec: sam kokpit; prom: przedział pasażerski) | kilkanaście sekund |
+| średni | od barki w górę: barka, transportowiec, korweta, fregata, pancernik | mostek główny, centrum łączności, korytarz, baterie burt, kwatery, mesa, kwatera kapitana, ładownia, maszynownia, reaktor | ok. minuty |
+| duży | od krążownika w górę: krążownik, niszczyciel | jak średni oraz centrum kierowania ogniem, baterie dziobowe, izba medyczna, koszary, hangar promów i myśliwców | jak na ISD |
+
+**Sterownia.** Lotem (konsola Lądowanie, zejście na bliską orbitę, przelot między lądowiskami) steruje się tylko z kokpitu
+albo mostka (`wnetrze_w_sterowni`). Kapitan i właściciel statku po wejściu na pokład stoją w sterowni, reszta w korytarzu
+(na małym statku: w kokpicie). Stanowiska działek to na razie tylko miejsca na pokładzie; w starciach jeszcze nic nie dają.
+Statek bez hangaru: do promu wsiada się z całego pokładu, jak dotąd.

@@ -2,13 +2,15 @@
 // dokąd leci i gdzie stoją statki jej firm. Dane astronawigacyjne są pobierane z SQL
 // przez API i buforowane przez service worker do pracy bez zasięgu.
 
-import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata } from '../rdzen/narzedzia.js';
-import { promienOrbityTeraz, stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
+import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata, ROZNICA_ZEGARA } from '../rdzen/narzedzia.js';
+import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
+import { promienOrbity, promienWariantu } from '../rdzen/orbity.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
+import { KOMRK } from './sylwetka_komrk.js';
 
 const KOLOR_WYKRYCIA = '#ffb347'; // wykrycia radarowe skoków
 const RAD = Math.PI / 180;
@@ -75,9 +77,7 @@ const miejsceNaOrbicie = (o, t = teraz()) => (o?.lot_nad ? globalThis.LotNad.sta
 // Jednostka jest w nadprzestrzeni dopiero po manewrze (wejście w skok).
 const wNadprzestrzeni = (o, t = teraz()) => !!o?.lot && t >= (o.lot.wejscie || 0);
 
-// Sylwetka Kom'rka z góry (dziób = dwa wysunięte kły, okrągły kadłub, skrzydła), obrócona według kursu.
-const KOMRK = [[1, 0.1], [0.25, 0.14], [0.55, 0.72], [0.05, 0.62], [-0.45, 0.55], [-0.7, 0.28], [-0.72, 0], [-0.7, -0.28], [-0.45, -0.55],
-  [0.05, -0.62], [0.55, -0.72], [0.25, -0.14], [1, -0.1], [0.3, 0]];
+// Sylwetka Kom'rka z góry (js/aplikacje/sylwetka_komrk.js), obrócona według kursu.
 function sylwetkaKomrk(g, x, y, kurs, r = 10) {
   const a = -kurs * RAD, c = Math.cos(a), s = Math.sin(a);
   KOMRK.forEach(([px, py], i) => {
@@ -1377,6 +1377,14 @@ export default {
         // Lot w atmosferze: zejście z orbity i lot nad powierzchnią (lądowanie) albo lot i wznoszenie (start).
         const a = o.atmosfera, t = teraz();
         const rOrb = Math.max(uPl.rp + 8, ((uPl.srednicaKm || 12000) / 2 + 300) * uPl.skm);
+        if (a.rodzaj === 'przelot') {
+          // Przelot między lądowiskami po niskiej orbicie (api/ladowanie.php): wznoszenie nad lądowiskiem, łuk, zejście nad
+          // celem. Widok z góry, więc promień orbity × cos szerokości.
+          const w0 = a.od + a.faza_s, w1 = a.do - (a.faza2_s || 180), cs = (s) => Math.cos(Math.max(-89.9, Math.min(89.9, s)) * RAD);
+          if (t < w0) return geoNaEkran(p, uPl, a.szer0, a.dl0, t, (uPl.rp + (rOrb - uPl.rp) * ((t - a.od) / a.faza_s)) * cs(a.szer0));
+          if (t < w1) { const [s, d] = geoLuk(a, (t - w0) / Math.max(1, w1 - w0)); return geoNaEkran(p, uPl, s, d, t, rOrb * cs(s)); }
+          return geoNaEkran(p, uPl, a.szer1, a.dl1, t, (rOrb + (uPl.rp - rOrb) * ((t - w1) / Math.max(1, a.do - w1))) * cs(a.szer1));
+        }
         if (a.rodzaj === 'ladowanie') {
           const tz = a.od + a.faza_s;
           if (t < tz) return geoNaEkran(p, uPl, a.szer0, a.dl0, t, rOrb + (uPl.rp - rOrb) * ((t - a.od) / a.faza_s));
@@ -1431,7 +1439,8 @@ export default {
         // Prawdziwa skala: promień orbity według podejścia (bliska 300 km nad powierzchnią, średnia 4 R,
         // daleka 15 R), ale nie bliżej kropki planety niż kilka pikseli; okręty obok siebie co trzy długości.
         const Rpl = (uklad.srednicaKm || 12000) / 2;
-        const km = promienOrbityTeraz(Rpl, o.podejscie, o.podlot, teraz());
+        // W dolocie na inny wariant orbity znacznik sunie po promieniu (js/rdzen/orbity.js — to samo liczy okno mostka).
+        const km = promienOrbity(Rpl, o, teraz());
         promien = km * uklad.skm;
         // Okręt na północ albo południe od równika: mapa to widok z góry, więc bliżej bieguna jest bliżej środka planety.
         if (o.lot_nad) promien *= Math.cos((globalThis.LotNad.stan(o.lot_nad, teraz()).szer * Math.PI) / 180);
@@ -1578,8 +1587,9 @@ export default {
       if (w0?.planeta) return () => pozycjaPlanety(w0.planeta);
       if (w0?.gwiazda) return () => { const u = ukladNaEkranie(w0.gwiazda); return u ? [u.sx, u.sy] : naEkran(w0.gwiazda.x, w0.gwiazda.y); };
       if (w0?.punkt) { const pk = w0.punkt; return () => (pk.k ? naEkran(pk.x, pk.y, pk.k[0], pk.k[1]) : naEkran(pk.x, pk.y)); }
-      const moj = mojZnacznik();
-      return moj ? () => punktObiektu(moj) : null;
+      // Mój znacznik za każdym razem od nowa: odświeżenie co 15 s podmienia obiekty, a stara kopia (np. z manewrem,
+      // przelotem albo lotem nad współrzędne sprzed zmiany) ciągnęła kamerę w inne miejsce niż rysowany znacznik.
+      return mojZnacznik() ? () => { const m = mojZnacznik(); return m ? punktObiektu(m) : null; } : null;
     }
 
     // Najwyższa skala, przy której gwiazda pod punktem (sx, sy) nie wypełnia ekranu (tarcza do ok. 40% ekranu);
@@ -1635,7 +1645,7 @@ export default {
           const kP = kmWUkladzie(pl);
           if (kP) {
             const Rpl = (c?.srednica_km || 12000) / 2;
-            const ro = promienOrbityTeraz(Rpl, o.podejscie, o.podlot, teraz());
+            const ro = promienOrbity(Rpl, o, teraz());
             const a = miejsceNaOrbicie(o) * RAD;
             if (o.dok) { const [kd, rd] = miejsceWDoku(o); k = [kP[0] + Math.cos(kd * RAD) * rd, kP[1] + Math.sin(kd * RAD) * rd]; return { x: poz.x, y: poz.y, k, p: pl }; }
             k = [kP[0] + Math.cos(a) * ro, kP[1] + Math.sin(a) * ro];
@@ -1971,10 +1981,72 @@ export default {
       return true;
     }
 
+    // ---------- rejestrator skoków (diagnostyka mrugań; włączany adresem ?rejestr albo localStorage „mapa-rejestr” = 1) ----------
+    // W widoku układu co klatkę: mój znacznik i zaznaczona jednostka względem swojej planety oraz planeta względem słońca,
+    // w km (niezależnie od kamery). Skok = odejście od ruchu przewidzianego z poprzednich klatek o więcej niż 3 px na ekranie.
+    // Zapisuje też zmiany pól jednostek w każdej odpowiedzi serwera. Plakietka w rogu mapy kopiuje wpisy do schowka.
+    const rejestr = (() => { try { return /[?&]rejestr\b/.test(location.search) || localStorage.getItem('mapa-rejestr') === '1'; } catch { return false; } })()
+      ? { wpisy: [], ost: new Map(), odp: 0, licznik: h('span', 'Skoki: 0') } : null;
+    const POLA_REJESTRU = ['planeta', 'orbita', 'kurs', 'podejscie', 'manewr', 'lot_nad', 'przelot', 'atmosfera', 'dok', 'na_ladowisku', 'reczny', 'podswietlny', 'lot', 'uklad_k'];
+    const migawka = (o) => Object.fromEntries(POLA_REJESTRU.filter((k) => o?.[k] != null).map((k) => [k, o[k]]));
+    function rejestrWpis(w) {
+      rejestr.wpisy.push({ czas: new Date().toISOString().slice(11, 23), t: +teraz().toFixed(3), zegar: ROZNICA_ZEGARA.ms, ...w });
+      if (rejestr.wpisy.length > 300) rejestr.wpisy.shift();
+      rejestr.licznik.textContent = `Skoki: ${rejestr.wpisy.filter((x) => x.typ === 'skok').length} · wpisy: ${rejestr.wpisy.length}`;
+    }
+    function rejestrDane(stare, nowe) {
+      rejestr.odp = performance.now();
+      const sledzone = new Set([mojZnacznik()?.id, wybrane?.obiekt?.id].filter((x) => x != null));
+      for (const id of sledzone) {
+        const a = stare.find((x) => x.id === id), b = nowe.find((x) => x.id === id);
+        const ma = JSON.stringify(migawka(a)), mb = JSON.stringify(migawka(b));
+        if (ma !== mb) rejestrWpis({ typ: 'dane', id, przed: migawka(a), po: migawka(b) });
+      }
+    }
+    function rejestruj() {
+      if (skala < PROG_UKLADU) { rejestr.ost.clear(); return; }
+      const t = teraz(), moj = mojZnacznik(), cele = [];
+      if (moj) cele.push(moj);
+      if (wybrane?.obiekt && wybrane.obiekt.id !== moj?.id) cele.push(wybrane.obiekt);
+      for (const o of cele) {
+        const p = planetaObiektu(o);
+        if (!p || o.typ === 'postac') continue;            // postacie stoją wokół planety w pikselach: przybliżenie to nie skok
+        const u = ukladNaEkranie(p);
+        if (!u) { if (rejestr.ost.get(o.id)?.u) rejestrWpis({ typ: 'skok', id: o.id, co: 'planeta bez danych układu (cykl)', planeta: p.nazwa }); rejestr.ost.set(o.id, { u: false }); continue; }
+        const [px, py] = pozycjaPlanety(p), [ox, oy] = punktObiektu(o);
+        const s = { u: true, t, ref: o, x: (ox - px) / u.skm, y: (oy - py) / u.skm, plx: u.ksiezyc ? 0 : (px - u.sx) / u.skm, ply: u.ksiezyc ? 0 : (py - u.sy) / u.skm };
+        const a = rejestr.ost.get(o.id);
+        rejestr.ost.set(o.id, s);
+        if (!a?.u || s.t <= a.t) continue;
+        const dt = s.t - a.t, prog = 3 / u.skm;
+        // Przewidywanie: ruch z poprzedniego kroku (planeta po orbicie, okręt w locie); bez niego — stoi.
+        const vx = a.vx ?? 0, vy = a.vy ?? 0, vpx = a.vpx ?? 0, vpy = a.vpy ?? 0;
+        const blad = Math.hypot(s.x - (a.x + vx * dt), s.y - (a.y + vy * dt)), bladPl = Math.hypot(s.plx - (a.plx + vpx * dt), s.ply - (a.ply + vpy * dt));
+        Object.assign(s, { vx: (s.x - a.x) / dt, vy: (s.y - a.y) / dt, vpx: (s.plx - a.plx) / dt, vpy: (s.ply - a.ply) / dt });
+        if (blad > prog || bladPl > prog) {
+          rejestrWpis({ typ: 'skok', id: o.id, nazwa: o.nazwa, planeta: p.nazwa, co: bladPl > prog ? 'planeta' : 'jednostka',
+            km: Math.round(Math.max(blad, bladPl)), px: Math.round(Math.max(blad, bladPl) * u.skm), skala: Math.round(skala),
+            podmieniony: a.ref !== o, poOdswiezeniu_ms: Math.round(performance.now() - rejestr.odp), przed: [Math.round(a.x), Math.round(a.y)], po: [Math.round(s.x), Math.round(s.y)],
+            rodzina: obiektyMapy.filter((x) => planetaObiektu(x) === p && x.typ !== 'postac').length, obiekt: migawka(o) });
+          delete s.vx; delete s.vy; delete s.vpx; delete s.vpy;       // po skoku bez przewidywania
+        }
+      }
+    }
+    if (rejestr) {
+      const kopiuj = h('button', { type: 'button', onclick: async () => {
+        const tekst = JSON.stringify({ urzadzenie: navigator.userAgent, wpisy: rejestr.wpisy }, null, 1);
+        try { await navigator.clipboard.writeText(tekst); kopiuj.textContent = 'Skopiowano'; }
+        catch { const pole = h('textarea', { style: 'position:fixed;inset:10%;z-index:99;font-size:10px' }, tekst); document.body.append(pole); pole.select(); pole.onblur = () => pole.remove(); }
+        setTimeout(() => { kopiuj.textContent = 'Kopiuj rejestr'; }, 2000);
+      } }, 'Kopiuj rejestr');
+      w.append(h('div.mapa-rejestr', rejestr.licznik, kopiuj));
+    }
+
     function klatka(t) {
       ramka = requestAnimationFrame(klatka);
       if (animacja) animacja(t);
       if (!D || !warstwa.width || !warstwa.height) return; // np. ekran w trakcie obrotu
+      if (rejestr) { try { rejestruj(); } catch (e) { rejestrWpis({ typ: 'blad', tresc: e.message }); } }
       // Śledzenie ciała w widoku układu: planety krążą naprawdę (dziesiątki km/s), więc w rzeczywistej
       // skali kamera leci za ciałem, w które przybliżano, i trzyma je w tym samym miejscu ekranu.
       if (sledz) {
@@ -2077,6 +2149,18 @@ export default {
           if (punktyTrasy) for (let i = 0; i < punktyTrasy.length - 1; i++) liniaNaEkranie(c, punktyTrasy[i][0], punktyTrasy[i][1], punktyTrasy[i + 1][0], punktyTrasy[i + 1][1]);
           else liniaNaEkranie(c, sx, sy, cx, cy);
           c.stroke(); c.setLineDash([]); c.restore();
+        }
+        if (o.dolot && teraz() < o.dolot.do) {
+          // Dolot na inny wariant orbity: kropkowana linia po promieniu do miejsca na docelowej orbicie.
+          const pl = planetaObiektu(o), u = pl && ukladNaEkranie(pl);
+          if (u) {
+            const Rpl = (u.srednicaKm || 12000) / 2, rTeraz = promienOrbity(Rpl, o, teraz()), rCel = promienWariantu(Rpl, o.dolot.na);
+            if (rCel && rTeraz > 0) {
+              const [px, py] = pozycjaPlanety(pl), f = rCel / rTeraz;
+              c.save(); c.strokeStyle = '#3ddc84'; c.globalAlpha = 0.9; c.setLineDash([2, 4]); c.beginPath();
+              liniaNaEkranie(c, sx, sy, px + (sx - px) * f, py + (sy - py) * f); c.stroke(); c.setLineDash([]); c.restore();
+            }
+          }
         }
         if (sx < -12 || sy < -12 || sx > szer + 12 || sy > wys + 12) continue;
         if (zw && zw.ile > 1) {
@@ -2657,41 +2741,14 @@ export default {
               }));
             }
           }
-          // Zmiana orbity: tylko okręty swobodne na orbicie — w doku, w przelocie do doku/hangaru, rozbite i w locie
-          // podświetlnym zostają (wcześniej jeden zadokowany okręt blokował rozkaz całej floty).
-          const naOrbicie = tutaj.filter((j) => {
-            const o = obiektyMapy.find((x) => x.id === j.obiekt_id);
-            return !o?.dok && !(o?.przelot && o.przelot.do > teraz()) && !Number(j.rozbity) && !o?.rozbity && !(j.lot && j.lot.do > teraz());
-          });
-          // Okręty na krawędzi tego układu (albo w innym jego punkcie, bez planety): powrót na orbitę planety. Lot
-          // podświetlny kończy się na dalekiej orbicie, dalej zwykła zmiana orbity (wcześniej z krawędzi nie było drogi
-          // z tego menu — opcja znikała, bo okręt nie stoi już przy planecie).
-          const pozaOrbita = obokWUkladzie.filter((j) => !j.planeta && !(j.lot && j.lot.do > teraz()) && !Number(j.rozbity)
-            && obiektyMapy.find((x) => x.id === j.obiekt_id)?.uklad_k);
-          if (pozaOrbita.length && !naOrbicie.length) {
-            opcje.push(opcja('Zmiana orbity', 'teraz: krawędź / punkt układu', () => {
-              k.dalej('Zmiana orbity', h('div.mapa-krok-lista',
-                opcja(NAZWY_WARIANTOW.daleka, `lot podświetlny do ${p.nazwa}; potem średnia i bliska jak zwykle`, async () => {
-                  try {
-                    const w = await api('mapa_flota_lot', { flota_id: f.id, jednostki: pozaOrbita.map((j) => j.obiekt_id), cel_planeta: p.nazwa });
-                    k.zamien('Zmiana orbity', tabelaPlanu([['Cel', `${NAZWY_WARIANTOW.daleka} · ${p.nazwa}`], ['Koniec', czasGry(w.eta)]]));
-                    await pobierzPozycje(); await odswiezFloty();
-                  } catch (e) { info.textContent = e.message; k.doPoczatku(); }
-                })));
-            }));
-          }
-          if (naOrbicie.length) {
-            const orbity =[...new Set(naOrbicie.map((j) => j.podejscie_teraz || 'bliska'))];
-            const obecna = orbity.length === 1 ? orbity[0] : null;
-            const wDolocie = naOrbicie.find((j) => j.podlot_do > teraz());
-            const pominiete = tutaj.length - naOrbicie.length;
-            opcje.push(opcja('Zmiana orbity', `teraz: ${orbity.map((x) => (NAZWY_WARIANTOW[x] || x).toLowerCase()).join(' / ')}`
-              + (wDolocie ? ` · dolot do ${czasGry(wDolocie.podlot_do)}` : '')
-              + (pominiete ? ` · bez ${pominiete} (dok, przelot albo wrak)` : ''), () => {
+          if (tutaj.length) {
+            const obecna = tutaj[0].podejscie_teraz || 'bliska';
+            opcje.push(opcja('Zmiana orbity', `teraz: ${(NAZWY_WARIANTOW[obecna] || obecna).toLowerCase()}`
+              + (tutaj[0].podlot_do > teraz() ? ` · dolot do ${czasGry(tutaj[0].podlot_do)}` : ''), () => {
               k.dalej('Zmiana orbity', h('div.mapa-krok-lista', ...Object.keys(NAZWY_WARIANTOW).filter((x) => x !== obecna).map((x) =>
                 opcja(NAZWY_WARIANTOW[x], x === 'krawedz' ? 'lot podświetlny na brzeg układu' : null, async () => {
                   try {
-                    const w = await api('mapa_flota_dolot', { flota_id: f.id, jednostki: naOrbicie.map((j) => j.obiekt_id), cel: x });
+                    const w = await api('mapa_flota_dolot', { flota_id: f.id, jednostki: tutaj.map((j) => j.obiekt_id), cel: x });
                     k.zamien('Zmiana orbity', tabelaPlanu([['Cel', NAZWY_WARIANTOW[x]], w.koniec > teraz() ? ['Koniec', czasGry(w.koniec)] : null]));
                     await pobierzPozycje(); await odswiezFloty();
                   } catch (e) { info.textContent = e.message; k.doPoczatku(); }
@@ -3223,7 +3280,7 @@ export default {
             o.planeta ? wiersz('Planeta', o.planeta) : null,
             o.na_ladowisku ? wiersz('Na lądowisku', o.na_ladowisku + (o.geo ? ` · ${Math.abs(o.geo.szer).toFixed(1)}°${o.geo.szer >= 0 ? 'N' : 'S'} ${Math.abs(o.geo.dl).toFixed(1)}°${o.geo.dl >= 0 ? 'E' : 'W'}` : '')) : null,
             o.geo && planetaObiektu(o) && cyklPlanety(planetaObiektu(o)) ? h('tr', h('th', 'Lokalna godzina'), zywa(() => lokalnyCzas(cyklPlanety(planetaObiektu(o)), o.geo.szer, o.geo.dl))) : null,
-            o.atmosfera && o.atmosfera.do > teraz() ? wiersz('W atmosferze', `${o.atmosfera.rodzaj === 'start' ? 'start i wznoszenie' : 'lądowanie'} · do ${czasGry(o.atmosfera.do)}`) : null,
+            o.atmosfera && o.atmosfera.do > teraz() ? wiersz('W atmosferze', `${{ start: 'start i wznoszenie', przelot: 'przelot na inne lądowisko' }[o.atmosfera.rodzaj] || 'lądowanie'} · do ${czasGry(o.atmosfera.do)}`) : null,
             o.dok ? h('tr', h('th', 'Dok'), zywa(() => {
               const x = obiektyMapy.find((y) => y.id === o.id)?.dok || o.dok;
               return x.do && x.do > teraz() ? `lot łukiem do ${x.oznaczenie} · w doku za ${czasTrwania(x.do - teraz())}` : `stanowisko ${x.oznaczenie}`;
@@ -3558,6 +3615,7 @@ export default {
       }
       if (!D) return;
       ustawDodatkowe(pozycja.dodatkowe || []);
+      if (rejestr) rejestrDane(obiektyMapy, pozycja.obiekty || []);
       obiektyMapy = pozycja.obiekty || [];
       patrole = pozycja.patrole || [];
       alarmyOkretow = pozycja.alarmy || [];

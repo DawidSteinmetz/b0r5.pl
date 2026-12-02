@@ -83,6 +83,8 @@ require __DIR__ . '/planety.php';
 require __DIR__ . '/nasluch.php';
 require __DIR__ . '/desant.php';
 require __DIR__ . '/lot_nad.php';
+require __DIR__ . '/ladowanie.php';
+require __DIR__ . '/kokpit.php';
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
 if (!defined('HOLOLINK_TRYB_CRON')) {
@@ -428,6 +430,8 @@ if (instancja_kod() === null) {
     obsluz_nasluch($akcja, $post);
     obsluz_desant($akcja, $post);
     obsluz_lot_nad($akcja, $post);
+    obsluz_ladowanie($akcja, $post);
+    obsluz_kokpit($akcja, $post);
 }
 
 switch ($akcja) {

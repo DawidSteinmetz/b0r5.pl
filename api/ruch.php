@@ -14,9 +14,11 @@
 declare(strict_types=1);
 
 const PIESZO_KMH = 5;
+const PIESZO_MAKS_KM = 5;   // pulpit „Pieszo” w Nawigacji: do godziny marszu (dalej też można iść, ale z listy „Dokąd dalej”)
+// zasieg_km: dokąd jeździ taksówka (pulpit „Taksówka”); dalej tylko własny pojazd albo statek.
 const TAKSOWKI = [
-    'wysoka' => ['czekanie' => 3, 'kmh' => 120, 'stawka' => 4],
-    'niska' => ['czekanie' => 20, 'kmh' => 90, 'stawka' => 6],
+    'wysoka' => ['czekanie' => 3, 'kmh' => 120, 'stawka' => 4, 'zasieg_km' => 400],
+    'niska' => ['czekanie' => 20, 'kmh' => 90, 'stawka' => 6, 'zasieg_km' => 150],
 ];
 const TYPY_LOKACJI = ['hangar', 'platforma', 'port', 'hotel', 'bankomat', 'sklep', 'kantyna', 'biuro', 'garaz', 'inne'];
 const LADOWISKA = ['hangar', 'platforma', 'port'];
@@ -260,12 +262,11 @@ function mapa_kurs_pola(array $r): array
             'kat0' => $r['dok_kat_start'] !== null ? (float) $r['dok_kat_start'] : null, 'r0' => $r['dok_r_start_km'] !== null ? (float) $r['dok_r_start_km'] : null];
     }
     if (!empty($r['frakcja'])) $w['frakcja'] = $r['frakcja'];
-    // Orbita przy planecie: etap osiągnięty teraz (z trwającą zmianą orbity) i sama zmiana — tablet przesuwa okręt płynnie.
-    $podejscie = function_exists('floty_podejscie_teraz') ? floty_podejscie_teraz($r, czas_teraz()) : ($r['podejscie'] ?? null);
-    if (!empty($podejscie)) $w['podejscie'] = $podejscie;
-    if (!empty($r['podlot_do_utc']) && !empty($r['podlot_start']) && !empty($r['podlot_cel']) && czas_z_utc((string) $r['podlot_do_utc']) > czas_teraz()) {
-        $w['podlot'] = ['start' => $r['podlot_start'], 'cel' => $r['podlot_cel'],
-            'od' => czas_z_utc((string) $r['podlot_od_utc']), 'do' => czas_z_utc((string) $r['podlot_do_utc'])];
+    if (!empty($r['podejscie'])) $w['podejscie'] = $r['podejscie'];
+    // Dolot na inny wariant orbity (api/floty.php floty_dolot): po obrocie (manewr) okręt leci po promieniu orbity
+    // od wariantu `z` do `na`; mapa i okno liczą promień z czasu tak samo (js/rdzen/orbity.js).
+    if (!empty($r['podlot_do_utc']) && !empty($r['podlot_start']) && !empty($r['podlot_cel'])) {
+        $w['dolot'] = ['z' => $r['podlot_start'], 'na' => $r['podlot_cel'], 'od' => czas_z_utc((string) $r['podlot_od_utc']), 'do' => czas_z_utc((string) $r['podlot_do_utc'])];
     }
     if (!empty($r['dlugosc_m'])) $w['dlugosc_m'] = (float) $r['dlugosc_m'];
     if (!empty($r['lot_do_utc'])) {
@@ -406,7 +407,8 @@ function mapa_radar_lokalny(array $u, string $nazwaPlanety, array $obiekty): arr
             'x' => (float) $r['x'], 'y' => (float) $r['y'], 'kolor' => $r['kolor'], 'znacznik' => $r['znacznik'], 'opis' => $r['opis'],
             'na_pokladzie_id' => empty($r['na_pokladzie_id']) ? null : (int)$r['na_pokladzie_id'],
         ] + mapa_kurs_pola($r);
-        if (in_array($r['typ'], ['statek','jednostka'], true) && (int) $r['planeta_id'] === $planetaId) $indeks[$id]['orbita'] = true;
+        // `orbita` to miejsce na orbicie w stopniach (mapa_kurs_pola). Dawniej nadpisywane tu wartością true, co mapa
+        // czytała jako 1° — okręt swobodnej postaci rysował się na wschód od planety, nie tam, gdzie stoi naprawdę.
         if ($r['bitwa_id'] !== null) {
             $indeks[$id]['bitwa'] = ['nazwa' => $r['bitwa_nazwa'], 'strona' => $r['bitwa_strona'], 'kolor' => $r['bitwa_kolor']];
             $bid = (int) $r['bitwa_id'];
@@ -728,7 +730,7 @@ function ruch_opcje(string $uid, array $karta, array $skad, array $cel, array $p
     $op = [];
     $op[] = ['srodek' => 'pieszo', 'nazwa' => 'Pieszo', 'minuty' => (int) ceil($d / PIESZO_KMH * 60), 'koszt' => 0, 'opis' => sprintf('%.1f km', $d)];
     $urb = $planeta['urbanizacja'] ?? 'brak';
-    if (isset(TAKSOWKI[$urb])) {
+    if (isset(TAKSOWKI[$urb]) && $d <= TAKSOWKI[$urb]['zasieg_km']) {
         $t = TAKSOWKI[$urb];
         $stawka = (int) ($planeta['taksowka'] ?? $t['stawka']);
         $op[] = ['srodek' => 'taksowka', 'nazwa' => 'Taksówka', 'minuty' => (int) ceil($t['czekanie'] + $d / $t['kmh'] * 60),
@@ -964,6 +966,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             if ($gdzie) {
                 $pl = ruch_planeta($gdzie['planeta']);
                 $wynik['planeta'] = ['nazwa' => $pl['nazwa'], 'urbanizacja' => $pl['urbanizacja'] ?? 'brak'];
+            $wynik['zasieg'] = ['pieszo_km' => PIESZO_MAKS_KM, 'taksowka_km' => TAKSOWKI[$pl['urbanizacja'] ?? 'brak']['zasieg_km'] ?? null];
                 $maKoordynaty = is_numeric($gdzie['x'] ?? null) && is_numeric($gdzie['y'] ?? null);
                 if ($maKoordynaty) foreach (ruch_znane($u['id'], $karta, $lok, $gdzie['planeta']) as $l) {
                     if ($l['klucz'] === ($gdzie['klucz'] ?? '') || !is_numeric($l['x'] ?? null) || !is_numeric($l['y'] ?? null)) continue;
@@ -1028,6 +1031,8 @@ function obsluz_ruch(string $akcja, bool $post): void
                 $wynik['bankomat'] = ($gdzie['typ'] ?? '') === 'bankomat';
             }
             $wynik['moje_statki'] = ruch_moje_statki_sql($u, $gdzie);
+            // Pulpit „Statkiem”: przelot własnym statkiem na inne lądowisko planety (api/ladowanie.php).
+            if (function_exists('ladowanie_przeloty')) $wynik['przelot'] = ladowanie_przeloty($u, $gdzie);
             $wynik += ruch_statki_tutaj($u, $gdzie);
             // Własny statek na lądowisku tej planety jest też na liście „Dokąd?” (trasa na jego lądowisko).
             if (empty($wynik['poklad']['w_locie'])) {

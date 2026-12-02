@@ -279,7 +279,7 @@ function przelot_jednostka(int $id): array
 {
     $dok = doki_dostepne() ? 'o.dok_stanowisko_id, (SELECT kat_deg FROM stocznia_stanowiska WHERE id = o.dok_stanowisko_id) AS dok_kat,' : 'NULL AS dok_stanowisko_id, NULL AS dok_kat,';
     $prz = przelot_dostepny() ? 'o.przelot_cel, o.przelot_od_utc, o.przelot_do_utc, o.przelot_kat0, o.przelot_r0_km, o.przelot_kat1, o.przelot_r1_km,' : '';
-    $q = polaczenie_bazy()->prepare("SELECT o.id, o.nazwa, o.planeta_id, p.nazwa AS planeta, o.orbita_deg, o.kurs_deg, o.podejscie, o.podlot_start, o.podlot_cel,
+    $q = polaczenie_bazy()->prepare("SELECT o.id, o.nazwa, o.planeta_id, p.nazwa AS planeta, o.orbita_deg, o.kurs_deg, o.kurs_start_deg, o.kurs_cel_deg, o.manewr_od_utc, o.manewr_do_utc, o.podejscie, o.podlot_start, o.podlot_cel,
             o.podlot_od_utc, o.podlot_do_utc, {$dok} {$prz} COALESCE(n.podswietlna_pc_doba, 20) AS pc_doba
         FROM mapa_obiekty o LEFT JOIN mapa_planety p ON p.id = o.planeta_id LEFT JOIN mapa_naped_jednostki n ON n.obiekt_id = o.id WHERE o.id = ?");
     $q->execute([$id]);

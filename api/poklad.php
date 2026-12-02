@@ -3,6 +3,12 @@
 // Plan wnętrza to drzewo w `lokalizacje` (szablon klasy, np. ISD I: sekcja → pokład → pomieszczenie),
 // wskazane przez mapa_obiekty.plan_wnetrza_id (migracja 036). Postać pamięta pomieszczenie w karcie
 // (`wnetrze`: okręt, pomieszczenie, trwające przejście) — przy innym okręcie zapis jest nieaktualny.
+//
+// Statek bez planu w SQL dostaje plan wirtualny z kategorii (narzedzia/planety/MECHANIKA.md 35): mały (frachtowiec,
+// myśliwiec, prom) — kokpit, wieżyczki, kajuta, ładownia, maszynownia; średni (od barki w górę, także pancernik) — mostek,
+// baterie, kwatery, ładownia, maszynownia; duży (od krążownika w górę) — jak średni, z hangarami. Id planu i pomieszczeń
+// są ujemne (−id okrętu × 1000 i dalej w dół), więc nie mieszają się z `lokalizacje`. Przejścia na małym statku trwają
+// sekundy, na średnim ok. minuty. Sterować lotem (Lądowanie, przelot) można tylko z kokpitu albo mostka.
 
 declare(strict_types=1);
 
@@ -27,10 +33,99 @@ function wnetrze_dostepne(): bool
 function wnetrze_plan_okretu(int $okretId): ?int
 {
     if (!wnetrze_dostepne() || !$okretId) return null;
-    $q = polaczenie_bazy()->prepare('SELECT plan_wnetrza_id FROM mapa_obiekty WHERE id = ?');
-    $q->execute([$okretId]);
-    $plan = (int) $q->fetchColumn();
-    return $plan ?: null;
+    $o = wnetrze_okret($okretId);
+    if (!$o) return null;
+    if ((int) $o['plan_wnetrza_id']) return (int) $o['plan_wnetrza_id'];
+    return in_array($o['typ'] ?? '', ['statek', 'jednostka'], true) ? -$okretId * 1000 : null;     // plan wirtualny
+}
+
+function wnetrze_okret(int $okretId): ?array
+{
+    static $cache = [];
+    if (!array_key_exists($okretId, $cache)) {
+        $q = polaczenie_bazy()->prepare('SELECT * FROM mapa_obiekty WHERE id = ?');
+        $q->execute([$okretId]);
+        $cache[$okretId] = $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    return $cache[$okretId];
+}
+
+// Kategoria statku: mały (frachtowiec, myśliwiec, prom), średni (od barki w górę, także pancernik), duży (od krążownika
+// w górę). Z rodzaju i klasy, a bez nich z długości kadłuba. Kolejność ma znaczenie: „myśliwiec-transportowiec” to mały.
+const WNETRZE_KATEGORIE = [
+    'duzy' => ['krążownik', 'krazownik', 'niszczyciel', 'gwiezdny', 'isd', 'arquitens', 'okręt flagowy', 'dreadnought', 'superniszczyciel'],
+    'maly' => ['frachtowiec', 'myśliwiec', 'mysliwiec', 'prom', 'kurier', 'jacht', 'bombowiec', 'ścigacz'],
+    'sredni' => ['barka', 'transportowiec', 'korweta', 'fregata', 'pancernik', 'kanonierka', 'tankowiec', 'gozanti', 'gr-75'],
+];
+function wnetrze_kategoria(array $o): string
+{
+    $t = mb_strtolower(($o['rodzaj'] ?? '') . ' ' . ($o['klasa'] ?? ''));
+    foreach (WNETRZE_KATEGORIE as $k => $slowa) foreach ($slowa as $s) if (str_contains($t, $s)) return $k;
+    $dl = (float) ($o['dlugosc_m'] ?? 0);
+    return $dl >= 350 ? 'duzy' : ($dl >= 100 ? 'sredni' : 'maly');
+}
+
+// Plan wirtualny: [sekcja => [[pomieszczenie, okno, rodzaj], …]] i skala czasu przejść.
+function wnetrze_szablon(array $o): array
+{
+    $kat = wnetrze_kategoria($o);
+    $t = mb_strtolower(($o['rodzaj'] ?? '') . ' ' . ($o['klasa'] ?? ''));
+    if ($kat === 'maly') {
+        $mysliwiec = (str_contains($t, 'myśliwiec') || str_contains($t, 'mysliwiec') || str_contains($t, 'bombowiec')) && !str_contains($t, 'transport');
+        if ($mysliwiec) return [['Kokpit' => [['Kokpit', 'przod', 'sterownia']]], 0.1];
+        $prom = str_contains($t, 'prom');
+        return [[
+            'Dziób' => [['Kokpit', 'przod', 'sterownia']],
+            'Kadłub' => $prom ? [['Przedział pasażerski', 'lewa', null], ['Ładownia', 'brak', 'ladownia']]
+                : [['Wieżyczka górna', 'lewa', 'dzialo'], ['Wieżyczka dolna', 'prawa', 'dzialo'], ['Kajuta i mesa', 'brak', null], ['Ładownia', 'brak', 'ladownia']],
+            'Rufa' => [['Maszynownia', 'brak', 'maszynownia']],
+        ], 0.12];
+    }
+    $plan = [
+        'Dziób' => [['Mostek główny', 'przod', 'sterownia'], ['Centrum łączności', 'brak', null]],
+        'Pokład główny' => [['Główny korytarz centralny', 'brak', null], ['Bateria lewej burty', 'lewa', 'dzialo'], ['Bateria prawej burty', 'prawa', 'dzialo'],
+            ['Kwatery załogi', 'lewa', null], ['Mesa załogi', 'prawa', null], ['Kwatera kapitana', 'lewa', null]],
+        'Ładownia' => [['Ładownia główna', 'brak', 'ladownia']],
+        'Rufa' => [['Maszynownia', 'brak', 'maszynownia'], ['Reaktor', 'brak', 'maszynownia']],
+    ];
+    if ($kat === 'sredni') return [$plan, 0.4];
+    $plan['Dziób'][] = ['Centrum kierowania ogniem', 'brak', null];
+    $plan['Pokład główny'] = array_merge($plan['Pokład główny'], [['Baterie dziobowe', 'przod', 'dzialo'], ['Izba medyczna', 'brak', null], ['Koszary', 'brak', null]]);
+    $plan['Hangary'] = [['Hangar promów', 'hangar', 'hangar'], ['Hangar myśliwców', 'hangar', 'hangar']];
+    return [$plan, 1.0];
+}
+
+function wnetrze_wezly_wirtualne(int $plan): array
+{
+    $o = wnetrze_okret(intdiv(-$plan, 1000));
+    if (!$o) return [];
+    [$szablon, $skala] = wnetrze_szablon($o);
+    $wezel = fn(int $id, ?int $rodzic, string $nazwa, int $gl, ?string $rodzaj, string $okno, string $grupa) => ['id' => $id, 'rodzic' => $rodzic, 'nazwa' => $nazwa,
+        'krotka' => $nazwa, 'typ' => 'pomieszczenie', 'rodzaj' => $rodzaj, 'okno' => $okno, 'glebokosc' => $gl, 'grupa' => $grupa, 'skala' => $skala];
+    $w = [$plan => $wezel($plan, null, (string) $o['nazwa'], 0, null, 'brak', '')];
+    $n = 0;
+    foreach ($szablon as $sekcja => $pomieszczenia) {
+        $s = $plan - ++$n;
+        $w[$s] = $wezel($s, $plan, $sekcja, 1, null, 'brak', $sekcja);
+        foreach ($pomieszczenia as [$nazwa, $okno, $rodzaj]) { $id = $plan - ++$n; $w[$id] = $wezel($id, $s, $nazwa, 2, $rodzaj, $okno, $sekcja); }
+    }
+    return $w;
+}
+
+// Sterownia: kokpit albo mostek (plan wirtualny: rodzaj „sterownia”; plan z SQL: po nazwie).
+function wnetrze_sterownia(array $w): ?int
+{
+    foreach ($w as $id => $x) if (($x['rodzaj'] ?? null) === 'sterownia') return $id;
+    return wnetrze_szukaj($w, 'Mostek główny') ?? wnetrze_szukaj($w, 'Kokpit') ?? wnetrze_szukaj($w, 'Mostek');
+}
+
+// Czy postać jest teraz w sterowni swojego statku (true także bez planu wnętrza i dla MG).
+function wnetrze_w_sterowni(array $u, int $okretId): bool
+{
+    if (($u['rola'] ?? '') === 'mg') return true;
+    $st = wnetrze_postaci((string) $u['id'], $okretId, $u);
+    if (!$st) return true;
+    return !$st['przejscie'] && $st['pomieszczenie'] === wnetrze_sterownia(wnetrze_wezly($st['plan']));
 }
 
 // Wszystkie węzły planu: [id => [id, rodzic, nazwa, krotka, typ, rodzaj, okno, glebokosc, poklad]].
@@ -38,6 +133,7 @@ function wnetrze_wezly(int $plan): array
 {
     static $cache = [];
     if (isset($cache[$plan])) return $cache[$plan];
+    if ($plan < 0) return $cache[$plan] = wnetrze_wezly_wirtualne($plan);
     $q = polaczenie_bazy()->prepare('WITH RECURSIVE drzewo AS (
             SELECT id, rodzic_id, nazwa, typ, rodzaj, okno, 0 AS glebokosc FROM lokalizacje WHERE id = ?
             UNION ALL
@@ -96,13 +192,14 @@ function wnetrze_czas_s(array $w, int $a, int $b): int
     $wspolny = null;
     foreach ($pa as $id) if (in_array($id, $pb, true)) { $wspolny = $id; break; }
     $min = WNETRZE_ZAPAS_MIN;
+    $skala = (float) ($w[$a]['skala'] ?? 1);                  // plan wirtualny: mały statek to sekundy, nie minuty
     foreach ([$pa, $pb] as $s) {
         foreach ($s as $id) {
             if ($id === $wspolny) break;
             $min += WNETRZE_KROK_MIN[min(3, max(1, $w[$id]['glebokosc']))];
         }
     }
-    return (int) round($min * WNETRZE_SKALA * 60);
+    return (int) max(3, round($min * WNETRZE_SKALA * 60 * $skala));
 }
 
 // Pomieszczenie postaci teraz: [plan, pomieszczenie, przejście|null]. Przejście, które minęło, kończy się
@@ -122,8 +219,10 @@ function wnetrze_postaci(string $uid, int $okretId, ?array $u = null): ?array
         return ['plan' => $plan, 'pomieszczenie' => (int) $zapis['pomieszczenie'], 'przejscie' => $p ?: null];
     }
     $u ??= array_values(array_filter(uzytkownicy(), fn($k) => (string) $k['id'] === $uid))[0] ?? null;
-    $kapitan = $u && function_exists('wskazniki_kapitan') && wskazniki_kapitan('okret:' . $okretId, $u);
-    $start = ($kapitan ? wnetrze_szukaj($w, 'Mostek główny') : wnetrze_szukaj($w, 'Główny korytarz centralny'))
+    // Kapitan i właściciel statku zaczynają w sterowni (kokpit albo mostek), reszta w korytarzu.
+    $kapitan = $u && ((function_exists('wskazniki_kapitan') && wskazniki_kapitan('okret:' . $okretId, $u))
+        || mb_strtolower((string) (wnetrze_okret($okretId)['wlasciciel_login'] ?? '')) === mb_strtolower((string) ($u['login'] ?? '-')));
+    $start = ($kapitan ? wnetrze_sterownia($w) : wnetrze_szukaj($w, 'Główny korytarz centralny'))
         ?? array_key_first(array_filter($w, fn($x) => $x['glebokosc'] >= 2)) ?? $plan;
     return ['plan' => $plan, 'pomieszczenie' => $start, 'przejscie' => null];
 }
@@ -201,8 +300,8 @@ function wnetrze_do_hangaru(string $uid, int $okretId): void
 function wnetrze_przy_promie(string $uid, int $okretId): bool
 {
     $st = wnetrze_postaci($uid, $okretId);
-    if (!$st) return true;
-    return !$st['przejscie'] && $st['pomieszczenie'] === wnetrze_hangar_promow($st['plan']);
+    if (!$st || !($h = wnetrze_hangar_promow($st['plan']))) return true;      // statek bez hangaru: z całego pokładu
+    return !$st['przejscie'] && $st['pomieszczenie'] === $h;
 }
 
 // ---------- dostęp według stopnia ----------
@@ -258,15 +357,16 @@ function wnetrze_info(array $u, int $okretId): ?array
         if ($x['glebokosc'] < 2 || $id === $st['pomieszczenie']) continue;
         $odm = wnetrze_odmowa($u, $okretId, $x);
         $lista[] = ['id' => $id, 'nazwa' => $x['krotka'], 'grupa' => $x['grupa'], 'okno' => $x['okno'],
-            'min' => round(wnetrze_czas_s($w, $st['pomieszczenie'], $id) / 60, 1)] + ($odm ? ['zamkniete' => $odm] : []);
+            'min' => round(wnetrze_czas_s($w, $st['pomieszczenie'], $id) / 60, 2)] + ($odm ? ['zamkniete' => $odm] : []);
     }
     $skroty = [];
     $hangar = wnetrze_hangar_promow($st['plan']);
-    $mostek = wnetrze_szukaj($w, 'Mostek główny');
-    if ($hangar && $hangar !== $st['pomieszczenie']) $skroty[] = ['id' => $hangar, 'nazwa' => 'Hangar promów', 'min' => round(wnetrze_czas_s($w, $st['pomieszczenie'], $hangar) / 60, 1)];
-    if ($mostek && $mostek !== $st['pomieszczenie']) $skroty[] = ['id' => $mostek, 'nazwa' => 'Mostek', 'min' => round(wnetrze_czas_s($w, $st['pomieszczenie'], $mostek) / 60, 1)];
+    $mostek = wnetrze_sterownia($w);
+    if ($hangar && $hangar !== $st['pomieszczenie']) $skroty[] = ['id' => $hangar, 'nazwa' => 'Hangar promów', 'min' => round(wnetrze_czas_s($w, $st['pomieszczenie'], $hangar) / 60, 2)];
+    if ($mostek && $mostek !== $st['pomieszczenie']) $skroty[] = ['id' => $mostek, 'nazwa' => $w[$mostek]['krotka'] === 'Kokpit' ? 'Kokpit' : 'Mostek', 'min' => round(wnetrze_czas_s($w, $st['pomieszczenie'], $mostek) / 60, 2)];
     $p = $st['przejscie'];
-    return ['tu' => ['id' => $tu['id'], 'nazwa' => $tu['krotka'], 'grupa' => $tu['grupa'], 'okno' => $tu['okno']],
+    return ['tu' => ['id' => $tu['id'], 'nazwa' => $tu['krotka'], 'grupa' => $tu['grupa'], 'okno' => $tu['okno'], 'sterownia' => $tu['id'] === $mostek && !$p],
+        'kategoria' => $st['plan'] < 0 && ($o = wnetrze_okret($okretId)) ? wnetrze_kategoria($o) : null,
         'przejscie' => $p ? ['cel' => (int) $p['cel'], 'cel_nazwa' => $w[(int) $p['cel']]['krotka'] ?? '?', 'od' => (int) $p['od'], 'do' => (int) $p['do']] : null,
         'hangar_promow' => $hangar, 'pomieszczenia' => $lista, 'skroty' => $skroty,
         'inspekcja' => inspekcja_info($u, $okretId, $p ? null : $tu)];
@@ -472,7 +572,7 @@ function obsluz_poklad(string $akcja, bool $post): void
     // Wyjście z pomieszczenia przerywa trwającą inspekcję.
     zmien('karty', function (&$k) use ($uid) { unset($k[$uid]['inspekcja']); });
     wnetrze_zapisz($uid, $okret, $od, ['cel' => $cel, 'od' => $teraz, 'do' => $teraz + $czas]);
-    odpowiedz(['ok' => true, 'koniec' => $teraz + $czas, 'cel' => $w[$cel]['krotka'], 'min' => round($czas / 60, 1)]);
+    odpowiedz(['ok' => true, 'koniec' => $teraz + $czas, 'cel' => $w[$cel]['krotka'], 'min' => round($czas / 60, 2)]);
 }
 
 // Rozpoczęcie inspekcji w obecnym pomieszczeniu; „zamknij” — schowanie wyniku ostatniej.
@@ -660,6 +760,25 @@ function poklad_podzespoly(int $id): ?array
         'jakosc' => isset($n['jakosc_podzespolow']) ? (int) $n['jakosc_podzespolow'] : null];
 }
 
+// Naprawa polowa podzespołu $klucz (reaktor, hipernaped, oslony, kadlub): test Mechaniki, raz na 12 h na postać i okręt.
+// Wspólna dla aplikacji Nawigacja (maszynownia_napraw) i pulpitu maszynowni w kokpicie Kom'rka.
+function poklad_naprawa_polowa(array $u, int $id, string $klucz): array
+{
+    $uid = (string) $u['id'];
+    $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu.');
+    $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
+    if ($ost + NAPRAWA_POLOWA_PRZERWA_S > czas_teraz()) blad('Przy tym statku już grzebałeś. Spróbuj później.');
+    $cel = $p['podzespoly'][$klucz] ?? blad('Nie ma takiego podzespołu.');
+    if ($cel[1] >= NAPRAWA_POLOWA_MAKS) blad('Polową naprawą nie zrobisz więcej. Resztę zrobi stocznia.');
+    $r = poklad_ranga_umiejetnosci($u, 'mechanika');
+    $szansa = min(90, 45 + 10 * $r);
+    $udane = random_int(1, 100) <= $szansa;
+    $nowa = $udane ? min(NAPRAWA_POLOWA_MAKS, $cel[1] + random_int(2, 3 + 3 * $r)) : max(0, $cel[1] - random_int(1, 3));
+    polaczenie_bazy()->prepare("UPDATE mapa_naped_jednostki SET {$cel[2]} = ? WHERE obiekt_id = ?")->execute([$nowa, $id]);
+    zmien('karty', function (&$k) use ($uid, $id) { $k[$uid]['naprawy_polowe'][$id] = czas_teraz(); });
+    return ['udane' => $udane, 'podzespol' => $cel[0], 'od' => $cel[1], 'do' => $nowa, 'szansa' => $szansa];
+}
+
 function obsluz_maszynownie(string $akcja, bool $post): void
 {
     $u = wymagaj_logowania();
@@ -676,19 +795,7 @@ function obsluz_maszynownie(string $akcja, bool $post): void
 
         case 'maszynownia_napraw':
             if (!$post) blad('Zła metoda.', 405);
-            $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu.');
-            $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
-            if ($ost + NAPRAWA_POLOWA_PRZERWA_S > czas_teraz()) blad('Przy tym statku już grzebałeś. Spróbuj później.');
-            $klucz = (string) (wejscie()['podzespol'] ?? '');
-            $cel = $p['podzespoly'][$klucz] ?? blad('Nie ma takiego podzespołu.');
-            if ($cel[1] >= NAPRAWA_POLOWA_MAKS) blad('Polową naprawą nie zrobisz więcej. Resztę zrobi stocznia.');
-            $r = poklad_ranga_umiejetnosci($u, 'mechanika');
-            $szansa = min(90, 45 + 10 * $r);
-            $udane = random_int(1, 100) <= $szansa;
-            $nowa = $udane ? min(NAPRAWA_POLOWA_MAKS, $cel[1] + random_int(2, 3 + 3 * $r)) : max(0, $cel[1] - random_int(1, 3));
-            polaczenie_bazy()->prepare("UPDATE mapa_naped_jednostki SET {$cel[2]} = ? WHERE obiekt_id = ?")->execute([$nowa, $id]);
-            zmien('karty', function (&$k) use ($uid, $id) { $k[$uid]['naprawy_polowe'][$id] = czas_teraz(); });
-            odpowiedz(['ok' => true, 'udane' => $udane, 'podzespol' => $cel[0], 'od' => $cel[1], 'do' => $nowa, 'szansa' => $szansa]);
+            odpowiedz(['ok' => true] + poklad_naprawa_polowa($u, $id, (string) (wejscie()['podzespol'] ?? '')));
 
         case 'ladownia':
             $l = wczytaj('ladownie', [])[$id] ?? [];

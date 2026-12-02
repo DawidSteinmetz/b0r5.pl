@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#05080a">
+  <title>Panel myśliwca Kom'rk — podgląd z symulacją</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #020405; overflow: hidden; }
+    #okno { position: absolute; inset: 0; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+    #gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #kokpit { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+    #przyciemnienie { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.65) 70%); pointer-events: none; }
+    #panel { position: absolute; left: 50%; bottom: 1vh; transform: translateX(-50%); width: min(96vw, 160vh); filter: drop-shadow(0 -10px 30px rgba(0,0,0,.8)); }
+    #panel svg { display: block; width: 100%; height: auto; }
+    #legenda { position: absolute; top: 10px; left: 12px; color: #ffb347; font: 12px Consolas, monospace; background: rgba(0,0,0,.6); padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; }
+    #legenda button { font: inherit; color: inherit; background: #1a1206; border: 1px solid #5a3d14; border-radius: 3px; cursor: pointer; margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <div id="okno"><canvas id="gwiazdy"></canvas><img id="kokpit" alt=""><div id="przyciemnienie"></div></div>
+  <div id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legenda">Kom'rk · podgląd panelu — konsola osłon (dane symulowane; w grze: aplikacja Kokpit)
+    <button id="odczyt">tylko odczyt</button><button id="wrog">wróg w zasięgu</button>
+  </div>
+<script type="module">
+// Podgląd konsoli osłon Kom'rka (js/aplikacje/kokpit_panel.js) bez serwera: nastawy zostają w tej karcie.
+import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK, NASTAWY_DOMYSLNE } from '../js/aplikacje/kokpit_panel.js';
+
+document.getElementById('kokpit').src = OKNO_KOMRK;
+gwiazdyZaSzyba(document.getElementById('gwiazdy'));
+const S = { nastawy: NASTAWY_DOMYSLNE(), sterowanie: true, wrog: false,
+  kontakty: [[0.4, 0.55, 'swoj'], [2.6, 0.8, 'nieznany'], [4.4, 0.3, 'swoj'], [5.4, 0.92, 'nieznany']].map(([a, r, typ], i) => ({ klucz: 'k' + i, a, r, typ })) };
+const panel = utworzPanelKomrk(document.getElementById('svg'), { zmiana: (n) => { S.nastawy = n; odswiez(); } });
+function odswiez() {
+  const kontakty = S.wrog ? [...S.kontakty, { klucz: 'w', a: -0.5, r: 0.42, typ: 'wrog' }, { klucz: 'w2', a: 0.9, r: 0.7, typ: 'wrog' }] : S.kontakty;
+  panel.ustaw({ nastawy: S.nastawy, sterowanie: S.sterowanie, radar: { zasieg: '0,5 PC', kontakty }, reaktor: 0.15, kadlub: 0.92 });
+}
+odswiez();
+document.getElementById('odczyt').onclick = (e) => { S.sterowanie = !S.sterowanie; e.target.textContent = S.sterowanie ? 'tylko odczyt' : 'sterowanie'; odswiez(); };
+document.getElementById('wrog').onclick = () => { S.wrog = !S.wrog; odswiez(); };
+</script>
+</body>
+</html>

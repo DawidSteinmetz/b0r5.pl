@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SZABLON RAMKI: pulpit maszynowni Kom'rka (stanowisko 3 kokpitu), płótno 1440 × 820 px.
+  Gotowa grafika: assets/wnetrza/maszynownia-panel-ramka.webp (albo .png), dokładnie 1440 × 820.
+
+  Zasady:
+  - Szare pole to ramka: metal, nity, czerwone obwódki — dowolnie, byle nieprzezroczysta.
+  - Pola w szachownicę (z różową przerywaną linią) to OTWORY: w gotowej grafice mają być przezroczyste
+    (kanał alfa) albo w wpieczoną szachownicę szaro-białą — pulpit wytnie ją sam, jak przy nawigacji.
+    Pod otworami pulpit rysuje ekrany, twarze przycisków, gałki pokręteł i lampki.
+  - Krawędź otworu może wejść w otwór najwyżej ok. 4 px (obwódka, faza); nie zasłaniaj treści głębiej.
+  - Żadnych napisów na przyciskach i ekranach: wszystkie napisy rysuje pulpit.
+  - Rogi płótna poza zaokrągloną płytą (promień ok. 26 px) mogą być przezroczyste.
+  - Różowe kółka u góry z prawej to diody (zielona, czerwona): zrób w ramce oprawki ok. 12 px średnicy;
+    świecenie dorysowuje pulpit.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="820" viewBox="0 0 1440 820">
+  <defs>
+    <pattern id="szach" width="32" height="32" patternUnits="userSpaceOnUse">
+      <rect width="32" height="32" fill="#ffffff"/><rect width="16" height="16" fill="#d6d6d6"/><rect x="16" y="16" width="16" height="16" fill="#d6d6d6"/>
+    </pattern>
+    <style>
+      .otwor { fill: url(#szach); stroke: #ff2fb4; stroke-width: 2; stroke-dasharray: 8 5; }
+      .nazwa { font: 600 22px Bahnschrift, "Arial Narrow", sans-serif; fill: #b0127a; }
+      .wym { font: 15px Consolas, monospace; fill: #6b0a4a; }
+      .uwaga { font: 15px Consolas, monospace; fill: #3a3f44; }
+      .mala { font: 600 15px Bahnschrift, "Arial Narrow", sans-serif; fill: #b0127a; }
+    </style>
+  </defs>
+
+  <!-- płyta ramki -->
+  <rect x="6" y="6" width="1428" height="808" rx="26" fill="#5b6268" stroke="#2a2f33" stroke-width="3"/>
+  <text x="720" y="25" text-anchor="middle" class="uwaga" fill="#d9dde0" style="fill:#d9dde0">RAMKA 1440 × 820 · szare = metal ramki · szachownica = otwór</text>
+
+  <!-- diody -->
+  <circle cx="1356" cy="21" r="7" fill="none" stroke="#ff2fb4" stroke-width="2"/>
+  <circle cx="1386" cy="21" r="7" fill="none" stroke="#ff2fb4" stroke-width="2"/>
+  <text x="1340" y="26" text-anchor="end" class="mala" style="fill:#ffd0ee">diody</text>
+
+  <!-- 1. ekran główny -->
+  <rect class="otwor" x="268" y="34" width="744" height="508" rx="10"/>
+  <text x="640" y="250" text-anchor="middle" class="nazwa">EKRAN: PRZEKRÓJ STATKU I PODZESPOŁY</text>
+  <text x="640" y="278" text-anchor="middle" class="wym">x 268–1012 · y 34–542 · 744 × 508</text>
+
+  <!-- 2–3. prawe panele -->
+  <rect class="otwor" x="1032" y="34" width="380" height="248" rx="8"/>
+  <text x="1222" y="150" text-anchor="middle" class="nazwa">PALIWO</text>
+  <text x="1222" y="176" text-anchor="middle" class="wym">x 1032–1412 · y 34–282</text>
+  <rect class="otwor" x="1032" y="300" width="380" height="242" rx="8"/>
+  <text x="1222" y="414" text-anchor="middle" class="nazwa">NAPRAWY</text>
+  <text x="1222" y="440" text-anchor="middle" class="wym">x 1032–1412 · y 300–542</text>
+
+  <!-- 4. lewe przyciski stref (5 × 220 × 92, co 104 px) -->
+  <rect class="otwor" x="28" y="34" width="220" height="92" rx="6"/>
+  <text x="138" y="78" text-anchor="middle" class="mala">STREFA 1 · Reaktor</text>
+  <text x="138" y="100" text-anchor="middle" class="wym">y 34–126</text>
+  <rect class="otwor" x="28" y="138" width="220" height="92" rx="6"/>
+  <text x="138" y="182" text-anchor="middle" class="mala">STREFA 2 · Hipernapęd</text>
+  <text x="138" y="204" text-anchor="middle" class="wym">y 138–230</text>
+  <rect class="otwor" x="28" y="242" width="220" height="92" rx="6"/>
+  <text x="138" y="286" text-anchor="middle" class="mala">STREFA 3 · Osłony</text>
+  <text x="138" y="308" text-anchor="middle" class="wym">y 242–334</text>
+  <rect class="otwor" x="28" y="346" width="220" height="92" rx="6"/>
+  <text x="138" y="390" text-anchor="middle" class="mala">STREFA 4 · Kadłub</text>
+  <text x="138" y="412" text-anchor="middle" class="wym">y 346–438</text>
+  <rect class="otwor" x="28" y="450" width="220" height="92" rx="6"/>
+  <text x="138" y="494" text-anchor="middle" class="mala">STREFA 5 · Komputer</text>
+  <text x="138" y="516" text-anchor="middle" class="wym">x 28–248 · y 450–542</text>
+
+  <!-- 5. pokrętła (okrągłe otwory r 55; gałkę r 48 rysuje pulpit) -->
+  <circle class="otwor" cx="90" cy="640" r="55"/>
+  <text x="90" y="636" text-anchor="middle" class="mala">STREFA</text>
+  <text x="90" y="656" text-anchor="middle" class="wym">(90,640)</text>
+  <circle class="otwor" cx="206" cy="640" r="55"/>
+  <text x="206" y="636" text-anchor="middle" class="mala">REZERWA</text>
+  <text x="206" y="656" text-anchor="middle" class="wym">(206,640)</text>
+  <text x="148" y="714" text-anchor="middle" class="uwaga" style="fill:#e2e5e7">pokrętła: otwory r = 55</text>
+
+  <!-- 6. okienko pod pokrętłami -->
+  <rect class="otwor" x="28" y="730" width="220" height="62" rx="6"/>
+  <text x="138" y="758" text-anchor="middle" class="mala">ODCZYT POKRĘTEŁ</text>
+  <text x="138" y="778" text-anchor="middle" class="wym">y 730–792</text>
+
+  <!-- 7. dolne przyciski (5 × 140 × 94, przerwa 11 px) -->
+  <rect class="otwor" x="268" y="566" width="140" height="94" rx="6"/>
+  <text x="338" y="608" text-anchor="middle" class="mala">Diagnostyka</text>
+  <text x="338" y="630" text-anchor="middle" class="wym">268–408</text>
+  <rect class="otwor" x="419" y="566" width="140" height="94" rx="6"/>
+  <text x="489" y="608" text-anchor="middle" class="mala">Naprawa polowa</text>
+  <text x="489" y="630" text-anchor="middle" class="wym">419–559</text>
+  <rect class="otwor" x="570" y="566" width="140" height="94" rx="6"/>
+  <text x="640" y="608" text-anchor="middle" class="mala">Do stoczni</text>
+  <text x="640" y="630" text-anchor="middle" class="wym">570–710</text>
+  <rect class="otwor" x="721" y="566" width="140" height="94" rx="6"/>
+  <text x="791" y="608" text-anchor="middle" class="mala">Odbierz z doku</text>
+  <text x="791" y="630" text-anchor="middle" class="wym">721–861</text>
+  <rect class="otwor" x="872" y="566" width="140" height="94" rx="6"/>
+  <text x="942" y="608" text-anchor="middle" class="mala">Odczyt</text>
+  <text x="942" y="630" text-anchor="middle" class="wym">872–1012</text>
+  <text x="640" y="652" text-anchor="middle" class="wym" opacity=".0">.</text>
+
+  <!-- 8. pasek: przełącznik + komunikaty -->
+  <rect class="otwor" x="268" y="676" width="744" height="116" rx="6"/>
+  <rect x="284" y="700" width="170" height="68" rx="7" fill="none" stroke="#b0127a" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="369" y="740" text-anchor="middle" class="mala">przełącznik</text>
+  <text x="730" y="730" text-anchor="middle" class="nazwa">PASEK: OSTRZEGANIE I KOMUNIKATY</text>
+  <text x="730" y="756" text-anchor="middle" class="wym">x 268–1012 · y 676–792 (przełącznik rysuje pulpit)</text>
+
+  <!-- 9. alarm okrętu -->
+  <rect class="otwor" x="1032" y="566" width="380" height="226" rx="8"/>
+  <rect x="1046" y="612" width="110" height="92" rx="8" fill="none" stroke="#b0127a" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <rect x="1168" y="612" width="110" height="92" rx="8" fill="none" stroke="#b0127a" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <rect x="1290" y="612" width="110" height="92" rx="8" fill="none" stroke="#b0127a" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="1222" y="596" text-anchor="middle" class="nazwa">ALARM OKRĘTU</text>
+  <text x="1101" y="664" text-anchor="middle" class="mala">brak</text>
+  <text x="1223" y="664" text-anchor="middle" class="mala">żółty</text>
+  <text x="1345" y="664" text-anchor="middle" class="mala">czerwony</text>
+  <text x="1222" y="748" text-anchor="middle" class="wym">x 1032–1412 · y 566–792</text>
+  <text x="1222" y="770" text-anchor="middle" class="wym">(przyciski alarmu rysuje pulpit)</text>
+</svg>

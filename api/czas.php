@@ -305,6 +305,15 @@ function obsluz_czas(string $akcja, bool $post): void
             if (function_exists('liczniki_dostepne') && !liczniki_dostepne()) $ostrzezenia[] = 'Brak migracji 019 (osłony, kadłub, ETA z planu): liczniki pokładowe bez osłon i kadłuba.';
             if (function_exists('mapa_frakcja_dostepna') && !mapa_frakcja_dostepna()) $ostrzezenia[] = 'Brak migracji 018 (frakcja jednostek): kolory stron liczone tylko z opisu właściciela i dowódcy.';
             if (function_exists('floty_nawigacja_dostepna') && !floty_nawigacja_dostepna()) $ostrzezenia[] = 'Brak migracji 017 (komputer nawigacyjny, warianty orbity, dolot): floty nie przyjmą rozkazów.';
+            // OPcache: API wczytuje przy każdym zapytaniu wszystkie moduły (ok. 30 tys. linii). Bez pamięci podręcznej
+            // kodu PHP kompiluje je za każdym razem — przy częstym odpytywaniu mapy to główny koszt serwera.
+            $opcStan = function_exists('opcache_get_status') ? @opcache_get_status(false) : false;
+            if (is_array($opcStan)) {
+                if (empty($opcStan['opcache_enabled'])) $ostrzezenia[] = 'OPcache wyłączony: każde zapytanie kompiluje od nowa cały kod API. Włącz OPcache w ustawieniach PHP hostingu (opcache.enable=1).';
+                elseif (!empty($opcStan['cache_full'])) $ostrzezenia[] = 'OPcache pełny: część plików API kompiluje się za każdym razem. Zwiększ opcache.memory_consumption w ustawieniach PHP hostingu.';
+            } elseif (!extension_loaded('Zend OPcache') || !filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOLEAN)) {
+                $ostrzezenia[] = 'OPcache wyłączony albo niedostępny: każde zapytanie kompiluje od nowa cały kod API. Włącz OPcache w ustawieniach PHP hostingu (opcache.enable=1).';
+            }
             odpowiedz(['teraz' => czas_teraz(), 'procesy' => czas_procesy(), 'dziennik' => $dziennik,
                 'dziennik_dostepny' => tabela_sql_dostepna('resynchronizacje'), 'ostrzezenia' => $ostrzezenia]);
 

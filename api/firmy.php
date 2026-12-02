@@ -70,39 +70,60 @@ function odpowiedz_bez_ukrytych_planet($dane, ?array $u)
         }
     }
     if (!$ukryte) return $dane;
-    $oczysc = function ($wartosc) use (&$oczysc, $ukryte) {
+    // Słowniki zamiast pętli po wszystkich ukrytych planetach przy każdym węźle odpowiedzi.
+    $ids = [];      // id => true
+    $nazwy = [];    // nazwa dokładnie => true (pole `planeta`)
+    $male = [];     // nazwa małymi literami => true
+    foreach ($ukryte as $p) {
+        if ($p['id'] !== '') $ids[$p['id']] = true;
+        if ($p['nazwa'] === '') continue;
+        $nazwy[$p['nazwa']] = true;
+        $male[mb_strtolower($p['nazwa'])] = true;
+    }
+    // Nazwa w tekście jako osobne słowo (nie „Ut” w „minuty”, nie „Ota” w „Robota”). Nazwy od 4 znaków także
+    // z polską końcówką do 4 liter („Kuatów”, „Lothalu”) — cały wyraz zastępuje „ukryty sektor”. Dłuższe najpierw.
+    $wzorzec = null;
+    if ($male) {
+        $lista = array_keys($male);
+        usort($lista, fn($a, $b) => mb_strlen((string) $b) <=> mb_strlen((string) $a));
+        $dlugie = $krotkie = [];
+        foreach ($lista as $n) {
+            if (mb_strlen((string) $n) >= 4) $dlugie[] = preg_quote((string) $n, '/');
+            else $krotkie[] = preg_quote((string) $n, '/');
+        }
+        $czesci = [];
+        if ($dlugie) $czesci[] = '(?:' . implode('|', $dlugie) . ')\p{L}{0,4}';
+        if ($krotkie) $czesci[] = '(?:' . implode('|', $krotkie) . ')';
+        $wzorzec = '/(?<![\p{L}\p{N}])(?:' . implode('|', $czesci) . ')(?![\p{L}\p{N}])/iu';
+    }
+    $oczysc = function ($wartosc) use (&$oczysc, $ids, $nazwy, $male, $wzorzec) {
         if (is_array($wartosc)) {
-            foreach ($ukryte as $p) {
-                if (isset($wartosc['planeta']) && is_scalar($wartosc['planeta'])
-                    && in_array((string) $wartosc['planeta'], [$p['id'], $p['nazwa']], true)) return null;
-                if (isset($wartosc['planeta_id']) && is_scalar($wartosc['planeta_id'])
-                    && (string) $wartosc['planeta_id'] === $p['id']) return null;
-                // Samo `id` może należeć do dowolnego rekordu; nazwę traktujemy jako
-                // planetę tylko wtedy, gdy obiekt ma także pola charakterystyczne dla mapy/katalogu.
-                $nazwa = $wartosc['nazwa'] ?? '';
-                $nazwaToPlaneta = is_scalar($nazwa) && mb_strtolower((string) $nazwa) === mb_strtolower($p['nazwa']);
-                if ($nazwaToPlaneta && (array_key_exists('region', $wartosc) || array_key_exists('mapa', $wartosc)
-                    || (array_key_exists('x', $wartosc) && array_key_exists('y', $wartosc)))) return null;
+            if (isset($wartosc['planeta']) && is_scalar($wartosc['planeta'])) {
+                $pl = (string) $wartosc['planeta'];
+                if (isset($ids[$pl]) || isset($nazwy[$pl])) return null;
             }
+            if (isset($wartosc['planeta_id']) && is_scalar($wartosc['planeta_id']) && isset($ids[(string) $wartosc['planeta_id']])) return null;
+            // Samo `id` może należeć do dowolnego rekordu; nazwę traktujemy jako
+            // planetę tylko wtedy, gdy obiekt ma także pola charakterystyczne dla mapy/katalogu.
+            $nazwa = $wartosc['nazwa'] ?? '';
+            if (is_scalar($nazwa) && isset($male[mb_strtolower((string) $nazwa)])
+                && (array_key_exists('region', $wartosc) || array_key_exists('mapa', $wartosc)
+                    || (array_key_exists('x', $wartosc) && array_key_exists('y', $wartosc)))) return null;
             $wynik = [];
             foreach ($wartosc as $klucz => $element) {
-                $kluczTekst = (string) $klucz;
-                $ukryj = false;
-                foreach ($ukryte as $p) {
-                    // Indeksowanie po ID jest niejednoznaczne i mogłoby usunąć np. firmę
-                    // o tym samym liczbowym ID; klucze tekstowe planet są bezpieczne.
-                    if (mb_strtolower($kluczTekst) === mb_strtolower($p['nazwa'])) { $ukryj = true; break; }
-                }
-                if ($ukryj) continue;
+                // Indeksowanie po ID jest niejednoznaczne i mogłoby usunąć np. firmę
+                // o tym samym liczbowym ID; klucze tekstowe planet są bezpieczne.
+                if (is_string($klucz) && isset($male[mb_strtolower($klucz)])) continue;
                 $oczyszczony = $oczysc($element);
                 if ($oczyszczony !== null) $wynik[$klucz] = $oczyszczony;
             }
             return $wynik;
         }
         if (is_string($wartosc)) {
-            foreach ($ukryte as $p) {
-                if (($p['id'] !== '' && $wartosc === $p['id']) || mb_strtolower($wartosc) === mb_strtolower($p['nazwa'])) return null;
-                if ($p['nazwa'] !== '') $wartosc = str_ireplace($p['nazwa'], 'ukryty sektor', $wartosc);
+            if (isset($ids[$wartosc]) || isset($male[mb_strtolower($wartosc)])) return null;
+            if ($wzorzec !== null) {
+                $zamiana = preg_replace($wzorzec, 'ukryty sektor', $wartosc);
+                if ($zamiana !== null) $wartosc = $zamiana; // null = niepoprawne UTF-8, tekst zostaje bez zmian
             }
         }
         return $wartosc;

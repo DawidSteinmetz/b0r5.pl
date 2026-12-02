@@ -941,6 +941,8 @@ html.z-tlem #ekran::before {
 .mapa-skala { flex: 0 0 auto; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none !important; font-size: 11px; color: var(--tekst-slaby); text-shadow: 0 1px 4px #000; }
 .mapa-skala > div { display: flex; align-items: center; gap: 6px; color: var(--tekst); }
 .mapa-skala i { display: block; height: 6px; border: 1px solid var(--akcent); border-top: 0; transition: width 0.15s; }
+.mapa-rejestr { position: absolute; left: 12px; bottom: 12px; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-size: 11px; background: rgba(0,0,0,.7); border: 1px solid var(--akcent); border-radius: 4px; color: var(--tekst); }
+.mapa-rejestr button { font-size: 11px; min-height: 28px; }
 .mapa-skala small { font-size: 10px; letter-spacing: 0.04em; }
 .mapa-wsp { position: absolute; left: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--tekst-slaby); pointer-events: none; text-shadow: 0 1px 4px #000; }
 .mapa-czas { font-weight: normal; font-size: 13px; letter-spacing: 0.08em; color: var(--akcent); }

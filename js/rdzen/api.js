@@ -1,6 +1,6 @@
 // Łączność z węzłem (api/index.php). Wszystkie komunikaty błędów są „w świecie gry".
 
-import { h, ustawZegar, ustawSwiat, swiat } from './narzedzia.js';
+import { h, ustawZegar, ustawSwiat, swiat, ustawDateSerwera } from './narzedzia.js';
 
 const ADRES = new URL('../../api/', import.meta.url);
 
@@ -54,6 +54,7 @@ async function zapytanie(akcja, dane, parametry) {
   }
   ustawSwiat(odp.headers.get('X-Swiat'));
   ustawZegar(odp.headers.get('X-Zegar')); // zegar świata instancji; bez nagłówka — czas realny
+  ustawDateSerwera(odp.headers.get('Date'));
   let json = null;
   try {
     json = await odp.json();

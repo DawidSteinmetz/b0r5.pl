@@ -124,7 +124,9 @@ function atm_pola(array $r): array
         if ($do > czas_teraz()) {
             $w['atmosfera'] = ['rodzaj' => $r['atm_rodzaj'], 'od' => czas_z_utc((string) $r['atm_od_utc']), 'do' => $do,
                 'szer0' => (float) $r['atm_szer0'], 'dl0' => (float) $r['atm_dl0'], 'szer1' => (float) $r['atm_szer1'], 'dl1' => (float) $r['atm_dl1'],
-                'faza_s' => $r['atm_rodzaj'] === 'start' ? START_WZNOSZENIE_S : ATM_WEJSCIE_S,
+                // przelot: faza_s wznoszenie, faza2_s zejście; pomiędzy łuk po niskiej orbicie (api/ladowanie.php)
+                'faza_s' => in_array($r['atm_rodzaj'], ['start', 'przelot'], true) ? START_WZNOSZENIE_S : ATM_WEJSCIE_S,
+                'faza2_s' => ATM_WEJSCIE_S,
                 'orbita' => $r['atm_orbita_deg'] !== null ? (float) $r['atm_orbita_deg'] : null];
         }
     }

@@ -14,9 +14,11 @@
 declare(strict_types=1);
 
 const PIESZO_KMH = 5;
+const PIESZO_MAKS_KM = 5;   // pulpit „Pieszo” w Nawigacji: do godziny marszu (dalej też można iść, ale z listy „Dokąd dalej”)
+// zasieg_km: dokąd jeździ taksówka (pulpit „Taksówka”); dalej tylko własny pojazd albo statek.
 const TAKSOWKI = [
-    'wysoka' => ['czekanie' => 3, 'kmh' => 120, 'stawka' => 4],
-    'niska' => ['czekanie' => 20, 'kmh' => 90, 'stawka' => 6],
+    'wysoka' => ['czekanie' => 3, 'kmh' => 120, 'stawka' => 4, 'zasieg_km' => 400],
+    'niska' => ['czekanie' => 20, 'kmh' => 90, 'stawka' => 6, 'zasieg_km' => 150],
 ];
 const TYPY_LOKACJI = ['hangar', 'platforma', 'port', 'hotel', 'bankomat', 'sklep', 'kantyna', 'biuro', 'garaz', 'inne'];
 const LADOWISKA = ['hangar', 'platforma', 'port'];
@@ -728,7 +730,7 @@ function ruch_opcje(string $uid, array $karta, array $skad, array $cel, array $p
     $op = [];
     $op[] = ['srodek' => 'pieszo', 'nazwa' => 'Pieszo', 'minuty' => (int) ceil($d / PIESZO_KMH * 60), 'koszt' => 0, 'opis' => sprintf('%.1f km', $d)];
     $urb = $planeta['urbanizacja'] ?? 'brak';
-    if (isset(TAKSOWKI[$urb])) {
+    if (isset(TAKSOWKI[$urb]) && $d <= TAKSOWKI[$urb]['zasieg_km']) {
         $t = TAKSOWKI[$urb];
         $stawka = (int) ($planeta['taksowka'] ?? $t['stawka']);
         $op[] = ['srodek' => 'taksowka', 'nazwa' => 'Taksówka', 'minuty' => (int) ceil($t['czekanie'] + $d / $t['kmh'] * 60),
@@ -964,6 +966,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             if ($gdzie) {
                 $pl = ruch_planeta($gdzie['planeta']);
                 $wynik['planeta'] = ['nazwa' => $pl['nazwa'], 'urbanizacja' => $pl['urbanizacja'] ?? 'brak'];
+            $wynik['zasieg'] = ['pieszo_km' => PIESZO_MAKS_KM, 'taksowka_km' => TAKSOWKI[$pl['urbanizacja'] ?? 'brak']['zasieg_km'] ?? null];
                 $maKoordynaty = is_numeric($gdzie['x'] ?? null) && is_numeric($gdzie['y'] ?? null);
                 if ($maKoordynaty) foreach (ruch_znane($u['id'], $karta, $lok, $gdzie['planeta']) as $l) {
                     if ($l['klucz'] === ($gdzie['klucz'] ?? '') || !is_numeric($l['x'] ?? null) || !is_numeric($l['y'] ?? null)) continue;
@@ -1028,6 +1031,8 @@ function obsluz_ruch(string $akcja, bool $post): void
                 $wynik['bankomat'] = ($gdzie['typ'] ?? '') === 'bankomat';
             }
             $wynik['moje_statki'] = ruch_moje_statki_sql($u, $gdzie);
+            // Pulpit „Statkiem”: przelot własnym statkiem na inne lądowisko planety (api/ladowanie.php).
+            if (function_exists('ladowanie_przeloty')) $wynik['przelot'] = ladowanie_przeloty($u, $gdzie);
             $wynik += ruch_statki_tutaj($u, $gdzie);
             // Własny statek na lądowisku tej planety jest też na liście „Dokąd?” (trasa na jego lądowisko).
             if (empty($wynik['poklad']['w_locie'])) {

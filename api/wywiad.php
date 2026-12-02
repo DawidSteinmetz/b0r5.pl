@@ -1266,7 +1266,31 @@ function wywiad_rozlicz(): void
         AND ((migawka IS NULL AND pozyskanie_s IS NOT NULL AND pozyskanie_s <= ?) OR koniec_s <= ?) ORDER BY koniec_s LIMIT 40");
     $q->execute([$teraz, $teraz]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $m) {
-        try { wywiad_rozlicz_misje($m, $teraz); } catch (Throwable $e) { dziennik_bledow('wywiad_rozlicz #' . $m['id'] . ': ' . $e->getMessage()); }
+        // Misja rozlicza się w całości albo wcale: status, raport, szpieg, ślady i powiadomienia w jednej transakcji
+        // (zapisy dokumentów i kart dołączają do niej). blad() w środku rzuca wyjątek zamiast kończyć skrypt.
+        $wlasna = !$db->inTransaction();
+        $poprzednio = $GLOBALS['blad_wyjatkiem'] ?? false;
+        $GLOBALS['blad_wyjatkiem'] = true;
+        try {
+            if ($wlasna) $db->beginTransaction();
+            wywiad_rozlicz_misje($m, $teraz);
+            if ($wlasna) $db->commit();
+        } catch (Throwable $e) {
+            if ($wlasna && $db->inTransaction()) $db->rollBack();
+            dziennik_bledow('wywiad_rozlicz #' . $m['id'] . ': ' . $e->getMessage());
+            // Trwały błąd nie może wracać przy każdym zapytaniu: zakończona misja zostaje zamknięta bez skutków
+            // (jak dawniej przy błędzie), a MG dostaje wiadomość, żeby rozliczył ją ręcznie.
+            if ($wlasna && (int) $m['koniec_s'] <= $teraz) {
+                try {
+                    $z = $db->prepare("UPDATE wywiad_misje SET status = 'zakonczona' WHERE id = ? AND status = 'w_toku'");
+                    $z->execute([(int) $m['id']]);
+                    if ($z->rowCount() === 1) wywiad_powiadom_mg('Misja wywiadu bez rozliczenia',
+                        'Misja #' . (int) $m['id'] . ' (' . $m['cel_nazwa'] . ') zamknięta po błędzie rozliczenia: ' . $e->getMessage());
+                } catch (Throwable $e2) { dziennik_bledow('wywiad_rozlicz #' . $m['id'] . ' (zamknięcie): ' . $e2->getMessage()); }
+            }
+        } finally {
+            $GLOBALS['blad_wyjatkiem'] = $poprzednio;
+        }
     }
 }
 

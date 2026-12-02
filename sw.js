@@ -10,7 +10,7 @@ const PLIKI = [
   'js/rdzen/odtwarzacz_dzwiekow.js', 'js/rdzen/dzwieki_baza.js', 'js/rdzen/dzwieki_baza.json', 'narzedzia/dzwieki/osłona_isd_i_1.json', 'js/rdzen/dzwiek_oslon.js',
   'js/rdzen/dzwiek_trafienia.js', 'js/rdzen/dzwiek_wystrzalu.js', 'js/rdzen/oslony_worklet.js',
   'js/aplikacje/holonet.js', 'js/aplikacje/dekoder.js', 'js/aplikacje/kalendarz.js', 'js/aplikacje/symulacje.js', 'js/aplikacje/konsole.js', 'js/aplikacje/mostek.js', 'js/rdzen/kultury.js',
-  'js/aplikacje/frakcja.js', 'js/aplikacje/ustawienia.js', 'js/aplikacje/bank.js', 'js/aplikacje/karta.js', 'js/aplikacje/nawigacja.js', 'js/aplikacje/mapa.js', 'js/aplikacje/mapa_ttd.js', 'js/aplikacje/gielda.js', 'js/aplikacje/nasluch.js', 'js/aplikacje/desant.js',
+  'js/aplikacje/frakcja.js', 'js/aplikacje/ustawienia.js', 'js/aplikacje/bank.js', 'js/aplikacje/karta.js', 'js/aplikacje/nawigacja.js', 'js/aplikacje/mapa.js', 'js/aplikacje/mapa_ttd.js', 'js/aplikacje/gielda.js', 'js/aplikacje/nasluch.js', 'js/aplikacje/desant.js', 'js/aplikacje/ladowanie.js',
   'js/aplikacje/kokpit.js', 'js/aplikacje/kokpit_stanowiska.js', 'js/aplikacje/kokpit_panel.js', 'assets/wnetrza/komrk-kokpit-okno.webp', 'assets/wnetrza/komrk-panel-ramka.webp', // kokpit Kom'rka
   'js/aplikacje/reaktor.js', 'js/aplikacje/reaktor_panel.js', 'assets/wnetrza/reaktor-panel-ramka.webp', // reaktor Kom'rka
   'js/aplikacje/firma.js', 'js/aplikacje/firma/transport.js', 'js/aplikacje/firma/komorka.js', 'js/aplikacje/firma/agencja.js',

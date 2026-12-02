@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#05080a">
+  <title>Panel myśliwca Kom'rk — projekt interfejsu</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #020405; overflow: hidden; }
+    /* Widok z okna: gwiazdy za przezroczystymi szybami, kokpit na wierzchu, panel u dołu. */
+    #okno { position: absolute; inset: 0; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+    #gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #kokpit { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+    #przyciemnienie { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.65) 70%); pointer-events: none; }
+    #panel { position: absolute; left: 50%; bottom: 1vh; transform: translateX(-50%); width: min(96vw, 160vh); filter: drop-shadow(0 -10px 30px rgba(0,0,0,.8)); }
+    #panel svg { display: block; width: 100%; height: auto; }
+    text { font-family: "Consolas", "Lucida Console", monospace; }
+    #legenda { position: absolute; top: 10px; left: 12px; color: #ffb347; font: 12px Consolas, monospace; background: rgba(0,0,0,.6); padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; }
+    #legenda button { font: inherit; color: inherit; background: #1a1206; border: 1px solid #5a3d14; border-radius: 3px; cursor: pointer; margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <div id="okno">
+    <canvas id="gwiazdy"></canvas>
+    <img id="kokpit" src="../assets/wnetrza/komrk-kokpit-okno.webp" alt="">
+    <div id="przyciemnienie"></div>
+  </div>
+  <div id="panel"><svg id="svg" viewBox="0 0 1376 768" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legenda">Kom'rk · projekt panelu
+    <button id="alarm">symuluj trafienie</button><button id="skrzydla">skrzydła</button><button id="namierz">nowy cel</button>
+  </div>
+
+<script>
+// Projekt interfejsu panelu Kom'rk (podgląd, dane symulowane). Układ w układzie współrzędnych ramki 1376×768:
+// L1 radar, L2 zużycie mocy | C1 cel, C2 lot i hipernapęd, C3 uzbrojenie (dolny „język”) | R1 osłony i kadłub, R2 skrzydła i ładownia.
+const NS = 'http://www.w3.org/2000/svg';
+const K = { amb: '#ffb347', ambC: '#7a4f1a', cyj: '#5ff0e0', cyjC: '#1d5c55', czer: '#ff4a3a', ziel: '#7dff8a', tlo: '#06100d', siat: '#123a30', bial: '#e8f4ee' };
+const svg = document.getElementById('svg');
+const el = (tag, at = {}, rodzic = svg, tekst) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (tekst != null) e.textContent = tekst; rodzic.appendChild(e); return e; };
+const g = (rodzic = svg, at = {}) => el('g', at, rodzic);
+const txt = (r, x, y, s, at = {}) => el('text', { x, y, fill: K.amb, 'font-size': 11, ...at }, r, s);
+
+// ---------- tło ekranu i definicje ----------
+const defs = el('defs');
+defs.innerHTML = `
+  <clipPath id="wyciecie"><path d="M201,128 L213,101 L612,101 L640,131 L738,131 L766,101 L1163,101 L1175,128 L1175,445 L1112,586 L899,586 L899,718 L477,718 L477,586 L264,586 L201,445 Z"/></clipPath>
+  <pattern id="skan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="rgba(255,255,255,.025)"/></pattern>
+  <radialGradient id="poswiata" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#0c2a22"/><stop offset="1" stop-color="#030806"/></radialGradient>
+  <linearGradient id="wiazka" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${K.cyj}" stop-opacity="0"/><stop offset="1" stop-color="${K.cyj}" stop-opacity=".45"/></linearGradient>
+  <filter id="blask"><feGaussianBlur stdDeviation="1.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+const ekran = g(svg, { 'clip-path': 'url(#wyciecie)' });
+el('rect', { x: 190, y: 90, width: 1000, height: 640, fill: 'url(#poswiata)' }, ekran);
+const warstwa = g(ekran, { filter: 'url(#blask)' });
+
+// Ramka strefy: cienka linia z fazowanymi rogami i nagłówkiem (motyw wizjera — litera T).
+function strefa(x, y, w, h, tytul, kod) {
+  const r = g(warstwa);
+  const f = 8;
+  el('path', { d: `M${x + f},${y} H${x + w - f} L${x + w},${y + f} V${y + h - f} L${x + w - f},${y + h} H${x + f} L${x},${y + h - f} V${y + f} Z`, fill: 'rgba(0,0,0,.25)', stroke: K.ambC, 'stroke-width': 1 }, r);
+  el('path', { d: `M${x + 10},${y + 16} H${x + w - 10}`, stroke: K.ambC, 'stroke-width': .6 }, r);
+  txt(r, x + 10, y + 12, tytul, { 'font-size': 10, 'letter-spacing': 1.5 });
+  txt(r, x + w - 10, y + 12, kod, { 'font-size': 9, 'text-anchor': 'end', fill: K.cyj, opacity: .7 });
+  return r;
+}
+
+// ---------- stan symulowany ----------
+const S = {
+  t: 0, alarm: 0,
+  moc: { reaktor: .82, przydzial: { SILNIKI: .34, OSŁONY: .28, BROŃ: .24, SYSTEMY: .14 }, zapas: .71, historia: Array(60).fill(.6) },
+  oslony: { P: .92, T: .78, L: .85, Pr: .88 }, kadlub: { dziob: .97, kokpit: 1, lewe: .9, prawe: .82, silniki: .95, ladownia: 1 },
+  skrzydla: 0, skrzydlaCel: 0, // 0 lot, 1 atak, 2 lądowanie
+  cel: { nazwa: 'TIE/LN', klasa: 'MYŚLIWIEC', odl: 2.4, os: 0, kad: .74, namiar: 0, x: 0, y: 0 },
+  bron: { laserL: .2, laserP: .25, rakiety: 6, tryb: 'SPRZĘŻONY' },
+  kontakty: [
+    { a: .6, r: .55, typ: 'wrog' }, { a: 1.1, r: .72, typ: 'wrog' }, { a: 2.9, r: .35, typ: 'swoj' }, { a: 3.3, r: .38, typ: 'swoj' },
+    { a: 4.6, r: .85, typ: 'nieznany' }, { a: 5.5, r: .62, typ: 'wrog' },
+  ],
+};
+
+// ---------- L1 RADAR ----------
+const rad = strefa(214, 112, 230, 226, 'RADAR', 'L1');
+const RX = 329, RY = 232, RR = 88;
+for (const k of [1, .66, .33]) el('circle', { cx: RX, cy: RY, r: RR * k, fill: 'none', stroke: K.siat, 'stroke-width': 1 }, rad);
+for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; el('line', { x1: RX + Math.cos(a) * RR * .95, y1: RY + Math.sin(a) * RR * .95, x2: RX + Math.cos(a) * RR, y2: RY + Math.sin(a) * RR, stroke: K.cyjC }, rad); }
+el('line', { x1: RX - RR, y1: RY, x2: RX + RR, y2: RY, stroke: K.siat, 'stroke-dasharray': '2 4' }, rad);
+el('line', { x1: RX, y1: RY - RR, x2: RX, y2: RY + RR, stroke: K.siat, 'stroke-dasharray': '2 4' }, rad);
+const wiazka = el('path', { d: `M${RX},${RY} L${RX + RR},${RY} A${RR},${RR} 0 0,0 ${RX + Math.cos(-.6) * RR},${RY + Math.sin(-.6) * RR} Z`, fill: 'url(#wiazka)' }, rad);
+el('path', { d: `M${RX},${RY - 7} L${RX + 5},${RY + 5} L${RX},${RY + 2} L${RX - 5},${RY + 5} Z`, fill: K.amb }, rad);
+const echa = S.kontakty.map(k => {
+  const kol = k.typ === 'wrog' ? K.czer : k.typ === 'swoj' ? K.cyj : K.amb;
+  const e = k.typ === 'wrog' ? el('path', { d: 'M0,-4 L4,3 L-4,3 Z', fill: kol }, rad) : k.typ === 'swoj' ? el('circle', { r: 3, fill: kol }, rad) : el('rect', { x: -3, y: -3, width: 6, height: 6, fill: 'none', stroke: kol }, rad);
+  return { k, e, jasnosc: 0 };
+});
+txt(rad, 222, 332, '5 KM', { 'font-size': 9, fill: K.cyj });
+const radLicz = txt(rad, 436, 332, '', { 'font-size': 9, 'text-anchor': 'end' });
+
+// ---------- L2 ZUŻYCIE MOCY ----------
+const moc = strefa(214, 346, 230, 232, 'ZUŻYCIE MOCY', 'L2');
+// łuk wydajności reaktora
+const arcP = (cx, cy, r, a0, a1) => `M${cx + Math.cos(a0) * r},${cy + Math.sin(a0) * r} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0},1 ${cx + Math.cos(a1) * r},${cy + Math.sin(a1) * r}`;
+el('path', { d: arcP(270, 410, 30, Math.PI * .75, Math.PI * 2.25), stroke: K.siat, 'stroke-width': 6, fill: 'none' }, moc);
+const lukReaktor = el('path', { stroke: K.amb, 'stroke-width': 6, fill: 'none' }, moc);
+const reaktorProc = txt(moc, 270, 414, '', { 'text-anchor': 'middle', 'font-size': 13, fill: K.bial });
+txt(moc, 270, 440, 'REAKTOR', { 'text-anchor': 'middle', 'font-size': 8 });
+const mocMW = txt(moc, 434, 392, '', { 'text-anchor': 'end', 'font-size': 16, fill: K.bial });
+txt(moc, 434, 404, 'MW POBÓR', { 'text-anchor': 'end', 'font-size': 8 });
+txt(moc, 322, 424, 'ZAPAS', { 'font-size': 8 });
+el('rect', { x: 322, y: 428, width: 112, height: 7, fill: 'none', stroke: K.ambC }, moc);
+const zapasPas = el('rect', { x: 323, y: 429, height: 5, fill: K.cyj }, moc);
+const pasyMocy = Object.keys(S.moc.przydzial).map((n, i) => {
+  const y = 458 + i * 19, x0 = 300;
+  txt(moc, x0 - 6, y + 7, n, { 'font-size': 9, 'text-anchor': 'end' });
+  const seg = []; for (let s = 0; s < 14; s++) seg.push(el('rect', { x: x0 + s * 9.5, y, width: 7.5, height: 8, fill: K.siat }, moc));
+  return { n, seg };
+});
+// wykres poboru (ostatnia minuta)
+el('rect', { x: 266, y: 536, width: 168, height: 34, fill: 'none', stroke: K.siat }, moc);
+const wykres = el('polyline', { fill: 'none', stroke: K.cyj, 'stroke-width': 1.2 }, moc);
+txt(moc, 266, 533, 'POBÓR 60 S', { 'font-size': 7, fill: K.cyj, opacity: .7 });
+
+// ---------- C1 CEL ----------
+const cel = strefa(456, 140, 464, 270, 'NAMIERZANIE CELU', 'C1');
+const CX = 600, CY = 278;
+el('circle', { cx: CX, cy: CY, r: 92, fill: 'none', stroke: K.siat, 'stroke-dasharray': '3 6' }, cel);
+// celownik w kształcie wizjera T
+el('path', { d: `M${CX - 60},${CY - 30} H${CX + 60} M${CX},${CY - 30} V${CY + 44}`, stroke: K.ambC, 'stroke-width': 2, fill: 'none' }, cel);
+const celGrupa = g(cel);
+// sylwetka celu (szkielet myśliwca TIE)
+const sylw = g(celGrupa);
+el('circle', { r: 11, fill: 'none', stroke: K.czer, 'stroke-width': 1.5 }, sylw);
+el('path', { d: 'M-11,0 H-26 M11,0 H26 M-26,-28 V28 L-32,0 Z M26,-28 V28 L32,0 Z', stroke: K.czer, 'stroke-width': 1.5, fill: 'none' }, sylw);
+const klamry = el('path', { stroke: K.amb, 'stroke-width': 2, fill: 'none' }, celGrupa);
+const namiarTekst = txt(cel, CX, 395, '', { 'text-anchor': 'middle', 'font-size': 10, 'letter-spacing': 2 });
+el('rect', { x: CX - 70, y: 380, width: 140, height: 4, fill: K.siat }, cel);
+const namiarPas = el('rect', { x: CX - 70, y: 380, height: 4, fill: K.amb }, cel);
+// dane celu
+const daneCelu = g(cel);
+const wiersz = (y, et) => { txt(daneCelu, 720, y, et, { 'font-size': 9, fill: K.cyj }); return txt(daneCelu, 908, y, '', { 'font-size': 11, 'text-anchor': 'end', fill: K.bial }); };
+const cNazwa = wiersz(172, 'TYP'), cKlasa = wiersz(192, 'KLASA'), cOdl = wiersz(212, 'ODLEGŁOŚĆ'), cPred = wiersz(232, 'PRĘDK. ZBLIŻ.'), cIff = wiersz(252, 'IFF');
+txt(daneCelu, 720, 282, 'OSŁONY', { 'font-size': 9, fill: K.cyj });
+el('rect', { x: 720, y: 287, width: 188, height: 6, fill: K.siat }, daneCelu);
+const cOsPas = el('rect', { x: 720, y: 287, height: 6, fill: K.cyj }, daneCelu);
+txt(daneCelu, 720, 310, 'KADŁUB', { 'font-size': 9, fill: K.cyj });
+el('rect', { x: 720, y: 315, width: 188, height: 6, fill: K.siat }, daneCelu);
+const cKadPas = el('rect', { x: 720, y: 315, height: 6, fill: K.amb }, daneCelu);
+txt(daneCelu, 720, 344, 'POPRAWKA STRZAŁU', { 'font-size': 9, fill: K.cyj });
+const cPopr = txt(daneCelu, 908, 344, '', { 'font-size': 11, 'text-anchor': 'end', fill: K.bial });
+txt(daneCelu, 720, 364, 'CZAS DO ZASIĘGU', { 'font-size': 9, fill: K.cyj });
+const cCzas = txt(daneCelu, 908, 364, '', { 'font-size': 11, 'text-anchor': 'end', fill: K.bial });
+
+// ---------- C2 LOT I HIPERNAPĘD ----------
+const lot = strefa(456, 418, 464, 160, 'LOT · NAWIGACJA', 'C2');
+// sztuczny horyzont
+const HX = 520, HY = 500, HR = 52;
+defs.insertAdjacentHTML('beforeend', `<clipPath id="kolo-hor"><circle cx="${HX}" cy="${HY}" r="${HR}"/></clipPath>`);
+const hor = g(lot, { 'clip-path': 'url(#kolo-hor)' });
+const horObr = g(hor);
+el('rect', { x: HX - 120, y: HY - 120, width: 240, height: 120, fill: '#0b2530' }, horObr);
+el('rect', { x: HX - 120, y: HY, width: 240, height: 120, fill: '#2a1a08' }, horObr);
+el('line', { x1: HX - 120, y1: HY, x2: HX + 120, y2: HY, stroke: K.amb, 'stroke-width': 1.5 }, horObr);
+for (const d of [-20, -10, 10, 20]) el('line', { x1: HX - (Math.abs(d) === 10 ? 12 : 20), y1: HY - d * 2, x2: HX + (Math.abs(d) === 10 ? 12 : 20), y2: HY - d * 2, stroke: K.bial, opacity: .5 }, horObr);
+el('circle', { cx: HX, cy: HY, r: HR, fill: 'none', stroke: K.ambC, 'stroke-width': 2 }, lot);
+el('path', { d: `M${HX - 30},${HY} H${HX - 10} L${HX},${HY + 8} L${HX + 10},${HY} H${HX + 30}`, stroke: K.amb, 'stroke-width': 2.5, fill: 'none' }, lot);
+// taśma kursu
+el('rect', { x: 590, y: 438, width: 200, height: 22, fill: 'rgba(0,0,0,.4)', stroke: K.siat }, lot);
+defs.insertAdjacentHTML('beforeend', '<clipPath id="tasma"><rect x="590" y="438" width="200" height="22"/></clipPath>');
+const kursT = g(g(lot, { 'clip-path': 'url(#tasma)' }));
+for (let d = -360; d <= 720; d += 10) { const x = 690 + d * 2; el('line', { x1: x, y1: 438, x2: x, y2: d % 30 ? 443 : 447, stroke: K.cyj }, kursT); if (!(d % 30)) txt(kursT, x, 457, String(((d % 360) + 360) % 360).padStart(3, '0'), { 'font-size': 8, 'text-anchor': 'middle', fill: K.cyj }); }
+el('path', { d: 'M690,436 l-5,-6 h10 Z', fill: K.amb }, lot);
+// prędkość i ciąg
+txt(lot, 590, 482, 'PRĘDKOŚĆ', { 'font-size': 9, fill: K.cyj });
+const predk = txt(lot, 590, 504, '', { 'font-size': 20, fill: K.bial });
+txt(lot, 590, 518, 'MGLT', { 'font-size': 8 });
+txt(lot, 680, 482, 'CIĄG', { 'font-size': 9, fill: K.cyj });
+const ciagSeg = []; for (let i = 0; i < 10; i++) ciagSeg.push(el('rect', { x: 680 + i * 11, y: 490, width: 9, height: 14, fill: K.siat }, lot));
+txt(lot, 590, 548, 'WEKTOR', { 'font-size': 9, fill: K.cyj });
+const wektor = txt(lot, 640, 548, '', { 'font-size': 10, fill: K.bial });
+// hipernapęd
+const hip = g(lot);
+el('rect', { x: 806, y: 438, width: 104, height: 130, fill: 'rgba(0,0,0,.3)', stroke: K.siat }, hip);
+txt(hip, 858, 452, 'HIPERNAPĘD', { 'font-size': 9, 'text-anchor': 'middle', fill: K.cyj });
+txt(hip, 858, 464, 'KLASA 1', { 'font-size': 8, 'text-anchor': 'middle' });
+const hipKolo = el('circle', { cx: 858, cy: 504, r: 26, fill: 'none', stroke: K.ambC, 'stroke-width': 4 }, hip);
+const hipLuk = el('path', { fill: 'none', stroke: K.cyj, 'stroke-width': 4 }, hip);
+const hipProc = txt(hip, 858, 508, '', { 'font-size': 11, 'text-anchor': 'middle', fill: K.bial });
+const hipStan = txt(hip, 858, 548, '', { 'font-size': 9, 'text-anchor': 'middle' });
+txt(hip, 858, 561, 'CEL: CONCORD DAWN', { 'font-size': 7, 'text-anchor': 'middle', fill: K.cyj, opacity: .8 });
+
+// ---------- C3 UZBROJENIE (dolny język: wąska góra 546–830, szeroki dół 477–899) ----------
+const bron = g(warstwa);
+el('path', { d: 'M560,594 H816 L824,602 V644 H882 L890,652 V704 L882,712 H494 L486,704 V652 L494,644 H552 V602 Z', fill: 'rgba(0,0,0,.25)', stroke: K.ambC }, bron);
+txt(bron, 562, 606, 'UZBROJENIE', { 'font-size': 10, 'letter-spacing': 1.5 });
+txt(bron, 814, 606, 'C3', { 'font-size': 9, 'text-anchor': 'end', fill: K.cyj, opacity: .7 });
+el('path', { d: 'M562,610 H814', stroke: K.ambC, 'stroke-width': .6 }, bron);
+txt(bron, 562, 628, 'RAKIETY', { 'font-size': 8, fill: K.cyj }); txt(bron, 562, 638, 'WSTRZĄSOWE', { 'font-size': 8, fill: K.cyj });
+const rakiety = []; for (let i = 0; i < 8; i++) rakiety.push(el('path', { d: `M${620 + i * 16},${640} v-16 l5,-6 l5,6 v16 Z`, stroke: K.amb, 'stroke-width': 1.2 }, bron));
+const rakTekst = txt(bron, 814, 636, '', { 'font-size': 9, 'text-anchor': 'end', fill: K.bial });
+const laser = (x, nazwa) => {
+  txt(bron, x, 664, nazwa, { 'font-size': 9, fill: K.cyj });
+  el('rect', { x, y: 670, width: 140, height: 8, fill: 'none', stroke: K.ambC }, bron);
+  const p = el('rect', { x: x + 1, y: 671, height: 6, fill: K.amb }, bron);
+  const s = txt(bron, x + 140, 694, '', { 'font-size': 8, 'text-anchor': 'end' });
+  return { p, s };
+};
+const lasL = laser(496, 'LASER L · CIEPŁO'), lasP = laser(740, 'LASER P · CIEPŁO');
+txt(bron, 688, 664, 'TRYB', { 'font-size': 8, 'text-anchor': 'middle', fill: K.cyj });
+const trybBroni = txt(bron, 688, 682, '', { 'font-size': 10, 'text-anchor': 'middle', fill: K.bial });
+
+// ---------- R1 OSŁONY I KADŁUB ----------
+const osl = strefa(932, 112, 230, 226, 'OSŁONY · KADŁUB', 'R1');
+const OX = 1047, OY = 228;
+// sylwetka Kom'rk z góry (podłużny kadłub, skrzydła)
+const syl = g(osl);
+const sekcje = {
+  dziob: el('path', { d: `M${OX},${OY - 62} L${OX + 10},${OY - 36} L${OX - 10},${OY - 36} Z` }, syl),
+  kokpit: el('path', { d: `M${OX - 10},${OY - 34} H${OX + 10} V${OY - 14} H${OX - 10} Z` }, syl),
+  ladownia: el('path', { d: `M${OX - 13},${OY - 12} H${OX + 13} V${OY + 30} H${OX - 13} Z` }, syl),
+  lewe: el('path', { d: `M${OX - 15},${OY - 4} L${OX - 62},${OY + 30} L${OX - 62},${OY + 42} L${OX - 15},${OY + 26} Z` }, syl),
+  prawe: el('path', { d: `M${OX + 15},${OY - 4} L${OX + 62},${OY + 30} L${OX + 62},${OY + 42} L${OX + 15},${OY + 26} Z` }, syl),
+  silniki: el('path', { d: `M${OX - 15},${OY + 32} H${OX + 15} L${OX + 11},${OY + 48} H${OX - 11} Z` }, syl),
+};
+// łuki osłon
+const lukiOs = {
+  P: el('path', { d: arcP(OX, OY, 82, -Math.PI * .78, -Math.PI * .22), fill: 'none', 'stroke-width': 5 }, osl),
+  T: el('path', { d: arcP(OX, OY, 82, Math.PI * .22, Math.PI * .78), fill: 'none', 'stroke-width': 5 }, osl),
+  L: el('path', { d: arcP(OX, OY, 82, Math.PI * .78, Math.PI * 1.22), fill: 'none', 'stroke-width': 5 }, osl),
+  Pr: el('path', { d: arcP(OX, OY, 82, -Math.PI * .22, Math.PI * .22), fill: 'none', 'stroke-width': 5 }, osl),
+};
+const etOs = { P: txt(osl, OX, 140, '', { 'text-anchor': 'middle', 'font-size': 9 }), T: txt(osl, OX, 324, '', { 'text-anchor': 'middle', 'font-size': 9 }), L: txt(osl, 942, OY + 4, '', { 'font-size': 9 }), Pr: txt(osl, 1152, OY + 4, '', { 'font-size': 9, 'text-anchor': 'end' }) };
+const kadlubOg = txt(osl, 1152, 140, '', { 'font-size': 9, 'text-anchor': 'end', fill: K.cyj });
+
+// ---------- R2 SKRZYDŁA I ŁADOWNIA ----------
+const skr = strefa(932, 346, 230, 232, 'SKRZYDŁA · ŁADOWNIA', 'R2');
+// widok z tyłu: kadłub i obrotowe skrzydła
+const WX = 1000, WY = 410;
+el('rect', { x: WX - 10, y: WY - 16, width: 20, height: 32, rx: 4, fill: 'none', stroke: K.amb, 'stroke-width': 1.5 }, skr);
+const skrL = el('line', { stroke: K.amb, 'stroke-width': 3, 'stroke-linecap': 'round' }, skr);
+const skrP = el('line', { stroke: K.amb, 'stroke-width': 3, 'stroke-linecap': 'round' }, skr);
+const tryby = ['LOT', 'ATAK', 'LĄDOW.'];
+const trybyEt = tryby.map((n, i) => txt(skr, 1086, 386 + i * 16, n, { 'font-size': 10, 'text-anchor': 'middle' }));
+const trybRamka = el('rect', { x: 1052, width: 68, height: 14, fill: 'none', stroke: K.cyj }, skr);
+const skrStan = txt(skr, 1152, 384, '', { 'font-size': 8, 'text-anchor': 'end', fill: K.cyj });
+// ładownia: 24 miejsca desantu
+txt(skr, 944, 470, 'DESANT 18/24', { 'font-size': 9, fill: K.cyj });
+const miejsca = []; for (let i = 0; i < 24; i++) { const kol = i % 8, rz = Math.floor(i / 8); miejsca.push(el('rect', { x: 944 + kol * 14, y: 478 + rz * 14, width: 10, height: 10, rx: 2 }, skr)); }
+el('line', { x1: 1066, y1: 470, x2: 1066, y2: 516, stroke: K.siat }, skr);
+txt(skr, 1074, 482, 'ATMOSFERA', { 'font-size': 8, fill: K.cyj }); txt(skr, 1152, 494, 'OK · 1 ATM', { 'font-size': 9, 'text-anchor': 'end', fill: K.bial });
+txt(skr, 1074, 508, 'RAMPA', { 'font-size': 8, fill: K.cyj }); const rampa = txt(skr, 1152, 520, '', { 'font-size': 9, 'text-anchor': 'end', fill: K.bial });
+el('rect', { x: 944, y: 536, width: 208, height: 32, fill: 'rgba(0,0,0,.3)', stroke: K.siat }, skr);
+const desantStan = txt(skr, 1048, 557, '', { 'font-size': 11, 'text-anchor': 'middle', 'letter-spacing': 2 });
+
+el('rect', { x: 190, y: 90, width: 1000, height: 640, fill: 'url(#skan)', 'pointer-events': 'none' }, ekran);
+const blysk = el('rect', { x: 190, y: 90, width: 1000, height: 640, fill: K.czer, opacity: 0, 'pointer-events': 'none' }, ekran);
+el('image', { href: '../assets/wnetrza/komrk-panel-ramka.webp', x: 0, y: 0, width: 1376, height: 768 });
+
+// ---------- animacja ----------
+const kolorStanu = v => v > .66 ? K.cyj : v > .33 ? K.amb : K.czer;
+const fmt = (v, d = 0) => v.toFixed(d).replace('.', ',');
+let poprzedni = performance.now();
+function klatka(teraz) {
+  const dt = Math.min(.1, (teraz - poprzedni) / 1000); poprzedni = teraz; S.t += dt; const t = S.t;
+  S.alarm = Math.max(0, S.alarm - dt);
+  blysk.setAttribute('opacity', (S.alarm > 0 ? Math.max(0, Math.sin(S.alarm * 25)) * .12 : 0));
+
+  // radar
+  const kat = (t * 1.6) % (Math.PI * 2);
+  wiazka.setAttribute('transform', `rotate(${kat * 180 / Math.PI - 0} ${RX} ${RY})`);
+  let wrogow = 0;
+  for (const e of echa) {
+    e.k.a += (e.k.typ === 'swoj' ? .03 : .06) * dt; e.k.r = Math.min(.95, Math.max(.15, e.k.r + Math.sin(t * .3 + e.k.a * 3) * .01 * dt * 3));
+    const roz = ((kat - e.k.a) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    if (roz < .08) e.jasnosc = 1; e.jasnosc = Math.max(.15, e.jasnosc - dt * .35);
+    e.e.setAttribute('transform', `translate(${RX + Math.cos(e.k.a) * e.k.r * RR},${RY + Math.sin(e.k.a) * e.k.r * RR})`);
+    e.e.setAttribute('opacity', e.jasnosc);
+    if (e.k.typ === 'wrog') wrogow++;
+  }
+  radLicz.textContent = `WROGIE ${wrogow} · KLAN ${echa.filter(e => e.k.typ === 'swoj').length}`;
+
+  // moc
+  const m = S.moc; m.reaktor = .8 + Math.sin(t * .7) * .04 + (S.alarm > 0 ? .12 : 0);
+  m.przydzial.BROŃ = .24 + Math.max(0, Math.sin(t * 2.1)) * .1; m.przydzial.OSŁONY = .28 + (S.alarm > 0 ? .2 : 0);
+  lukReaktor.setAttribute('d', arcP(270, 410, 30, Math.PI * .75, Math.PI * (.75 + 1.5 * Math.min(.999, m.reaktor))));
+  lukReaktor.setAttribute('stroke', m.reaktor > .92 ? K.czer : K.amb);
+  reaktorProc.textContent = Math.round(m.reaktor * 100) + '%';
+  const pob = 2.4 * m.reaktor + Math.sin(t * 5) * .05; mocMW.textContent = fmt(pob, 2);
+  m.zapas = Math.min(1, Math.max(.1, m.zapas + (m.reaktor > .9 ? -.05 : .01) * dt));
+  zapasPas.setAttribute('width', 110 * m.zapas);
+  for (const p of pasyMocy) { const n = Math.round(m.przydzial[p.n] * 28); p.seg.forEach((s, i) => s.setAttribute('fill', i < n ? (i > 10 ? K.czer : i > 6 ? K.amb : K.cyj) : K.siat)); }
+  if ((t * 4 | 0) !== (S._k | 0)) { S._k = t * 4; m.historia.push(m.reaktor); m.historia.shift(); }
+  wykres.setAttribute('points', m.historia.map((v, i) => `${266 + i * 168 / 59},${570 - (v - .5) * 60}`).join(' '));
+
+  // cel
+  const c = S.cel; c.namiar = Math.min(1, c.namiar + dt * .35);
+  c.x = Math.sin(t * .9) * 30 + Math.sin(t * 2.3) * 8; c.y = Math.cos(t * .7) * 22;
+  c.odl = Math.max(.4, c.odl - dt * .08); c.kad = Math.max(.05, c.kad - (S.alarm > 0 ? 0 : 0));
+  const zam = c.namiar >= 1, rozm = 44 + (1 - c.namiar) * 50;
+  celGrupa.setAttribute('transform', `translate(${CX + c.x},${CY + c.y})`);
+  sylw.setAttribute('transform', `scale(${1.4 - c.odl * .2})`);
+  const r = rozm, l = 12;
+  klamry.setAttribute('d', `M${-r},${-r + l} V${-r} H${-r + l} M${r - l},${-r} H${r} V${-r + l} M${r},${r - l} V${r} H${r - l} M${-r + l},${r} H${-r} V${r - l}`);
+  klamry.setAttribute('stroke', zam ? K.czer : K.amb);
+  klamry.setAttribute('transform', zam ? '' : `rotate(${(1 - c.namiar) * 90})`);
+  namiarPas.setAttribute('width', 140 * c.namiar);
+  namiarPas.setAttribute('fill', zam ? K.czer : K.amb);
+  namiarTekst.textContent = zam ? (Math.sin(t * 8) > 0 ? '◆ CEL ZAMKNIĘTY ◆' : '') : 'NAMIERZANIE ' + Math.round(c.namiar * 100) + '%';
+  namiarTekst.setAttribute('fill', zam ? K.czer : K.amb);
+  cNazwa.textContent = c.nazwa; cKlasa.textContent = c.klasa; cOdl.textContent = fmt(c.odl, 2) + ' KM';
+  cPred.textContent = Math.round(310 + Math.sin(t) * 20) + ' M/S'; cIff.textContent = 'WRÓG'; cIff.setAttribute('fill', K.czer);
+  cOsPas.setAttribute('width', 188 * c.os); cKadPas.setAttribute('width', 188 * c.kad);
+  cPopr.textContent = `${fmt(c.x / 30, 1)}° / ${fmt(-c.y / 30, 1)}°`;
+  cCzas.textContent = c.odl > 1.5 ? fmt((c.odl - 1.5) / .31, 1) + ' S' : 'W ZASIĘGU';
+  cCzas.setAttribute('fill', c.odl > 1.5 ? K.bial : K.ziel);
+
+  // lot
+  const przechyl = Math.sin(t * .5) * 18, pochyl = Math.sin(t * .37) * 8;
+  horObr.setAttribute('transform', `rotate(${-przechyl} ${HX} ${HY}) translate(0 ${pochyl * 2})`);
+  const kurs = (40 + t * 6) % 360;
+  kursT.setAttribute('transform', `translate(${-kurs * 2} 0)`);
+  const ciag = .7 + Math.sin(t * .4) * .2;
+  predk.textContent = Math.round(100 * ciag + 10);
+  ciagSeg.forEach((s, i) => s.setAttribute('fill', i < ciag * 10 ? (i > 8 ? K.czer : K.amb) : K.siat));
+  wektor.textContent = `${String(Math.round(kurs)).padStart(3, '0')}° · ${fmt(pochyl, 0)}° · ${fmt(przechyl, 0)}°`;
+  const hp = (t / 40) % 1.15, hpw = Math.min(1, hp);
+  hipLuk.setAttribute('d', hpw > .001 ? arcP(858, 504, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(.999, hpw)) : '');
+  hipProc.textContent = Math.round(hpw * 100) + '%';
+  hipStan.textContent = hpw < 1 ? 'OBLICZANIE SKOKU' : 'GOTOWY DO SKOKU';
+  hipStan.setAttribute('fill', hpw < 1 ? K.amb : K.ziel);
+
+  // broń: strzały seriami, ciepło
+  const strzal = zam && Math.sin(t * 1.3) > .2;
+  const b = S.bron;
+  b.laserL = Math.min(1, Math.max(0, b.laserL + (strzal ? .32 : -.18) * dt));
+  b.laserP = Math.min(1, Math.max(0, b.laserP + (strzal ? .3 : -.2) * dt));
+  for (const [las, v] of [[lasL, b.laserL], [lasP, b.laserP]]) {
+    las.p.setAttribute('width', 138 * v); las.p.setAttribute('fill', v > .8 ? K.czer : v > .5 ? K.amb : K.cyj);
+    las.s.textContent = v > .8 ? 'PRZEGRZANIE' : strzal ? 'OGIEŃ' : 'GOTOWY'; las.s.setAttribute('fill', v > .8 ? K.czer : strzal ? K.amb : K.ziel);
+  }
+  trybBroni.textContent = b.tryb;
+  rakiety.forEach((rk, i) => { rk.setAttribute('fill', i < b.rakiety ? K.ambC : 'none'); rk.setAttribute('opacity', i < b.rakiety ? 1 : .3); });
+  rakTekst.textContent = b.rakiety + "/8 " + (zam ? "GOTOWE" : "BRAK NAM."); rakTekst.setAttribute('fill', zam ? K.ziel : K.bial);
+
+  // osłony i kadłub
+  const os = S.oslony;
+  for (const k in os) { os[k] = Math.min(1, os[k] + dt * .01); lukiOs[k].setAttribute('stroke', kolorStanu(os[k])); lukiOs[k].setAttribute('opacity', .35 + os[k] * .65); etOs[k].textContent = Math.round(os[k] * 100) + '%'; etOs[k].setAttribute('fill', kolorStanu(os[k])); }
+  let suma = 0, n = 0;
+  for (const k in sekcje) { const v = S.kadlub[k]; suma += v; n++; sekcje[k].setAttribute('fill', v > .9 ? 'rgba(95,240,224,.18)' : v > .6 ? 'rgba(255,179,71,.35)' : 'rgba(255,74,58,.5)'); sekcje[k].setAttribute('stroke', kolorStanu(v)); sekcje[k].setAttribute('stroke-width', 1.2); }
+  kadlubOg.textContent = 'KADŁUB ' + Math.round(suma / n * 100) + '%';
+
+  // skrzydła
+  S.skrzydla += (S.skrzydlaCel - S.skrzydla) * Math.min(1, dt * 2);
+  const ks = [-.15, .55, 1.25][0] + S.skrzydla * .7; // kąt (rad) skrzydeł od poziomu
+  skrL.setAttribute('x1', WX - 10); skrL.setAttribute('y1', WY); skrL.setAttribute('x2', WX - 10 - Math.cos(ks) * 46); skrL.setAttribute('y2', WY + Math.sin(ks) * 46);
+  skrP.setAttribute('x1', WX + 10); skrP.setAttribute('y1', WY); skrP.setAttribute('x2', WX + 10 + Math.cos(ks) * 46); skrP.setAttribute('y2', WY + Math.sin(ks) * 46);
+  trybRamka.setAttribute('y', 375 + S.skrzydlaCel * 16);
+  trybyEt.forEach((e, i) => e.setAttribute('fill', i === S.skrzydlaCel ? K.bial : K.ambC));
+  const wRuchu = Math.abs(S.skrzydla - S.skrzydlaCel) > .02;
+  skrStan.textContent = wRuchu ? 'OBRÓT…' : '';
+  miejsca.forEach((mj, i) => { mj.setAttribute('fill', i < 18 ? (i === 7 ? K.amb : 'rgba(95,240,224,.5)') : 'none'); mj.setAttribute('stroke', i < 18 ? 'none' : K.siat); });
+  const ladow = S.skrzydlaCel === 2 && !wRuchu;
+  rampa.textContent = ladow ? 'OPUSZCZONA' : 'ZAMKNIĘTA'; rampa.setAttribute('fill', ladow ? K.amb : K.bial);
+  desantStan.textContent = ladow ? (Math.sin(t * 6) > 0 ? '▼ DESANT ▼' : '') : 'DESANT: GOTOWY';
+  desantStan.setAttribute('fill', ladow ? K.amb : K.ziel);
+
+  requestAnimationFrame(klatka);
+}
+requestAnimationFrame(klatka);
+
+document.getElementById('alarm').onclick = () => {
+  S.alarm = 1.2; const str = ['P', 'L', 'Pr', 'T'][Math.random() * 4 | 0];
+  S.oslony[str] = Math.max(0, S.oslony[str] - .3);
+  if (S.oslony[str] < .2) { const k = Object.keys(S.kadlub); const s = k[Math.random() * k.length | 0]; S.kadlub[s] = Math.max(.1, S.kadlub[s] - .25); }
+};
+document.getElementById('skrzydla').onclick = () => { S.skrzydlaCel = (S.skrzydlaCel + 1) % 3; };
+document.getElementById('namierz').onclick = () => {
+  const cele = [['TIE/LN', 'MYŚLIWIEC', 0, .74], ['TIE/IN', 'PRZECHWYTUJĄCY', 0, 1], ['Z-95', 'MYŚLIWIEC', .6, .9], ['YT-1300', 'FRACHTOWIEC', .8, 1]];
+  const [n, k, os, kad] = cele[Math.random() * cele.length | 0];
+  Object.assign(S.cel, { nazwa: n, klasa: k, os, kad, namiar: 0, odl: 2 + Math.random() * 1.5 });
+  if (S.bron.rakiety > 0) S.bron.rakiety--;
+};
+
+// gwiazdy za szybami
+const cv = document.getElementById('gwiazdy'), cx = cv.getContext('2d');
+const gw = Array.from({ length: 400 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() }));
+function gwiazdy() {
+  if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; } cx.clearRect(0, 0, cv.width, cv.height);
+  for (const s of gw) { s.x -= .00002 + s.z * .00004; if (s.x < 0) s.x = 1; cx.fillStyle = `rgba(220,235,255,${.3 + s.z * .7})`; cx.fillRect(s.x * cv.width, s.y * cv.height, 1 + s.z * 1.2, 1 + s.z * 1.2); }
+  requestAnimationFrame(gwiazdy);
+}
+gwiazdy();
+</script>
+</body>
+</html>

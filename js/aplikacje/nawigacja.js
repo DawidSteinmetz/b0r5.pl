@@ -434,7 +434,8 @@ export default {
             h('div.rzad', { style: 'margin-top:10px' },
               p.kapitan ? h('button.przycisk', { onclick: () => akcja('mapa_flota_start', { obiekt_id: p.id }, 'Start! Wznoszenie przez atmosferę.') }, 'Start') : null,
               h('button.przycisk.drugi', { onclick: () => akcja('statek_zejdz', {}, 'Zszedłeś na lądowisko.') }, 'Zejdź z pokładu')))
-          : h('div.slaby.maly-tekst', 'Statek w locie. Kurs, skok, dolot i lądowanie: mapa galaktyki → karta planety.'),
+          : h('div', h('div.slaby.maly-tekst', 'Statek w locie. Kurs, skok i dolot: mapa galaktyki → karta planety.'),
+            ctx.ladowanie ? h('button.przycisk', { style: 'margin-top:8px', onclick: () => ctx.otworzApp?.('ladowanie') }, 'Lądowanie') : null),
         panelPromow(p),
         panelDoku(p),
         panelStoczni(p),

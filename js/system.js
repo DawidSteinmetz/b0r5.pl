@@ -24,8 +24,9 @@ import sledztwa from './aplikacje/sledztwa.js';
 import wywiad from './aplikacje/wywiad.js';
 import nasluch from './aplikacje/nasluch.js';
 import desant from './aplikacje/desant.js';
+import ladowanie from './aplikacje/ladowanie.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, ladowanie, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1284,6 +1285,11 @@ function ekranPulpitu() {
     stan.desant = { okrety: d?.okrety || [] };
     if (zmiana && siatka.isConnected) rysujIkony(siatka);
   }).catch(() => {});
+  // Konsola „Lądowanie”: na pokładzie prywatnego statku, który może lądować (api/ladowanie.php). Okręty z Sentinelami mają Desant.
+  if (!zegarSwiata().instancja) api('ladowanie_stan').then((d) => {
+    const jest = !!d?.statek;
+    if (jest !== !!stan.ladowanie) { stan.ladowanie = jest; if (siatka.isConnected) rysujIkony(siatka); }
+  }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;
     const poprzednioSymulacje = stan.symulacje;
@@ -1350,6 +1356,7 @@ function otworz(id, parametr = null) {
     parametr,
     alfabet,
     get mostki() { return stan.mostki; },
+    get ladowanie() { return !!stan.ladowanie; },
     otworzApp: (app, param) => otworz(app, param),
     zablokuj: () => wyloguj(),
     zaloguj: () => ekranBlokady(),

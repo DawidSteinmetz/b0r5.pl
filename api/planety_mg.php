@@ -161,14 +161,16 @@ function powierzchnia_wiersz_mapy(int $planetaId): ?array
 }
 
 // Planeta z map, której powierzchnię ustalił MG, po ziarnie. Tylko dla konta, które widzi ją na swojej mapie.
-function powierzchnia_planeta(int $ziarno, array $u): ?array
+// $planetaId: planeta bez wpisu MG (konsola Lądowanie) — pasuje, gdy $ziarno to jej ziarno domyślne; wygląd z typu planety.
+function powierzchnia_planeta(int $ziarno, array $u, int $planetaId = 0): ?array
 {
     if (!powierzchnia_dostepna()) return null;
     $q = polaczenie_bazy()->prepare('SELECT planeta_id FROM planety_powierzchnia WHERE ziarno=? AND planeta_id < ?');
     $q->execute([$ziarno, UKLAD_ID_OD]);
     $id = (int) $q->fetchColumn();
+    if (!$id && $planetaId > 0 && $planetaId < UKLAD_ID_OD && powierzchnia_parametry($planetaId) === null && powierzchnia_ziarno_domyslne($planetaId) === $ziarno) $id = $planetaId;
     if (!$id || !planeta_widoczna_dla($id, $u) || !($m = powierzchnia_wiersz_mapy($id))) return null;
-    return powierzchnia_z_mapy($m, $ziarno, powierzchnia_parametry($id));
+    return powierzchnia_z_mapy($m, ...powierzchnia_mapy_ziarno($id, $m));
 }
 
 // Wiersz planety_odkrycia planety z gwiazdy szumu (miejsce gwiazdy z powrotem z id). Null = planeta z map.

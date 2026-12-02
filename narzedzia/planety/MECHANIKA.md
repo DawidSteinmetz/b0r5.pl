@@ -864,3 +864,19 @@ i trafia do `planety_odkrycia.typ`. Dawne odkrycia mają typ „umiarkowana” i
 konsola ostrzega o lokacjach z kilometrami i o desantach na planecie. Każda zmiana (zapis, usunięcie ustawień, nowe ziarno)
 zapisuje poprzedni stan w `planety_powierzchnia_historia` (SQL 037), a „Cofnij” go przywraca. Planeta dzika ma ziarno z gwiazdy,
 więc da się zmienić tylko jej ustawienia.
+
+## 33. Lądowanie prywatnym statkiem
+
+Od 2.12.2026 przycisk konsoli ma dwie nazwy. **Desant**: okręt z hangarem Sentineli (Imperium), koordynacja promów i oddziałów
+(rozdz. 26–27). **Lądowanie**: każdy inny statek z SQL (`mapa_obiekty`), który może lądować (`mapa_naped_jednostki.moze_ladowac`),
+gdy postać jest na jego pokładzie (`js/aplikacje/ladowanie.js`, `api/ladowanie.php`).
+
+- **Kula** to ten sam prototyp w trybie konsoli co w Desancie. Pokazuje wszystkie miejsca z SQL, które postać zna albo które są
+  publiczne (żółte), i znane lądowiska (niebieskie, wybrane zielone). Klik na planecie wybiera najbliższe lądowisko.
+- **Lądowanie** to lot w atmosferze z bliskiej orbity (`floty_ladowanie`, rozdz. o atmosferze). Z dalszej orbity konsola
+  najpierw sprowadza statek na bliską (`floty_dolot`).
+- **Zgoda MG** nie jest potrzebna: to lądowiska z SQL, a nie desant w dowolnym terenie. Planeta z map bez wpisu MG ma na kuli
+  wygląd z typu planety (rozdz. 32): prototyp dostaje `?planeta=<id>`, a serwer rozpoznaje ją po ziarnie domyślnym.
+- **Rozkaz** wydaje właściciel statku, jego kapitan, dowódca floty, konto z dostępem do statku albo MG. Reszta załogi widzi podgląd.
+- **Nawigacja** na pokładzie statku w locie ma przycisk „Lądowanie”. Stary panel lądowania w Nawigacji (autopilot i ręczne
+  współrzędne „x / y”) został tylko dla dawnych statków firm z JSON.

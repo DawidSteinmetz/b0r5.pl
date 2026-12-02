@@ -164,7 +164,7 @@ function obsluz_odkrycia(string $akcja, bool $post): void
     $ziarno = is_numeric($we['ziarno'] ?? null) ? (int) $we['ziarno'] : -1;
     $r = $ziarno >= 0 && $ziarno <= 4294967295 ? planety_odkrycie($ziarno) : null;
     // Planeta z map galaktyki z powierzchnią ustaloną przez MG: bez etapów odkrycia i bez wraku.
-    if (!$r && $akcja === 'planeta_dane' && ($mapowa = powierzchnia_planeta($ziarno, $u))) {
+    if (!$r && $akcja === 'planeta_dane' && ($mapowa = powierzchnia_planeta($ziarno, $u, (int) ($we['planeta'] ?? 0)))) {
         odpowiedz(['planeta' => $mapowa, 'mg' => widocznosc_jest_mg($u), 'w' => planety_zeton($ziarno, null),
             'cykl' => planeta_cykl_widoku((string) $mapowa['nazwa']), 'teraz' => czas_teraz()]);
     }

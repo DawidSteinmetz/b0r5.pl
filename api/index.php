@@ -83,6 +83,7 @@ require __DIR__ . '/planety.php';
 require __DIR__ . '/nasluch.php';
 require __DIR__ . '/desant.php';
 require __DIR__ . '/lot_nad.php';
+require __DIR__ . '/kokpit.php';
 
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS'])]);
 session_name('dp_sesja');
@@ -422,6 +423,7 @@ if (instancja_kod() === null) {
     obsluz_nasluch($akcja, $post);
     obsluz_desant($akcja, $post);
     obsluz_lot_nad($akcja, $post);
+    obsluz_kokpit($akcja, $post);
 }
 
 switch ($akcja) {

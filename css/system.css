@@ -1543,3 +1543,15 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .pytanie::backdrop { background: rgba(0, 0, 0, 0.7); }
 .pytanie h2 { margin: 0 0 10px; font-size: 15px; font-weight: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--niepewny); }
 .pytanie p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+/* Kokpit (js/aplikacje/kokpit.js): widok z kokpitu Kom'rka, panel z 7 ekranami (kokpit_panel.js) */
+.widok.widok-kokpit { padding: 0; overflow: hidden; }
+.kokpit { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+.kokpit-gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kokpit-okno { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+.kokpit-cien { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0, 0, 0, 0.65) 70%); pointer-events: none; }
+.kokpit-panel { position: absolute; left: 50%; bottom: 1%; transform: translateX(-50%); width: min(98%, 160vh); filter: drop-shadow(0 -10px 30px rgba(0, 0, 0, 0.8)); }
+.kokpit-panel svg { display: block; width: 100%; height: auto; }
+.kokpit-nazwa { position: absolute; top: 10px; left: 12px; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 12px Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.kokpit-nazwa:empty { display: none; }
+.kokpit-nazwa b { font-weight: normal; color: #e8f4ee; }
+.kokpit-komunikat { position: absolute; top: 10px; right: 12px; max-width: 46%; padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 12px Consolas, monospace; }

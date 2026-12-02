@@ -24,8 +24,9 @@ import sledztwa from './aplikacje/sledztwa.js';
 import wywiad from './aplikacje/wywiad.js';
 import nasluch from './aplikacje/nasluch.js';
 import desant from './aplikacje/desant.js';
+import kokpit from './aplikacje/kokpit.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, kokpit, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1283,6 +1284,11 @@ function ekranPulpitu() {
     const zmiana = !!d?.okrety?.length !== !!stan.desant?.okrety?.length;
     stan.desant = { okrety: d?.okrety || [] };
     if (zmiana && siatka.isConnected) rysujIkony(siatka);
+  }).catch(() => {});
+  // Konsola „Kokpit”: na pokładzie Kom'rka (api/kokpit.php); sam panel działa w kokpicie statku.
+  if (!zegarSwiata().instancja) api('kokpit_stan').then((d) => {
+    const jest = !!d?.statek;
+    if (jest !== !!stan.kokpit) { stan.kokpit = jest; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;

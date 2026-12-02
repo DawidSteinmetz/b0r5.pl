@@ -2,7 +2,7 @@
 -- PLIK WYNIKOWY: nie edytuj. Zmiany schematu dopisuj jako nową migrację w api/migracje/
 -- i przebuduj: node narzedzia/sql/zbuduj.js
 -- Działającą bazę aktualizuj pojedynczymi migracjami, nie tym plikiem.
--- Zawiera migracje 001–128 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
+-- Zawiera migracje 001–129 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
 -- Prywatnych paczek danych (archiwum/sql/, poza gitem) tu nie ma — importuje się je osobno.
 
 -- =====================================================================
@@ -8646,37 +8646,6 @@ CREATE TABLE IF NOT EXISTS osoby_karta_eote (
   dane MEDIUMTEXT NOT NULL,
   zmieniono TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (osoba_id) REFERENCES osoby (podmiot_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- =====================================================================
--- migracje/041_karty_eote_sql.sql
--- =====================================================================
-
--- CV Edge of the Empire w SQL dla postaci graczy i NPC.
--- Każde pole karty jest osobnym wierszem; nie przechowujemy blobu JSON.
--- Stare CV graczy z datapad_dane i NPC z osoby_karta_eote są przenoszone
--- automatycznie przy pierwszym odczycie po wdrożeniu nowego API.
-
-SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS eote_cv_karty (
-  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  legacy_uid VARCHAR(64) NULL,
-  osoba_id BIGINT UNSIGNED NULL,
-  zmieniono TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_eote_cv_uid (legacy_uid),
-  UNIQUE KEY uq_eote_cv_osoba (osoba_id),
-  CHECK ((legacy_uid IS NOT NULL AND osoba_id IS NULL) OR (legacy_uid IS NULL AND osoba_id IS NOT NULL)),
-  FOREIGN KEY (osoba_id) REFERENCES osoby (podmiot_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS eote_cv_wartosci (
-  karta_id BIGINT UNSIGNED NOT NULL,
-  sciezka VARCHAR(512) NOT NULL,
-  typ ENUM('obiekt','lista','tekst','liczba','logiczna','null') NOT NULL,
-  wartosc MEDIUMTEXT NULL,
-  PRIMARY KEY (karta_id, sciezka),
-  FOREIGN KEY (karta_id) REFERENCES eote_cv_karty (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================
@@ -18656,34 +18625,6 @@ SELECT o.planeta, l.producent, ROUND(SUM(l.t_doba)) AS wegiel_t_doba FROM gosp_l
 WHERE l.towar = 'wegiel' AND o.planeta IN ('Foundry','Corellia','Eriadu','Ord Mantell','Mygeeto') GROUP BY o.planeta, l.producent;
 
 -- =====================================================================
--- migracje/060_stocznia_naprawy.sql
--- =====================================================================
-
--- Stocznia naprawcza (Kuat): kolejka napraw podzespołów okrętów.
---
--- Gracz przy Kuat oddaje okręt do naprawy; wpisy pracują równolegle i FIFO.
--- Import jest bezpieczny przy ponowieniu dzięki CREATE TABLE IF NOT EXISTS.
-
-SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS stocznia_naprawy (
-  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  stocznia VARCHAR(40) NOT NULL,
-  obiekt_id BIGINT UNSIGNED NOT NULL,
-  podzespol VARCHAR(40) NOT NULL,
-  od_wartosci TINYINT UNSIGNED NOT NULL,
-  stan ENUM('kolejka','w_toku','gotowa','przerwana') NOT NULL DEFAULT 'kolejka',
-  zgloszono_utc DATETIME NOT NULL,
-  start_utc DATETIME NULL,
-  koniec_utc DATETIME NULL,
-  prognoza_s INT UNSIGNED NOT NULL,
-  faktyczny_s INT UNSIGNED NOT NULL,
-  zglaszajacy_login VARCHAR(64) NOT NULL DEFAULT '',
-  KEY ix_naprawy_stan (stocznia, stan, zgloszono_utc, id),
-  KEY ix_naprawy_obiekt (obiekt_id, stan)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- =====================================================================
 -- migracje/061_isd_i_planety_poboczne.sql
 -- =====================================================================
 
@@ -20099,37 +20040,6 @@ ALTER TABLE bitwy_jednostki
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v078-nastawy-oslon-reaktorow', 'Nastawy konsol Osłony i Reaktory, ciepło rdzenia w symulacjach bitew')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);
-
--- =====================================================================
--- migracje/079_galactic_center_czarna_dziura.sql
--- =====================================================================
-
--- Galactic Center (0, -2131.4) jest środkiem galaktyki i centralną czarną dziurą.
--- Wiersz mapa_planety pozostaje kotwicą układu/nawigacji; nie reprezentuje planety.
-
-SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-ALTER TABLE mapa_planety
-  ADD COLUMN typ_ciala ENUM('planeta','czarna_dziura') NOT NULL DEFAULT 'planeta' AFTER nazwa;
-
-ALTER TABLE planety_cykle
-  MODIFY COLUMN gwiazda_typ ENUM('O','B','A','F','G','K','M','WD','RG','BH') NULL AFTER srednica_km;
-
-UPDATE mapa_planety
-SET typ_ciala='czarna_dziura', grawitacja=0, slonca=0, ksiezyce=0, doba=0, rok=0, srednica=0
-WHERE nazwa='Galactic Center' AND x=0 AND y=-2131.4;
-
-INSERT INTO planety_cykle (planeta_id, gwiazda_typ, doba_h, rok_dni, srednica_km, promien_orbity_au)
-SELECT id, 'BH', NULL, NULL, NULL, NULL FROM mapa_planety
-WHERE nazwa='Galactic Center' AND x=0 AND y=-2131.4
-ON DUPLICATE KEY UPDATE gwiazda_typ='BH', doba_h=NULL, rok_dni=NULL, srednica_km=NULL, promien_orbity_au=NULL;
-
-DELETE k FROM planety_ksiezyce k JOIN mapa_planety p ON p.id=k.planeta_id
-WHERE p.nazwa='Galactic Center' AND p.x=0 AND p.y=-2131.4;
-
-INSERT INTO schema_migracje (wersja, opis)
-VALUES ('v079-galactic-center-czarna-dziura', 'Galactic Center jako środek gwiazd tła i czarna dziura bez planet ani księżyców')
-ON DUPLICATE KEY UPDATE opis=VALUES(opis);
 
 -- =====================================================================
 -- migracje/079_lot_reczny_mostek.sql
@@ -24939,3 +24849,35 @@ CREATE TABLE IF NOT EXISTS okrety_lot_nad (
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v128-lot-nad', 'Lot okrętu nad współrzędne planety: obrót, łuk i utrzymanie pozycji nad punktem')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/129_galactic_center_czarna_dziura.sql
+-- =====================================================================
+
+-- Galactic Center (0, -2131.4) jest środkiem galaktyki i centralną czarną dziurą.
+-- Wiersz mapa_planety pozostaje kotwicą układu/nawigacji; nie reprezentuje planety.
+-- Dawniej 079 (zdublowany numer z 079_lot_reczny_mostek); wpis w schema_migracje zostaje „v079-…”, bo bazy już go mają.
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+ALTER TABLE mapa_planety
+  ADD COLUMN typ_ciala ENUM('planeta','czarna_dziura') NOT NULL DEFAULT 'planeta' AFTER nazwa;
+
+ALTER TABLE planety_cykle
+  MODIFY COLUMN gwiazda_typ ENUM('O','B','A','F','G','K','M','WD','RG','BH') NULL AFTER srednica_km;
+
+UPDATE mapa_planety
+SET typ_ciala='czarna_dziura', grawitacja=0, slonca=0, ksiezyce=0, doba=0, rok=0, srednica=0
+WHERE nazwa='Galactic Center' AND x=0 AND y=-2131.4;
+
+INSERT INTO planety_cykle (planeta_id, gwiazda_typ, doba_h, rok_dni, srednica_km, promien_orbity_au)
+SELECT id, 'BH', NULL, NULL, NULL, NULL FROM mapa_planety
+WHERE nazwa='Galactic Center' AND x=0 AND y=-2131.4
+ON DUPLICATE KEY UPDATE gwiazda_typ='BH', doba_h=NULL, rok_dni=NULL, srednica_km=NULL, promien_orbity_au=NULL;
+
+DELETE k FROM planety_ksiezyce k JOIN mapa_planety p ON p.id=k.planeta_id
+WHERE p.nazwa='Galactic Center' AND p.x=0 AND p.y=-2131.4;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v079-galactic-center-czarna-dziura', 'Galactic Center jako środek gwiazd tła i czarna dziura bez planet ani księżyców')
+ON DUPLICATE KEY UPDATE opis=VALUES(opis);

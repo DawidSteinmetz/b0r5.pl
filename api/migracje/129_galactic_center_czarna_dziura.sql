@@ -1,5 +1,6 @@
 -- Galactic Center (0, -2131.4) jest środkiem galaktyki i centralną czarną dziurą.
 -- Wiersz mapa_planety pozostaje kotwicą układu/nawigacji; nie reprezentuje planety.
+-- Dawniej 079 (zdublowany numer z 079_lot_reczny_mostek); wpis w schema_migracje zostaje „v079-…”, bo bazy już go mają.
 
 USE hololink;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;

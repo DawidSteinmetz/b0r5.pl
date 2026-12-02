@@ -14,6 +14,7 @@
 
 import { czasGry } from '../rdzen/narzedzia.js';
 import { ramkaBezSzachownicy } from './nawigacja_panel.js';
+import { KOMRK } from './sylwetka_komrk.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let licznikPaneli = 0;
@@ -143,21 +144,24 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   for (let y = EKRAN.y0 + 20; y < EKRAN.y1; y += 40) el('line', { x1: EKRAN.x0, y1: y, x2: EKRAN.x1, y2: y, stroke: K.siat, 'stroke-width': 0.5, opacity: 0.4 }, ekran);
   txt(ekran, EKRAN.x0 + 16, EKRAN.y0 + 28, 'PRZEKRÓJ STATKU', { 'font-size': 18, fill: K.biel, 'letter-spacing': 2 });
   el('line', { x1: 770, y1: EKRAN.y0 + 14, x2: 770, y2: 380, stroke: K.linia, 'stroke-dasharray': '2 4' }, ekran);
-  // statek (widok z góry, dziób w prawo)
-  const S = { cx: 515, cy: 236 };
-  const kadlubD = 'M745 236 L650 182 L430 168 L335 192 L312 236 L335 280 L430 304 L650 290 Z';
+  // statek (widok z góry, dziób w prawo): sylwetka Gauntleta z sylwetka_komrk.js, L = pół długości w px
+  const S = { cx: 512, cy: 236, L: 125 };
+  const P = (f, s) => [S.cx + f * S.L, S.cy + s * S.L];
+  const kadlubD = KOMRK.map(([f, s], i) => `${i ? 'L' : 'M'}${P(f, s).join(' ')}`).join(' ') + ' Z';
   const strefyG = g(ekran);
+  const [hx0, hy0] = P(-0.86, -0.17), [hx1, hy1] = P(-0.68, 0.17), [kx0, ky0] = P(0.18, -0.1), [kx1, ky1] = P(0.46, 0.1);
   const ksztalty = {
-    oslony: el('ellipse', { cx: 528, cy: S.cy, rx: 238, ry: 104, fill: 'none', 'stroke-width': 3, 'stroke-dasharray': '10 6' }, strefyG),
-    kadlub: el('path', { d: kadlubD, fill: 'rgba(120,180,210,.05)', 'stroke-width': 3 }, strefyG),
-    hipernaped: el('path', { d: 'M318 206 L392 200 L392 272 L318 266 Z', 'stroke-width': 2.5 }, strefyG),
-    reaktor: el('circle', { cx: 480, cy: S.cy, r: 36, 'stroke-width': 2.5 }, strefyG),
-    komputer: el('rect', { x: 640, y: 218, width: 54, height: 36, rx: 6, 'stroke-width': 2.5 }, strefyG),
+    oslony: el('ellipse', { cx: P(-0.15, 0)[0], cy: S.cy, rx: 1.2 * S.L, ry: 1.2 * S.L, fill: 'none', 'stroke-width': 3, 'stroke-dasharray': '10 6' }, strefyG),
+    kadlub: el('path', { d: kadlubD, fill: 'rgba(120,180,210,.05)', 'stroke-width': 3, 'stroke-linejoin': 'round' }, strefyG),
+    hipernaped: el('rect', { x: hx0, y: hy0, width: hx1 - hx0, height: hy1 - hy0, rx: 3, 'stroke-width': 2.5 }, strefyG),
+    reaktor: el('circle', { cx: P(-0.47, 0)[0], cy: S.cy, r: 0.15 * S.L, 'stroke-width': 2.5 }, strefyG),
+    komputer: el('rect', { x: kx0, y: ky0, width: kx1 - kx0, height: ky1 - ky0, rx: 4, 'stroke-width': 2.5 }, strefyG),
   };
-  for (const y of [214, 258]) el('circle', { cx: 308, cy: y, r: 9, fill: '#ffb347', opacity: 0.35, filter: `url(#${p}poswiata)` }, strefyG);
-  el('path', { d: 'M430 236 L640 236', stroke: K.linia, 'stroke-dasharray': '3 5' }, strefyG);
+  // dysze: rufa piasty i tylne krawędzie skrzydeł
+  for (const [f, s] of [[-0.9, 0], [-1.02, -0.6], [-1.02, 0.6]]) { const [x, y] = P(f, s); el('circle', { cx: x, cy: y, r: 9, fill: '#ffb347', opacity: 0.35, filter: `url(#${p}poswiata)` }, strefyG); }
+  el('path', { d: `M${P(-0.32, 0).join(' ')} L${P(0.18, 0).join(' ')}`, stroke: K.linia, 'stroke-dasharray': '3 5' }, strefyG);
   const ikonyStref = g(ekran);
-  const skanLinia = el('rect', { x: 300, y: EKRAN.y0 + 40, width: 6, height: 330, fill: K.jasny, opacity: 0, filter: `url(#${p}poswiata)` }, ekran);
+  const skanLinia = el('rect', { x: 330, y: EKRAN.y0 + 30, width: 6, height: 320, fill: K.jasny, opacity: 0, filter: `url(#${p}poswiata)` }, ekran);
   const wskaznik = g(ekran);
   const lista = g(ekran);
   const karta = g(ekran);
@@ -331,7 +335,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     a.blysk.animate?.([{ opacity: 0.35 }, { opacity: 0 }], { duration: 320 });
     if (a.k === 'diagnostyka') {
       diagnostykaDo = Date.now() + 2600;
-      skanLinia.animate?.([{ opacity: 0.8, transform: 'translateX(0px)' }, { opacity: 0.8, transform: 'translateX(450px)' }, { opacity: 0, transform: 'translateX(460px)' }], { duration: 2400 });
+      skanLinia.animate?.([{ opacity: 0.8, transform: 'translateX(0px)' }, { opacity: 0.8, transform: 'translateX(330px)' }, { opacity: 0, transform: 'translateX(340px)' }], { duration: 2400 });
       pokaz('Diagnostyka: przegląd wszystkich stref.');
       rysuj();
     } else if (a.k === 'napraw') {
@@ -362,12 +366,16 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
       e.setAttribute('stroke-width', wybrana ? 4.5 : 2.5);
       e.style.filter = wybrana ? 'drop-shadow(0 0 6px rgba(255,210,122,.8))' : '';
     }
-    // podpisy stref na przekroju
-    const pod = { reaktor: [480, 290], hipernaped: [355, 190], oslony: [528, 120], kadlub: [560, 322], komputer: [667, 208] };
+    // podpisy stref poza sylwetką, z odnośnikiem do strefy: [x, y, kotwica, punkt strefy]
+    const pod = { oslony: [EKRAN.x0 + 16, 112, 'start', P(-0.95, -0.85)], reaktor: [EKRAN.x0 + 16, 372, 'start', P(-0.47, 0.15)],
+      hipernaped: [EKRAN.x0 + 16, 236, 'start', P(-0.86, 0)], komputer: [762, 112, 'end', P(0.32, -0.1)], kadlub: [762, 372, 'end', P(0.6, 0.45)] };
     for (const s of STREFY) {
-      const v = wartosc(s.k);
-      const [x, y] = pod[s.k];
-      txt(ikonyStref, x, y, `${s.nazwa} ${v == null ? '—' : `${v}%`}`, { 'text-anchor': 'middle', 'font-size': 14, fill: kolorSprawnosci(v), 'pointer-events': 'none' });
+      const v = wartosc(s.k), kol = kolorSprawnosci(v);
+      const [x, y, kot, [px, py]] = pod[s.k];
+      const t = txt(ikonyStref, x, y, `${s.nazwa} ${v == null ? '—' : `${v}%`}`, { 'text-anchor': kot, 'font-size': 14, fill: kol, 'pointer-events': 'none' });
+      const w = t.getComputedTextLength?.() || 100, xk = kot === 'start' ? x + w + 4 : x - w - 4;
+      el('path', { d: `M${xk} ${y - 5} L${px} ${py}`, stroke: kol, 'stroke-width': 1, 'stroke-dasharray': '2 3', opacity: 0.7, fill: 'none', 'pointer-events': 'none' }, ikonyStref);
+      el('circle', { cx: px, cy: py, r: 2.5, fill: kol, 'pointer-events': 'none' }, ikonyStref);
     }
     // trafienia (od największych, żeby mniejsze były na wierzchu)
     const tr = (e, k) => { const c = e.cloneNode(); c.setAttribute('fill', k === 'oslony' ? 'none' : 'transparent'); c.setAttribute('stroke', 'transparent'); c.setAttribute('stroke-width', k === 'oslony' ? 16 : 4); c.style.cursor = 'pointer'; c.style.pointerEvents = k === 'oslony' ? 'stroke' : 'all'; c.style.filter = ''; trafStref.appendChild(c); el('title', {}, c, `Strefa: ${STREFY.find((s) => s.k === k).nazwa}`); c.addEventListener('click', () => wybierz(k)); };

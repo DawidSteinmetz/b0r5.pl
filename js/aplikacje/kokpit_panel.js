@@ -9,6 +9,7 @@
 // przestrzeń B (dolny „język” 465–910 × 630–718) — rząd ikon informacyjno-kontrolnych.
 // Panel rysuje i przyjmuje ruchy kontrolek; nastawy zapisuje wywołujący (opcje.zmiana) — aplikacja Kokpit na serwerze
 // (api/?a=kokpit_oslony), podgląd gm/komrk-panel.html u siebie. Mechanika osłon: obliczOslony() niżej.
+import { KOMRK } from './sylwetka_komrk.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let licznikPaneli = 0;
@@ -87,8 +88,6 @@ const DIODY = { L: { czer: [68, 381], ziel: [68, 404] }, P: { ziel: [1307, 380],
 // Kolory z ramki: stal, jasne nacięcia skal, czerwień krawędzi i diod, zieleń diod.
 const K = { tlo0: '#121517', tlo1: '#07090a', siat: '#262c2f', linia: '#4f585d', srebro: '#8d969b', jasny: '#c9d0d4', biel: '#e6ebee',
   czer: '#b8322b', czerJ: '#ff5b4f', ziel: '#3fae50', zielJ: '#8dff9a', stal: '#1a1e20' };
-const KOMRK = [[1, 0.1], [0.25, 0.14], [0.55, 0.72], [0.05, 0.62], [-0.45, 0.55], [-0.7, 0.28], [-0.72, 0], [-0.7, -0.28], [-0.45, -0.55],
-  [0.05, -0.62], [0.55, -0.72], [0.25, -0.14], [1, -0.1], [0.3, 0]];
 
 export function utworzPanelKomrk(svg, opcje = {}) {
   const p = `kp${++licznikPaneli}-`;
@@ -124,7 +123,7 @@ export function utworzPanelKomrk(svg, opcje = {}) {
   }
   // pierścienie: zewnętrzny podwójny (stopień jak w ramce), środkowy, granica strefy osłon podwójna
   el('circle', { cx: RX, cy: RY, r: RR + 4, fill: 'none', stroke: K.siat, 'stroke-width': 1 }, A);
-  el('circle', { cx: RX, cy: RY, r: RR, fill: 'none', stroke: K.linia, 'stroke-width': 1.2 }, A);
+  el('circle', { cx: RX, cy: RY, r: RR, fill: 'none', stroke: K.linia, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, A);
   el('circle', { cx: RX, cy: RY, r: (RR + RO) / 2 + 4, fill: 'none', stroke: K.siat, 'stroke-dasharray': '2 5' }, A);
   el('circle', { cx: RX, cy: RY, r: RO, fill: 'rgba(0,0,0,.25)', stroke: K.linia, 'stroke-width': 1 }, A);
   el('circle', { cx: RX, cy: RY, r: RO + 3, fill: 'none', stroke: K.siat, 'stroke-width': 1 }, A);
@@ -142,8 +141,8 @@ export function utworzPanelKomrk(svg, opcje = {}) {
     hzEt[k] = txt(A, RX + Math.cos(sr) * (RO + 14), RY + Math.sin(sr) * (RO + 14) + 3, '', { 'font-size': 9, 'text-anchor': Math.cos(sr) < 0 ? 'end' : 'start', fill: K.jasny });
   }
   // sylwetka Kom'rka (dziób w górę)
-  el('path', { d: KOMRK.map(([x, y], i) => `${i ? 'L' : 'M'}${RX + y * 24},${RY - x * 24}`).join(' ') + ' Z', fill: K.stal, stroke: K.jasny, 'stroke-width': 1.2 }, A);
-  el('circle', { cx: RX, cy: RY - 2, r: 2, fill: K.zielJ }, A);
+  el('path', { d: KOMRK.map(([x, y], i) => `${i ? 'L' : 'M'}${RX + y * 32},${RY - x * 32}`).join(' ') + ' Z', fill: K.stal, stroke: K.jasny, 'stroke-width': 1.2, 'stroke-linejoin': 'round' }, A);
+  el('circle', { cx: RX, cy: RY + 9, r: 2.5, fill: K.zielJ }, A);
 
   // odczyty burt (bez ramek): lewa x 222–462, prawa 914–1154 (lustrzanie)
   function burta(s) {

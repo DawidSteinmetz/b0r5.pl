@@ -10,6 +10,7 @@ import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
 import { promienOrbity, promienWariantu } from '../rdzen/orbity.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
+import { KOMRK } from './sylwetka_komrk.js';
 
 const KOLOR_WYKRYCIA = '#ffb347'; // wykrycia radarowe skoków
 const RAD = Math.PI / 180;
@@ -76,9 +77,7 @@ const miejsceNaOrbicie = (o, t = teraz()) => (o?.lot_nad ? globalThis.LotNad.sta
 // Jednostka jest w nadprzestrzeni dopiero po manewrze (wejście w skok).
 const wNadprzestrzeni = (o, t = teraz()) => !!o?.lot && t >= (o.lot.wejscie || 0);
 
-// Sylwetka Kom'rka z góry (dziób = dwa wysunięte kły, okrągły kadłub, skrzydła), obrócona według kursu.
-const KOMRK = [[1, 0.1], [0.25, 0.14], [0.55, 0.72], [0.05, 0.62], [-0.45, 0.55], [-0.7, 0.28], [-0.72, 0], [-0.7, -0.28], [-0.45, -0.55],
-  [0.05, -0.62], [0.55, -0.72], [0.25, -0.14], [1, -0.1], [0.3, 0]];
+// Sylwetka Kom'rka z góry (js/aplikacje/sylwetka_komrk.js), obrócona według kursu.
 function sylwetkaKomrk(g, x, y, kurs, r = 10) {
   const a = -kurs * RAD, c = Math.cos(a), s = Math.sin(a);
   KOMRK.forEach(([px, py], i) => {

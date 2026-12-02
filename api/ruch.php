@@ -405,7 +405,8 @@ function mapa_radar_lokalny(array $u, string $nazwaPlanety, array $obiekty): arr
             'x' => (float) $r['x'], 'y' => (float) $r['y'], 'kolor' => $r['kolor'], 'znacznik' => $r['znacznik'], 'opis' => $r['opis'],
             'na_pokladzie_id' => empty($r['na_pokladzie_id']) ? null : (int)$r['na_pokladzie_id'],
         ] + mapa_kurs_pola($r);
-        if (in_array($r['typ'], ['statek','jednostka'], true) && (int) $r['planeta_id'] === $planetaId) $indeks[$id]['orbita'] = true;
+        // `orbita` to miejsce na orbicie w stopniach (mapa_kurs_pola). Dawniej nadpisywane tu wartością true, co mapa
+        // czytała jako 1° — okręt swobodnej postaci rysował się na wschód od planety, nie tam, gdzie stoi naprawdę.
         if ($r['bitwa_id'] !== null) {
             $indeks[$id]['bitwa'] = ['nazwa' => $r['bitwa_nazwa'], 'strona' => $r['bitwa_strona'], 'kolor' => $r['bitwa_kolor']];
             $bid = (int) $r['bitwa_id'];

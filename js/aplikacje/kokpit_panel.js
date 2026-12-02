@@ -192,7 +192,7 @@ export function utworzPanelKomrk(svg, opcje = {}) {
   ];
   const ikony = {};
   IKONY.forEach((ik, i) => {
-    const x = 516 + i * 57, y = 664, r = g(B, { transform: `translate(${x},${y})` });
+    const x = 516 + i * 57, y = 670, r = g(B, { transform: `translate(${x},${y})` });
     const tlo = el('rect', { x: -24, y: -16, width: 48, height: 48, rx: 4, fill: 'transparent', stroke: ik.klik ? K.siat : 'none' }, r);
     const ksz = el('path', { d: ik.d, fill: 'none', stroke: K.jasny, 'stroke-width': 1.4, 'stroke-linejoin': 'round' }, r);
     const w = txt(r, 0, 26, '', { 'font-size': 10, 'text-anchor': 'middle', fill: K.biel, 'letter-spacing': 0.5 });

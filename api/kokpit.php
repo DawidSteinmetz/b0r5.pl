@@ -1,18 +1,25 @@
 <?php
-// KOKPIT KOM'RKA: dane dla panelu pokładowego (aplikacja Kokpit, js/aplikacje/kokpit.js; panel rysuje
-// js/aplikacje/kokpit_panel.js, podgląd z symulacją: gm/komrk-panel.html). Tylko gra właściwa.
+// KOKPIT KOM'RKA: konsola osłon (aplikacja Kokpit, js/aplikacje/kokpit.js; panel i mechanika osłon:
+// js/aplikacje/kokpit_panel.js, podgląd bez serwera: gm/komrk-panel.html). Tylko gra właściwa.
 //
-//   GET api/?a=kokpit_stan → {statek|null, odmowa?, liczniki, naped, ruch, radar, ladownia, bitwa, teraz}
+//   GET  api/?a=kokpit_stan                → {statek|null, odmowa?, liczniki, radar, oslony: {nastawy, sterowanie, pobor}, teraz}
+//   POST api/?a=kokpit_oslony {nastawy}    zapis nastaw osłon (suwaki Hz, pokrętła odległości, przełączniki trybów)
 //
 // Panel działa w kokpicie (sterowni) statku klasy Kom'rk; poza kokpitem przychodzi tylko `odmowa`.
-// Liczniki (reaktor, paliwo, osłony, kadłub, odliczanie) i napęd dostaje tylko ten, kto widzi wskaźniki okrętu
-// (kapitan albo gość za zgodą: liczniki_postaci). Radar to kontakty z radar_kontakty() i własne jednostki w zasięgu
-// radaru tego statku, więc kokpit nie pokazuje niczego, czego gracz nie zobaczyłby na mapie.
+// Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
+// liczniki_postaci). Radar: kontakty z radar_kontakty() i własne jednostki w zasięgu radaru statku — nic ponad mapę.
+// Nastawy osłon zmienia właściciel, kapitan, dowódca floty, konto z dostępem do statku albo MG; reszta widzi.
+// Nastawy leżą w dokumencie `kokpit_oslony` (datapad_dane) pod id statku. Pobór osłon dolicza się do obciążenia reaktora
+// w licznikach (liczniki_okretu → kokpit_pobor_oslon), więc kafelek stanu na pulpicie też go pokazuje.
 
 declare(strict_types=1);
 
-const KOKPIT_MIEJSCA = 24;        // Kom'rk: miejsca desantu w ładowni
 const KOKPIT_KONTAKTY_MAKS = 40;
+// Mechanika jak w js/aplikacje/kokpit_panel.js (OSLONY, obliczOslony): zmiana tu = zmiana tam.
+const KOKPIT_HZ_MAKS = 1200;
+const KOKPIT_POBOR_CWIARTKI = 0.06;
+const KOKPIT_CWIARTKI = ['LP' => 'L', 'PP' => 'P', 'LT' => 'L', 'PT' => 'P'];
+const KOKPIT_TRYBY = ['fluktuacje', 'rownaj', 'pelna', 'wylacz'];
 
 // Kom'rk, na którego pokładzie jest postać, albo null.
 function kokpit_statek(array $u): ?array
@@ -27,35 +34,59 @@ function kokpit_statek(array $u): ?array
     return $o && scena_okno((string) ($o['klasa'] ?? '') . ' ' . (string) $o['nazwa']) === 'komrk' ? $o : null;
 }
 
-function kokpit_naped(int $id): ?array
+function kokpit_rozkazy(array $u, array $o): bool
 {
-    if (!tabela_sql_dostepna('mapa_naped_jednostki')) return null;
-    $q = polaczenie_bazy()->prepare('SELECT * FROM mapa_naped_jednostki WHERE obiekt_id = ?');
-    $q->execute([$id]);
-    $n = $q->fetch(PDO::FETCH_ASSOC);
-    if (!$n) return null;
-    $liczba = fn($k) => isset($n[$k]) && $n[$k] !== '' ? (float) $n[$k] : null;
-    return ['moc_reaktora' => $liczba('moc_reaktora'), 'moc_hipernapedu' => $liczba('moc_hipernapedu'),
-        'sprawnosc_reaktora' => $liczba('sprawnosc_reaktora'), 'sprawnosc_hipernapedu' => $liczba('sprawnosc_hipernapedu'),
-        'klasa_hipernapedu' => $liczba('klasa_hipernapedu')];
+    $id = (int) $o['id'];
+    if (widocznosc_jest_mg($u) || mb_strtolower((string) ($o['wlasciciel_login'] ?? '')) === mb_strtolower((string) $u['login'])) return true;
+    if (function_exists('floty_jednostka_moze') && floty_jednostka_moze((string) $u['login'], $id)) return true;
+    if (wskazniki_kapitan('okret:' . $id, $u)) return true;
+    if (!tabela_sql_dostepna('mapa_obiekty_dostep')) return false;
+    $q = polaczenie_bazy()->prepare('SELECT 1 FROM mapa_obiekty_dostep WHERE obiekt_id = ? AND LOWER(konto_login) = LOWER(?) LIMIT 1');
+    $q->execute([$id, (string) $u['login']]);
+    return (bool) $q->fetchColumn();
 }
 
-// Ruch: kurs i manewr, lot podświetlny, lądowisko, atmosfera (jak na mapie) oraz orbita, wznoszenie i skok.
-function kokpit_ruch(array $o, int $teraz): array
+// ---------- osłony ----------
+
+function kokpit_nastawy_popraw($n): array
 {
-    $r = mapa_kurs_pola($o) + ['planeta' => $o['planeta'] ?? null];
-    if (function_exists('floty_podejscie_teraz')) $r['podejscie'] = floty_podejscie_teraz($o, $teraz) ?? (($o['podejscie'] ?? null) ?: null);
-    $r['wznosi'] = defined('START_WZNOSZENIE_S') && czas_z_utc($o['start_utc'] ?? null) + START_WZNOSZENIE_S > $teraz;
-    if (tabela_sql_dostepna('mapa_rozkazy_skokow_jednostki')) {
-        $q = polaczenie_bazy()->prepare("SELECT COALESCE(r.wejscie_utc, r.wydano_utc) FROM mapa_rozkazy_skokow_jednostki j
-            JOIN mapa_rozkazy_skokow r ON r.id = j.rozkaz_id WHERE j.obiekt_id = ? AND j.status = 'w_nadprzestrzeni' AND r.status = 'w_nadprzestrzeni' LIMIT 1");
-        $q->execute([(int) $o['id']]);
-        $wejscie = $q->fetchColumn();
-        // Tylko czy skok trwa i czy już w nadprzestrzeni; czasy są w licznikach (dla uprawnionych).
-        if ($wejscie !== false) $r['skok'] = ['w_nadprzestrzeni' => czas_z_utc((string) $wejscie) <= $teraz];
+    $n = is_array($n) ? $n : [];
+    $hz = is_array($n['hz'] ?? null) ? $n['hz'] : [];
+    $odl = is_array($n['odl'] ?? null) ? $n['odl'] : [];
+    $w = ['hz' => [], 'odl' => [], 'L' => [], 'P' => []];
+    foreach (array_keys(KOKPIT_CWIARTKI) as $k) $w['hz'][$k] = (int) (round(max(0.0, min((float) KOKPIT_HZ_MAKS, (float) ($hz[$k] ?? 900))) / 10) * 10);
+    foreach (['L', 'P'] as $s) {
+        $w['odl'][$s] = round(max(0.0, min(1.0, (float) ($odl[$s] ?? 0.5))), 3);
+        $tr = is_array($n[$s] ?? null) ? $n[$s] : [];
+        foreach (KOKPIT_TRYBY as $t) $w[$s][$t] = !empty($tr[$t]);
+        if ($w[$s]['fluktuacje'] && $w[$s]['rownaj']) $w[$s]['rownaj'] = false;
     }
-    return $r;
+    return $w;
 }
+
+function kokpit_nastawy(int $id): array
+{
+    return kokpit_nastawy_popraw(wczytaj('kokpit_oslony', [])[(string) $id] ?? null);
+}
+
+// Pobór osłon jako część mocy reaktora (0–~0,46). Statek bez zapisanych nastaw: 0 (nikt nie włączał konsoli).
+function kokpit_pobor_oslon(int $id): float
+{
+    $zapis = wczytaj('kokpit_oslony', [])[(string) $id] ?? null;
+    if (!is_array($zapis)) return 0.0;
+    $n = kokpit_nastawy_popraw($zapis);
+    $suma = 0.0;
+    foreach (KOKPIT_CWIARTKI as $k => $s) {
+        $tr = $n[$s];
+        if ($tr['wylacz']) continue;
+        $mnoz = $tr['pelna'] ? 1.2 : ($tr['rownaj'] ? 0.85 : ($tr['fluktuacje'] ? 0.75 : 1.0));
+        $hz = $tr['pelna'] ? KOKPIT_HZ_MAKS : $n['hz'][$k];
+        $suma += KOKPIT_POBOR_CWIARTKI * ($hz / KOKPIT_HZ_MAKS) * (0.4 + 1.2 * $n['odl'][$s]) * $mnoz;
+    }
+    return $suma;
+}
+
+// ---------- radar ----------
 
 // Kontakty w zasięgu radaru statku: odległość (pc) i namiar względem dziobu (stopnie, dodatnie w lewo).
 // Jednostki w tym samym punkcie (ta sama orbita) dostają stały pseudolosowy namiar i `blisko`.
@@ -83,22 +114,9 @@ function kokpit_radar(array $u, array $o): ?array
     return ['zasieg_pc' => round($zasieg, 2), 'kontakty' => array_slice($kontakty, 0, KOKPIT_KONTAKTY_MAKS)];
 }
 
-function kokpit_ladownia(int $id): array
-{
-    $osoby = 0;
-    foreach (uzytkownicy() as $k) if (($k['rola'] ?? '') !== 'mg' && bitwa_na_pokladzie($k) === $id) $osoby++;
-    return ['osoby' => $osoby, 'miejsca' => KOKPIT_MIEJSCA, 'ladunek' => count((array) (wczytaj('ladownie', [])[$id] ?? []))];
-}
+// ---------- obsługa ----------
 
-function kokpit_w_bitwie(int $id): bool
-{
-    if (!tabela_sql_dostepna('mapa_bitwy') || !tabela_sql_dostepna('mapa_bitwy_uczestnicy')) return false;
-    $q = polaczenie_bazy()->prepare("SELECT 1 FROM mapa_bitwy_uczestnicy bu JOIN mapa_bitwy b ON b.id = bu.bitwa_id
-        WHERE bu.obiekt_id = ? AND b.status = 'aktywna' LIMIT 1");
-    $q->execute([$id]);
-    return (bool) $q->fetchColumn();
-}
-
+// Statek, przy którym postać może pracować na konsoli (w kokpicie), albo odpowiedź bez statku / z odmową.
 function kokpit_stan(array $u): array
 {
     $teraz = czas_teraz();
@@ -107,15 +125,26 @@ function kokpit_stan(array $u): array
     if (!$o) return ['statek' => null, 'teraz' => $teraz];
     $id = (int) $o['id'];
     $w = ['teraz' => $teraz, 'statek' => ['id' => $id, 'nazwa' => (string) $o['nazwa'], 'klasa' => (string) ($o['klasa'] ?? '')]];
-    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Panel działa w kokpicie. Przejdź do kokpitu.'];
-    $l = liczniki_postaci((string) $u['id']);
-    return $w + ['liczniki' => $l, 'naped' => $l !== null ? kokpit_naped($id) : null, 'ruch' => kokpit_ruch($o, $teraz),
-        'radar' => kokpit_radar($u, $o), 'ladownia' => kokpit_ladownia($id), 'bitwa' => kokpit_w_bitwie($id)];
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
+    return $w + ['liczniki' => liczniki_postaci((string) $u['id']), 'radar' => kokpit_radar($u, $o),
+        'oslony' => ['nastawy' => kokpit_nastawy($id), 'sterowanie' => kokpit_rozkazy($u, $o), 'pobor' => round(kokpit_pobor_oslon($id), 4)]];
 }
 
 function obsluz_kokpit(string $akcja, bool $post): void
 {
-    if ($akcja !== 'kokpit_stan') return;
-    if ($post) blad('Zła metoda.', 405);
-    odpowiedz(kokpit_stan(wymagaj_logowania()));
+    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony'], true)) return;
+    if ($post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
+    $u = wymagaj_logowania();
+    if ($akcja === 'kokpit_stan') odpowiedz(kokpit_stan($u));
+
+    $o = kokpit_statek($u);
+    if (!$o) blad("Nie jesteś na pokładzie Kom'rka.", 409);
+    $id = (int) $o['id'];
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) blad('Konsola działa w kokpicie.', 409);
+    if (!kokpit_rozkazy($u, $o)) blad('Osłonami steruje właściciel statku albo jego kapitan.', 403);
+    $n = kokpit_nastawy_popraw(wejscie()['nastawy'] ?? null);
+    zmien('kokpit_oslony', function (&$d) use ($id, $n, $u) {
+        $d[(string) $id] = $n + ['zmieniono' => czas_teraz(), 'kto' => (string) $u['login']];
+    });
+    odpowiedz(['ok' => true, 'nastawy' => $n, 'pobor' => round(kokpit_pobor_oslon($id), 4)]);
 }

@@ -21,67 +21,25 @@
 <body>
   <div id="okno"><canvas id="gwiazdy"></canvas><img id="kokpit" alt=""><div id="przyciemnienie"></div></div>
   <div id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
-  <div id="legenda">Kom'rk · podgląd panelu (dane symulowane; w grze: aplikacja Kokpit)
-    <button id="alarm">symuluj trafienie</button><button id="skrzydla">skrzydła</button><button id="namierz">nowy cel</button>
+  <div id="legenda">Kom'rk · podgląd panelu — konsola osłon (dane symulowane; w grze: aplikacja Kokpit)
+    <button id="odczyt">tylko odczyt</button><button id="wrog">wróg w zasięgu</button>
   </div>
 <script type="module">
-// Podgląd panelu kokpitu Kom'rka (js/aplikacje/kokpit_panel.js) z danymi z symulacji, bez serwera.
-import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK } from '../js/aplikacje/kokpit_panel.js';
+// Podgląd konsoli osłon Kom'rka (js/aplikacje/kokpit_panel.js) bez serwera: nastawy zostają w tej karcie.
+import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK, NASTAWY_DOMYSLNE } from '../js/aplikacje/kokpit_panel.js';
 
 document.getElementById('kokpit').src = OKNO_KOMRK;
 gwiazdyZaSzyba(document.getElementById('gwiazdy'));
-const panel = utworzPanelKomrk(document.getElementById('svg'));
-
-const S = {
-  t: 0, alarm: false, skrzydla: 0, rakiety: 6, laserL: .2, laserP: .25, paliwo: .71,
-  oslony: { P: .92, T: .78, L: .85, Pr: .88 }, kadlub: { dziob: .97, kokpit: 1, lewe: .9, prawe: .82, silniki: .95, ladownia: 1 },
-  cel: { nazwa: 'TIE/LN', klasa: 'MYŚLIWIEC', os: 0, kad: .74, odl: 2.4, ksztalt: 'tie', od: 0 },
-  kontakty: [[.6, .55, 'wrog'], [1.1, .72, 'wrog'], [2.9, .35, 'swoj'], [3.3, .38, 'swoj'], [4.6, .85, 'nieznany'], [5.5, .62, 'wrog']]
-    .map(([a, r, typ], i) => ({ klucz: 'k' + i, a, r, typ })),
-};
-
-function dane() {
-  const t = S.t, zam = t - S.cel.od > 3;
-  const ogien = zam && Math.sin(t * 1.3) > .2;
-  S.laserL = Math.min(1, Math.max(0, S.laserL + (ogien ? .064 : -.036)));
-  S.laserP = Math.min(1, Math.max(0, S.laserP + (ogien ? .06 : -.04)));
-  for (const k of S.kontakty) k.a += k.typ === 'swoj' ? .006 : .012;
-  for (const k in S.oslony) S.oslony[k] = Math.min(1, S.oslony[k] + .002);
-  S.cel.odl = Math.max(.4, S.cel.odl - .016);
-  const hp = (t / 40) % 1.15;
-  const reaktor = .8 + Math.sin(t * .7) * .04 + (S.alarm ? .12 : 0);
-  const ladowanie = S.skrzydla === 2;
-  const d = {
-    moc: { reaktor, paliwo: S.paliwo, mw: 2.4 * reaktor, przydzial: { SILNIKI: .34, 'OSŁONY': .28 + (S.alarm ? .2 : 0), 'BROŃ': .24, SYSTEMY: .14 } },
-    radar: { zasieg: '5 KM', kontakty: S.kontakty },
-    cel: { nazwa: S.cel.nazwa, klasa: S.cel.klasa, odleglosc: S.cel.odl.toFixed(2).replace('.', ',') + ' KM', iff: 'WRÓG', wrog: true,
-      os: S.cel.os, kad: S.cel.kad, ksztalt: S.cel.ksztalt, czas: S.cel.odl > 1.5 ? ((S.cel.odl - 1.5) / .31).toFixed(1).replace('.', ',') + ' S' : 'W ZASIĘGU' },
-    lot: { kurs: 40 + t * 6, przechyl: Math.sin(t * .5) * 18, pochyl: Math.sin(t * .37) * 8, predkosc: Math.round(100 * (.7 + Math.sin(t * .4) * .2) + 10), jednostka: 'MGLT',
-      ciag: .7 + Math.sin(t * .4) * .2, stan: 'LOT BOJOWY',
-      hiper: { postep: Math.min(1, hp), stan: hp < 1 ? 'OBLICZANIE SKOKU' : 'GOTOWY DO SKOKU', gotowy: hp >= 1, cel: 'CEL: CONCORD DAWN', klasa: 'KLASA 1' } },
-    bron: { aktywna: true, laserL: S.laserL, laserP: S.laserP, ogien, rakiety: S.rakiety, rakietyMaks: 8, tryb: 'SPRZĘŻONY' },
-    oslony: S.oslony, kadlub: S.kadlub, skrzydla: S.skrzydla,
-    ladownia: { osoby: 18, miejsca: 24, ladunek: '3 SKRZYNIE', rampa: ladowanie, atmosfera: 'ATM. 1,0', stan: ladowanie ? '▼ DESANT ▼' : 'DESANT: GOTOWY', alarm: ladowanie },
-    alarm: S.alarm,
-  };
-  S.alarm = false;
-  return d;
+const S = { nastawy: NASTAWY_DOMYSLNE(), sterowanie: true, wrog: false,
+  kontakty: [[0.4, 0.55, 'swoj'], [2.6, 0.8, 'nieznany'], [4.4, 0.3, 'swoj'], [5.4, 0.92, 'nieznany']].map(([a, r, typ], i) => ({ klucz: 'k' + i, a, r, typ })) };
+const panel = utworzPanelKomrk(document.getElementById('svg'), { zmiana: (n) => { S.nastawy = n; odswiez(); } });
+function odswiez() {
+  const kontakty = S.wrog ? [...S.kontakty, { klucz: 'w', a: -0.5, r: 0.42, typ: 'wrog' }, { klucz: 'w2', a: 0.9, r: 0.7, typ: 'wrog' }] : S.kontakty;
+  panel.ustaw({ nastawy: S.nastawy, sterowanie: S.sterowanie, radar: { zasieg: '0,5 PC', kontakty }, reaktor: 0.15, kadlub: 0.92 });
 }
-setInterval(() => { S.t += .2; panel.ustaw(dane()); }, 200);
-panel.ustaw(dane());
-
-document.getElementById('alarm').onclick = () => {
-  S.alarm = true; const str = ['P', 'L', 'Pr', 'T'][Math.random() * 4 | 0];
-  S.oslony[str] = Math.max(0, S.oslony[str] - .3);
-  if (S.oslony[str] < .2) { const k = Object.keys(S.kadlub); const s = k[Math.random() * k.length | 0]; S.kadlub[s] = Math.max(.1, S.kadlub[s] - .25); }
-};
-document.getElementById('skrzydla').onclick = () => { S.skrzydla = (S.skrzydla + 1) % 3; };
-document.getElementById('namierz').onclick = () => {
-  const cele = [['TIE/LN', 'MYŚLIWIEC', 0, .74, 'tie'], ['TIE/IN', 'PRZECHWYTUJĄCY', 0, 1, 'tie'], ['Z-95', 'MYŚLIWIEC', .6, .9, 'statek'], ['YT-1300', 'FRACHTOWIEC', .8, 1, 'statek']];
-  const [nazwa, klasa, os, kad, ksztalt] = cele[Math.random() * cele.length | 0];
-  Object.assign(S.cel, { nazwa, klasa, os, kad, ksztalt, od: S.t, odl: 2 + Math.random() * 1.5 });
-  if (S.rakiety > 0) S.rakiety--;
-};
+odswiez();
+document.getElementById('odczyt').onclick = (e) => { S.sterowanie = !S.sterowanie; e.target.textContent = S.sterowanie ? 'tylko odczyt' : 'sterowanie'; odswiez(); };
+document.getElementById('wrog').onclick = () => { S.wrog = !S.wrog; odswiez(); };
 </script>
 </body>
 </html>

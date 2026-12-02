@@ -12,7 +12,7 @@ export class BladSieci extends Error {
 }
 
 // Zapytania w toku (bez cyklicznego tła sceny) — ekran ładowania aplikacji czeka, aż spadną do zera.
-const TLO = new Set(['scena', 'bitwa_stan', 'desant_stan', 'powiadomienia_przeczytane']); // zapytania w tle: bez wskaźnika ładowania
+const TLO = new Set(['scena', 'bitwa_stan', 'desant_stan', 'kokpit_stan', 'kokpit_oslony', 'powiadomienia_przeczytane']); // zapytania w tle: bez wskaźnika ładowania
 const sluchacze = new Set();
 let wToku = 0;
 export function nasluchujApi(fn) { sluchacze.add(fn); return () => sluchacze.delete(fn); }

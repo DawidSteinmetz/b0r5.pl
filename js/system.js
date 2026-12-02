@@ -239,6 +239,12 @@ const losZ = (ziarno) => { let s = ziarno || 1; return () => ((s = (s * 1664525 
 function opisGwiazdy(s) {
   if (s.cialo) return { klucz: s.klucz, cialo: s.cialo };
   if (s.g) return { klucz: s.klucz, nazwa: s.g.n || null, klasa: s.g.typ || 'G5', d: s.g.d, znacznik: s.g.t || null };
+  // Gwiazda szumu (ta sama co na mapie): oznaczenie katalogowe zamiast nazwy. Planet z okna nie widać —
+  // poznaje się je dopiero na miejscu (katalogowanie po skoku), więc bez skanu.
+  if (s.szum) {
+    const { oznaczenie, klasa, typ, d } = s.szum;
+    return { klucz: s.klucz, nazwa: null, oznaczenie, klasa: klasa + (String(typ).match(/\d/)?.[0] ?? ''), opisTypu: typ, d, bezSkanu: true };
+  }
   // Gwiazda tła: klasa, odległość i liczba planet stałe dla tej gwiazdy (z jej miejsca na niebie).
   const los = losZ(skrot(s.klucz));
   let r = los() * 100, typ = 'M';
@@ -386,6 +392,7 @@ function pokazGwiazde(s, przypnij) {
   const znany = skany()[o.klucz];
   if (o.nazwa) { wynik.append(h('div.slaby', 'Układ w bazie nawigacyjnej')); if (przypnij) panelSkoku(o.nazwa, wynik); }
   else if (znany != null) pokazWynik(znany);
+  else if (o.bezSkanu) wynik.append(h('div.slaby', 'Planety układu poznasz dopiero na miejscu'));
   else if (przypnij) {
     wynik.append(h('button.przycisk.maly', { onclick: async (e) => {
       e.stopPropagation();
@@ -402,8 +409,8 @@ function pokazGwiazde(s, przypnij) {
     } }, 'Przeskanuj'));
   }
   wyczysc(gwiazdaInfo).append(
-    h('b', o.nazwa || 'Nieznana gwiazda'),
-    h('div', `klasa ${o.klasa} · ${KLASY_GWIAZD[klasa] || 'gwiazda'}`),
+    h('b', o.nazwa || o.oznaczenie || 'Nieznana gwiazda'),
+    h('div', `${o.opisTypu || `klasa ${o.klasa}`} · ${KLASY_GWIAZD[klasa] || 'gwiazda'}`),
     h('div.slaby', `ok. ${o.d.toLocaleString('pl-PL', { maximumFractionDigits: o.d < 10 ? 1 : 0 })} pc`),
     wynik);
   if (!gwiazdaInfo.isConnected) pulpit.append(gwiazdaInfo);

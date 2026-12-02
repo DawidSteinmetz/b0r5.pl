@@ -18,6 +18,7 @@
 
 import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, promienOrbityTeraz, stanUkladu } from './astro.js';
 import { terazMs, terazData } from './narzedzia.js';
+import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import './planety/lot_nad.js';           // ustawia globalThis.LotNad
 
@@ -343,6 +344,7 @@ export function utworzScene(canvas) {
   let krajobraz = null; // { klucz, plotno, swiatla: [{x, y}] }
   let chmury = [];
   let oknoIsd = null; // { klucz, plotno }
+  let niebo = null;    // { x, y, gwiazdy } — gwiazdy szumu widziane z pozycji okrętu (nieboSzumu)
   let panorama = null; // { ziarno, gwiazdy: [{ k, y, r, a, m, f }] } — niebo 360° widziane z mostka
   const spokojnie = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Gwiazdy narysowane w tej klatce (do zaznaczania): { x, y (px ekranu), klucz, g (układ z serwera) albo i (tło) }.
@@ -870,11 +872,59 @@ export function utworzScene(canvas) {
   // Pozioma pozycja na ekranie obiektu w danym kierunku (cel na lewo od dziobu → na lewo w oknie).
   const xKierunku = (kurs, kierunek) => w / 2 - norm180(kierunek - kurs) * (w / POLE_WIDZENIA);
 
-  // Panorama tła z mostka: losowe (ale stałe dla okrętu) gwiazdy w pełnym kole 360°. Przy obrocie
-  // dziobu całe niebo przesuwa się razem z planetą, słońcem i gwiazdami sąsiednich układów.
+  // Niebo z gwiazd szumu (js/rdzen/gwiazdy_tla.js) wokół pozycji okrętu (`widok.pc` z api/sceny.php): te same
+  // gwiazdy co na mapie, w prawdziwych kierunkach. Liczone od nowa dopiero po przesunięciu o 0,05 pc.
+  // Jasność: 0 na granicy zasięgu klasy, 1 przy 1/16 zasięgu. Wysokość: stała dla gwiazdy, bliższe rozrzucone
+  // po całym niebie, dalsze w pasie wokół płaszczyzny galaktyki.
+  const GRUBOSC_DYSKU_PC = 60;
+  function nieboSzumu() {
+    const pc = stan.widok?.pc;
+    if (!Array.isArray(pc)) return null;
+    if (niebo && Math.hypot(niebo.x - pc[0], niebo.y - pc[1]) < 0.05) return niebo;
+    const gwiazdy = gwiazdyWokol(pc[0], pc[1]).map((s) => {
+      const j = Math.max(0, Math.min(1, -5 * Math.log10(s.d / s.zasieg) / 6));
+      const n = parseInt(s.kolor.slice(1), 16);
+      return { k: s.kat, e: 80 / Math.PI * Math.atan2(s.wys * GRUBOSC_DYSKU_PC, s.d), j,
+        r: 1 + 1.6 * j ** 1.5, a: 0.4 + 0.6 * j, rgb: [n >> 16, (n >> 8) & 255, n & 255],
+        m: 0.5 + ((s.i * 7919) % 100) / 50, f: (s.i % 628) / 100,
+        szum: { oznaczenie: s.oznaczenie, klasa: s.klasa, typ: s.typ, d: s.d } };
+    }).sort((p, q) => p.j - q.j);                               // jaśniejsze na wierzchu
+    niebo = { x: pc[0], y: pc[1], gwiazdy };
+    return niebo;
+  }
+  function rysujNieboSzumu(t, k, n) {
+    const migot = spokojnie ? 0 : 0.18, y0 = yWidoku(0.42), px = w / POLE_WIDZENIA;
+    const v = stan.widok, bliskie = new Set((v.bliskie || []).map((b) => b.nazwa));
+    for (const g of n.gwiazdy) {
+      if (Math.abs(norm180(g.k - k.kurs)) > POLE_WIDZENIA / 2 + 1) continue;
+      // Własne słońce rysuje rysujSlonce, skatalogowane w zasięgu czujników — rysujBliskieGwiazdy.
+      if ((v.cykl && g.szum.d < 0.08) || bliskie.has(g.szum.oznaczenie)) continue;
+      const x = xKierunku(k.kurs, g.k), y = y0 - g.e * px;
+      if (y < -4 || y > h + 4) continue;
+      const [r, gr, b] = g.rgb, a = g.a * (1 - migot + migot * Math.sin(t * 0.0015 * g.m + g.f));
+      if (g.j > 0.75) {
+        const R = 4 + 8 * (g.j - 0.75) * 4, po = ctx.createRadialGradient(x, y, 0, x, y, R);
+        po.addColorStop(0, `rgba(${r}, ${gr}, ${b}, ${0.45 * a})`); po.addColorStop(1, `rgba(${r}, ${gr}, ${b}, 0)`);
+        ctx.fillStyle = po; ctx.fillRect(x - R, y - R, R * 2, R * 2);
+      }
+      ctx.fillStyle = `rgba(${r}, ${gr}, ${b}, ${a})`;
+      if (g.r <= 1.2) ctx.fillRect(x - g.r / 2, y - g.r / 2, g.r, g.r);
+      else { ctx.beginPath(); ctx.arc(x, y, g.r / 2 + 0.3, 0, Math.PI * 2); ctx.fill(); }
+      zbierz(x, y, `sz:${g.szum.oznaczenie}`, { szum: g.szum });
+    }
+  }
+
+  // Panorama tła z mostka w pełnym kole 360°: gwiazdy szumu, gdy znamy pozycję okrętu, a bez niej losowe
+  // (ale stałe dla miejsca). Przy obrocie dziobu całe niebo przesuwa się razem z planetą i słońcem.
   function rysujPanorame(t, zTlem = true) {
     const k = kierunki();
     if (!k) return false;
+    const n = nieboSzumu();
+    if (n) {
+      if (zTlem) tlo();
+      rysujNieboSzumu(t, k, n);
+      return true;
+    }
     // Niebo zależy od miejsca (układu), nie od pomieszczenia na okręcie.
     const ziarno = hash(String(stan.miejsce || stan.opis || 'niebo'));
     if (panorama?.ziarno !== ziarno) {

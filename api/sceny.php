@@ -86,10 +86,12 @@ function scena_gwiazdy(float $x, float $y): array
 
 // Skatalogowane gwiazdy szumu w zasięgu czujników (KATALOG_ZASIEG_PC): kierunek, odległość, klasa i barwa jak w
 // api/astro.php. Przeglądarka rysuje je duże i jasne, bliższe większe. $wUkladzie: okręt jest w układzie (przy planecie
-// albo w jego punkcie), więc własną gwiazdę rysuje słońce i tu się ją pomija. Tylko gra właściwa.
+// albo w jego punkcie), więc własną gwiazdę rysuje słońce i tu się ją pomija. Katalog tylko w grze właściwej.
+// Zawsze dodaje `pc` (pozycja okrętu na mapie): z niej tablet liczy niebo z gwiazd szumu (js/rdzen/gwiazdy_tla.js).
 function scena_bliskie_gwiazdy(float $x, float $y, float $kurs, bool $wUkladzie = false): array
 {
-    if (instancja_kod() !== null || !function_exists('katalog_w_zasiegu')) return [];
+    $pc = ['pc' => [round($x, 3), round($y, 3)]];
+    if (instancja_kod() !== null || !function_exists('katalog_w_zasiegu')) return $pc;
     $lista = [];
     foreach (katalog_w_zasiegu($x, $y) as $g) {
         if ($wUkladzie && $g['odl'] < UKLAD_TOLERANCJA_PC) continue;
@@ -102,7 +104,7 @@ function scena_bliskie_gwiazdy(float $x, float $y, float $kurs, bool $wUkladzie 
         if ($t !== '') $w['towarzysz'] = astro_gwiazda(str_ends_with($t, ' III') ? 'RG' : (str_starts_with($t, 'DA') ? 'WD' : $t[0]))['rgb'];
         $lista[] = $w;
     }
-    return $lista ? ['bliskie' => $lista] : [];
+    return $pc + ($lista ? ['bliskie' => $lista] : []);
 }
 
 // Znacznik nieznanej gwiazdy (do skanu): id układu podpisane kluczem sesji — gracz nie zgadnie innych.

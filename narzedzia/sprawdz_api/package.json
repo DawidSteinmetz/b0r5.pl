@@ -1,0 +1,8 @@
+{
+  "name": "hololink-sprawdz-api",
+  "private": true,
+  "description": "Kontrola api/*.php przed wgraniem: składnia PHP 8, zdublowane funkcje, ucięte pliki",
+  "dependencies": {
+    "php-parser": "3.1.5"
+  }
+}

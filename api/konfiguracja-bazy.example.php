@@ -6,6 +6,8 @@ return [
     'dsn' => 'mysql:host=mysql02.b0r5.beep.pl;dbname=hololink;charset=utf8mb4',
     'uzytkownik' => 'WPISZ_UZYTKOWNIKA_BAZY',
     'haslo' => 'WPISZ_HASLO_BAZY',
+    // Klucz do api/cron.php wywoływanego przez WWW (harmonogram hostingu): długi losowy ciąg. Pusty = tylko CLI.
+    'cron_klucz' => '',
     'instancje' => [
         'i1' => [
             'nazwa' => 'Od Proklamacji',

@@ -84,11 +84,14 @@ require __DIR__ . '/nasluch.php';
 require __DIR__ . '/desant.php';
 require __DIR__ . '/lot_nad.php';
 
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS'])]);
-session_name('dp_sesja');
-session_start();
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
+// api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
+if (!defined('HOLOLINK_TRYB_CRON')) {
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => !empty($_SERVER['HTTPS'])]);
+    session_name('dp_sesja');
+    session_start();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+}
 
 // ---------- narzędzia ----------
 
@@ -375,6 +378,9 @@ function wymagaj_mg(): array
 }
 
 // ---------- obsługa żądania ----------
+
+// Tryb crona: wszystko powyżej (funkcje, stałe, moduły) jest już wczytane; obsługi zapytania nie ma.
+if (defined('HOLOLINK_TRYB_CRON')) return;
 
 $akcja = (string) ($_GET['a'] ?? '');
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';

@@ -18856,8 +18856,11 @@ DROP TEMPORARY TABLE IF EXISTS tmp_severiana_scatter;
 -- Dzięki temu mapa, pokład i przerwanie lotu korzystają z tej samej krzywej.
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-ALTER TABLE mapa_obiekty
-  ADD COLUMN lot_trasa_json MEDIUMTEXT NULL AFTER lot_cel_ky;
+-- Kolumna warunkowo (information_schema), żeby migrację można było bezpiecznie ponowić.
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_obiekty' AND column_name = 'lot_trasa_json');
+SET @sql := IF(@jest = 0, 'ALTER TABLE mapa_obiekty ADD COLUMN lot_trasa_json MEDIUMTEXT NULL AFTER lot_cel_ky', 'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v64-loty-lukowe-antykolizyjne', 'Trasy lotów podświetlnych omijają ciała układu łukiem')
@@ -24860,8 +24863,11 @@ ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
-ALTER TABLE mapa_planety
-  ADD COLUMN typ_ciala ENUM('planeta','czarna_dziura') NOT NULL DEFAULT 'planeta' AFTER nazwa;
+-- Kolumna warunkowo (information_schema), żeby migrację można było bezpiecznie ponowić.
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'mapa_planety' AND column_name = 'typ_ciala');
+SET @sql := IF(@jest = 0, 'ALTER TABLE mapa_planety ADD COLUMN typ_ciala ENUM(''planeta'',''czarna_dziura'') NOT NULL DEFAULT ''planeta'' AFTER nazwa', 'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 ALTER TABLE planety_cykle
   MODIFY COLUMN gwiazda_typ ENUM('O','B','A','F','G','K','M','WD','RG','BH') NULL AFTER srednica_km;

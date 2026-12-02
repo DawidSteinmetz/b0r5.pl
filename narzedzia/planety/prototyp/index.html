@@ -308,6 +308,7 @@ function rysujSzczyt(g, sx, sy) {
   g.strokeStyle = 'rgba(255,220,150,.55)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx + 2, sy + 2, 70, 24, 0, 0, 7); g.stroke();   // ogrodzenie placu
 }
 function barwaGruntu(b, m) {
+  const br = barwaBiomu(b); if (br) return br;              // rodzaj planety (teren.js): własne barwy biomów
   const r = P.g.rosliny;
   switch (b) {
     case 'plaza': return [196, 180, 132];
@@ -355,8 +356,8 @@ function faktury() {
 function barwaKomorki(cx, cy, ch, dx, dy) {
   const m = wilgotnosc(cx, cy), bm = biom(ch, m, cx, cy);
   if (bm === 'woda') {
-    let k = mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
-    if (ch > -0.45) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
+    let k = barwaWody(Math.min(1, -ch / 8)) || mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
+    if (ch > -0.45 && !rodzaj()?.lawa) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
     if (P.typ === 'M') k = mieszaj(k, [50, 36, 60], 0.25);
     return [k, bm, m];
   }
@@ -784,7 +785,8 @@ function oznacz(i, j, poziom) {
   if (poziom === 3) {
     mapa.odkryte++; if (by === 2) mapa.skan--;
     const b = biom(h, wilgotnosc(x, y), x, y);
-    if (b === 'woda') kol = mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
+    if (b === 'woda') kol = barwaWody(Math.min(1, -h / 10)) || mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
+    else if (barwaBiomu(b)) kol = barwaBiomu(b);
     else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
     else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
     else if (b === 'miasto') kol = DZIELNICE[rejon(x, y)].kol.map((c) => c * (((i ^ j) & 1) ? 0.85 : 0.68));
@@ -2049,7 +2051,7 @@ function przygotuj(z) {
   document.getElementById('nazwa').textContent = P.nazwa;
   if (wz) document.getElementById('info').innerHTML = `gwiazda <b>${wz.gwiazda}</b> (typ ${wz.typ}, założony)<br>średnica <b>${wz.srednica} km</b> · doba <b>${wz.doba} h</b> · rok <b>${wz.rok} dni</b><br>`
     + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
-  else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
+  else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b><br>ziarno <b>${S}</b>${P.rodzaj ? ` · <b>${RODZAJE[P.rodzaj].nazwa}</b>` : ''}${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   if (gra) { graInfo(); return; }
   if (edycja) return;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
@@ -2880,6 +2882,7 @@ function przesunWidok(ex, ey) {                        // przeciąganie: teren i
 const SAT_N = 64, satKafle = new Map();
 let SAT_CV = null;
 function satBarwa(x, y, h) {
+  if (P.rodzaj) return barwaTerenu(x, y, yNaLat(y))[0];
   if (lodNa(yNaLat(y), x) && (P.lody || !(P.miasto && zabudowa(x, y) >= 0.5))) return [222, 232, 240];
   if (h < 0) return mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25));
   const m = wilgotnosc(x, y), b = biom(h, m, x, y);
@@ -3430,6 +3433,7 @@ function orbitaKlik(mx, my) {
     const [x, y] = swiatNaKm(...q); konsolaWyslij({ typ: 'punkt', x, y });
     return;
   }
+  if (P.rodzaj === 4) { komunikat('Gazowy olbrzym nie ma powierzchni: prom nie ma gdzie wylądować. Można go badać tylko z orbity.'); return; }
   if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować. Można ją badać tylko z orbity.'); return; }
   const w = naSwiatW(mx * Z0, my * Z0); if (!w) return;
   if ((P.lody || zabudowa(w[0], w[1]) < 0.5) && lodNa(yNaLat(w[1]), w[0])) { komunikat('Czapa lodowa: tu lądownik nie zejdzie.'); return; }
@@ -3445,7 +3449,7 @@ function orbitaKlik(mx, my) {
 async function orbitaLaduj(miejsce, odSieci) {
   if (!orbita.aktywna || KONSOLA) return;
   const m = miejsce || orbita.cel; if (!m) return;
-  if (P.woda === 2) { komunikat('Planeta jest cała pod wodą: prom nie ma gdzie wylądować.'); return; }
+  if (P.woda === 2 || P.rodzaj === 4) { komunikat(P.rodzaj === 4 ? 'Gazowy olbrzym nie ma powierzchni: prom nie ma gdzie wylądować.' : 'Planeta jest cała pod wodą: prom nie ma gdzie wylądować.'); return; }
   if (gra) {                                            // najpierw serwer: bez ziarna powierzchni nie ma lądowania
     const g = gra;
     if (g.laduje || (odSieci && performance.now() < (g.ponowPo || 0))) return;
@@ -3576,6 +3580,7 @@ function generatorUI() {
     + `<label><span>Doba (godziny)</span><input type="number" data-p="t" min="4" max="200" step="1" value="${P.doba}"></label>`
     + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
     + `<label id="genWoda" style="display:${P.miasto ? 'none' : 'grid'}"><span>Woda i ląd</span><select data-p="v">${opc(P.woda, [[0, 'zwykła: lądy i morza'], [1, '100% lądu (bez mórz, rzek i lodu)'], [2, '100% oceanu (bez lądu i lodu, bez lądowania)']])}</select></label>`
+    + `<label id="genRodzaj" style="display:${P.miasto ? 'none' : 'grid'}"><span>Rodzaj planety</span><select data-p="y">${opc(P.rodzaj, RODZAJE.map((r, i) => [i, r ? r.nazwa : 'umiarkowana']))}</select></label>`
     + `<label><span>Typ</span><select data-p="c">${opc(P.miasto ? 1 : 0, [[0, 'planeta dzika'], [1, 'planeta-miasto']])}</select></label>`
     + `<div id="genMiasto" style="display:${P.miasto ? 'grid' : 'none'};gap:8px">`
     + `<label><span>Zabudowa: <b id="genU">${P.zabudowa}</b>% powierzchni</span><input type="range" data-p="u" min="5" max="100" step="5" value="${P.zabudowa}"></label>`
@@ -3589,10 +3594,17 @@ function generatorUI() {
     + '<div style="color:var(--przygaszony)">Bez wyboru wartości wynikają z ziarna planety. Na planecie-mieście teren leży pod zabudową: spod niej wychodzi w parkach i na niezabudowanych obszarach.</div>';
   g.querySelector('[data-p="c"]').addEventListener('change', (e) => {
     g.querySelector('#genMiasto').style.display = e.target.value === '1' ? 'grid' : 'none'; g.querySelector('#genWoda').style.display = e.target.value === '1' ? 'none' : 'grid';
+    g.querySelector('#genRodzaj').style.display = e.target.value === '1' ? 'none' : 'grid';
+  });
+  // Rodzaj podpowiada wodę, las i góry (MG może je potem zmienić): to samo co api/planety_mg.php przy wyglądzie z typu planety.
+  g.querySelector('[data-p="y"]').addEventListener('change', (e) => {
+    const ust = { 1: { v: 1, las: 1 }, 2: { las: 2 }, 3: { gory: 10 }, 5: { las: 10, gory: 2 }, 6: { v: 1, las: 1 } }[e.target.value] || {};
+    if (ust.v !== undefined) g.querySelector('[data-p="v"]').value = ust.v;
+    for (const k of ['las', 'gory']) if (ust[k]) g.querySelector(`select[data-k="${k}"]`).value = ust[k];
   });
   g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
   const zastosuj = () => {
-    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpv]=\d+/g, '');
+    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpvy]=\d+/g, '');
     const wz = g.querySelector('[data-p="p"]').value !== '0';                // wzór: tylko jego numer, reszta z encyklopedii
     for (const el of g.querySelectorAll('[data-p]')) if (!wz || el.dataset.p === 'p') hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
     if (!wz) for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;

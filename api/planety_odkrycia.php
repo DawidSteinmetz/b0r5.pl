@@ -18,6 +18,20 @@ const ODKRYCIA_LADY = ['jeden duży kontynent otoczony wodą', 'dwa duże kontyn
     'sześć kontynentów', 'siedem kontynentów', 'wiele średnich lądów wśród oceanów', 'bardzo dużo lądów różnej wielkości',
     'mrowie dużych wysp', 'setki wysepek', 'mrowie malutkich wysepek, wiele wulkanicznych'];
 
+// Rodzaj dzikiej planety z ziarna, w setnych częściach (MECHANIKA.md 32). Tylko przy nowych wpisach katalogu: dawne odkrycia
+// mają typ „umiarkowana” i taki zostaje. Oceaniczne i leśne powstają z ziarna wśród umiarkowanych (stopnie lądów i lasu).
+const ODKRYCIA_RODZAJE = ['umiarkowana' => 34, 'pustynna' => 14, 'lodowa' => 12, 'wulkaniczna' => 8, 'gazowa' => 14, 'bagienna' => 6, 'skalista' => 12];
+
+function planeta_rodzaj(int $z): string
+{
+    $r = proto_hash($z, 19, 0) % 100;
+    foreach (ODKRYCIA_RODZAJE as $typ => $udzial) {
+        if ($r < $udzial) return $typ;
+        $r -= $udzial;
+    }
+    return 'umiarkowana';
+}
+
 function odkrycia_dostepne(): bool
 {
     static $jest = null;
@@ -47,12 +61,12 @@ function planety_okresl(array $g, ?int $obiektId, ?string $utc = null): void
 {
     if (!odkrycia_dostepne() || !$g['planety']) return;
     $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_odkrycia (wersja, tx, ty, nr, planeta_nr, ziarno, gwiazda, gwiazda_typ, gwiazda_klasa,
-        nazwa, srednica_km, doba_h, ksiezyce, st_lady, st_brzeg, st_las, st_gory, odkryl_obiekt_id, odkryto_utc)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, UTC_TIMESTAMP()))');
+        nazwa, typ, srednica_km, doba_h, ksiezyce, st_lady, st_brzeg, st_las, st_gory, odkryl_obiekt_id, odkryto_utc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, UTC_TIMESTAMP()))');
     for ($n = 0; $n < $g['planety']; $n++) {
         $z = gt_ziarno_planety($g, $n);
         $p = planeta_parametry($z);
-        $q->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], $n, $z, $g['oznaczenie'], $g['typ'], $g['klasa'], $p['nazwa'], $p['srednica'],
+        $q->execute([GT_WERSJA, $g['tx'], $g['ty'], $g['i'], $n, $z, $g['oznaczenie'], $g['typ'], $g['klasa'], $p['nazwa'], planeta_rodzaj($z), $p['srednica'],
             $p['doba'], $p['ksiezyce'], $p['lady'], $p['brzeg'], $p['las'], $p['gory'], $obiektId, $utc]);
     }
 }
@@ -117,7 +131,8 @@ function planety_skan(array $u, array $r, array $we): never
     // Wynik liczy przeglądarka, więc musi się zgadzać z tym, co wynika z ziarna planety.
     $suma = $v['lad'] + $v['morze'];
     $cel = powierzchnia_udzial_ladu($r);
-    if (abs($suma + $v['lod'] - 100) > 2 || $v['lod'] > 20 || $suma < 1 || ($cel !== null && abs($v['lad'] / $suma - $cel) > ODKRYCIA_LAD_TOLERANCJA)) blad('Skan nie zgadza się z pomiarami mostka.');
+    $lodu = ($r['parametry']['y'] ?? 0) === 2 ? 60 : 20;   // planeta lodowa ma duże czapy
+    if (abs($suma + $v['lod'] - 100) > 2 || $v['lod'] > $lodu || $suma < 1 || ($cel !== null && abs($v['lad'] / $suma - $cel) > ODKRYCIA_LAD_TOLERANCJA)) blad('Skan nie zgadza się z pomiarami mostka.');
     $q = polaczenie_bazy()->prepare('UPDATE planety_odkrycia SET skan_lad=?, skan_morze=?, skan_lod=?, skan_las=?, skan_gory=?, skan_konto=?, skan_utc=UTC_TIMESTAMP()
         WHERE ziarno=? AND skan_utc IS NULL');
     $q->execute([$v['lad'], $v['morze'], $v['lod'], $v['las'], $v['gory'], (string) $u['login'], (int) $r['ziarno']]);
@@ -128,6 +143,7 @@ function planety_ladowanie(array $u, array $r, array $we): never
 {
     if ($r['skan_utc'] === null) blad('Najpierw potrzebny jest skan planety z orbity.', 409);
     if (($r['parametry']['v'] ?? 0) === 2) blad('Planeta jest cała pod wodą: prom nie ma gdzie wylądować.', 409);
+    if (($r['parametry']['y'] ?? 0) === 4) blad('Gazowy olbrzym nie ma powierzchni: prom nie ma gdzie wylądować.', 409);
     if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Nie wskazano lądowiska.');
     $x = (float) $we['x']; $y = (float) $we['y'];
     $obwod = 64000 * (int) $r['srednica_km'] / 12742;      // m świata gry, jak OBW_M w prototypie

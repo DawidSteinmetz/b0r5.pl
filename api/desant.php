@@ -124,6 +124,7 @@ function desant_planeta(int $planetaId): array
         desant_zakazany($planetaId) => DESANT_ZAKAZ,
         $widok === null => DESANT_POGODA,
         ($widok['parametry']['v'] ?? 0) === 2 => 'Pod nami jest tylko ocean. Prom nie ma gdzie wylądować.',
+        ($widok['parametry']['y'] ?? 0) === 4 => 'To gazowy olbrzym: nie ma powierzchni, prom nie ma gdzie wylądować.',
         $odkrycie !== null && $odkrycie['skan_utc'] === null => 'Najpierw potrzebny jest skan planety z orbity.',
         default => null,
     };

@@ -69,6 +69,30 @@ const PRESETY = {
   gory: { nazwa: 'Udział gór', stopnie: ['niemal równa', 'prawie płaska', 'pagórki', 'nieliczne pasma', 'kilka pasm', 'umiarkowanie górzysta',
     'górzysta', 'dużo gór', 'przeważają góry', 'wyżyny i góry', 'prawie same góry', 'niemal same góry'] },
 };
+// ---------- Rodzaje planet (MECHANIKA.md 32): parametr y, 0 = umiarkowana, wzory sprzed rodzajów bez zmian ----------
+// Rodzaj nie zmienia kształtu lądów z ziarna, tylko barwy, lód, rośliny i dodatki (kratery, lawa, pasy gazu). Oceaniczna,
+// leśna i miasta to zwykłe ustawienia (sam ocean albo wysepki, las, zabudowa), więc tu ich nie ma.
+// Barwy biomów: te same nazwy co w biom(). woda: [płytka, głęboka]. lod: 0 brak czap, 1 zwykłe, 2 duże.
+const RODZAJE = [
+  null,
+  { nazwa: 'pustynna', rosliny: [158, 132, 84], laka: [212, 178, 122], las: [170, 138, 88], bagno: [226, 216, 196], plaza: [230, 208, 160],
+    skaly: [150, 104, 72], snieg: [236, 228, 214], woda: [[64, 150, 150], [20, 70, 84]], lod: 0 },
+  { nazwa: 'lodowa', rosliny: [170, 190, 200], laka: [226, 234, 240], las: [196, 210, 220], bagno: [180, 200, 214], plaza: [206, 216, 222],
+    skaly: [122, 134, 150], snieg: [244, 248, 252], woda: [[176, 206, 226], [120, 160, 196]], lod: 2 },
+  { nazwa: 'wulkaniczna', rosliny: [74, 64, 56], laka: [62, 56, 54], las: [44, 40, 40], bagno: [96, 88, 70], plaza: [36, 32, 32],
+    skaly: [84, 76, 72], snieg: [150, 146, 140], woda: [[255, 120, 30], [70, 26, 16]], lod: 0, lawa: true },
+  { nazwa: 'gazowy olbrzym', gaz: true, lod: 0 },
+  { nazwa: 'bagienna', rosliny: [70, 92, 46], laka: [96, 104, 60], las: [44, 62, 34], bagno: [62, 70, 44], plaza: [104, 96, 70],
+    skaly: [92, 92, 80], snieg: [214, 220, 214], woda: [[58, 74, 52], [24, 36, 28]], lod: 1, bagna: 0.35 },
+  { nazwa: 'skalista', rosliny: [120, 112, 104], laka: [138, 128, 116], las: [112, 104, 96], bagno: [128, 120, 110], plaza: [150, 140, 128],
+    skaly: [96, 90, 86], snieg: [196, 194, 190], woda: [[70, 80, 92], [30, 36, 46]], lod: 0, kratery: true },
+];
+// Pasy gazowego olbrzyma: zestaw barw z ziarna.
+const GAZY = [[[214, 186, 150], [176, 120, 84], [236, 220, 196], [150, 96, 70]], [[120, 170, 220], [70, 110, 190], [170, 206, 232], [90, 140, 200]],
+  [[230, 214, 160], [200, 176, 120], [244, 232, 196], [180, 150, 100]], [[170, 140, 190], [120, 90, 150], [210, 190, 220], [150, 110, 140]],
+  [[200, 120, 90], [150, 70, 60], [230, 170, 130], [110, 60, 60]]];
+const rodzaj = () => RODZAJE[P.rodzaj] || null;
+
 const LAD_UDZIAL = [0.30, 0.33, 0.35, 0.35, 0.34, 0.32, 0.29, 0.35, 0.33, 0.25, 0.12, 0.06];   // udział lądu w dysku orbity
 const LAS_UDZIAL = [0.005, 0.04, 0.1, 0.18, 0.26, 0.34, 0.45, 0.55, 0.66, 0.77, 0.88, 0.98];
 const GORY_UDZIAL = [0, 0.02, 0.05, 0.09, 0.14, 0.2, 0.27, 0.35, 0.45, 0.58, 0.75, 0.92];
@@ -119,9 +143,9 @@ function kalibruj() {
   const ml = [], gl = [];
   for (let i = 0; i < c.length; i++) if (P.woda || (c[i] - P.c0) * 34 > 1.5) { ml.push(m[i]); gl.push(g[i]); }
   if (ml.length < 50) { ml.push(...m); gl.push(...g); }
-  const bagno = pr.las <= 2 ? 0 : 0.04;                                    // bagna z najwilgotniejszych miejsc
+  const bagna = rodzaj()?.bagna, bagno = bagna || (pr.las <= 2 ? 0 : 0.04);    // bagna z najwilgotniejszych miejsc
   P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
-  P.bagno = pr.las <= 2 ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
+  P.bagno = pr.las <= 2 && !bagna ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
   P.m0 = GORY_UDZIAL[pr.gory - 1] > 0 ? kwantyl(gl, 1 - GORY_UDZIAL[pr.gory - 1]) : 9;
 }
 
@@ -250,7 +274,31 @@ function miastoH(x, y, h) {
 
 // Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
 const SZEW_M = 2500;
-function wysokosc(x, y) { const h = wysokoscN(x, y); return P.miasto ? miastoH(x, y, h) : h; }
+function wysokosc(x, y) {
+  if (P.rodzaj) {                                         // rodzaje: gaz bez powierzchni, skalista z kraterami
+    if (P.rodzaj === 4) return -60;
+    const h = wysokoscN(x, y);
+    if (!rodzaj().kratery) return h;
+    const k = h + kratery(x, y);
+    return P.woda === 1 ? Math.max(1.4, k) : k;
+  }
+  const h = wysokoscN(x, y); return P.miasto ? miastoH(x, y, h) : h;
+}
+// Kratery planety skalistej: trzy wielkości, w części komórek siatki zawiniętej w długości (bez szwu). Misa z wałem.
+function kratery(x, y) {
+  let w = 0;
+  for (const [sk, ile, gl, s] of [[7000, 0.35, 30, 50], [1800, 0.3, 12, 54], [300, 0.3, 3.5, 58]]) {
+    const n = Math.max(3, Math.round(OBW_M / sk)), cw = OBW_M / n, xx = zawinX(x), ci = Math.floor(xx / cw), cj = Math.floor(y / sk);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
+      if (los(S + s, iw, j) > ile) continue;
+      const kx = (i + 0.2 + los(S + s + 1, iw, j) * 0.6) * cw, ky = (j + 0.2 + los(S + s + 2, iw, j) * 0.6) * sk;
+      const r = sk * (0.12 + los(S + s + 3, iw, j) * 0.22), d = Math.hypot(xx - kx, y - ky) / r;
+      if (d < 1.8) w += (d < 1 ? (d * d - 1) * gl * 0.9 : 0) + gl * 0.3 * Math.exp(-(((d - 1) / 0.2) ** 2));
+    }
+  }
+  return w;
+}
 function wysokoscN(x, y) {                                // teren naturalny (bez zabudowy)
   x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
   if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
@@ -302,7 +350,9 @@ const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
 
 const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
 const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
-function lodNa(lat, x) { return !P.woda && Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
+function lodNa(lat, x) {                                                                    // czapy lodowe przy biegunach
+  if (P.rodzaj) { const l = rodzaj().lod; return !P.woda && l > 0 && Math.abs(lat) > (l === 2 ? 0.8 : 1.22) + fbm(S + 70, x / 3000, lat * 3, 2) * (l === 2 ? 0.2 : 0.12); }
+  return !P.woda &&Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 
 const adresZ = (par) => Object.entries(par || {}).map(([k, v]) => `&${k}=${v}`).join('');          // parametry → jak w adresie
 
@@ -333,6 +383,8 @@ function ustawPlanete(z, o, adres) {
       miasto: true, zabudowa: wz.zabudowa, oceany: wz.oceany, rejony: wz.rejony, lody: wz.lody, preset: { ...wz.preset } });
   } else P.lody = false;
   if (P.miasto) P.woda = 0;                             // planeta-miasto ma własne ustawienie mórz
+  P.rodzaj = P.miasto || par('y') === null ? 0 : ogr(par('y'), 0, RODZAJE.length - 1);
+  if (P.rodzaj && !rodzaj().gaz) P.g = { ...P.g, rosliny: rodzaj().rosliny };     // światło gwiazdy zostaje, rośliny z rodzaju
   if (o?.nazwa !== undefined) P.nazwa = o.nazwa;
   OBW_M = Math.round(64000 * P.srednica / 12742);
   kalibruj();
@@ -340,6 +392,7 @@ function ustawPlanete(z, o, adres) {
 
 // Jeden wiersz v mapy planety szer × wys (rzut walcowy): barwy do d (RGBA), światła miast do sw.
 function wierszTekstury(d, sw, szer, wys, v) {
+  if (P.rodzaj) { wierszRodzaju(d, sw, szer, wys, v); return; }
   const ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
   const y = (v + 0.5) / wys * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
   for (let u = 0; u < szer; u++) {
@@ -350,6 +403,65 @@ function wierszTekstury(d, sw, szer, wys, v) {
       kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); s = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
     }
     if ((!s || P.lody) && lodNa(lat, x)) { kol = mieszaj([226, 236, 244], kol, 0.12); s = 0; }
+    sw[v * szer + u] = s;
+    const k = (v * szer + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
+  }
+}
+
+// Barwy rodzajów (y > 0): biom z wilgotności, lekko jaśniej wyżej; lawa świeci nocą jak światła miast.
+const barwaBiomu = (b) => (P.rodzaj && !rodzaj().gaz ? rodzaj()[b] || null : null);
+const barwaWody = (t) => (P.rodzaj && !rodzaj().gaz ? mieszaj(rodzaj().woda[0], rodzaj().woda[1], t) : null);
+function barwaTerenu(x, y, lat) {                         // [rgb, światło nocą 0…1]
+  const R = rodzaj();
+  if (R.gaz) return [barwaGazu(x, lat), 0];
+  if (lodNa(lat, x)) return [mieszaj([226, 236, 244], R.snieg, 0.3), 0];
+  const h = wysokosc(x, y), ost = (v) => Math.max(0, Math.min(1, v));
+  // Bez biom() piksel po pikselu: szum wilgotności i grani jest drobniejszy niż piksel tekstury i dałby „pieprz i sól”.
+  // Las, bagna, skały i śnieg z łagodnych pól: szum po kole długości (bez szwu) i maska pasm górskich z wysokoscP.
+  const lon = xNaLon(x), c = Math.cos(lon) * 2.5, s = Math.sin(lon) * 2.5;
+  if (h < 0) {
+    const t = Math.min(1, -h / 25);
+    if (!R.lawa) return [barwaWody(t), 0];
+    // Lawa: świeci przy brzegu i w pęknięciach skorupy, głębiej stygnie.
+    const pek = ost((1 - Math.abs(fbm(S + 207, c * 3, s * 3 + lat * 7.5, 3)) - 0.9) / 0.06);
+    return [mieszaj(barwaWody(Math.min(1, t * 4)), R.woda[0], pek), Math.max(0.55 - t * 3, pek * 0.5, 0)];
+  }
+  let k = R.laka;
+  const las = LAS_UDZIAL[P.preset.las - 1], wil = fbm(S + 205, c, s + lat * 3, 3);
+  k = mieszaj(k, R.las, ost((wil - (0.3 - las * 0.6)) / 0.12) * Math.min(1, las * 3 + 0.15));
+  if (h < 7 && R.bagna) k = mieszaj(k, R.bagno, ost((fbm(S + 206, c * 2, s * 2 + lat * 6, 3) + 0.1) / 0.2) * ost((7 - h) / 3));
+  if (h < 2.2 && P.woda !== 1) k = mieszaj(k, R.plaza, ost((2.2 - h) / 0.9) * 0.7);
+  const g = maskaGor(x, y);
+  k = mieszaj(k, R.skaly, ost(g / 0.05) * 0.85);
+  if (R.lod) k = mieszaj(k, R.snieg, ost((g - 0.07) / 0.05) * 0.8);            // śnieg na szczytach tylko tam, gdzie są czapy lodowe
+  const f = R.kratery ? 0.72 + ost((h - 1.4) / 30) * 0.5 : 0.9 + ost(g / 0.08) * 0.15;
+  return [k.map((v) => Math.min(255, v * f)), 0];
+}
+// Maska pasm górskich jak w wysokoscP (> 0: góry), zszyta na szwie mapy.
+function maskaGor(x, y) {
+  x = zawinX(x);
+  const m = (xx) => { const [wx, wy] = zawin(xx, y); return fbm(S + 33, wx / 2400, wy / 2400, 3) - P.m0; };
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return m(x) * (1 - u) + m(x - OBW_M) * u; }
+  return m(x);
+}
+// Gazowy olbrzym: pasy wzdłuż równoleżników, zawirowania z szumu po kole długości (bez szwu) i jedna wielka burza.
+function barwaGazu(x, lat) {
+  const pal = GAZY[hash(S, 19, 1) % GAZY.length], n = pal.length, lon = xNaLon(x), c = Math.cos(lon) * 2.2, s = Math.sin(lon) * 2.2;
+  const wir = fbm(S + 201, c, s + lat * 7, 4) * 0.55 + fbm(S + 202, c * 4, s * 4 + lat * 40, 3) * 0.12;
+  let w = Math.sin(lat) * (5 + hash(S, 19, 2) % 6) + wir;
+  const blon = los(S, 19, 3) * 2 * Math.PI - Math.PI, blat = (los(S, 19, 4) - 0.5) * 0.9, br = 0.12 + los(S, 19, 5) * 0.1;
+  let dl = lon - blon; dl -= Math.round(dl / (2 * Math.PI)) * 2 * Math.PI;
+  const db = Math.hypot(dl * Math.cos(lat) / (br * 1.8), (lat - blat) / br);
+  if (db < 1) w += (1 - db) * 3 * Math.sin(db * 9);                                   // spirala burzy
+  const f = ((w % 1) + 1) % 1 * n, i = Math.floor(f), t = f - i, u = t * t * (3 - 2 * t);
+  let k = mieszaj(pal[i % n], pal[(i + 1) % n], u);
+  if (db < 1) k = mieszaj(k, [196, 92, 64], (1 - db) * 0.55);
+  return k;
+}
+function wierszRodzaju(d, sw, szer, wys, v) {
+  const y = (v + 0.5) / wys * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
+  for (let u = 0; u < szer; u++) {
+    const [kol, s] = barwaTerenu((u + 0.5) / szer * OBW_M - OBW_M / 2, y, lat);
     sw[v * szer + u] = s;
     const k = (v * szer + u) * 4; d[k] = kol[0]; d[k + 1] = kol[1]; d[k + 2] = kol[2]; d[k + 3] = 255;
   }

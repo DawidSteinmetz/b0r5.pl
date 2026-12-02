@@ -71,3 +71,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 034 | `034_desant.sql` (migracja 126, desant: Sentinele w hangarach ISD, loty, pierwszy oficer, zakaz desantu) | ⬜ do wykonania | — |
 | 035 | `035_desant_oddzialy.sql` (migracja 127, oddziały desantu: rozkazy i porucznicy) | ⬜ do wykonania | — |
 | 036 | `036_lot_nad.sql` (migracja 128, lot okrętu nad współrzędne planety) | ⬜ do wykonania | — |
+| 037 | `037_planety_rodzaje.sql` (migracja 130, rodzaje planet: historia wyglądu ustalanego przez MG, cofanie zmian) | ⬜ do wykonania | — |

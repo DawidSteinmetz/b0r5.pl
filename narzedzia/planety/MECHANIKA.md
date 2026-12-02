@@ -831,3 +831,36 @@ planecie, także na morzu.
   nadal jest płaskie: słońce i księżyce nie zmieniają wysokości z szerokością geograficzną. Przy locie blisko bieguna gwiazdy
   szybko przesuwają się w bok.
 - **Mapa** to widok z góry, więc okręt bliżej bieguna jest bliżej środka planety.
+
+## 32. Rodzaje planet i ponowne generowanie przez MG
+
+Od 2.12.2026 generator zna rodzaj planety: parametr `y` (`RODZAJE` w `js/rdzen/planety/teren.js`, `POWIERZCHNIA_PARAMETRY` w
+`api/planety_mg.php`). W bazie nadal jest tylko ziarno i kilka liczb, a obraz liczy przeglądarka.
+
+| y | rodzaj | co się zmienia |
+|---|--------|----------------|
+| 0 | umiarkowana | nic: te same wzory co przed rodzajami (sprawdzone skrótami tekstur 10 planet) |
+| 1 | pustynna | piasek i suche zarośla, czerwone skały, bez czap lodowych |
+| 2 | lodowa | lód i śnieg, zamarznięte morza, duże czapy (do ok. 40% kuli) |
+| 3 | wulkaniczna | bazalt i popiół, morza lawy świecą nocą przy brzegu i w pęknięciach skorupy |
+| 4 | gazowy olbrzym | pasy chmur i jedna wielka burza; bez powierzchni, więc bez lądowania i desantu |
+| 5 | bagienna | mętna woda, mokradła na nizinach, ciemna zieleń |
+| 6 | skalista | goła skała z kraterami w trzech wielkościach, bez czap |
+
+Rodzaj nie zmienia kształtu lądów z ziarna, tylko barwy, lód i dodatki. Oceaniczna, leśna, miasto i pionowe miasto to zwykłe
+ustawienia (wysepki, las, zabudowa). Na teksturze barwy rodzaju pochodzą z łagodnych pól (szum wilgotności po kole długości,
+maska pasm górskich), bo biom liczony piksel po pikselu dawał „pieprz i sól”. Z bliska (powierzchnia, zdjęcie z orbity) biomy
+są jak dotąd, tylko w barwach rodzaju.
+
+**Planety z map.** Każda ma w oknie okrętu wygląd z ziarna domyślnego (`powierzchnia_ziarno_domyslne`) i z `planety_gry.typ_planety`
+(`POWIERZCHNIA_Z_TYPU`). To tylko obraz: wejście na orbitę z karty planety i desant nadal wymagają wpisu MG. Planety, które MG już
+ustalił, wyglądają jak dotąd, bo ich wpis nie ma `y`.
+
+**Planety dzikie.** Rodzaj losuje się z ziarna (`planeta_rodzaj`, udziały w `ODKRYCIA_RODZAJE`) tylko przy nowym wpisie katalogu
+i trafia do `planety_odkrycia.typ`. Dawne odkrycia mają typ „umiarkowana” i taki zostaje. Okno pokazuje rodzaj dopiero po skanie.
+
+**Konsola MG, zakładka Planety.** „Ustal powierzchnię” otwiera edytor z wyborem rodzaju (podpowiada wodę, las i góry jak
+`POWIERZCHNIA_Z_TYPU`). „Wygeneruj ponownie” daje planecie z map nowe losowe ziarno, a rodzaj i ustawienia zostają. Przed zmianą
+konsola ostrzega o lokacjach z kilometrami i o desantach na planecie. Każda zmiana (zapis, usunięcie ustawień, nowe ziarno)
+zapisuje poprzedni stan w `planety_powierzchnia_historia` (SQL 037), a „Cofnij” go przywraca. Planeta dzika ma ziarno z gwiazdy,
+więc da się zmienić tylko jej ustawienia.

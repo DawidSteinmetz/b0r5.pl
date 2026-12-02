@@ -1564,3 +1564,5 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .kokpit-dalej { width: 52px; height: 52px; border: 1px solid #5a3d14; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #ffb347; font: 34px/1 Consolas, monospace; cursor: pointer; padding: 0 0 4px 4px; }
 .kokpit-dalej:hover { background: rgba(40, 26, 8, 0.85); border-color: #ffb347; }
 .kokpit-dalej:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px; }
+.kokpit-przelacznik-lewy { left: 12px; right: auto; align-items: flex-start; padding-top: 30px; } /* na wysokości prawej strzałki (nad nią jest numer stanowiska) */
+.kokpit-wstecz { padding: 0 4px 4px 0; }

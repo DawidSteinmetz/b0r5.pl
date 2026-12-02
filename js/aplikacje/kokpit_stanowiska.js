@@ -1,5 +1,5 @@
 // Stanowiska kokpitu Kom'rka: jeden widok (gwiazdy za szybą, okno kokpitu, pulpit) i siedem stanowisk przełączanych
-// strzałką w prawo (z ostatniego wraca na pierwsze): 1 osłony (kokpit_panel.js), 2 reaktor (reaktor_panel.js),
+// strzałkami w prawo i w lewo (w kółko: z ostatniego na pierwsze i odwrotnie): 1 osłony (kokpit_panel.js), 2 reaktor (reaktor_panel.js),
 // 3 i 5 wolne, 4 nawigacja automatyczna (nawigacja_panel.js, dane z kokpit_nawigacja), 6 biblioteka i archiwum (biblioteka_panel.js, dane z kokpit_biblioteka), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
 // na swoim stanowisku. Dane: api/kokpit.php — kokpit_stan co ODSWIEZ_MS; każdy pulpit zapisuje swoje nastawy po chwili
 // od ruchu kontrolką (kilka ruchów = jeden zapis), a własny ruch wygrywa z odczytem, dopóki się nie zapisze.
@@ -96,8 +96,9 @@ export function uruchomKokpit(w, start = 0) {
   const komunikat = h('div.kokpit-komunikat', { role: 'status', hidden: true });
   const numer = h('span.kokpit-stanowisko');
   const dalej = h('button.kokpit-dalej', { type: 'button', title: 'Następne stanowisko', 'aria-label': 'Następne stanowisko', onclick: () => przelacz((i + 1) % STANOWISKA.length) }, '›');
+  const wstecz = h('button.kokpit-dalej.kokpit-wstecz', { type: 'button', title: 'Poprzednie stanowisko', 'aria-label': 'Poprzednie stanowisko', onclick: () => przelacz((i - 1 + STANOWISKA.length) % STANOWISKA.length) }, '‹');
   w.append(h('div.kokpit', plotno, h('img.kokpit-okno', { src: OKNO_KOMRK, alt: '' }), h('div.kokpit-cien'), miejsce, nazwa, komunikat,
-    h('div.kokpit-przelacznik', numer, dalej)));
+    h('div.kokpit-przelacznik', numer, dalej), h('div.kokpit-przelacznik.kokpit-przelacznik-lewy', wstecz)));
   const zatrzymajGwiazdy = gwiazdyZaSzyba(plotno);
 
   const pokaz = (tekst) => { komunikat.hidden = !tekst; komunikat.textContent = tekst || ''; };

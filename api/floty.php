@@ -2008,7 +2008,8 @@ function floty_aktualizuj_hangary(): void
         if (czas_z_utc($o['podlot_do_utc'] ?? null) > $teraz || floty_podejscie_teraz($o, $teraz) !== 'bliska') continue;
         if ($atm) {
             // Na bliskiej orbicie: najpierw lot w atmosferze do lądowiska, lądowanie dopiero po jego końcu.
-            if (($o['atm_rodzaj'] ?? null) !== 'ladowanie') { atm_ladowanie_start((int) $o['id'], (int) $o['ladowanie_cel_id'], $teraz); continue; }
+            // Przelot po niskiej orbicie (api/ladowanie.php) kończy się tak samo jak lot w atmosferze: przyziemieniem.
+            if (!in_array($o['atm_rodzaj'] ?? null, ['ladowanie', 'przelot'], true)) { atm_ladowanie_start((int) $o['id'], (int) $o['ladowanie_cel_id'], $teraz); continue; }
             if (czas_z_utc($o['atm_do_utc'] ?? null) > $teraz) continue;
         }
         $db->prepare("UPDATE mapa_obiekty SET ladowisko_id = ?, przylot_utc = ?, status = 'na lądowisku', podejscie = 'bliska', ladowanie_cel_id = NULL,

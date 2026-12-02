@@ -880,3 +880,22 @@ gdy postać jest na jego pokładzie (`js/aplikacje/ladowanie.js`, `api/ladowanie
 - **Rozkaz** wydaje właściciel statku, jego kapitan, dowódca floty, konto z dostępem do statku albo MG. Reszta załogi widzi podgląd.
 - **Nawigacja** na pokładzie statku w locie ma przycisk „Lądowanie”. Stary panel lądowania w Nawigacji (autopilot i ręczne
   współrzędne „x / y”) został tylko dla dawnych statków firm z JSON.
+
+## 34. Nawigacja na planecie: pieszo, taksówką, statkiem
+
+Od 2.12.2026 Nawigacja na planecie dzieli znane miejsca na zakładki (`js/aplikacje/nawigacja.js`, `api/ruch.php`):
+
+- **Pieszo:** miejsca do godziny marszu (`PIESZO_MAKS_KM` = 5 km przy 5 km/h).
+- **Taksówka:** miejsca w zasięgu taksówki (`TAKSOWKI[…]['zasieg_km']`: 400 km przy wysokiej urbanizacji, 150 km przy niskiej).
+  Dalej taksówka już nie jedzie, także w opcjach trasy.
+- **Statkiem:** gdy postać stoi przy własnym statku na lądowisku albo jest na jego pokładzie. Lista znanych lądowisk tej
+  planety z odległością i czasem przelotu. „Leć” wchodzi na pokład (jeśli trzeba) i wysyła statek; „Na planecie” otwiera konsolę
+  Lądowanie (rozdz. 33) z tym lądowiskiem wybranym na kuli.
+- **Dalej:** reszta znanych miejsc (własny pojazd albo bardzo długi marsz).
+
+**Przelot po niskiej orbicie** (`ladowanie_przelot` w `api/ladowanie.php`, migracja 131, SQL 038): `atm_rodzaj = 'przelot'`.
+Wznoszenie nad lądowiskiem (`START_WZNOSZENIE_S`, 5 min), łuk wielkiego koła z prędkością orbitalną (`PRZELOT_KMH` = 25 000 km/h,
+albo większą prędkością w atmosferze statku) i zejście nad celem (`ATM_WEJSCIE_S`, 3 min). Na drugą stronę planety
+wielkości Ziemi to ok. 55 minut; zwykły lot w atmosferze z prędkością ok. 1000 km/h trwałby prawie dobę. Przyziemienie robi ten sam
+kod co przy promach (`ladowanie_cel_id` w `floty_aktualizuj_hangary`). Mapa rysuje wznoszenie, łuk na wysokości bliskiej orbity
+(promień × cos szerokości, bo to widok z góry) i zejście.

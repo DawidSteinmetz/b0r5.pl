@@ -1377,6 +1377,14 @@ export default {
         // Lot w atmosferze: zejście z orbity i lot nad powierzchnią (lądowanie) albo lot i wznoszenie (start).
         const a = o.atmosfera, t = teraz();
         const rOrb = Math.max(uPl.rp + 8, ((uPl.srednicaKm || 12000) / 2 + 300) * uPl.skm);
+        if (a.rodzaj === 'przelot') {
+          // Przelot między lądowiskami po niskiej orbicie (api/ladowanie.php): wznoszenie nad lądowiskiem, łuk, zejście nad
+          // celem. Widok z góry, więc promień orbity × cos szerokości.
+          const w0 = a.od + a.faza_s, w1 = a.do - (a.faza2_s || 180), cs = (s) => Math.cos(Math.max(-89.9, Math.min(89.9, s)) * RAD);
+          if (t < w0) return geoNaEkran(p, uPl, a.szer0, a.dl0, t, (uPl.rp + (rOrb - uPl.rp) * ((t - a.od) / a.faza_s)) * cs(a.szer0));
+          if (t < w1) { const [s, d] = geoLuk(a, (t - w0) / Math.max(1, w1 - w0)); return geoNaEkran(p, uPl, s, d, t, rOrb * cs(s)); }
+          return geoNaEkran(p, uPl, a.szer1, a.dl1, t, (rOrb + (uPl.rp - rOrb) * ((t - w1) / Math.max(1, a.do - w1))) * cs(a.szer1));
+        }
         if (a.rodzaj === 'ladowanie') {
           const tz = a.od + a.faza_s;
           if (t < tz) return geoNaEkran(p, uPl, a.szer0, a.dl0, t, rOrb + (uPl.rp - rOrb) * ((t - a.od) / a.faza_s));
@@ -3259,7 +3267,7 @@ export default {
             o.planeta ? wiersz('Planeta', o.planeta) : null,
             o.na_ladowisku ? wiersz('Na lądowisku', o.na_ladowisku + (o.geo ? ` · ${Math.abs(o.geo.szer).toFixed(1)}°${o.geo.szer >= 0 ? 'N' : 'S'} ${Math.abs(o.geo.dl).toFixed(1)}°${o.geo.dl >= 0 ? 'E' : 'W'}` : '')) : null,
             o.geo && planetaObiektu(o) && cyklPlanety(planetaObiektu(o)) ? h('tr', h('th', 'Lokalna godzina'), zywa(() => lokalnyCzas(cyklPlanety(planetaObiektu(o)), o.geo.szer, o.geo.dl))) : null,
-            o.atmosfera && o.atmosfera.do > teraz() ? wiersz('W atmosferze', `${o.atmosfera.rodzaj === 'start' ? 'start i wznoszenie' : 'lądowanie'} · do ${czasGry(o.atmosfera.do)}`) : null,
+            o.atmosfera && o.atmosfera.do > teraz() ? wiersz('W atmosferze', `${{ start: 'start i wznoszenie', przelot: 'przelot na inne lądowisko' }[o.atmosfera.rodzaj] || 'lądowanie'} · do ${czasGry(o.atmosfera.do)}`) : null,
             o.dok ? h('tr', h('th', 'Dok'), zywa(() => {
               const x = obiektyMapy.find((y) => y.id === o.id)?.dok || o.dok;
               return x.do && x.do > teraz() ? `lot łukiem do ${x.oznaczenie} · w doku za ${czasTrwania(x.do - teraz())}` : `stanowisko ${x.oznaczenie}`;

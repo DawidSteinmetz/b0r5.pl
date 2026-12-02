@@ -1,6 +1,8 @@
 // Lądowanie: konsola prywatnego statku (api/ladowanie.php, narzedzia/planety/MECHANIKA.md 33). Ten sam przycisk co
 // „Desant”, ale dla statków bez Sentineli: z lewej kula planety (prototyp w trybie konsoli) ze wszystkimi znanymi
 // miejscami z SQL, z prawej lądowiska. Klik na kuli wybiera najbliższe lądowisko. Lot w atmosferze liczy serwer.
+// Statek na lądowisku: przelot po niskiej orbicie na inne lądowisko (MECHANIKA.md 34). Nawigacja otwiera konsolę
+// z parametrem { lokacja } — lądowiskiem wybranym w pulpicie „Statkiem”.
 
 import { h, wyczysc, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
@@ -17,8 +19,8 @@ export default {
   ikona: IKONA,
   dostep: (stan) => !zegarSwiata().instancja && !!stan.ladowanie,
 
-  uruchom(w) {
-    let d = null, zywy = true, numer = 0, roznica = 0, ramka = null, kluczRamki = '', wybrane = null, czeka = false, ponow = false;
+  uruchom(w, ctx) {
+    let d = null, zywy = true, numer = 0, roznica = 0, ramka = null, kluczRamki = '', wybrane = Number(ctx?.parametr?.lokacja) || null, czeka = false, ponow = false;
     w.classList.add('widok-desant');
     const kula = h('div.desant-kula');
     const tresc = h('div.desant-tresc');
@@ -28,7 +30,15 @@ export default {
     const teraz = () => terazS() + roznica;
     const pokaz = (tekst, rodzaj = 'blad') => { wyczysc(komunikat); if (tekst) komunikat.append(h(`div.komunikat.${rodzaj}`, tekst)); };
     const doKuli = (dane) => ramka?.contentWindow?.postMessage({ zrodlo: 'desant', ...dane }, location.origin);
-    const moznaWybrac = () => d?.rozkazy && !d.odmowa && !czeka;
+    // Cele: z orbity — znane lądowiska; z lądowiska — te, na które da się przelecieć (z km i minutami przelotu).
+    const naLadowisku = () => !!d?.statek?.ladowisko;
+    const cele = () => {
+      const lad = d?.ladowiska || [];
+      if (!naLadowisku()) return lad;
+      const p = new Map((d.przelot || []).map((c) => [c.id, c]));
+      return lad.filter((l) => p.has(l.id)).map((l) => ({ ...l, km_lotu: p.get(l.id).km, minuty: p.get(l.id).minuty }));
+    };
+    const moznaWybrac = () => d?.rozkazy && !czeka && (naLadowisku() ? cele().length > 0 : !d.odmowa);
     // Na kuli: znane miejsca (żółte) i lądowiska (niebieskie, wybrane zielone). Lądowisko bywa też na liście miejsc.
     function doKuliStan() {
       if (!d?.planeta) return;
@@ -54,7 +64,7 @@ export default {
     function przyjmij(nowe) {
       d = nowe; roznica = (d.teraz || terazS()) - terazS();
       if (!d.statek) { wyczysc(kula).append(h('div.desant-brak', 'Nie jesteś na pokładzie statku, który może lądować.')); wyczysc(tresc); kluczRamki = ''; ramka = null; return; }
-      if (wybrane && !(d.ladowiska || []).some((l) => l.id === wybrane)) wybrane = null;
+      if (wybrane && !cele().some((l) => l.id === wybrane)) wybrane = null;
       ustawKule();
       if (!tresc.contains(document.activeElement?.closest?.('select'))) rysuj();
     }
@@ -76,12 +86,12 @@ export default {
     const wiersz = (a, b) => h('div.desant-wiersz', h('span', a), h('b', b));
     function rysuj() {
       if (!d?.statek) return;
-      const s = d.statek, lad = d.ladowiska || [], l = lad.find((x) => x.id === wybrane);
-      const stan = s.ladowisko ? `na lądowisku: ${s.ladowisko}` : s.atmosfera ? (s.atmosfera.rodzaj === 'ladowanie' ? 'lot w atmosferze, lądowanie' : 'start, wznoszenie')
+      const s = d.statek, lad = cele(), l = lad.find((x) => x.id === wybrane);
+      const stan = s.ladowisko ? `na lądowisku: ${s.ladowisko}` : s.atmosfera ? ({ ladowanie: 'lot w atmosferze, lądowanie', przelot: 'przelot po niskiej orbicie' }[s.atmosfera.rodzaj] || 'start, wznoszenie')
         : s.podejscie ? ORBITY[s.podejscie] || s.podejscie : 'w przestrzeni';
       const wybor = h('select', { 'aria-label': 'Lądowisko', disabled: !moznaWybrac() || !lad.length, onchange: (e) => { wybrane = Number(e.target.value) || null; rysuj(); doKuliStan(); } },
         h('option', { value: '' }, lad.length ? 'Wybierz lądowisko…' : 'Brak znanych lądowisk'),
-        ...lad.map((x) => h('option', { value: x.id, selected: x.id === wybrane }, `${x.nazwa}${x.rodzaj ? ` (${x.rodzaj})` : ''}`)));
+        ...lad.map((x) => h('option', { value: x.id, selected: x.id === wybrane }, `${x.nazwa}${x.rodzaj ? ` (${x.rodzaj})` : ''}${x.minuty ? ` · ${km(x.km_lotu)} km · ${x.minuty} min` : ''}`)));
       const bliska = s.podejscie === 'bliska';
       wyczysc(tresc).append(
         h('section', h('h2', 'Lądowanie'),
@@ -91,6 +101,12 @@ export default {
           s.atmosfera ? wiersz('Na miejscu za', h('span', { 'data-do': s.atmosfera.do }, zegar(s.atmosfera.do - teraz()))) : null,
           d.rozkazy ? null : h('p.slaby', 'Podgląd. Lądowaniem kieruje właściciel statku albo jego kapitan.'),
           d.odmowa ? h('p.slaby', d.odmowa) : null),
+        naLadowisku() && d.przelot ? h('section', h('h2', 'Przelot na inne lądowisko'),
+          h('p.slaby', 'Statek wzniesie się na niską orbitę i wyląduje na wybranym lądowisku. Wybierz z listy albo wskaż miejsce na planecie.'),
+          h('div.rzad', wybor),
+          d.rozkazy ? h('div.rzad', h('button.btn.glowny', { type: 'button', disabled: czeka || !l,
+            onclick: () => rozkaz('ladowanie_przelot', { lokacja_id: l.id }, (r) => `Start! ${r.ladowisko}: ${km(r.km)} km, przyziemienie za ${zegar((r.koniec || teraz()) - teraz())}.`) },
+          l ? `Leć: ${l.nazwa} (${l.minuty} min)` : 'Leć')) : null) : null,
         d.planeta && !s.ladowisko && !s.atmosfera ? h('section', h('h2', 'Lądowisko'),
           h('p.slaby', 'Wybierz z listy albo wskaż miejsce na planecie: wybierze się najbliższe znane lądowisko.'),
           h('div.rzad', wybor),
@@ -116,7 +132,7 @@ export default {
       if (e.data.typ === 'punkt' && moznaWybrac() && Number.isFinite(e.data.x) && Number.isFinite(e.data.y)) {
         // Najbliższe znane lądowisko (km po powierzchni w przybliżeniu płaskim; wystarczy do wyboru).
         let naj = null, min = Infinity;
-        for (const l of d.ladowiska || []) { const o = Math.hypot(l.x - e.data.x, l.y - e.data.y); if (o < min) { min = o; naj = l; } }
+        for (const l of cele()) { const o = Math.hypot(l.x - e.data.x, l.y - e.data.y); if (o < min) { min = o; naj = l; } }
         if (naj) { wybrane = naj.id; pokaz(`Najbliższe lądowisko: ${naj.nazwa} (${km(min)} km od wskazanego miejsca).`, 'ok'); rysuj(); doKuliStan(); }
       }
     }

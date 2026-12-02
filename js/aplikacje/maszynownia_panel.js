@@ -1,5 +1,5 @@
-// Pulpit maszynowni Kom'rka (stanowisko 3 kokpitu): napęd, paliwo i uszkodzenia. Ramka rysowana w SVG (układ 1440×820);
-// gdy powstanie obrazek ramki, wystarczy podłożyć go pod te same wycięcia.
+// Pulpit maszynowni Kom'rka (stanowisko 3 kokpitu): napęd, paliwo i uszkodzenia. Ramka z grafiki
+// assets/wnetrza/maszynownia-panel-ramka.webp (układ 1440×820, pulpit rysuje pod jej otworami); bez pliku — ramka rysowana.
 //   lewe przyciski: strefy statku — reaktor, hipernapęd, osłony, kadłub, komputer nawigacyjny (też klik na przekroju);
 //   pokrętło STREFA: następna strefa; pokrętło REZERWA: próg rezerwy paliwa (co 5%, 0–50%);
 //   przyciski: Diagnostyka (przegląd przekroju i karta wszystkich stref), Naprawa polowa (test Mechaniki na wybranej
@@ -44,29 +44,32 @@ const OPIS_STREFY = {
   kadlub: 'Struktura statku. Naprawę ponad 80% robi tylko stocznia.',
   komputer: 'Prowadzi skoki automatem. Bez niego skok tylko ręcznie (współrzędne z mapy).',
 };
-// ramka: wycięcia
-const LEWE = { x0: 28, x1: 248, y0: 34, h: 92, krok: 104 };
-const EKRAN = { x0: 268, y0: 34, x1: 1012, y1: 542 };
-const PALIWO = { x0: 1032, y0: 34, x1: 1412, y1: 282 };
-const NAPRAWY = { x0: 1032, y0: 300, x1: 1412, y1: 542 };
+// ramka: otwory zmierzone na grafice assets/wnetrza/maszynownia-panel-ramka.webp (w układzie 1440×820)
+const LEWE = { x0: 43, x1: 238, y: [55, 146, 238, 329, 422], h: 67 };
+const EKRAN = { x0: 271, y0: 55, x1: 1003, y1: 499 };
+const PALIWO = { x0: 1039, y0: 55, x1: 1398, y1: 275 };
+const NAPRAWY = { x0: 1039, y0: 302, x1: 1397, y1: 498 };
 const POKRETLA = [
-  { k: 'strefa', nazwa: 'STREFA', cx: 90, cy: 640, r: 52, opis: 'Pokrętło STREFA: następna strefa (kółko albo prawy przycisk — poprzednia)' },
-  { k: 'rezerwa', nazwa: 'REZERWA', cx: 206, cy: 640, r: 52, opis: 'Pokrętło REZERWA: próg rezerwy paliwa +5% (kółko albo prawy przycisk — −5%)' },
+  { k: 'strefa', nazwa: 'STREFA', cx: 85.5, cy: 590, r: 41, opis: 'Pokrętło STREFA: następna strefa (kółko albo prawy przycisk — poprzednia)' },
+  { k: 'rezerwa', nazwa: 'REZERWA', cx: 207, cy: 589, r: 41, opis: 'Pokrętło REZERWA: próg rezerwy paliwa +5% (kółko albo prawy przycisk — −5%)' },
 ];
-const PRZYCISKI_Y = [566, 660];
+const PRZYCISKI_Y = [532, 616];
+const PRZYCISKI_X = [[282, 402], [429, 550], [578, 700], [727, 851], [878, 1001]];
 const PRZYCISKI = ['diagnostyka', 'napraw', 'stocznia', 'odbierz', 'odczyt'].map((k, i) => {
-  const w = (EKRAN.x1 - EKRAN.x0 - 4 * 11) / 5, x0 = EKRAN.x0 + i * (w + 11); // 140 px, przerwa 11 px
-  return { k, x0, x1: x0 + w, nazwa: { diagnostyka: 'Diagnostyka', napraw: 'Naprawa polowa', stocznia: 'Do stoczni', odbierz: 'Odbierz z doku', odczyt: 'Odczyt' }[k],
+  const [x0, x1] = PRZYCISKI_X[i];
+  return { k, x0, x1, nazwa: { diagnostyka: 'Diagnostyka', napraw: 'Naprawa polowa', stocznia: 'Do stoczni', odbierz: 'Odbierz z doku', odczyt: 'Odczyt' }[k],
     opis: { diagnostyka: 'Diagnostyka: przegląd całego przekroju i karta wszystkich stref',
       napraw: 'Naprawa polowa wybranej strefy: test Mechaniki, raz na 12 h, najwyżej do 80%',
       stocznia: 'Do stoczni: oddaj statek do naprawy (statek na orbicie planety ze stocznią)',
       odbierz: 'Odbierz z doku: przerwij naprawy w stoczni (naprawione zostaje naprawione)',
       odczyt: 'Odczyt: świeże dane z czujników maszynowni' }[k] };
 });
-const PASEK = { x0: 268, y0: 676, x1: 1012, y1: 792 };
-const ALARM = { x0: 1032, y0: 566, x1: 1412, y1: 792 };
-const POD_POKRETLAMI = { x0: 28, y0: 730, x1: 248, y1: 792 };
-const LED = { zielona: [1356, 21], czerwona: [1386, 21] };
+const PASEK = { x0: 276, y0: 647, x1: 1000, y1: 746 };
+const ALARM = { x0: 1039, y0: 538, x1: 1398, y1: 744, okna: [[1049, 1152], [1170, 1271], [1288, 1389]], oy0: 585, oy1: 669 };
+const POD_POKRETLAMI = { x0: 46, y0: 674, x1: 245, y1: 741 };
+// szczelina u góry ramki (x 554–886, y 14–40): napis i diody
+const SZCZELINA = { x0: 554, x1: 886, y: 27 };
+const LED = { zielona: [846, 27], czerwona: [868, 27] };
 
 const K = { tlo0: '#04121a', tlo1: '#01080d', siat: '#0d3346', linia: '#1d5b78', przyg: '#3f8fb0', jasny: '#9fe3ff', biel: '#e6faff',
   bursztyn: '#ffb347', zolty: '#ffd27a', zielony: '#6dffa0', czerwony: '#ff5b4f', twarz: '#0a1a24', twarz2: '#050d13' };
@@ -130,6 +133,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     el('rect', { x: o.x0 - 2, y: o.y0 - 2, width: o.x1 - o.x0 + 4, height: o.y1 - o.y0 + 4, rx: r + 1, fill: 'none', stroke: '#7a1a14', 'stroke-width': 2, opacity: 0.85 });
   };
   const tytul = napis(svg, W / 2, 25, 'MASZYNOWNIA · NAPĘD · PALIWO · USZKODZENIA', 13, { fill: '#8d7d6a', 'letter-spacing': 3, 'font-weight': 400 });
+  const tytulSzczeliny = napis(svg, SZCZELINA.x0 + 14, SZCZELINA.y + 5, 'MASZYNOWNIA', 14, { fill: '#c9a27e', 'letter-spacing': 3, 'text-anchor': 'start', visibility: 'hidden' });
 
   // ================= ekran: przekrój i lista =================
   wneka(EKRAN);
@@ -138,7 +142,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   for (let x = EKRAN.x0 + 20; x < EKRAN.x1; x += 40) el('line', { x1: x, y1: EKRAN.y0, x2: x, y2: EKRAN.y1, stroke: K.siat, 'stroke-width': 0.5, opacity: 0.4 }, ekran);
   for (let y = EKRAN.y0 + 20; y < EKRAN.y1; y += 40) el('line', { x1: EKRAN.x0, y1: y, x2: EKRAN.x1, y2: y, stroke: K.siat, 'stroke-width': 0.5, opacity: 0.4 }, ekran);
   txt(ekran, EKRAN.x0 + 16, EKRAN.y0 + 28, 'PRZEKRÓJ STATKU', { 'font-size': 18, fill: K.biel, 'letter-spacing': 2 });
-  el('line', { x1: 770, y1: EKRAN.y0 + 14, x2: 770, y2: 412, stroke: K.linia, 'stroke-dasharray': '2 4' }, ekran);
+  el('line', { x1: 770, y1: EKRAN.y0 + 14, x2: 770, y2: 380, stroke: K.linia, 'stroke-dasharray': '2 4' }, ekran);
   // statek (widok z góry, dziób w prawo)
   const S = { cx: 515, cy: 236 };
   const kadlubD = 'M745 236 L650 182 L430 168 L335 192 L312 236 L335 280 L430 304 L650 290 Z';
@@ -170,21 +174,21 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
 
   // ================= lewe przyciski stref =================
   const strefy = STREFY.map((s, i) => {
-    const y0 = LEWE.y0 + i * LEWE.krok;
+    const y0 = LEWE.y[i];
     const o = { x0: LEWE.x0, x1: LEWE.x1, y0, y1: y0 + LEWE.h };
     wneka(o, 6);
     const r = g(svg);
     el('rect', { x: o.x0, y: y0, width: o.x1 - o.x0, height: LEWE.h, rx: 6, fill: `url(#${p}twarz)` }, r);
     const swiatlo = el('rect', { x: o.x0 + 3, y: y0 + 3, width: o.x1 - o.x0 - 6, height: LEWE.h - 6, rx: 5, fill: 'none', stroke: K.bursztyn, 'stroke-width': 3, opacity: 0, filter: `url(#${p}poswiata)` }, r);
-    const lampka = el('circle', { cx: o.x0 + 26, cy: y0 + LEWE.h / 2, r: 9, fill: K.przyg }, r);
-    const n = napis(r, o.x0 + 124, y0 + 42, s.nazwa, 25);
-    const wart = napis(r, o.x0 + 124, y0 + 70, s.pod, 16, { 'font-weight': 400, fill: '#c9b49a' });
+    const lampka = el('circle', { cx: o.x0 + 24, cy: y0 + LEWE.h / 2, r: 8, fill: K.przyg }, r);
+    const n = napis(r, o.x0 + 112, y0 + 32, s.nazwa, 23);
+    const wart = napis(r, o.x0 + 112, y0 + 55, s.pod, 15, { 'font-weight': 400, fill: '#c9b49a' });
     const traf = trafienie(svg, o.x0, y0, o.x1 - o.x0, LEWE.h, `Strefa: ${s.nazwa}`);
     return { ...s, swiatlo, lampka, n, wart, traf };
   });
 
   // ================= pokrętła =================
-  el('rect', { x: 22, y: 560, width: 232, height: 162, rx: 14, fill: '#0b0e10', stroke: '#2c3337', 'stroke-width': 2 });
+  el('rect', { x: 34, y: 538, width: 226, height: 104, rx: 14, fill: '#0b0e10', stroke: '#2c3337', 'stroke-width': 2 });
   const pokretla = POKRETLA.map((q) => {
     const r = g(svg);
     el('circle', { cx: q.cx, cy: q.cy, r: q.r + 3, fill: '#05080a', stroke: '#7a1a14', 'stroke-width': 2 }, r);
@@ -193,16 +197,16 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
       const a = (i / 24) * Math.PI * 2;
       el('line', { x1: q.cx + Math.cos(a) * (q.r - 11), y1: q.cy + Math.sin(a) * (q.r - 11), x2: q.cx + Math.cos(a) * (q.r - 5), y2: q.cy + Math.sin(a) * (q.r - 5), stroke: '#11171a', 'stroke-width': 2 }, r);
     }
-    el('circle', { cx: q.cx, cy: q.cy, r: q.r - 22, fill: '#151b1f', stroke: '#2f383d', 'stroke-width': 1.5 }, r);
+    el('circle', { cx: q.cx, cy: q.cy, r: q.r - 18, fill: '#151b1f', stroke: '#2f383d', 'stroke-width': 1.5 }, r);
     const wskaz = g(r);
-    el('line', { x1: q.cx, y1: q.cy - q.r + 13, x2: q.cx, y2: q.cy - q.r + 28, stroke: K.bursztyn, 'stroke-width': 4, 'stroke-linecap': 'round' }, wskaz);
-    napis(r, q.cx, q.cy + 6, q.nazwa, 14, { fill: '#d6c2a8' });
+    el('line', { x1: q.cx, y1: q.cy - q.r + 9, x2: q.cx, y2: q.cy - q.r + 19, stroke: K.bursztyn, 'stroke-width': 4, 'stroke-linecap': 'round' }, wskaz);
+    napis(r, q.cx, q.cy + 4, q.nazwa, 11, { fill: '#d6c2a8' });
     const traf = el('circle', { cx: q.cx, cy: q.cy, r: q.r, fill: 'transparent', style: 'cursor:pointer' }, r);
     el('title', {}, traf, q.opis);
     return { ...q, wskaz, traf };
   });
   wneka(POD_POKRETLAMI, 6);
-  el('rect', { x: POD_POKRETLAMI.x0, y: POD_POKRETLAMI.y0, width: 220, height: 62, rx: 6, fill: '#060c10' });
+  el('rect', { x: POD_POKRETLAMI.x0, y: POD_POKRETLAMI.y0, width: POD_POKRETLAMI.x1 - POD_POKRETLAMI.x0, height: POD_POKRETLAMI.y1 - POD_POKRETLAMI.y0, rx: 6, fill: '#060c10' });
   const podPokretlami = g(svg);
 
   // ================= przyciski =================
@@ -212,9 +216,9 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     const r = g(svg);
     el('rect', { x: a.x0, y: y0, width: a.x1 - a.x0, height: y1 - y0, rx: 6, fill: `url(#${p}twarz)` }, r);
     const swiatlo = el('rect', { x: a.x0 + 4, y: y0 + 4, width: a.x1 - a.x0 - 8, height: y1 - y0 - 8, rx: 5, fill: 'none', stroke: K.bursztyn, 'stroke-width': 3, opacity: 0, filter: `url(#${p}poswiata)` }, r);
-    const ikona = g(r, { transform: `translate(${(a.x0 + a.x1) / 2} ${y0 + 32})` });
+    const ikona = g(r, { transform: `translate(${(a.x0 + a.x1) / 2} ${y0 + 29})` });
     ikonaAkcji(ikona, a.k);
-    const n = napis(r, (a.x0 + a.x1) / 2, y1 - 16, a.nazwa, 20);
+    const n = napis(r, (a.x0 + a.x1) / 2, y1 - 13, a.nazwa, 17);
     const blysk = el('rect', { x: a.x0, y: y0, width: a.x1 - a.x0, height: y1 - y0, rx: 6, fill: '#ffe2b0', opacity: 0, style: 'mix-blend-mode:screen', 'pointer-events': 'none' }, r);
     const traf = trafienie(svg, a.x0, y0, a.x1 - a.x0, y1 - y0, a.opis);
     return { ...a, swiatlo, n, ikona, blysk, traf };
@@ -231,7 +235,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   // ================= pasek: przełącznik i komunikaty =================
   wneka(PASEK, 6);
   el('rect', { x: PASEK.x0, y: PASEK.y0, width: PASEK.x1 - PASEK.x0, height: PASEK.y1 - PASEK.y0, rx: 6, fill: '#060c10' });
-  const przel = { x: 284, y: 700, w: 170, h: 68 };
+  const przel = { x: PASEK.x0 + 14, y: PASEK.y0 + 16, w: 170, h: 66 };
   el('rect', { x: przel.x, y: przel.y, width: przel.w, height: przel.h, rx: 7, fill: '#0c1820', stroke: '#24404f', 'stroke-width': 1.5 });
   el('rect', { x: przel.x + 12, y: przel.y + 21, width: 30, height: 26, rx: 5, fill: '#1a2a33', stroke: '#33505f' });
   const przelLampa = el('rect', { x: przel.x + 15, y: przel.y + 24, width: 24, height: 20, rx: 4, fill: K.bursztyn, opacity: 0 });
@@ -243,15 +247,15 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   // ================= alarm =================
   wneka(ALARM, 8);
   el('rect', { x: ALARM.x0, y: ALARM.y0, width: ALARM.x1 - ALARM.x0, height: ALARM.y1 - ALARM.y0, rx: 8, fill: '#070b0e' });
-  napis(svg, (ALARM.x0 + ALARM.x1) / 2, ALARM.y0 + 30, 'ALARM OKRĘTU', 21, { fill: '#e8d2b8' });
+  napis(svg, (ALARM.x0 + ALARM.x1) / 2, ALARM.y0 + 33, 'ALARM OKRĘTU', 21, { fill: '#e8d2b8' });
   const POZIOMY = [{ k: '', nazwa: 'Brak', twarz: 'twarz' }, { k: 'zolty', nazwa: 'Żółty', twarz: 'twarzZ' }, { k: 'czerwony', nazwa: 'Czerwony', twarz: 'twarzC' }];
   const alarmy = POZIOMY.map((a, i) => {
-    const x0 = ALARM.x0 + 14 + i * 122, y0 = ALARM.y0 + 46, w = 110, h = 92;
+    const [x0, x1] = ALARM.okna[i], y0 = ALARM.oy0, w = x1 - x0, h = ALARM.oy1 - ALARM.oy0;
     const r = g(svg);
     el('rect', { x: x0, y: y0, width: w, height: h, rx: 8, fill: `url(#${p}${a.twarz})`, stroke: '#2c3337', 'stroke-width': 2 }, r);
     const swiatlo = el('rect', { x: x0 + 3, y: y0 + 3, width: w - 6, height: h - 6, rx: 6, fill: 'none', stroke: a.k === 'czerwony' ? K.czerwony : a.k ? K.zolty : K.jasny, 'stroke-width': 3.5, opacity: 0, filter: `url(#${p}poswiata)` }, r);
-    const lampa = el('circle', { cx: x0 + w / 2, cy: y0 + 34, r: 15, fill: a.k === 'czerwony' ? '#5a1510' : a.k ? '#5a4410' : '#203440' }, r);
-    napis(r, x0 + w / 2, y0 + 78, a.nazwa, 19);
+    const lampa = el('circle', { cx: x0 + w / 2, cy: y0 + 30, r: 14, fill: a.k === 'czerwony' ? '#5a1510' : a.k ? '#5a4410' : '#203440' }, r);
+    napis(r, x0 + w / 2, y0 + 72, a.nazwa, 18);
     const traf = trafienie(svg, x0, y0, w, h, a.k ? `Ogłoś ${a.nazwa.toLowerCase()} alarm okrętu` : 'Odwołaj alarm okrętu');
     return { ...a, swiatlo, lampa, traf };
   });
@@ -260,19 +264,20 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
   // ramka z obrazka (jeśli jest): nad treścią, pod diodami; przezroczysta dla kliknięć
   const ramkaObraz = el('image', { x: 0, y: 0, width: W, height: H, 'pointer-events': 'none', visibility: 'hidden' });
   const oprawki = g(svg);
+  svg.appendChild(tytulSzczeliny); // nad ramką z obrazka
   (async () => {
     for (const url of RAMKI_MASZYNOWNIA) {
       try {
         ramkaObraz.setAttribute('href', await ramkaBezSzachownicy(url, W, H));
         ramkaObraz.setAttribute('visibility', 'visible');
         tytul.setAttribute('visibility', 'hidden');
-        oprawki.setAttribute('visibility', 'hidden');
+        tytulSzczeliny.setAttribute('visibility', 'visible');
         return;
       } catch { /* następny format albo ramka rysowana */ }
     }
   })();
   // diody na ramce
-  for (const [x, y] of Object.values(LED)) el('circle', { cx: x, cy: y, r: 6, fill: '#1a1f22', stroke: '#050607', 'stroke-width': 1.5 }, oprawki);
+  for (const [x, y] of Object.values(LED)) el('circle', { cx: x, cy: y, r: 6, fill: '#1a1f22', stroke: '#3a4246', 'stroke-width': 1.5 }, oprawki);
   const ledZ = el('circle', { cx: LED.zielona[0], cy: LED.zielona[1], r: 12, fill: `url(#${p}ledZ)`, opacity: 0, 'pointer-events': 'none' });
   const ledC = el('circle', { cx: LED.czerwona[0], cy: LED.czerwona[1], r: 12, fill: `url(#${p}ledC)`, opacity: 0, 'pointer-events': 'none' });
 
@@ -373,9 +378,9 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     wyczysc(lista);
     txt(lista, 786, EKRAN.y0 + 28, 'PODZESPOŁY', { 'font-size': 17, fill: K.biel, 'letter-spacing': 2 });
     STREFY.forEach((s, i) => {
-      const y = EKRAN.y0 + 62 + i * 48, v = wartosc(s.k), kol = kolorSprawnosci(v);
+      const y = EKRAN.y0 + 56 + i * 42, v = wartosc(s.k), kol = kolorSprawnosci(v);
       const wybrana = s.k === nastawy.strefa;
-      if (wybrana) el('rect', { x: 778, y: y - 20, width: 224, height: 44, rx: 5, fill: '#12374a', stroke: K.przyg }, lista);
+      if (wybrana) el('rect', { x: 778, y: y - 19, width: 222, height: 40, rx: 5, fill: '#12374a', stroke: K.przyg }, lista);
       txt(lista, 788, y, s.nazwa, { 'font-size': 16, fill: wybrana ? K.zolty : K.biel });
       txt(lista, 994, y, s.k === 'komputer' ? (m?.komputer ? `kl. ${m.komputer.klasa} · ${m.komputer.stan}` : '—') : v == null ? '—' : `${v}%`, { 'text-anchor': 'end', 'font-size': 15, fill: kol });
       el('rect', { x: 788, y: y + 8, width: 206, height: 7, rx: 3, fill: '#0b2230' }, lista);
@@ -392,7 +397,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
       ['jakość podzesp.', n.jakosc != null ? `${'●'.repeat(n.jakosc)}${'○'.repeat(Math.max(0, 5 - n.jakosc))}` : '—'],
     ];
     wiersze.forEach(([a, b], i) => {
-      const y = 316 + i * 20;
+      const y = 312 + i * 17;
       txt(lista, 788, y, a, { 'font-size': 13, fill: K.przyg });
       txt(lista, 994, y, b, { 'text-anchor': 'end', 'font-size': 13, fill: K.jasny });
     });
@@ -400,30 +405,30 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
 
   function rysujKarte() {
     wyczysc(karta);
-    const x = EKRAN.x0 + 16, y0 = 428;
+    const x = EKRAN.x0 + 16, y0 = 404;
     el('line', { x1: EKRAN.x0 + 12, y1: y0 - 12, x2: EKRAN.x1 - 12, y2: y0 - 12, stroke: K.linia }, karta);
     if (!m) { txt(karta, x, y0 + 20, 'Brak odczytu maszynowni.', { fill: K.przyg }); return; }
     if (Date.now() < diagnostykaDo + 15000) {
       // karta diagnostyki: wszystkie strefy w dwóch kolumnach
       txt(karta, x, y0 + 8, 'DIAGNOSTYKA', { 'font-size': 16, fill: K.zolty, 'letter-spacing': 2 });
       STREFY.forEach((s, i) => {
-        const v = wartosc(s.k), cx = x + (i % 3) * 245, cy = y0 + 36 + Math.floor(i / 3) * 26;
+        const v = wartosc(s.k), cx = x + (i % 3) * 245, cy = y0 + 34 + Math.floor(i / 3) * 24;
         txt(karta, cx, cy, `${s.nazwa}: ${s.k === 'komputer' ? m.komputer?.stan ?? '—' : v == null ? '—' : `${v}%`}${v != null && v < 100 && s.k !== 'komputer' ? (v < m.polowa.maks ? ' · polowo' : ' · stocznia') : ''}`, { 'font-size': 15, fill: kolorSprawnosci(v) });
       });
       const w = ostrzezenia();
-      txt(karta, x, y0 + 98, w.length ? `UWAGA: ${skr(w.join(' · '), 80)}` : 'Bez krytycznych usterek.', { 'font-size': 15, fill: w.length ? K.czerwony : K.zielony });
+      txt(karta, x, y0 + 84, w.length ? `UWAGA: ${skr(w.join(' · '), 80)}` : 'Bez krytycznych usterek.', { 'font-size': 15, fill: w.length ? K.czerwony : K.zielony });
       return;
     }
     const s = STREFY.find((q) => q.k === nastawy.strefa), v = wartosc(s.k);
     txt(karta, x, y0 + 8, `${s.nazwa.toUpperCase()} · ${s.k === 'komputer' ? (m.komputer?.stan ?? '—') : v == null ? '—' : `${v}%`}`, { 'font-size': 19, fill: kolorSprawnosci(v), 'letter-spacing': 1 });
-    zawin(OPIS_STREFY[s.k], 80).slice(0, 2).forEach((l, i) => txt(karta, x, y0 + 36 + i * 22, l, { 'font-size': 15, fill: K.jasny }));
+    zawin(OPIS_STREFY[s.k], 80).slice(0, 2).forEach((l, i) => txt(karta, x, y0 + 34 + i * 22, l, { 'font-size': 15, fill: K.jasny }));
     let rada;
     if (s.k === 'komputer') rada = m.komputer?.stan === 'sprawny' ? 'Komputer sprawny.' : 'Komputer wymaga technika albo MG — naprawa polowa go nie obejmuje.';
     else if (v == null) rada = 'Brak czujnika tej strefy.';
     else if (v >= 100) rada = 'Sprawna.';
     else if (v < m.polowa.maks) rada = `Naprawa polowa możliwa do ${m.polowa.maks}% (szansa ${m.polowa.szansa}%); powyżej — stocznia.`;
     else rada = `Powyżej ${m.polowa.maks}% naprawia tylko stocznia.`;
-    txt(karta, x, y0 + 86, rada, { 'font-size': 15, fill: K.bursztyn });
+    txt(karta, x, y0 + 84, rada, { 'font-size': 15, fill: K.bursztyn });
   }
 
   function rysujPaliwo() {
@@ -433,14 +438,14 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     if (!m?.paliwo) return;
     const pa = m.paliwo, pp = procentPaliwa();
     // zbiornik
-    const zx = PALIWO.x0 + 22, zy = PALIWO.y0 + 48, zw = 52, zh = 180;
+    const zx = PALIWO.x0 + 22, zy = PALIWO.y0 + 46, zw = 52, zh = 160;
     el('rect', { x: zx, y: zy, width: zw, height: zh, rx: 8, fill: '#06141c', stroke: K.linia, 'stroke-width': 2 }, paliwoG);
     const f = ogr((pp ?? 0) / 100, 0, 1);
     el('rect', { x: zx + 4, y: zy + 4 + (zh - 8) * (1 - f), width: zw - 8, height: (zh - 8) * f, rx: 5, fill: pp < nastawy.rezerwa ? K.czerwony : `url(#${p}zbiornik)` }, paliwoG);
     const ry = zy + 4 + (zh - 8) * (1 - nastawy.rezerwa / 100);
     el('line', { x1: zx - 6, y1: ry, x2: zx + zw + 6, y2: ry, stroke: K.bursztyn, 'stroke-width': 2.5 }, paliwoG);
     txt(paliwoG, zx + zw + 8, ry + 5, `${nastawy.rezerwa}%`, { 'font-size': 13, fill: K.bursztyn });
-    const tx = PALIWO.x0 + 128;
+    const tx = PALIWO.x0 + 120;
     txt(paliwoG, PALIWO.x1 - 16, PALIWO.y0 + 30, `${liczba(pp, 1)}%`, { 'text-anchor': 'end', 'font-size': 22, fill: pp < nastawy.rezerwa ? K.czerwony : K.zielony });
     const wiersze = [
       [`${liczba(pa.stan, 0)} / ${liczba(pa.maks, 0)}`, K.biel],
@@ -450,7 +455,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
       [m.statek?.ladowisko ? 'Lądowisko: tankuje obsługa naziemna.' : 'Tankowanie: na lądowisku', K.przyg],
       [m.statek?.ladowisko ? '' : '(obsługa naziemna).', K.przyg],
     ];
-    wiersze.forEach(([s, kol], i) => s && txt(paliwoG, tx, PALIWO.y0 + 74 + i * 30, skr(s, 28), { 'font-size': 16, fill: kol }));
+    wiersze.forEach(([s, kol], i) => s && txt(paliwoG, tx, PALIWO.y0 + 68 + i * 27, skr(s, 27), { 'font-size': 15, fill: kol }));
   }
 
   function rysujNaprawy() {
@@ -472,7 +477,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
       wiersze.push([`koniec ok. ${data(st.kolejka.koniec)}`, K.zolty]);
     } else if (st.powod) zawin(`Stocznia: ${st.powod}`, 34).slice(0, 3).forEach((l) => wiersze.push([l, K.przyg]));
     else wiersze.push([`Stocznia gotowa: ${Object.keys(st.uszkodzenia || {}).length} podzesp. do naprawy`, K.zielony]);
-    wiersze.slice(0, 7).forEach(([s, kol], i) => txt(naprawyG, x, NAPRAWY.y0 + 70 + i * 27, skr(s, 36), { 'font-size': 16, fill: kol }));
+    wiersze.slice(0, 6).forEach(([s, kol], i) => txt(naprawyG, x, NAPRAWY.y0 + 66 + i * 23, skr(s, 37), { 'font-size': 15, fill: kol }));
   }
 
   function rysujPasek() {
@@ -480,16 +485,16 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     przelLampa.setAttribute('opacity', nastawy.ostrzegaj ? 1 : 0);
     przelBlask.setAttribute('opacity', nastawy.ostrzegaj ? 0.6 : 0);
     if (Date.now() > komunikatDo) komunikat = '';
-    const x = 474, w = ostrzezenia();
-    if (komunikat) zawin(komunikat, 56).slice(0, 3).forEach((l, i) => txt(komunikatG, x, 716 + i * 24, l, { 'font-size': 17, fill: komunikatBlad ? K.czerwony : K.bursztyn }));
-    else if (!m) txt(komunikatG, x, 728, 'Czekam na odczyt maszynowni…', { 'font-size': 17, fill: K.przyg });
-    else if (nastawy.ostrzegaj && w.length) w.slice(0, 3).forEach((l, i) => txt(komunikatG, x, 716 + i * 24, `▲ ${skr(l, 52)}`, { 'font-size': 17, fill: K.czerwony }));
-    else txt(komunikatG, x, 728, sterowanie() ? 'Wszystkie układy w normie.' : 'Podgląd: decyzje podejmuje właściciel albo kapitan.', { 'font-size': 17, fill: sterowanie() ? K.zielony : K.bursztyn });
+    const x = przel.x + przel.w + 18, y0 = PASEK.y0, w = ostrzezenia();
+    if (komunikat) zawin(komunikat, 54).slice(0, 3).forEach((l, i) => txt(komunikatG, x, y0 + 26 + i * 24, l, { 'font-size': 17, fill: komunikatBlad ? K.czerwony : K.bursztyn }));
+    else if (!m) txt(komunikatG, x, y0 + 55, 'Czekam na odczyt maszynowni…', { 'font-size': 17, fill: K.przyg });
+    else if (nastawy.ostrzegaj && w.length) w.slice(0, 3).forEach((l, i) => txt(komunikatG, x, y0 + 26 + i * 24, `▲ ${skr(l, 50)}`, { 'font-size': 17, fill: K.czerwony }));
+    else txt(komunikatG, x, y0 + 55, sterowanie() ? 'Wszystkie układy w normie.' : 'Podgląd: decyzje podejmuje właściciel albo kapitan.', { 'font-size': 17, fill: sterowanie() ? K.zielony : K.bursztyn });
     // pod pokrętłami
     wyczysc(podPokretlami);
     const s = STREFY.find((q) => q.k === nastawy.strefa);
-    txt(podPokretlami, 40, 756, `STREFA: ${s.nazwa}`, { 'font-size': 15, fill: K.zolty });
-    txt(podPokretlami, 40, 780, `REZERWA: ${nastawy.rezerwa}%`, { 'font-size': 15, fill: K.bursztyn });
+    txt(podPokretlami, POD_POKRETLAMI.x0 + 12, POD_POKRETLAMI.y0 + 27, `STREFA: ${s.nazwa}`, { 'font-size': 15, fill: K.zolty });
+    txt(podPokretlami, POD_POKRETLAMI.x0 + 12, POD_POKRETLAMI.y0 + 52, `REZERWA: ${nastawy.rezerwa}%`, { 'font-size': 15, fill: K.bursztyn });
   }
 
   function rysujStrefy() {
@@ -530,9 +535,9 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     wyczysc(alarmOpis);
     const x = ALARM.x0 + 16;
     if (m?.alarm) {
-      txt(alarmOpis, x, ALARM.y0 + 166, skr(m.alarm.powod, 38), { 'font-size': 15, fill: m.alarm.poziom === 'czerwony' ? K.czerwony : K.zolty });
-      txt(alarmOpis, x, ALARM.y0 + 190, `od ${data(m.alarm.od)} · ${skr(m.alarm.kto, 14)}`, { 'font-size': 14, fill: K.przyg });
-    } else txt(alarmOpis, x, ALARM.y0 + 176, m ? 'Bez alarmu.' : '—', { 'font-size': 15, fill: K.przyg });
+      txt(alarmOpis, x, ALARM.oy1 + 30, skr(m.alarm.powod, 36), { 'font-size': 15, fill: m.alarm.poziom === 'czerwony' ? K.czerwony : K.zolty });
+      txt(alarmOpis, x, ALARM.oy1 + 54, `od ${data(m.alarm.od)} · ${skr(m.alarm.kto, 14)}`, { 'font-size': 14, fill: K.przyg });
+    } else txt(alarmOpis, x, ALARM.oy1 + 42, m ? 'Bez alarmu.' : '—', { 'font-size': 15, fill: K.przyg });
   }
   function rysujDiody() {
     const w = ostrzezenia();

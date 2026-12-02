@@ -236,7 +236,7 @@ const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, 
 // Ramy z obrazu (mostek ISD, kokpit Kom'rka): obraz wypełnia ekran (jak object-fit: cover), bez przeróbek.
 // `otwor`: góra i dół środkowej szyby, `srodek`: jej oś (piksele obrazu). Zanim obraz się wczyta, okno rysuje kod.
 const RAMY_OBRAZ = {
-  isd: { plik: 'assets/widoki/rama-isd.webp', szer: 1254, wys: 1254, srodek: 628, otwor: [395, 878] },
+  isd: { plik: 'assets/widoki/rama-isd.webp', szer: 1254, wys: 1254, srodek: 627, otwor: [387, 896] },
   // Kom'rk: obraz dociśnięty do dołu ekranu, żeby było widać konsole pod szybami.
   komrk: { plik: 'assets/wnetrza/komrk-kokpit-okno.webp', szer: 1424, wys: 750, srodek: 712, otwor: [210, 439], dol: true },
 };

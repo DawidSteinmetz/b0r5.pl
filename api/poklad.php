@@ -760,6 +760,25 @@ function poklad_podzespoly(int $id): ?array
         'jakosc' => isset($n['jakosc_podzespolow']) ? (int) $n['jakosc_podzespolow'] : null];
 }
 
+// Naprawa polowa podzespołu $klucz (reaktor, hipernaped, oslony, kadlub): test Mechaniki, raz na 12 h na postać i okręt.
+// Wspólna dla aplikacji Nawigacja (maszynownia_napraw) i pulpitu maszynowni w kokpicie Kom'rka.
+function poklad_naprawa_polowa(array $u, int $id, string $klucz): array
+{
+    $uid = (string) $u['id'];
+    $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu.');
+    $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
+    if ($ost + NAPRAWA_POLOWA_PRZERWA_S > czas_teraz()) blad('Przy tym statku już grzebałeś. Spróbuj później.');
+    $cel = $p['podzespoly'][$klucz] ?? blad('Nie ma takiego podzespołu.');
+    if ($cel[1] >= NAPRAWA_POLOWA_MAKS) blad('Polową naprawą nie zrobisz więcej. Resztę zrobi stocznia.');
+    $r = poklad_ranga_umiejetnosci($u, 'mechanika');
+    $szansa = min(90, 45 + 10 * $r);
+    $udane = random_int(1, 100) <= $szansa;
+    $nowa = $udane ? min(NAPRAWA_POLOWA_MAKS, $cel[1] + random_int(2, 3 + 3 * $r)) : max(0, $cel[1] - random_int(1, 3));
+    polaczenie_bazy()->prepare("UPDATE mapa_naped_jednostki SET {$cel[2]} = ? WHERE obiekt_id = ?")->execute([$nowa, $id]);
+    zmien('karty', function (&$k) use ($uid, $id) { $k[$uid]['naprawy_polowe'][$id] = czas_teraz(); });
+    return ['udane' => $udane, 'podzespol' => $cel[0], 'od' => $cel[1], 'do' => $nowa, 'szansa' => $szansa];
+}
+
 function obsluz_maszynownie(string $akcja, bool $post): void
 {
     $u = wymagaj_logowania();
@@ -776,19 +795,7 @@ function obsluz_maszynownie(string $akcja, bool $post): void
 
         case 'maszynownia_napraw':
             if (!$post) blad('Zła metoda.', 405);
-            $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu.');
-            $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
-            if ($ost + NAPRAWA_POLOWA_PRZERWA_S > czas_teraz()) blad('Przy tym statku już grzebałeś. Spróbuj później.');
-            $klucz = (string) (wejscie()['podzespol'] ?? '');
-            $cel = $p['podzespoly'][$klucz] ?? blad('Nie ma takiego podzespołu.');
-            if ($cel[1] >= NAPRAWA_POLOWA_MAKS) blad('Polową naprawą nie zrobisz więcej. Resztę zrobi stocznia.');
-            $r = poklad_ranga_umiejetnosci($u, 'mechanika');
-            $szansa = min(90, 45 + 10 * $r);
-            $udane = random_int(1, 100) <= $szansa;
-            $nowa = $udane ? min(NAPRAWA_POLOWA_MAKS, $cel[1] + random_int(2, 3 + 3 * $r)) : max(0, $cel[1] - random_int(1, 3));
-            polaczenie_bazy()->prepare("UPDATE mapa_naped_jednostki SET {$cel[2]} = ? WHERE obiekt_id = ?")->execute([$nowa, $id]);
-            zmien('karty', function (&$k) use ($uid, $id) { $k[$uid]['naprawy_polowe'][$id] = czas_teraz(); });
-            odpowiedz(['ok' => true, 'udane' => $udane, 'podzespol' => $cel[0], 'od' => $cel[1], 'do' => $nowa, 'szansa' => $szansa]);
+            odpowiedz(['ok' => true] + poklad_naprawa_polowa($u, $id, (string) (wejscie()['podzespol'] ?? '')));
 
         case 'ladownia':
             $l = wczytaj('ladownie', [])[$id] ?? [];

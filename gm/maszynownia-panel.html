@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#05080a">
+  <title>Maszynownia Kom'rka — podgląd z symulacją</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #020405; overflow: hidden; }
+    #okno { position: absolute; inset: 0; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+    #gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #kokpit { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+    #przyciemnienie { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.65) 70%); pointer-events: none; }
+    #panel { position: absolute; left: 50%; bottom: 1vh; transform: translateX(-50%); width: min(96vw, 160vh); filter: drop-shadow(0 -10px 30px rgba(0,0,0,.8)); }
+    #panel svg { display: block; width: 100%; height: auto; }
+    #legenda { position: absolute; top: 10px; left: 12px; color: #ffb347; font: 12px Consolas, monospace; background: rgba(0,0,0,.6); padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="okno"><canvas id="gwiazdy"></canvas><img id="kokpit" alt=""><div id="przyciemnienie"></div></div>
+  <div id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legenda">Kom'rk · podgląd maszynowni (dane symulowane; w grze: stanowisko 3 kokpitu)</div>
+<script type="module">
+// Podgląd pulpitu maszynowni (js/aplikacje/maszynownia_panel.js) bez serwera: podzespoły, naprawy i alarm symulowane w tej karcie.
+import { utworzPanelMaszynowni, NASTAWY_DOMYSLNE, poprawNastawy } from '../js/aplikacje/maszynownia_panel.js';
+import { gwiazdyZaSzyba, OKNO_KOMRK } from '../js/aplikacje/kokpit_panel.js';
+
+document.getElementById('kokpit').src = OKNO_KOMRK;
+gwiazdyZaSzyba(document.getElementById('gwiazdy'));
+const teraz = () => Math.floor(Date.now() / 1000);
+const NAZWY = { reaktor: 'Reaktor', hipernaped: 'Hipernapęd (klasa 2)', oslony: 'Generatory osłon', kadlub: 'Kadłub' };
+const S = {
+  nastawy: NASTAWY_DOMYSLNE(), mechanika: 2, ost: 0, alarm: null, dok: null,
+  wartosci: { reaktor: 92, hipernaped: 41, oslony: 76, kadlub: 88 }, paliwo: 17400, maks: 100000, na_pc: 12.5,
+};
+function stan() {
+  const t = teraz(), naped = S.nastawy.rezerwa;
+  const usz = Object.fromEntries(Object.entries(S.wartosci).filter(([, v]) => v < 100));
+  return {
+    teraz: t, statek: { id: 1, nazwa: 'Iskra', klasa: "Kom'rk", planeta: 'Kuat', ladowisko: false }, sterowanie: true, nastawy: S.nastawy,
+    podzespoly: Object.fromEntries(Object.entries(S.wartosci).map(([k, v]) => [k, { nazwa: NAZWY[k], wartosc: v }])),
+    naped: { moc_reaktora: 100, moc_hipernapedu: 80, klasa_hipernapedu: 2, podswietlna_kms: 300, obrot: 90, jakosc: 3, moc_pulpitu: 0.72 },
+    paliwo: { stan: S.paliwo, maks: S.maks, na_pc: S.na_pc, zasieg_pc: +(S.paliwo / S.na_pc).toFixed(1), do_rezerwy_pc: +(Math.max(0, S.paliwo - S.maks * naped / 100) / S.na_pc).toFixed(1) },
+    komputer: { klasa: 3, stan: 'sprawny' },
+    polowa: { mechanika: S.mechanika, szansa: Math.min(90, 45 + 10 * S.mechanika), maks: 80, nastepna: S.ost + 43200 > t ? S.ost + 43200 : null },
+    stocznia: S.dok ? { kolejka: S.dok } : Object.keys(usz).length ? { kolejka: null, powod: null, stocznia: 'kuat', uszkodzenia: usz } : { kolejka: null, powod: 'Okręt nie wymaga naprawy.' },
+    alarm: S.alarm,
+  };
+}
+async function akcja(op, dane = {}) {
+  await new Promise((r) => setTimeout(r, 200));
+  const t = teraz();
+  let komunikat = '';
+  if (op === 'napraw') {
+    if (S.ost + 43200 > t) throw new Error('Przy tym statku już grzebałeś. Spróbuj później.');
+    const v = S.wartosci[dane.podzespol];
+    if (v == null) throw new Error('Nie ma takiego podzespołu.');
+    if (v >= 80) throw new Error('Polową naprawą nie zrobisz więcej. Resztę zrobi stocznia.');
+    const szansa = Math.min(90, 45 + 10 * S.mechanika), udane = Math.random() * 100 < szansa;
+    const nowa = udane ? Math.min(80, v + 2 + Math.floor(Math.random() * (2 + 3 * S.mechanika))) : Math.max(0, v - 1 - Math.floor(Math.random() * 3));
+    S.wartosci[dane.podzespol] = nowa; S.ost = t;
+    komunikat = udane ? `Naprawa udana: ${NAZWY[dane.podzespol]} ${v}% → ${nowa}% (szansa ${szansa}%).` : `Naprawa nieudana: ${NAZWY[dane.podzespol]} ${v}% → ${nowa}%. Spróbuj za 12 godzin.`;
+  } else if (op === 'stocznia') {
+    const usz = Object.entries(S.wartosci).filter(([, v]) => v < 100);
+    if (!usz.length) throw new Error('Okręt nie wymaga naprawy.');
+    let k = t;
+    S.dok = { stocznia: 'Stocznie Napędowe Kuat', stanowiska: 2, naprawy: usz.map(([p, v], i) => { const od = k; k += (100 - v) * 120; return { id: i, podzespol: p, nazwa: NAZWY[p].split(' (')[0], stan: i ? 'kolejka' : 'w_toku', od_wartosci: v, od, koniec: k, opoznienie: false }; }) };
+    S.dok.koniec = k;
+    komunikat = `Statek oddany do naprawy: Stocznie Napędowe Kuat, prognoza końca ${new Date(k * 1000).toLocaleTimeString('pl-PL')}.`;
+  } else if (op === 'odbierz') {
+    if (!S.dok) throw new Error('Okręt nie jest w doku naprawczym.');
+    S.dok = null; komunikat = 'Statek odebrany z doku. Naprawione podzespoły zostają naprawione.';
+  } else if (op === 'alarm') {
+    S.alarm = dane.poziom ? { poziom: dane.poziom, powod: dane.powod || 'Ogłoszony z maszynowni.', od: t, kto: 'kapitan' } : null;
+    komunikat = !dane.poziom ? 'Alarm odwołany.' : dane.poziom === 'czerwony' ? 'CZERWONY ALARM ogłoszony.' : 'Żółty alarm ogłoszony.';
+  }
+  odswiez();
+  return { ok: true, komunikat, ...stan() };
+}
+const panel = utworzPanelMaszynowni(document.getElementById('svg'), { zmiana: (n) => { S.nastawy = poprawNastawy(n); odswiez(); }, akcja, odswiez: () => odswiez() });
+function odswiez() { const d = stan(); panel.ustaw({ nastawy: S.nastawy, dane: d, teraz: d.teraz }); }
+odswiez();
+setInterval(odswiez, 3000);
+window.panel = panel; window.S = S;
+</script>
+</body>
+</html>

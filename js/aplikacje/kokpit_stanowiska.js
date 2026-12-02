@@ -1,6 +1,6 @@
 // Stanowiska kokpitu Kom'rka: jeden widok (gwiazdy za szybą, okno kokpitu, pulpit) i siedem stanowisk przełączanych
 // strzałkami w prawo i w lewo (w kółko: z ostatniego na pierwsze i odwrotnie): 1 osłony (kokpit_panel.js), 2 reaktor (reaktor_panel.js),
-// 3 i 5 wolne, 4 nawigacja automatyczna (nawigacja_panel.js, dane z kokpit_nawigacja), 6 biblioteka i archiwum (biblioteka_panel.js, dane z kokpit_biblioteka), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
+// 3 maszynownia (maszynownia_panel.js, dane z kokpit_maszynownia), 4 nawigacja automatyczna (nawigacja_panel.js, dane z kokpit_nawigacja), 5 wolne, 6 biblioteka i archiwum (biblioteka_panel.js, dane z kokpit_biblioteka), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
 // na swoim stanowisku. Dane: api/kokpit.php — kokpit_stan co ODSWIEZ_MS; każdy pulpit zapisuje swoje nastawy po chwili
 // od ruchu kontrolką (kilka ruchów = jeden zapis), a własny ruch wygrywa z odczytem, dopóki się nie zapisze.
 
@@ -10,6 +10,7 @@ import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK } from './kokpit_panel.js'
 import { utworzPanelReaktora } from './reaktor_panel.js';
 import { utworzPanelBiblioteki } from './biblioteka_panel.js';
 import { utworzPanelNawigacji } from './nawigacja_panel.js';
+import { utworzPanelMaszynowni } from './maszynownia_panel.js';
 
 const ODSWIEZ_MS = 6000;
 const ZAPIS_PO_MS = 400;
@@ -50,7 +51,15 @@ export const STANOWISKA = [
         zapotrzebowanie: zap, kadlub: l?.kadlub != null ? l.kadlub / 100 : null };
     },
     poZapisie: (d, r) => { if (d.reaktor) d.reaktor.moc = r.moc; } },
-  { id: 'wolne3', nazwa: 'Wolne' },
+  // Maszynownia: podzespoły, paliwo, naprawy i alarm okrętu przez srodki.akcja.
+  { id: 'maszynownia', nazwa: 'Maszynownia', klucz: 'maszynownia', zrodlo: 'kokpit_maszynownia', zapis: 'kokpit_maszynownia',
+    blad: 'Nie udało się zapisać nastaw maszynowni.', podglad: '',
+    utworz: (svg, zmiana, srodki) => utworzPanelMaszynowni(svg, { zmiana, akcja: srodki.akcja, odswiez: srodki.odswiez }),
+    dane: (d, nastawy, pobrano) => {
+      const m = d.maszynownia;
+      return { nastawy, dane: m, teraz: m.teraz + (Date.now() - (m._pobrano || pobrano)) / 1000 };
+    },
+    poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.maszynownia = r; } } },
   // Nawigacja automatyczna: plan lotu i rozkazy ruchu przez srodki.akcja; radar z kokpit_stan do ostrzeżeń.
   { id: 'nawigacja', nazwa: 'Nawigacja automatyczna', klucz: 'nawigacja', zrodlo: 'kokpit_nawigacja', zapis: 'kokpit_nawigacja', wysoki: 2,
     blad: 'Nie udało się zapisać nastaw nawigacji.', podglad: 'Podgląd: nawigacją steruje właściciel statku albo kapitan.',

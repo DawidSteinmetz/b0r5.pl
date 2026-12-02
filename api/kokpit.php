@@ -13,6 +13,9 @@
 //                                          wyliczenie kursu, nastawy (pulpit: js/aplikacje/nawigacja_panel.js)
 //   POST api/?a=kokpit_nawigacja {op, …}   nastawy {nastawy} | dodaj {rodzaj, cel_id | wariant | lokacja_id} | usun {kod} |
 //                                          wyczysc | wyznacz | start | stop — ruch zwykłymi rozkazami floty_* (bez kolejki)
+//   GET  api/?a=kokpit_maszynownia         → stanowisko 3, maszynownia: podzespoły, napęd, paliwo, naprawa polowa, stocznia,
+//                                          alarm okrętu, nastawy (pulpit: js/aplikacje/maszynownia_panel.js)
+//   POST api/?a=kokpit_maszynownia {op, …} nastawy {nastawy} | napraw {podzespol} | stocznia | odbierz | alarm {poziom, powod}
 //
 // Panel działa w kokpicie (sterowni) statku klasy Kom'rk; poza kokpitem przychodzi tylko `odmowa`.
 // Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
@@ -866,6 +869,123 @@ function kokpit_nawi_dzialaj(array $u, array $o, string $op, array $we): string
     return 'Start: ' . kokpit_nawi_opis($e) . '.';
 }
 
+// ---------- maszynownia (stanowisko 3) ----------
+// Napęd, paliwo i uszkodzenia statku na jednym pulpicie. Dane z istniejących mechanik: podzespoły i paliwo
+// (poklad_podzespoly, mapa_naped_jednostki), naprawa polowa (poklad_naprawa_polowa — test Mechaniki raz na 12 h),
+// stocznia naprawcza (floty_naprawy_*) i alarm okrętu (okrety_alarmy, migracja 099). Tankowania w przestrzeni nie ma:
+// paliwo uzupełnia obsługa naziemna na lądowisku. Dokument `kokpit_maszynownia_<id statku>`: nastawy pulpitu
+// (rezerwa paliwa w %, ostrzeganie, wybrana strefa).
+
+const KOKPIT_MASZ_STREFY = ['reaktor', 'hipernaped', 'oslony', 'kadlub', 'komputer'];
+
+function kokpit_masz_dok(int $id): string
+{
+    return 'kokpit_maszynownia_' . $id;
+}
+
+function kokpit_masz_nastawy_popraw($n): array
+{
+    $n = is_array($n) ? $n : [];
+    $r = is_numeric($n['rezerwa'] ?? null) ? (int) round((float) $n['rezerwa'] / 5) * 5 : 20;
+    return ['rezerwa' => max(0, min(50, $r)), 'ostrzegaj' => array_key_exists('ostrzegaj', $n) ? (bool) $n['ostrzegaj'] : true,
+        'strefa' => in_array($n['strefa'] ?? '', KOKPIT_MASZ_STREFY, true) ? (string) $n['strefa'] : 'reaktor'];
+}
+
+function kokpit_masz_alarm(int $id): ?array
+{
+    if (!tabela_sql_dostepna('okrety_alarmy')) return null;
+    $q = polaczenie_bazy()->prepare('SELECT poziom, powod, ogloszono_utc, ogloszony_przez FROM okrety_alarmy WHERE obiekt_id = ?');
+    $q->execute([$id]);
+    $a = $q->fetch(PDO::FETCH_ASSOC);
+    return $a ? ['poziom' => (string) $a['poziom'], 'powod' => (string) $a['powod'], 'od' => czas_z_utc((string) $a['ogloszono_utc']), 'kto' => (string) $a['ogloszony_przez']] : null;
+}
+
+function kokpit_maszynownia(array $u): array
+{
+    $teraz = czas_teraz();
+    if (function_exists('floty_aktualizuj_ruch')) floty_aktualizuj_ruch();
+    $o = kokpit_statek($u);
+    if (!$o) return ['statek' => null, 'teraz' => $teraz];
+    $id = (int) $o['id'];
+    $w = ['teraz' => $teraz, 'statek' => ['id' => $id, 'nazwa' => (string) $o['nazwa'], 'klasa' => (string) ($o['klasa'] ?? ''),
+        'planeta' => (string) ($o['planeta'] ?? '') ?: null, 'ladowisko' => !empty($o['ladowisko_id'])]];
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
+    $p = function_exists('poklad_podzespoly') ? poklad_podzespoly($id) : null;
+    if (!$p) return $w + ['odmowa' => 'Ten statek nie ma profilu napędu (panel MG, zakładka Floty).'];
+    $q = polaczenie_bazy()->prepare('SELECT * FROM mapa_naped_jednostki WHERE obiekt_id = ?');
+    $q->execute([$id]);
+    $n = $q->fetch(PDO::FETCH_ASSOC) ?: [];
+    $naPc = max(0.0001, (float) ($n['paliwo_na_parsek'] ?? 0.01));
+    $d = wczytaj(kokpit_masz_dok($id), []);
+    $nastawy = kokpit_masz_nastawy_popraw($d['nastawy'] ?? null);
+    $uid = (string) $u['id'];
+    $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
+    $mech = poklad_ranga_umiejetnosci($u, 'mechanika');
+    $stocznia = null;
+    if (function_exists('floty_naprawy_okretu')) {
+        $kolejka = floty_naprawy_okretu($id);
+        $mozna = $kolejka ? null : floty_naprawy_mozliwosc($id);
+        $stocznia = ['kolejka' => $kolejka, 'powod' => $mozna['powod'] ?? null, 'stocznia' => $mozna['stocznia'] ?? null,
+            'uszkodzenia' => $mozna['uszkodzenia'] ?? null];
+    }
+    $podz = [];
+    foreach ($p['podzespoly'] as $k => [$nazwa, $wartosc]) $podz[$k] = ['nazwa' => $nazwa, 'wartosc' => $wartosc];
+    return $w + ['sterowanie' => kokpit_rozkazy($u, $o), 'nastawy' => $nastawy, 'podzespoly' => $podz,
+        'naped' => ['moc_reaktora' => (float) ($n['moc_reaktora'] ?? 100), 'moc_hipernapedu' => (float) ($n['moc_hipernapedu'] ?? 80),
+            'klasa_hipernapedu' => (float) ($n['klasa_hipernapedu'] ?? 1), 'podswietlna_kms' => isset($n['predkosc_podswietlna_kms']) ? (float) $n['predkosc_podswietlna_kms'] : null,
+            'obrot' => isset($n['obrot_deg_na_min']) ? (float) $n['obrot_deg_na_min'] : null, 'jakosc' => $p['jakosc'],
+            'moc_pulpitu' => round(kokpit_moc_reaktora($id) ?? KOKPIT_REAKTOR_MOC_NOM, 4)],
+        'paliwo' => ['stan' => $p['paliwo'], 'maks' => $p['paliwo_maks'], 'na_pc' => $naPc, 'zasieg_pc' => round($p['paliwo'] / $naPc, 1),
+            'do_rezerwy_pc' => round(max(0.0, $p['paliwo'] - $p['paliwo_maks'] * $nastawy['rezerwa'] / 100) / $naPc, 1)],
+        'komputer' => $p['komputer'],
+        'polowa' => ['mechanika' => $mech, 'szansa' => min(90, 45 + 10 * $mech), 'maks' => NAPRAWA_POLOWA_MAKS,
+            'nastepna' => $ost + NAPRAWA_POLOWA_PRZERWA_S > $teraz ? $ost + NAPRAWA_POLOWA_PRZERWA_S : null],
+        'stocznia' => $stocznia, 'alarm' => kokpit_masz_alarm($id)];
+}
+
+function kokpit_masz_dzialaj(array $u, array $o, string $op, array $we): string
+{
+    $id = (int) $o['id'];
+    if ($op === 'nastawy') {
+        $n = kokpit_masz_nastawy_popraw($we['nastawy'] ?? null);
+        zmien(kokpit_masz_dok($id), function (&$x) use ($n) { $x = is_array($x) ? $x : []; $x['nastawy'] = $n; return $x; });
+        return '';
+    }
+    if ($op === 'napraw') {
+        // Naprawa polowa: każdy w kokpicie (to praca rąk z umiejętnością Mechaniki, nie rozkaz).
+        $r = poklad_naprawa_polowa($u, $id, (string) ($we['podzespol'] ?? ''));
+        return $r['udane'] ? "Naprawa udana: {$r['podzespol']} {$r['od']}% → {$r['do']}% (szansa {$r['szansa']}%)."
+            : "Naprawa nieudana: {$r['podzespol']} {$r['od']}% → {$r['do']}%. Spróbuj za 12 godzin.";
+    }
+    if (!kokpit_rozkazy($u, $o)) blad('To decyzja właściciela statku albo jego kapitana.', 403);
+    if ($op === 'stocznia') {
+        if (!function_exists('floty_naprawy_zglos')) blad('Stocznie naprawcze nie są dostępne.');
+        $r = floty_naprawy_zglos((string) $u['login'], [$id]);
+        return 'Statek oddany do naprawy: ' . ($r['naprawa']['stocznia'] ?? 'stocznia') . (isset($r['naprawa']['koniec']) ? ', prognoza końca ' . sl_data_gry((int) $r['naprawa']['koniec']) : '') . '.';
+    }
+    if ($op === 'odbierz') {
+        if (!function_exists('floty_naprawy_przerwij')) blad('Stocznie naprawcze nie są dostępne.');
+        floty_naprawy_przerwij([$id]);
+        return 'Statek odebrany z doku. Naprawione podzespoły zostają naprawione.';
+    }
+    if ($op === 'alarm') {
+        if (!tabela_sql_dostepna('okrety_alarmy')) blad('Alarmy okrętów wymagają migracji 099.');
+        $poziom = (string) ($we['poziom'] ?? '');
+        $db = polaczenie_bazy();
+        if ($poziom === '') {
+            $db->prepare('DELETE FROM okrety_alarmy WHERE obiekt_id = ?')->execute([$id]);
+            return 'Alarm odwołany.';
+        }
+        if (!in_array($poziom, ['zolty', 'czerwony'], true)) blad('Nieznany poziom alarmu.');
+        $powod = mb_substr(trim((string) ($we['powod'] ?? '')) ?: 'Ogłoszony z maszynowni.', 0, 400);
+        $db->prepare('INSERT INTO okrety_alarmy (obiekt_id, poziom, powod, kontakt_json, ogloszono_utc, ogloszony_przez) VALUES (?,?,?,NULL,?,?)
+            ON DUPLICATE KEY UPDATE poziom=VALUES(poziom), powod=VALUES(powod), ogloszono_utc=VALUES(ogloszono_utc), ogloszony_przez=VALUES(ogloszony_przez)')
+            ->execute([$id, $poziom, $powod, czas_utc(czas_teraz()), (string) $u['login']]);
+        return $poziom === 'czerwony' ? 'CZERWONY ALARM ogłoszony.' : 'Żółty alarm ogłoszony.';
+    }
+    blad('Nieznane polecenie maszynowni.');
+}
+
 // ---------- obsługa ----------
 
 // Statek, przy którym postać może pracować na konsoli (w kokpicie), albo odpowiedź bez statku / z odmową.
@@ -885,12 +1005,13 @@ function kokpit_stan(array $u): array
 
 function obsluz_kokpit(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja'], true)) return;
-    if (!in_array($akcja, ['kokpit_biblioteka', 'kokpit_nawigacja'], true) && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
+    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia'], true)) return;
+    if (!in_array($akcja, ['kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia'], true) && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();
     if ($akcja === 'kokpit_stan') odpowiedz(kokpit_stan($u));
     if ($akcja === 'kokpit_biblioteka' && !$post) odpowiedz(kokpit_biblioteka($u));
     if ($akcja === 'kokpit_nawigacja' && !$post) odpowiedz(kokpit_nawigacja($u));
+    if ($akcja === 'kokpit_maszynownia' && !$post) odpowiedz(kokpit_maszynownia($u));
 
     $o = kokpit_statek($u);
     if (!$o) blad("Nie jesteś na pokładzie Kom'rka.", 409);
@@ -907,6 +1028,12 @@ function obsluz_kokpit(string $akcja, bool $post): void
         $we = wejscie();
         $komunikat = kokpit_nawi_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
         odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_nawigacja($u));
+    }
+    if ($akcja === 'kokpit_maszynownia') {
+        // Nastawy i naprawa polowa — każdy w kokpicie; stocznia i alarm — kto steruje statkiem (kokpit_masz_dzialaj).
+        $we = wejscie();
+        $komunikat = kokpit_masz_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
+        odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_maszynownia($u));
     }
     if ($akcja === 'kokpit_reaktor') {
         if (!kokpit_rozkazy($u, $o)) blad('Reaktorem steruje właściciel statku albo jego kapitan.', 403);

@@ -9,6 +9,10 @@
 //   GET  api/?a=kokpit_biblioteka          → stanowisko 6, biblioteka i archiwum: kontakty, planety, frakcje, archiwum,
 //                                          dziennik, migawki taśmy czasu, kartridże (pulpit: js/aplikacje/biblioteka_panel.js)
 //   POST api/?a=kokpit_biblioteka {op, …}  nastawy {nastawy} | skanuj / zapisz / ukryj / przekaz {klucz} | kartridz {id}
+//   GET  api/?a=kokpit_nawigacja           → stanowisko 4, nawigacja automatyczna: ruch, cele, plan lotu (etapy),
+//                                          wyliczenie kursu, nastawy (pulpit: js/aplikacje/nawigacja_panel.js)
+//   POST api/?a=kokpit_nawigacja {op, …}   nastawy {nastawy} | dodaj {rodzaj, cel_id | wariant | lokacja_id} | usun {kod} |
+//                                          wyczysc | wyznacz | start | stop — ruch zwykłymi rozkazami floty_* (bez kolejki)
 //
 // Panel działa w kokpicie (sterowni) statku klasy Kom'rk; poza kokpitem przychodzi tylko `odmowa`.
 // Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
@@ -578,6 +582,290 @@ function kokpit_bibl_dzialaj(array $u, array $o, string $op, array $we): string
     return "Przekazano do: $nazwy.";
 }
 
+// ---------- nawigacja automatyczna (stanowisko 4) ----------
+// Plan lotu z etapów; nawikomputer wyznacza kurs następnego etapu, a pilot (albo auto-etap pulpitu) wydaje go zwykłymi
+// rozkazami ruchu: lot podświetlny (floty_lot), skok (floty_rozkaz), zmiana orbity (floty_dolot), lądowanie
+// (floty_ladowanie). Serwer nie prowadzi kolejki rozkazów: etap „w toku” kończy się, gdy statek przestaje się ruszać.
+// Dokument `kokpit_nawigacja_<id statku>`: etapy, etap w toku, ostatnie wyliczenie, wykonane etapy, nastawy pulpitu.
+
+const KOKPIT_NAWI_ETAPY_MAKS = 12;
+const KOKPIT_NAWI_CELE_MAKS = 24;
+const KOKPIT_NAWI_WYKONANE_MAKS = 6;
+const KOKPIT_NAWI_WYLICZENIE_S = 600;  // wyliczenie kursu ważne tyle sekund gry
+const KOKPIT_NAWI_RODZAJE = ['lot', 'skok', 'orbita', 'ladowanie'];
+
+function kokpit_nawi_dok(int $id): string
+{
+    return 'kokpit_nawigacja_' . $id;
+}
+
+function kokpit_nawi_nastawy_popraw($n): array
+{
+    $n = is_array($n) ? $n : [];
+    $b = fn(string $k, bool $dom) => array_key_exists($k, $n) ? (bool) $n[$k] : $dom;
+    return ['auto' => $b('auto', false), 'wrogowie' => $b('wrogowie', true), 'bliska' => $b('bliska', true), 'uklad' => $b('uklad', true)];
+}
+
+function kokpit_nawi_norm($d): array
+{
+    $d = is_array($d) ? $d : [];
+    $d['nastawy'] = kokpit_nawi_nastawy_popraw($d['nastawy'] ?? null);
+    foreach (['etapy', 'wykonane'] as $k) if (!is_array($d[$k] ?? null)) $d[$k] = [];
+    $d['etapy'] = array_values(array_filter($d['etapy'], fn($e) => is_array($e) && in_array($e['rodzaj'] ?? '', KOKPIT_NAWI_RODZAJE, true)));
+    $d['w_toku'] = is_array($d['w_toku'] ?? null) ? $d['w_toku'] : null;
+    $d['wyliczenie'] = is_array($d['wyliczenie'] ?? null) ? $d['wyliczenie'] : null;
+    return $d;
+}
+
+// Trwający ruch statku: skok, lot podświetlny, zmiana orbity, przejście przez atmosferę, obrót na kurs — albo null.
+function kokpit_nawi_ruch(array $o, int $t): ?array
+{
+    $id = (int) $o['id'];
+    $db = polaczenie_bazy();
+    if (tabela_sql_dostepna('mapa_rozkazy_skokow_jednostki')) {
+        $q = $db->prepare("SELECT r.id, r.wydano_utc, r.wejscie_utc, j.eta_utc, j.wyjscie_x, j.wyjscie_y, j.planeta_id, p.nazwa AS planeta
+            FROM mapa_rozkazy_skokow_jednostki j JOIN mapa_rozkazy_skokow r ON r.id = j.rozkaz_id LEFT JOIN mapa_planety p ON p.id = j.planeta_id
+            WHERE j.obiekt_id = ? AND j.status = 'w_nadprzestrzeni' ORDER BY r.id DESC LIMIT 1");
+        $q->execute([$id]);
+        if ($r = $q->fetch(PDO::FETCH_ASSOC)) {
+            return ['rodzaj' => 'skok', 'rozkaz_id' => (int) $r['id'], 'od' => czas_z_utc((string) $r['wydano_utc']),
+                'wejscie' => $r['wejscie_utc'] ? czas_z_utc((string) $r['wejscie_utc']) : null, 'do' => czas_z_utc((string) $r['eta_utc']),
+                'cel' => $r['planeta'] !== null ? (string) $r['planeta'] : null, 'x' => (float) $r['wyjscie_x'], 'y' => (float) $r['wyjscie_y']];
+        }
+    }
+    $czas = fn(string $k) => !empty($o[$k]) ? czas_z_utc((string) $o[$k]) : 0;
+    if ($czas('lot_do_utc') > $t) {
+        $cel = null;
+        if (!empty($o['lot_cel_planeta_id'])) $cel = (string) (ruch_planeta((string) $o['lot_cel_planeta_id'])['nazwa'] ?? '') ?: null;
+        return ['rodzaj' => 'lot', 'od' => $czas('lot_od_utc'), 'do' => $czas('lot_do_utc'), 'cel' => $cel,
+            'x' => isset($o['lot_cel_x']) ? (float) $o['lot_cel_x'] : null, 'y' => isset($o['lot_cel_y']) ? (float) $o['lot_cel_y'] : null];
+    }
+    if ($czas('podlot_do_utc') > $t) return ['rodzaj' => 'orbita', 'od' => $czas('podlot_od_utc'), 'do' => $czas('podlot_do_utc'), 'cel' => (string) ($o['podlot_cel'] ?? '') ?: null];
+    if ($czas('atm_do_utc') > $t) return ['rodzaj' => 'ladowanie', 'od' => $czas('atm_od_utc') ?: $t, 'do' => $czas('atm_do_utc'), 'cel' => (string) ($o['atm_rodzaj'] ?? '') ?: null];
+    if ($czas('manewr_do_utc') > $t) return ['rodzaj' => 'manewr', 'od' => $czas('manewr_od_utc'), 'do' => $czas('manewr_do_utc'), 'cel' => null];
+    return null;
+}
+
+// Znane planety i księżyce wokół statku: w układzie (lot podświetlny, z położeniem w km od słońca) i poza nim (skok).
+function kokpit_nawi_cele(array $u, array $o, int $t): array
+{
+    if (($o['x'] ?? null) === null || !tabela_sql_dostepna('mapa_planety')) return [];
+    $x0 = (float) $o['x']; $y0 = (float) $o['y'];
+    $widoczne = planety_widoczne_dla($u);
+    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE 1' . planety_sql_odkryte() . ' ORDER BY POW(x-?,2)+POW(y-?,2), id LIMIT 120');
+    $q->execute([$x0, $y0]);
+    $uklad = function_exists('floty_uklad_dostepny') && floty_uklad_dostepny();
+    $w = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
+        $pid = (int) $p['id'];
+        if (!isset($widoczne[$pid])) continue;
+        $pc = hypot((float) $p['x'] - $x0, (float) $p['y'] - $y0);
+        $wUkladzie = $pc < STREFA_UKLADU_PC;
+        $k = null;
+        if ($wUkladzie && $uklad) { try { $k = array_map(fn($v) => round((float) $v), floty_planeta_km($pid, $t)); } catch (Throwable $e) { $k = null; } }
+        $w[] = ['id' => $pid, 'nazwa' => (string) $p['nazwa'], 'x' => (float) $p['x'], 'y' => (float) $p['y'], 'pc' => round($pc, 3),
+            'uklad' => $wUkladzie, 'k' => $k, 'tu' => $pid === (int) ($o['planeta_id'] ?? 0)];
+        if (count($w) >= KOKPIT_NAWI_CELE_MAKS) break;
+    }
+    return $w;
+}
+
+// Planeta, przy której statek będzie po wszystkich etapach (dla lądowisk ostatniego etapu).
+function kokpit_nawi_planeta_konca(array $o, array $etapy): int
+{
+    $p = (int) ($o['planeta_id'] ?? 0);
+    foreach ($etapy as $e) if (in_array($e['rodzaj'], ['lot', 'skok'], true)) $p = (int) ($e['cel_id'] ?? 0);
+    return $p;
+}
+
+// Zamyka etap w toku, gdy statek przestał się ruszać. Zwraca true, gdy coś zmienił.
+function kokpit_nawi_aktualizuj(array &$d, ?array $ruch, int $t): bool
+{
+    $wt = $d['w_toku'];
+    if (!$wt || $ruch !== null || $t < (int) ($wt['od'] ?? 0) + 3) return false;
+    $i = array_search((string) ($wt['etap'] ?? ''), array_column($d['etapy'], 'kod'), true);
+    if ($i !== false) {
+        $e = $d['etapy'][$i];
+        array_splice($d['etapy'], $i, 1);
+        $d['wykonane'][] = ['opis' => kokpit_nawi_opis($e), 'rodzaj' => $e['rodzaj'], 't' => $t];
+        $d['wykonane'] = array_slice($d['wykonane'], -KOKPIT_NAWI_WYKONANE_MAKS);
+    }
+    $d['w_toku'] = null;
+    $d['wyliczenie'] = null;
+    return true;
+}
+
+function kokpit_nawi_opis(array $e): string
+{
+    $w = ['bliska' => 'bliska', 'srednia' => 'średnia', 'daleka' => 'daleka', 'krawedz' => 'krawędź układu'];
+    return match ($e['rodzaj']) {
+        'lot' => 'Lot → ' . ($e['nazwa'] ?? '?'),
+        'skok' => 'Skok → ' . ($e['nazwa'] ?? '?') . ' (' . ($w[$e['wariant'] ?? ''] ?? 'bliska') . ')',
+        'orbita' => 'Orbita: ' . ($w[$e['wariant'] ?? ''] ?? '?'),
+        'ladowanie' => 'Lądowanie: ' . ($e['nazwa'] ?? '?'),
+        default => '?',
+    };
+}
+
+function kokpit_nawigacja(array $u): array
+{
+    $teraz = czas_teraz();
+    if (function_exists('floty_aktualizuj_ruch')) floty_aktualizuj_ruch();
+    $o = kokpit_statek($u);
+    if (!$o) return ['statek' => null, 'teraz' => $teraz];
+    $id = (int) $o['id'];
+    $w = ['teraz' => $teraz, 'statek' => ['id' => $id, 'nazwa' => (string) $o['nazwa'], 'planeta' => (string) ($o['planeta'] ?? '') ?: null,
+        'planeta_id' => (int) ($o['planeta_id'] ?? 0) ?: null, 'x' => isset($o['x']) ? (float) $o['x'] : null, 'y' => isset($o['y']) ? (float) $o['y'] : null,
+        'podejscie' => (function_exists('floty_podejscie_teraz') ? floty_podejscie_teraz($o, $teraz) : null) ?? (($o['podejscie'] ?? '') ?: null),
+        'ladowisko' => !empty($o['ladowisko_id']) ? (string) ($o['ladowisko'] ?? 'lądowisko') : null,
+        'kurs' => function_exists('floty_kurs_teraz') ? round(floty_kurs_teraz($o, $teraz), 1) : (float) ($o['kurs_deg'] ?? 0)]];
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
+    if (!function_exists('floty_lot')) return $w + ['odmowa' => 'Nawikomputer nie ma połączenia z napędem (brak modułu flot).'];
+    $k = null;
+    if (function_exists('floty_uklad_dostepny') && floty_uklad_dostepny() && function_exists('floty_poz_km')) {
+        $poz = function_exists('floty_lot_pozycja') ? floty_lot_pozycja($id, $teraz) : null;
+        $k = $poz && $poz[2] !== null ? [round($poz[2]), round($poz[3])] : floty_poz_km($o, $teraz);
+        if ($poz) { $w['statek']['x'] = $poz[0]; $w['statek']['y'] = $poz[1]; }
+    }
+    $w['statek']['k'] = $k ? array_map(fn($v) => round((float) $v), $k) : null;
+    $ruch = kokpit_nawi_ruch($o, $teraz);
+    $d = kokpit_nawi_norm(wczytaj(kokpit_nawi_dok($id), []));
+    $proba = $d;
+    if (kokpit_nawi_aktualizuj($proba, $ruch, $teraz)) {
+        $d = zmien(kokpit_nawi_dok($id), function (&$x) use ($ruch, $teraz) {
+            $x = kokpit_nawi_norm($x);
+            kokpit_nawi_aktualizuj($x, $ruch, $teraz);
+            return $x;
+        });
+    }
+    [$klasa, $stan, $automat] = floty_komputer([$id]);
+    $konca = kokpit_nawi_planeta_konca($o, $d['etapy']);
+    $ladowiska = $konca && function_exists('ladowanie_ladowiska') && function_exists('ladowanie_dostepne') && ladowanie_dostepne() ? ladowanie_ladowiska($u, $konca) : [];
+    $wyl = $d['wyliczenie'];
+    if ($wyl && ((int) ($wyl['t'] ?? 0) + KOKPIT_NAWI_WYLICZENIE_S < $teraz || ($wyl['etap'] ?? '') !== ($d['etapy'][0]['kod'] ?? ''))) $wyl = null;
+    return $w + ['sterowanie' => kokpit_rozkazy($u, $o), 'komputer' => ['klasa' => $klasa, 'stan' => $stan, 'automat' => $automat],
+        'ruch' => $ruch, 'cele' => kokpit_nawi_cele($u, $o, $teraz), 'ladowiska' => array_map(fn($l) => ['id' => $l['id'], 'nazwa' => $l['nazwa']], $ladowiska),
+        'etapy' => array_map(fn($e) => $e + ['opis' => kokpit_nawi_opis($e)], $d['etapy']), 'w_toku' => $d['w_toku'], 'wyliczenie' => $wyl,
+        'wykonane' => $d['wykonane'], 'nastawy' => $d['nastawy']];
+}
+
+// Wydaje (albo z $plan tylko wylicza) pierwszy etap planu zwykłym rozkazem ruchu.
+function kokpit_nawi_rozkaz(array $u, array $o, array $e, bool $plan): array
+{
+    $id = (int) $o['id'];
+    $t = czas_teraz();
+    if ($e['rodzaj'] === 'skok') {
+        $r = floty_rozkaz((string) $u['login'], ['obiekt_id' => $id, 'cel_planeta' => (string) $e['nazwa'], 'wariant' => (string) ($e['wariant'] ?? 'bliska')] + ($plan ? ['plan' => 1] : []));
+        return ['eta' => (int) $r['eta'], 'wejscie' => (int) ($r['wejscie'] ?? 0), 'obliczenia_s' => (int) ($r['obliczenia_s'] ?? 0),
+            'manewr_s' => (int) ($r['manewr_s'] ?? 0), 'tryb' => (string) ($r['tryb'] ?? ''), 'paliwo' => $r['jednostki'][0]['paliwo'] ?? null];
+    }
+    if (function_exists('floty_blokada_hangaru')) floty_blokada_hangaru([$id]);
+    if ($e['rodzaj'] === 'lot') {
+        $r = floty_lot([$id], ['cel_planeta' => (string) $e['nazwa']] + ($plan ? ['plan' => 1] : []));
+        return ['eta' => (int) $r['eta'], 'km' => (int) ($r['km'] ?? 0), 'predkosc_kms' => (int) ($r['predkosc_kms'] ?? 0), 'manewr_s' => (int) ($r['manewr_s'] ?? 0)];
+    }
+    if ($e['rodzaj'] === 'orbita') {
+        if (empty($o['planeta_id']) && ($e['wariant'] ?? '') !== 'krawedz') blad('Statek nie jest przy planecie: orbitę zmienisz po dolocie.');
+        if ($plan) {
+            $z = (string) ((function_exists('floty_podejscie_teraz') ? floty_podejscie_teraz($o, $t) : null) ?? ($o['podejscie'] ?: 'daleka'));
+            if ($z === $e['wariant']) blad('Statek już jest na tej orbicie.');
+            return ['eta' => $t + (int) round(floty_dolot_minuty($z, (string) $e['wariant'], 90.0) * 60)];
+        }
+        $r = floty_dolot([$id], (string) $e['wariant']);
+        return ['eta' => (int) ($r['koniec'] ?? $t)];
+    }
+    if (empty($o['planeta_id'])) blad('Statek nie jest przy planecie: lądować można po dolocie.');
+    if ($plan) {
+        $l = array_filter(ladowanie_ladowiska($u, (int) $o['planeta_id']), fn($x) => $x['id'] === (int) $e['lokacja_id']);
+        if (!$l) blad('To lądowisko nie leży na planecie, przy której jest statek.');
+        return ['eta' => null];
+    }
+    $r = floty_ladowanie([$id], (int) $e['lokacja_id']);
+    return ['eta' => (int) ($r['koniec'] ?? $t)];
+}
+
+function kokpit_nawi_dzialaj(array $u, array $o, string $op, array $we): string
+{
+    $id = (int) $o['id'];
+    $t = czas_teraz();
+    $dok = kokpit_nawi_dok($id);
+    if ($op === 'nastawy') {
+        $n = kokpit_nawi_nastawy_popraw($we['nastawy'] ?? null);
+        zmien($dok, function (&$x) use ($n) { $x = kokpit_nawi_norm($x); $x['nastawy'] = $n; return $x; });
+        return '';
+    }
+    if (!kokpit_rozkazy($u, $o)) blad('Nawigacją steruje właściciel statku albo jego kapitan.', 403);
+    $d = kokpit_nawi_norm(wczytaj($dok, []));
+    if ($op === 'dodaj') {
+        if (count($d['etapy']) >= KOKPIT_NAWI_ETAPY_MAKS) blad('Plan lotu ma już ' . KOKPIT_NAWI_ETAPY_MAKS . ' etapów.');
+        $rodzaj = (string) ($we['rodzaj'] ?? '');
+        if (!in_array($rodzaj, KOKPIT_NAWI_RODZAJE, true)) blad('Nieznany rodzaj etapu.');
+        $e = ['kod' => bin2hex(random_bytes(4)), 'rodzaj' => $rodzaj];
+        if ($rodzaj === 'lot' || $rodzaj === 'skok') {
+            $pid = (int) ($we['cel_id'] ?? 0);
+            $q = polaczenie_bazy()->prepare('SELECT id, nazwa FROM mapa_planety WHERE id = ?' . planety_sql_odkryte());
+            $q->execute([$pid]);
+            $p = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$p || !mapa_planeta_widoczna($pid, $u)) blad('Nawikomputer nie zna tego celu.');
+            if ($pid === kokpit_nawi_planeta_konca($o, $d['etapy'])) blad('Statek będzie już przy ' . $p['nazwa'] . '.');
+            $e += ['cel_id' => $pid, 'nazwa' => (string) $p['nazwa']];
+            if ($rodzaj === 'skok') $e['wariant'] = in_array($we['wariant'] ?? '', NAV_WARIANTY, true) && $we['wariant'] !== 'krawedz' ? $we['wariant'] : 'bliska';
+        } elseif ($rodzaj === 'orbita') {
+            if (!in_array($we['wariant'] ?? '', NAV_WARIANTY, true)) blad('Wybierz orbitę.');
+            $e['wariant'] = (string) $we['wariant'];
+        } else {
+            $pl = kokpit_nawi_planeta_konca($o, $d['etapy']);
+            $l = $pl ? array_values(array_filter(ladowanie_ladowiska($u, $pl), fn($x) => $x['id'] === (int) ($we['lokacja_id'] ?? 0))) : [];
+            if (!$l) blad('Nie znasz takiego lądowiska przy planecie końca trasy.');
+            $e += ['lokacja_id' => $l[0]['id'], 'nazwa' => $l[0]['nazwa']];
+        }
+        zmien($dok, function (&$x) use ($e) { $x = kokpit_nawi_norm($x); $x['etapy'][] = $e; return $x; });
+        return 'Dodano etap: ' . kokpit_nawi_opis($e) . '.';
+    }
+    if ($op === 'usun') {
+        $kod = (string) ($we['kod'] ?? '');
+        if ($d['w_toku'] && ($d['w_toku']['etap'] ?? '') === $kod) blad('Ten etap jest w toku. Najpierw go przerwij.');
+        $usuniety = null;
+        zmien($dok, function (&$x) use ($kod, &$usuniety) {
+            $x = kokpit_nawi_norm($x);
+            foreach ($x['etapy'] as $i => $e) if ($e['kod'] === $kod) { $usuniety = $e; array_splice($x['etapy'], $i, 1); break; }
+            return $x;
+        });
+        if (!$usuniety) blad('Nie ma takiego etapu.');
+        return 'Usunięto etap: ' . kokpit_nawi_opis($usuniety) . '.';
+    }
+    if ($op === 'wyczysc') {
+        zmien($dok, function (&$x) { $x = kokpit_nawi_norm($x); $x['etapy'] = $x['w_toku'] ? array_values(array_filter($x['etapy'], fn($e) => $e['kod'] === $x['w_toku']['etap'])) : []; $x['wyliczenie'] = null; return $x; });
+        return 'Plan lotu wyczyszczony.';
+    }
+    if ($op === 'stop') {
+        $ruch = kokpit_nawi_ruch($o, $t);
+        if (!$ruch) blad('Statek się nie rusza.');
+        if ($ruch['rodzaj'] === 'skok') floty_przerwij_skok($u, (int) $ruch['rozkaz_id']);
+        elseif ($ruch['rodzaj'] === 'lot') floty_lot_przerwij([$id]);
+        else blad('Tego manewru nie da się przerwać — poczekaj do końca.');
+        zmien($dok, function (&$x) { $x = kokpit_nawi_norm($x); $x['w_toku'] = null; $x['wyliczenie'] = null; return $x; });
+        return $ruch['rodzaj'] === 'skok' ? 'Przerwanie skoku: nawikomputer liczy wyjście awaryjne.' : 'Lot przerwany.';
+    }
+    if ($op !== 'wyznacz' && $op !== 'start') blad('Nieznane polecenie nawikomputera.');
+    $e = $d['etapy'][0] ?? null;
+    if (!$e) blad('Plan lotu jest pusty. Dodaj etap.');
+    if ($d['w_toku']) blad('Etap jest w toku. Poczekaj na koniec albo go przerwij.');
+    if (kokpit_nawi_ruch($o, $t)) blad('Statek jest w ruchu. Poczekaj na koniec manewru.');
+    if ($op === 'wyznacz') {
+        $r = kokpit_nawi_rozkaz($u, $o, $e, true);
+        zmien($dok, function (&$x) use ($r, $e, $t) { $x = kokpit_nawi_norm($x); $x['wyliczenie'] = $r + ['etap' => $e['kod'], 't' => $t]; return $x; });
+        return 'Kurs wyznaczony: ' . kokpit_nawi_opis($e) . ($r['eta'] ? ', ETA ' . sl_data_gry((int) $r['eta']) : '') . '.';
+    }
+    $wyl = $d['wyliczenie'];
+    if ($e['rodzaj'] === 'skok' && (!$wyl || ($wyl['etap'] ?? '') !== $e['kod'] || (int) $wyl['t'] + KOKPIT_NAWI_WYLICZENIE_S < $t)) {
+        blad('Skok wymaga świeżo wyznaczonego kursu. Wciśnij „Wyznacz kurs”.');
+    }
+    $r = kokpit_nawi_rozkaz($u, $o, $e, false);
+    zmien($dok, function (&$x) use ($e, $t, $r) { $x = kokpit_nawi_norm($x); $x['w_toku'] = ['etap' => $e['kod'], 'od' => $t, 'eta' => $r['eta']]; $x['wyliczenie'] = null; return $x; });
+    return 'Start: ' . kokpit_nawi_opis($e) . '.';
+}
+
 // ---------- obsługa ----------
 
 // Statek, przy którym postać może pracować na konsoli (w kokpicie), albo odpowiedź bez statku / z odmową.
@@ -597,11 +885,12 @@ function kokpit_stan(array $u): array
 
 function obsluz_kokpit(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka'], true)) return;
-    if ($akcja !== 'kokpit_biblioteka' && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
+    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja'], true)) return;
+    if (!in_array($akcja, ['kokpit_biblioteka', 'kokpit_nawigacja'], true) && $post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();
     if ($akcja === 'kokpit_stan') odpowiedz(kokpit_stan($u));
     if ($akcja === 'kokpit_biblioteka' && !$post) odpowiedz(kokpit_biblioteka($u));
+    if ($akcja === 'kokpit_nawigacja' && !$post) odpowiedz(kokpit_nawigacja($u));
 
     $o = kokpit_statek($u);
     if (!$o) blad("Nie jesteś na pokładzie Kom'rka.", 409);
@@ -612,6 +901,12 @@ function obsluz_kokpit(string $akcja, bool $post): void
         $we = wejscie();
         $komunikat = kokpit_bibl_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
         odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_biblioteka($u));
+    }
+    if ($akcja === 'kokpit_nawigacja') {
+        // Nastawy pulpitu zmienia każdy w kokpicie; rozkazy ruchu — tylko kto steruje statkiem (kokpit_nawi_dzialaj).
+        $we = wejscie();
+        $komunikat = kokpit_nawi_dzialaj($u, $o, (string) ($we['op'] ?? 'nastawy'), $we);
+        odpowiedz(['ok' => true, 'komunikat' => $komunikat] + kokpit_nawigacja($u));
     }
     if ($akcja === 'kokpit_reaktor') {
         if (!kokpit_rozkazy($u, $o)) blad('Reaktorem steruje właściciel statku albo jego kapitan.', 403);

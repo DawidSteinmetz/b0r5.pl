@@ -1,6 +1,6 @@
 // Stanowiska kokpitu Kom'rka: jeden widok (gwiazdy za szybą, okno kokpitu, pulpit) i siedem stanowisk przełączanych
 // strzałką w prawo (z ostatniego wraca na pierwsze): 1 osłony (kokpit_panel.js), 2 reaktor (reaktor_panel.js),
-// 3–5 wolne, 6 biblioteka i archiwum (biblioteka_panel.js, dane z kokpit_biblioteka), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
+// 3 i 5 wolne, 4 nawigacja automatyczna (nawigacja_panel.js, dane z kokpit_nawigacja), 6 biblioteka i archiwum (biblioteka_panel.js, dane z kokpit_biblioteka), 7 wolne. Aplikacje Kokpit i Reaktor otwierają ten widok
 // na swoim stanowisku. Dane: api/kokpit.php — kokpit_stan co ODSWIEZ_MS; każdy pulpit zapisuje swoje nastawy po chwili
 // od ruchu kontrolką (kilka ruchów = jeden zapis), a własny ruch wygrywa z odczytem, dopóki się nie zapisze.
 
@@ -9,6 +9,7 @@ import { api } from '../rdzen/api.js';
 import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK } from './kokpit_panel.js';
 import { utworzPanelReaktora } from './reaktor_panel.js';
 import { utworzPanelBiblioteki } from './biblioteka_panel.js';
+import { utworzPanelNawigacji } from './nawigacja_panel.js';
 
 const ODSWIEZ_MS = 6000;
 const ZAPIS_PO_MS = 400;
@@ -50,7 +51,15 @@ export const STANOWISKA = [
     },
     poZapisie: (d, r) => { if (d.reaktor) d.reaktor.moc = r.moc; } },
   { id: 'wolne3', nazwa: 'Wolne' },
-  { id: 'wolne4', nazwa: 'Wolne' },
+  // Nawigacja automatyczna: plan lotu i rozkazy ruchu przez srodki.akcja; radar z kokpit_stan do ostrzeżeń.
+  { id: 'nawigacja', nazwa: 'Nawigacja automatyczna', klucz: 'nawigacja', zrodlo: 'kokpit_nawigacja', zapis: 'kokpit_nawigacja', wysoki: 2,
+    blad: 'Nie udało się zapisać nastaw nawigacji.', podglad: 'Podgląd: nawigacją steruje właściciel statku albo kapitan.',
+    utworz: (svg, zmiana, srodki) => utworzPanelNawigacji(svg, { zmiana, akcja: srodki.akcja }),
+    dane: (d, nastawy, pobrano) => {
+      const n = d.nawigacja;
+      return { nastawy, dane: n, radar: d.radar, teraz: n.teraz + (Date.now() - (n._pobrano || pobrano)) / 1000 };
+    },
+    poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.nawigacja = r; } } },
   { id: 'wolne5', nazwa: 'Wolne' },
   // Biblioteka ma własne źródło danych (pobierane, gdy stanowisko jest na wierzchu) i działania przez srodki.akcja.
   { id: 'archiwum', nazwa: 'Biblioteka i archiwum', klucz: 'biblioteka', zrodlo: 'kokpit_biblioteka', zapis: 'kokpit_biblioteka', wysoki: true,
@@ -136,7 +145,8 @@ export function uruchomKokpit(w, start = 0) {
     miejsce.append(svg);
     i = k;
     const s = st();
-    miejsce.classList.toggle('kokpit-panel-wysoki', !!s.wysoki);
+    miejsce.classList.toggle('kokpit-panel-wysoki', s.wysoki === true);
+    miejsce.classList.toggle('kokpit-panel-najwyzszy', s.wysoki === 2);
     const srodki = {
       akcja: (op, dane) => api(s.zapis, { op, ...dane }).then((r) => { if (zywy && d) { s.poZapisie(d, r); odswiezPanel(); } return r; }),
       odswiez: () => wczytaj(),

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#05080a">
+  <title>Nawigacja automatyczna Kom'rka — podgląd z symulacją</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #020405; overflow: hidden; }
+    #okno { position: absolute; inset: 0; background: radial-gradient(ellipse at 62% 30%, #1a2a3a 0, #050a12 45%, #010203 100%); }
+    #gwiazdy { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #kokpit { position: absolute; left: 50%; top: 0; height: 100%; transform: translateX(-50%); pointer-events: none; }
+    #przyciemnienie { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 30%, rgba(0,0,0,.65) 70%); pointer-events: none; }
+    #panel { position: absolute; left: 50%; bottom: 1vh; transform: translateX(-50%); width: min(96vw, 132vh); filter: drop-shadow(0 -10px 30px rgba(0,0,0,.8)); }
+    #panel svg { display: block; width: 100%; height: auto; }
+    #legenda { position: absolute; top: 10px; left: 12px; color: #ffb347; font: 12px Consolas, monospace; background: rgba(0,0,0,.6); padding: 6px 10px; border: 1px solid #5a3d14; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="okno"><canvas id="gwiazdy"></canvas><img id="kokpit" alt=""><div id="przyciemnienie"></div></div>
+  <div id="panel"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div id="legenda">Kom'rk · podgląd nawigacji automatycznej (dane symulowane, czas ×20; w grze: stanowisko 4 kokpitu)</div>
+<script type="module">
+// Podgląd pulpitu nawigacji (js/aplikacje/nawigacja_panel.js) bez serwera: plan, kursy i ruch symulowane w tej karcie.
+import { utworzPanelNawigacji, NASTAWY_DOMYSLNE, poprawNastawy } from '../js/aplikacje/nawigacja_panel.js';
+import { gwiazdyZaSzyba, OKNO_KOMRK } from '../js/aplikacje/kokpit_panel.js';
+
+document.getElementById('kokpit').src = OKNO_KOMRK;
+gwiazdyZaSzyba(document.getElementById('gwiazdy'));
+const START = Date.now(), T0 = Math.floor(START / 1000);
+const PRZYSP = 20;                                   // symulowany czas gry płynie 20× szybciej
+const teraz = () => Math.floor(T0 + ((Date.now() - START) / 1000) * PRZYSP);
+const AU = 149597870.7;
+const UKLAD = { x: 120.4, y: -36.2 };
+const kat = (st, au) => [Math.cos(st * Math.PI / 180) * au * AU, Math.sin(st * Math.PI / 180) * au * AU];
+const CELE = [
+  { id: 5, nazwa: 'Corellia', au: 1.0, st: 40 }, { id: 6, nazwa: 'Selonia', au: 1.4, st: 150 }, { id: 7, nazwa: 'Talus', au: 2.1, st: 250 },
+  { id: 8, nazwa: 'Tralus', au: 2.15, st: 262 }, { id: 9, nazwa: 'Drall', au: 0.7, st: 310 },
+].map((c) => ({ id: c.id, nazwa: c.nazwa, x: UKLAD.x, y: UKLAD.y, pc: 0.001, uklad: true, k: kat(c.st, c.au), tu: c.id === 5 }))
+  .concat([['Kessel', 3.1, 2.4], ['Nar Shaddaa', -2.6, 4.2], ['Ord Mantell', 5.8, -1.1], ['Duro', -0.9, -2.2], ['Tatooine', 9.5, 6.3], ['Alderaan', -7.2, -3.4]]
+    .map(([nazwa, dx, dy], i) => ({ id: 20 + i, nazwa, x: UKLAD.x + dx, y: UKLAD.y + dy, pc: +Math.hypot(dx, dy).toFixed(3), uklad: false, k: null, tu: false })));
+const S = {
+  nastawy: NASTAWY_DOMYSLNE(), etapy: [], w_toku: null, wyliczenie: null, wykonane: [], ruch: null, n: 0,
+  statek: { id: 1, nazwa: 'Iskra', planeta: 'Corellia', planeta_id: 5, x: UKLAD.x, y: UKLAD.y, k: CELE[0].k, kurs: 75, podejscie: 'daleka' },
+};
+const LADOWISKA = { 5: [{ id: 501, nazwa: 'Coronet — port kosmiczny' }, { id: 502, nazwa: 'Tyrena — lądowisko 4' }], 6: [{ id: 601, nazwa: 'Hapkin — lądowisko' }],
+  20: [{ id: 2001, nazwa: 'Kessel — kopalnie' }], 21: [{ id: 2101, nazwa: 'Nar Shaddaa — Księżyc Przemytników' }] };
+const W_NAZWA = { bliska: 'bliska', srednia: 'średnia', daleka: 'daleka', krawedz: 'krawędź układu' };
+const opis = (e) => ({ lot: `Lot → ${e.nazwa}`, skok: `Skok → ${e.nazwa} (${W_NAZWA[e.wariant]})`, orbita: `Orbita: ${W_NAZWA[e.wariant]}`, ladowanie: `Lądowanie: ${e.nazwa}` })[e.rodzaj];
+const planetaKonca = () => S.etapy.reduce((p, e) => (e.cel_id ? e.cel_id : p), S.statek.planeta_id);
+const cele = () => CELE.map((c) => ({ ...c, tu: c.id === S.statek.planeta_id }));
+
+function aktualizuj() {
+  const t = teraz();
+  if (S.ruch && t >= S.ruch.do) {
+    const e = S.etapy.find((x) => x.kod === S.w_toku?.etap);
+    if (e?.cel_id) {
+      const c = CELE.find((x) => x.id === e.cel_id);
+      Object.assign(S.statek, { planeta: c.nazwa, planeta_id: c.id, x: c.x, y: c.y, k: c.k || kat(Math.random() * 360, 1.2) });
+      if (!c.uklad) { // nowy układ: przesuń „ten układ” do celu
+        for (const q of CELE) if (q.uklad) { q.x = c.x; q.y = c.y; }
+      }
+    }
+    S.ruch = null;
+  }
+  if (S.w_toku && !S.ruch && t > S.w_toku.od + 3) {
+    const i = S.etapy.findIndex((x) => x.kod === S.w_toku.etap);
+    if (i >= 0) { const [e] = S.etapy.splice(i, 1); S.wykonane.push({ opis: opis(e), rodzaj: e.rodzaj, t }); }
+    S.w_toku = null; S.wyliczenie = null;
+  }
+  if (S.ruch && S.ruch.rodzaj === 'lot' && S.ruch.k0) {
+    const f = Math.min(1, (t - S.ruch.od) / (S.ruch.do - S.ruch.od));
+    S.statek.k = [S.ruch.k0[0] + (S.ruch.k1[0] - S.ruch.k0[0]) * f, S.ruch.k0[1] + (S.ruch.k1[1] - S.ruch.k0[1]) * f];
+  }
+}
+function stan() {
+  aktualizuj();
+  const t = teraz();
+  const wyl = S.wyliczenie && S.wyliczenie.etap === S.etapy[0]?.kod && S.wyliczenie.t + 600 > t ? S.wyliczenie : null;
+  return {
+    teraz: t, statek: { ...S.statek }, sterowanie: true, komputer: { klasa: 3, stan: 'sprawny', automat: true },
+    ruch: S.ruch ? { ...S.ruch, k0: undefined, k1: undefined } : null, cele: cele(), ladowiska: LADOWISKA[planetaKonca()] || [],
+    etapy: S.etapy.map((e) => ({ ...e, opis: opis(e) })), w_toku: S.w_toku, wyliczenie: wyl, wykonane: S.wykonane, nastawy: S.nastawy,
+  };
+}
+function plan(e) {
+  const t = teraz();
+  if (S.ruch) throw new Error('Statek jest w ruchu. Poczekaj na koniec manewru.');
+  if (e.rodzaj === 'skok') { const c = CELE.find((x) => x.id === e.cel_id); return { eta: t + 1800 + Math.round(c.pc * 2400), wejscie: t + 300, obliczenia_s: 180, manewr_s: 120, tryb: 'automat', paliwo: +(c.pc * 3.2).toFixed(1) }; }
+  if (e.rodzaj === 'lot') {
+    const c = CELE.find((x) => x.id === e.cel_id);
+    const km = Math.hypot(c.k[0] - S.statek.k[0], c.k[1] - S.statek.k[1]);
+    return { eta: t + Math.round(km / 9000) + 120, km: Math.round(km), predkosc_kms: 9000, manewr_s: 60 };
+  }
+  if (e.rodzaj === 'orbita') { if (e.wariant === S.statek.podejscie) throw new Error('Statek już jest na tej orbicie.'); return { eta: t + 900 }; }
+  if (!(LADOWISKA[S.statek.planeta_id] || []).some((l) => l.id === e.lokacja_id)) throw new Error('To lądowisko nie leży na planecie, przy której jest statek.');
+  return { eta: null };
+}
+async function akcja(op, dane = {}) {
+  await new Promise((r) => setTimeout(r, 200));
+  aktualizuj();
+  const t = teraz();
+  let komunikat = '';
+  if (op === 'dodaj') {
+    if (S.etapy.length >= 12) throw new Error('Plan lotu ma już 12 etapów.');
+    const e = { kod: (++S.n).toString(16), rodzaj: dane.rodzaj };
+    if (dane.cel_id) { const c = CELE.find((x) => x.id === dane.cel_id); if (c.id === planetaKonca()) throw new Error(`Statek będzie już przy ${c.nazwa}.`); Object.assign(e, { cel_id: c.id, nazwa: c.nazwa }); }
+    if (dane.wariant) e.wariant = dane.wariant;
+    if (dane.lokacja_id) { const l = (LADOWISKA[planetaKonca()] || []).find((x) => x.id === dane.lokacja_id); if (!l) throw new Error('Nie znasz takiego lądowiska przy planecie końca trasy.'); Object.assign(e, { lokacja_id: l.id, nazwa: l.nazwa }); }
+    S.etapy.push(e); komunikat = `Dodano etap: ${opis(e)}.`;
+  } else if (op === 'usun') {
+    const i = S.etapy.findIndex((x) => x.kod === dane.kod);
+    if (S.w_toku?.etap === dane.kod) throw new Error('Ten etap jest w toku. Najpierw go przerwij.');
+    const [e] = S.etapy.splice(i, 1); komunikat = `Usunięto etap: ${opis(e)}.`;
+  } else if (op === 'wyczysc') { S.etapy = S.etapy.filter((e) => e.kod === S.w_toku?.etap); S.wyliczenie = null; komunikat = 'Plan lotu wyczyszczony.'; }
+  else if (op === 'stop') {
+    if (!S.ruch) throw new Error('Statek się nie rusza.');
+    if (S.ruch.rodzaj !== 'lot' && S.ruch.rodzaj !== 'skok') throw new Error('Tego manewru nie da się przerwać — poczekaj do końca.');
+    komunikat = S.ruch.rodzaj === 'skok' ? 'Przerwanie skoku: nawikomputer liczy wyjście awaryjne.' : 'Lot przerwany.';
+    S.ruch = null; S.w_toku = null; S.wyliczenie = null;
+  } else if (op === 'wyznacz' || op === 'start') {
+    const e = S.etapy[0];
+    if (!e) throw new Error('Plan lotu jest pusty. Dodaj etap.');
+    if (S.w_toku) throw new Error('Etap jest w toku. Poczekaj na koniec albo go przerwij.');
+    const r = plan(e);
+    if (op === 'wyznacz') { S.wyliczenie = { ...r, etap: e.kod, t }; komunikat = `Kurs wyznaczony: ${opis(e)}${r.eta ? '' : ''}.`; }
+    else {
+      if (e.rodzaj === 'skok' && !(S.wyliczenie?.etap === e.kod)) throw new Error('Skok wymaga świeżo wyznaczonego kursu. Wciśnij „Wyznacz kurs”.');
+      const c = e.cel_id ? CELE.find((x) => x.id === e.cel_id) : null;
+      const doT = r.eta ?? t + 240;
+      S.ruch = e.rodzaj === 'skok' ? { rodzaj: 'skok', od: t, wejscie: r.wejscie, do: doT, cel: c.nazwa, x: c.x, y: c.y }
+        : e.rodzaj === 'lot' ? { rodzaj: 'lot', od: t, do: doT, cel: c.nazwa, x: c.x, y: c.y, k0: S.statek.k, k1: c.k }
+        : e.rodzaj === 'orbita' ? { rodzaj: 'orbita', od: t, do: doT, cel: e.wariant } : { rodzaj: 'ladowanie', od: t, do: doT, cel: 'lądowanie' };
+      if (e.rodzaj === 'orbita') S.statek.podejscie = e.wariant;
+      S.w_toku = { etap: e.kod, od: t, eta: doT }; S.wyliczenie = null; komunikat = `Start: ${opis(e)}.`;
+    }
+  }
+  odswiez();
+  return { ok: true, komunikat, ...stan() };
+}
+const RADAR = { zasieg_pc: 1.5, kontakty: [{ klucz: 's101', nazwa: 'Mściciel', strona: 'wrog', pc: 0.6, namiar: 40 }, { klucz: 's103', nazwa: 'Tantive VI', strona: 'sojusznik', pc: 0.3, namiar: 200 }] };
+const panel = utworzPanelNawigacji(document.getElementById('svg'), { zmiana: (n) => { S.nastawy = poprawNastawy(n); odswiez(); }, akcja });
+function odswiez() { const d = stan(); panel.ustaw({ nastawy: S.nastawy, dane: d, teraz: d.teraz, radar: RADAR }); }
+// startowy plan: skok na Kessel i lądowanie
+S.etapy.push({ kod: 'a1', rodzaj: 'lot', cel_id: 6, nazwa: 'Selonia' }, { kod: 'a2', rodzaj: 'skok', cel_id: 20, nazwa: 'Kessel', wariant: 'bliska' }, { kod: 'a3', rodzaj: 'ladowanie', lokacja_id: 2001, nazwa: 'Kessel — kopalnie' });
+odswiez();
+setInterval(odswiez, 2000);
+window.panel = panel; window.S = S;
+</script>
+</body>
+</html>

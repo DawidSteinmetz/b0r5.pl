@@ -221,7 +221,7 @@ function mapa_kurs_sql(): string
     return ',m.kurs_deg,m.kurs_start_deg,m.kurs_cel_deg,m.manewr_od_utc,m.manewr_do_utc'
         . (floty_orbita_dostepna() ? ',m.orbita_deg,m.rozbity' : '')
         . (mapa_frakcja_dostepna() ? ',m.frakcja' : '')
-        . (floty_nawigacja_dostepna() ? ',m.podejscie' : '')
+        . (floty_nawigacja_dostepna() ? ',m.podejscie,m.podlot_start,m.podlot_cel,m.podlot_od_utc,m.podlot_do_utc' : '')
         . (mapa_dlugosc_dostepna() ? ',m.dlugosc_m' : '')
         . (function_exists('floty_lot_dostepny') && floty_lot_dostepny()
             ? ',m.lot_start_x,m.lot_start_y,m.lot_cel_x,m.lot_cel_y,m.lot_cel_planeta_id,m.lot_km,m.lot_od_utc,m.lot_do_utc,(SELECT nazwa FROM mapa_planety WHERE id=m.lot_cel_planeta_id) AS lot_cel_planeta' : '')
@@ -261,6 +261,11 @@ function mapa_kurs_pola(array $r): array
     }
     if (!empty($r['frakcja'])) $w['frakcja'] = $r['frakcja'];
     if (!empty($r['podejscie'])) $w['podejscie'] = $r['podejscie'];
+    // Dolot na inny wariant orbity (api/floty.php floty_dolot): po obrocie (manewr) okręt leci po promieniu orbity
+    // od wariantu `z` do `na`; mapa i okno liczą promień z czasu tak samo (js/rdzen/orbity.js).
+    if (!empty($r['podlot_do_utc']) && !empty($r['podlot_start']) && !empty($r['podlot_cel'])) {
+        $w['dolot'] = ['z' => $r['podlot_start'], 'na' => $r['podlot_cel'], 'od' => czas_z_utc((string) $r['podlot_od_utc']), 'do' => czas_z_utc((string) $r['podlot_do_utc'])];
+    }
     if (!empty($r['dlugosc_m'])) $w['dlugosc_m'] = (float) $r['dlugosc_m'];
     if (!empty($r['lot_do_utc'])) {
         // Lot podświetlny: tablet przesuwa znacznik po linii lotu (w układzie: między planetą a księżycem).

@@ -18,6 +18,7 @@
 
 import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
 import { terazMs, terazData } from './narzedzia.js';
+import { promienDolotu, NISKA_ORBITA_KM } from './orbity.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import './planety/lot_nad.js';           // ustawia globalThis.LotNad
 
@@ -390,6 +391,13 @@ export function utworzScene(canvas) {
         return { ...v, orbita: p.kat0 + luk * f, wysokosc_km: Math.max(50, p.r0 + (p.r1 - p.r0) * f - Rp) };
       }
       if (v.dok) return { ...v, orbita: v.dok.kat, wysokosc_km: v.dok.wysokosc_km };
+    }
+    // Dolot na inny wariant orbity: wysokość z czasu (ten sam promień co znacznik na mapie, js/rdzen/orbity.js),
+    // więc planeta płynnie rośnie albo maleje; obrót dziobu przed dolotem i po nim to zwykły manewr.
+    if (v?.dolot && v.cykl) {
+      const Rp = (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2;
+      const r = promienDolotu(Rp, v.dolot, (terazMs() + (stan.przesuniecie || 0)) / 1000);
+      if (r != null) return { ...v, wysokosc_km: r - Rp };
     }
     // Lot nad współrzędne (api/lot_nad.php): miejsce, szerokość i kurs z czasu. Kursu nie ma, gdy przejął go inny rozkaz.
     if (v?.lot_nad && v.cykl && !v.slonce && !v.podswietlny && stan.scena !== 'nadswietlna') {
@@ -1021,7 +1029,12 @@ export function utworzScene(canvas) {
     const r = d / 2;
     // Położenie: duża planeta wchodzi od dołu ekranu, mała wisi z boku. Z mostka: tam, gdzie
     // wskazuje kierunek na planetę względem dziobu (za plecami — nie widać jej wcale).
-    const blisko = stan.odleglosc === 'blisko';
+    // W dolocie położenie przechodzi płynnie: z bliskiej orbity planeta wypełnia dół okna, od 1,5 promienia — wisi na wprost.
+    const srPl = Number(stan.widok?.cykl?.srednica_km) || SREDNICA_DOMYSLNA_KM;
+    const nisko = stan.widok?.dolot
+      ? Math.max(0, Math.min(1, 1 - (wysokoscOrbity(srPl) - NISKA_ORBITA_KM) / Math.max(1, srPl * 0.75 - NISKA_ORBITA_KM)))
+      : stan.odleglosc === 'blisko' ? 1 : 0;
+    const blisko = nisko > 0.5;
     const k = kierunki();
     let cx = blisko ? w * 0.62 : w * 0.68;
     if (k) {
@@ -1030,7 +1043,8 @@ export function utworzScene(canvas) {
       cx = xKierunku(k.kurs, k.doPlanety);
     }
     // Z okna mostka planeta na wprost wisi dokładnie w środku okna (0,46 = środek pasa 0,08–0,84).
-    const cy = blisko ? yWidoku(0.98) : yWidoku(stan.okno ? 0.46 : 0.55);
+    const naWprost = stan.okno ? 0.46 : 0.55;
+    const cy = yWidoku(naWprost + (0.98 - naWprost) * nisko);
     const skala = 0.85 + 0.15 * pojawienie;
     const R = r * skala;
     if (cx + R * 1.3 < 0 || cx - R * 1.3 > w) return;

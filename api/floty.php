@@ -52,6 +52,19 @@ function floty_dolot_minuty(string $z, string $do, float $obrot): float
     return $suma * max(0.5, min(1.5, 45 / max(1.0, $obrot)));
 }
 
+// Dolot na wyższą orbitę (dalej od planety)? Wtedy okręt leci dziobem od planety, inaczej dziobem ku niej.
+function floty_dolot_na_zewnatrz(string $z, string $do): bool
+{
+    $kolej = ['krawedz', 'daleka', 'srednia', 'bliska'];
+    return array_search($do, $kolej, true) < array_search($z, $kolej, true);
+}
+
+// Miejsce na orbicie (°): zapisane albo — bez zapisu — po stronie przeciwnej do dziobu (jak na mapie).
+function floty_dolot_orbita(array $o, int $teraz): float
+{
+    return ($o['orbita_deg'] ?? null) !== null ? (float) $o['orbita_deg'] : floty_kat(floty_kurs_teraz($o, $teraz) + 180);
+}
+
 // Gdzie w układzie jest okręt teraz (z trwającym dolotem: etap osiągnięty do tej chwili).
 function floty_podejscie_teraz(array $o, int $teraz): ?string
 {
@@ -116,7 +129,8 @@ function floty_dolot(array $odbiorcy, string $cel): array
     if ($q->fetchColumn()) blad('Jednostki wykonujące skok nie zmienią teraz orbity.');
     floty_blokada_ladowiska($odbiorcy);
     floty_blokada_lotu($odbiorcy);
-    $q = $db->prepare("SELECT o.id,o.nazwa,o.planeta_id,o.rozbity,o.podejscie,o.podlot_start,o.podlot_cel,o.podlot_od_utc,o.podlot_do_utc,
+    $kurs = floty_kurs_dostepny() ? ',o.kurs_deg,o.kurs_start_deg,o.kurs_cel_deg,o.manewr_od_utc,o.manewr_do_utc' . (floty_orbita_dostepna() ? ',o.orbita_deg' : '') : '';
+    $q = $db->prepare("SELECT o.id,o.nazwa,o.planeta_id,o.rozbity,o.podejscie,o.podlot_start,o.podlot_cel,o.podlot_od_utc,o.podlot_do_utc{$kurs},
             COALESCE(n.obrot_deg_na_min,90) AS obrot FROM mapa_obiekty o LEFT JOIN mapa_naped_jednostki n ON n.obiekt_id=o.id
         WHERE o.id IN ($marks) AND o.aktywny=1");
     $q->execute($odbiorcy);
@@ -136,9 +150,17 @@ function floty_dolot(array $odbiorcy, string $cel): array
                 $db->prepare('UPDATE mapa_obiekty SET podejscie=?, podlot_start=NULL, podlot_cel=NULL, podlot_od_utc=NULL, podlot_do_utc=NULL WHERE id=?')->execute([$cel, $j['id']]);
                 continue;
             }
-            $do = $teraz + czas_trwania($minuty);
+            // Najpierw obrót na kurs dolotu (manewr: mapa i okno obracają dziób), potem lot po promieniu orbity.
+            $od = $teraz;
+            if ($kurs !== '') {
+                $k0 = floty_kurs_teraz($j, $teraz);
+                $kursDolotu = floty_kat(floty_dolot_orbita($j, $teraz) + (floty_dolot_na_zewnatrz($start, $cel) ? 0 : 180));
+                $od = $teraz + floty_czas_manewru(floty_kat_roznica($k0, $kursDolotu), $obrot);
+                floty_ustaw_manewr($db, (int) $j['id'], $k0, $kursDolotu, $teraz, $od);
+            }
+            $do = $od + czas_trwania($minuty);
             $db->prepare('UPDATE mapa_obiekty SET podlot_start=?, podlot_cel=?, podlot_od_utc=?, podlot_do_utc=? WHERE id=?')
-                ->execute([$start, $cel, czas_utc($teraz), czas_utc($do), $j['id']]);
+                ->execute([$start, $cel, czas_utc($od), czas_utc($do), $j['id']]);
             $koniec = max($koniec, $do);
         }
         $db->commit();
@@ -1142,8 +1164,22 @@ function floty_domknij_manewry(): void
     polaczenie_bazy()->prepare('UPDATE mapa_obiekty SET kurs_deg=kurs_cel_deg, kurs_start_deg=NULL, kurs_cel_deg=NULL, manewr_od_utc=NULL, manewr_do_utc=NULL
         WHERE manewr_do_utc IS NOT NULL AND manewr_do_utc <= ?')->execute([czas_utc(czas_teraz())]);
     if (floty_nawigacja_dostepna()) {
-        polaczenie_bazy()->prepare('UPDATE mapa_obiekty SET podejscie=podlot_cel, podlot_start=NULL, podlot_cel=NULL, podlot_od_utc=NULL, podlot_do_utc=NULL
-            WHERE podlot_do_utc IS NOT NULL AND podlot_do_utc <= ?')->execute([czas_utc(czas_teraz())]);
+        $db = polaczenie_bazy();
+        $orb = floty_orbita_dostepna() ? ',o.orbita_deg' : '';
+        $q = $db->prepare("SELECT o.id,o.podlot_start,o.podlot_cel,o.podlot_do_utc,o.kurs_deg{$orb},COALESCE(n.obrot_deg_na_min,90) AS obrot
+            FROM mapa_obiekty o LEFT JOIN mapa_naped_jednostki n ON n.obiekt_id=o.id WHERE o.podlot_do_utc IS NOT NULL AND o.podlot_do_utc <= ?");
+        $q->execute([czas_utc(czas_teraz())]);
+        $koniec = $db->prepare('UPDATE mapa_obiekty SET podejscie=podlot_cel, podlot_start=NULL, podlot_cel=NULL, podlot_od_utc=NULL, podlot_do_utc=NULL WHERE id=?');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $o) {
+            $koniec->execute([$o['id']]);
+            // Na wyższą orbitę okręt leciał dziobem od planety: po dolocie obraca się z powrotem ku niej
+            // (od chwili końca dolotu, więc obrót trwa tyle samo, kiedykolwiek ktoś odczyta stan).
+            if (!$o['podlot_start'] || !$o['podlot_cel'] || !floty_dolot_na_zewnatrz($o['podlot_start'], $o['podlot_cel'])) continue;
+            $do = czas_z_utc((string) $o['podlot_do_utc']);
+            $k = floty_kat((float) ($o['kurs_deg'] ?? 90));
+            $cel = floty_kat(floty_dolot_orbita($o, $do) + 180);
+            floty_ustaw_manewr($db, (int) $o['id'], $k, $cel, $do, $do + floty_czas_manewru(floty_kat_roznica($k, $cel), (float) $o['obrot'] ?: 90.0));
+        }
     }
 }
 

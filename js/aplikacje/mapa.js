@@ -7,6 +7,7 @@ import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
+import { promienOrbity, promienWariantu } from '../rdzen/orbity.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
 
@@ -1431,7 +1432,8 @@ export default {
         // Prawdziwa skala: promień orbity według podejścia (bliska 300 km nad powierzchnią, średnia 4 R,
         // daleka 15 R), ale nie bliżej kropki planety niż kilka pikseli; okręty obok siebie co trzy długości.
         const Rpl = (uklad.srednicaKm || 12000) / 2;
-        const km = { bliska: Rpl + 300, srednia: Rpl * 4, daleka: Rpl * 15 }[o.podejscie || 'daleka'] || Rpl * 15;
+        // W dolocie na inny wariant orbity znacznik sunie po promieniu (js/rdzen/orbity.js — to samo liczy okno mostka).
+        const km = promienOrbity(Rpl, o, teraz());
         promien = km * uklad.skm;
         // Okręt na północ albo południe od równika: mapa to widok z góry, więc bliżej bieguna jest bliżej środka planety.
         if (o.lot_nad) promien *= Math.cos((globalThis.LotNad.stan(o.lot_nad, teraz()).szer * Math.PI) / 180);
@@ -1635,7 +1637,7 @@ export default {
           const kP = kmWUkladzie(pl);
           if (kP) {
             const Rpl = (c?.srednica_km || 12000) / 2;
-            const ro = { bliska: Rpl + 300, srednia: Rpl * 4 }[o.podejscie] ?? Rpl * 15;
+            const ro = promienOrbity(Rpl, o, teraz());
             const a = miejsceNaOrbicie(o) * RAD;
             if (o.dok) { const [kd, rd] = miejsceWDoku(o); k = [kP[0] + Math.cos(kd * RAD) * rd, kP[1] + Math.sin(kd * RAD) * rd]; return { x: poz.x, y: poz.y, k, p: pl }; }
             k = [kP[0] + Math.cos(a) * ro, kP[1] + Math.sin(a) * ro];
@@ -2077,6 +2079,18 @@ export default {
           if (punktyTrasy) for (let i = 0; i < punktyTrasy.length - 1; i++) liniaNaEkranie(c, punktyTrasy[i][0], punktyTrasy[i][1], punktyTrasy[i + 1][0], punktyTrasy[i + 1][1]);
           else liniaNaEkranie(c, sx, sy, cx, cy);
           c.stroke(); c.setLineDash([]); c.restore();
+        }
+        if (o.dolot && teraz() < o.dolot.do) {
+          // Dolot na inny wariant orbity: kropkowana linia po promieniu do miejsca na docelowej orbicie.
+          const pl = planetaObiektu(o), u = pl && ukladNaEkranie(pl);
+          if (u) {
+            const Rpl = (u.srednicaKm || 12000) / 2, rTeraz = promienOrbity(Rpl, o, teraz()), rCel = promienWariantu(Rpl, o.dolot.na);
+            if (rCel && rTeraz > 0) {
+              const [px, py] = pozycjaPlanety(pl), f = rCel / rTeraz;
+              c.save(); c.strokeStyle = '#3ddc84'; c.globalAlpha = 0.9; c.setLineDash([2, 4]); c.beginPath();
+              liniaNaEkranie(c, sx, sy, px + (sx - px) * f, py + (sy - py) * f); c.stroke(); c.setLineDash([]); c.restore();
+            }
+          }
         }
         if (sx < -12 || sy < -12 || sx > szer + 12 || sy > wys + 12) continue;
         if (zw && zw.ile > 1) {

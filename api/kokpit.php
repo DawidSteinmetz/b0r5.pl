@@ -4,6 +4,8 @@
 //
 //   GET  api/?a=kokpit_stan                → {statek|null, odmowa?, liczniki, radar, oslony: {nastawy, sterowanie, pobor}, teraz}
 //   POST api/?a=kokpit_oslony {nastawy}    zapis nastaw osłon (suwaki Hz, pokrętła odległości, przełączniki trybów)
+//   POST api/?a=kokpit_reaktor {nastawy}   zapis nastaw głównego reaktora (aplikacja Reaktor, js/aplikacje/reaktor.js;
+//                                          pulpit i mechanika: js/aplikacje/reaktor_panel.js, podgląd: gm/reaktor-panel.html)
 //
 // Panel działa w kokpicie (sterowni) statku klasy Kom'rk; poza kokpitem przychodzi tylko `odmowa`.
 // Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
@@ -11,6 +13,8 @@
 // Nastawy osłon zmienia właściciel, kapitan, dowódca floty, konto z dostępem do statku albo MG; reszta widzi.
 // Nastawy leżą w dokumencie `kokpit_oslony` (datapad_dane) pod id statku. Pobór osłon dolicza się do obciążenia reaktora
 // w licznikach (liczniki_okretu → kokpit_pobor_oslon), więc kafelek stanu na pulpicie też go pokazuje.
+// Nastawy reaktora (dokument `kokpit_reaktor`) dają moc reaktora (kokpit_moc_reaktora): obciążenie w licznikach to
+// zapotrzebowanie statku podzielone przez tę moc — wyłączone rdzenie albo reset podnoszą je, maks. moc obniża.
 
 declare(strict_types=1);
 
@@ -20,6 +24,13 @@ const KOKPIT_HZ_MAKS = 1200;
 const KOKPIT_POBOR_CWIARTKI = 0.06;
 const KOKPIT_CWIARTKI = ['LP' => 'L', 'PP' => 'P', 'LT' => 'L', 'PT' => 'P'];
 const KOKPIT_TRYBY = ['fluktuacje', 'rownaj', 'pelna', 'wylacz'];
+// Reaktor jak w js/aplikacje/reaktor_panel.js (REAKTOR, obliczReaktor): zmiana tu = zmiana tam.
+const KOKPIT_RDZENIE = ['R1' => 'L', 'R2' => 'P', 'R3' => 'L', 'R4' => 'P'];
+const KOKPIT_REAKTOR_HZ_NOM = 900;
+const KOKPIT_REAKTOR_RESET_S = 20;
+const KOKPIT_REAKTOR_REGEN_S = 60;
+const KOKPIT_REAKTOR_PRZEGRZANIE = 100;
+const KOKPIT_REAKTOR_MOC_NOM = 0.72; // moc przy nastawach domyślnych (4 × 900 Hz, chłodzenie 50%) — obciążenie liczy się względem niej
 
 // Kom'rk, na którego pokładzie jest postać, albo null.
 function kokpit_statek(array $u): ?array
@@ -86,6 +97,71 @@ function kokpit_pobor_oslon(int $id): float
     return $suma;
 }
 
+// ---------- reaktor ----------
+
+function kokpit_reaktor_popraw($n): array
+{
+    $n = is_array($n) ? $n : [];
+    $w = ['hz' => [], 'wl' => [], 'podzial' => [], 'chlodz' => [], 'tlum' => [], 'zrzut' => []];
+    $ulamek = fn($v, float $d): float => round(max(0.0, min(1.0, is_numeric($v) ? (float) $v : $d)), 3);
+    foreach (array_keys(KOKPIT_RDZENIE) as $k) {
+        $hz = $n['hz'][$k] ?? KOKPIT_REAKTOR_HZ_NOM;
+        $w['hz'][$k] = (int) (round(max(0.0, min((float) KOKPIT_HZ_MAKS, is_numeric($hz) ? (float) $hz : 0.0)) / 10) * 10);
+        $w['wl'][$k] = !array_key_exists($k, is_array($n['wl'] ?? null) ? $n['wl'] : []) || !empty($n['wl'][$k]);
+    }
+    $w['podzial'] = ['naped' => $ulamek($n['podzial']['naped'] ?? null, 0.5), 'oslony' => $ulamek($n['podzial']['oslony'] ?? null, 0.3)];
+    foreach (['L', 'P'] as $s) {
+        $w['chlodz'][$s] = $ulamek($n['chlodz'][$s] ?? null, 0.5);
+        $w['tlum'][$s] = !empty($n['tlum'][$s]);
+        $w['zrzut'][$s] = !empty($n['zrzut'][$s]);
+    }
+    $w['regen'] = !empty($n['regen']);
+    $w['maks'] = !empty($n['maks']) && !$w['regen'];
+    $w['regen_od'] = is_numeric($n['regen_od'] ?? null) ? (float) $n['regen_od'] : 0.0;
+    $w['reset_od'] = is_numeric($n['reset_od'] ?? null) ? (float) $n['reset_od'] : 0.0;
+    return $w;
+}
+
+function kokpit_reaktor_nastawy(int $id): array
+{
+    return kokpit_reaktor_popraw(wczytaj('kokpit_reaktor', [])[(string) $id] ?? null);
+}
+
+// Moc reaktora (część nominalnej, 0–~1,25) z zapisanych nastaw; null, gdy nikt nie ustawiał pulpitu (moc nominalna).
+function kokpit_moc_reaktora(int $id, ?float $teraz = null): ?float
+{
+    $zapis = wczytaj('kokpit_reaktor', [])[(string) $id] ?? null;
+    if (!is_array($zapis)) return null;
+    $n = kokpit_reaktor_popraw($zapis);
+    $teraz ??= (float) czas_teraz();
+    $regen = $n['regen'] && $teraz - $n['regen_od'] >= 0 && $teraz - $n['regen_od'] < KOKPIT_REAKTOR_REGEN_S;
+    $odResetu = $n['reset_od'] > 0 ? $teraz - $n['reset_od'] : INF;
+    $rozruch = $odResetu >= 0 && $odResetu < KOKPIT_REAKTOR_RESET_S ? $odResetu / KOKPIT_REAKTOR_RESET_S : 1.0;
+    $suma = 0.0;
+    foreach (KOKPIT_RDZENIE as $k => $s) {
+        if (!$n['wl'][$k]) continue;
+        $f = ($regen ? KOKPIT_REAKTOR_HZ_NOM : $n['hz'][$k]) / KOKPIT_HZ_MAKS;
+        $tl = $n['tlum'][$s];
+        $temp = 30 + 75 * $f ** 1.5 * ($n['maks'] ? 1.3 : 1) * ($tl ? 0.7 : 1) * $rozruch - 30 * $n['chlodz'][$s] - ($n['zrzut'][$s] ? 25 : 0);
+        $suma += $f * ($tl ? 0.6 : 1) * ($n['maks'] ? 1.25 : 1) * ($temp > KOKPIT_REAKTOR_PRZEGRZANIE ? 0.7 : 1) * $rozruch;
+    }
+    $koszt = 0.0;
+    foreach (['L' => ['R1', 'R3'], 'P' => ['R2', 'R4']] as $s => [$a, $b]) {
+        if ($n['wl'][$a] || $n['wl'][$b]) $koszt += 0.03 * $n['chlodz'][$s] + ($n['zrzut'][$s] ? 0.04 : 0);
+    }
+    return max(0.0, $suma / 4 * ($regen ? 0.85 : 1) - $koszt * $rozruch);
+}
+
+// Obciążenie reaktora (%) przy zapotrzebowaniu statku `$zapotrzebowanie` (% mocy nominalnej) i nastawach pulpitu.
+// Nastawy domyślne = moc nominalna = obciążenie bez zmian.
+function kokpit_obciazenie_reaktora(int $id, int $zapotrzebowanie): int
+{
+    $moc = kokpit_moc_reaktora($id);
+    if ($moc === null) return min(100, $zapotrzebowanie);
+    if ($moc < 0.01) return $zapotrzebowanie > 0 ? 100 : 0;
+    return min(100, (int) round($zapotrzebowanie * KOKPIT_REAKTOR_MOC_NOM / $moc));
+}
+
 // ---------- radar ----------
 
 // Kontakty w zasięgu radaru statku: odległość (pc) i namiar względem dziobu (stopnie, dodatnie w lewo).
@@ -127,12 +203,13 @@ function kokpit_stan(array $u): array
     $w = ['teraz' => $teraz, 'statek' => ['id' => $id, 'nazwa' => (string) $o['nazwa'], 'klasa' => (string) ($o['klasa'] ?? '')]];
     if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
     return $w + ['liczniki' => liczniki_postaci((string) $u['id']), 'radar' => kokpit_radar($u, $o),
-        'oslony' => ['nastawy' => kokpit_nastawy($id), 'sterowanie' => kokpit_rozkazy($u, $o), 'pobor' => round(kokpit_pobor_oslon($id), 4)]];
+        'oslony' => ['nastawy' => kokpit_nastawy($id), 'sterowanie' => ($ster = kokpit_rozkazy($u, $o)), 'pobor' => round(kokpit_pobor_oslon($id), 4)],
+        'reaktor' => ['nastawy' => kokpit_reaktor_nastawy($id), 'sterowanie' => $ster, 'moc' => round(kokpit_moc_reaktora($id) ?? KOKPIT_REAKTOR_MOC_NOM, 4)]];
 }
 
 function obsluz_kokpit(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony'], true)) return;
+    if (!in_array($akcja, ['kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor'], true)) return;
     if ($post === ($akcja === 'kokpit_stan')) blad('Zła metoda.', 405);
     $u = wymagaj_logowania();
     if ($akcja === 'kokpit_stan') odpowiedz(kokpit_stan($u));
@@ -141,6 +218,14 @@ function obsluz_kokpit(string $akcja, bool $post): void
     if (!$o) blad("Nie jesteś na pokładzie Kom'rka.", 409);
     $id = (int) $o['id'];
     if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) blad('Konsola działa w kokpicie.', 409);
+    if ($akcja === 'kokpit_reaktor') {
+        if (!kokpit_rozkazy($u, $o)) blad('Reaktorem steruje właściciel statku albo jego kapitan.', 403);
+        $n = kokpit_reaktor_popraw(wejscie()['nastawy'] ?? null);
+        zmien('kokpit_reaktor', function (&$d) use ($id, $n, $u) {
+            $d[(string) $id] = $n + ['zmieniono' => czas_teraz(), 'kto' => (string) $u['login']];
+        });
+        odpowiedz(['ok' => true, 'nastawy' => $n, 'moc' => round(kokpit_moc_reaktora($id) ?? KOKPIT_REAKTOR_MOC_NOM, 4)]);
+    }
     if (!kokpit_rozkazy($u, $o)) blad('Osłonami steruje właściciel statku albo jego kapitan.', 403);
     $n = kokpit_nastawy_popraw(wejscie()['nastawy'] ?? null);
     zmien('kokpit_oslony', function (&$d) use ($id, $n, $u) {

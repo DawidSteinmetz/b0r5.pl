@@ -25,8 +25,9 @@ import wywiad from './aplikacje/wywiad.js';
 import nasluch from './aplikacje/nasluch.js';
 import desant from './aplikacje/desant.js';
 import kokpit from './aplikacje/kokpit.js';
+import reaktor from './aplikacje/reaktor.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, kokpit, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, kokpit, reaktor, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');

@@ -490,6 +490,8 @@ function liczniki_okretu(int $id): ?array
     }
     // Osłony ustawione na konsoli kokpitu (api/kokpit.php) obciążają reaktor ponad bieżący etap lotu.
     if (function_exists('kokpit_pobor_oslon')) $reaktor = min(100, $reaktor + (int) round(100 * kokpit_pobor_oslon($id)));
+    // Pulpit reaktora (moc rdzeni, api/kokpit.php) zmienia, jaką część mocy to zapotrzebowanie zajmuje.
+    if (function_exists('kokpit_obciazenie_reaktora')) $reaktor = kokpit_obciazenie_reaktora($id, $reaktor);
     $maks = (float) ($o['paliwo_maks'] ?? 0);
     return array_filter([
         'odliczanie' => $odliczanie,

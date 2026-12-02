@@ -6,12 +6,13 @@
 
 import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
-import { utworzPanelKomrk, gwiazdyZaSzyba, OKNO_KOMRK } from './kokpit_panel.js';
+import { utworzPanelKomrk } from './kokpit_panel.js';
 import { utworzPanelReaktora } from './reaktor_panel.js';
 import { utworzPanelBiblioteki } from './biblioteka_panel.js';
 import { utworzPanelNawigacji } from './nawigacja_panel.js';
 import { utworzPanelMaszynowni } from './maszynownia_panel.js';
 import { utworzPanelUzbrojenia } from './uzbrojenie_panel.js';
+import { utworzWneke } from './wneka_panel.js';
 
 const ODSWIEZ_MS = 6000;
 const ZAPIS_PO_MS = 400;
@@ -62,7 +63,7 @@ export const STANOWISKA = [
     },
     poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.maszynownia = r; } } },
   // Nawigacja automatyczna: plan lotu i rozkazy ruchu przez srodki.akcja; radar z kokpit_stan do ostrzeżeń.
-  { id: 'nawigacja', nazwa: 'Nawigacja automatyczna', klucz: 'nawigacja', zrodlo: 'kokpit_nawigacja', zapis: 'kokpit_nawigacja', wysoki: 2,
+  { id: 'nawigacja', nazwa: 'Nawigacja automatyczna', klucz: 'nawigacja', zrodlo: 'kokpit_nawigacja', zapis: 'kokpit_nawigacja',
     blad: 'Nie udało się zapisać nastaw nawigacji.', podglad: 'Podgląd: nawigacją steruje właściciel statku albo kapitan.',
     utworz: (svg, zmiana, srodki) => utworzPanelNawigacji(svg, { zmiana, akcja: srodki.akcja }),
     dane: (d, nastawy, pobrano) => {
@@ -77,7 +78,7 @@ export const STANOWISKA = [
     dane: (d, nastawy) => ({ nastawy, dane: d.uzbrojenie }),
     poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.uzbrojenie = r; } } },
   // Biblioteka ma własne źródło danych (pobierane, gdy stanowisko jest na wierzchu) i działania przez srodki.akcja.
-  { id: 'archiwum', nazwa: 'Biblioteka i archiwum', klucz: 'biblioteka', zrodlo: 'kokpit_biblioteka', zapis: 'kokpit_biblioteka', wysoki: true,
+  { id: 'archiwum', nazwa: 'Biblioteka i archiwum', klucz: 'biblioteka', zrodlo: 'kokpit_biblioteka', zapis: 'kokpit_biblioteka',
     blad: 'Nie udało się zapisać nastaw biblioteki.', podglad: '',
     utworz: (svg, zmiana, srodki) => utworzPanelBiblioteki(svg, { zmiana, akcja: srodki.akcja, odswiez: srodki.odswiez }),
     dane: (d, nastawy, pobrano) => {
@@ -85,19 +86,12 @@ export const STANOWISKA = [
       return { nastawy, dane: b, teraz: b.teraz + (Date.now() - (b._pobrano || pobrano)) / 1000 };
     },
     poZapisie: (d, r) => { if (r?.statek !== undefined) { r._pobrano = Date.now(); d.biblioteka = r; } } },
-  { id: 'wolne7', nazwa: 'Wolne' },
+  { id: 'wolne7', nazwa: 'Wolne gniazdo' },
 ];
 
-// Puste stanowisko: ciemna płyta w kształcie pulpitu z numerem i podpisem.
-function pustyPulpit(svg, nr, st) {
-  svg.setAttribute('viewBox', '0 0 1376 768');
-  const el = (tag, at, tekst) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (tekst != null) e.textContent = tekst; svg.appendChild(e); return e; };
-  el('rect', { x: 8, y: 8, width: 1360, height: 752, rx: 22, fill: '#0c0f11', stroke: '#2b3236', 'stroke-width': 4 });
-  el('rect', { x: 190, y: 90, width: 996, height: 520, rx: 14, fill: '#07090a', stroke: '#1d2326', 'stroke-width': 3, 'stroke-dasharray': '14 10' });
-  const t = { 'font-family': 'Consolas, "Lucida Console", monospace', 'text-anchor': 'middle', 'letter-spacing': 3 };
-  el('text', { ...t, x: 688, y: 330, 'font-size': 26, fill: '#4f585d' }, `STANOWISKO ${nr}`);
-  el('text', { ...t, x: 688, y: 375, 'font-size': 18, fill: st.wBudowie ? '#ffb347' : '#3a4246' }, st.wBudowie ? `${st.nazwa.toUpperCase()} · W BUDOWIE` : 'WOLNE');
-  return { ustaw() {}, zatrzymaj() {} };
+// Wolne stanowisko: pusta wnęka z kablami i wtyczkami, gotowa na panel gracza (js/aplikacje/wneka_panel.js).
+function pustyPulpit(svg, nr) {
+  return utworzWneke(svg, nr);
 }
 
 export function uruchomKokpit(w, start = 0) {
@@ -105,7 +99,6 @@ export function uruchomKokpit(w, start = 0) {
   const stan = STANOWISKA.map(() => ({ nastawy: null, zmienionoMs: 0, zapis: null }));
   let wysylam = Promise.resolve();
   w.classList.add('widok-kokpit');
-  const plotno = h('canvas.kokpit-gwiazdy');
   const miejsce = h('div.kokpit-panel');
   const nazwa = h('div.kokpit-nazwa');
   const komunikat = h('div.kokpit-komunikat', { role: 'status', hidden: true });
@@ -113,9 +106,9 @@ export function uruchomKokpit(w, start = 0) {
   const numer = h('span.kokpit-stanowisko'), numerWstecz = h('span.kokpit-stanowisko');
   const dalej = h('button.kokpit-dalej', { type: 'button', title: 'Następne stanowisko', 'aria-label': 'Następne stanowisko', onclick: () => przelacz((i + 1) % STANOWISKA.length) }, '›');
   const wstecz = h('button.kokpit-dalej.kokpit-wstecz', { type: 'button', title: 'Poprzednie stanowisko', 'aria-label': 'Poprzednie stanowisko', onclick: () => przelacz((i - 1 + STANOWISKA.length) % STANOWISKA.length) }, '‹');
-  w.append(h('div.kokpit', plotno, h('img.kokpit-okno', { src: OKNO_KOMRK, alt: '' }), h('div.kokpit-cien'), miejsce, nazwa, komunikat,
+  // Pulpit na cały widok (bez okna kokpitu i gwiazd za szybą: nie zgadzały się z lotem, np. w nadprzestrzeni).
+  w.append(h('div.kokpit', miejsce, nazwa, komunikat,
     h('div.kokpit-przelacznik', dalej, numer), h('div.kokpit-przelacznik.kokpit-przelacznik-lewy', wstecz, numerWstecz)));
-  const zatrzymajGwiazdy = gwiazdyZaSzyba(plotno);
 
   const pokaz = (tekst) => { komunikat.hidden = !tekst; komunikat.textContent = tekst || ''; };
   const st = () => STANOWISKA[i];
@@ -164,8 +157,6 @@ export function uruchomKokpit(w, start = 0) {
     miejsce.append(svg);
     i = k;
     const s = st();
-    miejsce.classList.toggle('kokpit-panel-wysoki', s.wysoki === true);
-    miejsce.classList.toggle('kokpit-panel-najwyzszy', s.wysoki === 2);
     const srodki = {
       akcja: (op, dane) => api(s.zapis, { op, ...dane }).then((r) => { if (zywy && d) { s.poZapisie(d, r); odswiezPanel(); } return r; }),
       odswiez: () => wczytaj(),
@@ -205,6 +196,6 @@ export function uruchomKokpit(w, start = 0) {
     zywy = false;
     clearInterval(odswiezanie);
     STANOWISKA.forEach((s, k) => { const z = stan[k]; if (z.zapis) { clearTimeout(z.zapis); api(s.zapis, { nastawy: z.nastawy }).catch(() => {}); } });
-    panel?.zatrzymaj(); zatrzymajGwiazdy();
+    panel?.zatrzymaj();
   };
 }

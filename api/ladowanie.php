@@ -111,12 +111,20 @@ function ladowanie_przeloty(array $u, ?array $gdzie): ?array
         'na_pokladzie' => desant_okret_postaci($u) === (int) $o['id'], 'cele' => $cele];
 }
 
+// Lotem steruje się ze sterowni: kokpit małego statku albo mostek większego (api/poklad.php, plan wnętrza).
+function ladowanie_wymagaj_sterowni(array $u, array $o): void
+{
+    if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, (int) $o['id']))
+        blad('Statkiem steruje się z kokpitu (na większym statku: z mostka). Przejdź tam w Nawigacji: Idź po statku.', 409);
+}
+
 function ladowanie_przelot(array $u, int $lokacja): array
 {
     if (!ladowanie_przelot_dostepny()) blad('Zaimportuj SQL/hololink/038_przelot_orbitalny.sql.', 503);
     $o = ladowanie_statek($u);
     if (!$o || !$o['ladowisko_id']) blad('Wejdź na pokład statku, który stoi na lądowisku.', 409);
     if (!ladowanie_rozkazy($u, $o)) blad('Lotem kieruje właściciel statku albo jego kapitan.', 403);
+    ladowanie_wymagaj_sterowni($u, $o);
     if ($lokacja === (int) $o['ladowisko_id']) blad('Statek już tu stoi.');
     $cel = array_values(array_filter(ladowanie_ladowiska($u, (int) $o['planeta_id']), fn($l) => $l['id'] === $lokacja))[0] ?? null;
     if (!$cel) blad('Nie znasz takiego lądowiska na tej planecie.');
@@ -145,6 +153,7 @@ function ladowanie_stan(array $u): array
     $atm = !empty($o['atm_do_utc']) && czas_z_utc((string) $o['atm_do_utc']) > $teraz;
     $podejscie = floty_podejscie_teraz($o, $teraz) ?? ($o['podejscie'] ?: null);
     $w = ['teraz' => $teraz, 'rozkazy' => ladowanie_rozkazy($u, $o),
+        'sterownia' => !function_exists('wnetrze_w_sterowni') || wnetrze_w_sterowni($u, (int) $o['id']),
         'statek' => ['id' => (int) $o['id'], 'nazwa' => (string) $o['nazwa'], 'klasa' => (string) ($o['klasa'] ?? ''), 'podejscie' => $podejscie,
             'ladowisko' => $o['ladowisko_id'] ? (string) $o['ladowisko'] : null,
             'atmosfera' => $atm ? ['rodzaj' => (string) $o['atm_rodzaj'], 'do' => czas_z_utc((string) $o['atm_do_utc'])] : null,
@@ -184,6 +193,7 @@ function obsluz_ladowanie(string $akcja, bool $post): void
     $o = ladowanie_statek($u);
     if (!$o) blad('Nie jesteś na pokładzie statku, który może lądować.', 409);
     if (!ladowanie_rozkazy($u, $o)) blad('Lądowaniem kieruje właściciel statku albo jego kapitan.', 403);
+    ladowanie_wymagaj_sterowni($u, $o);
     if ($akcja === 'ladowanie_dolot') {
         if (!$o['planeta_id']) blad('Statek nie jest przy planecie.', 409);
         $r = floty_dolot([(int) $o['id']], 'bliska');

@@ -18,6 +18,9 @@ export function czasSwiata(min) {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${m} min`;
 }
 
+// Czas przejścia po statku (minuty z ułamkiem): poniżej minuty w sekundach.
+const minuty = (m) => (m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : `${Math.round(m * 10) / 10} min`);
+
 // Odliczanie rzeczywiste: „1:05”.
 export function odliczanie(sek) {
   const s = Math.max(0, Math.ceil(sek));
@@ -105,7 +108,7 @@ export default {
       const nazwaMiejsca = (wn ? `${wn.tu.nazwa} — ${okr.nazwa}` : d.gdzie.nazwa) || 'Miejsce';
       const zak = [['miejsce', nazwaMiejsca.length > 34 ? `${nazwaMiejsca.slice(0, 33)}…` : nazwaMiejsca]];
       const gr = grupyMiejsc(), mozeIsc = !wn && !d.podroz && !d.poklad?.w_locie;
-      if (wn) zak.push(['idz', 'Idź po okręcie']);
+      if (wn) zak.push(['idz', wn.kategoria && wn.kategoria !== 'duzy' ? 'Idź po statku' : 'Idź po okręcie']);
       else if (mozeIsc) {
         if (gr.pieszo.length) zak.push(['pieszo', 'Pieszo']);
         if (gr.taksowka.length) zak.push(['taksowka', 'Taksówka']);
@@ -328,7 +331,7 @@ export default {
     // Jeden sposób chodzenia po okręcie: każdy cel (lista, ulubione, skrót „Idź do promu”) to ten sam rozkaz poklad_idz.
     // Nowy cel w trakcie przejścia zastępuje poprzedni (serwer liczy od pomieszczenia, z którego się wyszło).
     // Po wyborze celu widok wraca na „Tutaj” (licznik przejścia, Zmień cel, Zawróć).
-    const idzPoklad = (id) => { zakladka = 'miejsce'; return akcja('poklad_idz', { cel: id }, (r) => (r.cel ? `Idziesz: ${r.cel} (${r.min} min).` : 'Zostajesz na miejscu.')); };
+    const idzPoklad = (id) => { zakladka = 'miejsce'; return akcja('poklad_idz', { cel: id }, (r) => (r.cel ? `Idziesz: ${r.cel} (${minuty(r.min)}).` : 'Zostajesz na miejscu.')); };
 
     // Ulubione pomieszczenia: ustawienie konta na serwerze, kopia na urządzeniu.
     const kluczUlubionych = `hololink.ulubione.${ctx.uzytkownik.id ?? ctx.uzytkownik.postac}`;
@@ -354,7 +357,7 @@ export default {
       if (wn.przejscie?.cel === cel) return h('div.slaby.maly-tekst', 'Idziesz do hangaru promów — tam wsiądziesz do promu.');
       const s = wn.skroty.find((x) => x.id === cel);
       return h('div.rzad', { style: 'margin-top:6px' }, h('span.slaby.maly-tekst.rozpycha', 'Promy stoją w hangarze promów.'),
-        h('button.przycisk.drugi', { onclick: () => idzPoklad(cel) }, `Idź do promu${s ? ` (${s.min} min)` : ''}`));
+        h('button.przycisk.drugi', { onclick: () => idzPoklad(cel) }, `Idź do promu${s ? ` (${minuty(s.min)})` : ''}`));
     }
 
     // Przejście w toku albo szybkie cele (skróty i ulubione) — w zakładce „Tutaj”.
@@ -375,7 +378,7 @@ export default {
       const szybkie = [...wn.skroty, ...ulub.filter((x) => !wn.skroty.some((s) => s.id === x.id)).map((x) => ({ ...x, nazwa: `★ ${x.nazwa}` }))];
       if (!szybkie.length) return null;
       return h('div.panel', h('h2', 'Szybko'),
-        h('div.nawi-chipy', szybkie.map((x) => h('button.przycisk.drugi.maly', { onclick: () => idzPoklad(x.id) }, `${x.nazwa} · ${x.min} min`))));
+        h('div.nawi-chipy', szybkie.map((x) => h('button.przycisk.drugi.maly', { onclick: () => idzPoklad(x.id) }, `${x.nazwa} · ${minuty(x.min)}`))));
     }
 
     // Inspekcja załogi w obecnym pomieszczeniu: rozmowa ok. 15 min, potem test Przywództwa — PD dla ciebie
@@ -419,7 +422,7 @@ export default {
       const wiersz = (x) => h('div.nawi-pom-wiersz' + (x.zamkniete ? '.zamkniete' : '') + (p?.cel === x.id ? '.cel' : ''),
         h('button.nawi-pom-idz', { type: 'button', disabled: !!x.zamkniete, title: x.zamkniete || `Idź: ${x.nazwa}`, onclick: () => idzPoklad(x.id) },
           h('span.nawi-pom-nazwa', `${x.zamkniete ? '🔒 ' : ''}${x.nazwa}`),
-          h('span.slaby.maly-tekst', p?.cel === x.id ? 'tu idziesz' : x.zamkniete ? 'zamknięte' : `${x.min} min`)),
+          h('span.slaby.maly-tekst', p?.cel === x.id ? 'tu idziesz' : x.zamkniete ? 'zamknięte' : minuty(x.min))),
         h('button.nawi-gwiazdka', { type: 'button', title: ulubione.includes(x.id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych', onclick: () => przelaczUlubione(x.id) },
           ulubione.includes(x.id) ? '★' : '☆'));
       const rysujListe = () => {

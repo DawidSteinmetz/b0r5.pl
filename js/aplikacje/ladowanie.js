@@ -100,6 +100,7 @@ export default {
           wiersz('Położenie', stan),
           s.atmosfera ? wiersz('Na miejscu za', h('span', { 'data-do': s.atmosfera.do }, zegar(s.atmosfera.do - teraz()))) : null,
           d.rozkazy ? null : h('p.slaby', 'Podgląd. Lądowaniem kieruje właściciel statku albo jego kapitan.'),
+          d.rozkazy && d.sterownia === false ? h('p.slaby', 'Statkiem steruje się z kokpitu (na większym statku: z mostka). Przejdź tam w Nawigacji: Idź po statku.') : null,
           d.odmowa ? h('p.slaby', d.odmowa) : null),
         naLadowisku() && d.przelot ? h('section', h('h2', 'Przelot na inne lądowisko'),
           h('p.slaby', 'Statek wzniesie się na niską orbitę i wyląduje na wybranym lądowisku. Wybierz z listy albo wskaż miejsce na planecie.'),

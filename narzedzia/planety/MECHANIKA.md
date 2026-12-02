@@ -899,3 +899,23 @@ albo większą prędkością w atmosferze statku) i zejście nad celem (`ATM_WEJ
 wielkości Ziemi to ok. 55 minut; zwykły lot w atmosferze z prędkością ok. 1000 km/h trwałby prawie dobę. Przyziemienie robi ten sam
 kod co przy promach (`ladowanie_cel_id` w `floty_aktualizuj_hangary`). Mapa rysuje wznoszenie, łuk na wysokości bliskiej orbity
 (promień × cos szerokości, bo to widok z góry) i zejście.
+
+## 35. Wnętrza statków: mały, średni, duży
+
+Od 2.12.2026 każdy statek z SQL ma pomieszczenia, po których postać chodzi w Nawigacji („Idź po statku” albo „Idź po okręcie”).
+Okręt z planem w SQL (`mapa_obiekty.plan_wnetrza_id`, np. ISD) zostaje przy swoim planie. Reszta dostaje **plan wirtualny**
+liczony w PHP (`wnetrze_szablon` w `api/poklad.php`), bez wierszy w SQL. Id planu i pomieszczeń są ujemne (−id statku × 1000
+i w dół), więc nie mieszają się z `lokalizacje`.
+
+Kategoria (`wnetrze_kategoria`) wynika z rodzaju i klasy statku, a bez nich z długości kadłuba (< 100 m mały, < 350 m średni):
+
+| kategoria | jakie statki | pomieszczenia | przejście |
+|-----------|--------------|---------------|-----------|
+| mały | frachtowiec, myśliwiec, prom, kurier, jacht | kokpit, wieżyczka górna i dolna, kajuta i mesa, ładownia, maszynownia (myśliwiec: sam kokpit; prom: przedział pasażerski) | kilkanaście sekund |
+| średni | od barki w górę: barka, transportowiec, korweta, fregata, pancernik | mostek główny, centrum łączności, korytarz, baterie burt, kwatery, mesa, kwatera kapitana, ładownia, maszynownia, reaktor | ok. minuty |
+| duży | od krążownika w górę: krążownik, niszczyciel | jak średni oraz centrum kierowania ogniem, baterie dziobowe, izba medyczna, koszary, hangar promów i myśliwców | jak na ISD |
+
+**Sterownia.** Lotem (konsola Lądowanie, zejście na bliską orbitę, przelot między lądowiskami) steruje się tylko z kokpitu
+albo mostka (`wnetrze_w_sterowni`). Kapitan i właściciel statku po wejściu na pokład stoją w sterowni, reszta w korytarzu
+(na małym statku: w kokpicie). Stanowiska działek to na razie tylko miejsca na pokładzie; w starciach jeszcze nic nie dają.
+Statek bez hangaru: do promu wsiada się z całego pokładu, jak dotąd.

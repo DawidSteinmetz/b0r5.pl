@@ -17,7 +17,7 @@
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
 import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
-import { promienOrbity, promienDolotu, NISKA_ORBITA_KM } from './orbity.js';
+import { promienOrbity, promienDolotu, NISKA_ORBITA_KM, recznyStan } from './orbity.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
@@ -172,6 +172,8 @@ const norm180 = (k) => ((((k + 180) % 360) + 360) % 360) - 180;
 
 // Kurs dziobu teraz (z trwającym manewrem). Kąty w układzie mapy: 0° = wschód, 90° = północ.
 function kursDziobu(widok, t) {
+  // Lot ręczny z mostka: kurs liczony co klatkę tymi samymi wzorami co serwer i mapa (obrót płynie między odczytami sceny).
+  if (widok?.reczny) return recznyStan(widok.reczny, t).kurs;
   const m = widok?.manewr;
   if (m && t < m.do) {
     const p = Math.max(0, Math.min(1, (t - m.od) / Math.max(1, m.do - m.od)));
@@ -407,6 +409,13 @@ export function utworzScene(canvas) {
       return { ...v, orbita: s.orbita, szer: s.szer, ...(v.lot_nad.kurs ? { kurs: s.kurs, manewr: null } : {}) };
     }
     const l = v?.podswietlny;
+    // Lot ręczny z mostka w punkcie układu (poza orbitą): miejsce co klatkę z wzorów serwera, a z niego kierunek i odległość
+    // planety oraz słońca — bez czekania na kolejny odczyt sceny.
+    if (v?.reczny?.k && !l && v.cykl && v.slonce) {
+      const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
+      const [kx, ky] = recznyStan(v.reczny, t).k;
+      return zPunktuUkladu(v, kx, ky, t);
+    }
     // Zmiana orbity (dolot): okręt płynnie zbliża się do planety albo od niej oddala (ten sam promień co na mapie).
     if (v?.dolot && v.cykl && !l) {
       const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
@@ -448,6 +457,11 @@ export function utworzScene(canvas) {
     if (kx == null || ky == null) {
       kx = l.k0[0] + (l.k1[0] - l.k0[0]) * f; ky = l.k0[1] + (l.k1[1] - l.k0[1]) * f;
     }
+    return zPunktuUkladu(v, kx, ky, t, kurs);
+  }
+  // Widok z punktu układu (kx, ky km od słońca) w chwili t: kierunek i wysokość nad planetą, kierunek i odległość słońca.
+  function zPunktuUkladu(v, kx, ky, t, kurs = null) {
+    const RAD = Math.PI / 180;
     const R = (v.cykl.promien_orbity_au || 1) * KM_NA_AU_SCENA, kp = stanUkladu(v.cykl, t).katPlanety * RAD;
     const px = R * Math.cos(kp), py = R * Math.sin(kp);
     const d = Math.max(1, Math.hypot(kx - px, ky - py));

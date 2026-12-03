@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Szablon pulpitu L4 (Osłony · kopuła prawa), 1200 × 896. Warstwa „obudowa”: tło do przemalowania, strefy elementów są w niej wycięte (przezroczyste).
+     Warstwa „strefy przezroczyste”: szachownica + magentowa ramka = tu ma zostać przezroczystość; przed eksportem warstwę ukryj/usuń.
+     Poza zaokrąglonym obrysem konsoli też ma być przezroczysto. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1200" height="896" viewBox="0 0 1200 896">
+  <defs>
+    <pattern id="szachownica" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#ffffff"/><rect width="8" height="8" fill="#cccccc"/><rect x="8" y="8" width="8" height="8" fill="#cccccc"/>
+    </pattern>
+    <mask id="wyciecia" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="896">
+      <rect width="1200" height="896" fill="#fff"/>
+      <rect x="72" y="128" width="40" height="277" rx="6" fill="#000"/>
+      <rect x="140" y="98" width="380" height="314" rx="26" fill="#000"/>
+      <rect x="548" y="128" width="38" height="277" rx="6" fill="#000"/>
+      <circle cx="628" cy="88" r="16" fill="#000"/>
+      <circle cx="684" cy="88" r="16" fill="#000"/>
+      <circle cx="662" cy="358" r="22" fill="#000"/>
+      <circle cx="720" cy="358" r="22" fill="#000"/>
+      <rect x="648" y="422" width="30" height="56" rx="3" fill="#000"/>
+      <rect x="706" y="422" width="32" height="56" rx="3" fill="#000"/>
+      <rect x="750" y="74" width="72" height="96" rx="6" fill="#000"/>
+      <rect x="1050" y="74" width="72" height="96" rx="6" fill="#000"/>
+      <rect x="78" y="572" width="388" height="256" rx="26" fill="#000"/>
+      <rect x="520" y="572" width="256" height="256" rx="26" fill="#000"/>
+      <circle cx="884" cy="590" r="16" fill="#000"/>
+      <rect x="970" y="622" width="32" height="72" rx="3" fill="#000"/>
+      <circle cx="858" cy="88" r="16" fill="#000"/>
+      <circle cx="932" cy="88" r="16" fill="#000"/>
+      <circle cx="1006" cy="88" r="16" fill="#000"/>
+      <circle cx="858" cy="146" r="16" fill="#000"/>
+      <circle cx="932" cy="146" r="16" fill="#000"/>
+      <circle cx="1006" cy="146" r="16" fill="#000"/>
+      <circle cx="858" cy="204" r="16" fill="#000"/>
+      <circle cx="932" cy="204" r="16" fill="#000"/>
+      <circle cx="1006" cy="204" r="16" fill="#000"/>
+      <circle cx="858" cy="262" r="16" fill="#000"/>
+      <circle cx="932" cy="262" r="16" fill="#000"/>
+      <circle cx="1006" cy="262" r="16" fill="#000"/>
+      <circle cx="858" cy="320" r="16" fill="#000"/>
+      <circle cx="932" cy="320" r="16" fill="#000"/>
+      <circle cx="1006" cy="320" r="16" fill="#000"/>
+    </mask>
+  </defs>
+  <g id="obudowa" inkscape:groupmode="layer" inkscape:label="obudowa" mask="url(#wyciecia)">
+    <rect x="4" y="4" width="1192" height="888" rx="22" fill="#1d2328" stroke="#56626b" stroke-width="6"/>
+    <rect x="40" y="34" width="1120" height="482" rx="10" fill="#262d33" stroke="#11181b" stroke-width="4"/>
+    <rect x="44" y="552" width="1112" height="292" rx="10" fill="#262d33" stroke="#11181b" stroke-width="4"/>
+  </g>
+  <g id="strefy" inkscape:groupmode="layer" inkscape:label="strefy przezroczyste (ukryj przed eksportem)">
+    <rect x="72" y="128" width="40" height="277" rx="6" id="L4-SL" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="140" y="98" width="380" height="314" rx="26" id="L4-E1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="548" y="128" width="38" height="277" rx="6" id="L4-SP" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="628" cy="88" r="16" id="L4-A1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="684" cy="88" r="16" id="L4-A2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="662" cy="358" r="22" id="L4-K1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="720" cy="358" r="22" id="L4-K2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="648" y="422" width="30" height="56" rx="3" id="L4-B1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="706" y="422" width="32" height="56" rx="3" id="L4-B2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="750" y="74" width="72" height="96" rx="6" id="L4-R1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="1050" y="74" width="72" height="96" rx="6" id="L4-R2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="78" y="572" width="388" height="256" rx="26" id="L4-E2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="520" y="572" width="256" height="256" rx="26" id="L4-E3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="884" cy="590" r="16" id="L4-L" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="970" y="622" width="32" height="72" rx="3" id="L4-T" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="858" cy="88" r="16" id="L4-G1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="932" cy="88" r="16" id="L4-G2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="1006" cy="88" r="16" id="L4-G3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="858" cy="146" r="16" id="L4-G4" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="932" cy="146" r="16" id="L4-G5" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="1006" cy="146" r="16" id="L4-G6" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="858" cy="204" r="16" id="L4-G7" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="932" cy="204" r="16" id="L4-G8" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="1006" cy="204" r="16" id="L4-G9" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="858" cy="262" r="16" id="L4-G10" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="932" cy="262" r="16" id="L4-G11" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="1006" cy="262" r="16" id="L4-G12" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="858" cy="320" r="16" id="L4-G13" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="932" cy="320" r="16" id="L4-G14" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="1006" cy="320" r="16" id="L4-G15" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+  </g>
+</svg>

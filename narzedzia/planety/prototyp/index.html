@@ -652,17 +652,20 @@ function konczyna(g, p0, p1, p2, w, pal, daleka) {
   kreska(g, z, w + 0.5, ...lerp2(p0, p1, 0.12), ...lerp2(p0, p1, 0.78));
   kreska(g, z, w + 0.4, ...lerp2(p1, p2, 0.24), ...lerp2(p1, p2, 0.96));
 }
-function rysujPostac(g, x, y, faza, kier, poza, amp, palZ) {
-  const pal = palZ || PALETY[rola], siedzi = poza === 'siedzi';
+// poza: 'chod' (amp: siła kroku), 'siedzi' (na śmigaczu), 'kuca' (na jednym kolanie: strzelec E-Webu, krycie za osłoną).
+// patrz: obrót głowy, −1 przez ramię, 0 przed siebie, 1 ku patrzącemu. pal.nar: kolor naramiennika dowódcy (albo brak).
+function rysujPostac(g, x, y, faza, kier, poza, amp, palZ, patrz = 0) {
+  const pal = palZ || PALETY[rola], siedzi = poza === 'siedzi', kuca = poza === 'kuca';
+  if (kuca) amp = 0;
   const noga = (f) => siedzi ? [1.35, 0.12] : (() => { const s = Math.sin(f) * amp * 0.45; return [s + 0.04, s - 0.14 - 0.65 * Math.max(0, Math.sin(f + 1.3)) * amp]; })();
-  const reka = (f) => siedzi ? [1.0, 0.5] : (() => { const s = -Math.sin(f) * amp * 0.4; return [s, s + 0.35 + 0.4 * Math.max(0, -Math.sin(f)) * amp]; })();
-  const L = [noga(faza), noga(faza + Math.PI)];
+  const reka = (f) => siedzi ? [1.0, 0.5] : kuca ? [1.1, 0.5] : (() => { const s = -Math.sin(f) * amp * 0.4; return [s, s + 0.35 + 0.4 * Math.max(0, -Math.sin(f)) * amp]; })();
+  const L = kuca ? [[1.45, 0], [0.15, -1.45]] : [noga(faza), noga(faza + Math.PI)];   // kuca: bliższa noga przed sobą, dalsza kolanem przy ziemi
   let biodro = [0, 0];
   if (!siedzi) {                                                      // stopy na ziemi: biodro na wysokości dłuższej nogi
     const dol = Math.max(...L.map(([a1, a2]) => Math.cos(a1) * 7.6 + Math.cos(a2) * 7.4));
     biodro = [0, -dol - 1.1];
   }
-  const tilt = siedzi ? 0.38 : 0.06 + amp * 0.05;
+  const tilt = siedzi ? 0.38 : kuca ? 0.22 : 0.06 + amp * 0.05;
   const bark = pkt(biodro, Math.PI - tilt, 9.6), glowa = pkt(bark, Math.PI - tilt * 1.2, 4.6);
   g.save(); g.translate(x, y); g.scale(kier, 1);
   if (!siedzi) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(2, 0, 7, 2.6, 0, 0, 7); g.fill(); }
@@ -677,6 +680,10 @@ function rysujPostac(g, x, y, faza, kier, poza, amp, palZ) {
     const lok = pkt(b, s1, 5.4), dlon = pkt(lok, s1 + e, 5);
     konczyna(g, b, lok, dlon, 2.4, pal, i === 1);
     g.fillStyle = pal.spod; g.beginPath(); g.arc(dlon[0], dlon[1], 1.25, 0, 7); g.fill();
+    if (!i && pal.nar) {                                                // naramiennik na bliższym barku
+      g.fillStyle = pal.nar; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 0.5;
+      g.beginPath(); g.ellipse(b[0] + 0.1, b[1] - 0.1, 2.6, 2.1, s1 * 0.6, Math.PI * 0.95, Math.PI * 2.05); g.closePath(); g.fill(); g.stroke();
+    }
   };
   rysujNoge(1); rysujReke(1);
   // Tułów: kombinezon, napierśnik, płyta brzucha, pas, plecak.
@@ -692,11 +699,12 @@ function rysujPostac(g, x, y, faza, kier, poza, amp, palZ) {
   // Głowa.
   const [hx, hy] = glowa;
   if (pal.glowa === 'helm') {
+    const o = patrz > 0 ? -patrz * 1.9 : -patrz * 1.6, wz = 3.4 - Math.max(0, -patrz) * 1.6;   // obrót głowy: wizjer przesuwa się po hełmie
     g.fillStyle = pal.pancerz; g.beginPath(); g.arc(hx, hy, 3.7, 0, 7); g.fill();
-    g.fillStyle = pal.cien; g.beginPath(); g.ellipse(hx + 1.3, hy + 1.2, 4.5, 1.05, -0.08, 0, 7); g.fill();     // daszek
-    g.fillStyle = pal.pancerz; g.beginPath(); g.ellipse(hx + 1.3, hy + 0.85, 4.3, 0.8, -0.08, 0, 7); g.fill();
-    g.fillStyle = pal.spod; g.beginPath(); g.roundRect(hx + 0.5, hy - 1.7, 3.4, 1.9, 0.8); g.fill();              // wizjer
-    g.fillRect(hx + 2.2, hy + 1.5, 1.4, 2.6);                                                                      // filtr
+    g.fillStyle = pal.cien; g.beginPath(); g.ellipse(hx + 1.3 + o * 0.5, hy + 1.2, 4.5, 1.05, -0.08, 0, 7); g.fill();     // daszek
+    g.fillStyle = pal.pancerz; g.beginPath(); g.ellipse(hx + 1.3 + o * 0.5, hy + 0.85, 4.3, 0.8, -0.08, 0, 7); g.fill();
+    g.fillStyle = pal.spod; g.beginPath(); g.roundRect(hx + 0.5 + o, hy - 1.7, wz, 1.9, 0.8); g.fill();                   // wizjer
+    g.fillRect(hx + 2.2 + o * 0.8, hy + 1.5, 1.4, 2.6);                                                                   // filtr
     g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(hx - 2.4, hy - 2.6, 1.6, 0.8);
   } else {
     g.fillStyle = '#c69c78'; g.beginPath(); g.arc(hx, hy, 3.3, 0, 7); g.fill();
@@ -1298,17 +1306,19 @@ const ROZKAZY = [
   { k: 'przeczesz', n: 'Przeczesać teren', cel: true, i: '<path d="M4 4v16M9 20V4M14 4v16M19 20V4M4 20h5M9 4h5M14 20h5"/>' },
   { k: 'kordon', n: 'Kordon wokół statku', i: '<path d="M12 8l3 7h-6z"/><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3.1"/>' },
   { k: 'obrona', n: 'Obrona okrężna tutaj', i: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>' },
+  { k: 'kryj', n: 'Rozproszyć się i kryć za osłonami', i: '<path d="M3 20h18M5 20c1-4 3-6 6-6s5 2 6 6"/><circle cx="11" cy="10" r="1.7"/><path d="M4 8L2 6M18 8l2-2M11 5V2"/>' },
   { k: 'skan', n: 'Skan terenu z miejsca', i: '<circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/>' },
+  { k: 'baza', n: 'Baza z nadajnikiem dalekiego zasięgu', i: '<path d="M12 21V9M8 21l4-12 4 12M6 21h12"/><path d="M8.5 5.5a5 5 0 0 1 7 0M6 3a8.5 8.5 0 0 1 12 0"/><circle cx="12" cy="8" r="1.3"/>' },
   { k: 'powrot', n: 'Powrót pod prom', i: '<path d="M9 6l-5 5 5 5M4 11h10a5 5 0 0 1 0 10h-2"/>' },
   { k: 'zamna', n: 'Za prowadzonym szturmowcem', i: '<circle cx="16" cy="6" r="2.4"/><path d="M16 10v10M4 12h7M8 9l3 3-3 3"/>' },
   { k: 'stoj', n: 'Stój', i: '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 12h6"/>' },
 ];
-const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 18;
+const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 18, R_KRYJ = 40, BAZA_DEMO_S = 30;
 let dowodzenie = false;                              // true: gracz dowodzi z ISD, false: prowadzi szturmowca gracz.slot
 const od = {};
 function odReset() {
   Object.assign(od, { x: 0, y: 0, sx: 0, sy: 0, kat: 0, szyk: 'desant', ox: 0, oy: 0, rozkaz: null, faza: 'czeka', t: 0, tryb: null,
-    trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0, slad: [], przebyte: 0 });
+    trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0, slad: [], przebyte: 0, kryj: false, bazaLok: null });
 }
 odReset();
 const pozycjaZ = (z) => (z.jazda && z.sm ? [z.sm.x, z.sm.y] : [z.x, z.y]);
@@ -1459,6 +1469,8 @@ function wydajRozkaz(k, x, y) {
     [x, y] = brzeg;
   }
   if (ODDZIAL) { oddzialWydaj(k, x, y); return; }        // rozkaz zapisuje serwer, a oddział rusza według jego czasu
+  if (k === 'baza' && od.bazaLok) { komunikat(od.bazaLok.do > serwerTeraz() ? 'Oddział właśnie stawia bazę.' : 'Oddział ma już bazę z nadajnikiem.'); return; }
+  if (od.bazaLok && od.bazaLok.do > serwerTeraz()) od.bazaLok = null;   // nowy rozkaz przerywa budowę: zaczęta baza zostaje porzucona
   if (k === 'kordon' || k === 'powrot') [x, y] = przyRampie();
   if (k === 'stoj') {
     meldunek(ISD, 'Stój.'); od.rozkaz = null; od.faza = 'czeka'; od.trasa = null; od.narada = null; od.plan = null;
@@ -1475,7 +1487,8 @@ function wydajRozkaz(k, x, y) {
 const idzieDo = (k) => ['marsz', 'przeczesz', 'kordon', 'powrot'].includes(k);
 function naradaStart() {
   const r = od.rozkaz, pyt = { marsz: 'Mamy punkt. Którędy?', przeczesz: 'Mamy przeczesać teren. Jak to robimy?', kordon: 'Kordon wokół statku. Jak się rozstawiamy?',
-    obrona: 'Zabezpieczamy miejsce. Kto co bierze?', skan: 'Mostek chce skanu. Dobre miejsce?', powrot: 'Wracamy pod prom. Którędy?', zamna: 'Idziemy za prowadzącym. Wszyscy gotowi?' }[r.k];
+    obrona: 'Zabezpieczamy miejsce. Kto co bierze?', skan: 'Mostek chce skanu. Dobre miejsce?', powrot: 'Wracamy pod prom. Którędy?', zamna: 'Idziemy za prowadzącym. Wszyscy gotowi?',
+    kryj: 'Rozproszyć się i do osłon. Gdzie się kryjemy?', baza: 'Stawiamy bazę z nadajnikiem. Gdzie maszt?' }[r.k];
   od.narada = { kwestie: [[0, pyt]], n: 0, t: 1.6, fakty: false };
   if (idzieDo(r.k)) { const [zx, zy] = punktZbiorki(); if (Math.hypot(r.mx - zx, r.my - zy) > 8) od.plan = planTrasy(zx, zy, r.mx, r.my); }
 }
@@ -1495,6 +1508,8 @@ function naradaFakty() {
   if (r.k === 'kordon') mow('Kadłub zasłania widok. Każda drużyna bierze sektor i dwa E-Weby, skutery na zewnątrz.');
   if (r.k === 'obrona') mow('Krąg, sektor na drużynę, po dwa E-Weby. Dowodzenie w środku.');
   if (r.k === 'skan') mow('Skaner potrzebuje bezruchu. Nikt się nie rusza.');
+  if (r.k === 'kryj') mow('Każdy za drzewo albo skałę, najwyżej dwóch na osłonę. Nisko, przodem na zewnątrz.');
+  if (r.k === 'baza') mow('Maszt na otwartym, generator obok. Dwadzieścia minut i mamy łączność z okrętem z każdego miejsca.');
   q.push([0, !p ? 'Zrozumiałem. Wykonujemy.' : p.doszedl ? `Ustalone: ${metry(p.dl)}, około ${Math.max(1, Math.round(p.dl / V_MARSZ / 60))} min. Ruszamy.` : 'Podchodzimy najbliżej, jak się da. Ruszamy.']);
 }
 function naradaKrok(dt) {
@@ -1535,6 +1550,8 @@ function zadanie() {                                   // grupa jest na miejscu:
   } else if (r.k === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON);
   else if (r.k === 'obrona') { const [x, y] = od.szyk === 'krag' ? [od.ox, od.oy] : [od.sx, od.sy]; rozstaw(x, y, Math.hypot(x - ladownik.x, y - ladownik.y) < R_OBRONA + 14 ? R_KORDON : R_OBRONA); }
   else if (r.k === 'skan') { if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: od.sx, y: od.sy, r: 0 }; }
+  else if (r.k === 'kryj') rozprosz(od.sx, od.sy);
+  else if (r.k === 'baza') { [od.x, od.y] = wolnyPunkt(od.sx, od.sy); od.szyk = 'blok'; const t = serwerTeraz(); od.bazaLok = { x: od.x, y: od.y, od: t, do: t + BAZA_DEMO_S }; }
 }
 function koniecRozkazu(tekst, trzyma) {
   const s = dowodca(); od.faza = trzyma ? 'trzyma' : 'czeka'; od.trasa = null;
@@ -1545,6 +1562,7 @@ function koniecRozkazu(tekst, trzyma) {
 // Krąg: każda drużyna ma swój sektor (60°) i dwa E-Weby, w sektorze ludzie stoją według kąta, z którego przyszli.
 // Sektory są obrócone tak, żeby suma dróg była najmniejsza. Dowodzenie zostaje w środku (przy promie: koło rampy).
 function rozstaw(cx, cy, r) {
+  od.kryj = false;
   const naKregu = new Map(), kat = (z) => { const [x, y] = pozycjaZ(z); return Math.atan2(y - cy, x - cx); };
   for (const z of czlonkowie()) { if (z.dr >= DRUZYN) continue; if (!naKregu.has(z.dr)) naKregu.set(z.dr, []); naKregu.get(z.dr).push(z); }
   const dr = [...naKregu.entries()].map(([, l]) => { let c = 0, s = 0; for (const z of l) { c += Math.cos(kat(z)); s += Math.sin(kat(z)); } return { l, a: Math.atan2(s, c) }; }).sort((p, q) => p.a - q.a);
@@ -1564,6 +1582,47 @@ function rozstaw(cx, cy, r) {
   const [rx, ry] = r === R_KORDON && Math.hypot(cx - ladownik.x, cy - ladownik.y) < 1 ? promNaSwiat(-14, 0) : [cx, cy];
   czlonkowie().filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = [rx + (i - 1) * 1.6, ry + (i - 1) * 1.6]; });
   od.szyk = 'krag'; od.ox = cx; od.oy = cy;
+}
+// Rozproszenie i krycie: każdy za najbliższą osłoną (drzewo, skała) do R_KRYJ od środka, najwyżej dwóch na osłonę, po stronie
+// środka i przodem na zewnątrz, na kolanie. Kto nie ma osłony: pojedynczo, w odstępach, też nisko. Skutery na zewnątrz,
+// dowodzenie w środku. Zajęte miejsca to krąg (z.krag), więc ruch, obrót na zewnątrz i trzymanie pozycji działają jak w obronie.
+function rozprosz(cx, cy) {
+  const oslony = [], ci = Math.floor(cx / KAW), cj = Math.floor(cy / KAW);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of kawalek(ci + a, cj + b).obiekty) {
+    if (!['drzewo', 'swierk', 'palma', 'kamien'].includes(o.t)) continue;
+    const d = Math.hypot(o.x - cx, o.y - cy); if (d < 5 || d > R_KRYJ || wysokosc(o.x, o.y) < -0.3) continue;
+    oslony.push({ o, d, ile: 0 });
+  }
+  const obok = (x, y) => { for (let k = 0; k < 30; k++) { const r = Math.sqrt(k) * 1.5, a = k * 2.4, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (miejsceOk(px, py)) return [px, py]; } return [x, y]; };
+  const cz = czlonkowie();
+  for (const z of cz) { z.eweb = 0; z.kryje = false; }
+  for (const z of cz.filter((q) => q.dr < DRUZYN)) {
+    const [zx, zy] = pozycjaZ(z), jedzie = !!(z.jazda && z.sm), a0 = Math.atan2(zy - cy, zx - cx);
+    if (jedzie) { z.krag = obok(cx + Math.cos(a0) * (R_KRYJ * 0.7), cy + Math.sin(a0) * (R_KRYJ * 0.7)); continue; }
+    let best = null, bd = Infinity;
+    for (const s of oslony) { if (s.ile >= 2) continue; const d = Math.hypot(s.o.x - zx, s.o.y - zy) + s.d * 0.3; if (d < bd) { bd = d; best = s; } }
+    let p = null;
+    if (best) {
+      const a = Math.atan2(cy - best.o.y, cx - best.o.x) + (best.ile ? 0.55 : -0.55), r = 0.8 * (best.o.rozm || 1) + 0.6;
+      for (const da of [0, 0.4, -0.4, 0.8, -0.8]) { const x = best.o.x + Math.cos(a + da) * r, y = best.o.y + Math.sin(a + da) * r; if (miejsceOk(x, y)) { p = [x, y]; break; } }
+      if (p) best.ile++;
+    }
+    const rr = 12 + (z.nr * 7) % 14;
+    z.krag = p || obok(cx + Math.cos(a0) * rr, cy + Math.sin(a0) * rr); z.kryje = true;
+  }
+  cz.filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = obok(cx + (i - 1) * 1.6, cy + (i - 1) * 1.6); z.kryje = true; });
+  od.szyk = 'krag'; od.ox = cx; od.oy = cy; od.kryj = true;
+}
+// Postój: szturmowiec co kilka sekund się rozgląda (głowa ku nam albo przez ramię, czasem odwraca się na chwilę). Na naradzie
+// patrzy głównie na mówiących; strzelec E-Webu i kryjący się za osłoną nie odwracają się od swojego sektora.
+function rozgladanie(z, dt) {
+  z.rozgl = (z.rozgl ?? Math.random() * 3) - dt;
+  if (z.rozgl > 0) return;
+  const narada = od.faza === 'namysl', stanowisko = z.eweb === 1 || (z.kryje && od.kryj), l = Math.random();
+  z.rozgl = narada ? 2 + Math.random() * 3 : 1.4 + Math.random() * 4;
+  z.patrz = narada ? (l < 0.75 ? 0 : 0.5) : l < 0.3 ? 0 : l < 0.55 ? 1 : l < 0.8 ? -1 : 0.5;
+  z.odwrot = !narada && !stanowisko && Math.random() < 0.2;
+  if (z.odwrot) z.rozgl = Math.min(z.rozgl, 2.2);
 }
 
 // ----- Szyk i ruch -----
@@ -1690,13 +1749,14 @@ function npcKrok(dt) {
       else if (kotwicaKrok(dt, V_PRZECZES)) koniecRozkazu(`Teren przeczesany. Nowo odkryte: ${String(Math.round((mapa.odkryte - od.bylo) * MK * MK / 100) / 100).replace('.', ',')} ha.${wrak?.znaleziony && odWraku(r.x, r.y) < PRZECZES_R + 40 ? ' W rejonie leży wrak.' : ''}`);
       else if (od.czek > 45) przeszkoda();
     } else if (r.k === 'skan') { if (!mapa.skanuje) koniecRozkazu('Skan gotowy, dane na holomapie.'); }
+    else if (r.k === 'baza') { if (od.bazaLok && serwerTeraz() >= od.bazaLok.do) koniecRozkazu('Baza gotowa. Nadajnik dalekiego zasięgu nadaje, łączność z okrętem z każdego miejsca.'); }
     else if (od.szyk === 'blok') {
       const ile = cz.reduce((n, z) => n + (doMiejsca(z) < 3 || (z.dosc && doMiejsca(z) < 15) ? 1 : 0), 0);   // miejsce za ścianą: stoi obok, ale z grupą
       if (od.t > 2 && (ile === cz.length || od.t > 40)) koniecRozkazu((r.niedojscie ? 'Dalej nie przejdziemy. Jesteśmy najbliżej celu, jak się da' : r.k === 'powrot' ? 'Jesteśmy przy rampie' : 'Jesteśmy w punkcie')
         + (ile === cz.length ? ', w komplecie.' : `. Z grupą ${ile} z ${cz.length}.`));
     } else if (od.t > 3) {
       const ile = naMiejscu(), ew = cz.filter((z) => z.eweb === 1).length, plan = cz.filter((z) => z.eweb).length;
-      if ((ile === cz.length && ew === plan) || od.t > 90) koniecRozkazu(`${r.k === 'kordon' ? 'Kordon wokół statku' : 'Obrona okrężna'}: na pozycjach ${ile} z ${cz.length}, E-Weby ${ew} z ${plan}.`, true);
+      if ((ile === cz.length && ew === plan) || od.t > 90) koniecRozkazu(`${r.k === 'kordon' ? 'Kordon wokół statku' : r.k === 'kryj' ? 'W ukryciu' : 'Obrona okrężna'}: na pozycjach ${ile} z ${cz.length}${plan ? `, E-Weby ${ew} z ${plan}` : ''}.`, true);
     }
   }
   const wRuchu = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk === 'tyraliera'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
@@ -1724,6 +1784,7 @@ function npcKrok(dt) {
       const k = od.szyk === 'krag' && !stoiKazdy ? [2 * p.x - od.ox, 2 * p.y - od.oy] : od.faza === 'namysl' ? [mx, my] : null;   // krąg: na zewnątrz, narada: do siebie
       if (k && jedzie && od.szyk === 'krag') z.sm.kat += katW(Math.atan2(k[1] - p.y, k[0] - p.x) - z.sm.kat) * Math.min(1, dt * 2);
       else if (k && !jedzie) { const e = (k[0] - k[1]) - (p.x - p.y); if (Math.abs(e) > 0.5) z.kier = e > 0 ? 1 : -1; }
+      if (!jedzie) rozgladanie(z, dt);
     }
     if (jedzie) z.sm.h = Math.max(0, wysokosc(p.x, p.y)) + 0.9;
     z.amp += ((v > 0 && !jedzie ? 1 : 0) - z.amp) * Math.min(1, dt * 8);
@@ -1732,7 +1793,7 @@ function npcKrok(dt) {
 
 // ----- Oddział prowadzony czasem serwera (konsola „Desant”, MECHANIKA.md 27) -----
 const serwerTeraz = () => Date.now() / 1000 + konsola.przes;
-const TRZYMANE = ['kordon', 'obrona'], PATROL_R = 60, PATROL_V = 1.3, PATROL_ZMIANA_S = 600;
+const TRZYMANE = ['kordon', 'obrona', 'kryj'], PATROL_R = 60, PATROL_V = 1.3, PATROL_ZMIANA_S = 600;
 function naLamanej(pkt, f) {                           // punkt po ułamku drogi: {x, y, kat, droga, slad}
   let dl = 0; for (let i = 1; i < pkt.length; i++) dl += Math.hypot(pkt[i][0] - pkt[i - 1][0], pkt[i][1] - pkt[i - 1][1]);
   let zost = dl * ogran(f, 0, 1), kat = null; const droga = zost, slad = [pkt[0]];
@@ -1792,7 +1853,7 @@ function oddzialEtap() {                               // {etap, r, x, y, kat, s
   if (t < r.marsz_do) return { etap: 'marsz', r, ...naLamanej(r.trasa, (t - r.narada_do) / Math.max(1, r.marsz_do - r.narada_do)) };
   const m = naLamanej(r.pas, (t - r.marsz_do - 4) / Math.max(1, r.do - r.marsz_do - 4));
   if (t < r.do) return { etap: 'zadanie', r, ...m };
-  return TRZYMANE.includes(r.rodzaj) && konsola.desant.przy_okrecie ? { etap: 'trzyma', r, x: m.x, y: m.y } : { etap: 'oboz', r: null, x: m.x, y: m.y };
+  return TRZYMANE.includes(r.rodzaj) && (konsola.desant.lacznosc ?? konsola.desant.przy_okrecie) ? { etap: 'trzyma', r, x: m.x, y: m.y } : { etap: 'oboz', r: null, x: m.x, y: m.y };
 }
 function oddzialKrok() {
   if (!konsola.desant) return;
@@ -1821,14 +1882,19 @@ function oddzialKrok() {
       else if (r.rodzaj === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON);
       else if (r.rodzaj === 'obrona') oddzialRozstaw(e.x, e.y);
       else if (r.rodzaj === 'skan') { if (od.szyk === 'desant' || daleko) { [od.x, od.y] = wolnyPunkt(e.x, e.y); od.szyk = 'blok'; } if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: e.x, y: e.y, r: 0 }; }
+      else if (r.rodzaj === 'kryj') { rozprosz(e.x, e.y); if (s) meldunek(znakZ(s), 'Rozproszyć się! Do osłon, nisko.', s); }
+      else if (r.rodzaj === 'baza') { [od.x, od.y] = wolnyPunkt(e.x, e.y); od.szyk = 'blok'; if (s) meldunek(znakZ(s), 'Stawiamy bazę: maszt, antena i generator. Dwadzieścia minut.', s); }
       else { [od.x, od.y] = wolnyPunkt(e.x, e.y); od.szyk = 'blok'; }
     } else if (e.etap === 'trzyma') {
-      if (od.szyk !== 'krag' || daleko) { if (r.rodzaj === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON); else oddzialRozstaw(e.x, e.y); }
+      if (od.szyk !== 'krag' || daleko || od.kryj !== (r.rodzaj === 'kryj')) {
+        if (r.rodzaj === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON); else if (r.rodzaj === 'kryj') rozprosz(e.x, e.y); else oddzialRozstaw(e.x, e.y);
+      }
       od.faza = 'trzyma'; if (s) meldunek(znakZ(s), `${n ? n.n : 'Pozycje'}: trzymamy.`, s);
     } else {
       oddzialRozstaw(e.x, e.y); od.faza = 'czeka';
       konsola.oboz = obokPromu(e.x, e.y) ? promNaSwiat(-24, 0) : wolnyPunkt(e.x, e.y);
-      if (s) meldunek(znakZ(s), 'Rozbijamy obóz. Patrol w terenie, czekamy na rozkazy.', s);
+      const b = konsola.desant.oddzial?.baza;
+      if (s) meldunek(znakZ(s), b?.gotowa && Math.hypot(b.x - e.x, b.y - e.y) < 60 ? 'Obóz przy bazie, nadajnik nadaje. Patrol w terenie, czekamy na rozkazy.' : 'Rozbijamy obóz. Patrol w terenie, czekamy na rozkazy.', s);
     }
   }
   if (e.etap === 'marsz') { od.x = e.x; od.y = e.y; od.kat = e.kat ?? od.kat; od.slad = e.slad; od.przebyte = e.droga; }
@@ -1880,9 +1946,10 @@ async function oddzialWydaj(k, x, y) {                 // trasa po terenie liczo
 function oddzialOpis() {
   if (!konsola.desant) return 'łączność z oddziałem…';
   const e = oddzialEtap(), t = serwerTeraz(), za = (k) => { const s = Math.max(0, Math.ceil(k - t)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-  if (e.etap === 'oboz') return `obóz i patrol · czeka na rozkaz · ${czlonkowie().length} w grupie`;
+  if (e.etap === 'oboz') return `${konsola.desant.oddzial?.baza?.gotowa ? 'baza z nadajnikiem' : 'obóz'} i patrol · czeka na rozkaz · ${czlonkowie().length} w grupie`;
   const n = ROZKAZY.find((q) => q.k === e.r.rodzaj)?.n || '';
-  return `<b>${n}</b> · ` + { narada: 'narada', marsz: 'w marszu, na miejscu za ' + za(e.r.marsz_do), zadanie: 'wykonuje, koniec za ' + za(e.r.do), trzyma: 'utrzymuje pozycje' }[e.etap];
+  return `<b>${n}</b> · ` + { narada: 'narada', marsz: 'w marszu, na miejscu za ' + za(e.r.marsz_do), zadanie: (e.r.rodzaj === 'baza' ? 'stawia bazę, gotowa za ' : 'wykonuje, koniec za ') + za(e.r.do),
+    trzyma: e.r.rodzaj === 'kryj' ? 'w ukryciu za osłonami' : 'utrzymuje pozycje' }[e.etap];
 }
 function rysujObozowisko(g, sx, sy) {                  // obóz oddziału: cztery namioty, skrzynie i lampa
   const q = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
@@ -1911,14 +1978,66 @@ function rysujEweb(g, sx, sy, kat) {
   kreska(g, '#2a2f35', 3, ...q(0.25, 0, 1.15), ...q(1.3, 0, 1.2));
   kreska(g, '#8c959e', 5, ...q(-0.75, 0.55, 0.15), ...q(-0.75, 0.55, 0.5));
 }
-// LOD: pieszy NPC z gotowych klatek tej samej postaci (12 faz kroku, 3 siły ruchu), zamiast rysowania od zera.
+// Baza oddziału z nadajnikiem dalekiego zasięgu: generator, skrzynie, maszt z odciągami i anteną talerzową, światło na szczycie.
+// f: postęp budowy 0–1 (maszt rośnie, antena na końcu).
+function rysujBaze(g, sx, sy, f) {
+  const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
+  const w = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const v of pkt) g.lineTo(...q(...v)); g.closePath(); g.fill(); };
+  const skrzynia = (a0, b0, a1, b1, h, gora, lewa, prawa) => {
+    w('rgba(10,14,6,.3)', [[a0, b0, 0], [a1 + 0.5, b0, 0], [a1 + 0.5, b1 + 0.5, 0], [a0, b1 + 0.5, 0]]);
+    w(lewa, [[a0, b1, 0], [a1, b1, 0], [a1, b1, h], [a0, b1, h]]);
+    w(prawa, [[a1, b0, 0], [a1, b1, 0], [a1, b1, h], [a1, b0, h]]);
+    w(gora, [[a0, b0, h], [a1, b0, h], [a1, b1, h], [a0, b1, h]]);
+  };
+  skrzynia(-3.4, 1.2, -1.4, 2.6, 1.2 * Math.min(1, f * 4), '#7d858c', '#5b6268', '#4a5056');          // generator
+  if (f > 0.15) { skrzynia(1.4, 1.6, 2.4, 2.4, 0.7, '#5a625c', '#3e4540', '#353b37'); skrzynia(1.6, 2.6, 2.5, 3.3, 0.6, '#5a625c', '#3e4540', '#353b37'); }
+  const hm = 9 * ogran((f - 0.1) / 0.75, 0, 1);
+  if (hm > 0) {
+    for (const [a, b] of [[3, 0], [-1.5, 2.6], [-1.5, -2.6]]) kreska(g, 'rgba(180,188,196,.55)', 1, ...q(0, 0, hm * 0.8), ...q(a, b, 0));   // odciągi
+    kreska(g, '#3f464d', 5, ...q(0, 0, 0), ...q(0, 0, hm)); kreska(g, '#8a939b', 2, ...q(0, 0, 0), ...q(0, 0, hm));
+    for (let u = 1.2; u < hm; u += 1.2) kreska(g, '#454c54', 1, ...q(-0.25, 0.25, u), ...q(0.25, -0.25, u + 0.6));   // kratownica
+  }
+  if (f > 0.85) {                                                                                      // antena talerzowa
+    const [ax, ay] = q(0.4, -0.4, hm - 1.2);
+    g.fillStyle = '#5b6369'; g.beginPath(); g.ellipse(ax + 4.6, ay + 0.6, 9, 12, -0.3, 0, 7); g.fill();
+    g.fillStyle = '#d5dade'; g.beginPath(); g.ellipse(ax + 4, ay, 9, 12, -0.3, 0, 7); g.fill();
+    g.fillStyle = '#9aa2a9'; g.beginPath(); g.ellipse(ax + 5, ay, 5.5, 7.5, -0.3, 0, 7); g.fill();
+    kreska(g, '#3d444c', 1.5, ax + 5, ay, ax + 14, ay - 3); g.fillStyle = '#3d444c'; g.beginPath(); g.arc(ax + 14, ay - 3, 1.6, 0, 7); g.fill();
+  }
+  if (f >= 1 && performance.now() % 1500 < 260) { const [lx, ly] = q(0, 0, hm + 0.3); g.fillStyle = 'rgba(255,70,60,.95)'; g.beginPath(); g.arc(lx, ly, 2.6, 0, 7); g.fill(); }
+}
+let bazaPoz = null;
+function bazaTeraz() {                                  // maszt bazy {x, y, f} albo null; obok obozu, na suchym i wolnym miejscu
+  const b = ODDZIAL ? konsola.desant?.oddzial?.baza : od.bazaLok; if (!b || !ladownik || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return null;
+  const k = b.x + ',' + b.y;
+  if (bazaPoz?.k !== k) {
+    let p = null;
+    for (let i = 0; i < 40 && !p; i++) { const r = 9 + i * 0.4, a = -0.7 + i * 2.4, x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r; if (miejsceOk(x, y)) p = [x, y]; }
+    bazaPoz = { k, p: p || [b.x + 9, b.y] };
+  }
+  const f = b.gotowa ? 1 : ogran((serwerTeraz() - b.od) / Math.max(1, b.do - b.od), 0, 1);
+  return f > 0 ? { x: bazaPoz.p[0], y: bazaPoz.p[1], f } : null;
+}
+// Naramienniki: pomarańczowy dowódca drużyny, czerwony dowódca oddziału, czarny pozostali z dowodzenia.
+const PALETY_NAR = new Map();
+function paletaZ(z) {
+  const p = PALETY[z.rola] || PALETY.zwiadowca, nar = z.dowodzi ? '#e2761b' : z.dr >= DRUZYN ? (z.nr === LUDZIE - 3 ? '#c23a2c' : '#25292e') : null;
+  if (!nar) return p;
+  const k = (z.rola || '') + nar; if (!PALETY_NAR.has(k)) PALETY_NAR.set(k, { ...p, nar });
+  return PALETY_NAR.get(k);
+}
+// LOD: pieszy NPC z gotowych klatek tej samej postaci (12 faz kroku, 3 siły ruchu, postawa, obrót głowy), zamiast rysowania od zera.
+// Stojący się rozgląda (z.patrz, z.odwrot: rozgladanie), strzelec E-Webu i kryjący się za osłoną klęczą.
 const KLATKI = new Map();
 function rysujPiechura(g, x, y, z) {
-  const am = Math.round(Math.max(0, Math.min(1, z.amp)) * 2), fa = am ? Math.floor(((z.krok / (2 * Math.PI)) % 1 + 1) % 1 * 12) : 0, kl = (z.rola || '') + '|' + z.kier + '|' + am + '|' + fa;
+  const stoi = z.amp < 0.3, kuca = stoi && (z.eweb === 1 || (z.kryje && od.kryj && od.szyk === 'krag'));
+  const am = kuca ? 0 : Math.round(Math.max(0, Math.min(1, z.amp)) * 2), fa = am ? Math.floor(((z.krok / (2 * Math.PI)) % 1 + 1) % 1 * 12) : 0;
+  const pz = stoi ? Math.round((z.patrz || 0) * 2) / 2 : 0, kier = stoi && z.odwrot ? -z.kier : z.kier, pal = paletaZ(z);
+  const kl = (z.rola || '') + '|' + (pal.nar || '') + '|' + kier + '|' + am + '|' + fa + '|' + (kuca ? 'k' : 'c') + pz;
   let k = KLATKI.get(kl);
   if (!k) {
     k = document.createElement('canvas'); k.width = 108; k.height = 120;
-    const h = k.getContext('2d'); h.scale(2.4, 2.4); rysujPostac(h, 22.5, 45, fa / 12 * 2 * Math.PI, z.kier, 'chod', am / 2, PALETY[z.rola] || PALETY.zwiadowca);
+    const h = k.getContext('2d'); h.scale(2.4, 2.4); rysujPostac(h, 22.5, 45, fa / 12 * 2 * Math.PI, kier, kuca ? 'kuca' : 'chod', am / 2, pal, pz);
     KLATKI.set(kl, k);
   }
   g.drawImage(k, x - 22.5 * 1.15, y - 45 * 1.15, 45 * 1.15, 50 * 1.15);
@@ -1942,13 +2061,13 @@ function oddzialUI() {
   if (el.hidden) { od.tryb = null; return; }
   if (!el.firstChild) {
     el.innerHTML = `<h3>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</h3><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) =>
-      `<button type="button" data-r="${r.k}" title="${r.n} (${i + 1})" aria-label="${r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${i + 1}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
+      `<button type="button" data-r="${r.k}" title="${r.n} (${(i + 1) % 10})" aria-label="${r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${(i + 1) % 10}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
     el.querySelector('.prom').innerHTML = sentinelOpis();
   }
   const ust = (kl, html) => { const e = el.querySelector(kl); if (e._html !== html) { e.innerHTML = html; e._html = html; } };
   ust('.stan', stanOddzialu());
   ust('.rada', ODDZIAL && konsola.desant?.odmowa ? esc(konsola.desant.odmowa) : od.tryb ? 'Wskaż miejsce: kliknij teren, zdjęcie z orbity albo holomapę. Esc: anuluj.'
-    : dowodzenie ? 'Ikona albo 1–8: rozkaz dla całej grupy. Prawy przycisk: marsz. WASD lub przeciąganie: widok. C: do oddziału. V: prowadź szturmowca.'
+    : dowodzenie ? 'Ikona albo 1–9, 0: rozkaz dla całej grupy. Prawy przycisk: marsz. WASD lub przeciąganie: widok. C: do oddziału. V: prowadź szturmowca.'
       : 'Prowadzisz szturmowca. WASD: ruch · E: śmigacz · Z: zapłon · T: turbo · V: mostek ISD.');
   ust('.log', od.log.slice(-6).map(([k, t]) => `<div class="${k === ISD ? 'isd' : ''}"><b>${esc(k)}</b> ${esc(t)}</div>`).join(''));
   for (const b of el.querySelectorAll('button[data-r]')) {
@@ -1998,6 +2117,8 @@ function nocNaEkranie(kx, ky, n) {
     swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
   } else swiatlo(gracz.x, gracz.y, wysokosc(gracz.x, gracz.y), 11, 0.95);
   if (ladownik) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
+  { const bz = bazaTeraz(); if (bz) swiatlo(bz.x, bz.y, wysokosc(bz.x, bz.y), 6 + 6 * bz.f, 0.9); }   // reflektory bazy
+  if (konsola.oboz) swiatlo(konsola.oboz[0], konsola.oboz[1], wysokosc(...konsola.oboz), 9, 0.8);       // lampa obozu
   for (const z of zolnierze) if (z.widoczny && !z.lokalny) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
   g.globalCompositeOperation = 'source-over';
   if (n < 1) { g.fillStyle = `rgba(255,110,40,${(1 - Math.abs(2 * n - 1)) * 0.14})`; g.fillRect(0, 0, W, H); }
@@ -2309,6 +2430,7 @@ function rysuj() {
   }
   if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   if (konsola.oboz) lista.push({ t: 'obozowisko', x: konsola.oboz[0], y: konsola.oboz[1], h: wysokosc(...konsola.oboz) });
+  { const bz = bazaTeraz(); if (bz) lista.push({ t: 'bazaN', x: bz.x, y: bz.y, h: wysokosc(bz.x, bz.y), f: bz.f }); }
   for (const o of lista) o.k = o.x + o.y;
   if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
     if (!(o.t === 'gracz' || o.t === 'npc' || o.t === 'npcSmig' || o.t === 'smigacz')) continue;
@@ -2335,8 +2457,9 @@ function rysuj() {
     if (o.t === 'latarnia') widoczneL.push(o);
     if (o.t === 'eweb') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujEweb(ctx, ex - kx + W / 2, ey - ky + H / 2, o.kat); continue; }
     if (o.t === 'obozowisko') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujObozowisko(ctx, ex - kx + W / 2, ey - ky + H / 2); continue; }
+    if (o.t === 'bazaN') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujBaze(ctx, ex - kx + W / 2, ey - ky + H / 2, o.f); continue; }
     if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda, smig, PALETY[rola]); continue; }
-    if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, PALETY[o.z.rola] || PALETY.zwiadowca); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }
+    if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, paletaZ(o.z)); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }
     if (o.t === 'ladownik' && promStan.lot > 2) continue;                       // w powietrzu: rysowany na końcu
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
@@ -2964,13 +3087,14 @@ function rysujTaktyke() {
     ctx.fillStyle = kol; ctx.beginPath(); ctx.moveTo(a, b - 6); ctx.lineTo(a + 6, b); ctx.lineTo(a, b + 6); ctx.lineTo(a - 6, b); ctx.closePath(); ctx.fill();
     ctx.fillText(napis, a + 10, b + 4);
   };
-  if (tr === 'sat') for (const q of konsola.znaczniki) znak(q.x, q.y, '#8cf0ff', String(q.nazwa || ''));
+  if (tr === 'sat') for (const q of konsola.znaczniki) znak(q.x, q.y, String(q.stan).startsWith('baza') ? '#ffb347' : '#8cf0ff', String(q.nazwa || ''));
   if (tr === 'sat' && orbita.aktywna && orbita.cel) znak(...orbita.cel, '#ffffff', 'LĄDOWISKO');
   if (naZiemi) {
     if (tr !== 'pow') {
       const razem = widok.q < 1.2;
       znak(ladownik.x, ladownik.y, '#ffd278', razem ? '' : 'PROM');
       if (wrak?.sygnal) znak(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK' : 'SYGNAŁ METALU');
+      { const bz = bazaTeraz(); if (bz) znak(bz.x, bz.y, '#ffb347', bz.f < 1 ? `BAZA · BUDOWA ${Math.floor(bz.f * 100)}%` : 'BAZA · NADAJNIK'); }
       if (razem) {
         const [a, b, wid] = naEkranW(od.sx, od.sy);
         if (wid) { ctx.strokeStyle = '#8fe6ff'; ctx.strokeRect(a - 9, b - 22, 18, 12); ctx.beginPath(); ctx.moveTo(a - 9, b - 22); ctx.lineTo(a + 9, b - 10); ctx.moveTo(a + 9, b - 22); ctx.lineTo(a - 9, b - 10); ctx.moveTo(a, b - 10); ctx.lineTo(a, b); ctx.stroke();
@@ -3181,6 +3305,12 @@ function rysujOrbite() {
   for (const q of konsola.znaczniki) {                               // Sentinele: na ziemi pełny trójkąt, w locie sam obrys
     const [a, b, wid] = orbitaNaEkran(q.x, q.y);
     if (!wid) continue;
+    if (q.stan === 'baza' || q.stan === 'baza_budowa') {           // baza: kwadrat z masztem, w budowie sam obrys
+      ctx.strokeStyle = ctx.fillStyle = '#ffb347'; ctx.lineWidth = 1.5; ctx.strokeRect(a - 5, b - 5, 10, 10);
+      if (q.stan === 'baza') ctx.fillRect(a - 2.5, b - 2.5, 5, 5);
+      ctx.beginPath(); ctx.moveTo(a, b - 5); ctx.lineTo(a, b - 13); ctx.moveTo(a - 3, b - 11); ctx.lineTo(a, b - 13); ctx.lineTo(a + 3, b - 11); ctx.stroke();
+      ctx.fillText(String(q.nazwa || ''), a + 10, b + 4); continue;
+    }
     ctx.beginPath(); ctx.moveTo(a, b - 7); ctx.lineTo(a + 6, b + 5); ctx.lineTo(a - 6, b + 5); ctx.closePath();
     ctx.strokeStyle = ctx.fillStyle = '#8cf0ff'; ctx.lineWidth = 1.5;
     if (q.stan === 'na_powierzchni') ctx.fill(); else ctx.stroke();
@@ -3493,7 +3623,7 @@ addEventListener('keydown', (e) => {
   if (desant.aktywny) { if (k === ' ' || k === 'escape') desantKoniec(); return; }
   if (k === 'v' && !e.repeat) { przelaczDowodzenie(); return; }
   if (k === 'escape' && od.tryb) { od.tryb = null; return; }
-  if (/^[1-9]$/.test(k) && Number(k) <= ROZKAZY.length) { if (!e.repeat) uzbroj(ROZKAZY[Number(k) - 1].k); return; }
+  if (/^[0-9]$/.test(k) && (Number(k) || 10) <= ROZKAZY.length) { if (!e.repeat) uzbroj(ROZKAZY[(Number(k) || 10) - 1].k); return; }
   if (k === 'm' && !e.repeat) { przelaczMape(); return; }
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
   if (k === 'r' && !e.repeat) { skanuj(); return; }

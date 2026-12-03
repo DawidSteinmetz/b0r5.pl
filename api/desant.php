@@ -140,11 +140,25 @@ function desant_okret_przy(int $okret, int $planetaId, int $t): bool
     $o = $q->fetch(PDO::FETCH_ASSOC);
     if (!$o || (int) $o['planeta_id'] !== $planetaId) return false;
     if ($o['lot_do_utc'] !== null && czas_z_utc($o['lot_od_utc']) <= $t) return false;
-    if (!tabela_sql_dostepna('mapa_rozkazy_skokow_jednostki')) return true;
-    $q = $db->prepare("SELECT 1 FROM mapa_rozkazy_skokow_jednostki j JOIN mapa_rozkazy_skokow r ON r.id=j.rozkaz_id
+    return !desant_okret_w_skoku($okret, $t);
+}
+
+// Czy okręt był w chwili $t w nadprzestrzeni.
+function desant_okret_w_skoku(int $okret, int $t): bool
+{
+    if (!tabela_sql_dostepna('mapa_rozkazy_skokow_jednostki')) return false;
+    $q = polaczenie_bazy()->prepare("SELECT 1 FROM mapa_rozkazy_skokow_jednostki j JOIN mapa_rozkazy_skokow r ON r.id=j.rozkaz_id
         WHERE j.obiekt_id=? AND j.status='w_nadprzestrzeni' AND r.status='w_nadprzestrzeni' AND COALESCE(r.wejscie_utc, r.wydano_utc)<=? LIMIT 1");
     $q->execute([$okret, czas_utc($t)]);
-    return !$q->fetchColumn();
+    return (bool) $q->fetchColumn();
+}
+
+// Łączność okrętu z oddziałem desantu $d w chwili $t: okręt przy planecie albo gotowa baza oddziału z nadajnikiem
+// dalekiego zasięgu (przekaźnik holonetu). Przez bazę łączność jest z każdego miejsca galaktyki, poza nadprzestrzenią.
+function desant_lacznosc(array $d, int $t, ?bool $przy = null): bool
+{
+    if ($przy ?? desant_okret_przy((int) $d['okret_id'], (int) $d['planeta_id'], $t)) return true;
+    return (oddzial_baza($d, $t)['gotowa'] ?? false) && !desant_okret_w_skoku((int) $d['okret_id'], $t);
 }
 
 // Powód, dla którego okręt nie może teraz wypuścić ani przyjąć promu, albo null.
@@ -251,6 +265,7 @@ function desant_domknij_cicho(): void
 function desant_widok(array $u, ?string $rola, array $d, int $teraz): array
 {
     $przy = desant_okret_przy((int) $d['okret_id'], (int) $d['planeta_id'], $teraz);
+    $lacznosc = desant_lacznosc($d, $teraz, $przy);
     $start = czas_z_utc($d['start_utc']);
     $etapy = []; $t = $start;
     foreach (['hangar' => 'hangar_s', 'dolot' => 'dolot_s', 'przelot' => 'przelot_s', 'atmosfera' => 'atmosfera_s'] as $etap => $pole) {
@@ -259,10 +274,12 @@ function desant_widok(array $u, ?string $rola, array $d, int $teraz): array
     $ladowanie = czas_z_utc($d['ladowanie_utc']);
     $powrot = $d['powrot_do_utc'] === null ? null : ['od' => czas_z_utc($d['powrot_od_utc']), 'do' => czas_z_utc($d['powrot_do_utc'])];
     return ['id' => (int) $d['id'], 'nazwa' => 'Sentinel ' . (int) $d['numer'], 'numer' => (int) $d['numer'],
-        'planeta_id' => (int) $d['planeta_id'], 'planeta' => (string) $d['planeta'], 'przy_okrecie' => $przy,
+        'planeta_id' => (int) $d['planeta_id'], 'planeta' => (string) $d['planeta'], 'przy_okrecie' => $przy, 'lacznosc' => $lacznosc,
         'x' => (float) $d['cel_x'], 'y' => (float) $d['cel_y'], 'start' => $start, 'ladowanie' => $ladowanie, 'etapy' => $etapy,
         'stan' => $teraz < $ladowanie ? 'w_locie' : ($powrot ? 'powrot' : 'na_powierzchni'), 'powrot' => $powrot,
-        'oddzial' => $teraz < $ladowanie ? null : oddzial_widok($u, $rola, $d, $przy, $teraz), 'gotowy' => oddzial_gotowy_do_powrotu($d, $teraz)];
+        'oddzial' => $teraz < $ladowanie ? null : oddzial_widok($u, $rola, $d, $lacznosc, $teraz), 'gotowy' => oddzial_gotowy_do_powrotu($d, $teraz),
+        // Łączność przez bazę z daleka: konsola pokazuje wtedy powierzchnię planety oddziału, nie planety pod okrętem.
+        'widok' => $lacznosc && !$przy ? (desant_planeta((int) $d['planeta_id'])['widok'] ?? null) : null];
 }
 
 function desant_lista(array $u, ?string $rola, int $okret, int $teraz): array

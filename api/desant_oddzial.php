@@ -11,13 +11,14 @@
 
 declare(strict_types=1);
 
-const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'skan', 'powrot'];      // „stoj” tylko przerywa
+const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot'];      // „stoj” tylko przerywa
 const ODDZIAL_IDZIE = ['marsz', 'przeczesz', 'kordon', 'powrot'];
-const ODDZIAL_TRZYMA = ['kordon', 'obrona'];        // po zajęciu pozycji trzymane do nowego rozkazu, póki okręt jest przy planecie
+const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
 const ODDZIAL_NARADA_S = 20;
 const ODDZIAL_V_MARSZ = 2.8;                        // m/s, średnio z terenem
 const ODDZIAL_V_PRZECZES = 1.8;
-const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'skan' => 20, 'powrot' => 10];
+// baza: rozstawienie obozu z nadajnikiem dalekiego zasięgu (maszt, antena, generator) trwa 20 minut
+const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10];
 const ODDZIAL_ODCINEK_M = 100.0;                    // największy odstęp punktów trasy
 const ODDZIAL_TRASA_M = 12000.0;
 const ODDZIAL_PRZY_PROMIE_M = 60.0;                 // tak blisko promu oddział może wejść na pokład
@@ -109,6 +110,23 @@ function oddzial_stan(array $d, int $t, bool $przyOkrecie): array
             'narada_do' => $p['narada_do'], 'marsz_do' => $p['marsz_do'], 'do' => $p['do']] : null];
 }
 
+// Baza oddziału w chwili $t: {x, y, od, do, gotowa} albo null. Bazę stawia rozkaz „baza” w miejscu, gdzie oddział stoi;
+// jest gotowa, gdy budowa dobiegła końca, zanim przerwał ją inny rozkaz. Zostaje, gdy oddział odejdzie, i znika z desantem.
+function oddzial_baza(array $d, int $t): ?array
+{
+    if (!oddzialy_dostepne()) return null;
+    $q = polaczenie_bazy()->prepare("SELECT * FROM desanty_rozkazy WHERE desant_id=? AND rodzaj='baza' ORDER BY id DESC");
+    $q->execute([(int) $d['id']]);
+    $budowa = null;
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $p = oddzial_przebieg($r, $t);
+        $w = ['x' => (float) $r['cel_x'], 'y' => (float) $r['cel_y'], 'od' => $p['marsz_do'], 'do' => $p['do']];
+        if ($p['koniec'] >= $p['do'] && $t >= $p['do']) return $w + ['gotowa' => true];
+        if ($p['faza'] !== 'koniec' && !$budowa) $budowa = $w + ['gotowa' => false];      // trwa budowa, wcześniejszej bazy nie ma
+    }
+    return $budowa;
+}
+
 // ---------- kto dowodzi ----------
 
 function oddzial_jest_porucznikiem(array $u, array $d): bool
@@ -133,7 +151,7 @@ function oddzial_odmowa(array $u, ?string $rola, array $d, array $stan, bool $pr
     if (!$dowodzi && !oddzial_jest_porucznikiem($u, $d)) return 'Tym oddziałem dowodzi jego porucznik, a rozkazy wydaje kapitan.';
     if (czas_z_utc($d['ladowanie_utc']) > $t) return 'Oddział jest jeszcze na pokładzie Sentinela.';
     if ($d['powrot_do_utc'] !== null) return 'Oddział wraca na okręt.';
-    if (!$przyOkrecie) return 'Okręt odleciał, nie ma łączności. Oddział kończy rozkaz, potem obozuje, patroluje i czeka.';
+    if (!$przyOkrecie) return 'Okręt odleciał, nie ma łączności. Oddział kończy rozkaz, potem obozuje, patroluje i czeka. Baza z nadajnikiem dałaby łączność z daleka.';
     if (!$dowodzi && $stan['rozkaz'] && !$stan['rozkaz']['od_porucznika']) return 'Trwa rozkaz kapitana. Porucznik pilnuje jego wykonania.';
     return null;
 }
@@ -149,7 +167,7 @@ function oddzial_widok(array $u, ?string $rola, array $d, bool $przyOkrecie, int
             if (mb_strtolower((string) $k['login']) === mb_strtolower($porucznik['login'])) $porucznik['postac'] = (string) ($k['postac'] ?? $k['login']);
         }
     }
-    return $stan + ['porucznik' => $porucznik, 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem.'];
+    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem.'];
 }
 
 // Czy oddział jest przy promie i nie wykonuje rozkazu (warunek powrotu na okręt). Trzymany kordon można zwinąć.
@@ -211,7 +229,7 @@ function oddzial_rozkaz(array $u, array $we): never
         $okret = (int) $d['okret_id'];
         $rola = desant_rola($u, $okret);
         if ($rola === null) blad('Nie ma takiego desantu.', 404);
-        $przy = desant_okret_przy($okret, (int) $d['planeta_id'], $teraz);
+        $przy = desant_lacznosc($d, $teraz);
         $stan = oddzial_stan($d, $teraz, $przy);
         if ($powod = oddzial_odmowa($u, $rola, $d, $stan, $przy, $teraz)) blad($powod, 409);
         $rodzaj = (string) ($we['rodzaj'] ?? '');
@@ -221,12 +239,13 @@ function oddzial_rozkaz(array $u, array $we): never
             $db->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=? AND przerwano_utc IS NULL')->execute([czas_utc($teraz), (int) $d['id']]);
         };
         if ($rodzaj === 'stoj') { $przerwij(); return; }
+        if ($rodzaj === 'baza' && ($b = oddzial_baza($d, $teraz))) blad($b['gotowa'] ? 'Oddział ma już bazę z nadajnikiem.' : 'Oddział właśnie stawia bazę.', 409);
 
         $tu = [$stan['x'], $stan['y']];
         $prom = [(float) $d['cel_x'], (float) $d['cel_y']];
         $p = desant_planeta((int) $d['planeta_id']);
         $obwod = desant_obwod($p['widok'] ?? ['srednica' => 12742]);
-        $cel = match ($rodzaj) { 'kordon', 'powrot' => $prom, 'obrona', 'skan' => $tu, default => null };
+        $cel = match ($rodzaj) { 'kordon', 'powrot' => $prom, 'obrona', 'kryj', 'skan', 'baza' => $tu, default => null };
         if ($cel === null) {
             if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Wskaż cel rozkazu.');
             $cel = [(float) $we['x'], (float) $we['y']];

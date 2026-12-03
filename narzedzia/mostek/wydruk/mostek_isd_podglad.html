@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mostek ISD — podgląd pulpitów (stan udawany)</title>
+<style>
+  :root { --czcionka: system-ui, sans-serif; --pulpit-h: calc(100vh - 56px); }
+  body { margin: 0; background: #05080a; color: #cfe; font: 13px system-ui, sans-serif; }
+  #pasek { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 8px; height: 32px; overflow: hidden; align-items: center; }
+  #pasek button { background: #0b1418; color: #9fe8c8; border: 1px solid #2a4a44; border-radius: 4px; padding: 3px 7px; cursor: pointer; font-size: 12px; }
+  #pasek button.aktywna { background: #1b3a34; color: #fff; }
+  #log { position: fixed; right: 8px; top: 48px; z-index: 50; max-width: 360px; font: 11px monospace; color: #9fe8c8; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="pasek"></div>
+<div id="miejsce" style="padding:0 8px"></div>
+<div id="log"></div>
+<script type="module">
+// Podgląd nowego mostka ISD bez serwera: udawany okręt (nastawy, moc rdzenia), rozkazy zmieniają stan lokalnie.
+import { scenaISD, OBCHOD_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
+import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
+
+const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 0, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
+  nastawy: { czest_bazowa: 0.5, uzbr_max: 1, rez_salwa: 0.3, rez_awaryjna: 0.2 }, wzmocnienia: {}, generatory: [], stopnie: [3600, 1800, 1200, 900],
+  zasil: { zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1 } };
+const s = { jednostki: [j], klucze: [], status: 'trwa', pauza: false };
+const st = nowyStanKonsol();
+let id = new URLSearchParams(location.search).get('p') || 'L1';
+const log = (t) => { const d = document.createElement('div'); d.textContent = t; document.getElementById('log').prepend(d); };
+const akcje = {
+  odswiez: () => rysuj(),
+  komunikat: (t) => log('komunikat: ' + t),
+  rozkaz: async (d) => {
+    log('rozkaz: ' + JSON.stringify(d));
+    if (d.kod === 'nastawa') j.nastawy[d.nastawa] = d.wartosc;
+    if (d.kod === 'wzmocnij') j.wzmocnienia[d.cel] = { stan: 'dziala', za_s: 12 };
+    if (d.kod === 'wyrownaj') j.cieplo = Math.max(0, j.cieplo - 10);
+    rysuj();
+  },
+};
+const zmien = (k) => { const i = OBCHOD_ISD.indexOf(id); id = OBCHOD_ISD[(i + k + OBCHOD_ISD.length) % OBCHOD_ISD.length]; rysuj(); };
+function rysuj() {
+  const pasek = document.getElementById('pasek');
+  pasek.replaceChildren(...OBCHOD_ISD.map((x) => Object.assign(document.createElement('button'),
+    { textContent: x, title: pulpitISD(x).nazwa, className: x === id ? 'aktywna' : '', onclick: () => { id = x; rysuj(); } })));
+  const el = scenaISD({ id, s, st, akcje, zmien });
+  const m = document.getElementById('miejsce');
+  if (m.firstChild !== el) m.replaceChildren(el);
+}
+rysuj();
+// ciepło rdzenia faluje, żeby było widać lampę A1
+setInterval(() => { j.cieplo = (j.cieplo + 7) % 100; rysuj(); }, 4000);
+</script>
+</body>
+</html>

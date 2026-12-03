@@ -3,7 +3,7 @@ const fs = require('fs');
 const ROOT = require('path').join(__dirname, '..') + '/';  // uruchom: node narzedzia/mostek/wydruk/szablony/generuj.js
 const html = fs.readFileSync(ROOT + 'mostek_isd_schematy.html', 'utf8');
 const kod = html.slice(html.indexOf('<script>') + 8, html.indexOf('// ---------------------------------------------------------------- rysunek'));
-const { POZIOMY, PIONOWY, PULPITY } = new Function(kod + '\nreturn { POZIOMY, PIONOWY, PULPITY: typeof PULPITY !== "undefined" ? PULPITY : pulpity };')();
+const { POZIOMY, PIONOWY, PULPITY, OBCHOD, N } = new Function(kod + '\nreturn { POZIOMY, PIONOWY, PULPITY, OBCHOD, N };')();
 
 // Obszar elementu (to, co ma być przezroczyste i w co wkleję działający element).
 function obszar(d) {
@@ -67,3 +67,29 @@ ${znaczniki}
   lista.push(plik + ' ' + strefy.length);
 }
 console.log(lista.join('\n'));
+
+// ---------------------------------------------------------------- dane dla gry (js/aplikacje/mostek_isd_dane.js)
+// Każdy pulpit: lista elementów (kod, rodzaj, geometria w jednostkach płyty, strefa przezroczysta, opis funkcji).
+const dane = PULPITY.map((p) => {
+  const H = p.typ === 'H', sloty = H ? POZIOMY : PIONOWY;
+  const uzyte = new Set(Object.keys(p.e));
+  if (p.G) for (let i = 1; i <= 15; i++) uzyte.add('G' + i);
+  const elementy = [];
+  for (const [k, d] of Object.entries(sloty)) {
+    if (!uzyte.has(k) || (k === 'T' && uzyte.has('TZ'))) continue;
+    const g = /^G(\d+)$/.exec(k);
+    const opis = g ? [p.G[g[1] - 1]] : p.e[k];
+    elementy.push({ kod: k, r: d.r, ...Object.fromEntries(['x', 'y', 'w', 'h'].filter((a) => d[a] != null).map((a) => [a, d[a]])),
+      ...(d.dotyk ? { dotyk: 1 } : {}), ...(d.dod ? { dod: 1 } : {}), strefa: obszar(d), opis: opis[0], ...(opis[1] === N ? { nowe: 1 } : {}) });
+  }
+  return { id: p.id, nazwa: p.nazwa, miejsce: p.miejsce, typ: p.typ, W: H ? 1200 : 600, H: 896, elementy };
+});
+const js = `// PLIK GENEROWANY: node narzedzia/mostek/wydruk/szablony/generuj.js — nie edytuj; źródło: narzedzia/mostek/wydruk/mostek_isd_schematy.html.
+// Pulpity mostka ISD (12 poziomych 1200×896, 8 pionowych 600×896): elementy w jednostkach płyty, strefa = obszar przezroczysty szablonu.
+export const OBCHOD_ISD = ${JSON.stringify(OBCHOD)};
+export const PULPITY_ISD = [
+${dane.map((p) => { const { elementy, ...reszta } = p; return ' { ...' + JSON.stringify(reszta) + ', elementy: [\n' + elementy.map((e) => '  ' + JSON.stringify(e)).join(',\n') + '] }'; }).join(',\n')},
+];
+`;
+fs.writeFileSync(require('path').join(ROOT, '../../../js/aplikacje/mostek_isd_dane.js'), js);
+console.log('dane: js/aplikacje/mostek_isd_dane.js');

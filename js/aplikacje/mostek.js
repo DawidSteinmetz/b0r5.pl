@@ -3,6 +3,7 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, pulpityKlasy, oprawaPulpitu } from './konsole.js';
+import { scenaISD, OBCHOD_ISD, pulpitISD } from './mostek_isd.js';
 
 const IKONA = '<path d="M7 34h34M12 34V19l12-9 12 9v15M18 34V23h12v11M4 40h40"/><circle cx="24" cy="18" r="2"/>';
 
@@ -30,6 +31,9 @@ export default {
     let zamkniete = false;
     let kiosk = !!ctx.parametr?.stanowisko;
     const stanKonsol = nowyStanKonsol();
+    // Nowy mostek ISD (20 pulpitów na tle ściany, mostek_isd.js) — na razie dla dowódcy; „Stare pulpity” wraca do konsol 13×7.
+    let widokISD = true;
+    let pulpitIsd = OBCHOD_ISD[0];
     // Pulpit w oprawie: stała wielkość, komunikaty nad pulpitem, pełny ekran z doku (jak w symulacji).
     const oprawa = oprawaPulpitu(ctx);
 
@@ -91,6 +95,16 @@ export default {
       wyczysc(lista).append(panel('MOSTEK · HOLOLINK',
         h('p.maly-tekst', 'Pulpity okrętów, do których masz dostęp. Załoga widzi tylko przydzielone jej stanowisko.'),
         wiersze.length ? h('table.tabela', wiersze) : h('div.slaby.maly-tekst', 'Nie masz przydzielonego stanowiska.'), komunikat));
+    }
+
+    // Klucz układów klasy okrętu (np. ISD_I) z profilu okrętu.
+    function klasaOkretu(stan) {
+      const profile = [stan.stanowiska?.okret?.profil, aktywny?.profil, stan.jednostki?.[0]?.profil]
+        .map((x) => String(x || '').trim()).filter(Boolean);
+      for (const profil of profile) {
+        for (const klucz of [profil, profil.replace(/[\s-]+/g, '_').toUpperCase()]) if (pulpityKlasy(klucz).length) return klucz;
+      }
+      return null;
     }
 
     function pulpity(stan) {
@@ -190,7 +204,12 @@ export default {
       const st = stanOkretu.stanowiska || {};
       const dozwolone = st.pelny ? pulpity(stanOkretu) : (st.moje || []);
       if (!pulpitAktywny || !dozwolone.includes(pulpitAktywny)) pulpitAktywny = dozwolone[0] || null;
-      const pasek = st.pelny && !kiosk ? h('div.zakladki', dozwolone.map((n) => h('button' + (n === pulpitAktywny ? '.aktywna' : ''), {
+      const isd = st.pelny && !kiosk && klasaOkretu(stanOkretu) === 'ISD_I';
+      const nowyIsd = isd && widokISD;
+      const pasek = nowyIsd ? h('div.zakladki', OBCHOD_ISD.map((n) => h('button' + (n === pulpitIsd ? '.aktywna' : ''), {
+        title: pulpitISD(n)?.nazwa, onclick: () => { pulpitIsd = n; rysujMostek(); },
+      }, `${n} ${pulpitISD(n)?.nazwa || ''}`)))
+        : st.pelny && !kiosk ? h('div.zakladki', dozwolone.map((n) => h('button' + (n === pulpitAktywny ? '.aktywna' : ''), {
         onclick: () => { pulpitAktywny = n; rysujMostek(); },
       }, n))) : null;
       const przywrocListe = st.pelny && !kiosk ? h('button.przycisk.drugi.maly', { onclick: pokazListe }, '← Mostki') : null;
@@ -210,8 +229,17 @@ export default {
         komunikat: (tekst) => wyczysc(komunikat).append(h('div.komunikat', tekst)),
       };
       // Błąd rysowania konsoli nie może zostawić pustego mostka: pokazuje się zamiast pulpitu.
+      // Nowy mostek ISD: strzałki sceny chodzą obchodem mostka (L1…L6, P6…P1, PP1…PP4, LP4…LP1).
+      const zmienIsd = (d) => {
+        const i = OBCHOD_ISD.indexOf(pulpitIsd);
+        pulpitIsd = OBCHOD_ISD[(i + d + OBCHOD_ISD.length) % OBCHOD_ISD.length];
+        rysujMostek();
+      };
       let ekran;
-      try { ekran = pulpitAktywny ? konsola(pulpitAktywny, stanOkretu, stanKonsol, akcje) : null; }
+      if (nowyIsd) {
+        try { ekran = scenaISD({ id: pulpitIsd, s: stanOkretu, st: stanKonsol, akcje, zmien: zmienIsd }); }
+        catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${pulpitIsd} nie dał się narysować: ${e.message}`); }
+      } else try { ekran = pulpitAktywny ? konsola(pulpitAktywny, stanOkretu, stanKonsol, akcje) : null; }
       catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${pulpitAktywny} nie dał się narysować: ${e.message}`); }
       ekran ||= h('div.komunikat', st.pelny ? `Brak układów konsol dla profilu ${st.okret?.profil || aktywny?.profil || 'nieznanego'}.`
           : 'To stanowisko nie jest już przydzielone.');
@@ -224,7 +252,7 @@ export default {
           pulpitAktywny = dozwolone[(i + d + dozwolone.length) % dozwolone.length];
           rysujMostek();
         } : null;
-        oprawa.pokaz(ekran, komunikat, zmien);
+        oprawa.pokaz(ekran, komunikat, nowyIsd ? null : zmien);
         ramka = oprawa.el;
       }
       // Okręt w trwającej bitwie (starcie): pulpity działają w bitwie — stanowisko przechodzi do niej samo, dowódca
@@ -236,7 +264,10 @@ export default {
         kiosk ? null : panel('MOSTEK · ' + aktywny.nazwa, przywrocListe, doBitwy,
           st.pelny ? h('p.slaby.maly-tekst', 'Pełny dostęp dowódcy. Wybierz pulpit lub zarządzaj przydziałami załogi.') : null,
           stanOkretu.blad_swiata ? h('div.komunikat', `Część stanu ze świata nie wczytała się: ${stanOkretu.blad_swiata.join('; ')}`) : null,
-          rysujAdmin(stanOkretu), pasek, kiosk ? komunikat : null),
+          rysujAdmin(stanOkretu),
+          isd ? h('div', { style: 'margin:8px 0' }, h('button.przycisk.drugi.maly', { onclick: () => { widokISD = !widokISD; rysujMostek(); } },
+            widokISD ? 'Stare pulpity (13×7)' : 'Nowy mostek ISD')) : null,
+          pasek, kiosk ? komunikat : null),
         ramka,
       ];
       wyczysc(trescMostka).append(...zawartosc);

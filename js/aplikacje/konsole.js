@@ -377,6 +377,7 @@ function krokSuwakow(t) {
 }
 
 function pulpit(klasa, nazwa, wiazania) {
+  if (PRZECHWYC) return wiazania;   // wiazaniaKonsoli: same powiązania elementów, bez rysowania siatki
   const uklad = UKLADY[klasa]?.[nazwa];
   if (!uklad) return h('div.komunikat.blad', `Brak układu pulpitu ${nazwa} dla klasy ${klasa}.`);
   styleAnimacji();
@@ -1853,6 +1854,17 @@ function grawitacja(s, st, akcje) {
     'ustaw pozycję względem odniesienia': { etykieta: ref ? `kurs na ${ref.nazwa}` : 'ustaw pozycję (wybierz odniesienie)',
       klik: () => (ref ? ster(akcje, j, K, { kurs: namiarNa(j, ref) }) : akcje.komunikat('Najpierw wybierz punkt odniesienia.')) },
   });
+}
+
+// Powiązania elementów konsoli (tekst elementu → { ekran, poz/ustawPoz, zakres/ustawZakres, wl, klik, etykieta … }) bez
+// rysowania siatki 13×7 — dla pulpitów mostka ISD (mostek_isd.js), które mają własny układ i podpinają się pod tę samą mechanikę.
+let PRZECHWYC = false;
+export function wiazaniaKonsoli(nazwa, s, st, akcje) {
+  PRZECHWYC = true;
+  try {
+    const w = konsola(nazwa, s, st, akcje);
+    return w && !(w instanceof Node) ? w : {};
+  } finally { PRZECHWYC = false; }
 }
 
 // Konsola o nazwie pulpitu (KONSOLE) albo stanowisko pilota: „Klucz N” (jeden klucz), „Eskadra N” (klucze 3N−2…3N).

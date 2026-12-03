@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mostek ISD — schematy pulpitów</title>
+<style>
+  :root { --tlo: #0b0f12; --plyta: #262d33; --krawedz: #56626b; --tekst: #d6dde2; --slaby: #8b979f; --ekran: #123a2c; --zielony: #3df07a;
+    --dodatek: #ffb347; --nowe: #ff8a80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--tlo); color: var(--tekst); font: 14px/1.45 system-ui, sans-serif; }
+  header, section { max-width: 1500px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 8px 0; letter-spacing: .04em; }
+  h2 { font-size: 18px; margin: 0 0 4px; letter-spacing: .04em; }
+  .podpis { color: var(--slaby); font-size: 13px; margin: 0 0 10px; }
+  .pulpit { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr); gap: 18px; padding: 18px 0; border-top: 1px solid #1f282e; }
+  .pulpit.pionowy { grid-template-columns: minmax(0, .6fr) minmax(320px, 1fr); }
+  @media (max-width: 900px) { .pulpit, .pulpit.pionowy { grid-template-columns: 1fr; } }
+  svg { width: 100%; height: auto; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 3px 6px; border-bottom: 1px solid #1a2227; vertical-align: top; }
+  td.kod { width: 44px; font-weight: 600; color: var(--zielony); white-space: nowrap; }
+  td.kod.dod { color: var(--dodatek); }
+  .tag { font-size: 11px; padding: 0 5px; border-radius: 3px; margin-left: 4px; white-space: nowrap; }
+  .tag.dod { border: 1px solid var(--dodatek); color: var(--dodatek); }
+  .tag.nowe { border: 1px solid var(--nowe); color: var(--nowe); }
+  .legenda { display: flex; gap: 18px; flex-wrap: wrap; color: var(--slaby); font-size: 13px; }
+  .spis { columns: 2; font-size: 13px; color: var(--slaby); }
+  @media (max-width: 700px) { .spis { columns: 1; } }
+  .spis b { color: var(--tekst); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MOSTEK ISD · SCHEMATY PULPITÓW (propozycja do teł)</h1>
+  <p class="podpis">Wszystkie pulpity w jednej skali i tej samej wysokości. Poziomy — proporcje płyty z załącznika 1 (1200 × 896);
+    pionowy — ta sama wysokość, połowa szerokości (600 × 896). Górna płyta: ekrany stanu; dolna: ekrany dotykowe z przyciskami
+    i elementy krytyczne. Na monitorze domyślnie widać połowę wysokości pulpitu; widok przesuwa się przeciągnięciem myszką.</p>
+  <div class="legenda">
+    <span><b style="color:var(--zielony)">zielony kod</b> — element płyty bazowej</span>
+    <span><b style="color:var(--dodatek)">pomarańczowy kod</b> — dodatek jak w załączniku 2 (do narysowania na tle)</span>
+    <span><span class="tag nowe">nowe</span> — funkcja bez mechaniki (na start tylko układ i odczyt)</span>
+  </div>
+  <h2 style="margin-top:14px">Obchód mostka (kolejność strzałek)</h2>
+  <div class="spis" id="spis"></div>
+</header>
+<main id="pulpity"></main>
+
+<script>
+// ---------------------------------------------------------------- sloty płyt
+// Poziomy (1200 × 896), współrzędne płyty z załącznika 1; dodatki (dod) — z załącznika 2.
+const POZIOMY = {
+  SL: { r: 'suwak', x: 72, y: 128, w: 40, h: 277 }, E1: { r: 'ekran', x: 140, y: 98, w: 380, h: 314 }, SP: { r: 'suwak', x: 548, y: 128, w: 38, h: 277 },
+  A1: { r: 'lampa', x: 628, y: 88 }, A2: { r: 'lampa', x: 684, y: 88 },
+  F1: { r: 'fader', x: 628, y: 150, h: 158, dod: 1 }, F2: { r: 'fader', x: 676, y: 150, h: 158, dod: 1 }, F3: { r: 'fader', x: 726, y: 150, h: 158, dod: 1 },
+  K1: { r: 'galka', x: 662, y: 358, dod: 1 }, K2: { r: 'galka', x: 720, y: 358, dod: 1 },
+  B1: { r: 'klawisz', x: 648, y: 422, w: 30, h: 56 }, B2: { r: 'klawisz', x: 706, y: 422, w: 32, h: 56 },
+  R1: { r: 'oslona', x: 786, y: 88, dod: 1 }, R2: { r: 'oslona', x: 1086, y: 88, dod: 1 },
+  E2: { r: 'ekran', x: 78, y: 572, w: 388, h: 256, dotyk: 1 }, E3: { r: 'ekran', x: 520, y: 572, w: 256, h: 256, dotyk: 1 },
+  L: { r: 'lampa', x: 884, y: 590 }, T: { r: 'przelacznik', x: 970, y: 622 }, TZ: { r: 'przelacznikZ', x: 955, y: 570, dod: 1 },
+  RP: { r: 'czerwony', x: 1085, y: 662, dod: 1 },
+};
+const KOL = [858, 932, 1006], WIER = [88, 146, 204, 262, 320];
+for (let i = 0; i < 15; i++) POZIOMY['G' + (i + 1)] = { r: 'lampa', x: KOL[i % 3], y: WIER[Math.floor(i / 3)], siatka: 1 };
+// Pionowy (600 × 896): ta sama wysokość i ta sama górna kompozycja (suwak — ekran — suwak), pod ekranem dwa klawisze;
+// na dole duży ekran dotykowy i kolumna: lampa, przełącznik, czerwony przycisk.
+const PIONOWY = {
+  SL: { r: 'suwak', x: 40, y: 128, w: 40, h: 277 }, E1: { r: 'ekran', x: 108, y: 98, w: 384, h: 314 }, SP: { r: 'suwak', x: 520, y: 128, w: 40, h: 277 },
+  B1: { r: 'klawisz', x: 250, y: 432, w: 30, h: 56 }, B2: { r: 'klawisz', x: 320, y: 432, w: 30, h: 56 },
+  E2: { r: 'ekran', x: 40, y: 572, w: 380, h: 256, dotyk: 1 },
+  L: { r: 'lampa', x: 500, y: 600 }, T: { r: 'przelacznik', x: 484, y: 650 }, TZ: { r: 'przelacznikZ', x: 468, y: 640, dod: 1 },
+  RP: { r: 'czerwony', x: 500, y: 790, dod: 1 },
+};
+
+// ---------------------------------------------------------------- pulpity
+// e: kod → [funkcja, 'nowe'?]; G: 15 przełączników siatki (wiersz po wierszu, od lewej). Brak kodu dodatku = bez dodatku.
+const N = 'nowe';
+const PULPITY = [
+  { id: 'L1', nazwa: 'Reaktor główny', miejsce: 'lewy dołek · stanowisko 1 (od rufy)', typ: 'H', e: {
+    E1: ['rdzeń główny: siatka żył 60 × 60, Hz zadane / skuteczne, ciepło, dławienie'],
+    SL: ['Hz rdzenia głównego (tylko stopnie natywne: 3600 / 1800 / 1200 …)'], SP: ['zakres reaktora uzbrojenia (min–max)'],
+    A1: ['ciepło rdzenia: zielona / żółta / czerwona'], A2: ['dławienie rdzenia (70% mocy)'],
+    F1: ['rezerwa na salwy'], F2: ['rezerwa awaryjna'], F3: ['częstotliwość bazowa okrętu'],
+    B1: ['wyrównaj reaktory'], B2: ['Hz rdzenia: AUTO'],
+    R1: ['osłonięty: WZMOCNIJ RDZEŃ'], R2: ['osłonięty: awaryjny zrzut ciepła', N],
+    E2: ['reaktor uzbrojenia: siatka żył, dotyk — przestrojenie Hz'], E3: ['bilans mocy: pobór systemów a moc rdzenia'],
+    L: ['rdzeń gotowy'], T: ['strojenie: ręczne / AUTO'] },
+    G: ['sync rdzeń ↔ uzbrojenie', 'sync rdzeń → pomocnicze', 'sync rdzeń → generator', 'sync generator → rdzeń', 'sync uzbrojenie → TL lewa',
+      'sync uzbrojenie → TL prawa', 'tryb bojowy', 'tryb rejsowy', 'tryb cichy (mała sygnatura)', 'alarm przegrzania', 'alarm niedoboru mocy',
+      'alarm martwych żył', 'pokaż temperatury żył', 'pokaż historię Hz', 'pokaż siatkę uzbrojenia na E1'] },
+  { id: 'L2', nazwa: 'Rozdział mocy', miejsce: 'lewy dołek · stanowisko 2', typ: 'H', e: {
+    E1: ['schemat rozdziału: rdzeń → osłony, turbolasery, działa jonowe, silniki, hipernapęd (paski poboru)'],
+    SL: ['zakres generatora mocy (min–max)'], SP: ['moc generatora przedniego'],
+    A1: ['niedobór mocy'], A2: ['rezerwa w użyciu'],
+    F1: ['przydział: turbolasery'], F2: ['przydział: działa jonowe'], F3: ['przydział: silniki'],
+    K1: ['przydział: osłony'], K2: ['przydział: hipernapęd'],
+    B1: ['wyrównaj dystrybucję'], B2: ['wyrównaj baterie'],
+    R1: ['osłonięty: silniki na generator zapasowy'], R2: ['osłonięty: zasilanie podstawowe → przedni'],
+    E2: ['generator mocy, zapasowy i przedni: siatki żył, dotyk — Hz'], E3: ['napięcie generatora, gęstość pola, pole komory (dotykowe suwaki)'],
+    L: ['generator zapasowy gotowy'], T: ['generator zapasowy: wł. / wył.'] },
+    G: ['sync przedni → pomocnicze', 'sync zapas → silniki', 'sync generator → silniki', 'sync generator → osłony', 'priorytet: osłony',
+      'priorytet: broń', 'priorytet: napęd', 'preset: walka', 'preset: rejs', 'preset: ucieczka', 'preset: skok', 'alarm przeciążenia generatora',
+      'pokaż przepływ mocy', 'pokaż historię poboru', 'pokaż straty'] },
+  { id: 'L3', nazwa: 'Osłony · kopuła lewa', miejsce: 'lewy dołek · stanowisko 3', typ: 'H', e: {
+    E1: ['kopuła 1: 7 sektorów (dziób, góra L/P, dół L/P, rufa, hangar), trafienia, przecieki, siatka żył generatora 1'],
+    SL: ['Hz generatora 1 (stopnie natywne)'], SP: ['zakres trybu AUTO (min–max)'],
+    A1: ['przeciek osłony'], A2: ['przeciążenie / rykoszet'],
+    K1: ['pokrycie wybranego sektora'], K2: ['Hz dokładnie (krok natywny)'],
+    B1: ['AUTO'], B2: ['wyrównaj osłony'],
+    R1: ['osłonięty: WZMOCNIJ OSŁONĘ (wybrany sektor)'], R2: ['osłonięty: przyjmij Hz z sensorów'],
+    E2: ['stopnie Hz generatora (dotyk) i presety'], E3: ['kopuła z góry: sektory i trafienia na żywo'],
+    L: ['generator 1 gotowy'], T: ['generator 1: wł. / wył.'] },
+    G: ['sektor: dziób', 'sektor: góra lewa', 'sektor: góra prawa', 'sektor: dół lewy', 'sektor: dół prawy', 'sektor: rufa', 'sektor: hangar',
+      'sync z TL lewą', 'sync z przednim', 'sync rufa — silnik główny', 'sync rufa — manewrowe', 'pokaż temperatury żył', 'pokaż rykoszety',
+      'alarm przecieku', 'test kopuły'] },
+  { id: 'L4', nazwa: 'Osłony · kopuła prawa', miejsce: 'lewy dołek · stanowisko 4', typ: 'H', e: {
+    E1: ['kopuła 2: 7 sektorów, trafienia, przecieki, siatka żył generatora 2'],
+    SL: ['Hz generatora 2 (stopnie natywne)'], SP: ['zakres trybu AUTO (min–max)'],
+    A1: ['przeciek osłony'], A2: ['przeciążenie / rykoszet'],
+    K1: ['pokrycie wybranego sektora'], K2: ['Hz dokładnie (krok natywny)'],
+    B1: ['AUTO'], B2: ['wyrównaj osłony (obie kopuły)'],
+    R1: ['osłonięty: WZMOCNIJ OSŁONĘ (wybrany sektor)'], R2: ['osłonięty: synchronizuj obie kopuły'],
+    E2: ['stopnie Hz generatora (dotyk) i presety'], E3: ['kopuła z góry: sektory i trafienia na żywo'],
+    L: ['generator 2 gotowy'], T: ['generator 2: wł. / wył.'] },
+    G: ['sektor: dziób', 'sektor: góra lewa', 'sektor: góra prawa', 'sektor: dół lewy', 'sektor: dół prawy', 'sektor: rufa', 'sektor: hangar',
+      'sync z TL prawą', 'sync z przednim', 'sync rufa — silnik główny', 'sync rufa — manewrowe', 'pokaż temperatury żył', 'pokaż rykoszety',
+      'alarm przecieku', 'test kopuły'] },
+  { id: 'L5', nazwa: 'Silniki', miejsce: 'lewy dołek · stanowisko 5', typ: 'H', e: {
+    E1: ['silniki: ciąg burt L / P i środkowego, wektor ciągu, przesuw dyszami'],
+    SL: ['zakres ciągu lewej burty (min–max)'], SP: ['zakres ciągu prawej burty (min–max)'],
+    A1: ['różnica burt — okręt na łuku'], A2: ['blokada Anchor/Lock założona'],
+    F1: ['ciąg silnika środkowego'], F2: ['trym pochylenia'], F3: ['trym odchylenia'],
+    K1: ['moc dysz manewrowych lewych'], K2: ['moc dysz manewrowych prawych'],
+    B1: ['wyrównaj silniki'], B2: ['STOP (prędkość zadana 0)'],
+    R1: ['osłonięty: wzmocnij lewy główny'], R2: ['osłonięty: wzmocnij prawy główny'], RP: ['wzmocnij środkowy'],
+    E2: ['4 dysze manewrowe (lewa/prawa, góra/dół): ciąg i wychylenie (dotyk)'], E3: ['prędkość i przyspieszenie (wykres)'],
+    L: ['napęd gotowy'], T: ['ster: ręczny / autopilot'] },
+    G: ['dysza lewa górna', 'dysza prawa górna', 'dysza lewa dolna', 'dysza prawa dolna', 'sync manewrowe lewe', 'sync manewrowe prawe',
+      'sync główny L ↔ środek', 'sync główny P ↔ środek', 'cała naprzód', '¾ naprzód', '½ naprzód', '¼ naprzód', 'zatrzymaj', 'pokaż wektor ciągu',
+      'pokaż historię ciągu'] },
+  { id: 'L6', nazwa: 'Nawigacja', miejsce: 'lewy dołek · stanowisko 6 (przy dziobie)', typ: 'H', e: {
+    E1: ['ekran nawigacji: okręt w środku, okręgi 250 / 500 / 1000 km, kurs, wektor ruchu, cel, inne jednostki'],
+    SL: ['zakres skrętu w lewo (min–max)'], SP: ['zakres skrętu w prawo (min–max)'],
+    A1: ['kurs osiągnięty'], A2: ['ostrzeżenie o kolizji'],
+    F1: ['przechył'], F2: ['moc manewrowych lewych'], F3: ['moc manewrowych prawych'],
+    K1: ['kąt dysz lewych'], K2: ['kąt dysz prawych'],
+    B1: ['wyrównaj nawigację'], B2: ['wyczyść cel'],
+    E2: ['wybór celu z listy, kurs ręczny (klawiatura liczbowa, dotyk)'], E3: ['kompas: kurs, kurs zadany, prędkość'],
+    L: ['autopilot prowadzi'], T: ['ster: ręczny / autopilot'] },
+    G: ['skala 250 km', 'skala 500 km', 'skala 1000 km', 'kurs na cel', 'wejdź na orbitę', 'zatrzymaj', 'sync dysze lewe', 'sync dysze prawe',
+      'sync z sensorami', 'pokaż jednostki', 'pokaż wektor ruchu', 'pokaż prognozy', 'pokaż planety', 'oznacz punkt', 'autopilot do celu'] },
+  { id: 'LP1', nazwa: 'Kontrola uszkodzeń', miejsce: 'lewe boczne pomieszczenie · górny', typ: 'V', e: {
+    E1: ['sylwetka okrętu: sekcje kadłuba (%), progi 75 / 50 / 25, martwe żyły osłon'],
+    SL: ['ekipy naprawcze: dziób ↔ rufa', N], SP: ['zasilanie awaryjne grodzi', N],
+    B1: ['zamknij grodzie', N], B2: ['alarm ewakuacji sekcji', N],
+    E2: ['lista sekcji i uszkodzeń, wyślij ekipę (dotyk)', N],
+    L: ['alarm uszkodzeń'], T: ['naprawy: w walce / w spoczynku', N] } },
+  { id: 'LP2', nazwa: 'Grawitacja i blokada', miejsce: 'lewe boczne pomieszczenie · dolny', typ: 'V', e: {
+    E1: ['grawitacja pokładów (sekcje, przeciążenia) i blokada Anchor/Lock (odniesienie, stabilność)'],
+    SL: ['siła pola pokładowego (z zakresem)'], SP: ['moc blokady (z zakresem)'],
+    B1: ['wyrównaj pole w sekcjach'], B2: ['równaj pole z reaktorem'],
+    E2: ['punkt odniesienia, zasilanie grawitacji, rezerwa blokady, sync z reaktorem i nawigacją, wzmocnij grawitację (dotyk)'],
+    L: ['blokada utrzymana'], TZ: ['osłonięty: ZAŁÓŻ / ZWOLNIJ BLOKADĘ'], RP: ['wzmocnij pole blokady'] } },
+  { id: 'LP3', nazwa: 'Hipernapęd', miejsce: 'przy wejściu · lewy, bliżej mostka', typ: 'V', e: {
+    E1: ['trasa skoku, wyliczenie komputera nawigacyjnego, ETA, zatrzymanie czasu (starcie)'],
+    SL: ['przydział mocy do hipernapędu'], SP: ['skan nadprzestrzeni (zasięg)'],
+    B1: ['wylicz skok'], B2: ['anuluj wyliczenie'],
+    E2: ['cel skoku (lista układów), okręty floty w skoku (dotyk)'],
+    L: ['gotowy do skoku'], TZ: ['osłonięty: SKOK'], RP: ['awaryjne wyjście ze skoku', N] } },
+  { id: 'LP4', nazwa: 'Łączność', miejsce: 'przy wejściu · lewy, bliżej korytarza', typ: 'V', e: {
+    E1: ['kanały floty, wiadomości, starcia (termin, strony)', N],
+    SL: ['moc nadajnika (zasięg łączności)', N], SP: ['szyfrowanie', N],
+    B1: ['kanał floty', N], B2: ['HoloNet', N],
+    E2: ['okręty floty: rozkazy — za mną, utrzymaj pozycję, dołącz (dotyk)', N],
+    L: ['nowa wiadomość'], T: ['cisza radiowa', N] } },
+  { id: 'P1', nazwa: 'Turbolasery · bateria lewa', miejsce: 'prawy dołek · stanowisko 1 (od rufy)', typ: 'H', e: {
+    E1: ['łuki ognia lewej burty, działa baterii (stan, Hz), cele w łuku'],
+    SL: ['zakres Hz baterii (min–max)'], SP: ['zakres tempa ognia (min–max)'],
+    A1: ['bateria gotowa'], A2: ['przegrzanie baterii'],
+    F1: ['tempo ognia'], F2: ['rozrzut salwy'], F3: ['elewacja'],
+    K1: ['kąt PD: przód lewy'], K2: ['kąt PD: bok lewy'],
+    B1: ['wyrównaj turbolasery'], B2: ['wyrównaj ogień'],
+    R1: ['osłonięty: WZMOCNIJ OGIEŃ'], R2: ['osłonięty: WZMOCNIJ BATERIĘ'],
+    E2: ['działa baterii: stan, Hz, wybór (dotyk)'], E3: ['cel: sylwetka, Hz osłon celu, odległość'],
+    L: ['bateria strzela'], T: ['bateria uzbrojona'] },
+    G: ['tryb: salwa', 'tryb: pojedynczy', 'tryb: zaporowy', 'sync z IFF', 'sync z osłonami', 'sync z kontrolą ognia', 'sync z sensorami',
+      'czas zaporowy: krótki', 'czas zaporowy: długi', 'opóźnienie względem prawej', 'wstrzymaj ogień', 'pokaż łuki', 'pokaż Hz celu',
+      'pokaż trafienia', 'test baterii'] },
+  { id: 'P2', nazwa: 'Turbolasery · bateria prawa', miejsce: 'prawy dołek · stanowisko 2', typ: 'H', e: {
+    E1: ['łuki ognia prawej burty, działa baterii (stan, Hz), cele w łuku'],
+    SL: ['zakres Hz baterii (min–max)'], SP: ['zakres tempa ognia (min–max)'],
+    A1: ['bateria gotowa'], A2: ['przegrzanie baterii'],
+    F1: ['tempo ognia'], F2: ['rozrzut salwy'], F3: ['elewacja'],
+    K1: ['kąt PD: przód prawy'], K2: ['kąt PD: bok prawy'],
+    B1: ['wyrównaj turbolasery'], B2: ['wyrównaj ogień'],
+    R1: ['osłonięty: WZMOCNIJ OGIEŃ'], R2: ['osłonięty: WZMOCNIJ BATERIĘ'],
+    E2: ['działa baterii: stan, Hz, wybór (dotyk)'], E3: ['cel: sylwetka, Hz osłon celu, odległość'],
+    L: ['bateria strzela'], T: ['bateria uzbrojona'] },
+    G: ['tryb: salwa', 'tryb: pojedynczy', 'tryb: zaporowy', 'sync z IFF', 'sync z osłonami', 'sync z kontrolą ognia', 'sync z sensorami',
+      'czas zaporowy: krótki', 'czas zaporowy: długi', 'opóźnienie względem lewej', 'wstrzymaj ogień', 'pokaż łuki', 'pokaż Hz celu',
+      'pokaż trafienia', 'test baterii'] },
+  { id: 'P3', nazwa: 'Kontrola ognia', miejsce: 'prawy dołek · stanowisko 3', typ: 'H', e: {
+    E1: ['sytuacja: wrogie okręty w łukach obu baterii, przydział baterii, blokada celu'],
+    SL: ['elewacja (obie baterie)'], SP: ['czas ognia zaporowego'],
+    A1: ['cel zablokowany'], A2: ['cel poza zasięgiem / łukiem'],
+    F1: ['opóźnienie prawej baterii'],
+    B1: ['następny cel'], B2: ['zwolnij blokadę celu'],
+    R1: ['osłonięty: SALWA (wzmocnienie obu baterii)'], R2: ['osłonięty: WSTRZYMAJ OGIEŃ'],
+    E2: ['lista celów: odległość, Hz osłon, łuk (dotyk — wybór)'], E3: ['wybrany cel z bliska'],
+    L: ['ogień otwarty'], T: ['wybór celu: ręczny / automatyczny'] },
+    G: ['cel 1', 'cel 2', 'cel 3', 'cel 4', 'cel 5', 'cel 6', 'sync z IFF', 'sync z sensorami', 'sync z radarem', 'filtr: okręty',
+      'filtr: myśliwce', 'filtr: wszystkie', 'pokaż łuki', 'pokaż zasięg', 'pokaż przewidywanie toru'] },
+  { id: 'P4', nazwa: 'Radar', miejsce: 'prawy dołek · stanowisko 4', typ: 'H', e: {
+    E1: ['radar: obrót 6 s, kontakty, tory, IFF, jednostki wychodzące ze skoku'],
+    SL: ['zasięg radaru (min–max)'], SP: ['czułość (min–max)'],
+    A1: ['nowy kontakt'], A2: ['alarm kolizji / zbliżenia'],
+    F1: ['moc nadajnika'], F2: ['tłumienie szumu'], F3: ['tempo obrotu'],
+    K1: ['próg zbliżenia'], K2: ['próg kolizji'],
+    B1: ['emisja: aktywny / bierny'], B2: ['oznacz kontakt'],
+    E2: ['lista kontaktów i identyfikacja (dotyk)'], E3: ['wybrany kontakt: sygnatura, kurs, prędkość'],
+    L: ['emisja radaru'], T: ['źródło: własny / flota'] },
+    G: ['pokaż własne', 'pokaż obce', 'pokaż nieznane', 'pokaż klucze', 'pokaż tory', 'skala 1', 'skala 2', 'skala 3', 'zamroź obraz',
+      'sync z kontrolą ognia', 'sync z IFF', 'analiza sygnatury', 'skan z bliska (klucz)', 'śledź cel', 'kasuj ślady'] },
+  { id: 'P5', nazwa: 'Sensory', miejsce: 'prawy dołek · stanowisko 5', typ: 'H', e: {
+    E1: ['widmo Hz celów, zmarszczki sensorów, zasięg'],
+    SL: ['zakres pomiaru Hz (min–max)'], SP: ['zasięg sensorów: 1000 / 3000 / 10 000 / 30 000 km'],
+    A1: ['Hz celu zmierzone'], A2: ['zakłócanie wroga wykryte'],
+    F1: ['pasmo'], F2: ['integracja'], F3: ['liczba próbek'],
+    K1: ['skan nadprzestrzeni'], K2: ['próg skanu'],
+    B1: ['sensory: aktywne / bierne'], B2: ['wyślij Hz do osłon'],
+    R1: ['osłonięty: ZAKŁÓCANIE'], R2: ['osłonięty: WZMOCNIJ SENSORY'],
+    E2: ['pomiary Hz celów, wysyłka presetów do osłon (dotyk)'], E3: ['nadprzestrzeń: wyjścia ze skoku w pobliżu'],
+    L: ['pomiar trwa'], T: ['skan ciągły'] },
+    G: ['sync z nawigacją', 'sync z myśliwcami', 'sync z turbolaserami', 'sync z kontrolą ognia', 'zasięg 1000 km', 'zasięg 3000 km',
+      'zasięg 10 000 km', 'zasięg 30 000 km', 'pokaż widmo', 'pokaż historię', 'pokaż zmarszczki', 'filtr: okręty', 'filtr: myśliwce',
+      'zamroź pomiar', 'kasuj pomiary'] },
+  { id: 'P6', nazwa: 'Myśliwce', miejsce: 'prawy dołek · stanowisko 6 (przy dziobie)', typ: 'H', e: {
+    E1: ['myśliwce: klucze w locie, piloci, taśmociągi lewego i prawego pokładu'],
+    SL: ['tempo taśmociągu (min–max)'], SP: ['liczba kluczy do poderwania (min–max)'],
+    A1: ['alarm żółty'], A2: ['alarm czerwony'],
+    F1: ['skład: kadeci ↔ asy (kolejność startu)'],
+    B1: ['START'], B2: ['powrót wszystkich'],
+    R1: ['osłonięty: wzmocnij taśmociąg lewy'], R2: ['osłonięty: wzmocnij taśmociąg prawy'],
+    E2: ['30 gniazd kluczy (lampy stanu), wybór klucza (dotyk)'], E3: ['wybrany klucz z bliska'],
+    L: ['hangar otwarty'], T: ['taśmociąg: wł. / wył.'] },
+    G: ['alarm normalny', 'alarm żółty', 'alarm czerwony', 'wezwij załogę i pilotów', 'sync z IFF', 'sync z sensorami', 'rozkaz: patrol',
+      'rozkaz: ochrona', 'rozkaz: atak', 'rozkaz: skan', 'rozkaz: powrót', 'kurs przechwycenia', 'wstrzymaj / zawróć', 'pokład lewy', 'pokład prawy'] },
+  { id: 'PP1', nazwa: 'Kontrola lotów', miejsce: 'prawe boczne pomieszczenie · górny', typ: 'V', e: {
+    E1: ['ruch przy hangarze: podejścia, kolejka lądowań, starty', N],
+    SL: ['kolejka lądowań: tempo', N], SP: ['strefa podejścia', N],
+    B1: ['przyjmij klucz', N], B2: ['odeślij na krąg', N],
+    E2: ['klucze wracające i startujące (dotyk)'],
+    L: ['pas wolny'], T: ['pole hangaru: wł. / wył.', N] } },
+  { id: 'PP2', nazwa: 'Promienie ściągające', miejsce: 'prawe boczne pomieszczenie · dolny', typ: 'V', e: {
+    E1: ['cele w zasięgu promieni, chwyt, holowanie', N],
+    SL: ['moc promieni', N], SP: ['zasięg', N],
+    B1: ['chwyć cel', N], B2: ['puść cel', N],
+    E2: ['lista celów, tryb holowania (dotyk)', N],
+    L: ['cel uchwycony', N], TZ: ['osłonięty: UNIERUCHOM', N], RP: ['awaryjne zwolnienie', N] } },
+  { id: 'PP3', nazwa: 'Działa jonowe', miejsce: 'przy wejściu · prawy, bliżej mostka', typ: 'V', e: {
+    E1: ['cel działa jonowego, stan obezwładnienia, Hz osłon celu'],
+    SL: ['natężenie jonowe'], SP: ['przydział mocy do dział jonowych'],
+    B1: ['tryb: obezwładnienie'], B2: ['wyrównaj baterie'],
+    E2: ['baterie jonowe: stan, cel (dotyk)'],
+    L: ['cel obezwładniony'], TZ: ['osłonięty: WZMOCNIJ JONY'] } },
+  { id: 'PP4', nazwa: 'Obrona punktowa', miejsce: 'przy wejściu · prawy, bliżej korytarza', typ: 'V', e: {
+    E1: ['sektory obrony punktowej (7 grup), nadlatujące myśliwce'],
+    SL: ['kąt pokrycia: dziób'], SP: ['kąt pokrycia: rufa'],
+    B1: ['wyrównaj obronę punktową'], B2: ['sync radar → kontrola ognia'],
+    E2: ['grupy PD: przód L/P, bok L/P, dół — kąty i wzmocnienia (dotyk)'],
+    L: ['obrona punktowa strzela'], T: ['tryb automatyczny'] } },
+];
+
+// Obchód mostka: lewy dołek od rufy do dziobu, przejście przy oknach, prawy dołek od dziobu do rufy, prawe boczne,
+// prawe przy wejściu, przejście przez wejście, lewe przy wejściu, lewe boczne.
+const OBCHOD = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'P6', 'P5', 'P4', 'P3', 'P2', 'P1', 'PP1', 'PP2', 'PP3', 'PP4', 'LP4', 'LP3', 'LP2', 'LP1'];
+
+// ---------------------------------------------------------------- rysunek
+const NS = 'http://www.w3.org/2000/svg';
+function s(tag, at, ...dzieci) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); e.append(...dzieci); return e; }
+function tekst(x, y, t, kol, roz = 22, kot = 'middle') { return s('text', { x, y, fill: kol, 'font-size': roz, 'font-weight': 700, 'text-anchor': kot, 'font-family': 'system-ui' }, t); }
+
+function element(kod, d, uzyty, dod) {
+  const kol = dod ? '#ffb347' : '#3df07a', g = s('g', { opacity: uzyty ? 1 : 0.25 });
+  const obrys = dod ? { stroke: '#ffb347', 'stroke-width': 3, 'stroke-dasharray': '8 5' } : { stroke: '#11181b', 'stroke-width': 3 };
+  switch (d.r) {
+    case 'ekran':
+      g.append(s('rect', { x: d.x, y: d.y, width: d.w, height: d.h, rx: 26, fill: '#123a2c', ...obrys, stroke: '#0d1316', 'stroke-width': 8 }),
+        tekst(d.x + d.w / 2, d.y + d.h / 2 + 12, kod, kol, 44));
+      if (d.dotyk) g.append(tekst(d.x + d.w / 2, d.y + d.h / 2 + 44, 'dotykowy', '#8b979f', 20));
+      break;
+    case 'suwak':
+      g.append(s('rect', { x: d.x, y: d.y, width: d.w, height: d.h, rx: 6, fill: '#1a2126', ...obrys }),
+        s('rect', { x: d.x + d.w / 2 - 7, y: d.y + 30, width: 14, height: d.h - 60, fill: '#2bd065' }),
+        s('rect', { x: d.x + 2, y: d.y + d.h / 2 - 12, width: d.w - 4, height: 24, rx: 3, fill: '#55606a' }),
+        tekst(d.x + d.w / 2, d.y - 10, kod, kol, 22));
+      break;
+    case 'fader':
+      g.append(s('rect', { x: d.x - 4, y: d.y, width: 8, height: d.h, fill: '#0d1316', ...obrys }),
+        s('rect', { x: d.x - 14, y: d.y + d.h / 2 - 12, width: 28, height: 24, rx: 3, fill: '#6b7780' }),
+        tekst(d.x, d.y - 8, kod, kol, 20));
+      break;
+    case 'galka':
+      g.append(s('circle', { cx: d.x, cy: d.y, r: 20, fill: '#1c2328', ...obrys }), s('line', { x1: d.x, y1: d.y, x2: d.x, y2: d.y - 17, stroke: '#cfd8dc', 'stroke-width': 3 }),
+        tekst(d.x, d.y + 44, kod, kol, 20));
+      break;
+    case 'lampa':
+      g.append(s('circle', { cx: d.x, cy: d.y, r: 15, fill: '#3df07a', ...obrys }), tekst(d.x, d.y + (d.siatka ? 7 : 40), kod, d.siatka ? '#06200f' : kol, d.siatka ? 15 : 20));
+      break;
+    case 'klawisz':
+      g.append(s('rect', { x: d.x, y: d.y, width: d.w, height: d.h, rx: 3, fill: '#3df07a', ...obrys }), tekst(d.x + d.w / 2, d.y + d.h + 24, kod, kol, 20));
+      break;
+    case 'oslona':
+      g.append(s('circle', { cx: d.x, cy: d.y, r: 10, fill: '#e53935' }),
+        s('rect', { x: d.x - 36, y: d.y + 22, width: 72, height: 60, rx: 6, fill: '#8a9299', ...obrys }), tekst(d.x, d.y + 62, kod, '#11181b', 22));
+      break;
+    case 'przelacznik':
+      g.append(s('rect', { x: d.x, y: d.y, width: 32, height: 72, rx: 3, fill: '#0d1316', ...obrys }), s('rect', { x: d.x + 6, y: d.y + 6, width: 20, height: 32, fill: '#3df07a' }),
+        tekst(d.x + 16, d.y + 100, kod, kol, 20));
+      break;
+    case 'przelacznikZ':
+      g.append(s('rect', { x: d.x, y: d.y, width: 66, height: 156, rx: 6, fill: '#c9a227', ...obrys }), s('rect', { x: d.x + 4, y: d.y - 2, width: 58, height: 34, fill: '#d32f2f' }),
+        s('rect', { x: d.x + 18, y: d.y + 56, width: 30, height: 64, fill: '#3df07a' }), tekst(d.x + 33, d.y + 184, kod, kol, 20));
+      break;
+    case 'czerwony':
+      g.append(s('rect', { x: d.x - 26, y: d.y - 26, width: 52, height: 52, rx: 6, fill: '#1c2328', ...obrys }), s('circle', { cx: d.x, cy: d.y, r: 18, fill: '#e53935' }),
+        tekst(d.x, d.y + 54, kod, kol, 20));
+      break;
+  }
+  return g;
+}
+
+function schemat(p) {
+  const H = p.typ === 'H', W = H ? 1200 : 600, sloty = H ? POZIOMY : PIONOWY;
+  const svg = s('svg', { viewBox: `0 0 ${W} 896`, role: 'img', 'aria-label': `Schemat pulpitu ${p.id} ${p.nazwa}` });
+  svg.append(s('rect', { x: 4, y: 4, width: W - 8, height: 888, rx: 22, fill: '#1d2328', stroke: '#56626b', 'stroke-width': 6 }),
+    s('rect', { x: 40, y: 34, width: W - 80, height: 482, rx: 10, fill: '#262d33', stroke: '#11181b', 'stroke-width': 4 }),
+    s('rect', { x: 44, y: 552, width: W - 88, height: 292, rx: 10, fill: '#262d33', stroke: '#11181b', 'stroke-width': 4 }),
+    tekst(W - 60, 530, 'GÓRA: ekrany stanu ↑   DÓŁ: przyciski ↓', '#8b979f', 18, 'end'));
+  const uzyte = new Set(Object.keys(p.e));
+  if (p.G) for (let i = 1; i <= 15; i++) uzyte.add('G' + i);
+  // przełącznik osłonięty zastępuje zwykły
+  for (const [kod, d] of Object.entries(sloty)) {
+    if (d.dod && !uzyte.has(kod)) continue;
+    if (kod === 'T' && uzyte.has('TZ')) continue;
+    svg.append(element(kod, d, uzyte.has(kod), !!d.dod));
+  }
+  return svg;
+}
+
+function legenda(p) {
+  const sloty = p.typ === 'H' ? POZIOMY : PIONOWY;
+  const t = document.createElement('table');
+  const wiersz = (kod, opis, nowe, dod) => {
+    const tr = t.insertRow();
+    const k = tr.insertCell(); k.className = 'kod' + (dod ? ' dod' : ''); k.textContent = kod;
+    const o = tr.insertCell(); o.textContent = opis;
+    if (dod) o.insertAdjacentHTML('beforeend', '<span class="tag dod">dodatek</span>');
+    if (nowe) o.insertAdjacentHTML('beforeend', '<span class="tag nowe">nowe</span>');
+  };
+  const kolejnosc = ['E1', 'SL', 'SP', 'A1', 'A2', 'F1', 'F2', 'F3', 'K1', 'K2', 'B1', 'B2', 'R1', 'R2', 'E2', 'E3', 'L', 'T', 'TZ', 'RP'];
+  for (const kod of kolejnosc) if (p.e[kod]) wiersz(kod, p.e[kod][0], p.e[kod][1] === N, !!sloty[kod]?.dod);
+  if (p.G) p.G.forEach((opis, i) => wiersz('G' + (i + 1), opis, false, false));
+  return t;
+}
+
+const main = document.getElementById('pulpity');
+for (const p of PULPITY) {
+  const sek = document.createElement('section');
+  sek.className = 'pulpit' + (p.typ === 'V' ? ' pionowy' : '');
+  sek.id = p.id;
+  const lewa = document.createElement('div');
+  lewa.innerHTML = `<h2>${p.id} · ${p.nazwa}</h2><p class="podpis">${p.miejsce} · ${p.typ === 'H' ? 'poziomy 1200 × 896' : 'pionowy 600 × 896'} · obchód: ${OBCHOD.indexOf(p.id) + 1} z ${OBCHOD.length}</p>`;
+  lewa.append(schemat(p));
+  const prawa = document.createElement('div');
+  prawa.append(legenda(p));
+  sek.append(lewa, prawa);
+  main.append(sek);
+}
+document.getElementById('spis').innerHTML = OBCHOD.map((id, i) => {
+  const p = PULPITY.find((x) => x.id === id);
+  return `<div>${i + 1}. <a href="#${id}" style="color:inherit"><b>${id}</b> ${p.nazwa}</a> — ${p.miejsce}</div>`;
+}).join('');
+</script>
+</body>
+</html>

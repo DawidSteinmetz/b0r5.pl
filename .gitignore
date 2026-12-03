@@ -33,3 +33,11 @@ desktop.ini
 
 # Minibazy gospodarki (dane z bazy gry — tylko lokalnie)
 narzedzia/gospodarka/minibaza_*.sql
+
+# Dane prywatne i lokalne: nie trafiają do publicznego repo
+/_/
+/__/
+/stats/
+/.claude/
+*.prywatne.sql
+.~lock.*#

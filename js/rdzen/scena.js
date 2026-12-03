@@ -17,7 +17,7 @@
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
 import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
-import { promienOrbity } from './orbity.js';
+import { promienOrbity, promienDolotu, NISKA_ORBITA_KM } from './orbity.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
@@ -234,8 +234,13 @@ const HANGARY = ['hangar', 'port', 'poklad'];
 // pasów, które zachowują proporcje; rozciągają się tylko proste odcinki między nimi, więc rama pasuje do każdego ekranu.
 // `brzeg`: skrajny pas ściany, który przedłuża ramę pod pasek stanu i dok (okno jest wyśrodkowane między nimi).
 const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233], brzeg: 4 };
-// Rama mostka ISD: kwadratowy obraz wypełniający ekran, bez przeróbek. `otwor`: góra i dół środkowej szyby, `srodek`: jej oś.
-const RAMA_ISD = { plik: 'assets/widoki/rama-isd.webp', bok: 1254, srodek: 628, otwor: [395, 878] };
+// Ramy z obrazu (mostek ISD, kokpit Kom'rka): obraz wypełnia ekran (jak object-fit: cover), bez przeróbek.
+// `otwor`: góra i dół środkowej szyby, `srodek`: jej oś (piksele obrazu). Zanim obraz się wczyta, okno rysuje kod.
+const RAMY_OBRAZ = {
+  isd: { plik: 'assets/widoki/rama-isd.webp', szer: 1254, wys: 1254, srodek: 627, otwor: [387, 896] },
+  // Kom'rk: obraz dociśnięty do dołu ekranu, żeby było widać konsole pod szybami.
+  komrk: { plik: 'assets/wnetrza/komrk-kokpit-okno.webp', szer: 1424, wys: 750, srodek: 712, otwor: [210, 439], dol: true },
+};
 function skalaRamy(W, H) {
   const [l, g, p, d] = RAMA_OKNA.rogi;
   const s = Math.max(0.34, Math.min(W / RAMA_OKNA.szer, H / RAMA_OKNA.wys)); // na telefonie rama nie robi się za cienka
@@ -388,6 +393,13 @@ export function utworzScene(canvas) {
         return { ...v, orbita: p.kat0 + luk * f, wysokosc_km: Math.max(50, p.r0 + (p.r1 - p.r0) * f - Rp) };
       }
       if (v.dok) return { ...v, orbita: v.dok.kat, wysokosc_km: v.dok.wysokosc_km };
+    }
+    // Dolot na inny wariant orbity: wysokość z czasu (ten sam promień co znacznik na mapie, js/rdzen/orbity.js),
+    // więc planeta płynnie rośnie albo maleje; obrót dziobu przed dolotem i po nim to zwykły manewr.
+    if (v?.dolot && v.cykl) {
+      const Rp = (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2;
+      const r = promienDolotu(Rp, v.dolot, (terazMs() + (stan.przesuniecie || 0)) / 1000);
+      if (r != null) return { ...v, wysokosc_km: r - Rp };
     }
     // Lot nad współrzędne (api/lot_nad.php): miejsce, szerokość i kurs z czasu. Kursu nie ma, gdy przejął go inny rozkaz.
     if (v?.lot_nad && v.cykl && !v.slonce && !v.podswietlny && stan.scena !== 'nadswietlna') {
@@ -814,26 +826,26 @@ export function utworzScene(canvas) {
     }
   }
 
-  // Rama ISD na wzorze: skala i lewy górny róg obrazu. Obraz zawsze zakrywa cały ekran, a w tych granicach środkowe
-  // okno jest na środku widocznej części. null = obraz jeszcze się nie wczytał (wtedy okno rysowane kodem).
+  // Rama z obrazu na wzorze: skala i lewy górny róg obrazu. Obraz zawsze zakrywa cały ekran, a w tych granicach środkowe
+  // okno jest na środku widocznej części. null = okno bez ramy z obrazu albo obraz jeszcze się nie wczytał (rysuje kod).
   function ukladRamyIsd() {
-    if (stan.okno !== 'isd' || !obrazGrafiki(RAMA_ISD.plik)) return null;
-    const pole = poleRamy(), bok = Math.max(ekranW, ekranH), s = bok / RAMA_ISD.bok, [g, d] = RAMA_ISD.otwor;
-    const wGranicach = (v, ekran) => Math.min(0, Math.max(ekran - bok, v));
-    return { s, x: wGranicach(pole.x + pole.w / 2 - RAMA_ISD.srodek * s, ekranW) - kadrX,
-      y: wGranicach(pole.y + pole.h / 2 - (g + d) / 2 * s, ekranH) - kadrYTeraz };
+    const r = RAMY_OBRAZ[stan.okno];
+    if (!r || !obrazGrafiki(r.plik)) return null;
+    const pole = poleRamy(), s = Math.max(ekranW / r.szer, ekranH / r.wys), [g, d] = r.otwor;
+    const wGranicach = (v, ekran, rozmiar) => Math.min(0, Math.max(ekran - rozmiar, v));
+    return { r, s, x: wGranicach(pole.x + pole.w / 2 - r.srodek * s, ekranW, r.szer * s) - kadrX,
+      y: (r.dol ? ekranH - r.wys * s : wGranicach(pole.y + pole.h / 2 - (g + d) / 2 * s, ekranH, r.wys * s)) - kadrYTeraz };
   }
   // Góra i dół okna, według których ustawia się planeta, słońce i gwiazdy.
   function geometriaWidoku() {
     const u = ukladRamyIsd();
-    return u ? { gora: u.y + RAMA_ISD.otwor[0] * u.s, dol: u.y + RAMA_ISD.otwor[1] * u.s } : geometriaOkna(stan.okno, w, h);
+    return u ? { gora: u.y + u.r.otwor[0] * u.s, dol: u.y + u.r.otwor[1] * u.s } : geometriaOkna(stan.okno, w, h);
   }
 
-  function rysujRameIsd({ s, x, y }) {
+  function rysujRameIsd({ r, s, x, y }) {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
-    const bok = RAMA_ISD.bok * s * dpr;
-    c.getContext('2d').drawImage(obrazGrafiki(RAMA_ISD.plik), x * dpr, y * dpr, bok, bok);
+    c.getContext('2d').drawImage(obrazGrafiki(r.plik), x * dpr, y * dpr, r.szer * s * dpr, r.wys * s * dpr);
     return c;
   }
 
@@ -1082,7 +1094,12 @@ export function utworzScene(canvas) {
     const r = d / 2;
     // Położenie: duża planeta wchodzi od dołu ekranu, mała wisi z boku. Z mostka: tam, gdzie
     // wskazuje kierunek na planetę względem dziobu (za plecami — nie widać jej wcale).
-    const blisko = stan.odleglosc === 'blisko';
+    // W dolocie położenie przechodzi płynnie: z bliskiej orbity planeta wypełnia dół okna, od 1,5 promienia — wisi na wprost.
+    const srPl = Number(stan.widok?.cykl?.srednica_km) || SREDNICA_DOMYSLNA_KM;
+    const nisko = stan.widok?.dolot
+      ? Math.max(0, Math.min(1, 1 - (wysokoscOrbity(srPl) - NISKA_ORBITA_KM) / Math.max(1, srPl * 0.75 - NISKA_ORBITA_KM)))
+      : stan.odleglosc === 'blisko' ? 1 : 0;
+    const blisko = nisko > 0.5;
     const k = kierunki();
     let cx = blisko ? w * 0.62 : w * 0.68;
     if (k) {
@@ -1091,7 +1108,8 @@ export function utworzScene(canvas) {
       cx = xKierunku(k.kurs, k.doPlanety);
     }
     // Z okna mostka planeta na wprost wisi dokładnie w środku okna (0,46 = środek pasa 0,08–0,84).
-    const cy = blisko ? yWidoku(0.98) : yWidoku(stan.okno ? 0.46 : 0.55);
+    const naWprost = stan.okno ? 0.46 : 0.55;
+    const cy = yWidoku(naWprost + (0.98 - naWprost) * nisko);
     const skala = 0.85 + 0.15 * pojawienie;
     const R = r * skala;
     if (cx + R * 1.3 < 0 || cx - R * 1.3 > w) return;

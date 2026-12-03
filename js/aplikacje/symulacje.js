@@ -6,6 +6,7 @@
 
 import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
+import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, zapiszSlady, zapiszZwroty, pulpityKlasy, oprawaPulpitu, wlasna } from './konsole.js';
 import { OdtwarzaczDzwiekow } from '../rdzen/odtwarzacz_dzwiekow.js';
 
@@ -193,7 +194,7 @@ export default {
       const akcjeKonsoli = {
         odswiez: () => rysujKonsole(),
         // Mostek bez symulacji: rozkaz do prawdziwego okrętu (api/lot_reczny.php — ster, nastawy, wzmocnienia).
-        rozkaz: (dane) => (mostek ? api('mostek_rozkaz', { okret: mostek, ...dane }).then((r) => {
+        rozkaz: (dane) => (mostek ? (dane?.nastawa != null && nastawaPokladuISD(mostek, dane.nastawa, dane.wartosc), api('mostek_rozkaz', { okret: mostek, ...dane })).then((r) => {
           wyczysc(komunikat).append(h(r.ok === false ? 'div.komunikat' : 'div.komunikat.ok', r.ok === false ? r.odmowa : 'Rozkaz przyjęty.'));
           odswiez();
         }).catch((e) => wyczysc(komunikat).append(blad(e))) : rozkaz(dane)),

@@ -6,6 +6,7 @@
 
 import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
+import { nastawyPokladuKomrk } from '../rdzen/dzwiek_pokladu.js';
 import { utworzPanelKomrk } from './kokpit_panel.js';
 import { utworzPanelReaktora } from './reaktor_panel.js';
 import { utworzPanelBiblioteki } from './biblioteka_panel.js';
@@ -162,7 +163,10 @@ export function uruchomKokpit(w, start = 0) {
       odswiez: () => wczytaj(),
     };
     panel = s.utworz
-      ? s.utworz(svg, (n) => { stan[k].nastawy = n; stan[k].zmienionoMs = Date.now(); odswiezPanel(); zaplanujZapis(k); }, srodki)
+      ? s.utworz(svg, (n) => {
+        stan[k].nastawy = n; stan[k].zmienionoMs = Date.now(); odswiezPanel(); zaplanujZapis(k);
+        if (s.id === 'reaktor') nastawyPokladuKomrk(n); // dźwięk rdzeni od razu, bez czekania na zapis
+      }, srodki)
       : pustyPulpit(svg, k + 1, s);
     opisz();
     odswiezPanel();

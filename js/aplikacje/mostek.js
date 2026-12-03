@@ -1,6 +1,7 @@
 // Mostek HOLOLINK: pełny widok dla dowódcy okrętu i pojedynczy pulpit dla przypisanej załogi.
 import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
+import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, pulpityKlasy, oprawaPulpitu } from './konsole.js';
 
 const IKONA = '<path d="M7 34h34M12 34V19l12-9 12 9v15M18 34V23h12v11M4 40h40"/><circle cx="24" cy="18" r="2"/>';
@@ -198,6 +199,8 @@ export default {
         // Rozkazy z konsol trafiają do prawdziwego okrętu (api/lot_reczny.php): ster i ciąg, nastawy, wyrównania,
         // wzmocnienia. Pozostałe (osłony, baterie, klucze) działają tylko w symulacji — serwer odpowie odmową.
         rozkaz: async (dane) => {
+          // Nastawa reaktora słychać od razu (dźwięk pokładu nie czeka na zapis i scenę).
+          if (dane?.nastawa != null) nastawaPokladuISD(aktywny.obiekt_id, dane.nastawa, dane.wartosc);
           try {
             const r = await api('mostek_rozkaz', { okret: aktywny.obiekt_id, ...dane });
             if (r.ok === false) wyczysc(komunikat).append(h('div.komunikat', r.odmowa));

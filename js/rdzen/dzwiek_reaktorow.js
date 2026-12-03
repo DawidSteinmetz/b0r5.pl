@@ -94,7 +94,7 @@ export class ReaktoryISD {
   }
 
   // { wl, hz } — włączenie rozpędza reaktor od 10% Hz, wyłączenie go wygasza; zmiana Hz w trakcie pracy płynnie.
-  ustawReaktor(kod, { wl, hz } = {}) {
+  ustawReaktor(kod, { wl, hz, czas } = {}) {
     const r = this.r[kod];
     if (!r) return;
     if (hz != null) r.hz = Math.max(1, Math.min(3600, hz));
@@ -103,7 +103,7 @@ export class ReaktoryISD {
     if (this.wlaczone) {
       if (zmiana && r.wl) { r.s.ustawHz(r.hz * 0.1, 0); r.s.wlacz(); r.s.ustawHz(r.hz, this.u.rozruch); }
       else if (zmiana) { r.s.ustawHz(r.hz * 0.1, this.u.wybieg); r.s.wylacz(); }
-      else if (r.wl) r.s.ustawHz(r.hz);
+      else if (r.wl) r.s.ustawHz(r.hz, czas ?? 2);
     }
     this.miksuj();
   }

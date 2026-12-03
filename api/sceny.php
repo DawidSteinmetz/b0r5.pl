@@ -693,11 +693,11 @@ function dzwiek_pokladu(string $uid): ?array
     $w = $st ? wnetrze_wezly($st['plan']) : [];
     $tu = $st ? (string) ($w[$st['pomieszczenie']]['krotka'] ?? '') : '';
     if ($rodzaj === 'komrk') {
-        return ['rodzaj' => 'komrk', 'pomieszczenie' => $st && $st['przejscie'] ? 'korytarz' : $tu,
+        return ['rodzaj' => 'komrk', 'okret_id' => $id, 'pomieszczenie' => $st && $st['przejscie'] ? 'korytarz' : $tu,
             'nastawy' => function_exists('kokpit_reaktor_nastawy') ? kokpit_reaktor_nastawy($id) : null];
     }
     if ($rodzaj !== 'isd') return null;
-    $n = (function_exists('okret_nastawy') ? okret_nastawy($id) : []) + (defined('BITWA_NASTAWY') ? BITWA_NASTAWY : []);
+    $n = dzwiek_pokladu_bitwa($id) + (function_exists('okret_nastawy') ? okret_nastawy($id) : []) + (defined('BITWA_NASTAWY') ? BITWA_NASTAWY : []);
     $v = static fn(string $k, float $d = 0.0): float => (float) ($n[$k] ?? $d);
     $tak = static fn(string ...$k): bool => (bool) array_filter($k, static fn($x) => $v($x) >= 0.5);
     $reaktory = [
@@ -714,7 +714,33 @@ function dzwiek_pokladu(string $uid): ?array
         $cel = $st ? wnetrze_szukaj($w, $nazwa) : null;
         $odl[$kod] = $cel === null ? null : round(wnetrze_czas_s($w, (int) $st['pomieszczenie'], $cel) / 60, 2);
     }
-    return ['rodzaj' => 'isd', 'pomieszczenie' => $tu, 'reaktory' => $reaktory, 'odl' => $odl];
+    // Surowe nastawy reaktorów: klient liczy z nich to samo co wyżej, gdy konsola poda zmianę przed zapisem.
+    $klucze = ['czest_bazowa', 'uzbr_max', 'gen_max', 'moc_zapas', 'moc_przedni', 'sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny',
+        'sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil', 'przel_sil_zapas', 'sync_zapas_sil'];
+    $nastawy = [];
+    foreach ($klucze as $k) $nastawy[$k] = round($v($k), 4);
+    return ['rodzaj' => 'isd', 'okret_id' => $id, 'pomieszczenie' => $tu, 'reaktory' => $reaktory, 'nastawy' => $nastawy, 'odl' => $odl];
+}
+
+// Okręt w trwającym starciu (bitwa rzeczywista): konsole piszą wtedy do nastaw bitwy (bitwy_nastawy), nie okrętu —
+// dźwięk bierze je stamtąd. Poza bitwą pusta tablica.
+function dzwiek_pokladu_bitwa(int $id): array
+{
+    if (!function_exists('bitwa_nastawy_dostepne') || !bitwa_nastawy_dostepne()) return [];
+    try {
+        $q = polaczenie_bazy()->prepare("SELECT j.id FROM bitwy_jednostki j JOIN mapa_bitwy b ON b.id = j.bitwa_id
+            WHERE j.obiekt_id = ? AND b.rodzaj = 'rzeczywista' AND b.status = 'aktywna' ORDER BY b.id DESC LIMIT 1");
+        $q->execute([$id]);
+        $jid = (int) $q->fetchColumn();
+        if (!$jid) return [];
+        $q = polaczenie_bazy()->prepare('SELECT kod, wartosc FROM bitwy_nastawy WHERE bitwa_jednostka_id = ?');
+        $q->execute([$jid]);
+        $out = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string) $r['kod']] = (float) $r['wartosc'];
+        return $out;
+    } catch (Throwable $e) {
+        return [];
+    }
 }
 
 function teraz_ms(): int

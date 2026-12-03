@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reaktory ISD — dźwięk na pokładzie</title>
+<style>
+  :root {
+    --tlo: #05080a; --linia: rgba(120, 220, 210, 0.22); --linia-mocna: rgba(120, 220, 210, 0.55);
+    --tekst: #b9efe6; --tekst-slaby: #6f9e98; --akcent: #4de2c9; --akcent-2: #f2b84b;
+    --promien: 6px; --lat: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--tlo); color: var(--tekst); font: 13px/1.4 var(--lat); }
+  main { max-width: 820px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--akcent); margin: 0; }
+  .panel { border: 1px solid var(--linia); border-radius: var(--promien); background: rgba(77,226,201,.035); padding: 12px 14px; }
+  .panel > .etykieta { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--akcent);
+    border-bottom: 1px solid var(--linia); padding-bottom: 6px; margin-bottom: 10px; }
+  button { padding: 9px; font: inherit; letter-spacing: .06em; color: var(--tekst); background: rgba(11,16,18,.9);
+    border: 1px solid var(--linia-mocna); border-radius: var(--promien); cursor: pointer; }
+  button.wl { background: #1d8f7f; color: #fff; }
+  .siatka { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+  .reaktor { display: grid; grid-template-columns: 90px 1fr 70px 110px; gap: 10px; align-items: center; padding: 6px 0;
+    border-bottom: 1px solid var(--linia); }
+  .reaktor:last-child { border-bottom: 0; }
+  .reaktor .nazwa { grid-column: 1 / -1; color: var(--tekst-slaby); }
+  .reaktor .nazwa b { color: var(--tekst); font-weight: normal; }
+  .wiersz { display: grid; grid-template-columns: 160px 1fr 60px; gap: 12px; align-items: center; margin: 8px 0; }
+  .wiersz label { color: var(--tekst-slaby); }
+  output { text-align: right; }
+  input[type=range] { width: 100%; accent-color: var(--akcent); }
+  .miernik { height: 8px; background: rgba(120,220,210,.12); border-radius: 4px; overflow: hidden; }
+  .miernik i { display: block; height: 100%; background: var(--akcent); width: 0; transition: width .4s; }
+  .slaby { color: var(--tekst-slaby); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reaktory ISD — dźwięk na pokładzie</h1>
+
+  <div class="panel">
+    <div class="etykieta">Odsłuch</div>
+    <div class="siatka"><button id="start">Włącz dźwięk</button><button id="stop" class="wl">Cisza</button></div>
+    <div class="wiersz"><label for="glosnosc">Głośność całości</label><input id="glosnosc" type="range" min="0" max="1.5" step="0.01" value="1"><output></output></div>
+  </div>
+
+  <div class="panel">
+    <div class="etykieta">Reaktory — praca i częstotliwość · miernik: głośność w tym miejscu</div>
+    <div id="reaktory"></div>
+  </div>
+
+  <div class="panel">
+    <div class="etykieta">Gdzie stoisz na ISD (czasy dojścia z planu wnętrza)</div>
+    <div class="siatka" id="miejsca"></div>
+    <div class="slaby" id="odleglosci" style="margin-top:8px"></div>
+  </div>
+</main>
+<script type="module">
+import { ReaktoryISD, PROFILE_REAKTOROW } from '../../js/rdzen/dzwiek_reaktorow.js';
+
+// Minuty dojścia z pomieszczeń planu ISD I do pomieszczeń reaktorów (wzór api/poklad.php wnetrze_czas_s,
+// plan z archiwum/sql/ISD I.txt). W grze te liczby przychodzą z API pokładu (wnetrze.pomieszczenia[].min).
+const MIEJSCA = [
+  ['Mostek główny', { glowny: 10.5, uzbr: 10.5, generator: 10.5, zapas: 10.5, przedni: 8.7 }],
+  ['Główny korytarz centralny', { glowny: 9.6, uzbr: 5.4, generator: 9.6, zapas: 9.6, przedni: 7.8 }],
+  ['Stanowisko obsługi promów Lambda', { glowny: 11.4, uzbr: 11.4, generator: 11.4, zapas: 11.4, przedni: 9.6 }],
+  ['Centrum sensorów', { glowny: 10.5, uzbr: 10.5, generator: 10.5, zapas: 10.5, przedni: 4.5 }],
+  ['Obsługa przedniego projektora traktora', { glowny: 9.6, uzbr: 9.6, generator: 9.6, zapas: 9.6, przedni: 0 }],
+  ['Centrum kontroli uzbrojenia', { glowny: 11.4, uzbr: 2.4, generator: 11.4, zapas: 11.4, przedni: 9.6 }],
+  ['Pomieszczenie zasilania baterii uzbrojenia', { glowny: 11.4, uzbr: 0, generator: 11.4, zapas: 11.4, przedni: 9.6 }],
+  ['Generatory awaryjne', { glowny: 3.3, uzbr: 10.5, generator: 3.3, zapas: 6.3, przedni: 8.7 }],
+  ['Stanowisko kontroli reaktora', { glowny: 2.4, uzbr: 11.4, generator: 2.4, zapas: 7.2, przedni: 9.6 }],
+  ['Główna komora reaktora', { glowny: 0, uzbr: 11.4, generator: 2.4, zapas: 7.2, przedni: 9.6 }],
+  ['Rozdzielnia główna', { glowny: 2.4, uzbr: 11.4, generator: 0, zapas: 7.2, przedni: 9.6 }],
+  ['Centrum kontroli napędu', { glowny: 7.2, uzbr: 11.4, generator: 7.2, zapas: 2.4, przedni: 9.6 }],
+  ['Główna maszynownia', { glowny: 7.2, uzbr: 11.4, generator: 7.2, zapas: 0, przedni: 9.6 }],
+];
+
+const ctx = new AudioContext();
+const r = new ReaktoryISD(ctx, ctx.destination);
+window.reaktory = r;
+let miejsce = MIEJSCA[0][0];
+r.ustawOdleglosci(MIEJSCA[0][1]);
+
+const el = (t, a = {}, ...d) => { const e = Object.assign(document.createElement(t), a); e.append(...d); return e; };
+const mierniki = {};
+
+function odswiezMierniki() {
+  const p = r.poziomy();
+  for (const [kod, m] of Object.entries(mierniki)) {
+    const wl = r.r[kod].wl, v = wl ? p[kod] * r.r[kod].p.poziom : 0;
+    m.pasek.style.width = `${Math.min(100, v * 100)}%`;
+    m.db.textContent = wl ? `${(20 * Math.log10(v)).toFixed(1)} dB` : 'wył.';
+  }
+  document.getElementById('odleglosci').textContent = `${miejsce}: ` +
+    Object.entries(r.odl).map(([k, v]) => `${k} ${v} min`).join(' · ');
+}
+
+for (const [kod, p] of Object.entries(PROFILE_REAKTOROW)) {
+  const przycisk = el('button', { textContent: p.wl ? 'Pracuje' : 'Wyłączony', className: p.wl ? 'wl' : '' });
+  const suwak = el('input', { type: 'range', min: 1, max: 3600, step: 1, value: p.hz });
+  const hz = el('output', { textContent: `${p.hz} Hz` });
+  const pasek = el('i'), db = el('span', { className: 'slaby' });
+  przycisk.onclick = () => {
+    const wl = !r.r[kod].wl;
+    r.ustawReaktor(kod, { wl });
+    przycisk.className = wl ? 'wl' : '';
+    przycisk.textContent = wl ? 'Pracuje' : 'Wyłączony';
+    odswiezMierniki();
+  };
+  suwak.oninput = () => { hz.textContent = `${suwak.value} Hz`; r.ustawReaktor(kod, { hz: +suwak.value }); };
+  mierniki[kod] = { pasek, db };
+  document.getElementById('reaktory').append(el('div', { className: 'reaktor' },
+    el('div', { className: 'nazwa' }, el('b', { textContent: p.nazwa }), ` · ${p.pomieszczenie}`),
+    przycisk, suwak, hz, el('div', {}, el('div', { className: 'miernik' }, pasek), db)));
+}
+
+const przyciskiMiejsc = MIEJSCA.map(([nazwa, odl]) => {
+  const b = el('button', { textContent: nazwa, className: nazwa === miejsce ? 'wl' : '' });
+  b.onclick = () => {
+    miejsce = nazwa;
+    przyciskiMiejsc.forEach((x) => { x.className = x === b ? 'wl' : ''; });
+    r.ustawOdleglosci(odl);
+    odswiezMierniki();
+  };
+  return b;
+});
+document.getElementById('miejsca').append(...przyciskiMiejsc);
+
+const start = document.getElementById('start'), stop = document.getElementById('stop');
+start.onclick = async () => { await ctx.resume(); r.wlacz(); start.className = 'wl'; stop.className = ''; };
+stop.onclick = () => { r.wylacz(); stop.className = 'wl'; start.className = ''; };
+const gl = document.getElementById('glosnosc');
+gl.oninput = () => { gl.nextElementSibling.textContent = Number(gl.value).toFixed(2); r.ustawGlosnosc(+gl.value); };
+gl.oninput();
+odswiezMierniki();
+</script>
+</body>
+</html>

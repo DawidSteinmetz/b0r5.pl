@@ -672,6 +672,51 @@ function scena_z_wygladem(array $s): array
     return $s;
 }
 
+// Dźwięk pokładu (js/rdzen/dzwiek_pokladu.js): na ISD — stan pięciu reaktorów z nastaw mostka (okrety_nastawy, bez wpisu
+// wartości domyślne BITWA_NASTAWY) i czas dojścia postaci do ich pomieszczeń (min, jak wnetrze_info); na Kom'rku —
+// nastawy pulpitu reaktora (kokpit_reaktor) i pomieszczenie postaci. Poza tymi okrętami null.
+// Reaktor pomocniczy „pracuje”, gdy jest włączony w obieg: uzbrojenia — synchronizacja z baterią albo z reaktorem
+// głównym; generator — synchronizacja z reaktorem głównym albo z konsolą osłon / silników; zapasowy — silniki na
+// zasilaniu zapasowym albo synchronizacja z silnikiem środkowym; przedni — moc > 0. Hz z suwaków konsoli Reaktory.
+const DZWIEK_POKLADU_POMIESZCZENIA = [
+    'glowny' => 'Główna komora reaktora', 'uzbr' => 'Pomieszczenie zasilania baterii uzbrojenia',
+    'generator' => 'Rozdzielnia główna', 'zapas' => 'Główna maszynownia', 'przedni' => 'Obsługa przedniego projektora traktora',
+];
+
+function dzwiek_pokladu(string $uid): ?array
+{
+    $gdzie = ruch_gdzie(karta($uid), ruch_lokacje());
+    $id = (int) ($gdzie['okret_id'] ?? 0);
+    if (!$id) return null;
+    $rodzaj = scena_okno(($gdzie['klasa'] ?? '') . ' ' . ($gdzie['nazwa'] ?? ''));
+    $st = function_exists('wnetrze_postaci') ? wnetrze_postaci($uid, $id) : null;
+    $w = $st ? wnetrze_wezly($st['plan']) : [];
+    $tu = $st ? (string) ($w[$st['pomieszczenie']]['krotka'] ?? '') : '';
+    if ($rodzaj === 'komrk') {
+        return ['rodzaj' => 'komrk', 'pomieszczenie' => $st && $st['przejscie'] ? 'korytarz' : $tu,
+            'nastawy' => function_exists('kokpit_reaktor_nastawy') ? kokpit_reaktor_nastawy($id) : null];
+    }
+    if ($rodzaj !== 'isd') return null;
+    $n = (function_exists('okret_nastawy') ? okret_nastawy($id) : []) + (defined('BITWA_NASTAWY') ? BITWA_NASTAWY : []);
+    $v = static fn(string $k, float $d = 0.0): float => (float) ($n[$k] ?? $d);
+    $tak = static fn(string ...$k): bool => (bool) array_filter($k, static fn($x) => $v($x) >= 0.5);
+    $reaktory = [
+        'glowny' => ['wl' => true, 'hz' => round(3600 * $v('czest_bazowa', 0.5))],
+        'uzbr' => ['wl' => $tak('sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny'), 'hz' => round(3600 * $v('uzbr_max', 1))],
+        'generator' => ['wl' => $tak('sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil'), 'hz' => round(3600 * $v('gen_max', 1))],
+        'zapas' => ['wl' => $tak('przel_sil_zapas', 'sync_zapas_sil'), 'hz' => round(3600 * $v('moc_zapas', 0.5))],
+        'przedni' => ['wl' => true, 'hz' => round(1200 * $v('moc_przedni', 0.5))],
+    ];
+    foreach ($reaktory as &$r) if ($r['hz'] < 1) $r['wl'] = false;
+    unset($r);
+    $odl = [];
+    foreach (DZWIEK_POKLADU_POMIESZCZENIA as $kod => $nazwa) {
+        $cel = $st ? wnetrze_szukaj($w, $nazwa) : null;
+        $odl[$kod] = $cel === null ? null : round(wnetrze_czas_s($w, (int) $st['pomieszczenie'], $cel) / 60, 2);
+    }
+    return ['rodzaj' => 'isd', 'pomieszczenie' => $tu, 'reaktory' => $reaktory, 'odl' => $odl];
+}
+
 function teraz_ms(): int
 {
     // Milisekundy świata (instancja: jej zegar); ułamek sekundy z zegara realnego, żeby kolejne zapisy rosły.
@@ -704,7 +749,10 @@ function obsluz_sceny(string $akcja, bool $post): void
             $scena = scena_z_wygladem(scena_efektywna($u['id']));
             // Grafika miejsca (pomieszczenie okrętu albo lokacja), przypisana przez MG: tło pulpitu zamiast rysunku.
             try { $scena['grafika'] = grafika_miejsca((string) $u['id']); } catch (Throwable $e) {}
-            odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki,
+            // Reaktory słyszane na pokładzie (ISD, Kom'rk).
+            $poklad = null;
+            try { $poklad = dzwiek_pokladu((string) $u['id']); } catch (Throwable $e) {}
+            odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki, 'poklad' => $poklad,
                 'powiadomienia' => function_exists('powiadomienia_nowe') ? powiadomienia_nowe($u, 5) : []]);
 
         case 'mg_grafiki':

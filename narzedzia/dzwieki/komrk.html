@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reaktor Kom'rka — dźwięk</title>
+<style>
+  :root {
+    --tlo: #05080a; --linia: rgba(120, 220, 210, 0.22); --linia-mocna: rgba(120, 220, 210, 0.55);
+    --tekst: #b9efe6; --tekst-slaby: #6f9e98; --akcent: #4de2c9; --akcent-2: #f2b84b; --zly: #ff5e57;
+    --promien: 6px; --lat: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--tlo); color: var(--tekst); font: 13px/1.4 var(--lat); }
+  main { max-width: 820px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--akcent); margin: 0; }
+  .panel { border: 1px solid var(--linia); border-radius: var(--promien); background: rgba(77,226,201,.035); padding: 12px 14px; }
+  .panel > .etykieta { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--akcent);
+    border-bottom: 1px solid var(--linia); padding-bottom: 6px; margin-bottom: 10px; }
+  button { padding: 9px; font: inherit; letter-spacing: .06em; color: var(--tekst); background: rgba(11,16,18,.9);
+    border: 1px solid var(--linia-mocna); border-radius: var(--promien); cursor: pointer; }
+  button.wl { background: #1d8f7f; color: #fff; }
+  .siatka { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+  .rdzen { display: grid; grid-template-columns: 50px 110px 1fr 120px; gap: 10px; align-items: center; margin: 6px 0; }
+  .rdzen b { color: var(--akcent); font-weight: normal; }
+  .wiersz { display: grid; grid-template-columns: 160px 1fr 60px; gap: 12px; align-items: center; margin: 8px 0; }
+  .wiersz label, .slaby { color: var(--tekst-slaby); }
+  output { text-align: right; }
+  input[type=range] { width: 100%; accent-color: var(--akcent); }
+  #stan { margin-top: 8px; }
+  .zly { color: var(--zly); } .uwaga { color: var(--akcent-2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reaktor Kom'rka — cztery rdzenie</h1>
+
+  <div class="panel">
+    <div class="etykieta">Odsłuch</div>
+    <div class="siatka" id="ab">
+      <button data-tryb="cisza" class="wl">Cisza</button>
+      <button data-tryb="komrk">Kom'rk</button>
+      <button data-tryb="isd">ISD przy 900 Hz (porównanie)</button>
+    </div>
+    <div class="wiersz"><label for="glosnosc">Głośność</label><input id="glosnosc" type="range" min="0" max="1.5" step="0.01" value="1"><output></output></div>
+  </div>
+
+  <div class="panel">
+    <div class="etykieta">Rdzenie (mechanika pulpitu reaktora)</div>
+    <div id="rdzenie"></div>
+    <div class="siatka" style="margin-top:8px">
+      <button id="rownaj">Równaj Hz rdzeni (900)</button>
+      <button id="tlumL">Tłumienie pary lewej</button>
+      <button id="tlumP">Tłumienie pary prawej</button>
+      <button id="maks">Maksymalna moc</button>
+      <button id="reset">Reset reaktora (rozruch 20 s)</button>
+      <button id="regen">Program regeneracyjny (60 s)</button>
+    </div>
+    <div class="slaby" id="stan"></div>
+  </div>
+</main>
+<script type="module">
+import { ReaktorKomrk } from '../../js/rdzen/dzwiek_reaktora_komrk.js';
+import { DzwiekSzumu } from '../../js/rdzen/dzwiek_szumu.js';
+import { obliczReaktor, NASTAWY_DOMYSLNE, REAKTOR } from '../../js/aplikacje/reaktor_panel.js';
+
+const ctx = new AudioContext();
+const komrk = new ReaktorKomrk(ctx, ctx.destination);
+const isd = new DzwiekSzumu(ctx, ctx.destination, { hz: 900, wejscie: 0.5, wyciszenie: 0.5 });
+window.komrk = komrk;
+let nastawy = NASTAWY_DOMYSLNE();
+const teraz = () => Date.now() / 1000;
+const el = (t, a = {}, ...d) => { const e = Object.assign(document.createElement(t), a); e.append(...d); return e; };
+
+const kontrolki = {};
+for (const k of ['R1', 'R2', 'R3', 'R4']) {
+  const wl = el('button', { textContent: 'pracuje', className: 'wl' });
+  const suwak = el('input', { type: 'range', min: 0, max: REAKTOR.HZ_MAKS, step: 10, value: 900 });
+  const odczyt = el('output');
+  wl.onclick = () => { nastawy.wl[k] = !nastawy.wl[k]; odswiez(); };
+  suwak.oninput = () => { nastawy.hz[k] = +suwak.value; odswiez(); };
+  kontrolki[k] = { wl, suwak, odczyt };
+  document.getElementById('rdzenie').append(el('div', { className: 'rdzen' }, el('b', { textContent: k }), wl, suwak, odczyt));
+}
+const przycisk = (id, f) => { document.getElementById(id).onclick = () => { f(); odswiez(); }; };
+przycisk('rownaj', () => { for (const k in nastawy.hz) nastawy.hz[k] = REAKTOR.HZ_NOM; });
+przycisk('tlumL', () => { nastawy.tlum.L = !nastawy.tlum.L; });
+przycisk('tlumP', () => { nastawy.tlum.P = !nastawy.tlum.P; });
+przycisk('maks', () => { nastawy.maks = !nastawy.maks; });
+przycisk('reset', () => { nastawy = { ...NASTAWY_DOMYSLNE(), reset_od: teraz() }; });
+przycisk('regen', () => { nastawy.regen = true; nastawy.regen_od = teraz(); });
+
+function odswiez() {
+  const R = obliczReaktor(nastawy, teraz());
+  // Koniec programu regeneracyjnego: nastawy wracają do nominalnych (jak na pulpicie).
+  if (nastawy.regen && !R.regen && R.regenIle >= REAKTOR.REGEN_S) { nastawy = NASTAWY_DOMYSLNE(); return odswiez(); }
+  komrk.aktualizuj(R);
+  for (const [k, c] of Object.entries(kontrolki)) {
+    const r = R.rdzenie[k];
+    c.wl.className = nastawy.wl[k] ? 'wl' : ''; c.wl.textContent = nastawy.wl[k] ? 'pracuje' : 'wyłączony';
+    c.suwak.value = nastawy.hz[k];
+    c.odczyt.innerHTML = r.wl ? `${Math.round(r.hz)} Hz · <span class="${r.przegrzany ? 'zly' : r.temp > REAKTOR.TEMP_OSTRZEZENIE ? 'uwaga' : ''}">${Math.round(r.temp)} °C</span>` : '—';
+  }
+  for (const [id, wl] of [['tlumL', nastawy.tlum.L], ['tlumP', nastawy.tlum.P], ['maks', nastawy.maks], ['regen', R.regen], ['reset', R.rozruch < 1]]) document.getElementById(id).className = wl ? 'wl' : '';
+  document.getElementById('stan').textContent = `stan: ${R.stan} · moc ${R.moc.toFixed(2)} · stabilność ${(R.stab * 100).toFixed(0)}% · rozrzut Hz ${Math.round(R.rozrzut)}` +
+    (R.regen ? ` · regeneracja ${Math.ceil(REAKTOR.REGEN_S - R.regenIle)} s` : '') + (R.rozruch < 1 ? ` · rozruch ${Math.round(R.rozruch * 100)}%` : '');
+}
+setInterval(odswiez, 400);
+odswiez();
+
+document.querySelectorAll('#ab button').forEach((b) => b.onclick = async () => {
+  await ctx.resume();
+  document.querySelectorAll('#ab button').forEach((x) => x.classList.toggle('wl', x === b));
+  if (b.dataset.tryb === 'komrk') komrk.wlacz(); else komrk.wylacz();
+  if (b.dataset.tryb === 'isd') isd.wlacz(); else isd.wylacz();
+});
+const gl = document.getElementById('glosnosc');
+gl.oninput = () => { gl.nextElementSibling.textContent = Number(gl.value).toFixed(2); komrk.ustawGlosnosc(+gl.value); isd.ustawGlosnosc(+gl.value); };
+gl.oninput();
+</script>
+</body>
+</html>

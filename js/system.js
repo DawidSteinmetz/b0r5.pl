@@ -5,6 +5,8 @@ import { api, nasluchujApi } from './rdzen/api.js';
 import { URZADZENIE } from './rdzen/urzadzenie.js';
 import { utworzScene, TYPY_PLANET } from './rdzen/scena.js';
 import { ustawDzwiek, przelaczWyciszenie, wyciszony } from './rdzen/dzwiek.js';
+import { ustawMostekISD } from './rdzen/dzwiek_droida.js';
+import { ustawPoklad } from './rdzen/dzwiek_pokladu.js';
 
 import holonet from './aplikacje/holonet.js';
 import kalendarz from './aplikacje/kalendarz.js';
@@ -628,7 +630,7 @@ function pokazPowiadomienia(lista) {
 async function sprawdzScene() {
   if (!stan.uzytkownik) return;
   try {
-    const { scena: s, teraz, liczniki: l, powiadomienia = [] } = await api('scena');
+    const { scena: s, teraz, liczniki: l, powiadomienia = [], poklad = null } = await api('scena');
     pokazPowiadomienia(powiadomienia);
     liczniki = l || null;
     rysujLiczniki();
@@ -638,6 +640,10 @@ async function sprawdzScene() {
     scena.ustaw({ ...s, przesuniecie: przesuniecieZegara });
     // Dźwięk: skok w nadprzestrzeń albo tło mostka (także bez sceny — poza skokiem gra zawsze tło).
     ustawDzwiek(s?.scena || 'kosmos', terazMs() + przesuniecieZegara - (s?.zmieniono || 0), Number(s?.zmieniono) || 0, s?.hiper === true);
+    // Mostek ISD (okna mostka): o pełnych godzinach wjeżdża mouse droid na przegląd.
+    ustawMostekISD(s?.okno === 'isd');
+    // Reaktory okrętu, na którego pokładzie jest postać (ISD, Kom'rk), z odległością od nich.
+    ustawPoklad(poklad);
     document.querySelectorAll('[data-miejsce]').forEach((el) => { el.textContent = opisMiejsca(); });
   } catch { /* brak zasięgu — zostaje ostatni znany stan */ }
 }
@@ -971,6 +977,8 @@ function ekranBlokady(komunikat = '') {
   // Pamięć sesji (np. zoom mapy) kończy się z logowaniem.
   try { Object.keys(sessionStorage).filter((k) => k.startsWith('hololink.mapa.')).forEach((k) => sessionStorage.removeItem(k)); } catch { /* bez pamięci */ }
   ustawDzwiek(null);
+  ustawMostekISD(false);
+  ustawPoklad(null);
   const bladEl = h('div');
   const login = h('input', { autocomplete: 'username', autocapitalize: 'off', spellcheck: false, required: true });
   const klucz = h('input', { type: 'password', autocomplete: 'current-password', required: true });

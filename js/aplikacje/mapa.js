@@ -670,8 +670,17 @@ export default {
     }
     // Układ na ekranie w prawdziwej skali: orbita z promien_orbity_au (ekosfera gwiazdy), średnice
     // z danych planet, brzeg układu z krawedz_au. f = 1 (dawne mieszanie schematu ze skalą — wyłączone).
+    // Najdalszy brzeg układu (j.a.), jaki może mieć układ: dalej od ekranu nie ma po co pobierać jego danych.
+    const BRZEG_MAKS_AU = 300;
     function ukladNaEkranie(p) {
       if (skala < PROG_UKLADU) return null;
+      // Danych układu daleko poza ekranem nie pobieramy: przy dużym zbliżeniu pytały o nie pętle po wszystkich ciałach
+      // mapy (z księżycami tysiące zapytań ?a=uklad naraz, przeglądarka odmawiała: ERR_INSUFFICIENT_RESOURCES).
+      if (!cykle.has(p.nazwa)) {
+        const [sx0, sy0] = naEkran(p.x, p.y);
+        const zapas = Math.max(szer, wys) + BRZEG_MAKS_AU * KM_NA_AU * skala / KM_NA_PC;
+        if (!(Math.hypot(sx0 - szer / 2, sy0 - wys / 2) <= zapas)) return null;
+      }
       const cykl = cyklPlanety(p);
       if (!cykl) return null;
       const skm = skala / KM_NA_PC;

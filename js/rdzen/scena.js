@@ -20,6 +20,7 @@ import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUklad
 import { promienOrbity, promienDolotu, NISKA_ORBITA_KM, recznyStan } from './orbity.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
+import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import './planety/lot_nad.js';           // ustawia globalThis.LotNad
 
@@ -498,9 +499,16 @@ export function utworzScene(canvas) {
       const r = Math.max(1.5, rozmiarKatowy(sm, Math.max(sm, dist)) * w / POLE_WIDZENIA / 2);
       const x = xKierunku(k.kurs, kier), y = yWidoku(0.46 - Math.min(0.12, (hash(m.nazwa || '') % 100) / 1000));
       ctx.save();
-      // tarcza nocna, potem oświetlona część (faza jak u planety: księżyc „widziany z kierunku” kier)
-      ctx.fillStyle = '#15191e'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#a7b0ba'; ctx.fill(sciezkaSwiatla(x, y, r, { slonce: k.slonce, swiatloPlanety: k.swiatloPlanety, orbita: kier + 180, doPlanety: kier }));
+      // Z bliska kula z ziarna (kratery, równiny, lód: js/rdzen/ciala.js) zwrócona do planety jedną stroną; z daleka
+      // tarcza nocna i oświetlona część (faza jak u planety: księżyc „widziany z kierunku” kier) w barwie skały.
+      const pk = parametryCiala('ksiezyc', m.klucz || String(m.nazwa || '').toLowerCase(), m.wyglad);
+      const kk = { slonce: k.slonce, swiatloPlanety: k.swiatloPlanety, orbita: kier + 180, doPlanety: kier };
+      const tarczaK = tarczaKsiezyca(m.klucz || String(m.nazwa || '').toLowerCase(), pk, r * dpr, norm180(kier - m.kat), swiatloKsiezyca(kk));
+      if (tarczaK) { ctx.imageSmoothingEnabled = true; ctx.drawImage(tarczaK, x - r, y - r, r * 2, r * 2); }
+      else {
+        ctx.fillStyle = '#15191e'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = barwaKsiezyca(pk); ctx.fill(sciezkaSwiatla(x, y, r, kk));
+      }
       if (r > 3) { ctx.font = '10px monospace'; ctx.fillStyle = 'rgba(180, 200, 215, 0.55)'; ctx.fillText(m.nazwa || '', x + r + 4, y - r - 2); }
       zbierz(x, y, `k:${m.nazwa || ''}`, { cialo: { rodzaj: 'ksiezyc', nazwa: m.nazwa || '', opis: `księżyc planety ${stan.miejsce || ''}`, km: dist, r: Math.max(r, 6) } });
       ctx.restore();
@@ -1031,13 +1039,19 @@ export function utworzScene(canvas) {
       const r = Math.max(1.2, rozmiarKatowy(2 * rKm, dKm) * w / POLE_WIDZENIA / 2);
       const blask = Math.max(0.12, Math.min(1.6, Math.sqrt(gw.moc || 1) / (dKm / KM_NA_AU_SCENA)));
       const x = xKierunku(k.kurs, kier), y = yWidoku(0.3 + (gw.wysokosc || 0));
-      const R = Math.max(r * 3, skalaWidoku() * 0.022 * 14 * gw.jasnosc * blask);
+      const pc = parametryCiala('slonce', gw.klucz || `${stan.miejsce || ''}#0`, gw.wyglad);
+      const R = Math.max(r * 3, skalaWidoku() * 0.022 * 14 * gw.jasnosc * blask) * (0.7 + pc.k * 0.05);
       const g = ctx.createRadialGradient(x, y, 0, x, y, R);
       g.addColorStop(0, 'rgba(255, 253, 248, 1)'); g.addColorStop(0.07, `rgba(${cr}, ${cg}, ${cb}, 0.9)`);
       g.addColorStop(0.25, `rgba(${cr}, ${cg}, ${cb}, 0.18)`); g.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
       ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
-      ctx.fillStyle = `rgb(${Math.min(255, cr + 30)}, ${Math.min(255, cg + 30)}, ${Math.min(255, cb + 30)})`;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      // Z bliska tarcza z ziarna (plamy, granulacja, fluktuacje: js/rdzen/ciala.js), z daleka zwykłe koło.
+      const tarczaS = tarczaSlonca(gw.klucz || `${stan.miejsce || ''}#0`, pc, r * dpr, gw.rgb, (terazMs() + (stan.przesuniecie || 0)) / 1000);
+      if (tarczaS) { ctx.imageSmoothingEnabled = true; ctx.drawImage(tarczaS, x - r, y - r, r * 2, r * 2); }
+      else {
+        ctx.fillStyle = `rgb(${Math.min(255, cr + 30)}, ${Math.min(255, cg + 30)}, ${Math.min(255, cb + 30)})`;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
       // Celownik: słońce tego układu (nazwa układu z miejsca, klasa, odległość).
       zbierz(x, y, `s:${stan.miejsce || ''}:${gw.typ || ''}:${gw.przesuniecie || 0}`,
         { cialo: { rodzaj: 'gwiazda', nazwa: stan.miejsce || '', typ: gw.typ || 'G', opis: gw.nazwa || '', km: dKm, r: Math.max(r, 6) } });
@@ -1087,6 +1101,12 @@ export function utworzScene(canvas) {
   }
 
   // Oświetlona część tarczy: od strony słońca, z terminatorem jako półelipsą (faza jak u Księżyca).
+  // To samo światło co w sciezkaSwiatla jako wektor dla kuli z ziarna (js/rdzen/ciala.js swiatlo).
+  function swiatloKsiezyca(k) {
+    const RAD = Math.PI / 180, sl = k.swiatloPlanety ?? k.slonce ?? 0;
+    return swiatloCiala(Math.cos((sl - k.orbita) * RAD), Math.cos((sl - (k.doPlanety - 90)) * RAD) >= 0 ? 1 : -1);
+  }
+
   function sciezkaSwiatla(cx, cy, R, k) {
     const RAD = Math.PI / 180;
     const sl = k.swiatloPlanety ?? k.slonce;                        // kierunek z planety na słońce
@@ -1134,6 +1154,21 @@ export function utworzScene(canvas) {
         opis: TYPY_PLANET[typ]?.nazwa || '', km: sr / 2 + wysokoscOrbity(sr), r: Math.max(R, 6) } });
     }
     const info = TYPY_PLANET[typ];
+    // Księżyc skalny, przy którym stoi okręt (api/ciala_wyglad.php wyglad_ciala): kula z ziarna bez atmosfery, zwrócona
+    // do planety macierzystej jedną stroną. Ta sama co z daleka na niebie planety.
+    const wc = stan.widok?.cykl?.wyglad_ciala;
+    if (wc && k && stan.widok.cykl.macierz) {
+      const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
+      const doMacierzy = katKsiezyca(stan.widok.cykl, t) + 180;
+      const pk = parametryCiala('ksiezyc', wc.klucz, wc.wyglad);
+      const tk = tarczaKsiezyca(wc.klucz, pk, R * dpr, norm180(k.orbita - doMacierzy), swiatloKsiezyca(k), true);
+      ctx.save();
+      ctx.globalAlpha = pojawienie;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(tk, cx - R, cy - R, R * 2, R * 2);
+      ctx.restore();
+      return;
+    }
     const tarcza = tarczaZZiarna(k, R * 2 * dpr);
     const atmosfera = tarcza === false ? info.atmosfera : ATMOSFERA_Z_ZIARNA;
     ctx.save();

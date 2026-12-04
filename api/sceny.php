@@ -664,6 +664,12 @@ function scena_efektywna(string $uid): array
 // w locie i w punkcie układu. Błąd trafia do dziennika, a okno rysuje planetę po staremu.
 function scena_z_wygladem(array $s): array
 {
+    // Słońca i księżyce (api/ciala_wyglad.php): klucze i nadpisania MG. Księżyc skalny rysuje się jak księżyc, nie planeta.
+    if (!empty($s['widok']['cykl']) && instancja_kod() === null && function_exists('ciala_wyglad_do_cyklu')) {
+        try { $s['widok']['cykl'] = ciala_wyglad_do_cyklu($s['widok']['cykl']); }
+        catch (Throwable $e) { dziennik_bledow('słońca i księżyce w oknie: ' . $e->getMessage()); }
+        if (!empty($s['widok']['cykl']['wyglad_ciala'])) return $s;
+    }
     $id = (int) ($s['widok']['cykl']['mapa_id'] ?? 0);
     if (!$id || instancja_kod() !== null || !empty($s['widok']['bez_planety']) || !function_exists('planeta_wyglad_okna')) return $s;
     try {

@@ -18,6 +18,8 @@ export async function panelPlanet(kontener) {
   let planety = [], historia = false;
 
   const otworz = (p) => window.open(new URL(`../narzedzia/planety/prototyp/#mg${p.id}`, import.meta.url).href, '_blank', 'noopener');
+  // Słońca i księżyce planety (narzedzia/planety/ciala.html, api/ciala_wyglad.php): plamy, granulacja, kratery, lód.
+  const otworzCiala = (p) => window.open(new URL(`../narzedzia/planety/ciala.html#${p.id}`, import.meta.url).href, '_blank', 'noopener');
   // Co zmiana terenu może popsuć: skany i lądowania graczy, lokacje w kilometrach, desanty.
   const skutki = (p) => [p.lokacje ? `${p.lokacje} lokacji ma współrzędne w kilometrach: zostaną w tych samych miejscach, ale teren pod nimi będzie inny.` : '',
     p.desanty ? `Na planecie było ${p.desanty} desantów: ich lądowiska mogą wypaść na wodzie albo w górach.` : '',
@@ -52,6 +54,7 @@ export async function panelPlanet(kontener) {
         h('td', p.ziarno === null ? (p.odkryta ? 'z ziarna' : h('span', 'z typu planety', h('div.slaby', `${p.typ || 'umiarkowana'}, bez desantu`))) : h('span', 'ustalił MG', h('div.slaby', `${p.zmienil}, ${kiedy(p.zmieniono_utc)}`))),
         h('td', h('div.rzad',
           p.kategoria === 'nieodkryta' ? h('span.slaby', 'edycja po odkryciu') : h('button.btn.glowny', { type: 'button', onclick: () => otworz(p) }, 'Ustal powierzchnię'),
+          p.kategoria === 'nieodkryta' ? null : h('button.btn', { type: 'button', onclick: () => otworzCiala(p) }, 'Słońca i księżyce'),
           p.odkryta || p.kategoria === 'nieodkryta' ? null : h('button.btn', { type: 'button', onclick: () => generuj(p) }, 'Wygeneruj ponownie'),
           p.zmian ? h('button.btn', { type: 'button', title: `Zmian w historii: ${p.zmian}`, onclick: () => cofnij(p) }, 'Cofnij') : null,
           p.zakaz == null ? null : h('button.btn', { type: 'button', 'aria-pressed': String(p.zakaz), onclick: () => zakaz(p) }, p.zakaz ? 'Znieś zakaz desantu' : 'Zakaż desantu'),

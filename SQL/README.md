@@ -73,3 +73,5 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 036 | `036_lot_nad.sql` (migracja 128, lot okrętu nad współrzędne planety) | ⬜ do wykonania | — |
 | 037 | `037_planety_rodzaje.sql` (migracja 130, rodzaje planet: historia wyglądu ustalanego przez MG, cofanie zmian) | ⬜ do wykonania | — |
 | 038 | `038_przelot_orbitalny.sql` (migracja 131, przelot statku między lądowiskami planety po niskiej orbicie) | ⬜ do wykonania | — |
+| 039 | `039_ksiezyce_jako_ciala.sql` (migracja 132, księżyce jako osobne ciała mapy: cel lotu i orbita) | ⬜ do wykonania | — |
+| 040 | `040_ciala_wyglad.sql` (migracja 134, wygląd słońc i księżyców ustalany przez MG) | ⬜ do wykonania | — |

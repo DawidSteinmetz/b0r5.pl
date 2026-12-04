@@ -1,0 +1,2292 @@
+{
+ "P3": {
+  "nazwa": "Kontrola ognia",
+  "W": 3840,
+  "H": 2160,
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "tempo ognia lewej baterii (maks.)"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "stan baterii i dział jonowych"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "siatka taktyczna: wskazanie celu"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "tempo ognia prawej baterii (maks.)"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "przydziel cel lewej baterii"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "BLOKADA LEWEJ"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SALWA LEWA"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZAPOROWY LEWA"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WYRÓWNAJ NA CEL"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "przydziel cel prawej baterii"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "BLOKADA PRAWEJ"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SALWA PRAWA"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZAPOROWY PRAWA"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "TEMPO = REAKTOR"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z konsolą sensorów"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja IFF z myśliwcami"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: WZMOCNIJ SALWĘ"
+   }
+  ]
+ },
+ "P4": {
+  "nazwa": "Radar",
+  "W": 3840,
+  "H": 2160,
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "zasięg radaru (maks.)"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "zagrożenia lewej burty"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "radar: sylwetka ISD w środku, kontakty, tory"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "zagrożenia prawej burty"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "czułość odbiornika (maks.)"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SKALA 12 KM"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SKALA 30 KM"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SKALA 60 KM"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "POKAŻ TORY"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PROGNOZY TORÓW"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "OZNACZ KONTAKT"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ŚLEDŹ KONTAKT"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ALARM ZBLIŻENIA"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "TRYB AKTYWNY"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "TRYB BIERNY"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z kontrolą ognia (przydział celów)"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja IFF z konsolą myśliwców"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: WZMOCNIJ NADAJNIK (zasięg)"
+   }
+  ]
+ },
+ "LP5": {
+  "nazwa": "Turbolasery · bateria lewa",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "Hz lewej baterii turbolaserów (tylko stopnie natywne)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "bateria Lewa: siatka żył 60 × 60, aktywne żyły = Hz"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 560,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser lewy 1 (8 luf)"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser lewy 2 (8 luf)"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser lewy 3 (8 luf)"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser lewy 4 (8 luf)"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1360,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "Lewa bateria jonowa"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WYRÓWNAJ BATERIE"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "RÓWNAJ Hz Z REAKTOREM"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "synchronizacja lewej baterii z generatorem osłon tej burty"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SYNC KONTR. OGNIA"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SYNC SENSORY"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: WZMOCNIJ LEWEJ BATERIĘ"
+   }
+  ]
+ },
+ "LP6": {
+  "nazwa": "Sensory",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "moc skanu (maks.)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 1040,
+     "rx": 40
+    },
+    "opis": "skan: przestrzeń normalna i nadprzestrzeń"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "zasięg skanu nadprzestrzeni J (koszt k·J^1,618)"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SKANUJ"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SKAN Hz CELU"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "Hz CELU → KONTR. OGNIA"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "Hz CELU → OSŁONY"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ZAKŁÓCANIE"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: WZMOCNIJ SKAN NADPRZESTRZENI"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1643,
+     "y": 1660,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "tryb aktywny (emisja) / bierny"
+   }
+  ]
+ },
+ "LP1": {
+  "nazwa": "Kontrola uszkodzeń",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "priorytet napraw"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "sekcje kadłuba: uszkodzenia, pożary, ekipy naprawcze"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "moc ekip naprawczych"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "uszkodzenia krytyczne"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "pożar na pokładzie"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "ekipy w drodze"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "EKIPA DO SEKCJI"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "GAŚ POŻAR"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ODCIĘCIE SEKCJI"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "RAPORT STRAT"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: ZAMKNIJ GRODZIE"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1643,
+     "y": 1660,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "naprawy automatyczne"
+   }
+  ]
+ },
+ "LP2": {
+  "nazwa": "Grawitacja i blokada",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "siła pola pokładowego (maks.)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 1040,
+     "rx": 40
+    },
+    "opis": "blokada: referencja, pozycja, stabilność"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "moc blokady Anchor/Lock (maks.)"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WYBIERZ ODNIESIENIE"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "USTAW POZYCJĘ"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "TRYB ANCHOR/LOCK"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WYRÓWNAJ POLE"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: ZAŁÓŻ / ZWOLNIJ BLOKADĘ"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1643,
+     "y": 1660,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z reaktorem (zasilanie pokładowe)"
+   }
+  ]
+ },
+ "LP3": {
+  "nazwa": "Hipernapęd",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "przydział mocy do hipernapędu"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "trasa skoku, wyliczenie komputera nawigacyjnego, ETA"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "skan nadprzestrzeni (zasięg)"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "wyliczanie"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "gotowy do skoku"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "napęd w nadprzestrzeni"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WYLICZ SKOK"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ANULUJ WYLICZENIE"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "CEL SKOKU"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "FLOTA W SKOKU"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: SKOK"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1643,
+     "y": 1660,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "awaryjne wyjście ze skoku"
+   }
+  ]
+ },
+ "LP4": {
+  "nazwa": "Łączność",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "moc nadajnika"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "łączność: kanały, wiadomości floty, holonet"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "czułość odbiornika"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "wiadomość przychodząca"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "kanał szyfrowany"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "zakłócenia"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ODBIERZ"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "NADAJ"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "KANAŁ FLOTY"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "KANAŁ OGÓLNY"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SZYFRUJ"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ALARM OGÓLNY"
+   }
+  ]
+ },
+ "PP1": {
+  "nazwa": "Kontrola lotów",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "tempo podejść"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "ruch przy hangarze: podejścia, kolejka lądowań, starty"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "odstęp lądowań"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "hangar wolny"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "podejście"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "zakaz lądowań"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ZGODA NA LĄDOWANIE"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ZGODA NA START"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "KOLEJKA"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WSTRZYMAJ RUCH"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "PROMIEŃ NAPROWADZ."
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "ALARM HANGARU"
+   }
+  ]
+ },
+ "PP2": {
+  "nazwa": "Promienie ściągające",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "moc lewego promienia"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "promienie ściągające: cele w zasięgu, chwyt, holowanie"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "moc prawego promienia"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "cel uchwycony"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "przeciążenie"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "holowanie"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "CHWYĆ CEL"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "PUŚĆ CEL"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "HOLUJ"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "DO HANGARU"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: UNIERUCHOM CEL"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1643,
+     "y": 1660,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "awaryjne zwolnienie"
+   }
+  ]
+ },
+ "PP3": {
+  "nazwa": "Działa jonowe",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "natężenie wiązki jonowej"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 1040,
+     "rx": 40
+    },
+    "opis": "stan baterii i dział jonowych"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "CEL DZIAŁ JONOWYCH"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "OBEZWŁADNIENIE"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WYRÓWNAJ NA CEL"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "TEMPO = REAKTOR"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: WZMOCNIJ DZIAŁA JONOWE"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1643,
+     "y": 1660,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z konsolą sensorów"
+   }
+  ]
+ },
+ "PP4": {
+  "nazwa": "Obrona punktowa",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "kąt pokrycia dziobowych działek"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 1040,
+     "rx": 40
+    },
+    "opis": "sektory obrony punktowej, nadlatujące myśliwce"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "kąt pokrycia rufowych działek"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WZM. DZIÓB"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WZM. RUFA"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WZM. LEWE"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WZM. PRAWE"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WZM. DÓŁ"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "IFF MYŚLIWCE"
+   }
+  ]
+ },
+ "PP5": {
+  "nazwa": "Turbolasery · bateria prawa",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "Hz prawej baterii turbolaserów (tylko stopnie natywne)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "bateria Prawa: siatka żył 60 × 60, aktywne żyły = Hz"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 560,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser prawy 1 (8 luf)"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 760,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser prawy 2 (8 luf)"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 960,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser prawy 3 (8 luf)"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1160,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "turbolaser prawy 4 (8 luf)"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1360,
+     "cy": 1170,
+     "r": 36
+    },
+    "opis": "Prawa bateria jonowa"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "WYRÓWNAJ BATERIE"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "RÓWNAJ Hz Z REAKTOREM"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "synchronizacja prawej baterii z generatorem osłon tej burty"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SYNC KONTR. OGNIA"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "SYNC SENSORY"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1640,
+     "y": 1400,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: WZMOCNIJ PRAWEJ BATERIĘ"
+   }
+  ]
+ },
+ "PP6": {
+  "nazwa": "Myśliwce",
+  "W": 1920,
+  "H": 2160,
+  "strefa": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 2160
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 160,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "liczba kluczy do poderwania (maks.)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 330,
+     "y": 170,
+     "w": 1260,
+     "h": 1040,
+     "rx": 40
+    },
+    "opis": "piloci, załoga, taśmociąg"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1650,
+     "y": 200,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "tempo taśmociągu (maks.)"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "START"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "START LEWY"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1400,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "START PRAWY"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 180,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "PRZECHWYĆ"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "POWRÓT LEWY"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1100,
+     "y": 1565,
+     "w": 420,
+     "h": 130,
+     "rx": 12
+    },
+    "opis": "POWRÓT PRAWY"
+   }
+  ]
+ }
+}

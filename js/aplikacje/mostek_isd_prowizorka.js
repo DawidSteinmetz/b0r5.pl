@@ -11,50 +11,47 @@
 export const OBCHOD_ISD = ['L1', 'L3', 'L5', 'L6', 'P3', 'P4', 'PP1', 'PP2', 'PP3', 'PP4', 'PP5', 'PP6', 'LP6', 'LP5', 'LP4', 'LP3', 'LP2', 'LP1'];
 
 // ------------------------------------------------------------------------------------------- geometria
+// Szablon jak *_4k.svg pulpitów z tłem (narzedzia/mostek/wydruk/szablony/generuj_4k.js): ta sama obudowa i te same
+// rozmiary elementów (suwak 110×880, lampa r 36, klawisz 220×115, przełącznik 70×160, osłona 76×170, ekrany r 40).
+// Szablony SVG prowizorek: node narzedzia/mostek/wydruk/szablony/generuj_4k_prowizorka.mjs (z tych danych).
 const prost = (x, y, w, h, rx) => ({ t: 'rect', x, y, w, h, rx });
 const kolo = (cx, cy, r) => ({ t: 'circle', cx, cy, r });
 const POZ = { W: 3840, H: 2160 }, PION = { W: 1920, H: 2160 };
-// obudowa: rama i dwie płyty (górna z ekranami, dolna z przyciskami), jak na wzorze pulpitu
-const OBUD_POZ = [['ramka', prost(440, 210, 2960, 1740, 40)], ['plyta', prost(500, 280, 2840, 920, 20)], ['plyta', prost(500, 1250, 2840, 630, 20)]];
-const OBUD_PION = [['ramka', prost(40, 40, 1840, 2080, 40)], ['plyta', prost(100, 110, 1720, 1170, 20)], ['plyta', prost(100, 1330, 1720, 720, 20)]];
+export const STREFA_POZ = { x: 480, y: 257, w: 2880, h: 1646 }, STREFA_PION = { x: 0, y: 0, w: 1920, h: 2160 };
+// obudowa: rama i dwie płyty (górna z ekranami, dolna z przyciskami)
+export const OBUD_POZ = [['ramka', prost(500, 270, 2840, 1620, 40)], ['plyta', prost(540, 310, 2760, 1020, 16)], ['plyta', prost(540, 1370, 2760, 480, 16)]];
+export const OBUD_PION = [['ramka', prost(60, 60, 1800, 2040, 40)], ['plyta', prost(100, 100, 1720, 1180, 16)], ['plyta', prost(100, 1320, 1720, 740, 16)]];
 
 function poziomy(d) {
   const el = [];
   const dodaj = (kod, r, strefa, opis, napis) => el.push({ kod, r, strefa, opis, ...(napis ? { napis } : {}) });
-  if (d.SL) dodaj('SL', 'suwak', prost(560, 360, 110, 760, 14), d.SL[0]);
-  if (d.SP) dodaj('SP', 'suwak', prost(3170, 360, 110, 760, 14), d.SP[0]);
-  // ekrany: jeden szeroki, dwa (duży + mniejszy) albo trzy (duży + dwa węższe)
-  const ekr = ['E1', 'E2', 'E3'].filter((k) => d[k]);
-  const pola = ekr.length === 1 ? [[740, 2360]] : ekr.length === 2 ? [[740, 1340], [2140, 960]] : [[740, 1340], [2140, 465], [2635, 465]];
-  const hE = d.A ? 680 : 780;
-  ekr.forEach((k, i) => dodaj(k, 'ekran', prost(pola[i][0], 340, pola[i][1], hE, 36), d[k][0]));
-  (d.A || []).forEach(([opis], i, t) => dodaj(`A${i + 1}`, 'lampa', kolo(1920 + (i - (t.length - 1) / 2) * 190, 1110, 36), opis));
-  (d.K || []).forEach(([napis, , opis], i) => dodaj(`K${i + 1}`, 'klawisz', prost(590 + (i % 5) * 410, 1310 + Math.floor(i / 5) * 180, 380, 150, 12), opis || napis.replace(/\n/g, ' '), napis));
-  if (d.R1) dodaj('R1', 'oslona', prost(2770, 1300, 160, 250, 12), d.R1[0]);
-  if (d.R2) dodaj('R2', 'oslona', prost(3060, 1300, 160, 250, 12), d.R2[0]);
-  if (d.T1) dodaj('T1', 'przelacznik', prost(2815, 1630, 70, 180, 8), d.T1[0]);
-  if (d.T2) dodaj('T2', 'przelacznik', prost(3105, 1630, 70, 180, 8), d.T2[0]);
+  // płyta górna: suwaki na zewnątrz, duży ekran w środku, mniejsze po bokach (jak L6); lampki pod lewym ekranem
+  if (d.SL) dodaj('SL', 'suwak', prost(580, 380, 110, 880, 14), d.SL[0]);
+  if (d.E2) dodaj('E2', 'ekran', prost(730, 370, 640, 640, 40), d.E2[0]);
+  if (d.E1) dodaj('E1', 'ekran', prost(1450, 350, 940, 940, 40), d.E1[0]);
+  if (d.E3) dodaj('E3', 'ekran', prost(2470, 370, 640, 640, 40), d.E3[0]);
+  if (d.SP) dodaj('SP', 'suwak', prost(3150, 380, 110, 880, 14), d.SP[0]);
+  (d.A || []).forEach(([opis], i) => dodaj(`A${i + 1}`, 'lampa', i < 3 ? kolo(850 + 200 * i, 1120, 36) : kolo(2590 + 200 * (i - 3), 1120, 36), opis));
+  // płyta dolna: klawiatura 5 × 3, po prawej przełączniki nad osłoniętymi przyciskami
+  (d.K || []).forEach(([napis, , opis], i) => dodaj(`K${i + 1}`, 'klawisz', prost(640 + 410 * (i % 5), 1410 + 135 * Math.floor(i / 5), 380, 115, 12), opis || napis.replace(/\n/g, ' '), napis));
+  if (d.T1) dodaj('T1', 'przelacznik', prost(2930, 1420, 70, 160, 8), d.T1[0]);
+  if (d.T2) dodaj('T2', 'przelacznik', prost(3100, 1420, 70, 160, 8), d.T2[0]);
+  if (d.R1) dodaj('R1', 'oslona', prost(2927, 1640, 76, 170, 10), d.R1[0]);
+  if (d.R2) dodaj('R2', 'oslona', prost(3097, 1640, 76, 170, 10), d.R2[0]);
   return el;
 }
 
 function pionowy(d) {
   const el = [];
   const dodaj = (kod, r, strefa, opis, napis) => el.push({ kod, r, strefa, opis, ...(napis ? { napis } : {}) });
-  if (d.SL) dodaj('SL', 'suwak', prost(170, 220, 110, 880, 14), d.SL[0]);
-  if (d.SP) dodaj('SP', 'suwak', prost(1640, 220, 110, 880, 14), d.SP[0]);
-  if (d.E1) dodaj('E1', 'ekran', prost(350, 170, 1220, d.A ? 900 : 1040, 40), d.E1[0]);
+  if (d.SL) dodaj('SL', 'suwak', prost(160, 200, 110, 880, 14), d.SL[0]);
+  if (d.E1) dodaj('E1', 'ekran', prost(330, 170, 1260, d.A ? 900 : 1040, 40), d.E1[0]);
+  if (d.SP) dodaj('SP', 'suwak', prost(1650, 200, 110, 880, 14), d.SP[0]);
   (d.A || []).forEach(([opis], i, t) => dodaj(`A${i + 1}`, 'lampa', kolo(960 + (i - (t.length - 1) / 2) * 200, 1170, 36), opis));
-  // dolna płyta: 2 kolumny × 3 rzędy miejsc; klawisze po kolei, osłonięty przycisk i przełącznik razem w następnym miejscu
-  const miejsce = (i) => [190 + (i % 2) * 790, 1390 + Math.floor(i / 2) * 215];
-  const K = d.K || [];
-  K.forEach(([napis, , opis], i) => { const [x, y] = miejsce(i); dodaj(`K${i + 1}`, 'klawisz', prost(x, y, 750, 175, 12), opis || napis.replace(/\n/g, ' '), napis); });
-  if (d.R1 || d.T1) {
-    const [x, y] = miejsce(K.length + (K.length % 2 ? 0 : 0));
-    // osłona wyższa niż rząd — miejsce na dole płyty (ostatni rząd)
-    const yy = Math.min(y, 1790);
-    if (d.R1) dodaj('R1', 'oslona', prost(x + 140, yy, 160, 230, 12), d.R1[0]);
-    if (d.T1) dodaj('T1', 'przelacznik', prost(x + 480, yy + 30, 70, 180, 8), d.T1[0]);
-  }
+  // płyta dolna: klawiatura 3 × 3, po prawej osłonięty przycisk nad przełącznikiem
+  (d.K || []).forEach(([napis, , opis], i) => dodaj(`K${i + 1}`, 'klawisz', prost(180 + 460 * (i % 3), 1400 + 165 * Math.floor(i / 3), 420, 130, 12), opis || napis.replace(/\n/g, ' '), napis));
+  if (d.R1) dodaj('R1', 'oslona', prost(1640, 1400, 76, 170, 10), d.R1[0]);
+  if (d.T1) dodaj('T1', 'przelacznik', prost(1643, 1660, 70, 160, 8), d.T1[0]);
   return el;
 }
 

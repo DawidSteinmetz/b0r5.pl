@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Szablon pulpitu LP3 (Hipernapęd), 1920 × 2160, pulpit pionowy w doku. Wyznacznikiem jest wysokość: cały pulpit zawsze widoczny (żółta ramka),
+     po bokach tło sceny.
+     Warstwa „tło”: obudowa do przemalowania, strefy elementów są w niej wycięte (przezroczyste).
+     Warstwy „strefy przezroczyste” i „linie kadrów” są pomocnicze — przed eksportem ukryj/usuń.
+     PLIK GENEROWANY: node narzedzia/mostek/wydruk/szablony/generuj_4k_prowizorka.mjs (układ: js/aplikacje/mostek_isd_prowizorka.js). -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1920" height="2160" viewBox="0 0 1920 2160">
+  <defs>
+    <pattern id="szachownica" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect width="24" height="24" fill="#ffffff"/><rect width="12" height="12" fill="#cccccc"/><rect x="12" y="12" width="12" height="12" fill="#cccccc"/>
+    </pattern>
+    <linearGradient id="sciana" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1217"/><stop offset="1" stop-color="#161d23"/></linearGradient>
+    <mask id="wyciecia" maskUnits="userSpaceOnUse" x="0" y="0" width="1920" height="2160">
+      <rect width="1920" height="2160" fill="#fff"/>
+      <rect x="160" y="200" width="110" height="880" rx="14" fill="#000"/>
+      <rect x="330" y="170" width="1260" height="900" rx="40" fill="#000"/>
+      <rect x="1650" y="200" width="110" height="880" rx="14" fill="#000"/>
+      <circle cx="760" cy="1170" r="36" fill="#000"/>
+      <circle cx="960" cy="1170" r="36" fill="#000"/>
+      <circle cx="1160" cy="1170" r="36" fill="#000"/>
+      <rect x="180" y="1400" width="420" height="130" rx="12" fill="#000"/>
+      <rect x="640" y="1400" width="420" height="130" rx="12" fill="#000"/>
+      <rect x="1100" y="1400" width="420" height="130" rx="12" fill="#000"/>
+      <rect x="180" y="1565" width="420" height="130" rx="12" fill="#000"/>
+      <rect x="1640" y="1400" width="76" height="170" rx="10" fill="#000"/>
+      <rect x="1643" y="1660" width="70" height="160" rx="8" fill="#000"/>
+    </mask>
+  </defs>
+  <g id="tlo" inkscape:groupmode="layer" inkscape:label="tło" mask="url(#wyciecia)">
+    <rect width="1920" height="2160" fill="url(#sciana)"/>
+    <rect x="60" y="60" width="1800" height="2040" rx="40" fill="#1d2328" stroke="#56626b" stroke-width="8"/>
+    <rect x="100" y="100" width="1720" height="1180" rx="16" fill="#262d33" stroke="#11181b" stroke-width="6"/>
+    <rect x="100" y="1320" width="1720" height="740" rx="16" fill="#262d33" stroke="#11181b" stroke-width="6"/>
+  </g>
+  <g id="strefy" inkscape:groupmode="layer" inkscape:label="strefy przezroczyste (ukryj przed eksportem)">
+    <rect x="160" y="200" width="110" height="880" rx="14" id="LP3-SL" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="330" y="170" width="1260" height="900" rx="40" id="LP3-E1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1650" y="200" width="110" height="880" rx="14" id="LP3-SP" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="760" cy="1170" r="36" id="LP3-A1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="960" cy="1170" r="36" id="LP3-A2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="1160" cy="1170" r="36" id="LP3-A3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="180" y="1400" width="420" height="130" rx="12" id="LP3-K1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="640" y="1400" width="420" height="130" rx="12" id="LP3-K2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1100" y="1400" width="420" height="130" rx="12" id="LP3-K3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="180" y="1565" width="420" height="130" rx="12" id="LP3-K4" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1640" y="1400" width="76" height="170" rx="10" id="LP3-R1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1643" y="1660" width="70" height="160" rx="8" id="LP3-T1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+  </g>
+  <g id="kadry" inkscape:groupmode="layer" inkscape:label="linie kadrów (ukryj przed eksportem)">
+    <rect x="2" y="2" width="1916" height="2156" fill="none" stroke="#ffd23a" stroke-width="6"/>
+    <text x="24" y="64" fill="#00e5ff" font-family="sans-serif" font-size="44">cała wysokość ekranu</text>
+    <line x1="960" y1="0" x2="960" y2="2160" stroke="#00e5ff" stroke-width="2" opacity=".5"/>
+    <line x1="0" y1="1080" x2="1920" y2="1080" stroke="#00e5ff" stroke-width="2" opacity=".5"/>
+  </g>
+</svg>

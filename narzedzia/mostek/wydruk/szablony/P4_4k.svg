@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Szablon pulpitu P4 (Radar), 3840 × 2160, pełny ekran. Obraz jest zawsze wyśrodkowany i przycinany do ekranu:
+<!-- Szablon pulpitu P4 (Radar), 3840 × 2160, podwójny, pełny ekran. Obraz jest zawsze wyśrodkowany i przycinany do ekranu:
      na 4:3 odpada lewy i prawy brzeg (zostaje x 480…3360), na 21:9 górny i dolny (zostaje y 257…1903).
      Elementy leżą tylko w części wspólnej (żółta ramka); poza nią maluj tło, które może zniknąć.
      Warstwa „tło”: obudowa do przemalowania, strefy elementów są w niej wycięte (przezroczyste).

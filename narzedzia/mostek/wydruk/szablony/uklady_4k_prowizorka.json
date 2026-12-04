@@ -1,8 +1,44 @@
 {
  "P3": {
   "nazwa": "Kontrola ognia",
+  "typ": "H",
   "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
    "x": 480,
    "y": 257,
@@ -235,8 +271,44 @@
  },
  "P4": {
   "nazwa": "Radar",
+  "typ": "H",
   "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
    "x": 480,
    "y": 257,
@@ -480,15 +552,51 @@
    }
   ]
  },
- "LP5": {
-  "nazwa": "Turbolasery · bateria lewa",
-  "W": 1920,
+ "L2": {
+  "nazwa": "Desant",
+  "typ": "H",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -496,8 +604,2570 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "promy w fali: ile Sentineli startuje rozkazem START FALI"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "hangar Sentineli: w hangarze / w locie / na powierzchni"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "oddziały: stan, XP, rozkaz i kolejka rozkazów"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "odstęp startów w fali (0–60 s)"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "hangar gotowy"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "prom w locie"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "zakaz desantu (MG)"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "oddział w walce"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2790,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "straty"
+   },
+   {
+    "kod": "A6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2990,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "łączność z ziemią"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "czasy lotu do wskazanego miejsca"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "start wybranego promu"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "start tylu promów, ile na suwaku"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wybrany Sentinel wraca do hangaru"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wszystkie Sentinele wracają"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "NAPRZÓD"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZAJMIJ POZYCJĘ"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PRZECZESZ"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WYCOFAJ"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "następny rozkaz do kolejki (jak Shift)"
+   },
+   {
+    "kod": "K11",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "NASTĘPNA DRUŻYNA"
+   },
+   {
+    "kod": "K12",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "prośba o ostrzał przy drużynie (P2)"
+   },
+   {
+    "kod": "K13",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "prośba o myśliwce dla promów (PP6)"
+   },
+   {
+    "kod": "K14",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "kapitan wyznacza zastępcę dowodzącego desantem"
+   },
+   {
+    "kod": "K15",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "RAPORT DESANTU"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja: cele oddziałów → cele P2 (wsparcie z orbity)"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja: każdy start promu zamawia eskortę (PP6)"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: DESANT CAŁĄ SIŁĄ"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 3097,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: EWAKUACJA oddziałów"
+   }
+  ]
+ },
+ "L4": {
+  "nazwa": "Flota",
+  "typ": "H",
+  "W": 3840,
+  "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "rozstaw szyku (ciasny…szeroki)"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "jednostki: kadłub, osłony, rozkaz, odległość"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "mapa floty: okręty zespołu, szyk, wektory, cele (dotyk)"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "rozkazy floty: bieżący, kolejka, gotowość do skoku"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "tempo zespołu (% najwolniejszej jednostki)"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "w szyku"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "jednostka uszkodzona"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "brak łączności"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "flota gotowa do skoku"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2790,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "wróg w zasięgu"
+   },
+   {
+    "kod": "A6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2990,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "rozkaz potwierdzony"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SZYK: KLIN"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SZYK: LINIA"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SZYK: OBRONNY"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SZYK: ROZPROSZ"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "TRZYMAJ SZYK"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZA FLAGOWCEM"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ATAKUJ CEL"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "OSŁANIAJ FLAGOWCA"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WOLNY OGIEŃ"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WSTRZYMAJ OGIEŃ"
+   },
+   {
+    "kod": "K11",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WYBIERZ JEDNOSTKĘ"
+   },
+   {
+    "kod": "K12",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ROZKAZ JEDNOSTCE"
+   },
+   {
+    "kod": "K13",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ODŁĄCZ"
+   },
+   {
+    "kod": "K14",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "DOŁĄCZ"
+   },
+   {
+    "kod": "K15",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "RAPORT FLOTY"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z hipernapędem: skok ISD = skok floty"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z kontrolą ognia: cel P3 = cel floty"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: ODWRÓT FLOTY"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 3097,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: ATAK GENERALNY"
+   }
+  ]
+ },
+ "P1": {
+  "nazwa": "Dowodzenie",
+  "typ": "H",
+  "W": 3840,
+  "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "gotowość bojowa: pokój → gotowość → alarm"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "obsada mostka: pulpity, gracze, uprawnienia"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "sytuacja okrętu: zasilanie, osłony, uszkodzenia, cel, zagrożenia"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "dziennik: rozkazy, odmowy, komunikaty MG"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "próg alarmów automatycznych"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "alarm bojowy"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "kadłub krytyczny"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "wróg w zasięgu"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "wiadomość dowództwa"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2790,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "pulpit bez obsady"
+   },
+   {
+    "kod": "A6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2990,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "autopilot"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ALARM BOJOWY"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ALARM ŻÓŁTY"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ODWOŁAJ ALARM"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "NADAJ UPRAWNIENIA"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ODBIERZ UPRAWNIENIA"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PIERWSZY OFICER"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wolne pulpity obsługuje załoga NPC"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PODGLĄD PULPITU"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wspólny cel dla P3, L6 i L4"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "KOMUNIKAT DO ZAŁOGI"
+   },
+   {
+    "kod": "K11",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "RAPORT STANU"
+   },
+   {
+    "kod": "K12",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "POŁĄCZ Z DOWÓDZTWEM"
+   },
+   {
+    "kod": "K13",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ODPRAWA"
+   },
+   {
+    "kod": "K14",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "DZIENNIK: WPIS"
+   },
+   {
+    "kod": "K15",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PRZEJMIJ PULPIT"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "rozkazy kapitana wymagają potwierdzenia stanowiska"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "cisza emisyjna (radar i sensory bierne, łączność tylko odbiór)"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: PRZEJĘCIE STERU"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 3097,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: OPUŚCIĆ OKRĘT"
+   }
+  ]
+ },
+ "P2": {
+  "nazwa": "Orbita i planeta",
+  "typ": "H",
+  "W": 3840,
+  "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "wysokość orbity zadana"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "orbita: wysokość, okres, ślad, przelot nad celem"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "planeta: teren, miasta, lądowiska, cele naziemne, strefy zakazu (dotyk)"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "skan powierzchni: obrona, tarcze, ruch w atmosferze"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "skupienie ostrzału: precyzyjny … strefowy"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "orbita stabilna"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "nad celem"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "tarcza planetarna"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "obrona naziemna celuje"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2790,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "cywile w strefie"
+   },
+   {
+    "kod": "A6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2990,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "zgoda kapitana"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WEJDŹ NA ORBITĘ"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ORBITA NISKA"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ORBITA WYSOKA"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "NAD CELEM"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SKANUJ POWIERZCHNIĘ"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "OZNACZ CEL"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WSPARCIE DESANTU"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "OSTRZAŁ PRECYZYJNY"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "OSTRZAŁ STREFOWY"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WSTRZYMAJ OSTRZAŁ"
+   },
+   {
+    "kod": "K11",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "BLOKADA PLANETY"
+   },
+   {
+    "kod": "K12",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "WEZWIJ DO PODDANIA"
+   },
+   {
+    "kod": "K13",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "KORYTARZ LĄDOWAŃ"
+   },
+   {
+    "kod": "K14",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PROGNOZA PRZELOTU"
+   },
+   {
+    "kod": "K15",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "RAPORT PLANETY"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z desantem: cele oddziałów na liście celów"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z kontrolą ognia: baterie dolne na cele naziemne"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: BOMBARDOWANIE ORBITALNE"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 3097,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: PRZEBIJ TARCZĘ"
+   }
+  ]
+ },
+ "P5": {
+  "nazwa": "Wywiad i nasłuch",
+  "typ": "H",
+  "W": 3840,
+  "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "nośna: strojenie częstotliwości"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "widmo: nośna, demodulacja, dekodowanie, szyfr"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "mapa sygnałów: źródła emisji, namiary, triangulacja (dotyk)"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "kartoteka: jednostki, przechwycenia, odszyfrowania"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "pasmo / czułość odbiornika"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "sygnał wykryty"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "sygnał trzyma"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "odszyfrowano"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "namierzają nas"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2790,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "transmisja szyfrowana"
+   },
+   {
+    "kod": "A6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2990,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "sygnał awaryjny"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "STROJENIE AUTO"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ETAP: NOŚNA"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ETAP: DEMODULACJA"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ETAP: DEKODOWANIE"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ETAP: SZYFR"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "NAMIAR"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "TRIANGU- LACJA"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "IDENTYFIKUJ"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PRZECHWYĆ"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "DO KARTOTEKI"
+   },
+   {
+    "kod": "K11",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZAKŁÓCAJ WROGA"
+   },
+   {
+    "kod": "K12",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PRZEKAŻ DOWÓDZTWU"
+   },
+   {
+    "kod": "K13",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ARCHIWUM"
+   },
+   {
+    "kod": "K14",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ŚLEDZTWO"
+   },
+   {
+    "kod": "K15",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "RAPORT WYWIADU"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z sensorami (LP6)"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z łącznością (LP4)"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: ZAGŁUSZANIE PEŁNE"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 3097,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: FAŁSZYWY TRANSPONDER"
+   }
+  ]
+ },
+ "P6": {
+  "nazwa": "Bezpieczeństwo pokładu",
+  "typ": "H",
+  "W": 3840,
+  "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 500,
+     "y": 270,
+     "w": 2840,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 310,
+     "w": 2760,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 540,
+     "y": 1370,
+     "w": 2760,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "poziom dostępu między sekcjami"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "kamera wybranego pomieszczenia"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "plan pokładów: sekcje, postacie, intruzi, grodzie, szturmowcy (dotyk)"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "oddziały pokładowe i areszt"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "atmosfera wybranej sekcji"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "intruz"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "abordaż"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "grodzie zamknięte"
+   },
+   {
+    "kod": "A4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "alarm hangaru"
+   },
+   {
+    "kod": "A5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2790,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "areszt"
+   },
+   {
+    "kod": "A6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2990,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "sekcja bez powietrza"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZAMKNIJ SEKCJĘ"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "OTWÓRZ SEKCJĘ"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "KAMERA ←"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "KAMERA →"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1410,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ŚLEDŹ POSTAĆ"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ODDZIAŁ DO SEKCJI"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "PRZESZUKAJ"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ZATRZYMAJ"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ODEPRZYJ ABORDAŻ"
+   },
+   {
+    "kod": "K10",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1545,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "BLOKADA WIND"
+   },
+   {
+    "kod": "K11",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "KODY DOSTĘPU"
+   },
+   {
+    "kod": "K12",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1050,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "SPIS ZAŁOGI"
+   },
+   {
+    "kod": "K13",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1460,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "ALARM WEWNĘTRZNY"
+   },
+   {
+    "kod": "K14",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1870,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "INTERKOM"
+   },
+   {
+    "kod": "K15",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2280,
+     "y": 1680,
+     "w": 380,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "RAPORT BEZPIECZ."
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z kontrolą uszkodzeń (grodzie, LP1)"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3100,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja z kontrolą lotów (hangar, PP1)"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2927,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: ODETNIJ POWIETRZE"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 3097,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: LOCKDOWN OKRĘTU"
+   }
+  ]
+ },
+ "LP5": {
+  "nazwa": "Turbolasery · bateria lewa",
+  "typ": "V",
+  "W": 3840,
+  "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -509,10 +3179,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "bateria Lewa: siatka żył 60 × 60, aktywne żyły = Hz"
@@ -522,8 +3192,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 560,
-     "cy": 1170,
+     "cx": 1560,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser lewy 1 (8 luf)"
@@ -533,8 +3203,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser lewy 2 (8 luf)"
@@ -544,8 +3214,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser lewy 3 (8 luf)"
@@ -555,8 +3225,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser lewy 4 (8 luf)"
@@ -566,8 +3236,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1360,
-     "cy": 1170,
+     "cx": 2280,
+     "cy": 1210,
      "r": 36
     },
     "opis": "Lewa bateria jonowa"
@@ -577,10 +3247,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WYRÓWNAJ BATERIE"
@@ -590,10 +3260,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "RÓWNAJ Hz Z REAKTOREM"
@@ -603,10 +3273,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "synchronizacja lewej baterii z generatorem osłon tej burty"
@@ -616,10 +3286,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SYNC KONTR. OGNIA"
@@ -629,10 +3299,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SYNC SENSORY"
@@ -642,8 +3312,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -654,13 +3324,49 @@
  },
  "LP6": {
   "nazwa": "Sensory",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -668,8 +3374,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -681,10 +3387,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 1040,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
      "rx": 40
     },
     "opis": "skan: przestrzeń normalna i nadprzestrzeń"
@@ -694,8 +3400,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -707,10 +3413,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SKANUJ"
@@ -720,10 +3426,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SKAN Hz CELU"
@@ -733,10 +3439,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "Hz CELU → KONTR. OGNIA"
@@ -746,10 +3452,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "Hz CELU → OSŁONY"
@@ -759,10 +3465,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ZAKŁÓCANIE"
@@ -772,8 +3478,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -785,8 +3491,8 @@
     "r": "przelacznik",
     "strefa": {
      "t": "rect",
-     "x": 1643,
-     "y": 1660,
+     "x": 2430,
+     "y": 1640,
      "w": 70,
      "h": 160,
      "rx": 8
@@ -797,13 +3503,49 @@
  },
  "LP1": {
   "nazwa": "Kontrola uszkodzeń",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -811,8 +3553,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -824,10 +3566,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "sekcje kadłuba: uszkodzenia, pożary, ekipy naprawcze"
@@ -837,8 +3579,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -850,8 +3592,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "uszkodzenia krytyczne"
@@ -861,8 +3603,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "pożar na pokładzie"
@@ -872,8 +3614,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "ekipy w drodze"
@@ -883,10 +3625,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "EKIPA DO SEKCJI"
@@ -896,10 +3638,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "GAŚ POŻAR"
@@ -909,10 +3651,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ODCIĘCIE SEKCJI"
@@ -922,10 +3664,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "RAPORT STRAT"
@@ -935,8 +3677,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -948,8 +3690,8 @@
     "r": "przelacznik",
     "strefa": {
      "t": "rect",
-     "x": 1643,
-     "y": 1660,
+     "x": 2430,
+     "y": 1640,
      "w": 70,
      "h": 160,
      "rx": 8
@@ -960,13 +3702,49 @@
  },
  "LP2": {
   "nazwa": "Grawitacja i blokada",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -974,8 +3752,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -987,10 +3765,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 1040,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
      "rx": 40
     },
     "opis": "blokada: referencja, pozycja, stabilność"
@@ -1000,8 +3778,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1013,10 +3791,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WYBIERZ ODNIESIENIE"
@@ -1026,10 +3804,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "USTAW POZYCJĘ"
@@ -1039,10 +3817,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "TRYB ANCHOR/LOCK"
@@ -1052,10 +3830,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WYRÓWNAJ POLE"
@@ -1065,8 +3843,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -1078,8 +3856,8 @@
     "r": "przelacznik",
     "strefa": {
      "t": "rect",
-     "x": 1643,
-     "y": 1660,
+     "x": 2430,
+     "y": 1640,
      "w": 70,
      "h": 160,
      "rx": 8
@@ -1090,13 +3868,49 @@
  },
  "LP3": {
   "nazwa": "Hipernapęd",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -1104,8 +3918,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1117,10 +3931,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "trasa skoku, wyliczenie komputera nawigacyjnego, ETA"
@@ -1130,8 +3944,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1143,8 +3957,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "wyliczanie"
@@ -1154,8 +3968,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "gotowy do skoku"
@@ -1165,8 +3979,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "napęd w nadprzestrzeni"
@@ -1176,10 +3990,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WYLICZ SKOK"
@@ -1189,10 +4003,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ANULUJ WYLICZENIE"
@@ -1202,10 +4016,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "CEL SKOKU"
@@ -1215,10 +4029,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "FLOTA W SKOKU"
@@ -1228,8 +4042,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -1241,8 +4055,8 @@
     "r": "przelacznik",
     "strefa": {
      "t": "rect",
-     "x": 1643,
-     "y": 1660,
+     "x": 2430,
+     "y": 1640,
      "w": 70,
      "h": 160,
      "rx": 8
@@ -1253,13 +4067,49 @@
  },
  "LP4": {
   "nazwa": "Łączność",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -1267,8 +4117,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1280,10 +4130,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "łączność: kanały, wiadomości floty, holonet"
@@ -1293,8 +4143,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1306,8 +4156,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "wiadomość przychodząca"
@@ -1317,8 +4167,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "kanał szyfrowany"
@@ -1328,8 +4178,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "zakłócenia"
@@ -1339,10 +4189,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ODBIERZ"
@@ -1352,10 +4202,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "NADAJ"
@@ -1365,10 +4215,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "KANAŁ FLOTY"
@@ -1378,10 +4228,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "KANAŁ OGÓLNY"
@@ -1391,10 +4241,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SZYFRUJ"
@@ -1404,10 +4254,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ALARM OGÓLNY"
@@ -1416,13 +4266,49 @@
  },
  "PP1": {
   "nazwa": "Kontrola lotów",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -1430,8 +4316,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1443,10 +4329,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "ruch przy hangarze: podejścia, kolejka lądowań, starty"
@@ -1456,8 +4342,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1469,8 +4355,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "hangar wolny"
@@ -1480,8 +4366,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "podejście"
@@ -1491,8 +4377,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "zakaz lądowań"
@@ -1502,10 +4388,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ZGODA NA LĄDOWANIE"
@@ -1515,10 +4401,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ZGODA NA START"
@@ -1528,10 +4414,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "KOLEJKA"
@@ -1541,10 +4427,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WSTRZYMAJ RUCH"
@@ -1554,10 +4440,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "PROMIEŃ NAPROWADZ."
@@ -1567,10 +4453,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "ALARM HANGARU"
@@ -1579,13 +4465,49 @@
  },
  "PP2": {
   "nazwa": "Promienie ściągające",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -1593,8 +4515,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1606,10 +4528,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "promienie ściągające: cele w zasięgu, chwyt, holowanie"
@@ -1619,8 +4541,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1632,8 +4554,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "cel uchwycony"
@@ -1643,8 +4565,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "przeciążenie"
@@ -1654,8 +4576,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "holowanie"
@@ -1665,10 +4587,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "CHWYĆ CEL"
@@ -1678,10 +4600,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "PUŚĆ CEL"
@@ -1691,10 +4613,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "HOLUJ"
@@ -1704,10 +4626,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "DO HANGARU"
@@ -1717,8 +4639,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -1730,8 +4652,8 @@
     "r": "przelacznik",
     "strefa": {
      "t": "rect",
-     "x": 1643,
-     "y": 1660,
+     "x": 2430,
+     "y": 1640,
      "w": 70,
      "h": 160,
      "rx": 8
@@ -1742,13 +4664,49 @@
  },
  "PP3": {
   "nazwa": "Działa jonowe",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -1756,8 +4714,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1769,10 +4727,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 1040,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
      "rx": 40
     },
     "opis": "stan baterii i dział jonowych"
@@ -1782,10 +4740,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "CEL DZIAŁ JONOWYCH"
@@ -1795,10 +4753,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "OBEZWŁADNIENIE"
@@ -1808,10 +4766,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WYRÓWNAJ NA CEL"
@@ -1821,10 +4779,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "TEMPO = REAKTOR"
@@ -1834,8 +4792,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -1847,8 +4805,8 @@
     "r": "przelacznik",
     "strefa": {
      "t": "rect",
-     "x": 1643,
-     "y": 1660,
+     "x": 2430,
+     "y": 1640,
      "w": 70,
      "h": 160,
      "rx": 8
@@ -1859,13 +4817,49 @@
  },
  "PP4": {
   "nazwa": "Obrona punktowa",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -1873,8 +4867,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1886,10 +4880,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 1040,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
      "rx": 40
     },
     "opis": "sektory obrony punktowej, nadlatujące myśliwce"
@@ -1899,8 +4893,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -1912,10 +4906,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WZM. DZIÓB"
@@ -1925,10 +4919,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WZM. RUFA"
@@ -1938,10 +4932,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WZM. LEWE"
@@ -1951,10 +4945,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WZM. PRAWE"
@@ -1964,10 +4958,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WZM. DÓŁ"
@@ -1977,10 +4971,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "IFF MYŚLIWCE"
@@ -1989,13 +4983,49 @@
  },
  "PP5": {
   "nazwa": "Turbolasery · bateria prawa",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -2003,8 +5033,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -2016,10 +5046,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 900,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 760,
      "rx": 40
     },
     "opis": "bateria Prawa: siatka żył 60 × 60, aktywne żyły = Hz"
@@ -2029,8 +5059,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 560,
-     "cy": 1170,
+     "cx": 1560,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser prawy 1 (8 luf)"
@@ -2040,8 +5070,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 760,
-     "cy": 1170,
+     "cx": 1740,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser prawy 2 (8 luf)"
@@ -2051,8 +5081,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 960,
-     "cy": 1170,
+     "cx": 1920,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser prawy 3 (8 luf)"
@@ -2062,8 +5092,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1160,
-     "cy": 1170,
+     "cx": 2100,
+     "cy": 1210,
      "r": 36
     },
     "opis": "turbolaser prawy 4 (8 luf)"
@@ -2073,8 +5103,8 @@
     "r": "lampa",
     "strefa": {
      "t": "circle",
-     "cx": 1360,
-     "cy": 1170,
+     "cx": 2280,
+     "cy": 1210,
      "r": 36
     },
     "opis": "Prawa bateria jonowa"
@@ -2084,10 +5114,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "WYRÓWNAJ BATERIE"
@@ -2097,10 +5127,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "RÓWNAJ Hz Z REAKTOREM"
@@ -2110,10 +5140,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "synchronizacja prawej baterii z generatorem osłon tej burty"
@@ -2123,10 +5153,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SYNC KONTR. OGNIA"
@@ -2136,10 +5166,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "SYNC SENSORY"
@@ -2149,8 +5179,8 @@
     "r": "oslona",
     "strefa": {
      "t": "rect",
-     "x": 1640,
-     "y": 1400,
+     "x": 2427,
+     "y": 1405,
      "w": 76,
      "h": 170,
      "rx": 10
@@ -2161,13 +5191,49 @@
  },
  "PP6": {
   "nazwa": "Myśliwce",
-  "W": 1920,
+  "typ": "V",
+  "W": 3840,
   "H": 2160,
+  "obudowa": [
+   [
+    "ramka",
+    {
+     "t": "rect",
+     "x": 1220,
+     "y": 270,
+     "w": 1400,
+     "h": 1620,
+     "rx": 40
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 310,
+     "w": 1320,
+     "h": 1020,
+     "rx": 16
+    }
+   ],
+   [
+    "plyta",
+    {
+     "t": "rect",
+     "x": 1260,
+     "y": 1370,
+     "w": 1320,
+     "h": 480,
+     "rx": 16
+    }
+   ]
+  ],
   "strefa": {
-   "x": 0,
-   "y": 0,
-   "w": 1920,
-   "h": 2160
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
   },
   "elementy": [
    {
@@ -2175,8 +5241,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 160,
-     "y": 200,
+     "x": 1300,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -2188,10 +5254,10 @@
     "r": "ekran",
     "strefa": {
      "t": "rect",
-     "x": 330,
-     "y": 170,
-     "w": 1260,
-     "h": 1040,
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
      "rx": 40
     },
     "opis": "piloci, załoga, taśmociąg"
@@ -2201,8 +5267,8 @@
     "r": "suwak",
     "strefa": {
      "t": "rect",
-     "x": 1650,
-     "y": 200,
+     "x": 2430,
+     "y": 380,
      "w": 110,
      "h": 880,
      "rx": 14
@@ -2214,10 +5280,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "START"
@@ -2227,10 +5293,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "START LEWY"
@@ -2240,10 +5306,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1400,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1410,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "START PRAWY"
@@ -2253,10 +5319,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 180,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1300,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "PRZECHWYĆ"
@@ -2266,10 +5332,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 640,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 1660,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "POWRÓT LEWY"
@@ -2279,10 +5345,10 @@
     "r": "klawisz",
     "strefa": {
      "t": "rect",
-     "x": 1100,
-     "y": 1565,
-     "w": 420,
-     "h": 130,
+     "x": 2020,
+     "y": 1545,
+     "w": 340,
+     "h": 115,
      "rx": 12
     },
     "opis": "POWRÓT PRAWY"

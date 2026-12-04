@@ -2,8 +2,8 @@
 //   node narzedzia/mostek/wydruk/szablony/generuj_4k_prowizorka.mjs
 // Źródło układu: js/aplikacje/mostek_isd_prowizorka.js — te same strefy, które gra wycina w obudowie, więc tło
 // namalowane na szablonie pasuje do działających elementów co do piksela.
-//   Poziomy 3840 × 2160 (pełny ekran, cover): elementy w części wspólnej kadrów 16:10, 4:3 i 21:9 (żółta ramka).
-//   Pionowy 1920 × 2160 (dok): wyznacznikiem jest wysokość — cały pulpit zawsze widoczny, po bokach tło sceny.
+//   Każdy pulpit 3840 × 2160 (pełny ekran, cover): elementy w części wspólnej kadrów 16:10, 4:3 i 21:9 (żółta ramka).
+//   Podwójny (ściana) wypełnia część wspólną; pojedynczy (dok) ma pół szerokości, stoi na środku, po bokach tło.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,17 +17,17 @@ const ksztalt = (o, at) => o.t === 'rect'
   : `<circle cx="${o.cx}" cy="${o.cy}" r="${o.r}" ${at}/>`;
 
 for (const [id, p] of Object.entries(PROWIZORKA_ISD)) {
-  const { W, H } = p, poz = p.typ === 'H';
+  const { W, H } = p, poz = p.typ === 'H', kadrowy = W > H;
   const dziury = p.elementy.map((e) => '      ' + ksztalt(e.strefa, 'fill="#000"')).join('\n');
   const znaczniki = p.elementy.map((e) => '    ' + ksztalt(e.strefa, `id="${id}-${e.kod}" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"`)).join('\n');
   const obudowa = (poz ? OBUD_POZ : OBUD_PION).map(([r, o]) => '    ' + ksztalt(o, `fill="${KOLOR[r][0]}" stroke="${KOLOR[r][1]}" stroke-width="${KOLOR[r][2]}"`)).join('\n');
-  const kadry = poz ? [`    <rect x="${STREFA_POZ.x}" y="${STREFA_POZ.y}" width="${STREFA_POZ.w}" height="${STREFA_POZ.h}" fill="none" stroke="#ffd23a" stroke-width="6"/>`,
+  const kadry = kadrowy ? [`    <rect x="${STREFA_POZ.x}" y="${STREFA_POZ.y}" width="${STREFA_POZ.w}" height="${STREFA_POZ.h}" fill="none" stroke="#ffd23a" stroke-width="6"/>`,
     ...KADRY.map(([n, x, y, w, h]) => `    <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#00e5ff" stroke-width="4" stroke-dasharray="30 14"/>
     <text x="${x + 20}" y="${y + 60}" fill="#00e5ff" font-family="sans-serif" font-size="44">${n}</text>`)].join('\n')
     : `    <rect x="2" y="2" width="${W - 4}" height="${H - 4}" fill="none" stroke="#ffd23a" stroke-width="6"/>
     <text x="24" y="64" fill="#00e5ff" font-family="sans-serif" font-size="44">cała wysokość ekranu</text>`;
-  const opis = poz
-    ? `pełny ekran. Obraz jest zawsze wyśrodkowany i przycinany do ekranu:
+  const opis = kadrowy
+    ? `${poz ? 'podwójny' : 'pojedynczy (pół szerokości, na środku, po bokach tło)'}, pełny ekran. Obraz jest zawsze wyśrodkowany i przycinany do ekranu:
      na 4:3 odpada lewy i prawy brzeg (zostaje x 480…3360), na 21:9 górny i dolny (zostaje y 257…1903).
      Elementy leżą tylko w części wspólnej (żółta ramka); poza nią maluj tło, które może zniknąć.`
     : `pulpit pionowy w doku. Wyznacznikiem jest wysokość: cały pulpit zawsze widoczny (żółta ramka),
@@ -69,6 +69,6 @@ ${kadry}
 
 // Strefy dla malowania tła (jak uklady_4k.json): kod, rodzaj, strefa w pikselach szablonu, opis.
 fs.writeFileSync(path.join(KAT, 'uklady_4k_prowizorka.json'), JSON.stringify(Object.fromEntries(Object.entries(PROWIZORKA_ISD).map(([id, p]) => [id,
-  { nazwa: p.nazwa, W: p.W, H: p.H, strefa: p.typ === 'H' ? STREFA_POZ : { x: 0, y: 0, w: p.W, h: p.H },
+  { nazwa: p.nazwa, typ: p.typ, W: p.W, H: p.H, obudowa: p.typ === 'H' ? OBUD_POZ : OBUD_PION, strefa: p.W > p.H ? STREFA_POZ : { x: 0, y: 0, w: p.W, h: p.H },
     elementy: p.elementy.map(({ kod, r, strefa, opis }) => ({ kod, r, strefa, opis })) }])), null, 1));
 console.log('uklady_4k_prowizorka.json');

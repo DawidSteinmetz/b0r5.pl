@@ -2,6 +2,7 @@
 #   python narzedzia/mostek/wydruk/szablony/renderuj_do_grafiki.py
 # (najpierw node generuj_4k_prowizorka.mjs, jeśli zmienił się układ). Źródło: uklady_4k_prowizorka.json.
 # Do folderu do_grafiki/ dla każdego pulpitu:
+# (podwojne/ — ściana, pojedyncze/ — doki):
 #   {id}_tlo.png  — sama warstwa „tło” (obudowa), strefy elementów wycięte do przezroczystości: baza do przemalowania;
 #   {id}_wzor.png — to samo plus szachownica w strefach i linie kadrów (jak L*_4k_wzor.png): podgląd/wzór;
 #   {id}_maska.png — strefy elementów białe na czarnym: zaznaczenie stref w programie graficznym.
@@ -14,7 +15,6 @@ CEL = os.path.join(KAT, 'do_grafiki')
 S = 2  # nadpróbkowanie
 KADRY = [('16:10', 192, 0, 3456, 2160), ('4:3', 480, 0, 2880, 2160), ('21:9', 0, 257, 3840, 1646)]
 OBUD_POZ = [('ramka', (500, 270, 2840, 1620, 40)), ('plyta', (540, 310, 2760, 1020, 16)), ('plyta', (540, 1370, 2760, 480, 16))]
-OBUD_PION = [('ramka', (60, 60, 1800, 2040, 40)), ('plyta', (100, 100, 1720, 1180, 16)), ('plyta', (100, 1320, 1720, 740, 16))]
 KOLOR = {'ramka': ('#1d2328', '#56626b', 8), 'plyta': ('#262d33', '#11181b', 6)}
 CZCIONKA = ImageFont.truetype('arial.ttf', 44 * S)
 
@@ -84,7 +84,9 @@ def zmniejsz(img):
 
 
 def renderuj(pid, p):
-    W, H, poz = p['W'], p['H'], p['W'] > p['H']
+    cel = os.path.join(CEL, 'podwojne' if p['typ'] == 'H' else 'pojedyncze')
+    os.makedirs(cel, exist_ok=True)
+    W, H, poz, kadrowy = p['W'], p['H'], p['typ'] == 'H', p['W'] > p['H']
     # tło: gradient ściany + obudowa
     tlo = Image.new('RGBA', (W * S, H * S))
     g0, g1 = hexrgb('#0d1217'), hexrgb('#161d23')
@@ -94,9 +96,9 @@ def renderuj(pid, p):
         gr.putpixel((0, y), tuple(round(g0[i] + (g1[i] - g0[i]) * t) for i in range(4)))
     tlo.paste(gr.resize((W * S, H * S)))
     d = ImageDraw.Draw(tlo)
-    for rodzaj, (x, y, w, h, r) in (OBUD_POZ if poz else OBUD_PION):
+    obud = p.get('obudowa') or [[r, {'t': 'rect', 'x': x, 'y': y, 'w': w, 'h': h, 'rx': rr}] for r, (x, y, w, h, rr) in OBUD_POZ]
+    for rodzaj, st in obud:   # obudowa z JSON-a generatora (pojedyncze: pół szerokości na środku)
         f, o, sz = KOLOR[rodzaj]
-        st = {'t': 'rect', 'x': x, 'y': y, 'w': w, 'h': h, 'rx': r}
         ksztalt(d, st, fill=hexrgb(f))
         ksztalt(d, st, outline=hexrgb(o), width=sz)
     # maska stref
@@ -105,8 +107,8 @@ def renderuj(pid, p):
     for e in p['elementy']:
         ksztalt(dm, e['strefa'], fill=255)
     tlo.paste((0, 0, 0, 0), mask=maska)
-    zmniejsz(tlo).save(os.path.join(CEL, f'{pid}_tlo.png'), optimize=True)
-    zmniejsz(maska).save(os.path.join(CEL, f'{pid}_maska.png'), optimize=True)
+    zmniejsz(tlo).save(os.path.join(cel, f'{pid}_tlo.png'), optimize=True)
+    zmniejsz(maska).save(os.path.join(cel, f'{pid}_maska.png'), optimize=True)
     # wzór: szachownica w strefach, magenta, kadry
     wz = Image.new('RGBA', (W * S, H * S), hexrgb('#0d1217'))
     k = 12 * S
@@ -123,7 +125,7 @@ def renderuj(pid, p):
     for e in p['elementy']:
         przerywana(d, obwod(e['strefa']), hexrgb('#ff00ff'), 5, 16, 10)
     cyjan = hexrgb('#00e5ff')
-    if poz:
+    if kadrowy:
         st = p['strefa']
         linia_prost(d, st['x'], st['y'], st['w'], st['h'], hexrgb('#ffd23a'), 6)
         for n, x, y, w, h in KADRY:
@@ -135,22 +137,29 @@ def renderuj(pid, p):
     pol = (0, 229, 255, 128)
     d.line(((W / 2 * S, 0), (W / 2 * S, H * S)), fill=pol, width=2 * S)
     d.line(((0, H / 2 * S), (W * S, H / 2 * S)), fill=pol, width=2 * S)
-    zmniejsz(wz.convert('RGB')).save(os.path.join(CEL, f'{pid}_wzor.png'), optimize=True)
+    zmniejsz(wz.convert('RGB')).save(os.path.join(cel, f'{pid}_wzor.png'), optimize=True)
 
 
 def main():
     os.makedirs(CEL, exist_ok=True)
+    uklady = {}
+    with open(os.path.join(KAT, 'uklady_4k.json'), encoding='utf-8') as f:   # L1, L3, L5, L6 (generuj_4k.js)
+        uklady.update({k: {**v, 'typ': 'H'} for k, v in json.load(f).items()})
     with open(os.path.join(KAT, 'uklady_4k_prowizorka.json'), encoding='utf-8') as f:
-        uklady = json.load(f)
+        uklady.update(json.load(f))
+    kolej = [f'{s}{i}' for s in 'LP' for i in range(1, 7)] + [f'{s}{i}' for s in ('LP', 'PP') for i in range(1, 7)]
+    uklady = {k: uklady[k] for k in sorted(uklady, key=lambda k: kolej.index(k) if k in kolej else 99)}
     opis = ['# Pulpity ISD do malowania (PLIK GENEROWANY: renderuj_do_grafiki.py)', '',
             'Każdy pulpit: `_tlo.png` (obudowa, strefy elementów przezroczyste — to przemalowujesz),',
             '`_wzor.png` (podgląd ze strefami i liniami kadrów), `_maska.png` (strefy białe — do zaznaczenia).',
             'Gotową grafikę zapisz w tym samym rozmiarze, a strefy elementów zostaw przezroczyste',
-            '(gra rysuje w nich ekrany, suwaki, lampki i przyciski). Poziome 3840 × 2160: elementy tylko w żółtej ramce,',
-            'poza nią obraz może zostać ucięty. Pionowe (doki) 1920 × 2160: zawsze widoczne w całości.', '']
+            '(gra rysuje w nich ekrany, suwaki, lampki i przyciski). Każdy pulpit ma 3840 × 2160 i elementy tylko w żółtej',
+            'ramce; poza nią obraz może zostać ucięty (4:3 — boki, 21:9 — góra i dół). Podwójne (ściana, folder podwojne/)',
+            'wypełniają żółtą ramkę;',
+            'pojedyncze (doki, folder pojedyncze/) mają pół szerokości i stoją na środku — boki to tło do domalowania.', '']
     for pid, p in uklady.items():
         renderuj(pid, p)
-        opis += [f"## {pid} — {p['nazwa']} ({p['W']} × {p['H']})", '']
+        opis += [f"## {pid} — {p['nazwa']} ({'podwójny' if p['typ'] == 'H' else 'pojedynczy'}, {p['W']} × {p['H']})", '']
         for e in p['elementy']:
             s = e['strefa']
             gdzie = f"x {s['x']} y {s['y']} {s['w']}×{s['h']}" if s['t'] == 'rect' else f"środek {s['cx']},{s['cy']} r {s['r']}"

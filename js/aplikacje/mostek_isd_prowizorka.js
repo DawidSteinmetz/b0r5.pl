@@ -1,14 +1,15 @@
 // Prowizoryczne pulpity mostka ISD (do czasu teł): pulpity bez gotowej grafiki rysowane szablonem (obudowa SVG z
 // wyciętymi strefami) w uproszczonym układzie — tylko najważniejsze funkcje. Elementy (suwaki, osłonięte przyciski)
 // z wzoru pulpitu (isd-elementy), jak na pulpitach z tłem.
-// Mostek: 6 pulpitów poziomych (ściana mostka) i po 6 pionowych w lewym i prawym doku (pionowy = pół szerokości).
-// Poziomy 3840×2160 na pełny ekran (cover, jak szablony *_4k.svg): elementy tylko w części wspólnej kadrów 16:10, 4:3
-// i 21:9 (x 480…3360, y 257…1903). Pionowy 1920×2160: wyznacznikiem jest wysokość (cały pulpit, boki — tło sceny).
+// Mostek: 12 pulpitów podwójnych na ścianie (L1–L6, P1–P6) i po 6 pojedynczych w lewym i prawym doku.
+// Każdy pulpit to obraz 3840×2160 na pełny ekran (cover, jak szablony *_4k.svg): na jednych ekranach dopasowany
+// wysokością, na innych szerokością; elementy tylko w części wspólnej kadrów 16:10, 4:3 i 21:9 (x 480…3360,
+// y 257…1903), poza nią tło. Pojedynczy (typ 'V') ma pół szerokości podwójnego, stoi na środku, po bokach tło.
 // Wiązania: tekst elementu starej konsoli (początek tekstu wystarczy) — ta sama mechanika i rozkazy; bez wiązania
 // element działa lokalnie („bez mechaniki”).
 
-// Obchód mostka: ściana (6 poziomych), prawy dok, lewy dok.
-export const OBCHOD_ISD = ['L1', 'L3', 'L5', 'L6', 'P3', 'P4', 'PP1', 'PP2', 'PP3', 'PP4', 'PP5', 'PP6', 'LP6', 'LP5', 'LP4', 'LP3', 'LP2', 'LP1'];
+// Obchód mostka: ściana (12 podwójnych), prawy dok, lewy dok.
+export const OBCHOD_ISD = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6','PP1', 'PP2', 'PP3', 'PP4', 'PP5', 'PP6', 'LP6', 'LP5', 'LP4', 'LP3', 'LP2', 'LP1'];
 
 // ------------------------------------------------------------------------------------------- geometria
 // Szablon jak *_4k.svg pulpitów z tłem (narzedzia/mostek/wydruk/szablony/generuj_4k.js): ta sama obudowa i te same
@@ -16,11 +17,11 @@ export const OBCHOD_ISD = ['L1', 'L3', 'L5', 'L6', 'P3', 'P4', 'PP1', 'PP2', 'PP
 // Szablony SVG prowizorek: node narzedzia/mostek/wydruk/szablony/generuj_4k_prowizorka.mjs (z tych danych).
 const prost = (x, y, w, h, rx) => ({ t: 'rect', x, y, w, h, rx });
 const kolo = (cx, cy, r) => ({ t: 'circle', cx, cy, r });
-const POZ = { W: 3840, H: 2160 }, PION = { W: 1920, H: 2160 };
-export const STREFA_POZ = { x: 480, y: 257, w: 2880, h: 1646 }, STREFA_PION = { x: 0, y: 0, w: 1920, h: 2160 };
-// obudowa: rama i dwie płyty (górna z ekranami, dolna z przyciskami)
+const POZ = { W: 3840, H: 2160 }, PION = POZ;
+export const STREFA_POZ = { x: 480, y: 257, w: 2880, h: 1646 }, STREFA_PION = STREFA_POZ;
+// obudowa: rama i dwie płyty (górna z ekranami, dolna z przyciskami); pojedyncza: pół szerokości, na środku
 export const OBUD_POZ = [['ramka', prost(500, 270, 2840, 1620, 40)], ['plyta', prost(540, 310, 2760, 1020, 16)], ['plyta', prost(540, 1370, 2760, 480, 16)]];
-export const OBUD_PION = [['ramka', prost(60, 60, 1800, 2040, 40)], ['plyta', prost(100, 100, 1720, 1180, 16)], ['plyta', prost(100, 1320, 1720, 740, 16)]];
+export const OBUD_PION = [['ramka', prost(1220, 270, 1400, 1620, 40)], ['plyta', prost(1260, 310, 1320, 1020, 16)], ['plyta', prost(1260, 1370, 1320, 480, 16)]];
 
 function poziomy(d) {
   const el = [];
@@ -44,14 +45,15 @@ function poziomy(d) {
 function pionowy(d) {
   const el = [];
   const dodaj = (kod, r, strefa, opis, napis) => el.push({ kod, r, strefa, opis, ...(napis ? { napis } : {}) });
-  if (d.SL) dodaj('SL', 'suwak', prost(160, 200, 110, 880, 14), d.SL[0]);
-  if (d.E1) dodaj('E1', 'ekran', prost(330, 170, 1260, d.A ? 900 : 1040, 40), d.E1[0]);
-  if (d.SP) dodaj('SP', 'suwak', prost(1650, 200, 110, 880, 14), d.SP[0]);
-  (d.A || []).forEach(([opis], i, t) => dodaj(`A${i + 1}`, 'lampa', kolo(960 + (i - (t.length - 1) / 2) * 200, 1170, 36), opis));
+  // płyta górna: suwaki na zewnątrz, ekran w środku, lampki pod ekranem
+  if (d.SL) dodaj('SL', 'suwak', prost(1300, 380, 110, 880, 14), d.SL[0]);
+  if (d.E1) dodaj('E1', 'ekran', prost(1450, 350, 940, d.A ? 760 : 940, 40), d.E1[0]);
+  if (d.SP) dodaj('SP', 'suwak', prost(2430, 380, 110, 880, 14), d.SP[0]);
+  (d.A || []).forEach(([opis], i, t) => dodaj(`A${i + 1}`, 'lampa', kolo(1920 + (i - (t.length - 1) / 2) * 180, 1210, 36), opis));
   // płyta dolna: klawiatura 3 × 3, po prawej osłonięty przycisk nad przełącznikiem
-  (d.K || []).forEach(([napis, , opis], i) => dodaj(`K${i + 1}`, 'klawisz', prost(180 + 460 * (i % 3), 1400 + 165 * Math.floor(i / 3), 420, 130, 12), opis || napis.replace(/\n/g, ' '), napis));
-  if (d.R1) dodaj('R1', 'oslona', prost(1640, 1400, 76, 170, 10), d.R1[0]);
-  if (d.T1) dodaj('T1', 'przelacznik', prost(1643, 1660, 70, 160, 8), d.T1[0]);
+  (d.K || []).forEach(([napis, , opis], i) => dodaj(`K${i + 1}`, 'klawisz', prost(1300 + 360 * (i % 3), 1410 + 135 * Math.floor(i / 3), 340, 115, 12), opis || napis.replace(/\n/g, ' '), napis));
+  if (d.R1) dodaj('R1', 'oslona', prost(2427, 1405, 76, 170, 10), d.R1[0]);
+  if (d.T1) dodaj('T1', 'przelacznik', prost(2430, 1640, 70, 160, 8), d.T1[0]);
   return el;
 }
 
@@ -71,7 +73,7 @@ const NAPISY_TL = (b, B, burta) => ({
 
 const DEF = {
   // poziome (ściana mostka; L1, L3, L5, L6 mają tła)
-  P3: { typ: 'H', nazwa: 'Kontrola ognia', miejsce: 'ściana mostka · 5', konsola: 'Kontrola ognia',
+  P3: { typ: 'H', nazwa: 'Kontrola ognia', miejsce: 'ściana mostka · 9', konsola: 'Kontrola ognia',
     SL: ['tempo ognia lewej baterii (maks.)', 'suwak: maksymalne tempo ognia lewej baterii'],
     SP: ['tempo ognia prawej baterii (maks.)', 'suwak: maksymalne tempo ognia prawej baterii'],
     E1: ['siatka taktyczna: wskazanie celu', 'wskazanie celu: siatka taktyczna'],
@@ -83,7 +85,7 @@ const DEF = {
     R1: ['osłonięty: WZMOCNIJ SALWĘ', 'wzmocnij salwę'],
     T1: ['synchronizacja z konsolą sensorów', 'synchronizacja z konsolą sensorów'],
     T2: ['synchronizacja IFF z myśliwcami', 'synchronizacja z konsolą dowodzenia myśliwcami (IFF)'] },
-  P4: { typ: 'H', nazwa: 'Radar', miejsce: 'ściana mostka · 6', konsola: 'Radar',
+  P4: { typ: 'H', nazwa: 'Radar', miejsce: 'ściana mostka · 10', konsola: 'Radar',
     SL: ['zasięg radaru (maks.)', 'suwak: maksymalny zasięg radaru'], SP: ['czułość odbiornika (maks.)', 'suwak: maksymalna czułość odbiornika'],
     E1: ['radar: sylwetka ISD w środku, kontakty, tory', 'EKRAN RADARU'],
     E2: ['zagrożenia lewej burty', 'LISTA ZAGROŻEŃ LEWEJ BURTY'], E3: ['zagrożenia prawej burty', 'LISTA ZAGROŻEŃ PRAWEJ BURTY'],
@@ -92,6 +94,64 @@ const DEF = {
     R1: ['osłonięty: WZMOCNIJ NADAJNIK (zasięg)', 'wzmocnij nadajnik (zasięg)'],
     T1: ['synchronizacja z kontrolą ognia (przydział celów)', 'synchronizacja z kontrolą ognia (przydział celów)'],
     T2: ['synchronizacja IFF z konsolą myśliwców', 'synchronizacja IFF z konsolą myśliwców'] },
+  // nowe podwójne (projekt: narzedzia/mostek/pulpity_isd_brakujace.xlsx) — na razie bez mechaniki
+  L2: { typ: 'H', nazwa: 'Desant', miejsce: 'ściana mostka · 2',
+    SL: ['promy w fali: ile Sentineli startuje rozkazem START FALI'], SP: ['odstęp startów w fali (0–60 s)'],
+    E1: ['powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG'],
+    E2: ['hangar Sentineli: w hangarze / w locie / na powierzchni'], E3: ['oddziały: stan, XP, rozkaz i kolejka rozkazów'],
+    A: [['hangar gotowy'], ['prom w locie'], ['zakaz desantu (MG)'], ['oddział w walce'], ['straty'], ['łączność z ziemią']],
+    K: [['PLAN\nLOTU', , 'czasy lotu do wskazanego miejsca'], ['START\nSENTINELA', , 'start wybranego promu'], ['START\nFALI', , 'start tylu promów, ile na suwaku'],
+      ['POWRÓT\nPROMU', , 'wybrany Sentinel wraca do hangaru'], ['POWRÓT\nWSZYSTKICH', , 'wszystkie Sentinele wracają'],
+      ['NAPRZÓD'], ['ZAJMIJ\nPOZYCJĘ'], ['PRZECZESZ'], ['WYCOFAJ'], ['DO\nKOLEJKI', , 'następny rozkaz do kolejki (jak Shift)'],
+      ['NASTĘPNA\nDRUŻYNA'], ['WSPARCIE\nZ ORBITY', , 'prośba o ostrzał przy drużynie (P2)'], ['ESKORTA', , 'prośba o myśliwce dla promów (PP6)'],
+      ['PIERWSZY\nOFICER', , 'kapitan wyznacza zastępcę dowodzącego desantem'], ['RAPORT\nDESANTU']],
+    T1: ['synchronizacja: cele oddziałów → cele P2 (wsparcie z orbity)'], T2: ['synchronizacja: każdy start promu zamawia eskortę (PP6)'],
+    R1: ['osłonięty: DESANT CAŁĄ SIŁĄ'], R2: ['osłonięty: EWAKUACJA oddziałów'] },
+  L4: { typ: 'H', nazwa: 'Flota', miejsce: 'ściana mostka · 4',
+    SL: ['rozstaw szyku (ciasny…szeroki)'], SP: ['tempo zespołu (% najwolniejszej jednostki)'],
+    E1: ['mapa floty: okręty zespołu, szyk, wektory, cele (dotyk)'], E2: ['jednostki: kadłub, osłony, rozkaz, odległość'], E3: ['rozkazy floty: bieżący, kolejka, gotowość do skoku'],
+    A: [['w szyku'], ['jednostka uszkodzona'], ['brak łączności'], ['flota gotowa do skoku'], ['wróg w zasięgu'], ['rozkaz potwierdzony']],
+    K: [['SZYK:\nKLIN'], ['SZYK:\nLINIA'], ['SZYK:\nOBRONNY'], ['SZYK:\nROZPROSZ'], ['TRZYMAJ\nSZYK'],
+      ['ZA\nFLAGOWCEM'], ['ATAKUJ\nCEL'], ['OSŁANIAJ\nFLAGOWCA'], ['WOLNY\nOGIEŃ'], ['WSTRZYMAJ\nOGIEŃ'],
+      ['WYBIERZ\nJEDNOSTKĘ'], ['ROZKAZ\nJEDNOSTCE'], ['ODŁĄCZ'], ['DOŁĄCZ'], ['RAPORT\nFLOTY']],
+    T1: ['synchronizacja z hipernapędem: skok ISD = skok floty'], T2: ['synchronizacja z kontrolą ognia: cel P3 = cel floty'],
+    R1: ['osłonięty: ODWRÓT FLOTY'], R2: ['osłonięty: ATAK GENERALNY'] },
+  P1: { typ: 'H', nazwa: 'Dowodzenie', miejsce: 'ściana mostka · 7',
+    SL: ['gotowość bojowa: pokój → gotowość → alarm'], SP: ['próg alarmów automatycznych'],
+    E1: ['sytuacja okrętu: zasilanie, osłony, uszkodzenia, cel, zagrożenia'], E2: ['obsada mostka: pulpity, gracze, uprawnienia'], E3: ['dziennik: rozkazy, odmowy, komunikaty MG'],
+    A: [['alarm bojowy'], ['kadłub krytyczny'], ['wróg w zasięgu'], ['wiadomość dowództwa'], ['pulpit bez obsady'], ['autopilot']],
+    K: [['ALARM\nBOJOWY'], ['ALARM\nŻÓŁTY'], ['ODWOŁAJ\nALARM'], ['NADAJ\nUPRAWNIENIA'], ['ODBIERZ\nUPRAWNIENIA'],
+      ['PIERWSZY\nOFICER'], ['OBSADA\nAUTO', , 'wolne pulpity obsługuje załoga NPC'], ['PODGLĄD\nPULPITU'], ['CEL\nOKRĘTU', , 'wspólny cel dla P3, L6 i L4'], ['KOMUNIKAT\nDO ZAŁOGI'],
+      ['RAPORT\nSTANU'], ['POŁĄCZ Z\nDOWÓDZTWEM'], ['ODPRAWA'], ['DZIENNIK:\nWPIS'], ['PRZEJMIJ\nPULPIT']],
+    T1: ['rozkazy kapitana wymagają potwierdzenia stanowiska'], T2: ['cisza emisyjna (radar i sensory bierne, łączność tylko odbiór)'],
+    R1: ['osłonięty: PRZEJĘCIE STERU'], R2: ['osłonięty: OPUŚCIĆ OKRĘT'] },
+  P2: { typ: 'H', nazwa: 'Orbita i planeta', miejsce: 'ściana mostka · 8',
+    SL: ['wysokość orbity zadana'], SP: ['skupienie ostrzału: precyzyjny … strefowy'],
+    E1: ['planeta: teren, miasta, lądowiska, cele naziemne, strefy zakazu (dotyk)'], E2: ['orbita: wysokość, okres, ślad, przelot nad celem'], E3: ['skan powierzchni: obrona, tarcze, ruch w atmosferze'],
+    A: [['orbita stabilna'], ['nad celem'], ['tarcza planetarna'], ['obrona naziemna celuje'], ['cywile w strefie'], ['zgoda kapitana']],
+    K: [['WEJDŹ NA\nORBITĘ'], ['ORBITA\nNISKA'], ['ORBITA\nWYSOKA'], ['NAD\nCELEM'], ['SKANUJ\nPOWIERZCHNIĘ'],
+      ['OZNACZ\nCEL'], ['WSPARCIE\nDESANTU'], ['OSTRZAŁ\nPRECYZYJNY'], ['OSTRZAŁ\nSTREFOWY'], ['WSTRZYMAJ\nOSTRZAŁ'],
+      ['BLOKADA\nPLANETY'], ['WEZWIJ DO\nPODDANIA'], ['KORYTARZ\nLĄDOWAŃ'], ['PROGNOZA\nPRZELOTU'], ['RAPORT\nPLANETY']],
+    T1: ['synchronizacja z desantem: cele oddziałów na liście celów'], T2: ['synchronizacja z kontrolą ognia: baterie dolne na cele naziemne'],
+    R1: ['osłonięty: BOMBARDOWANIE ORBITALNE'], R2: ['osłonięty: PRZEBIJ TARCZĘ'] },
+  P5: { typ: 'H', nazwa: 'Wywiad i nasłuch', miejsce: 'ściana mostka · 11',
+    SL: ['nośna: strojenie częstotliwości'], SP: ['pasmo / czułość odbiornika'],
+    E1: ['mapa sygnałów: źródła emisji, namiary, triangulacja (dotyk)'], E2: ['widmo: nośna, demodulacja, dekodowanie, szyfr'], E3: ['kartoteka: jednostki, przechwycenia, odszyfrowania'],
+    A: [['sygnał wykryty'], ['sygnał trzyma'], ['odszyfrowano'], ['namierzają nas'], ['transmisja szyfrowana'], ['sygnał awaryjny']],
+    K: [['STROJENIE\nAUTO'], ['ETAP:\nNOŚNA'], ['ETAP:\nDEMODULACJA'], ['ETAP:\nDEKODOWANIE'], ['ETAP:\nSZYFR'],
+      ['NAMIAR'], ['TRIANGU-\nLACJA'], ['IDENTYFIKUJ'], ['PRZECHWYĆ'], ['DO\nKARTOTEKI'],
+      ['ZAKŁÓCAJ\nWROGA'], ['PRZEKAŻ\nDOWÓDZTWU'], ['ARCHIWUM'], ['ŚLEDZTWO'], ['RAPORT\nWYWIADU']],
+    T1: ['synchronizacja z sensorami (LP6)'], T2: ['synchronizacja z łącznością (LP4)'],
+    R1: ['osłonięty: ZAGŁUSZANIE PEŁNE'], R2: ['osłonięty: FAŁSZYWY TRANSPONDER'] },
+  P6: { typ: 'H', nazwa: 'Bezpieczeństwo pokładu', miejsce: 'ściana mostka · 12',
+    SL: ['poziom dostępu między sekcjami'], SP: ['atmosfera wybranej sekcji'],
+    E1: ['plan pokładów: sekcje, postacie, intruzi, grodzie, szturmowcy (dotyk)'], E2: ['kamera wybranego pomieszczenia'], E3: ['oddziały pokładowe i areszt'],
+    A: [['intruz'], ['abordaż'], ['grodzie zamknięte'], ['alarm hangaru'], ['areszt'], ['sekcja bez powietrza']],
+    K: [['ZAMKNIJ\nSEKCJĘ'], ['OTWÓRZ\nSEKCJĘ'], ['KAMERA\n←'], ['KAMERA\n→'], ['ŚLEDŹ\nPOSTAĆ'],
+      ['ODDZIAŁ DO\nSEKCJI'], ['PRZESZUKAJ'], ['ZATRZYMAJ'], ['ODEPRZYJ\nABORDAŻ'], ['BLOKADA\nWIND'],
+      ['KODY\nDOSTĘPU'], ['SPIS\nZAŁOGI'], ['ALARM\nWEWNĘTRZNY'], ['INTERKOM'], ['RAPORT\nBEZPIECZ.']],
+    T1: ['synchronizacja z kontrolą uszkodzeń (grodzie, LP1)'], T2: ['synchronizacja z kontrolą lotów (hangar, PP1)'],
+    R1: ['osłonięty: ODETNIJ POWIETRZE'], R2: ['osłonięty: LOCKDOWN OKRĘTU'] },
   // lewy dok
   LP5: { typ: 'V', nazwa: 'Turbolasery · bateria lewa', miejsce: 'lewy dok · 5', ...NAPISY_TL('lewej', 'Lewa', 'lewej') },
   LP6: { typ: 'V', nazwa: 'Sensory', miejsce: 'lewy dok · 6', konsola: 'Sensory',

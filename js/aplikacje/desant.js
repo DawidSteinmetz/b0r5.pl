@@ -53,7 +53,7 @@ export default {
       const x = obserwowany(); if (!x) return;
       const o = x.oddzial;
       doKuli({ typ: 'oddzial', teraz: teraz(), okret: d.okret.nazwa, niebo: x.planeta_id === d.planeta?.id ? d.niebo : null, nazwa: x.nazwa, prom: { x: x.x, y: x.y }, lot: { ladowanie: x.ladowanie, etapy: x.etapy },
-        oddzial: o ? { x: o.x, y: o.y, rozkaz: o.rozkaz, baza: o.baza || null, grupy: o.grupy || null, okopy: o.okopy || [] } : null, przy_okrecie: x.przy_okrecie, lacznosc: !!x.lacznosc,
+        oddzial: o ? { x: o.x, y: o.y, rozkaz: o.rozkaz, baza: o.baza || null, grupy: o.grupy || null, okopy: o.okopy || [], questy: o.questy || {}, kolejka: o.kolejka || [] } : null, przy_okrecie: x.przy_okrecie, lacznosc: !!x.lacznosc,
         odmowa: wRozkazie ? 'Rozkaz w drodze.' : o ? o.odmowa : 'Oddział opuszcza Sentinela.', wDrodze: wRozkazie, prowadzi: d.rozkazy || !!o?.porucznik?.ja });
     };
 
@@ -112,13 +112,17 @@ export default {
       if (q.typ === 'podzial') {                                 // drużyny odchodzą z grupy jako nowa grupa
         dane.druzyny = (Array.isArray(q.druzyny) ? q.druzyny : []).map(Number);
         powod = await rozkaz('desant_podziel', dane, () => `${kto}: drużyny ${dane.druzyny.map((i) => i + 1).join(', ')} odchodzą jako osobna grupa.`);
+      } else if (q.typ === 'quest') {                           // grupa dotarła do celu questa: serwer sprawdza meldunek
+        for (const pole of ['quest', 'ziarno', 'w']) dane[pole] = q[pole];
+        powod = await rozkaz('desant_quest', dane, () => `${kto}: odnaleziony wrak statku Jedi. Drużyny zdobywają doświadczenie.`);
       } else if (q.typ === 'polacz') {
         dane.do = Number(q.do);
         powod = await rozkaz('desant_polacz', dane, () => `${kto} dołącza do grupy ${dane.do + 1}.`);
       } else {
         dane.rodzaj = String(q.rodzaj || '');
         for (const pole of ['x', 'y', 'trasa', 'pas']) if (q[pole] !== undefined) dane[pole] = q[pole];
-        powod = await rozkaz('desant_rozkaz', dane, () => (dane.rodzaj === 'stoj' ? `${kto}: grupa staje.` : `${kto}: ${ROZKAZY[dane.rodzaj] || 'rozkaz'}. Rozkaz przyjęty.`));
+        if (q.kolejka) dane.kolejka = true;                       // Shift: po bieżącym rozkazie
+        powod = await rozkaz('desant_rozkaz', dane, () => (dane.rodzaj === 'stoj' ? `${kto}: grupa staje.` : `${kto}: ${ROZKAZY[dane.rodzaj] || 'rozkaz'}. ${dane.kolejka ? 'Rozkaz w kolejce.' : 'Rozkaz przyjęty.'}`));
       }
       if (zywy) doKuli({ typ: 'odpowiedz', blad: powod || null });
     }
@@ -218,7 +222,22 @@ export default {
         wybor ? h('div.rzad', wybor, h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
           if (wybor.value !== (o.porucznik?.login || '')) rozkaz('desant_porucznik', { id: x.id, login: wybor.value }, () => (wybor.value ? `${x.nazwa}: oddział przejmuje porucznik.` : `${x.nazwa}: oddziałem dowodzi kapitan.`));
         } }, 'Przydziel'))
-          : h('div.desant-wiersz', h('span', 'Porucznik'), h('b', o.porucznik ? (o.porucznik.ja ? 'Ty' : o.porucznik.postac) : 'nie wyznaczono')));
+          : h('div.desant-wiersz', h('span', 'Porucznik'), h('b', o.porucznik ? (o.porucznik.ja ? 'Ty' : o.porucznik.postac) : 'nie wyznaczono')),
+        druzynyXp(x));
+    }
+    // Doświadczenie drużyn Sentinela (XP za rozkazy i questy, poziom przyspiesza grupę). MG może dać premię.
+    function druzynyXp(x) {
+      const lista = x.oddzial?.druzyny_xp; if (!lista?.length) return null;
+      const opis = lista.map((q) => `dr. ${q.dr + 1} · poz. ${q.poziom} · ${q.xp}${q.nastepny ? `/${q.nastepny}` : ''} XP`).join('\n');
+      if (d.rola !== 'mg') return h('div.desant-grupy.slaby', opis);
+      const dr = h('select', { 'aria-label': 'Drużyny' }, h('option', { value: 'all' }, 'wszystkie drużyny'), ...lista.map((q) => h('option', { value: q.dr }, `drużyna ${q.dr + 1}`)));
+      const xp = h('input', { type: 'number', min: -500, max: 1000, step: 5, value: 50, 'aria-label': 'XP', style: 'width:5em' });
+      const powod = h('input', { type: 'text', maxlength: 160, placeholder: 'Powód premii', 'aria-label': 'Powód premii' });
+      return h('div', h('div.desant-grupy.slaby', opis),
+        h('div.rzad', dr, xp, powod, h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
+          const druzyny = dr.value === 'all' ? lista.map((q) => q.dr) : [Number(dr.value)];
+          rozkaz('desant_xp_premia', { id: x.id, druzyny, xp: Number(xp.value), powod: powod.value }, () => `${x.nazwa}: premia ${xp.value} XP przyznana.`);
+        } }, 'Premia XP')));
     }
     // W locie „Podążaj za”, po lądowaniu „Obserwuj oddział”. To ten sam widok, więc lądowanie ogląda się bez przerwy.
     function przyciskPodgladu(x) {
@@ -324,7 +343,7 @@ export default {
       if (e.data.typ === 'gotowa') nawigacjaDoKuli();
       if (e.data.typ === 'punkt' && nav.punkt && d.rozkazy && !wRozkazie && Number.isFinite(e.data.x) && Number.isFinite(e.data.y)) { ustawWsp(e.data.x, e.data.y); policzKurs(); }
       if (e.data.typ === 'gotowa') { if (podglad) daneOddzialu(); else { znaczniki(); if (!cel) doKuli({ typ: 'bez_celu' }); } }
-      if (['rozkaz', 'podzial', 'polacz'].includes(e.data.typ) && podglad) rozkazOddzialu(e.data);
+      if (['rozkaz', 'podzial', 'polacz', 'quest'].includes(e.data.typ) && podglad) rozkazOddzialu(e.data);
       if (e.data.typ === 'skan' && d.odmowa) wczytaj();             // pierwszy skan odblokowuje desant
       if (e.data.typ === 'cel' && !podglad && Number.isFinite(e.data.x) && Number.isFinite(e.data.y)) {
         if (!d.rozkazy || d.odmowa || !d.sentinele.w_hangarze || wRozkazie) { doKuli({ typ: 'bez_celu' }); return; }

@@ -30,7 +30,8 @@ const ODDZIAL_TRASA_M = 12000.0;
 const ODDZIAL_PRZY_PROMIE_M = 60.0;                 // tak blisko promu oddział może wejść na pokład
 const ODDZIAL_BUDOWA_PROMIEN_M = ['baza' => 100.0, 'okop' => 25.0];   // tak blisko zaczętej bazy albo okopów oddział je dokańcza
 const ODDZIAL_DRUZYN = 6;                           // drużyny po 12 szturmowców; dowodzenie (3 osoby) zawsze w grupie 0
-const ODDZIAL_LACZENIE_M = 60.0;                    // tak blisko muszą stać grupy, żeby się połączyć
+const ODDZIAL_LACZENIE_M = 60.0;
+const ODDZIAL_KOLEJKA = 8;                           // najwięcej rozkazów czekających w kolejce grupy (Shift)                    // tak blisko muszą stać grupy, żeby się połączyć
 
 function oddzialy_dostepne(): bool
 {
@@ -107,12 +108,25 @@ function oddzial_na_trasie(array $punkty, float $f): array
     return $punkty[count($punkty) - 1];
 }
 
-function oddzial_ostatni_rozkaz(int $desantId, int $grupa = 0): ?array
+// Ostatni rozkaz grupy wydany do chwili $t (rozkazy z kolejki mają wydano_utc w przyszłości); bez $t: ostatni w ogóle.
+function oddzial_ostatni_rozkaz(int $desantId, int $grupa = 0, ?int $t = null): ?array
 {
     $g = grupy_dostepne();
-    $q = polaczenie_bazy()->prepare('SELECT * FROM desanty_rozkazy WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' ORDER BY id DESC LIMIT 1');
-    $q->execute($g ? [$desantId, $grupa] : [$desantId]);
+    $q = polaczenie_bazy()->prepare('SELECT * FROM desanty_rozkazy WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ($t !== null ? ' AND wydano_utc<=?' : '') . ' ORDER BY wydano_utc DESC, id DESC LIMIT 1');
+    $q->execute(array_merge([$desantId], $g ? [$grupa] : [], $t !== null ? [czas_utc($t)] : []));
     return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+// Kolejka grupy w chwili $t (Shift przy rozkazie): rozkazy, które zaczną się po bieżącym, [{rodzaj, x, y, kx, ky, od}].
+function oddzial_kolejka(int $desantId, int $grupa, int $t): array
+{
+    $g = grupy_dostepne();
+    $q = polaczenie_bazy()->prepare('SELECT rodzaj, cel_x, cel_y, wydano_utc FROM desanty_rozkazy WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' AND wydano_utc>? AND przerwano_utc IS NULL ORDER BY wydano_utc, id');
+    $q->execute(array_merge([$desantId], $g ? [$grupa] : [], [czas_utc($t)]));
+    return array_map(function (array $r): array {                   // kx, ky: gdzie grupa skończy ten rozkaz
+        $p = oddzial_przebieg($r, PHP_INT_MAX);
+        return ['rodzaj' => $r['rodzaj'], 'x' => (float) $r['cel_x'], 'y' => (float) $r['cel_y'], 'kx' => round($p['x'], 1), 'ky' => round($p['y'], 1), 'od' => $p['od']];
+    }, $q->fetchAll(PDO::FETCH_ASSOC));
 }
 
 // Rozkaz z bazy w chwili $t: {start, trasa, pas, od, narada_do, marsz_do, do, koniec, faza, x, y}. faza: narada, marsz, zadanie, koniec.
@@ -139,15 +153,16 @@ function oddzial_przebieg(array $r, int $t): array
 // krycie, okop), oboz. Bez rozkazu, po wykonaniu rozkazu i po odlocie okrętu grupa zakłada obóz, patroluje i czeka.
 function oddzial_stan(array $d, int $t, bool $przyOkrecie, int $grupa = 0): array
 {
-    $r = oddzialy_dostepne() ? oddzial_ostatni_rozkaz((int) $d['id'], $grupa) : null;
-    if (!$r) return ['x' => (float) $d['cel_x'], 'y' => (float) $d['cel_y'], 'stan' => 'oboz', 'od' => czas_z_utc($d['ladowanie_utc']), 'rozkaz' => null];
+    $r = oddzialy_dostepne() ? oddzial_ostatni_rozkaz((int) $d['id'], $grupa, $t) : null;
+    if (!$r) return ['x' => (float) $d['cel_x'], 'y' => (float) $d['cel_y'], 'stan' => 'oboz', 'od' => czas_z_utc($d['ladowanie_utc']), 'rozkaz' => null, 'kolejka' => []];
     $p = oddzial_przebieg($r, $t);
     $wToku = $p['faza'] !== 'koniec';
     $trzyma = !$wToku && $przyOkrecie && $r['przerwano_utc'] === null && in_array($r['rodzaj'], ODDZIAL_TRZYMA, true);
     return ['x' => round($p['x'], 2), 'y' => round($p['y'], 2), 'stan' => $wToku ? 'rozkaz' : ($trzyma ? 'trzyma' : 'oboz'), 'od' => $wToku ? $p['od'] : $p['koniec'],
         'rozkaz' => $wToku || $trzyma ? ['id' => (int) $r['id'], 'rodzaj' => $r['rodzaj'], 'x' => (float) $r['cel_x'], 'y' => (float) $r['cel_y'],
             'od_porucznika' => (bool) $r['od_porucznika'], 'trasa' => $p['trasa'], 'pas' => $p['pas'], 'od' => $p['od'],
-            'narada_do' => $p['narada_do'], 'marsz_do' => $p['marsz_do'], 'do' => $p['do']] : null];
+            'narada_do' => $p['narada_do'], 'marsz_do' => $p['marsz_do'], 'do' => $p['do']] : null,
+        'kolejka' => $wToku ? oddzial_kolejka((int) $d['id'], $grupa, $t) : []];
 }
 
 // Budowy oddziału w chwili $t, od najstarszej: {x, y, zrobione_s, w_toku, od, do, postep, gotowa}. $rodzaj: baza albo okop.
@@ -163,12 +178,13 @@ function oddzial_budowy(array $d, int $t, string $rodzaj = 'baza'): array
     $budowy = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $p = oddzial_przebieg($r, $t);
+        if ($p['od'] > $t) continue;                                 // z kolejki, jeszcze się nie zaczął
         $miejsce = [(float) $r['cel_x'], (float) $r['cel_y']];
         $i = null;
         foreach ($budowy as $k => $b) if (oddzial_odleglosc([$b['x'], $b['y']], $miejsce) <= ODDZIAL_BUDOWA_PROMIEN_M[$rodzaj]) { $i = $k; break; }
         if ($i === null) { $budowy[] = ['x' => $miejsce[0], 'y' => $miejsce[1], 'zrobione_s' => 0, 'w_toku' => false, 'od' => null, 'do' => null]; $i = array_key_last($budowy); }
-        $budowy[$i]['zrobione_s'] += (int) max(0, min($t, $p['koniec']) - $p['marsz_do']);
-        if ($p['faza'] !== 'koniec') { $budowy[$i]['w_toku'] = true; $budowy[$i]['od'] = $p['do'] - $calosc; $budowy[$i]['do'] = $p['do']; }
+        $budowy[$i]['zrobione_s'] += (int) floor(max(0, min($t, $p['koniec']) - $p['marsz_do']) * (float) ($r['tempo'] ?? 1));   // tempo: poziom drużyn
+        if ($p['faza'] !== 'koniec') { $budowy[$i]['w_toku'] = true; $budowy[$i]['od'] = $p['do'] - (int) ceil($calosc / (float) ($r['tempo'] ?? 1)); $budowy[$i]['do'] = $p['do']; }
     }
     foreach ($budowy as &$b) {
         $b['zrobione_s'] = min($calosc, $b['zrobione_s']);
@@ -228,7 +244,7 @@ function oddzial_widok(array $u, ?string $rola, array $d, bool $przyOkrecie, int
     foreach (oddzial_grupy($d) as $nr => $maska) {
         $s = $nr === 0 ? $stan : oddzial_stan($d, $t, $przyOkrecie, $nr);
         $dr = oddzial_druzyny_listy($maska);
-        $grupy[] = ['nr' => $nr, 'druzyny' => $dr, 'ludzie' => 12 * count($dr) + ($nr === 0 ? 3 : 0)] + $s
+        $grupy[] = ['nr' => $nr, 'druzyny' => $dr, 'ludzie' => 12 * count($dr) + ($nr === 0 ? 3 : 0), 'poziom' => xp_grupa($d, $maska)['poziom']] + $s
             + ['odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $s, $przyOkrecie, $t) : null];
     }
     $okopy = array_map(fn($b) => ['x' => $b['x'], 'y' => $b['y'], 'postep' => $b['postep'], 'gotowe' => $b['gotowa']], oddzial_budowy($d, $t, 'okop'));
@@ -239,7 +255,7 @@ function oddzial_widok(array $u, ?string $rola, array $d, bool $przyOkrecie, int
             if (mb_strtolower((string) $k['login']) === mb_strtolower($porucznik['login'])) $porucznik['postac'] = (string) ($k['postac'] ?? $k['login']);
         }
     }
-    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'grupy' => $grupy, 'okopy' => $okopy, 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem: baza nie ma rozkazów oddziałów (zaimportuj SQL/hololink/035_desant_oddzialy.sql).'];
+    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'grupy' => $grupy, 'okopy' => $okopy, 'druzyny_xp' => xp_widok($d), 'questy' => xp_questy($d), 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem: baza nie ma rozkazów oddziałów (zaimportuj SQL/hololink/035_desant_oddzialy.sql).'];
 }
 
 // Czy cały oddział, każda grupa, jest przy promie i nie wykonuje rozkazu (warunek powrotu na okręt). Trzymany kordon
@@ -299,11 +315,11 @@ function oddzial_z_blokada(int $id, callable $fn): void
 
 // Wstawia rozkaz grupy. $tu: gdzie grupa jest, $cel, trasa marszu i pas przeczesywania, czasy etapów w sekundach.
 function oddzial_zapisz_rozkaz(array $d, int $grupa, string $rodzaj, array $tu, array $cel, array $trasa, array $pas, string $login, bool $odPorucznika,
-    int $teraz, int $narada, int $marsz, int $zadanie): void
+    int $teraz, int $narada, int $marsz, int $zadanie, float $tempo = 1.0): void
 {
-    $g = grupy_dostepne();
-    polaczenie_bazy()->prepare('INSERT INTO desanty_rozkazy (desant_id, ' . ($g ? 'grupa, ' : '') . 'rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s)
-        VALUES (?, ' . ($g ? '?, ' : '') . '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([(int) $d['id']], $g ? [$grupa] : [], [$rodzaj, round($tu[0], 1), round($tu[1], 1),
+    $g = grupy_dostepne(); $x = $g && xp_dostepne();
+    polaczenie_bazy()->prepare('INSERT INTO desanty_rozkazy (desant_id, ' . ($g ? 'grupa, ' : '') . ($x ? 'tempo, ' : '') . 'rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s)
+        VALUES (?, ' . ($g ? '?, ' : '') . ($x ? '?, ' : '') . '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([(int) $d['id']], $g ? [$grupa] : [], $x ? [$tempo] : [], [$rodzaj, round($tu[0], 1), round($tu[1], 1),
         round($cel[0], 1), round($cel[1], 1), json_encode(['m' => $trasa, 'p' => $pas]), $login, $odPorucznika ? 1 : 0, czas_utc($teraz), $narada, $marsz, $zadanie]));
 }
 
@@ -311,6 +327,8 @@ function oddzial_zapisz_rozkaz(array $d, int $grupa, string $rodzaj, array $tu, 
 function oddzial_przerwij(array $d, int $grupa, int $teraz): void
 {
     $g = grupy_dostepne();
+    polaczenie_bazy()->prepare('DELETE FROM desanty_rozkazy WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' AND wydano_utc>?')   // kolejka przepada
+        ->execute($g ? [(int) $d['id'], $grupa, czas_utc($teraz)] : [(int) $d['id'], czas_utc($teraz)]);
     polaczenie_bazy()->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' AND przerwano_utc IS NULL')
         ->execute($g ? [czas_utc($teraz), (int) $d['id'], $grupa] : [czas_utc($teraz), (int) $d['id']]);
 }
@@ -335,11 +353,22 @@ function oddzial_rozkaz(array $u, array $we): never
     oddzial_z_blokada((int) ($we['id'] ?? 0), function (array $d) use ($u, $we, $teraz, &$okret): void {
         $okret = (int) $d['okret_id'];
         $grupa = (int) ($we['grupa'] ?? 0);
-        [$rola, , , $stan] = oddzial_przed_rozkazem($u, $d, $grupa, $teraz);
+        [$rola, , $grupy, $stan] = oddzial_przed_rozkazem($u, $d, $grupa, $teraz);
+        $tempo = xp_grupa($d, $grupy[$grupa])['tempo'];                // doświadczenie drużyn przyspiesza grupę
         $rodzaj = (string) ($we['rodzaj'] ?? '');
         if ($rodzaj !== 'stoj' && !in_array($rodzaj, ODDZIAL_ROZKAZY, true)) blad('Nieznany rozkaz.');
         if ($rodzaj === 'stoj') { oddzial_przerwij($d, $grupa, $teraz); return; }
         $zadanie = ODDZIAL_ZADANIE_S[$rodzaj];
+        // Shift: rozkaz do kolejki. Zaczyna się, gdy skończy się ostatni rozkaz grupy, w miejscu, w którym ten się kończy.
+        $od = $teraz;
+        if (!empty($we['kolejka'])) {
+            $ogon = oddzial_ostatni_rozkaz((int) $d['id'], $grupa);
+            $po = $ogon && $ogon['przerwano_utc'] === null ? oddzial_przebieg($ogon, PHP_INT_MAX) : null;
+            if ($po && $po['do'] > $teraz) {
+                if (count(oddzial_kolejka((int) $d['id'], $grupa, $teraz)) >= ODDZIAL_KOLEJKA) blad('Kolejka grupy jest pełna (' . ODDZIAL_KOLEJKA . ' rozkazów).', 409);
+                $od = $po['do']; $stan['x'] = $po['x']; $stan['y'] = $po['y'];
+            }
+        }
         if ($rodzaj === 'baza') {
             $b = oddzial_baza($d, $teraz);
             if ($b && ($b['gotowa'] || $b['w_toku'])) blad($b['gotowa'] ? 'Oddział ma już bazę z nadajnikiem.' : 'Oddział właśnie stawia bazę.', 409);
@@ -378,9 +407,9 @@ function oddzial_rozkaz(array $u, array $we): never
                 if (!$pas) blad('Tego terenu nie da się przeczesać. Wskaż inne miejsce.', 409);
             }
         }
-        oddzial_przerwij($d, $grupa, $teraz);
-        oddzial_zapisz_rozkaz($d, $grupa, $rodzaj, $tu, $cel, $trasa, $pas, (string) $u['login'], !in_array($rola, ['mg', 'kapitan', 'zastepca'], true), $teraz,
-            ODDZIAL_NARADA_S, (int) ceil($dl / ODDZIAL_V_MARSZ), max(1, $zadanie) + (int) ceil($dlPas / ODDZIAL_V_PRZECZES));
+        if ($od === $teraz) oddzial_przerwij($d, $grupa, $teraz);
+        oddzial_zapisz_rozkaz($d, $grupa, $rodzaj, $tu, $cel, $trasa, $pas, (string) $u['login'], !in_array($rola, ['mg', 'kapitan', 'zastepca'], true), $od,
+            (int) ceil(ODDZIAL_NARADA_S / $tempo), (int) ceil($dl / (ODDZIAL_V_MARSZ * $tempo)), (int) ceil(max(1, $zadanie) / $tempo) + (int) ceil($dlPas / (ODDZIAL_V_PRZECZES * $tempo)), $tempo);
     });
     odpowiedz(desant_stan($u, $okret, $teraz));
 }
@@ -433,13 +462,15 @@ function oddzial_polacz(array $u, array $we): never
         // Znika grupa inna niż 0; jeśli łączy się grupa 0, to ona zostaje i przejmuje rozkaz drugiej.
         [$zostaje, $znika] = $doGrupy === 0 || $grupa === 0 ? [0, $grupa === 0 ? $doGrupy : $grupa] : [$doGrupy, $grupa];
         $db = polaczenie_bazy();
-        $r = $grupa === 0 ? oddzial_ostatni_rozkaz((int) $d['id'], $znika) : null;   // odczyt przed przerwaniem
+        $r = $grupa === 0 ? oddzial_ostatni_rozkaz((int) $d['id'], $znika, $teraz) : null;   // odczyt przed przerwaniem (kolejka przepada)
         oddzial_przerwij($d, $znika, $teraz);
         if ($grupa === 0) {                                          // grupa 0 dołącza do innej: przejmuje jej rozkaz i miejsce
             oddzial_przerwij($d, 0, $teraz);
             if ($r) {
-                $db->prepare('INSERT INTO desanty_rozkazy (desant_id, grupa, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s, przerwano_utc)
-                    SELECT desant_id, 0, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s, NULL FROM desanty_rozkazy WHERE id=?')
+                // Kopia z XP: skończony rozkaz już dał (albo da) XP oryginałem, przerwany oryginał nie da nic, więc XP daje kopia.
+                $x = xp_dostepne(); $skonczony = oddzial_przebieg($r, $teraz)['faza'] === 'koniec';
+                $db->prepare('INSERT INTO desanty_rozkazy (desant_id, grupa, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s, przerwano_utc' . ($x ? ', tempo, xp_utc' : '') . ')
+                    SELECT desant_id, 0, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s, NULL' . ($x ? ', tempo, ' . ($skonczony ? 'UTC_TIMESTAMP()' : 'NULL') : '') . ' FROM desanty_rozkazy WHERE id=?')
                     ->execute([(int) $r['id']]);
                 if ($r['przerwano_utc'] !== null) $db->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=? AND grupa=0 AND przerwano_utc IS NULL')
                     ->execute([$r['przerwano_utc'], (int) $d['id']]);

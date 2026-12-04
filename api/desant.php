@@ -7,6 +7,7 @@
 //   POST api/?a=desant_powrot {id}                          powrót Sentinela z powierzchni do hangaru
 //   POST api/?a=desant_zastepca {okret, login}              kapitan wyznacza pierwszego oficera (pusty login: odwołuje)
 //   POST api/?a=mg_desant_zakaz {planeta_id, zakaz}         (MG) rozkaz „nie desantować się na tej planecie”
+//   Rozkazy oddziałów: api/desant_oddzial.php, doświadczenie drużyn: api/desant_xp.php.
 //
 // Sentinele są wyposażeniem hangaru (mapa_floty_jednostki.sentinel_liczba). Etap lotu zawsze wynika z czasów zapisanych
 // przy starcie, więc jest ten sam dla wszystkich i nie zależy od tego, kto ma otwartą grę. x, y: metry świata gry
@@ -15,6 +16,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/desant_oddzial.php';
+require_once __DIR__ . '/desant_xp.php';
 
 const DESANT_HANGAR_S = 120;                  // wyjście z hangaru albo wejście do niego
 const DESANT_PRZELOT_S = [60, 300];           // przelot po orbicie nad cel: najbliżej i na drugą stronę planety
@@ -230,6 +232,8 @@ function desant_domknij(): void
     if (!desant_dostepny()) return;
     $db = polaczenie_bazy();
     $teraz = czas_teraz();
+    try { xp_rozlicz($teraz); }                                     // XP drużyn za ukończone rozkazy, przed zamknięciem powrotów
+    catch (Throwable $e) { dziennik_bledow('XP drużyn: ' . $e->getMessage()); }
     $q = $db->prepare('SELECT id, okret_id, numer, planeta_id, cel_x, cel_y, wydal_login, ladowanie_utc FROM desanty WHERE aktywny=1 AND wyladowano=0 AND ladowanie_utc<=? ORDER BY ladowanie_utc, id');
     $q->execute([czas_utc($teraz)]);
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $d) {
@@ -405,6 +409,7 @@ function desant_powrot(array $u, array $we): never
         if (!oddzial_gotowy_do_powrotu($w, $teraz)) blad('Oddział musi najpierw wrócić pod prom.', 409);
         $db = polaczenie_bazy();
         if (oddzialy_dostepne()) {                                   // zwija trzymany kordon
+            $db->prepare('DELETE FROM desanty_rozkazy WHERE desant_id=? AND wydano_utc>?')->execute([(int) $w['id'], czas_utc($teraz)]);   // kolejki przepadają
             $db->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=? AND przerwano_utc IS NULL')->execute([czas_utc($teraz), (int) $w['id']]);
         }
         $db->prepare('UPDATE desanty SET powrot_od_utc=?, powrot_do_utc=? WHERE id=?')->execute([czas_utc($teraz), czas_utc($teraz + $c['razem']), (int) $w['id']]);
@@ -435,7 +440,7 @@ function desant_wyznacz_zastepce(array $u, array $we): never
 
 function obsluz_desant(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['desant_stan', 'desant_plan', 'desant_start', 'desant_powrot', 'desant_zastepca', 'desant_rozkaz', 'desant_porucznik', 'desant_podziel', 'desant_polacz', 'mg_desant_zakaz'], true)) return;
+    if (!in_array($akcja, ['desant_stan', 'desant_plan', 'desant_start', 'desant_powrot', 'desant_zastepca', 'desant_rozkaz', 'desant_porucznik', 'desant_podziel', 'desant_polacz', 'desant_quest', 'desant_xp_premia', 'mg_desant_zakaz'], true)) return;
     if ($post === in_array($akcja, ['desant_stan', 'desant_plan'], true)) blad('Zła metoda.', 405);
     $u = $akcja === 'mg_desant_zakaz' ? wymagaj_mg() : wymagaj_logowania();
     if (!desant_dostepny()) {
@@ -469,10 +474,13 @@ function obsluz_desant(string $akcja, bool $post): void
     if ($akcja === 'desant_start') desant_start($u, $we);
     if ($akcja === 'desant_powrot') desant_powrot($u, $we);
     if (in_array($akcja, ['desant_rozkaz', 'desant_porucznik', 'desant_podziel', 'desant_polacz'], true) && !oddzialy_dostepne()) blad('Zaimportuj SQL/hololink/035_desant_oddzialy.sql.', 503);
-    if (in_array($akcja, ['desant_podziel', 'desant_polacz'], true) && !grupy_dostepne()) blad('Zaimportuj SQL/hololink/041_desant_grupy.sql.', 503);
+    if (in_array($akcja, ['desant_podziel', 'desant_polacz', 'desant_quest', 'desant_xp_premia'], true) && !grupy_dostepne()) blad('Zaimportuj SQL/hololink/041_desant_grupy.sql.', 503);
+    if (in_array($akcja, ['desant_quest', 'desant_xp_premia'], true) && !xp_dostepne()) blad('Zaimportuj SQL/hololink/042_oddzialy_xp.sql.', 503);
     if ($akcja === 'desant_rozkaz') oddzial_rozkaz($u, $we);
     if ($akcja === 'desant_porucznik') oddzial_wyznacz_porucznika($u, $we);
     if ($akcja === 'desant_podziel') oddzial_podziel($u, $we);
     if ($akcja === 'desant_polacz') oddzial_polacz($u, $we);
+    if ($akcja === 'desant_quest') oddzial_quest($u, $we);
+    if ($akcja === 'desant_xp_premia') oddzial_xp_premia($u, $we);
     desant_wyznacz_zastepce($u, $we);
 }

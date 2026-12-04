@@ -740,6 +740,29 @@ rozkaz, miejsce i obóz z patrolem (`oddzial_stan(..., $grupa)`).
 **Panel rozkazów** ma 12 ikon w siatce 2×6, na wąskim ekranie (do 560 px) 3×4. Klawisze 1–9 i 0 to pierwsze dziesięć ikon.
 Przycisk w nagłówku zwija panel do jednej linii stanu (zapamiętane w `localStorage.oddzialZwiniety`).
 
+**Kolejka rozkazów (Shift).** Rozkaz wydany z wciśniętym Shiftem, gdy grupa wykonuje rozkaz, idzie do kolejki (`kolejka`
+w `desant_rozkaz`). Serwer zapisuje go z `wydano_utc` równym końcowi ostatniego rozkazu grupy i ze startem tam, gdzie ten
+się kończy; trasę scena liczy od tego miejsca (`kolejkaOgon`). Stan liczy się z ostatniego rozkazu wydanego do danej chwili
+(`oddzial_ostatni_rozkaz(..., $t)`), więc kolejka biegnie sama, także bez otwartej konsoli. Z Shiftem cel rozkazu zostaje
+uzbrojony: kolejne kliknięcia dokładają rozkazy (np. przeczesanie kilku miejsc po kolei). Najwyżej 8 rozkazów czeka
+(`ODDZIAL_KOLEJKA`); rozkaz bez Shifta, „Stój”, łączenie grup i powrót na okręt kasują kolejkę.
+
+**Przeczesywanie a woda.** Pas tyraliery idzie tylko po suchym lądzie (`pasPrzeczesania`). Gdzie linia przez koło wchodzi
+do wody, grupa obchodzi ją brzegiem (`planTrasy(..., sucho)`, bez brodów) do miejsca, gdzie linia znów wychodzi na ląd.
+Gdy brzegiem się nie da (wyspa, obejście ponad 4 promienie), pas kończy się na ostatnim suchym kawałku.
+
+**Doświadczenie drużyn (migracja 136, `api/desant_xp.php`).** XP zdobywa drużyna Sentinela (okręt, numer, drużyna 0–5) i
+zachowuje je między desantami (`oddzialy_xp`, suma wpisów).
+- Ukończony rozkaz w terenie daje drużynom grupy stałą kwotę (`ODDZIAL_XP_ROZKAZ`: marsz 5, przeczesanie 15, skan 10,
+  baza 30, okop 15, kordon/obrona/krycie 5, powrót 3). Przerwany nie daje nic. Rozlicza `xp_rozlicz` w `desant_domknij`
+  (`desanty_rozkazy.xp_utc`).
+- Quest: grupa, której szturmowiec podejdzie na 40 m do wraku Jedi, melduje go z widoku oddziału (`desant_quest`); serwer
+  sprawdza żeton wraku i planetę, daje 100 XP raz na drużynę i zapisuje znalazcę wraku. Inne questy: premia MG w konsoli
+  Desant (`desant_xp_premia`, od −500 do 1000 XP z powodem).
+- Poziomy od progów 0/100/250/500/1000 XP (1–5). Poziom grupy to średni poziom jej drużyn (w dół); grupa jest szybsza o 8%
+  za poziom ponad pierwszy (narada, marsz, przeczesywanie, budowa, kopanie; `desanty_rozkazy.tempo`), a jej skan i koło
+  przeczesania sięgają o 10% dalej za poziom.
+
 **Widok oddziału** („Obserwuj oddział”) to ta sama ramka z `&widok=oddzial` (`ODDZIAL`). `oddzialKrok` ustawia szyk według
 czasu serwera, a szturmowcy dochodzą na miejsca jak w rozdz. 16. Po otwarciu widoku albo dłuższej przerwie oddział
 pojawia się od razu tam, gdzie powinien być. Ikony rozkazów, narada i prowadzenie szturmowca (V, dla dowodzących)

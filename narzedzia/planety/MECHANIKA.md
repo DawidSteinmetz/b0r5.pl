@@ -710,10 +710,35 @@ galaktyki, poza czasem, gdy okręt jest w nadprzestrzeni (`desant_lacznosc`, `de
 bazę oddział przyjmuje rozkazy i trzyma pozycje jak przy okręcie, a konsola Desant pokazuje go w „Obserwuj oddział” na
 kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem nadal wymaga okrętu na orbicie.
 - Bazę wylicza się z `desanty_rozkazy` (`oddzial_baza`): gotowa jest wtedy, gdy rozkaz „baza” trwał do końca, zanim przerwał
-  go inny rozkaz. Przerwana budowa przepada. Nowa tabela ani kolumna nie są potrzebne (`rodzaj` to VARCHAR).
+  go inny rozkaz. Przerwana budowa nie przepada: rozkazy „baza” w promieniu 100 m (`ODDZIAL_BAZA_PROMIEN_M`) to jedna
+  budowa (`oddzial_budowy`), a nowy rozkaz „baza” w tym miejscu trwa tylko tyle, ile brakuje do 20 minut. Postęp wynika z
+  zapisanych rozkazów, więc nowa tabela ani kolumna nie są potrzebne (`rodzaj` to VARCHAR).
 - Oddział ma najwyżej jedną bazę. Baza zostaje na miejscu, gdy oddział odejdzie, i znika, gdy desant wróci na okręt.
 - Na kuli i zdjęciu z orbity baza ma pomarańczowy znacznik (kwadrat z masztem, w budowie sam obrys), na holomapie
   romb „BAZA”. W widoku oddziału maszt rośnie z postępem budowy; nocą bazę i obóz oświetlają reflektory.
+
+**Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
+grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy
+„okop” do 25 m od siebie to jedno miejsce, przerwane kopanie zachowuje postęp, a okopy zostają w terenie, gdy grupa
+odejdzie. Grupa, która wraca do okopów (do 25 m), obsadza je od razu, a do niedokończonych dokopuje tylko brakujący czas.
+Na ziemi okopy to pierścień worków z piaskiem wokół miejsca (`workiOkopow`), który rośnie z postępem.
+
+**Grupy (migracja 135).** Oddział Sentinela dzieli się na grupy z całych drużyn: najmniejsza grupa to drużyna
+(12 szturmowców), dowodzenie (3 osoby) zostaje w grupie 0. `desanty_grupy` trzyma maskę drużyn każdej grupy, a
+`desanty_rozkazy.grupa` mówi, której grupy dotyczy rozkaz; bez wierszy oddział jest jedną grupą 0. Każda grupa ma własny
+rozkaz, miejsce i obóz z patrolem (`oddzial_stan(..., $grupa)`).
+- Podział (`desant_podziel`): wskazane drużyny odchodzą jako nowa grupa i stają tam, gdzie grupa jest (wiersz rozkazu
+  „podzial” bez czasu). Grupa macierzysta wykonuje dalej swój rozkaz.
+- Łączenie (`desant_polacz`): grupy stojące najwyżej 60 m od siebie. Znika grupa inna niż 0; gdy grupa 0 dołącza do
+  innej, przejmuje jej rozkaz. Ostatnie łączenie usuwa wiersze grup.
+- Powrót na okręt wymaga, żeby każda grupa stała przy promie (`oddzial_gotowy_do_powrotu`).
+- Baza i okopy są wspólne dla oddziału: liczą się rozkazy wszystkich grup.
+- W widoku oddziału każda grupa ma własny stan symulacji (`grupySceny`, `od` podmieniany w `npcKrok`); wybrana grupa
+  (konsola.wybrana) idzie ostatnia, więc panel, kamera i dziennik pokazują ją. Panel ma wybór grupy, „Dołącz do grupy”
+  dla grup w zasięgu i 12. ikonę „Podzielić grupę” (wybór drużyn). Rozkazy idą do wybranej grupy.
+
+**Panel rozkazów** ma 12 ikon w siatce 2×6, na wąskim ekranie (do 560 px) 3×4. Klawisze 1–9 i 0 to pierwsze dziesięć ikon.
+Przycisk w nagłówku zwija panel do jednej linii stanu (zapamiętane w `localStorage.oddzialZwiniety`).
 
 **Widok oddziału** („Obserwuj oddział”) to ta sama ramka z `&widok=oddzial` (`ODDZIAL`). `oddzialKrok` ustawia szyk według
 czasu serwera, a szturmowcy dochodzą na miejsca jak w rozdz. 16. Po otwarciu widoku albo dłuższej przerwie oddział

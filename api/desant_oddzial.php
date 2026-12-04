@@ -4,24 +4,33 @@
 //
 //   POST api/?a=desant_rozkaz {id, rodzaj, x?, y?, trasa?, pas?}   rozkaz dla oddziału jednego Sentinela
 //   POST api/?a=desant_porucznik {id, login}                       kapitan oddaje oddział graczowi (pusty login: odwołuje)
+//   POST api/?a=desant_podziel {id, grupa, druzyny: [0..5]}         z grupy odchodzą wskazane drużyny jako nowa grupa
+//   POST api/?a=desant_polacz {id, grupa, do}                       grupa dołącza do grupy „do” (stoją najwyżej 60 m od siebie)
 //
 // Każdy Sentinel to osobny oddział. Serwer zapisuje rozkaz, trasę i czasy, a miejsce i stan oddziału zawsze z nich wynikają,
 // więc oddział działa bez otwartej konsoli i tak samo dla wszystkich. Trasę po terenie liczy przeglądarka (serwer nie zna
 // terenu). Serwer sprawdza jej odstępy i długość oraz sam liczy czas marszu.
+//
+// Grupy (migracja 135): oddział można dzielić na grupy z całych drużyn (najmniejsza grupa to drużyna, 12 szturmowców).
+// Każda grupa dostaje własne rozkazy; dowodzenie (3 osoby) zostaje w grupie 0. Bez migracji oddział jest jedną grupą 0.
 
 declare(strict_types=1);
 
-const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot'];      // „stoj” tylko przerywa
+const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot', 'okop'];      // „stoj” tylko przerywa
 const ODDZIAL_IDZIE = ['marsz', 'przeczesz', 'kordon', 'powrot'];
-const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
+const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj', 'okop'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
 const ODDZIAL_NARADA_S = 20;
 const ODDZIAL_V_MARSZ = 2.8;                        // m/s, średnio z terenem
 const ODDZIAL_V_PRZECZES = 1.8;
-// baza: rozstawienie obozu z nadajnikiem dalekiego zasięgu (maszt, antena, generator) trwa 20 minut
-const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10];
+// baza: rozstawienie obozu z nadajnikiem dalekiego zasięgu (maszt, antena, generator) trwa 20 minut; okop: 10 minut kopania
+// podział: wiersz nowej grupy, który tylko ustala jej miejsce (bez narady, marszu i zadania)
+const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10, 'okop' => 600];
 const ODDZIAL_ODCINEK_M = 100.0;                    // największy odstęp punktów trasy
 const ODDZIAL_TRASA_M = 12000.0;
 const ODDZIAL_PRZY_PROMIE_M = 60.0;                 // tak blisko promu oddział może wejść na pokład
+const ODDZIAL_BUDOWA_PROMIEN_M = ['baza' => 100.0, 'okop' => 25.0];   // tak blisko zaczętej bazy albo okopów oddział je dokańcza
+const ODDZIAL_DRUZYN = 6;                           // drużyny po 12 szturmowców; dowodzenie (3 osoby) zawsze w grupie 0
+const ODDZIAL_LACZENIE_M = 60.0;                    // tak blisko muszą stać grupy, żeby się połączyć
 
 function oddzialy_dostepne(): bool
 {
@@ -34,6 +43,36 @@ function oddzialy_dostepne(): bool
         } catch (Throwable $e) { $jest = false; }
     }
     return $jest;
+}
+
+function grupy_dostepne(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try {
+            polaczenie_bazy()->query('SELECT grupa FROM desanty_rozkazy LIMIT 0');
+            polaczenie_bazy()->query('SELECT druzyny FROM desanty_grupy LIMIT 0');
+            $jest = true;
+        } catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+// Grupy oddziału: [nr => maska drużyn], od 0. Bez podziału jedna grupa 0 ze wszystkimi drużynami.
+function oddzial_grupy(array $d): array
+{
+    $w = [];
+    if (oddzialy_dostepne() && grupy_dostepne()) {
+        $q = polaczenie_bazy()->prepare('SELECT nr, druzyny FROM desanty_grupy WHERE desant_id=? ORDER BY nr');
+        $q->execute([(int) $d['id']]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[(int) $r['nr']] = (int) $r['druzyny'];
+    }
+    return $w ?: [0 => (1 << ODDZIAL_DRUZYN) - 1];
+}
+
+function oddzial_druzyny_listy(int $maska): array
+{
+    return array_values(array_filter(range(0, ODDZIAL_DRUZYN - 1), fn($i) => ($maska >> $i) & 1));
 }
 
 // ---------- miejsce i stan z czasu ----------
@@ -68,10 +107,11 @@ function oddzial_na_trasie(array $punkty, float $f): array
     return $punkty[count($punkty) - 1];
 }
 
-function oddzial_ostatni_rozkaz(int $desantId): ?array
+function oddzial_ostatni_rozkaz(int $desantId, int $grupa = 0): ?array
 {
-    $q = polaczenie_bazy()->prepare('SELECT * FROM desanty_rozkazy WHERE desant_id=? ORDER BY id DESC LIMIT 1');
-    $q->execute([$desantId]);
+    $g = grupy_dostepne();
+    $q = polaczenie_bazy()->prepare('SELECT * FROM desanty_rozkazy WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' ORDER BY id DESC LIMIT 1');
+    $q->execute($g ? [$desantId, $grupa] : [$desantId]);
     return $q->fetch(PDO::FETCH_ASSOC) ?: null;
 }
 
@@ -95,11 +135,11 @@ function oddzial_przebieg(array $r, int $t): array
         'koniec' => $koniec, 'faza' => $t >= $koniec ? 'koniec' : $faza, 'x' => $p[0], 'y' => $p[1]];
 }
 
-// Oddział desantu $d w chwili $t: {x, y, stan, od, rozkaz}. stan: rozkaz (w toku), trzyma (kordon albo obrona), oboz.
-// Bez rozkazu, po wykonaniu rozkazu i po odlocie okrętu oddział zakłada obóz, patroluje i czeka.
-function oddzial_stan(array $d, int $t, bool $przyOkrecie): array
+// Grupa $grupa oddziału desantu $d w chwili $t: {x, y, stan, od, rozkaz}. stan: rozkaz (w toku), trzyma (kordon, obrona,
+// krycie, okop), oboz. Bez rozkazu, po wykonaniu rozkazu i po odlocie okrętu grupa zakłada obóz, patroluje i czeka.
+function oddzial_stan(array $d, int $t, bool $przyOkrecie, int $grupa = 0): array
 {
-    $r = oddzialy_dostepne() ? oddzial_ostatni_rozkaz((int) $d['id']) : null;
+    $r = oddzialy_dostepne() ? oddzial_ostatni_rozkaz((int) $d['id'], $grupa) : null;
     if (!$r) return ['x' => (float) $d['cel_x'], 'y' => (float) $d['cel_y'], 'stan' => 'oboz', 'od' => czas_z_utc($d['ladowanie_utc']), 'rozkaz' => null];
     $p = oddzial_przebieg($r, $t);
     $wToku = $p['faza'] !== 'koniec';
@@ -110,21 +150,44 @@ function oddzial_stan(array $d, int $t, bool $przyOkrecie): array
             'narada_do' => $p['narada_do'], 'marsz_do' => $p['marsz_do'], 'do' => $p['do']] : null];
 }
 
-// Baza oddziału w chwili $t: {x, y, od, do, gotowa} albo null. Bazę stawia rozkaz „baza” w miejscu, gdzie oddział stoi;
-// jest gotowa, gdy budowa dobiegła końca, zanim przerwał ją inny rozkaz. Zostaje, gdy oddział odejdzie, i znika z desantem.
-function oddzial_baza(array $d, int $t): ?array
+// Budowy oddziału w chwili $t, od najstarszej: {x, y, zrobione_s, w_toku, od, do, postep, gotowa}. $rodzaj: baza albo okop.
+// Rozkazy tego rodzaju w promieniu ODDZIAL_BUDOWA_PROMIEN_M od pierwszego są jedną budową, którejkolwiek grupy: przerwany
+// rozkaz zostawia wykonaną pracę, a następny w tym miejscu dokańcza tylko resztę. Rozkazy zostają w desanty_rozkazy, więc
+// postęp jest zapisany w bazie. Gdy budowa trwa, od/do obejmują całą budowę (od: chwila, w której zaczęłaby się bez przerw).
+function oddzial_budowy(array $d, int $t, string $rodzaj = 'baza'): array
 {
-    if (!oddzialy_dostepne()) return null;
-    $q = polaczenie_bazy()->prepare("SELECT * FROM desanty_rozkazy WHERE desant_id=? AND rodzaj='baza' ORDER BY id DESC");
-    $q->execute([(int) $d['id']]);
-    $budowa = null;
+    if (!oddzialy_dostepne()) return [];
+    $q = polaczenie_bazy()->prepare('SELECT * FROM desanty_rozkazy WHERE desant_id=? AND rodzaj=? ORDER BY id');
+    $q->execute([(int) $d['id'], $rodzaj]);
+    $calosc = ODDZIAL_ZADANIE_S[$rodzaj];
+    $budowy = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $p = oddzial_przebieg($r, $t);
-        $w = ['x' => (float) $r['cel_x'], 'y' => (float) $r['cel_y'], 'od' => $p['marsz_do'], 'do' => $p['do']];
-        if ($p['koniec'] >= $p['do'] && $t >= $p['do']) return $w + ['gotowa' => true];
-        if ($p['faza'] !== 'koniec' && !$budowa) $budowa = $w + ['gotowa' => false];      // trwa budowa, wcześniejszej bazy nie ma
+        $miejsce = [(float) $r['cel_x'], (float) $r['cel_y']];
+        $i = null;
+        foreach ($budowy as $k => $b) if (oddzial_odleglosc([$b['x'], $b['y']], $miejsce) <= ODDZIAL_BUDOWA_PROMIEN_M[$rodzaj]) { $i = $k; break; }
+        if ($i === null) { $budowy[] = ['x' => $miejsce[0], 'y' => $miejsce[1], 'zrobione_s' => 0, 'w_toku' => false, 'od' => null, 'do' => null]; $i = array_key_last($budowy); }
+        $budowy[$i]['zrobione_s'] += (int) max(0, min($t, $p['koniec']) - $p['marsz_do']);
+        if ($p['faza'] !== 'koniec') { $budowy[$i]['w_toku'] = true; $budowy[$i]['od'] = $p['do'] - $calosc; $budowy[$i]['do'] = $p['do']; }
     }
-    return $budowa;
+    foreach ($budowy as &$b) {
+        $b['zrobione_s'] = min($calosc, $b['zrobione_s']);
+        $b['gotowa'] = $b['zrobione_s'] >= $calosc;
+        if ($b['gotowa']) $b['w_toku'] = false;
+        $b['postep'] = round($b['zrobione_s'] / $calosc, 3);
+    }
+    unset($b);
+    return $budowy;
+}
+
+// Baza oddziału w chwili $t: gotowa, a bez niej budowa w toku, a bez niej ostatnia przerwana budowa; null, gdy żadnej nie ma.
+// Gotowa baza zostaje, gdy oddział odejdzie, i znika z desantem.
+function oddzial_baza(array $d, int $t): ?array
+{
+    $budowy = oddzial_budowy($d, $t);
+    foreach ($budowy as $b) if ($b['gotowa']) return $b;
+    foreach ($budowy as $b) if ($b['w_toku']) return $b;
+    return $budowy ? $budowy[count($budowy) - 1] : null;
 }
 
 // ---------- kto dowodzi ----------
@@ -156,10 +219,19 @@ function oddzial_odmowa(array $u, ?string $rola, array $d, array $stan, bool $pr
     return null;
 }
 
-// Oddział dla konsoli: stan, nazwisko porucznika i to, co może zrobić konto.
+// Oddział dla konsoli: stan grupy 0 (jak przed podziałem), wszystkie grupy, okopy, nazwisko porucznika i to, co może
+// zrobić konto. grupy[]: {nr, druzyny, ludzie, x, y, stan, od, rozkaz, odmowa}.
 function oddzial_widok(array $u, ?string $rola, array $d, bool $przyOkrecie, int $t): array
 {
     $stan = oddzial_stan($d, $t, $przyOkrecie);
+    $grupy = [];
+    foreach (oddzial_grupy($d) as $nr => $maska) {
+        $s = $nr === 0 ? $stan : oddzial_stan($d, $t, $przyOkrecie, $nr);
+        $dr = oddzial_druzyny_listy($maska);
+        $grupy[] = ['nr' => $nr, 'druzyny' => $dr, 'ludzie' => 12 * count($dr) + ($nr === 0 ? 3 : 0)] + $s
+            + ['odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $s, $przyOkrecie, $t) : null];
+    }
+    $okopy = array_map(fn($b) => ['x' => $b['x'], 'y' => $b['y'], 'postep' => $b['postep'], 'gotowe' => $b['gotowa']], oddzial_budowy($d, $t, 'okop'));
     $porucznik = null;
     if (!empty($d['porucznik_login'])) {
         $porucznik = ['login' => (string) $d['porucznik_login'], 'postac' => (string) $d['porucznik_login'], 'ja' => oddzial_jest_porucznikiem($u, $d)];
@@ -167,14 +239,18 @@ function oddzial_widok(array $u, ?string $rola, array $d, bool $przyOkrecie, int
             if (mb_strtolower((string) $k['login']) === mb_strtolower($porucznik['login'])) $porucznik['postac'] = (string) ($k['postac'] ?? $k['login']);
         }
     }
-    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem.'];
+    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'grupy' => $grupy, 'okopy' => $okopy, 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem: baza nie ma rozkazów oddziałów (zaimportuj SQL/hololink/035_desant_oddzialy.sql).'];
 }
 
-// Czy oddział jest przy promie i nie wykonuje rozkazu (warunek powrotu na okręt). Trzymany kordon można zwinąć.
+// Czy cały oddział, każda grupa, jest przy promie i nie wykonuje rozkazu (warunek powrotu na okręt). Trzymany kordon
+// można zwinąć. Prom nie zostawia nikogo na planecie.
 function oddzial_gotowy_do_powrotu(array $d, int $t): bool
 {
-    $s = oddzial_stan($d, $t, true);
-    return $s['stan'] !== 'rozkaz' && hypot($s['x'] - (float) $d['cel_x'], $s['y'] - (float) $d['cel_y']) <= ODDZIAL_PRZY_PROMIE_M;
+    foreach (array_keys(oddzial_grupy($d)) as $nr) {
+        $s = oddzial_stan($d, $t, true, $nr);
+        if ($s['stan'] === 'rozkaz' || hypot($s['x'] - (float) $d['cel_x'], $s['y'] - (float) $d['cel_y']) > ODDZIAL_PRZY_PROMIE_M) return false;
+    }
+    return true;
 }
 
 // ---------- rozkazy ----------
@@ -221,31 +297,68 @@ function oddzial_z_blokada(int $id, callable $fn): void
     if ($odmowa) blad($odmowa->getMessage(), $odmowa->getCode() ?: 400);
 }
 
+// Wstawia rozkaz grupy. $tu: gdzie grupa jest, $cel, trasa marszu i pas przeczesywania, czasy etapów w sekundach.
+function oddzial_zapisz_rozkaz(array $d, int $grupa, string $rodzaj, array $tu, array $cel, array $trasa, array $pas, string $login, bool $odPorucznika,
+    int $teraz, int $narada, int $marsz, int $zadanie): void
+{
+    $g = grupy_dostepne();
+    polaczenie_bazy()->prepare('INSERT INTO desanty_rozkazy (desant_id, ' . ($g ? 'grupa, ' : '') . 'rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s)
+        VALUES (?, ' . ($g ? '?, ' : '') . '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([(int) $d['id']], $g ? [$grupa] : [], [$rodzaj, round($tu[0], 1), round($tu[1], 1),
+        round($cel[0], 1), round($cel[1], 1), json_encode(['m' => $trasa, 'p' => $pas]), $login, $odPorucznika ? 1 : 0, czas_utc($teraz), $narada, $marsz, $zadanie]));
+}
+
+// Przerywa bieżący rozkaz grupy (także trzymane pozycje: miejsce zostaje, pozycje się zwijają).
+function oddzial_przerwij(array $d, int $grupa, int $teraz): void
+{
+    $g = grupy_dostepne();
+    polaczenie_bazy()->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' AND przerwano_utc IS NULL')
+        ->execute($g ? [czas_utc($teraz), (int) $d['id'], $grupa] : [czas_utc($teraz), (int) $d['id']]);
+}
+
+// Wspólne sprawdzenie przed rozkazem, podziałem i łączeniem: [rola, łączność, grupy, stan grupy]. Odmowa przerywa.
+function oddzial_przed_rozkazem(array $u, array $d, int $grupa, int $teraz): array
+{
+    $rola = desant_rola($u, (int) $d['okret_id']);
+    if ($rola === null) blad('Nie ma takiego desantu.', 404);
+    $grupy = oddzial_grupy($d);
+    if (!isset($grupy[$grupa])) blad('Nie ma takiej grupy. Odśwież konsolę.', 409);
+    $przy = desant_lacznosc($d, $teraz);
+    $stan = oddzial_stan($d, $teraz, $przy, $grupa);
+    if ($powod = oddzial_odmowa($u, $rola, $d, $stan, $przy, $teraz)) blad($powod, 409);
+    return [$rola, $przy, $grupy, $stan];
+}
+
 function oddzial_rozkaz(array $u, array $we): never
 {
     $teraz = czas_teraz();
     $okret = 0;
     oddzial_z_blokada((int) ($we['id'] ?? 0), function (array $d) use ($u, $we, $teraz, &$okret): void {
         $okret = (int) $d['okret_id'];
-        $rola = desant_rola($u, $okret);
-        if ($rola === null) blad('Nie ma takiego desantu.', 404);
-        $przy = desant_lacznosc($d, $teraz);
-        $stan = oddzial_stan($d, $teraz, $przy);
-        if ($powod = oddzial_odmowa($u, $rola, $d, $stan, $przy, $teraz)) blad($powod, 409);
+        $grupa = (int) ($we['grupa'] ?? 0);
+        [$rola, , , $stan] = oddzial_przed_rozkazem($u, $d, $grupa, $teraz);
         $rodzaj = (string) ($we['rodzaj'] ?? '');
-        $db = polaczenie_bazy();
         if ($rodzaj !== 'stoj' && !in_array($rodzaj, ODDZIAL_ROZKAZY, true)) blad('Nieznany rozkaz.');
-        $przerwij = function () use ($db, $d, $teraz): void {        // dotyczy też trzymanego kordonu: miejsce zostaje, pozycje się zwijają
-            $db->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=? AND przerwano_utc IS NULL')->execute([czas_utc($teraz), (int) $d['id']]);
-        };
-        if ($rodzaj === 'stoj') { $przerwij(); return; }
-        if ($rodzaj === 'baza' && ($b = oddzial_baza($d, $teraz))) blad($b['gotowa'] ? 'Oddział ma już bazę z nadajnikiem.' : 'Oddział właśnie stawia bazę.', 409);
+        if ($rodzaj === 'stoj') { oddzial_przerwij($d, $grupa, $teraz); return; }
+        $zadanie = ODDZIAL_ZADANIE_S[$rodzaj];
+        if ($rodzaj === 'baza') {
+            $b = oddzial_baza($d, $teraz);
+            if ($b && ($b['gotowa'] || $b['w_toku'])) blad($b['gotowa'] ? 'Oddział ma już bazę z nadajnikiem.' : 'Oddział właśnie stawia bazę.', 409);
+        }
 
         $tu = [$stan['x'], $stan['y']];
         $prom = [(float) $d['cel_x'], (float) $d['cel_y']];
         $p = desant_planeta((int) $d['planeta_id']);
         $obwod = desant_obwod($p['widok'] ?? ['srednica' => 12742]);
-        $cel = match ($rodzaj) { 'kordon', 'powrot' => $prom, 'obrona', 'kryj', 'skan', 'baza' => $tu, default => null };
+        $cel = match ($rodzaj) { 'kordon', 'powrot' => $prom, 'obrona', 'kryj', 'skan', 'baza', 'okop' => $tu, default => null };
+        if (in_array($rodzaj, ['baza', 'okop'], true)) {             // zaczęta budowa albo okopy obok: grupa je dokańcza
+            foreach (oddzial_budowy($d, $teraz, $rodzaj) as $b) {
+                if ($b['gotowa'] && $rodzaj === 'baza') continue;
+                if (oddzial_odleglosc($tu, [$b['x'], $b['y']], $obwod) > ODDZIAL_BUDOWA_PROMIEN_M[$rodzaj]) continue;
+                $cel = [$b['x'], $b['y']]; $zadanie -= $b['zrobione_s'];
+                if ($rodzaj === 'okop') $tu = $cel;                     // obsadza gotowe okopy, nie kopie obok
+                break;
+            }
+        }
         if ($cel === null) {
             if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Wskaż cel rozkazu.');
             $cel = [(float) $we['x'], (float) $we['y']];
@@ -265,11 +378,76 @@ function oddzial_rozkaz(array $u, array $we): never
                 if (!$pas) blad('Tego terenu nie da się przeczesać. Wskaż inne miejsce.', 409);
             }
         }
-        $przerwij();
-        $db->prepare('INSERT INTO desanty_rozkazy (desant_id, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int) $d['id'], $rodzaj, $tu[0], $tu[1], round($cel[0], 1), round($cel[1], 1),
-            json_encode(['m' => $trasa, 'p' => $pas]), (string) $u['login'], in_array($rola, ['mg', 'kapitan', 'zastepca'], true) ? 0 : 1, czas_utc($teraz),
-            ODDZIAL_NARADA_S, (int) ceil($dl / ODDZIAL_V_MARSZ), ODDZIAL_ZADANIE_S[$rodzaj] + (int) ceil($dlPas / ODDZIAL_V_PRZECZES)]);
+        oddzial_przerwij($d, $grupa, $teraz);
+        oddzial_zapisz_rozkaz($d, $grupa, $rodzaj, $tu, $cel, $trasa, $pas, (string) $u['login'], !in_array($rola, ['mg', 'kapitan', 'zastepca'], true), $teraz,
+            ODDZIAL_NARADA_S, (int) ceil($dl / ODDZIAL_V_MARSZ), max(1, $zadanie) + (int) ceil($dlPas / ODDZIAL_V_PRZECZES));
+    });
+    odpowiedz(desant_stan($u, $okret, $teraz));
+}
+
+// Podział: wskazane drużyny odchodzą z grupy jako nowa grupa i stają tam, gdzie grupa jest. Grupa macierzysta wykonuje
+// dalej swój rozkaz. Najmniejsza grupa to drużyna (12 szturmowców); grupa 0 zatrzymuje dowodzenie i co najmniej drużynę.
+function oddzial_podziel(array $u, array $we): never
+{
+    $teraz = czas_teraz();
+    $okret = 0;
+    oddzial_z_blokada((int) ($we['id'] ?? 0), function (array $d) use ($u, $we, $teraz, &$okret): void {
+        $okret = (int) $d['okret_id'];
+        $grupa = (int) ($we['grupa'] ?? 0);
+        [$rola, , $grupy, $stan] = oddzial_przed_rozkazem($u, $d, $grupa, $teraz);
+        $maska = 0;
+        foreach ((array) ($we['druzyny'] ?? []) as $i) {
+            if (!is_numeric($i) || (int) $i < 0 || (int) $i >= ODDZIAL_DRUZYN) blad('Nie ma takiej drużyny.');
+            $maska |= 1 << (int) $i;
+        }
+        if (!$maska) blad('Wskaż drużyny, które odchodzą.');
+        if (($grupy[$grupa] & $maska) !== $maska) blad('Te drużyny są w innej grupie. Odśwież konsolę.', 409);
+        if ($maska === $grupy[$grupa]) blad('Przy grupie musi zostać co najmniej jedna drużyna.');
+        $nr = 1; while (isset($grupy[$nr])) $nr++;
+        $db = polaczenie_bazy();
+        $zapisz = $db->prepare('INSERT INTO desanty_grupy (desant_id, nr, druzyny, utworzono_utc) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE druzyny=VALUES(druzyny)');
+        $zapisz->execute([(int) $d['id'], $grupa, $grupy[$grupa] & ~$maska, czas_utc($teraz)]);
+        $zapisz->execute([(int) $d['id'], $nr, $maska, czas_utc($teraz)]);
+        $tu = [$stan['x'], $stan['y']];                              // nowa grupa staje w miejscu: obóz, patrol, czeka na rozkazy
+        oddzial_zapisz_rozkaz($d, $nr, 'podzial', $tu, $tu, [], [], (string) $u['login'], !in_array($rola, ['mg', 'kapitan', 'zastepca'], true), $teraz, 0, 0, 0);
+    });
+    odpowiedz(desant_stan($u, $okret, $teraz));
+}
+
+// Łączenie: grupa dołącza do grupy „do”, gdy stoją najwyżej ODDZIAL_LACZENIE_M od siebie. Jej rozkaz się kończy, a drużyny
+// przechodzą pod rozkaz grupy „do”. Grupa 0 nie znika: dołączając do innej, przejmuje ją (dowodzenie zostaje w grupie 0).
+function oddzial_polacz(array $u, array $we): never
+{
+    $teraz = czas_teraz();
+    $okret = 0;
+    oddzial_z_blokada((int) ($we['id'] ?? 0), function (array $d) use ($u, $we, $teraz, &$okret): void {
+        $okret = (int) $d['okret_id'];
+        $grupa = (int) ($we['grupa'] ?? 0); $doGrupy = (int) ($we['do'] ?? -1);
+        [, $przy, $grupy, $stan] = oddzial_przed_rozkazem($u, $d, $grupa, $teraz);
+        if (!isset($grupy[$doGrupy]) || $doGrupy === $grupa) blad('Nie ma takiej grupy. Odśwież konsolę.', 409);
+        $cel = oddzial_stan($d, $teraz, $przy, $doGrupy);
+        $p = desant_planeta((int) $d['planeta_id']);
+        if (oddzial_odleglosc([$stan['x'], $stan['y']], [$cel['x'], $cel['y']], desant_obwod($p['widok'] ?? ['srednica' => 12742])) > ODDZIAL_LACZENIE_M) {
+            blad('Grupy są za daleko od siebie. Doprowadź jedną do drugiej (najwyżej ' . (int) ODDZIAL_LACZENIE_M . ' m).', 409);
+        }
+        // Znika grupa inna niż 0; jeśli łączy się grupa 0, to ona zostaje i przejmuje rozkaz drugiej.
+        [$zostaje, $znika] = $doGrupy === 0 || $grupa === 0 ? [0, $grupa === 0 ? $doGrupy : $grupa] : [$doGrupy, $grupa];
+        $db = polaczenie_bazy();
+        $r = $grupa === 0 ? oddzial_ostatni_rozkaz((int) $d['id'], $znika) : null;   // odczyt przed przerwaniem
+        oddzial_przerwij($d, $znika, $teraz);
+        if ($grupa === 0) {                                          // grupa 0 dołącza do innej: przejmuje jej rozkaz i miejsce
+            oddzial_przerwij($d, 0, $teraz);
+            if ($r) {
+                $db->prepare('INSERT INTO desanty_rozkazy (desant_id, grupa, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s, przerwano_utc)
+                    SELECT desant_id, 0, rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s, NULL FROM desanty_rozkazy WHERE id=?')
+                    ->execute([(int) $r['id']]);
+                if ($r['przerwano_utc'] !== null) $db->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=? AND grupa=0 AND przerwano_utc IS NULL')
+                    ->execute([$r['przerwano_utc'], (int) $d['id']]);
+            }
+        }
+        $db->prepare('UPDATE desanty_grupy SET druzyny=? WHERE desant_id=? AND nr=?')->execute([$grupy[$zostaje] | $grupy[$znika], (int) $d['id'], $zostaje]);
+        $db->prepare('DELETE FROM desanty_grupy WHERE desant_id=? AND nr=?')->execute([(int) $d['id'], $znika]);
+        if (count($grupy) === 2) $db->prepare('DELETE FROM desanty_grupy WHERE desant_id=?')->execute([(int) $d['id']]);   // znów jeden oddział
     });
     odpowiedz(desant_stan($u, $okret, $teraz));
 }

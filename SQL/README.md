@@ -75,3 +75,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 038 | `038_przelot_orbitalny.sql` (migracja 131, przelot statku między lądowiskami planety po niskiej orbicie) | ⬜ do wykonania | — |
 | 039 | `039_ksiezyce_jako_ciala.sql` (migracja 132, księżyce jako osobne ciała mapy: cel lotu i orbita) | ⬜ do wykonania | — |
 | 040 | `040_ciala_wyglad.sql` (migracja 134, wygląd słońc i księżyców ustalany przez MG) | ⬜ do wykonania | — |
+| 041 | `041_desant_grupy.sql` (migracja 135, desant: podział oddziału na grupy z drużyn, okopy) | ⬜ do wykonania | — |

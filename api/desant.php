@@ -435,7 +435,7 @@ function desant_wyznacz_zastepce(array $u, array $we): never
 
 function obsluz_desant(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['desant_stan', 'desant_plan', 'desant_start', 'desant_powrot', 'desant_zastepca', 'desant_rozkaz', 'desant_porucznik', 'mg_desant_zakaz'], true)) return;
+    if (!in_array($akcja, ['desant_stan', 'desant_plan', 'desant_start', 'desant_powrot', 'desant_zastepca', 'desant_rozkaz', 'desant_porucznik', 'desant_podziel', 'desant_polacz', 'mg_desant_zakaz'], true)) return;
     if ($post === in_array($akcja, ['desant_stan', 'desant_plan'], true)) blad('Zła metoda.', 405);
     $u = $akcja === 'mg_desant_zakaz' ? wymagaj_mg() : wymagaj_logowania();
     if (!desant_dostepny()) {
@@ -468,8 +468,11 @@ function obsluz_desant(string $akcja, bool $post): void
     $we = wejscie();
     if ($akcja === 'desant_start') desant_start($u, $we);
     if ($akcja === 'desant_powrot') desant_powrot($u, $we);
-    if (in_array($akcja, ['desant_rozkaz', 'desant_porucznik'], true) && !oddzialy_dostepne()) blad('Zaimportuj SQL/hololink/035_desant_oddzialy.sql.', 503);
+    if (in_array($akcja, ['desant_rozkaz', 'desant_porucznik', 'desant_podziel', 'desant_polacz'], true) && !oddzialy_dostepne()) blad('Zaimportuj SQL/hololink/035_desant_oddzialy.sql.', 503);
+    if (in_array($akcja, ['desant_podziel', 'desant_polacz'], true) && !grupy_dostepne()) blad('Zaimportuj SQL/hololink/041_desant_grupy.sql.', 503);
     if ($akcja === 'desant_rozkaz') oddzial_rozkaz($u, $we);
     if ($akcja === 'desant_porucznik') oddzial_wyznacz_porucznika($u, $we);
+    if ($akcja === 'desant_podziel') oddzial_podziel($u, $we);
+    if ($akcja === 'desant_polacz') oddzial_polacz($u, $we);
     desant_wyznacz_zastepce($u, $we);
 }

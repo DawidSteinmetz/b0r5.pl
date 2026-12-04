@@ -25,11 +25,22 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #panel select { background: #11161b; color: var(--tekst); border: 1px solid #2a2f36; font: 12px var(--mono); padding: 3px; }
 #oddzial { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(44px + env(safe-area-inset-bottom, 0px)); width: min(430px, calc(100vw - 32px));
   max-height: calc(100vh - 400px); overflow: auto; background: rgba(4,18,26,.9); border: 1px solid rgba(120,230,255,.5); padding: 8px 10px; font: 12px var(--mono); color: #cfeff8; z-index: 3; }
-#oddzial h3 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; letter-spacing: .08em; color: #8fe6ff; }
+#oddzial h3 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; letter-spacing: .08em; color: #8fe6ff; display: flex; align-items: center; gap: 8px; }
+#oddzial h3 span { flex: 1; }
+#oddzial .zwin { background: transparent; color: #8fe6ff; border: 1px solid rgba(143,230,255,.6); width: 26px; height: 22px; padding: 0; font: 13px var(--mono); cursor: pointer; }
+#oddzial.zwiniety { overflow: hidden; }
+#oddzial.zwiniety :is(.grupy, .rozkazy, .rada, .log, .prom) { display: none; }
+#oddzial.zwiniety .stan { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #oddzial .stan b, #oddzial .prom b { color: #fff; font-weight: 500; }
 #oddzial .log { margin-top: 6px; display: grid; gap: 1px; min-height: 8.4em; align-content: end; } #oddzial .log b { color: #8fe6ff; font-weight: 500; } #oddzial .log .isd b { color: var(--akcent); }
 #oddzial .prom { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(120,230,255,.25); color: #7fa9b4; font-size: 11px; }
-#oddzial .rozkazy { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+#oddzial .rozkazy { display: grid; grid-template-columns: repeat(6, 44px); gap: 5px; margin-top: 8px; }
+@media (max-width: 560px) { #oddzial .rozkazy { grid-template-columns: repeat(4, 44px); } }
+#oddzial .grupy .wiersz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 5px; }
+#oddzial .grupy button { background: transparent; color: #8fe6ff; border: 1px solid rgba(143,230,255,.6); padding: 2px 7px; font: 11px var(--mono); cursor: pointer; }
+#oddzial .grupy button.aktywny { background: rgba(143,230,255,.18); color: #fff; border-color: #8fe6ff; }
+#oddzial .grupy button:disabled { opacity: .4; cursor: default; }
+#oddzial .grupy:empty { display: none; }
 #oddzial .rozkazy button { position: relative; width: 44px; height: 44px; display: grid; place-items: center; background: transparent; color: #8fe6ff; border: 1px solid #8fe6ff; padding: 0; cursor: pointer; }
 #oddzial .rozkazy button svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #oddzial .rozkazy button i { position: absolute; right: 3px; bottom: 1px; font: 600 9px var(--mono); font-style: normal; opacity: .7; }
@@ -1312,18 +1323,75 @@ const ROZKAZY = [
   { k: 'powrot', n: 'Powrót pod prom', i: '<path d="M9 6l-5 5 5 5M4 11h10a5 5 0 0 1 0 10h-2"/>' },
   { k: 'zamna', n: 'Za prowadzonym szturmowcem', i: '<circle cx="16" cy="6" r="2.4"/><path d="M16 10v10M4 12h7M8 9l3 3-3 3"/>' },
   { k: 'stoj', n: 'Stój', i: '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 12h6"/>' },
+  { k: 'okop', n: 'Okopać się tutaj', i: '<path d="M2 15h20M4 15c0-3 2-4 4-4h8c2 0 4 1 4 4"/><path d="M5 19h14M12 3v6M9.5 6.5L12 9l2.5-2.5"/>' },
+  { k: 'podziel', n: 'Podzielić grupę (wybór drużyn)', i: '<circle cx="12" cy="5" r="2"/><path d="M12 7v5M12 12l-6 5M12 12l6 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>' },
 ];
 const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 18, R_KRYJ = 40, BAZA_DEMO_S = 30;
 let dowodzenie = false;                              // true: gracz dowodzi z ISD, false: prowadzi szturmowca gracz.slot
-const od = {};
+// Stan grupy pod rozkazami. Po podziale oddziału (konsola) każda grupa ma własny: symulacja liczy grupy po kolei,
+// podstawiając `od` i jej pola konsoli (GRUPA_KONSOLA). Wybrana grupa idzie ostatnia, więc panel i kamera widzą ją.
+let od = {}, grSim = 0;
+const grupySceny = new Map();                          // nr → {od, k: pola konsoli tej grupy, druzyny}
+const GRUPA_KONSOLA = ['klucz', 'oboz', 'patrol', 'poz', 'przenies'];
+const odNowy = () => ({ x: 0, y: 0, sx: 0, sy: 0, kat: 0, szyk: 'desant', ox: 0, oy: 0, rozkaz: null, faza: 'czeka', t: 0, tryb: null,
+  trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0, slad: [], przebyte: 0, kryj: false, bazaLok: null, okopLok: null, piesi: null });
 function odReset() {
-  Object.assign(od, { x: 0, y: 0, sx: 0, sy: 0, kat: 0, szyk: 'desant', ox: 0, oy: 0, rozkaz: null, faza: 'czeka', t: 0, tryb: null,
-    trasa: null, i: 0, czek: 0, proba: 0, plan: null, narada: null, log: [], rozrzut: 10, bylo: 0, slad: [], przebyte: 0, kryj: false, bazaLok: null });
+  if (grSim !== 0) { konsola.klucz = ''; konsola.oboz = null; konsola.patrol = -1; konsola.przenies = false; }
+  od = odNowy(); grSim = 0; grupySceny.clear(); grupySceny.set(0, { od, k: {}, druzyny: null });
+  konsola.wybrana = 0; konsola.grupyKlucz = ''; konsola.podzial = null;
 }
 odReset();
+function zapiszGrupe() { const g = grupySceny.get(grSim); if (g) for (const k of GRUPA_KONSOLA) g.k[k] = konsola[k]; }
+function przelaczGrupe(nr) {
+  if (nr === grSim || !grupySceny.has(nr)) return;
+  zapiszGrupe();
+  const g = grupySceny.get(nr); od = g.od; grSim = nr; for (const k of GRUPA_KONSOLA) konsola[k] = g.k[k];
+}
+const grupySerwera = () => konsola.desant?.oddzial?.grupy || null;
+const grupaSerwera = (nr = grSim) => grupySerwera()?.find((g) => g.nr === nr) || null;
+// Grupy z serwera → szturmowcy: drużyna należy do jednej grupy, dowodzenie zawsze do grupy 0. Nowa grupa zaczyna tam, gdzie
+// stoi (bez przeniesienia); grupy, którym zmienił się skład, od nowa zajmują pozycje.
+function ustawGrupy() {
+  if (!ODDZIAL || !zolnierze.length) return;
+  const lista = grupySerwera() || [{ nr: 0, druzyny: [...Array(DRUZYN).keys()] }];
+  const klucz = JSON.stringify(lista.map((g) => [g.nr, g.druzyny])) + zolnierze.length;
+  if (klucz === konsola.grupyKlucz && zolnierze[0].grupa !== undefined) return;
+  const pierwszy = !konsola.grupyKlucz || zolnierze[0].grupa === undefined; konsola.grupyKlucz = klucz;
+  zapiszGrupe();
+  const zmiana = new Set(), nalezy = new Map();
+  for (const g of lista) for (const i of g.druzyny) nalezy.set(i, g.nr);
+  for (const nr of [...grupySceny.keys()]) if (nr && !lista.some((g) => g.nr === nr)) grupySceny.delete(nr);
+  for (const g of lista) {
+    if (!grupySceny.has(g.nr)) {
+      const o = odNowy(); [o.sx, o.sy] = Number.isFinite(g.x) ? [g.x, g.y] : [od.sx, od.sy]; [o.x, o.y] = [o.sx, o.sy];
+      grupySceny.set(g.nr, { od: o, k: { klucz: pierwszy ? '' : '~', oboz: null, patrol: -1, poz: null, przenies: false }, druzyny: g.druzyny });
+    }
+    grupySceny.get(g.nr).druzyny = g.druzyny;
+  }
+  for (const z of zolnierze) {
+    const nr = z.dr >= DRUZYN ? 0 : nalezy.get(z.dr) ?? 0;
+    if (z.grupa !== undefined && z.grupa !== nr) { zmiana.add(z.grupa); zmiana.add(nr); }
+    z.grupa = nr;
+  }
+  for (const [nr, g] of grupySceny) {                    // szyk liczy miejsca od zera w każdej grupie
+    let np = 0, nb = 0; const cz = zolnierze.filter((z) => z.grupa === nr);
+    for (const z of cz) if (!z.sm && z.dr < DRUZYN) z.np = np++;
+    g.od.piesi = np;
+    for (const z of cz) if (z.sm) z.nb = nb++; else if (z.dr >= DRUZYN) z.np = np++;
+    if (zmiana.has(nr) && g.k.klucz) g.k.klucz = '~';
+  }
+  if (!grupySceny.has(grSim)) { grSim = 0; od = grupySceny.get(0).od; }
+  const g = grupySceny.get(grSim); od = g.od; for (const k of GRUPA_KONSOLA) konsola[k] = g.k[k];
+  if (!grupySceny.has(konsola.wybrana)) konsola.wybrana = 0;
+  if (konsola.podzial && konsola.podzial.grupa !== konsola.wybrana) konsola.podzial = null;
+}
+function wybierzGrupe(nr) {
+  if (!grupySceny.has(nr)) return;
+  od.tryb = null; konsola.wybrana = nr; konsola.podzial = null; przelaczGrupe(nr); widok.sledz = true;
+}
 const pozycjaZ = (z) => (z.jazda && z.sm ? [z.sm.x, z.sm.y] : [z.x, z.y]);
 const podRozkazami = (z) => z.widoczny && !z.lokalny && !z.zdalny;
-const czlonkowie = () => zolnierze.filter(podRozkazami);
+const czlonkowie = () => zolnierze.filter((z) => podRozkazami(z) && (z.grupa || 0) === grSim);
 const znakZ = (z) => 'TK-' + (1000 + hash(S + 300, z.nr, 0) % 9000) + (z.dr >= DRUZYN ? (z.nr === LUDZIE - 3 ? ' · dowódca' : ' · dowodzenie') : ` · dr. ${z.dr + 1}`);
 const dowodca = () => { const cz = czlonkowie(); return cz.find((z) => z.dr >= DRUZYN) || cz[0]; };
 const metry = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m');
@@ -1438,6 +1506,7 @@ function punktZbiorki() {                              // środek grupy, a po ko
   return wolnyPunkt(od.sx, od.sy);
 }
 function uzbroj(k) {                                   // kliknięcie ikony: od razu rozkaz albo czekanie na wskazanie celu
+  if (k === 'podziel') { if (moznaPodzielic()) { konsola.podzial = konsola.podzial ? null : { grupa: konsola.wybrana, druzyny: [] }; od.tryb = null; } return; }
   const r = ROZKAZY.find((q) => q.k === k); if (!r || !ladownik || desant.aktywny) return;
   if (r.cel) { od.tryb = od.tryb === k ? null : k; if (od.tryb) komunikat(`${r.n}: wskaż miejsce.`); return; }
   wydajRozkaz(k);
@@ -1488,7 +1557,7 @@ const idzieDo = (k) => ['marsz', 'przeczesz', 'kordon', 'powrot'].includes(k);
 function naradaStart() {
   const r = od.rozkaz, pyt = { marsz: 'Mamy punkt. Którędy?', przeczesz: 'Mamy przeczesać teren. Jak to robimy?', kordon: 'Kordon wokół statku. Jak się rozstawiamy?',
     obrona: 'Zabezpieczamy miejsce. Kto co bierze?', skan: 'Mostek chce skanu. Dobre miejsce?', powrot: 'Wracamy pod prom. Którędy?', zamna: 'Idziemy za prowadzącym. Wszyscy gotowi?',
-    kryj: 'Rozproszyć się i do osłon. Gdzie się kryjemy?', baza: 'Stawiamy bazę z nadajnikiem. Gdzie maszt?' }[r.k];
+    kryj: 'Rozproszyć się i do osłon. Gdzie się kryjemy?', baza: 'Stawiamy bazę z nadajnikiem. Gdzie maszt?', okop: 'Okopujemy się tutaj. Kto gdzie kopie?' }[r.k];
   od.narada = { kwestie: [[0, pyt]], n: 0, t: 1.6, fakty: false };
   if (idzieDo(r.k)) { const [zx, zy] = punktZbiorki(); if (Math.hypot(r.mx - zx, r.my - zy) > 8) od.plan = planTrasy(zx, zy, r.mx, r.my); }
 }
@@ -1510,6 +1579,7 @@ function naradaFakty() {
   if (r.k === 'skan') mow('Skaner potrzebuje bezruchu. Nikt się nie rusza.');
   if (r.k === 'kryj') mow('Każdy za drzewo albo skałę, najwyżej dwóch na osłonę. Nisko, przodem na zewnątrz.');
   if (r.k === 'baza') mow('Maszt na otwartym, generator obok. Dwadzieścia minut i mamy łączność z okrętem z każdego miejsca.');
+  if (r.k === 'okop') mow('Krąg, sektor na drużynę. Dziesięć minut kopania, potem worki i E-Weby. Okopy zostają, gdy odejdziemy.');
   q.push([0, !p ? 'Zrozumiałem. Wykonujemy.' : p.doszedl ? `Ustalone: ${metry(p.dl)}, około ${Math.max(1, Math.round(p.dl / V_MARSZ / 60))} min. Ruszamy.` : 'Podchodzimy najbliżej, jak się da. Ruszamy.']);
 }
 function naradaKrok(dt) {
@@ -1552,6 +1622,11 @@ function zadanie() {                                   // grupa jest na miejscu:
   else if (r.k === 'skan') { if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: od.sx, y: od.sy, r: 0 }; }
   else if (r.k === 'kryj') rozprosz(od.sx, od.sy);
   else if (r.k === 'baza') { [od.x, od.y] = wolnyPunkt(od.sx, od.sy); od.szyk = 'blok'; const t = serwerTeraz(); od.bazaLok = { x: od.x, y: od.y, od: t, do: t + BAZA_DEMO_S }; }
+  else if (r.k === 'okop') {                             // demo: kopanie trwa jak budowa bazy w demie
+    const [x, y] = od.szyk === 'krag' ? [od.ox, od.oy] : [od.sx, od.sy], t = serwerTeraz();
+    rozstaw(x, y, R_OBRONA);
+    if (!od.okopLok || Math.hypot(od.okopLok.x - x, od.okopLok.y - y) > 25) od.okopLok = { x, y, od: t, do: t + BAZA_DEMO_S };
+  }
 }
 function koniecRozkazu(tekst, trzyma) {
   const s = dowodca(); od.faza = trzyma ? 'trzyma' : 'czeka'; od.trasa = null;
@@ -1630,7 +1705,7 @@ const PIESI_W_LINII = LUDZIE - SKUTERY - 3;            // bez skuterów i dowodz
 const SZYKI = {                                        // miejsce względem kotwicy: [do przodu, w bok] (m)
   blok: (z) => (z.nb != null ? [(z.nb >> 1) * 5 - 5, z.nb % 2 ? 14 : -14] : [8 - Math.floor(z.np / 9) * 2.2, (z.np % 9 - 4) * 2.2]),
   tyraliera: (z) => (z.nb != null ? [z.nb < 2 ? 0 : -12, (z.nb % 2 ? 1 : -1) * (z.nb < 2 ? PIESI_W_LINII * 1.25 + 4 : z.nb < 4 ? 50 : 18)]
-    : z.np >= PIESI_W_LINII ? [-14, (z.np - PIESI_W_LINII - 1) * 2.5] : [z.np % 2 ? -5 : 0, (z.np / 2 - (PIESI_W_LINII - 1) / 4) * 5]),
+    : z.np >= (od.piesi ?? PIESI_W_LINII) ? [-14, (z.np - (od.piesi ?? PIESI_W_LINII) - 1) * 2.5] : [z.np % 2 ? -5 : 0, (z.np / 2 - ((od.piesi ?? PIESI_W_LINII) - 1) / 4) * 5]),
 };
 const miejsceOk = (x, y) => wysokosc(x, y) > -0.5 && !zajete(x, y, 0.8);
 function wolnyPunkt(x, y) {                            // suche miejsce bez drzewa i z dala od kadłuba, najbliżej (x, y)
@@ -1724,7 +1799,14 @@ function przeszkoda() {                                // grupa od 20 s nie moż
     od.faza = 'namysl'; od.t = 0; naradaStart();
   } else { [od.x, od.y] = punktZbiorki(); od.szyk = 'blok'; koniecRozkazu('Nie utrzymamy szyku. Zbieramy się i czekamy na rozkazy.'); }
 }
-function npcKrok(dt) {
+function npcKrok(dt) {                                 // każda grupa po kolei, wybrana na końcu (jej stan zostaje w `od`)
+  if (ODDZIAL) ustawGrupy();
+  if (grupySceny.size < 2) { przelaczGrupe(0); npcKrokGrupy(dt); return; }
+  const w = grupySceny.has(konsola.wybrana) ? konsola.wybrana : 0;
+  for (const nr of [...grupySceny.keys()]) if (nr !== w) { przelaczGrupe(nr); npcKrokGrupy(dt); }
+  przelaczGrupe(w); npcKrokGrupy(dt);
+}
+function npcKrokGrupy(dt) {
   const cz = czlonkowie(); if (!cz.length || desant.aktywny) return;
   let mx = 0, my = 0; for (const z of cz) { const [x, y] = pozycjaZ(z); mx += x / cz.length; my += y / cz.length; }
   od.sx = mx; od.sy = my; od.rozrzut = Math.max(...cz.map((z) => { const [x, y] = pozycjaZ(z); return Math.hypot(x - mx, y - my); }));
@@ -1756,7 +1838,7 @@ function npcKrok(dt) {
         + (ile === cz.length ? ', w komplecie.' : `. Z grupą ${ile} z ${cz.length}.`));
     } else if (od.t > 3) {
       const ile = naMiejscu(), ew = cz.filter((z) => z.eweb === 1).length, plan = cz.filter((z) => z.eweb).length;
-      if ((ile === cz.length && ew === plan) || od.t > 90) koniecRozkazu(`${r.k === 'kordon' ? 'Kordon wokół statku' : r.k === 'kryj' ? 'W ukryciu' : 'Obrona okrężna'}: na pozycjach ${ile} z ${cz.length}${plan ? `, E-Weby ${ew} z ${plan}` : ''}.`, true);
+      if ((ile === cz.length && ew === plan) || od.t > 90) koniecRozkazu(`${r.k === 'kordon' ? 'Kordon wokół statku' : r.k === 'kryj' ? 'W ukryciu' : r.k === 'okop' ? 'Okopujemy się' : 'Obrona okrężna'}: na pozycjach ${ile} z ${cz.length}${plan ? `, E-Weby ${ew} z ${plan}` : ''}.`, true);
     }
   }
   const wRuchu = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk === 'tyraliera'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
@@ -1793,7 +1875,7 @@ function npcKrok(dt) {
 
 // ----- Oddział prowadzony czasem serwera (konsola „Desant”, MECHANIKA.md 27) -----
 const serwerTeraz = () => Date.now() / 1000 + konsola.przes;
-const TRZYMANE = ['kordon', 'obrona', 'kryj'], PATROL_R = 60, PATROL_V = 1.3, PATROL_ZMIANA_S = 600;
+const TRZYMANE = ['kordon', 'obrona', 'kryj', 'okop'], PATROL_R = 60, PATROL_V = 1.3, PATROL_ZMIANA_S = 600;
 function naLamanej(pkt, f) {                           // punkt po ułamku drogi: {x, y, kat, droga, slad}
   let dl = 0; for (let i = 1; i < pkt.length; i++) dl += Math.hypot(pkt[i][0] - pkt[i - 1][0], pkt[i][1] - pkt[i - 1][1]);
   let zost = dl * ogran(f, 0, 1), kat = null; const droga = zost, slad = [pkt[0]];
@@ -1847,7 +1929,7 @@ function lotKrok() {
 const obokPromu = (x, y) => Math.hypot(x - ladownik.x, y - ladownik.y) < 45;
 function oddzialRozstaw(x, y) { if (obokPromu(x, y)) rozstaw(ladownik.x, ladownik.y, R_KORDON); else rozstaw(x, y, R_OBRONA); }
 function oddzialEtap() {                               // {etap, r, x, y, kat, slad, droga} w tej chwili
-  const s = konsola.desant.oddzial || { ...konsola.desant.prom, rozkaz: null }, r = s.rozkaz, t = serwerTeraz();   // tuż po lądowaniu: jeszcze bez danych oddziału
+  const s = grupaSerwera() || konsola.desant.oddzial || { ...konsola.desant.prom, rozkaz: null }, r = s.rozkaz, t = serwerTeraz();   // tuż po lądowaniu: jeszcze bez danych oddziału
   if (!r) return { etap: 'oboz', r: null, x: s.x, y: s.y };
   if (t < r.narada_do) return { etap: 'narada', r, x: r.trasa[0][0], y: r.trasa[0][1] };
   if (t < r.marsz_do) return { etap: 'marsz', r, ...naLamanej(r.trasa, (t - r.narada_do) / Math.max(1, r.marsz_do - r.narada_do)) };
@@ -1874,16 +1956,17 @@ function oddzialKrok() {
         doszedl: r.rodzaj !== 'marsz' || Math.hypot(od.rozkaz.mx - r.x, od.rozkaz.my - r.y) < 45, bestH: Math.hypot(od.rozkaz.mx - r.x, od.rozkaz.my - r.y) } : null;
       if (od.plan) planDane(od.plan, r.trasa);
     } else if (e.etap === 'marsz') {
-      for (const z of zolnierze) { z.eweb = 0; z.baza = pozycjaZ(z); }
+      for (const z of czlonkowie()) { z.eweb = 0; z.baza = pozycjaZ(z); }
       od.szyk = 'kolumna'; od.faza = 'marsz';
     } else if (e.etap === 'zadanie') {
       od.faza = 'zadanie';
-      if (r.rodzaj === 'przeczesz') { for (const z of zolnierze) z.eweb = 0; od.szyk = 'tyraliera'; od.kat = e.kat ?? od.kat; if (s) meldunek(znakZ(s), 'Tyraliera. Każda drużyna ma swój pas. Zaczynamy.', s); }
+      if (r.rodzaj === 'przeczesz') { for (const z of czlonkowie()) z.eweb = 0; od.szyk = 'tyraliera'; od.kat = e.kat ?? od.kat; if (s) meldunek(znakZ(s), 'Tyraliera. Każda drużyna ma swój pas. Zaczynamy.', s); }
       else if (r.rodzaj === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON);
       else if (r.rodzaj === 'obrona') oddzialRozstaw(e.x, e.y);
       else if (r.rodzaj === 'skan') { if (od.szyk === 'desant' || daleko) { [od.x, od.y] = wolnyPunkt(e.x, e.y); od.szyk = 'blok'; } if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: e.x, y: e.y, r: 0 }; }
       else if (r.rodzaj === 'kryj') { rozprosz(e.x, e.y); if (s) meldunek(znakZ(s), 'Rozproszyć się! Do osłon, nisko.', s); }
       else if (r.rodzaj === 'baza') { [od.x, od.y] = wolnyPunkt(e.x, e.y); od.szyk = 'blok'; if (s) meldunek(znakZ(s), 'Stawiamy bazę: maszt, antena i generator. Dwadzieścia minut.', s); }
+      else if (r.rodzaj === 'okop') { oddzialRozstaw(e.x, e.y); if (s) meldunek(znakZ(s), 'Okopujemy się. Każda drużyna kopie swój sektor, potem worki i E-Weby.', s); }
       else { [od.x, od.y] = wolnyPunkt(e.x, e.y); od.szyk = 'blok'; }
     } else if (e.etap === 'trzyma') {
       if (od.szyk !== 'krag' || daleko || od.kryj !== (r.rodzaj === 'kryj')) {
@@ -1899,26 +1982,39 @@ function oddzialKrok() {
   }
   if (e.etap === 'marsz') { od.x = e.x; od.y = e.y; od.kat = e.kat ?? od.kat; od.slad = e.slad; od.przebyte = e.droga; }
   else if (e.etap === 'zadanie' && r.rodzaj === 'przeczesz') { od.x = e.x; od.y = e.y; }
-  if (konsola.oboz) {                                    // patrol: jedna drużyna, zmiana co 10 minut
-    const d = Math.floor(serwerTeraz() / PATROL_ZMIANA_S) % DRUZYN;
-    if (d !== konsola.patrol) { konsola.patrol = d; for (const z of zolnierze) if (z.dr === d) z.eweb = 0; else if (z.ewebKat != null && z.krag && z.eweb === 0 && z.mialEweb) z.eweb = -1; }
-    for (const z of zolnierze) if (z.eweb) z.mialEweb = true;
+  if (konsola.oboz) {                                    // patrol: jedna drużyna grupy, zmiana co 10 minut
+    const dr = grupySceny.get(grSim)?.druzyny || [...Array(DRUZYN).keys()], d = dr[Math.floor(serwerTeraz() / PATROL_ZMIANA_S) % dr.length];
+    if (d !== konsola.patrol) { konsola.patrol = d; for (const z of czlonkowie()) if (z.dr === d) z.eweb = 0; else if (z.ewebKat != null && z.krag && z.eweb === 0 && z.mialEweb) z.eweb = -1; }
+    for (const z of czlonkowie()) if (z.eweb) z.mialEweb = true;
   }
 }
 function miejscePatrolu(z) {                           // drużyna patrolowa krąży gęsiego wokół obozu, omijając wodę i drzewa
-  if (!konsola.oboz || z.dr !== konsola.patrol) return null;
+  if (!konsola.oboz || z.dr !== konsola.patrol || z.dr >= DRUZYN) return null;
   const [cx, cy] = [od.ox, od.oy], a = serwerTeraz() * PATROL_V / PATROL_R - (z.nr % 12) * 2 / PATROL_R;
   for (const r of [PATROL_R, PATROL_R * 0.9, PATROL_R * 1.1, PATROL_R * 0.8, PATROL_R * 0.7]) {
     const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (miejsceOk(x, y)) return [x, y];
   }
   return null;
 }
+// Powód, dla którego wybrana grupa nie przyjmie teraz rozkazu (z serwera), albo null.
+function odmowaGrupy() {
+  const d = konsola.desant; if (!d) return null;
+  if (d.wDrodze || !d.oddzial) return d.odmowa;
+  const g = grupaSerwera(konsola.wybrana);
+  return g && g.odmowa !== undefined ? g.odmowa : d.odmowa;
+}
+function oddzialWyslij(dane) {                         // podział i łączenie grup: bez trasy, od razu na serwer
+  if (!konsola.desant || konsola.liczy) return;
+  const powod = odmowaGrupy(); if (powod) { komunikat(powod); return; }
+  konsola.liczy = true; konsolaWyslij({ ...dane, grupa: konsola.wybrana });
+  setTimeout(() => { konsola.liczy = false; }, 15000);
+}
 async function oddzialWydaj(k, x, y) {                 // trasa po terenie liczona tu, zapis i czasy na serwerze
   const d = konsola.desant; if (!d || konsola.liczy) return;
-  if (d.odmowa) { komunikat(d.odmowa); return; }
+  const powod = odmowaGrupy(); if (powod) { komunikat(powod); return; }
   if (k === 'zamna') return;
   konsola.liczy = true;
-  const dane = { typ: 'rozkaz', rodzaj: k };
+  const dane = { typ: 'rozkaz', rodzaj: k, grupa: konsola.wybrana };
   try {
     if (idzieDo(k)) {
       const start = wolnyPunkt(...konsola.poz);
@@ -1945,11 +2041,15 @@ async function oddzialWydaj(k, x, y) {                 // trasa po terenie liczo
 }
 function oddzialOpis() {
   if (!konsola.desant) return 'łączność z oddziałem…';
+  return (grupySceny.size > 1 ? `<b>Grupa ${grSim + 1}</b> · ` : '') + oddzialOpisGrupy();
+}
+function oddzialOpisGrupy() {
   const e = oddzialEtap(), t = serwerTeraz(), za = (k) => { const s = Math.max(0, Math.ceil(k - t)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-  if (e.etap === 'oboz') return `${konsola.desant.oddzial?.baza?.gotowa ? 'baza z nadajnikiem' : 'obóz'} i patrol · czeka na rozkaz · ${czlonkowie().length} w grupie`;
+  if (e.etap === 'oboz') { const b = konsola.desant.oddzial?.baza;
+    return `${b?.gotowa ? 'baza z nadajnikiem' : 'obóz'} i patrol · czeka na rozkaz · ${czlonkowie().length} w grupie${b && !b.gotowa ? ` · budowa bazy przerwana (${Math.floor(b.postep * 100)}%)` : ''}`; }
   const n = ROZKAZY.find((q) => q.k === e.r.rodzaj)?.n || '';
-  return `<b>${n}</b> · ` + { narada: 'narada', marsz: 'w marszu, na miejscu za ' + za(e.r.marsz_do), zadanie: (e.r.rodzaj === 'baza' ? 'stawia bazę, gotowa za ' : 'wykonuje, koniec za ') + za(e.r.do),
-    trzyma: e.r.rodzaj === 'kryj' ? 'w ukryciu za osłonami' : 'utrzymuje pozycje' }[e.etap];
+  return `<b>${n}</b> · ` + { narada: 'narada', marsz: 'w marszu, na miejscu za ' + za(e.r.marsz_do), zadanie: (e.r.rodzaj === 'baza' ? 'stawia bazę, gotowa za ' : e.r.rodzaj === 'okop' ? 'kopie okopy, gotowe za ' : 'wykonuje, koniec za ') + za(e.r.do),
+    trzyma: e.r.rodzaj === 'kryj' ? 'w ukryciu za osłonami' : e.r.rodzaj === 'okop' ? 'okopani, trzymają pozycje' : 'utrzymuje pozycje' }[e.etap];
 }
 function rysujObozowisko(g, sx, sy) {                  // obóz oddziału: cztery namioty, skrzynie i lampa
   const q = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
@@ -1980,6 +2080,31 @@ function rysujEweb(g, sx, sy, kat) {
 }
 // Baza oddziału z nadajnikiem dalekiego zasięgu: generator, skrzynie, maszt z odciągami i anteną talerzową, światło na szczycie.
 // f: postęp budowy 0–1 (maszt rośnie, antena na końcu).
+// Okopy: pierścień worków z piaskiem wokół miejsca okopania; kopanie dokłada worki z postępem. Okopy z serwera zostają
+// w terenie, gdy grupa odejdzie (MECHANIKA.md 27); w demie jedno miejsce (od.okopLok).
+const OKOP_R = R_OBRONA + 1.6, OKOP_WORKI = 44;
+function workiOkopow() {
+  const l = [], t = serwerTeraz();
+  const okopy = ODDZIAL ? konsola.desant?.oddzial?.okopy || [] : od.okopLok ? [{ ...od.okopLok, postep: ogran((t - od.okopLok.od) / Math.max(1, od.okopLok.do - od.okopLok.od), 0, 1) }] : [];
+  for (const o of okopy) {
+    if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) continue;
+    const n = Math.ceil(OKOP_WORKI * ogran(o.postep, 0, 1));
+    for (let i = 0; i < n; i++) {
+      const a = (i / OKOP_WORKI) * 2 * Math.PI, x = o.x + Math.cos(a) * OKOP_R, y = o.y + Math.sin(a) * OKOP_R, h = wysokosc(x, y);
+      if (h > -0.3) l.push({ t: 'worek', x, y, h, a });
+    }
+  }
+  return l;
+}
+function rysujWorek(g, sx, sy, a) {
+  const st = Math.atan2(Math.sin(a + Math.PI / 2) * 0.5, Math.cos(a + Math.PI / 2));   // styczna do pierścienia w rzucie
+  g.save(); g.translate(sx, sy); g.rotate(st);
+  g.fillStyle = 'rgba(15,12,6,.45)'; g.beginPath(); g.ellipse(0, 3, A * 1.55, A * 0.6, 0, 0, 2 * Math.PI); g.fill();
+  g.fillStyle = '#c9b98a'; g.strokeStyle = '#4a4130'; g.lineWidth = 1.2;
+  g.beginPath(); g.ellipse(0, -1, A * 1.45, A * 0.7, 0, 0, 2 * Math.PI); g.fill(); g.stroke();
+  g.fillStyle = '#e3d6ad'; g.beginPath(); g.ellipse(-1, -3, A * 1.0, A * 0.35, 0, 0, 2 * Math.PI); g.fill();
+  g.restore();
+}
 function rysujBaze(g, sx, sy, f) {
   const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
   const w = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const v of pkt) g.lineTo(...q(...v)); g.closePath(); g.fill(); };
@@ -2015,7 +2140,8 @@ function bazaTeraz() {                                  // maszt bazy {x, y, f} 
     for (let i = 0; i < 40 && !p; i++) { const r = 9 + i * 0.4, a = -0.7 + i * 2.4, x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r; if (miejsceOk(x, y)) p = [x, y]; }
     bazaPoz = { k, p: p || [b.x + 9, b.y] };
   }
-  const f = b.gotowa ? 1 : ogran((serwerTeraz() - b.od) / Math.max(1, b.do - b.od), 0, 1);
+  // serwer: przerwana budowa ma zapisany postęp, w toku od/do obejmują całą budowę (z pracą sprzed przerwy); demo: tylko od/do
+  const f = b.gotowa ? 1 : 'postep' in b && !b.w_toku ? b.postep : ogran((serwerTeraz() - b.od) / Math.max(1, b.do - b.od), 0, 1);
   return f > 0 ? { x: bazaPoz.p[0], y: bazaPoz.p[1], f } : null;
 }
 // Naramienniki: pomarańczowy dowódca drużyny, czerwony dowódca oddziału, czarny pozostali z dowodzenia.
@@ -2060,23 +2186,54 @@ function oddzialUI() {
   el.hidden = orbita.aktywna || desant.aktywny || !zolnierze.length;
   if (el.hidden) { od.tryb = null; return; }
   if (!el.firstChild) {
-    el.innerHTML = `<h3>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</h3><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) =>
-      `<button type="button" data-r="${r.k}" title="${r.n} (${(i + 1) % 10})" aria-label="${r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${(i + 1) % 10}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
+    el.innerHTML = `<h3><span>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</span><button type="button" class="zwin" data-zwin aria-expanded="true" title="Zwiń panel rozkazów">▾</button></h3><div class="grupy"></div><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) =>
+      `<button type="button" data-r="${r.k}" title="${r.n}${i < 10 ? ` (${(i + 1) % 10})` : ''}" aria-label="${r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${i < 10 ? (i + 1) % 10 : ''}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
     el.querySelector('.prom').innerHTML = sentinelOpis();
   }
   const ust = (kl, html) => { const e = el.querySelector(kl); if (e._html !== html) { e.innerHTML = html; e._html = html; } };
+  const zw = localStorage.getItem('oddzialZwiniety') === '1', bz = el.querySelector('[data-zwin]');
+  if (el.classList.contains('zwiniety') !== zw) { el.classList.toggle('zwiniety', zw); bz.textContent = zw ? '▸' : '▾'; bz.title = zw ? 'Rozwiń panel rozkazów' : 'Zwiń panel rozkazów'; bz.setAttribute('aria-expanded', String(!zw)); }
+  ust('.grupy', ODDZIAL ? panelGrup() : '');
   ust('.stan', stanOddzialu());
-  ust('.rada', ODDZIAL && konsola.desant?.odmowa ? esc(konsola.desant.odmowa) : od.tryb ? 'Wskaż miejsce: kliknij teren, zdjęcie z orbity albo holomapę. Esc: anuluj.'
+  ust('.rada', ODDZIAL && odmowaGrupy() ? esc(odmowaGrupy()) : od.tryb ? 'Wskaż miejsce: kliknij teren, zdjęcie z orbity albo holomapę. Esc: anuluj.'
     : dowodzenie ? 'Ikona albo 1–9, 0: rozkaz dla całej grupy. Prawy przycisk: marsz. WASD lub przeciąganie: widok. C: do oddziału. V: prowadź szturmowca.'
       : 'Prowadzisz szturmowca. WASD: ruch · E: śmigacz · Z: zapłon · T: turbo · V: mostek ISD.');
   ust('.log', od.log.slice(-6).map(([k, t]) => `<div class="${k === ISD ? 'isd' : ''}"><b>${esc(k)}</b> ${esc(t)}</div>`).join(''));
   for (const b of el.querySelectorAll('button[data-r]')) {
-    const wyl = (b.dataset.r === 'zamna' && (dowodzenie || ODDZIAL)) || (ODDZIAL && !!konsola.desant?.odmowa), akt = od.tryb === b.dataset.r || (!od.tryb && od.rozkaz?.k === b.dataset.r);
+    const wyl = b.dataset.r === 'podziel' ? !moznaPodzielic() : (b.dataset.r === 'zamna' && (dowodzenie || ODDZIAL)) || (ODDZIAL && !!odmowaGrupy());
+    const akt = b.dataset.r === 'podziel' ? !!konsola.podzial : od.tryb === b.dataset.r || (!od.tryb && od.rozkaz?.k === b.dataset.r);
     if (b.disabled !== wyl) b.disabled = wyl;
     b.classList.toggle('aktywny', akt);
   }
 }
-document.getElementById('oddzial').addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (b) { uzbroj(b.dataset.r); b.blur(); oddzialUI(); } });
+// Grupy oddziału (tylko konsola): wybór grupy, której dotyczą rozkazy, podział na drużyny i łączenie grup stojących blisko.
+function panelGrup() {
+  const lista = grupySerwera(); if (!lista || !zolnierze.length) return '';
+  const w = konsola.wybrana, g = lista.find((q) => q.nr === w) || lista[0], wyl = odmowaGrupy() || konsola.liczy ? ' disabled' : '';
+  if (konsola.podzial) {                                  // wybór drużyn, które odchodzą
+    const wyb = konsola.podzial.druzyny;
+    return `<div class="wiersz">Odchodzą drużyny:${g.druzyny.map((i) => ` <button type="button" data-dr="${i}" class="${wyb.includes(i) ? 'aktywny' : ''}">dr. ${i + 1}</button>`).join('')}</div>`
+      + `<div class="wiersz"><button type="button" data-g-akcja="odlacz"${wyb.length && wyb.length < g.druzyny.length ? wyl : ' disabled'}>Odłącz ${wyb.length * 12} szturmowców</button> <button type="button" data-g-akcja="anuluj">Anuluj</button></div>`;
+  }
+  const odl = (q) => Math.hypot(q.x - g.x, q.y - g.y);
+  const grupy = lista.length > 1 ? lista.map((q) => ` <button type="button" data-g="${q.nr}" class="${q.nr === w ? 'aktywny' : ''}" title="Drużyny ${q.druzyny.map((i) => i + 1).join(', ')}${q.nr === 0 ? ' i dowodzenie' : ''}">Grupa ${q.nr + 1} · ${q.ludzie}</button>`).join('') : ` <b>cały oddział</b> · ${g.ludzie}`;
+  const blisko = lista.filter((q) => q.nr !== w && odl(q) <= 60).map((q) => ` <button type="button" data-polacz="${q.nr}"${wyl}>Dołącz do grupy ${q.nr + 1}</button>`).join('');
+  return `<div class="wiersz">Rozkazy dla:${grupy}</div>${blisko ? `<div class="wiersz">${blisko}</div>` : ''}`;
+}
+// Podział (ikona 12): tylko w konsoli, grupa z co najmniej dwiema drużynami, z łącznością.
+const moznaPodzielic = () => ODDZIAL && (grupaSerwera(konsola.wybrana)?.druzyny?.length || 0) > 1 && !odmowaGrupy() && !konsola.liczy;
+document.getElementById('oddzial').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.zwin !== undefined) localStorage.setItem('oddzialZwiniety', localStorage.getItem('oddzialZwiniety') === '1' ? '0' : '1');
+  else if (b.dataset.r) uzbroj(b.dataset.r);
+  else if (b.dataset.g !== undefined) wybierzGrupe(Number(b.dataset.g));
+  else if (b.dataset.dr !== undefined && konsola.podzial) { const l = konsola.podzial.druzyny, i = Number(b.dataset.dr); konsola.podzial.druzyny = l.includes(i) ? l.filter((q) => q !== i) : [...l, i].sort(); }
+  else if (b.dataset.polacz !== undefined) oddzialWyslij({ typ: 'polacz', do: Number(b.dataset.polacz) });
+  else if (b.dataset.gAkcja === 'anuluj') konsola.podzial = null;
+  else if (b.dataset.gAkcja === 'odlacz' && konsola.podzial) { oddzialWyslij({ typ: 'podzial', druzyny: konsola.podzial.druzyny }); konsola.podzial = null; }
+  else return;
+  b.blur(); oddzialUI();
+});
 // Kliknięcie (bez przeciągania) na holomapie: cel rozkazu, który czeka na wskazanie miejsca.
 function mapaNaSwiat(ex, ey) {
   const s = 3 * mapa.zoom, a = (ex - cv.width / 2) / s, b = (ey - cv.height / 2 - 20) * 2 / s;
@@ -2429,7 +2586,11 @@ function rysuj() {
     if (z.eweb === 1) { const ex = z.x + Math.cos(z.ewebKat) * 1.1, ey = z.y + Math.sin(z.ewebKat) * 1.1; lista.push({ t: 'eweb', x: ex, y: ey, h: wysokosc(ex, ey), kat: z.ewebKat }); }
   }
   if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
-  if (konsola.oboz) lista.push({ t: 'obozowisko', x: konsola.oboz[0], y: konsola.oboz[1], h: wysokosc(...konsola.oboz) });
+  for (const [nr, g] of grupySceny) {                    // obozy wszystkich grup (wybrana ma swój w konsola.oboz)
+    const ob = nr === grSim ? konsola.oboz : g.k.oboz;
+    if (ob) lista.push({ t: 'obozowisko', x: ob[0], y: ob[1], h: wysokosc(...ob) });
+  }
+  for (const w of workiOkopow()) lista.push(w);
   { const bz = bazaTeraz(); if (bz) lista.push({ t: 'bazaN', x: bz.x, y: bz.y, h: wysokosc(bz.x, bz.y), f: bz.f }); }
   for (const o of lista) o.k = o.x + o.y;
   if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
@@ -2457,6 +2618,7 @@ function rysuj() {
     if (o.t === 'latarnia') widoczneL.push(o);
     if (o.t === 'eweb') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujEweb(ctx, ex - kx + W / 2, ey - ky + H / 2, o.kat); continue; }
     if (o.t === 'obozowisko') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujObozowisko(ctx, ex - kx + W / 2, ey - ky + H / 2); continue; }
+    if (o.t === 'worek') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujWorek(ctx, ex - kx + W / 2, ey - ky + H / 2, o.a); continue; }
     if (o.t === 'bazaN') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujBaze(ctx, ex - kx + W / 2, ey - ky + H / 2, o.f); continue; }
     if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda, smig, PALETY[rola]); continue; }
     if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, paletaZ(o.z)); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }

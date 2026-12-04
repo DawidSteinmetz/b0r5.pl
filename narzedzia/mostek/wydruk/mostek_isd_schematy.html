@@ -77,31 +77,19 @@ const PIONOWY = {
 const N = 'nowe';
 const PULPITY = [
   { id: 'L1', nazwa: 'Reaktor główny', miejsce: 'lewy dołek · stanowisko 1 (od rufy)', typ: 'H', e: {
-    E1: ['rdzeń główny: siatka żył 60 × 60, Hz zadane / skuteczne, ciepło, dławienie'],
-    SL: ['Hz rdzenia głównego (tylko stopnie natywne: 3600 / 1800 / 1200 …)'], SP: ['zakres reaktora uzbrojenia (min–max)'],
+    E1: ['rdzeń główny: 60 × 60 lampek-żył, świeci tyle, ile Hz, równomiernie (1800 — szachownica)'],
+    SL: ['Hz rdzenia głównego (tylko stopnie natywne: 3600 / 1800 / 1200 …)'], SP: ['wkład paliwa: ile mocy rdzenia (z SQL) jest włączone do rozdziału'],
     A1: ['ciepło rdzenia: zielona / żółta / czerwona'], A2: ['dławienie rdzenia (70% mocy)'],
-    F1: ['rezerwa na salwy'], F2: ['rezerwa awaryjna'], F3: ['częstotliwość bazowa okrętu'],
+    F1: ['rozdział rdzenia: osłony (maks. 30%, sama 90%)'], F2: ['rozdział rdzenia: silniki'], F3: ['rozdział rdzenia: broń'],
     B1: ['wyrównaj reaktory'], B2: ['Hz rdzenia: AUTO'],
     R1: ['osłonięty: WZMOCNIJ RDZEŃ'], R2: ['osłonięty: awaryjny zrzut ciepła', N],
-    E2: ['reaktor uzbrojenia: siatka żył, dotyk — przestrojenie Hz'], E3: ['bilans mocy: pobór systemów a moc rdzenia'],
+    E2: ['klawiatura: AUTO-BALANS Hz (osłony i baterie na Hz rdzenia — szybsza regeneracja) i przyciski reaktorów'], E3: ['podgląd przegrzania rdzenia: ciepło, progi dławienia, przebieg'],
     L: ['rdzeń gotowy'], T: ['strojenie: ręczne / AUTO'] },
-    G: ['sync rdzeń ↔ uzbrojenie', 'sync rdzeń → pomocnicze', 'sync rdzeń → generator', 'sync generator → rdzeń', 'sync uzbrojenie → TL lewa',
-      'sync uzbrojenie → TL prawa', 'tryb bojowy', 'tryb rejsowy', 'tryb cichy (mała sygnatura)', 'alarm przegrzania', 'alarm niedoboru mocy',
-      'alarm martwych żył', 'pokaż temperatury żył', 'pokaż historię Hz', 'pokaż siatkę uzbrojenia na E1'] },
-  { id: 'L2', nazwa: 'Rozdział mocy', miejsce: 'lewy dołek · stanowisko 2', typ: 'H', e: {
-    E1: ['schemat rozdziału: rdzeń → osłony, turbolasery, działa jonowe, silniki, hipernapęd (paski poboru)'],
-    SL: ['zakres generatora mocy (min–max)'], SP: ['moc generatora przedniego'],
-    A1: ['niedobór mocy'], A2: ['rezerwa w użyciu'],
-    F1: ['przydział: turbolasery'], F2: ['przydział: działa jonowe'], F3: ['przydział: silniki'],
-    K1: ['przydział: osłony'], K2: ['przydział: hipernapęd'],
-    B1: ['wyrównaj dystrybucję'], B2: ['wyrównaj baterie'],
-    R1: ['osłonięty: silniki na generator zapasowy'], R2: ['osłonięty: zasilanie podstawowe → przedni'],
-    E2: ['generator mocy, zapasowy i przedni: siatki żył, dotyk — Hz'], E3: ['napięcie generatora, gęstość pola, pole komory (dotykowe suwaki)'],
-    L: ['generator zapasowy gotowy'], T: ['generator zapasowy: wł. / wył.'] },
-    G: ['sync przedni → pomocnicze', 'sync zapas → silniki', 'sync generator → silniki', 'sync generator → osłony', 'priorytet: osłony',
-      'priorytet: broń', 'priorytet: napęd', 'preset: walka', 'preset: rejs', 'preset: ucieczka', 'preset: skok', 'alarm przeciążenia generatora',
-      'pokaż przepływ mocy', 'pokaż historię poboru', 'pokaż straty'] },
-  { id: 'L3', nazwa: 'Osłony · kopuła lewa', miejsce: 'lewy dołek · stanowisko 3', typ: 'H', e: {
+    G: ['żyła 1 · lewy generator osłon', 'żyła 1 · radar', 'żyła 1 · prawy generator osłon', 'żyła 2 · lewy silnik', 'żyła 2 · środkowy silnik',
+      'żyła 2 · prawy silnik', 'żyła 3 · lewe silniki manewrowe', 'żyła 3 · desynchronizacja silników manewrowych', 'żyła 3 · prawe silniki manewrowe',
+      'żyła 4 · lewa bateria turbolaserów', 'żyła 4 · bateria dział jonowych', 'żyła 4 · prawa bateria turbolaserów', 'żyła 5 · szybkie działka lewej burty',
+      'żyła 5 · szybkie działka dziobowe', 'żyła 5 · szybkie działka prawej burty'] },
+  { id: 'L3', nazwa: 'Osłony', miejsce: 'lewy dołek · stanowisko 3', typ: 'H', e: {
     E1: ['kopuła 1: 7 sektorów (dziób, góra L/P, dół L/P, rufa, hangar), trafienia, przecieki, siatka żył generatora 1'],
     SL: ['Hz generatora 1 (stopnie natywne)'], SP: ['zakres trybu AUTO (min–max)'],
     A1: ['przeciek osłony'], A2: ['przeciążenie / rykoszet'],
@@ -112,18 +100,6 @@ const PULPITY = [
     L: ['generator 1 gotowy'], T: ['generator 1: wł. / wył.'] },
     G: ['sektor: dziób', 'sektor: góra lewa', 'sektor: góra prawa', 'sektor: dół lewy', 'sektor: dół prawy', 'sektor: rufa', 'sektor: hangar',
       'sync z TL lewą', 'sync z przednim', 'sync rufa — silnik główny', 'sync rufa — manewrowe', 'pokaż temperatury żył', 'pokaż rykoszety',
-      'alarm przecieku', 'test kopuły'] },
-  { id: 'L4', nazwa: 'Osłony · kopuła prawa', miejsce: 'lewy dołek · stanowisko 4', typ: 'H', e: {
-    E1: ['kopuła 2: 7 sektorów, trafienia, przecieki, siatka żył generatora 2'],
-    SL: ['Hz generatora 2 (stopnie natywne)'], SP: ['zakres trybu AUTO (min–max)'],
-    A1: ['przeciek osłony'], A2: ['przeciążenie / rykoszet'],
-    K1: ['pokrycie wybranego sektora'], K2: ['Hz dokładnie (krok natywny)'],
-    B1: ['AUTO'], B2: ['wyrównaj osłony (obie kopuły)'],
-    R1: ['osłonięty: WZMOCNIJ OSŁONĘ (wybrany sektor)'], R2: ['osłonięty: synchronizuj obie kopuły'],
-    E2: ['stopnie Hz generatora (dotyk) i presety'], E3: ['kopuła z góry: sektory i trafienia na żywo'],
-    L: ['generator 2 gotowy'], T: ['generator 2: wł. / wył.'] },
-    G: ['sektor: dziób', 'sektor: góra lewa', 'sektor: góra prawa', 'sektor: dół lewy', 'sektor: dół prawy', 'sektor: rufa', 'sektor: hangar',
-      'sync z TL prawą', 'sync z przednim', 'sync rufa — silnik główny', 'sync rufa — manewrowe', 'pokaż temperatury żył', 'pokaż rykoszety',
       'alarm przecieku', 'test kopuły'] },
   { id: 'L5', nazwa: 'Silniki', miejsce: 'lewy dołek · stanowisko 5', typ: 'H', e: {
     E1: ['silniki: ciąg burt L / P i środkowego, wektor ciągu, przesuw dyszami'],
@@ -273,7 +249,7 @@ const PULPITY = [
 
 // Obchód mostka: lewy dołek od rufy do dziobu, przejście przy oknach, prawy dołek od dziobu do rufy, prawe boczne,
 // prawe przy wejściu, przejście przez wejście, lewe przy wejściu, lewe boczne.
-const OBCHOD = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'P6', 'P5', 'P4', 'P3', 'P2', 'P1', 'PP1', 'PP2', 'PP3', 'PP4', 'LP4', 'LP3', 'LP2', 'LP1'];
+const OBCHOD = ['L1', 'L3', 'L5', 'L6', 'P6', 'P5', 'P4', 'P3', 'P2', 'P1', 'PP1', 'PP2', 'PP3', 'PP4', 'LP4', 'LP3', 'LP2', 'LP1'];
 
 // ---------------------------------------------------------------- rysunek
 const NS = 'http://www.w3.org/2000/svg';

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Szablon pulpitu L3 (Osłony · kopuła lewa), 1200 × 896. Warstwa „obudowa”: tło do przemalowania, strefy elementów są w niej wycięte (przezroczyste).
+<!-- Szablon pulpitu L3 (Osłony), 1200 × 896. Warstwa „obudowa”: tło do przemalowania, strefy elementów są w niej wycięte (przezroczyste).
      Warstwa „strefy przezroczyste”: szachownica + magentowa ramka = tu ma zostać przezroczystość; przed eksportem warstwę ukryj/usuń.
      Poza zaokrąglonym obrysem konsoli też ma być przezroczysto. -->
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1200" height="896" viewBox="0 0 1200 896">

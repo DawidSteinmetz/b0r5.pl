@@ -1,0 +1,1962 @@
+{
+ "L1": {
+  "nazwa": "Reaktor główny",
+  "W": 3840,
+  "H": 2160,
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1430,
+     "y": 330,
+     "w": 980,
+     "h": 980,
+     "rx": 40
+    },
+    "opis": "rdzeń główny: 60 × 60 okrągłych lampek-żył, świeci tyle, ile Hz, równomiernie"
+   },
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 1270,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "Hz rdzenia (stopnie natywne)"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 2460,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "wkład paliwa rdzenia"
+   },
+   {
+    "kod": "F1",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 640,
+     "y": 420,
+     "w": 70,
+     "h": 690,
+     "rx": 10
+    },
+    "opis": "rozdział rdzenia: osłony"
+   },
+   {
+    "kod": "F2",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 820,
+     "y": 420,
+     "w": 70,
+     "h": 690,
+     "rx": 10
+    },
+    "opis": "rozdział rdzenia: silniki"
+   },
+   {
+    "kod": "F3",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1000,
+     "y": 420,
+     "w": 70,
+     "h": 690,
+     "rx": 10
+    },
+    "opis": "rozdział rdzenia: broń"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 735,
+     "cy": 1220,
+     "r": 36
+    },
+    "opis": "ciepło rdzenia: zielona / żółta / czerwona"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 975,
+     "cy": 1220,
+     "r": 36
+    },
+    "opis": "dławienie rdzenia (70% mocy)"
+   },
+   {
+    "kod": "G1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2770,
+     "cy": 420,
+     "r": 40
+    },
+    "opis": "żyła 1 · lewy generator osłon"
+   },
+   {
+    "kod": "G2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2960,
+     "cy": 420,
+     "r": 40
+    },
+    "opis": "żyła 1 · radar"
+   },
+   {
+    "kod": "G3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 3150,
+     "cy": 420,
+     "r": 40
+    },
+    "opis": "żyła 1 · prawy generator osłon"
+   },
+   {
+    "kod": "G4",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2770,
+     "cy": 590,
+     "r": 40
+    },
+    "opis": "żyła 2 · lewy silnik"
+   },
+   {
+    "kod": "G5",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2960,
+     "cy": 590,
+     "r": 40
+    },
+    "opis": "żyła 2 · środkowy silnik"
+   },
+   {
+    "kod": "G6",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 3150,
+     "cy": 590,
+     "r": 40
+    },
+    "opis": "żyła 2 · prawy silnik"
+   },
+   {
+    "kod": "G7",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2770,
+     "cy": 760,
+     "r": 40
+    },
+    "opis": "żyła 3 · lewe silniki manewrowe"
+   },
+   {
+    "kod": "G8",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2960,
+     "cy": 760,
+     "r": 40
+    },
+    "opis": "żyła 3 · desynchronizacja silników manewrowych"
+   },
+   {
+    "kod": "G9",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 3150,
+     "cy": 760,
+     "r": 40
+    },
+    "opis": "żyła 3 · prawe silniki manewrowe"
+   },
+   {
+    "kod": "G10",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2770,
+     "cy": 930,
+     "r": 40
+    },
+    "opis": "żyła 4 · lewa bateria turbolaserów"
+   },
+   {
+    "kod": "G11",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2960,
+     "cy": 930,
+     "r": 40
+    },
+    "opis": "żyła 4 · bateria dział jonowych"
+   },
+   {
+    "kod": "G12",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 3150,
+     "cy": 930,
+     "r": 40
+    },
+    "opis": "żyła 4 · prawa bateria turbolaserów"
+   },
+   {
+    "kod": "G13",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2770,
+     "cy": 1100,
+     "r": 40
+    },
+    "opis": "żyła 5 · szybkie działka lewej burty"
+   },
+   {
+    "kod": "G14",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2960,
+     "cy": 1100,
+     "r": 40
+    },
+    "opis": "żyła 5 · szybkie działka dziobowe"
+   },
+   {
+    "kod": "G15",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 3150,
+     "cy": 1100,
+     "r": 40
+    },
+    "opis": "żyła 5 · szybkie działka prawej burty"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 600,
+     "y": 1400,
+     "w": 1060,
+     "h": 120,
+     "rx": 14
+    },
+    "opis": "AUTO-BALANS Hz (osłony i baterie na Hz rdzenia — szybsza regeneracja)"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 600,
+     "y": 1550,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "wzmocnij generator mocy"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 873,
+     "y": 1550,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "wzmocnij reaktor uzbrojenia"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1146,
+     "y": 1550,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "wyrównaj dystrybucję mocy"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1419,
+     "y": 1550,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "wyrównaj zasilanie baterii"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 600,
+     "y": 1700,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "silniki na reaktor zapasowy"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 873,
+     "y": 1700,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "systemy na reaktor przedni"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1146,
+     "y": 1700,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "synchronizacja uzbrojenia z rdzeniem"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1419,
+     "y": 1700,
+     "w": 240,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "synchronizacja generatora z osłonami"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1720,
+     "y": 1400,
+     "w": 660,
+     "h": 420,
+     "rx": 30
+    },
+    "opis": "podgląd przegrzania rdzenia: ciepło, progi dławienia, przebieg"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2480,
+     "y": 1410,
+     "w": 160,
+     "h": 210,
+     "rx": 12
+    },
+    "opis": "osłonięty: WZMOCNIJ RDZEŃ"
+   },
+   {
+    "kod": "R2",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2680,
+     "y": 1410,
+     "w": 160,
+     "h": 210,
+     "rx": 12
+    },
+    "opis": "osłonięty: awaryjny zrzut ciepła"
+   },
+   {
+    "kod": "L",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2970,
+     "cy": 1470,
+     "r": 36
+    },
+    "opis": "rdzeń gotowy"
+   },
+   {
+    "kod": "T",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3110,
+     "y": 1430,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "strojenie: ręczne / AUTO"
+   },
+   {
+    "kod": "B1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2480,
+     "y": 1680,
+     "w": 160,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "wyrównaj reaktory"
+   },
+   {
+    "kod": "B2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2680,
+     "y": 1680,
+     "w": 160,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "Hz rdzenia: AUTO"
+   }
+  ]
+ },
+ "L3": {
+  "nazwa": "Osłony",
+  "W": 3840,
+  "H": 2160,
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "Hz lewego generatora (stopnie natywne, przestrojenie 12 s)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 900,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "lewy generator: 60 × 60 okrągłych lampek-żył (świecące / martwe / temperatura)"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1700,
+     "y": 370,
+     "w": 440,
+     "h": 520,
+     "rx": 30
+    },
+    "opis": "kopuła z góry: 7 sektorów, pokrycie granic, wzmocnienia, obciążenie burt"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1810,
+     "cy": 960,
+     "r": 36
+    },
+    "opis": "obciążenie lewego generatora: zielona / żółta / czerwona (alarm > 90%)"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2030,
+     "cy": 960,
+     "r": 36
+    },
+    "opis": "obciążenie prawego generatora"
+   },
+   {
+    "kod": "B1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1700,
+     "y": 1050,
+     "w": 200,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "lewy generator: AUTO"
+   },
+   {
+    "kod": "B2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1940,
+     "y": 1050,
+     "w": 200,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "prawy generator: AUTO"
+   },
+   {
+    "kod": "L",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1920,
+     "cy": 1235,
+     "r": 30
+    },
+    "opis": "Hz generatorów zgodne z rdzeniem"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2210,
+     "y": 370,
+     "w": 900,
+     "h": 900,
+     "rx": 40
+    },
+    "opis": "prawy generator: 60 × 60 okrągłych lampek-żył"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "Hz prawego generatora"
+   },
+   {
+    "kod": "F1",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 600,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona dolna lewej burty"
+   },
+   {
+    "kod": "F2",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona górna lewej burty"
+   },
+   {
+    "kod": "F3",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 860,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona dziobowa"
+   },
+   {
+    "kod": "F4",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 990,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona hangarów"
+   },
+   {
+    "kod": "F5",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1120,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona rufowa"
+   },
+   {
+    "kod": "F6",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1250,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona górna prawej burty"
+   },
+   {
+    "kod": "F7",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1380,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "pokrycie granic: osłona dolna prawej burty"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1560,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę dolna lewej burty"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1810,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę górna lewej burty"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2060,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę dziobowa"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2310,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę hangarów"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1560,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę rufowa"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1810,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę górna prawej burty"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2060,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wzmocnij osłonę dolna prawej burty"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2310,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wyrównaj osłony (oba generatory na AUTO)"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1560,
+     "y": 1690,
+     "w": 970,
+     "h": 115,
+     "rx": 14
+    },
+    "opis": "równaj Hz z reaktorem (oba generatory na Hz rdzenia)"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2640,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon z lewą baterią TL"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2810,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon z prawą baterią TL"
+   },
+   {
+    "kod": "T3",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2980,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon z lewym promieniem ściągającym"
+   },
+   {
+    "kod": "T4",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon z prawym promieniem ściągającym"
+   },
+   {
+    "kod": "T5",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2640,
+     "y": 1640,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon rufa z lewym silnikiem głównym"
+   },
+   {
+    "kod": "T6",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2810,
+     "y": 1640,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon rufa z prawym silnikiem głównym"
+   },
+   {
+    "kod": "T7",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2980,
+     "y": 1640,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon rufa z lewymi manewrowymi"
+   },
+   {
+    "kod": "T8",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 1640,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja osłon rufa z prawymi manewrowymi"
+   }
+  ]
+ },
+ "L5": {
+  "nazwa": "Silniki",
+  "W": 3840,
+  "H": 2160,
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "EL",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 790,
+     "y": 380,
+     "w": 620,
+     "h": 620,
+     "rx": 34
+    },
+    "opis": "silnik lewy: ciąg bieżący / zadany, maksimum, zasilanie, wzmocnienie"
+   },
+   {
+    "kod": "LG1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 950,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "synchronizacja manewrowych lewych"
+   },
+   {
+    "kod": "LG2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1100,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "zasilanie silników"
+   },
+   {
+    "kod": "LG3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "wzmocnienie lewyego"
+   },
+   {
+    "kod": "LA1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 750,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika lewyego 100%"
+   },
+   {
+    "kod": "LA2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 930,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika lewyego 75%"
+   },
+   {
+    "kod": "LA3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1110,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika lewyego 50%"
+   },
+   {
+    "kod": "LA4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1290,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika lewyego 0%"
+   },
+   {
+    "kod": "LB1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 750,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "wzmocnij lewy górny manewrowy"
+   },
+   {
+    "kod": "LB2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 990,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "wzmocnij lewy dolny manewrowy"
+   },
+   {
+    "kod": "LB3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1230,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "manewrowe lewe: prosto (ciąg i dysze 50%)"
+   },
+   {
+    "kod": "LR",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 770,
+     "y": 1668,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: wzmocnij lewy silnik główny"
+   },
+   {
+    "kod": "LT1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 950,
+     "y": 1675,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "sync manewrowe ↔ lewy główny"
+   },
+   {
+    "kod": "LT2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1130,
+     "y": 1675,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "sync lewy główny ↔ środkowy"
+   },
+   {
+    "kod": "LT3",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 1310,
+     "y": 1675,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "sync lewy główny ↔ osłona rufowa"
+   },
+   {
+    "kod": "ES",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1610,
+     "y": 380,
+     "w": 620,
+     "h": 620,
+     "rx": 34
+    },
+    "opis": "silnik środkowy: ciąg bieżący / zadany, maksimum, zasilanie, wzmocnienie"
+   },
+   {
+    "kod": "SG1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1770,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "skręt / łuk (różnica burt)"
+   },
+   {
+    "kod": "SG2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1920,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "zasilanie silników"
+   },
+   {
+    "kod": "SG3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2070,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "wzmocnienie środkowego"
+   },
+   {
+    "kod": "SA1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1570,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika środkowyego 100%"
+   },
+   {
+    "kod": "SA2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1750,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika środkowyego 75%"
+   },
+   {
+    "kod": "SA3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1930,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika środkowyego 50%"
+   },
+   {
+    "kod": "SA4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2110,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika środkowyego 0%"
+   },
+   {
+    "kod": "SB1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1570,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "wyrównaj ciąg silników"
+   },
+   {
+    "kod": "SB2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1810,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "równaj ciąg z mocą reaktora"
+   },
+   {
+    "kod": "SB3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2050,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "wzmocnij wszystkie manewrowe"
+   },
+   {
+    "kod": "SR",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 1590,
+     "y": 1668,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: wzmocnij środkowy silnik"
+   },
+   {
+    "kod": "SC",
+    "r": "czerwony",
+    "strefa": {
+     "t": "rect",
+     "x": 1855,
+     "y": 1690,
+     "w": 130,
+     "h": 130,
+     "rx": 14
+    },
+    "opis": "STOP (ciąg trzech silników 0, koniec skrętu)"
+   },
+   {
+    "kod": "SB4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2050,
+     "y": 1700,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "trzymaj kurs (koniec skrętu)"
+   },
+   {
+    "kod": "EP",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2430,
+     "y": 380,
+     "w": 620,
+     "h": 620,
+     "rx": 34
+    },
+    "opis": "silnik prawy: ciąg bieżący / zadany, maksimum, zasilanie, wzmocnienie"
+   },
+   {
+    "kod": "PG1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2590,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "synchronizacja manewrowych prawych"
+   },
+   {
+    "kod": "PG2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2740,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "zasilanie silników"
+   },
+   {
+    "kod": "PG3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 2890,
+     "cy": 1110,
+     "r": 34
+    },
+    "opis": "wzmocnienie prawyego"
+   },
+   {
+    "kod": "PA1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2390,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika prawyego 100%"
+   },
+   {
+    "kod": "PA2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2570,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika prawyego 75%"
+   },
+   {
+    "kod": "PA3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2750,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika prawyego 50%"
+   },
+   {
+    "kod": "PA4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2930,
+     "y": 1400,
+     "w": 160,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "ciąg silnika prawyego 0%"
+   },
+   {
+    "kod": "PB1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2870,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "wzmocnij prawy górny manewrowy"
+   },
+   {
+    "kod": "PB2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2630,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "wzmocnij prawy dolny manewrowy"
+   },
+   {
+    "kod": "PB3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2390,
+     "y": 1540,
+     "w": 220,
+     "h": 110,
+     "rx": 12
+    },
+    "opis": "manewrowe prawe: prosto (ciąg i dysze 50%)"
+   },
+   {
+    "kod": "PR",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2994,
+     "y": 1668,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: wzmocnij prawy silnik główny"
+   },
+   {
+    "kod": "PT1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2820,
+     "y": 1675,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "sync manewrowe ↔ prawy główny"
+   },
+   {
+    "kod": "PT2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2640,
+     "y": 1675,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "sync prawy główny ↔ środkowy"
+   },
+   {
+    "kod": "PT3",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2460,
+     "y": 1675,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "sync prawy główny ↔ osłona rufowa"
+   }
+  ]
+ },
+ "L6": {
+  "nazwa": "Nawigacja",
+  "W": 3840,
+  "H": 2160,
+  "strefa": {
+   "x": 480,
+   "y": 257,
+   "w": 2880,
+   "h": 1646
+  },
+  "elementy": [
+   {
+    "kod": "SL",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 580,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "skręt w lewo — silniki manewrowe (man_skret_l, domyślnie 0)"
+   },
+   {
+    "kod": "E2",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "kompas: kurs, kurs zadany, prędkość i prędkość zadana, skręt"
+   },
+   {
+    "kod": "A1",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 850,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "kurs osiągnięty"
+   },
+   {
+    "kod": "A2",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1050,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "ostrzeżenie o kolizji (ciało albo jednostka na kursie)"
+   },
+   {
+    "kod": "A3",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 1250,
+     "cy": 1120,
+     "r": 36
+    },
+    "opis": "w studni grawitacyjnej (skok niemożliwy)"
+   },
+   {
+    "kod": "E1",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 1450,
+     "y": 350,
+     "w": 940,
+     "h": 940,
+     "rx": 40
+    },
+    "opis": "układ wokół okrętu: planety, trasa autopilota, wektor ruchu, cel, inne jednostki (dotyk — wskaż cel)"
+   },
+   {
+    "kod": "E3",
+    "r": "ekran",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 370,
+     "w": 640,
+     "h": 640,
+     "rx": 40
+    },
+    "opis": "cel i autopilot: lista celów (dotyk), odległość, czas dolotu, kurs ręczny z klawiatury"
+   },
+   {
+    "kod": "G1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2470,
+     "y": 1070,
+     "w": 200,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "ekran układu — skala: blisko"
+   },
+   {
+    "kod": "G2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2690,
+     "y": 1070,
+     "w": 200,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "ekran układu — skala: układ"
+   },
+   {
+    "kod": "G3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2910,
+     "y": 1070,
+     "w": 200,
+     "h": 120,
+     "rx": 12
+    },
+    "opis": "ekran układu — skala: cały układ"
+   },
+   {
+    "kod": "SP",
+    "r": "suwak",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 380,
+     "w": 110,
+     "h": 880,
+     "rx": 14
+    },
+    "opis": "skręt w prawo — silniki manewrowe (man_skret_p, domyślnie 0)"
+   },
+   {
+    "kod": "F1",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 600,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "moc manewrowych lewych (nav_man_l)"
+   },
+   {
+    "kod": "F2",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 730,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "moc manewrowych prawych (nav_man_p)"
+   },
+   {
+    "kod": "F3",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 860,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "kąt dysz lewych (katdysz_l)"
+   },
+   {
+    "kod": "F4",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 990,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "kąt dysz prawych (katdysz_p)"
+   },
+   {
+    "kod": "F5",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1120,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "przechył (przechyl)"
+   },
+   {
+    "kod": "F6",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1250,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "trym pochylenia (trym_poch)"
+   },
+   {
+    "kod": "F7",
+    "r": "fader",
+    "strefa": {
+     "t": "rect",
+     "x": 1380,
+     "y": 1420,
+     "w": 70,
+     "h": 380,
+     "rx": 10
+    },
+    "opis": "trym odchylenia (trym_odch)"
+   },
+   {
+    "kod": "K1",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1560,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "kurs na cel"
+   },
+   {
+    "kod": "K2",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1810,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wejdź na orbitę celu"
+   },
+   {
+    "kod": "K3",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2060,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "zatrzymaj (hamuj do zera)"
+   },
+   {
+    "kod": "K4",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2310,
+     "y": 1410,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "trzymaj kurs"
+   },
+   {
+    "kod": "K5",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1560,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "zawróć (kurs przeciwny)"
+   },
+   {
+    "kod": "K6",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1810,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "oznacz punkt na ekranie"
+   },
+   {
+    "kod": "K7",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2060,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wyczyść cel"
+   },
+   {
+    "kod": "K8",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 2310,
+     "y": 1545,
+     "w": 220,
+     "h": 115,
+     "rx": 12
+    },
+    "opis": "wyrównaj nawigację"
+   },
+   {
+    "kod": "K9",
+    "r": "klawisz",
+    "strefa": {
+     "t": "rect",
+     "x": 1560,
+     "y": 1690,
+     "w": 970,
+     "h": 115,
+     "rx": 14
+    },
+    "opis": "AUTOPILOT DO CELU (lot na fizyce silników, ciąg ustawia komputer)"
+   },
+   {
+    "kod": "T1",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2640,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja: nawigacja ↔ manewrowe lewe"
+   },
+   {
+    "kod": "T2",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2810,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja: nawigacja ↔ manewrowe prawe"
+   },
+   {
+    "kod": "T3",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2980,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja: nawigacja ↔ sensory"
+   },
+   {
+    "kod": "T4",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 3150,
+     "y": 1420,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "synchronizacja: nawigacja ↔ grawitacja"
+   },
+   {
+    "kod": "R1",
+    "r": "oslona",
+    "strefa": {
+     "t": "rect",
+     "x": 2640,
+     "y": 1640,
+     "w": 76,
+     "h": 170,
+     "rx": 10
+    },
+    "opis": "osłonięty: UNIK AWARYJNY (pełny skręt i wzmocnienie manewrowych)"
+   },
+   {
+    "kod": "SC",
+    "r": "czerwony",
+    "strefa": {
+     "t": "rect",
+     "x": 2790,
+     "y": 1660,
+     "w": 130,
+     "h": 130,
+     "rx": 14
+    },
+    "opis": "STOP NAWIGACJI (autopilot wył., ciąg 0, koniec skrętu)"
+   },
+   {
+    "kod": "T5",
+    "r": "przelacznik",
+    "strefa": {
+     "t": "rect",
+     "x": 2990,
+     "y": 1640,
+     "w": 70,
+     "h": 160,
+     "rx": 8
+    },
+    "opis": "ster: ręczny / autopilot"
+   },
+   {
+    "kod": "L",
+    "r": "lampa",
+    "strefa": {
+     "t": "circle",
+     "cx": 3160,
+     "cy": 1720,
+     "r": 36
+    },
+    "opis": "autopilot prowadzi"
+   }
+  ]
+ }
+}

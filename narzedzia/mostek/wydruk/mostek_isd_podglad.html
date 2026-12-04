@@ -21,11 +21,23 @@
 // Podgląd nowego mostka ISD bez serwera: udawany okręt (nastawy, moc rdzenia), rozkazy zmieniają stan lokalnie.
 import { scenaISD, OBCHOD_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
 import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
+import { przewidzStan } from '../../../js/aplikacje/mostek_ruch.js';
 
-const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 0, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
-  nastawy: { czest_bazowa: 0.5, uzbr_max: 1, rez_salwa: 0.3, rez_awaryjna: 0.2 }, wzmocnienia: {}, generatory: [], stopnie: [3600, 1800, 1200, 900],
-  zasil: { zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1 } };
-const s = { jednostki: [j], klucze: [], status: 'trwa', pauza: false };
+const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, kurs_cel: 45, v: 0.15, v_cel: 0.2, v_maks: 5.666, obrot_deg_min: 30, ster: true, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
+  nastawy: { sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 1, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2 }, wzmocnienia: {},
+  generatory: [{ id: 1, kod: 'oslona_1', hz_zadane: 1800, hz_osiagane: 1800, n: 3600, siatka_k: 60, obciazenie_proc: 35, auto: true, martwe: 12 }, { id: 2, kod: 'oslona_2', hz_zadane: 900, hz_osiagane: 900, n: 3600, siatka_k: 60, obciazenie_proc: 72, auto: false, martwe: 40 }], stopnie: [3600, 1800, 1200, 900],
+  zasil: { sil: 0.9, zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1,
+    budzet_os: 24, budzet_bron: 24, budzet_sil: 24, budzet_podst: 8, nom_W: 7.73e24 } };
+// ?auto=1 — okręt leci autopilotem (napis AUTOPILOT na ekranach L5; ręka na silnikach go wyłącza).
+if (new URLSearchParams(location.search).get('auto')) j.autopilot = { cel: 'Coruscant', km: 4200000 };
+const s = { jednostki: [j], klucze: [], status: 'trwa', pauza: false, realny: true };
+// Udawany układ dla L6 (jak lot_reczny_uklad_do_widoku): km względem okrętu, oś y na północ; okręt 2,4 mln km od Coruscant.
+const tu = [148.1e6, 31.2e6], wzgl = (x, y) => [x - tu[0], y - tu[1]];
+s.uklad = { tu, slonce: { k: wzgl(0, 0), r_km: 650000, studnia_km: 13e6 }, krawedz_km: 7.5e9, autopilot: null, orbita_planety_id: null,
+  planety: [['Coruscant', 1, 150e6, 32e6, 6120, false], ['Centax-1', 2, 150.4e6, 32.3e6, 900, true], ['Vandor', 3, -40e6, 70e6, 4000, false],
+    ['Hesperidium', 4, 30e6, -260e6, 2200, false], ['Kessel Prime', 5, -510e6, -120e6, 34000, false]]
+    .map(([nazwa, id, x, y, r, ksiezyc]) => ({ id, nazwa, k: wzgl(x, y), r_km: r, studnia_km: r * 30, orbita_km: Math.round(Math.hypot(x, y)), ksiezyc })) };
+if (j.autopilot) s.uklad.autopilot = { planeta_id: 1, trasa: [[0, 0], s.uklad.planety[0].k] };
 const st = nowyStanKonsol();
 let id = new URLSearchParams(location.search).get('p') || 'L1';
 const log = (t) => { const d = document.createElement('div'); d.textContent = t; document.getElementById('log').prepend(d); };
@@ -34,7 +46,20 @@ const akcje = {
   komunikat: (t) => log('komunikat: ' + t),
   rozkaz: async (d) => {
     log('rozkaz: ' + JSON.stringify(d));
-    if (d.kod === 'nastawa') j.nastawy[d.nastawa] = d.wartosc;
+    // jak serwer: pod autopilotem konsola silników — tylko awaryjny stop, wzmocnienia i synchronizacje
+    if (j.autopilot && d.pulpit === 'Silniki' && !(d.kod === 'awaryjny_stop' || d.kod === 'wzmocnij' || /^sync_/.test(d.nastawa || '')))
+      return log('odmowa: Autopilot prowadzi okręt — konsola silników: tylko AWARYJNY STOP, wzmocnienia i synchronizacje.');
+    if (d.kod === 'awaryjny_stop') { delete j.autopilot; s.uklad.autopilot = null; j.v_cel = 0; j.kurs_cel = null;
+      for (const k of ['sil_max_l', 'sil_max_p', 'sil_srodek', 'man_skret_l', 'man_skret_p']) j.nastawy[k] = 0; }
+    if (d.kod === 'nastawa') { j.nastawy[d.nastawa] = d.wartosc; if (/^(sil|trym|man_skret)_/.test(d.nastawa)) delete j.autopilot; }
+    if (d.nastawa?.startsWith('rozdz_')) { const f = ['os', 'bron', 'sil'], suma = Math.max(1, f.reduce((a, k) => a + j.nastawy['rozdz_' + k], 0));
+      for (const k of f) j.zasil['budzet_' + k] = 0.9 * 80 * j.nastawy['rozdz_' + k] / suma; }
+    if (d.kod === 'przestrojenie_reczne') { const g = j.generatory.find((x) => x.id === d.generator_id); if (g) g.hz_zadane = g.hz_osiagane = d.hz; }
+    if (d.kod === 'ster') { if (d.v != null) j.v_cel = d.v; if (d.kurs != null) j.kurs_cel = d.kurs; delete j.autopilot; s.uklad.autopilot = null; }
+    if (d.kod === 'autopilot') { const p = s.uklad.planety.find((x) => x.id === d.planeta_id), k = p ? p.k : [d.kx - tu[0], d.ky - tu[1]];
+      j.autopilot = { cel: p ? p.nazwa : 'punkt układu', km: Math.round(Math.hypot(...k)) }; s.uklad.autopilot = { planeta_id: p?.id ?? null, trasa: [[0, 0], k] }; }
+    if (d.kod === 'autopilot_stop') { delete j.autopilot; s.uklad.autopilot = null; j.v_cel = 0; }
+    if (d.kod === 'auto') { const g = j.generatory.find((x) => x.id === d.generator_id); if (g) g.auto = true; }
     if (d.kod === 'wzmocnij') j.wzmocnienia[d.cel] = { stan: 'dziala', za_s: 12 };
     if (d.kod === 'wyrownaj') j.cieplo = Math.max(0, j.cieplo - 10);
     rysuj();
@@ -45,9 +70,20 @@ function rysuj() {
   const pasek = document.getElementById('pasek');
   pasek.replaceChildren(...OBCHOD_ISD.map((x) => Object.assign(document.createElement('button'),
     { textContent: x, title: pulpitISD(x).nazwa, className: x === id ? 'aktywna' : '', onclick: () => { id = x; rysuj(); } })));
-  const el = scenaISD({ id, s, st, akcje, zmien });
+  // ?klatki=1 — jak mostek: stan przewidziany na teraz z ostatniego „odczytu” (co 6 s), przerysowanie co 50 ms
+  const sp = klatki ? przewidzStan(s, (performance.now() - odczytT) / 1000) : s;
+  const el = scenaISD({ id, s: sp, st, akcje, zmien });
   const m = document.getElementById('miejsce');
   if (m.firstChild !== el) m.replaceChildren(el);
+}
+const klatki = !!new URLSearchParams(location.search).get('klatki');
+let odczytT = performance.now();
+if (klatki) {
+  // okręt płynie i skręca w lewo manewrowymi (jak j.ruch z serwera)
+  j.nastawy.man_skret_l = 1;
+  j.ruch = { a: 0.0022, cel: 0.2, v_maks: 5.666, obrot: 30, roznica: 0, trym: -0.5, ml: 1, mp: 1, blokada: false, skret_roznicy: 0.1, tempo: 1, autopilot: false };
+  setInterval(() => rysuj(), 50);
+  setInterval(() => { odczytT = performance.now(); rysuj(); }, 6000);
 }
 rysuj();
 // ciepło rdzenia faluje, żeby było widać lampę A1

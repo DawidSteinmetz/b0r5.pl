@@ -6,70 +6,580 @@
 // Układ (strefy elementów) — js/aplikacje/mostek_isd_dane.js, generowany ze schematów (narzedzia/mostek/wydruk/).
 
 import { h } from '../rdzen/narzedzia.js';
-import { wiazaniaKonsoli, wlasna } from './konsole.js';
-import { PULPITY_ISD, OBCHOD_ISD } from './mostek_isd_dane.js';
+import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli } from './konsole.js';
+import { PULPITY_ISD } from './mostek_isd_dane.js';
+import { TLA_ISD } from './mostek_isd_tla.js';
+import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD } from './mostek_isd_prowizorka.js';
 
 export { PULPITY_ISD, OBCHOD_ISD };
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
-export const pulpitISD = (id) => PO_ID[id] || null;
+export const pulpitISD = (id) => PROW[id] || PO_ID[id] || null;
+// Pulpit z gotowym tłem na pełny ekran (TLA_ISD, strefy z otworów tła): obraz przycinany jak cover, zawsze wyśrodkowany.
+// Prowizorka, która dostała tło (np. P3): napisy elementów z prowizorki, strefy z otworów tła.
+const Z_TLEM = Object.fromEntries(Object.entries(TLA_ISD).map(([id, t]) => [id, { ...PO_ID[id], ...t, id,
+  elementy: t.elementy.map((e) => ({ ...PROWIZORKA_ISD[id]?.elementy.find((x) => x.kod === e.kod), ...e })),
+  tloUrl: new URL('../../' + t.tlo, import.meta.url).href }]));
+// Pulpit bez tła: prowizoryczny układ (mostek_isd_prowizorka.js — tylko najważniejsze funkcje): poziomy na pełny ekran
+// (cover, 3840×2160), pionowy (1920×2160) — cała wysokość ekranu.
+const PROW = Object.fromEntries(Object.entries(PROWIZORKA_ISD).map(([id, p]) => [id, { ...PO_ID[id], ...p, id }]));
+const pulpitSceny = (id) => Z_TLEM[id] || PROW[id] || PO_ID[id] || null;
 
 const SCIANA = new URL('../../assets/wnetrza/isd-mostek-sciana.webp', import.meta.url).href;
 const SCIANA_WYS = 1.4;          // wysokość tła ściany względem wysokości pulpitu (dół do dołu)
 const OBUDOWA = { ramka: '#1d2328', krawedz: '#56626b', plyta: '#262d33', szczelina: '#11181b' };   // kolor szablonu (do zmiany)
 const ZIELONY = '#3df07a', CIEMNY = '#0f2a1a', EKRAN_TLO = '#06121a';
 const NS = 'http://www.w3.org/2000/svg';
+// Grafiki elementów z wzoru pulpitu (uchwyt suwaka, nakładka fadera, przycisk pod klapką) — na pulpitach z tłem.
+const GRAF = (n) => new URL(`../../assets/wnetrza/isd-elementy/${n}.webp`, import.meta.url).href;
+const UCHWYT = { src: GRAF('suwak-uchwyt'), prop: 28 / 17 }, NAKLADKA = { src: GRAF('fader-nakladka'), prop: 31 / 23 };
+const KLAPKA = { otwarta: GRAF('klapka-otwarta'), zamknieta: GRAF('klapka-zamknieta'), prop: 155 / 69,
+  swiatlo: { l: 33.3, t: 39.4, w: 31.9, h: 20 }, zawias: 0.3 };   // światło przełącznika i dolna krawędź uniesionej klapki (ułamki)
 
 // ------------------------------------------------------------------------------------------- wiązania pulpitów
 // Kod elementu → tekst elementu starej konsoli (ta sama mechanika i rozkazy) albo funkcja (j, s) → specyfikacja
 // { ekran, poz/ustawPoz, zakres/ustawZakres, wl, kolor, klik, etykieta }.
 const REAKTOR_E1 = 'REAKTOR GŁÓWNY (jonizacji słonecznej I-a2b) · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · porcje mocy, ciepło, dławienie';
-const WIAZANIA = {
-  L1: { konsola: 'Reaktory', e: {
-    E1: REAKTOR_E1,
-    SL: 'suwak: częstotliwość bazowa reaktora (wzorzec dla konsol)',
-    SP: 'suwak: maksymalna moc reaktora pomocniczego uzbrojenia',
-    F1: 'suwak: rezerwa mocy na salwę',
-    F2: 'suwak: rezerwa mocy awaryjnej',
-    F3: 'suwak: częstotliwość bazowa reaktora (wzorzec dla konsol)',
-    B1: 'wyrównaj obciążenie reaktorów',
-    R1: 'wzmocnij reaktor główny',
-    E2: 'Reaktor pomocniczy uzbrojenia',
-    G1: 'synchronizacja reaktora uzbrojenia z reaktorem głównym',
-    G2: 'synchronizacja reaktora głównego z reaktorami pomocniczymi',
-    G3: 'synchronizacja reaktora głównego z generatorem mocy',
-    G4: 'synchronizacja generatora z reaktorem głównym',
-    G5: 'synchronizacja reaktora uzbrojenia z lewą baterią turbolaserów',
-    G6: 'synchronizacja reaktora uzbrojenia z prawą baterią turbolaserów',
-    A1: (j) => { const c = Math.round(j.cieplo || 0); return { wl: true, kolor: c >= 80 ? '#ff4433' : c >= 50 ? '#ffd23a' : ZIELONY, etykieta: `ciepło rdzenia ${c}%` }; },
-    A2: (j) => ({ wl: !!j.dlawienie, kolor: j.dlawienie ? '#ff8a30' : null, etykieta: j.dlawienie ? 'DŁAWIENIE — 70% mocy' : 'bez dławienia' }),
-    L: (j) => ({ wl: !j.dlawienie, etykieta: j.dlawienie ? 'rdzeń dławiony' : 'rdzeń gotowy' }),
-    E3: (j) => ({ ekran: () => bilansMocy(j) }),
-  } },
-};
+// Lampki 5×3 (G1…G15): 5 głównych żył idących po statku, każda z 3 checkpointami (wiersz po wierszu, od lewej).
+// Lampka = ile mocy dochodzi do checkpointu (j.zasil z silnika, 1 = całość): zielona ≥ 95%, żółta ≥ 60%, czerwona poniżej,
+// zgaszona — brak mocy. Środek 3. żyły — desynchronizacja manewrowych: świeci, gdy lewa i prawa burta mają inną synchronizację.
+const zasilU = (j, k) => j.zasil?.[k] ?? 1;
+const syncTL = (b) => (j) => ((j.nastawy?.['sync_uzbr_tl_' + b] ?? 0) >= 0.5 ? 1 : zasilU(j, 'bron'));
+const ZYLY = [
+  ['lewy generator osłon', (j) => zasilU(j, 'oslona_l')], ['radar', (j) => zasilU(j, 'podst')], ['prawy generator osłon', (j) => zasilU(j, 'oslona_p')],
+  ['lewy silnik', (j) => zasilU(j, 'sil')], ['środkowy silnik', (j) => zasilU(j, 'sil')], ['prawy silnik', (j) => zasilU(j, 'sil')],
+  ['lewe silniki manewrowe', (j) => zasilU(j, 'sil')], ['desynchronizacja silników manewrowych', null], ['prawe silniki manewrowe', (j) => zasilU(j, 'sil')],
+  ['lewa bateria turbolaserów', syncTL('l')], ['bateria dział jonowych', (j) => zasilU(j, 'bron')], ['prawa bateria turbolaserów', syncTL('p')],
+  ['szybkie działka lewej burty', (j) => zasilU(j, 'bron')], ['szybkie działka dziobowe', (j) => zasilU(j, 'bron')], ['szybkie działka prawej burty', (j) => zasilU(j, 'bron')],
+];
+const ZYLY_GLOWNE = Object.fromEntries(ZYLY.map(([, f], i) => [`G${i + 1}`, (j) => {
+  if (!f) {
+    const l = (j.nastawy?.sync_man_l ?? 0) >= 0.5, p = (j.nastawy?.sync_man_p ?? 0) >= 0.5;
+    return { wl: l !== p, kolor: '#ff8a30', etykieta: l !== p ? `DESYNCHRONIZACJA — synchronizacja tylko ${l ? 'lewej' : 'prawej'} burty` : 'manewrowe zgodne' };
+  }
+  const v = f(j);
+  return { wl: v > 0.001, kolor: v >= 0.95 ? ZIELONY : v >= 0.6 ? '#ffd23a' : '#ff4433', etykieta: `zasilanie ${Math.round(100 * Math.min(1, v))}%` };
+}]));
 
-// Bilans mocy: pobór odbiorców na tle mocy rdzenia (j.zasil z silnika).
-function bilansMocy(j) {
-  const z = j.zasil;
-  const el = h('div.isd-tekst-ekranu');
-  if (!z) { el.textContent = `osłony ${j.pobor_oslon_proc || 0}%`; return el; }
-  const max = Math.max(1, z.zrodla, z.zapotrzebowanie);
-  const wiersz = (opis, v, kolor) => h('div.isd-bilans-wiersz', h('span', opis),
-    h('div.isd-bilans-pasek', h('div', { style: `width:${Math.min(100, (100 * v) / max).toFixed(1)}%;background:${kolor}` })), h('b', v.toFixed(0)));
-  el.append(h('div', { style: 'margin-bottom:10px' }, `MOC ${z.zrodla.toFixed(0)} · POBÓR ${z.uzyte.toFixed(0)}`),
-    wiersz('osłony', z.pobor_os, '#4de2c9'), wiersz('baterie', z.pobor_bron, '#ff5a50'), wiersz('silniki', z.pobor_sil, '#e6ecf0'),
-    wiersz('systemy', z.pobor_podst, '#c99bff'),
-    z.zapotrzebowanie > z.uzyte + 0.01 ? h('div', { style: 'color:#ff8a30;margin-top:8px' }, 'NIEDOBÓR MOCY') : null);
+// Klawisze L1 (K2…K9 na tle pełnoekranowym): napis na klawiszu i wiązanie ze starej konsoli Reaktory.
+const KLAWISZE_L1 = [
+  ['WZM.\nGENERATOR', 'wzmocnij główny generator mocy'], ['WZM.\nUZBROJENIE', 'wzmocnij reaktor pomocniczy uzbrojenia'],
+  ['WYRÓWNAJ\nMOC', 'wyrównaj dystrybucję mocy'], ['WYRÓWNAJ\nBATERIE', 'wyrównaj zasilanie baterii'],
+  ['SILNIKI\n→ ZAPAS', 'przełącz silniki na zasilanie zapasowe'], ['SYSTEMY\n→ PRZEDNI', 'przełącz systemy podstawowe na przedni reaktor'],
+  ['SYNC UZBR\n↔ RDZEŃ', 'synchronizacja reaktora uzbrojenia z reaktorem głównym'], ['SYNC GEN\n→ OSŁONY', 'synchronizacja generatora z konsolą osłon'],
+];
+
+// Napisy na klawiszach z tłem pełnoekranowym (także bez mechaniki).
+const NAPISY = { L1: { B1: 'WYRÓWNAJ\nREAKTORY', B2: 'Hz\nAUTO' }, L3: { B1: 'AUTO\nLEWY', B2: 'AUTO\nPRAWY' } };
+
+// L3 Osłony (oba generatory): sektory od lewej burty do prawej — suwaki pokrycia F1…F7, klawisze wzmocnień K1…K7.
+const SEKT_L3 = [
+  ['dol_l', 'dolnej osłony lewej burty', 'wzmocnij dolne osłony lewej burty', 'DÓŁ L'],
+  ['gora_l', 'górnej osłony lewej burty', 'wzmocnij górne osłony lewej burty', 'GÓRA L'],
+  ['dziob', 'osłony dziobowej', 'wzmocnij osłony dziobowe', 'DZIÓB'],
+  ['hangar', 'osłony hangarów', 'wzmocnij osłonę hangaru', 'HANGAR'],
+  ['rufa', 'osłony rufowej', 'wzmocnij osłony rufowe', 'RUFA'],
+  ['gora_p', 'górnej osłony prawej burty', 'wzmocnij górne osłony prawej burty', 'GÓRA P'],
+  ['dol_p', 'dolnej osłony prawej burty', 'wzmocnij dolne osłony prawej burty', 'DÓŁ P'],
+];
+const SYNC_L3 = ['synchronizacja z lewą baterią turbolaserów', 'synchronizacja z prawą baterią turbolaserów',
+  'synchronizacja z lewym promieniem ściągającym', 'synchronizacja z prawym promieniem ściągającym',
+  'synchronizacja osłony rufowej z lewym silnikiem głównym', 'synchronizacja osłony rufowej z prawym silnikiem głównym',
+  'synchronizacja osłony rufowej z lewymi silnikami manewrowymi', 'synchronizacja osłony rufowej z prawymi silnikami manewrowymi'];
+const kolObc = (v) => (v > 90 ? '#ff4433' : v > 60 ? '#ffd23a' : ZIELONY);
+const genL3 = (i) => ({
+  ekran: (j) => { const g = j.generatory?.[i]; return g && { ekran: () => ekranZyl(g, { okragle: true }) }; },
+  lampa: (j) => { const g = j.generatory?.[i]; if (!g) return { wl: false, etykieta: 'brak generatora' };
+    const v = g.obciazenie_proc || 0;
+    return { wl: true, kolor: kolObc(v), etykieta: `obciążenie ${Math.round(v)}%${v > 90 ? ' — ALARM' : ''} · martwe żyły ${g.martwe ?? 0}` }; },
+  auto: (j, s, w, akcje) => { const g = j.generatory?.[i]; return g && { wl: !!g.auto, etykieta: g.auto ? 'tryb automatyczny' : 'strojenie ręczne — dotknij: AUTO',
+    klik: () => akcje.rozkaz({ generator_id: g.id, kod: 'auto', pulpit: 'Osłony' }) }; },
+});
+
+// L5 Silniki: trzy piony (lewy, środkowy, prawy) — ekran silnika, 3 lampki, ciąg 100/75/50/0%, klawisze, klapka, synchronizacje.
+// Ciąg silnika = nastawa sil_max_l / sil_srodek / sil_max_p (0…1). Prędkość zadana = v_maks × średni ciąg trzech silników
+// (serwer i tak ogranicza nią prędkość), różnica burt skręca okręt (więcej z lewej — w prawo), gdy okręt płynie.
+const SIL = {
+  L: { nazwa: 'lewy', burta: 'l', zakres: 'suwak: maksymalny ciąg lewego silnika głównego', wzm: 'wzmocnij lewy silnik główny', cel: 'gl_l',
+    man: [['lewego górnego', 'lewy górny'], ['lewego dolnego', 'lewy dolny']],
+    sync: ['synchronizacja lewych silników manewrowych z lewym silnikiem głównym', 'synchronizacja lewego silnika głównego ze środkowym',
+      'synchronizacja lewego silnika głównego z osłoną rufową'] },
+  P: { nazwa: 'prawy', burta: 'p', zakres: 'suwak: maksymalny ciąg prawego silnika głównego', wzm: 'wzmocnij prawy silnik główny', cel: 'gl_p',
+    man: [['prawego górnego', 'prawy górny'], ['prawego dolnego', 'prawy dolny']],
+    sync: ['synchronizacja prawych silników manewrowych z prawym silnikiem głównym', 'synchronizacja prawego silnika głównego ze środkowym',
+      'synchronizacja prawego silnika głównego z osłoną rufową'] },
+  S: { nazwa: 'środkowy', wzm: 'wzmocnij środkowy silnik główny', cel: 'gl_s' },
+};
+const CIAGI = [1, 0.75, 0.5, 0];
+const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+const skretJ = (j) => (j.kurs_cel != null ? norm180(j.kurs_cel - j.kurs) : 0);
+const KLUCZ_CIAGU = { L: 'sil_max_l', S: 'sil_srodek', P: 'sil_max_p' };
+const CZEKA_CIAG = {};   // wysłany, a jeszcze nie odczytany ciąg (żeby drugi przycisk liczył średnią z nowej wartości)
+const ciagSil = (j, z) => {
+  const k = KLUCZ_CIAGU[z], c = CZEKA_CIAG[k], serwer = j.nastawy?.[k] ?? 0;
+  if (j.autopilot) { delete CZEKA_CIAG[k]; return serwer; }   // ciąg ustawia autopilot
+  if (c && (Math.abs(serwer - c.v) < 1e-6 || Date.now() - c.t > 20000)) delete CZEKA_CIAG[k];
+  return CZEKA_CIAG[k]?.v ?? serwer;
+};
+const AUTOPILOT_SILNIKI = 'Autopilot prowadzi okręt — konsola silników: tylko AWARYJNY STOP, wzmocnienia i synchronizacje.';
+async function ustawCiag(j, akcje, z, f) {
+  if (!j.nastawy_mozliwe) return akcje.komunikat('Nastawy silników wymagają migracji 078 na serwerze.');
+  if (j.autopilot) return akcje.komunikat(AUTOPILOT_SILNIKI);
+  CZEKA_CIAG[KLUCZ_CIAGU[z]] = { v: f, t: Date.now() };
+  // przepustnica = ciąg: silnik pracuje od razu, okręt przyspiesza do prędkości z ciągu (bez osobnego rozkazu prędkości)
+  await akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: KLUCZ_CIAGU[z], wartosc: f, pulpit: 'Silniki' });
+}
+function wiazaniaSilnikow() {
+  const e = {};
+  const zasil = (j) => { const v = j.zasil?.sil ?? 1;
+    return { wl: v > 0.001, kolor: v >= 0.95 ? ZIELONY : v >= 0.6 ? '#ffd23a' : '#ff4433', etykieta: `zasilanie silników ${Math.round(100 * Math.min(1, v))}%` }; };
+  const wzmLampa = (cel) => (j) => { const s = j.wzmocnienia?.[cel];
+    return { wl: !!s, kolor: s?.stan === 'dziala' ? '#ffd23a' : '#5a7d6a', etykieta: !s ? 'bez wzmocnienia' : s.stan === 'dziala' ? `wzmocnienie aktywne ${Math.ceil(s.za_s)} s` : `wzmocnienie: ${s.stan} ${Math.ceil(s.za_s)} s` }; };
+  for (const [z, d] of Object.entries(SIL)) {
+    e['E' + z] = (j) => ({ ekran: () => ekranSilnika(j, z) });
+    e[z + 'G2'] = zasil;
+    e[z + 'G3'] = wzmLampa(d.cel);
+    e[z + 'R'] = d.wzm;
+    CIAGI.forEach((f, i) => {
+      e[`${z}A${i + 1}`] = (j, s, w, akcje) => ({ wl: Math.abs(ciagSil(j, z) - f) < 0.01, napis: `CIĄG
+${Math.round(f * 100)}%`,
+        etykieta: `ciąg silnika ${d.nazwa}ego ${Math.round(f * 100)}% — prędkość zadana = średni ciąg trzech silników`,
+        klik: () => ustawCiag(j, akcje, z, f) });
+    });
+    if (z === 'S') continue;
+    e[z + 'G1'] = (j) => { const wl = (j.nastawy?.['sync_man_' + d.burta] ?? 0) >= 0.5;
+      return { wl, etykieta: wl ? `manewrowe ${d.burta === 'l' ? 'lewe' : 'prawe'} zsynchronizowane z głównym` : 'manewrowe bez synchronizacji' }; };
+    d.man.forEach(([, kto], i) => { e[`${z}B${i + 1}`] = (j, s, w) => ({ ...w[`wzmocnij ${kto} silnik manewrowy`], napis: `WZM. MAN.\n${kto.split(' ')[1].toUpperCase()}` }); });
+    e[z + 'B3'] = (j, s, w) => {
+      const suwaki = d.man.flatMap(([kogo]) => [w[`suwak: ciąg ${kogo} silnika manewrowego`], w[`suwak: wychylenie dyszy ${kogo} silnika manewrowego`]]).filter(Boolean);
+      const prosto = suwaki.every((x) => Math.abs((x.poz ?? 0.5) - 0.5) < 1e-3);
+      return { wl: prosto, napis: 'MANEWROWE\nPROSTO', etykieta: prosto ? 'manewrowe: ciąg i dysze na środku' : 'dotknij: ciąg i dysze manewrowych na 50%',
+        klik: () => suwaki.forEach((x) => { if (Math.abs((x.poz ?? 0.5) - 0.5) >= 1e-3) x.ustawPoz?.(0.5); }) };
+    };
+    d.sync.forEach((tekst, i) => { e[`${z}T${i + 1}`] = tekst; });
+  }
+  e.SG1 = (j) => { const sk = skretJ(j), l = ciagSil(j, 'L'), p = ciagSil(j, 'P');
+    const luk = Math.abs(l - p) > 0.01;
+    return { wl: Math.abs(sk) > 0.5 || luk, kolor: '#ff8a30', etykieta: Math.abs(sk) > 0.5 ? `skręt ${Math.round(sk)}°` : luk ? `różnica burt ${Math.round(100 * (l - p))}% — okręt na łuku` : 'kurs prosty' }; };
+  e.SB1 = (j, s, w) => ({ ...w['wyrównaj ciąg silników'], napis: 'WYRÓWNAJ\nCIĄG' });
+  e.SB2 = (j, s, w) => ({ ...w['równaj ciąg z mocą reaktora'], napis: 'CIĄG =\nREAKTOR' });
+  e.SB3 = (j, s, w) => ({ ...w['wzmocnij wszystkie silniki manewrowe'], napis: 'WZM.\nMANEWROWE' });
+  e.SB4 = (j, s, w, akcje) => ({ napis: 'TRZYMAJ\nKURS', wl: Math.abs(skretJ(j)) <= 0.5, etykieta: 'koniec skrętu: kurs zadany = obecny',
+    klik: () => (j.autopilot ? akcje.komunikat(AUTOPILOT_SILNIKI) : j.ster ? akcje.rozkaz({ jednostka_id: j.id, kod: 'ster', kurs: j.kurs, pulpit: 'Silniki' })
+      : akcje.komunikat('Ster okrętu wymaga migracji 076.')) });
+  // AWARYJNY STOP (także pod autopilotem): autopilot wył., ciąg trzech silników i manewrowe na 0, hamowanie do zera,
+  // koniec skrętu — jednym rozkazem na serwerze. W bitwie (bez rozkazu awaryjny_stop) — jak STOP starej konsoli.
+  e.SC = (j, s, w, akcje) => { const x = w.STOP; return x && { ...x, etykieta: j.autopilot ? 'AWARYJNY STOP — przejmuje stery od autopilota' : x.etykieta,
+    klik: () => {
+      for (const z of ['L', 'S', 'P']) CZEKA_CIAG[KLUCZ_CIAGU[z]] = { v: 0, t: Date.now() };
+      if (s.realny) return akcje.rozkaz({ jednostka_id: j.id, kod: 'awaryjny_stop', pulpit: 'Silniki' });
+      if (j.nastawy_mozliwe) for (const z of ['L', 'S', 'P']) akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: KLUCZ_CIAGU[z], wartosc: 0, pulpit: 'Silniki' });
+      x.klik();
+    } }; };
+  return e;
+}
+
+// Ekran silnika (L5): łuk ciągu 0…100% — wypełnienie: ciąg bieżący, kreska: zadany, przerywany koniec: maksimum burty.
+// Widok w jednostkach bitwy (konsole.js SKALA_KM): prędkość j.v w jednostkach/s → km/s.
+const SKALA = 10000;
+const kmsTekst = (v) => `${Math.round(Math.max(0, v) * SKALA).toLocaleString('pl-PL')} km/s`;
+const fmtKm = (km) => (km >= 1e6 ? `${(km / 1e6).toFixed(1)} mln km` : `${Math.round(km).toLocaleString('pl-PL')} km`);
+
+function ekranSilnika(j, z) {
+  // nastawiony = ciąg silnika; bieżący — ten ciąg, gdy okręt rozpędza się / płynie do prędkości zadanej (przy hamowaniu 0)
+  // silnik daje tyle, ile ma na przepustnicy (ograniczone zasilaniem); prędkość dochodzi do tej z ciągu
+  const zad = ciagSil(j, z);
+  const biez = Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
+  const wz = j.wzmocnienia?.[SIL[z].cel], zas = j.zasil?.sil ?? 1;
+  const R = 82, cx = 150, cy = 160, kat = (f) => (-225 + 270 * f) * Math.PI / 180;
+  const pkt = (f, r = R) => `${(cx + r * Math.cos(kat(f))).toFixed(1)} ${(cy + r * Math.sin(kat(f))).toFixed(1)}`;
+  const luk = (f0, f1, r = R) => `M ${pkt(f0, r)} A ${r} ${r} 0 ${(f1 - f0) * 270 > 180 ? 1 : 0} 1 ${pkt(f1, r)}`;
+  const kol = biez > 0.9 ? '#ffd23a' : ZIELONY;
+  const sk = skretJ(j);
+  return svg('svg', { viewBox: '0 0 300 300', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
+    svg('text', { x: 150, y: 28, 'text-anchor': 'middle', fill: '#ffd7a0', 'font-size': 16, 'letter-spacing': 2 }, `SILNIK ${SIL[z].nazwa.toUpperCase()}`),
+    // Autopilot w układzie trzyma stery: nastawy ciągu ustawia komputer, ręka na silnikach mu je odbiera.
+    ...(j.autopilot ? (() => {
+      const napis = `AUTOPILOT → ${String(j.autopilot.cel).toUpperCase()}${j.autopilot.km != null ? ` · ${fmtKm(j.autopilot.km)}` : ''}`;
+      const sciesnij = napis.length > 30 ? { textLength: 224, lengthAdjust: 'spacingAndGlyphs' } : {};
+      return [svg('rect', { x: 34, y: 36, width: 232, height: 18, rx: 3, fill: '#0f3d36', stroke: '#4de2c9', 'stroke-width': 1 }),
+        svg('text', { x: 150, y: 49.5, 'text-anchor': 'middle', fill: '#9ff5e6', 'font-size': 12, 'letter-spacing': 1, ...sciesnij }, napis)];
+    })() : []),
+    svg('path', { d: luk(0, 1), fill: 'none', stroke: '#16302a', 'stroke-width': 18 }),
+    biez > 0.002 ? svg('path', { d: luk(0, biez), fill: 'none', stroke: kol, 'stroke-width': 18 }) : '',
+    svg('path', { d: `M ${pkt(zad, R - 16)} L ${pkt(zad, R + 16)}`, stroke: '#ffffff', 'stroke-width': 4 }),
+    ...[0, 0.25, 0.5, 0.75, 1].map((f) => svg('path', { d: `M ${pkt(f, R + 12)} L ${pkt(f, R + 20)}`, stroke: '#6f9e98', 'stroke-width': 2 })),
+    svg('text', { x: 150, y: 172, 'text-anchor': 'middle', fill: kol, 'font-size': 44 }, `${Math.round(biez * 100)}`),
+    svg('text', { x: 150, y: 192, 'text-anchor': 'middle', fill: '#8fd4b0', 'font-size': 12 }, '% ciągu'),
+    svg('text', { x: 150, y: 232, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 13 }, `nastawiony ${Math.round(zad * 100)}%`),
+    // każda wartość w osobnym, wyśrodkowanym wierszu — długie liczby nie mogą wejść na sąsiedni napis
+    svg('text', { x: 150, y: 250, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 13 }, `${kmsTekst(j.v)} → ${kmsTekst(j.v_cel ?? j.v)}`),
+    svg('text', { x: 150, y: 266, 'text-anchor': 'middle', fill: zas >= 0.95 ? '#8fd4b0' : '#ffd23a', 'font-size': 13 }, `zasilanie ${Math.round(100 * Math.min(1, zas))}%`),
+    svg('text', { x: 150, y: 282, 'text-anchor': 'middle', fill: wz?.stan === 'dziala' ? '#ffd23a' : '#4d6b5e', 'font-size': 13 },
+      wz ? `WZM ${wz.stan === 'dziala' ? 'aktywne' : wz.stan} ${Math.ceil(wz.za_s)} s` : 'WZM —'),
+    svg('text', { x: 150, y: 298, 'text-anchor': 'middle', fill: Math.abs(sk) > 0.5 ? '#ff8a30' : '#4d6b5e', 'font-size': 13 },
+      Math.abs(sk) > 0.5 ? `skręt ${sk > 0 ? '→' : '←'} ${Math.abs(Math.round(sk))}°` : `kurs ${Math.round(j.kurs || 0)}°`));
+}
+
+// L6 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y
+// na północ), cel autopilota wybierany na ekranie albo z listy, kompas, rozkazy kursu, manewrowanie, synchronizacje.
+// Stan pulpitu (st): celUklad — { planeta_id } albo { k: [kx, ky] od słońca }, skalaUklad, oznaczPunkt.
+const NAW = 'Nawigacja';
+const SKALE_L6 = [['blisko', 'BLISKO', 'okręt w środku, 3 mln km'], ['okolica', 'OKOLICA', 'okręt w środku, do najbliższej planety'],
+  ['uklad', 'CAŁY\nUKŁAD', 'słońce w środku, wszystkie planety']];
+const kmTekst = (km) => (km >= 1e9 ? `${(km / 1.496e8).toFixed(1)} AU` : km >= 1e6 ? `${(km / 1e6).toFixed(1)} mln km`
+  : km >= 10 ? `${Math.round(km).toLocaleString('pl-PL')} km` : `${km.toFixed(2)} km`);
+const namiar = (dx, dy) => ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+const autopilotJ = (j, s) => j.autopilot || s.uklad?.autopilot || null;
+// cel wybrany na pulpicie: { nazwa, k (względem okrętu), planeta? }
+function celL6(s, st) {
+  const u = s.uklad, c = st.celUklad;
+  if (!u || !c) return null;
+  if (c.planeta_id) { const p = u.planety.find((x) => x.id === c.planeta_id); return p && { nazwa: p.nazwa, k: p.k, planeta: p }; }
+  return { nazwa: 'punkt układu', k: [c.k[0] - u.tu[0], c.k[1] - u.tu[1]] };
+}
+// zagrożenia: ciało na kursie w ciągu 10 min lotu (zbliżenie poniżej 5 promieni) i studnie, w których okręt jest
+function zagrozeniaL6(j, s) {
+  const u = s.uklad;
+  if (!u) return { kolizja: null, studnia: null };
+  const ciala = [{ nazwa: 'słońce', ...u.slonce }, ...u.planety];
+  const kr = (j.kurs * Math.PI) / 180, vx = Math.sin(kr), vy = Math.cos(kr), droga = Math.max(0, j.v) * SKALA * 600;
+  let kolizja = null, studnia = null;
+  for (const c of ciala) {
+    const d = Math.hypot(c.k[0], c.k[1]);
+    if (d < c.studnia_km && (!studnia || d / c.studnia_km < studnia.f)) studnia = { nazwa: c.nazwa, f: d / c.studnia_km };
+    const t = Math.max(0, Math.min(droga, c.k[0] * vx + c.k[1] * vy));
+    const min = Math.hypot(c.k[0] - vx * t, c.k[1] - vy * t);
+    if (droga > 0 && t > 0 && min < c.r_km * 5 && (!kolizja || t < kolizja.za_km)) kolizja = { nazwa: c.nazwa, za_km: t, z_prawej: c.k[0] * vy - c.k[1] * vx > 0 };
+  }
+  return { kolizja, studnia };
+}
+const sterL6 = (j, akcje, w) => (j.ster ? akcje.rozkaz({ jednostka_id: j.id, kod: 'ster', pulpit: NAW, ...w })
+  : akcje.komunikat('Ster okrętu wymaga migracji 076.'));
+const ciagZero = (j, akcje) => { if (j.nastawy_mozliwe) for (const z of ['L', 'S', 'P']) if (ciagSil(j, z) > 0) {
+  CZEKA_CIAG[KLUCZ_CIAGU[z]] = { v: 0, t: Date.now() };
+  akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: KLUCZ_CIAGU[z], wartosc: 0, pulpit: NAW });
+} };
+function autopilotDoCelu(j, s, st, akcje) {
+  const u = s.uklad, c = st.celUklad;
+  if (!u) return akcje.komunikat('Autopilot w układzie: okręt nie jest w układzie gwiezdnym.');
+  if (!c) return akcje.komunikat('Najpierw wybierz cel: planetę na ekranie układu albo z listy (albo OZNACZ PUNKT).');
+  return akcje.rozkaz({ jednostka_id: j.id, kod: 'autopilot', pulpit: NAW, ...(c.planeta_id ? { planeta_id: c.planeta_id } : { kx: c.k[0], ky: c.k[1] }) });
+}
+
+// E1: mapa układu. Skala blisko / okolica — okręt w środku; cały układ — słońce w środku.
+function ekranUkladu(j, s, st, akcje) {
+  const u = s.uklad;
+  if (!u) return h('div.isd-tekst-ekranu.przygaszony', 'Poza układem gwiezdnym — mapa układu niedostępna.');
+  const tryb = st.skalaUklad || 'okolica';
+  const najblizsza = Math.min(...u.planety.map((p) => Math.hypot(p.k[0], p.k[1])));
+  const [sx, sy] = tryb === 'uklad' ? u.slonce.k : [0, 0];
+  const R = tryb === 'blisko' ? 3e6 : tryb === 'okolica' ? Math.max(3e6, najblizsza * 1.3)
+    : 1.1 * Math.max(...u.planety.map((p) => p.orbita_km), Math.hypot(u.slonce.k[0], u.slonce.k[1]));
+  const m = 140 / R, X = (k) => (k[0] - sx) * m, Y = (k) => -(k[1] - sy) * m;
+  const cel = celL6(s, st), auto = autopilotJ(j, s), trasa = u.autopilot?.trasa || [];
+  const el = svg('svg', { viewBox: '-150 -150 300 300', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO};cursor:crosshair` },
+    ...[0.25, 0.5, 1].map((f) => svg('circle', { cx: X([0, 0]), cy: Y([0, 0]), r: 140 * f, fill: 'none', stroke: '#123a30', 'stroke-width': 0.6 })),
+    svg('text', { x: -146, y: 146, fill: '#4d8a78', 'font-size': 9 }, `zasięg ${kmTekst(R)}${st.oznaczPunkt ? ' · DOTKNIJ PUNKT' : ''}`),
+    ...u.planety.filter((p) => !p.ksiezyc).map((p) => svg('circle', { cx: X(u.slonce.k), cy: Y(u.slonce.k), r: p.orbita_km * m, fill: 'none', stroke: '#1a2f3a', 'stroke-width': 0.5 })),
+    svg('circle', { cx: X(u.slonce.k), cy: Y(u.slonce.k), r: Math.max(3, u.slonce.r_km * m), fill: '#ffd23a' }),
+    ...u.planety.flatMap((p) => {
+      const wyb = cel?.planeta?.id === p.id, rs = p.studnia_km * m;
+      return [rs > 4 ? svg('circle', { cx: X(p.k), cy: Y(p.k), r: rs, fill: 'none', stroke: '#3a4b6a', 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }) : '',
+        svg('circle', { cx: X(p.k), cy: Y(p.k), r: Math.max(p.ksiezyc ? 1.5 : 2.5, p.r_km * m), fill: wyb ? '#ffd7a0' : '#7fb4d8' }),
+        wyb ? svg('circle', { cx: X(p.k), cy: Y(p.k), r: Math.max(7, p.r_km * m + 4), fill: 'none', stroke: '#ffd7a0', 'stroke-width': 1.2 }) : '',
+        p.ksiezyc && !wyb ? '' : svg('text', { x: X(p.k) + 5, y: Y(p.k) - 4, fill: wyb ? '#ffd7a0' : '#8fb8cf', 'font-size': 8 }, p.nazwa)];
+    }),
+    auto && trasa.length > 1 ? svg('polyline', { points: trasa.map((k) => `${X(k).toFixed(1)},${Y(k).toFixed(1)}`).join(' '), fill: 'none', stroke: '#4de2c9', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }) : '',
+    cel && !cel.planeta ? svg('path', { d: `M ${X(cel.k) - 5} ${Y(cel.k) - 5} L ${X(cel.k) + 5} ${Y(cel.k) + 5} M ${X(cel.k) - 5} ${Y(cel.k) + 5} L ${X(cel.k) + 5} ${Y(cel.k) - 5}`, stroke: '#ffd7a0', 'stroke-width': 1.5 }) : '',
+    (() => { const kr = (j.kurs * Math.PI) / 180, dl = Math.min(140, Math.max(0, j.v) * SKALA * 600 * m);
+      return dl > 2 ? svg('line', { x1: X([0, 0]), y1: Y([0, 0]), x2: X([0, 0]) + Math.sin(kr) * dl, y2: Y([0, 0]) - Math.cos(kr) * dl, stroke: '#3df07a', 'stroke-width': 1 }) : ''; })(),
+    svg('path', { d: 'M 0 -7 L 4.5 5 L 0 2.5 L -4.5 5 Z', fill: '#3df07a', transform: `translate(${X([0, 0])} ${Y([0, 0])}) rotate(${j.kurs})` }));
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const pt = el.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const q = pt.matrixTransform(el.getScreenCTM().inverse());
+    const traf = u.planety.map((p) => [p, Math.hypot(X(p.k) - q.x, Y(p.k) - q.y)]).sort((a, b) => a[1] - b[1])[0];
+    if (!st.oznaczPunkt && traf && traf[1] < 10) st.celUklad = { planeta_id: traf[0].id };
+    else if (st.oznaczPunkt) { st.celUklad = { k: [u.tu[0] + sx + q.x / m, u.tu[1] + sy - q.y / m] }; st.oznaczPunkt = false; }
+    else return akcje.komunikat('Dotknij planety albo naciśnij OZNACZ PUNKT i dotknij miejsca na mapie.');
+    akcje.odswiez();
+  });
   return el;
 }
 
+// E2: kompas — zwrot dziobu, kurs zadany, prędkość, skręt.
+function ekranKompasu(j, s, st) {
+  const sk = skretJ(j), kc = j.kurs_cel;
+  const c = s && st ? celL6(s, st) : null, naCel = c ? Math.round(namiar(c.k[0], c.k[1])) : null;
+  const st3 = (x) => `${String(Math.round(((x % 360) + 360) % 360)).padStart(3, '0')}°`;
+  return svg('svg', { viewBox: '0 0 300 300', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
+    svg('circle', { cx: 150, cy: 140, r: 110, fill: 'none', stroke: '#1d4a3c', 'stroke-width': 3 }),
+    ...Array.from({ length: 36 }, (_, i) => { const a = (i * 10 * Math.PI) / 180, r0 = i % 3 ? 102 : 94;
+      return svg('line', { x1: 150 + Math.sin(a) * r0, y1: 140 - Math.cos(a) * r0, x2: 150 + Math.sin(a) * 110, y2: 140 - Math.cos(a) * 110, stroke: '#3a7a64', 'stroke-width': i % 9 ? 1 : 2 }); }),
+    ...[['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([t, a]) => svg('text', { x: 150 + Math.sin((a * Math.PI) / 180) * 80, y: 145 - Math.cos((a * Math.PI) / 180) * 80, 'text-anchor': 'middle', fill: '#8fd4b0', 'font-size': 15 }, t)),
+    kc != null ? svg('path', { d: 'M 150 26 L 158 12 L 142 12 Z', fill: '#ffd7a0', transform: `rotate(${kc} 150 140)` }) : '',
+    svg('path', { d: 'M 150 50 L 160 140 L 150 132 L 140 140 Z', fill: '#3df07a', transform: `rotate(${j.kurs} 150 140)` }),
+    svg('circle', { cx: 150, cy: 140, r: 5, fill: '#3df07a' }),
+    svg('text', { x: 150, y: 178, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 22 }, `${Math.round(j.kurs)}°`),
+    s?.realny && j.nastawy && !('man_skret_l' in j.nastawy)
+      ? svg('text', { x: 150, y: 204, 'text-anchor': 'middle', fill: '#ff4433', 'font-size': 10 }, 'SERWER BEZ MANEWROWYCH')
+      : j.ruch?.blokada ? svg('text', { x: 150, y: 204, 'text-anchor': 'middle', fill: '#ff4433', 'font-size': 10 }, 'BLOKADA — BEZ OBROTU') : '',
+    // kurs, na którym okręt ma być: zadany (ster / autopilot) i namiar na wybrany cel
+    svg('text', { x: 8, y: 18, fill: kc != null ? '#ffd7a0' : '#4d6b5e', 'font-size': 13 }, kc != null ? `ZADANY ${st3(kc)}` : 'ZADANY —'),
+    naCel != null ? svg('text', { x: 292, y: 18, 'text-anchor': 'end', fill: '#9ff5e6', 'font-size': 13 }, `NA CEL ${st3(naCel)}`) : '',
+    naCel != null ? svg('path', { d: 'M 150 22 L 155 32 L 145 32 Z', fill: '#9ff5e6', transform: `rotate(${naCel} 150 140)` }) : '',
+    // prędkość i skręt w osobnych wierszach (długie liczby nie mogą wejść na siebie)
+    svg('text', { x: 150, y: 270, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 14 }, `${kmsTekst(j.v)} → ${kmsTekst(j.v_cel ?? j.v)}`),
+    svg('text', { x: 150, y: 291, 'text-anchor': 'middle', fill: Math.abs(sk) > 0.5 ? '#ff8a30' : '#4d6b5e', 'font-size': 14 },
+      Math.abs(sk) > 0.5 ? `skręt ${sk > 0 ? '→' : '←'} ${Math.abs(Math.round(sk))}°` : 'kurs osiągnięty'));
+}
+
+// E3: cel i autopilot — stan lotu, wybrany cel, lista planet (dotknij — cel).
+function ekranCelu(j, s, st, akcje) {
+  const u = s.uklad, cel = celL6(s, st), auto = autopilotJ(j, s);
+  const wiersz = (a, b, kol = '#cfeedd') => h('div', { style: `display:flex;justify-content:space-between;color:${kol}` }, h('span', a), h('span', b));
+  const d = cel ? Math.hypot(cel.k[0], cel.k[1]) : null, vm = j.v_maks || 5.666;
+  const lista = (u?.planety || []).map((p) => [p, Math.hypot(p.k[0], p.k[1])]).sort((a, b) => a[1] - b[1]).slice(0, 9);
+  return h('div', { style: `display:flex;flex-direction:column;gap:3px;width:100%;height:100%;padding:8px;box-sizing:border-box;background:${EKRAN_TLO};font:13px/1.25 ui-monospace,Consolas,monospace;color:#cfeedd` },
+    h('div', { style: `color:${auto ? '#4de2c9' : '#ffd7a0'};letter-spacing:2px` }, auto ? `AUTOPILOT → ${String(auto.cel || cel?.nazwa || 'cel').toUpperCase()}` : 'STER RĘCZNY'),
+    auto?.km != null ? wiersz('do celu', kmTekst(auto.km)) : '',
+    wiersz('cel', cel ? cel.nazwa : '—', cel ? '#ffd7a0' : '#4d6b5e'),
+    d != null ? wiersz('odległość · namiar', `${kmTekst(d)} · ${Math.round(namiar(cel.k[0], cel.k[1]))}°`) : '',
+    d != null ? wiersz('dolot (pełny ciąg)', mmssL6(d / vm + 120)) : '',
+    h('div', { style: 'margin-top:4px;color:#4d8a78;font-size:11px' }, u ? 'CIAŁA UKŁADU — dotknij, żeby wybrać cel' : 'poza układem'),
+    ...lista.map(([p, dd]) => { const wyb = cel?.planeta?.id === p.id;
+      const b = h('div', { style: `display:flex;justify-content:space-between;padding:1px 4px;cursor:pointer;${wyb ? 'background:#3a2d12;color:#ffd7a0' : ''}` },
+        h('span', `${p.ksiezyc ? '· ' : ''}${p.nazwa}${u.orbita_planety_id === p.id ? ' (orbita)' : ''}`), h('span', kmTekst(dd)));
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); st.celUklad = { planeta_id: p.id }; akcje.odswiez(); });
+      return b; }));
+}
+const mmssL6 = (sek) => { const m = Math.round(sek / 60); return m >= 120 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+
+function wiazaniaNawigacji() {
+  const e = {};
+  const cel = (s, st) => celL6(s, st);
+  e.E1 = (j, s, w, akcje, st) => ({ ekran: () => ekranUkladu(j, s, st, akcje) });
+  e.E2 = (j, s, w, akcje, st) => ({ ekran: () => ekranKompasu(j, s, st) });
+  e.E3 = (j, s, w, akcje, st) => ({ ekran: () => ekranCelu(j, s, st, akcje) });
+  // Suwaki skrętu = silniki manewrowe: 0 (domyślnie) — nie skręca; w górę — okręt obraca się w tę stronę (pełny suwak
+  // = obrót profilu, ISD 30°/min), także w miejscu. Ręka na suwaku odbiera stery autopilotowi.
+  const skretSuwak = (b) => (j, s, w, akcje, st) => { const n = nastawyKonsoli(j, st, akcje, NAW), obr = j.obrot_deg_min || 30;
+    // Serwer bez silników manewrowych (stare api/bitwa_silnik.php / lot_reczny.php) nie zna tej nastawy — suwak stałby na 0.
+    if (s?.realny && j.nastawy && !(`man_skret_${b}` in j.nastawy)) return { poz: 0, etykieta: 'SERWER BEZ SILNIKÓW MANEWROWYCH — wgraj api/bitwa_silnik.php i api/lot_reczny.php',
+      ustawPoz: () => akcje.komunikat('Serwer nie zna silników manewrowych: wgraj api/bitwa_silnik.php, api/lot_reczny.php i api/bitwa_wektory.php.') };
+    // °/min — rzeczywista prędkość obrotu z serwera (obrót jednostki × moc manewrowych burty); blokada je wyłącza
+    const r = j.ruch, m = r ? (b === 'l' ? r.ml : r.mp) ?? 1 : 1;
+    return n.suwak(`man_skret_${b}`, `skręt w ${b === 'l' ? 'lewo' : 'prawo'} (manewrowe)`, (v) => (r?.blokada ? `${Math.round(v * 100)}% · BLOKADA (Anchor/Lock) — okręt się nie obraca`
+      : `${Math.round(v * 100)}% · ${(v * obr * m).toFixed(1).replace('.', ',')}°/min`)); };
+  e.SL = skretSuwak('l');
+  e.SP = skretSuwak('p');
+  e.A1 = (j) => { const sk = skretJ(j); return { wl: Math.abs(sk) <= 0.5, etykieta: Math.abs(sk) <= 0.5 ? 'kurs osiągnięty' : `do kursu zadanego ${Math.round(sk)}°` }; };
+  e.A2 = (j, s) => { const k = zagrozeniaL6(j, s).kolizja;
+    return { wl: !!k, kolor: '#ff4433', etykieta: k ? `KOLIZJA: ${k.nazwa} na kursie za ${kmTekst(k.za_km)}` : 'kurs wolny' }; };
+  e.A3 = (j, s) => { const st = zagrozeniaL6(j, s).studnia;
+    return { wl: !!st, kolor: '#ffd23a', etykieta: st ? `w studni grawitacyjnej: ${st.nazwa} — skok niemożliwy` : 'poza studniami — skok możliwy' }; };
+  SKALE_L6.forEach(([k, napis, opis], i) => { e[`G${i + 1}`] = (j, s, w, akcje, st) => ({ wl: (st.skalaUklad || 'okolica') === k, napis, etykieta: opis,
+    klik: () => { st.skalaUklad = k; akcje.odswiez(); } }); });
+  // fadery: manewrowe i dysze burt (konsola Nawigacja), przechył i trymy (nastawy okrętu)
+  e.F1 = 'suwak: moc silników manewrowych lewej burty';
+  e.F2 = 'suwak: moc silników manewrowych prawej burty';
+  e.F3 = 'suwak: kąt dysz manewrowych lewej burty (przesuw pod skosem)';
+  e.F4 = 'suwak: kąt dysz manewrowych prawej burty (przesuw pod skosem)';
+  [['F5', 'przechyl', 'przechył (0 — w lewo, 50% — prosto, 100% — w prawo)'], ['F6', 'trym_poch', 'trym pochylenia'], ['F7', 'trym_odch', 'trym odchylenia (stały skręt)']]
+    .forEach(([kod, k, opis]) => { e[kod] = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).suwak(k, opis); });
+  const wymagajCelu = (s, st, akcje, fn) => { const c = cel(s, st); return c ? fn(c) : akcje.komunikat('Najpierw wybierz cel na ekranie układu albo z listy.'); };
+  e.K1 = (j, s, w, akcje, st) => ({ napis: 'KURS\nNA CEL', etykieta: 'dziób na wybrany cel (prędkość bez zmian)',
+    klik: () => wymagajCelu(s, st, akcje, (c) => sterL6(j, akcje, { kurs: Math.round(namiar(c.k[0], c.k[1]) * 10) / 10 })) });
+  e.K2 = (j, s, w, akcje, st) => ({ napis: 'NA ORBITĘ\nCELU', etykieta: 'autopilot na daleką orbitę wybranej planety',
+    klik: () => wymagajCelu(s, st, akcje, (c) => (c.planeta ? autopilotDoCelu(j, s, st, akcje) : akcje.komunikat('Orbita — tylko przy planecie; do punktu: AUTOPILOT DO CELU.'))) });
+  e.K3 = (j, s, w, akcje) => ({ napis: 'ZATRZYMAJ', wl: j.v_cel === 0, etykieta: 'hamuj do zera (ciąg 0, autopilot wył.)',
+    klik: () => { ciagZero(j, akcje); sterL6(j, akcje, { v: 0 }); } });
+  e.K4 = (j, s, w, akcje) => ({ napis: 'TRZYMAJ\nKURS', wl: Math.abs(skretJ(j)) <= 0.5, etykieta: 'koniec skrętu: kurs zadany = obecny',
+    klik: () => sterL6(j, akcje, { kurs: j.kurs }) });
+  e.K5 = (j, s, w, akcje) => ({ napis: 'ZAWRÓĆ', etykieta: 'kurs przeciwny (zawrót o 180°)', klik: () => sterL6(j, akcje, { kurs: norm180(j.kurs + 180) }) });
+  e.K6 = (j, s, w, akcje, st) => ({ napis: 'OZNACZ\nPUNKT', wl: !!st.oznaczPunkt, etykieta: st.oznaczPunkt ? 'dotknij miejsca na ekranie układu' : 'cel w dowolnym punkcie układu',
+    klik: () => { st.oznaczPunkt = !st.oznaczPunkt; akcje.odswiez(); } });
+  e.K7 = (j, s, w, akcje, st) => ({ napis: 'WYCZYŚĆ\nCEL', etykieta: 'usuń wybrany cel', klik: () => { st.celUklad = null; st.oznaczPunkt = false; akcje.odswiez(); } });
+  e.K8 = (j, s, w, akcje, st) => ({ ...nastawyKonsoli(j, st, akcje, NAW).wyrownaj('nawigacja', 'wyrównaj nawigację (skręt, manewrowe, dysze, przechył)'), napis: 'WYRÓWNAJ\nNAWIGACJĘ' });
+  e.K9 = (j, s, w, akcje, st) => { const a = autopilotJ(j, s), c = cel(s, st);
+    return { napis: 'AUTOPILOT DO CELU', wl: !!a, etykieta: a ? `autopilot prowadzi → ${a.cel || 'cel'}` : c ? `lot do: ${c.nazwa}` : 'wybierz cel',
+      klik: () => autopilotDoCelu(j, s, st, akcje) }; };
+  e.T1 = 'synchronizacja z konsolą silników (ciąg lewej burty)';
+  e.T2 = 'synchronizacja z konsolą silników (ciąg prawej burty)';
+  e.T3 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_sens_nav', 'nawigacja ↔ sensory (zmarszczki kontaktów)');
+  e.T4 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_grav_nav', 'nawigacja ↔ grawitacja');
+  // UNIK AWARYJNY: zwrot o 90° od ciała na kursie (bez zagrożenia — w prawo) i wzmocnienie skrętu w tę stronę
+  e.R1 = (j, s, w, akcje) => { const k = zagrozeniaL6(j, s).kolizja, wPrawo = !k || !k.z_prawej;
+    return { etykieta: `UNIK AWARYJNY — zwrot 90° w ${wPrawo ? 'prawo' : 'lewo'}${k ? ` od: ${k.nazwa}` : ''}`, klik: () => {
+      w[`wzmocnij skręt w ${wPrawo ? 'prawo' : 'lewo'}`]?.klik?.();
+      sterL6(j, akcje, { kurs: norm180(j.kurs + (wPrawo ? 90 : -90)) });
+    } }; };
+  e.SC = (j, s, w, akcje) => ({ etykieta: 'STOP NAWIGACJI: autopilot wył., ciąg 0, koniec skrętu',
+    klik: () => { ciagZero(j, akcje); sterL6(j, akcje, { kurs: j.kurs, v: 0 }); } });
+  e.T5 = (j, s, w, akcje, st) => { const a = autopilotJ(j, s);
+    return { wl: !!a, etykieta: a ? 'autopilot (dotknij — ster ręczny, okręt hamuje)' : 'ster ręczny (dotknij — autopilot do wybranego celu)',
+      klik: () => (a ? akcje.rozkaz({ jednostka_id: j.id, kod: 'autopilot_stop', pulpit: NAW }) : autopilotDoCelu(j, s, st, akcje)) }; };
+  e.L = (j, s) => { const a = autopilotJ(j, s); return { wl: !!a, kolor: '#4de2c9', etykieta: a ? `autopilot prowadzi → ${a.cel || 'cel'}` : 'ster ręczny' }; };
+  return e;
+}
+
+const WIAZANIA = {
+  L5: { konsola: 'Silniki', tylkoTlo: true, e: wiazaniaSilnikow() },
+  L6: { konsola: 'Nawigacja', tylkoTlo: true, e: wiazaniaNawigacji() },
+  // Układ 4K — wiązania tylko na scenie z tłem (stary układ L3 ma inne kody).
+  L3: { konsola: 'Osłony', tylkoTlo: true, e: {
+    E1: genL3(0).ekran, E2: genL3(1).ekran,
+    SL: 'suwak: maksymalna częstotliwość lewego generatora osłon',
+    SP: 'suwak: maksymalna częstotliwość prawego generatora osłon',
+    A1: genL3(0).lampa, A2: genL3(1).lampa, B1: genL3(0).auto, B2: genL3(1).auto,
+    E3: (j) => ({ ekran: () => kopula(j) }),
+    L: (j) => { const baza = j.nastawy?.czest_bazowa ?? 0.5, g = j.generatory || [];
+      const ok = g.length > 0 && g.every((x) => Math.abs(x.hz_osiagane / (x.n || 3600) - baza) < 1e-3);
+      return { wl: ok, etykieta: ok ? 'Hz osłon zgodne z rdzeniem' : `rdzeń ${Math.round(baza * 3600)} Hz · osłony ${g.map((x) => x.hz_osiagane).join(' / ')} Hz` }; },
+    ...Object.fromEntries(SEKT_L3.map(([, opis], i) => [`F${i + 1}`, `suwak: stopień pokrycia granic ${opis}`])),
+    ...Object.fromEntries(SEKT_L3.map(([, , tekst, napis], i) => [`K${i + 1}`, (j, s, w) => ({ ...w[tekst], napis: `WZM.\n${napis}` })])),
+    K8: (j, s, w) => ({ ...w['wyrównaj osłony'], napis: 'WYRÓWNAJ\nOSŁONY' }),
+    K9: (j, s, w) => { const x = w['równaj częstotliwość z reaktorem']; return { ...x, napis: x?.etykieta ? x.etykieta.replace('równaj z reaktorem', 'RÓWNAJ Hz Z REAKTOREM').toUpperCase() : 'RÓWNAJ Hz Z REAKTOREM' }; },
+    ...Object.fromEntries(SYNC_L3.map((tekst, i) => [`T${i + 1}`, tekst])),
+  } },
+  L1: { konsola: 'Reaktory', e: {
+    E1: REAKTOR_E1,
+    SL: 'suwak: częstotliwość bazowa reaktora (wzorzec dla konsol)',
+    SP: 'suwak: wkład paliwa reaktora głównego',
+    F1: 'suwak: rozdział mocy rdzenia — osłony',
+    F2: 'suwak: rozdział mocy rdzenia — silniki',
+    F3: 'suwak: rozdział mocy rdzenia — broń',
+    B1: 'wyrównaj obciążenie reaktorów',
+    R1: 'wzmocnij reaktor główny',
+    E2: (j, s, w, akcje) => ({ ekran: () => klawiatura(j, w, akcje) }),
+    K1: (j, s, w, akcje) => autoBalans(j, akcje),
+    ...Object.fromEntries(KLAWISZE_L1.map(([napis, tekst], i) => [`K${i + 2}`, (j, s, w) => (w[tekst] ? { ...w[tekst], napis } : { napis })])),
+    ...ZYLY_GLOWNE,
+    A1: (j) => { const c = Math.round(j.cieplo || 0); return { wl: true, kolor: c >= 80 ? '#ff4433' : c >= 50 ? '#ffd23a' : ZIELONY, etykieta: `ciepło rdzenia ${c}%` }; },
+    A2: (j) => ({ wl: !!j.dlawienie, kolor: j.dlawienie ? '#ff8a30' : null, etykieta: j.dlawienie ? 'DŁAWIENIE — 70% mocy' : 'bez dławienia' }),
+    L: (j) => ({ wl: !j.dlawienie, etykieta: j.dlawienie ? 'rdzeń dławiony' : 'rdzeń gotowy' }),
+    E3: (j) => ({ ekran: () => przegrzanie(j) }),
+  } },
+};
+
+// Klawiatura podstawowych funkcji (E2): auto-balans Hz i najczęstsze przyciski starej konsoli Reaktory.
+// Auto-balans: generatory osłon na stopień natywny najbliższy częstotliwości bazowej rdzenia, obie baterie turbolaserów
+// na tę samą częstotliwość; gdy wszystko jest zgodne, silnik szybciej chłodzi rdzeń (regeneracja).
+const KLAWISZE = [
+  ['WZM. GENERATOR', 'wzmocnij główny generator mocy'], ['WZM. UZBROJENIE', 'wzmocnij reaktor pomocniczy uzbrojenia'],
+  ['WYRÓWNAJ MOC', 'wyrównaj dystrybucję mocy'], ['WYRÓWNAJ BATERIE', 'wyrównaj zasilanie baterii'],
+  ['SILNIKI → ZAPAS', 'przełącz silniki na zasilanie zapasowe'], ['SYSTEMY → PRZEDNI', 'przełącz systemy podstawowe na przedni reaktor'],
+  ['SYNC UZBR ↔ RDZEŃ', 'synchronizacja reaktora uzbrojenia z reaktorem głównym'], ['SYNC GEN → OSŁONY', 'synchronizacja generatora z konsolą osłon'],
+];
+function autoBalans(j, akcje) {
+  const k = klawiatura(j, {}, akcje, true);
+  return { klik: k.balans, wl: k.zgodne, napis: `AUTO-BALANS Hz · ${k.hzBaza}`,
+    etykieta: k.zgodne ? 'Hz zgodne — rdzeń regeneruje się szybciej' : `do wyrównania: ${k.rozne.join(', ') || 'brak generatorów'}` };
+}
+function klawiatura(j, w, akcje, tylkoDane = false) {
+  const baza = j.nastawy?.czest_bazowa ?? 0.5;
+  const stopnie = j.stopnie?.length ? j.stopnie : [3600];
+  const hzBaza = stopnie.reduce((a, b) => (Math.abs(b - baza * 3600) < Math.abs(a - baza * 3600) ? b : a), stopnie[0]);
+  const rozne = [];
+  for (const [i, g] of (j.generatory || []).entries()) if (Math.abs(g.hz_osiagane / (g.n || 3600) - baza) >= 1e-3) rozne.push(`osłona ${i + 1}: ${g.hz_osiagane}`);
+  for (const b of ['l', 'p']) {
+    const v = j.nastawy?.['tl_hz_max_' + b] ?? 1;
+    if (Math.abs(v - baza) >= 1e-3) rozne.push(`TL ${b === 'l' ? 'lewa' : 'prawa'}: ${Math.round(v * 3600)}`);
+  }
+  const zgodne = !rozne.length && (j.generatory || []).length > 0;
+  const balans = () => {
+    for (const g of j.generatory || []) {
+      if (g.hz_zadane !== hzBaza) akcje.rozkaz({ generator_id: g.id, kod: 'przestrojenie_reczne', hz: hzBaza, pulpit: 'Reaktory' });
+    }
+    for (const b of ['l', 'p']) {
+      if (Math.abs((j.nastawy?.['tl_hz_max_' + b] ?? 1) - baza) >= 1e-3) {
+        akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: 'tl_hz_max_' + b, wartosc: Math.round(baza * 10000) / 10000, pulpit: 'Reaktory' });
+      }
+    }
+    akcje.komunikat?.(`auto-balans Hz: wszystko na ${hzBaza} Hz`);
+  };
+  if (tylkoDane) return { balans, zgodne, hzBaza, rozne };
+  const klawisz = (napis, spec, duzy) => {
+    const b = h('button.isd-klawisz-ekranu' + (spec?.wl ? '.wl' : '') + (duzy ? '.duzy' : ''), { type: 'button', title: spec?.etykieta || napis }, napis);
+    if (spec?.klik) b.addEventListener('click', (ev) => { ev.stopPropagation(); spec.klik(ev); }); else b.disabled = true;
+    return b;
+  };
+  return h('div.isd-klawiatura',
+    klawisz(`AUTO-BALANS Hz · ${hzBaza}`, { klik: balans, wl: zgodne,
+      etykieta: zgodne ? 'Hz zgodne — rdzeń regeneruje się szybciej' : `do wyrównania: ${rozne.join(', ') || 'brak generatorów'}` }, true),
+    h('div.isd-klawiatura-stan' + (zgodne ? '.zgodne' : ''), zgodne ? 'Hz ZGODNE · SZYBSZA REGENERACJA' : `NIEZGODNE: ${rozne.join(' · ')}`),
+    ...KLAWISZE.map(([napis, tekst]) => klawisz(napis, w[tekst])));
+}
+
+// Podgląd przegrzania rdzenia: ciepło 0–150 (silnik: dławienie od 100, koniec dławienia poniżej 60), pasek z progami
+// i przebieg z ostatnich ~3 minut (próbka co 2 s, z każdego odświeżenia stanu).
+const HIST_CIEPLA = new Map();   // jednostka → [{ t, c }]
+function przegrzanie(j) {
+  const c = Math.max(0, j.cieplo || 0), teraz = Date.now();
+  const hist = HIST_CIEPLA.get(j.id) || [];
+  HIST_CIEPLA.set(j.id, hist);
+  if (!hist.length || teraz - hist[hist.length - 1].t >= 2000) hist.push({ t: teraz, c });
+  while (hist.length > 90) hist.shift();
+  const MAX = 150, kol = (v) => (v >= 100 ? '#ff4433' : v >= 60 ? '#ffd23a' : ZIELONY);
+  const stan = j.dlawienie ? 'DŁAWIENIE · 70% MOCY' : c >= 100 ? 'PRZEGRZANIE' : c >= 60 ? 'CIEPŁO WYSOKIE' : 'NORMA';
+  // wykres 200×110: oś pozioma — czas (prawa krawędź = teraz), pionowa — ciepło 0…150
+  const W = 200, H = 110, y = (v) => H - (Math.min(MAX, v) / MAX) * H;
+  const pkt = hist.map((p, i) => `${((W * (i + 90 - hist.length)) / 89).toFixed(1)},${y(p.c).toFixed(1)}`).join(' ');
+  const wykres = svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', style: 'width:100%;height:110px;display:block;background:#04100c' },
+    svg('rect', { x: 0, y: 0, width: W, height: y(100), fill: '#ff443318' }),
+    svg('line', { x1: 0, x2: W, y1: y(100), y2: y(100), stroke: '#ff4433', 'stroke-dasharray': '4 3', 'stroke-width': 1 }),
+    svg('line', { x1: 0, x2: W, y1: y(60), y2: y(60), stroke: '#ffd23a', 'stroke-dasharray': '4 3', 'stroke-width': 1 }),
+    hist.length > 1 ? svg('polyline', { points: pkt, fill: 'none', stroke: kol(c), 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }) : '');
+  return h('div.isd-tekst-ekranu', { style: 'padding:6px;font-size:14px' },
+    h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline' }, h('span', 'CIEPŁO RDZENIA'),
+      h('b', { style: `font-size:30px;color:${kol(c)}` }, `${Math.round(c)}`)),
+    h('div', { style: `color:${j.dlawienie ? '#ff8a30' : kol(c)};letter-spacing:.08em;margin:2px 0 6px` }, stan),
+    h('div', { style: 'position:relative;height:14px;background:#0c1d16;border:1px solid #1f4a33;margin-bottom:8px' },
+      h('div', { style: `height:100%;width:${((100 * Math.min(MAX, c)) / MAX).toFixed(1)}%;background:${kol(c)}` }),
+      h('div', { style: `position:absolute;top:-3px;bottom:-3px;left:${(100 * 60) / MAX}%;width:2px;background:#ffd23a` }),
+      h('div', { style: `position:absolute;top:-3px;bottom:-3px;left:${(100 * 100) / MAX}%;width:2px;background:#ff4433` })),
+    wykres,
+    h('div', { style: 'font-size:11px;opacity:.7;margin-top:4px' }, 'dławienie od 100 · koniec poniżej 60'));
+}
+
+// Kopuła osłon z góry (E3 na L3): 7 sektorów wokół sylwetki — jasność = pokrycie granic, żółta ramka = wzmocnienie
+// (przerywana: przygotowanie / odnowienie), burty podbarwione obciążeniem swojego generatora.
+const KOPULA = {   // sektor → [x, y, w, h] w układzie 220 × 260
+  dziob: [70, 4, 80, 34], gora_l: [4, 50, 62, 70], dol_l: [4, 126, 62, 70], gora_p: [154, 50, 62, 70], dol_p: [154, 126, 62, 70],
+  hangar: [70, 172, 80, 28], rufa: [70, 206, 80, 30],
+};
+function kopula(j) {
+  const nast = j.nastawy || {}, [gl, gp] = j.generatory || [];
+  const burta = (k) => (k.endsWith('_l') ? gl : k.endsWith('_p') ? gp : null);
+  const kafle = Object.entries(KOPULA).map(([k, [x, y, w, hh]]) => {
+    const pokr = Math.max(0, Math.min(1, nast['pokr_' + k] ?? 1)), wz = j.wzmocnienia?.[k], g = burta(k);
+    const napis = SEKT_L3.find((s) => s[0] === k)[3];
+    return svg('g', {},
+      svg('rect', { x, y, width: w, height: hh, rx: 6, fill: `rgba(61,240,122,${(0.08 + 0.45 * pokr).toFixed(2)})`,
+        stroke: wz ? '#ffd23a' : g ? kolObc(g.obciazenie_proc || 0) : '#2f6b4a', 'stroke-width': wz ? 3 : 1.5,
+        'stroke-dasharray': wz && wz.stan !== 'dziala' ? '5 4' : 'none' }),
+      svg('text', { x: x + w / 2, y: y + hh / 2 - 2, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 11 }, napis),
+      svg('text', { x: x + w / 2, y: y + hh / 2 + 11, 'text-anchor': 'middle', fill: '#8fd4b0', 'font-size': 10 },
+        `${Math.round(100 * pokr)}%${wz?.stan === 'dziala' ? ' ▲' : ''}`));
+  });
+  const pasek = (g, x, nazwa) => { const v = Math.min(100, g?.obciazenie_proc || 0);
+    return svg('g', {}, svg('rect', { x, y: 244, width: 96, height: 10, fill: '#0c1d16', stroke: '#1f4a33' }),
+      svg('rect', { x, y: 244, width: 0.96 * v, height: 10, fill: kolObc(v) }),
+      svg('text', { x, y: 240, fill: '#8fd4b0', 'font-size': 9 }, `${nazwa} ${g ? `${g.hz_osiagane} Hz · ${Math.round(v)}%` : '—'}`)); };
+  return svg('svg', { viewBox: '0 0 220 260', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
+    svg('path', { d: 'M110 44 L148 166 L72 166 Z', fill: '#1a3a2c', stroke: '#3df07a', 'stroke-width': 1.5 }),
+    ...kafle, pasek(gl, 6, 'L'), pasek(gp, 118, 'P'));
+}
+
 function specyfikacje(p, s, st, akcje) {
-  const def = WIAZANIA[p.id], out = {};
-  if (!def || !s?.jednostki?.length) return out;
+  const def = WIAZANIA[p.id] || (p.prowizorka || p.tloUrl ? WIAZANIA_PROWIZORKA[p.id] : null), out = {};
+  if (!def || !s?.jednostki?.length || (def.tylkoTlo && !p.tloUrl)) return out;
   const j = wlasna(s);
   let w = {};
   try { w = def.konsola ? wiazaniaKonsoli(def.konsola, s, st, akcje) : {}; } catch (e) { console.error(e); }
   for (const [kod, x] of Object.entries(def.e)) {
-    try { out[kod] = typeof x === 'function' ? x(j, s) : w[x] || null; } catch (e) { console.error(e); }
+    // tekst elementu starej konsoli — dokładnie albo jego początek (prowizorka)
+    try { out[kod] = typeof x === 'function' ? x(j, s, w, akcje, st) : w[x] || w[Object.keys(w).find((k) => k.startsWith(x))] || null; } catch (e) { console.error(e); }
   }
   return out;
 }
@@ -86,7 +596,16 @@ function ksztalt(o, at) {
 }
 // Obudowa z wyciętymi strefami elementów (jak szablony SVG); leży NAD elementami, nie łapie kliknięć.
 function obudowa(p) {
+  if (p.tloUrl) return h('img.isd-obudowa', { src: p.tloUrl, width: p.W, height: p.H, alt: '', draggable: 'false' });
   const maska = `isd-wyc-${p.id}`;
+  if (p.obudowa) {
+    const kol = { ramka: [OBUDOWA.ramka, OBUDOWA.krawedz, 8], plyta: [OBUDOWA.plyta, OBUDOWA.szczelina, 6] };
+    return svg('svg', { class: 'isd-obudowa', viewBox: `0 0 ${p.W} ${p.H}`, width: p.W, height: p.H, 'aria-hidden': 'true' },
+      svg('defs', {}, svg('mask', { id: maska, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: p.W, height: p.H },
+        svg('rect', { width: p.W, height: p.H, fill: '#fff' }), ...p.elementy.map((e) => ksztalt(e.strefa, { fill: '#000' })))),
+      svg('g', { mask: `url(#${maska})` }, ...(p.W > p.H ? [svg('rect', { width: p.W, height: p.H, fill: '#0b1015' })] : []),
+        ...p.obudowa.map(([r, o]) => ksztalt(o, { fill: kol[r][0], stroke: kol[r][1], 'stroke-width': kol[r][2] }))));
+  }
   return svg('svg', { class: 'isd-obudowa', viewBox: `0 0 ${p.W} ${p.H}`, width: p.W, height: p.H, 'aria-hidden': 'true' },
     svg('defs', {}, svg('mask', { id: maska, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: p.W, height: p.H },
       svg('rect', { width: p.W, height: p.H, fill: '#fff' }), ...p.elementy.map((e) => ksztalt(e.strefa, { fill: '#000' })))),
@@ -122,30 +641,69 @@ function przeciagnij(el, isd, odczyt, podglad, koniec) {
 }
 const klamra = (v) => Math.min(1, Math.max(0, v));
 
+// Suwak i fader z wzoru pulpitu — jeden uchwyt = wartość (0 na dole, maksimum na górze). Suwak: szczelina, kanał świeci
+// od dołu do uchwytu. Fader: wąska szczelina, żebrowana nakładka, podziałka.
+function suwakZWzoru(e, b, spec, lok, el, isd, odswiez, akt = () => spec) {
+  const duzy = e.r === 'suwak';
+  const g = duzy ? UCHWYT : NAKLADKA;
+  const uw = Math.round(b.w * (duzy ? 0.62 : 0.88)), uh = Math.round(uw * g.prop), m = uh / 2 + 2;
+  const v0 = spec ? (spec.zakres ? spec.zakres.max : spec.poz ?? 0) : lok.poz;
+  const y = (v) => m + (1 - v) * (b.h - 2 * m);
+  const uchwyt = (v) => h('img.isd-wz-uchwyt', { src: g.src, alt: '', draggable: false, decoding: 'sync',
+    style: `width:${uw}px;height:${uh}px;margin-left:${-uw / 2}px;top:${y(v) - uh / 2}px` });
+  el.classList.add('z-wzoru');
+  const gora = uchwyt(v0);
+  let pokaz;
+  if (duzy) {
+    const kanal = h('div.isd-wz-kanal', { style: `top:${m}px;bottom:${m}px;width:${Math.round(b.w * 0.36)}px` });
+    const swiatlo = h('div.isd-wz-swiatlo', { style: `width:${Math.round(b.w * 0.36)}px` });
+    el.append(kanal, swiatlo, gora);
+    pokaz = (v) => { gora.style.top = `${y(v) - uh / 2}px`; swiatlo.style.top = `${y(v)}px`; swiatlo.style.height = `${Math.max(0, b.h - m - y(v))}px`; };
+  } else {
+    el.append(h('div.isd-wz-szczelina', { style: `top:${m - uh / 2 + 3}px;bottom:${m - uh / 2 + 3}px` }), h('div.isd-wz-podzialka', { style: `top:${m}px;bottom:${m}px` }), gora);
+    pokaz = (v) => { gora.style.top = `${y(v) - uh / 2}px`; };
+  }
+  pokaz(v0);
+  const ustaw = zywyUstaw(spec, akt, lok, odswiez);
+  if (ustaw) przeciagnij(el, isd, (ev, _e0, r) => klamra(1 - ((ev.clientY - r.top) / r.height * b.h - m) / (b.h - 2 * m)), pokaz, (v) => ustaw(v));
+}
+// Ustawienie wartości przez aktualną specyfikację (element może zostać na ekranie z poprzedniego odczytu — wtedy
+// rozkaz idzie z najnowszym stanem, nie z tym, z którego element narysowano).
+function zywyUstaw(spec, akt, lok, odswiez) {
+  if (!spec) return (v) => { lok.poz = v; odswiez(); };
+  if (!spec.ustawZakres && !spec.ustawPoz) return null;
+  return (v) => { const a = akt() || spec; return a.ustawZakres ? a.ustawZakres(v, 'max') : a.ustawPoz?.(v); };
+}
+
 function element(p, e, spec, isd, info, odswiez) {
   const b = pudelko(e.strefa);
   const kluczL = `${p.id}|${e.kod}`;
+  const akt = () => (isd.spec?.has(kluczL) ? isd.spec.get(kluczL) : spec);
   const lok = isd.lok.get(kluczL) || { wl: false, poz: 0.5, otwarta: 0 };
   isd.lok.set(kluczL, lok);
   const bezMechaniki = !spec;
   const el = h('div.isd-el.isd-' + e.r, { style: `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;border-radius:${b.rx}px`,
     'data-kod': e.kod, title: `${e.kod} · ${e.opis}${bezMechaniki ? ' (bez mechaniki)' : ''}` });
-  const opisz = () => info(`${e.kod} · ${e.opis}${spec?.etykieta ? ` — ${spec.etykieta}` : ''}${bezMechaniki ? ' · bez mechaniki (stan lokalny)' : ''}`);
+  const opisz = () => { const a = akt(); info(`${e.kod} · ${e.opis}${a?.etykieta ? ` — ${a.etykieta}` : ''}${bezMechaniki ? ' · bez mechaniki (stan lokalny)' : ''}`); };
   el.addEventListener('pointerenter', opisz);
   el.addEventListener('pointerdown', opisz);
-  const klik = spec ? spec.klik : () => { lok.wl = !lok.wl; odswiez(); };
+  const klik = spec ? (spec.klik ? (ev) => (akt() || spec).klik?.(ev) : null) : () => { lok.wl = !lok.wl; odswiez(); };
   const wl = spec ? !!spec.wl : lok.wl;
   const kolor = spec?.kolor || ZIELONY;
 
   switch (e.r) {
     case 'ekran': {
-      const tresc = h('div.isd-ekran-tresc');
+      // treść projektowana na ekran ≥ 300 px szerokości; mniejszy ekran (tło na pełny ekran) — ta sama treść pomniejszona
+      const wcisk = Math.max(4, Math.min(14 * (p.tresc || 1), Math.round(b.w * 0.04))), sz = b.w - 2 * wcisk, skala = sz < 300 ? sz / 300 : p.tresc || 1;
+      const tresc = h('div.isd-ekran-tresc', { style: skala !== 1
+        ? `inset:auto;left:${wcisk}px;top:${wcisk}px;width:${sz / skala}px;height:${(b.h - 2 * wcisk) / skala}px;transform:scale(${skala});transform-origin:0 0`
+        : `inset:${wcisk}px` });
       if (spec?.ekran) tresc.append(spec.ekran());
       else tresc.append(h('div.isd-tekst-ekranu.przygaszony', e.opis, h('div', { style: 'margin-top:10px;opacity:.7' }, e.nowe ? 'nowe · bez mechaniki' : 'bez mechaniki')));
       el.append(tresc);
       break;
     }
-    case 'suwak': case 'fader': {
+    case 'suwak': case 'fader': if (p.tloUrl || p.wzor) { suwakZWzoru(e, b, spec, lok, el, isd, odswiez, akt); break; } {
       const v0 = spec ? (spec.zakres ? spec.zakres.max : spec.poz ?? 0) : lok.poz;
       const m = e.r === 'suwak' ? 22 : 14;
       const tor = h('div.isd-tor'), wyp = h('div.isd-tor-wyp'), uchwyt = h('div.isd-uchwyt');
@@ -157,7 +715,7 @@ function element(p, e, spec, isd, info, odswiez) {
         wyp.style.bottom = `${m}px`;
       };
       pokaz(v0);
-      const ustaw = spec ? (spec.ustawZakres ? (v) => spec.ustawZakres(v, 'max') : spec.ustawPoz) : (v) => { lok.poz = v; odswiez(); };
+      const ustaw = zywyUstaw(spec, akt, lok, odswiez);
       if (ustaw) przeciagnij(el, isd, (ev, _e0, r) => klamra(1 - ((ev.clientY - r.top) / r.height * b.h - m) / (b.h - 2 * m)), pokaz, (v) => ustaw(v));
       break;
     }
@@ -167,12 +725,16 @@ function element(p, e, spec, isd, info, odswiez) {
       el.append(wsk);
       const pokaz = (v) => { wsk.style.transform = `rotate(${-135 + 270 * v}deg)`; };
       pokaz(v0);
-      const ustaw = spec ? spec.ustawPoz : (v) => { lok.poz = v; odswiez(); };
+      const ustaw = zywyUstaw(spec && { ustawPoz: spec.ustawPoz }, () => ({ ustawPoz: akt()?.ustawPoz }), lok, odswiez);
       if (ustaw) przeciagnij(el, isd, (ev, e0) => klamra(v0 + (e0.clientY - ev.clientY) / 160), pokaz, (v) => ustaw(v));
       break;
     }
     case 'lampa': case 'klawisz': {
       el.classList.toggle('wl', wl);
+      const napis = spec?.napis ?? e.napis ?? NAPISY[p.id]?.[e.kod];
+      if (e.r === 'klawisz' && napis) {
+        el.append(h('span.isd-napis', { style: `font-size:${Math.max(7, Math.min(b.h * 0.26, (b.w / Math.max(...napis.split('\n').map((x) => x.length))) * 1.5))}px` }, napis));
+      }
       if (wl) el.style.setProperty('--kolor', kolor);
       if (klik) { el.classList.add('klikalny'); el.addEventListener('click', (ev) => { ev.stopPropagation(); klik(ev); }); }
       break;
@@ -183,26 +745,45 @@ function element(p, e, spec, isd, info, odswiez) {
       if (klik) { el.classList.add('klikalny'); el.addEventListener('click', (ev) => { ev.stopPropagation(); klik(ev); }); }
       break;
     }
-    // Osłonięte: pierwsze dotknięcie podnosi osłonę (na 5 s), dopiero drugie działa.
+    // Osłonięte: pierwsze dotknięcie odbezpiecza (podnosi klapkę) i niczego nie naciska; dopiero przy otwartej klapce
+    // dotknięcie przełącznika działa. Klapka zostaje otwarta, aż ktoś ją zamknie (dotknięcie uniesionej klapki).
     case 'oslona': case 'przelacznikZ': case 'czerwony': {
       const oslonieta = e.r !== 'czerwony';
-      const otwarta = !oslonieta || Date.now() - lok.otwarta < 5000;
+      const otwarta = !oslonieta || !!lok.otwarta;
       el.classList.toggle('otwarta', otwarta);
       el.classList.toggle('wl', wl);
-      if (e.r === 'przelacznikZ') el.append(h('div.isd-dzwignia'));
-      else el.append(h('div.isd-czerwony-przycisk'));
-      if (oslonieta) el.append(h('div.isd-pokrywa'));
       el.classList.add('klikalny');
+      let pudlo = el;
+      if ((p.tloUrl || p.wzor) && e.r === 'oslona') {
+        // przycisk z wzoru: żółta rama, czerwona klapka, podświetlany przełącznik (kolor ze stanu)
+        const sw = KLAPKA.swiatlo, szer = Math.min(b.w, b.h / KLAPKA.prop), wys = szer * KLAPKA.prop;
+        pudlo = h('div.isd-klapka', { style: `width:${szer}px;height:${wys}px` },
+          h('div.isd-klapka-swiatlo', { style: `left:${sw.l}%;top:${sw.t}%;width:${sw.w}%;height:${sw.h}%;${wl ? `--kolor:${kolor}` : ''}` }),
+          h('img', { src: otwarta ? KLAPKA.otwarta : KLAPKA.zamknieta, alt: '', draggable: false, decoding: 'sync' }));
+        el.classList.add('z-wzoru');
+        el.append(pudlo);
+      } else {
+        if (e.r === 'przelacznikZ') el.append(h('div.isd-dzwignia'));
+        else el.append(h('div.isd-czerwony-przycisk'));
+        if (oslonieta) el.append(h('div.isd-pokrywa'));
+      }
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (oslonieta && !(Date.now() - lok.otwarta < 5000)) {
-          lok.otwarta = Date.now();
-          el.classList.add('otwarta');
-          setTimeout(() => { if (Date.now() - lok.otwarta >= 5000) el.classList.remove('otwarta'); }, 5100);
-          return;
+        if (oslonieta && !lok.otwarta) {
+          lok.otwarta = true;
+          info(`${e.kod} · odbezpieczone — dotknij przełącznika, żeby nacisnąć`);
+          return odswiez();
         }
-        lok.otwarta = 0;
-        if (klik) klik(ev);
+        if (oslonieta) {
+          const r = pudlo.getBoundingClientRect();
+          if (ev.clientY < r.top + r.height * (pudlo === el ? 0.25 : KLAPKA.zawias)) {
+            lok.otwarta = false;
+            info(`${e.kod} · zabezpieczone`);
+            return odswiez();
+          }
+        }
+        el.classList.remove('wcisk'); void el.offsetWidth; el.classList.add('wcisk');
+        if (klik) klik(ev); else { lok.wl = !lok.wl; odswiez(); }
       });
       break;
     }
@@ -222,18 +803,41 @@ function style() {
 .isd-sciana { position: absolute; left: 0; bottom: 0; background-repeat: repeat-x; background-position: center bottom; pointer-events: none; }
 .isd-miejsce { position: absolute; top: 0; filter: drop-shadow(0 10px 30px rgba(0,0,0,.7)); }
 .isd-pulpit { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.isd-obudowa { position: absolute; left: 0; top: 0; pointer-events: none; }
-.isd-el { position: absolute; box-sizing: border-box; overflow: hidden; background: ${CIEMNY}; }
+.isd-obudowa { position: absolute; left: 0; top: 0; pointer-events: none; user-select: none; }
+/* Mruganie: ekrany pulpitu zmieniają się do 20×/s. Tło 4K we własnej warstwie, a każdy element zamknięty (contain) —
+   zmiana ekranu przemalowuje tylko jego prostokąt, nie cały obraz pulpitu; pulpit z tłem bez filtra cienia (cień
+   rozmyty 30 px liczony od nowa przy każdej zmianie w środku — na pełnym ekranie migotało). */
+img.isd-obudowa { will-change: transform; }
+.isd-scena.z-tlem .isd-miejsce { filter: none; }
+.isd-scena.z-tlem { cursor: default; background: #05080a; }
+.isd-napis { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; white-space: pre-line; pointer-events: none;
+  font-family: var(--czcionka); font-weight: 700; letter-spacing: .05em; line-height: 1.1; color: #b9ffd0; text-shadow: 0 0 4px #000; }
+.isd-klawisz.wl .isd-napis { color: #04140b; text-shadow: none; }
+.pulpit-oprawa .isd-pelny { display: none; }   /* w grze pełny ekran daje oprawa pulpitu (dok) */
+/* pełny ekran oprawy: scena od krawędzi do krawędzi (bez marginesów oprawy) — obraz jak cover, nadmiar odpada z góry
+   i z dołu albo z boków, proporcje bez zmian */
+html.pulpit-pelny-ekran .pulpit-oprawa:has(> .isd-scena) { padding: 0; }
+html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%; border-radius: 0; }
+.isd-pelny { position: absolute; right: 10px; top: 8px; z-index: 5; width: 34px; height: 30px; border: 1px solid rgba(77,226,201,.45);
+  border-radius: 6px; background: rgba(5,8,10,.72); color: #4de2c9; cursor: pointer; font-size: 18px; line-height: 1; }
+.isd-scena:fullscreen { --pulpit-h: 100vh; height: 100vh; border-radius: 0; }
+.isd-el { position: absolute; box-sizing: border-box; overflow: hidden; background: ${CIEMNY}; contain: layout paint; }
 .isd-el.klikalny { cursor: pointer; }
 .isd-ekran { background: ${EKRAN_TLO}; }
 .isd-ekran-tresc { position: absolute; inset: 14px; overflow: hidden; container-type: inline-size; border-radius: 12px; }
 .isd-ekran-tresc > canvas { width: 100%; height: 100%; object-fit: contain; }
 .isd-tekst-ekranu { font-family: var(--czcionka); color: #9fe8c8; font-size: 17px; line-height: 1.3; padding: 10px; }
 .isd-tekst-ekranu.przygaszony { color: ${ZIELONY}88; text-align: center; display: grid; place-content: center; height: 100%; box-sizing: border-box; }
-.isd-bilans-wiersz { display: grid; grid-template-columns: 90px 1fr 46px; gap: 8px; align-items: center; margin: 7px 0; }
-.isd-bilans-pasek { height: 16px; background: #0c1d16; border: 1px solid #1f4a33; }
-.isd-bilans-pasek > div { height: 100%; }
-.isd-bilans-wiersz b { text-align: right; }
+.isd-klawiatura { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; height: 100%; padding: 4px; box-sizing: border-box;
+  grid-template-rows: 46px 18px 1fr 1fr; font-family: var(--czcionka); }
+.isd-klawisz-ekranu { border: 1px solid #2a6a48; border-radius: 6px; background: #0b2418; color: #9fe8c8; font: 600 11px/1.15 var(--czcionka);
+  letter-spacing: .04em; cursor: pointer; padding: 2px; }
+.isd-klawisz-ekranu:active { transform: translateY(1px); filter: brightness(1.4); }
+.isd-klawisz-ekranu.wl { background: #1e7a4a; color: #fff; box-shadow: 0 0 10px ${ZIELONY}66; }
+.isd-klawisz-ekranu.duzy { grid-column: 1 / -1; font-size: 15px; letter-spacing: .1em; }
+.isd-klawisz-ekranu:disabled { opacity: .35; cursor: default; }
+.isd-klawiatura-stan { grid-column: 1 / -1; font-size: 10px; color: #ffb347; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isd-klawiatura-stan.zgodne { color: ${ZIELONY}; }
 .isd-suwak, .isd-fader { background: #151b1f; cursor: ns-resize; }
 .isd-tor { position: absolute; left: 50%; top: 22px; bottom: 22px; width: 14px; transform: translateX(-50%); background: #0a2414; }
 .isd-fader .isd-tor { top: 14px; bottom: 14px; width: 6px; background: #05080a; }
@@ -256,6 +860,23 @@ function style() {
 .isd-przelacznikZ .isd-dzwignia { left: 18px; right: 18px; height: 50px; bottom: 30px; }
 .isd-przelacznikZ.wl .isd-dzwignia { bottom: calc(100% - 92px); }
 .isd-oslona { background: #1c2328; }
+.isd-suwak.z-wzoru, .isd-fader.z-wzoru { background: #14191d; box-shadow: inset 0 2px 6px #000c, inset 0 -1px 0 #ffffff14; }
+.isd-wz-kanal { position: absolute; left: 50%; transform: translateX(-50%); background: #0a2414; border-radius: 2px; box-shadow: inset 0 0 4px #000; }
+.isd-wz-swiatlo { position: absolute; left: 50%; transform: translateX(-50%); background: linear-gradient(90deg, #2bd45f, #7dff9f 45%, #2bd45f);
+  box-shadow: 0 0 8px ${ZIELONY}aa; border-radius: 1px; }
+.isd-wz-uchwyt { position: absolute; left: 50%; pointer-events: none; filter: drop-shadow(0 2px 2px #000a); }
+.isd-fader.z-wzoru { background: #1f2529; }
+.isd-wz-szczelina { position: absolute; left: 50%; width: 22%; transform: translateX(-50%); background: #05080a; border-radius: 3px; box-shadow: inset 0 1px 3px #000; }
+.isd-wz-podzialka { position: absolute; left: 4%; right: 4%; pointer-events: none; opacity: .55;
+  background: repeating-linear-gradient(180deg, #c9d2d6 0 1px, transparent 1px 6.25%) left / 18% 100% no-repeat,
+              repeating-linear-gradient(180deg, #c9d2d6 0 1px, transparent 1px 6.25%) right / 18% 100% no-repeat; }
+.isd-oslona.z-wzoru { background: #1f2529; display: grid; place-items: center; }
+.isd-klapka { position: relative; }
+.isd-klapka img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.isd-klapka-swiatlo { position: absolute; background: #0f2a1a; }
+.isd-oslona.wl .isd-klapka-swiatlo { background: var(--kolor, ${ZIELONY}); box-shadow: 0 0 8px var(--kolor, ${ZIELONY}); }
+.isd-oslona.z-wzoru.wcisk .isd-klapka { animation: isd-klapka-wcisk .25s ease-out; }
+@keyframes isd-klapka-wcisk { 0% { transform: scale(.94); filter: brightness(1.5); } 100% { transform: none; filter: none; } }
 .isd-oslona::before { content: ''; position: absolute; left: 50%; top: 4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%;
   background: #5a1512; }
 .isd-oslona.wl::before { background: #ff3b30; box-shadow: 0 0 10px #ff3b30; }
@@ -290,13 +911,15 @@ function style() {
 // opcje: { id, s, st, akcje, zmien(kierunek) | null }
 export function scenaISD({ id, s, st, akcje, zmien = null }) {
   style();
-  const p = pulpitISD(id);
+  const p = pulpitSceny(id);
   const isd = (st.isd ||= { lok: new Map(), pan: {}, chwyt: false, scena: null });
   if (!isd.scena) isd.scena = budujScene(isd);
   const sc = isd.scena;
   sc.ustaw(p, s, st, akcje, zmien);
   return sc.el;
 }
+
+const rowneZyly = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 
 function budujScene(isd) {
   const el = h('div.isd-scena');
@@ -307,15 +930,56 @@ function budujScene(isd) {
   const info = h('div.isd-info');
   const lewa = h('button.isd-strzalka.lewa', { type: 'button', title: 'Poprzedni pulpit' });
   const prawa = h('button.isd-strzalka.prawa', { type: 'button', title: 'Następny pulpit' });
+  const pelny = h('button.isd-pelny', { type: 'button', title: 'Pełny ekran' }, '⛶');
+  pelny.addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())?.catch?.(() => {}));
   swiat.append(sciana, miejsce);
-  el.append(swiat, tytul, info, lewa, prawa);
+  el.append(swiat, tytul, info, lewa, prawa, pelny);
   let p = null, k = 1, zmien = null, dane = null, zegarInfo = null;
   const pan = () => (isd.pan[p.id] ||= { x: null, y: 0 });   // w jednostkach płyty
 
+  let ulozono = '';
   function uloz() {
     if (!p) return;
     const vw = el.clientWidth, vh = el.clientHeight;
     if (!vw || !vh) return;
+    // układ tylko przy zmianie pulpitu albo rozmiaru (wołane co klatkę — bez zbędnych zapisów stylu)
+    const klucz = `${p.id}|${vw}|${vh}|${miejsce.firstChild === plyta}`;
+    if (klucz === ulozono) return;
+    ulozono = klucz;
+    el.classList.toggle('z-tlem', !!p.tloUrl || !!p.prowizorka);
+    sciana.hidden = !!p.tloUrl || !!p.prowizorka;
+    if (p.prowizorka && p.W < p.H) {
+      // prowizorka pionowa (dok): wyznacznikiem jest wysokość — cały pulpit na wysokość ekranu, wyśrodkowany
+      k = Math.min(vh / p.H, vw / p.W);
+      const pw = p.W * k, ph = p.H * k;
+      swiat.style.width = `${vw}px`;
+      swiat.style.height = `${vh}px`;
+      sciana.style.width = `${vw}px`;
+      sciana.style.height = `${ph * SCIANA_WYS}px`;
+      sciana.style.backgroundSize = `auto ${ph * SCIANA_WYS}px`;
+      miejsce.style.left = `${(vw - pw) / 2}px`;
+      miejsce.style.top = `${(vh - ph) / 2}px`;
+      miejsce.style.width = `${pw}px`;
+      miejsce.style.height = `${ph}px`;
+      const pl = miejsce.firstChild;
+      if (pl) pl.style.transform = `scale(${k})`;
+      swiat.style.transform = 'none';
+      return;
+    }
+    miejsce.style.top = '0px';
+    if (p.tloUrl || p.prowizorka) {
+      // tło jak object-fit: cover — wypełnia ekran, środek obrazu na środku ekranu, brzegi poza ekranem odpadają
+      k = Math.max(vw / p.W, vh / p.H);
+      swiat.style.width = `${p.W * k}px`;
+      swiat.style.height = `${p.H * k}px`;
+      miejsce.style.left = '0px';
+      miejsce.style.width = `${p.W * k}px`;
+      miejsce.style.height = `${p.H * k}px`;
+      const pl = miejsce.firstChild;
+      if (pl) pl.style.transform = `scale(${k})`;
+      swiat.style.transform = `translate(${-(p.W * k - vw) / 2}px, ${-(p.H * k - vh) / 2}px)`;
+      return;
+    }
     k = (2 * vh) / p.H;
     const pw = p.W * k, ph = p.H * k, sw = Math.max(vw, pw);
     swiat.style.width = `${sw}px`;
@@ -330,15 +994,19 @@ function budujScene(isd) {
     if (pl) pl.style.transform = `scale(${k})`;
     przesun(0, 0);
   }
+  // Zwraca true, gdy widok się przesunął (wtedy kółko myszy nie przewija strony).
   function przesun(dx, dy) {
+    if (p.tloUrl || p.prowizorka) return false;   // pulpit z tłem (i cały pulpit prowizoryczny) stoi w miejscu
     const v = pan();
     const vw = el.clientWidth, vh = el.clientHeight, sw = Math.max(vw, p.W * k), ph = p.H * k;
     let x = v.x == null ? (sw - vw) / 2 : v.x * k + dx, y = v.y * k + dy;
     x = Math.min(Math.max(0, sw - vw), Math.max(0, x));
     y = Math.min(Math.max(0, ph - vh), Math.max(0, y));
+    const ruszyl = Math.abs(x / k - (v.x ?? x / k)) > 0.01 || Math.abs(y / k - v.y) > 0.01;
     v.x = x / k;
     v.y = y / k;
     swiat.style.transform = `translate(${-x}px, ${-y}px)`;
+    return ruszyl;
   }
   const pokazInfo = (t) => {
     info.textContent = t;
@@ -365,22 +1033,55 @@ function budujScene(isd) {
   });
   el.addEventListener('wheel', (ev) => {
     if (ev.defaultPrevented) return;   // ekran z własnym powiększaniem kółkiem
-    ev.preventDefault();
-    przesun(ev.shiftKey ? ev.deltaY : ev.deltaX, ev.shiftKey ? 0 : ev.deltaY);
+    // kółko przesuwa pulpit tylko, gdy jest dokąd; inaczej (pulpit z tłem, koniec zakresu) przewija stronę
+    if (przesun(ev.shiftKey ? ev.deltaY : ev.deltaX, ev.shiftKey ? 0 : ev.deltaY)) ev.preventDefault();
   }, { passive: false });
+  // Wciśnięty element pulpitu nie jest podmieniany przy przerysowaniu (napis zmieniany co klatkę gubiłby kliknięcie).
+  el.addEventListener('pointerdown', (ev) => { isd.wcisniety = ev.target.closest?.('.isd-pulpit > [data-kod]') || null; }, true);
+  const puszczony = () => setTimeout(() => { isd.wcisniety = null; }, 0);
+  window.addEventListener('pointerup', puszczony, true);
+  window.addEventListener('pointercancel', puszczony, true);
   lewa.addEventListener('click', () => zmien?.(-1));
   prawa.addEventListener('click', () => zmien?.(1));
   const ro = new ResizeObserver(() => { if (el.isConnected) uloz(); });
   ro.observe(el);
 
+  // Płyta i obudowa (obraz tła) zostają między odświeżeniami stanu — wymieniane są tylko elementy, inaczej tło
+  // ładowałoby się od nowa co odczyt i ekran mrugał.
+  let plyta = null, obud = null, plytaDla = null;
   function rysuj() {
     if (isd.chwyt) return;   // przeciągany suwak — przerysowanie po puszczeniu (następny odczyt stanu)
     const { s, st, akcje } = dane;
     const spec = specyfikacje(p, s, st, akcje);
-    const pl = h('div.isd-pulpit', { style: `width:${p.W}px;height:${p.H}px;transform:scale(${k})` });
-    for (const e of p.elementy) pl.append(element(p, e, spec[e.kod] || null, isd, pokazInfo, rysuj));
-    pl.append(obudowa(p));
-    miejsce.replaceChildren(pl);
+    if (plytaDla !== p) {
+      plyta = h('div.isd-pulpit');
+      obud = obudowa(p);
+      plytaDla = p;
+    }
+    const styl = `width:${p.W}px;height:${p.H}px;transform:scale(${k})`;
+    if (plyta.dataset.styl !== styl) { plyta.style.cssText = styl; plyta.dataset.styl = styl; }   // cssText wraca znormalizowany — porównanie z zapisanym
+    // Specyfikacje do obsługi (kliknięcia, suwaki) zawsze najnowsze; element, który wygląda tak samo, zostaje w DOM —
+    // wymiana wszystkiego co klatkę mrugała obrazkami i gubiła animacje przycisków.
+    isd.spec = new Map(p.elementy.map((e) => [`${p.id}|${e.kod}`, spec[e.kod] || null]));
+    const nowe = p.elementy.map((e) => element(p, e, spec[e.kod] || null, isd, pokazInfo, rysuj));
+    const stare = plyta.children;
+    if (stare.length === nowe.length + 1 && stare[nowe.length] === obud) {
+      nowe.forEach((n, i) => {
+        const o = stare[i];
+        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || !o.isEqualNode(n))) return o.replaceWith(n);
+        // isEqualNode nie porównuje zawartości canvasa: element zostaje, ale jego canvasy dostają nowy obraz
+        // (siatka żył — nowe dane do własnej animacji; inny canvas — przerysowanie)
+        const cs = n.querySelectorAll('canvas');
+        if (cs.length) o.querySelectorAll('canvas').forEach((c, k) => {
+          const nc = cs[k];
+          if (!nc) return;
+          if (nc.zyly && c.zyly) { if (!rowneZyly(c.zyly.rgb, nc.zyly.rgb)) c.zyly = nc.zyly; }   // te same dane — zostaje gotowe tło
+          else if (c.width === nc.width && c.height === nc.height) { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(nc, 0, 0); }
+          else c.replaceWith(nc);
+        });
+      });
+    } else plyta.replaceChildren(...nowe, obud);
+    if (miejsce.firstChild !== plyta) miejsce.replaceChildren(plyta);
   }
 
   return {
@@ -390,12 +1091,16 @@ function budujScene(isd) {
       p = nowy;
       zmien = zm;
       dane = { s, st, akcje };
-      tytul.textContent = `${p.id} · ${p.nazwa}`;
-      const kol = OBCHOD_ISD, i = kol.indexOf(p.id);
-      const sasiad = (d) => kol[(i + d + kol.length) % kol.length];
-      lewa.hidden = prawa.hidden = !zm;
-      lewa.replaceChildren(h('b', '‹'), h('span', sasiad(-1)));
-      prawa.replaceChildren(h('b', '›'), h('span', sasiad(1)));
+      // Napisy i strzałki tylko przy zmianie pulpitu: podmiana zawartości przycisku co klatkę (50 ms) gubiła
+      // kliknięcia (wciśnięty element znikał z DOM przed puszczeniem myszy).
+      if (inny || !lewa.firstChild) {
+        tytul.textContent = `${p.id} · ${p.nazwa}`;
+        const kol = OBCHOD_ISD, i = kol.indexOf(p.id);
+        const sasiad = (d) => kol[(i + d + kol.length) % kol.length];
+        lewa.replaceChildren(h('b', '‹'), h('span', sasiad(-1)));
+        prawa.replaceChildren(h('b', '›'), h('span', sasiad(1)));
+      }
+      if (lewa.hidden !== !zm) lewa.hidden = prawa.hidden = !zm;
       if (inny) info.textContent = '';
       rysuj();
       if (inny) requestAnimationFrame(uloz); else uloz();

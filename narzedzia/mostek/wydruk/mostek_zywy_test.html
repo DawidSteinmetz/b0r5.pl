@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Mostek — test z udawanym serwerem</title>
+<link rel="stylesheet" href="../../../css/system.css">
+<style>
+  body { margin: 0; background: #05080a; color: #cfeedd; }
+  #ekran { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; }
+  #pasek { height: 32px; background: #0a1418; }
+  #dok { height: 40px; background: #0a1418; }
+  main { position: relative; overflow: hidden; }
+</style>
+</head>
+<body>
+<!-- Prawdziwa aplikacja mostka (js/aplikacje/mostek.js: oprawa, odczyty co 6 s, pętla klatek) z serwerem udawanym przez
+     podmieniony fetch: okręt ISD płynie i skręca manewrowymi, stan zmienia się w czasie jak na serwerze.
+     ?p=L6 — pulpit startowy. Do szukania mrugania i zbędnych podmian DOM (window.licznikPodmian). -->
+<div id="ekran"><div id="pasek"></div><main><div class="widok" id="w"></div></main><div id="dok"></div></div>
+<script type="module">
+const t0 = Date.now();
+const tu = [148.1e6, 31.2e6], wzgl = (x, y) => [x - tu[0], y - tu[1]];
+function stan() {
+  const t = (Date.now() - t0) / 1000;
+  const kurs = ((30 - 0.5 * t) % 360 + 360) % 360, v = Math.min(0.2, 0.15 + 0.0022 * t);
+  const j = { id: 1, nr: 0, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs, kurs_cel: null, v, v_cel: 0.2, v_maks: 5.666, obrot_deg_min: 30,
+    ster: true, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
+    nastawy: { sil_max_l: 0.6, sil_max_p: 0.6, sil_srodek: 0.6, man_skret_l: 1, man_skret_p: 0, man_lg: 0.5, man_ld: 0.5, man_pg: 0.5, man_pd: 0.5,
+      nav_man_l: 0.5, nav_man_p: 0.5, skret_max_l: 1, skret_max_p: 1, trym_odch: 0.5, trym_poch: 0.5 }, wzmocnienia: {},
+    generatory: [{ id: 1, kod: 'oslona_1', hz_zadane: 1800, hz_osiagane: 1800, n: 3600, siatka_k: 60, obciazenie_proc: 35, auto: true, martwe: 12 }],
+    stopnie: [3600, 1800, 1200, 900],
+    zasil: { sil: 0.9, zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1,
+      budzet_os: 24, budzet_bron: 24, budzet_sil: 24, budzet_podst: 8, nom_W: 7.73e24 },
+    ruch: { a: 0.0022, cel: 0.2, v_maks: 5.666, obrot: 30, roznica: 0, trym: -0.5, ml: 1, mp: 1, blokada: false, skret_roznicy: 0.1, tempo: 1, autopilot: false },
+    lot: { autopilot: false, orbita: false, uklad_km: tu } };
+  const uklad = { tu, slonce: { k: wzgl(0, 0), r_km: 650000, studnia_km: 13e6 }, krawedz_km: 7.5e9, autopilot: null, orbita_planety_id: null,
+    planety: [['Coruscant', 1, 150e6, 32e6, 6120, false], ['Vandor', 3, -40e6, 70e6, 4000, false]]
+      .map(([nazwa, id, x, y, r, ksiezyc]) => ({ id, nazwa, k: wzgl(x, y), r_km: r, studnia_km: r * 30, orbita_km: Math.round(Math.hypot(x, y)), ksiezyc })) };
+  return { jednostki: [j], klucze: [], status: 'trwa', pauza: false, realny: true, skala_km: 10000, uklad, bitwa_trwa: null, mostek: true, obiekt_id: 1,
+    stanowiska: { pelny: true, mg: false, kapitan: false, okret: { profil: 'ISD_I' }, moje: [], przypisane: [] } };
+}
+window.odczyty = 0;
+const prawdziwyFetch = window.fetch;
+window.fetch = async (url, o) => {
+  const a = new URL(url, location.href).searchParams.get('a');
+  const odp = (d) => new Response(JSON.stringify(d), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (a === 'bitwa_dostep') return odp({ mostki: [{ obiekt_id: 1, nazwa: 'Tracyn', profil: 'ISD_I', pelny: true, pulpity: [] }] });
+  if (a === 'mostek_stan') { window.odczyty++; return odp({ stan: stan() }); }
+  if (a === 'mostek_rozkaz') return odp({ ok: true });
+  if (a === 'mostek_gracze') return odp({ gracze: [] });
+  return prawdziwyFetch(url, o);
+};
+const p = new URLSearchParams(location.search).get('p');
+if (p) localStorage.setItem('hololink-mostek-1', JSON.stringify({ st: {}, pulpitIsd: p, widokISD: true, pulpitAktywny: null, isd: null }));
+const { default: mostek } = await import('../../../js/aplikacje/mostek.js');
+const w = document.getElementById('w');
+mostek.uruchom(w, { parametr: { obiekt: 1 }, dok: () => {}, otworzApp: () => {}, ustawWstecz: () => {}, pulpit: () => {} });
+// licznik: co zostało wstawione do DOM (data-kod elementu pulpitu albo klasa), od ostatniego zerowania
+window.licznikPodmian = {};
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) {
+  if (n.nodeType !== 1) continue;
+  const k = n.dataset?.kod ? `el:${n.dataset.kod}` : `${n.tagName.toLowerCase()}.${[...n.classList].join('.')}`;
+  window.licznikPodmian[k] = (window.licznikPodmian[k] || 0) + 1;
+} }).observe(w, { childList: true, subtree: true });
+</script>
+</body>
+</html>

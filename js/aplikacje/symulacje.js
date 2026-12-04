@@ -8,7 +8,7 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, zapiszSlady, zapiszZwroty, pulpityKlasy, oprawaPulpitu, wlasna } from './konsole.js';
-import { scenaISD, pulpitISD } from './mostek_isd.js';
+import { scenaISD, pulpitISD, OBCHOD_ISD } from './mostek_isd.js';
 
 // Nowe pulpity mostka ISD (mostek_isd.js — te same co na mostku w grze: tła, przyciski, funkcje) zamiast starych konsol
 // 13×7 tam, gdzie już są gotowe; pozostałe stanowiska zostają na starych konsolach. Nazwa stanowiska (przydziały) bez zmian.
@@ -251,6 +251,7 @@ export default {
       }
       // Stanowisko z nowym pulpitem ISD (L1, L3, L5, L6) — tylko okręt klasy ISD I.
       function nowyPulpitIsd(k) {
+        if (OBCHOD_ISD.includes(k)) return k;   // przydział do pulpitu ISD (L1…PP6)
         const profil = ostatni?.stanowiska?.okret?.profil || ostatni?.jednostki?.[0]?.profil;
         return klasaISD(profil) ? NOWE_ISD[k] || null : null;
       }
@@ -284,7 +285,7 @@ export default {
             gracze.map((g) => h('option', { value: g.login, selected: przypisany[pulpit]?.login === g.login },
               `${g.postac}${g.na_pokladzie ? '' : ' (teleport)'}`))) : null;
           return h('tr',
-            h('td', pulpit),
+            h('td', OBCHOD_ISD.includes(pulpit) ? `${pulpit} · ${pulpitISD(pulpit)?.nazwa || ''}` : pulpit),
             h('td', przypisany[pulpit] ? przypisany[pulpit].postac : h('span.slaby', '—')),
             h('td', { style: 'text-align:right;white-space:nowrap' }, h('div', { style: 'display:flex;gap:4px;justify-content:flex-end' },
               wybor,
@@ -306,7 +307,8 @@ export default {
       function pulpityStanowisk(profil) {
         const klucze = (ostatni?.klucze || []).filter((k) => !k.ai).map((k) => k.nr).sort((a, b) => a - b);
         const eskadry = [...new Set(klucze.map((n) => Math.ceil(n / 3)))];
-        return [...pulpityKlasy(profil).filter((p) => p !== 'Klucz' && p !== 'Eskadra'),
+        // okręt ISD: pulpity nowego mostka (L1…PP6), każdy z mechaniką swojej konsoli
+        return [...(klasaISD(profil) ? OBCHOD_ISD : pulpityKlasy(profil).filter((p) => p !== 'Klucz' && p !== 'Eskadra')),
           ...eskadry.map((n) => `Eskadra ${n}`), ...klucze.map((n) => `Klucz ${n}`)];
       }
       async function wczytajGraczy() {

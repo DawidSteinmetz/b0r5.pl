@@ -465,7 +465,7 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     $o = mostek_okret($obiektId);
     $d = mostek_dostep($u, $o);
     $pulpit = (string) ($w['pulpit'] ?? '');
-    if (!$d['pelny'] && !in_array($pulpit, $d['moje'], true)) return ['odmowa' => "Pulpit {$pulpit} nie jest Twoim stanowiskiem."];
+    if (!$d['pelny'] && !stanowisko_obejmuje($d['moje'], $pulpit)) return ['odmowa' => "Pulpit {$pulpit} nie jest Twoim stanowiskiem."];
     $db = polaczenie_bazy();
     $teraz = czas_teraz();
     $kod = (string) ($w['kod'] ?? '');

@@ -114,6 +114,14 @@ for (const [kod, p] of Object.entries(PROFILE_REAKTOROW)) {
   document.getElementById('reaktory').append(el('div', { className: 'reaktor' },
     el('div', { className: 'nazwa' }, el('b', { textContent: p.nazwa }), ` · ${p.pomieszczenie}`),
     przycisk, suwak, hz, el('div', {}, el('div', { className: 'miernik' }, pasek), db)));
+  // Reaktor główny: wkład paliwa (suwak SP na pulpicie L1) — mniej paliwa, ciszej i ciemniej.
+  if (kod === 'glowny') {
+    const paliwo = el('input', { type: 'range', min: 0, max: 100, step: 1, value: 100 });
+    const ile = el('output', { textContent: 'paliwo 100%' });
+    paliwo.oninput = () => { ile.textContent = `paliwo ${paliwo.value}%`; r.ustawReaktor(kod, { paliwo: paliwo.value / 100, czas: 0.5 }); };
+    document.getElementById('reaktory').append(el('div', { className: 'reaktor' },
+      el('div', { className: 'nazwa' }, el('b', { textContent: 'Wkład paliwa rdzenia' }), ' · suwak SP na L1'), el('span'), paliwo, ile, el('div')));
+  }
 }
 
 const przyciskiMiejsc = MIEJSCA.map(([nazwa, odl]) => {

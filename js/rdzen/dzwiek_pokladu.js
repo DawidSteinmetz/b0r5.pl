@@ -21,14 +21,14 @@ const PRZEJSCIE_LOKALNE_S = 0.8; // s: zmiana Hz z ruchu suwaka (z serwera — d
 
 // Nastawy mostka ISD → reaktory (to samo co api/sceny.php dzwiek_pokladu; tu na wypadek nastaw lokalnych).
 // Domyślne wartości jak BITWA_NASTAWY: częstotliwość bazowa 0,5 (1800 Hz), zapasowy i przedni 0,5, maksima 1.
-const DOMYSLNE_ISD = { czest_bazowa: 0.5, uzbr_max: 1, gen_max: 1, moc_zapas: 0.5, moc_przedni: 0.5 };
+const DOMYSLNE_ISD = { czest_bazowa: 0.5, wklad_paliwa: 1, uzbr_max: 1, gen_max: 1, moc_zapas: 0.5, moc_przedni: 0.5 };
 const WLACZNIKI_ISD = {
   uzbr: ['sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny'],
   generator: ['sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil'],
   zapas: ['przel_sil_zapas', 'sync_zapas_sil'],
 };
 const HZ_ISD = { glowny: ['czest_bazowa', 3600], uzbr: ['uzbr_max', 3600], generator: ['gen_max', 3600], zapas: ['moc_zapas', 3600], przedni: ['moc_przedni', 1200] };
-const KLUCZE_ISD = new Set([...Object.values(HZ_ISD).map(([k]) => k), ...Object.values(WLACZNIKI_ISD).flat()]);
+const KLUCZE_ISD = new Set([...Object.values(HZ_ISD).map(([k]) => k), ...Object.values(WLACZNIKI_ISD).flat(), 'wklad_paliwa']);
 
 export function reaktoryZNastaw(n = {}) {
   const v = (k) => Number(n[k] ?? DOMYSLNE_ISD[k] ?? 0);
@@ -38,6 +38,7 @@ export function reaktoryZNastaw(n = {}) {
     const wl = WLACZNIKI_ISD[kod] ? WLACZNIKI_ISD[kod].some((x) => v(x) >= 0.5) : true;
     out[kod] = { wl: wl && hz >= 1, hz };
   }
+  out.glowny.paliwo = v('wklad_paliwa');   // wkład paliwa rdzenia: głośność i barwa reaktora głównego
   return out;
 }
 
@@ -70,7 +71,7 @@ function reaktoryIsd(p) {
 }
 
 function zastosujIsd(p, czas) {
-  for (const [kod, r] of Object.entries(reaktoryIsd(p))) isd.ustawReaktor(kod, { wl: !!r.wl, hz: Number(r.hz) || 1, czas });
+  for (const [kod, r] of Object.entries(reaktoryIsd(p))) isd.ustawReaktor(kod, { wl: !!r.wl, hz: Number(r.hz) || 1, paliwo: r.paliwo, czas });
 }
 
 function nastawyKomrkTeraz() {

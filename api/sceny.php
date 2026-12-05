@@ -275,13 +275,22 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
     $lad = function_exists('floty_ladowanie_dostepne') && floty_ladowanie_dostepne();
     $q = $db->prepare('SELECT m.id,m.nazwa,m.klasa,m.planeta_id,m.x,m.y,m.przylot_utc,p.nazwa AS planeta'
         . ($lad ? ',m.ladowisko_id,m.start_utc,(SELECT nazwa FROM lokalizacje WHERE id=m.ladowisko_id) AS ladowisko,'
-            . '(SELECT x_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_x,(SELECT y_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_y' : '')
+            . '(SELECT x_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_x,(SELECT y_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_y,'
+            . '(SELECT COALESCE(rodzaj, typ) FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_rodzaj,'
+            . '(SELECT p2.nazwa FROM lokalizacje l2 JOIN mapa_planety p2 ON p2.id=l2.planeta_id WHERE l2.id=m.ladowisko_id) AS lad_planeta' : '')
+        . ($lad && $gry ? ',(SELECT g2.typ_planety FROM lokalizacje l3 JOIN planety_gry g2 ON g2.planeta_id=l3.planeta_id WHERE l3.id=m.ladowisko_id) AS lad_typ' : '')
         . ($nav ? ',m.podejscie,m.podlot_start,m.podlot_cel,m.podlot_od_utc,m.podlot_do_utc' : '') . ($gry ? ',g.typ_planety' : '') . mapa_kurs_sql() . '
         FROM mapa_obiekty m LEFT JOIN mapa_planety p ON p.id=m.planeta_id'
         . ($gry ? ' LEFT JOIN planety_gry g ON g.planeta_id=m.planeta_id' : '') . ' WHERE m.id=?');
     $q->execute([$okretId]);
     $o = $q->fetch(PDO::FETCH_ASSOC);
     if (!$o) return null;
+    // Statek na lądowisku stoi na planecie lądowiska, nawet gdy w wierszu okrętu nie ma planety (inaczej okno pokazywało
+    // przestrzeń albo punkt układu zamiast lądowiska).
+    if (!empty($o['ladowisko_id']) && empty($o['planeta']) && !empty($o['lad_planeta'])) {
+        $o['planeta'] = $o['lad_planeta'];
+        $o['typ_planety'] = (string) ($o['lad_typ'] ?? '');
+    }
     // Okręt bez przypisanej planety, ale stojący w jej układzie (te same współrzędne): to ta planeta.
     if (empty($o['planeta']) && empty($o['planeta_id']) && ($o['uklad_kx'] ?? null) === null) {
         $pl = scena_planeta_przy((float) ($o['x'] ?? 0), (float) ($o['y'] ?? 0));
@@ -350,7 +359,11 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
         $pl = null; $min = INF;
         foreach ($planety as $p) {
             if (!empty($o['lot_cel_planeta_id']) && (int) $p['id'] === (int) $o['lot_cel_planeta_id']) { $pl = $p; break; }
-            [$px, $py] = astro_pozycja_km(astro_cykl((string) $p['nazwa']), $teraz);
+            // Księżyce (migracja 132) nie są ciałem głównym widoku: okno rysuje je przy planecie. Inaczej przy przelocie
+            // obok księżyca znikała planeta, a potem pojawiała się znikąd, gdy stała się bliższa.
+            $c = astro_cykl((string) $p['nazwa']);
+            if (!empty($c['macierz'])) continue;
+            [$px, $py] = astro_pozycja_km($c, $teraz);
             if (($d = hypot($kx - $px, $ky - $py)) < $min) { $min = $d; $pl = $p; }
         }
         if ($pl) return $baza + scena_z_punktu_ukladu($o, $gwiazdy, (string) $pl['nazwa'], $kx, $ky, $teraz, false)
@@ -389,8 +402,11 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
                 + scena_bliskie_gwiazdy((float) ($o['x'] ?? 0), (float) ($o['y'] ?? 0), (float) ($o['kurs_deg'] ?? 0))];
     }
     if (!empty($o['ladowisko_id'])) {
-        // Na lądowisku: za oknem kokpitu powierzchnia planety (dzień/noc z cyklu planety i miejsca).
-        return $baza + ['scena' => 'powierzchnia', 'planeta' => $typ, 'odleglosc' => 'srednio', 'miejsce' => $planeta,
+        // Na lądowisku: za oknem kokpitu powierzchnia planety (dzień/noc z cyklu planety i miejsca). W hangarze (port,
+        // hangar albo „hangar” w nazwie) — wnętrze hangaru z otwartymi wrotami, a za nimi krajobraz (zabudowa) planety.
+        $wHangarze = in_array((string) ($o['lad_rodzaj'] ?? ''), ['hangar', 'port'], true)
+            || preg_match('/hangar/iu', (string) ($o['ladowisko'] ?? ''));
+        return ['wnetrze' => $wHangarze ? 'hangar' : ''] + $baza + ['scena' => 'powierzchnia', 'planeta' => $typ, 'odleglosc' => 'srednio', 'miejsce' => $planeta,
             'opis' => (string) ($o['ladowisko'] ?? 'Lądowisko'), 'zmieniono' => $zmieniono,
             'swiatlo' => astro_swiatlo($planeta, ['x' => (float) ($o['lad_x'] ?? 0), 'y' => (float) ($o['lad_y'] ?? 0)])];
     }
@@ -721,7 +737,7 @@ function dzwiek_pokladu(string $uid): ?array
         $odl[$kod] = $cel === null ? null : round(wnetrze_czas_s($w, (int) $st['pomieszczenie'], $cel) / 60, 2);
     }
     // Surowe nastawy reaktorów: klient liczy z nich to samo co wyżej, gdy konsola poda zmianę przed zapisem.
-    $klucze = ['czest_bazowa', 'uzbr_max', 'gen_max', 'moc_zapas', 'moc_przedni', 'sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny',
+    $klucze = ['czest_bazowa', 'wklad_paliwa', 'uzbr_max', 'gen_max', 'moc_zapas', 'moc_przedni', 'sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny',
         'sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil', 'przel_sil_zapas', 'sync_zapas_sil'];
     $nastawy = [];
     foreach ($klucze as $k) $nastawy[$k] = round($v($k), 4);

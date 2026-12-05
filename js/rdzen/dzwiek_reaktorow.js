@@ -93,10 +93,16 @@ export class ReaktoryISD {
     for (const r of Object.values(this.r)) r.s.wylacz();
   }
 
-  // { wl, hz } — włączenie rozpędza reaktor od 10% Hz, wyłączenie go wygasza; zmiana Hz w trakcie pracy płynnie.
-  ustawReaktor(kod, { wl, hz, czas } = {}) {
+  // { wl, hz, paliwo } — włączenie rozpędza reaktor od 10% Hz, wyłączenie go wygasza; zmiana Hz w trakcie pracy płynnie.
+  // paliwo (0…1, wkład paliwa rdzenia): mniej paliwa — ciszej i ciemniej (przygaszony rdzeń), pełne — poziom wzorca.
+  ustawReaktor(kod, { wl, hz, paliwo, czas } = {}) {
     const r = this.r[kod];
     if (!r) return;
+    if (paliwo != null && Math.abs((r.paliwo ?? 1) - paliwo) > 1e-3) {
+      r.paliwo = Math.max(0, Math.min(1, paliwo));
+      r.s.ustawGlosnosc(r.p.poziom * (0.2 + 0.8 * r.paliwo), czas ?? 2);
+      r.s.ustawJasnosc((r.p.dzwiek.jasnosc ?? 1) * (0.7 + 0.3 * r.paliwo), czas ?? 2);
+    }
     if (hz != null) r.hz = Math.max(1, Math.min(3600, hz));
     const zmiana = wl != null && wl !== r.wl;
     if (wl != null) r.wl = wl;

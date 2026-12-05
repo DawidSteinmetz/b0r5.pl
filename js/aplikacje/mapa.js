@@ -344,8 +344,13 @@ export default {
         if (ja?.k && cel.k) return ramkaKm(ja, ja.k, cel.k);
         return doProgu('uklad', celLotu);
       }
-      const dx = Math.max(Math.abs(cel.x - poz.x), 1), dy = Math.max(Math.abs(cel.y - poz.y), 1);
-      return przelec((cel.x + poz.x) / 2, (cel.y + poz.y) / 2, Math.min(szer * 0.8 / dx, wys * 0.8 / dy));
+      // Skok: cała linia od miejsca wejścia w nadprzestrzeń do wyjścia, od krawędzi do krawędzi ekranu. Minimum rozpiętości
+      // to ok. strefa układu (dawniej 1 pc — przy krótkich skokach kadr był wielokrotnie większy niż trasa).
+      const l = moj.lot, start = Number.isFinite(Number(l?.start_x)) && Number.isFinite(Number(l?.start_y)) ? [Number(l.start_x), Number(l.start_y)] : [poz.x, poz.y];
+      const xs = [start[0], poz.x, cel.x], ys = [start[1], poz.y, cel.y];
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const dx = Math.max(x1 - x0, STREFA_UKLADU_PC), dy = Math.max(y1 - y0, STREFA_UKLADU_PC);
+      return przelec((x0 + x1) / 2, (y0 + y1) / 2, Math.min(ZOOM_MAKS, szer * 0.9 / dx, wys * 0.9 / dy));
     }
     function ikonyZoomu() {
       // Gość — i zalogowany bez nawigacji (bez pozycji na mapie): zamiast przybliżeń trzy przyciski danych publicznych.
@@ -1087,6 +1092,8 @@ export default {
           const ak = Math.atan2(u.sy - my, u.sx - mx);
           c.fillStyle = '#1b2230'; c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.fill();
           c.fillStyle = '#b3c2d1'; c.beginPath(); c.arc(mx, my, mr, ak - Math.PI / 2, ak + Math.PI / 2); c.closePath(); c.fill();
+          // Cień planety: przy słońcu, planecie i księżycu w jednej linii cała tarcza ciemna.
+          if (k.cien > 0.01) { c.fillStyle = `rgba(27, 34, 48, ${(0.97 * k.cien).toFixed(3)})`; c.beginPath(); c.arc(mx, my, mr + 0.5, 0, Math.PI * 2); c.fill(); }
           if (mr >= 6) { c.strokeStyle = 'rgba(179, 194, 209, 0.35)'; c.lineWidth = 1; c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.stroke(); }
           if (rk > 30) { c.font = `11px ${kroj}`; c.fillStyle = kolory.slaby; napis(c, k.nazwa, mx + mr + 4, my - mr - 2); }
         });
@@ -2832,7 +2839,10 @@ export default {
                 opcja(n, null, () => krokLotu(k, f, { cel_planeta: p.nazwa, wariant: x }, (j) => norm(j.planeta || '') !== p.klucz)))))));
           }
           if (wDrodze) {
-            planSkoku = { planeta: p.nazwa, kierunek: Math.atan2(p.y - wDrodze.y, p.x - wDrodze.x) / RAD,
+            // Kierunek przylotu = kurs skoku (serwer: w układzie po km od słońca, poza nim po mapie galaktyki).
+            // Liczony z x/y na mapie galaktyki wychodził przy skoku w obrębie układu z różnicy ~0 (zawsze ze wschodu).
+            const kursSkoku = wDrodze.kurs_cel ?? wDrodze.kurs;
+            planSkoku = { planeta: p.nazwa, kierunek: kursSkoku ?? Math.atan2(p.y - wDrodze.y, p.x - wDrodze.x) / RAD,
               wariant: wDrodze.wariant || 'daleka', reczny: !wDrodze.wariant, policzony: true, aktywny: true };
             odswiezUkladKarty?.();
           }
@@ -2864,12 +2874,10 @@ export default {
     // Blok lotu podświetlnego dla floty: trwający lot (przerwij) albo wyliczenie i rozkaz lotu do celu.
     // Karta punktu mapy dla dowódcy floty: krok 1 — skok albo lot; krok 3 — szczegóły i rozkaz.
     // Gwiazda szumu skatalogowana skokiem floty (api/planety.php, narzedzia/planety/MECHANIKA.md 13): jej dzikie planety.
-    // „Orbita planety” otwiera prototyp planety z ziarnem (krok 2: orbita, 3: lądownik, 4: oddział na powierzchni).
     function sekcjaGwiazdySzumu(x, y) {
       const sekcja = h('div');
       api('gwiazda_szumu', undefined, { x, y }).then((d) => {
         const g = d?.gwiazda; if (!g) return;
-        const adres = (p) => new URL(`../../narzedzia/planety/prototyp/#z${p.ziarno}`, import.meta.url).href;
         const kiedy = (u) => czasGry(new Date(String(u).replace(' ', 'T') + 'Z'));
         // Co już określono: 1 katalog (skok), 2 skan z orbity, 3 pierwsze lądowanie (MECHANIKA.md 22).
         const etapy = (p) => (p.nazwa ? h('div.slaby.maly-tekst', { style: 'margin-top:6px' },
@@ -2878,10 +2886,12 @@ export default {
           h('div', p.skan ? `Skan z orbity: ${p.skan.opis}; ląd ${p.skan.lad}%, morza ${p.skan.morze}%, lód ${p.skan.lod}% (na lądzie: lasy ${p.skan.las}%, góry ${p.skan.gory}%). ${p.skan.konto}, ${kiedy(p.skan.utc)}` : 'Skan z orbity: jeszcze nikt'),
           h('div', p.ladowanie ? `Pierwsze lądowanie: ${p.ladowanie.konto}, ${kiedy(p.ladowanie.utc)}` : 'Lądowanie: jeszcze nikt')) : null);
         sekcja.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Gwiazda szumu ${g.oznaczenie} · ${g.typ} (skatalogowana)`),
-          d.planety.length
-            ? h('div.rzad', { style: 'margin-top:6px;flex-wrap:wrap' }, ...d.planety.map((p) =>
-              h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres(p), '_blank', 'noopener') }, `Orbita planety ${p.nr + 1}`)), ...d.planety.map(etapy))
-            : h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.'));
+          ...(d.planety.length ? d.planety.map(etapy) : [h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.')]));
+        // Księżyce układów dodanych przed migracją 132 serwer właśnie zamienił w ciała mapy: widać je po ponownym otwarciu.
+        if (d.mapa?.jest && d.planety.some((p) => p.nazwa && p.ksiezyce > 0 && !wgKlucza.get(norm(`${p.nazwa} I`)))) {
+          dane = null;
+          sekcja.append(h('p.slaby.maly-tekst', 'Księżyce tego układu można zaznaczyć i obrać za cel po ponownym otwarciu mapy.'));
+        }
         // Układ jest w bazie, ale na mapie dopiero wtedy, gdy gracz, który tu był, sam go doda (api/planety_uklady.php).
         if (d.mapa?.jest) sekcja.append(h('p.slaby.maly-tekst', 'Układ jest na twojej mapie.'));
         else if (d.mapa?.mozna) {
@@ -2901,17 +2911,6 @@ export default {
       return sekcja;
     }
 
-    // Planeta z map z powierzchnią ustaloną przez MG (api/planety_mg.php): wejście na orbitę.
-    function sekcjaPowierzchni(p) {
-      const sekcja = h('div');
-      api('planeta_powierzchnia', undefined, { nazwa: p.nazwa }).then((d) => {
-        if (d?.ziarno == null) return;
-        const adres = new URL(`../../narzedzia/planety/prototyp/#z${d.ziarno}`, import.meta.url).href;
-        sekcja.append(h('div.rzad', { style: 'margin-top:6px' },
-          h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres, '_blank', 'noopener') }, 'Orbita planety')));
-      }).catch(() => {});
-      return sekcja;
-    }
 
     function sekcjaPunktu(pkt) {
       const sekcja = h('div.mapa-nawigacja');
@@ -3414,7 +3413,7 @@ export default {
           // Odkryta dzika planeta (nazwa z ziarna, np. „AR-8186 b”): wejście na orbitę i etapy odkrycia.
           // Planeta z map: wejście, jeśli MG ustalił jej powierzchnię.
           ctx.gosc || zegarSwiata().instancja || p.typCiala === 'czarna_dziura' ? null
-            : /^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? sekcjaGwiazdySzumu(p.x, p.y) : sekcjaPowierzchni(p),
+            : /^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? sekcjaGwiazdySzumu(p.x, p.y) : null,
           ctx.gosc ? null : listaObecnych(p),
           ctx.gosc ? null : sekcjaNawigacji(p),
           widokUkladu(p),

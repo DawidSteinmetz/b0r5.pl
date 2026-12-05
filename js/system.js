@@ -1321,8 +1321,8 @@ function ekranPulpitu() {
   }).catch(() => {});
   // Konsola „Lądowanie”: na pokładzie prywatnego statku, który może lądować (api/ladowanie.php). Okręty z Sentinelami mają Desant.
   if (!zegarSwiata().instancja) api('ladowanie_stan').then((d) => {
-    const jest = !!d?.statek;
-    if (jest !== !!stan.ladowanie) { stan.ladowanie = jest; if (siatka.isConnected) rysujIkony(siatka); }
+    const jest = !!d?.statek, nazwa = d?.miejsce || 'Lądowanie';     // „Księżyc · Nar Shaddaa”: od ciała, przy którym jest statek
+    if (jest !== !!stan.ladowanie || nazwa !== ladowanie.nazwa) { stan.ladowanie = jest; ladowanie.nazwa = nazwa; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
   // Konsola „Kokpit”: na pokładzie Kom'rka (api/kokpit.php); sam panel działa w kokpicie statku.
   if (!zegarSwiata().instancja) api('kokpit_stan').then((d) => {

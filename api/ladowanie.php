@@ -25,11 +25,14 @@ function ladowanie_statek(array $u): ?array
 {
     $id = desant_okret_postaci($u);
     if (!$id || isset(desant_okrety($u)[$id])) return null;
-    $q = polaczenie_bazy()->prepare('SELECT o.*, p.nazwa AS planeta, l.nazwa AS ladowisko, COALESCE(n.moze_ladowac, 0) AS moze_ladowac FROM mapa_obiekty o
-        LEFT JOIN mapa_planety p ON p.id = o.planeta_id LEFT JOIN lokalizacje l ON l.id = o.ladowisko_id
+    $q = polaczenie_bazy()->prepare('SELECT o.*, p.nazwa AS planeta, l.nazwa AS ladowisko, l.planeta_id AS lad_planeta_id, lp.nazwa AS lad_planeta,
+            COALESCE(n.moze_ladowac, 0) AS moze_ladowac FROM mapa_obiekty o
+        LEFT JOIN mapa_planety p ON p.id = o.planeta_id LEFT JOIN lokalizacje l ON l.id = o.ladowisko_id LEFT JOIN mapa_planety lp ON lp.id = l.planeta_id
         LEFT JOIN mapa_naped_jednostki n ON n.obiekt_id = o.id WHERE o.id = ? AND o.aktywny = 1');
     $q->execute([$id]);
     $o = $q->fetch(PDO::FETCH_ASSOC);
+    // Statek na lądowisku jest na planecie lądowiska, nawet gdy wiersz okrętu nie ma planety.
+    if ($o && $o['ladowisko_id'] && !$o['planeta_id'] && $o['lad_planeta_id']) { $o['planeta_id'] = $o['lad_planeta_id']; $o['planeta'] = $o['lad_planeta']; }
     return $o && (int) $o['moze_ladowac'] ? $o : null;
 }
 
@@ -144,6 +147,14 @@ function ladowanie_przelot(array $u, int $lokacja): array
     return ['ok' => true, 'ladowisko' => $cel['nazwa'], 'km' => round($km), 'koniec' => $teraz + $s];
 }
 
+// Nazwa konsoli od ciała, przy którym (albo na którym) jest statek: „Planeta · Kuat”, „Księżyc · Nar Shaddaa”.
+function ladowanie_miejsce(string $cialo): string
+{
+    if ($cialo === '') return 'Lądowanie';
+    try { $ksiezyc = !empty(astro_cykl($cialo)['macierz']); } catch (Throwable $e) { $ksiezyc = false; }
+    return ($ksiezyc ? 'Księżyc' : 'Planeta') . ' · ' . $cialo;
+}
+
 function ladowanie_stan(array $u): array
 {
     floty_aktualizuj_ruch();
@@ -162,9 +173,27 @@ function ladowanie_stan(array $u): array
     if (!$pid) return $w + ['planeta' => null, 'odmowa' => 'Statek nie jest przy planecie. Leć do niej z mapy galaktyki.'];
     $wyglad = planeta_wyglad_okna($pid);
     $w['planeta'] = ['id' => $pid, 'nazwa' => (string) $o['planeta'], 'widok' => $wyglad ? ['ziarno' => (int) $wyglad['ziarno'], 'parametry' => $wyglad['parametry'] ?? null] : null];
+    $w['miejsce'] = ladowanie_miejsce((string) $o['planeta']);
     $w['ladowiska'] = ladowanie_ladowiska($u, $pid);
     $w['miejsca'] = nad_lokacje($u, $pid);
     $w['niebo'] = desant_niebo($o, $teraz);
+    // Gdzie statek jest naprawdę (°): na lądowisku albo w locie w atmosferze; kula w konsoli zaczyna widok od tego miejsca.
+    // Statek na lądowisku albo w atmosferze nie jest na orbicie: znak na kuli stoi nad tym miejscem, tuż nad powierzchnią
+    // (desant_niebo liczy zawsze miejsce na orbicie, a kula rysowała wtedy statek na orbicie z wysokością w km).
+    $rp = (float) (astro_cykl((string) $o['planeta'])['srednica_km'] ?? 12000) / 2;
+    if ($o['ladowisko_id']) {
+        [$s, $d] = atm_geo_lokacji((int) $o['ladowisko_id'], astro_cykl((string) $o['planeta']));
+        $w['niebo']['okret'] = ['nad' => ['lat' => round($s, 3), 'lon' => round($d, 3)], 'lon' => round($d, 3), 'lat' => round($s, 3),
+            'lot' => null, 'r_km' => $rp, 'wys_km' => 0, 'na_ziemi' => (string) $o['ladowisko']] + $w['niebo']['okret'];
+    } elseif ($atm && ($o['atm_szer0'] ?? null) !== null) {
+        $od = czas_z_utc((string) $o['atm_od_utc']); $do = czas_z_utc((string) $o['atm_do_utc']);
+        $f = max(0.0, min(1.0, ($teraz - $od) / max(1, $do - $od)));
+        $d0 = (float) $o['atm_dl0']; $dd = fmod((float) $o['atm_dl1'] - $d0 + 540, 360) - 180;
+        $nad = ['lat' => round((float) $o['atm_szer0'] + ((float) $o['atm_szer1'] - (float) $o['atm_szer0']) * $f, 3),
+            'lon' => round(fmod($d0 + $dd * $f + 540, 360) - 180, 3)];
+        $w['niebo']['okret'] = ['nad' => $nad, 'lon' => $nad['lon'], 'lat' => $nad['lat'], 'lot' => null, 'r_km' => $rp + 30, 'wys_km' => 30,
+            'w_atmosferze' => true] + $w['niebo']['okret'];
+    }
     // Na lądowisku: przelot na inne lądowisko (czasy jak w pulpicie „Statkiem” Nawigacji).
     if ($o['ladowisko_id'] && ladowanie_przelot_dostepny()) $w['przelot'] = ladowanie_przeloty($u, null)['cele'] ?? [];
     $w['odmowa'] = match (true) {

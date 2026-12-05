@@ -16,12 +16,13 @@
 // lokacji (WIDOKI_MIEJSC, assets/widoki — niebo za nimi też jest rysowane). Animacja zatrzymuje się, gdy scena
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
-import { dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
+import { cienNaKsiezycu, dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
 import { promienOrbity, promienDolotu, NISKA_ORBITA_KM, recznyStan } from './orbity.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
+import { OBRAZ_MIASTA, rysujOknaMiasta } from './okna_miasta.js';
 import './planety/lot_nad.js';           // ustawia globalThis.LotNad
 
 export const TYPY_PLANET = {
@@ -232,6 +233,9 @@ function geometriaOknaKomrk(w, h) {
 // całą szerokość, rama tylko u góry i u dołu).
 const OKNA_BUDYNKOW = ['biuro', 'hotel', 'kantyna', 'sklep', 'garaz'];
 const HANGARY = ['hangar', 'port', 'poklad'];
+// Wrota hangaru portowego (statek stoi w hangarze na planecie): obraz z przezroczystym otworem, widziany frontalnie.
+// `otwor` w pikselach obrazu [x0, y0, x1, y1]; obraz wypełnia ekran (jak object-fit: cover), widok wypełnia otwór.
+const HANGAR_PORTU = { plik: 'assets/widoki/hangar-port.webp', szer: 1672, wys: 941, otwor: [236, 135, 1435, 809] };
 
 // Rama okna budynku: obraz z przezroczystym otworem [x0, y0, x1, y1]. `rogi` [lewy, górny, prawy, dolny] to szerokości
 // pasów, które zachowują proporcje; rozciągają się tylko proste odcinki między nimi, więc rama pasuje do każdego ekranu.
@@ -464,7 +468,13 @@ export function utworzScene(canvas) {
   function zPunktuUkladu(v, kx, ky, t, kurs = null) {
     const RAD = Math.PI / 180;
     const R = (v.cykl.promien_orbity_au || 1) * KM_NA_AU_SCENA, kp = stanUkladu(v.cykl, t).katPlanety * RAD;
-    const px = R * Math.cos(kp), py = R * Math.sin(kp);
+    let px = R * Math.cos(kp), py = R * Math.sin(kp);
+    // Księżyc: jego cykl ma orbitę planety macierzystej, więc do niej dochodzi miejsce na orbicie wokół planety
+    // (jak astro_pozycja_km w api/astro.php). Bez tego odległość liczyła się do planety, a po przylocie skakała.
+    if (v.cykl.macierz) {
+      const km = katKsiezyca(v.cykl, t) * RAD, rk = Number(v.cykl.macierz.promien_km) || 400000;
+      px += rk * Math.cos(km); py += rk * Math.sin(km);
+    }
     const d = Math.max(1, Math.hypot(kx - px, ky - py));
     return { ...v, ...(kurs != null ? { kurs } : {}), orbita: Math.atan2(ky - py, kx - px) / RAD, wysokosc_km: Math.max(300, d - (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2),
       slonce: { kat: Math.atan2(-ky, -kx) / RAD, km: Math.max(1, Math.hypot(kx, ky)) } };
@@ -509,10 +519,36 @@ export function utworzScene(canvas) {
         ctx.fillStyle = '#15191e'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = barwaKsiezyca(pk); ctx.fill(sciezkaSwiatla(x, y, r, kk));
       }
+      // W cieniu planety (słońce, planeta i księżyc w jednej linii) gaśnie cała tarcza.
+      if (m.cien > 0.01) { ctx.fillStyle = `rgba(5, 3, 2, ${(0.97 * m.cien).toFixed(3)})`; ctx.beginPath(); ctx.arc(x, y, r + 0.5, 0, Math.PI * 2); ctx.fill(); }
       if (r > 3) { ctx.font = '10px monospace'; ctx.fillStyle = 'rgba(180, 200, 215, 0.55)'; ctx.fillText(m.nazwa || '', x + r + 4, y - r - 2); }
       zbierz(x, y, `k:${m.nazwa || ''}`, { cialo: { rodzaj: 'ksiezyc', nazwa: m.nazwa || '', opis: `księżyc planety ${stan.miejsce || ''}`, km: dist, r: Math.max(r, 6) } });
       ctx.restore();
     }
+  }
+
+  // Planeta macierzysta w oknie, gdy ciałem widoku jest księżyc (orbita księżyca albo lot do niego): kierunek i wielkość
+  // z miejsca okrętu względem księżyca i księżyca na orbicie planety, faza od słońca. przed: rysowana za księżycem
+  // (dalej niż on) — przed nim, gdy okręt jest bliżej planety niż księżyca.
+  function rysujMacierzZOkretu(przed) {
+    const v = widokTeraz(), k = kierunki(), m = v?.cykl?.macierz;
+    if (!m || !k || v.bez_planety) return;
+    const RAD = Math.PI / 180, t = czasSwiataS();
+    const sr = Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM, dOk = sr / 2 + wysokoscOrbity(sr);
+    const km = katKsiezyca(v.cykl, t) * RAD, rk = Number(m.promien_km) || 400000;
+    const mx = -rk * Math.cos(km) - Math.cos(k.orbita * RAD) * dOk, my = -rk * Math.sin(km) - Math.sin(k.orbita * RAD) * dOk;
+    const dist = Math.hypot(mx, my);
+    if ((dist > dOk) !== przed) return;
+    const kier = Math.atan2(my, mx) / RAD, srM = Number(m.srednica_km) || SREDNICA_DOMYSLNA_KM;
+    const r = Math.max(1.5, rozmiarKatowy(srM, Math.max(srM / 2 + 1, dist)) * w / POLE_WIDZENIA / 2);
+    if (Math.abs(norm180(kier - k.kurs)) > POLE_WIDZENIA / 2 + Math.max(10, (r / w) * POLE_WIDZENIA)) return;
+    const x = xKierunku(k.kurs, kier), y = yWidoku(0.46), info = TYPY_PLANET[m.typ] || TYPY_PLANET.skalista;
+    ctx.save();
+    ctx.fillStyle = '#05070c'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = info.kolory[0]; ctx.fill(sciezkaSwiatla(x, y, r, { slonce: k.slonce, orbita: kier + 180, doPlanety: kier }));
+    if (r > 3) { ctx.font = '10px monospace'; ctx.fillStyle = 'rgba(180, 200, 215, 0.55)'; ctx.fillText(m.nazwa || '', x + r + 4, y - r - 2); }
+    zbierz(x, y, `p:${m.nazwa || ''}`, { cialo: { rodzaj: 'planeta', nazwa: m.nazwa || '', opis: info.nazwa || '', km: dist, r: Math.max(r, 6) } });
+    ctx.restore();
   }
 
   // Pierścień orbitalny (stocznie Kuat) widziany z okrętu: punkty pierścienia w 3D (płaszczyzna równika), okręt
@@ -1122,7 +1158,29 @@ export function utworzScene(canvas) {
     return p;
   }
 
+  // Tarcza pod oknem (ostatnio narysowana) i cień planety macierzystej na księżycu, przy którym stoi okręt: przy słońcu,
+  // planecie i księżycu w jednej linii cały księżyc gaśnie.
+  let tarczaPlanety = null;
+  function cienMacierzy() {
+    const cykl = stan.widok?.cykl, m = cykl?.macierz;
+    if (!m) return 0;
+    const t = czasSwiataS(), a = (katKsiezyca(cykl, t) - stanUkladu(cykl, t).katSlonca - 180) * Math.PI / 180;
+    const rk = Number(m.promien_km) || 400000;
+    return cienNaKsiezycu(rk * Math.cos(a), rk * Math.sin(a), (Number(m.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2,
+      (Number(cykl.srednica_km) || 3000) / 2, Number(cykl.gwiazdy?.[0]?.promien_km) || undefined, (cykl.promien_orbity_au || 1) * KM_NA_AU_SCENA);
+  }
   function rysujPlanete(t, pojawienie = 1) {
+    tarczaPlanety = null;
+    rysujTarczePlanety(t, pojawienie);
+    const c = tarczaPlanety && cienMacierzy();
+    if (c > 0.01) {
+      const { cx, cy, R } = tarczaPlanety;
+      ctx.save(); ctx.globalAlpha = pojawienie; ctx.fillStyle = `rgba(5, 3, 2, ${(0.97 * c).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(cx, cy, R + 0.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+  }
+
+  function rysujTarczePlanety(t, pojawienie = 1) {
     przygotujPlanete();
     const { d, dt, typ } = planeta;
     const r = d / 2;
@@ -1147,6 +1205,7 @@ export function utworzScene(canvas) {
     const skala = 0.85 + 0.15 * pojawienie;
     const R = r * skala;
     if (cx + R * 1.3 < 0 || cx - R * 1.3 > w) return;
+    tarczaPlanety = { cx, cy, R };
     // Celownik: planeta (albo księżyc, przy którym stoi okręt) — nazwa, typ i odległość od środka.
     {
       const sr = Number(stan.widok?.cykl?.srednica_km) || SREDNICA_DOMYSLNA_KM;
@@ -1666,9 +1725,61 @@ export function utworzScene(canvas) {
     }
   }
 
+  // Zegar lokalnej doby (godziny liczone w sposób ciągły: doba × 24 + godzina), jak katGodzinny w astro.js:
+  // południe, gdy słońce jest najwyżej. Bez cyklu — zegar tabletu; wymuszona pora — stała godzina.
+  function godzinaMiasta() {
+    const sw = stan.swiatlo, cykl = sw?.cykl;
+    if (stan.pora) return { dzien: 12, zmierzch: 19.6, noc: 22 }[stan.pora] ?? 22;
+    if (cykl) return (cykl.faza_obrotu + 360 * (czasSwiataS() - cykl.epoka) / (cykl.doba_h * 3600) + (sw.dl || 0)) / 15 + 12;
+    const d = terazData();
+    return d.getTime() / 3600000 - d.getTimezoneOffset() / 60;
+  }
+
+  // Pionowe miasto (Nar Shaddaa) z obrazu: wypełnia ekran, a na nim zapalone okna według harmonogramu
+  // (js/rdzen/okna_miasta.js). Warstwa okien zmienia się powoli, więc liczymy ją co pół sekundy.
+  let oknaMiasta = null; // { plotno, czas }
+  function rysujMiastoZObrazu(t) {
+    const img = obrazGrafiki(OBRAZ_MIASTA.plik);
+    if (!img) return false;
+    // W hangarze portu miasto wypełnia otwór wrót (całe widać przez wrota), poza tym — cały ekran.
+    const hangar = kadrHangaruPortu();
+    const pole = hangar ? hangar.otwor : { x: 0, y: 0, w, h };
+    const s = Math.max(pole.w / OBRAZ_MIASTA.szer, pole.h / OBRAZ_MIASTA.wys);
+    const sz = OBRAZ_MIASTA.szer * s, wy = OBRAZ_MIASTA.wys * s, x0 = pole.x + (pole.w - sz) / 2, y0 = pole.y + (pole.h - wy) / 2;
+    if (hangar) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); }
+    ctx.drawImage(img, x0, y0, sz, wy);
+    if (!oknaMiasta || Math.abs(t - oknaMiasta.czas) > 500) {
+      const c = oknaMiasta?.plotno || Object.assign(document.createElement('canvas'), { width: OBRAZ_MIASTA.szer, height: OBRAZ_MIASTA.wys });
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, c.width, c.height);
+      rysujOknaMiasta(g, godzinaMiasta(), noc() ? 1 : zmierzch() ? 0.6 : 0);
+      oknaMiasta = { plotno: c, czas: t };
+    }
+    ctx.drawImage(oknaMiasta.plotno, x0, y0, sz, wy);
+    rysujRuchMiasta(t);
+    rysujRame(stan.wnetrze);
+    return true;
+  }
+
+  // Obraz wrót hangaru portowego na ekranie i jego otwór (px ekranu); null, gdy nie stoimy w hangarze na planecie
+  // albo obraz się jeszcze nie wczytał (wtedy rysowane wrota).
+  function kadrHangaruPortu() {
+    if (stan.scena !== 'powierzchnia' || !HANGARY.includes(stan.wnetrze) || stan.kadlub === 'isd') return null;
+    const img = obrazGrafiki(HANGAR_PORTU.plik);
+    if (!img) return null;
+    // W hangarze scena rysuje na kwadracie większym od ekranu (w = h = bok, przesunięty o kadrX, kadrY):
+    // obraz wrót dopasowujemy do widocznego ekranu, nie do kwadratu.
+    const s = Math.max(ekranW / HANGAR_PORTU.szer, ekranH / HANGAR_PORTU.wys);
+    const x = -kadrX + (ekranW - HANGAR_PORTU.szer * s) / 2, y = -kadrYTeraz + (ekranH - HANGAR_PORTU.wys * s) / 2;
+    const [a, b, c, d] = HANGAR_PORTU.otwor;
+    return { img, x, y, w: HANGAR_PORTU.szer * s, h: HANGAR_PORTU.wys * s,
+      otwor: { x: x + a * s, y: y + b * s, w: (c - a) * s, h: (d - b) * s } };
+  }
+
   function rysujPowierzchnie(t, dt) {
     if (rysujWidokMiejsca(t)) return;
     const typ = POWIERZCHNIE[stan.planeta] ? stan.planeta : 'skalista';
+    if (typ === 'pionowe_miasto' && rysujMiastoZObrazu(t)) return;
     const p = POWIERZCHNIE[typ];
     const d = rysujNiebo(typ);
     rysujMacierz();
@@ -1732,8 +1843,14 @@ export function utworzScene(canvas) {
     if (!HANGARY.includes(wnetrze)) return;
     ctx.save();
     ctx.fillStyle = '#0a0e12';
+    const port = kadrHangaruPortu();
     if (stan.kadlub === 'isd') {
       rysujHangarIsd();
+    } else if (port) {
+      // Hangar portu z obrazu: otwarte wrota, w otworze ledwo widoczne pole siłowe trzymające atmosferę.
+      const o = port.otwor;
+      ctx.fillStyle = 'rgba(120, 180, 255, 0.04)'; ctx.fillRect(o.x, o.y, o.w, o.h);
+      ctx.drawImage(port.img, port.x, port.y, port.w, port.h);
     } else {
       // Wrota hangaru: cały środek to widok; strop z lampami u góry, posadzka z pasami u dołu.
       const gora = h * 0.32, podloga = h * 0.7;
@@ -1961,10 +2078,12 @@ export function utworzScene(canvas) {
         rysujSasiednieGwiazdy();
         rysujBliskieGwiazdy();
         rysujSlonce();
+        rysujMacierzZOkretu(true);
         rysujKsiezyce();
         rysujPierscien(t, 'tyl');
         rysujPlanete(t, 1);
         rysujPierscien(t, 'przod');
+        rysujMacierzZOkretu(false);
         break;
       case 'powierzchnia':
         rysujPowierzchnie(t, dt * ruch);

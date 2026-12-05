@@ -110,7 +110,6 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
   <div class="przyciski">
     <label for="rola">Rola <select id="rola"><option value="zwiadowca">Zwiadowca</option><option value="naukowiec">Naukowiec</option></select></label>
     <button type="button" id="nowa">Nowa planeta</button>
-    <button type="button" id="kolko"></button>
     <button type="button" id="mgNarzedzia" hidden>Podgląd MG</button>
   </div>
   <div class="w" id="druzyna"></div>
@@ -3209,8 +3208,7 @@ function rysujJaskinie(g, sx, sy) {
 // z orbity liczone z tego samego wzoru terenu, od c izometrię powierzchni. Na styku widoki przenikają się. Zdjęcie
 // przy kuli leży płasko, północą do góry, a przy powierzchni jest obrócone i pochylone dokładnie jak izometria.
 const Z0 = 0.72, Q0 = Math.SQRT2 * A * Z0, Q_MAX = Math.SQRT2 * A * 1.4;
-const widok = { q: 0.03, cel: 0.03, tempo: 6, sledz: true, isd: [0, 0], odwrot: false };
-try { widok.odwrot = localStorage.getItem('planety-kolko') === 'w-gore-przybliza'; } catch (e) { /* brak pamięci: ustawienie domyślne */ }
+const widok = { q: 0.03, cel: 0.03, tempo: 6, sledz: true, isd: [0, 0] };
 const qKuli = (zoom) => 0.4 * Math.min(cv.width, cv.height) * zoom / (OBW_M / (2 * Math.PI));
 const qMin = () => qKuli(Math.min(0.7, ...(P?.ks || []).map((k) => 1.1 / k.D)));      // oddalenie aż do najdalszego księżyca
 function progi() { const b = Math.min(3.2, qKuli(7)); return { a: b * 0.64, b, c: 5, d: 9 }; }
@@ -3297,6 +3295,117 @@ function satLicz(t, koniec) {                          // dolicza wiersze kafelk
   t.cv = document.createElement('canvas'); t.cv.width = t.cv.height = SAT_N; t.cv.getContext('2d').putImageData(t.img, 0, 0);
   t.img = t.rz = null; return true;
 }
+// ----- Planeta-miasto z bliska (widok z satelity przy największym przybliżeniu): zamiast pikseli podkładu las wieżowców.
+// Kula jest przeskalowana (km planety to ok. 1,6 m świata), więc to obraz umowny: na kratce WIEZE_KRATKA_M m świata
+// 0–2 wieże z ziarna, wysokość i barwa z rejonu (DZIELNICE w teren.js), między nimi ciemne ulice. Pojawia się płynnie
+// od WIEZE_OD_Q do WIEZE_PELNE_Q. Kolejność od góry ekranu: wieża bliżej dołu zasłania tę za nią.
+// Pasy ruchu bez zabudowy: szerokie wzdłuż granic rejonów (DROGA_GRANICA_M od granicy, rejonGranica w teren.js)
+// i węższe, nieregularne arterie w środku rejonów (siatka co ok. DROGA_SIATKA_M, wygięta szumem).
+// Wydajność: komórki liczone paczkami WIEZE_PACZKA × WIEZE_PACZKA i trzymane w pamięci (najstarsze paczki wypadają),
+// gotowa warstwa jest rysowana ponownie tylko wtedy, gdy zmieni się widok.
+const WIEZE_KRATKA_M = 16, WIEZE_OD_Q = 1.15, WIEZE_PELNE_Q = 1.6, WIEZE_H_PX = 2.4;   // px wysokości na metr i jednostkę q
+const WIEZE_PACZKA = 8, WIEZE_PACZEK = 1500;
+const DROGA_GRANICA_M = 22, DROGA_SIATKA_M = [230, 290], DROGA_ARTERIA_M = 8;
+const wiezePaczek = new Map();
+let wiezeWarstwa = null, wiezeKlucz = '';
+function drogaW(x, y) {                                // 0 — zabudowa, 1 — arteria, 2 — pas na granicy rejonów
+  if (rejonGranica(x, y) < DROGA_GRANICA_M * (0.8 + 0.4 * los(S + 121, Math.floor(x / 64), Math.floor(y / 64)))) return 2;
+  const sz = DROGA_ARTERIA_M * (0.75 + 0.5 * (fbm(S + 122, x / 700, y / 700, 1) * 0.5 + 0.5));
+  for (let o = 0; o < 2; o++) {
+    const m = DROGA_SIATKA_M[o], w = (o ? y : x) + 70 * fbm(S + 123 + o, x / 420, y / 420, 2);
+    const d = Math.abs(w - Math.round(w / m) * m);
+    if (d < sz && los(S + 125 + o, Math.round(w / m), Math.floor((o ? x : y) / (m * 1.7))) > 0.18) return 1;   // tu i ówdzie przerwa
+  }
+  return 0;
+}
+function wiezePaczka(pi, pj) {
+  const kl = S + ',' + pi + ',' + pj;
+  let pk = wiezePaczek.get(kl);
+  if (pk) return pk;
+  pk = [];
+  const k = WIEZE_KRATKA_M;
+  for (let j = pj * WIEZE_PACZKA; j < (pj + 1) * WIEZE_PACZKA; j++) for (let i = pi * WIEZE_PACZKA; i < (pi + 1) * WIEZE_PACZKA; i++) {
+    const cx = (i + 0.5) * k, cy = (j + 0.5) * k;
+    if (zabudowa(cx, cy) < 0.5 || (lodNa(yNaLat(cy), cx) && P.lody)) continue;
+    const dr = drogaW(cx, cy);
+    if (dr) { pk.push({ droga: dr, i, j, z: hash(S + 127, i, j) }); continue; }
+    const dz = DZIELNICE[rejon(cx, cy)];
+    if (los(S + 98, i, j) < dz.luki) continue;
+    for (let n = 0, ile = 1 + hash(S + 97, i, j) % 2; n < ile; n++) {
+      const w = k * (0.22 + 0.2 * los(S + 99 + n, i, j)), r = los(S + 101 + n, i, j);
+      pk.push({ x: i * k + w / 2 + los(S + 103 + n, i, j) * (k - w), y: j * k + w / 2 + los(S + 105 + n, i, j) * (k - w), w,
+        hm: dz.wys[0] + (dz.wys[1] - dz.wys[0]) * r ** 1.5, kol: dz.kol.map((c) => c * (0.72 + 0.28 * los(S + 107 + n, i, j))),
+        okna: dz.okna, neon: dz.neon ? NEONY[hash(S + 109 + n, i, j) % 4] : null, z: hash(S + 111 + n, i, j) });
+    }
+  }
+  if (wiezePaczek.size >= WIEZE_PACZEK) for (const s0 of [...wiezePaczek.keys()].slice(0, WIEZE_PACZEK / 4)) wiezePaczek.delete(s0);
+  wiezePaczek.set(kl, pk);
+  return pk;
+}
+function rysujWiezowce(alfa) {
+  if (!P.miasto || widok.q <= WIEZE_OD_Q || widokTryb() !== 'sat') return;
+  const q = widok.q, a = alfa * Math.min(1, Math.log(q / WIEZE_OD_Q) / Math.log(WIEZE_PELNE_Q / WIEZE_OD_Q));
+  if (a <= 0.01) return;
+  const W = cv.width, H = cv.height, n = noc(kamera.x), p = satPar();
+  const klucz = [S, W, H, kamera.x.toFixed(2), kamera.y.toFixed(2), q.toFixed(5), p.c.toFixed(4), p.sq.toFixed(4), n.toFixed(2)].join('|');
+  if (!wiezeWarstwa) wiezeWarstwa = document.createElement('canvas');
+  if (klucz !== wiezeKlucz || wiezeWarstwa.width !== W || wiezeWarstwa.height !== H) {
+    if (wiezeWarstwa.width !== W || wiezeWarstwa.height !== H) { wiezeWarstwa.width = W; wiezeWarstwa.height = H; }
+    rysujWarstweWiez(wiezeWarstwa.getContext('2d'), W, H, q, n);
+    wiezeKlucz = klucz;
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(wiezeWarstwa, 0, 0); ctx.restore();
+}
+function rysujWarstweWiez(g, W, H, q, n) {
+  const k = WIEZE_KRATKA_M, sw = 1 - 0.62 * n, pk = WIEZE_PACZKA * k;
+  const rogi = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => deltaSwiata(x - W / 2, y - H / 2));
+  const zapas = k * 2 + 60 * WIEZE_H_PX;
+  const x0 = kamera.x + Math.min(...rogi.map((r) => r[0])) - zapas, x1 = kamera.x + Math.max(...rogi.map((r) => r[0])) + zapas;
+  const y0 = kamera.y + Math.min(...rogi.map((r) => r[1])) - zapas, y1 = kamera.y + Math.max(...rogi.map((r) => r[1])) + zapas;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+  g.globalAlpha = 0.55; g.fillStyle = rgb([58, 60, 64], sw); g.fillRect(0, 0, W, H);       // ulice i cień między wieżami
+  g.globalAlpha = 1;
+  const lista = [], drogi = [];
+  for (let pj = Math.floor(y0 / pk); pj <= Math.floor(y1 / pk); pj++) for (let pi = Math.floor(x0 / pk); pi <= Math.floor(x1 / pk); pi++) {
+    for (const t of wiezePaczka(pi, pj)) {
+      if (t.droga) { drogi.push(t); continue; }
+      const [x, y] = naEkranW(t.x, t.y), wp = t.w * q, hp = t.hm * q * WIEZE_H_PX;
+      if (x < -wp * 2 || x > W + wp * 2 || y < -10 || y - hp > H + 10) continue;
+      lista.push([x, y, wp, hp, t]);
+    }
+  }
+  // Pasy ruchu: nawierzchnia kratki po kratce (nieco większe, by nie było szczelin), nocą światła pojazdów.
+  g.fillStyle = rgb([40, 42, 46], sw);
+  g.beginPath();
+  for (const t of drogi) {
+    const a = naEkranW(t.i * k - 0.5, t.j * k - 0.5), b = naEkranW((t.i + 1) * k + 0.5, t.j * k - 0.5);
+    const c = naEkranW((t.i + 1) * k + 0.5, (t.j + 1) * k + 0.5), d = naEkranW(t.i * k - 0.5, (t.j + 1) * k + 0.5);
+    if (Math.max(a[0], b[0], c[0], d[0]) < 0 || Math.min(a[0], b[0], c[0], d[0]) > W || Math.max(a[1], b[1], c[1], d[1]) < 0 || Math.min(a[1], b[1], c[1], d[1]) > H) continue;
+    g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.closePath();
+  }
+  g.fill();
+  const ruch = n > 0.1 ? `rgba(255,214,150,${(0.9 * n).toFixed(2)})` : rgb([150, 154, 160], 0.9 * sw);
+  g.fillStyle = ruch;
+  for (const t of drogi) {                                                                      // pojazdy na pasach
+    if ((t.z & 7) > (t.droga === 2 ? 3 : 1)) continue;
+    const [x, y] = naEkranW((t.i + 0.2 + 0.6 * ((t.z >>> 4) & 255) / 255) * k, (t.j + 0.2 + 0.6 * ((t.z >>> 12) & 255) / 255) * k);
+    if (x < 0 || x > W || y < 0 || y > H) continue;
+    g.fillRect(x - 0.6 * q, y - 0.6 * q, Math.max(1, 1.2 * q), Math.max(1, 1.2 * q));
+  }
+  lista.sort((p, r) => p[1] - r[1]);
+  for (const [x, y, wp, hp, t] of lista) {
+    const bok = wp * 0.38, x0 = x - wp / 2, y0 = y - hp;
+    if (wp < 4) { g.fillStyle = rgb(t.kol, 0.82 * sw); g.fillRect(x0, y0, wp + bok, hp); continue; }   // drobne: jedna bryła
+    g.fillStyle = rgb(t.kol, 0.5 * sw); g.fillRect(x0 + wp, y0 + bok * 0.4, bok, hp - bok * 0.4);   // ściana w cieniu
+    g.fillStyle = rgb(t.kol, 0.82 * sw); g.fillRect(x0, y0, wp, hp);                               // ściana od słońca
+    g.fillStyle = rgb(t.kol, 1.05 * sw); g.fillRect(x0, y0, wp, Math.max(1, wp * 0.12));            // krawędź dachu
+    if (n > 0.1 && wp >= 4) {                                                                        // nocą okna
+      g.fillStyle = `rgba(255,216,142,${(0.85 * n).toFixed(2)})`;
+      for (let m = 0, ile = Math.floor(hp / 9); m < ile; m++) if (los(t.z, m, 7) < t.okna * 0.5) g.fillRect(x0 + wp * (0.2 + 0.5 * los(t.z, m, 8)), y0 + 4 + m * 9, Math.max(1, wp * 0.12), 2);
+    }
+    if (t.neon && wp >= 4) { g.fillStyle = t.neon; g.fillRect(x0, y0 + wp * 0.3, wp, Math.max(1, wp * 0.1)); }
+  }
+}
 function rysujSat(alfa) {
   if (!SAT_CV) SAT_CV = document.createElement('canvas');
   const w = cv.width, h = cv.height; if (SAT_CV.width !== w || SAT_CV.height !== h) { SAT_CV.width = w; SAT_CV.height = h; }
@@ -3335,6 +3444,63 @@ function rysujSat(alfa) {
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alfa; ctx.drawImage(SAT_CV, 0, 0);
   if (n > 0) { ctx.globalAlpha = alfa * n * 0.6; ctx.fillStyle = '#03061a'; ctx.fillRect(0, 0, w, h); }
   ctx.restore();
+  rysujWiezowce(alfa);
+}
+
+// ----- Znane miejsca (konsola.lokacje: lokacje i lądowiska) w każdym przybliżeniu: na kuli, w widoku z satelity i z dołu.
+// Miejsca bliżej siebie niż MIEJSCA_SKUPIENIE_PX na ekranie to jeden znacznik kompleksu z liczbą miejsc (pod kursorem lista
+// nazw); po przybliżeniu same się rozdzielają. Wybrane lądowisko zawsze osobno. l: lądowisko, w: wybrane lądowisko.
+// Kula jest przeskalowana (km planety to ok. 1–2 m świata), więc miejsca kilka km od siebie nie rozchodzą się nawet przy
+// największym przybliżeniu: wtedy (i z dołu) kompleks rozkłada się w wachlarz — każde miejsce osobno, z kreską do
+// prawdziwego położenia.
+const MIEJSCA_SKUPIENIE_PX = 28;
+function rysujMiejsca() {
+  const rozwin = widokTryb() === 'pow' || widok.q >= (orbita.aktywna ? 2 : Q_MAX) * 0.8;
+  const grupy = [];
+  for (const q of konsola.lokacje) {
+    const [a, b, wid] = naEkranW(...kmNaSwiat(q.x, q.y));
+    if (!wid) continue;
+    const g = q.w ? null : grupy.find((g) => !g.w && Math.hypot(g.a - a, g.b - b) < MIEJSCA_SKUPIENIE_PX);
+    if (g) { g.lista.push(q); g.sa += a; g.sb += b; } else grupy.push({ a, b, sa: a, sb: b, w: !!q.w, lista: [q] });
+  }
+  const kursor = mysz ? [mysz[2], mysz[3]] : null;
+  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  const etykieta = (tekst, x, y, kol) => {
+    const sz = ctx.measureText(tekst).width + 6;
+    ctx.fillStyle = 'rgba(4,18,26,.72)'; ctx.fillRect(x - 3, y - 11, sz, 15);
+    ctx.fillStyle = kol; ctx.fillText(tekst, x, y);
+  };
+  const pojedyncze = (q, a, b, lewo = false) => {
+    const kol = q.w ? '#7dffb0' : q.l ? '#78d8ff' : '#ffd278', r = q.l ? 3.5 : 2.5;
+    ctx.fillStyle = kol; ctx.fillRect(a - r, b - r, r * 2, r * 2);
+    if (q.w) { ctx.strokeStyle = kol; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(a, b, 10, 0, Math.PI * 2); ctx.stroke(); }
+    const t = String(q.nazwa || '');
+    etykieta(t, lewo ? a - 12 - ctx.measureText(t).width : a + 9, b + 4, kol);
+  };
+  for (const g of grupy) {
+    if (g.lista.length === 1) { pojedyncze(g.lista[0], g.a, g.b); continue; }
+    const n = g.lista.length, a = g.sa / n, b = g.sb / n, l = g.lista.filter((q) => q.l).length;
+    if (rozwin) {                                   // wachlarz: punkty na okręgu, podpisy jeden pod drugim nie nachodzą
+      const R = 26 + 5 * n;
+      ctx.strokeStyle = 'rgba(184,240,255,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(a, b, 3, 0, Math.PI * 2); ctx.stroke();
+      g.lista.forEach((q, i) => {
+        const k = -Math.PI / 2 + 2 * Math.PI * i / n, x = a + Math.cos(k) * R, y = b + Math.sin(k) * R;
+        const [qa, qb] = naEkranW(...kmNaSwiat(q.x, q.y));
+        ctx.strokeStyle = 'rgba(184,240,255,.35)'; ctx.beginPath(); ctx.moveTo(qa, qb); ctx.lineTo(x, y); ctx.stroke();
+        pojedyncze(q, x, y, Math.cos(k) < -0.01);      // z lewej strony wachlarza podpis na zewnątrz
+      });
+      continue;
+    }
+    const kol = l ? '#78d8ff' : '#ffd278';
+    ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.strokeStyle = kol; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(a, b, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = kol; ctx.textAlign = 'center'; ctx.fillText(String(n), a, b + 4); ctx.textAlign = 'left';
+    etykieta(`kompleks · ${n} miejsc${l ? `, lądowisk ${l}` : ''}`, a + 14, b + 4, kol);
+    if (kursor && Math.hypot(kursor[0] - a, kursor[1] - b) < 16) {
+      g.lista.slice(0, 12).forEach((q, i) => etykieta(String(q.nazwa || ''), a + 14, b + 20 + i * 15, q.l ? '#78d8ff' : '#ffd278'));
+      if (n > 12) etykieta(`… i ${n - 12} więcej`, a + 14, b + 20 + 12 * 15, '#b8f0ff');
+    }
+  }
 }
 
 // ----- Obraz taktyczny mostka: ISD, łącze, prom, grupa, trasa i cel rozkazu, dymki narady. Rysowany w pikselach ekranu.
@@ -3356,6 +3522,7 @@ function rysujTaktyke() {
   };
   if (tr === 'sat') for (const q of konsola.znaczniki) znak(q.x, q.y, String(q.stan).startsWith('baza') ? '#ffb347' : '#8cf0ff', String(q.nazwa || ''));
   if (tr === 'sat' && orbita.aktywna && orbita.cel) znak(...orbita.cel, '#ffffff', 'LĄDOWISKO');
+  rysujMiejsca();
   if (naZiemi) {
     if (tr !== 'pow') {
       const razem = widok.q < 1.2;
@@ -3447,6 +3614,7 @@ function orbitaStart() {
   for (let k = 3; k < orbita.img.data.length; k += 4) { orbita.img.data[k - 3] = 10; orbita.img.data[k - 2] = 18; orbita.img.data[k - 1] = 30; orbita.img.data[k] = 255; }
   dowodzenie = false; odReset(); kulaNaKamere(); widok.q = widok.cel = qKuli(1); widok.sledz = true;
   if (!konsola.niebo) widok.isd = [lonNaX(orbita.lon + ISD_KAT), 0];
+  else kulaNadOkretem();
   desant.aktywny = false; zolnierze.length = 0; mapa.otwarta = false; gracz.jazda = false; turbo = false;
   orbitaUI();
   if (!ODDZIAL) komunikat('Orbita: skan kontynentów… Przeciągnij myszą, żeby obrócić planetę.');
@@ -3561,14 +3729,6 @@ function rysujOrbite() {
     ctx.textAlign = 'left';
   }
   rysujSiatkeKm();
-  for (const q of konsola.lokacje) {                                 // znane miejsca; nazwy, gdy jest ich mało albo obok kursora
-    const [a, b, wid] = orbitaNaEkran(...kmNaSwiat(q.x, q.y));
-    if (!wid) continue;
-    // l: lądowisko (konsola Lądowanie), w: wybrane lądowisko
-    ctx.fillStyle = q.w ? '#7dffb0' : q.l ? '#78d8ff' : '#ffd278'; ctx.fillRect(a - (q.l ? 3.5 : 2.5), b - (q.l ? 3.5 : 2.5), q.l ? 7 : 5, q.l ? 7 : 5);
-    if (q.w) { ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(a, b, 10, 0, Math.PI * 2); ctx.stroke(); }
-    if (q.w || konsola.lokacje.length <= 12 || (mysz && Math.hypot(mysz[0] - a, mysz[1] - b) < 14)) ctx.fillText(String(q.nazwa || ''), a + 7, b + 4);
-  }
   for (const q of konsola.znaczniki) {                               // Sentinele: na ziemi pełny trójkąt, w locie sam obrys
     const [a, b, wid] = orbitaNaEkran(q.x, q.y);
     if (!wid) continue;
@@ -3616,6 +3776,16 @@ function lonKsiezyca(k) {
   return k.lon ?? k.f + 2 * Math.PI * (czasPlanety() / k.T - czasPlanety() / (P.doba * 60));
 }
 const ksiezycPoz = (k) => kierunekWidoku(lonKsiezyca(k));
+// Cień planety na księżycu (0–1), jak cienNaKsiezycu w js/rdzen/astro.js; jednostka: promień planety. Słońce widziane
+// z planety ma promień kątowy ok. 0,0047 rad (jak Słońce z Ziemi): o tyle na promień odległości zwęża się cień pełny
+// i rozszerza półcień. Słońce, planeta i księżyc w jednej linii — księżyc cały ciemny.
+function cienKsiezyca(k) {
+  const a = lonKsiezyca(k) - lonSlonca() - Math.PI, s = k.D * Math.cos(a), q = Math.abs(k.D * Math.sin(a)), kat = 0.0047;
+  if (s <= 0) return 0;
+  const ru = 1 - s * kat, rp = 1 + s * kat;
+  const c = Math.min(1, Math.max(0, (rp + k.r - q) / Math.max(1e-6, rp - ru + 2 * k.r)));
+  return ru > 0 ? c : c * Math.min(1, (1 / (s * kat)) ** 2);
+}
 
 // ---------- Współrzędne w km i lot okrętu nad współrzędne (MECHANIKA.md 31) ----------
 // Jak x_km i y_km w tabeli lokalizacje: na wschód i na północ od punktu 0/0 na równiku, w prawdziwych kilometrach planety.
@@ -3676,7 +3846,16 @@ function ustawNiebo(n) {                               // okręt i księżyce z 
   (Array.isArray(n.ksiezyce) ? n.ksiezyce : []).forEach((q, i) => {
     if (P.ks[i] && [q.lon, q.r_km, q.srednica_km].every(Number.isFinite)) Object.assign(P.ks[i], { nazwa: String(q.nazwa || P.ks[i].nazwa), lon: q.lon * rad, D: q.r_km / Rp, r: q.srednica_km / 2 / Rp });
   });
-  if (pierwsze && !ODDZIAL && orbita.aktywna) { orbita.lon = xNaLon(widok.isd[0]) - ISD_KAT; orbita.lat = ogran(ISD_LAT + 0.6 * yNaLat(widok.isd[1]), -1.2, 1.2); kulaNaKamere(); }   // okręt z boku
+  if (pierwsze) kulaNadOkretem();
+}
+// Pierwszy widok kuli w konsoli: środkiem nad miejscem, nad którym jest statek (lądowisko, lot w atmosferze — `nad`
+// z serwera — albo punkt pod okrętem na orbicie). Raz na wczytanie, gdy są już dane nieba i kula.
+function kulaNadOkretem() {
+  const n = konsola.niebo;
+  if (!n || konsola.nadOkretem || ODDZIAL || !orbita.aktywna) return;
+  const m = Number.isFinite(n.okret?.nad?.lon) ? n.okret.nad : n.okret, rad = Math.PI / 180;
+  orbita.lon = xNaLon(lonNaX(m.lon * rad)); orbita.lat = ogran((Number(m.lat) || 0) * rad, -1.2, 1.2);
+  konsola.nadOkretem = true; orbita.rys = -1e9; kulaNaKamere();
 }
 function rysujKsiezyce(przod) {
   if (!P.ks?.length) return;
@@ -3699,8 +3878,10 @@ function rysujKsiezyce(przod) {
     const gr = ctx.createRadialGradient(mx + sx * r * 0.75, my - sy * r * 0.75, r * 0.05, mx, my, r * 1.25);
     gr.addColorStop(0, rgb(k.kol, 1.15 * jasn + 0.15)); gr.addColorStop(0.55, rgb(k.kol, 0.75 * jasn)); gr.addColorStop(1, rgb(k.kol, 0.12));
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mx, my, r, 0, 7); ctx.fill();
+    const cien = cienKsiezyca(k);
+    if (cien > 0.01) { ctx.fillStyle = `rgba(5,3,2,${(0.97 * cien).toFixed(3)})`; ctx.beginPath(); ctx.arc(mx, my, r + 0.5, 0, 7); ctx.fill(); }
     ctx.fillStyle = 'rgba(184,240,255,.6)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
-    ctx.fillText(k.nazwa, mx + r + 4, my - r * 0.4);
+    ctx.fillText(k.nazwa + (cien > 0.5 ? ' · w cieniu' : ''), mx + r + 4, my - r * 0.4);
   });
 }
 // Księżyc poza kadrem: strzałka na krawędzi w jego stronę, z nazwą i odległością od środka planety.
@@ -3759,6 +3940,16 @@ function rysujNiszczyciel() {                          // zwraca [x, y] na ekran
   const u = [0, 1, 2].map((i) => polnoc[i] - nn0 / Math.max(1e-3, 1 + nd) * (f[i] - r[i])), b = [f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]];
   const sr = r.map((q) => q * D);
   if (sr[2] < 0 && Math.hypot(sr[0], sr[1]) < 1) return null;
+  if (n?.okret?.na_ziemi) {                             // statek na lądowisku (konsola Lądowanie): znak na powierzchni, nie na orbicie
+    if (sr[2] < 0) return null;
+    const x = cx + sr[0] * R, y = cy - sr[1] * R;
+    ctx.fillStyle = '#7dffb0'; ctx.strokeStyle = 'rgba(4,18,26,.9)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillStyle = '#e6f6ff'; ctx.fillText(ISD, x, y + 20);
+    ctx.fillStyle = 'rgba(125,255,176,.85)'; ctx.fillText(`wylądował: ${String(n.okret.na_ziemi).slice(0, 60)}`, x, y + 34);
+    ctx.textAlign = 'left';
+    return [x, y];
+  }
   const podpis = (x, pod) => {
     ctx.textAlign = 'center'; ctx.fillStyle = '#e6f6ff'; ctx.fillText(ISD, x, pod);
     if (n) { ctx.fillStyle = 'rgba(184,240,255,.75)'; ctx.fillText(`wysokość ${n.okret.wys_km >= 10000 ? Math.round(n.okret.wys_km / 1000) + ' tys.' : Math.round(n.okret.wys_km)} km`, x, pod + 14); }
@@ -3916,7 +4107,7 @@ addEventListener('keyup', (e) => klawisze.delete(e.key.toLowerCase()));
 addEventListener('blur', () => klawisze.clear());
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
-  if (!mapa.otwarta) { zoomuj((e.deltaY < 0) === widok.odwrot ? 1.25 : 1 / 1.25); return; }      // w górę = wyżej, aż do całej planety
+  if (!mapa.otwarta) { zoomuj(e.deltaY < 0 ? 1.25 : 1 / 1.25); return; }      // zawsze: kółko w górę przybliża, w dół oddala
   mapa.zoom = Math.min(8, Math.max(0.3, mapa.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); }, { passive: false });
 // Holomapa: przeciąganie przesuwa widok (mysz i dotyk), WSAD / strzałki też, C lub spacja wraca do gracza.
 function przesunMape(dx, dy) {                          // nie dalej niż poznany obszar (kafelki pamięci) z zapasem 1 km
@@ -3970,12 +4161,6 @@ cv.addEventListener('contextmenu', (e) => {              // prawy przycisk: mars
 });
 function przelaczDowodzenie() { if (orbita.aktywna || desant.aktywny || (ODDZIAL && !konsola.desant?.prowadzi)) return; if (dowodzenie) wylaczDowodzenie(); else wlaczDowodzenie(); }
 document.getElementById('dowodz').addEventListener('click', (e) => { przelaczDowodzenie(); e.currentTarget.blur(); });
-function kolkoUI() { document.getElementById('kolko').textContent = widok.odwrot ? 'Kółko w górę: bliżej' : 'Kółko w górę: wyżej'; }
-document.getElementById('kolko').addEventListener('click', (e) => {
-  widok.odwrot = !widok.odwrot; kolkoUI(); e.currentTarget.blur();
-  try { localStorage.setItem('planety-kolko', widok.odwrot ? 'w-gore-przybliza' : 'w-gore-oddala'); } catch (er) { /* bez zapisu */ }
-});
-kolkoUI();
 function nowaPlaneta(z, odSieci) { if (gra || edycja) return; if (!wrakDemo) WRAK_T = 0; turbo = false; przygotuj(z); orbitaStart(); probki.lista = []; probki.pobrane.clear(); probki.otwarte = false; odswiezProbki(); siec.planeta(odSieci); }
 document.getElementById('nowa').addEventListener('click', (e) => { nowaPlaneta((Math.random() * 4294967296) >>> 0); e.currentTarget.blur(); });
 document.getElementById('slot').addEventListener('change', (e) => { siec.prosbaSlot(Number(e.target.value)); e.target.blur(); });

@@ -643,6 +643,19 @@ Ruch — te same zasady co w symulacji (11.4, Silniki i Nawigacja), w skali ukł
 - Pozycja i kurs liczone leniwie przy każdym odczycie ruchu (krok 1 s w rozpędzie i skręcie do kursu zadanego, potem
   łuk albo prosta w zamkniętej postaci); zapis w mapa_obiekty (uklad_kx, uklad_ky, kurs_deg).
 
+## 11.6 Kordon grawitacyjny [R, 5.12.2026]
+
+Każde ciało z polem grawitacyjnym — gwiazdę układu, planetę i księżyc — otacza studnia (gwiazda 20 promieni, planeta
+i księżyc 30 promieni; `floty_studnie`). W studni każda jednostka pełznie: najwyżej 20 km/s (`KORDON_KMS` w
+`api/kordon.php` i `js/rdzen/kordon.js`), bez względu na napęd. Rozpędzony okręt zwalnia na granicy studni, po wyjściu
+z niej rozpędza się normalnie. Wyjątek: jednostka atmosferyczna (`moze_ladowac`), która ląduje — lot na bliską orbitę
+ciała, zejście na bliską orbitę przed lądowaniem i lot w atmosferze idą bez kordonu w studni tego ciała.
+Obejmuje: lot podświetlny w układzie (trasa z czasem przejścia `[kx, ky, u]`), lot między układami (wypełznięcie
+ze studni startu i pełznięcie w studni celu), lot do punktu skoku, zmianę orbity, wyjście z nadprzestrzeni na średnią
+i bliską orbitę (okręt wychodzi na dalekiej i schodzi ślimaczym dolotem), lot ręczny i autopilot, klucze myśliwców
+i promów, przeloty przy planecie (doki, hangar, lot nad współrzędne). Przykład: z bliskiej orbity planety jak Ziemia
+do punktu skoku (150 000 km) — ok. 2 godzin.
+
 ## 12. Decyzje do podjęcia (wspólne)
 
 | # | Pytanie | Propozycja |

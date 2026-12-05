@@ -2,6 +2,8 @@
 // To samo co api/floty.php (floty_promien_orbity_km, floty_podejscie_teraz): mapa rysuje okręt w tym miejscu,
 // a okno mostka liczy z niego wielkość planety — dzięki temu oba widoki zgadzają się w każdej chwili dolotu.
 
+import { wStudni, doGranicy, vKordonu } from './kordon.js';
+
 const KOLEJ = ['krawedz', 'daleka', 'srednia', 'bliska'];
 const ETAPY_MIN = [60, 15, 8]; // krawędź↔daleka, daleka↔średnia, średnia↔bliska (DOLOT_ETAPY_MIN)
 export const NISKA_ORBITA_KM = 300;
@@ -76,8 +78,15 @@ export function recznyStan(r, t) {
   let kurs = r.kurs, v = r.v, kc = r.kurs_cel, kx = r.k ? r.k[0] : 0, ky = r.k ? r.k[1] : 0;
   // skręt zmieniony na tym tablecie po odczycie: od tej chwili nowy trym, a kurs zadany przestaje obowiązywać (jak serwer)
   const lok = skretLokalny(r.id, r, (t - r.t0) / (r.tempo || 1), r.tempo || 1);
-  for (let s = 0; s < T; s += 1) {
-    const dt = Math.min(1, T - s);
+  // Kordon grawitacyjny (js/rdzen/kordon.js, api/kordon.php): w studni ciała prędkość najwyżej ślimacza; krok kończy się
+  // na granicy studni, żeby rozpędzony okręt zwolnił na niej, a nie za nią.
+  const kordon = !r.orbita && r.kordon ? r.kordon : null, vK = vKordonu(kordon);
+  for (let s = 0; s < T;) {
+    let dt = Math.min(1, T - s);
+    const wS = kordon && wStudni(kx, ky, kordon);
+    if (wS) v = Math.min(v, vK);
+    if (kordon && !wS && v > 0) dt = Math.min(dt, Math.max(0.05, doGranicy(kx, ky, kordon) / v));
+    const celK = wS ? Math.min(r.cel, vK) : r.cel, vb = wS ? Math.max(-vK, Math.min(vK, r.vb || 0)) : r.vb;
     const poZmianie = lok && s >= lok.odS;
     if (poZmianie) kc = null;
     if (kc != null && !r.blokada) {           // blokada: serwer nie obraca do kursu zadanego, więc tu też nie
@@ -85,13 +94,15 @@ export function recznyStan(r, t) {
       kurs = norm180r(kurs + Math.max(-zw, Math.min(zw, d)));
       if (Math.abs(norm180r(kc - kurs)) < 1e-6) { kurs = kc; kc = null; }
     }
-    v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
+    v += Math.max(-r.a * dt, Math.min(r.a * dt, celK - v));
     kurs = norm180r(kurs + ((v > 0 ? SKRET_ROZNICY * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / r.v_maks) : 0) + (poZmianie ? lok.trym : r.trym)) * dt);
     if (!r.orbita) {
       const kr = (kurs * Math.PI) / 180;
-      kx += (v * Math.sin(kr) + r.vb * Math.cos(kr)) * dt;
-      ky += (v * Math.cos(kr) - r.vb * Math.sin(kr)) * dt;
+      kx += (v * Math.sin(kr) + vb * Math.cos(kr)) * dt;
+      ky += (v * Math.cos(kr) - vb * Math.sin(kr)) * dt;
     }
+    s += dt;
   }
+  if (kordon && wStudni(kx, ky, kordon)) v = Math.min(v, vK);
   return { kurs: (((90 - kurs) % 360) + 360) % 360, k: r.orbita ? null : [kx, ky], v, kursNav: kurs };
 }

@@ -183,7 +183,7 @@ function obsluz_doki(string $akcja, bool $post): void
                 } else {
                     $delta = doki_luk($kat0, $kat1);
                     $km = abs($delta) * M_PI / 180 * ($r0 + $p['promien_km']) / 2 + abs($p['promien_km'] - $r0);
-                    $czas = DOK_PODEJSCIE_S + (int) round($km / max(10.0, min(200.0, (float) $o['pc_doba'] * 2)));
+                    $czas = DOK_PODEJSCIE_S + (int) round($km / min(KORDON_KMS, max(10.0, min(200.0, (float) $o['pc_doba'] * 2))));
                 }
                 if ($o['dok_stanowisko_id'] && (int) $o['dok_stanowisko_id'] !== (int) $s['id']) {
                     $db->prepare("UPDATE stocznia_stanowiska SET stan = 'wolne', obiekt_id = NULL, opis = 'Wolne stanowisko naprawcze', postep = 0 WHERE id = ?")->execute([(int) $o['dok_stanowisko_id']]);
@@ -314,7 +314,7 @@ function przelot_ustaw(array $o, array $start, array $cel, string $rodzaj, int $
 {
     $delta = doki_luk($start[0], $cel[0]);
     $km = abs($delta) * M_PI / 180 * ($start[1] + $cel[1]) / 2 + abs($cel[1] - $start[1]);
-    $kms = max(10.0, min(200.0, (float) $o['pc_doba'] * 2));      // manewr przy planecie: ostrożnie
+    $kms = min(KORDON_KMS, max(10.0, min(200.0, (float) $o['pc_doba'] * 2)));      // manewr przy planecie: ostrożnie
     $koniec = $teraz + (PRZELOT_KONCOWKA_S[$rodzaj] ?? 0) + (int) round($km / $kms);
     $kurs = fmod($cel[0] + ($delta >= 0 ? 90 : 270) + 360, 360);  // dziób wzdłuż orbity
     polaczenie_bazy()->prepare("UPDATE mapa_obiekty SET przelot_cel = ?, przelot_od_utc = ?, przelot_do_utc = ?, przelot_kat0 = ?, przelot_r0_km = ?,

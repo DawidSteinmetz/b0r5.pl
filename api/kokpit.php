@@ -775,7 +775,13 @@ function kokpit_nawi_rozkaz(array $u, array $o, array $e, bool $plan): array
         if ($plan) {
             $z = (string) ((function_exists('floty_podejscie_teraz') ? floty_podejscie_teraz($o, $t) : null) ?? ($o['podejscie'] ?: 'daleka'));
             if ($z === $e['wariant']) blad('Statek już jest na tej orbicie.');
-            return ['eta' => $t + (int) round(floty_dolot_minuty($z, (string) $e['wariant'], 90.0) * 60)];
+            // Kordon grawitacyjny: dolot w studni planety jest ślimaczy (floty_dolot, api/kordon.php).
+            $s = floty_dolot_minuty($z, (string) $e['wariant'], 90.0) * 60;
+            if (!empty($o['planeta_id']) && function_exists('kordon_dolot_s')) {
+                $Rk = (float) (astro_cykl((string) (ruch_planeta((string) $o['planeta_id'])['nazwa'] ?? ''))['srednica_km'] ?? 12000) / 2;
+                $s = max($s, kordon_dolot_s($Rk, $z, (string) $e['wariant']));
+            }
+            return ['eta' => $t + (int) round($s)];
         }
         $r = floty_dolot([$id], (string) $e['wariant']);
         return ['eta' => (int) ($r['koniec'] ?? $t)];

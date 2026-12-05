@@ -225,7 +225,7 @@ function obsluz_ladowanie(string $akcja, bool $post): void
     ladowanie_wymagaj_sterowni($u, $o);
     if ($akcja === 'ladowanie_dolot') {
         if (!$o['planeta_id']) blad('Statek nie jest przy planecie.', 409);
-        $r = floty_dolot([(int) $o['id']], 'bliska');
+        $r = floty_dolot([(int) $o['id']], 'bliska', true);   // zejście do lądowania: statek atmosferyczny bez kordonu
         odpowiedz($r + ['stan' => ladowanie_stan($u)]);
     }
     $lokacja = (int) (wejscie()['lokacja_id'] ?? 0);

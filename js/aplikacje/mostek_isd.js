@@ -11,17 +11,24 @@ import { sterLokalny } from '../rdzen/orbity.js';
 import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
-import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD } from './mostek_isd_prowizorka.js';
+import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
+import { UZBROJENIE } from './pulpity_uklady.js';
 
 export { PULPITY_ISD, OBCHOD_ISD };
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
 export const pulpitISD = (id) => PROW[id] || PO_ID[id] || null;
 // Pulpit z gotowym tłem (TLA_ISD — 24 grafiki: 12 podwójnych 3840×2160, 12 pojedynczych telefonowych 2160×4680; strefy
 // z otworów): domyślnie największe powiększenie, przy którym cała obudowa (`ramka`) jest na ekranie, wyśrodkowana.
-// Prowizorka, która dostała tło (np. L5 Kontrola ognia): napisy elementów z prowizorki, strefy z otworów tła.
-const Z_TLEM = Object.fromEntries(Object.entries(TLA_ISD).map(([id, t]) => [id, { ...PO_ID[id], ...t, id,
-  elementy: t.elementy.map((e) => ({ ...PROWIZORKA_ISD[id]?.elementy.find((x) => x.kod === e.kod), ...e })),
-  tloUrl: new URL('../../' + t.tlo, import.meta.url).href }]));
+// Reforma (mostek_isd_prowizorka.js): pulpit bierze grafikę `grafika` (tło i strefy z otworów — np. reaktory P1–P3
+// grafikę L1, obrona LP5 / PP5), a napisy i opisy elementów — ze swojej definicji (po kodzie elementu).
+const Z_TLEM = Object.fromEntries(OBCHOD_ISD.map((id) => {
+  const pr = PROWIZORKA_ISD[id], t = TLA_ISD[pr?.grafika || id];
+  if (!t) return null;
+  return [id, { ...PO_ID[id], ...t, id, ...(pr ? { nazwa: pr.nazwa, miejsce: pr.miejsce, grafika: pr.grafika } : {}),
+    elementy: t.elementy.map((e) => { const x = pr?.elementy.find((y) => y.kod === e.kod);
+      return x ? { ...e, opis: x.opis, ...(x.napis ? { napis: x.napis } : {}) } : e; }),
+    tloUrl: new URL('../../' + t.tlo, import.meta.url).href }];
+}).filter(Boolean));
 // Pulpit bez tła: prowizoryczny układ (mostek_isd_prowizorka.js — tylko najważniejsze funkcje): poziomy na pełny ekran
 // (cover, 3840×2160), pionowy (1920×2160) — cała wysokość ekranu.
 const PROW = Object.fromEntries(Object.entries(PROWIZORKA_ISD).map(([id, p]) => [id, { ...PO_ID[id], ...p, id }]));
@@ -499,6 +506,76 @@ const WIAZANIA = {
   } },
 };
 
+// Reaktory pomocnicze P1–P3 (grafika L1): ciepło, dławienie, żyły i przegrzanie jak L1; E1 — siatka mocy tego reaktora
+// (świeci tyle lampek, ile mocy nastawiono suwakiem reaktora).
+const wartoscSuwaka = (x) => (x ? (x.zakres ? x.zakres.max : x.poz ?? 0) : 0);
+function siatkaMocy(r, v) {
+  const [kx, ky] = r.siatka.split('×').map((x) => Number(x.trim())), n = kx * ky, wl = Math.round(klamra(v) * n);
+  const c = h('canvas', { width: kx * 10, height: ky * 10 + 26 }), g = c.getContext('2d');
+  g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = i < wl ? ZIELONY : '#123222';
+    g.beginPath(); g.arc((i % kx) * 10 + 5, Math.floor(i / kx) * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
+  }
+  g.fillStyle = '#9fe8c8'; g.font = '15px system-ui, sans-serif';
+  g.fillText(`${Math.round(klamra(v) * r.hz)} / ${r.hz} Hz`, 4, ky * 10 + 19);
+  return c;
+}
+for (const [id, r] of Object.entries(REAKTORY_POM)) {
+  const L1 = WIAZANIA.L1.e;
+  WIAZANIA[id] = { e: { ...ZYLY_GLOWNE, A1: L1.A1, A2: L1.A2, L: L1.L, E3: L1.E3,
+    E1: (j, s, w) => ({ ekran: () => siatkaMocy(r, wartoscSuwaka(w[r.suwak])) }) } };
+}
+
+// Obrona punktowa (LP1–LP6, PP1–PP6): ekran — wycinek burty z 5 działkami (pozycje z danych gry) i ich stożkami ognia;
+// dotyk na ekranie ustawia centrum skupienia ognia, suwak (kąt pokrycia grupy PDLC) — rozpiętość stożka; klawisze
+// włączają / wyłączają działka, lampki pokazują ich stan. Centrum i wyłączenia — stan konsoli (bez serwera, nowe).
+const OBRONA_STAN = new Map();
+const PD_ISD = Object.fromEntries((UZBROJENIE.ISD_I || []).filter((u) => u[1] === 'pd').map((u) => [u[0], u]));
+const stanObrony = (id) => { if (!OBRONA_STAN.has(id)) OBRONA_STAN.set(id, { wyl: new Set(), srodek: null }); return OBRONA_STAN.get(id); };
+function ekranObrony(id, v, akcje) {
+  const o = OBRONA_ISD[id], st = stanObrony(id), dz = o.nr.map((n) => PD_ISD[n]).filter(Boolean);
+  const wszystkie = Object.values(PD_ISD).filter((u) => (o.burta === 'L' ? u[2] < 0 : u[2] > 0)).sort((a, b) => a[3] - b[3]);
+  const sx = dz.reduce((a, u) => a + u[2], 0) / dz.length, sy = dz.reduce((a, u) => a + u[3], 0) / dz.length;
+  const k = 1100, W = 300, H = 300, px = (x) => W / 2 + (x - sx) * k, py = (y) => H / 2 + (y - sy) * k;
+  const srodek = st.srodek ?? dz[0]?.[4] ?? 0, pol = 8 + klamra(v) * 82, R = 95;
+  const kier = (a) => [Math.sin((a * Math.PI) / 180), -Math.cos((a * Math.PI) / 180)];
+  const stozek = (u) => {
+    const [x, y] = [px(u[2]), py(u[3])], [x1, y1] = kier(srodek - pol), [x2, y2] = kier(srodek + pol);
+    return svg('path', { d: `M${x} ${y} L${x + x1 * R} ${y + y1 * R} A${R} ${R} 0 ${pol > 90 ? 1 : 0} 1 ${x + x2 * R} ${y + y2 * R} Z`,
+      fill: st.wyl.has(u[0]) ? 'none' : '#3df07a22', stroke: st.wyl.has(u[0]) ? '#33433b' : '#3df07a88', 'stroke-width': 1 });
+  };
+  const [cx, cy] = kier(srodek);
+  const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO};cursor:crosshair` },
+    svg('polyline', { points: wszystkie.map((u) => `${px(u[2])},${py(u[3])}`).join(' '), fill: 'none', stroke: '#56626b', 'stroke-width': 3 }),
+    ...dz.map(stozek),
+    svg('line', { x1: W / 2, y1: H / 2, x2: W / 2 + cx * 130, y2: H / 2 + cy * 130, stroke: '#ffd23a', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }),
+    ...dz.map((u) => svg('circle', { cx: px(u[2]), cy: py(u[3]), r: 6, fill: st.wyl.has(u[0]) ? '#33433b' : ZIELONY })),
+    ...dz.map((u) => svg('text', { x: px(u[2]) + (o.burta === 'L' ? -10 : 10), y: py(u[3]) + 4, fill: '#9fe8c8', 'font-size': 11,
+      'text-anchor': o.burta === 'L' ? 'end' : 'start' }, String(u[0]))),
+    svg('text', { x: 6, y: 16, fill: '#9fe8c8', 'font-size': 12 }, `DZIAŁKA ${o.nr[0]}–${o.nr[4]} · STOŻEK ±${Math.round(pol)}° · CENTRUM ${Math.round(srodek)}°`),
+    svg('text', { x: 6, y: H - 8, fill: '#3df07a99', 'font-size': 10 }, o.burta === 'L' ? '↑ dziób · lewa burta' : '↑ dziób · prawa burta'));
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const r = el.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W - W / 2, y = ((ev.clientY - r.top) / r.height) * H - H / 2;
+    if (Math.hypot(x, y) < 8) return;
+    st.srodek = Math.round((Math.atan2(x, -y) * 180) / Math.PI);
+    akcje.odswiez?.();
+  });
+  return el;
+}
+for (const id of Object.keys(OBRONA_ISD)) {
+  const o = OBRONA_ISD[id], suwak = WIAZANIA_PROWIZORKA[id]?.e.SL;
+  const dzialko = (n) => (j, s, w, akcje) => { const st = stanObrony(id), wl = !st.wyl.has(n);
+    return { wl, kolor: wl ? ZIELONY : null, etykieta: `działko ${n}: ${wl ? 'gotowe' : 'wyłączone'}`, napis: `DZIAŁKO\n${n}`,
+      klik: () => { if (st.wyl.has(n)) st.wyl.delete(n); else st.wyl.add(n); akcje.odswiez?.(); } }; };
+  WIAZANIA[id] = { e: {
+    E1: (j, s, w, akcje) => ({ ekran: () => ekranObrony(id, wartoscSuwaka(w[suwak]) || 0.5, akcje) }),
+    ...Object.fromEntries(o.nr.map((n, i) => [`K${i + 1}`, dzialko(n)])),
+    ...Object.fromEntries(o.nr.map((n, i) => [`A${i + 1}`, (j, s, w, akcje) => { const x = dzialko(n)(j, s, w, akcje); return { wl: x.wl, kolor: x.kolor, etykieta: x.etykieta }; }])),
+  } };
+}
+
 // Klawiatura podstawowych funkcji (E2): auto-balans Hz i najczęstsze przyciski starej konsoli Reaktory.
 // Auto-balans: generatory osłon na stopień natywny najbliższy częstotliwości bazowej rdzenia, obie baterie turbolaserów
 // na tę samą częstotliwość; gdy wszystko jest zgodne, silnik szybciej chłodzi rdzeń (regeneracja).
@@ -609,11 +686,14 @@ function kopula(j) {
 }
 
 function specyfikacje(p, s, st, akcje) {
-  const def = WIAZANIA[p.id] || (p.prowizorka || p.tloUrl ? WIAZANIA_PROWIZORKA[p.id] : null), out = {};
+  // własne wiązania (WIAZANIA) i wiązania z definicji pulpitu (WIAZANIA_PROWIZORKA) razem; własne mają pierwszeństwo
+  const a = WIAZANIA[p.id], b = p.prowizorka || p.tloUrl ? WIAZANIA_PROWIZORKA[p.id] : null, out = {};
+  const def = a && b ? { ...b, ...a, e: { ...b.e, ...a.e } } : a || b;
   if (!def || !s?.jednostki?.length || (def.tylkoTlo && !p.tloUrl)) return out;
   const j = wlasna(s);
+  const konsole = [...new Set([...(b?.konsole || []), ...(a?.konsole || []), a?.konsola, b?.konsola].filter(Boolean))];
   let w = {};
-  try { w = def.konsola ? wiazaniaKonsoli(def.konsola, s, st, akcje) : {}; } catch (e) { console.error(e); }
+  for (const k of konsole) { try { w = { ...w, ...wiazaniaKonsoli(k, s, st, akcje) }; } catch (e) { console.error(e); } }
   for (const [kod, x] of Object.entries(def.e)) {
     // tekst elementu starej konsoli — dokładnie albo jego początek (prowizorka)
     try { out[kod] = typeof x === 'function' ? x(j, s, w, akcje, st) : w[x] || w[Object.keys(w).find((k) => k.startsWith(x))] || null; } catch (e) { console.error(e); }

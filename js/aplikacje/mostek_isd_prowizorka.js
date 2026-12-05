@@ -1,6 +1,6 @@
-// Prowizoryczne pulpity mostka ISD (do czasu teł): pulpity bez gotowej grafiki rysowane szablonem (obudowa SVG z
-// wyciętymi strefami) w uproszczonym układzie — tylko najważniejsze funkcje. Elementy (suwaki, osłonięte przyciski)
-// z wzoru pulpitu (isd-elementy), jak na pulpitach z tłem.
+// Pulpity mostka ISD po reformie (narzedzia/mostek/pulpity_isd_plan.xlsx): definicje L5, L6, P1–P6 i 12 konsol obrony
+// punktowej — napisy, opisy i wiązania z mechaniką; grafika (tło z otworami) z mostek_isd_tla.js, także cudza (`grafika`).
+// Bez tła — szablon SVG z wyciętymi strefami. Elementy (suwaki, osłonięte przyciski) z wzoru pulpitu (isd-elementy).
 // Mostek: 12 pulpitów podwójnych na ścianie (L1–L6, P1–P6) i po 6 pojedynczych w lewym i prawym doku.
 // Każdy pulpit to obraz 3840×2160 na pełny ekran (cover, jak szablony *_4k.svg): na jednych ekranach dopasowany
 // wysokością, na innych szerokością; elementy tylko w części wspólnej kadrów 16:10, 4:3 i 21:9 (x 480…3360,
@@ -58,158 +58,152 @@ function pionowy(d) {
 }
 
 // ------------------------------------------------------------------------------------------- pulpity
-// [opis (podpowiedź), wiązanie]; klawisze: [napis, wiązanie, opis].
-const NAPISY_TL = (b, B, burta) => ({
-  konsola: 'Turbolasery',
-  SL: [`Hz ${burta} baterii turbolaserów (tylko stopnie natywne)`, `suwak: maksymalna częstotliwość ${b} baterii turbolaserów`],
-  E1: [`bateria ${B}: siatka żył 60 × 60, aktywne żyły = Hz`, `WYBRANA BATERIA ${B.toUpperCase()}`],
-  A: [1, 2, 3, 4].map((n) => [`turbolaser ${burta === 'lewej' ? 'lewy' : 'prawy'} ${n} (8 luf)`, `Turbolaser ${burta === 'lewej' ? 'lewy' : 'prawy'} ${n}`])
-    .concat([[`${B} bateria jonowa`, `${B} bateria jonowa`]]),
-  K: [['WYRÓWNAJ\nBATERIE', 'wyrównaj baterie'], ['RÓWNAJ Hz\nZ REAKTOREM', 'równaj częstotliwość z reaktorem'],
-    ['SYNC\nOSŁONY', `synchronizacja ${b} baterii z ${b === 'lewej' ? 'lewym' : 'prawym'} generatorem osłon`, `synchronizacja ${burta} baterii z generatorem osłon tej burty`],
-    ['SYNC KONTR.\nOGNIA', `synchronizacja ${b} baterii z kontrolą ognia`], ['SYNC\nSENSORY', 'synchronizacja z konsolą sensorów (Hz celów)']],
-  R1: [`osłonięty: WZMOCNIJ ${burta.toUpperCase()} BATERIĘ`, `wzmocnij ${b === 'lewej' ? 'lewą' : 'prawą'} baterię turbolaserów`],
-});
-
+// ------------------------------------------------------------------------------------------- pulpity (reforma)
+// Reforma mostka (narzedzia/mostek/pulpity_isd_plan.xlsx, 05|12|16): każda konsola — jeden porucznik, jedno zadanie.
+// L1–L4 mają własne wiązania w mostek_isd.js; tutaj L5, L6, P1–P6 i 12 konsol obrony punktowej.
+// `grafika` — której grafiki (tło z otworami i strefy) używa pulpit: reaktory P1–P3 — grafiki L1, Kontrola ognia —
+// grafiki z 3 ekranami (P1), obrona — grafik LP5 / PP5 (ekran, suwak, 5 lampek, 5 klawiszy, osłona); domyślnie własna.
+// [opis (podpowiedź), wiązanie]; klawisze: [napis, wiązanie, opis]. Wiązanie: tekst elementu starej konsoli (początek
+// wystarczy) z `konsole`; bez wiązania element działa lokalnie („bez mechaniki”).
 const DEF = {
-  // poziome (ściana mostka; wszystkie pulpity mają tła z gotowych grafik)
-  L5: { typ: 'H', nazwa: 'Kontrola ognia', miejsce: 'ściana mostka · 5', konsola: 'Kontrola ognia',
-    SL: ['tempo ognia lewej baterii (maks.)', 'suwak: maksymalne tempo ognia lewej baterii'],
-    SP: ['tempo ognia prawej baterii (maks.)', 'suwak: maksymalne tempo ognia prawej baterii'],
-    E1: ['siatka taktyczna: wskazanie celu', 'wskazanie celu: siatka taktyczna'],
-    E2: ['stan baterii i dział jonowych', 'stan baterii i dział jonowych'],
-    K: [['CEL\nLEWEJ', 'przydziel cel lewej baterii', 'przydziel cel lewej baterii'], ['BLOKADA\nLEWEJ', 'blokada celu lewej baterii'],
-      ['SALWA\nLEWA', 'tryb: salwa (lewa bateria)'], ['ZAPOROWY\nLEWA', 'tryb: ogień zaporowy (lewa bateria)'], ['WYRÓWNAJ\nNA CEL', 'wyrównaj baterie na cel'],
-      ['CEL\nPRAWEJ', 'przydziel cel prawej baterii', 'przydziel cel prawej baterii'], ['BLOKADA\nPRAWEJ', 'blokada celu prawej baterii'],
-      ['SALWA\nPRAWA', 'tryb: salwa (prawa bateria)'], ['ZAPOROWY\nPRAWA', 'tryb: ogień zaporowy (prawa bateria)'], ['TEMPO\n= REAKTOR', 'równaj tempo ognia z mocą reaktora']],
-    R1: ['osłonięty: WZMOCNIJ SALWĘ', 'wzmocnij salwę'],
-    T1: ['synchronizacja z konsolą sensorów', 'synchronizacja z konsolą sensorów'],
-    T2: ['synchronizacja IFF z myśliwcami', 'synchronizacja z konsolą dowodzenia myśliwcami (IFF)'] },
-  P4: { typ: 'H', nazwa: 'Radar', miejsce: 'ściana mostka · 10', konsola: 'Radar',
+  L5: { typ: 'H', grafika: 'P1', nazwa: 'Kontrola ognia', miejsce: 'ściana mostka · 5', konsole: ['Kontrola ognia', 'Turbolasery'],
+    SL: ['Hz lewej baterii: 4 wieżyczki × 900 Hz (8 luf × 100 Hz + 100 Hz chłodzenia)', 'suwak: maksymalna częstotliwość lewej baterii turbolaserów'],
+    SP: ['Hz prawej baterii: 4 wieżyczki × 900 Hz', 'suwak: maksymalna częstotliwość prawej baterii turbolaserów'],
+    E2: ['lewa bateria: 4 wieżyczki, siatka żył — aktywne żyły = Hz', 'WYBRANA BATERIA LEWA'],
+    E1: ['radar z celami — cel wspólny oznaczony na L6', 'wskazanie celu: siatka taktyczna'],
+    E3: ['prawa bateria: 4 wieżyczki, siatka żył — aktywne żyły = Hz', 'WYBRANA BATERIA PRAWA'],
+    A: [['lewa bateria: salwa', 'tryb: salwa (lewa bateria)'], ['lewa bateria: pojedynczy strzał', 'tryb: pojedynczy strzał (lewa bateria)'],
+      ['lewa bateria: ogień zaporowy', 'tryb: ogień zaporowy (lewa bateria)'], ['prawa bateria: salwa', 'tryb: salwa (prawa bateria)'],
+      ['prawa bateria: pojedynczy strzał', 'tryb: pojedynczy strzał (prawa bateria)'], ['prawa bateria: ogień zaporowy', 'tryb: ogień zaporowy (prawa bateria)']],
+    K: [['CEL\nLEWEJ', 'przydziel cel lewej baterii'], ['SALWA\nLEWA', 'tryb: salwa (lewa bateria)'], ['POJEDYNCZY\nLEWA', 'tryb: pojedynczy strzał (lewa bateria)'],
+      ['ZAPOROWY\nLEWA', 'tryb: ogień zaporowy (lewa bateria)'], ['BLOKADA\nLEWEJ', 'blokada celu lewej baterii'],
+      ['CEL\nPRAWEJ', 'przydziel cel prawej baterii'], ['SALWA\nPRAWA', 'tryb: salwa (prawa bateria)'], ['POJEDYNCZY\nPRAWA', 'tryb: pojedynczy strzał (prawa bateria)'],
+      ['ZAPOROWY\nPRAWA', 'tryb: ogień zaporowy (prawa bateria)'], ['BLOKADA\nPRAWEJ', 'blokada celu prawej baterii'],
+      ['WYRÓWNAJ\nNA CEL', 'wyrównaj baterie na cel'], ['WYRÓWNAJ\nBATERIE', 'wyrównaj baterie'], ['RÓWNAJ Hz\nZ REAKTOREM', 'równaj częstotliwość z reaktorem'],
+      ['WZMOCNIJ\nOGIEŃ L', 'wzmocnij ogień lewej baterii'], ['WZMOCNIJ\nOGIEŃ P', 'wzmocnij ogień prawej baterii']],
+    T1: ['synchronizacja z lewą baterią turbolaserów', 'synchronizacja z lewą baterią turbolaserów'],
+    T2: ['synchronizacja z prawą baterią turbolaserów', 'synchronizacja z prawą baterią turbolaserów'],
+    R1: ['osłonięty: WZMOCNIJ LEWĄ BATERIĘ', 'wzmocnij lewą baterię turbolaserów'], R2: ['osłonięty: WZMOCNIJ PRAWĄ BATERIĘ', 'wzmocnij prawą baterię turbolaserów'] },
+  L6: { typ: 'H', nazwa: 'Radar', miejsce: 'ściana mostka · 6', konsole: ['Radar'],
     SL: ['zasięg radaru (maks.)', 'suwak: maksymalny zasięg radaru'], SP: ['czułość odbiornika (maks.)', 'suwak: maksymalna czułość odbiornika'],
-    E1: ['radar: sylwetka ISD w środku, kontakty, tory', 'EKRAN RADARU'],
-    E2: ['zagrożenia lewej burty', 'LISTA ZAGROŻEŃ LEWEJ BURTY'], E3: ['zagrożenia prawej burty', 'LISTA ZAGROŻEŃ PRAWEJ BURTY'],
-    K: [['SKALA\n12 KM', 'skala: 12 km'], ['SKALA\n30 KM', 'skala: 30 km'], ['SKALA\n60 KM', 'skala: 60 km'], ['POKAŻ\nTORY', 'pokaż tory'], ['PROGNOZY\nTORÓW', 'pokaż prognozy torów'],
-      ['OZNACZ\nKONTAKT', 'oznacz kontakt'], ['ŚLEDŹ\nKONTAKT', 'śledź kontakt (tor)'], ['ALARM\nZBLIŻENIA', 'ALARM ZBLIŻENIA'], ['TRYB\nAKTYWNY', 'tryb aktywny (emisja)'], ['TRYB\nBIERNY', 'tryb bierny (nasłuch)']],
-    R1: ['osłonięty: WZMOCNIJ NADAJNIK (zasięg)', 'wzmocnij nadajnik (zasięg)'],
+    E2: ['zagrożenia lewej burty', 'LISTA ZAGROŻEŃ LEWEJ BURTY'], E1: ['radar: sylwetka ISD w środku, kontakty, tory — tu oznacza się cel wspólny', 'EKRAN RADARU'],
+    E3: ['zagrożenia prawej burty', 'LISTA ZAGROŻEŃ PRAWEJ BURTY'],
+    A: [['alarm zbliżenia', 'ALARM ZBLIŻENIA'], ['tryb aktywny (emisja)', 'tryb aktywny (emisja)'], ['tryb bierny (nasłuch)', 'tryb bierny (nasłuch)'],
+      ['śledzenie kontaktu', 'śledź kontakt (tor)'], ['cele → kontrola ognia', 'synchronizacja z kontrolą ognia (przydział celów)'], ['IFF → myśliwce', 'synchronizacja IFF z konsolą myśliwców']],
+    K: [['OKOLICA\n12 KM', 'skala: 12 km'], ['SKALA\n30 KM', 'skala: 30 km'], ['SKALA\n60 KM', 'skala: 60 km'], ['SKALA\nUKŁAD', , 'skala: cały układ (nowe)'],
+      ['SKALA\nKWADRAT', , 'skala: kwadrat galaktyki (nowe)'],
+      ['SKALA\nGALAKTYKA', , 'skala: galaktyka — to, co okręt zna (komputer pokładowy / HOLOLINK; nowe)'], ['OZNACZ\nKONTAKT', 'oznacz kontakt', 'oznacz kontakt = cel wspólny okrętu'],
+      ['ŚLEDŹ\nKONTAKT', 'śledź kontakt (tor)'], ['POKAŻ\nTORY', 'pokaż tory'], ['PROGNOZY\nTORÓW', 'pokaż prognozy torów'],
+      ['FILTR\nOKRĘTY', 'filtr: okręty'], ['FILTR\nMYŚLIWCE', 'filtr: klucze myśliwców'], ['FILTR\nPOCISKI', 'filtr: pociski i bolty'],
+      ['TRYB\nAKTYWNY', 'tryb aktywny (emisja)'], ['TRYB\nBIERNY', 'tryb bierny (nasłuch)']],
     T1: ['synchronizacja z kontrolą ognia (przydział celów)', 'synchronizacja z kontrolą ognia (przydział celów)'],
-    T2: ['synchronizacja IFF z konsolą myśliwców', 'synchronizacja IFF z konsolą myśliwców'] },
-  // nowe podwójne (projekt: narzedzia/mostek/pulpity_isd_brakujace.xlsx) — na razie bez mechaniki
-  P3: { typ: 'H', nazwa: 'Desant', miejsce: 'ściana mostka · 9',
-    SL: ['promy w fali: ile Sentineli startuje rozkazem START FALI'], SP: ['odstęp startów w fali (0–60 s)'],
-    E1: ['powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG'],
-    E2: ['hangar Sentineli: w hangarze / w locie / na powierzchni'], E3: ['oddziały: stan, XP, rozkaz i kolejka rozkazów'],
-    A: [['hangar gotowy'], ['prom w locie'], ['zakaz desantu (MG)'], ['oddział w walce'], ['straty'], ['łączność z ziemią']],
-    K: [['PLAN\nLOTU', , 'czasy lotu do wskazanego miejsca'], ['START\nSENTINELA', , 'start wybranego promu'], ['START\nFALI', , 'start tylu promów, ile na suwaku'],
-      ['POWRÓT\nPROMU', , 'wybrany Sentinel wraca do hangaru'], ['POWRÓT\nWSZYSTKICH', , 'wszystkie Sentinele wracają'],
-      ['NAPRZÓD'], ['ZAJMIJ\nPOZYCJĘ'], ['PRZECZESZ'], ['WYCOFAJ'], ['DO\nKOLEJKI', , 'następny rozkaz do kolejki (jak Shift)'],
-      ['NASTĘPNA\nDRUŻYNA'], ['WSPARCIE\nZ ORBITY', , 'prośba o ostrzał przy drużynie (P2)'], ['ESKORTA', , 'prośba o myśliwce dla promów (PP6)'],
-      ['PIERWSZY\nOFICER', , 'kapitan wyznacza zastępcę dowodzącego desantem'], ['RAPORT\nDESANTU']],
-    T1: ['synchronizacja: cele oddziałów → cele P2 (wsparcie z orbity)'], T2: ['synchronizacja: każdy start promu zamawia eskortę (PP6)'],
-    R1: ['osłonięty: DESANT CAŁĄ SIŁĄ'], R2: ['osłonięty: EWAKUACJA oddziałów'] },
-  L6: { typ: 'H', nazwa: 'Flota', miejsce: 'ściana mostka · 6',
-    SL: ['rozstaw szyku (ciasny…szeroki)'], SP: ['tempo zespołu (% najwolniejszej jednostki)'],
-    E1: ['mapa floty: okręty zespołu, szyk, wektory, cele (dotyk)'], E2: ['jednostki: kadłub, osłony, rozkaz, odległość'], E3: ['rozkazy floty: bieżący, kolejka, gotowość do skoku'],
-    A: [['w szyku'], ['jednostka uszkodzona'], ['brak łączności'], ['flota gotowa do skoku'], ['wróg w zasięgu'], ['rozkaz potwierdzony']],
-    K: [['SZYK:\nKLIN'], ['SZYK:\nLINIA'], ['SZYK:\nOBRONNY'], ['SZYK:\nROZPROSZ'], ['TRZYMAJ\nSZYK'],
-      ['ZA\nFLAGOWCEM'], ['ATAKUJ\nCEL'], ['OSŁANIAJ\nFLAGOWCA'], ['WOLNY\nOGIEŃ'], ['WSTRZYMAJ\nOGIEŃ'],
-      ['WYBIERZ\nJEDNOSTKĘ'], ['ROZKAZ\nJEDNOSTCE'], ['ODŁĄCZ'], ['DOŁĄCZ'], ['RAPORT\nFLOTY']],
-    T1: ['synchronizacja z hipernapędem: skok ISD = skok floty'], T2: ['synchronizacja z kontrolą ognia: cel L5 = cel floty'],
-    R1: ['osłonięty: ODWRÓT FLOTY'], R2: ['osłonięty: ATAK GENERALNY'] },
-  P1: { typ: 'H', nazwa: 'Dowodzenie', miejsce: 'ściana mostka · 7',
-    SL: ['gotowość bojowa: pokój → gotowość → alarm'], SP: ['próg alarmów automatycznych'],
-    E1: ['sytuacja okrętu: zasilanie, osłony, uszkodzenia, cel, zagrożenia'], E2: ['obsada mostka: pulpity, gracze, uprawnienia'], E3: ['dziennik: rozkazy, odmowy, komunikaty MG'],
-    A: [['alarm bojowy'], ['kadłub krytyczny'], ['wróg w zasięgu'], ['wiadomość dowództwa'], ['pulpit bez obsady'], ['autopilot']],
-    K: [['ALARM\nBOJOWY'], ['ALARM\nŻÓŁTY'], ['ODWOŁAJ\nALARM'], ['NADAJ\nUPRAWNIENIA'], ['ODBIERZ\nUPRAWNIENIA'],
-      ['PIERWSZY\nOFICER'], ['OBSADA\nAUTO', , 'wolne pulpity obsługuje załoga NPC'], ['PODGLĄD\nPULPITU'], ['CEL\nOKRĘTU', , 'wspólny cel dla L5, L4 i L6'], ['KOMUNIKAT\nDO ZAŁOGI'],
-      ['RAPORT\nSTANU'], ['POŁĄCZ Z\nDOWÓDZTWEM'], ['ODPRAWA'], ['DZIENNIK:\nWPIS'], ['PRZEJMIJ\nPULPIT']],
-    T1: ['rozkazy kapitana wymagają potwierdzenia stanowiska'], T2: ['cisza emisyjna (radar i sensory bierne, łączność tylko odbiór)'],
-    R1: ['osłonięty: PRZEJĘCIE STERU'], R2: ['osłonięty: OPUŚCIĆ OKRĘT'] },
-  P2: { typ: 'H', nazwa: 'Orbita i planeta', miejsce: 'ściana mostka · 8',
-    SL: ['wysokość orbity zadana'], SP: ['skupienie ostrzału: precyzyjny … strefowy'],
-    E1: ['planeta: teren, miasta, lądowiska, cele naziemne, strefy zakazu (dotyk)'], E2: ['orbita: wysokość, okres, ślad, przelot nad celem'], E3: ['skan powierzchni: obrona, tarcze, ruch w atmosferze'],
-    A: [['orbita stabilna'], ['nad celem'], ['tarcza planetarna'], ['obrona naziemna celuje'], ['cywile w strefie'], ['zgoda kapitana']],
-    K: [['WEJDŹ NA\nORBITĘ'], ['ORBITA\nNISKA'], ['ORBITA\nWYSOKA'], ['NAD\nCELEM'], ['SKANUJ\nPOWIERZCHNIĘ'],
-      ['OZNACZ\nCEL'], ['WSPARCIE\nDESANTU'], ['OSTRZAŁ\nPRECYZYJNY'], ['OSTRZAŁ\nSTREFOWY'], ['WSTRZYMAJ\nOSTRZAŁ'],
-      ['BLOKADA\nPLANETY'], ['WEZWIJ DO\nPODDANIA'], ['KORYTARZ\nLĄDOWAŃ'], ['PROGNOZA\nPRZELOTU'], ['RAPORT\nPLANETY']],
-    T1: ['synchronizacja z desantem: cele oddziałów na liście celów'], T2: ['synchronizacja z kontrolą ognia: baterie dolne na cele naziemne'],
-    R1: ['osłonięty: BOMBARDOWANIE ORBITALNE'], R2: ['osłonięty: PRZEBIJ TARCZĘ'] },
-  P5: { typ: 'H', nazwa: 'Wywiad i nasłuch', miejsce: 'ściana mostka · 11',
-    SL: ['nośna: strojenie częstotliwości'], SP: ['pasmo / czułość odbiornika'],
-    E1: ['mapa sygnałów: źródła emisji, namiary, triangulacja (dotyk)'], E2: ['widmo: nośna, demodulacja, dekodowanie, szyfr'], E3: ['kartoteka: jednostki, przechwycenia, odszyfrowania'],
-    A: [['sygnał wykryty'], ['sygnał trzyma'], ['odszyfrowano'], ['namierzają nas'], ['transmisja szyfrowana'], ['sygnał awaryjny']],
-    K: [['STROJENIE\nAUTO'], ['ETAP:\nNOŚNA'], ['ETAP:\nDEMODULACJA'], ['ETAP:\nDEKODOWANIE'], ['ETAP:\nSZYFR'],
-      ['NAMIAR'], ['TRIANGU-\nLACJA'], ['IDENTYFIKUJ'], ['PRZECHWYĆ'], ['DO\nKARTOTEKI'],
-      ['ZAKŁÓCAJ\nWROGA'], ['PRZEKAŻ\nDOWÓDZTWU'], ['ARCHIWUM'], ['ŚLEDZTWO'], ['RAPORT\nWYWIADU']],
-    T1: ['synchronizacja z sensorami (LP6)'], T2: ['synchronizacja z łącznością (LP4)'],
-    R1: ['osłonięty: ZAGŁUSZANIE PEŁNE'], R2: ['osłonięty: FAŁSZYWY TRANSPONDER'] },
-  P6: { typ: 'H', nazwa: 'Bezpieczeństwo pokładu', miejsce: 'ściana mostka · 12',
-    SL: ['poziom dostępu między sekcjami'], SP: ['atmosfera wybranej sekcji'],
-    E1: ['plan pokładów: sekcje, postacie, intruzi, grodzie, szturmowcy (dotyk)'], E2: ['kamera wybranego pomieszczenia'], E3: ['oddziały pokładowe i areszt'],
-    A: [['intruz'], ['abordaż'], ['grodzie zamknięte'], ['alarm hangaru'], ['areszt'], ['sekcja bez powietrza']],
-    K: [['ZAMKNIJ\nSEKCJĘ'], ['OTWÓRZ\nSEKCJĘ'], ['KAMERA\n←'], ['KAMERA\n→'], ['ŚLEDŹ\nPOSTAĆ'],
-      ['ODDZIAŁ DO\nSEKCJI'], ['PRZESZUKAJ'], ['ZATRZYMAJ'], ['ODEPRZYJ\nABORDAŻ'], ['BLOKADA\nWIND'],
-      ['KODY\nDOSTĘPU'], ['SPIS\nZAŁOGI'], ['ALARM\nWEWNĘTRZNY'], ['INTERKOM'], ['RAPORT\nBEZPIECZ.']],
-    T1: ['synchronizacja z kontrolą uszkodzeń (grodzie, LP1)'], T2: ['synchronizacja z kontrolą lotów (hangar, PP1)'],
-    R1: ['osłonięty: ODETNIJ POWIETRZE'], R2: ['osłonięty: LOCKDOWN OKRĘTU'] },
-  // lewy dok
-  LP5: { typ: 'V', nazwa: 'Turbolasery · bateria lewa', miejsce: 'lewy dok · 5', ...NAPISY_TL('lewej', 'Lewa', 'lewej') },
-  LP6: { typ: 'V', nazwa: 'Sensory', miejsce: 'lewy dok · 6', konsola: 'Sensory',
-    SL: ['moc skanu (maks.)', 'suwak: maksymalna moc skanu'], SP: ['zasięg skanu nadprzestrzeni J (koszt k·J^1,618)', 'suwak: zasięg J skanu nadprzestrzeni'],
-    E1: ['skan: przestrzeń normalna i nadprzestrzeń', 'EKRAN SKANU'],
-    K: [['SKANUJ', 'SKANUJ'], ['SKAN Hz\nCELU', 'skan Hz celu (wybór grupy)'], ['Hz CELU →\nKONTR. OGNIA', 'wyślij Hz celu do kontroli ognia'], ['Hz CELU →\nOSŁONY', 'wyślij Hz celu do konsoli osłon'],
-      ['ZAKŁÓCANIE', 'zakłócanie (walka elektroniczna)']],
-    R1: ['osłonięty: WZMOCNIJ SKAN NADPRZESTRZENI', 'wzmocnij skan nadprzestrzeni'],
-    T1: ['tryb aktywny (emisja) / bierny', 'tryb aktywny (emisja)'] },
-  LP1: { typ: 'V', nazwa: 'Kontrola uszkodzeń', miejsce: 'lewy dok · 1', SL: ['priorytet napraw'], SP: ['moc ekip naprawczych'], E1: ['sekcje kadłuba: uszkodzenia, pożary, ekipy naprawcze'],
-    A: [['uszkodzenia krytyczne'], ['pożar na pokładzie'], ['ekipy w drodze']],
-    K: [['EKIPA\nDO SEKCJI'], ['GAŚ\nPOŻAR'], ['ODCIĘCIE\nSEKCJI'], ['RAPORT\nSTRAT']], R1: ['osłonięty: ZAMKNIJ GRODZIE'], T1: ['naprawy automatyczne'] },
-  LP2: { typ: 'V', nazwa: 'Grawitacja i blokada', miejsce: 'lewy dok · 2', konsola: 'Grawitacja',
-    SL: ['siła pola pokładowego (maks.)', 'suwak: maksymalna siła pola pokładowego'], SP: ['moc blokady Anchor/Lock (maks.)', 'suwak: maksymalna moc blokady'],
-    E1: ['blokada: referencja, pozycja, stabilność', 'EKRAN: REFERENCJA'],
-    K: [['WYBIERZ\nODNIESIENIE', 'wybierz ciało / punkt odniesienia'], ['USTAW\nPOZYCJĘ', 'ustaw pozycję względem odniesienia'], ['TRYB\nANCHOR/LOCK', 'tryb Anchor / Lock'], ['WYRÓWNAJ\nPOLE', 'wyrównaj pole w sekcjach']],
-    R1: ['osłonięty: ZAŁÓŻ / ZWOLNIJ BLOKADĘ', 'ZAŁÓŻ / ZWOLNIJ BLOKADĘ'], T1: ['synchronizacja z reaktorem (zasilanie pokładowe)', 'synchronizacja z reaktorem'] },
-  LP3: { typ: 'V', nazwa: 'Hipernapęd', miejsce: 'lewy dok · 3', SL: ['przydział mocy do hipernapędu'], SP: ['skan nadprzestrzeni (zasięg)'], E1: ['trasa skoku, wyliczenie komputera nawigacyjnego, ETA'],
-    A: [['wyliczanie'], ['gotowy do skoku'], ['napęd w nadprzestrzeni']],
-    K: [['WYLICZ\nSKOK'], ['ANULUJ\nWYLICZENIE'], ['CEL\nSKOKU'], ['FLOTA\nW SKOKU']], R1: ['osłonięty: SKOK'], T1: ['awaryjne wyjście ze skoku'] },
-  LP4: { typ: 'V', nazwa: 'Łączność', miejsce: 'lewy dok · 4', SL: ['moc nadajnika'], SP: ['czułość odbiornika'], E1: ['łączność: kanały, wiadomości floty, holonet'],
-    A: [['wiadomość przychodząca'], ['kanał szyfrowany'], ['zakłócenia']],
-    K: [['ODBIERZ'], ['NADAJ'], ['KANAŁ\nFLOTY'], ['KANAŁ\nOGÓLNY'], ['SZYFRUJ'], ['ALARM\nOGÓLNY']] },
-  // prawy dok
-  PP1: { typ: 'V', nazwa: 'Kontrola lotów', miejsce: 'prawy dok · 1', SL: ['tempo podejść'], SP: ['odstęp lądowań'], E1: ['ruch przy hangarze: podejścia, kolejka lądowań, starty'],
-    A: [['hangar wolny'], ['podejście'], ['zakaz lądowań']],
-    K: [['ZGODA NA\nLĄDOWANIE'], ['ZGODA NA\nSTART'], ['KOLEJKA'], ['WSTRZYMAJ\nRUCH'], ['PROMIEŃ\nNAPROWADZ.'], ['ALARM\nHANGARU']] },
-  PP2: { typ: 'V', nazwa: 'Promienie ściągające', miejsce: 'prawy dok · 2', SL: ['moc lewego promienia'], SP: ['moc prawego promienia'], E1: ['promienie ściągające: cele w zasięgu, chwyt, holowanie'],
-    A: [['cel uchwycony'], ['przeciążenie'], ['holowanie']],
-    K: [['CHWYĆ\nCEL'], ['PUŚĆ\nCEL'], ['HOLUJ'], ['DO\nHANGARU']], R1: ['osłonięty: UNIERUCHOM CEL'], T1: ['awaryjne zwolnienie'] },
-  PP3: { typ: 'V', nazwa: 'Działa jonowe', miejsce: 'prawy dok · 3', konsola: 'Kontrola ognia',
-    SL: ['natężenie wiązki jonowej', 'suwak: natężenie wiązki jonowej'],
-    E1: ['stan baterii i dział jonowych', 'stan baterii i dział jonowych'],
-    K: [['CEL DZIAŁ\nJONOWYCH', 'przydziel cel działom jonowym'], ['OBEZWŁADNIENIE', 'tryb: obezwładnienie'], ['WYRÓWNAJ\nNA CEL', 'wyrównaj baterie na cel'], ['TEMPO\n= REAKTOR', 'równaj tempo ognia z mocą reaktora']],
-    R1: ['osłonięty: WZMOCNIJ DZIAŁA JONOWE', 'wzmocnij działa jonowe'], T1: ['synchronizacja z konsolą sensorów', 'synchronizacja z konsolą sensorów'] },
-  PP4: { typ: 'V', nazwa: 'Obrona punktowa', miejsce: 'prawy dok · 4', konsola: 'Turbolasery',
-    SL: ['kąt pokrycia dziobowych działek', 'suwak: kąt pokrycia dziobowych działek PDLC'], SP: ['kąt pokrycia rufowych działek', 'suwak: kąt pokrycia rufowych działek PDLC'],
-    E1: ['sektory obrony punktowej, nadlatujące myśliwce'],
-    K: [['WZM.\nDZIÓB', 'wzmocnij dziobowe działka PDLC'], ['WZM.\nRUFA', 'wzmocnij rufowe działka PDLC'], ['WZM.\nLEWE', 'wzmocnij lewe boczne działka PDLC'], ['WZM.\nPRAWE', 'wzmocnij prawe boczne działka PDLC'],
-      ['WZM.\nDÓŁ', 'wzmocnij dolne działka PDLC'], ['IFF\nMYŚLIWCE', 'synchronizacja lewych PDLC z konsolą myśliwców']] },
-  PP5: { typ: 'V', nazwa: 'Turbolasery · bateria prawa', miejsce: 'prawy dok · 5', ...NAPISY_TL('prawej', 'Prawa', 'prawej') },
-  PP6: { typ: 'V', nazwa: 'Myśliwce', miejsce: 'prawy dok · 6', konsola: 'Myśliwce',
-    SL: ['liczba kluczy do poderwania (maks.)', 'suwak: maksymalna liczba kluczy do poderwania'], SP: ['tempo taśmociągu (maks.)', 'suwak: maksymalne tempo taśmociągu'],
-    E1: ['piloci, załoga, taśmociąg', 'EKRAN: PILOCI'],
+    T2: ['synchronizacja IFF z konsolą myśliwców', 'synchronizacja IFF z konsolą myśliwców'],
+    R1: ['osłonięty: WZMOCNIJ NADAJNIK (zasięg)', 'wzmocnij nadajnik (zasięg)'], R2: ['osłonięty: WZMOCNIJ ODBIORNIK (czułość)', 'wzmocnij odbiornik (czułość)'] },
+  P4: { typ: 'H', nazwa: 'Hiperprzestrzeń', miejsce: 'ściana mostka · 10',
+    SL: ['moc hipernapędu (nowe)'], SP: ['zasięg wyliczenia skoku (nowe)'],
+    E2: ['baza celów: KOMPUTER POKŁADOWY (zawsze) · HOLOLINK (tylko planety, które okręt może widzieć)'],
+    E1: ['mapa galaktyki — nawigacja jak w aplikacji Mapa galaktyki (nowe)'], E3: ['trasa skoku, czas, ETA (nowe)'],
+    K: [['KOMPUTER\nPOKŁADOWY', , 'cele z komputera pokładowego'], ['HOLOLINK', , 'cele z HOLOLINK (z widocznością planet)'], ['WYBIERZ\nCEL'], ['WYLICZ\nSKOK'], ['ANULUJ'],
+      ['POPRZEDNI\nCEL'], ['NASTĘPNY\nCEL'], ['TRASA\nNA MAPIE'], ['ZGODA\nKAPITANA', , 'skok wymaga zgody kapitana'], ['RAPORT\nSKOKU']],
+    T1: ['awaryjne wyjście ze skoku'], T2: ['blokada skoku w walce'], R1: ['osłonięty: SKOK'] },
+  P5: { typ: 'H', nazwa: 'Kontrola jonu', miejsce: 'ściana mostka · 11', konsole: ['Kontrola ognia', 'Turbolasery'],
+    SL: ['natężenie wiązki jonowej', 'suwak: natężenie wiązki jonowej'], SP: ['Hz prawej wieży jonowej (nowe)'],
+    E2: ['lewa wieża jonowa', 'Lewa bateria jonowa'], E1: ['radar z celami — cel wspólny z L6', 'wskazanie celu: siatka taktyczna'], E3: ['prawa wieża jonowa', 'Prawa bateria jonowa'],
+    A: [['lewa wieża jonowa', 'Lewa bateria jonowa'], ['tryb: obezwładnienie', 'tryb: obezwładnienie (działa jonowe)'], ['cele z sensorów', 'synchronizacja z konsolą sensorów'],
+      ['prawa wieża jonowa', 'Prawa bateria jonowa'], ['IFF myśliwców', 'synchronizacja z konsolą dowodzenia myśliwcami (IFF)'], ['ogień ciągły (nowe)']],
+    K: [['CEL Z\nRADARU', 'przydziel cel działom jonowym'], ['OBEZWŁAD-\nNIENIE', 'tryb: obezwładnienie'], ['WYRÓWNAJ\nNA CEL', 'wyrównaj baterie na cel'],
+      ['TEMPO\n= REAKTOR', 'równaj tempo ognia z mocą reaktora'], ['WZMOCNIJ\nJONY', 'wzmocnij działa jonowe'],
+      ['OGIEŃ\nLEWA'], ['OGIEŃ\nPRAWA'], ['SALWA\nOBU WIEŻ'], ['WSTRZYMAJ\nOGIEŃ'], ['RAPORT\nTRAFIEŃ'],
+      ['CEL:\nOSŁONY', , 'trafienie zbija osłony celu'], ['CEL:\nSILNIKI'], ['CEL:\nBROŃ'], ['CEL:\nREAKTOR'], ['SYNC\nWIEŻ']],
+    T1: ['synchronizacja z konsolą sensorów', 'synchronizacja z konsolą sensorów'], T2: ['synchronizacja IFF z myśliwcami', 'synchronizacja z konsolą dowodzenia myśliwcami (IFF)'],
+    R1: ['osłonięty: WZMOCNIJ DZIAŁA JONOWE', 'wzmocnij działa jonowe'], R2: ['osłonięty: OGIEŃ CIĄGŁY (nowe)'] },
+  P6: { typ: 'H', nazwa: 'Zarządzanie myśliwcami', miejsce: 'ściana mostka · 12', konsole: ['Myśliwce'],
+    SL: ['klucze do poderwania (maks.; 18 kluczy × 4 TIE)', 'suwak: maksymalna liczba kluczy do poderwania'], SP: ['tempo taśmociągu (maks.)', 'suwak: maksymalne tempo taśmociągu'],
+    E2: ['taśmociąg lewego pokładu: kolejka i ETA', 'taśmociąg lewego pokładu'], E1: ['piloci, załoga, klucze: hangar · w locie · walka · straty', 'EKRAN: PILOCI'],
+    E3: ['taśmociąg prawego pokładu: kolejka i ETA', 'taśmociąg prawego pokładu'],
+    A: [['alarm normalny (1 klucz gotowy)', 'ALARM: normalny'], ['alarm żółty (4 klucze gotowe)', 'ALARM: żółty'], ['alarm czerwony (wszystkie klucze)', 'ALARM: czerwony'],
+      ['IFF z kontrolą ognia', 'synchronizacja IFF z kontrolą ognia'], ['cele z sensorów', 'synchronizacja z sensorami'], ['klucz bez rozkazu chroni okręt (nowe)']],
     K: [['START', 'START'], ['START\nLEWY', 'start klucza (lewy pokład)'], ['START\nPRAWY', 'start klucza (prawy pokład)'], ['PRZECHWYĆ', 'kurs przechwycenia'],
-      ['POWRÓT\nLEWY', 'powrót do hangaru (lewy pokład)'], ['POWRÓT\nPRAWY', 'powrót do hangaru (prawy pokład)']] },
+      ['ROZKAZ\nKLUCZA', 'rozkaz klucza', 'rozkaz klucza: patrol · ochrona · atak · skan'],
+      ['CHROŃ\nOKRĘT', , 'rozkaz: chroń okręt (nowe)'], ['ATAK', , 'rozkaz: atak na cel wspólny (nowe)'], ['POWRÓT\nLEWY', 'powrót do hangaru (lewy pokład)'],
+      ['POWRÓT\nPRAWY', 'powrót do hangaru (prawy pokład)'], ['WSTRZYMAJ\nZAWRÓĆ', 'wstrzymaj / zawróć'],
+      ['ALARM\nNORMALNY', 'ALARM: normalny'], ['ALARM\nŻÓŁTY', 'ALARM: żółty'], ['ALARM\nCZERWONY', 'ALARM: czerwony'], ['WEZWIJ\nZAŁOGĘ', 'wezwij załogę i pilotów'],
+      ['NASTĘPNY\nKLUCZ', , 'wybór klucza 1–18 (nowe)']],
+    T1: ['synchronizacja IFF z kontrolą ognia', 'synchronizacja IFF z kontrolą ognia'], T2: ['synchronizacja z sensorami (Hz celów)', 'synchronizacja z sensorami (Hz celów)'],
+    R1: ['osłonięty: WZMOCNIJ TAŚMOCIĄG LEWY', 'wzmocnij taśmociąg lewego pokładu'], R2: ['osłonięty: WZMOCNIJ TAŚMOCIĄG PRAWY', 'wzmocnij taśmociąg prawego pokładu'] },
 };
 
-// Pulpity prowizoryczne: { id: { W, H, typ, prowizorka, elementy } } i wiązania { id: { konsola, e: { kod: tekst } } }.
+// Reaktory pomocnicze P1–P3 na grafice reaktora głównego (kody elementów L1). Ciepło, żyły i przegrzanie — jak L1
+// (mostek_isd.js); siatka E1 — moc tego reaktora.
+const REAKTOR_POM = (nr, n, hz, siatka, nazwaR, suwak, wzm, sp, f, k) => ({ typ: 'H', grafika: 'L1', nazwa: n, miejsce: `ściana mostka · ${nr}`,
+  konsole: ['Reaktory'], reaktor: { hz, siatka, nazwa: nazwaR, suwak },
+  el: {
+    E1: [`${nazwaR}: siatka ${siatka} lampek (maks. ${hz} Hz) — świeci tyle, ile mocy`],
+    SL: [`moc reaktora (0–${hz} Hz)`, suwak], SP: sp,
+    F1: f[0], F2: f[1], F3: f[2],
+    A1: ['ciepło rdzenia: zielona / żółta / czerwona'], A2: ['dławienie rdzenia (70% mocy)'], L: ['rdzeń gotowy'],
+    E3: ['podgląd przegrzania: ciepło, progi dławienia, przebieg'],
+    ...Object.fromEntries(k.map(([napis, wiaz, opis], i) => [`K${i + 1}`, [opis || napis.replace(/\n/g, ' '), wiaz, napis]])),
+    B1: ['START reaktora (nowe)', , 'START'], B2: ['STOP reaktora (nowe)', , 'STOP'], T: ['reaktor: WŁ / WYŁ (nowe)'],
+    R1: [`osłonięty: WZMOCNIJ — ${nazwaR.toLowerCase()}`, wzm], R2: ['osłonięty: awaryjny zrzut ciepła'],
+  } });
+DEF.P1 = REAKTOR_POM(7, 'Reaktor uzbrojenia', 900, '30 × 30', 'Reaktor pomocniczy uzbrojenia', 'suwak: maksymalna moc reaktora pomocniczego uzbrojenia',
+  'wzmocnij reaktor pomocniczy uzbrojenia', ['przydział mocy dla turbolaserów', 'suwak: przydział mocy dla turbolaserów'],
+  [['przydział mocy dla dział jonowych', 'suwak: przydział mocy dla dział jonowych'], ['rezerwa mocy na salwę', 'suwak: rezerwa mocy na salwę'], ['rozdział rdzenia: broń', 'suwak: rozdział mocy rdzenia — broń']],
+  [['WZMOCNIJ\nREAKTOR', 'wzmocnij reaktor pomocniczy uzbrojenia'], ['ZASIL\nLEWĄ', 'synchronizacja reaktora uzbrojenia z lewą baterią', 'zasilanie lewej baterii turbolaserów'],
+    ['ZASIL\nPRAWĄ', 'synchronizacja reaktora uzbrojenia z prawą baterią', 'zasilanie prawej baterii turbolaserów'],
+    ['SYNC\nZ RDZENIEM', 'synchronizacja reaktora uzbrojenia z reaktorem głównym'], ['WYRÓWNAJ\nBATERIE', 'wyrównaj zasilanie baterii'],
+    ['WZM. LEWA\nBURTA', 'wzmocnij zasilanie lewej burty'], ['WZM. PRAWA\nBURTA', 'wzmocnij zasilanie prawej burty'],
+    ['WYRÓWNAJ\nREAKTORY', 'wyrównaj obciążenie reaktorów'], ['WYRÓWNAJ\nMOC', 'wyrównaj dystrybucję mocy']]);
+DEF.P2 = REAKTOR_POM(8, 'Reaktor osłon', 1800, '60 × 30', 'Przedni reaktor pomocniczy', 'suwak: moc przedniego reaktora pomocniczego',
+  'wzmocnij przedni reaktor pomocniczy', ['przydział mocy dla osłon', 'suwak: przydział mocy dla osłon'],
+  [['rozdział rdzenia: osłony', 'suwak: rozdział mocy rdzenia — osłony'], ['rezerwa mocy awaryjnej', 'suwak: rezerwa mocy awaryjnej'], ['przydział mocy dla hipernapędu', 'suwak: przydział mocy dla hipernapędu']],
+  [['WZMOCNIJ\nREAKTOR', 'wzmocnij przedni reaktor pomocniczy'], ['SYSTEMY →\nPRZEDNI', 'przełącz systemy podstawowe na przedni reaktor'],
+    ['SYNC GEN\n→ OSŁONY', 'synchronizacja generatora z konsolą osłon'], ['SYNC\nZ RDZENIEM', 'synchronizacja reaktora głównego z reaktorami pomocniczymi'],
+    ['WZM. LEWA\nBURTA', 'wzmocnij zasilanie lewej burty'], ['WZM. PRAWA\nBURTA', 'wzmocnij zasilanie prawej burty'],
+    ['WYRÓWNAJ\nREAKTORY', 'wyrównaj obciążenie reaktorów'], ['WYRÓWNAJ\nMOC', 'wyrównaj dystrybucję mocy'], ['ZASIL OBA\nGENERATORY', , 'zasilanie obu generatorów osłon (nowe)']]);
+DEF.P3 = REAKTOR_POM(9, 'Reaktor awaryjny silników', 900, '30 × 30', 'Zapasowy reaktor silników', 'suwak: moc zapasowego reaktora silników',
+  'wzmocnij zapasowy reaktor silników', ['przydział mocy dla silników', 'suwak: przydział mocy dla silników jonowych'],
+  [['rozdział rdzenia: silniki', 'suwak: rozdział mocy rdzenia — silniki'], ['rezerwa mocy awaryjnej', 'suwak: rezerwa mocy awaryjnej'], ['przydział mocy dla hipernapędu', 'suwak: przydział mocy dla hipernapędu']],
+  [['WZMOCNIJ\nREAKTOR', 'wzmocnij zapasowy reaktor silników'], ['SILNIKI →\nZAPAS', 'przełącz silniki na zasilanie zapasowe'],
+    ['SYNC\nŚRODKOWY', 'synchronizacja zapasowego reaktora z silnikiem głównym środkowym'], ['SYNC GEN\n→ SILNIKI', 'synchronizacja generatora z konsolą silników'],
+    ['SYNC\nZ RDZENIEM', 'synchronizacja reaktora głównego z reaktorami pomocniczymi'], ['WYRÓWNAJ\nREAKTORY', 'wyrównaj obciążenie reaktorów'],
+    ['WYRÓWNAJ\nMOC', 'wyrównaj dystrybucję mocy'], ['ZASIL\nMANEWROWE', , 'zasilanie silników manewrowych (nowe)'], ['ZASIL\nŚRODKOWY', , 'zasilanie środkowego silnika (nowe)']]);
+
+// Obrona punktowa: 12 jednakowych konsol po 5 szybkich działek (LP1–LP6 lewa burta od dziobu, PP1–PP6 prawa), na grafice
+// LP5 / PP5. Numery działek w grze: lewa 101–130, prawa 131–160 (narzedzia/mostek/dane/uzbrojenie.py). Suwak = rozpiętość
+// stożka grupy PDLC tej części burty; ekran, lampki i klawisze działek — mostek_isd.js (OBRONA).
+export const OBRONA_ISD = {};
+for (const [b, burta, nr0, grupy] of [['L', 'lewa', 101, [['lewych przednich', 'lewe przednie'], ['lewych bocznych', 'lewe boczne'], ['rufowych', 'rufowe']]],
+  ['P', 'prawa', 131, [['prawych przednich', 'prawe przednie'], ['prawych bocznych', 'prawe boczne'], ['rufowych', 'rufowe']]]]) {
+  for (let i = 1; i <= 6; i++) {
+    const id = `${b}P${i}`, od = nr0 + 5 * (i - 1), [gD, gM] = grupy[Math.floor((i - 1) / 2)];
+    OBRONA_ISD[id] = { burta: b, nr: [od, od + 1, od + 2, od + 3, od + 4] };
+    DEF[id] = { typ: 'V', grafika: `${b}P5`, nazwa: `Obrona ${b}${i}`, miejsce: `${burta === 'lewa' ? 'lewy' : 'prawy'} dok · ${i}`, konsole: ['Turbolasery'],
+      SL: [`rozpiętość stożka działek ${od}–${od + 4} (grupa ${gM})`, `suwak: kąt pokrycia ${gD} działek PDLC`],
+      E1: [`burta ${burta}: działka ${od}–${od + 4}, stożki ognia; dotyk na ekranie = centrum skupienia ognia`],
+      A: [0, 1, 2, 3, 4].map((k) => [`działko ${od + k}: gotowe / wyłączone`]),
+      K: [0, 1, 2, 3, 4].map((k) => [`DZIAŁKO\n${od + k}`, , `działko ${od + k}: włącz / wyłącz`]),
+      R1: [`osłonięty: WZMOCNIJ DZIAŁKA (${gM})`, `wzmocnij ${gM} działka PDLC`] };
+  }
+}
+
+// Pulpity: { id: { W, H, typ, grafika, prowizorka, elementy } } i wiązania { id: { konsole, e: { kod: tekst } } }.
 export const PROWIZORKA_ISD = {};
 export const WIAZANIA_PROWIZORKA = {};
+export const REAKTORY_POM = {};
 for (const [id, d] of Object.entries(DEF)) {
   const H = d.typ === 'H';
-  PROWIZORKA_ISD[id] = { ...(H ? POZ : PION), typ: d.typ, nazwa: d.nazwa, miejsce: d.miejsce, prowizorka: true, wzor: true, tresc: 2,
-    obudowa: H ? OBUD_POZ : OBUD_PION, elementy: H ? poziomy(d) : pionowy(d) };
+  const elementy = d.el ? Object.entries(d.el).map(([kod, [opis, , napis]]) => ({ kod, opis, ...(napis ? { napis } : {}) })) : H ? poziomy(d) : pionowy(d);
+  PROWIZORKA_ISD[id] = { ...(H ? POZ : PION), typ: d.typ, grafika: d.grafika || id, nazwa: d.nazwa, miejsce: d.miejsce, prowizorka: true, wzor: true, tresc: 2,
+    obudowa: H ? OBUD_POZ : OBUD_PION, elementy };
   const e = {};
-  for (const k of ['SL', 'SP', 'E1', 'E2', 'E3', 'R1', 'R2', 'T1', 'T2']) if (d[k]?.[1]) e[k] = d[k][1];
-  (d.A || []).forEach((x, i) => { if (x[1]) e[`A${i + 1}`] = x[1]; });
-  (d.K || []).forEach((x, i) => { if (x[1]) e[`K${i + 1}`] = x[1]; });
-  if (d.konsola) WIAZANIA_PROWIZORKA[id] = { konsola: d.konsola, e };
+  if (d.el) for (const [kod, [, w]] of Object.entries(d.el)) { if (w) e[kod] = w; }
+  else {
+    for (const k of ['SL', 'SP', 'E1', 'E2', 'E3', 'R1', 'R2', 'T1', 'T2']) if (d[k]?.[1]) e[k] = d[k][1];
+    (d.A || []).forEach((x, i) => { if (x[1]) e[`A${i + 1}`] = x[1]; });
+    (d.K || []).forEach((x, i) => { if (x[1]) e[`K${i + 1}`] = x[1]; });
+  }
+  if (d.konsole) WIAZANIA_PROWIZORKA[id] = { konsole: d.konsole, e };
+  if (d.reaktor) REAKTORY_POM[id] = d.reaktor;
 }

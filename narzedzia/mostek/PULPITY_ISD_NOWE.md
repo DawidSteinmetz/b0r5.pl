@@ -33,3 +33,20 @@ do_grafiki/gotowe_fotorealistyczne (poza gitem) mają dawne numery.
 - L1: kto ustala PIN resetu (kapitan? MG?) i co dokładnie robi reset (rozruch od zera, utrata mocy na czas rozruchu?).
 - L5: dziś w danych każde stanowisko turbolasera ma 3600 Hz (uzbrojenie.py) — nowy model: wieżyczka 900 Hz
   (8 × 100 + 100 chłodzenie), bateria 4 wieżyczki = 3600 Hz; czyli 8 wieżyczek = 2 baterie (lewa i prawa).
+
+## Reforma mostka (zrobione 05|12|16)
+
+Plan: narzedzia/mostek/pulpity_isd_plan.xlsx (arkusz użytkownika z propozycjami). Stare konsole spoza planu (Desant, Flota,
+Dowodzenie, Orbita, Wywiad, Bezpieczeństwo, Kontrola lotów, Promienie, Łączność, Kontrola uszkodzeń, Grawitacja, Sensory)
+zniknęły z mostka ISD — nie są nigdzie przeniesione.
+
+| Pulpit | Konsola | Grafika | Mechanika |
+|---|---|---|---|
+| L1–L4 | Reaktor główny, Osłony, Silniki, Nawigacja | własna | jak dotąd |
+| L5 | Kontrola ognia | P1 (3 ekrany) | Kontrola ognia + Turbolasery: baterie po bokach, radar w środku |
+| L6 | Radar | własna | Radar; skale UKŁAD / KWADRAT / GALAKTYKA — nowe, bez mechaniki |
+| P1–P3 | Reaktor uzbrojenia / osłon / awaryjny silników | L1 | Reaktory: siatka mocy 30 × 30 / 60 × 30 / 30 × 30; START / STOP — nowe |
+| P4 | Hiperprzestrzeń | własna | bez mechaniki (do zrobienia: nawigacja jak w Mapie galaktyki) |
+| P5 | Kontrola jonu | własna | Kontrola ognia + Turbolasery (wieże jonowe) |
+| P6 | Zarządzanie myśliwcami | własna | Myśliwce; CHROŃ OKRĘT / ATAK / wybór klucza — nowe |
+| LP1–LP6, PP1–PP6 | Obrona L1–L6, P1–P6 (działka 101–130, 131–160) | LP5 / PP5 | suwak = kąt pokrycia grupy PDLC, osłona = wzmocnienie grupy (Turbolasery); centrum skupienia i wyłączanie działek — stan konsoli, bez serwera |

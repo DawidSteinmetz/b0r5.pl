@@ -12,10 +12,10 @@ import { scenaISD, pulpitISD, OBCHOD_ISD } from './mostek_isd.js';
 
 // Nowe pulpity mostka ISD (mostek_isd.js — te same co na mostku w grze: tła, przyciski, funkcje) zamiast starych konsol
 // 13×7 tam, gdzie już są gotowe; pozostałe stanowiska zostają na starych konsolach. Nazwa stanowiska (przydziały) bez zmian.
-// Prowizorki (mostek_isd_prowizorka.js): Radar, Sensory, Kontrola ognia, Myśliwce, Grawitacja. Turbolasery zostają na starej
-// konsoli — w nowym układzie to trzy pulpity (LP5, PP5, obrona punktowa PP4), a w symulacji jedno stanowisko.
+// Reforma mostka (mostek_isd_prowizorka.js): Kontrola ognia — L5, Radar — L6, Myśliwce — P6. Turbolasery, Sensory
+// i Grawitacja zostają w symulacji na starych konsolach (na mostku: baterie na L5, obrona punktowa na LP / PP).
 const NOWE_ISD = { Reaktory: 'L1', 'Osłony': 'L2', Silniki: 'L3', Nawigacja: 'L4',
-  Radar: 'P4', Sensory: 'LP6', 'Kontrola ognia': 'L5', 'Myśliwce': 'PP6', Grawitacja: 'LP2' };
+  'Kontrola ognia': 'L5', Radar: 'L6', 'Myśliwce': 'P6' };
 const klasaISD = (profil) => String(profil || '').trim().replace(/[\s-]+/g, '_').toUpperCase() === 'ISD_I';
 import { OdtwarzaczDzwiekow } from '../rdzen/odtwarzacz_dzwiekow.js';
 

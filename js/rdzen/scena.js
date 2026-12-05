@@ -18,6 +18,7 @@
 
 import { cienNaKsiezycu, dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
 import { promienOrbity, promienDolotu, NISKA_ORBITA_KM, recznyStan } from './orbity.js';
+import { drogaZCzasu, postepKordonu } from './kordon.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
@@ -432,7 +433,8 @@ export function utworzScene(canvas) {
     if (l && !l.k0 && l.planeta && v.cykl && !v.slonce && v.wysokosc_km != null) {
       const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
       if (t < l.od || t >= l.do) return v;
-      const f = (t - l.od) / Math.max(1, l.do - l.od);
+      // Kordon grawitacyjny: w studni startu i celu okręt pełznie (js/rdzen/kordon.js).
+      const f = postepKordonu((t - l.od) / Math.max(1, l.do - l.od), l.kordon);
       const sr = Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM;
       return { ...v, wysokosc_km: Math.max(300, (Number(l.km) || 0) * (1 - f) + sr * 15 / 2) };
     }
@@ -448,7 +450,7 @@ export function utworzScene(canvas) {
         const a = l.trasa[i], b = l.trasa[i + 1], dl = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (dl > 0) { odcinki.push([a, b, dl]); calosc += dl; }
       }
-      let cel = f * calosc;
+      let cel = drogaZCzasu(l.trasa, f) * calosc;   // trasa z czasem przejścia: w studniach ciał okręt pełznie
       for (const [a, b, dl] of odcinki) {
         if (cel <= dl) {
           const p = cel / dl;

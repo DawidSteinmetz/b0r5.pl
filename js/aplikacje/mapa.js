@@ -9,6 +9,7 @@ import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
 import { promienOrbity, promienWariantu, recznyStan } from '../rdzen/orbity.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
+import { drogaZCzasu, postepKordonu } from '../rdzen/kordon.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
 import { KOMRK } from './sylwetka_komrk.js';
@@ -562,12 +563,15 @@ export default {
     function postepLotu(o, t = teraz()) {
       const l = o?.podswietlny;
       if (!l || t < l.od || t >= l.do) return null;
-      // Rozpęd i hamowanie są krótkie: równe tempo po linii lotu (jak floty_lot_ulamek na serwerze).
-      return (t - l.od) / Math.max(1, l.do - l.od);
+      // Rozpęd i hamowanie są krótkie: równe tempo po linii lotu (jak floty_lot_ulamek na serwerze). Lot między układami
+      // z kordonem grawitacyjnym: w studni startu i celu jednostka pełznie, na mapie galaktyki stoi (l.kordon).
+      return postepKordonu((t - l.od) / Math.max(1, l.do - l.od), l.kordon);
     }
 
+    // f — ułamek czasu lotu; trasa z czasem przejścia ([kx, ky, u], kordon grawitacyjny) zamienia go na ułamek drogi.
     function punktNaTrasie(trasa, f) {
       if (!Array.isArray(trasa) || trasa.length < 2) return null;
+      f = drogaZCzasu(trasa, f);
       const odcinki = []; let calosc = 0;
       for (let i = 0; i < trasa.length - 1; i++) {
         const a = trasa[i], b = trasa[i + 1], dl = Math.hypot(Number(b[0]) - Number(a[0]), Number(b[1]) - Number(a[1]));

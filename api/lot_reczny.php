@@ -14,6 +14,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/kordon.php';   // kordon grawitacyjny: w studniach ciał okręt pełznie
+
 // Przyspieszenie okrętu w przestrzeni (Wookieepedia, Imperial I-class: maks. przyspieszenie > 2300 g). Stałe — rozpęd
 // i hamowanie; ciąg ogranicza tylko prędkość. Jedno źródło z bitwą: BITWA_STALE przyspieszenie_okretu (bitwa_silnik.php).
 function lot_reczny_przyspieszenie(?string $profil): float
@@ -175,6 +177,11 @@ function lot_reczny_mapa(int $obiektId): ?array
             unset($wpis['v_gora_pelny']);
             // Parametry sterownika: mapa liczy przewidywaną trasę autopilota od bieżącego ruchu (js/rdzen/autopilot.js).
             $wpis['ap'] = $ap;
+            // Kordon grawitacyjny: studnie układu (km od słońca) i prędkość ślimaka — tablet zwalnia okręt tak jak serwer.
+            if (!$naOrbicie && $r['x'] !== null && ($kordon = kordon_dla_mapy((float) $r['x'], (float) $r['y'], $teraz))) {
+                $wpis['kordon'] = $kordon;
+                $wpis['ap']['kordon'] = $kordon;
+            }
             // id okrętu i tempo zegara: skręt zmieniony na tablecie liczy się od chwili zmiany (js/rdzen/orbity.js skretLokalny)
             $wpis['id'] = $id;
             $wpis['tempo'] = function_exists('zegar_tempo') ? zegar_tempo(zegar_swiata()) : 1.0;
@@ -304,10 +311,29 @@ function lot_reczny_przelicz(int $id): void
     // Szybkie tempo świata: krok całkowania rośnie z tempem (x3600 — minuta zamiast sekundy). Zakręt i przyspieszenie
     // są obcięte do celu, więc większy krok zaokrągla tor, ale nie przestrzeliwuje.
     $skala = max(1.0, zegar_tempo(zegar_swiata()) / 60);
+    // Kordon grawitacyjny (api/kordon.php): w studni ciała prędkość najwyżej ślimacza; rozpędzony okręt zwalnia na jej
+    // granicy (krok kończy się na granicy, żeby jej nie przeskoczyć), a ruch ustalony liczy się kawałkami do granic.
+    $studnie = !$naOrbicie && $r['x'] !== null && $r['y'] !== null ? kordon_studnie((float) $r['x'], (float) $r['y'], $teraz) : [];
+    $vbK = $vb;
     while ($t < $T && $kroki < LOT_RECZNY_MAKS_KROKOW) {
-        $ustalony = abs($cel - $v) < 1e-9 && ($kursCel === null || abs(bitwa_norm180($kursCel - $kurs)) < 1e-6);
-        if ($ustalony) break;
+        $wStudni = $studnie && kordon_w_studni($kx, $ky, $studnie);
+        if ($wStudni) $v = min($v, KORDON_KMS);
+        $vbK = $wStudni ? max(-KORDON_KMS, min(KORDON_KMS, $vb)) : $vb;
+        $celK = $wStudni ? min($cel, KORDON_KMS) : $cel;
+        $ustalony = abs($celK - $v) < 1e-9 && ($kursCel === null || abs(bitwa_norm180($kursCel - $kurs)) < 1e-6);
+        if ($ustalony && !$studnie) break;
+        if ($ustalony) {
+            $omega = lot_reczny_omega($roznica, $obrot, $v, $vMaks) + $trym;
+            $vr = hypot($v, $vbK);
+            $dt = $vr > 1e-9 ? min($T - $t, max(0.05, kordon_do_granicy($kx, $ky, $studnie) / $vr)) : $T - $t;
+            [$kx, $ky, $kurs] = kordon_luk($kx, $ky, $kurs, $v, $vbK, $omega, $dt);
+            $kurs = bitwa_norm180($kurs);
+            $t += $dt;
+            $kroki++;
+            continue;
+        }
         $dt = min(($kroki < 600 ? LOT_RECZNY_KROK_S : 10.0) * $skala, $T - $t);
+        if ($studnie && !$wStudni && $v > 0) $dt = min($dt, max(0.05, kordon_do_granicy($kx, $ky, $studnie) / $v));
         if ($kursCel !== null && !$blokada) {
             $d = bitwa_norm180($kursCel - $kurs);
             // Te same mnożniki burt co we wpisie dla okna, mapy i mostka (lot_reczny_parametry: bez zakresu skret_min/max).
@@ -316,15 +342,16 @@ function lot_reczny_przelicz(int $id): void
             $kurs = bitwa_norm180($kurs + max(-$zw, min($zw, $d)));
             if (abs(bitwa_norm180($kursCel - $kurs)) < 1e-6) { $kurs = $kursCel; $kursCel = null; }
         }
-        $v = $v + max(-$a * $dt, min($a * $dt, $cel - $v));
+        $v = $v + max(-$a * $dt, min($a * $dt, $celK - $v));
         $omega = lot_reczny_omega($roznica, $obrot, $v, $vMaks) + $trym;
         $kurs = bitwa_norm180($kurs + $omega * $dt);
         $kr = bitwa_radiany($kurs);
-        $kx += ($v * sin($kr) + $vb * cos($kr)) * $dt;
-        $ky += ($v * cos($kr) - $vb * sin($kr)) * $dt;
+        $kx += ($v * sin($kr) + $vbK * cos($kr)) * $dt;
+        $ky += ($v * cos($kr) - $vbK * sin($kr)) * $dt;
         $t += $dt;
         $kroki++;
     }
+    if ($studnie && kordon_w_studni($kx, $ky, $studnie)) { $v = min($v, KORDON_KMS); $vb = $vbK; }
     // Ustalony ruch (prędkość osiągnięta, kurs zadany osiągnięty): łuk o stałej prędkości kątowej albo prosta.
     $R = $T - $t;
     if ($R > 0) {
@@ -402,8 +429,11 @@ function lot_reczny_autopilot_podglad(int $id, int $teraz): ?array
         : ($r['uklad_kx'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null);
     if (!$k || !lot_reczny_skonczone($k)) return null;
     [$S, $j] = lot_reczny_stan($id, $teraz);
+    $p = lot_reczny_autopilot_p(lot_reczny_parametry($S, $j, $r, false));
+    // Kordon grawitacyjny: przewidywana trasa na mapie (km od słońca) pełznie przez studnie tak jak lot na serwerze.
+    if ($r['x'] !== null && ($kordon = kordon_dla_mapy((float) $r['x'], (float) $r['y'], $teraz))) $p['kordon'] = $kordon;
     return ['t0' => $teraz, 'k' => [round($k[0], 1), round($k[1], 1)], 'kurs' => 90 - (float) $r['kurs_deg'],
-        'v' => $naOrbicie ? 0.0 : (float) ($r['v_kms'] ?? 0), 'p' => lot_reczny_autopilot_p(lot_reczny_parametry($S, $j, $r, false))];
+        'v' => $naOrbicie ? 0.0 : (float) ($r['v_kms'] ?? 0), 'p' => $p];
 }
 
 // Wyłączenie autopilota (przejęcie sterów, nowy lot, przylot) — prędkość i nastawy zostają, jak były.
@@ -561,8 +591,10 @@ function lot_reczny_autopilot_lec(int $id, array $r, int $od, int $teraz): void
         return ['d' => $d, 'droga' => $droga, 'namiar' => $namiar, 'e' => bitwa_norm180($namiar - $kurs), 'koniec' => $krok >= $n - 1];
     };
     $zero = ['sil_max_l' => 0.0, 'sil_max_p' => 0.0, 'sil_srodek' => 0.0, 'man_skret_l' => 0.0, 'man_skret_p' => 0.0];
+    // Kordon grawitacyjny (api/kordon.php): w studni ciała okręt pełznie; krok kończy się na granicy studni.
+    $studnie = $r['x'] !== null && $r['y'] !== null ? kordon_studnie((float) $r['x'], (float) $r['y'], $teraz) : [];
     while ($t < $T && $kroki < LOT_RECZNY_AUTO_MAKS_KROKOW) {
-        $s = $wylicz($kx, $ky, $kurs, $v, $t);
+        $s = $wylicz($kx, $ky, $kurs, $v, (int) floor($t));
         $namiar = $s['namiar'];
         if ($s['koniec'] && $s['d'] < $tol && $v <= max(2 * $a, sqrt(2 * $a * $tol))) { $przylot = true; break; }
         // Decyzja na tę sekundę: kanały pulpitów.
@@ -570,16 +602,23 @@ function lot_reczny_autopilot_lec(int $id, array $r, int $od, int $teraz): void
         $vT = $vG * ($ster['sil_max_l'] + $ster['sil_max_p'] + $ster['sil_srodek']) / 3;
         $roznica = $ster['sil_max_l'] - $ster['sil_max_p'];
         $omegaMan = $blokada ? 0.0 : $obrot / 60 * ($ster['man_skret_p'] * $mp - $ster['man_skret_l'] * $ml);
+        $wStudni = $studnie && kordon_w_studni($kx, $ky, $studnie);
+        if ($wStudni) $v = min($v, KORDON_KMS);
+        $vRef = $wStudni ? min($vT, KORDON_KMS) : $vT;
         // Krok 1 s; w przelocie (na kursie, bez skrętu, prędkość ustalona) długi — do chwili, gdy trzeba hamować
         // albo wchodzić w zakręt na następny punkt.
         $dt = 1;
-        if (abs($s['e']) < 0.2 && $omegaMan == 0.0 && abs($roznica) < 1e-9 && abs($trymOdch) < 1e-9 && abs($v - $vT) < 1e-6 && $v > 0) {
+        if (abs($s['e']) < 0.2 && $omegaMan == 0.0 && abs($roznica) < 1e-9 && abs($trymOdch) < 1e-9 && abs($v - $vRef) < 1e-6 && $v > 0) {
             $zapas = min($s['d'] - $v / max(1e-9, $wPor) - 2 * $v, $s['droga'] - $v * $v / (2 * $a) - 2 * $v);
             $dt = max(1, (int) floor($zapas / $v / 2));
         }
+        if ($studnie && $v > 0) {
+            $dg = kordon_do_granicy($kx, $ky, $studnie) / $v;
+            $dt = $wStudni ? min($dt, max(1, (int) floor($dg))) : min($dt, max(0.05, $dg));
+        }
         $dt = min($dt, $T - $t);
         // Fizyka jak przy sterowaniu ręcznym (przelicz): prędkość ku tej z ciągu, obrót z manewrowych i różnicy burt.
-        $v = max(0.0, $v + max(-$a * $dt, min($a * $dt, $vT - $v)));
+        $v = max(0.0, $v + max(-$a * $dt, min($a * $dt, $vRef - $v)));
         $omega = $omegaMan + ($blokada ? 0.0 : lot_reczny_omega($roznica, $obrot, $v, $vMaks) + $trymOdch);
         $kurs = bitwa_norm180($kurs + $omega * $dt);
         $kr = bitwa_radiany($kurs);
@@ -602,7 +641,7 @@ function lot_reczny_autopilot_lec(int $id, array $r, int $od, int $teraz): void
         ->execute([round($kx, 1), round($ky, 1), $kursMapy, $id]);
     // Do mapy (recznyStan) idzie prędkość z ciągu i kurs na cel z ostatniej chwili sterownika — tablet dorysowuje ruch.
     $kursCel = $przylot || $namiar === null ? null : round(bitwa_norm180($namiar), 3);
-    $chwila = $przylot ? $teraz : $od + $t;
+    $chwila = $przylot ? $teraz : $od + (int) floor($t);
     $db->prepare('UPDATE okrety_lot_reczny SET v_kms=?, v_cel_kms=?, kurs_cel_deg=?, ostatnio_utc=?' . ($przylot ? '' : ', auto_krok=?') . ' WHERE obiekt_id=?')
         ->execute([$v, $vT, $kursCel, czas_utc($chwila), ...($przylot ? [] : [$krok]), $id]);
     // Kanały autopilota na pulpitach (zapis tylko przy widocznej zmianie): silniki główne (L5) i manewrowe (L6).

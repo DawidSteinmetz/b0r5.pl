@@ -7,6 +7,8 @@
 // Jednostki: km i km/s, położenie w km od słońca (osie mapy, y na północ) albo względem okrętu (L6) — wzory tego nie
 // rozróżniają. Kurs nawigacyjny: od północy, zgodnie z zegarem.
 
+import { wStudni, doGranicy, vKordonu } from './kordon.js';
+
 const RAD = Math.PI / 180;
 const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 // Różnica ciągu burt skręca tylko lekko (api/bitwa_silnik.php BITWA_SKRET_ROZNICY).
@@ -50,6 +52,8 @@ export function symulujAutopilota({ k, kurs, v, trasa, krok = 1, celW, p, maksS 
   const trymOdch = p.trym_odch || 0;
   const wPor = (obrot / 60) * Math.min(p.ml, p.mp) * RAD;
   const zero = { sil_max_l: 0, sil_max_p: 0, sil_srodek: 0, man_skret_l: 0, man_skret_p: 0 };
+  // Kordon grawitacyjny (p.kordon z serwera, js/rdzen/kordon.js): w studni ciała okręt pełznie; krok kończy się na granicy.
+  const kordon = p.kordon || null, vK = vKordonu(kordon);
   const wylicz = (t) => {
     const cel = celW(t, kx, ky);
     const pkt = (i) => (i >= n - 1 ? cel : [Number(trasa[i][0]), Number(trasa[i][1])]);
@@ -75,13 +79,20 @@ export function symulujAutopilota({ k, kurs, v, trasa, krok = 1, celW, p, maksS 
     const vT = (vG * (ster.sil_max_l + ster.sil_max_p + ster.sil_srodek)) / 3;
     const roznica = ster.sil_max_l - ster.sil_max_p;
     const omegaMan = p.blokada ? 0 : (obrot / 60) * (ster.man_skret_p * p.mp - ster.man_skret_l * p.ml);
+    const wS = kordon && wStudni(kx, ky, kordon);
+    if (wS) v = Math.min(v, vK);
+    const vRef = wS ? Math.min(vT, vK) : vT;
     let dt = 1;
-    if (Math.abs(s.e) < 0.2 && omegaMan === 0 && Math.abs(roznica) < 1e-9 && Math.abs(trymOdch) < 1e-9 && Math.abs(v - vT) < 1e-6 && v > 0) {
+    if (Math.abs(s.e) < 0.2 && omegaMan === 0 && Math.abs(roznica) < 1e-9 && Math.abs(trymOdch) < 1e-9 && Math.abs(v - vRef) < 1e-6 && v > 0) {
       const zapas = Math.min(s.d - v / Math.max(1e-9, wPor) - 2 * v, s.droga - (v * v) / (2 * a) - 2 * v);
       dt = Math.max(1, Math.floor(zapas / v / 2));
     }
+    if (kordon && v > 0) {
+      const dg = doGranicy(kx, ky, kordon) / v;
+      dt = wS ? Math.min(dt, Math.max(1, Math.floor(dg))) : Math.min(dt, Math.max(0.05, dg));
+    }
     dt = Math.min(dt, maksS - t);
-    v = Math.max(0, v + Math.max(-a * dt, Math.min(a * dt, vT - v)));
+    v = Math.max(0, v + Math.max(-a * dt, Math.min(a * dt, vRef - v)));
     const om = omegaMan + (p.blokada ? 0 : omega(roznica, obrot, v, vMaks) + trymOdch);
     kurs = norm180(kurs + om * dt);
     const kr = kurs * RAD;

@@ -8,6 +8,7 @@ import { panelZgod } from '../rdzen/wskazniki.js';
 import { api } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
 import { promienOrbity, promienWariantu, recznyStan } from '../rdzen/orbity.js';
+import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
 import { KOMRK } from './sylwetka_komrk.js';
@@ -1206,11 +1207,13 @@ export default {
           || obiektyMapy.find((o) => norm(o.nazwa) === norm(j.nazwa));
         let a = jednostka ? punktObiektu(jednostka) : null, b;
         const k0 = j.trasa_k0 || j.k0, k1 = j.trasa_k1 || j.k1;
-        const trasa = Array.isArray(j.trasa_k) && j.trasa_k.length >= 2
+        const przew = trasaPlanu(plan, j);
+        const trasa = przew ? przew.punkty.map((p) => naEkran(Number(j.x0), Number(j.y0), p[0], p[1]))
+          : Array.isArray(j.trasa_k) && j.trasa_k.length >= 2
           ? j.trasa_k.map((p) => naEkran(Number(j.x0), Number(j.y0), Number(p[0]), Number(p[1]))) : null;
         if (trasa) a = trasa[0];
         if (!a) a = k0 ? naEkran(Number(j.x0), Number(j.y0), Number(k0[0]), Number(k0[1])) : naEkran(Number(j.x0), Number(j.y0));
-        b = punktCelu();
+        b = przew ? trasa.at(-1) : punktCelu();
         if (!b && k0 && k1) b = naEkran(Number(j.x0), Number(j.y0), Number(k1[0]), Number(k1[1]));
         if (!b && Number.isFinite(Number(j.x1)) && Number.isFinite(Number(j.y1))) b = naEkran(Number(j.x1), Number(j.y1));
         if (!b) continue;
@@ -1270,21 +1273,60 @@ export default {
     }
 
     // Pozycja ciała w jego układzie: km od słońca (osie mapy); księżyc — od słońca przez planetę macierzystą.
-    function kmWUkladzie(pl) {
+    // t — chwila (s świata); domyślnie teraz (przewidywana trasa autopilota goni cel, który krąży).
+    function kmWUkladzie(pl, t = teraz()) {
       const c = pl && cyklPlanety(pl);
       if (!c) return null;
       if (c.macierz) {
         const r = wgKlucza.get(norm(c.macierz.nazwa));
-        const m = r && r !== pl ? kmWUkladzie(r) : null;
+        const m = r && r !== pl ? kmWUkladzie(r, t) : null;
         if (!m) return null;
-        const k = stanUkladu(cyklPlanety(r)).ksiezyce.find((x) => norm(x.nazwa) === pl.klucz);
+        const k = stanUkladu(cyklPlanety(r), t).ksiezyce.find((x) => norm(x.nazwa) === pl.klucz);
         if (!k) return m;
         const rk = k.promien_km || c.macierz.promien_km || 400000;
         return [m[0] + Math.cos(k.kat * RAD) * rk, m[1] + Math.sin(k.kat * RAD) * rk];
       }
-      const u = stanUkladu(c), R = (c.promien_orbity_au || 1) * KM_NA_AU;
+      const u = stanUkladu(c, t), R = (c.promien_orbity_au || 1) * KM_NA_AU;
       return [R * Math.cos(u.katPlanety * RAD), R * Math.sin(u.katPlanety * RAD)];
     }
+
+    // Przewidywana trasa autopilota (js/rdzen/autopilot.js — ten sam sterownik i fizyka co serwer): od bieżącego ruchu
+    // okrętu (o.reczny: prędkość, kurs, skręt; bez ruchu — stan z planu `start`) do celu. Liczona na nowo co sekundę,
+    // więc łuk nadąża za okrętem, który się przesuwa i obraca, i za zmianą nastaw na mostku.
+    // cel: { k: [kx, ky] } punkt układu albo { planeta (obiekt mapy), ro (km — promień orbity celu) }; trasa — łamana z serwera.
+    const pamiecTras = new Map();
+    function przewidywanaTrasa(klucz, o, start, trasa, krok, cel) {
+      const t = Math.floor(teraz()), stare = pamiecTras.get(klucz);
+      if (stare && stare.t === t) return stare.w;
+      let w = null;
+      const r = o?.reczny, ruch = r?.k && r.ap ? recznyStan(r, teraz()) : null;
+      const st = ruch ? { k: ruch.k, kurs: ruch.kursNav, v: ruch.v, p: r.ap } : start;
+      if (st?.k && st.p && Array.isArray(trasa) && trasa.length) {
+        const t0 = teraz(), pl = cel.planeta;
+        const celW = celAutopilota(cel.k || null, pl ? (s) => kmWUkladzie(pl, t0 + s) : null, cel.ro || 0);
+        w = symulujAutopilota({ k: st.k, kurs: st.kurs, v: st.v, trasa: [st.k, ...trasa.slice(krok)], krok: 1, celW, p: st.p });
+        if (w) w.eta = t0 + w.czas;
+      }
+      pamiecTras.set(klucz, { t, w });
+      if (pamiecTras.size > 50) pamiecTras.delete(pamiecTras.keys().next().value);
+      return w;
+    }
+    // Plan lotu z mapy (mapa_flota_lot plan): przewidywanie dla jednostki planu, która poleci autopilotem.
+    function trasaPlanu(plan, j) {
+      if (!j?.autopilot || !plan?.wynik) return null;
+      const c = plan.wynik.cel || {}, o = obiektyMapy.find((x) => Number(x.id) === Number(j.id));
+      const pl = c.planeta && !c.k ? wgKlucza.get(norm(c.planeta)) : null;
+      return przewidywanaTrasa(`plan:${j.id}:${plan.dane.cel_planeta || ''}:${plan.dane.wariant || ''}:${c.k || ''}`, o, j.autopilot, j.trasa_k, 1,
+        pl ? { planeta: pl, ro: c.orbita_km } : { k: c.k || j.k1 });
+    }
+    // Lot autopilota w toku (o.reczny.autopilot: pozostała trasa od bieżącego miejsca, cel).
+    function trasaLotu(o) {
+      const a = o?.reczny?.autopilot;
+      if (!a?.trasa || !o.reczny.ap) return null;
+      const pl = a.planeta ? wgKlucza.get(norm(a.planeta)) : null;   // planety mapy nie mają id SQL — kluczem jest nazwa
+      return przewidywanaTrasa(`lot:${o.id}`, o, null, a.trasa, 1, pl ? { planeta: pl, ro: a.orbita_km || 0 } : { k: a.cel || a.trasa.at(-1) });
+    }
+
     // Kierunek przylotu jednostki do planety (°, 0 = wschód, 90 = północ) — tak, jak liczy go serwer:
     // spoza układu po mapie galaktyki, w układzie po km od słońca (skąd → planeta).
     function kierunekPrzylotu(j, p) {
@@ -2136,6 +2178,17 @@ export default {
           else liniaNaEkranie(c, sx, sy, cx, cy);
           c.stroke(); c.setLineDash([]); c.restore();
         }
+        if (o.reczny?.autopilot && (!(o.id < 0) || wybrane?.obiekt?.id === o.id)) {
+          // Autopilot na fizyce steru: przewidywana trasa od bieżącego ruchu (łuk, zawracanie, przelot) — co sekundę na nowo.
+          const przew = trasaLotu(o);
+          if (przew && przew.punkty.length > 1) {
+            const pkt = przew.punkty.map((p) => naEkran(o.x, o.y, p[0], p[1]));
+            c.save(); c.strokeStyle = '#3ddc84'; c.globalAlpha = 0.9; c.setLineDash([2, 4]); c.beginPath();
+            liniaNaEkranie(c, sx, sy, pkt[1][0], pkt[1][1]);
+            for (let i = 1; i < pkt.length - 1; i++) liniaNaEkranie(c, pkt[i][0], pkt[i][1], pkt[i + 1][0], pkt[i + 1][1]);
+            c.stroke(); c.setLineDash([]); c.restore();
+          }
+        }
         if (o.dolot && teraz() < o.dolot.do) {
           // Dolot na inny wariant orbity: kropkowana linia po promieniu do miejsca na docelowej orbicie.
           const pl = planetaObiektu(o), u = pl && ukladNaEkranie(pl);
@@ -2498,7 +2551,7 @@ export default {
         doPoczatku() { stos.splice(1); pokaz(); },
       };
     }
-    const tabelaPlanu = (wiersze) => h('table.tabela.mapa-plan', wiersze.filter(Boolean).map(([k, v]) => h('tr', h('th', k), h('td', v))));
+    const tabelaPlanu = (wiersze) => h('table.tabela.mapa-plan', wiersze.filter(Boolean).map(([k, v]) => h('tr', h('th', k), v?.tagName === 'TD' ? v : h('td', v))));   // zywa() to już komórka
     const odlKm = (km) => (km >= KM_NA_AU * 0.1 ? `${liczba(km / KM_NA_AU, 2)} j.a.` : `${liczba(km)} km`);
     const odlTrasy = (km) => (km >= KM_NA_PC * 0.05 ? `${liczba(km / KM_NA_PC, 1)} pc` : odlKm(km));
     const blad = (e) => h('p.maly-tekst.mapa-blad', e.message || String(e));
@@ -2576,13 +2629,17 @@ export default {
             await pobierzPozycje(); await odswiezFloty();
           } catch (e) { lec.disabled = false; tresc.append(blad(e)); }
         } }, 'Leć');
-        wyczysc(tresc).append(h('p.slaby.maly-tekst', 'Na mapie: szara linia — obliczana trasa; zielona — lot w toku.'), tabelaPlanu([
+        // Autopilot (okręt z mostkiem w układzie): czasy z przewidywanej trasy od bieżącego ruchu, odświeżane co sekundę.
+        const ja = (w.jednostki || []).find((j) => j.autopilot);
+        const przew = () => (ja && podgladTrasy?.wynik === w ? trasaPlanu(podgladTrasy, ja) : null);
+        wyczysc(tresc).append(h('p.slaby.maly-tekst', ja ? 'Na mapie: szara linia — trasa autopilota liczona od bieżącego ruchu okrętu (przelicza się, gdy okręt leci albo skręca); zielona — lot w toku.'
+          : 'Na mapie: szara linia — obliczana trasa; zielona — lot w toku.'), tabelaPlanu([
           ['Dystans', odlTrasy(w.km)],
           w.cel?.wariant && w.w_ukladzie ? ['Orbita celu', NAZWY_WARIANTOW[w.cel.wariant] || w.cel.wariant] : null,
           ['Prędkość', w.w_ukladzie ? `${liczba(w.predkosc_kms)} km/s (w układzie)` : w.pc_doba ? `${liczba(w.pc_doba, 1)} pc/doba` : `${liczba(w.predkosc_kms)} km/s`],
-          ['Obrót na kurs', czasTrwania(w.manewr_s)],
-          ['Lot', czasDlugi(w.lot_s)],
-          ['ETA', czasGry(w.eta)],
+          ['Obrót na kurs', ja ? zywa(() => { const p = przew(); return p ? czasTrwania(p.obrot) : null; }) : czasTrwania(w.manewr_s)],
+          ['Lot', ja ? zywa(() => { const p = przew(); return p ? `${czasDlugi(p.czas)}${p.przylot ? '' : ' (ponad 12 h)'}` : null; }) : czasDlugi(w.lot_s)],
+          ['ETA', ja ? zywa(() => { const p = przew(); return p ? czasGry(p.eta) : null; }) : czasGry(w.eta)],
         ]), lec);
       }).catch((e) => { pokazPrognoze('lot', dane, null, 'odrzucono'); wyczysc(tresc).append(blad(e)); });
     }

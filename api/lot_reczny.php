@@ -164,6 +164,7 @@ function lot_reczny_mapa(int $obiektId): ?array
             if (!$naOrbicie && $r['uklad_kx'] === null) continue;
             [$S, $j] = lot_reczny_stan($id, $teraz);
             $p = lot_reczny_parametry($S, $j, $r, $naOrbicie);
+            $ap = lot_reczny_autopilot_p(lot_reczny_parametry($S, $j, $r, false));
             // Autopilot: obrót manewrowymi do kursu zadanego (kurs_cel) — dorysowanie skręca do niego i staje, bez trymu manewrowych.
             if ($r['auto_od_utc'] !== null) $p['trym'] -= $p['man'];
             $wpis = ['t0' => czas_z_utc((string) $r['ostatnio_utc']), 'kurs' => 90 - (float) $r['kurs_deg'], 'v' => (float) $r['v_kms'],
@@ -172,11 +173,16 @@ function lot_reczny_mapa(int $obiektId): ?array
             // Blokada zostaje we wpisie: przy niej serwer nie obraca do kursu zadanego, więc okno i mapa też nie mogą
             // (inaczej okręt „skręcał” między odczytami i wracał skokiem, 5.12.2026).
             unset($wpis['v_gora_pelny']);
+            // Parametry sterownika: mapa liczy przewidywaną trasę autopilota od bieżącego ruchu (js/rdzen/autopilot.js).
+            $wpis['ap'] = $ap;
             // Autopilot: pozostała trasa (bieżące położenie, punkty pośrednie, cel) — linia kursu na mapie.
             if ($r['auto_od_utc'] !== null && !$naOrbicie) {
                 $trasa = json_decode((string) $r['auto_trasa_json'], true);
                 $wpis['autopilot'] = ['trasa' => is_array($trasa) ? array_merge([$wpis['k']], array_slice($trasa, max(1, (int) $r['auto_krok']))) : null,
-                    'planeta_id' => $r['auto_cel_planeta_id'] !== null ? (int) $r['auto_cel_planeta_id'] : null];
+                    'planeta_id' => $r['auto_cel_planeta_id'] !== null ? (int) $r['auto_cel_planeta_id'] : null,
+                    'orbita_km' => $r['auto_orbita_km'] !== null ? (float) $r['auto_orbita_km'] : null,
+                    'cel' => $r['auto_cel_kx'] !== null ? [(float) $r['auto_cel_kx'], (float) $r['auto_cel_ky']] : null,
+                    'planeta' => lot_reczny_nazwa_planety($r['auto_cel_planeta_id'])];
             }
             $wpisy[$id] = $wpis;
             foreach (lot_reczny_eskorta($id, $r) as $f) $wpisy[$f] ??= $wpis;
@@ -360,6 +366,41 @@ function lot_reczny_przelicz(int $id): void
     $db->prepare('UPDATE okrety_lot_reczny SET v_kms=?, kurs_cel_deg=?, ostatnio_utc=? WHERE obiekt_id=?')
         ->execute([$v, $kursCel, czas_utc($teraz), $id]);
     lot_reczny_flota_za_okretem($id, $poprzednio, $naOrbicie ? null : [round($kx, 1), round($ky, 1)], $kursMapy);
+}
+
+// Nazwa planety po id SQL (mapa w przeglądarce rozpoznaje ciała po nazwie) albo null.
+function lot_reczny_nazwa_planety($id): ?string
+{
+    if ($id === null) return null;
+    $q = polaczenie_bazy()->prepare('SELECT nazwa FROM mapa_planety WHERE id=?');
+    $q->execute([(int) $id]);
+    $n = $q->fetchColumn();
+    return $n === false ? null : (string) $n;
+}
+
+// Parametry sterownika autopilota dla przeglądarki (js/rdzen/autopilot.js: mapa i pulpit L6 liczą z nich przewidywaną
+// trasę tymi samymi wzorami co lot_reczny_autopilot_lec). trym_odch — trym odchylenia bez manewrowych (te ustawia sternik).
+function lot_reczny_autopilot_p(array $pr): array
+{
+    return ['a' => $pr['a'], 'v_pelny' => $pr['v_gora_pelny'], 'v_maks' => $pr['v_maks'], 'obrot' => $pr['obrot'], 'ml' => $pr['ml'], 'mp' => $pr['mp'],
+        'blokada' => $pr['blokada'], 'trym_odch' => $pr['trym'] - $pr['man'], 'tol' => LOT_RECZNY_AUTO_TOLERANCJA_KM];
+}
+
+// Stan okrętu na start autopilota (plan lotu z mapy): miejsce (km od słońca; z orbity — miejsce na orbicie, prędkość 0),
+// kurs nawigacyjny, prędkość i parametry sterownika — przeglądarka liczy z nich łuk od bieżącego ruchu. null — bez fizyki.
+function lot_reczny_autopilot_podglad(int $id, int $teraz): ?array
+{
+    if (!lot_reczny_dostepny() || !lot_reczny_autopilot_dostepny()) return null;
+    lot_reczny_przelicz($id);
+    $r = lot_reczny_wiersz($id);
+    if (!$r) return null;
+    $naOrbicie = $r['planeta_id'] !== null;
+    $k = $naOrbicie ? (function_exists('floty_miejsce_na_orbicie_km') ? floty_miejsce_na_orbicie_km($id, $teraz) : null)
+        : ($r['uklad_kx'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null);
+    if (!$k || !lot_reczny_skonczone($k)) return null;
+    [$S, $j] = lot_reczny_stan($id, $teraz);
+    return ['t0' => $teraz, 'k' => [round($k[0], 1), round($k[1], 1)], 'kurs' => 90 - (float) $r['kurs_deg'],
+        'v' => $naOrbicie ? 0.0 : (float) ($r['v_kms'] ?? 0), 'p' => lot_reczny_autopilot_p(lot_reczny_parametry($S, $j, $r, false))];
 }
 
 // Wyłączenie autopilota (przejęcie sterów, nowy lot, przylot) — prędkość i nastawy zostają, jak były.
@@ -671,6 +712,8 @@ function lot_reczny_do_widoku(array $widok, int $obiektId): array
             'blokada' => $pr['blokada'], 'skret_roznicy' => BITWA_SKRET_ROZNICY,
             // autopilot: okręt kręci się suwakami skrętu (trym zawiera manewrowe), kurs zadany tylko zatrzymuje obrót
             'autopilot' => $r['auto_od_utc'] !== null,
+            // sterownik autopilota w km i km/s (przewidywana trasa na ekranie układu, js/rdzen/autopilot.js)
+            'ap' => lot_reczny_autopilot_p(lot_reczny_parametry($Sr, $jr, $r, false)),
             'tempo' => function_exists('zegar_tempo') ? zegar_tempo(zegar_swiata()) : 1.0];
     } catch (Throwable $e) { $j['ruch'] = null; }
     $j['lot'] = ['autopilot' => $r['lot_do_utc'] !== null || $auto !== null, 'orbita' => $r['planeta_id'] !== null,
@@ -709,10 +752,14 @@ function lot_reczny_uklad_do_widoku(array $widok, int $obiektId, array $tu, int 
         $c = astro_cykl((string) $p['nazwa']);
         [$kx, $ky] = astro_pozycja_km($c, $teraz);
         if (!is_finite((float) $kx) || !is_finite((float) $ky)) continue;
+        // prędkość planety (km/s) — przewidywana trasa autopilota goni cel, który krąży
+        [$kx2, $ky2] = astro_pozycja_km($c, $teraz + 60);
+        $vp = is_finite((float) $kx2) && is_finite((float) $ky2) ? [round(($kx2 - $kx) / 60, 3), round(($ky2 - $ky) / 60, 3)] : [0.0, 0.0];
         $rk = (float) ($c['srednica_km'] ?? 12000) / 2;
         $planety[] = ['id' => (int) $p['id'], 'nazwa' => mb_convert_encoding((string) $p['nazwa'], 'UTF-8', 'UTF-8'), 'k' => $wzgl($kx, $ky),
             'r_km' => round($rk), 'studnia_km' => round($rk * (defined('STUDNIA_PLANETY_R') ? STUDNIA_PLANETY_R : 30)),
-            'orbita_km' => round(hypot($kx, $ky)), 'ksiezyc' => !empty($c['macierz']['nazwa'])];
+            'orbita_km' => round(hypot($kx, $ky)), 'ksiezyc' => !empty($c['macierz']['nazwa']), 'v' => $vp,
+            'orbity_km' => ['bliska' => floty_promien_orbity_km($rk, 'bliska'), 'srednia' => floty_promien_orbity_km($rk, 'srednia'), 'daleka' => floty_promien_orbity_km($rk, 'daleka')]];
     }
     if (!$planety) return $widok;
     $glowny = astro_cykl((string) $planety[0]['nazwa']);
@@ -721,6 +768,8 @@ function lot_reczny_uklad_do_widoku(array $widok, int $obiektId, array $tu, int 
     if ($r['auto_od_utc'] !== null) {
         $trasa = json_decode((string) $r['auto_trasa_json'], true);
         $auto = ['planeta_id' => $r['auto_cel_planeta_id'] !== null ? (int) $r['auto_cel_planeta_id'] : null,
+            'orbita_km' => $r['auto_orbita_km'] !== null ? (float) $r['auto_orbita_km'] : null,
+            'cel' => $r['auto_cel_kx'] !== null ? $wzgl((float) $r['auto_cel_kx'], (float) $r['auto_cel_ky']) : null,
             'trasa' => is_array($trasa) ? array_merge([[0.0, 0.0]], array_map(static fn($q) => $wzgl((float) $q[0], (float) $q[1]), array_slice($trasa, max(1, (int) $r['auto_krok'])))) : []];
     }
     $widok['uklad'] = ['tu' => [round($tu[0], 1), round($tu[1], 1)], 'slonce' => ['k' => $wzgl(0.0, 0.0), 'r_km' => round($rs),

@@ -817,7 +817,21 @@ function floty_lot(array $odbiorcy, array $w): array
             'planeta' => $celId ? ruch_planeta((string) $celId)['nazwa'] ?? null : null],
         'jednostki' => array_map(static fn($j) => ['id' => $j['id'], 'nazwa' => $j['nazwa'], 'planeta' => $j['planeta'],
             'x0' => $j['x0'], 'y0' => $j['y0'], 'k0' => $j['k0'], 'k1' => $j['k1'], 'trasa_k' => $j['trasa_k']], $wyliczone)];
-    if (!empty($w['plan'])) return $wynik + ['plan' => true];
+    if (!empty($w['plan'])) {
+        // Okręty z mostkiem polecą autopilotem na fizyce steru (api/lot_reczny.php): mapa liczy ich trasę od bieżącego
+        // ruchu (js/rdzen/autopilot.js) — łuk, gdy okręt już leci albo skręca — zamiast prostej.
+        if ($wewnatrz && function_exists('lot_reczny_autopilot_podglad') && lot_reczny_dostepny() && lot_reczny_autopilot_dostepny()) {
+            foreach ($wyliczone as $i => $j) {
+                if (!$j['mostek'] || !$j['trasa_k'] || !($pg = lot_reczny_autopilot_podglad($j['id'], $teraz))) continue;
+                $wynik['jednostki'][$i]['autopilot'] = $pg;
+            }
+            if ($celId && !$celK) {
+                $sr = (float) (astro_cykl((string) (ruch_planeta((string) $celId)['nazwa'] ?? ''))['srednica_km'] ?? 12000);
+                $wynik['cel']['orbita_km'] = floty_promien_orbity_km($sr / 2, $wariant);
+            }
+        }
+        return $wynik + ['plan' => true];
+    }
     $db->beginTransaction();
     try {
         $maTrase = floty_lot_trasa_dostepna();

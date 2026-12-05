@@ -44,7 +44,7 @@ export function promienOrbity(Rpl, o, t, domyslny = 'daleka') {
 // te same wzory co serwer (krok 1 s: skręt do kursu zadanego, rozpęd, łuk z różnicy ciągu burt i trymu, przesuw dyszami).
 // Mapa i okno mostka liczą z tego kurs i miejsce co klatkę, więc obrót i lot płyną między odczytami serwera (co kilka sekund)
 // zamiast przeskakiwać. Kurs nawigacyjny (od północy, zgodnie z zegarem) → mapy (0° = wschód, 90° = północ): 90 − kurs.
-// Zwraca { kurs (° mapy), k: [kx, ky] km od słońca albo null na orbicie }.
+// Zwraca { kurs (° mapy), k: [kx, ky] km od słońca albo null na orbicie, v (km/s), kursNav (° od północy) }.
 const norm180r = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 // Różnica ciągu burt skręca tylko lekko (jak api/bitwa_silnik.php BITWA_SKRET_ROZNICY); manewrowe są w r.trym.
 const SKRET_ROZNICY = 0.1;
@@ -66,5 +66,5 @@ export function recznyStan(r, t) {
       ky += (v * Math.cos(kr) - r.vb * Math.sin(kr)) * dt;
     }
   }
-  return { kurs: (((90 - kurs) % 360) + 360) % 360, k: r.orbita ? null : [kx, ky] };
+  return { kurs: (((90 - kurs) % 360) + 360) % 360, k: r.orbita ? null : [kx, ky], v, kursNav: kurs };
 }

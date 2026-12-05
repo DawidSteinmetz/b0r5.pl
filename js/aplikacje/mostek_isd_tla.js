@@ -501,405 +501,6 @@ export const TLA_ISD = {
   "elementy":[
    {
     "kod":"SL",
-    "opis":"promy w fali: ile Sentineli startuje rozkazem START FALI",
-    "r":"suwak",
-    "strefa":{
-     "h":880,
-     "rx":14,
-     "t":"rect",
-     "w":110,
-     "x":580,
-     "y":380
-    }
-   },
-   {
-    "kod":"E2",
-    "opis":"hangar Sentineli: w hangarze / w locie / na powierzchni",
-    "r":"ekran",
-    "strefa":{
-     "h":640,
-     "rx":40,
-     "t":"rect",
-     "w":640,
-     "x":730,
-     "y":370
-    }
-   },
-   {
-    "kod":"E1",
-    "opis":"powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG",
-    "r":"ekran",
-    "strefa":{
-     "h":940,
-     "rx":40,
-     "t":"rect",
-     "w":940,
-     "x":1450,
-     "y":350
-    }
-   },
-   {
-    "kod":"E3",
-    "opis":"oddziały: stan, XP, rozkaz i kolejka rozkazów",
-    "r":"ekran",
-    "strefa":{
-     "h":640,
-     "rx":40,
-     "t":"rect",
-     "w":640,
-     "x":2470,
-     "y":370
-    }
-   },
-   {
-    "kod":"SP",
-    "opis":"odstęp startów w fali (0–60 s)",
-    "r":"suwak",
-    "strefa":{
-     "h":880,
-     "rx":14,
-     "t":"rect",
-     "w":110,
-     "x":3150,
-     "y":380
-    }
-   },
-   {
-    "kod":"A1",
-    "opis":"hangar gotowy",
-    "r":"lampa",
-    "strefa":{
-     "cx":850,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A2",
-    "opis":"prom w locie",
-    "r":"lampa",
-    "strefa":{
-     "cx":1050,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A3",
-    "opis":"zakaz desantu (MG)",
-    "r":"lampa",
-    "strefa":{
-     "cx":1250,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A4",
-    "opis":"oddział w walce",
-    "r":"lampa",
-    "strefa":{
-     "cx":2590,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A5",
-    "opis":"straty",
-    "r":"lampa",
-    "strefa":{
-     "cx":2790,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A6",
-    "opis":"łączność z ziemią",
-    "r":"lampa",
-    "strefa":{
-     "cx":2990,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"K1",
-    "opis":"czasy lotu do wskazanego miejsca",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":640,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K2",
-    "opis":"start wybranego promu",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1050,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K3",
-    "opis":"start tylu promów, ile na suwaku",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1460,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K4",
-    "opis":"wybrany Sentinel wraca do hangaru",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1870,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K5",
-    "opis":"wszystkie Sentinele wracają",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":2280,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K6",
-    "opis":"NAPRZÓD",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":640,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K7",
-    "opis":"ZAJMIJ POZYCJĘ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1050,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K8",
-    "opis":"PRZECZESZ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1460,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K9",
-    "opis":"WYCOFAJ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1870,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K10",
-    "opis":"następny rozkaz do kolejki (jak Shift)",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":2280,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K11",
-    "opis":"NASTĘPNA DRUŻYNA",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":640,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K12",
-    "opis":"prośba o ostrzał przy drużynie (P2)",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1050,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K13",
-    "opis":"prośba o myśliwce dla promów (PP6)",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1460,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K14",
-    "opis":"kapitan wyznacza zastępcę dowodzącego desantem",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1870,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K15",
-    "opis":"RAPORT DESANTU",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":2280,
-     "y":1680
-    }
-   },
-   {
-    "kod":"T1",
-    "opis":"synchronizacja: cele oddziałów → cele P2 (wsparcie z orbity)",
-    "r":"przelacznik",
-    "strefa":{
-     "h":160,
-     "rx":8,
-     "t":"rect",
-     "w":70,
-     "x":2930,
-     "y":1420
-    }
-   },
-   {
-    "kod":"T2",
-    "opis":"synchronizacja: każdy start promu zamawia eskortę (PP6)",
-    "r":"przelacznik",
-    "strefa":{
-     "h":160,
-     "rx":8,
-     "t":"rect",
-     "w":70,
-     "x":3100,
-     "y":1420
-    }
-   },
-   {
-    "kod":"R1",
-    "opis":"osłonięty: DESANT CAŁĄ SIŁĄ",
-    "r":"oslona",
-    "strefa":{
-     "h":170,
-     "rx":10,
-     "t":"rect",
-     "w":76,
-     "x":2927,
-     "y":1640
-    }
-   },
-   {
-    "kod":"R2",
-    "opis":"osłonięty: EWAKUACJA oddziałów",
-    "r":"oslona",
-    "strefa":{
-     "h":170,
-     "rx":10,
-     "t":"rect",
-     "w":76,
-     "x":3097,
-     "y":1640
-    }
-   }
-  ],
-  "nazwa":"Desant",
-  "ramka":{
-   "h":1620,
-   "w":2840,
-   "x":500,
-   "y":270
-  },
-  "strefa":{
-   "h":1646,
-   "w":2880,
-   "x":480,
-   "y":257
-  },
-  "tlo":"assets/wnetrza/isd-pulpit-l2.webp",
-  "typ":"H"
- },
- "L3":{
-  "H":2160,
-  "W":3840,
-  "elementy":[
-   {
-    "kod":"SL",
     "opis":"Hz lewego generatora (stopnie natywne, przestrojenie 12 s)",
     "r":"suwak",
     "strefa":{
@@ -1348,409 +949,10 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l3.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l2.webp",
   "typ":"H"
  },
- "L4":{
-  "H":2160,
-  "W":3840,
-  "elementy":[
-   {
-    "kod":"SL",
-    "opis":"rozstaw szyku (ciasny…szeroki)",
-    "r":"suwak",
-    "strefa":{
-     "h":880,
-     "rx":14,
-     "t":"rect",
-     "w":110,
-     "x":580,
-     "y":380
-    }
-   },
-   {
-    "kod":"E2",
-    "opis":"jednostki: kadłub, osłony, rozkaz, odległość",
-    "r":"ekran",
-    "strefa":{
-     "h":640,
-     "rx":40,
-     "t":"rect",
-     "w":640,
-     "x":730,
-     "y":370
-    }
-   },
-   {
-    "kod":"E1",
-    "opis":"mapa floty: okręty zespołu, szyk, wektory, cele (dotyk)",
-    "r":"ekran",
-    "strefa":{
-     "h":940,
-     "rx":40,
-     "t":"rect",
-     "w":940,
-     "x":1450,
-     "y":350
-    }
-   },
-   {
-    "kod":"E3",
-    "opis":"rozkazy floty: bieżący, kolejka, gotowość do skoku",
-    "r":"ekran",
-    "strefa":{
-     "h":640,
-     "rx":40,
-     "t":"rect",
-     "w":640,
-     "x":2470,
-     "y":370
-    }
-   },
-   {
-    "kod":"SP",
-    "opis":"tempo zespołu (% najwolniejszej jednostki)",
-    "r":"suwak",
-    "strefa":{
-     "h":880,
-     "rx":14,
-     "t":"rect",
-     "w":110,
-     "x":3150,
-     "y":380
-    }
-   },
-   {
-    "kod":"A1",
-    "opis":"w szyku",
-    "r":"lampa",
-    "strefa":{
-     "cx":850,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A2",
-    "opis":"jednostka uszkodzona",
-    "r":"lampa",
-    "strefa":{
-     "cx":1050,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A3",
-    "opis":"brak łączności",
-    "r":"lampa",
-    "strefa":{
-     "cx":1250,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A4",
-    "opis":"flota gotowa do skoku",
-    "r":"lampa",
-    "strefa":{
-     "cx":2590,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A5",
-    "opis":"wróg w zasięgu",
-    "r":"lampa",
-    "strefa":{
-     "cx":2790,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"A6",
-    "opis":"rozkaz potwierdzony",
-    "r":"lampa",
-    "strefa":{
-     "cx":2990,
-     "cy":1120,
-     "r":36,
-     "t":"circle"
-    }
-   },
-   {
-    "kod":"K1",
-    "opis":"SZYK: KLIN",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":640,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K2",
-    "opis":"SZYK: LINIA",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1050,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K3",
-    "opis":"SZYK: OBRONNY",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1460,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K4",
-    "opis":"SZYK: ROZPROSZ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1870,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K5",
-    "opis":"TRZYMAJ SZYK",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":2280,
-     "y":1410
-    }
-   },
-   {
-    "kod":"K6",
-    "opis":"ZA FLAGOWCEM",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":640,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K7",
-    "opis":"ATAKUJ CEL",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1050,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K8",
-    "opis":"OSŁANIAJ FLAGOWCA",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1460,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K9",
-    "opis":"WOLNY OGIEŃ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1870,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K10",
-    "opis":"WSTRZYMAJ OGIEŃ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":2280,
-     "y":1545
-    }
-   },
-   {
-    "kod":"K11",
-    "opis":"WYBIERZ JEDNOSTKĘ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":640,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K12",
-    "opis":"ROZKAZ JEDNOSTCE",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1050,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K13",
-    "opis":"ODŁĄCZ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1460,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K14",
-    "opis":"DOŁĄCZ",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":1870,
-     "y":1680
-    }
-   },
-   {
-    "kod":"K15",
-    "opis":"RAPORT FLOTY",
-    "r":"klawisz",
-    "strefa":{
-     "h":115,
-     "rx":12,
-     "t":"rect",
-     "w":380,
-     "x":2280,
-     "y":1680
-    }
-   },
-   {
-    "kod":"T1",
-    "opis":"synchronizacja z hipernapędem: skok ISD = skok floty",
-    "r":"przelacznik",
-    "strefa":{
-     "h":160,
-     "rx":8,
-     "t":"rect",
-     "w":70,
-     "x":2930,
-     "y":1420
-    }
-   },
-   {
-    "kod":"T2",
-    "opis":"synchronizacja z kontrolą ognia: cel P3 = cel floty",
-    "r":"przelacznik",
-    "strefa":{
-     "h":160,
-     "rx":8,
-     "t":"rect",
-     "w":70,
-     "x":3100,
-     "y":1420
-    }
-   },
-   {
-    "kod":"R1",
-    "opis":"osłonięty: ODWRÓT FLOTY",
-    "r":"oslona",
-    "strefa":{
-     "h":170,
-     "rx":10,
-     "t":"rect",
-     "w":76,
-     "x":2927,
-     "y":1640
-    }
-   },
-   {
-    "kod":"R2",
-    "opis":"osłonięty: ATAK GENERALNY",
-    "r":"oslona",
-    "strefa":{
-     "h":170,
-     "rx":10,
-     "t":"rect",
-     "w":76,
-     "x":3097,
-     "y":1640
-    }
-   }
-  ],
-  "nazwa":"Flota",
-  "ramka":{
-   "h":1620,
-   "w":2840,
-   "x":500,
-   "y":270
-  },
-  "strefa":{
-   "h":1646,
-   "w":2880,
-   "x":480,
-   "y":257
-  },
-  "tlo":"assets/wnetrza/isd-pulpit-l4.webp",
-  "typ":"H"
- },
- "L5":{
+ "L3":{
   "H":2160,
   "W":3840,
   "elementy":[
@@ -2322,10 +1524,10 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l5.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l3.webp",
   "typ":"H"
  },
- "L6":{
+ "L4":{
   "H":2160,
   "W":3840,
   "elementy":[
@@ -2778,6 +1980,647 @@ export const TLA_ISD = {
    }
   ],
   "nazwa":"Nawigacja",
+  "ramka":{
+   "h":1620,
+   "w":2840,
+   "x":500,
+   "y":270
+  },
+  "strefa":{
+   "h":1646,
+   "w":2880,
+   "x":480,
+   "y":257
+  },
+  "tlo":"assets/wnetrza/isd-pulpit-l4.webp",
+  "typ":"H"
+ },
+ "L5":{
+  "H":2160,
+  "W":3840,
+  "elementy":[
+   {
+    "kod":"SL",
+    "opis":"tempo ognia lewej baterii (maks.)",
+    "r":"suwak",
+    "strefa":{
+     "h":880,
+     "rx":14,
+     "t":"rect",
+     "w":110,
+     "x":580,
+     "y":380
+    }
+   },
+   {
+    "kod":"E2",
+    "opis":"stan baterii i dział jonowych",
+    "r":"ekran",
+    "strefa":{
+     "h":640,
+     "rx":40,
+     "t":"rect",
+     "w":640,
+     "x":730,
+     "y":370
+    }
+   },
+   {
+    "kod":"E1",
+    "opis":"siatka taktyczna: wskazanie celu",
+    "r":"ekran",
+    "strefa":{
+     "h":940,
+     "rx":40,
+     "t":"rect",
+     "w":940,
+     "x":1450,
+     "y":350
+    }
+   },
+   {
+    "kod":"SP",
+    "opis":"tempo ognia prawej baterii (maks.)",
+    "r":"suwak",
+    "strefa":{
+     "h":880,
+     "rx":14,
+     "t":"rect",
+     "w":110,
+     "x":3150,
+     "y":380
+    }
+   },
+   {
+    "kod":"K1",
+    "opis":"przydziel cel lewej baterii",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":640,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K2",
+    "opis":"BLOKADA LEWEJ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1050,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K3",
+    "opis":"SALWA LEWA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1460,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K4",
+    "opis":"ZAPOROWY LEWA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1870,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K5",
+    "opis":"WYRÓWNAJ NA CEL",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":2280,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K6",
+    "opis":"przydziel cel prawej baterii",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":640,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K7",
+    "opis":"BLOKADA PRAWEJ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1050,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K8",
+    "opis":"SALWA PRAWA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1460,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K9",
+    "opis":"ZAPOROWY PRAWA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1870,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K10",
+    "opis":"TEMPO = REAKTOR",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":2280,
+     "y":1545
+    }
+   },
+   {
+    "kod":"T1",
+    "opis":"synchronizacja z konsolą sensorów",
+    "r":"przelacznik",
+    "strefa":{
+     "h":160,
+     "rx":8,
+     "t":"rect",
+     "w":70,
+     "x":2930,
+     "y":1420
+    }
+   },
+   {
+    "kod":"T2",
+    "opis":"synchronizacja IFF z myśliwcami",
+    "r":"przelacznik",
+    "strefa":{
+     "h":160,
+     "rx":8,
+     "t":"rect",
+     "w":70,
+     "x":3100,
+     "y":1420
+    }
+   },
+   {
+    "kod":"R1",
+    "opis":"osłonięty: WZMOCNIJ SALWĘ",
+    "r":"oslona",
+    "strefa":{
+     "h":170,
+     "rx":10,
+     "t":"rect",
+     "w":76,
+     "x":2927,
+     "y":1640
+    }
+   }
+  ],
+  "nazwa":"Kontrola ognia",
+  "ramka":{
+   "h":1620,
+   "w":2840,
+   "x":500,
+   "y":270
+  },
+  "strefa":{
+   "h":1646,
+   "w":2880,
+   "x":480,
+   "y":257
+  },
+  "tlo":"assets/wnetrza/isd-pulpit-l5.webp",
+  "typ":"H"
+ },
+ "L6":{
+  "H":2160,
+  "W":3840,
+  "elementy":[
+   {
+    "kod":"SL",
+    "opis":"rozstaw szyku (ciasny…szeroki)",
+    "r":"suwak",
+    "strefa":{
+     "h":880,
+     "rx":14,
+     "t":"rect",
+     "w":110,
+     "x":580,
+     "y":380
+    }
+   },
+   {
+    "kod":"E2",
+    "opis":"jednostki: kadłub, osłony, rozkaz, odległość",
+    "r":"ekran",
+    "strefa":{
+     "h":640,
+     "rx":40,
+     "t":"rect",
+     "w":640,
+     "x":730,
+     "y":370
+    }
+   },
+   {
+    "kod":"E1",
+    "opis":"mapa floty: okręty zespołu, szyk, wektory, cele (dotyk)",
+    "r":"ekran",
+    "strefa":{
+     "h":940,
+     "rx":40,
+     "t":"rect",
+     "w":940,
+     "x":1450,
+     "y":350
+    }
+   },
+   {
+    "kod":"E3",
+    "opis":"rozkazy floty: bieżący, kolejka, gotowość do skoku",
+    "r":"ekran",
+    "strefa":{
+     "h":640,
+     "rx":40,
+     "t":"rect",
+     "w":640,
+     "x":2470,
+     "y":370
+    }
+   },
+   {
+    "kod":"SP",
+    "opis":"tempo zespołu (% najwolniejszej jednostki)",
+    "r":"suwak",
+    "strefa":{
+     "h":880,
+     "rx":14,
+     "t":"rect",
+     "w":110,
+     "x":3150,
+     "y":380
+    }
+   },
+   {
+    "kod":"A1",
+    "opis":"w szyku",
+    "r":"lampa",
+    "strefa":{
+     "cx":850,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A2",
+    "opis":"jednostka uszkodzona",
+    "r":"lampa",
+    "strefa":{
+     "cx":1050,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A3",
+    "opis":"brak łączności",
+    "r":"lampa",
+    "strefa":{
+     "cx":1250,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A4",
+    "opis":"flota gotowa do skoku",
+    "r":"lampa",
+    "strefa":{
+     "cx":2590,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A5",
+    "opis":"wróg w zasięgu",
+    "r":"lampa",
+    "strefa":{
+     "cx":2790,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A6",
+    "opis":"rozkaz potwierdzony",
+    "r":"lampa",
+    "strefa":{
+     "cx":2990,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"K1",
+    "opis":"SZYK: KLIN",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":640,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K2",
+    "opis":"SZYK: LINIA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1050,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K3",
+    "opis":"SZYK: OBRONNY",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1460,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K4",
+    "opis":"SZYK: ROZPROSZ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1870,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K5",
+    "opis":"TRZYMAJ SZYK",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":2280,
+     "y":1410
+    }
+   },
+   {
+    "kod":"K6",
+    "opis":"ZA FLAGOWCEM",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":640,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K7",
+    "opis":"ATAKUJ CEL",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1050,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K8",
+    "opis":"OSŁANIAJ FLAGOWCA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1460,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K9",
+    "opis":"WOLNY OGIEŃ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1870,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K10",
+    "opis":"WSTRZYMAJ OGIEŃ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":2280,
+     "y":1545
+    }
+   },
+   {
+    "kod":"K11",
+    "opis":"WYBIERZ JEDNOSTKĘ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":640,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K12",
+    "opis":"ROZKAZ JEDNOSTCE",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1050,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K13",
+    "opis":"ODŁĄCZ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1460,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K14",
+    "opis":"DOŁĄCZ",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1870,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K15",
+    "opis":"RAPORT FLOTY",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":2280,
+     "y":1680
+    }
+   },
+   {
+    "kod":"T1",
+    "opis":"synchronizacja z hipernapędem: skok ISD = skok floty",
+    "r":"przelacznik",
+    "strefa":{
+     "h":160,
+     "rx":8,
+     "t":"rect",
+     "w":70,
+     "x":2930,
+     "y":1420
+    }
+   },
+   {
+    "kod":"T2",
+    "opis":"synchronizacja z kontrolą ognia: cel L5 = cel floty",
+    "r":"przelacznik",
+    "strefa":{
+     "h":160,
+     "rx":8,
+     "t":"rect",
+     "w":70,
+     "x":3100,
+     "y":1420
+    }
+   },
+   {
+    "kod":"R1",
+    "opis":"osłonięty: ODWRÓT FLOTY",
+    "r":"oslona",
+    "strefa":{
+     "h":170,
+     "rx":10,
+     "t":"rect",
+     "w":76,
+     "x":2927,
+     "y":1640
+    }
+   },
+   {
+    "kod":"R2",
+    "opis":"osłonięty: ATAK GENERALNY",
+    "r":"oslona",
+    "strefa":{
+     "h":170,
+     "rx":10,
+     "t":"rect",
+     "w":76,
+     "x":3097,
+     "y":1640
+    }
+   }
+  ],
+  "nazwa":"Flota",
   "ramka":{
    "h":1620,
    "w":2840,
@@ -4016,7 +3859,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K9",
-    "opis":"wspólny cel dla P3, L6 i L4",
+    "opis":"wspólny cel dla L5, L4 i L6",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4579,7 +4422,7 @@ export const TLA_ISD = {
   "elementy":[
    {
     "kod":"SL",
-    "opis":"tempo ognia lewej baterii (maks.)",
+    "opis":"promy w fali: ile Sentineli startuje rozkazem START FALI",
     "r":"suwak",
     "strefa":{
      "h":880,
@@ -4592,7 +4435,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"E2",
-    "opis":"stan baterii i dział jonowych",
+    "opis":"hangar Sentineli: w hangarze / w locie / na powierzchni",
     "r":"ekran",
     "strefa":{
      "h":640,
@@ -4605,7 +4448,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"E1",
-    "opis":"siatka taktyczna: wskazanie celu",
+    "opis":"powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG",
     "r":"ekran",
     "strefa":{
      "h":940,
@@ -4617,8 +4460,21 @@ export const TLA_ISD = {
     }
    },
    {
+    "kod":"E3",
+    "opis":"oddziały: stan, XP, rozkaz i kolejka rozkazów",
+    "r":"ekran",
+    "strefa":{
+     "h":640,
+     "rx":40,
+     "t":"rect",
+     "w":640,
+     "x":2470,
+     "y":370
+    }
+   },
+   {
     "kod":"SP",
-    "opis":"tempo ognia prawej baterii (maks.)",
+    "opis":"odstęp startów w fali (0–60 s)",
     "r":"suwak",
     "strefa":{
      "h":880,
@@ -4630,8 +4486,74 @@ export const TLA_ISD = {
     }
    },
    {
+    "kod":"A1",
+    "opis":"hangar gotowy",
+    "r":"lampa",
+    "strefa":{
+     "cx":850,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A2",
+    "opis":"prom w locie",
+    "r":"lampa",
+    "strefa":{
+     "cx":1050,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A3",
+    "opis":"zakaz desantu (MG)",
+    "r":"lampa",
+    "strefa":{
+     "cx":1250,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A4",
+    "opis":"oddział w walce",
+    "r":"lampa",
+    "strefa":{
+     "cx":2590,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A5",
+    "opis":"straty",
+    "r":"lampa",
+    "strefa":{
+     "cx":2790,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
+    "kod":"A6",
+    "opis":"łączność z ziemią",
+    "r":"lampa",
+    "strefa":{
+     "cx":2990,
+     "cy":1120,
+     "r":36,
+     "t":"circle"
+    }
+   },
+   {
     "kod":"K1",
-    "opis":"przydziel cel lewej baterii",
+    "opis":"czasy lotu do wskazanego miejsca",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4644,7 +4566,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K2",
-    "opis":"BLOKADA LEWEJ",
+    "opis":"start wybranego promu",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4657,7 +4579,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K3",
-    "opis":"SALWA LEWA",
+    "opis":"start tylu promów, ile na suwaku",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4670,7 +4592,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K4",
-    "opis":"ZAPOROWY LEWA",
+    "opis":"wybrany Sentinel wraca do hangaru",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4683,7 +4605,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K5",
-    "opis":"WYRÓWNAJ NA CEL",
+    "opis":"wszystkie Sentinele wracają",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4696,7 +4618,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K6",
-    "opis":"przydziel cel prawej baterii",
+    "opis":"NAPRZÓD",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4709,7 +4631,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K7",
-    "opis":"BLOKADA PRAWEJ",
+    "opis":"ZAJMIJ POZYCJĘ",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4722,7 +4644,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K8",
-    "opis":"SALWA PRAWA",
+    "opis":"PRZECZESZ",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4735,7 +4657,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K9",
-    "opis":"ZAPOROWY PRAWA",
+    "opis":"WYCOFAJ",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4748,7 +4670,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K10",
-    "opis":"TEMPO = REAKTOR",
+    "opis":"następny rozkaz do kolejki (jak Shift)",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4760,8 +4682,73 @@ export const TLA_ISD = {
     }
    },
    {
+    "kod":"K11",
+    "opis":"NASTĘPNA DRUŻYNA",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":640,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K12",
+    "opis":"prośba o ostrzał przy drużynie (P2)",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1050,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K13",
+    "opis":"prośba o myśliwce dla promów (PP6)",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1460,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K14",
+    "opis":"kapitan wyznacza zastępcę dowodzącego desantem",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":1870,
+     "y":1680
+    }
+   },
+   {
+    "kod":"K15",
+    "opis":"RAPORT DESANTU",
+    "r":"klawisz",
+    "strefa":{
+     "h":115,
+     "rx":12,
+     "t":"rect",
+     "w":380,
+     "x":2280,
+     "y":1680
+    }
+   },
+   {
     "kod":"T1",
-    "opis":"synchronizacja z konsolą sensorów",
+    "opis":"synchronizacja: cele oddziałów → cele P2 (wsparcie z orbity)",
     "r":"przelacznik",
     "strefa":{
      "h":160,
@@ -4774,7 +4761,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"T2",
-    "opis":"synchronizacja IFF z myśliwcami",
+    "opis":"synchronizacja: każdy start promu zamawia eskortę (PP6)",
     "r":"przelacznik",
     "strefa":{
      "h":160,
@@ -4787,7 +4774,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"R1",
-    "opis":"osłonięty: WZMOCNIJ SALWĘ",
+    "opis":"osłonięty: DESANT CAŁĄ SIŁĄ",
     "r":"oslona",
     "strefa":{
      "h":170,
@@ -4797,9 +4784,22 @@ export const TLA_ISD = {
      "x":2927,
      "y":1640
     }
+   },
+   {
+    "kod":"R2",
+    "opis":"osłonięty: EWAKUACJA oddziałów",
+    "r":"oslona",
+    "strefa":{
+     "h":170,
+     "rx":10,
+     "t":"rect",
+     "w":76,
+     "x":3097,
+     "y":1640
+    }
    }
   ],
-  "nazwa":"Kontrola ognia",
+  "nazwa":"Desant",
   "ramka":{
    "h":1620,
    "w":2840,

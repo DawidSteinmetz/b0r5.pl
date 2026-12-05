@@ -34,7 +34,7 @@ export const PULPITY_ISD = [
   {"kod":"G13","r":"lampa","x":858,"y":320,"strefa":{"t":"circle","cx":858,"cy":320,"r":16},"opis":"żyła 5 · szybkie działka lewej burty"},
   {"kod":"G14","r":"lampa","x":932,"y":320,"strefa":{"t":"circle","cx":932,"cy":320,"r":16},"opis":"żyła 5 · szybkie działka dziobowe"},
   {"kod":"G15","r":"lampa","x":1006,"y":320,"strefa":{"t":"circle","cx":1006,"cy":320,"r":16},"opis":"żyła 5 · szybkie działka prawej burty"}] },
- { ...{"id":"L3","nazwa":"Osłony","miejsce":"lewy dołek · stanowisko 3","typ":"H","W":1200,"H":896}, elementy: [
+ { ...{"id":"L2","nazwa":"Osłony","miejsce":"lewy dołek · stanowisko 3","typ":"H","W":1200,"H":896}, elementy: [
   {"kod":"SL","r":"suwak","x":72,"y":128,"w":40,"h":277,"strefa":{"t":"rect","x":72,"y":128,"w":40,"h":277,"rx":6},"opis":"Hz generatora 1 (stopnie natywne)"},
   {"kod":"E1","r":"ekran","x":140,"y":98,"w":380,"h":314,"strefa":{"t":"rect","x":140,"y":98,"w":380,"h":314,"rx":26},"opis":"kopuła 1: 7 sektorów (dziób, góra L/P, dół L/P, rufa, hangar), trafienia, przecieki, siatka żył generatora 1"},
   {"kod":"SP","r":"suwak","x":548,"y":128,"w":38,"h":277,"strefa":{"t":"rect","x":548,"y":128,"w":38,"h":277,"rx":6},"opis":"zakres trybu AUTO (min–max)"},
@@ -65,7 +65,7 @@ export const PULPITY_ISD = [
   {"kod":"G13","r":"lampa","x":858,"y":320,"strefa":{"t":"circle","cx":858,"cy":320,"r":16},"opis":"pokaż rykoszety"},
   {"kod":"G14","r":"lampa","x":932,"y":320,"strefa":{"t":"circle","cx":932,"cy":320,"r":16},"opis":"alarm przecieku"},
   {"kod":"G15","r":"lampa","x":1006,"y":320,"strefa":{"t":"circle","cx":1006,"cy":320,"r":16},"opis":"test kopuły"}] },
- { ...{"id":"L5","nazwa":"Silniki","miejsce":"lewy dołek · stanowisko 5","typ":"H","W":1200,"H":896}, elementy: [
+ { ...{"id":"L3","nazwa":"Silniki","miejsce":"lewy dołek · stanowisko 5","typ":"H","W":1200,"H":896}, elementy: [
   {"kod":"SL","r":"suwak","x":72,"y":128,"w":40,"h":277,"strefa":{"t":"rect","x":72,"y":128,"w":40,"h":277,"rx":6},"opis":"zakres ciągu lewej burty (min–max)"},
   {"kod":"E1","r":"ekran","x":140,"y":98,"w":380,"h":314,"strefa":{"t":"rect","x":140,"y":98,"w":380,"h":314,"rx":26},"opis":"silniki: ciąg burt L / P i środkowego, wektor ciągu, przesuw dyszami"},
   {"kod":"SP","r":"suwak","x":548,"y":128,"w":38,"h":277,"strefa":{"t":"rect","x":548,"y":128,"w":38,"h":277,"rx":6},"opis":"zakres ciągu prawej burty (min–max)"},
@@ -100,7 +100,7 @@ export const PULPITY_ISD = [
   {"kod":"G13","r":"lampa","x":858,"y":320,"strefa":{"t":"circle","cx":858,"cy":320,"r":16},"opis":"zatrzymaj"},
   {"kod":"G14","r":"lampa","x":932,"y":320,"strefa":{"t":"circle","cx":932,"cy":320,"r":16},"opis":"pokaż wektor ciągu"},
   {"kod":"G15","r":"lampa","x":1006,"y":320,"strefa":{"t":"circle","cx":1006,"cy":320,"r":16},"opis":"pokaż historię ciągu"}] },
- { ...{"id":"L6","nazwa":"Nawigacja","miejsce":"lewy dołek · stanowisko 6 (przy dziobie)","typ":"H","W":1200,"H":896}, elementy: [
+ { ...{"id":"L4","nazwa":"Nawigacja","miejsce":"lewy dołek · stanowisko 6 (przy dziobie)","typ":"H","W":1200,"H":896}, elementy: [
   {"kod":"SL","r":"suwak","x":72,"y":128,"w":40,"h":277,"strefa":{"t":"rect","x":72,"y":128,"w":40,"h":277,"rx":6},"opis":"zakres skrętu w lewo (min–max)"},
   {"kod":"E1","r":"ekran","x":140,"y":98,"w":380,"h":314,"strefa":{"t":"rect","x":140,"y":98,"w":380,"h":314,"rx":26},"opis":"ekran nawigacji: okręt w środku, okręgi 250 / 500 / 1000 km, kurs, wektor ruchu, cel, inne jednostki"},
   {"kod":"SP","r":"suwak","x":548,"y":128,"w":38,"h":277,"strefa":{"t":"rect","x":548,"y":128,"w":38,"h":277,"rx":6},"opis":"zakres skrętu w prawo (min–max)"},
@@ -238,7 +238,7 @@ export const PULPITY_ISD = [
   {"kod":"G13","r":"lampa","x":858,"y":320,"strefa":{"t":"circle","cx":858,"cy":320,"r":16},"opis":"pokaż Hz celu"},
   {"kod":"G14","r":"lampa","x":932,"y":320,"strefa":{"t":"circle","cx":932,"cy":320,"r":16},"opis":"pokaż trafienia"},
   {"kod":"G15","r":"lampa","x":1006,"y":320,"strefa":{"t":"circle","cx":1006,"cy":320,"r":16},"opis":"test baterii"}] },
- { ...{"id":"P3","nazwa":"Kontrola ognia","miejsce":"prawy dołek · stanowisko 3","typ":"H","W":1200,"H":896}, elementy: [
+ { ...{"id":"L5","nazwa":"Kontrola ognia","miejsce":"prawy dołek · stanowisko 3","typ":"H","W":1200,"H":896}, elementy: [
   {"kod":"SL","r":"suwak","x":72,"y":128,"w":40,"h":277,"strefa":{"t":"rect","x":72,"y":128,"w":40,"h":277,"rx":6},"opis":"elewacja (obie baterie)"},
   {"kod":"E1","r":"ekran","x":140,"y":98,"w":380,"h":314,"strefa":{"t":"rect","x":140,"y":98,"w":380,"h":314,"rx":26},"opis":"sytuacja: wrogie okręty w łukach obu baterii, przydział baterii, blokada celu"},
   {"kod":"SP","r":"suwak","x":548,"y":128,"w":38,"h":277,"strefa":{"t":"rect","x":548,"y":128,"w":38,"h":277,"rx":6},"opis":"czas ognia zaporowego"},

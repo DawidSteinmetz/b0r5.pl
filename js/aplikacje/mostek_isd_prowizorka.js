@@ -72,8 +72,8 @@ const NAPISY_TL = (b, B, burta) => ({
 });
 
 const DEF = {
-  // poziome (ściana mostka; L1, L3, L5, L6 mają tła)
-  P3: { typ: 'H', nazwa: 'Kontrola ognia', miejsce: 'ściana mostka · 9', konsola: 'Kontrola ognia',
+  // poziome (ściana mostka; wszystkie pulpity mają tła z gotowych grafik)
+  L5: { typ: 'H', nazwa: 'Kontrola ognia', miejsce: 'ściana mostka · 5', konsola: 'Kontrola ognia',
     SL: ['tempo ognia lewej baterii (maks.)', 'suwak: maksymalne tempo ognia lewej baterii'],
     SP: ['tempo ognia prawej baterii (maks.)', 'suwak: maksymalne tempo ognia prawej baterii'],
     E1: ['siatka taktyczna: wskazanie celu', 'wskazanie celu: siatka taktyczna'],
@@ -95,7 +95,7 @@ const DEF = {
     T1: ['synchronizacja z kontrolą ognia (przydział celów)', 'synchronizacja z kontrolą ognia (przydział celów)'],
     T2: ['synchronizacja IFF z konsolą myśliwców', 'synchronizacja IFF z konsolą myśliwców'] },
   // nowe podwójne (projekt: narzedzia/mostek/pulpity_isd_brakujace.xlsx) — na razie bez mechaniki
-  L2: { typ: 'H', nazwa: 'Desant', miejsce: 'ściana mostka · 2',
+  P3: { typ: 'H', nazwa: 'Desant', miejsce: 'ściana mostka · 9',
     SL: ['promy w fali: ile Sentineli startuje rozkazem START FALI'], SP: ['odstęp startów w fali (0–60 s)'],
     E1: ['powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG'],
     E2: ['hangar Sentineli: w hangarze / w locie / na powierzchni'], E3: ['oddziały: stan, XP, rozkaz i kolejka rozkazów'],
@@ -107,21 +107,21 @@ const DEF = {
       ['PIERWSZY\nOFICER', , 'kapitan wyznacza zastępcę dowodzącego desantem'], ['RAPORT\nDESANTU']],
     T1: ['synchronizacja: cele oddziałów → cele P2 (wsparcie z orbity)'], T2: ['synchronizacja: każdy start promu zamawia eskortę (PP6)'],
     R1: ['osłonięty: DESANT CAŁĄ SIŁĄ'], R2: ['osłonięty: EWAKUACJA oddziałów'] },
-  L4: { typ: 'H', nazwa: 'Flota', miejsce: 'ściana mostka · 4',
+  L6: { typ: 'H', nazwa: 'Flota', miejsce: 'ściana mostka · 6',
     SL: ['rozstaw szyku (ciasny…szeroki)'], SP: ['tempo zespołu (% najwolniejszej jednostki)'],
     E1: ['mapa floty: okręty zespołu, szyk, wektory, cele (dotyk)'], E2: ['jednostki: kadłub, osłony, rozkaz, odległość'], E3: ['rozkazy floty: bieżący, kolejka, gotowość do skoku'],
     A: [['w szyku'], ['jednostka uszkodzona'], ['brak łączności'], ['flota gotowa do skoku'], ['wróg w zasięgu'], ['rozkaz potwierdzony']],
     K: [['SZYK:\nKLIN'], ['SZYK:\nLINIA'], ['SZYK:\nOBRONNY'], ['SZYK:\nROZPROSZ'], ['TRZYMAJ\nSZYK'],
       ['ZA\nFLAGOWCEM'], ['ATAKUJ\nCEL'], ['OSŁANIAJ\nFLAGOWCA'], ['WOLNY\nOGIEŃ'], ['WSTRZYMAJ\nOGIEŃ'],
       ['WYBIERZ\nJEDNOSTKĘ'], ['ROZKAZ\nJEDNOSTCE'], ['ODŁĄCZ'], ['DOŁĄCZ'], ['RAPORT\nFLOTY']],
-    T1: ['synchronizacja z hipernapędem: skok ISD = skok floty'], T2: ['synchronizacja z kontrolą ognia: cel P3 = cel floty'],
+    T1: ['synchronizacja z hipernapędem: skok ISD = skok floty'], T2: ['synchronizacja z kontrolą ognia: cel L5 = cel floty'],
     R1: ['osłonięty: ODWRÓT FLOTY'], R2: ['osłonięty: ATAK GENERALNY'] },
   P1: { typ: 'H', nazwa: 'Dowodzenie', miejsce: 'ściana mostka · 7',
     SL: ['gotowość bojowa: pokój → gotowość → alarm'], SP: ['próg alarmów automatycznych'],
     E1: ['sytuacja okrętu: zasilanie, osłony, uszkodzenia, cel, zagrożenia'], E2: ['obsada mostka: pulpity, gracze, uprawnienia'], E3: ['dziennik: rozkazy, odmowy, komunikaty MG'],
     A: [['alarm bojowy'], ['kadłub krytyczny'], ['wróg w zasięgu'], ['wiadomość dowództwa'], ['pulpit bez obsady'], ['autopilot']],
     K: [['ALARM\nBOJOWY'], ['ALARM\nŻÓŁTY'], ['ODWOŁAJ\nALARM'], ['NADAJ\nUPRAWNIENIA'], ['ODBIERZ\nUPRAWNIENIA'],
-      ['PIERWSZY\nOFICER'], ['OBSADA\nAUTO', , 'wolne pulpity obsługuje załoga NPC'], ['PODGLĄD\nPULPITU'], ['CEL\nOKRĘTU', , 'wspólny cel dla P3, L6 i L4'], ['KOMUNIKAT\nDO ZAŁOGI'],
+      ['PIERWSZY\nOFICER'], ['OBSADA\nAUTO', , 'wolne pulpity obsługuje załoga NPC'], ['PODGLĄD\nPULPITU'], ['CEL\nOKRĘTU', , 'wspólny cel dla L5, L4 i L6'], ['KOMUNIKAT\nDO ZAŁOGI'],
       ['RAPORT\nSTANU'], ['POŁĄCZ Z\nDOWÓDZTWEM'], ['ODPRAWA'], ['DZIENNIK:\nWPIS'], ['PRZEJMIJ\nPULPIT']],
     T1: ['rozkazy kapitana wymagają potwierdzenia stanowiska'], T2: ['cisza emisyjna (radar i sensory bierne, łączność tylko odbiór)'],
     R1: ['osłonięty: PRZEJĘCIE STERU'], R2: ['osłonięty: OPUŚCIĆ OKRĘT'] },

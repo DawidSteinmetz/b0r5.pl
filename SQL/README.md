@@ -79,3 +79,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 042 | `042_oddzialy_xp.sql` (migracja 136, doświadczenie drużyn desantu: rozkazy, cele questów, premie MG) | ⬜ do wykonania | — |
 | 043 | `043_autopilot_lot_reczny.sql` (migracja 137, autopilot w układzie na fizyce steru: trasa od bieżącego ruchu okrętu, łuki i hamowanie) | ⬜ do wykonania | ⬜ do wykonania |
 | 044 | `044_isd_obrona_punktowa.sql` (60 działek obrony punktowej ISD na obrysie burty z rysunku radaru; dane migracji 075) | ⬜ do wykonania | ⬜ do wykonania |
+| 045 | `045_isd_numeracja_pulpitow.sql` (mostek ISD: przydziały załogi na nowe numery pulpitów — L1–L5 obok siebie, Desant P3, Flota L6) | ⬜ do wykonania | ⬜ do wykonania |

@@ -3,7 +3,7 @@
 #
 #   perl narzedzia/mostek/wydruk/szablony/tla_z_grafik.pl
 #
-# Grafiki powstały z tych samych układów co gra (uklady_4k.json — L1, L3, L5, L6; uklady_4k_prowizorka.json — reszta),
+# Grafiki powstały z tych samych układów co gra (uklady_4k.json — L1–L4; uklady_4k_prowizorka.json — reszta),
 # więc strefy elementów (otwory grafiki) to współrzędne z układów:
 #  - 12 podwójnych (ściana: L1–L6, P1–P6): grafika 3840 × 2160, współrzędne układu wprost;
 #  - 12 pojedynczych (doki: LP1–LP6, PP1–PP6) w wersji na telefon 9:19,5 (do_grafiki/renderuj_telefony.ps1):

@@ -1,5 +1,5 @@
 {
- "P3": {
+ "L5": {
   "nazwa": "Kontrola ognia",
   "typ": "H",
   "W": 3840,
@@ -552,7 +552,7 @@
    }
   ]
  },
- "L2": {
+ "P3": {
   "nazwa": "Desant",
   "typ": "H",
   "W": 3840,
@@ -979,7 +979,7 @@
    }
   ]
  },
- "L4": {
+ "L6": {
   "nazwa": "Flota",
   "typ": "H",
   "W": 3840,
@@ -1376,7 +1376,7 @@
      "h": 160,
      "rx": 8
     },
-    "opis": "synchronizacja z kontrolą ognia: cel P3 = cel floty"
+    "opis": "synchronizacja z kontrolą ognia: cel L5 = cel floty"
    },
    {
     "kod": "R1",
@@ -1699,7 +1699,7 @@
      "h": 115,
      "rx": 12
     },
-    "opis": "wspólny cel dla P3, L6 i L4"
+    "opis": "wspólny cel dla L5, L4 i L6"
    },
    {
     "kod": "K10",

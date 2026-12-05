@@ -392,7 +392,7 @@ const MOSTEK_TYP_MYSLIWCOW = ['ISD_I' => 'TIE_LN', 'MC80' => 'X_WING'];
 // Pulpity mostka ISD (js/aplikacje/mostek_isd_prowizorka.js, OBCHOD_ISD) przydzielane graczom: każdy wydaje rozkazy
 // z mechaniki starej konsoli (rozkaz niesie jej nazwę w polu pulpit). Pulpit bez konsoli — tylko podgląd.
 const ISD_PULPIT_KONSOLE = [
-    'L1' => ['Reaktory'], 'L3' => ['Osłony'], 'L5' => ['Silniki'], 'L6' => ['Nawigacja'], 'P3' => ['Kontrola ognia'], 'P4' => ['Radar'],
+    'L1' => ['Reaktory'], 'L2' => ['Osłony'], 'L3' => ['Silniki'], 'L4' => ['Nawigacja'], 'L5' => ['Kontrola ognia'], 'P4' => ['Radar'],
     'LP1' => [], 'LP2' => ['Grawitacja'], 'LP3' => [], 'LP4' => [], 'LP5' => ['Turbolasery'], 'LP6' => ['Sensory'],
     'PP1' => [], 'PP2' => [], 'PP3' => ['Kontrola ognia'], 'PP4' => ['Turbolasery'], 'PP5' => ['Turbolasery'], 'PP6' => ['Myśliwce'],
 ];

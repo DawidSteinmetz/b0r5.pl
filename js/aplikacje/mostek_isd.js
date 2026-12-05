@@ -18,7 +18,7 @@ const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
 export const pulpitISD = (id) => PROW[id] || PO_ID[id] || null;
 // Pulpit z gotowym tłem (TLA_ISD — 24 grafiki: 12 podwójnych 3840×2160, 12 pojedynczych telefonowych 2160×4680; strefy
 // z otworów): domyślnie największe powiększenie, przy którym cała obudowa (`ramka`) jest na ekranie, wyśrodkowana.
-// Prowizorka, która dostała tło (np. P3): napisy elementów z prowizorki, strefy z otworów tła.
+// Prowizorka, która dostała tło (np. L5 Kontrola ognia): napisy elementów z prowizorki, strefy z otworów tła.
 const Z_TLEM = Object.fromEntries(Object.entries(TLA_ISD).map(([id, t]) => [id, { ...PO_ID[id], ...t, id,
   elementy: t.elementy.map((e) => ({ ...PROWIZORKA_ISD[id]?.elementy.find((x) => x.kod === e.kod), ...e })),
   tloUrl: new URL('../../' + t.tlo, import.meta.url).href }]));
@@ -72,9 +72,9 @@ const KLAWISZE_L1 = [
 ];
 
 // Napisy na klawiszach z tłem pełnoekranowym (także bez mechaniki).
-const NAPISY = { L1: { B1: 'WYRÓWNAJ\nREAKTORY', B2: 'Hz\nAUTO' }, L3: { B1: 'AUTO\nLEWY', B2: 'AUTO\nPRAWY' } };
+const NAPISY = { L1: { B1: 'WYRÓWNAJ\nREAKTORY', B2: 'Hz\nAUTO' }, L2: { B1: 'AUTO\nLEWY', B2: 'AUTO\nPRAWY' } };
 
-// L3 Osłony (oba generatory): sektory od lewej burty do prawej — suwaki pokrycia F1…F7, klawisze wzmocnień K1…K7.
+// L2 Osłony (oba generatory): sektory od lewej burty do prawej — suwaki pokrycia F1…F7, klawisze wzmocnień K1…K7.
 const SEKT_L3 = [
   ['dol_l', 'dolnej osłony lewej burty', 'wzmocnij dolne osłony lewej burty', 'DÓŁ L'],
   ['gora_l', 'górnej osłony lewej burty', 'wzmocnij górne osłony lewej burty', 'GÓRA L'],
@@ -98,7 +98,7 @@ const genL3 = (i) => ({
     klik: () => akcje.rozkaz({ generator_id: g.id, kod: 'auto', pulpit: 'Osłony' }) }; },
 });
 
-// L5 Silniki: trzy piony (lewy, środkowy, prawy) — ekran silnika, 3 lampki, ciąg 100/75/50/0%, klawisze, klapka, synchronizacje.
+// L3 Silniki: trzy piony (lewy, środkowy, prawy) — ekran silnika, 3 lampki, ciąg 100/75/50/0%, klawisze, klapka, synchronizacje.
 // Ciąg silnika = nastawa sil_max_l / sil_srodek / sil_max_p (0…1). Prędkość zadana = v_maks × średni ciąg trzech silników
 // (serwer i tak ogranicza nią prędkość), różnica burt skręca okręt (więcej z lewej — w prawo), gdy okręt płynie.
 const SIL = {
@@ -181,7 +181,7 @@ ${Math.round(f * 100)}%`,
   return e;
 }
 
-// Ekran silnika (L5): łuk ciągu 0…100% — wypełnienie: ciąg bieżący, kreska: zadany, przerywany koniec: maksimum burty.
+// Ekran silnika (L3): łuk ciągu 0…100% — wypełnienie: ciąg bieżący, kreska: zadany, przerywany koniec: maksimum burty.
 // Widok w jednostkach bitwy (konsole.js SKALA_KM): prędkość j.v w jednostkach/s → km/s.
 const SKALA = 10000;
 const kmsTekst = (v) => `${Math.round(Math.max(0, v) * SKALA).toLocaleString('pl-PL')} km/s`;
@@ -223,7 +223,7 @@ function ekranSilnika(j, z) {
       Math.abs(sk) > 0.5 ? `skręt ${sk > 0 ? '→' : '←'} ${Math.abs(Math.round(sk))}°` : `kurs ${Math.round(j.kurs || 0)}°`));
 }
 
-// L6 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y
+// L4 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y
 // na północ), cel autopilota wybierany na ekranie albo z listy, kompas, rozkazy kursu, manewrowanie, synchronizacje.
 // Stan pulpitu (st): celUklad — { planeta_id } albo { k: [kx, ky] od słońca }, skalaUklad, oznaczPunkt.
 const NAW = 'Nawigacja';
@@ -461,10 +461,10 @@ function wiazaniaNawigacji() {
 }
 
 const WIAZANIA = {
-  L5: { konsola: 'Silniki', tylkoTlo: true, e: wiazaniaSilnikow() },
-  L6: { konsola: 'Nawigacja', tylkoTlo: true, e: wiazaniaNawigacji() },
-  // Układ 4K — wiązania tylko na scenie z tłem (stary układ L3 ma inne kody).
-  L3: { konsola: 'Osłony', tylkoTlo: true, e: {
+  L3: { konsola: 'Silniki', tylkoTlo: true, e: wiazaniaSilnikow() },
+  L4: { konsola: 'Nawigacja', tylkoTlo: true, e: wiazaniaNawigacji() },
+  // Układ 4K — wiązania tylko na scenie z tłem (stary układ osłon ma inne kody).
+  L2: { konsola: 'Osłony', tylkoTlo: true, e: {
     E1: genL3(0).ekran, E2: genL3(1).ekran,
     SL: 'suwak: maksymalna częstotliwość lewego generatora osłon',
     SP: 'suwak: maksymalna częstotliwość prawego generatora osłon',
@@ -579,7 +579,7 @@ function przegrzanie(j) {
     h('div', { style: 'font-size:11px;opacity:.7;margin-top:4px' }, 'dławienie od 100 · koniec poniżej 60'));
 }
 
-// Kopuła osłon z góry (E3 na L3): 7 sektorów wokół sylwetki — jasność = pokrycie granic, żółta ramka = wzmocnienie
+// Kopuła osłon z góry (E3 na L2): 7 sektorów wokół sylwetki — jasność = pokrycie granic, żółta ramka = wzmocnienie
 // (przerywana: przygotowanie / odnowienie), burty podbarwione obciążeniem swojego generatora.
 const KOPULA = {   // sektor → [x, y, w, h] w układzie 220 × 260
   dziob: [70, 4, 80, 34], gora_l: [4, 50, 62, 70], dol_l: [4, 126, 62, 70], gora_p: [154, 50, 62, 70], dol_p: [154, 126, 62, 70],

@@ -138,8 +138,9 @@ const L6 = [
   ['L', 'lampa', kolo(3160, 1720, 36), 'autopilot prowadzi'],
 ];
 
-const UKLADY = { L1: { nazwa: 'Reaktor główny', elementy: L1 }, L3: { nazwa: 'Osłony', elementy: L3 }, L5: { nazwa: 'Silniki', elementy: L5 },
-  L6: { nazwa: 'Nawigacja', elementy: L6 } };
+// klucz = numer pulpitu od 05|12|16 (konsole L1–L5 obok siebie); nazwy stałych L3/L5/L6 to dawne numery
+const UKLADY = { L1: { nazwa: 'Reaktor główny', elementy: L1 }, L2: { nazwa: 'Osłony', elementy: L3 }, L3: { nazwa: 'Silniki', elementy: L5 },
+  L4: { nazwa: 'Nawigacja', elementy: L6 } };
 
 const ksztalt = (o, at) => o.t === 'rect'
   ? `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="${o.rx}" ${at}/>`

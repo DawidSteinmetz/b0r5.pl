@@ -4,6 +4,8 @@
 // z różnicy ciągu burt i silniki manewrowe (trym). Jednostki bitwy (1 = SKALA_KM km), czas świata = realny × tempo.
 // Następny odczyt z serwera zastępuje przewidywanie.
 
+import { skretLokalny } from '../rdzen/orbity.js';
+
 const SKALA_KM = 10000;
 const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const norm360 = (a) => ((a % 360) + 360) % 360;
@@ -35,15 +37,19 @@ export function przewidzStan(s, dtReal) {
   const kroki = Math.min(400, Math.max(1, Math.ceil(T / 0.25))), dt = T / kroki;
   // Autopilot kręci okrętem suwakami skrętu (silniki manewrowe, w trymie): obrót z ich prędkością, do kursu na cel
   // i ani stopnia dalej. Bez autopilota kurs zadany prowadzi komputer steru.
-  const auto = !!r.autopilot;
+  let auto = !!r.autopilot;
+  // skręt zmieniony suwakiem na tym tablecie po odczycie (js/rdzen/orbity.js): od tej chwili nowy trym, ster ręczny
+  const lok = skretLokalny(j.id, { ...r, autopilot: false }, dtReal, r.tempo ?? 1);   // j.ruch.trym zawiera manewrowe także pod autopilotem
   for (let i = 0; i < kroki; i++) {
+    const poZmianie = lok && i * dt >= lok.odS;
+    if (poZmianie) { kc = null; auto = false; }
     if (kc != null && !r.blokada && !auto) {
       const d = norm180(kc - kurs), zw = (r.obrot / 60) * (d < 0 ? r.ml : r.mp) * dt;
       kurs = norm180(kurs + Math.max(-zw, Math.min(zw, d)));
       if (Math.abs(norm180(kc - kurs)) < 1e-6) { kurs = kc; kc = null; }
     }
     v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
-    const omega = (v > 0 ? (r.skret_roznicy ?? 0.1) * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / Math.max(1e-12, r.v_maks)) : 0) + r.trym;
+    const omega = (v > 0 ? (r.skret_roznicy ?? 0.1) * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / Math.max(1e-12, r.v_maks)) : 0) + (poZmianie ? lok.trym : r.trym);
     const krok = omega * dt, doCelu = auto && kc != null ? norm180(kc - kurs) : null;
     if (doCelu != null && Math.abs(doCelu) < 1e-9) kurs = kc;   // na kursie — stoi
     else kurs = doCelu != null && Math.sign(krok) === Math.sign(doCelu) && Math.abs(krok) >= Math.abs(doCelu) ? kc : norm180(kurs + krok);

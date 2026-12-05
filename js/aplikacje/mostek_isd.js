@@ -7,6 +7,7 @@
 
 import { h } from '../rdzen/narzedzia.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
+import { sterLokalny } from '../rdzen/orbity.js';
 import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
@@ -402,8 +403,10 @@ function wiazaniaNawigacji() {
       ustawPoz: () => akcje.komunikat('Serwer nie zna silników manewrowych: wgraj api/bitwa_silnik.php, api/lot_reczny.php i api/bitwa_wektory.php.') };
     // °/min — rzeczywista prędkość obrotu z serwera (obrót jednostki × moc manewrowych burty); blokada je wyłącza
     const r = j.ruch, m = r ? (b === 'l' ? r.ml : r.mp) ?? 1 : 1;
-    return n.suwak(`man_skret_${b}`, `skręt w ${b === 'l' ? 'lewo' : 'prawo'} (manewrowe)`, (v) => (r?.blokada ? `${Math.round(v * 100)}% · BLOKADA (Anchor/Lock) — okręt się nie obraca`
-      : `${Math.round(v * 100)}% · ${(v * obr * m).toFixed(1).replace('.', ',')}°/min`)); };
+    const sw = n.suwak(`man_skret_${b}`, `skręt w ${b === 'l' ? 'lewo' : 'prawo'} (manewrowe)`, (v) => (r?.blokada ? `${Math.round(v * 100)}% · BLOKADA (Anchor/Lock) — okręt się nie obraca`
+      : `${Math.round(v * 100)}% · ${(v * obr * m).toFixed(1).replace('.', ',')}°/min`));
+    // nowy skręt od razu w przewidywaniu ruchu (okno mostka, mapa, pulpity) — bez czekania na odczyt serwera
+    return { ...sw, ustawPoz: (v) => { sterLokalny(j.id, b === 'l' ? v : n.N('man_skret_l'), b === 'p' ? v : n.N('man_skret_p')); sw.ustawPoz(v); } }; };
   e.SL = skretSuwak('l');
   e.SP = skretSuwak('p');
   e.A1 = (j) => { const sk = skretJ(j); return { wl: Math.abs(sk) <= 0.5, etykieta: Math.abs(sk) <= 0.5 ? 'kurs osiągnięty' : `do kursu zadanego ${Math.round(sk)}°` }; };

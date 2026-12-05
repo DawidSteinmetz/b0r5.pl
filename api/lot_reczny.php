@@ -175,6 +175,9 @@ function lot_reczny_mapa(int $obiektId): ?array
             unset($wpis['v_gora_pelny']);
             // Parametry sterownika: mapa liczy przewidywaną trasę autopilota od bieżącego ruchu (js/rdzen/autopilot.js).
             $wpis['ap'] = $ap;
+            // id okrętu i tempo zegara: skręt zmieniony na tablecie liczy się od chwili zmiany (js/rdzen/orbity.js skretLokalny)
+            $wpis['id'] = $id;
+            $wpis['tempo'] = function_exists('zegar_tempo') ? zegar_tempo(zegar_swiata()) : 1.0;
             // Autopilot: pozostała trasa (bieżące położenie, punkty pośrednie, cel) — linia kursu na mapie.
             if ($r['auto_od_utc'] !== null && !$naOrbicie) {
                 $trasa = json_decode((string) $r['auto_trasa_json'], true);
@@ -708,7 +711,7 @@ function lot_reczny_do_widoku(array $widok, int $obiektId): array
         $pr = lot_reczny_parametry($Sr, $jr, $r, $r['planeta_id'] !== null);
         $j['v_cel'] = $pr['cel'] / BITWA_SKALA_KM;   // prędkość, do której prowadzi ciąg
         $j['ruch'] = ['a' => $pr['a'] / BITWA_SKALA_KM, 'cel' => $pr['cel'] / BITWA_SKALA_KM, 'v_maks' => $pr['v_maks'] / BITWA_SKALA_KM,
-            'obrot' => $pr['obrot'], 'roznica' => $pr['roznica'], 'trym' => $pr['trym'], 'ml' => $pr['ml'], 'mp' => $pr['mp'],
+            'obrot' => $pr['obrot'], 'roznica' => $pr['roznica'], 'trym' => $pr['trym'], 'man' => $pr['man'], 'ml' => $pr['ml'], 'mp' => $pr['mp'],
             'blokada' => $pr['blokada'], 'skret_roznicy' => BITWA_SKRET_ROZNICY,
             // autopilot: okręt kręci się suwakami skrętu (trym zawiera manewrowe), kurs zadany tylko zatrzymuje obrót
             'autopilot' => $r['auto_od_utc'] !== null,

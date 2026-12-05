@@ -46,20 +46,47 @@ export function promienOrbity(Rpl, o, t, domyslny = 'daleka') {
 // zamiast przeskakiwać. Kurs nawigacyjny (od północy, zgodnie z zegarem) → mapy (0° = wschód, 90° = północ): 90 − kurs.
 // Zwraca { kurs (° mapy), k: [kx, ky] km od słońca albo null na orbicie, v (km/s), kursNav (° od północy) }.
 const norm180r = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+
+// Skręt ustawiony na tym tablecie (suwaki skrętu — silniki manewrowe — na konsoli nawigacji), zanim serwer go potwierdzi.
+// Okno mostka, mapa i pulpity kręcą (albo przestają) od chwili ruchu suwaka; bez tego liczyły dalej ze starego odczytu —
+// okręt obracał się jeszcze do następnego odczytu (okno: co 6 s), gwałtownie stawał i wracał skokiem (5.12.2026).
+// Wpis: id okrętu → { real (ms tabletu), l, p (nastawy man_skret 0…1) }; po 20 s albo gdy odczyt serwera jest nowszy — nieważny.
+const STER_LOKALNY = new Map();
+export function sterLokalny(id, l, p) {
+  if (id != null) STER_LOKALNY.set(Number(id), { real: Date.now(), l: Number(l) || 0, p: Number(p) || 0 });
+}
+// Zmiana skrętu względem odczytu sprzed `wiekOdczytuS` sekund realnych: { odS — po ilu sekundach świata od odczytu,
+// trym — nowy trym (°/s, jak serwer: trym odchylenia + manewrowe) } albo null. r: parametry ruchu z serwera
+// (obrot, ml, mp, blokada, trym, man; autopilot — trym już bez manewrowych).
+export function skretLokalny(id, r, wiekOdczytuS, tempo = 1) {
+  const z = id != null ? STER_LOKALNY.get(Number(id)) : null;
+  if (!z || !r) return null;
+  const wiekZmiany = (Date.now() - z.real) / 1000;
+  if (wiekZmiany > 20) { STER_LOKALNY.delete(Number(id)); return null; }
+  if (wiekZmiany >= wiekOdczytuS) return null;          // odczyt serwera jest nowszy — już ją zawiera
+  const man = r.blokada ? 0 : ((r.obrot || 0) / 60) * (z.p * (r.mp ?? 1) - z.l * (r.ml ?? 1));
+  const baza = r.autopilot ? (r.trym || 0) : (r.trym || 0) - (r.man || 0);
+  return { odS: (wiekOdczytuS - wiekZmiany) * tempo, trym: baza + man };
+}
+
 // Różnica ciągu burt skręca tylko lekko (jak api/bitwa_silnik.php BITWA_SKRET_ROZNICY); manewrowe są w r.trym.
 const SKRET_ROZNICY = 0.1;
 export function recznyStan(r, t) {
   const T = Math.max(0, Math.min(180, t - r.t0));
   let kurs = r.kurs, v = r.v, kc = r.kurs_cel, kx = r.k ? r.k[0] : 0, ky = r.k ? r.k[1] : 0;
+  // skręt zmieniony na tym tablecie po odczycie: od tej chwili nowy trym, a kurs zadany przestaje obowiązywać (jak serwer)
+  const lok = skretLokalny(r.id, r, (t - r.t0) / (r.tempo || 1), r.tempo || 1);
   for (let s = 0; s < T; s += 1) {
     const dt = Math.min(1, T - s);
+    const poZmianie = lok && s >= lok.odS;
+    if (poZmianie) kc = null;
     if (kc != null && !r.blokada) {           // blokada: serwer nie obraca do kursu zadanego, więc tu też nie
       const d = norm180r(kc - kurs), zw = (r.obrot / 60) * (d < 0 ? r.ml : r.mp) * dt;
       kurs = norm180r(kurs + Math.max(-zw, Math.min(zw, d)));
       if (Math.abs(norm180r(kc - kurs)) < 1e-6) { kurs = kc; kc = null; }
     }
     v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
-    kurs = norm180r(kurs + ((v > 0 ? SKRET_ROZNICY * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / r.v_maks) : 0) + r.trym) * dt);
+    kurs = norm180r(kurs + ((v > 0 ? SKRET_ROZNICY * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / r.v_maks) : 0) + (poZmianie ? lok.trym : r.trym)) * dt);
     if (!r.orbita) {
       const kr = (kurs * Math.PI) / 180;
       kx += (v * Math.sin(kr) + r.vb * Math.cos(kr)) * dt;

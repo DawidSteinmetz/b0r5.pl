@@ -16,7 +16,8 @@ import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD } from './mostek_isd_pr
 export { PULPITY_ISD, OBCHOD_ISD };
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
 export const pulpitISD = (id) => PROW[id] || PO_ID[id] || null;
-// Pulpit z gotowym tłem na pełny ekran (TLA_ISD, strefy z otworów tła): obraz przycinany jak cover, zawsze wyśrodkowany.
+// Pulpit z gotowym tłem (TLA_ISD — 24 grafiki: 12 podwójnych 3840×2160, 12 pojedynczych telefonowych 2160×4680; strefy
+// z otworów): domyślnie największe powiększenie, przy którym cała obudowa (`ramka`) jest na ekranie, wyśrodkowana.
 // Prowizorka, która dostała tło (np. P3): napisy elementów z prowizorki, strefy z otworów tła.
 const Z_TLEM = Object.fromEntries(Object.entries(TLA_ISD).map(([id, t]) => [id, { ...PO_ID[id], ...t, id,
   elementy: t.elementy.map((e) => ({ ...PROWIZORKA_ISD[id]?.elementy.find((x) => x.kod === e.kod), ...e })),
@@ -845,7 +846,7 @@ function style() {
    rozmyty 30 px liczony od nowa przy każdej zmianie w środku — na pełnym ekranie migotało). */
 img.isd-obudowa { will-change: transform; }
 .isd-scena.z-tlem .isd-miejsce { filter: none; }
-.isd-scena.z-tlem { cursor: default; background: #05080a; }
+.isd-scena.z-tlem { cursor: default; background: #1e1c1b; }   /* kolor brzegów grafik pulpitów: ekran o innych proporcjach niż grafika */
 .isd-napis { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; white-space: pre-line; pointer-events: none;
   font-family: var(--czcionka); font-weight: 700; letter-spacing: .05em; line-height: 1.1; color: #b9ffd0; text-shadow: 0 0 4px #000; }
 .isd-klawisz.wl .isd-napis { color: #04140b; text-shadow: none; }
@@ -1003,6 +1004,21 @@ function budujScene(isd) {
       return;
     }
     miejsce.style.top = '0px';
+    if (p.tloUrl && p.ramka) {
+      // pulpit z grafiki: największe powiększenie, przy którym cała obudowa (ramka) jest na ekranie — górna i dolna
+      // albo lewa i prawa krawędź obudowy dotyka krawędzi ekranu; obudowa wyśrodkowana, tło grafiki dookoła
+      const r = p.ramka;
+      k = Math.min(vw / r.w, vh / r.h);
+      swiat.style.width = `${p.W * k}px`;
+      swiat.style.height = `${p.H * k}px`;
+      miejsce.style.left = '0px';
+      miejsce.style.width = `${p.W * k}px`;
+      miejsce.style.height = `${p.H * k}px`;
+      const pl = miejsce.firstChild;
+      if (pl) pl.style.transform = `scale(${k})`;
+      swiat.style.transform = `translate(${vw / 2 - (r.x + r.w / 2) * k}px, ${vh / 2 - (r.y + r.h / 2) * k}px)`;
+      return;
+    }
     if (p.tloUrl || p.prowizorka) {
       // tło jak object-fit: cover — wypełnia ekran, środek obrazu na środku ekranu, brzegi poza ekranem odpadają
       k = Math.max(vw / p.W, vh / p.H);

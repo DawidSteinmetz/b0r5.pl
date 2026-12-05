@@ -492,7 +492,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l1.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l1.webp?v=76901f1b",
   "typ":"H"
  },
  "L2":{
@@ -949,7 +949,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l2.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l2.webp?v=127c573e",
   "typ":"H"
  },
  "L3":{
@@ -1524,7 +1524,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l3.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l3.webp?v=9285cd0b",
   "typ":"H"
  },
  "L4":{
@@ -1992,7 +1992,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l4.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l4.webp?v=0acae234",
   "typ":"H"
  },
  "L5":{
@@ -2234,7 +2234,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l5.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l5.webp?v=b8a692a6",
   "typ":"H"
  },
  "L6":{
@@ -2633,7 +2633,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-l6.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-l6.webp?v=250cd691",
   "typ":"H"
  },
  "LP1":{
@@ -2804,7 +2804,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-lp1.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-lp1.webp?v=ba671d40",
   "typ":"V"
  },
  "LP2":{
@@ -2942,7 +2942,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-lp2.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-lp2.webp?v=ed28a637",
   "typ":"V"
  },
  "LP3":{
@@ -3113,7 +3113,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-lp3.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-lp3.webp?v=a43b9ea7",
   "typ":"V"
  },
  "LP4":{
@@ -3284,7 +3284,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-lp4.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-lp4.webp?v=71684da6",
   "typ":"V"
  },
  "LP5":{
@@ -3464,7 +3464,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-lp5.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-lp5.webp?v=155fdfac",
   "typ":"V"
  },
  "LP6":{
@@ -3615,7 +3615,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-lp6.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-lp6.webp?v=dbf85118",
   "typ":"V"
  },
  "P1":{
@@ -4014,7 +4014,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-p1.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-p1.webp?v=93a20ab8",
   "typ":"H"
  },
  "P2":{
@@ -4413,7 +4413,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-p2.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-p2.webp?v=6c6af2f4",
   "typ":"H"
  },
  "P3":{
@@ -4812,7 +4812,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-p3.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-p3.webp?v=eb64e2ca",
   "typ":"H"
  },
  "P4":{
@@ -5067,7 +5067,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-p4.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-p4.webp?v=574910ad",
   "typ":"H"
  },
  "P5":{
@@ -5466,7 +5466,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-p5.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-p5.webp?v=83ba066e",
   "typ":"H"
  },
  "P6":{
@@ -5865,7 +5865,7 @@ export const TLA_ISD = {
    "x":480,
    "y":257
   },
-  "tlo":"assets/wnetrza/isd-pulpit-p6.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-p6.webp?v=207820bb",
   "typ":"H"
  },
  "PP1":{
@@ -6036,7 +6036,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-pp1.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-pp1.webp?v=623d0e53",
   "typ":"V"
  },
  "PP2":{
@@ -6207,7 +6207,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-pp2.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-pp2.webp?v=8a507266",
   "typ":"V"
  },
  "PP3":{
@@ -6332,7 +6332,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-pp3.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-pp3.webp?v=ffad9ad5",
   "typ":"V"
  },
  "PP4":{
@@ -6470,7 +6470,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-pp4.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-pp4.webp?v=b1520afe",
   "typ":"V"
  },
  "PP5":{
@@ -6650,7 +6650,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-pp5.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-pp5.webp?v=edfa571f",
   "typ":"V"
  },
  "PP6":{
@@ -6788,7 +6788,7 @@ export const TLA_ISD = {
    "x":100,
    "y":655
   },
-  "tlo":"assets/wnetrza/isd-pulpit-pp6.webp",
+  "tlo":"assets/wnetrza/isd-pulpit-pp6.webp?v=e1fea7cc",
   "typ":"V"
  }
 };

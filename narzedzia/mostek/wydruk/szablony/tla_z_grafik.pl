@@ -17,6 +17,7 @@ use warnings;
 use JSON::PP;
 use File::Basename qw(dirname);
 use File::Spec;
+use Digest::MD5;
 
 my $tu = dirname(File::Spec->rel2abs($0));
 my $korzen = File::Spec->catdir($tu, '..', '..', '..', '..');
@@ -44,13 +45,23 @@ sub strefa_telefonu {
         rx => $r1->(($s->{rx} // 0) * $SK) };
 }
 
+# Adres grafiki z wersją (8 znaków MD5 pliku): grafika zmieniona pod tą samą nazwą (np. zamiana numerów pulpitów) nie może
+# zostać w pamięci przeglądarki pod nowymi przyciskami.
+sub tlo_z_wersja {
+    my ($id) = @_;
+    my $sciezka = 'assets/wnetrza/isd-pulpit-' . lc($id) . '.webp';
+    open my $f, '<:raw', File::Spec->catfile($korzen, split m{/}, $sciezka) or die "$sciezka: $!";
+    my $v = substr(Digest::MD5->new->addfile($f)->hexdigest, 0, 8);
+    return "$sciezka?v=$v";
+}
+
 my %wynik;
 for my $id (@PODWOJNE, @POJEDYNCZE) {
     my $u = $uklady{$id} or die "Brak układu $id\n";
     my $tel = grep { $_ eq $id } @POJEDYNCZE;
     my @el = map { +{ kod => $_->{kod}, r => $_->{r}, strefa => $tel ? strefa_telefonu($_->{strefa}) : $_->{strefa}, opis => $_->{opis} } } @{ $u->{elementy} };
     my $ramka = $tel ? { x => $X0, y => $Y0, w => $PANEL_W, h => $GORA_H + $MOST_H + $DOL_H } : { x => 500, y => 270, w => 2840, h => 1620 };
-    $wynik{$id} = { nazwa => $u->{nazwa}, typ => $tel ? 'V' : 'H', tlo => 'assets/wnetrza/isd-pulpit-' . lc($id) . '.webp',
+    $wynik{$id} = { nazwa => $u->{nazwa}, typ => $tel ? 'V' : 'H', tlo => tlo_z_wersja($id),
         W => $tel ? $TW : 3840, H => $tel ? $TH : 2160, ramka => $ramka, strefa => $tel ? $ramka : $u->{strefa}, elementy => \@el };
 }
 

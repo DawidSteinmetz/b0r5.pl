@@ -567,6 +567,23 @@ function floty_krawedz_km(float $x, float $y, float $odX, float $odY): ?array
 }
 
 // Pozycja jednostki w jej układzie (km od słońca) albo null (pusta przestrzeń).
+// Miejsce okrętu na orbicie (km od słońca): środek planety + promień orbity (wariant, także w trakcie zmiany orbity)
+// w kierunku orbita_deg — tam, gdzie mapa rysuje znacznik (miejsceNaOrbicie, promienOrbity). Start z orbity liczy się
+// od tego punktu, nie od środka planety. Bez planety: null.
+function floty_miejsce_na_orbicie_km(int $id, int $t): ?array
+{
+    $q = polaczenie_bazy()->prepare('SELECT planeta_id, kurs_deg' . (floty_orbita_dostepna() ? ', orbita_deg' : '')
+        . (floty_nawigacja_dostepna() ? ', podejscie, podlot_start, podlot_cel, podlot_od_utc, podlot_do_utc' : '') . ' FROM mapa_obiekty WHERE id=?');
+    $q->execute([$id]);
+    $o = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$o || empty($o['planeta_id'])) return null;
+    $k = floty_planeta_km((int) $o['planeta_id'], $t);
+    $sr = (float) (astro_cykl((string) (ruch_planeta((string) $o['planeta_id'])['nazwa'] ?? ''))['srednica_km'] ?? 12000);
+    $ro = floty_promien_orbity_km($sr / 2, floty_podejscie_teraz($o, $t) ?: 'daleka') ?? $sr / 2 * 15;
+    $kat = deg2rad(($o['orbita_deg'] ?? null) !== null ? (float) $o['orbita_deg'] : floty_kat((float) $o['kurs_deg'] + 180));
+    return [$k[0] + cos($kat) * $ro, $k[1] + sin($kat) * $ro];
+}
+
 function floty_poz_km(array $o, int $t): ?array
 {
     if (!empty($o['planeta_id'])) return floty_planeta_km((int) $o['planeta_id'], $t);
@@ -704,9 +721,12 @@ function floty_lot(array $odbiorcy, array $w): array
         }
     }
     $celK ??= null;
+    // Orbita na końcu lotu do ciała: bliska, średnia albo daleka (domyślnie daleka). Przy przylocie odtwarza ją
+    // floty_lot_wariant_przylotu z miejsca końca trasy, więc nie trzeba jej zapisywać osobno.
+    $wariant = in_array($w['wariant'] ?? null, ['bliska', 'srednia', 'daleka'], true) ? (string) $w['wariant'] : 'daleka';
     $marks = implode(',', array_fill(0, count($odbiorcy), '?'));
     $q = $db->prepare("SELECT o.id,o.nazwa,o.x,o.y,o.planeta_id,o.kurs_deg,o.kurs_start_deg,o.kurs_cel_deg,o.manewr_od_utc,o.manewr_do_utc,
-            o.lot_do_utc,COALESCE(n.obrot_deg_na_min,90) AS obrot,COALESCE(n.predkosc_podswietlna_kms,300) AS v" . (floty_uklad_dostepny() ? ',o.uklad_kx,o.uklad_ky' : '')
+            o.lot_do_utc,o.profil_klasy,COALESCE(n.obrot_deg_na_min,90) AS obrot,COALESCE(n.predkosc_podswietlna_kms,300) AS v" . (floty_uklad_dostepny() ? ',o.uklad_kx,o.uklad_ky' : '')
             . (floty_orbita_dostepna() ? ',o.orbita_deg' : '') . (floty_nawigacja_dostepna() ? ',o.podejscie' : '')
             . (floty_przyspieszenie_dostepne() ? ',COALESCE(n.podswietlna_pc_doba,20) AS g' : '') . "
         FROM mapa_obiekty o LEFT JOIN mapa_naped_jednostki n ON n.obiekt_id=o.id WHERE o.id IN ($marks) AND o.aktywny=1");
@@ -752,11 +772,11 @@ function floty_lot(array $odbiorcy, array $w): array
                     $kat = deg2rad(($j['orbita_deg'] ?? null) !== null ? (float) $j['orbita_deg'] : floty_kat($kursJ + 180));
                     $k0 = [$k0[0] + cos($kat) * $ro, $k0[1] + sin($kat) * $ro];
                 }
-                // Cel — planeta: koniec lotu na jej dalekiej orbicie od strony nadlotu (nie w środku planety).
+                // Cel — planeta albo księżyc: koniec lotu na wybranej orbicie od strony nadlotu (nie w środku ciała).
                 if (!$celK && $celId) {
                     $sr = (float) (astro_cykl((string) (ruch_planeta((string) $celId)['nazwa'] ?? ''))['srednica_km'] ?? 12000);
                     $dl = hypot($k1[0] - $k0[0], $k1[1] - $k0[1]);
-                    $ro = min(floty_promien_orbity_km($sr / 2, 'daleka'), max(0.0, $dl - 1));
+                    $ro = min(floty_promien_orbity_km($sr / 2, $wariant), max(0.0, $dl - 1));
                     if ($dl > 0) $k1 = [$k1[0] - ($k1[0] - $k0[0]) / $dl * $ro, $k1[1] - ($k1[1] - $k0[1]) / $dl * $ro];
                 }
                 // Lot w układzie obchodzi ciała łukiem z północnej strony, zamiast przechodzić przez tarczę planety.
@@ -781,7 +801,7 @@ function floty_lot(array $odbiorcy, array $w): array
         $kursTeraz = floty_kurs_teraz($j, $teraz);
         $kurs = $wUkladzie ? floty_kat(rad2deg(atan2($trasaK[1][1] - $trasaK[0][1], $trasaK[1][0] - $trasaK[0][0])))
             : ($pc >= 0.05 ? floty_kat(rad2deg(atan2($y - $y0, $x - $x0))) : $kursTeraz);
-        $wyliczone[] = ['id' => (int) $j['id'], 'nazwa' => $j['nazwa'], 'planeta' => $odPl, 'x0' => $x0, 'y0' => $y0, 'km' => $km, 'k0' => $wUkladzie ? $k0 : null, 'k1' => $k1,
+        $wyliczone[] = ['id' => (int) $j['id'], 'mostek' => $j['profil_klasy'] !== null, 'lot_trwa' => $poz !== null, 'poz' => $poz, 'nazwa' => $j['nazwa'], 'planeta' => $odPl, 'x0' => $x0, 'y0' => $y0, 'km' => $km, 'k0' => $wUkladzie ? $k0 : null, 'k1' => $k1,
             'trasa_k' => $trasaK, 'kurs0' => $kursTeraz, 'kurs' => $kurs, 'manewr' => floty_czas_manewru(floty_kat_roznica($kursTeraz, $kurs), $obrot)];
     }
     $km = max(array_column($wyliczone, 'km'));
@@ -793,7 +813,7 @@ function floty_lot(array $odbiorcy, array $w): array
     $od = $teraz + max(array_column($wyliczone, 'manewr'));
     $do = $od + $lotS;
     $wynik = ['ok' => true, 'km' => round($km), 'predkosc_kms' => round($vMaks), 'pc_doba' => $wewnatrz ? null : $g, 'w_ukladzie' => $wewnatrz, 'manewr_s' => $od - $teraz, 'lot_s' => $lotS, 'start' => $od, 'eta' => $do,
-        'cel' => ['x' => $x, 'y' => $y, 'k' => $celK, 'planeta_id' => $celId,
+        'cel' => ['x' => $x, 'y' => $y, 'k' => $celK, 'planeta_id' => $celId, 'wariant' => $celId && !$celK ? $wariant : null,
             'planeta' => $celId ? ruch_planeta((string) $celId)['nazwa'] ?? null : null],
         'jednostki' => array_map(static fn($j) => ['id' => $j['id'], 'nazwa' => $j['nazwa'], 'planeta' => $j['planeta'],
             'x0' => $j['x0'], 'y0' => $j['y0'], 'k0' => $j['k0'], 'k1' => $j['k1'], 'trasa_k' => $j['trasa_k']], $wyliczone)];
@@ -805,7 +825,28 @@ function floty_lot(array $odbiorcy, array $w): array
             . ($maTrase ? ', lot_trasa_json=?' : '')
             . (floty_nawigacja_dostepna() ? ', podlot_start=NULL, podlot_cel=NULL, podlot_od_utc=NULL, podlot_do_utc=NULL' : '') . ' WHERE id=?');
         $uk = floty_uklad_dostepny() ? $db->prepare('UPDATE mapa_obiekty SET lot_start_kx=?, lot_start_ky=?, lot_cel_kx=?, lot_cel_ky=? WHERE id=?') : null;
+        // Okręty z mostkiem lecą w układzie na fizyce steru (api/lot_reczny.php): rozpęd, hamowanie, zawracanie po łuku,
+        // ciąg na pulpicie silników; ich eskorta z floty (to samo miejsce, bez własnego lotu) leci za nimi.
+        $fizyka = [];
+        if ($wewnatrz && function_exists('lot_reczny_autopilot_dostepny') && lot_reczny_dostepny() && lot_reczny_autopilot_dostepny()) {
+            foreach ($wyliczone as $j) if ($j['mostek'] && $j['trasa_k']) $fizyka[$j['id']] = true;
+            foreach (array_keys($fizyka) as $id) {
+                $r = lot_reczny_wiersz($id);
+                if ($r && $r['lot_do_utc'] === null) foreach (lot_reczny_eskorta($id, $r) as $f) $fizyka[$f] ??= false;
+            }
+        }
+        $ro = null;
+        if ($fizyka && $celId && !$celK) {
+            $sr = (float) (astro_cykl((string) (ruch_planeta((string) $celId)['nazwa'] ?? ''))['srednica_km'] ?? 12000);
+            $ro = floty_promien_orbity_km($sr / 2, $wariant);
+        }
         foreach ($wyliczone as $j) {
+            if (isset($fizyka[$j['id']])) {
+                // Trwający lot starego typu kończy się tam, gdzie jednostka jest teraz (ruch przejmuje fizyka).
+                if ($j['lot_trwa'] && $j['poz'][2] !== null) floty_lot_zakoncz($db, $j['id'], (float) $j['x0'], (float) $j['y0'], null, $teraz, false, [$j['poz'][2], $j['poz'][3]]);
+                if ($fizyka[$j['id']]) lot_reczny_autopilot_ustaw($j['id'], $j['trasa_k'], $celK, $celK ? null : $celId, $ro, $teraz);
+                continue;
+            }
             floty_ustaw_manewr($db, $j['id'], $j['kurs0'], $j['kurs'], $teraz, $teraz + $j['manewr']);
             $wartosci = [$j['x0'], $j['y0'], $x, $y, $celId, round($j['km'], 1), czas_utc($od), czas_utc($do)];
             if ($maTrase) $wartosci[] = $j['trasa_k'] ? json_encode($j['trasa_k'], JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION) : null;
@@ -815,6 +856,15 @@ function floty_lot(array $odbiorcy, array $w): array
         }
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    if (!empty($fizyka)) {
+        $wynik['fizyka'] = array_keys(array_filter($fizyka));
+        // Czas lotu na fizyce silników (rozpęd i hamowanie ze stałym przyspieszeniem, bez zakrętów) — szacunek dla mapy.
+        $a = function_exists('lot_reczny_przyspieszenie') ? lot_reczny_przyspieszenie('ISD_I') : 22.55;
+        $vm = max(1.0, (float) $vMaks);
+        $t = $km >= $vm * $vm / $a ? $km / $vm + $vm / $a : 2 * sqrt($km / $a);
+        $wynik['lot_s'] = (int) round($t);
+        $wynik['eta'] = $teraz + (int) round($t);
+    }
     return $wynik;
 }
 
@@ -852,7 +902,11 @@ function floty_lot_przerwij(array $odbiorcy): array
     $ile = 0;
     foreach ($odbiorcy as $id) {
         $poz = floty_lot_pozycja($id, $teraz);
-        if (!$poz) continue;
+        if (!$poz) {
+            // Autopilot na fizyce steru: komputer zdejmuje ciąg, okręt hamuje silnikami.
+            if (function_exists('lot_reczny_autopilot_przerwij') && lot_reczny_dostepny() && lot_reczny_autopilot_przerwij((int) $id)) $ile++;
+            continue;
+        }
         $q = $db->prepare('SELECT lot_start_x,lot_start_y,lot_cel_planeta_id,lot_od_utc,lot_do_utc FROM mapa_obiekty WHERE id=?');
         $q->execute([(int) $id]);
         $r = $q->fetch(PDO::FETCH_ASSOC);
@@ -878,7 +932,8 @@ function floty_lot_przerwij(array $odbiorcy): array
     return ['ok' => true];
 }
 
-function floty_lot_zakoncz(PDO $db, int $id, float $x, float $y, ?int $planeta, int $teraz, bool $przylot, ?array $k = null): void
+// $podejscie: orbita przy planecie po przylocie (domyślnie daleka).
+function floty_lot_zakoncz(PDO $db, int $id, float $x, float $y, ?int $planeta, int $teraz, bool $przylot, ?array $k = null, ?string $podejscie = null): void
 {
     $db->prepare('UPDATE mapa_obiekty SET x=?, y=?, planeta_id=?, lot_start_x=NULL, lot_start_y=NULL, lot_cel_x=NULL, lot_cel_y=NULL'
         . (floty_lot_trasa_dostepna() ? ', lot_trasa_json=NULL' : '') . ',
@@ -894,8 +949,24 @@ function floty_lot_zakoncz(PDO $db, int $id, float $x, float $y, ?int $planeta, 
         $kurs = (float) $q->fetchColumn();
         $db->prepare('UPDATE mapa_obiekty SET orbita_deg=?, przylot_utc=?, rozbity=0 WHERE id=?')
             ->execute([$planeta ? round(floty_kat($kurs + 180), 2) : null, $planeta ? czas_utc($teraz - 3600) : null, $id]);
-        if (floty_nawigacja_dostepna()) $db->prepare('UPDATE mapa_obiekty SET podejscie=? WHERE id=?')->execute([$planeta ? 'daleka' : null, $id]);
+        if (floty_nawigacja_dostepna()) $db->prepare('UPDATE mapa_obiekty SET podejscie=? WHERE id=?')->execute([$planeta ? ($podejscie ?? 'daleka') : null, $id]);
     }
+}
+
+// Orbita po przylocie lotem podświetlnym do ciała: wariant, którego promień jest najbliższy odległości końca trasy
+// (lot_cel_kx/ky, km od słońca) od ciała w chwili przylotu. Lot spoza układu (bez km) kończy się na dalekiej.
+function floty_lot_wariant_przylotu(array $r, int $planeta, int $t): string
+{
+    if (($r['lot_cel_kx'] ?? null) === null || ($r['lot_cel_ky'] ?? null) === null) return 'daleka';
+    $p = floty_planeta_km($planeta, $t);
+    $R = (float) (astro_cykl((string) (ruch_planeta((string) $planeta)['nazwa'] ?? ''))['srednica_km'] ?? 12000) / 2;
+    $d = max(1.0, hypot((float) $r['lot_cel_kx'] - (float) $p[0], (float) $r['lot_cel_ky'] - (float) $p[1]));
+    $wynik = 'daleka'; $najmniej = INF;
+    foreach (['bliska', 'srednia', 'daleka'] as $w) {
+        $e = abs(log($d / max(1.0, (float) floty_promien_orbity_km($R, $w))));
+        if ($e < $najmniej) { $najmniej = $e; $wynik = $w; }
+    }
+    return $wynik;
 }
 
 // Postęp lotów: przylot po czasie; w drodze między układami pozycja na mapie przesuwa się po linii lotu.
@@ -915,7 +986,7 @@ function floty_aktualizuj_loty(): void
         if ($teraz >= $do) {
             // Przylot: do planety, do punktu układu (km od słońca) albo w pustą przestrzeń.
             $pl = $celK ? null : (((int) $r['lot_cel_planeta_id']) ?: floty_planeta_w_punkcie($x1, $y1));
-            floty_lot_zakoncz($db, (int) $r['id'], $x1, $y1, $pl, $teraz, true, $celK);
+            floty_lot_zakoncz($db, (int) $r['id'], $x1, $y1, $pl, $teraz, true, $celK, $pl ? floty_lot_wariant_przylotu($r, $pl, $do) : null);
             continue;
         }
         $wUkladzie = hypot($x1 - (float) $r['lot_start_x'], $y1 - (float) $r['lot_start_y']) < LOT_W_UKLADZIE_PC;

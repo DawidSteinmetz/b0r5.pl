@@ -15,6 +15,16 @@ const BITWA_RADAR_WLASNY_KM = 5.0;
 const BITWA_RADAR_MATKI_KM = 60.0;
 const BITWA_UNIKI = ['beczka_l', 'beczka_p', 'zygzak', 'spirala', 'skok_cieniowy', 'split_s', 'petla', 'burst'];
 
+// Skala bitwy: odległości w jednostkach bitwy (1 = BITWA_SKALA_KM prawdziwych km), prędkości w jednostkach na sekundę.
+// Ruch okrętu ma parametry gry właściwej (api/lot_reczny.php): przyspieszenie z profilu (ISD 2300 g), prędkość przelotowa
+// w układzie (20 pc/dobę × 2833 km/s), ten sam wzór skrętu. Jak silnik.py SKALA_KM.
+const BITWA_SKALA_KM = 10000.0;
+const BITWA_G_KMS2 = 0.00980665;
+const BITWA_V_PRZELOTOWA_KMS = 20 * 2833.0;
+// Różnica ciągu burt tylko lekko skręca okręt (ułamek obrotu profilu); skręca się silnikami manewrowymi (nastawy
+// man_skret_l / man_skret_p z pulpitu nawigacji: 1 = pełny obrót profilu, także w miejscu). Jak silnik.py SKRET_ROZNICY.
+const BITWA_MAN_NAPOR = 0.1;   // oba manewrowe na maksa: +10% prędkości z ciągu silników głównych (sztuczka)
+const BITWA_SKRET_ROZNICY = 0.1;
 const BITWA_STALE = [
     'odplyw_obciazenia' => 0.98,
     'energia_zabicia_zyly_s' => 1.0,
@@ -38,8 +48,10 @@ const BITWA_STALE = [
     'jon' => ['ISD_I' => [4e20, 1, 8], 'MC80' => [2e20, 3, 8]],
     'torpedy_energia' => 8.0, 'torpedy_hz' => 1.5,
     'wycofanie_km' => 60.0,
-    'v_maks_okretu' => ['ISD_I' => 0.27, 'MC80' => 0.27, 'ZBIEG' => 0.3],
-    'przyspieszenie_okretu' => ['ISD_I' => 0.002, 'MC80' => 0.003, 'ZBIEG' => 0.01],
+    'v_maks_okretu' => ['ISD_I' => BITWA_V_PRZELOTOWA_KMS / BITWA_SKALA_KM, 'MC80' => BITWA_V_PRZELOTOWA_KMS / BITWA_SKALA_KM,
+        'ZBIEG' => BITWA_V_PRZELOTOWA_KMS / BITWA_SKALA_KM * 10 / 9],
+    'przyspieszenie_okretu' => ['ISD_I' => 2300 * BITWA_G_KMS2 / BITWA_SKALA_KM, 'MC80' => 3450 * BITWA_G_KMS2 / BITWA_SKALA_KM,
+        'ZBIEG' => 11500 * BITWA_G_KMS2 / BITWA_SKALA_KM],
     'obrot_okretu' => ['ISD_I' => 30, 'MC80' => 40],  // °/min jak profile_klas.py silniki.obrot_deg_na_min (brak = 60)
     'dowodcy' => [
         'radus' => ['dystans_km' => 6.0, 'odwrot_proc' => 15.0, 'unik' => 0.10, 'nalot' => 'zawsze'],
@@ -598,7 +610,7 @@ const BITWA_NASTAWY = [
     'sync_os_tl_l' => 0.0, 'sync_os_tl_p' => 0.0, 'sync_os_pr_l' => 0.0, 'sync_os_pr_p' => 0.0,
     'sync_rufa_sg_l' => 0.0, 'sync_rufa_sg_p' => 0.0, 'sync_rufa_sm_l' => 0.0, 'sync_rufa_sm_p' => 0.0,
     'przydz_tl' => 0.5, 'przydz_jon' => 0.5, 'przydz_sil' => 0.5, 'przydz_os' => 1.0, 'przydz_hiper' => 0.0,
-    'moc_przedni' => 0.5, 'moc_zapas' => 0.5, 'czest_gen' => 0.5, 'napiecie_gen' => 0.5, 'gestosc' => 0.5, 'pole_komory' => 0.5,
+    'moc_przedni' => 0.5, 'moc_zapas' => 0.5, 'czest_gen' => 0.5, 'napiecie_gen' => 0.5, 'gestosc' => 0.5, 'pole_komory' => 0.5, 'wklad_paliwa' => 1.0, 'rozdz_os' => 1.0, 'rozdz_bron' => 1.0, 'rozdz_sil' => 1.0,
     'czest_bazowa' => 0.5, 'rez_salwa' => 0.0, 'rez_awaryjna' => 0.0, 'uzbr_min' => 0.0, 'uzbr_max' => 1.0, 'gen_min' => 0.0, 'gen_max' => 1.0,
     'sync_przedni_pr' => 0.0, 'sync_zapas_sil' => 0.0, 'sync_uzbr_tl_l' => 0.0, 'sync_uzbr_tl_p' => 0.0, 'sync_gen_sil' => 0.0, 'sync_gen_os' => 0.0,
     'sync_uzbr_glowny' => 0.0, 'sync_glowny_pom' => 0.0, 'sync_glowny_gen' => 0.0, 'sync_gen_glowny' => 0.0,
@@ -611,10 +623,11 @@ const BITWA_NASTAWY = [
     'rozrzut_l' => 0.5, 'rozrzut_p' => 0.5, 'tryb_l' => 0.0, 'tryb_p' => 0.0, 'czas_zapor' => 0.5, 'opoznienie' => 0.0, 'elewacja' => 0.5,
     'jon_moc' => 0.5, 'jon_obezwl' => 0.0, 'sync_ko_iff' => 0.0, 'sync_ko_sens' => 0.0,
     'zapor_do_l' => 0.0, 'zapor_do_p' => 0.0,
-    'sil_max_l' => 1.0, 'sil_min_l' => 0.0, 'sil_max_p' => 1.0, 'sil_min_p' => 0.0, 'sil_srodek' => 1.0,
+    'sil_max_l' => 0.0, 'sil_min_l' => 0.0, 'sil_max_p' => 0.0, 'sil_min_p' => 0.0, 'sil_srodek' => 0.0,
     'man_lg' => 0.5, 'man_pg' => 0.5, 'man_ld' => 0.5, 'man_pd' => 0.5, 'dysza_lg' => 0.5, 'dysza_pg' => 0.5, 'dysza_ld' => 0.5, 'dysza_pd' => 0.5,
     'trym_poch' => 0.5, 'trym_odch' => 0.5, 'sync_man_l' => 0.0, 'sync_man_p' => 0.0, 'sync_gl_l_s' => 0.0, 'sync_gl_p_s' => 0.0,
     'skret_max_l' => 1.0, 'skret_min_l' => 0.0, 'skret_max_p' => 1.0, 'skret_min_p' => 0.0, 'nav_man_l' => 0.5, 'nav_man_p' => 0.5,
+    'man_skret_l' => 0.0, 'man_skret_p' => 0.0,
     'katdysz_l' => 0.5, 'katdysz_p' => 0.5, 'przechyl' => 0.5, 'sync_nav_l' => 0.0, 'sync_nav_p' => 0.0,
     'radar_aktywny' => 1.0, 'sens_aktywny' => 1.0, 'zaklocanie' => 0.0, 'radar_moc' => 0.5, 'sens_nad' => 0.5,
     'sync_radar_ko' => 0.0, 'sync_radar_iff' => 0.0, 'sync_sens_nav' => 0.0,
@@ -636,7 +649,7 @@ const BITWA_GRUPY_WYROWNANIA = [
     'ogien' => ['tempo_l', 'tempo_min_l', 'tempo_max_l', 'tempo_p', 'tempo_min_p', 'tempo_max_p', 'rozrzut_l', 'rozrzut_p', 'opoznienie', 'elewacja'],
     'silniki' => ['sil_max_l', 'sil_min_l', 'sil_max_p', 'sil_min_p', 'sil_srodek', 'man_lg', 'man_pg', 'man_ld', 'man_pd',
         'dysza_lg', 'dysza_pg', 'dysza_ld', 'dysza_pd', 'trym_poch', 'trym_odch'],
-    'nawigacja' => ['skret_max_l', 'skret_min_l', 'skret_max_p', 'skret_min_p', 'nav_man_l', 'nav_man_p', 'katdysz_l', 'katdysz_p', 'przechyl'],
+    'nawigacja' => ['skret_max_l', 'skret_min_l', 'skret_max_p', 'skret_min_p', 'nav_man_l', 'nav_man_p', 'man_skret_l', 'man_skret_p', 'katdysz_l', 'katdysz_p', 'przechyl'],
     'sensory' => ['sens_pasmo', 'sens_hz_max', 'sens_hz_min', 'sens_integr', 'sens_probki', 'sens_nad', 'skan_min'],
     'grawitacja' => ['pole', 'pole_min', 'pole_max', 'grav_zasil'],
 ];
@@ -674,11 +687,13 @@ function bitwa_mnoznik_platformy(array $S, array $j): float
 }
 
 // Mnożnik prędkości kątowej skrętu w stronę $b (jak silnik.py mnoznik_skretu).
-function bitwa_mnoznik_skretu(array $S, array $j, string $b): float
+// $zakres: kurs zadany (komputer steru) w zakresie suwaków skret_min/max; silniki manewrowe z suwaków skrętu
+// (man_skret_*) — bez zakresu, żeby ukryta nastawa nie mogła ich wyłączyć.
+function bitwa_mnoznik_skretu(array $S, array $j, string $b, bool $zakres = true): float
 {
     $n = static fn(string $k): float => bitwa_nast($j, $k);
     $f = (0.5 + ($n('man_' . $b . 'g') + $n('man_' . $b . 'd')) / 2) * (0.5 + $n('nav_man_' . $b));
-    $f = min(max($f, $n('skret_min_' . $b)), $n('skret_max_' . $b));
+    if ($zakres) $f = min(max($f, $n('skret_min_' . $b)), $n('skret_max_' . $b));
     if (bitwa_wzm($S, $j, 'skret_' . $b)) $f *= 1.5;
     if (bitwa_wzm($S, $j, 'man_' . $b . 'g')) $f *= 1.25;
     if (bitwa_wzm($S, $j, 'man_' . $b . 'd')) $f *= 1.25;
@@ -744,7 +759,8 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $n = static fn(string $k): float => bitwa_nast($j, $k);
     $w = static fn(string $c): float => bitwa_wzm($S, $j, $c);
     $spraw = 1 - 0.2 * (abs($n('czest_gen') - 0.5) + abs($n('napiecie_gen') - 0.5)) + 0.03 * $n('sync_glowny_gen') + 0.03 * $n('sync_gen_glowny');
-    $glowny = 100 * (0.8 + 0.4 * $n('gestosc')) * (1 + 0.15 * $w('glowny')) * (1 + 0.1 * $w('generator')) * $spraw * ($j['dlawienie'] ? 0.7 : 1.0);
+    // wkład paliwa: jaka część mocy rdzenia (100 = moc_reaktora_w z SQL) jest włączona i idzie do rozdziału
+    $glowny = 100 * $n('wklad_paliwa') * (0.8 + 0.4 * $n('gestosc')) * (1 + 0.15 * $w('glowny')) * (1 + 0.1 * $w('generator')) * $spraw * ($j['dlawienie'] ? 0.7 : 1.0);
     $uzbr = 15 * (1 + 0.3 * $w('uzbr'));
     $przedni = 20 * $n('moc_przedni') * (1 + 0.3 * $w('przedni'));
     $zapas = 20 * $n('moc_zapas') * (1 + 0.3 * $w('zapas'));
@@ -774,35 +790,44 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $c = $j['generatory'] ? bitwa_pojemnosc($p) : 0.0;
     $alarm = false;
     foreach ($j['generatory'] as $g) if ($g['obciazenie'] > 0.9 * $c) $alarm = true;
-    $pula = $glowny * $n('gen_max') - ($alarm ? 0.0 : 20 * $n('rez_awaryjna'));
-    if (!$przelPodst) $pula += $przedni;
-    if (!$przelSil && $n('sync_zapas_sil') >= 0.5) $pula += 0.5 * $zapas;
-    if ($n('sync_uzbr_glowny') >= 0.5) $pula += $zUzbr - $zUzbrBron;
-    $pula = max(0.0, $pula);
-    $pop = ['os' => $osDozw, 'bron' => $bron - $zUzbrBron, 'sil' => $przelSil ? 0.0 : $sil, 'podst' => $przelPodst ? 0.0 : $podst];
-    $dost = ['os' => 0.0, 'bron' => 0.0, 'sil' => 0.0, 'podst' => 0.0];
-    $reszta = $pula;
-    $pierwsze = [];
-    foreach ([['os', 'sync_gen_os'], ['sil', 'sync_gen_sil']] as [$k, $s]) if ($n($s) >= 0.5) $pierwsze[] = $k;
-    foreach ($pierwsze as $k) {
-        $d = min($pop[$k], $reszta);
-        $dost[$k] = $d;
+    // Rozdział mocy rdzenia (L1): 10% zawsze dla systemów podstawowych, 90% dzielą suwaki osłon, broni i silników —
+    // każdy na maksa daje 30%, sam jeden (reszta na 0) 90%; suma nastaw ponad 1 dzieli 90% proporcjonalnie. Jak silnik.py.
+    $rdzen = max(0.0, $glowny * $n('gen_max') - ($alarm ? 0.0 : 20 * $n('rez_awaryjna')));
+    $fr = ['os' => $n('rozdz_os'), 'bron' => $n('rozdz_bron'), 'sil' => $n('rozdz_sil')];
+    $sumaFr = max(1.0, $fr['os'] + $fr['bron'] + $fr['sil']);
+    $budz = [];
+    foreach ($fr as $k => $v) $budz[$k] = 0.9 * $rdzen * $v / $sumaFr;
+    $budz['podst'] = 0.1 * $rdzen;
+    if (!$przelPodst) $budz['podst'] += $przedni;
+    if (!$przelSil && $n('sync_zapas_sil') >= 0.5) $budz['sil'] += 0.5 * $zapas;
+    if ($n('sync_uzbr_glowny') >= 0.5) $budz['podst'] += $zUzbr - $zUzbrBron;
+    $pula = $budz['os'] + $budz['bron'] + $budz['sil'] + $budz['podst'];
+    // osłony biorą cały swój przydział (1 J osłony zatrzymuje 1 J bolta, ile — decyduje filtr Hz); pozostali tyle, ile potrzebują
+    $pop = ['os' => $os > 0 ? min($budz['os'], 100 * $n('przydz_os')) : 0.0, 'bron' => $bron - $zUzbrBron,
+        'sil' => $przelSil ? 0.0 : $sil, 'podst' => $przelPodst ? 0.0 : $podst];
+    $dost = [];
+    foreach ($pop as $k => $v) $dost[$k] = min($v, $budz[$k]);
+    $reszta = 0.0;
+    foreach ($budz as $k => $v) $reszta += $v - $dost[$k];
+    // niewykorzystany przydział: najpierw silniki zsynchronizowane z generatorem, rezerwa na salwę, potem osłony z synchronizacją
+    if ($n('sync_gen_sil') >= 0.5) {
+        $d = min($pop['sil'] - $dost['sil'], $reszta);
+        $dost['sil'] += $d;
         $reszta -= $d;
     }
-    $d = min($pop['bron'], 10 * $n('rez_salwa'), $reszta);
+    $d = min($pop['bron'] - $dost['bron'], 10 * $n('rez_salwa'), $reszta);
     $dost['bron'] += $d;
     $reszta -= $d;
-    $pozostale = array_values(array_filter(['os', 'bron', 'sil', 'podst'], static fn($k) => !in_array($k, $pierwsze, true)));
-    $potrz = 0.0;
-    foreach ($pozostale as $k) $potrz += $pop[$k] - $dost[$k];
-    if ($potrz <= $reszta) {
-        foreach ($pozostale as $k) $dost[$k] = $pop[$k];
-    } else {
-        $f = $reszta / $potrz;
-        foreach ($pozostale as $k) $dost[$k] += ($pop[$k] - $dost[$k]) * $f;
+    if ($n('sync_gen_os') >= 0.5 && $pop['os'] > 0) {
+        $dost['os'] += $reszta;
+        $reszta = 0.0;
     }
     $frac = static fn(string $k): float => $pop[$k] > 0 ? $dost[$k] / $pop[$k] : 1.0;
-    $fOs = $frac('os') * ($os > 0 ? $osDozw / $os : 1.0);
+    // mnożnik osłony: moc dostarczona na generator wobec poboru generatora przy pełnych żyłach (pojemność C ∝ dżulom osłony)
+    $nZyl = 0;
+    foreach ($j['generatory'] as $g) $nZyl += $g['zyly']['n'];
+    $nom = $j['generatory'] ? 100 * $nZyl * bitwa_moc_zyly($p) / $p['moc_reaktora_w'] : 0.0;
+    $fOs = $nom > 0 ? $dost['os'] / $nom : 0.0;
     $fBron = $bron > 0 ? ($zUzbrBron + $dost['bron']) / $bron : 1.0;
     $fSil = $przelSil ? ($sil > 0 ? min(1.0, $zapas / $sil) : 1.0) : $frac('sil');
     $fPodst = $przelPodst ? ($podst > 0 ? min(1.0, $przedni / $podst) : 1.0) : $frac('podst');
@@ -810,7 +835,9 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
         'v' => min(1.2, 15 * $n('przydz_sil') / 7.5 * $fSil),
         'zrodla' => $pula, 'zapotrzebowanie' => $pop['os'] + $pop['bron'] + $pop['sil'] + $pop['podst'],
         'uzyte' => $dost['os'] + $dost['bron'] + $dost['sil'] + $dost['podst'],
-        'pobor_os' => $dost['os'], 'pobor_bron' => $dost['bron'] + $zUzbrBron, 'pobor_sil' => $dost['sil'], 'pobor_podst' => $dost['podst']];
+        'pobor_os' => $dost['os'], 'pobor_bron' => $dost['bron'] + $zUzbrBron, 'pobor_sil' => $dost['sil'], 'pobor_podst' => $dost['podst'],
+        'budzet_os' => $budz['os'], 'budzet_bron' => $budz['bron'], 'budzet_sil' => $budz['sil'], 'budzet_podst' => $budz['podst'],
+        'moc_W' => $rdzen / 100 * $p['moc_reaktora_w'], 'nom_W' => (float) $p['moc_reaktora_w']];
     foreach (['l', 'p'] as $b) {
         $zas['tl_' . $b] = 20 * $n('przydz_tl') / 10 * ($n('sync_uzbr_tl_' . $b) >= 0.5 ? 1.0 : $fBron) * (1 + 0.1 * $w('burta_' . $b));
         $zas['oslona_' . $b] = $fOs * (1 + 0.08 * ($n('sync_os_tl_' . $b) + $n('sync_os_pr_' . $b))) * (1 + 0.1 * $w('burta_' . $b));
@@ -825,6 +852,11 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $przyrost += 0.1 * $n('zaklocanie');
     foreach (['l', 'p'] as $b) if ($n('tryb_' . $b) >= 0.75) $przyrost += 0.3;
     if ($przyrost > 0) $przyrost *= (1.5 - $n('pole_komory')) * ($n('sync_glowny_pom') >= 0.5 ? 0.8 : 1.0);
+    // auto-balans Hz: osłony (osiągnięte) i obie baterie na częstotliwości bazowej rdzenia — rdzeń regeneruje się szybciej
+    $baza = $n('czest_bazowa');
+    $zgodne = (bool) $j['generatory'];
+    foreach ($j['generatory'] as $g) if (abs($g['hz_osiagane'] / $g['zyly']['n'] - $baza) >= 1e-3) $zgodne = false;
+    if ($zgodne && abs($n('tl_hz_max_l') - $baza) < 1e-3 && abs($n('tl_hz_max_p') - $baza) < 1e-3) $przyrost -= 0.5;
     $cieplo = min(150.0, max(0.0, $j['cieplo'] + $przyrost));
     $S['jednostki'][$ji]['cieplo'] = $cieplo;
     if (!$j['dlawienie'] && $cieplo >= 100) {
@@ -1028,6 +1060,11 @@ function bitwa_ai_klucza(array &$S, int $tik, int $ki): void
     }
 }
 
+// Parametry ruchu okrętu w prawdziwych jednostkach (km/s, km/s², °/min) — wspólne dla bitwy i gry właściwej.
+function bitwa_v_maks_kms(?string $profil): float { return (BITWA_STALE['v_maks_okretu'][(string) $profil] ?? BITWA_V_PRZELOTOWA_KMS / BITWA_SKALA_KM) * BITWA_SKALA_KM; }
+function bitwa_przyspieszenie_kms2(?string $profil): float { return (BITWA_STALE['przyspieszenie_okretu'][(string) $profil] ?? 2300 * BITWA_G_KMS2 / BITWA_SKALA_KM) * BITWA_SKALA_KM; }
+function bitwa_obrot_deg_min(?string $profil): ?float { return isset(BITWA_STALE['obrot_okretu'][(string) $profil]) ? (float) BITWA_STALE['obrot_okretu'][(string) $profil] : null; }
+
 // Okręt gracza: skręt do kursu zadanego i zmiana prędkości do zadanej (jak silnik.py ster_okretu).
 function bitwa_ster_okretu(array &$S, int $ji): void
 {
@@ -1051,15 +1088,23 @@ function bitwa_ster_okretu(array &$S, int $ji): void
     $vMaks = BITWA_STALE['v_maks_okretu'][$j['profil']] ?? 0.3;
     $ciag = ($n('sil_max_l') + $n('sil_max_p') + $n('sil_srodek')) / 3;
     $wzmV = 1 + 0.1 * (bitwa_wzm($S, $j, 'gl_l') + bitwa_wzm($S, $j, 'gl_p') + bitwa_wzm($S, $j, 'gl_s'));
-    if (($j['v_cel'] ?? null) !== null) {
-        $a = (BITWA_STALE['przyspieszenie_okretu'][$j['profil']] ?? 0.005) * $ciag * $wzmV * (1 + 0.1 * ($n('sync_gl_l_s') + $n('sync_gl_p_s')));
-        $vGora = $vMaks * bitwa_zas($j, 'v') * $ciag * $wzmV * (1 - 0.2 * abs($n('trym_poch') - 0.5));
-        $cel = max(0.0, min($vGora, $j['v_cel']));
-        $cel = max($cel, min($vGora, $vMaks * ($n('sil_min_l') + $n('sil_min_p')) / 3));
+    // Przepustnice silników głównych = ciąg (jak silnik.py): okręt od razu przyspiesza do prędkości z ciągu; bez
+    // ustawionych przepustnic (scenariusz) trzyma prędkość startową.
+    $nj = $j['nastawy'] ?? [];
+    if (isset($nj['sil_max_l']) || isset($nj['sil_max_p']) || isset($nj['sil_srodek'])) {
+        $a = (BITWA_STALE['przyspieszenie_okretu'][$j['profil']] ?? 0.005) * $wzmV * (1 + 0.1 * ($n('sync_gl_l_s') + $n('sync_gl_p_s')));
+        // sztuczka: oba silniki manewrowe naraz (skręt się znosi) pchają do przodu — do +10% prędkości z ciągu
+        $cel = $vMaks * bitwa_zas($j, 'v') * $ciag * $wzmV * (1 - 0.2 * abs($n('trym_poch') - 0.5))
+            * (1 + BITWA_MAN_NAPOR * min($n('man_skret_l'), $n('man_skret_p')));
         $j['v'] = $j['v'] + max(-$a, min($a, $cel - $j['v']));
     }
     $roznica = $n('sil_max_l') - $n('sil_max_p');
-    if ($roznica != 0 && $j['v'] > 0) $j['kurs'] = bitwa_norm180($j['kurs'] + $roznica * 0.3 * $j['v'] / $vMaks);
+    if ($roznica != 0 && $j['v'] > 0) {
+        $obr = (BITWA_STALE['obrot_okretu'][$j['profil']] ?? 60) / 60;
+        $j['kurs'] = bitwa_norm180($j['kurs'] + BITWA_SKRET_ROZNICY * $roznica * $obr * min(1.0, 2 * $j['v'] / $vMaks));
+    }
+    $man = $n('man_skret_p') * bitwa_mnoznik_skretu($S, $j, 'p', false) - $n('man_skret_l') * bitwa_mnoznik_skretu($S, $j, 'l', false);
+    if ($man != 0) $j['kurs'] = bitwa_norm180($j['kurs'] + $man * (BITWA_STALE['obrot_okretu'][$j['profil']] ?? 60) / 60);
     if ($n('trym_odch') != 0.5) $j['kurs'] = bitwa_norm180($j['kurs'] + ($n('trym_odch') - 0.5) * 0.4);
     $vb = 0.02 * (($n('dysza_pg') + $n('dysza_pd') + $n('katdysz_p')) - ($n('dysza_lg') + $n('dysza_ld') + $n('katdysz_l')));
     if ($vb != 0) {
@@ -1156,6 +1201,11 @@ function bitwa_krok(array &$S): void
                 if ($j['nr'] !== $nr) continue;
                 if ($w['kod'] === 'ster') {
                     [$kc, $vc] = array_map('floatval', explode(';', (string) ($w['wartosc'] ?? '0;0')) + [0, 0]);
+                    // nowa prędkość zadana = przepustnice trzech silników głównych (jak silnik.py)
+                    if (($j['v_cel'] ?? null) === null || abs($j['v_cel'] - $vc) > 1e-9) {
+                        $c = max(0.0, min(1.0, $vc / (BITWA_STALE['v_maks_okretu'][$j['profil']] ?? 0.3)));
+                        foreach (['sil_max_l', 'sil_max_p', 'sil_srodek'] as $k) $S['jednostki'][$ji]['nastawy'][$k] = $c;
+                    }
                     $S['jednostki'][$ji]['kurs_cel'] = $kc;
                     $S['jednostki'][$ji]['v_cel'] = $vc;
                 } else {

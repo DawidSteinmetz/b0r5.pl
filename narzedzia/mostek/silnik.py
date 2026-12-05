@@ -29,6 +29,17 @@ JON = {kod: [(u[0], u[2], u[3], u[4], u[5], u[6], u[7], u[8]) for u in lista if 
 ROZK = {r[0]: dict(zip(['kod', 'nazwa', 'grupa', 'c', 'd', 'o', 'theta', 'theta_wl', 'v', 'ogien_wyl', 'ranga', 'skraca', 'opis'], r)) for r in ROZKAZY}
 RANGI = {'kadet': 0, 'standard': 1, 'as': 2}
 
+# Skala bitwy: wszystkie odległości w bitwie liczone są w jednostkach bitwy (1 = SKALA_KM prawdziwych km), prędkości
+# w jednostkach na sekundę. Ruch okrętu ma parametry gry właściwej (api/lot_reczny.php): przyspieszenie z profilu
+# (Wookieepedia: ISD > 2300 g), prędkość przelotowa w układzie (napęd 20 pc/dobę × 2833 km/s), ten sam wzór skrętu.
+SKALA_KM = 10000.0
+G_KMS2 = 0.00980665
+V_PRZELOTOWA_KMS = 20 * 2833.0
+# Różnica ciągu burt tylko lekko skręca okręt (ułamek obrotu profilu); skręca się silnikami manewrowymi (nastawy
+# man_skret_l / man_skret_p z pulpitu nawigacji: 1 = pełny obrót profilu, także w miejscu).
+MAN_NAPOR = 0.1   # oba manewrowe na maksa: +10% prędkości z ciągu silników głównych (sztuczka)
+SKRET_ROZNICY = 0.1
+
 STALE = {
     'odplyw_obciazenia': 0.98,      # [R] obciążenie generatora × 0,98 na tik (salwa ISD nasyca C w ok. 17 tików)
     'energia_zabicia_zyly_s': 1.0,  # [R] żyła ginie od energii = P_żyły × 1 s skupionej na niej (Hz_o < Hz_l)
@@ -52,9 +63,10 @@ STALE = {
     'jon': {'ISD_I': (4e20, 1, 8), 'MC80': (2e20, 3, 8)},  # [R] bateria jonowa: energia lufy (J), lufy, ładowanie (tiki)
     'torpedy_energia': 8.0, 'torpedy_hz': 1.5,              # [R] torpedy protonowe: energia ×8, Hz ×1,5
     'wycofanie_km': 60.0,           # [R] okręt w odwrocie opuszcza bitwę dalej niż tyle od wrogów
-    # [R] Ster okrętu gracza (konsole Silniki, Nawigacja): prędkość maks. (km/s, ISD 975 km/h) i przyspieszenie (km/s²)
-    'v_maks_okretu': {'ISD_I': 0.27, 'MC80': 0.27, 'ZBIEG': 0.3},
-    'przyspieszenie_okretu': {'ISD_I': 0.002, 'MC80': 0.003, 'ZBIEG': 0.01},
+    # [R] Ster okrętu (konsole Silniki, Nawigacja), w jednostkach bitwy: prędkość maks. (przelotowa w układzie)
+    # i przyspieszenie (ISD 2300 g, MC80 3450 g, zbieg 11 500 g) — te same co w grze właściwej
+    'v_maks_okretu': {'ISD_I': V_PRZELOTOWA_KMS / SKALA_KM, 'MC80': V_PRZELOTOWA_KMS / SKALA_KM, 'ZBIEG': V_PRZELOTOWA_KMS / SKALA_KM * 10 / 9},
+    'przyspieszenie_okretu': {'ISD_I': 2300 * G_KMS2 / SKALA_KM, 'MC80': 3450 * G_KMS2 / SKALA_KM, 'ZBIEG': 11500 * G_KMS2 / SKALA_KM},
     # [R] Dowódcy AI (MECHANIKA 11): dystans walki okrętu, próg odwrotu (% kadłuba), skłonność kluczy do uników,
     # nalot bombowców: zawsze / gdy torpedy przebiją osłony (hz) / jw., ale tylko bez myśliwców wroga w pobliżu.
     'dowodcy': {
@@ -498,7 +510,7 @@ NASTAWY = {
     **{'pokr_' + s: 1.0 for s in SEKTORY},
     **{k: 0.0 for k in SYNC_OSLON},
     'przydz_tl': 0.5, 'przydz_jon': 0.5, 'przydz_sil': 0.5, 'przydz_os': 1.0, 'przydz_hiper': 0.0,
-    'moc_przedni': 0.5, 'moc_zapas': 0.5, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5,
+    'moc_przedni': 0.5, 'moc_zapas': 0.5, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
     'czest_bazowa': 0.5, 'rez_salwa': 0.0, 'rez_awaryjna': 0.0, 'uzbr_min': 0.0, 'uzbr_max': 1.0, 'gen_min': 0.0, 'gen_max': 1.0,
     'sync_przedni_pr': 0.0, 'sync_zapas_sil': 0.0, 'sync_uzbr_tl_l': 0.0, 'sync_uzbr_tl_p': 0.0, 'sync_gen_sil': 0.0, 'sync_gen_os': 0.0,
     'sync_uzbr_glowny': 0.0, 'sync_glowny_pom': 0.0, 'sync_glowny_gen': 0.0, 'sync_gen_glowny': 0.0,
@@ -515,11 +527,11 @@ NASTAWY = {
     'jon_moc': 0.5, 'jon_obezwl': 0.0, 'sync_ko_iff': 0.0, 'sync_ko_sens': 0.0,
     'zapor_do_l': 0.0, 'zapor_do_p': 0.0,   # tik końca ognia zaporowego — ustawia silnik, nie konsola
     # Silniki: zakres ciągu silników głównych burt, ciąg środkowego, ciąg i wychylenie dysz manewrowych, trymy, synchronizacje
-    'sil_max_l': 1.0, 'sil_min_l': 0.0, 'sil_max_p': 1.0, 'sil_min_p': 0.0, 'sil_srodek': 1.0,
+    'sil_max_l': 0.0, 'sil_min_l': 0.0, 'sil_max_p': 0.0, 'sil_min_p': 0.0, 'sil_srodek': 0.0,
     'man_lg': 0.5, 'man_pg': 0.5, 'man_ld': 0.5, 'man_pd': 0.5, 'dysza_lg': 0.5, 'dysza_pg': 0.5, 'dysza_ld': 0.5, 'dysza_pd': 0.5,
     'trym_poch': 0.5, 'trym_odch': 0.5, 'sync_man_l': 0.0, 'sync_man_p': 0.0, 'sync_gl_l_s': 0.0, 'sync_gl_p_s': 0.0,
     # Nawigacja: zakres prędkości kątowej skrętu w każdą stronę, moc i kąt dysz manewrowych burt, przechył, synchronizacje
-    'skret_max_l': 1.0, 'skret_min_l': 0.0, 'skret_max_p': 1.0, 'skret_min_p': 0.0, 'nav_man_l': 0.5, 'nav_man_p': 0.5,
+    'skret_max_l': 1.0, 'skret_min_l': 0.0, 'skret_max_p': 1.0, 'skret_min_p': 0.0, 'nav_man_l': 0.5, 'nav_man_p': 0.5, 'man_skret_l': 0.0, 'man_skret_p': 0.0,
     'katdysz_l': 0.5, 'katdysz_p': 0.5, 'przechyl': 0.5, 'sync_nav_l': 0.0, 'sync_nav_p': 0.0,
     # Radar i Sensory — w silniku: tryb aktywny (emisja; bierny oszczędza moc, sensory bierne mierzą Hz tylko do 60 km),
     # zakłócanie (θ baterii wroga × 1,25, koszt mocy i ciepła), moc nadajnika i zasięg skanu nadprzestrzeni (pobór),
@@ -546,7 +558,7 @@ GRUPY_WYROWNANIA = {
     'ogien': ('tempo_l', 'tempo_min_l', 'tempo_max_l', 'tempo_p', 'tempo_min_p', 'tempo_max_p', 'rozrzut_l', 'rozrzut_p', 'opoznienie', 'elewacja'),
     'silniki': ('sil_max_l', 'sil_min_l', 'sil_max_p', 'sil_min_p', 'sil_srodek', 'man_lg', 'man_pg', 'man_ld', 'man_pd',
                 'dysza_lg', 'dysza_pg', 'dysza_ld', 'dysza_pd', 'trym_poch', 'trym_odch'),
-    'nawigacja': ('skret_max_l', 'skret_min_l', 'skret_max_p', 'skret_min_p', 'nav_man_l', 'nav_man_p', 'katdysz_l', 'katdysz_p', 'przechyl'),
+    'nawigacja': ('skret_max_l', 'skret_min_l', 'skret_max_p', 'skret_min_p', 'nav_man_l', 'nav_man_p', 'man_skret_l', 'man_skret_p', 'katdysz_l', 'katdysz_p', 'przechyl'),
     'sensory': ('sens_pasmo', 'sens_hz_max', 'sens_hz_min', 'sens_integr', 'sens_probki', 'sens_nad', 'skan_min'),
     'grawitacja': ('pole', 'pole_min', 'pole_max', 'grav_zasil'),
 }
@@ -588,12 +600,13 @@ def mnoznik_platformy(stan, j):
     return f
 
 
-def mnoznik_skretu(stan, j, b):
+def mnoznik_skretu(stan, j, b, zakres=True):
     """Prędkość kątowa skrętu w stronę b ('l'/'p') względem profilu: ciąg silników manewrowych burty (Silniki) × moc
     manewrowych burty (Nawigacja), w zakresie suwaków skrętu; wzmocnienia, synchronizacje i przechył w stronę skrętu."""
     def n(k): return nast(j, k)
     f = (0.5 + (n('man_' + b + 'g') + n('man_' + b + 'd')) / 2) * (0.5 + n('nav_man_' + b))
-    f = min(max(f, n('skret_min_' + b)), n('skret_max_' + b))
+    if zakres:   # kurs zadany w zakresie suwaków; silniki manewrowe (man_skret_*) bez zakresu
+        f = min(max(f, n('skret_min_' + b)), n('skret_max_' + b))
     if wzm(stan, j, 'skret_' + b): f *= 1.5
     if wzm(stan, j, 'man_' + b + 'g'): f *= 1.25
     if wzm(stan, j, 'man_' + b + 'd'): f *= 1.25
@@ -656,7 +669,8 @@ def zasilanie(stan, tik, j):
             j['nastawy']['tryb_' + b] = 0.0
             stan['zdarzenia'].append((tik, 'zaporowy', j['nazwa'], b))
     spraw = 1 - 0.2 * (abs(n('czest_gen') - 0.5) + abs(n('napiecie_gen') - 0.5)) + 0.03 * n('sync_glowny_gen') + 0.03 * n('sync_gen_glowny')
-    glowny = 100 * (0.8 + 0.4 * n('gestosc')) * (1 + 0.15 * w('glowny')) * (1 + 0.1 * w('generator')) * spraw * (0.7 if j['dlawienie'] else 1.0)
+    # wkład paliwa: jaka część mocy rdzenia (100 = moc_reaktora_w z SQL) jest włączona i idzie do rozdziału
+    glowny = 100 * n('wklad_paliwa') * (0.8 + 0.4 * n('gestosc')) * (1 + 0.15 * w('glowny')) * (1 + 0.1 * w('generator')) * spraw * (0.7 if j['dlawienie'] else 1.0)
     uzbr = 15 * (1 + 0.3 * w('uzbr'))
     przedni = 20 * n('moc_przedni') * (1 + 0.3 * w('przedni'))
     zapas = 20 * n('moc_zapas') * (1 + 0.3 * w('zapas'))
@@ -686,39 +700,46 @@ def zasilanie(stan, tik, j):
     z_uzbr_bron = min(z_uzbr, bron)
     c = pojemnosc(p) if j['generatory'] else 0.0
     alarm = any(g['obciazenie'] > 0.9 * c for g in j['generatory'])
-    pula = glowny * n('gen_max') - (0.0 if alarm else 20 * n('rez_awaryjna'))
-    if not przel_podst: pula += przedni
-    if not przel_sil and n('sync_zapas_sil') >= 0.5: pula += 0.5 * zapas
-    if n('sync_uzbr_glowny') >= 0.5: pula += z_uzbr - z_uzbr_bron
-    pula = max(0.0, pula)
-    pop = {'os': os_dozw, 'bron': bron - z_uzbr_bron, 'sil': 0.0 if przel_sil else sil, 'podst': 0.0 if przel_podst else podst}
-    dost = {'os': 0.0, 'bron': 0.0, 'sil': 0.0, 'podst': 0.0}
-    reszta = pula
-    pierwsze = [k for k, s in (('os', 'sync_gen_os'), ('sil', 'sync_gen_sil')) if n(s) >= 0.5]
-    for k in pierwsze:
-        d = min(pop[k], reszta)
-        dost[k] = d
+    # Rozdział mocy rdzenia (L1): 10% zawsze dla systemów podstawowych, 90% dzielą suwaki osłon, broni i silników —
+    # każdy na maksa daje 30%, sam jeden (reszta na 0) 90%; suma nastaw ponad 1 dzieli 90% proporcjonalnie.
+    rdzen = max(0.0, glowny * n('gen_max') - (0.0 if alarm else 20 * n('rez_awaryjna')))
+    fr = {k: n('rozdz_' + k) for k in ('os', 'bron', 'sil')}
+    suma_fr = max(1.0, fr['os'] + fr['bron'] + fr['sil'])
+    budz = {k: 0.9 * rdzen * fr[k] / suma_fr for k in fr}
+    budz['podst'] = 0.1 * rdzen
+    if not przel_podst: budz['podst'] += przedni
+    if not przel_sil and n('sync_zapas_sil') >= 0.5: budz['sil'] += 0.5 * zapas
+    if n('sync_uzbr_glowny') >= 0.5: budz['podst'] += z_uzbr - z_uzbr_bron
+    pula = budz['os'] + budz['bron'] + budz['sil'] + budz['podst']
+    # osłony biorą cały swój przydział (1 J osłony zatrzymuje 1 J bolta, ile — decyduje filtr Hz); pozostali tyle, ile potrzebują
+    pop = {'os': min(budz['os'], 100 * n('przydz_os')) if os > 0 else 0.0, 'bron': bron - z_uzbr_bron,
+           'sil': 0.0 if przel_sil else sil, 'podst': 0.0 if przel_podst else podst}
+    dost = {k: min(pop[k], budz[k]) for k in pop}
+    reszta = sum(budz[k] - dost[k] for k in budz)
+    # niewykorzystany przydział: najpierw silniki zsynchronizowane z generatorem, rezerwa na salwę, potem osłony z synchronizacją
+    if n('sync_gen_sil') >= 0.5:
+        d = min(pop['sil'] - dost['sil'], reszta)
+        dost['sil'] += d
         reszta -= d
-    d = min(pop['bron'], 10 * n('rez_salwa'), reszta)
+    d = min(pop['bron'] - dost['bron'], 10 * n('rez_salwa'), reszta)
     dost['bron'] += d
     reszta -= d
-    pozostale = [k for k in ('os', 'bron', 'sil', 'podst') if k not in pierwsze]
-    potrz = 0.0
-    for k in pozostale: potrz += pop[k] - dost[k]
-    if potrz <= reszta:
-        for k in pozostale: dost[k] = pop[k]
-    else:
-        f = reszta / potrz
-        for k in pozostale: dost[k] += (pop[k] - dost[k]) * f
+    if n('sync_gen_os') >= 0.5 and pop['os'] > 0:
+        dost['os'] += reszta
+        reszta = 0.0
     def frac(k): return dost[k] / pop[k] if pop[k] > 0 else 1.0
-    f_os = frac('os') * (os_dozw / os if os > 0 else 1.0)
+    # mnożnik osłony: moc dostarczona na generator wobec poboru generatora przy pełnych żyłach (pojemność C ∝ dżulom osłony)
+    nom = 100 * sum(g['zyly']['n'] for g in j['generatory']) * moc_zyly(p) / p['reaktor']['moc_W'] if j['generatory'] else 0.0
+    f_os = dost['os'] / nom if nom > 0 else 0.0
     f_bron = (z_uzbr_bron + dost['bron']) / bron if bron > 0 else 1.0
     f_sil = (min(1.0, zapas / sil) if sil > 0 else 1.0) if przel_sil else frac('sil')
     f_podst = (min(1.0, przedni / podst) if podst > 0 else 1.0) if przel_podst else frac('podst')
     zas_ = {'os': f_os, 'bron': f_bron, 'sil': f_sil, 'podst': f_podst, 'jon': 10 * n('przydz_jon') / 5 * f_bron,
             'v': min(1.2, 15 * n('przydz_sil') / 7.5 * f_sil),
             'zrodla': pula, 'zapotrzebowanie': pop['os'] + pop['bron'] + pop['sil'] + pop['podst'], 'uzyte': dost['os'] + dost['bron'] + dost['sil'] + dost['podst'],
-            'pobor_os': dost['os'], 'pobor_bron': dost['bron'] + z_uzbr_bron, 'pobor_sil': dost['sil'], 'pobor_podst': dost['podst']}
+            'pobor_os': dost['os'], 'pobor_bron': dost['bron'] + z_uzbr_bron, 'pobor_sil': dost['sil'], 'pobor_podst': dost['podst'],
+            'budzet_os': budz['os'], 'budzet_bron': budz['bron'], 'budzet_sil': budz['sil'], 'budzet_podst': budz['podst'],
+            'moc_W': rdzen / 100 * p['reaktor']['moc_W'], 'nom_W': p['reaktor']['moc_W']}
     for b in ('l', 'p'):
         zas_['tl_' + b] = 20 * n('przydz_tl') / 10 * (1.0 if n('sync_uzbr_tl_' + b) >= 0.5 else f_bron) * (1 + 0.1 * w('burta_' + b))
         zas_['oslona_' + b] = f_os * (1 + 0.08 * (n('sync_os_tl_' + b) + n('sync_os_pr_' + b))) * (1 + 0.1 * w('burta_' + b))
@@ -734,6 +755,11 @@ def zasilanie(stan, tik, j):
     for b in ('l', 'p'):
         if n('tryb_' + b) >= 0.75: przyrost += 0.3
     if przyrost > 0: przyrost *= (1.5 - n('pole_komory')) * (0.8 if n('sync_glowny_pom') >= 0.5 else 1.0)
+    # auto-balans Hz: osłony (osiągnięte) i obie baterie na częstotliwości bazowej rdzenia — rdzeń regeneruje się szybciej
+    baza = n('czest_bazowa')
+    zgodne = bool(j['generatory']) and all(abs(g['hz_osiagane'] / g['zyly']['n'] - baza) < 1e-3 for g in j['generatory'])
+    if zgodne and abs(n('tl_hz_max_l') - baza) < 1e-3 and abs(n('tl_hz_max_p') - baza) < 1e-3:
+        przyrost -= 0.5
     j['cieplo'] = min(150.0, max(0.0, j['cieplo'] + przyrost))
     if not j['dlawienie'] and j['cieplo'] >= 100:
         j['dlawienie'] = True
@@ -922,15 +948,23 @@ def ster_okretu(stan, j):
     v_maks = STALE['v_maks_okretu'].get(j['profil'], 0.3)
     ciag = (n('sil_max_l') + n('sil_max_p') + n('sil_srodek')) / 3
     wzm_v = 1 + 0.1 * (wzm(stan, j, 'gl_l') + wzm(stan, j, 'gl_p') + wzm(stan, j, 'gl_s'))
-    if j.get('v_cel') is not None:
-        a = STALE['przyspieszenie_okretu'].get(j['profil'], 0.005) * ciag * wzm_v * (1 + 0.1 * (n('sync_gl_l_s') + n('sync_gl_p_s')))
-        v_gora = v_maks * zas(j, 'v') * ciag * wzm_v * (1 - 0.2 * abs(n('trym_poch') - 0.5))
-        cel = max(0.0, min(v_gora, j['v_cel']))
-        cel = max(cel, min(v_gora, v_maks * (n('sil_min_l') + n('sil_min_p')) / 3))
+    # Przepustnice silników głównych = ciąg: okręt od razu przyspiesza (hamuje) ze stałym przyspieszeniem do prędkości,
+    # jaką daje ciąg (jak w grze właściwej). Okręt bez ustawionych przepustnic (scenariusz) trzyma prędkość startową.
+    if any(k in (j.get('nastawy') or {}) for k in ('sil_max_l', 'sil_max_p', 'sil_srodek')):
+        a = STALE['przyspieszenie_okretu'].get(j['profil'], 0.005) * wzm_v * (1 + 0.1 * (n('sync_gl_l_s') + n('sync_gl_p_s')))
+        # sztuczka: oba silniki manewrowe naraz (skręt się znosi) pchają do przodu — do +10% prędkości z ciągu
+        cel = (v_maks * zas(j, 'v') * ciag * wzm_v * (1 - 0.2 * abs(n('trym_poch') - 0.5))
+               * (1 + MAN_NAPOR * min(n('man_skret_l'), n('man_skret_p'))))
         j['v'] = j['v'] + max(-a, min(a, cel - j['v']))
-    # różnica ciągu burt skręca okręt (więcej z lewej — w prawo), trym odchylenia — stały dryf zwrotu
+    # różnica ciągu burt skręca okręt (więcej z lewej — w prawo): pełna różnica = obrót profilu, już od połowy prędkości
+    # maks. (jak lot_reczny_omega); trym odchylenia — stały dryf zwrotu
     roznica = n('sil_max_l') - n('sil_max_p')
-    if roznica != 0 and j['v'] > 0: j['kurs'] = norm180(j['kurs'] + roznica * 0.3 * j['v'] / v_maks)
+    if roznica != 0 and j['v'] > 0:
+        obr = ((PROFILE[j['profil']].get('silniki') or {}).get('obrot_deg_na_min') or 60) / 60
+        j['kurs'] = norm180(j['kurs'] + SKRET_ROZNICY * roznica * obr * min(1.0, 2 * j['v'] / v_maks))
+    man = n('man_skret_p') * mnoznik_skretu(stan, j, 'p', False) - n('man_skret_l') * mnoznik_skretu(stan, j, 'l', False)
+    if man != 0:
+        j['kurs'] = norm180(j['kurs'] + man * ((PROFILE[j['profil']].get('silniki') or {}).get('obrot_deg_na_min') or 60) / 60)
     if n('trym_odch') != 0.5: j['kurs'] = norm180(j['kurs'] + (n('trym_odch') - 0.5) * 0.4)
     # przesuw pod skosem: dysze manewrowe wychylone na jedną burtę pchają okręt w bok (km/s)
     vb = 0.02 * ((n('dysza_pg') + n('dysza_pd') + n('katdysz_p')) - (n('dysza_lg') + n('dysza_ld') + n('katdysz_l')))
@@ -1008,6 +1042,10 @@ def krok(stan):
             j = next(x for x in stan['jednostki'] if str(x['nr']) == nr)
             if w['kod'] == 'ster':
                 kurs, v = (float(x) for x in w['wartosc'].split(';'))
+                # nowa prędkość zadana = przepustnice trzech silników głównych (ciąg = v / v maks.)
+                if j.get('v_cel') is None or abs(j['v_cel'] - v) > 1e-9:
+                    c = max(0.0, min(1.0, v / STALE['v_maks_okretu'].get(j['profil'], 0.3)))
+                    j.setdefault('nastawy', {}).update({'sil_max_l': c, 'sil_max_p': c, 'sil_srodek': c})
                 j['kurs_cel'], j['v_cel'] = kurs, v
             else:
                 j['cel_ognia'] = int(w['wartosc']) if w['wartosc'] else None

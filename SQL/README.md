@@ -77,3 +77,4 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 040 | `040_ciala_wyglad.sql` (migracja 134, wygląd słońc i księżyców ustalany przez MG) | ⬜ do wykonania | — |
 | 041 | `041_desant_grupy.sql` (migracja 135, desant: podział oddziału na grupy z drużyn, okopy) | ⬜ do wykonania | — |
 | 042 | `042_oddzialy_xp.sql` (migracja 136, doświadczenie drużyn desantu: rozkazy, cele questów, premie MG) | ⬜ do wykonania | — |
+| 043 | `043_autopilot_lot_reczny.sql` (migracja 137, autopilot w układzie na fizyce steru: trasa od bieżącego ruchu okrętu, łuki i hamowanie) | ⬜ do wykonania | ⬜ do wykonania |

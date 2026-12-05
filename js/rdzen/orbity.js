@@ -46,18 +46,20 @@ export function promienOrbity(Rpl, o, t, domyslny = 'daleka') {
 // zamiast przeskakiwać. Kurs nawigacyjny (od północy, zgodnie z zegarem) → mapy (0° = wschód, 90° = północ): 90 − kurs.
 // Zwraca { kurs (° mapy), k: [kx, ky] km od słońca albo null na orbicie }.
 const norm180r = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
+// Różnica ciągu burt skręca tylko lekko (jak api/bitwa_silnik.php BITWA_SKRET_ROZNICY); manewrowe są w r.trym.
+const SKRET_ROZNICY = 0.1;
 export function recznyStan(r, t) {
   const T = Math.max(0, Math.min(180, t - r.t0));
   let kurs = r.kurs, v = r.v, kc = r.kurs_cel, kx = r.k ? r.k[0] : 0, ky = r.k ? r.k[1] : 0;
   for (let s = 0; s < T; s += 1) {
     const dt = Math.min(1, T - s);
-    if (kc != null) {
+    if (kc != null && !r.blokada) {           // blokada: serwer nie obraca do kursu zadanego, więc tu też nie
       const d = norm180r(kc - kurs), zw = (r.obrot / 60) * (d < 0 ? r.ml : r.mp) * dt;
       kurs = norm180r(kurs + Math.max(-zw, Math.min(zw, d)));
       if (Math.abs(norm180r(kc - kurs)) < 1e-6) { kurs = kc; kc = null; }
     }
     v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
-    kurs = norm180r(kurs + ((v > 0 ? (r.roznica * 0.3 * v) / r.v_maks : 0) + r.trym) * dt);
+    kurs = norm180r(kurs + ((v > 0 ? SKRET_ROZNICY * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / r.v_maks) : 0) + r.trym) * dt);
     if (!r.orbita) {
       const kr = (kurs * Math.PI) / 180;
       kx += (v * Math.sin(kr) + r.vb * Math.cos(kr)) * dt;

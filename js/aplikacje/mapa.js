@@ -2578,6 +2578,7 @@ export default {
         } }, 'Leć');
         wyczysc(tresc).append(h('p.slaby.maly-tekst', 'Na mapie: szara linia — obliczana trasa; zielona — lot w toku.'), tabelaPlanu([
           ['Dystans', odlTrasy(w.km)],
+          w.cel?.wariant && w.w_ukladzie ? ['Orbita celu', NAZWY_WARIANTOW[w.cel.wariant] || w.cel.wariant] : null,
           ['Prędkość', w.w_ukladzie ? `${liczba(w.predkosc_kms)} km/s (w układzie)` : w.pc_doba ? `${liczba(w.pc_doba, 1)} pc/doba` : `${liczba(w.predkosc_kms)} km/s`],
           ['Obrót na kurs', czasTrwania(w.manewr_s)],
           ['Lot', czasDlugi(w.lot_s)],
@@ -2768,7 +2769,10 @@ export default {
             }));
           }
           if (jednostki.some((j) => norm(j.planeta || '') !== p.klucz && !j.rozkaz_id)) {
-            opcje.push(opcja('Lot podświetlny', `do ${p.nazwa}`, () => krokLotu(k, f, { cel_planeta: p.nazwa }, (j) => norm(j.planeta || '') !== p.klucz)));
+            // Lot kończy się na wybranej orbicie celu (krawędź układu to nie orbita ciała, więc jej tu nie ma).
+            opcje.push(opcja('Lot podświetlny', `do ${p.nazwa} · wybór orbity`, () => k.dalej('Lot podświetlny: orbita',
+              h('div.mapa-krok-lista', ...Object.entries(NAZWY_WARIANTOW).filter(([x]) => x !== 'krawedz').map(([x, n]) =>
+                opcja(n, null, () => krokLotu(k, f, { cel_planeta: p.nazwa, wariant: x }, (j) => norm(j.planeta || '') !== p.klucz)))))));
           }
           if (wDrodze) {
             planSkoku = { planeta: p.nazwa, kierunek: Math.atan2(p.y - wDrodze.y, p.x - wDrodze.x) / RAD,

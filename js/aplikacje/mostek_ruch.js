@@ -9,9 +9,10 @@ const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const norm360 = (a) => ((a % 360) + 360) % 360;
 const MAKS_S = 30;   // dłużej bez odczytu — stan stoi (serwer nie odpowiada)
 
-// Parametry ruchu: z serwera (j.ruch) albo — starszy serwer bez nich — z pól widoku (2300 g, obrót profilu).
-const ruchJ = (j) => j?.ruch || (j ? { a: (2300 * 0.00980665) / SKALA_KM, cel: j.v_cel ?? j.v ?? 0, v_maks: j.v_maks || 5.666,
-  obrot: j.obrot_deg_min || 30, roznica: 0, trym: 0, ml: 1, mp: 1, blokada: false, skret_roznicy: 0.1, tempo: 1 } : null);
+// Parametry ruchu tylko z serwera (j.ruch, api/lot_reczny.php). Bez nich nie zgadujemy: zgadnięty obrót (pełny skręt,
+// bez blokady i mnożników burt) kręcił okrętem, którego serwer nie obracał, a każdy odczyt cofał go skokiem do kursu
+// z serwera (5.12.2026, ISD Walako). Wtedy pulpity pokazują po prostu ostatni odczyt.
+const ruchJ = (j) => j?.ruch || null;
 
 // Czy stan się zmienia sam z siebie (warto dorysowywać): okręt płynie, skręca albo coś wokół się porusza.
 export function stanRuchomy(s) {

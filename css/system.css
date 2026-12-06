@@ -1382,6 +1382,13 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
     color: var(--tekst-slaby); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 }
 
+/* Rynek na karcie planety: jedna informacja w jednej linii, bez łamania. */
+.mapa-rynek-towar { padding: 8px 0; border-bottom: 1px solid var(--linia); }
+.mapa-rynek-nazwa { margin-bottom: 3px; color: var(--tekst); }
+.mapa-rynek-linia { display: flex; justify-content: space-between; gap: 10px; max-width: 420px; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.mapa-rynek-linia span { color: var(--tekst-slaby); }
+.mapa-rynek-linia b { color: var(--tekst); font-weight: normal; }
+
 /* Projektant tras (OPEN TTD): notka towaru unikalnego — limit na kurs, ranga kapitana, warunki przewozu. */
 .mapa-ttd-uwaga { margin-top: 6px; padding: 7px 9px; border: 1px solid rgba(255, 179, 71, 0.45); border-radius: var(--promien);
   background: rgba(255, 179, 71, 0.07); color: var(--tekst); line-height: 1.4; }

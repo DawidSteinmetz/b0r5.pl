@@ -12,12 +12,13 @@ import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli } from './konsole.js'
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
 import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
+import { MYSLIWCE_ISD, PULPITY_MYSLIWCOW, WIAZANIA_MYSLIWCOW } from './mostek_isd_mysliwce.js';
 import { UZBROJENIE } from './pulpity_uklady.js';
 import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET, ukladTelefonu } from './mostek_isd_warstwy.js';
 
-export { PULPITY_ISD, OBCHOD_ISD };
+export { PULPITY_ISD, OBCHOD_ISD, MYSLIWCE_ISD };
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
-export const pulpitISD = (id) => PROW[id] || PO_ID[id] || null;
+export const pulpitISD = (id) => PROW[id] || PO_ID[id] || PULPITY_MYSLIWCOW[id] || null;
 // Pulpit z gotowym tłem (TLA_ISD — 24 grafiki: 12 podwójnych 3840×2160, 12 pojedynczych telefonowych 2160×4680; strefy
 // z otworów): domyślnie największe powiększenie, przy którym cała obudowa (`ramka`) jest na ekranie, wyśrodkowana.
 // Reforma (mostek_isd_prowizorka.js): pulpit bierze grafikę `grafika` (tło i strefy z otworów — np. reaktory P1–P3
@@ -37,6 +38,11 @@ for (const [id, w] of Object.entries(WARSTWY_ISD)) {
   if (!z || !ob) continue;
   Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true, obudowa: w.obudowa,
     elementy: z.elementy.filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
+}
+// Pulpity pilotów (klucze i eskadry, mostek_isd_mysliwce.js): bez grafiki, zawsze telefonowe na obudowie pojedynczej.
+for (const [id, p] of Object.entries(PULPITY_MYSLIWCOW)) {
+  const ob = OBUDOWY_ISD.pojedyncza;
+  Z_TLEM[id] = { ...p, typ: 'V', W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true, obudowa: 'pojedyncza' };
 }
 // Pulpit bez tła: prowizoryczny układ (mostek_isd_prowizorka.js — tylko najważniejsze funkcje): poziomy na pełny ekran
 // (cover, 3840×2160), pionowy (1920×2160) — cała wysokość ekranu.
@@ -683,7 +689,7 @@ function kopula(j) {
 
 function specyfikacje(p, s, st, akcje) {
   // własne wiązania (WIAZANIA) i wiązania z definicji pulpitu (WIAZANIA_PROWIZORKA) razem; własne mają pierwszeństwo
-  const a = WIAZANIA[p.id], b = p.prowizorka || p.tloUrl ? WIAZANIA_PROWIZORKA[p.id] : null, out = {};
+  const a = WIAZANIA[p.id], b = p.prowizorka || p.tloUrl ? WIAZANIA_PROWIZORKA[p.id] || WIAZANIA_MYSLIWCOW[p.id] : null, out = {};
   const def = a && b ? { ...b, ...a, e: { ...b.e, ...a.e } } : a || b;
   if (!def || !s?.jednostki?.length || (def.tylkoTlo && !p.tloUrl)) return out;
   const j = wlasna(s);
@@ -1387,7 +1393,7 @@ function budujScene(isd) {
       // kliknięcia (wciśnięty element znikał z DOM przed puszczeniem myszy).
       if (inny || !lewa.firstChild) {
         tytul.textContent = `${p.id} · ${p.nazwa}`;
-        const kol = OBCHOD_ISD, i = kol.indexOf(p.id);
+        const kol = MYSLIWCE_ISD.includes(p.id) ? MYSLIWCE_ISD : OBCHOD_ISD, i = kol.indexOf(p.id);
         const sasiad = (d) => kol[(i + d + kol.length) % kol.length];
         lewa.replaceChildren(h('b', '‹'), h('span', sasiad(-1)));
         prawa.replaceChildren(h('b', '›'), h('span', sasiad(1)));

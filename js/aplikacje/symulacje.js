@@ -8,7 +8,7 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, zapiszSlady, zapiszZwroty, pulpityKlasy, oprawaPulpitu, wlasna } from './konsole.js';
-import { scenaISD, pulpitISD, OBCHOD_ISD } from './mostek_isd.js';
+import { scenaISD, pulpitISD, OBCHOD_ISD, MYSLIWCE_ISD } from './mostek_isd.js';
 
 // Nowe pulpity mostka ISD (mostek_isd.js — te same co na mostku w grze: tła, przyciski, funkcje) zamiast starych konsol
 // 13×7 tam, gdzie już są gotowe; pozostałe stanowiska zostają na starych konsolach. Nazwa stanowiska (przydziały) bez zmian.
@@ -253,9 +253,9 @@ export default {
       function nowyPulpitIsd(k) {
         if (OBCHOD_ISD.includes(k)) return k;   // przydział do pulpitu ISD (L1…PP6)
         const profil = ostatni?.stanowiska?.okret?.profil || ostatni?.jednostki?.[0]?.profil;
-        return klasaISD(profil) ? NOWE_ISD[k] || null : null;
+        return klasaISD(profil) ? NOWE_ISD[k] || (MYSLIWCE_ISD.includes(k) ? k : null) : null;   // pilot: pulpit telefonowy klucza / eskadry
       }
-      const nazwaWidoku = (k) => { const n = nowyPulpitIsd(k); return n ? `${n} ${pulpitISD(n)?.nazwa || k}` : k; };
+      const nazwaWidoku = (k) => { const n = nowyPulpitIsd(k); return n && n !== k ? `${n} ${pulpitISD(n)?.nazwa || k}` : k; };
       // Zakładki: pełny podgląd — przegląd, pulpity z mechaniką, potem pozostałe pulpity klasy; gracz — tylko swoje.
       function listaWidokow() {
         const st = ostatni?.stanowiska || { pelny: true, moje: [] };

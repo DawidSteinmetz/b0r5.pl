@@ -19,7 +19,7 @@
 <div id="log"></div>
 <script type="module">
 // Podgląd nowego mostka ISD bez serwera: udawany okręt (nastawy, moc rdzenia), rozkazy zmieniają stan lokalnie.
-import { scenaISD, OBCHOD_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
+import { scenaISD, OBCHOD_ISD, MYSLIWCE_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
 import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
 import { przewidzStan } from '../../../js/aplikacje/mostek_ruch.js';
 
@@ -31,6 +31,11 @@ const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, ku
 // ?auto=1 — okręt leci autopilotem (napis AUTOPILOT na ekranach L5; ręka na silnikach go wyłącza).
 if (new URLSearchParams(location.search).get('auto')) j.autopilot = { cel: 'Coruscant', km: 4200000 };
 const s = { jednostki: [j], klucze: [], status: 'trwa', pauza: false, realny: true };
+// 18 udawanych kluczy TIE (pulpity pilotów): część w locie wokół okrętu, część w hangarze
+const STANY = ['w_locie', 'w_locie', 'gotowy', 'hangar', 'powrot', 'hangar'];
+for (let nr = 1; nr <= 18; nr++) s.klucze.push({ id: 100 + nr, nr, strona: 'imperium', typ: 'TIE_LN', maszyna: 'TIE/ln', maszyny: nr % 3 ? 4 : 3,
+  ranga: ['kadet', 'standard', 'as'][nr % 3], stan: STANY[nr % 6], start_za_s: STANY[nr % 6] === 'hangar' ? 30 * nr : null, rozkaz: 'patrol',
+  hz: 120, x: 2 * Math.sin(nr), y: 2 * Math.cos(nr), kurs: 20 * nr, v: 0.1 });
 // Udawany układ dla L6 (jak lot_reczny_uklad_do_widoku): km względem okrętu, oś y na północ; okręt 2,4 mln km od Coruscant.
 const tu = [148.1e6, 31.2e6], wzgl = (x, y) => [x - tu[0], y - tu[1]];
 s.uklad = { tu, slonce: { k: wzgl(0, 0), r_km: 650000, studnia_km: 13e6 }, krawedz_km: 7.5e9, autopilot: null, orbita_planety_id: null,
@@ -65,11 +70,11 @@ const akcje = {
     rysuj();
   },
 };
-const zmien = (k) => { const i = OBCHOD_ISD.indexOf(id); id = OBCHOD_ISD[(i + k + OBCHOD_ISD.length) % OBCHOD_ISD.length]; rysuj(); };
+const zmien = (k) => { const kol = MYSLIWCE_ISD.includes(id) ? MYSLIWCE_ISD : OBCHOD_ISD, i = kol.indexOf(id); id = kol[(i + k + kol.length) % kol.length]; rysuj(); };
 function rysuj() {
   const pasek = document.getElementById('pasek');
-  pasek.replaceChildren(...OBCHOD_ISD.map((x) => Object.assign(document.createElement('button'),
-    { textContent: x, title: pulpitISD(x).nazwa, className: x === id ? 'aktywna' : '', onclick: () => { id = x; rysuj(); } })));
+  pasek.replaceChildren(...[...OBCHOD_ISD, ...MYSLIWCE_ISD].map((x) => Object.assign(document.createElement('button'),
+    { textContent: x.replace('Eskadra ', 'E').replace('Klucz ', 'K'), title: pulpitISD(x).nazwa, className: x === id ? 'aktywna' : '', onclick: () => { id = x; rysuj(); } })));
   // ?klatki=1 — jak mostek: stan przewidziany na teraz z ostatniego „odczytu” (co 6 s), przerysowanie co 50 ms
   const sp = klatki ? przewidzStan(s, (performance.now() - odczytT) / 1000) : s;
   const el = scenaISD({ id, s: sp, st, akcje, zmien });

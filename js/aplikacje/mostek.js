@@ -3,7 +3,7 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, pulpityKlasy, oprawaPulpitu } from './konsole.js';
-import { scenaISD, OBCHOD_ISD, pulpitISD } from './mostek_isd.js';
+import { scenaISD, OBCHOD_ISD, MYSLIWCE_ISD, pulpitISD } from './mostek_isd.js';
 import { przewidzStan, stanRuchomy } from './mostek_ruch.js';
 // Ikonka doku „Nadaj uprawnienia” (klucz) — przydział załogi do pulpitów.
 // Nazwa stanowiska do wyświetlenia: pulpit ISD z nazwą (L1 · Reaktor główny), inne bez zmian.
@@ -86,7 +86,7 @@ export default {
       try { p = JSON.parse(localStorage.getItem(KLUCZ_PAMIECI(obiektId)) || 'null'); } catch { p = null; }
       if (!p) return;
       for (const [k, v] of Object.entries(p.st || {})) if (k in stanKonsol || v != null) stanKonsol[k] = v;
-      if (OBCHOD_ISD.includes(p.pulpitIsd)) pulpitIsd = p.pulpitIsd;
+      if (OBCHOD_ISD.includes(p.pulpitIsd) || MYSLIWCE_ISD.includes(p.pulpitIsd)) pulpitIsd = p.pulpitIsd;
       if (typeof p.widokISD === 'boolean') widokISD = p.widokISD;
       if (p.pulpitAktywny && !pulpitAktywny) pulpitAktywny = p.pulpitAktywny;
       if (p.isd) stanKonsol.isd = { lok: new Map(p.isd.lok || []), pan: p.isd.pan || {}, chwyt: false, scena: stanKonsol.isd?.scena || null };
@@ -282,9 +282,11 @@ export default {
       if (!pulpitAktywny || !dozwolone.includes(pulpitAktywny)) pulpitAktywny = dozwolone[0] || null;
       const isd = st.pelny && !kiosk && klasaOkretu(stanOkretu) === 'ISD_I';
       const nowyIsd = isd && widokISD;
-      const pasek = nowyIsd ? h('div.zakladki', OBCHOD_ISD.map((n) => h('button' + (n === pulpitIsd ? '.aktywna' : ''), {
-        title: pulpitISD(n)?.nazwa, onclick: () => { pulpitIsd = n; rysujMostek(); },
-      }, `${n} ${pulpitISD(n)?.nazwa || ''}`)))
+      // dowódca ISD: pulpity mostka, pod nimi pulpity pilotów (eskadry i klucze TIE, telefonowe)
+      const zakladkaIsd = (n, napis, opis) => h('button' + (n === pulpitIsd ? '.aktywna' : ''), { title: opis, onclick: () => { pulpitIsd = n; rysujMostek(); } }, napis);
+      const pasek = nowyIsd ? h('div',
+        h('div.zakladki', OBCHOD_ISD.map((n) => zakladkaIsd(n, `${n} ${pulpitISD(n)?.nazwa || ''}`, pulpitISD(n)?.nazwa))),
+        h('div.zakladki', MYSLIWCE_ISD.map((n) => zakladkaIsd(n, n.replace('Eskadra ', 'E').replace('Klucz ', 'K'), `${n} · ${pulpitISD(n)?.miejsce || ''}`))))
         : st.pelny && !kiosk ? h('div.zakladki', dozwolone.map((n) => h('button' + (n === pulpitAktywny ? '.aktywna' : ''), {
         onclick: () => { pulpitAktywny = n; rysujMostek(); },
       }, n))) : null;
@@ -313,7 +315,8 @@ export default {
       };
       let ekran;
       // gracz z przydziałem do pulpitu ISD (L1…PP6): ten pulpit (strzałki — po jego stanowiskach, jeśli ma kilka)
-      const pulpitGraczaIsd = !st.pelny && OBCHOD_ISD.includes(pulpitAktywny) ? pulpitAktywny : null;
+      const pulpitGraczaIsd = !st.pelny && (OBCHOD_ISD.includes(pulpitAktywny)
+        || (MYSLIWCE_ISD.includes(pulpitAktywny) && klasaOkretu(stanOkretu) === 'ISD_I')) ? pulpitAktywny : null;
       if (pulpitGraczaIsd) {
         try { ekran = scenaISD({ id: pulpitGraczaIsd, s, st: stanKonsol, akcje, zmien: dozwolone.length > 1 ? zmienStary : null }); }
         catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${pulpitGraczaIsd} nie dał się narysować: ${e.message}`); }

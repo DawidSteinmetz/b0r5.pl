@@ -760,6 +760,7 @@ function lot_reczny_do_widoku(array $widok, int $obiektId): array
     } catch (Throwable $e) { $j['ruch'] = null; }
     $j['lot'] = ['autopilot' => $r['lot_do_utc'] !== null || $auto !== null, 'orbita' => $r['planeta_id'] !== null,
         'uklad_km' => $r['uklad_kx'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null];
+    try { $j['galaktyka'] = lot_reczny_galaktyka($obiektId); } catch (Throwable $e) { $j['galaktyka'] = null; }
     unset($j);
     $widok['realny'] = true;
     $widok['skala_km'] = BITWA_SKALA_KM;
@@ -948,6 +949,86 @@ function lot_reczny_kontakty(array $widok, int $obiektId, array $tu, int $teraz)
     return $widok;
 }
 
+// Pulpit P4 (Hiperprzestrzeń): skok galaktyczny okrętu z mostka — ta sama mechanika co rozkaz floty (floty_rozkaz:
+// plan = wyliczenie bez rozkazu; bez planu = skok). Rozkaz flotowy wydaje gracz, jeśli dowodzi okrętem, a inaczej
+// dowódca floty okrętu (mostek wykonuje jego okręt). Skok bez pełnego dostępu wymaga ZGODY KAPITANA (nastawa hiper_zgoda,
+// ustawia ją kapitan albo MG; po skoku wraca na 0); BLOKADA SKOKU W WALCE (hiper_blokada) zatrzymuje skok w trakcie bitwy.
+// skok_przerwij — awaryjne wyjście z nadprzestrzeni (floty_przerwij_skok).
+function lot_reczny_skok(array $u, int $obiektId, array $w, array $d): array
+{
+    if (!function_exists('floty_rozkaz')) return ['odmowa' => 'Skoki w nadprzestrzeni są niedostępne.'];
+    $db = polaczenie_bazy();
+    $kod = (string) ($w['kod'] ?? '');
+    $login = (string) $u['login'];
+    if (!floty_jednostka_moze($login, $obiektId)) {
+        $q = $db->prepare('SELECT flota_id FROM mapa_floty_jednostki WHERE obiekt_id=?');
+        $q->execute([$obiektId]);
+        $f = (int) $q->fetchColumn();
+        $dow = $f ? floty_dowodca($f) : null;
+        if (!$dow || str_ends_with($dow, ' (NPC)')) return ['odmowa' => 'Okręt nie ma dowódcy floty, który rozkazałby skok.'];
+        $login = $dow;
+    }
+    $n = okret_nastawy($obiektId);
+    $poprzedni = $GLOBALS['blad_wyjatkiem'] ?? false;
+    $GLOBALS['blad_wyjatkiem'] = true;
+    try {
+        if ($kod === 'skok_przerwij') {
+            $q = $db->prepare("SELECT rozkaz_id FROM mapa_rozkazy_skokow_jednostki WHERE obiekt_id=? AND status='w_nadprzestrzeni' ORDER BY rozkaz_id DESC LIMIT 1");
+            $q->execute([$obiektId]);
+            $rid = (int) $q->fetchColumn();
+            if (!$rid) return ['odmowa' => 'Okręt nie wykonuje skoku.'];
+            $r = floty_przerwij_skok(['login' => $login, 'rola' => ($u['rola'] ?? '') === 'mg' ? 'mg' : ''], $rid);
+            return ['ok' => true, 'komunikat' => 'Awaryjne wyjście z nadprzestrzeni — komputer nawigacyjny przelicza wyjście.', 'wynik' => $r];
+        }
+        $plan = !empty($w['plan']);
+        if (!$plan) {
+            if (!$d['pelny'] && ($n['hiper_zgoda'] ?? 0) < 0.5) return ['odmowa' => 'Skok wymaga zgody kapitana (ZGODA KAPITANA na pulpicie P4).'];
+            if (($n['hiper_blokada'] ?? 0) >= 0.5 && function_exists('bitwa_silnik_gotowy') && bitwa_silnik_gotowy()) {
+                $q = $db->prepare("SELECT 1 FROM bitwy_jednostki j JOIN mapa_bitwy b ON b.id = j.bitwa_id WHERE j.obiekt_id = ? AND b.status IN ('przygotowanie','aktywna') LIMIT 1");
+                $q->execute([$obiektId]);
+                if ($q->fetchColumn()) return ['odmowa' => 'BLOKADA SKOKU W WALCE: okręt jest w bitwie. Zdejmij blokadę (P4), by skoczyć.'];
+            }
+            desant_ostrzez([$obiektId], $w);
+        }
+        $wr = ['obiekt_id' => $obiektId, 'plan' => $plan ? 1 : 0];
+        if (trim((string) ($w['cel_planeta'] ?? '')) !== '') { $wr['cel_planeta'] = (string) $w['cel_planeta']; $wr['wariant'] = (string) ($w['wariant'] ?? 'bliska'); }
+        else { $wr['x'] = $w['x'] ?? null; $wr['y'] = $w['y'] ?? null; }
+        $r = floty_rozkaz($login, $wr);
+        if (!$plan) okret_nastawa_ustaw($obiektId, 'hiper_zgoda', 0.0);
+        return $r + ['komunikat' => $plan ? 'Skok wyliczony.' : 'Skok rozkazany — okręt obraca się na kurs skoku.'];
+    } catch (BladGry $e) {
+        return ['odmowa' => $e->getMessage()];
+    } finally {
+        $GLOBALS['blad_wyjatkiem'] = $poprzedni;
+    }
+}
+
+// Pozycja okrętu w galaktyce i trwający skok (pulpit P4): parseki, planeta, rozkaz skoku w toku.
+function lot_reczny_galaktyka(int $obiektId): ?array
+{
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT o.x, o.y, p.nazwa AS planeta, n.moc_reaktora, n.moc_hipernapedu, n.sprawnosc_reaktora, n.sprawnosc_hipernapedu, n.paliwo, n.paliwo_maks
+        FROM mapa_obiekty o LEFT JOIN mapa_planety p ON p.id = o.planeta_id LEFT JOIN mapa_naped_jednostki n ON n.obiekt_id = o.id WHERE o.id = ?');
+    $q->execute([$obiektId]);
+    $r = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$r || $r['x'] === null) return null;
+    $moc = $r['moc_reaktora'] !== null ? ((float) $r['moc_reaktora'] * max(0, min(100, (int) $r['sprawnosc_reaktora'])) / 100) / max(0.01, (float) $r['moc_hipernapedu']) : null;
+    $g = ['x' => (float) $r['x'], 'y' => (float) $r['y'], 'planeta' => $r['planeta'], 'moc' => $moc !== null ? round($moc, 3) : null,
+        'naped' => $r['sprawnosc_hipernapedu'] !== null ? (int) $r['sprawnosc_hipernapedu'] : null,
+        'paliwo' => $r['paliwo'] !== null ? round((float) $r['paliwo'], 1) : null, 'paliwo_maks' => $r['paliwo_maks'] !== null ? round((float) $r['paliwo_maks'], 1) : null, 'skok' => null];
+    try {
+        $q = $db->prepare("SELECT s.id, s.cel_x, s.cel_y, s.wejscie_utc, s.eta_utc, p.nazwa FROM mapa_rozkazy_skokow_jednostki j JOIN mapa_rozkazy_skokow s ON s.id = j.rozkaz_id
+            LEFT JOIN mapa_planety p ON p.id = j.planeta_id WHERE j.obiekt_id = ? AND j.status = 'w_nadprzestrzeni' ORDER BY s.id DESC LIMIT 1");
+        $q->execute([$obiektId]);
+        if ($s = $q->fetch(PDO::FETCH_ASSOC)) {
+            $teraz = czas_teraz();
+            $g['skok'] = ['cel' => $s['nazwa'] ?? 'punkt', 'x' => (float) $s['cel_x'], 'y' => (float) $s['cel_y'],
+                'wejscie_za_s' => max(0, czas_z_utc((string) $s['wejscie_utc']) - $teraz), 'eta_za_s' => max(0, czas_z_utc((string) $s['eta_utc']) - $teraz)];
+        }
+    } catch (Throwable $e) { /* stara baza bez skoków — P4 bez skoku w toku */ }
+    return $g;
+}
+
 // Rozkaz z konsoli mostka bez symulacji: ster (kurs nawigacyjny, prędkość km/s), nastawy, wyrównania, wzmocnienia.
 // Osłony, sensory i klucze myśliwców — na stanie ze świata (etap 4); ogień i figury kluczy tylko w bitwie.
 function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
@@ -960,6 +1041,7 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     $db = polaczenie_bazy();
     $teraz = czas_teraz();
     $kod = (string) ($w['kod'] ?? '');
+    if ($kod === 'skok' || $kod === 'skok_przerwij') return lot_reczny_skok($u, $obiektId, $w, $d);   // P4 Hiperprzestrzeń
     lot_reczny_przelicz($obiektId);
     // Autopilot nawigacji prowadzi okręt i sam ustawia ciąg silników. Konsola silników ma wtedy tylko awaryjny STOP,
     // wzmocnienia i synchronizacje — ciąg, trymy, manewrowe i ster należą do autopilota.
@@ -1040,6 +1122,7 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     if (in_array($kod, ['nastawa', 'synchronizuj', 'przelacz'], true)) {
         $k = (string) ($w['nastawa'] ?? '');
         if (!isset(BITWA_NASTAWY[$k]) || str_starts_with($k, 'zapor_do_') || $k === 'blokada_od') return ['odmowa' => 'Nieznana nastawa.'];
+        if ($k === 'hiper_zgoda' && !$d['pelny']) return ['odmowa' => 'Zgodę na skok daje kapitan okrętu albo MG.'];
         $v = max(0.0, min(1.0, (float) ($w['wartosc'] ?? 0)));
         if (str_starts_with($k, 'sync_') || str_starts_with($k, 'przel_')) $v = $v >= 0.5 ? 1.0 : 0.0;
         // Ręka na ciągu silników, trymie albo manewrowych odbiera stery autopilotowi (prędkość i kurs zostają, jak były;

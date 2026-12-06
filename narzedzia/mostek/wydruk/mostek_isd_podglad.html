@@ -46,6 +46,11 @@ s.uklad = { tu, slonce: { k: wzgl(0, 0), r_km: 650000, studnia_km: 13e6 }, krawe
     ['Hesperidium', 4, 30e6, -260e6, 2200, false], ['Kessel Prime', 5, -510e6, -120e6, 34000, false]]
     .map(([nazwa, id, x, y, r, ksiezyc]) => ({ id, nazwa, k: wzgl(x, y), r_km: r, studnia_km: r * 30, orbita_km: Math.round(Math.hypot(x, y)), ksiezyc })) };
 if (j.autopilot) s.uklad.autopilot = { planeta_id: 1, trasa: [[0, 0], s.uklad.planety[0].k] };
+// P4: pozycja w galaktyce (pc) i planety widoczne (jak mapa_dane)
+j.galaktyka = { x: 0, y: 0, planeta: 'Coruscant', moc: 0.82, naped: 100, paliwo: 98000, paliwo_maks: 100000, skok: null };
+s.galaktyka_planety = [['Coruscant', 0, 0], ['Kuat', 180, -90], ['Corellia', 420, 310], ['Fondor', 260, 520], ['Alderaan', -380, 120], ['Naboo', 1500, 2600],
+  ['Tatooine', 4200, 3100], ['Hoth', -2600, 3900], ['Endor', 3300, -2900], ['Kashyyyk', 900, 1100], ['Eriadu', 2600, 1900], ['Yavin', -3900, -1400],
+  ['Mandalore', 700, -450], ['Ryloth', 3600, 2200]].map(([nazwa, x, y]) => ({ nazwa, x, y }));
 const st = nowyStanKonsol();
 let id = new URLSearchParams(location.search).get('p') || 'L1';
 const log = (t) => { const d = document.createElement('div'); d.textContent = t; document.getElementById('log').prepend(d); };
@@ -70,6 +75,11 @@ const akcje = {
     if (d.kod === 'auto') { const g = j.generatory.find((x) => x.id === d.generator_id); if (g) g.auto = true; }
     if (d.kod === 'wzmocnij') j.wzmocnienia[d.cel] = { stan: 'dziala', za_s: 12 };
     if (d.kod === 'wyrownaj') j.cieplo = Math.max(0, j.cieplo - 10);
+    if (d.kod === 'skok') { const c = s.galaktyka_planety.find((p) => p.nazwa === d.cel_planeta), pc = Math.hypot(c.x, c.y);
+      if (!d.plan && (j.nastawy.hiper_zgoda || 0) < 0.5) { log('odmowa: zgoda kapitana'); return { ok: false, odmowa: 'Skok wymaga zgody kapitana.' }; }
+      if (d.plan) return { obliczenia_s: 40, manewr_s: 95, punkt_s: 180, lot_s: Math.round(pc * 6), eta: '06|12|16 21:40', jednostki: [{ paliwo: pc * 10, kolizja: pc > 3000 ? 'Kessel Run (studnia)' : null }] };
+      j.galaktyka.skok = { cel: c.nazwa, x: c.x, y: c.y, wejscie_za_s: 300, eta_za_s: 300 + pc * 6 }; j.nastawy.hiper_zgoda = 0; rysuj(); return { ok: true, komunikat: 'Skok rozkazany.' }; }
+    if (d.kod === 'skok_przerwij') j.galaktyka.skok = null;
     rysuj();
   },
 };

@@ -304,6 +304,7 @@ export default {
             const r = await api('mostek_rozkaz', { okret: aktywny.obiekt_id, ...dane });
             if (r.ok === false) wyczysc(komunikat).append(h('div.komunikat', r.odmowa));
             else { wyczysc(komunikat); if (r.komunikat) komunikat.append(h('div.komunikat.ok', r.komunikat)); sygnaturaStanu = ''; await odswiez(); }
+            return r;   // pulpit P4 czyta plan skoku z odpowiedzi
           } catch (e) { wyczysc(komunikat).append(blad(e)); }
         },
         komunikat: (tekst) => wyczysc(komunikat).append(h('div.komunikat', tekst)),

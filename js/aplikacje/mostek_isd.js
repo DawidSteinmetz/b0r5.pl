@@ -6,6 +6,7 @@
 // Układ (strefy elementów) — js/aplikacje/mostek_isd_dane.js, generowany ze schematów (narzedzia/mostek/wydruk/).
 
 import { h } from '../rdzen/narzedzia.js';
+import { api } from '../rdzen/api.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { sterLokalny } from '../rdzen/orbity.js';
 import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli } from './konsole.js';
@@ -670,6 +671,126 @@ WIAZANIA.P6 = { e: {
       klik: () => { if (kl.length) { st.wybranyKlucz = kl[(i + 1) % kl.length].id; akcje.odswiez(); } } }; },
   A6: (j, s) => { const ile = (s.klucze || []).filter((k) => k.strona === j.strona && !k.ai && k.stan === 'w_locie' && (k.rozkaz === 'ochrona' || !k.rozkaz)).length;
     return { wl: ile > 0, etykieta: ile ? `${ile} kluczy chroni okręt` : 'żaden klucz nie chroni okrętu' }; },
+} };
+
+// P4 Hiperprzestrzeń: skok galaktyczny okrętu (mechanika floty — api/floty.php przez lot_reczny_skok). Cele: KOMPUTER
+// POKŁADOWY (planety w zasięgu wyliczenia, suwak SP) albo HOLOLINK (wszystkie planety, które okręt widzi — mapa_dane).
+// WYLICZ SKOK pyta serwer o plan (obliczenia, manewr, punkt skoku, lot, paliwo, kolizje), SKOK (pod klapką) go wykonuje —
+// za zgodą kapitana (K9), chyba że rozkazuje kapitan albo MG; T1 — awaryjne wyjście, T2 — blokada skoku w walce.
+let PLANETY_P4 = null, P4_LADUJE = false;
+function planetyP4(s, akcje) {
+  if (s.galaktyka_planety) return s.galaktyka_planety;   // podgląd bez serwera
+  if (!PLANETY_P4 && !P4_LADUJE) {
+    P4_LADUJE = true;
+    api('mapa_dane').then((r) => { PLANETY_P4 = (r.planety || []).map((p) => ({ nazwa: p[0], region: p[1], x: +p[2], y: +p[3] })).filter((p) => isFinite(p.x) && isFinite(p.y)); akcje.odswiez(); })
+      .catch(() => { PLANETY_P4 = []; });
+  }
+  return PLANETY_P4 || [];
+}
+const stanP4 = (st) => (st.p4 ||= { zrodlo: 'komputer', idx: 0, cel: null, plan: null, zasieg: 0.35, zoom: null, raport: '' });
+const czasP4 = (s) => { if (s == null) return '—'; s = Math.max(0, Math.round(s)); const g = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return g ? `${g} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(x).padStart(2, '0')} s` : `${x} s`; };
+function celeP4(j, s, st, akcje) {
+  const p = stanP4(st), g = j.galaktyka, wszystkie = planetyP4(s, akcje);
+  if (!g) return { lista: [], maks: 0, zasieg: 0 };
+  const z = wszystkie.map((x) => ({ ...x, d: Math.hypot(x.x - g.x, x.y - g.y) })).filter((x) => x.nazwa !== g.planeta).sort((a, b) => a.d - b.d);
+  const maks = z.length ? z[z.length - 1].d : 0, zasieg = Math.max(z[0]?.d || 0, p.zasieg * p.zasieg * maks);
+  return { lista: p.zrodlo === 'komputer' ? z.filter((x) => x.d <= zasieg) : z, maks, zasieg };
+}
+const wierszeP4 = (wiersze) => h('div', { style: 'height:100%;display:grid;grid-template-rows:repeat(12,1fr);padding:2% 4%;box-sizing:border-box;color:#9fe8c8;background:' + EKRAN_TLO },
+  ...wiersze.slice(0, 12).map(([t, kolor]) => h('div', { style: `white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:center;color:${kolor || 'inherit'}` }, t)));
+function ekranCeleP4(j, s, st, akcje) {
+  const p = stanP4(st), { lista, zasieg } = celeP4(j, s, st, akcje);
+  if (!j.galaktyka) return wierszeP4([['BRAK POZYCJI W GALAKTYCE', '#ffd23a'], ['okręt poza mapą galaktyki']]);
+  const od = Math.max(0, Math.min(p.idx - 5, lista.length - 11));
+  return wierszeP4([[p.zrodlo === 'komputer' ? `KOMPUTER · ${Math.round(zasieg)} pc · ${lista.length}` : `HOLOLINK · ${lista.length} planet`, '#ffd23a'],
+    ...(lista.length ? lista.slice(od, od + 11).map((x, i) => [`${od + i === p.idx ? '▶' : ' '} ${x.nazwa} · ${Math.round(x.d)} pc`, x.nazwa === p.cel ? ZIELONY : od + i === p.idx ? '#fff' : null])
+      : [['brak celów w zasięgu']])]);
+}
+function ekranMapyP4(j, s, st, akcje) {
+  const p = stanP4(st), g = j.galaktyka, { lista, zasieg } = celeP4(j, s, st, akcje), W = 600, H = 600;
+  const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO};cursor:crosshair` });
+  if (!g) return el;
+  const cel = lista.find((x) => x.nazwa === p.cel) || planetyP4(s, akcje).find((x) => x.nazwa === p.cel);
+  const sk = g.skok, r = p.zoom || Math.max(50, zasieg * 1.1), k = (W / 2 - 20) / r;
+  const px = (x) => W / 2 + (x - g.x) * k, py = (y) => H / 2 + (y - g.y) * k;
+  const wszystkie = p.zrodlo === 'komputer' ? planetyP4(s, akcje) : lista;
+  el.append(svg('circle', { cx: W / 2, cy: H / 2, r: zasieg * k, fill: 'none', stroke: '#2a4a44', 'stroke-dasharray': '6 6' }),
+    ...wszystkie.filter((x) => Math.abs(px(x.x) - W / 2) < W / 2 && Math.abs(py(x.y) - H / 2) < H / 2)
+      .map((x) => svg('circle', { cx: px(x.x), cy: py(x.y), r: x.nazwa === p.cel ? 16 : 9, fill: x.nazwa === p.cel ? ZIELONY : lista.includes(x) ? '#9fe8c8' : '#3a5a54' })));
+  const hl = lista[p.idx];
+  if (hl) el.append(svg('circle', { cx: px(hl.x), cy: py(hl.y), r: 24, fill: 'none', stroke: '#fff', 'stroke-width': 3 }));
+  if (cel) el.append(svg('line', { x1: W / 2, y1: H / 2, x2: px(cel.x), y2: py(cel.y), stroke: '#ffd23a', 'stroke-width': 4, 'stroke-dasharray': '10 6' }));
+  if (sk) el.append(svg('line', { x1: W / 2, y1: H / 2, x2: px(sk.x), y2: py(sk.y), stroke: '#6fc8ff', 'stroke-width': 3 }));
+  el.append(svg('path', { d: `M${W / 2} ${H / 2 - 20} L${W / 2 + 15} ${H / 2 + 15} L${W / 2 - 15} ${H / 2 + 15} Z`, fill: '#ffd23a' }));
+  // dotyk na mapie: najbliższa planeta z listy celów zostaje podświetlona
+  el.addEventListener('click', (e) => {
+    const b = el.getBoundingClientRect(), mx = ((e.clientX - b.left) / b.width) * W, my = ((e.clientY - b.top) / b.height) * H;
+    let best = -1, bd = Infinity;
+    lista.forEach((x, i) => { const d = Math.hypot(px(x.x) - mx, py(x.y) - my); if (d < bd) { bd = d; best = i; } });
+    if (best >= 0 && bd < 40) { p.idx = best; akcje.odswiez(); }
+  });
+  return el;
+}
+function ekranPlanuP4(j, s, st) {
+  const p = stanP4(st), g = j.galaktyka, sk = g?.skok;
+  if (sk) return wierszeP4([['W NADPRZESTRZENI', '#6fc8ff'], [`cel: ${sk.cel}`], [sk.wejscie_za_s > 0 ? `wejście za ${czasP4(sk.wejscie_za_s)}` : 'lot w nadprzestrzeni'],
+    [`wyjście za ${czasP4(sk.eta_za_s)}`], [''], ['T1 — awaryjne wyjście', '#ff8866']]);
+  const pl = p.plan, je = pl?.jednostki?.[0];
+  const w = [[p.cel ? `CEL: ${p.cel}` : 'CEL: nie wybrano', '#ffd23a']];
+  if (!pl) w.push([p.cel ? 'WYLICZ SKOK (K4)' : 'WYBIERZ CEL (K3)']);
+  else w.push([`obliczenia ${czasP4(pl.obliczenia_s)}`], [`manewr ${czasP4(pl.manewr_s)}`], [`do punktu ${czasP4(pl.punkt_s)}`], [`lot ${czasP4(pl.lot_s)}`],
+    [`ETA ${pl.eta || '—'}`], [`paliwo ${je?.paliwo != null ? Math.round(je.paliwo) : '—'}${g?.paliwo != null ? ` / ${Math.round(g.paliwo)}` : ''}`],
+    [je?.kolizja ? `KOLIZJA: ${je.kolizja}` : 'trasa czysta', je?.kolizja ? '#ff4433' : ZIELONY]);
+  if (g) w.push([`moc ${g.moc != null ? Math.round(g.moc * 100) + '%' : '—'} · napęd ${g.naped ?? '—'}%`]);
+  w.push([j.nastawy?.hiper_zgoda >= 0.5 ? 'zgoda kapitana: TAK' : 'zgoda kapitana: brak', j.nastawy?.hiper_zgoda >= 0.5 ? ZIELONY : '#ff8866']);
+  return wierszeP4(w);
+}
+const skokP4 = async (j, akcje, st, plan) => {
+  const p = stanP4(st);
+  if (!p.cel) return akcje.komunikat('Najpierw WYBIERZ CEL (K3).');
+  const r = await akcje.rozkaz({ jednostka_id: j.id, kod: 'skok', plan: plan ? 1 : 0, cel_planeta: p.cel, wariant: 'bliska', pulpit: 'P4' });
+  if (plan) { if (r && r.ok !== false && r.jednostki) p.plan = { ...r, cel: p.cel }; }
+  else if (r && r.ok !== false) { p.plan = null; p.raport = r.komunikat || ''; }
+  akcje.odswiez();
+};
+const wyborP4 = (krok) => (j, s, w, akcje, st) => ({ etykieta: krok < 0 ? 'poprzedni cel na liście' : 'następny cel na liście',
+  klik: () => { const p = stanP4(st), n = celeP4(j, s, st, akcje).lista.length; if (n) { p.idx = (p.idx + krok + n) % n; akcje.odswiez(); } } });
+const zrodloP4 = (z, opis) => (j, s, w, akcje, st) => { const p = stanP4(st);
+  return { wl: p.zrodlo === z, etykieta: `cele: ${opis}`, klik: () => { p.zrodlo = z; p.idx = 0; p.zoom = null; akcje.odswiez(); } }; };
+WIAZANIA.P4 = { e: {
+  E1: (j, s, w, akcje, st) => ({ ekran: () => ekranMapyP4(j, s, st, akcje) }),
+  E2: (j, s, w, akcje, st) => ({ ekran: () => ekranCeleP4(j, s, st, akcje) }),
+  E3: (j, s, w, akcje, st) => ({ ekran: () => ekranPlanuP4(j, s, st) }),
+  SL: (j) => { const m = j.galaktyka?.moc; return { poz: m == null ? 0 : klamra(m), etykieta: m == null ? 'moc hipernapędu: brak danych' : `moc hipernapędu ${Math.round(m * 100)}% (reaktor / hipernapęd)`,
+    ustawPoz: () => {} }; },
+  SP: (j, s, w, akcje, st) => { const p = stanP4(st), { zasieg } = celeP4(j, s, st, akcje);
+    return { poz: p.zasieg, etykieta: `zasięg wyliczenia ${Math.round(zasieg)} pc`, ustawPoz: (v) => { p.zasieg = klamra(v); p.idx = 0; p.zoom = null; akcje.odswiez(); } }; },
+  K1: zrodloP4('komputer', 'KOMPUTER POKŁADOWY (planety w zasięgu wyliczenia)'),
+  K2: zrodloP4('hololink', 'HOLOLINK (wszystkie widoczne planety)'),
+  K3: (j, s, w, akcje, st) => { const p = stanP4(st), x = celeP4(j, s, st, akcje).lista[p.idx];
+    return { wl: !!p.cel && p.cel === x?.nazwa, etykieta: x ? `wybierz cel: ${x.nazwa}` : 'brak celu na liście',
+      klik: () => { if (x) { if (p.cel !== x.nazwa) p.plan = null; p.cel = x.nazwa; akcje.odswiez(); } } }; },
+  K4: (j, s, w, akcje, st) => { const p = stanP4(st);
+    return { wl: !!p.plan && p.plan.cel === p.cel, etykieta: p.cel ? `wylicz skok do ${p.cel}` : 'wylicz skok — najpierw wybierz cel', klik: () => skokP4(j, akcje, st, true) }; },
+  K5: (j, s, w, akcje, st) => ({ etykieta: 'anuluj cel i wyliczenie', klik: () => { const p = stanP4(st); p.cel = null; p.plan = null; p.zoom = null; akcje.odswiez(); } }),
+  K6: wyborP4(-1), K7: wyborP4(1),
+  K8: (j, s, w, akcje, st) => { const p = stanP4(st), g = j.galaktyka, c = planetyP4(s, akcje).find((x) => x.nazwa === p.cel);
+    return { wl: !!p.zoom, etykieta: p.zoom ? 'mapa: trasa (dotknij — zasięg)' : 'pokaż trasę skoku na mapie',
+      klik: () => { p.zoom = p.zoom || !g || !c ? null : Math.max(20, Math.hypot(c.x - g.x, c.y - g.y) * 1.15); akcje.odswiez(); } }; },
+  K9: (j, s, w, akcje, st) => { const n = NK('P4')(j, st, akcje), wl = n.N('hiper_zgoda') >= 0.5;
+    return { wl, etykieta: wl ? 'zgoda kapitana na skok (dotknij — cofnij)' : 'ZGODA KAPITANA na skok (daje kapitan albo MG)', klik: () => n.ustaw('hiper_zgoda', wl ? 0 : 1) }; },
+  K10: (j, s, w, akcje, st) => ({ etykieta: 'raport skoku', klik: () => { const p = stanP4(st), g = j.galaktyka, pl = p.plan;
+    akcje.komunikat(g?.skok ? `Skok do ${g.skok.cel}: wyjście za ${czasP4(g.skok.eta_za_s)}.`
+      : pl ? `Skok do ${pl.cel}: lot ${czasP4(pl.lot_s)}, ETA ${pl.eta}, paliwo ${Math.round(pl.jednostki?.[0]?.paliwo ?? 0)}${pl.jednostki?.[0]?.kolizja ? ', KOLIZJA na trasie' : ''}.`
+      : p.raport || `Okręt w ${g?.planeta || 'przestrzeni'} — brak wyliczonego skoku.`); } }),
+  T1: (j, s, w, akcje) => { const sk = j.galaktyka?.skok;
+    return { wl: !!sk, etykieta: sk ? `AWARYJNE WYJŚCIE ze skoku do ${sk.cel}` : 'awaryjne wyjście — okręt nie jest w skoku',
+      klik: () => (sk ? akcje.rozkaz({ jednostka_id: j.id, kod: 'skok_przerwij', pulpit: 'P4' }) : akcje.komunikat('Okręt nie wykonuje skoku.')) }; },
+  T2: przel('P4', 'hiper_blokada', 'BLOKADA SKOKU W WALCE włączona', 'blokada skoku w walce wyłączona', false),
+  R1: (j, s, w, akcje, st) => { const p = stanP4(st), gotowy = !!p.plan && p.plan.cel === p.cel;
+    return { wl: gotowy, kolor: '#ff4433', etykieta: gotowy ? `SKOK do ${p.cel}` : 'SKOK — najpierw wylicz skok (K4)',
+      klik: () => (gotowy ? skokP4(j, akcje, st, false) : akcje.komunikat('Najpierw WYLICZ SKOK (K4) do wybranego celu.')) }; },
 } };
 
 // Obrona punktowa (LP1–LP6, PP1–PP6): ekran — wycinek burty z 5 działkami (pozycje z danych gry) i ich stożkami ognia;

@@ -204,8 +204,9 @@ export default {
         odswiez: () => rysujKonsole(),
         // Mostek bez symulacji: rozkaz do prawdziwego okrętu (api/lot_reczny.php — ster, nastawy, wzmocnienia).
         rozkaz: (dane) => (mostek ? (dane?.nastawa != null && nastawaPokladuISD(mostek, dane.nastawa, dane.wartosc), api('mostek_rozkaz', { okret: mostek, ...dane })).then((r) => {
-          wyczysc(komunikat).append(h(r.ok === false ? 'div.komunikat' : 'div.komunikat.ok', r.ok === false ? r.odmowa : 'Rozkaz przyjęty.'));
+          wyczysc(komunikat).append(h(r.ok === false ? 'div.komunikat' : 'div.komunikat.ok', r.ok === false ? r.odmowa : r.komunikat || 'Rozkaz przyjęty.'));
           odswiez();
+          return r;
         }).catch((e) => wyczysc(komunikat).append(blad(e))) : rozkaz(dane)),
         komunikat: (tekst) => wyczysc(komunikat).append(h('div.komunikat.blad', tekst)),
       };

@@ -214,25 +214,19 @@ const kmsTekst = (v) => `${Math.round(Math.max(0, v) * SKALA).toLocaleString('pl
 
 // Ekran silnika: siatka 30 × 30 okrągłych lampek (jak rdzeń reaktora) — świeci tyle lampek, ile ciągu daje silnik
 // (bieżący ciąg × 900, od dołu, wiersz po wierszu); lampki między ciągiem bieżącym a nastawionym tlą się bursztynem
-// (nastawa, do której silnik jeszcze nie doszedł — np. przy słabym zasilaniu). Nad siatką nazwa silnika, pod nią liczby.
+// (nastawa, do której silnik jeszcze nie doszedł — np. przy słabym zasilaniu). Bez napisów — same światełka.
 function ekranSilnika(j, z) {
   const zad = ciagSil(j, z);
   const biez = Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
-  const K = 30, n = K * K, wl = Math.round(biez * n), nast = Math.round(zad * n), GORA = 26;
-  const c = h('canvas', { width: K * 10, height: K * 10 + GORA + 24 }), g = c.getContext('2d');
+  const K = 30, n = K * K, wl = Math.round(biez * n), nast = Math.round(zad * n), GORA = 0;
+  const c = h('canvas', { width: K * 10, height: K * 10 }), g = c.getContext('2d');
   g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#ffd7a0'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'center';
-  g.fillText(j.autopilot ? `SILNIK ${SIL[z].nazwa.toUpperCase()} · AUTOPILOT` : `SILNIK ${SIL[z].nazwa.toUpperCase()}`, c.width / 2, 18);
   const pelny = biez > 0.9 ? '#ffd23a' : ZIELONY;
   for (let i = 0; i < n; i++) {
     const kol = i % K, wiersz = K - 1 - Math.floor(i / K);   // od dołu
     g.fillStyle = i < wl ? pelny : i < nast ? '#5a4410' : '#123222';
     g.beginPath(); g.arc(kol * 10 + 5, GORA + wiersz * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
   }
-  g.fillStyle = '#9fe8c8'; g.textAlign = 'left';
-  g.fillText(`ciąg ${Math.round(biez * 100)}%`, 4, GORA + K * 10 + 18);
-  g.textAlign = 'right'; g.fillStyle = zad > biez + 0.005 ? '#ffb347' : '#5f8f7a';
-  g.fillText(`nastawa ${Math.round(zad * 100)}%`, c.width - 4, GORA + K * 10 + 18);
   return c;
 }
 
@@ -513,18 +507,16 @@ const WIAZANIA = {
 };
 
 // Reaktory pomocnicze P1–P3 (grafika L1): ciepło, dławienie, żyły i przegrzanie jak L1; E1 — siatka mocy tego reaktora
-// (świeci tyle lampek, ile mocy nastawiono suwakiem reaktora).
+// (świeci tyle lampek, ile mocy nastawiono suwakiem reaktora); bez napisów — same światełka.
 const wartoscSuwaka = (x) => (x ? (x.zakres ? x.zakres.max : x.poz ?? 0) : 0);
 function siatkaMocy(r, v) {
   const [kx, ky] = r.siatka.split('×').map((x) => Number(x.trim())), n = kx * ky, wl = Math.round(klamra(v) * n);
-  const c = h('canvas', { width: kx * 10, height: ky * 10 + 26 }), g = c.getContext('2d');
+  const c = h('canvas', { width: kx * 10, height: ky * 10 }), g = c.getContext('2d');
   g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < n; i++) {
     g.fillStyle = i < wl ? ZIELONY : '#123222';
     g.beginPath(); g.arc((i % kx) * 10 + 5, Math.floor(i / kx) * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
   }
-  g.fillStyle = '#9fe8c8'; g.font = '15px system-ui, sans-serif';
-  g.fillText(`${Math.round(klamra(v) * r.hz)} / ${r.hz} Hz`, 4, ky * 10 + 19);
   return c;
 }
 for (const [id, r] of Object.entries(REAKTORY_POM)) {

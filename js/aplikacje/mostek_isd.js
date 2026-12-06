@@ -36,7 +36,7 @@ for (const [id, w] of Object.entries(WARSTWY_ISD)) {
   const z = Z_TLEM[id], ob = OBUDOWY_ISD[w.obudowa];
   if (!z || !ob) continue;
   Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true,
-    elementy: z.elementy.filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod] })) };
+    elementy: z.elementy.filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
 }
 // Pulpit bez tła: prowizoryczny układ (mostek_isd_prowizorka.js — tylko najważniejsze funkcje): poziomy na pełny ekran
 // (cover, 3840×2160), pionowy (1920×2160) — cała wysokość ekranu.
@@ -813,6 +813,7 @@ function barwa(kolor) {
   if (r >= g && g > b && g / r > 0.45) return 'bursztyn';
   return r >= b ? 'czerwona' : 'mleczna';
 }
+const BARWY_KLAWISZY = { blekitny: '#8fd8ff', granat: '#4a7dff', czerwony: '#ff3b30', bursztyn: '#ffb020', zielony: '#3df07a', szary: '#d0d8dc' };
 const LAMPA = { zielona: 'lampa-zielona', bursztyn: 'lampa-bursztyn', czerwona: 'lampa-czerwona', mleczna: 'lampa-mleczna' };
 const SPRITE = (n, styl = '') => h('img.isd-wa-sprite', { src: OSPRZET(n), alt: '', draggable: false, decoding: 'sync', style: styl });
 
@@ -829,17 +830,21 @@ function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, kl
       return true;
     }
     case 'klawisz': {
-      // biały mleczny klawisz; zapalony — barwa stanu nałożona na sprite (maska z tego samego obrazka)
+      // klawisz w barwie z układu (domyślnie biały mleczny); zapalony świeci swoją barwą, a biały dostaje barwę stanu
+      // nałożoną na sprite (maska z tego samego obrazka)
       el.classList.toggle('wl', wl);
-      const n = b.w / b.h > 1.8 ? 'klawisz-dlugi-bialy' : 'klawisz-bialy';
+      const bw = e.barwa || 'bialy', n = b.w / b.h > 1.8 ? 'klawisz-dlugi-bialy' : `klawisz-${bw}`;
+      el.classList.add('b-' + bw);
       el.append(SPRITE(n));
-      if (wl) {
+      if (wl && bw !== 'bialy') el.style.setProperty('--kolor', BARWY_KLAWISZY[bw] || kolor);
+      else if (wl) {
         el.style.setProperty('--kolor', kolor);
         const u = `url("${OSPRZET(n)}")`;
         el.append(h('div.isd-wa-swiatlo', { style: `-webkit-mask-image:${u};mask-image:${u}` }));
       }
       const napis = spec?.napis ?? e.napis ?? NAPISY[p.id]?.[e.kod];
-      if (napis) el.append(h('span.isd-napis', { style: `font-size:${Math.max(7, Math.min(b.h * 0.26, (b.w / Math.max(...napis.split('\n').map((x) => x.length))) * 1.5))}px` }, napis));
+      // jeden rozmiar napisu na wszystkich klawiszach tej wielkości (do 11 znaków w wierszu)
+      if (napis) el.append(h('span.isd-napis', { style: `font-size:${Math.round(Math.min(b.h * 0.2, b.w * 0.098))}px` }, napis));
       naKlik();
       return true;
     }
@@ -1108,6 +1113,8 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
 .isd-klawisz.wa .isd-napis { color: #1b2226; text-shadow: 0 1px 0 #fff6; }
 .isd-klawisz.wa.wl .isd-napis { color: #08130c; text-shadow: 0 0 6px #fff8; }
+.isd-klawisz.wa .isd-napis { padding: 7%; }
+.isd-klawisz.wa.b-granat .isd-napis, .isd-klawisz.wa.b-czerwony .isd-napis, .isd-klawisz.wa.b-zielony .isd-napis { color: #eef4f8; text-shadow: 0 1px 2px #000a; }
 .isd-przelacznik.wa { background: transparent; }
 .isd-suwak.wa, .isd-fader.wa { background: transparent; }
 .isd-wa-kanal { position: absolute; left: 50%; width: 22%; transform: translateX(-50%); border-radius: 3px; pointer-events: none;

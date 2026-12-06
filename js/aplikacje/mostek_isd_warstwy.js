@@ -227,19 +227,19 @@ export function ukladTelefonu(p, aspekt, aktywny) {
     }
     return { miejsca, wiersze: zajete.length };
   };
-  let N = 4, uk;
-  for (; N <= 9; N++) {
-    uk = rozloz(N);
-    const c = (S - (N - 1) * g) / N, H = m + S + g + uk.wiersze * (c + g) - g + m;
-    if (H / W <= aspekt) break;
+  // Standardowy schemat pulpitu telefonowego: kwadratowy ekran na całą szerokość, pod nim obszar przycisków do dołu
+  // ekranu telefonu. Liczba kolumn — ta, przy której kwadraty są największe i wszystkie mieszczą się w obszarze;
+  // siatka wyśrodkowana w obszarze.
+  const H = Math.floor(W * aspekt), y0 = W + g, Hr = H - y0 - g;
+  let N = 2, uk = rozloz(2), c = 0;
+  for (let n = 2; n <= 10; n++) {
+    const u = rozloz(n), cn = Math.min((W - (n - 1) * g) / n, (Hr - (u.wiersze - 1) * g) / u.wiersze);
+    if (cn > c) { c = cn; N = n; uk = u; }
   }
-  if (N > 9) N = 9;
-  uk = rozloz(N);
-  // wysokość co najmniej w proporcjach ekranu — tło płyty do samego dołu, ekran przy górnej krawędzi
-  const c = (S - (N - 1) * g) / N, y0 = m + S + g, H = Math.max(Math.round(y0 + uk.wiersze * (c + g) - g + m), Math.floor(W * aspekt));
+  const ox = (W - (N * c + (N - 1) * g)) / 2, oy = y0 + (Hr - (uk.wiersze * c + (uk.wiersze - 1) * g)) / 2;
   const elementy = [{ ...glowny, strefa: R(0, 0, W, W, 20) }];
   for (const [e, r, k] of uk.miejsca) {
-    const x = m + k * (c + g), y = y0 + r * (c + g), cx = x + c / 2, cy = y + c / 2;
+    const x = ox + k * (c + g), y = oy + r * (c + g), cx = x + c / 2, cy = y + c / 2;
     const s = e.r === 'lampa' ? O(cx, cy, c * 0.34)
       : e.r === 'przelacznik' ? R(cx - c * 0.26, y, c * 0.52, c, 6)
       : e.r === 'oslona' ? R(cx - c * 0.23, y, c * 0.46, c, 6)

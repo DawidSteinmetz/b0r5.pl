@@ -1,14 +1,14 @@
-// Pliki systemu w pamięci tabletu: datapad uruchamia się nawet przy słabym zasięgu.
-// Dane gry (api/) zawsze idą z sieci. Po zmianie plików systemu podbijcie WERSJA.
-const WERSJA = 'hololink-268';
+﻿// Pliki systemu w pamiÄ™ci tabletu: datapad uruchamia siÄ™ nawet przy sĹ‚abym zasiÄ™gu.
+// Dane gry (api/) zawsze idÄ… z sieci. Po zmianie plikĂłw systemu podbijcie WERSJA.
+const WERSJA = 'hololink-269';
 const PLIKI = [
   './', 'index.html', 'manifest.webmanifest', 'css/system.css', 'css/cv.css', 'js/rdzen/eote.js', 'assets/ikona.svg', 'assets/czcionki/aurebesh-original.otf',
   'assets/wnetrza/isd-winda.svg', 'assets/wnetrza/isd-stolowka.svg', 'assets/wnetrza/isd-umywalnia.svg', 'assets/wnetrza/isd-szatnia.svg', 'assets/wnetrza/isd-reaktor.svg', 'assets/wnetrza/isd-korytarz.svg', 'assets/wnetrza/isd-kajuta.svg', 'assets/wnetrza/isd-koszary.svg', 'assets/wnetrza/isd-hangar.svg', 'assets/wnetrza/isd-ambulatorium.svg', 'assets/wnetrza/isd-cela.svg', 'assets/wnetrza/isd-maszynownia.svg', 'assets/wnetrza/isd-centrum.svg', 'assets/wnetrza/isd-zbrojownia.svg', 'assets/wnetrza/isd-magazyn.svg', 'assets/wnetrza/isd-iluminator-okno.svg', 'assets/wnetrza/isd-panorama-okno.svg',
   'assets/frakcje/imperium.webp', 'assets/widoki/rama-okna.webp', 'assets/widoki/rama-isd.webp',
   'js/system.js', 'js/rdzen/api.js', 'js/rdzen/narzedzia.js', 'js/rdzen/urzadzenie.js', 'js/rdzen/scena.js', 'js/rdzen/orbity.js', 'js/rdzen/autopilot.js', 'js/rdzen/kordon.js', 'js/rdzen/planety/kula_okna.js', 'js/rdzen/planety/kula_gl.js', 'js/rdzen/planety/tekstura_worker.js', 'js/rdzen/planety/teren.js', 'js/rdzen/planety/lot_nad.js', 'js/rdzen/astro.js', 'js/rdzen/gwiazdy_tla.js', 'js/rdzen/ciala.js', 'js/rdzen/wskazniki.js', 'js/rdzen/dzwiek.js',
-  'narzedzia/planety/prototyp/',           // kula w konsoli „Desant” i widok z orbity: strona otwierana w ramce albo w nowej karcie
-  'js/rdzen/odtwarzacz_dzwiekow.js', 'js/rdzen/dzwieki_baza.js', 'js/rdzen/dzwieki_baza.json', 'narzedzia/dzwieki/osłona_isd_i_1.json', 'js/rdzen/dzwiek_oslon.js',
-  'js/rdzen/dzwiek_trafienia.js', 'js/rdzen/dzwiek_wystrzalu.js', 'js/rdzen/oslony_worklet.js', 'js/rdzen/dzwiek_droida.js', // mouse droid na mostku ISD (dźwięki MS1–MS12 idą z sieci)
+  'narzedzia/planety/prototyp/',           // kula w konsoli â€žDesantâ€ť i widok z orbity: strona otwierana w ramce albo w nowej karcie
+  'js/rdzen/odtwarzacz_dzwiekow.js', 'js/rdzen/dzwieki_baza.js', 'js/rdzen/dzwieki_baza.json', 'narzedzia/dzwieki/osĹ‚ona_isd_i_1.json', 'js/rdzen/dzwiek_oslon.js',
+  'js/rdzen/dzwiek_trafienia.js', 'js/rdzen/dzwiek_wystrzalu.js', 'js/rdzen/oslony_worklet.js', 'js/rdzen/dzwiek_droida.js', // mouse droid na mostku ISD (dĹşwiÄ™ki MS1â€“MS12 idÄ… z sieci)
   'js/rdzen/dzwiek_pokladu.js', 'js/rdzen/dzwiek_szumu.js', 'js/rdzen/dzwiek_reaktorow.js', 'js/rdzen/dzwiek_reaktora_komrk.js', // reaktory ISD i Kom'rka
   'js/aplikacje/holonet.js', 'js/aplikacje/dekoder.js', 'js/aplikacje/kalendarz.js', 'js/aplikacje/symulacje.js', 'js/aplikacje/konsole.js', 'js/aplikacje/mostek.js', 'js/rdzen/kultury.js',
   'js/aplikacje/frakcja.js', 'js/aplikacje/ustawienia.js', 'js/aplikacje/bank.js', 'js/aplikacje/karta.js', 'js/aplikacje/nawigacja.js', 'js/aplikacje/mapa.js', 'js/aplikacje/mapa_ttd.js', 'js/aplikacje/sylwetka_komrk.js', 'js/aplikacje/gielda.js', 'js/aplikacje/nasluch.js', 'js/aplikacje/desant.js', 'js/aplikacje/ladowanie.js',
@@ -25,7 +25,7 @@ const PLIKI = [
 ];
 
 self.addEventListener('install', (e) => {
-  // Każdy plik osobno: brak jednego (np. 404) nie może zablokować instalacji nowej wersji na telefonach.
+  // KaĹĽdy plik osobno: brak jednego (np. 404) nie moĹĽe zablokowaÄ‡ instalacji nowej wersji na telefonach.
   e.waitUntil(caches.open(WERSJA)
     .then((c) => Promise.all(PLIKI.map((p) => c.add(new Request(p, { cache: 'reload' })).catch(() => {}))))
     .then(() => self.skipWaiting()));
@@ -37,21 +37,21 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-// Obsługujemy tylko pliki z listy. Na tej samej domenie żyją inne projekty (np. /_/, /__/),
-// których ten skrypt nie może dotykać.
+// ObsĹ‚ugujemy tylko pliki z listy. Na tej samej domenie ĹĽyjÄ… inne projekty (np. /_/, /__/),
+// ktĂłrych ten skrypt nie moĹĽe dotykaÄ‡.
 const NASZE = new Set(PLIKI.map((p) => new URL(p, self.registration.scope).href));
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  // Odpowiedź mapy może zależeć od uprawnień konta, więc nie wolno jej współdzielić w cache offline.
+  // OdpowiedĹş mapy moĹĽe zaleĹĽeÄ‡ od uprawnieĹ„ konta, wiÄ™c nie wolno jej wspĂłĹ‚dzieliÄ‡ w cache offline.
   if (e.request.method === 'GET' && url.pathname.endsWith('/api/') && url.searchParams.get('a') === 'mapa_dane') {
     e.respondWith(fetch(e.request).catch(() => new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })));
     return;
   }
-  url.search = ''; url.hash = '';          // np. prototyp/?konsola=1#z123: adres strony w ramce ma też część po #
+  url.search = ''; url.hash = '';          // np. prototyp/?konsola=1#z123: adres strony w ramce ma teĹĽ czÄ™Ĺ›Ä‡ po #
   if (e.request.method !== 'GET' || !NASZE.has(url.href)) return;
-  // Najpierw sieć (świeże pliki), pamięć tylko gdy sieci brak. no-cache: przeglądarka zawsze pyta serwer (304, gdy plik
-  // się nie zmienił) — bez tego telefon potrafi dniami brać stary plik z własnej pamięci HTTP.
+  // Najpierw sieÄ‡ (Ĺ›wieĹĽe pliki), pamiÄ™Ä‡ tylko gdy sieci brak. no-cache: przeglÄ…darka zawsze pyta serwer (304, gdy plik
+  // siÄ™ nie zmieniĹ‚) â€” bez tego telefon potrafi dniami braÄ‡ stary plik z wĹ‚asnej pamiÄ™ci HTTP.
   e.respondWith(fetch(e.request, { cache: 'no-cache' })
     .then((odp) => {
       const kopia = odp.clone();

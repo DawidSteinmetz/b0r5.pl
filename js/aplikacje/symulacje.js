@@ -8,12 +8,12 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, zapiszSlady, zapiszZwroty, pulpityKlasy, oprawaPulpitu, wlasna } from './konsole.js';
-import { scenaISD, pulpitISD, OBCHOD_ISD, MYSLIWCE_ISD } from './mostek_isd.js';
+import { scenaISD, pulpitISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD } from './mostek_isd.js';
 
 // Nowe pulpity mostka ISD (mostek_isd.js — te same co na mostku w grze: tła, przyciski, funkcje) zamiast starych konsol
 // 13×7 tam, gdzie już są gotowe; pozostałe stanowiska zostają na starych konsolach. Nazwa stanowiska (przydziały) bez zmian.
-// Reforma mostka (mostek_isd_prowizorka.js): Kontrola ognia — L5, Radar — L6, Myśliwce — P6. Turbolasery, Sensory
-// i Grawitacja zostają w symulacji na starych konsolach (na mostku: baterie na L5, obrona punktowa na LP / PP).
+// Okręt ISD: pełny podgląd ma wszystkie pulpity nowego mostka w kolejności obchodu (OBCHOD_PELNY), jak mostek;
+// NOWE_ISD przekłada dawne nazwy przydziałów (Reaktory, Osłony …) na nowe pulpity.
 const NOWE_ISD = { Reaktory: 'L1', 'Osłony': 'L2', Silniki: 'L3', Nawigacja: 'L4',
   'Kontrola ognia': 'L5', Radar: 'L6', 'Myśliwce': 'P6' };
 const klasaISD = (profil) => String(profil || '').trim().replace(/[\s-]+/g, '_').toUpperCase() === 'ISD_I';
@@ -262,6 +262,10 @@ export default {
         const st = ostatni?.stanowiska || { pelny: true, moje: [] };
         const profil = st.okret?.profil || ostatni?.jednostki?.[0]?.profil;
         if (!st.pelny) return st.moje.map((k) => [k, nazwaWidoku(k)]);
+        // okręt ISD: pulpity nowego mostka w kolejności obchodu (OBCHOD_PELNY: ściana L1–L6, P1–P6, doki, potem eskadry
+        // i klucze TIE) — te same co na mostku; stare konsole tylko dla innych klas
+        if (klasaISD(profil)) return [...(mostek ? [] : [['przeglad', 'Przegląd']]), ...OBCHOD_PELNY.map((k) =>
+          [k, MYSLIWCE_ISD.includes(k) ? k.replace('Eskadra ', 'E').replace('Klucz ', 'K') : `${k} ${pulpitISD(k)?.nazwa || ''}`.trim()])];
         const inne = pulpityKlasy(profil).filter((k) => !KONSOLE.includes(k));
         return [...(mostek ? [] : [['przeglad', 'Przegląd']]), ...KONSOLE.map((k) => [k, nazwaWidoku(k)]), ...inne.map((k) => [k, k])];
       }
@@ -386,7 +390,7 @@ export default {
         const st = s.stanowiska || { pelny: true, moje: [] };
         if (!st.pelny && !st.moje.includes(widok)) widok = st.moje[0] || null;
         if (kiosk && !st.pelny) widok = st.moje[0] || null;
-        if (mostek && st.pelny && !widok) widok = KONSOLE[0];
+        if (mostek && st.pelny && !widok) widok = klasaISD(st.okret?.profil || s.jednostki?.[0]?.profil) ? OBCHOD_ISD[0] : KONSOLE[0];
         // Gracz ze stanowiskiem widzi tylko swój pulpit: bez nagłówka symulacji, zakładki tylko przy kilku pulpitach.
         naglowek.hidden = !st.pelny;
         zakladki.hidden = kiosk || (!st.pelny && st.moje.length < 2);

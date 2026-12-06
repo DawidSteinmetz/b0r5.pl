@@ -50,3 +50,17 @@ zniknęły z mostka ISD — nie są nigdzie przeniesione.
 | P5 | Kontrola jonu | własna | Kontrola ognia + Turbolasery (wieże jonowe) |
 | P6 | Zarządzanie myśliwcami | własna | Myśliwce; CHROŃ OKRĘT / ATAK / wybór klucza — nowe |
 | LP1–LP6, PP1–PP6 | Obrona L1–L6, P1–P6 (działka 101–130, 131–160) | LP5 / PP5 | suwak = kąt pokrycia grupy PDLC, osłona = wzmocnienie grupy (Turbolasery); centrum skupienia i wyłączanie działek — stan konsoli, bez serwera |
+
+## Symulacja na nowym mostku (06|12|16)
+
+- Symulacje i mostek: okręt ISD ma w pełnym podglądzie wszystkie pulpity w kolejności obchodu (L1–L6, P1–P6, doki,
+  eskadry E1–E6, klucze K1–K18); dawne nazwy przydziałów (Reaktory, Osłony …) wskazują nowe pulpity.
+- Silnik bitwy (api/bitwa_silnik.php) — nastawy, które pulpity wysyłały bez skutku, teraz działają (domyślne wartości
+  dają dawne zachowanie, okręty SI bez zmian):
+  - **P5 Kontrola jonu**: ogień lewej / prawej wieży (domyślnie obie strzelają, WSTRZYMAJ milczy), ogień ciągły (×1,5
+    tempa, ×1,5 rozrzutu), Hz prawej wieży (energia ∝ Hz; 450 Hz = dawna), SYNC (lewa na Hz prawej, salwy razem),
+    cel: osłony (obciążenie generatora), silniki / broń (pół mocy celu na 12–36 s), reaktor (ciepło);
+  - **L1 strojenie AUTO** (`reak_auto`): co 10 s Hz bazowe rdzenia za zapotrzebowaniem (+10%, stopień natywny) — także
+    bez nikogo przy L1;
+  - **P3 manewrowe z zapasowego reaktora** (`zapas_man`): skręt +10%, gdy zapasowy daje moc.
+- Silnik wzorcowy narzedzia/mostek/silnik.py tych zmian jeszcze nie ma (brak Pythona na maszynie przy wdrożeniu).

@@ -236,11 +236,12 @@ export function ukladTelefonu(p, aspekt, aktywny) {
   // ekranu telefonu. Liczba kolumn — ta, przy której kwadraty są największe i wszystkie mieszczą się w obszarze;
   // siatka wyśrodkowana w obszarze.
   const H = Math.floor(W * aspekt), y0 = W + g, Hr = H - y0 - g;
-  // Rzędy podane w pulpicie (p.wiersze — pulpity pilotów): każdy rząd od nowego wiersza, rząd lampek wyśrodkowany.
-  const wiersze = p.wiersze?.map((w) => w.map((k) => p.elementy.find((e) => e.kod === k)).filter(Boolean)).filter((w) => w.length);
+  // Rzędy podane w pulpicie (p.wiersze — pulpity pilotów): każdy rząd od nowego wiersza; null — puste pole,
+  // rząd krótszy od najdłuższego (bez pustych pól) — wyśrodkowany.
+  const wiersze = p.wiersze?.map((w) => w.map((k) => (k == null ? null : p.elementy.find((e) => e.kod === k) || null))).filter((w) => w.some(Boolean));
   const rzedy = wiersze && ((N) => ({ wiersze: wiersze.length, miejsca: wiersze.flatMap((w, r) => {
-    const od = w.every((e) => e.r === 'lampa') ? (N - w.length) / 2 : 0;
-    return w.map((e, k) => [e, r, od + k]);
+    const od = w.includes(null) ? 0 : (N - w.length) / 2;
+    return w.map((e, k) => [e, r, od + k]).filter(([e]) => e);
   }) }));
   let N = 2, uk = (rzedy || rozloz)(2), c = 0;
   if (rzedy) {

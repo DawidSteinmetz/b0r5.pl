@@ -21,10 +21,11 @@ const ROZKAZY_KLUCZA = [
   ['skan z bliska', 'SKAN', 'zielony'], ['powrót do hangaru', 'POWRÓT', 'czerwony'],
 ];
 
-// Rzędy przycisków pod ekranem (ukladTelefonu: każdy rząd od nowego wiersza; rząd samych lampek — wyśrodkowany):
-// zakręty, manewry szyku, figury specjalne z PROSTO / POWRÓT i beczkami, figury ataku.
-const wierszeFigur = (powrot) => [['F2', 'F3', 'F4', 'F5'], ['F8', 'F9', 'F10', 'F11', 'F12'],
-  ['F14', 'F13', 'F1', powrot, 'F6', 'F7'], ['F20', 'F15', 'F16', 'F17', 'F18', 'F19']];
+// Rzędy przycisków pod ekranem, 5 kolumn, lustrzanie wokół środka (ukladTelefonu; null — puste pole): rozkazy z PROSTO
+// w środku, zakręty (ostro / łagodnie) z POWROTEM w środku, rozejścia i beczki ze zwarciem szyku, burst / pętla / zygzak,
+// figury ataku.
+const wierszeFigur = (powrot, rozkazy, srodek5 = [null, 'F9', 'F15', 'F8', null]) => [rozkazy,
+  ['F4', 'F2', powrot, 'F3', 'F5'], ['F10', 'F6', 'F12', 'F7', 'F11'], srodek5, ['F18', 'F19', 'F20', 'F16', 'F17']];
 
 // element w kolejności podania (strefa tylko porządkuje; układ telefonu liczy własne miejsca)
 const el = (lista) => lista.map(([kod, r, opis, napis, barwa], i) => ({ kod, r, opis, strefa: { t: 'rect', x: i * 10, y: 0, w: 10, h: 10, rx: 0 },
@@ -43,7 +44,7 @@ export const WIAZANIA_MYSLIWCOW = {};
 for (const [i, id] of KLUCZE_ISD.entries()) {
   const nr = i + 1, figury = FIGURY.map(([t, n, b], k) => [`F${k + 1}`, t, n, b]), rozk = ROZKAZY_KLUCZA.map(([t, n, b], k) => [`R${k + 1}`, t, n, b]);
   PULPITY_MYSLIWCOW[id] = { id, nazwa: `pilot prowadzący TIE`, miejsce: `hangar · eskadra ${Math.ceil(nr / 3)}`,
-    wiersze: [['L1', 'L2'], ['R2', 'R1', 'R4', 'R3', 'K1'], ...wierszeFigur('R5')],
+    wiersze: [['L1', 'L2', 'K1', 'F13', 'F14'], ...wierszeFigur('R5', ['R3', 'R4', 'F1', 'R1', 'R2'])],
     elementy: el([
       ['E1', 'ekran', 'ekran klucza: klucz w środku, okręgi 2 / 10 / 30 km (dotknięcie zmienia skalę), kurs, cele, okręt macierzysty'],
       ['L1', 'lampa', 'stan klucza: maszyny, pilot, ranga, rozkaz, figura (kolor = lampa klucza)'],
@@ -65,7 +66,7 @@ for (const [i, id] of ESKADRY_ISD.entries()) {
     ['K7', 'powrót eskadry', 'POWRÓT', 'czerwony']];
   const figury = FIGURY.map(([t, n, b], k) => [`F${k + 1}`, t, n, b]);
   PULPITY_MYSLIWCOW[id] = { id, nazwa: `dowódca eskadry TIE`, miejsce: `hangar · dowódca eskadry · klucze ${od}–${od + 2}`,
-    wiersze: [['L1', 'L2', 'L3', 'L4'], ['K3', 'K4', 'K5', 'K6', 'K1', 'K2'], ...wierszeFigur('K7')],
+    wiersze: [['L1', 'L2', 'L3', 'L4'], ['F13', 'K1', 'K2', 'F14'], ...wierszeFigur('K7', ['K6', 'K5', 'F1', 'K4', 'K3'])],
     elementy: el([
       ['E1', 'ekran', 'ekran eskadry: środek eskadry w środku, okręgi 5 / 15 / 40 km, 3 klucze z kursami, okręt macierzysty, cele'],
       ['L1', 'lampa', 'eskadra: klucze w locie'],

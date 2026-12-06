@@ -1437,11 +1437,17 @@ export function utworzTTD(m) {
       h('button.przycisk.maly.drugi', { type: 'button', onclick: () => otworzFirme() }, '← Firma'));
   }
 
-  // Klik w statek na mapie (do 12 px od znacznika): okno na środku — mój ze wszystkim, cudzy z tym, co widać z zewnątrz.
+  // Klik w lecący statek na mapie (do 12 px od znacznika). Statek w porcie nie przejmuje kliknięcia: otwiera się karta planety
+  // z listą statków w porcie. Tuż po starcie i przed lądowaniem wygrywa to, co bliżej kursora: planeta albo statek.
   function klikStatek(px, py) {
     let naj = null, d = 12;
     for (const p of statkiNaEkranie) { const dd = Math.hypot(p.sx - px, p.sy - py); if (dd <= d) { d = dd; naj = p.s; } }
     if (!naj) return false;
+    for (const [x, y] of [[naj.ax, naj.ay], [naj.bx, naj.by], [naj.dolot_x ?? naj.ax, naj.dolot_y ?? naj.ay]]) { const [sx, sy] = m.naEkran(x, y); if (Math.hypot(sx - px, sy - py) <= d) return false; }
+    return otworzStatekMapy(naj);
+  }
+  // Okno na środku — mój statek ze wszystkim, cudzy z tym, co widać z zewnątrz.
+  function otworzStatekMapy(naj) {
     const moja = gosc ? null : trasy.find((t) => t.id === naj.trasa);
     if (moja) { otworzStatek(moja.firma_id, moja.statek_id); return true; }
     projekt = null; czekaNa = null; oknoStatek = null; rysowanie++;
@@ -1610,7 +1616,7 @@ export function utworzTTD(m) {
       const p = fazaStatku(s, t);
       const [sx, sy] = m.naEkran(p.x, p.y);
       if (sx < -20 || sy < -20 || sx > szer + 20 || sy > wys + 20) continue;
-      statkiNaEkranie.push({ sx, sy, s });
+      if (p.od) statkiNaEkranie.push({ sx, sy, s });
       const c = moje.has(s.trasa) ? '#ffd166' : '#4de2c9';
       g.save();
       g.fillStyle = c; g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 10;
@@ -1647,6 +1653,14 @@ export function utworzTTD(m) {
     } else {
       el.append(h('p.slaby.maly-tekst', 'Brak zarejestrowanej gospodarki.'));
     }
+    const t = terazS();
+    const wPorcie = statkiWLocie.map((s) => ({ s, f: fazaStatku(s, t) })).filter(({ f }) => !f.od && Math.hypot(f.x - p.x, f.y - p.y) < 0.2)
+      .map(({ s, f }) => ({ nazwa: s.statek, opis: f.stan, otworz: () => otworzStatekMapy(s) }));
+    if (!gosc) for (const f of stanFirm?.firmy || []) for (const s of f.flota) {
+      if (s.planeta && m.norm(s.planeta) === m.norm(p.nazwa) && !trasy.some((x) => x.status === 'aktywna' && x.statek_id === s.id)) wPorcie.push({ nazwa: s.nazwa, opis: 'stoi bez trasy', otworz: () => otworzStatek(f.id, s.id) });
+    }
+    if (wPorcie.length) el.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Statki w porcie'),
+      ...wPorcie.map((s) => h('button.przycisk.maly.drugi', { type: 'button', style: 'display:block;width:100%;margin-top:4px;text-align:left', onclick: (e) => { e.stopPropagation(); s.otworz(); } }, `${s.nazwa} · ${s.opis}`)));
     const firmyTu = h('div');
     el.append(firmyTu);
     wczytajSpolki().then((l) => {

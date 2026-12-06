@@ -32,6 +32,8 @@ const IKONY = {
 const ikona = (k) => { const s = h('span.mapa-ttd-ikona'); s.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${IKONY[k]}</svg>`; return s; };
 
 const liczba = (n, miejsca = 0) => Number(n || 0).toLocaleString('pl-PL', { maximumFractionDigits: miejsca });
+const cenaT = (n) => liczba(n, Math.abs(n) < 1000 ? 2 : 0); // kr/t: przy tanich towarach liczą się setne
+const doSetnych = (n) => Math.floor(n * 100 + 1e-6) / 100;
 const kr = (n) => `${liczba(Math.round(n))} kr`;
 function tKrotko(t) {
   if (t >= 1e6) return `${liczba(t / 1e6, 1)} mln t/d`;
@@ -44,7 +46,7 @@ function krKrotko(n) {
   const a = Math.abs(n);
   if (a >= 1e9) return `${liczba(n / 1e9, 1)} mld kr`;
   if (a >= 1e6) return `${liczba(n / 1e6, 1)} mln kr`;
-  if (a >= 1e3) return `${liczba(n / 1e3, 0)} tys. kr`;
+  if (a >= 1e3) return `${liczba(n / 1e3, a < 1e5 ? 1 : 0)} tys. kr`;
   return kr(n);
 }
 
@@ -457,12 +459,15 @@ export function utworzTTD(m) {
     if (n.tryb !== 'fracht') return { zysk: n.ilosc * (ceny.b - ceny.a), maks: ceny.maks };
     return { zysk: n.oplata <= ceny.maks ? n.ilosc * n.oplata : null, maks: ceny.maks };
   }
-  const cenyTekst = (n, ceny) => (!ceny ? (n.tryb === 'fracht' ? `stawka ${liczba(n.oplata)} kr/t` : 'brak cen rynku') : n.tryb === 'fracht'
-    ? `stawka ${liczba(n.oplata)} kr/t · płacą do ${liczba(Math.floor(ceny.maks))} kr/t`
-    : `kupno ${liczba(ceny.a)} → sprzedaż ${liczba(ceny.b)} kr/t`);
-  const cenyBazowe = (rX, rY, towar) => {
+  const cenyTekst = (n, ceny) => (!ceny ? (n.tryb === 'fracht' ? `stawka ${cenaT(n.oplata)} kr/t` : 'brak cen rynku') : n.tryb === 'fracht'
+    ? `stawka ${cenaT(n.oplata)} kr/t · płacą do ${cenaT(ceny.maks)} kr/t`
+    : `kupno ${cenaT(ceny.a)} → sprzedaż ${cenaT(ceny.b)} kr/t`);
+  // Średnie ceny ładunku: połowa ładunku przesuwa cenę o 0,5 marży na każdą głębokość rynku (api/ttd.php, ttd_cena).
+  const cenyBazowe = (rX, rY, towar, ilosc = 0) => {
     const x = rX.find((r) => r.towar === towar), y = rY.find((r) => r.towar === towar);
-    return x && y ? { a: x.cena_kr_t, b: y.cena_kr_t, maks: 0.6 * Math.max(0, y.cena_kr_t - x.cena_kr_t) } : null; // 0,6 jak TTD_FRACHT_UDZIAL
+    if (!x || !y) return null;
+    const a = x.cena_kr_t + (x.glebia_t ? 0.25 * x.marza_kr_t * ilosc / x.glebia_t : 0), b = y.cena_kr_t - (y.glebia_t ? 0.25 * y.marza_kr_t * ilosc / y.glebia_t : 0);
+    return { a, b, maks: 0.6 * Math.max(0, b - a), spadek: x.glebia_t && y.glebia_t ? 0.25 * x.marza_kr_t * (1 / x.glebia_t + 1 / y.glebia_t) : 0 }; // 0,6 jak TTD_FRACHT_UDZIAL
   };
   // Najlepsze towary z planety X na Y: produkowane na X, droższe na Y, w ilości leżącej w magazynach (ok. 2 doby produkcji).
   // Szacunek z cen bazowych, bez zapasów; dokładne ceny podaje serwer po wyborze towaru.
@@ -470,8 +475,11 @@ export function utworzTTD(m) {
     return rX.filter((r) => r.produkcja_t_doba > 0 && (!Array.isArray(st?.kategorie) || st.kategorie.includes(r.kategoria))).map((r) => {
       const ceny = cenyBazowe(rX, rY, r.towar);
       const limit = listaTowarow?.find((t) => t.kod === r.towar)?.ladunek_max_t || Infinity;
-      const ilosc = Math.max(1, Math.floor(Math.min(st?.ladownosc_t || 10000, limit, 2 * r.produkcja_t_doba)));
-      return { r, ilosc, marza: ceny ? ceny.b - ceny.a : 0, zysk: ceny ? (ceny.b - ceny.a) * ilosc : 0 };
+      const marza = ceny ? ceny.b - ceny.a : 0;
+      // Więcej niż tyle zbija cenę, a przy stałych kursach rynek nie zdąży odpocząć.
+      const rozsadnie = ceny?.spadek ? marza / ceny.spadek / 12 : Infinity;
+      const ilosc = Math.max(1, Math.floor(Math.min(st?.ladownosc_t || 10000, limit, 2 * r.produkcja_t_doba, Math.max(1, rozsadnie))));
+      return { r, ilosc, marza, zysk: ceny ? (marza - ceny.spadek * ilosc) * ilosc : 0 };
     }).filter((x) => x.marza > 0).sort((a, b) => b.zysk - a.zysk);
   }
   async function wczytajTowary() {
@@ -569,7 +577,7 @@ export function utworzTTD(m) {
       dajKurs(parametryKursu(t)).catch(() => null).then(async (d) => {
         for (const [nr, n, klucz, X, Y] of nogi) {
           const ceny = d?.ceny?.[klucz];
-          pokazWynik(nr, { ilosc: n.ilosc_t, tryb: n.tryb, oplata: n.oplata_kr_t }, ceny || cenyBazowe(await rynek(X), await rynek(Y), n.towar), !ceny);
+          pokazWynik(nr, { ilosc: n.ilosc_t, tryb: n.tryb, oplata: n.oplata_kr_t }, ceny || cenyBazowe(await rynek(X), await rynek(Y), n.towar, n.ilosc_t), !ceny);
         }
       });
       if (!t.powrot && zmiany) {
@@ -756,8 +764,8 @@ export function utworzTTD(m) {
         reszta.length ? h('optgroup', { label: 'Inne w obrocie' }, reszta.map(opcja)) : null);
       const ilosc = h('input', { type: 'number', min: 1, step: 1, max: Number.isFinite(maks) ? maks : null, value: String(n.ilosc), 'aria-label': 'Ładunek w tonach',
         oninput: () => { n.ilosc = Math.min(Number(ilosc.value) || 0, maks); licz(); } });
-      const oplata = h('input', { type: 'number', min: 0, step: 1, value: String(n.oplata), 'aria-label': 'Opłata w kr za tonę', oninput: () => { n.oplata = Number(oplata.value) || 0; liczTeraz(); } });
-      przyciskiMaks[nr] = h('button.mapa-ttd-odnosnik', { type: 'button', onclick: () => { const c = ceny(nr); if (c) { n.oplata = Math.floor(c.maks); oplata.value = n.oplata; liczTeraz(); } } }, '');
+      const oplata = h('input', { type: 'number', min: 0, step: 0.01, value: String(n.oplata), 'aria-label': 'Opłata w kr za tonę', oninput: () => { n.oplata = Number(oplata.value) || 0; liczTeraz(); } });
+      przyciskiMaks[nr] = h('button.mapa-ttd-odnosnik', { type: 'button', onclick: () => { const c = ceny(nr); if (c) { n.oplata = doSetnych(c.maks); oplata.value = n.oplata; liczTeraz(); } } }, '');
       const ranga = st?.kapitan_ranga;
       return h('div.mapa-ttd-kierunek', glowa, tryby,
         rady.length ? h('div.mapa-ttd-rady', { role: 'group', 'aria-label': 'Najlepsze towary' },
@@ -770,7 +778,7 @@ export function utworzTTD(m) {
         h('div.mapa-ttd-chipy', [['handel', 'Handel własny', 'Firma kupuje towar i sprzedaje go na miejscu'], ['fracht', 'Fracht', 'Wozisz cudzy ładunek za opłatę od tony']]
           .map(([k, nazwa, opis]) => h('button.mapa-ttd-chip' + (n.tryb === k ? '.wl' : ''), { type: 'button', title: opis, 'aria-pressed': String(n.tryb === k), onclick: () => {
             n.tryb = k;
-            if (k === 'fracht' && !n.oplata) n.oplata = Math.floor(cenyBazowe(rX, rY, n.towar)?.maks || 0);
+            if (k === 'fracht' && !n.oplata) n.oplata = doSetnych(cenyBazowe(rX, rY, n.towar, n.ilosc)?.maks || 0);
             rysujProjekt();
           } }, nazwa))),
         wym?.unikat ? h('div.mapa-ttd-uwaga.maly-tekst', h('b', 'Towar unikalny'),
@@ -783,7 +791,7 @@ export function utworzTTD(m) {
 
     // --- podsumowanie: liczby z serwera (czasy portów, ceny z zapasami); do odpowiedzi — szacunek z cen bazowych ---
     const podsumowanie = h('div.mapa-ttd-kafle.duze'), szczegoly = h('div.slaby.maly-tekst'), uwagi = h('div');
-    const ceny = (nr) => czasy?.ceny?.[nr ? 'powrot' : 'tam'] || (nr ? cenyBazowe(rB, rA, pr.powrot?.towar) : cenyBazowe(rA, rB, pr.tam.towar));
+    const ceny = (nr) => czasy?.ceny?.[nr ? 'powrot' : 'tam'] || (nr ? cenyBazowe(rB, rA, pr.powrot?.towar, pr.powrot?.ilosc) : cenyBazowe(rA, rB, pr.tam.towar, pr.tam.ilosc));
     const liczTeraz = () => {
       if (!gotowePlanety) return;
       const nogi = [pr.tam, pr.powrot];
@@ -793,7 +801,7 @@ export function utworzTTD(m) {
         const c = ceny(nr), w = wynikNogi(n, c);
         if (w.zysk === null) pelna = false; else suma += w.zysk;
         if (c && n.tryb !== 'fracht') zakup = Math.max(zakup, n.ilosc * c.a);
-        if (przyciskiMaks[nr]) przyciskiMaks[nr].textContent = c ? `(wstaw maks. ${liczba(Math.floor(c.maks))})` : '';
+        if (przyciskiMaks[nr]) przyciskiMaks[nr].textContent = c ? `(wstaw maks. ${cenaT(doSetnych(c.maks))})` : '';
         wyczysc(wyniki[nr]).append(h('div.slaby', cenyTekst(n, c)), w.zysk !== null ? h('div', 'Zysk na kurs: ', h('b' + klasaWyniku(w.zysk), plus(w.zysk)))
           : c ? h('div.status-nieobecny', 'Opłata za wysoka — odbiorcy nie zapłacą.') : '');
       });
@@ -878,7 +886,7 @@ export function utworzTTD(m) {
       const nadwyzki = [...planety.values()].filter((p) => p.bilans > 0).sort((a, b) => b.bilans - a.bilans);
       const niedobory = [...planety.values()].filter((p) => p.bilans < 0).sort((a, b) => a.bilans - b.bilans);
       const wiersz = (p) => h('li.mapa-ttd-bilans', { onclick: () => m.doPlanety?.(p.planeta) },
-        h('span.rozpycha', p.planeta), h('b', `${p.bilans > 0 ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`), h('span.slaby', `${liczba(p.cena)} kr/t`));
+        h('span.rozpycha', p.planeta), h('b', `${p.bilans > 0 ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`), h('span.slaby', `${cenaT(p.cena)} kr/t`));
       const tania = nadwyzki.length ? Math.min(...nadwyzki.map((p) => p.cena)) : null;
       const droga = niedobory.length ? Math.max(...niedobory.map((p) => p.cena)) : null;
       wyczysc(szczegoly).append(
@@ -886,7 +894,7 @@ export function utworzTTD(m) {
           h('button.mapa-publ-przycisk', { type: 'button', title: 'Wyczyść z mapy', 'aria-label': 'Wyczyść z mapy',
             onclick: () => { towarWybrany = null; rysujLegende(); m.odswiez(); otworzTowary(); } }, '×')),
         h('div.slaby.maly-tekst', `${nazwaKategorii(t.kategoria)} · cena bazowa ${liczba(t.cena_bazowa_kr_t)} kr/t`
-          + (tania !== null && droga !== null ? ` · od ${liczba(tania)} do ${liczba(droga)} kr/t` : '')),
+          + (tania !== null && droga !== null ? ` · od ${cenaT(tania)} do ${cenaT(droga)} kr/t` : '')),
         h('div.mapa-ttd-kolumny',
           h('div', h('div.mapa-ttd-naglowek.nadwyzka', `Nadwyżka · ${nadwyzki.length}`),
             nadwyzki.length ? h('ul.lista', nadwyzki.slice(0, 12).map(wiersz)) : h('p.slaby.maly-tekst', 'Nikt nie ma nadwyżki.')),

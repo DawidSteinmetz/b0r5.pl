@@ -95,9 +95,10 @@ function publ_rynek(?string $planeta = null, ?string $towar = null): array
         $cena = (float) $r['cena_kr_t'];
         // Cena dla kupca chodzi za kursem giełdy; PKB liczy się po cenie stałej, żeby nie skakało z notowaniami.
         $kurs = function_exists('gielda_mnoznik_towaru') ? gielda_mnoznik_towaru((string) $r['towar']) : 1.0;
+        $c = ttd_rynek_ceny((float) $r['cena_bazowa_kr_t'], (float) $r['cena_indeks'], (float) $r['produkcja_t_doba'], (float) $r['zuzycie_t_doba'], $kurs);
         $w[] = ['planeta' => $r['planeta'], 'towar' => $r['towar'], 'towar_nazwa' => $r['towar_nazwa'], 'kategoria' => $r['kategoria'],
-            'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => $zuz, 'cena_kr_t' => round($cena * $kurs, 2),
-            'cena_indeks' => round((float) $r['cena_indeks'] * $kurs, 3), 'kurs_gieldy' => round($kurs, 3), 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
+            'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => $zuz, 'cena_kr_t' => round($c['cena'], 2), 'marza_kr_t' => round($c['marza'], 3), 'glebia_t' => round($c['glebia'], 2),
+            'cena_indeks' => round($c['cena'] / max(1, (float) $r['cena_bazowa_kr_t']), 3), 'kurs_gieldy' => round($kurs, 3), 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
             'szacunek' => $r['szczegolowosc'] === 'szacunek', 'wartosc_produkcji_doba' => round($prod * $cena),
             'wartosc_pkb_doba' => round(($prod + PUBL_PRZETWORSTWO * $zuz) * $cena)];
     }

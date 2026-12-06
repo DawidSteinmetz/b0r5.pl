@@ -993,7 +993,7 @@ function wywiad_migawka(string $kat, array $cel): array
                 }
                 $statki = $cel['typ'] === 'firma' ? ($cel['firma']['dane']['flota'] ?? []) : (isset($cel['statek']) ? [$cel['statek']] : []);
                 if ($statki) $tabele[] = wy_t('Stan jednostek', ['Statek', 'Stan', 'Utrzymanie/dobę', 'Planeta'], array_map(fn($s) => [(string) ($s['nazwa'] ?? ''), (string) ($s['stan'] ?? ''),
-                    wy_kr($s['utrzymanie_kr_doba'] ?? 0), (string) ($s['planeta'] ?? '')], $statki), 2);
+                    wy_kr(ttd_utrzymanie_statku($s)), (string) ($s['planeta'] ?? '')], $statki), 2);
                 if (!$obiekty && !$statki) $wiersze[] = wy_w('Stan techniczny', 'brak jednostek do oceny', 1);
                 break;
 

@@ -734,7 +734,7 @@ function przewidz(o, w, T, krok = 0.5) {
 }
 
 function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = null, obiekty = null, sektor = null, tory = false, prognozy = false,
-  tempo = st.tempo, maska = 0, strefy = [], zmarszczki = [], wiazkaWl = true, linie = [] }) {
+  tempo = st.tempo, maska = 0, strefy = [], zmarszczki = [], wiazkaWl = true, linie = [], bolty = true, luki = []  }) {
   const P = 200;
   const sk = (P - 6) / zasieg;
   // Środek w ruchu (klucz na telefonie, eskadra, okręt): ekran startuje z pozycji przewidzianej na teraz, a cały „świat”
@@ -766,12 +766,21 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
     e.append(svg('text', { x: P - 4, y: P + r * sk - 4, fill: 'rgba(255,215,160,.75)', 'font-size': 10, 'text-anchor': 'end' }, opis));
   }
   // Zmarszczki nadprzestrzeni: przewidywane miejsce wyjścia ze skoku z elipsą niepewności (maleje z czasem obserwacji).
+  // Zmarszczka poza skalą ekranu (np. 100 km przy skali radaru 60 km) — na krawędzi ekranu w swoim namiarze, z odległością.
   for (const z of zmarszczki) {
-    const x = px(z.x), y = py(z.y), r = Math.max(4, z.r * sk);
+    const dx = z.x - srodek.x, dy = z.y - srodek.y, d = Math.hypot(dx, dy), poza = d > zasieg * 0.94;
+    const f = poza ? (zasieg * 0.94) / d : 1;
+    const x = px(srodek.x + dx * f), y = py(srodek.y + dy * f), r = poza ? 7 : Math.max(4, z.r * sk);
     const g = svg('g', { opacity: z.slaba ? 0.45 : 0.9 });
     for (const m of [1, 0.66, 0.33]) g.append(svg('circle', { cx: x, cy: y, r: r * m, fill: 'none', stroke: '#c99bff', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }));
     g.append(svg('animate', { attributeName: 'opacity', values: z.slaba ? '0.45;0.15;0.45' : '0.9;0.4;0.9', dur: '2s', repeatCount: 'indefinite' }));
-    g.append(svg('text', { x: x + r + 3, y: y + 4, fill: '#d9c2ff', 'font-size': 10 }, z.opis));
+    if (!poza) g.append(svg('text', { x: x + r + 3, y: y + 4, fill: '#d9c2ff', 'font-size': 10 }, z.opis));
+    else {
+      // podpis do środka ekranu (od krawędzi), wyśrodkowany: opis i odległość w dwóch wierszach
+      const ux = dx / d, uy = dy / d, tx = x - ux * 42, ty = y + uy * 42;   // między pierścieniem 1/2 a pełnym — bez nakładania na ich opisy
+      g.append(svg('text', { x: tx, y: ty - 2, fill: '#d9c2ff', 'font-size': 10, 'text-anchor': 'middle' }, z.opis));
+      g.append(svg('text', { x: tx, y: ty + 10, fill: '#d9c2ff', 'font-size': 10, 'text-anchor': 'middle' }, `zmarszczka · ${opisOdl(d)}`));
+    }
     e.append(g);
   }
   // Linie do źródeł emisji (Radar → zakłócenia: wskaż źródło)
@@ -781,6 +790,12 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
   if (sektor) {
     const a0 = rad((srodek.kurs || 0) + sektor[0]), a1 = rad((srodek.kurs || 0) + sektor[1]), R = zasieg * sk;
     e.append(svg('path', { d: `M${P} ${P} L${P + R * Math.sin(a0)} ${P - R * Math.cos(a0)} A${R} ${R} 0 0 1 ${P + R * Math.sin(a1)} ${P - R * Math.cos(a1)}Z`, fill: 'rgba(255,255,153,.12)' }));
+  }
+  // Łuki ostrzału baterii (siatka taktyczna): klin od działa na zasięg baterii; bateria z celem — jaśniejsza, z obwódką.
+  for (const l of luki) {
+    const ox = px(l.dz.x), oy = py(l.dz.y), Rl = Math.min(l.zasieg * sk, 3 * P), a0 = rad((srodek.kurs || 0) + l.od), a1 = rad((srodek.kurs || 0) + l.do);
+    e.append(svg('path', { d: `M${ox} ${oy} L${ox + Rl * Math.sin(a0)} ${oy - Rl * Math.cos(a0)} A${Rl} ${Rl} 0 ${l.do - l.od > 180 ? 1 : 0} 1 ${ox + Rl * Math.sin(a1)} ${oy - Rl * Math.cos(a1)}Z`,
+      fill: l.kolor, 'fill-opacity': l.aktywny ? 0.1 : 0.04, stroke: l.kolor, 'stroke-opacity': l.aktywny ? 0.55 : 0.2, 'stroke-dasharray': '6 5', 'stroke-width': 1 }));
   }
   // Wiązka omiatania: obraca się płynnie (animacja SVG; faza z zegara, więc przerysowanie co sekundę jej nie przerywa),
   // za nią rozmyta smuga zanikającej poświaty. Kontakty rozbłyskują, gdy wiązka nad nimi przechodzi, i przygasają.
@@ -883,6 +898,14 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
     miejsce.append(ikona, opisy);
     swiat.append(miejsce);
   }
+  // Cel ognia okrętu w środku (Kontrola ognia → wskaż cel): przerywana linia namiaru i celownik na celu.
+  const celO = srodek.cel_ognia != null ? (s.jednostki || []).find((x) => x.nr_jednostki === srodek.cel_ognia && x.strona !== srodek.strona) : null;
+  if (celO) {
+    const x = px(celO.x), y = py(celO.y);
+    swiat.append(svg('line', { x1: P, y1: P, x2: x, y2: y, stroke: '#ffd23a', 'stroke-width': 1, 'stroke-dasharray': '2 5', opacity: 0.7, 'pointer-events': 'none' }),
+      svg('path', { d: `M${x - 14} ${y} h8 M${x + 6} ${y} h8 M${x} ${y - 14} v8 M${x} ${y + 6} v8`, stroke: '#ffd23a', 'stroke-width': 1.5, fill: 'none', 'pointer-events': 'none' }));
+  }
+  if (bolty) { const b = boltyBitwy(s, st, px, py, sk); if (b) swiat.append(b); }
   return e;
 }
 
@@ -970,6 +993,8 @@ function radar(s, st, akcje) {
     'EKRAN RADARU · sylwetka ISD zawsze w środku · bliski zasięg 12 km na bieżąco · średni do 60 km odświeżany wiązką · kontakty IFF (własne, obce, nieznane) · klucze jako jeden symbol · tory i prognozy torów · pociski': {
       ekran: () => powiekszany(st, akcje, 'radar', (z) => ekranPlot(s, st, { zasieg: st.skala / z, srodek: j, pierscienie: [st.skala / 4 / z, st.skala / 2 / z, st.skala / z].map(zaokr),
         hz: st.syncSensory, wybierz, obiekty: [...widoczne, j], sektor: st.sektor ? sektor[st.sektor] : null, tory: st.tory, prognozy: st.prognozy,
+        // zmarszczki nadprzestrzeni z sensorów dalekiego zasięgu — na mostku ISD bez konsoli Sensory widzi je radar (L6)
+        zmarszczki: zmarszczkiSensorow(s, st, j),
         wiazkaWl: aktywny, linie: N('radar_zrodlo') >= 0.5 ? obce.filter((o) => !('nr' in o) && ((o.nastawy?.radar_aktywny ?? 1) >= 0.5 || (o.nastawy?.zaklocanie ?? 0) >= 0.5)) : [],
         strefy: [{ r: RADAR_BLISKI_KM, opis: aktywny ? 'na bieżąco' : 'tryb bierny' }, ...(aktywny ? [{ r: R, opis: `granica radaru ${opisOdl(R)}` }] : []),
           ...(minD > 0.5 ? [{ r: minD, opis: 'tłumienie' }] : [])] })) },
@@ -1775,8 +1800,73 @@ function celeBaterii(s, j, rodzaj) {
     const wLuku = wrogie.filter((w) => odl(dz, w) <= zasieg && Math.abs(norm180(norm180(namiarNa(dz, w) - j.kurs) - lukS)) <= lukP)
       .sort((a, b) => odl(dz, a) - odl(dz, b));
     const cel = wLuku.find((w) => w.nr_jednostki === j.cel_ognia) || wLuku[0] || null;
-    return { nr, hz, zasieg, cel, d: cel ? odl(dz, cel) : null, lewa: x < 0 };
+    return { nr, hz, zasieg, cel, d: cel ? odl(dz, cel) : null, lewa: x < 0, dz, lukS, lukP };
   });
+}
+
+// Bolty na radarach mostka. Strzałów silnik nie zapisuje — obraz liczy się ze stanu bitwy tymi samymi regułami: wieże
+// turbolaserów biją najbliższy (albo wskazany) okręt wroga w łuku i zasięgu, w tempie z nastaw baterii; wieże jonowe —
+// gdy włączony ich ogień (P5); obrona punktowa — w klucze wroga do 5 km od burty; klucze myśliwców — w najbliższego
+// wroga w zasięgu ognia. Każdy strzał to krótki pocisk lecący od działa do celu z błyskiem na końcu (powtarzany co
+// okres ognia — animacja SVG z fazą z zegara, więc przerysowanie ekranu jej nie przerywa). Barwy: Imperium — zielone,
+// Rebelia — czerwone, jony — niebieskie; błysk na okręcie — błękitny (osłona).
+const BARWA_BOLTU = { imperium: '#62ff7e', rebelia: '#ff4b3a' }, BARWA_JONU = '#7cc4ff', MAKS_BOLTOW = 160;
+function boltyBitwy(s, st, px, py, sk) {
+  if (!s?.jednostki?.length || s.pauza || (s.status && s.status !== 'trwa')) return null;
+  const g = svg('g', { 'pointer-events': 'none' });
+  const t = zegar(st);
+  let ile = 0;
+  const strzal = (a, b, kolor, okres, faza, { grub = 1.6, blysk = false, oslona = false } = {}) => {
+    if (ile++ > MAKS_BOLTOW) return;
+    const x1 = px(a.x), y1 = py(a.y), x2 = px(b.x), y2 = py(b.y), dl = Math.hypot(x2 - x1, y2 - y1);
+    if (dl < 2) return;
+    const lot = Math.min(okres * 0.6, Math.max(0.4, Math.min(1.6, dl / 160))), f = lot / okres, kres = Math.min(16, Math.max(4, dl * 0.22));
+    const wiele = { dur: `${okres.toFixed(2)}s`, begin: `-${((t + faza) % okres).toFixed(2)}s`, repeatCount: 'indefinite' };
+    const p = svg('line', { x1, y1, x2, y2, stroke: kolor, 'stroke-width': grub, 'stroke-linecap': 'round', 'stroke-dasharray': `${kres} ${dl + kres}`,
+      'stroke-dashoffset': kres, opacity: 0 });
+    p.append(svg('animate', { attributeName: 'stroke-dashoffset', values: `${kres};${-dl};${-dl}`, keyTimes: `0;${f.toFixed(3)};1`, ...wiele }),
+      svg('animate', { attributeName: 'opacity', values: '1;1;0;0', keyTimes: `0;${f.toFixed(3)};${Math.min(1, f + 0.001).toFixed(3)};1`, ...wiele }));
+    g.append(p);
+    if (blysk) {
+      const c = svg('circle', { cx: x2, cy: y2, r: 0, fill: 'none', stroke: oslona ? '#9fe6ff' : kolor, 'stroke-width': 1.4, opacity: 0 });
+      const k = (x) => Math.min(1, x).toFixed(3);
+      c.append(svg('animate', { attributeName: 'r', values: `0;0;${oslona ? 9 : 5};${oslona ? 9 : 5}`, keyTimes: `0;${k(f)};${k(f + 0.12)};1`, ...wiele }),
+        svg('animate', { attributeName: 'opacity', values: '0;0.95;0;0', keyTimes: `0;${k(f)};${k(f + 0.12)};1`, ...wiele }));
+      g.append(c);
+    }
+  };
+  const okrety = s.jednostki.filter((x) => x.stan === 'w_bitwie');
+  const klucze = (s.klucze || []).filter((k) => k.stan === 'w_locie' && k.maszyny > 0);
+  for (const o of okrety) {
+    const kolor = BARWA_BOLTU[o.strona] || '#ffd23a', n = o.nastawy || {};
+    for (const b of celeBaterii(s, o, 'turbolaser')) {
+      if (!b.cel) continue;
+      const okres = 6 / (0.5 + (n[`tempo_${b.lewa ? 'l' : 'p'}`] ?? 0.5));
+      for (const i of [0, 1, 2]) strzal(b.dz, { x: b.cel.x + (i - 1) * 0.04, y: b.cel.y }, kolor, okres, b.nr * 0.7 + i * 0.22 + (b.lewa ? 0 : (n.opoznienie ?? 0) * okres),
+        { grub: 2, blysk: i === 2, oslona: true });
+    }
+    for (const b of celeBaterii(s, o, 'jon')) {
+      if (!b.cel || (n[`jon_ogien_${b.lewa ? 'l' : 'p'}`] ?? 0) < 0.5) continue;
+      strzal(b.dz, b.cel, BARWA_JONU, 8 / ((n.jon_ciagly ?? 0) >= 0.5 ? 1.5 : 1), (n.jon_sync ?? 0) >= 0.5 ? 0 : b.nr * 0.9, { grub: 2.6, blysk: true, oslona: true });
+    }
+    // obrona punktowa: działko najbliżej klucza wroga do 5 km, najwyżej 6 kluczy
+    const pd = (UZBROJENIE[o.profil] || []).filter((u) => u[1] === 'pd');
+    const zagrozenia = klucze.filter((k) => k.strona !== o.strona && odl(k, o) <= 5 + (o.dlugosc_km || 1)).sort((a, b) => odl(a, o) - odl(b, o)).slice(0, 6);
+    zagrozenia.forEach((k, i) => {
+      let naj = null, dn = Infinity;
+      for (const u of pd) { const dz = punktKadluba(o, u[2], u[3]), d = odl(dz, k); if (d < dn) { dn = d; naj = dz; } }
+      if (naj && dn <= 5) strzal(naj, k, kolor, 1.1, i * 0.37, { grub: 1, blysk: false });
+    });
+  }
+  for (const k of klucze) {
+    const wrogie = [...klucze.filter((x) => x.strona !== k.strona), ...okrety.filter((x) => x.strona !== k.strona)];
+    let cel = null, dn = Infinity;
+    for (const w of wrogie) { const d = odl(k, w) - ('nr' in w ? 0 : (w.dlugosc_km || 1) / 2); if (d < dn) { dn = d; cel = w; } }
+    if (!cel || dn > ZASIEG_OGNIA_KM) continue;
+    for (const i of [0, 1]) strzal({ x: k.x + (i - 0.5) * 0.03, y: k.y }, cel, BARWA_BOLTU[k.strona] || '#ffd23a', 1.4, k.id * 0.31 + i * 0.12,
+      { grub: 1.1, blysk: i === 0, oslona: !('nr' in cel) });
+  }
+  return ile ? g : null;
 }
 function turbolasery(s, st, akcje) {
   const j = wlasna(s);
@@ -1898,7 +1988,10 @@ function kontrolaOgnia(s, st, akcje) {
     ...w,
     'wskazanie celu: siatka taktyczna': { ekran: () => powiekszany(st, akcje, 'ogien', (z) => ekranPlot(s, st, { zasieg: 50 / z, srodek: j,
       pierscienie: [10, 25, 50].map((r) => zaokr(r / z)), prognozy: true, wybierz: (o) => { st.oznaczony = idObiektu(o); akcje.odswiez(); },
-      obiekty: [...obce, j] })) },
+      // własne klucze i okręty też (żeby nie strzelać przez swoich), łuki obu baterii turbolaserów
+      obiekty: [...obce, ...s.klucze.filter((x) => x.stan === 'w_locie' && x.strona === j.strona), ...s.jednostki.filter((x) => x.strona === j.strona && x.id !== j.id && x.stan === 'w_bitwie'), j],
+      luki: [true, false].map((lewa) => { const b = tl.find((x) => x.lewa === lewa);
+        return b && { dz: punktKadluba(j, 0, 0.25), zasieg: b.zasieg, od: b.lukS - b.lukP, do: b.lukS + b.lukP, kolor: lewa ? '#62ff7e' : '#7cc4ff', aktywny: tl.some((x) => x.lewa === lewa && x.cel) }; }).filter(Boolean) })) },
     'stan baterii i dział jonowych': { ekran: stan },
     'przydziel cel lewej baterii': { klik: przydziel, etykieta: oznaczony ? `przydziel: ${oznaczony.nazwa}` : 'przydziel cel (dotknij okrętu)' },
     'przydziel cel prawej baterii': { klik: przydziel, etykieta: oznaczony ? `przydziel: ${oznaczony.nazwa}` : 'przydziel cel (dotknij okrętu)' },

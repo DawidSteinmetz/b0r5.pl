@@ -2,7 +2,7 @@
 // planety w trybie konsoli (?konsola=1), który tylko przekazuje wskazane lądowisko. Rozkazy wykonuje serwer.
 
 import { h, wyczysc, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 
 const IKONA = '<path d="M24 5l5 13 12 9H30l-6 6-6-6H7l12-9z"/><path d="M10 40c8-5 20-5 28 0"/>';
@@ -352,7 +352,7 @@ export default {
     }
     addEventListener('message', odKuli);
     const sekunda = setInterval(tik, 1000);
-    const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible' && !wRozkazie) wczytaj(); }, ODSWIEZ_MS);
+    const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible' && !wRozkazie) wczytaj(); }, odstep(ODSWIEZ_MS));
     wczytaj();
 
     return () => {

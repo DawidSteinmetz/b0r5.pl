@@ -5,7 +5,7 @@
 // z parametrem { lokacja } — lądowiskiem wybranym w pulpicie „Statkiem”.
 
 import { h, wyczysc, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 
 const IKONA = '<path d="M24 5l5 13 12 9H30l-6 6-6-6H7l12-9z"/><path d="M10 40c8-5 20-5 28 0"/>';
 const ORBITY = { krawedz: 'krawędź układu', daleka: 'daleka orbita', srednia: 'średnia orbita', bliska: 'bliska orbita' };
@@ -144,7 +144,7 @@ const APLIKACJA = {
     }
     addEventListener('message', odKuli);
     const sekunda = setInterval(tik, 1000);
-    const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible' && !czeka) wczytaj(); }, ODSWIEZ_MS);
+    const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible' && !czeka) wczytaj(); }, odstep(ODSWIEZ_MS));
     wczytaj();
 
     return () => {

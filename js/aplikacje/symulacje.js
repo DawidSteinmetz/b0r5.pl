@@ -5,7 +5,7 @@
 // Mechanika i plan wdrożenia: narzedzia/mostek/ (MECHANIKA.md, WDROZENIE.md, PULPITY.md).
 
 import { h, wyczysc } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, zapiszSlady, zapiszZwroty, pulpityKlasy, oprawaPulpitu, wlasna } from './konsole.js';
 import { scenaISD, pulpitISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD } from './mostek_isd.js';
@@ -505,7 +505,7 @@ export default {
           wToku = false;
         }
         zatrzymaj();
-        if (nastepne !== null && !koniec) zegar = setTimeout(odswiez, Math.max(0, nastepne - (Date.now() - t0)));
+        if (nastepne !== null && !koniec) zegar = setTimeout(odswiez, Math.max(0, odstep(nastepne) - (Date.now() - t0)));
       }
 
       przeglad.append(...(mostek ? [] : [stanowiskaEl]), panel('RADAR', radar), okrety, klucze, zdarzenia);

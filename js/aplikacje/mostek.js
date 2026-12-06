@@ -1,6 +1,6 @@
 // Mostek HOLOLINK: pełny widok dla dowódcy okrętu i pojedynczy pulpit dla przypisanej załogi.
 import { h, wyczysc } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, pulpityKlasy, oprawaPulpitu } from './konsole.js';
 import { scenaISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD, pulpitISD } from './mostek_isd.js';
@@ -398,7 +398,7 @@ export default {
         wToku = false;
         clearTimeout(timer);
         // karta ukryta: bez odczytów (wznowi visibilitychange)
-        if (aktywny && !zamkniete && !document.hidden) timer = setTimeout(odswiez, ODCZYT_MS);
+        if (aktywny && !zamkniete && !document.hidden) timer = setTimeout(odswiez, odstep(ODCZYT_MS));
       }
     }
 

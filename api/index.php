@@ -33,6 +33,17 @@ function pomiar_naglowek(): string
     // „brak” = rozszerzenie niezaładowane. Bez niego każde zapytanie kompiluje ~1,8 MB kodu API od nowa.
     $oc = !extension_loaded('Zend OPcache') ? 'brak' : (!ini_get('opcache.enable') ? 'wyl'
         : ((function_exists('opcache_is_script_cached') && @opcache_is_script_cached(__FILE__)) ? 'wl+' : 'wl-'));
+    // Diagnostyka 7|12|16 (PHP jako moduł Apache, OPcache „wl-”): czy pamięć OPcache jest pełna, czy status jest
+    // zablokowany przez hosting (restrict_api) i jak sprawdza zmiany plików. Do skrócenia po diagnozie.
+    $st = function_exists('opcache_get_status') ? @opcache_get_status(false) : null;
+    if (is_array($st)) {
+        $s = $st['opcache_statistics'] ?? [];
+        $oc .= ' skrypty=' . ($s['num_cached_scripts'] ?? '?') . ' pelna=' . (empty($st['cache_full']) ? 0 : 1)
+            . ' wolneMB=' . round(($st['memory_usage']['free_memory'] ?? 0) / 1048576) . ' traf%=' . round((float) ($s['opcache_hit_rate'] ?? -1));
+    } else $oc .= ' status=zablokowany';
+    foreach (['validate_timestamps' => 'ts', 'revalidate_freq' => 'freq', 'memory_consumption' => 'pamMB', 'max_accelerated_files' => 'plikow', 'file_cache_only' => 'tylko_plik'] as $k => $n) {
+        $oc .= ' ' . $n . '=' . preg_replace('/[^0-9a-z]/i', '', (string) ini_get('opcache.' . $k));
+    }
     $czesci[] = 'opcache;desc="' . $oc . ' ' . PHP_SAPI . '"';
     if ($l) $czesci[] = 'liczniki;desc="' . implode(' ', array_map(fn($k, $v) => preg_replace('/[^a-z0-9_]/i', '_', (string) $k) . '=' . $v, array_keys($l), $l)) . '"';
     return implode(', ', $czesci);
@@ -75,44 +86,44 @@ register_shutdown_function(function (): void {
 require_once __DIR__ . '/polaczenie.php';
 
 date_default_timezone_set('Europe/Warsaw');
-require __DIR__ . '/widocznosc.php';
-require __DIR__ . '/bank.php';
-require __DIR__ . '/firmy.php';
-require __DIR__ . '/handel.php';
-require __DIR__ . '/komorka.php';
-require __DIR__ . '/agencja.php';
-require __DIR__ . '/kanaly.php';
-require __DIR__ . '/sceny.php';
-require __DIR__ . '/karty.php';
-require __DIR__ . '/ruch.php';
-require __DIR__ . '/floty.php';
-require __DIR__ . '/patrol.php';
-require __DIR__ . '/klucze.php';
-require __DIR__ . '/poklad.php';
-require __DIR__ . '/wydarzenia.php';
-require __DIR__ . '/gielda.php';
-require __DIR__ . '/archiwum_cen.php';
-require __DIR__ . '/czas.php';
-require __DIR__ . '/radar.php';
-require __DIR__ . '/doki.php';
-require __DIR__ . '/atmosfera.php';
-require __DIR__ . '/gospodarka.php';
-require __DIR__ . '/astro.php';
-require __DIR__ . '/gwiazdy.php';
-require __DIR__ . '/bitwa.php';
-require __DIR__ . '/ai.php';
-require __DIR__ . '/sledztwa.php';
-require __DIR__ . '/publiczne.php';
-require __DIR__ . '/limity.php';
-require __DIR__ . '/instancje.php';
-require __DIR__ . '/ttd.php';
-require __DIR__ . '/wywiad.php';
-require __DIR__ . '/planety.php';
-require __DIR__ . '/nasluch.php';
-require __DIR__ . '/desant.php';
-require __DIR__ . '/lot_nad.php';
-require __DIR__ . '/ladowanie.php';
-require __DIR__ . '/kokpit.php';
+require __DIR__ . '/widocznosc.php'; pomiar('m_widocznosc');
+require __DIR__ . '/bank.php'; pomiar('m_bank');
+require __DIR__ . '/firmy.php'; pomiar('m_firmy');
+require __DIR__ . '/handel.php'; pomiar('m_handel');
+require __DIR__ . '/komorka.php'; pomiar('m_komorka');
+require __DIR__ . '/agencja.php'; pomiar('m_agencja');
+require __DIR__ . '/kanaly.php'; pomiar('m_kanaly');
+require __DIR__ . '/sceny.php'; pomiar('m_sceny');
+require __DIR__ . '/karty.php'; pomiar('m_karty');
+require __DIR__ . '/ruch.php'; pomiar('m_ruch');
+require __DIR__ . '/floty.php'; pomiar('m_floty');
+require __DIR__ . '/patrol.php'; pomiar('m_patrol');
+require __DIR__ . '/klucze.php'; pomiar('m_klucze');
+require __DIR__ . '/poklad.php'; pomiar('m_poklad');
+require __DIR__ . '/wydarzenia.php'; pomiar('m_wydarzenia');
+require __DIR__ . '/gielda.php'; pomiar('m_gielda');
+require __DIR__ . '/archiwum_cen.php'; pomiar('m_archiwum_cen');
+require __DIR__ . '/czas.php'; pomiar('m_czas');
+require __DIR__ . '/radar.php'; pomiar('m_radar');
+require __DIR__ . '/doki.php'; pomiar('m_doki');
+require __DIR__ . '/atmosfera.php'; pomiar('m_atmosfera');
+require __DIR__ . '/gospodarka.php'; pomiar('m_gospodarka');
+require __DIR__ . '/astro.php'; pomiar('m_astro');
+require __DIR__ . '/gwiazdy.php'; pomiar('m_gwiazdy');
+require __DIR__ . '/bitwa.php'; pomiar('m_bitwa');
+require __DIR__ . '/ai.php'; pomiar('m_ai');
+require __DIR__ . '/sledztwa.php'; pomiar('m_sledztwa');
+require __DIR__ . '/publiczne.php'; pomiar('m_publiczne');
+require __DIR__ . '/limity.php'; pomiar('m_limity');
+require __DIR__ . '/instancje.php'; pomiar('m_instancje');
+require __DIR__ . '/ttd.php'; pomiar('m_ttd');
+require __DIR__ . '/wywiad.php'; pomiar('m_wywiad');
+require __DIR__ . '/planety.php'; pomiar('m_planety');
+require __DIR__ . '/nasluch.php'; pomiar('m_nasluch');
+require __DIR__ . '/desant.php'; pomiar('m_desant');
+require __DIR__ . '/lot_nad.php'; pomiar('m_lot_nad');
+require __DIR__ . '/ladowanie.php'; pomiar('m_ladowanie');
+require __DIR__ . '/kokpit.php'; pomiar('m_kokpit');
 pomiar('moduly');
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).

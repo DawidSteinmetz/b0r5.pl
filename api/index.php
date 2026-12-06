@@ -11,6 +11,28 @@ const FRAKCJE = ['Rebelia', 'Imperium', 'Syndykat'];
 const STRAZNIK = "<?php http_response_code(404); exit; ?>\n";
 const DZIENNIK_BLEDOW = __DIR__ . '/dane/bledy.log';
 
+// POMIAR (Server-Timing): ile trwa każdy etap zapytania i ile razy czytano dokumenty — widać w narzędziach
+// przeglądarki i w narzedzia/obciazenie/pomiar.sh. pomiar('etap') zapisuje czas od poprzedniego znacznika.
+function pomiar(string $etap): void
+{
+    $teraz = microtime(true);
+    $GLOBALS['pomiar_etapy'][$etap] = ($GLOBALS['pomiar_etapy'][$etap] ?? 0) + ($teraz - ($GLOBALS['pomiar_ostatni'] ?? (float) $_SERVER['REQUEST_TIME_FLOAT']));
+    $GLOBALS['pomiar_ostatni'] = $teraz;
+}
+function pomiar_licz(string $co): void
+{
+    $GLOBALS['pomiar_liczniki'][$co] = ($GLOBALS['pomiar_liczniki'][$co] ?? 0) + 1;
+}
+function pomiar_naglowek(): string
+{
+    $czesci = [];
+    foreach ($GLOBALS['pomiar_etapy'] ?? [] as $etap => $s) $czesci[] = $etap . ';dur=' . round($s * 1000, 1);
+    $czesci[] = 'razem;dur=' . round((microtime(true) - (float) $_SERVER['REQUEST_TIME_FLOAT']) * 1000, 1);
+    $l = $GLOBALS['pomiar_liczniki'] ?? [];
+    if ($l) $czesci[] = 'liczniki;desc="' . implode(' ', array_map(fn($k, $v) => preg_replace('/[^a-z0-9_]/i', '_', (string) $k) . '=' . $v, array_keys($l), $l)) . '"';
+    return implode(', ', $czesci);
+}
+
 // DZIENNIK BŁĘDÓW: ostrzeżenia i błędy PHP nie trafiają do odpowiedzi (psułyby JSON i tablet widziałby
 // „Węzeł holonetu nie odpowiada”), tylko do api/dane/bledy.log (katalog zablokowany dla przeglądarki).
 // MG widzi ostatnie wpisy w zakładce Czas. Gracz dostaje komunikat w języku świata.
@@ -86,6 +108,7 @@ require __DIR__ . '/desant.php';
 require __DIR__ . '/lot_nad.php';
 require __DIR__ . '/ladowanie.php';
 require __DIR__ . '/kokpit.php';
+pomiar('moduly');
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
 if (!defined('HOLOLINK_TRYB_CRON')) {
@@ -94,26 +117,33 @@ if (!defined('HOLOLINK_TRYB_CRON')) {
     session_start();
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
+    pomiar('sesja');
 }
 
 // ---------- narzędzia ----------
 
 function odpowiedz($dane, int $kod = 200): never
 {
+    pomiar('akcja');
     // Dane z odpowiedz_publiczna() są już przefiltrowane dla gościa — gościowi nie filtrujemy ich drugi raz.
     $juzDlaGoscia = !empty($GLOBALS['przefiltrowane_dla_goscia']) && ja() === null;
     if (!$juzDlaGoscia && function_exists('odpowiedz_bez_ukrytych_planet')) {
         $dane = odpowiedz_bez_ukrytych_planet($dane, ja());
     }
     if (function_exists('eote_odpowiedz_ksztaltuj')) $dane = eote_odpowiedz_ksztaltuj($dane);
+    pomiar('filtr');
     while (ob_get_level()) ob_end_clean(); // przypadkowe wyjście (ostrzeżenia) nie psuje JSON
     // Zegar świata dla przeglądarki (js/rdzen/narzedzia.js: ustawZegar): instancja;teraz_s;tempo (0 = pauza).
     try { $z = zegar_swiata(); } catch (Throwable $e) { $z = null; } // np. baza niedostępna — odpowiedź bez zegara
     // Świat, z którego jest ta odpowiedź: kod („gra” = gra właściwa) i nazwa (js/rdzen/api.js, ustawSwiat).
     if (!headers_sent()) header('X-Swiat: ' . (instancja_kod() ?? 'gra') . ';' . rawurlencode(instancja_opis(instancja_kod())['nazwa']));
     if (!headers_sent() && $z) header('X-Zegar: ' . instancja_kod() . ';' . $z['teraz'] . ';' . zegar_tempo($z));
+    pomiar('zegar');
+    $json = json_encode($dane, JSON_UNESCAPED_UNICODE);
+    pomiar('json');
+    if (!headers_sent()) header('Server-Timing: ' . pomiar_naglowek());
     http_response_code($kod);
-    echo json_encode($dane, JSON_UNESCAPED_UNICODE);
+    echo $json;
     exit;
 }
 
@@ -122,6 +152,7 @@ function odpowiedz($dane, int $kod = 200): never
 // gości z otwartą mapą zajmowało wszystkie procesy PHP hostingu. Teraz wynik (już po filtrze ukrytych planet dla
 // gościa) leży w api/dane/pamiec/ przez $ttl sekund prawdziwego czasu. Liczy go jedno żądanie naraz: pozostałe
 // dostają w tym czasie poprzednią wersję, a gdy jej jeszcze nie ma — czekają na zamek zamiast liczyć to samo.
+// Po wygaśnięciu pierwszy pytający też dostaje poprzednią wersję, a nową liczy po wysłaniu odpowiedzi (PHP-FPM).
 // Zalogowany dostaje te same dane, ale odpowiedz() filtruje je jeszcze według jego widoczności.
 function odpowiedz_publiczna(string $klucz, int $ttl, callable $licz, array $doklej = []): never
 {
@@ -137,36 +168,41 @@ function odpowiedz_publiczna(string $klucz, int $ttl, callable $licz, array $dok
         return $v;
     };
     $policz = fn(): array => function_exists('odpowiedz_bez_ukrytych_planet') ? (array) odpowiedz_bez_ukrytych_planet($licz(), null) : $licz();
-    $wpis = $czytaj();
-    $dane = ($wpis && $wpis['swieze']) ? $wpis['d'] : null;
-    if ($dane === null) {
-        $zamek = @fopen($plik . '.zamek', 'c');
-        if (!$zamek) {
-            $dane = $policz(); // bez zapisu w api/dane — liczymy jak dawniej, bez pamięci
-        } else {
-            try {
-                if (!flock($zamek, LOCK_EX | LOCK_NB)) {
-                    if ($wpis) $dane = $wpis['d'];  // ktoś właśnie liczy nową wersję — wystarczy poprzednia
-                    else flock($zamek, LOCK_EX);   // pierwsze liczenie: czekamy na jego wynik
-                }
-                if ($dane === null) {
-                    $wpis = $czytaj();             // mógł go właśnie zapisać ten, na kogo czekaliśmy
-                    if ($wpis && $wpis['swieze']) $dane = $wpis['d'];
-                    else {
-                        $dane = $policz();
-                        $json = json_encode(['t' => time(), 'd' => $dane], JSON_UNESCAPED_UNICODE);
-                        $tmp = $plik . '.' . getmypid() . '.tmp';
-                        if ($json !== false && @file_put_contents($tmp, STRAZNIK . $json) !== false) @rename($tmp, $plik);
-                        else @unlink($tmp);
-                    }
-                }
-            } finally {
-                flock($zamek, LOCK_UN);
-                fclose($zamek);
-            }
-        }
-    }
+    $zapisz = function (array $dane) use ($plik): void {
+        $json = json_encode(['t' => time(), 'd' => $dane], JSON_UNESCAPED_UNICODE);
+        $tmp = $plik . '.' . getmypid() . '.tmp';
+        if ($json !== false && @file_put_contents($tmp, STRAZNIK . $json) !== false) @rename($tmp, $plik);
+        else @unlink($tmp);
+    };
     $GLOBALS['przefiltrowane_dla_goscia'] = true;
+    $wpis = $czytaj();
+    if ($wpis && $wpis['swieze']) { pomiar_licz('pamiec_trafiona'); odpowiedz($wpis['d'] + $doklej); }
+    $zamek = @fopen($plik . '.zamek', 'c');
+    if (!$zamek) odpowiedz($policz() + $doklej); // bez zapisu w api/dane — liczymy jak dawniej, bez pamięci
+    if (!flock($zamek, LOCK_EX | LOCK_NB)) {
+        // Ktoś właśnie liczy nową wersję: wystarczy poprzednia. Bez niej (pierwsze liczenie) czekamy na jego wynik.
+        if ($wpis) { fclose($zamek); pomiar_licz('pamiec_stara'); odpowiedz($wpis['d'] + $doklej); }
+        flock($zamek, LOCK_EX);
+    }
+    $swiezy = $czytaj(); // mógł go właśnie zapisać ten, na kogo czekaliśmy
+    if ($swiezy && $swiezy['swieze']) { flock($zamek, LOCK_UN); fclose($zamek); odpowiedz($swiezy['d'] + $doklej); }
+    if ($wpis && function_exists('fastcgi_finish_request')) {
+        // Wygasła, ale jest poprzednia wersja: gracz dostaje ją od razu, a nową liczymy już po wysłaniu odpowiedzi
+        // (nikt nie czeka 8 s na przeliczenie panelu). Sesję zamykamy, żeby nie blokowała jego kolejnych zapytań.
+        register_shutdown_function(function () use ($zamek, $policz, $zapisz): void {
+            ignore_user_abort(true);
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+            fastcgi_finish_request();
+            try { $zapisz($policz()); }
+            catch (Throwable $e) { dziennik_bledow('pamięć publiczna: ' . get_class($e) . ': ' . $e->getMessage()); }
+            finally { flock($zamek, LOCK_UN); fclose($zamek); }
+        });
+        pomiar_licz('pamiec_w_tle');
+        odpowiedz($wpis['d'] + $doklej);
+    }
+    try { $dane = $policz(); $zapisz($dane); }
+    finally { flock($zamek, LOCK_UN); fclose($zamek); }
+    pomiar_licz('pamiec_policzona');
     odpowiedz($dane + $doklej);
 }
 
@@ -238,6 +274,7 @@ function plik_do_importu(string $nazwa): ?string
 
 function wczytaj(string $nazwa, $domyslne = [])
 {
+    pomiar_licz($nazwa);
     $q = baza_dokumentu($nazwa)->prepare('SELECT payload FROM datapad_dane WHERE nazwa = ?');
     $q->execute([$nazwa]);
     $tresc = $q->fetchColumn();
@@ -360,6 +397,7 @@ function gotowosc_gracza(array $u): array
 
 function ja(): ?array
 {
+    pomiar_licz('ja');
     // Działanie w imieniu innego konta (patrol w tle: rozkaz z uprawnieniami i widocznością kapitana).
     if (array_key_exists('ja_zastepcze', $GLOBALS) && is_array($GLOBALS['ja_zastepcze'])) return $GLOBALS['ja_zastepcze'];
     $uid = $_SESSION['uid'] ?? null;
@@ -456,6 +494,7 @@ if ($post && $swiatStrony !== '' && $swiatStrony !== (instancja_kod() ?? 'gra') 
 }
 // Poziomy łącza (api/limity.php): gość i gracz mają limit zapytań na minutę, premium i MG — bez limitu.
 lacze_pilnuj($akcja);
+pomiar('lacze');
 obsluz_instancje($akcja, $post);
 obsluz_wydarzenia($akcja, $post);
 obsluz_bank($akcja, $post);

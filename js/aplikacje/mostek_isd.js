@@ -1117,6 +1117,9 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-klawisz.wa.b-granat .isd-napis, .isd-klawisz.wa.b-czerwony .isd-napis, .isd-klawisz.wa.b-zielony .isd-napis { color: #eef4f8; text-shadow: 0 1px 2px #000a; }
 .isd-przelacznik.wa { background: transparent; }
 .isd-suwak.wa, .isd-fader.wa { background: transparent; }
+/* płytka szczeliny (jasne aluminium 168) przyciemniona do płyty obudowy (~116 118 128): mniej się odróżnia */
+.isd-suwak.wa > .isd-wa-sprite:first-child, .isd-fader.wa > .isd-wa-sprite:first-child {
+  filter: brightness(.7) sepia(.15) hue-rotate(185deg) saturate(1.1) drop-shadow(0 2px 3px #0009); }
 .isd-wa-kanal { position: absolute; left: 50%; width: 22%; transform: translateX(-50%); border-radius: 3px; pointer-events: none;
   background: linear-gradient(90deg, #2bd45f, #9dffb8 45%, #2bd45f); box-shadow: 0 0 10px ${ZIELONY}aa; }
 .isd-wa-galka { pointer-events: none; filter: drop-shadow(0 4px 4px #000c); }

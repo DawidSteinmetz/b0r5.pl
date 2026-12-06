@@ -82,7 +82,7 @@ BEGIN
   CALL p_047_wyczysc('starcia');
   CALL p_047_wyczysc('mapa_bitwy');
   -- Dokumenty świata: firmy, bank i reszta wracają do pustych wartości domyślnych
-  DELETE FROM datapad_dane WHERE nazwa IN ('firmy', 'bank', 'lacznosc', 'ladownie', 'wydarzenia', 'holonet', 'morale', 'kokpit_oslony', 'kokpit_reaktor', 'kandydaci');
+  DELETE FROM datapad_dane WHERE nazwa IN ('firmy', 'bank', 'ttd_swiat', 'lacznosc', 'ladownie', 'wydarzenia', 'holonet', 'morale', 'kokpit_oslony', 'kokpit_reaktor', 'kandydaci');
 
   -- 01|01|00 00:00 (01.01.2010 00:00 Europe/Warsaw), x60, po dogonieniu dzisiaj x1. Zarządca czasu bez zmian.
   UPDATE instancja_zegar SET realny_utc = UTC_TIMESTAMP(), wirtualny_utc = '2009-12-31 23:00:00', tempo = 60, wstrzymany = 0, dogania = 1 WHERE id = 1;

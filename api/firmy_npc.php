@@ -224,6 +224,17 @@ function firma_npc_statystyki(string $s, array $f): ?array
     $statkow = $typFloty === 'flota' ? (int) round($baza * 1.6) : (int) round($baza / ($typFloty === 'ciezki' ? 5 : 8)) + 2;
     $flota = [];
     $porty = array_merge([$siedziba], $oddzialy);
+    // Prawdziwe statki spółki z floty świata (api/ttd_swiat.php); bez niej — szacunek ze skali spółki.
+    $swiat = ttd_swiat()['wl'][$s] ?? null;
+    if ($swiat) {
+        $statkow = count($swiat['statki']);
+        foreach ($swiat['statki'] as $n => $x) {
+            $k = TTD_KLASY[$x['klasa']];
+            $flota[] = ['nazwa' => $s . '-' . (100 + $l('nr' . $n, 900)), 'klasa' => $k['nazwa'], 'ladownosc' => $k['ladownosc_t'], 'stan' => $x['kurs'] ? "w trasie {$x['kurs']['a']} → {$x['kurs']['b']}" : 'w porcie',
+                'planeta' => $x['planeta'], 'utrzymanie_kr_doba' => $k['utrzymanie_kr_doba'], 'kapitan_npc' => firma_npc_menedzer($s . '|kap' . $n)[0]];
+        }
+        $klasy = [];
+    }
     for ($n = 0; $n < min($statkow, $baza >= 250 ? 12 : 7) && $klasy; $n++) {
         $kod = $klasy[$l('kl' . $n, count($klasy))];
         $k = TTD_KLASY[$kod];

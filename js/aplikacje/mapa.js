@@ -3198,7 +3198,7 @@ export default {
                 r.produkcja_t_doba || !r.dostawy_24h
                   ? h('td', { 'data-etykieta': 'Produkcja' }, r.produkcja_t_doba ? tDoba(r.produkcja_t_doba) : '—')
                   : h('td', { 'data-etykieta': 'Dostawy 24 h' }, `${liczba(r.dostawy_24h.npc + r.dostawy_24h.gracze)} t`,
-                    h('div.slaby.maly-tekst', `przywóz 24 h · NPC ${liczba(r.dostawy_24h.npc)} t · gracze ${liczba(r.dostawy_24h.gracze)} t`)),
+                    h('div.slaby.maly-tekst', `przywóz 24 h · linie NPC ${liczba(r.dostawy_24h.npc)} t · gracze ${liczba(r.dostawy_24h.gracze)} t`)),
                 h('td', { 'data-etykieta': 'Zużycie' }, r.zuzycie_t_doba ? tDoba(r.zuzycie_t_doba) : '—'),
                 h('td', { 'data-etykieta': 'Cena' }, `${liczba(r.cena_kr_t, 2)} kr/t`, h('div.slaby.maly-tekst', `×${liczba(r.cena_indeks, 2)} średniej`)))))
               : h('p.slaby.maly-tekst', 'Brak zarejestrowanego obrotu tej planety w B0R5.'),

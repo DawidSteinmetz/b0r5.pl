@@ -854,6 +854,19 @@ function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, kl
       naKlik();
       return true;
     }
+    case 'czerwony': {
+      // duży czerwony przycisk bez osłony: czerwona kopułka, świeci, gdy stan włączony
+      el.classList.toggle('wl', wl);
+      el.append(SPRITE('lampa-czerwona'));
+      el.style.setProperty('--kolor', '#ff3b30');
+      el.classList.add('klikalny');
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        el.classList.remove('wcisk'); void el.offsetWidth; el.classList.add('wcisk');
+        if (klik) klik(ev); else { lok.wl = !lok.wl; odswiez(); }
+      });
+      return true;
+    }
     case 'suwak': case 'fader': {
       // szczelina ze sprite'a na całą strefę, w niej kanał świecący od dołu do gałki; gałka ze sprite'a
       const gw = Math.round(b.w * 1.15), gh = Math.round(gw * 224 / 202), m = gh / 2;
@@ -1106,6 +1119,9 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-lampa.wa > .isd-wa-sprite { filter: brightness(.42) saturate(.6) drop-shadow(0 3px 4px #000b); transition: filter .15s; }
 .isd-lampa.wa.wl > .isd-wa-sprite { filter: brightness(1.25) saturate(1.2) drop-shadow(0 0 14px var(--kolor)) drop-shadow(0 0 5px var(--kolor)); }
 .isd-lampa.wa, .isd-lampa.wa.wl { background: transparent; box-shadow: none; }
+.isd-czerwony.wa { background: transparent; border-radius: 50%; }
+.isd-czerwony.wa > .isd-wa-sprite { filter: brightness(.8) drop-shadow(0 4px 5px #000b); }
+.isd-czerwony.wa.wl > .isd-wa-sprite { filter: brightness(1.2) drop-shadow(0 0 14px var(--kolor)); }
 .isd-klawisz.wa, .isd-klawisz.wa.wl { background: transparent; box-shadow: none; }
 .isd-klawisz.wa > .isd-wa-sprite { filter: brightness(.7) drop-shadow(0 3px 4px #000b); }
 .isd-klawisz.wa.wl > .isd-wa-sprite { filter: brightness(1.05) drop-shadow(0 0 12px var(--kolor)); }

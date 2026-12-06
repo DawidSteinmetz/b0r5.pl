@@ -20,39 +20,148 @@ export const OBUDOWY_ISD = {
 const R = (x, y, w, h, rx = 0) => ({ t: 'rect', x, y, w, h, rx });
 const O = (cx, cy, r) => ({ t: 'circle', cx, cy, r });
 
-// Układ 3E-15 (grafika P1): trzy ekrany, dwa suwaki, 6 lampek, 15 klawiszy, 2 przełączniki, 2 osłony.
-function uklad3E15() {
-  const el = {
-    // symetrycznie wokół środka płyty (x 1919); suwaki krótsze niż płyta i obok śrub (x 384 / 3454, y 351 / 1256)
-    SL: R(420, 390, 120, 830), E2: R(590, 350, 620, 620), E1: R(1469, 350, 900, 900), E3: R(2628, 350, 620, 620), SP: R(3298, 390, 120, 830),
-  };
-  [740, 900, 1060].forEach((cx, i) => { el[`A${i + 1}`] = O(cx, 1150, 48); });
-  [2778, 2938, 3098].forEach((cx, i) => { el[`A${i + 4}`] = O(cx, 1150, 48); });
-  // dolna płyta: kwadratowe klawisze w dwóch rzędach, kolumny pogrupowane (odstęp między grupami); null — puste miejsce
-  KLAWISZE_2R(el, [['K1', 'K6'], null, ['K2', 'K7'], ['K3', 'K8'], ['K4', 'K9'], null, ['K5', 'K10'], null,
-    ['K11', 'K12'], ['K13', null], null, ['K14', 'K15']]);
-  el.T1 = R(2530, 1550, 130, 250); el.T2 = R(2710, 1550, 130, 250);
-  el.R1 = R(2940, 1495, 160, 360); el.R2 = R(3180, 1495, 160, 360);
+// Obudowa podwójna — miejsca wolne od śrub: górna płyta x 430–3410 przy górnej i dolnej krawędzi (śruby x 384 / 3454,
+// y 351 / 1256), dolna płyta x 430–3410 (śruby x 384 / 3461, y 1506 / 1850). Środek płyt x 1919, środek dolnej y 1676.
+const SRODEK = 1919, DOL_Y = 1676;
+const lustro = (x, w) => 2 * SRODEK - x - w;   // x lustrzanego elementu tej szerokości po drugiej stronie środka
+
+// Górna płyta 3E: dwa suwaki przy brzegach (krótsze niż płyta — śruby wolne), dwa małe ekrany 620 i duży 900 pośrodku;
+// pod małymi ekranami lampki (A1–A3 lewy, A4–A6 prawy), jeśli są.
+function gora3E(el, { lampy = 6 } = {}) {
+  Object.assign(el, { SL: R(420, 390, 120, 830), E2: R(590, 350, 620, 620), E1: R(SRODEK - 450, 350, 900, 900),
+    E3: R(lustro(590, 620), 350, 620, 620), SP: R(lustro(420, 120), 390, 120, 830) });
+  if (lampy >= 3) [740, 900, 1060].forEach((cx, i) => { el[`A${i + 1}`] = O(cx, 1150, 48); });
+  if (lampy >= 6) [740, 900, 1060].forEach((cx, i) => { el[`A${i + 4}`] = O(2 * SRODEK - 1060 + (cx - 740), 1150, 48); });
   return el;
 }
 
-// Kwadratowe klawisze 200 × 200 w dwóch rzędach dolnej płyty; kolumna null = odstęp grupy. Start od x 450 — lewe śruby
-// dolnej płyty stoją ok. x 384 (y 1506 i 1850).
-function KLAWISZE_2R(el, kolumny, x0 = 450, a = 200, odst = 28, grupa = 40) {
-  const y = [1463, 1463 + a + odst];
+// Dolna płyta: kolumny od lewej, każda kolumna to komórki z góry na dół (dwa rzędy):
+//   'K1'      — kwadratowy klawisz a × a (też czerwony przycisk);   'T:T1' — przełącznik (wąski, wysokość a);
+//   'L:L'     — lampka w komórce;   'R:R1' — osłona na oba rzędy;   'F:F1' — fader na oba rzędy;   null — pusta komórka;
+//   kolumna null — odstęp między grupami.
+function dol(el, kolumny, { x0 = 450, a = 200, odst = 28, grupa = 40 } = {}) {
+  const wys = 2 * a + odst, y0 = Math.round(DOL_Y - wys / 2), y = [y0, y0 + a + odst];
+  const szer = (k) => { const [t] = k.includes(':') ? k.split(':') : ['K'];
+    return t === 'T' ? Math.round(a * 0.5) : t === 'L' ? Math.round(a * 0.55) : t === 'R' ? Math.round(Math.min(360, wys) / 2.25)
+      : t === 'F' ? 90 : a; };
   let x = x0;
-  for (const k of kolumny) {
-    if (!k) { x += grupa; continue; }
-    k.forEach((kod, r) => { if (kod) el[kod] = R(x, y[r], a, a, 10); });
-    x += a + odst;
+  for (const kol of kolumny) {
+    if (!kol) { x += grupa; continue; }
+    const w = Math.max(...kol.filter(Boolean).map(szer));
+    kol.forEach((k, r) => {
+      if (!k) return;
+      const [t, kod] = k.includes(':') ? k.split(':') : ['K', k], sw = szer(k), cx = x + w / 2;
+      if (t === 'K') el[kod] = R(Math.round(cx - a / 2), y[r], a, a, 10);
+      else if (t === 'T') el[kod] = R(Math.round(cx - sw / 2), y[r], sw, a, 6);
+      else if (t === 'L') el[kod] = O(Math.round(cx), Math.round(y[r] + a / 2), Math.round(a * 0.24));
+      else if (t === 'R') { const h = Math.min(360, wys); el[kod] = R(Math.round(cx - sw / 2), Math.round(DOL_Y - h / 2), sw, h, 8); }
+      else if (t === 'F') el[kod] = R(Math.round(cx - 45), y0, 90, wys, 8);
+    });
+    x += w + odst;
   }
+  return el;
+}
+
+// barwy klawiszy: { barwa: 'K1 K2 …' } → { K1: barwa, … }
+const barwy = (o) => Object.fromEntries(Object.entries(o).flatMap(([b, k]) => k.split(' ').map((x) => [x, b])));
+
+// Reaktor (grafika L1 — L1 i reaktory pomocnicze P1–P3): trzy fadery z lampkami, suwak, duży ekran rdzenia, suwak,
+// po prawej ekran E3 i siatka 15 lampek żył (5 × 3); na dole klawisze w grupach, przełącznik z lampką, dwie osłony.
+function ukladReaktora(kolumny) {
+  const el = { F1: R(450, 380, 80, 690), F2: R(600, 380, 80, 690), F3: R(750, 380, 80, 690),
+    A1: O(560, 1160, 46), A2: O(720, 1160, 46),
+    SL: R(930, 390, 120, 830), E1: R(1110, 350, 900, 900), SP: R(2070, 390, 120, 830),
+    E3: R(2490, 355, 660, 420) };
+  for (let i = 0; i < 15; i++) el[`G${i + 1}`] = O(2480 + (i % 5) * 170, 880 + Math.floor(i / 5) * 140, 46);
+  return dol(el, [...kolumny, null, ['T:T', 'L:L'], ['R:R1'], ['R:R2']]);
 }
 
 // pulpit → { obudowa, strefy (kod → strefa), klawisze (kod → barwa sprite'a: bialy, blekitny, granat, czerwony,
-// bursztyn, zielony, szary) }
+// bursztyn, zielony, szary) }. Barwy: biały — cel / wskazanie, błękitny — tryby i skale, granat — wyrównania i
+// synchronizacje, bursztyn — wzmocnienia, czerwony — blokady i stop, zielony — start / automat, szary — pomocnicze.
 export const WARSTWY_ISD = {
-  L5: { obudowa: 'podwojna', strefy: uklad3E15(),
+  // Reaktory — L1 (rdzeń) i pomocnicze P1–P3
+  L1: { obudowa: 'podwojna',
+    strefy: ukladReaktora([['K1', 'B1'], ['B2', null], null, ['K2', 'K3'], null, ['K4', 'K5'], null, ['K6', 'K7'], null, ['K8', 'K9']]),
+    klawisze: barwy({ zielony: 'K1 B1 B2', bursztyn: 'K2 K3', granat: 'K4 K5', blekitny: 'K6 K7', bialy: 'K8 K9' }) },
+  P1: { obudowa: 'podwojna',
+    strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K3'], null, ['K1', 'K6'], ['K7', null], null, ['K5', 'K8'], ['K9', null], null, ['K4', null]]),
+    klawisze: barwy({ zielony: 'B1', czerwony: 'B2', blekitny: 'K2 K3', bursztyn: 'K1 K6 K7', granat: 'K5 K8 K9', bialy: 'K4' }) },
+  P2: { obudowa: 'podwojna',
+    strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K9'], null, ['K1', 'K5'], ['K6', null], null, ['K7', 'K8'], null, ['K3', 'K4']]),
+    klawisze: barwy({ zielony: 'B1', czerwony: 'B2', blekitny: 'K2 K9', bursztyn: 'K1 K5 K6', granat: 'K7 K8', bialy: 'K3 K4' }) },
+  P3: { obudowa: 'podwojna',
+    strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K8'], ['K9', null], null, ['K1', null], null, ['K6', 'K7'], null, ['K3', 'K4'], ['K5', null]]),
+    klawisze: barwy({ zielony: 'B1', czerwony: 'B2', blekitny: 'K2 K8 K9', bursztyn: 'K1', granat: 'K6 K7', bialy: 'K3 K4 K5' }) },
+
+  // Osłony — dwa duże ekrany burt, pośrodku mały ekran z lampkami i automatami; na dole 7 faderów sektorów,
+  // wzmocnienia, wyrównania, 8 przełączników
+  L2: { obudowa: 'podwojna',
+    strefy: dol({ SL: R(420, 390, 120, 830), E1: R(590, 380, 800, 800), E3: R(SRODEK - 220, 355, 440, 470),
+      A1: O(SRODEK - 110, 890, 44), A2: O(SRODEK + 110, 890, 44),
+      B1: R(SRODEK - 195, 965, 180, 180, 10), B2: R(SRODEK + 15, 965, 180, 180, 10), L: O(SRODEK, 1210, 36),
+      E2: R(lustro(590, 800), 380, 800, 800), SP: R(lustro(420, 120), 390, 120, 830) },
+    ['F:F1', 'F:F2', 'F:F3', 'F:F4', 'F:F5', 'F:F6', 'F:F7'].map((f) => [f]).concat([null,
+      ['K1', 'K5'], ['K2', 'K6'], ['K3', 'K7'], ['K4', null], null, ['K8', 'K9'], null,
+      ['T:T1', 'T:T5'], ['T:T2', 'T:T6'], ['T:T3', 'T:T7'], ['T:T4', 'T:T8']])),
+    klawisze: barwy({ zielony: 'B1 B2', bursztyn: 'K1 K2 K3 K4 K5 K6 K7', granat: 'K8 K9' }) },
+
+  // Silniki — trzy sekcje (lewy, środkowy, prawy): ekran, lampki; przełączniki pod ekranami burt, czerwony przycisk
+  // pod środkowym; na dole klawisze ciągu i wzmocnień sekcji z osłonami (mniejsze klawisze — 22 sztuki)
+  L3: { obudowa: 'podwojna',
+    strefy: (() => {
+      const el = {}, ekr = [600, SRODEK - 310, lustro(600, 620)];
+      ['L', 'S', 'P'].forEach((s, i) => {
+        const x = ekr[i];
+        el[`E${s}`] = R(x, 355, 620, 620);
+        [0, 1, 2].forEach((j) => { el[`${s}G${j + 1}`] = O(x + 70 + j * 120, 1120, 42); });
+        if (s !== 'S') [0, 1, 2].forEach((j) => { el[`${s}T${j + 1}`] = R(x + 380 + j * 82, 1030, 72, 180, 6); });
+      });
+      el.SC = R(ekr[1] + 400, 1020, 190, 190, 95);
+      return dol(el, [['LA1', 'LB1'], ['LA2', 'LB2'], ['LA3', 'LB3'], ['LA4', null], ['R:LR'], null,
+        ['SA1', 'SB1'], ['SA2', 'SB2'], ['SA3', 'SB3'], ['SA4', 'SB4'], ['R:SR'], null,
+        ['PA1', 'PB3'], ['PA2', 'PB2'], ['PA3', 'PB1'], ['PA4', null], ['R:PR']], { x0: 445, a: 172, odst: 24, grupa: 36 });
+    })(),
+    klawisze: barwy({ blekitny: 'LA1 LA2 LA3 SA1 SA2 SA3 PA1 PA2 PA3', szary: 'LA4 SA4 PA4', bursztyn: 'LB1 LB2 SB3 PB1 PB2',
+      bialy: 'LB3 PB3 SB4', granat: 'SB1 SB2' }) },
+
+  // Nawigacja — 3E z lampkami pod lewym ekranem i klawiszami skali pod prawym; na dole 7 faderów, klawisze kursu,
+  // przełączniki z lampką, osłona i czerwony przycisk
+  L4: { obudowa: 'podwojna',
+    strefy: dol(Object.assign(gora3E({}, { lampy: 3 }), { G1: R(2648, 1040, 170, 170, 10), G2: R(2853, 1040, 170, 170, 10), G3: R(3058, 1040, 170, 170, 10) }),
+      ['F:F1', 'F:F2', 'F:F3', 'F:F4', 'F:F5', 'F:F6', 'F:F7'].map((f) => [f]).concat([null,
+        ['K1', 'K2'], ['K9', 'K4'], null, ['K6', 'K7'], null, ['K5', 'K3'], ['K8', null], null,
+        ['T:T1', 'T:T2'], ['T:T3', 'T:T4'], ['T:T5', 'L:L'], ['R:R1'], ['SC', null]])),
+    klawisze: barwy({ blekitny: 'G1 G2 G3 K1 K2', zielony: 'K9', bialy: 'K4 K6', szary: 'K7', bursztyn: 'K5', czerwony: 'K3', granat: 'K8' }) },
+
+  // Kontrola ognia — 3E-15
+  L5: { obudowa: 'podwojna',
+    strefy: dol(gora3E({}), [['K1', 'K6'], null, ['K2', 'K7'], ['K3', 'K8'], ['K4', 'K9'], null, ['K5', 'K10'], null,
+      ['K11', 'K12'], ['K13', null], null, ['K14', 'K15'], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']]),
     // cel — biały, tryby ognia — błękitne, blokady — czerwone, wyrównania — granat, wzmocnienia — bursztyn
-    klawisze: { K1: 'bialy', K6: 'bialy', K2: 'blekitny', K7: 'blekitny', K3: 'blekitny', K8: 'blekitny', K4: 'blekitny', K9: 'blekitny',
-      K5: 'czerwony', K10: 'czerwony', K11: 'granat', K12: 'granat', K13: 'granat', K14: 'bursztyn', K15: 'bursztyn' } },
+    klawisze: barwy({ bialy: 'K1 K6', blekitny: 'K2 K7 K3 K8 K4 K9', czerwony: 'K5 K10', granat: 'K11 K12 K13', bursztyn: 'K14 K15' }) },
+
+  // Radar — 3E-15: skale, kontakty, tory, filtry, tryb
+  L6: { obudowa: 'podwojna',
+    strefy: dol(gora3E({}), [['K1', 'K4'], ['K2', 'K5'], ['K3', 'K6'], null, ['K7', 'K8'], null, ['K9', 'K10'], null,
+      ['K11', 'K12'], ['K13', null], null, ['K14', 'K15'], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']]),
+    klawisze: barwy({ blekitny: 'K1 K2 K3 K4 K5 K6', bialy: 'K7 K8', granat: 'K9 K10', zielony: 'K11 K12 K13', bursztyn: 'K14 K15' }) },
+
+  // Hiperprzestrzeń — 3E-10 (bez lampek)
+  P4: { obudowa: 'podwojna',
+    strefy: dol(gora3E({}, { lampy: 0 }), [['K1', 'K2'], null, ['K3', 'K6'], ['K7', null], null, ['K4', 'K8'], null,
+      ['K9', 'K10'], null, ['K5', null], null, ['T:T1', 'T:T2'], ['R:R1']]),
+    klawisze: barwy({ bialy: 'K1 K2 K10', blekitny: 'K3 K6 K7', granat: 'K4 K8', bursztyn: 'K9', czerwony: 'K5' }) },
+
+  // Kontrola jonu — 3E-15: cel, podsystem celu, ogień, wzmocnienia, synchronizacje
+  P5: { obudowa: 'podwojna',
+    strefy: dol(gora3E({}), [['K1', 'K3'], null, ['K11', 'K12'], ['K13', 'K14'], null, ['K6', 'K7'], ['K8', 'K9'], null,
+      ['K2', 'K5'], null, ['K4', 'K15'], ['K10', null], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']]),
+    klawisze: barwy({ bialy: 'K1 K3', blekitny: 'K11 K12 K13 K14', czerwony: 'K6 K7 K8', bursztyn: 'K9 K2 K5', granat: 'K4 K15', szary: 'K10' }) },
+
+  // Myśliwce — 3E-15: start, rozkazy, powroty, alarmy, klucze
+  P6: { obudowa: 'podwojna',
+    strefy: dol(gora3E({}), [['K1', 'K2'], ['K3', null], null, ['K4', 'K6'], ['K7', null], null, ['K8', 'K9'], ['K10', null], null,
+      ['K11', 'K12'], ['K13', null], null, ['K5', 'K14'], ['K15', null], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']], { grupa: 30 }),
+    klawisze: barwy({ zielony: 'K1 K2 K3 K11', blekitny: 'K4 K6', czerwony: 'K7 K13', granat: 'K8 K9 K10', bursztyn: 'K12', bialy: 'K5 K14 K15' }) },
 };

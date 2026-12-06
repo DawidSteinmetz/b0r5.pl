@@ -5,7 +5,7 @@
 import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata, ROZNICA_ZEGARA } from '../rdzen/narzedzia.js';
 import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
 import { promienOrbity, promienWariantu, recznyStan } from '../rdzen/orbity.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
@@ -290,6 +290,7 @@ export default {
       slonce: '<circle cx="17" cy="24" r="8"/><path d="M17 10v-4M17 42v-4M6 13l-2-2M28 13l2-2M6 35l-2 2M28 35l2 2"/><circle cx="38" cy="24" r="3.5"/>',
       uklad: '<circle cx="24" cy="24" r="4"/><ellipse cx="24" cy="24" rx="17" ry="9"/><circle cx="39" cy="21" r="3"/>',
       sektor: '<rect x="10" y="10" width="28" height="28"/><path d="M10 24h28M24 10v28"/><circle cx="31" cy="17" r="3"/>',
+      galaktyka: '<circle cx="24" cy="24" r="4"/><path d="M28 24c0 8-12 9-16 2S12 8 26 8M20 24c0-8 12-9 16-2s0 18-14 18"/>',
       trasa: '<path d="M8 38c8-2 10-10 16-14s14-4 16-14"/><circle cx="8" cy="38" r="3"/><circle cx="40" cy="10" r="3"/>',
       kwadrat: '<rect x="12" y="12" width="24" height="24"/><circle cx="24" cy="24" r="3"/><path d="M12 6v4M36 6v4M6 12h4M6 36h4"/>',
       kwadraty: '<rect x="6" y="6" width="36" height="36"/><path d="M18 6v36M30 6v36M6 18h36M6 30h36"/><circle cx="24" cy="24" r="2.5"/>',
@@ -354,13 +355,30 @@ export default {
       return przelec((x0 + x1) / 2, (y0 + y1) / 2, Math.min(ZOOM_MAKS, szer * 0.9 / dx, wys * 0.9 / dy));
     }
     function ikonyZoomu() {
-      // Gość — i zalogowany bez nawigacji (bez pozycji na mapie): zamiast przybliżeń trzy przyciski danych publicznych.
-      // Zalogowany z pozycją ma przyciski nawigacji; dane publiczne widzi w karcie planety.
-      if (ctx.gosc || !mojZnacznik()) return [
-        { ikona: '<path d="M6 30h36l-4 8H10z"/><path d="M12 30V18h24v12M18 18v-6h12v6"/><circle cx="18" cy="24" r="1.5"/><circle cx="24" cy="24" r="1.5"/><circle cx="30" cy="24" r="1.5"/>', tytul: 'Połączenia turystyczne', akcja: () => otworzPubliczne('linie') },
-        { ikona: '<path d="M8 16h22l10 8-10 8H8z"/><path d="M14 22h10M14 26h6"/>', tytul: 'Kontrakty handlowe', akcja: () => otworzPubliczne('towar') },
-        { ikona: '<path d="M8 40V8M8 40h32"/><path d="M14 32l8-9 6 5 10-13"/>', tytul: 'Dane gospodarcze', akcja: () => otworzPubliczne('ranking') },
-      ];
+      // Gość i zalogowany bez pozycji na mapie: cztery przybliżenia — planeta, układ, sektor, galaktyka. Cel to wybrana
+      // planeta, a bez wyboru najbliższa środka widoku.
+      if (ctx.gosc || !mojZnacznik()) {
+        const cel = () => {
+          let p = wybrane?.planeta;
+          if (!p) {
+            const [x, y] = naMape(szer / 2, wys / 2);
+            let odl = Infinity;
+            for (const q of P) { const d = Math.hypot(q.x - x, q.y - y); if (d < odl) { odl = d; p = q; } }
+          }
+          return p ? { x: p.x, y: p.y, k: kmWUkladzie(p), p, pl: p } : null;
+        };
+        // Cel ustalany raz na kliknięcie: w trakcie wczytywania układu widok może się przesunąć.
+        const zoom = (prog) => () => {
+          const c = cel();
+          if (c) doProgu(prog, () => ({ ...c, k: kmWUkladzie(c.p) }));
+        };
+        return [
+          { ikona: IK.planeta, tytul: 'Zoom na planetę', akcja: zoom('planeta') },
+          { ikona: IK.uklad, tytul: 'Zoom na układ', akcja: zoom('uklad') },
+          { ikona: IK.sektor, tytul: 'Zoom na sektor', akcja: zoom('sektor') },
+          { ikona: IK.galaktyka, tytul: 'Zoom na galaktykę', akcja: () => calaGalaktyka(true) },
+        ];
+      }
       // W pustej przestrzeni (poza układem) progi „planeta / słońce / krawędź” nie mają sensu: zamiast nich
       // najbliższy układ (choćby na końcu galaktyki), sektor wokół mnie, mój kwadrat siatki i kwadrat z sąsiednimi.
       const poz = pozycjaTeraz(mojZnacznik());
@@ -663,7 +681,9 @@ export default {
     function cyklPlanety(p) {
       if (!cykle.has(p.nazwa)) {
         cykle.set(p.nazwa, null);
-        api('uklad', undefined, { planeta: p.nazwa }).then((d) => { cykle.set(p.nazwa, d.cykl); odswiez(); }).catch(() => {});
+        // Odmowa łącza (429, api/limity.php): zapomnij po czasie z serwera — przy następnym rysowaniu zapyta znowu.
+        api('uklad', undefined, { planeta: p.nazwa }).then((d) => { cykle.set(p.nazwa, d.cykl); odswiez(); })
+          .catch((e) => { if (e?.ponowZa) setTimeout(() => cykle.delete(p.nazwa), e.ponowZa * 1000); });
       }
       return cykle.get(p.nazwa);
     }
@@ -4034,7 +4054,7 @@ export default {
     window.addEventListener('datapad:alfabet', zmianaAlfabetu);
     document.fonts?.addEventListener('loadingdone', krojGotowy);
     ramka = requestAnimationFrame(klatka);
-    const odpytywanie = setInterval(pobierzPozycje, 15000);
+    const odpytywanie = setInterval(pobierzPozycje, odstep(15000)); // co 15 s premium, 30 s gracz (api/limity.php)
     // Pamięć widoku na czas logowania (sessionStorage, klucz konta; wylogowanie czyści — js/system.js).
     const kluczWidoku = `hololink.mapa.widok.${ctx.uzytkownik?.id ?? ctx.uzytkownik?.postac ?? ''}`;
     let widokGotowy = false;

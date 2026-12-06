@@ -812,7 +812,11 @@ html.z-tlem #ekran::before {
 .mapa-ttd-wykres-podpowiedz i.wynik, .mapa-ttd-legenda-wykresu i.wynik { border-radius: 50%; background: var(--tekst); box-shadow: 0 0 0 2px #0a1114; }
 .mapa-ttd-legenda-wykresu { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--tekst-slaby); margin-bottom: 6px; }
 .mapa-ttd-kursy { margin-top: 4px; }
-.mapa-ttd-kursy summary { cursor: pointer; }
+.mapa-ttd-kursy summary, .mapa-ttd-kapitanowie summary { cursor: pointer; }
+.mapa-ttd-kapitanowie .lista { max-height: 260px; overflow-y: auto; }
+.mapa-ttd-kapitanowie .lista li { display: flex; align-items: center; gap: 10px; }
+.mapa-ttd-kapitanowie .lista li > div { min-width: 0; }
+.mapa-ttd-kapitanowie .lista .przycisk { flex: none; }
 @media (max-width: 760px) {
   .mapa-ttd-przycisk { min-width: 0; padding: 5px 7px; }
   .mapa-ttd-przycisk > span:last-child { display: none; }

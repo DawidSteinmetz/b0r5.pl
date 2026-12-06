@@ -11,6 +11,19 @@ export class BladSieci extends Error {
   }
 }
 
+// Poziom łącza (api/limity.php, nagłówek X-Lacze): gość, gracz albo premium (też MG). Odświeżanie w tle
+// mnoży się przez ten mnożnik — gracz odpytuje dwa razy rzadziej, gość trzy razy, premium z pełną prędkością.
+// Zapamiętany w przeglądarce, żeby pętle odświeżania od pierwszej chwili szły w tempie konta.
+const MNOZNIK_LACZA = { premium: 1, gracz: 2, gosc: 3 };
+let lacze = (() => { try { return localStorage.getItem('hololink-lacze') || 'gracz'; } catch { return 'gracz'; } })();
+export const poziomLacza = () => lacze;
+export const odstep = (ms) => ms * (MNOZNIK_LACZA[lacze] ?? 2);
+function ustawLacze(poziom) {
+  if (!poziom || poziom === lacze || !(poziom in MNOZNIK_LACZA)) return;
+  lacze = poziom;
+  try { localStorage.setItem('hololink-lacze', poziom); } catch { /* bez pamięci */ }
+}
+
 // Zapytania w toku (bez cyklicznego tła sceny) — ekran ładowania aplikacji czeka, aż spadną do zera.
 const TLO = new Set(['scena', 'bitwa_stan', 'desant_stan', 'kokpit_stan', 'kokpit_oslony', 'kokpit_reaktor', 'kokpit_biblioteka', 'kokpit_nawigacja', 'kokpit_maszynownia', 'kokpit_uzbrojenie', 'powiadomienia_przeczytane']); // zapytania w tle: bez wskaźnika ładowania
 const sluchacze = new Set();
@@ -52,6 +65,7 @@ async function zapytanie(akcja, dane, parametry) {
   } catch {
     throw new BladSieci('Brak połączenia z holonetem. Sprawdź nadajnik.', 0);
   }
+  ustawLacze(odp.headers.get('X-Lacze'));
   ustawSwiat(odp.headers.get('X-Swiat'));
   ustawZegar(odp.headers.get('X-Zegar')); // zegar świata instancji; bez nagłówka — czas realny
   ustawDateSerwera(odp.headers.get('Date'));
@@ -66,6 +80,8 @@ async function zapytanie(akcja, dane, parametry) {
   if (!odp.ok || !json) {
     const b = new BladSieci(json?.blad || 'Węzeł holonetu nie odpowiada. Spróbuj ponownie.', odp.status);
     b.problemy = json?.problemy || [];
+    // 429: limit łącza (api/limity.php). Pętle odświeżania i tak łapią błąd i spróbują w następnym kroku.
+    if (odp.status === 429) b.ponowZa = Number(json?.ponow_za) || Number(odp.headers.get('Retry-After')) || 5;
     if (odp.status === 401) window.dispatchEvent(new CustomEvent('datapad:sesja-wygasla'));
     throw b;
   }

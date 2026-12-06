@@ -461,10 +461,11 @@ function wywiad_rola(array $f, string $uid): ?string
     return null;
 }
 
+// Spółki NPC ze statystykami liczonymi z branży i kursu (api/firmy_npc.php) — tylko do odczytu, nie zapisywać.
 function wywiad_firmy(): array
 {
     $w = [];
-    foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) $w[(string) $f['id']] = $f;
+    foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) $w[(string) $f['id']] = firma_npc_uzupelnij($f);
     return $w;
 }
 
@@ -810,6 +811,14 @@ function wywiad_migawka(string $kat, array $cel): array
     try {
         switch ($kat) {
             case 'finanse':
+                if ($npc = $cel['firma']['npc'] ?? null) {
+                    $wiersze[] = wy_w('Obrót roczny (szacunek)', (int) $npc['obrot_rok'], 1, true);
+                    $wiersze[] = wy_w('Marża', number_format($npc['marza_pct'], 1, ',', '') . '%', 2);
+                    $wiersze[] = wy_w('Wynik roczny', (int) $npc['zysk_rok'], 2, true);
+                    $wiersze[] = wy_w('Zadłużenie', (int) $npc['dlug'], 3, true);
+                    $wiersze[] = wy_w('Kurs i wartość giełdowa', $npc['symbol'] . ' ' . number_format($npc['kurs'], 2, ',', ' ') . ' kr, razem ' . wy_kr($npc['kapitalizacja']), 1);
+                    $wiersze[] = wy_w('Wycena wewnętrzna zarządu', number_format($npc['kurs_bazowy'], 2, ',', ' ') . ' kr za akcję', 5);
+                }
                 $klucz = $cel['typ'] === 'firma' ? 'f:' . $cel['id'] : $cel['id'];
                 $bank = wczytaj('bank', bank_pusty());
                 $konto = $bank['konta'][$klucz] ?? null;
@@ -918,6 +927,10 @@ function wywiad_migawka(string $kat, array $cel): array
 
             case 'kompetencje':
                 $osoby = [];
+                if ($m = $cel['firma']['npc']['menedzer'] ?? null) {
+                    $tabele[] = wy_t($m['imie'] . ' (' . $m['funkcja'] . ')', ['Cecha', 'Wartość'],
+                        array_map(fn($k, $v) => [STATYSTYKI[$k] ?? $k, (int) $v . ' / 10'], array_keys($m['statystyki'] ?? []), array_values($m['statystyki'] ?? [])), 2);
+                }
                 if ($cel['typ'] === 'firma') {
                     if (ttd_kapitanowie_dostepni()) {
                         $q = $db->prepare('SELECT k.osoba_id, p.nazwa FROM ttd_kapitanowie k JOIN podmioty p ON p.id = k.osoba_id WHERE k.firma_id = ? AND k.zwolniony = 0');
@@ -947,11 +960,11 @@ function wywiad_migawka(string $kat, array $cel): array
                 foreach ($firmy as $f) {
                     $w = [];
                     foreach ($f['dane']['flota'] ?? [] as $s) {
-                        $kap = ttd_kapitanowie_dostepni() ? (ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? ''))['imie'] ?? '') : '';
+                        $kap = isset($s['kapitan_npc']) ? $s['kapitan_npc'] : (ttd_kapitanowie_dostepni() ? (ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? ''))['imie'] ?? '') : '');
                         $w[] = [(string) ($s['nazwa'] ?? ''), (string) ($s['klasa'] ?? ''), number_format((float) ($s['ladownosc'] ?? 0), 0, ',', ' ') . ' t', (string) ($s['stan'] ?? ''), $kap ?: '—'];
                     }
-                    $wiersze[] = wy_w('Liczba statków — ' . $f['nazwa'], count($w), 1, true);
-                    $tabele[] = wy_t('Flota — ' . $f['nazwa'], ['Statek', 'Klasa', 'Ładowność', 'Stan', 'Kapitan'], $w, 2);
+                    $wiersze[] = wy_w('Liczba statków — ' . $f['nazwa'], (int) ($f['npc']['statkow'] ?? count($w)), 1, true);
+                    $tabele[] = wy_t((isset($f['npc']) ? 'Rozpoznane jednostki — ' : 'Flota — ') . $f['nazwa'], ['Statek', 'Klasa', 'Ładowność', 'Stan', 'Kapitan'], $w, 2);
                 }
                 if (!$firmy) $wiersze[] = wy_w('Flota', 'cel nie dysponuje flotą handlową', 1);
                 break;
@@ -985,6 +998,7 @@ function wywiad_migawka(string $kat, array $cel): array
                 break;
 
             case 'szlaki':
+                if (!empty($cel['firma']['npc']['kontrakty'])) $tabele[] = wy_t('Stałe kontrakty', ['Skąd', 'Dokąd', 'Towar', 'Ilość', 'Wygasa'], $cel['firma']['npc']['kontrakty'], 2);
                 $fid = $cel['typ'] === 'firma' ? $cel['id'] : (string) ($cel['firma']['id'] ?? '');
                 if ($fid !== '' && tabela_sql_dostepna('ttd_trasy')) {
                     $sql = 'SELECT t.id, t.statek_id, t.towar, t.ilosc_t, t.oplata_kr_t, t.status' . (ttd_kol_powrot() ? ', t.p_towar, t.p_ilosc_t' : '') . ', a.nazwa AS a_nazwa, b.nazwa AS b_nazwa FROM ttd_trasy t
@@ -1035,7 +1049,8 @@ function wywiad_migawka(string $kat, array $cel): array
             case 'gospodarka':
                 $f = $cel['firma'];
                 $d = $f['dane'];
-                $wiersze[] = wy_w('Profil działalności', (string) ($f['profil'] ?? ''), 1);
+                $wiersze[] = wy_w('Profil działalności', (string) ($f['npc']['branza'] ?? $f['profil'] ?? ''), 1);
+                if (isset($f['npc'])) $wiersze[] = wy_w('Zatrudnienie', (int) $f['npc']['zatrudnienie'], 1, true);
                 if (isset($d['ttd']['kredyt'])) $wiersze[] = wy_w('Zadłużenie (kredyt)', (int) $d['ttd']['kredyt'], 2, true);
                 if (function_exists('ttd_koszty_doby')) { $k = ttd_koszty_doby($f); $wiersze[] = wy_w('Koszty stałe na dobę', (int) round($k['razem']), 3, true); }
                 $tabele[] = wy_t('Magazyn', ['Pozycja', 'Ilość'], array_map(fn($m) => [(string) ($m['nazwa'] ?? $m['towar'] ?? ''), (string) ($m['ilosc'] ?? '')], $d['magazyn'] ?? []), 2);
@@ -1064,6 +1079,7 @@ function wywiad_migawka(string $kat, array $cel): array
                     $sk = wczytaj('skrzynki')[$cel['id']]['pliki'] ?? [];
                     $tabele[] = wy_t('Odebrane transmisje', ['Sygnatura', 'Odebrano'], array_map(fn($p) => [(string) $p['sygnatura'], wy_data(strtotime((string) ($p['odebrano'] ?? '')) ?: 0)], array_slice(array_reverse($sk), 0, 10)), 3);
                 }
+                if (isset($cel['firma']['npc'])) $tabele[] = wy_t('Poufna korespondencja zarządu', ['Ustalenie'], [[$cel['firma']['npc']['sprawy'][0]]], 3);
                 if (!$tabele) $wiersze[] = wy_w('Łączność', 'nic nie przechwycono', 1);
                 break;
 
@@ -1099,7 +1115,11 @@ function wywiad_migawka(string $kat, array $cel): array
                         array_filter(wywiad_firmy(), fn($f) => wywiad_rola($f, $cel['id']) !== null))), 3);
                 } elseif ($cel['typ'] === 'firma') {
                     $f = $cel['firma'];
-                    $wiersze[] = wy_w('Profil', (string) ($f['profil'] ?? ''), 1);
+                    $wiersze[] = wy_w('Profil', (string) ($f['npc']['branza'] ?? $f['profil'] ?? ''), 1);
+                    if (isset($f['npc'])) {
+                        $tabele[] = wy_t('Udziałowcy', ['Kto', 'Udział'], $f['npc']['udzialowcy'], 2);
+                        $tabele[] = wy_t('Sprawy, o których firma milczy', ['Ustalenie'], array_map(fn($x) => [$x], $f['npc']['sprawy']), 4);
+                    }
                     $nazwy = array_column(uzytkownicy(), 'postac', 'id');
                     $tabele[] = wy_t('Członkowie', ['Osoba', 'Rola'], array_map(fn($c) => [(string) ($nazwy[$c['uid']] ?? '?'), (string) ($c['rola'] ?? '')], $f['czlonkowie'] ?? []), 2);
                     $tabele[] = wy_t('Załoga i kontrahenci', ['Osoba', 'Funkcja'], array_map(fn($z) => [(string) ($z['imie'] ?? $z['nazwa'] ?? ''), (string) ($z['funkcja'] ?? $z['rola'] ?? '')],
@@ -1606,6 +1626,7 @@ function obsluz_wywiad(string $akcja, bool $post): void
             }
             $gracze = [];
             foreach (uzytkownicy() as $x) if (($x['rola'] ?? '') !== 'mg' && ($x['id'] ?? '') !== $u['id'] && !empty($x['postac'])) $gracze[] = ['id' => (string) $x['id'], 'nazwa' => (string) $x['postac'], 'opis' => (string) ($x['frakcja'] ?? '')];
+            try { firmy_npc_uzgodnij(); } catch (Throwable $e) { dziennik_bledow('firmy_npc_uzgodnij: ' . $e->getMessage()); }
             $firmy = []; $statki = [];
             foreach (wywiad_firmy() as $fid => $f) {
                 $firmy[] = ['id' => (string) $fid, 'nazwa' => (string) $f['nazwa'], 'opis' => (string) ($f['profil'] ?? '')];

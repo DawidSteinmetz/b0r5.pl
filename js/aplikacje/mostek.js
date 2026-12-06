@@ -3,7 +3,7 @@ import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, pulpityKlasy, oprawaPulpitu } from './konsole.js';
-import { scenaISD, OBCHOD_ISD, MYSLIWCE_ISD, pulpitISD } from './mostek_isd.js';
+import { scenaISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD, pulpitISD } from './mostek_isd.js';
 import { przewidzStan, stanRuchomy } from './mostek_ruch.js';
 // Ikonka doku „Nadaj uprawnienia” (klucz) — przydział załogi do pulpitów.
 // Nazwa stanowiska do wyświetlenia: pulpit ISD z nazwą (L1 · Reaktor główny), inne bez zmian.
@@ -235,7 +235,9 @@ export default {
       const eskadry = [...new Set(klucze.map((n) => Math.ceil(n / 3)))];
       // okręt ISD: przydział do pulpitów nowego mostka (L1…PP6); każdy obsługuje mechanikę swojej konsoli
       const isd = klasaOkretu(stan) === 'ISD_I';
-      return { pulpity: isd ? [...OBCHOD_ISD] : pulpity(stan).filter((p) => p !== 'Klucz' && p !== 'Eskadra'), mysliwce: [...eskadry.map((n) => `Eskadra ${n}`), ...klucze.map((n) => `Klucz ${n}`)] };
+      // ISD: zawsze 6 eskadr i 18 kluczy (pulpity pilotów), także poza symulacją, gdy okręt nie podaje kluczy
+      return { pulpity: isd ? [...OBCHOD_ISD] : pulpity(stan).filter((p) => p !== 'Klucz' && p !== 'Eskadra'),
+        mysliwce: isd ? [...MYSLIWCE_ISD] : [...eskadry.map((n) => `Eskadra ${n}`), ...klucze.map((n) => `Klucz ${n}`)] };
     }
 
     function rysujAdmin(st) {
@@ -309,8 +311,9 @@ export default {
       // Błąd rysowania konsoli nie może zostawić pustego mostka: pokazuje się zamiast pulpitu.
       // Nowy mostek ISD: strzałki sceny chodzą obchodem mostka (L1…L6, P6…P1, PP1…PP4, LP4…LP1).
       const zmienIsd = (d) => {
-        const i = OBCHOD_ISD.indexOf(pulpitIsd);
-        pulpitIsd = OBCHOD_ISD[(i + d + OBCHOD_ISD.length) % OBCHOD_ISD.length];
+        // obchód: mostek, potem eskadry i klucze TIE (OBCHOD_PELNY)
+        const i = OBCHOD_PELNY.indexOf(pulpitIsd);
+        pulpitIsd = OBCHOD_PELNY[(i + d + OBCHOD_PELNY.length) % OBCHOD_PELNY.length];
         rysujMostek();
       };
       let ekran;

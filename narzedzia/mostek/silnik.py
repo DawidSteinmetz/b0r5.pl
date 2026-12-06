@@ -510,7 +510,7 @@ NASTAWY = {
     **{'pokr_' + s: 1.0 for s in SEKTORY},
     **{k: 0.0 for k in SYNC_OSLON},
     'przydz_tl': 0.5, 'przydz_jon': 0.5, 'przydz_sil': 0.5, 'przydz_os': 1.0, 'przydz_hiper': 0.0,
-    'moc_przedni': 0.5, 'moc_zapas': 0.5, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
+    'moc_przedni': 0.5, 'moc_przedni_1': 0.5, 'moc_przedni_2': 0.5, 'moc_zapas': 0.5, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
     'czest_bazowa': 0.5, 'rez_salwa': 0.0, 'rez_awaryjna': 0.0, 'uzbr_min': 0.0, 'uzbr_max': 1.0, 'gen_min': 0.0, 'gen_max': 1.0,
     'sync_przedni_pr': 0.0, 'sync_zapas_sil': 0.0, 'sync_uzbr_tl_l': 0.0, 'sync_uzbr_tl_p': 0.0, 'sync_gen_sil': 0.0, 'sync_gen_os': 0.0,
     'sync_uzbr_glowny': 0.0, 'sync_glowny_pom': 0.0, 'sync_glowny_gen': 0.0, 'sync_gen_glowny': 0.0,
@@ -551,7 +551,7 @@ NASTAWY = {
 }
 GRUPY_WYROWNANIA = {
     'baterie': ('przydz_tl', 'przydz_jon', 'rez_salwa'),
-    'reaktory': ('moc_przedni', 'moc_zapas', 'uzbr_min', 'uzbr_max', 'gen_min', 'gen_max'),
+    'reaktory': ('moc_przedni', 'moc_przedni_1', 'moc_przedni_2', 'moc_zapas', 'uzbr_min', 'uzbr_max', 'gen_min', 'gen_max'),
     'dystrybucja': ('przydz_tl', 'przydz_jon', 'przydz_sil', 'przydz_os', 'przydz_hiper', 'rez_salwa', 'rez_awaryjna'),
     'oslony': tuple('pokr_' + s for s in SEKTORY),
     'turbolasery': ('tl_hz_max_l', 'tl_hz_min_l', 'tl_hz_max_p', 'tl_hz_min_p') + tuple('pd_kat_' + g for g in GRUPY_PD),

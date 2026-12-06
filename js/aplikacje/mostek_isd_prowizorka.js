@@ -162,6 +162,15 @@ DEF.P2 = REAKTOR_POM(8, 'Reaktor osłon', 1800, '60 × 30', 'Przedni reaktor pom
     ['SYNC GEN\n→ OSŁONY', 'synchronizacja generatora z konsolą osłon'], ['SYNC\nZ RDZENIEM', 'synchronizacja reaktora głównego z reaktorami pomocniczymi'],
     ['WZM. LEWA\nBURTA', 'wzmocnij zasilanie lewej burty'], ['WZM. PRAWA\nBURTA', 'wzmocnij zasilanie prawej burty'],
     ['WYRÓWNAJ\nREAKTORY', 'wyrównaj obciążenie reaktorów'], ['WYRÓWNAJ\nMOC', 'wyrównaj dystrybucję mocy'], ['ZASIL OBA\nGENERATORY', , 'zasilanie obu generatorów osłon (nowe)']]);
+// Reaktor osłon ma dwa ogniwa po 30 × 30 lampek (maks. 900 Hz każde, razem 1800): dwa ekrany i dwa suwaki mocy
+// (nastawy moc_przedni_1 / _2; moc_przedni — ich średnia, z niej liczy silnik walki). Przydział mocy dla osłon (SP)
+// zjeżdża na fader dolnej płyty (mostek_isd_warstwy.js).
+Object.assign(DEF.P2.el, {
+  E1: ['ogniwo 1: siatka 30 × 30 lampek (maks. 900 Hz) — świeci tyle, ile mocy'],
+  E2: ['ogniwo 2: siatka 30 × 30 lampek (maks. 900 Hz) — świeci tyle, ile mocy'],
+  SL: ['moc ogniwa 1 (0–900 Hz)'], S2: ['moc ogniwa 2 (0–900 Hz)'],
+});
+DEF.P2.reaktor.ogniwa = { hz: 900, siatka: '30 × 30', nastawy: ['moc_przedni_1', 'moc_przedni_2'], razem: 'moc_przedni' };
 DEF.P3 = REAKTOR_POM(9, 'Reaktor awaryjny silników', 900, '30 × 30', 'Zapasowy reaktor silników', 'suwak: moc zapasowego reaktora silników',
   'wzmocnij zapasowy reaktor silników', ['przydział mocy dla silników', 'suwak: przydział mocy dla silników jonowych'],
   [['rozdział rdzenia: silniki', 'suwak: rozdział mocy rdzenia — silniki'], ['rezerwa mocy awaryjnej', 'suwak: rezerwa mocy awaryjnej'], ['przydział mocy dla hipernapędu', 'suwak: przydział mocy dla hipernapędu']],

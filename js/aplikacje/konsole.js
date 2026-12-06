@@ -928,12 +928,18 @@ function radar(s, st, akcje) {
     return true;
   }).concat(f.nieznane ? szum : []);
   const zagrozenia = (burta) => obce.map((o) => ({ o, w: wzgledem(j, o) })).filter((x) => x.w.burta === burta).sort((a, b) => a.w.d - b.w.d).slice(0, 6);
-  const lista = (burta) => () => h('div', { style: `width:100%;height:100%;overflow:auto;padding:4px;box-sizing:border-box;font-size:max(7px,0.75cqw);text-align:left;color:#cfe;${CZCIONKA}` },
-    h('div', { style: 'color:#ffd7a0;margin-bottom:3px' }, `ZAGROŻENIA ${burta.toUpperCase()} BURTY`),
-    ...zagrozenia(burta).map(({ o, w }) => h('div', { style: 'border-bottom:1px solid rgba(255,255,255,.1);padding:1px 0' },
-      `${'nr' in o ? `${o.strona} ${o.nr} ${o.typ}` : o.nazwa} · ${w.namiar > 0 ? '+' : ''}${w.namiar}° · ${km(w.d)} km`
-      + ('nr' in o && o.v ? ` · ogień za ${mmss(Math.max(0, (w.d - ZASIEG_OGNIA_KM) / o.v))}` : ''))),
-    zagrozenia(burta).length ? null : h('div', { style: 'opacity:.6' }, 'brak'));
+  // Lista zagrożeń: najwyżej 12 linijek na wysokość ekranu (nagłówek + 11 kontaktów), czcionka z wysokości ekranu
+  // (kontener rozmiaru), każdy kontakt w jednej skróconej linii: kto · namiar · odległość · ogień za.
+  const lista = (burta) => () => {
+    const z = zagrozenia(burta), linia = 'height:calc(100cqh / 12);line-height:calc(100cqh / 12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    return h('div', { style: 'width:100%;height:100%;container-type:size;overflow:hidden' },
+      h('div', { style: `width:100%;height:100%;padding:0 3%;box-sizing:border-box;font-size:calc(100cqh / 12 * 0.72);text-align:left;color:#cfe;${CZCIONKA}` },
+        h('div', { style: linia + 'color:#ffd7a0' }, `ZAGROŻENIA ${burta.toUpperCase()} · ${z.length}`),
+        ...z.slice(0, 11).map(({ o, w }) => h('div', { style: linia + 'border-top:1px solid rgba(255,255,255,.1);box-sizing:border-box' },
+          `${'nr' in o ? `${o.typ} ${o.nr}` : o.nazwa} · ${w.namiar > 0 ? '+' : ''}${w.namiar}° · ${km(w.d)} km`
+          + ('nr' in o && o.v ? ` · ${mmss(Math.max(0, (w.d - ZASIEG_OGNIA_KM) / o.v))}` : ''))),
+        z.length ? null : h('div', { style: linia + 'opacity:.6' }, 'brak')));
+  };
   st.progZblizenia = Math.round(100 * N('prog_zblizenia'));
   const progKolizji = 30 * N('prog_kolizji');
   // kurs kolizyjny: najmniejsza odległość w ciągu 120 s ruchu po prostej (względem okrętu) poniżej progu
@@ -1451,9 +1457,16 @@ function mysliwce(s, st, akcje) {
   const nazwyR = { atak: 'atak', ochrona: 'ochrona', patrol: 'patrol', skan: 'skan' };
   const wymagaj = (fn) => () => (wybrany ? fn(wybrany) : akcje.komunikat('Najpierw wybierz klucz (lampka „Klucz N”; drugie dotknięcie — zbliżenie).'));
   const strona = (od, doN) => klucze.filter((k) => k.nr >= od && k.nr <= doN);
-  const kolejka = (od, doN, opis) => () => h('div', { style: `padding:3px 5px;font-size:max(7px,0.72cqw);color:#cfe;text-align:left;width:100%;${CZCIONKA}` },
-    `${opis}: ` + (strona(od, doN).filter((k) => k.stan === 'hangar' && k.start_za_s != null).sort((a, b) => a.start_za_s - b.start_za_s)
-      .map((k) => `K${k.nr} ${mmss(k.start_za_s)}`).join(' · ') || 'pusta'));
+  // kolejka taśmociągu: jak lista zagrożeń — najwyżej 12 linijek na wysokość ekranu (nagłówek + 11 kluczy)
+  const kolejka = (od, doN, opis) => () => {
+    const kl = strona(od, doN).filter((k) => k.stan === 'hangar' && k.start_za_s != null).sort((a, b) => a.start_za_s - b.start_za_s);
+    const linia = 'height:calc(100cqh / 12);line-height:calc(100cqh / 12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    return h('div', { style: 'width:100%;height:100%;container-type:size;overflow:hidden' },
+      h('div', { style: `width:100%;height:100%;padding:0 3%;box-sizing:border-box;font-size:calc(100cqh / 12 * 0.72);color:#cfe;text-align:left;${CZCIONKA}` },
+        h('div', { style: linia + 'color:#ffd7a0' }, `${opis.toUpperCase()} · ${kl.length}`),
+        ...kl.slice(0, 11).map((k) => h('div', { style: linia + 'border-top:1px solid rgba(255,255,255,.1);box-sizing:border-box' }, `klucz ${k.nr} · start za ${mmss(k.start_za_s)}`)),
+        kl.length ? null : h('div', { style: linia + 'opacity:.6' }, 'pusta')));
+  };
   const startStrony = (od, doN) => () => {
     const k = wHangarze(strona(od, doN))[0];
     if (k) doKlucza(akcje, k, 'start', 'Myśliwce'); else akcje.komunikat('Na tym pokładzie nie ma klucza czekającego na start.');

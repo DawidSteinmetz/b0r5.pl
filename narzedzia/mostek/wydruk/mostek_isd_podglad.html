@@ -19,12 +19,12 @@
 <div id="log"></div>
 <script type="module">
 // Podgląd nowego mostka ISD bez serwera: udawany okręt (nastawy, moc rdzenia), rozkazy zmieniają stan lokalnie.
-import { scenaISD, OBCHOD_ISD, MYSLIWCE_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
+import { scenaISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
 import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
 import { przewidzStan } from '../../../js/aplikacje/mostek_ruch.js';
 
 const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, kurs_cel: 45, v: 0.15, v_cel: 0.2, v_maks: 5.666, obrot_deg_min: 30, ster: true, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
-  nastawy: { sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 1, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2 }, wzmocnienia: {},
+  nastawy: { sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 1, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2, moc_przedni: 0.55, moc_przedni_1: 0.7, moc_przedni_2: 0.4 }, wzmocnienia: {},
   generatory: [{ id: 1, kod: 'oslona_1', hz_zadane: 1800, hz_osiagane: 1800, n: 3600, siatka_k: 60, obciazenie_proc: 35, auto: true, martwe: 12 }, { id: 2, kod: 'oslona_2', hz_zadane: 900, hz_osiagane: 900, n: 3600, siatka_k: 60, obciazenie_proc: 72, auto: false, martwe: 40 }], stopnie: [3600, 1800, 1200, 900],
   zasil: { sil: 0.9, zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1,
     budzet_os: 24, budzet_bron: 24, budzet_sil: 24, budzet_podst: 8, nom_W: 7.73e24 } };
@@ -36,6 +36,9 @@ const STANY = ['w_locie', 'w_locie', 'gotowy', 'hangar', 'powrot', 'hangar'];
 for (let nr = 1; nr <= 18; nr++) s.klucze.push({ id: 100 + nr, nr, strona: 'imperium', typ: 'TIE_LN', maszyna: 'TIE/ln', maszyny: nr % 3 ? 4 : 3,
   ranga: ['kadet', 'standard', 'as'][nr % 3], stan: STANY[nr % 6], start_za_s: STANY[nr % 6] === 'hangar' ? 30 * nr : null, rozkaz: 'patrol',
   hz: 120, x: 2 * Math.sin(nr), y: 2 * Math.cos(nr), kurs: 20 * nr, v: 0.1 });
+// wrogie klucze X-wing po obu burtach (listy zagrożeń L6)
+for (let nr = 1; nr <= 16; nr++) s.klucze.push({ id: 300 + nr, nr, strona: 'rebelia', typ: 'X-wing', maszyna: 'X-wing', maszyny: 4, ranga: 'standard', stan: 'w_locie',
+  x: (nr % 2 ? -1 : 1) * (3 + nr), y: 4 + nr * 0.7, kurs: nr % 2 ? 90 : 270, v: 0.2, hz: 110 });
 // Udawany układ dla L6 (jak lot_reczny_uklad_do_widoku): km względem okrętu, oś y na północ; okręt 2,4 mln km od Coruscant.
 const tu = [148.1e6, 31.2e6], wzgl = (x, y) => [x - tu[0], y - tu[1]];
 s.uklad = { tu, slonce: { k: wzgl(0, 0), r_km: 650000, studnia_km: 13e6 }, krawedz_km: 7.5e9, autopilot: null, orbita_planety_id: null,
@@ -70,7 +73,7 @@ const akcje = {
     rysuj();
   },
 };
-const zmien = (k) => { const kol = MYSLIWCE_ISD.includes(id) ? MYSLIWCE_ISD : OBCHOD_ISD, i = kol.indexOf(id); id = kol[(i + k + kol.length) % kol.length]; rysuj(); };
+const zmien = (k) => { const kol = OBCHOD_PELNY, i = kol.indexOf(id); id = kol[(i + k + kol.length) % kol.length]; rysuj(); };
 function rysuj() {
   const pasek = document.getElementById('pasek');
   pasek.replaceChildren(...[...OBCHOD_ISD, ...MYSLIWCE_ISD].map((x) => Object.assign(document.createElement('button'),

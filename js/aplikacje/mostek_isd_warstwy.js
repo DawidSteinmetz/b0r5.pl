@@ -72,11 +72,13 @@ const barwy = (o) => Object.fromEntries(Object.entries(o).flatMap(([b, k]) => k.
 
 // Reaktor (grafika L1 — L1 i reaktory pomocnicze P1–P3): trzy fadery z lampkami, suwak, duży ekran rdzenia, suwak,
 // po prawej ekran E3 i siatka 15 lampek żył (5 × 3); na dole klawisze w grupach, przełącznik z lampką, dwie osłony.
-function ukladReaktora(kolumny) {
+function ukladReaktora(kolumny, { ogniwa = false } = {}) {
   const el = { F1: R(450, 380, 80, 690), F2: R(600, 380, 80, 690), F3: R(750, 380, 80, 690),
     A1: O(560, 1160, 46), A2: O(720, 1160, 46),
     SL: R(930, 390, 120, 830), E1: R(1110, 350, 900, 900), SP: R(2070, 390, 120, 830),
     E3: R(2490, 355, 660, 420) };
+  // dwa ogniwa (P2): dwa ekrany 600 × 600, każdy ze swoim suwakiem mocy po zewnętrznej stronie; SP — fader na dole
+  if (ogniwa) { delete el.SP; Object.assign(el, { SL: R(920, 390, 120, 830), E1: R(1070, 505, 600, 600), E2: R(1700, 505, 600, 600), S2: R(2330, 390, 120, 830) }); }
   for (let i = 0; i < 15; i++) el[`G${i + 1}`] = O(2480 + (i % 5) * 170, 880 + Math.floor(i / 5) * 140, 46);
   return dol(el, [...kolumny, null, ['T:T', 'L:L'], ['R:R1'], ['R:R2']]);
 }
@@ -93,7 +95,7 @@ export const WARSTWY_ISD = {
     strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K3'], null, ['K1', 'K6'], ['K7', null], null, ['K5', 'K8'], ['K9', null], null, ['K4', null]]),
     klawisze: barwy({ zielony: 'B1', czerwony: 'B2', blekitny: 'K2 K3', bursztyn: 'K1 K6 K7', granat: 'K5 K8 K9', bialy: 'K4' }) },
   P2: { obudowa: 'podwojna',
-    strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K9'], null, ['K1', 'K5'], ['K6', null], null, ['K7', 'K8'], null, ['K3', 'K4']]),
+    strefy: ukladReaktora([['B1', 'B2'], null, ['F:SP'], null, ['K2', 'K9'], null, ['K1', 'K5'], ['K6', null], null, ['K7', 'K8'], null, ['K3', 'K4']], { ogniwa: true }), dodatkowe: { E2: 'ekran', S2: 'suwak' },
     klawisze: barwy({ zielony: 'B1', czerwony: 'B2', blekitny: 'K2 K9', bursztyn: 'K1 K5 K6', granat: 'K7 K8', bialy: 'K3 K4' }) },
   P3: { obudowa: 'podwojna',
     strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K8'], ['K9', null], null, ['K1', null], null, ['K6', 'K7'], null, ['K3', 'K4'], ['K5', null]]),

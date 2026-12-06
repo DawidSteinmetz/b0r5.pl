@@ -17,6 +17,8 @@ import { UZBROJENIE } from './pulpity_uklady.js';
 import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET, ukladTelefonu } from './mostek_isd_warstwy.js';
 
 export { PULPITY_ISD, OBCHOD_ISD, MYSLIWCE_ISD };
+// Obchód ze strzałkami: mostek (ściana, doki), potem pulpity pilotów — eskadry i klucze TIE — i z powrotem do L1.
+export const OBCHOD_PELNY = [...OBCHOD_ISD, ...MYSLIWCE_ISD];
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
 export const pulpitISD = (id) => PROW[id] || PO_ID[id] || PULPITY_MYSLIWCOW[id] || null;
 // Pulpit z gotowym tłem (TLA_ISD — 24 grafiki: 12 podwójnych 3840×2160, 12 pojedynczych telefonowych 2160×4680; strefy
@@ -36,8 +38,10 @@ const Z_TLEM = Object.fromEntries(OBCHOD_ISD.map((id) => {
 for (const [id, w] of Object.entries(WARSTWY_ISD)) {
   const z = Z_TLEM[id], ob = OBUDOWY_ISD[w.obudowa];
   if (!z || !ob) continue;
+  // elementy spoza grafiki pulpitu (np. drugi ekran i suwak ogniwa P2) — opis z definicji pulpitu
+  const dod = Object.entries(w.dodatkowe || {}).map(([kod, r]) => ({ kod, r, opis: PROWIZORKA_ISD[id]?.elementy.find((e) => e.kod === kod)?.opis || kod }));
   Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true, obudowa: w.obudowa,
-    elementy: z.elementy.filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
+    elementy: [...z.elementy, ...dod].filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
 }
 // Pulpity pilotów (klucze i eskadry, mostek_isd_mysliwce.js): bez grafiki, zawsze telefonowe na obudowie pojedynczej.
 for (const [id, p] of Object.entries(PULPITY_MYSLIWCOW)) {
@@ -527,6 +531,24 @@ for (const [id, r] of Object.entries(REAKTORY_POM)) {
   const L1 = WIAZANIA.L1.e;
   WIAZANIA[id] = { e: { ...ZYLY_GLOWNE, A1: L1.A1, A2: L1.A2, L: L1.L, E3: L1.E3,
     E1: (j, s, w) => ({ ekran: () => siatkaMocy(r, wartoscSuwaka(w[r.suwak])) }) } };
+  // dwa ogniwa (P2): ekran i suwak każdego ogniwa; razem (średnia) idzie do nastawy reaktora, z której liczy silnik
+  const o = r.ogniwa;
+  if (o) {
+    const nast = (j, st, akcje) => {
+      const n = nastawyKonsoli(j, st, akcje, 'Reaktory');
+      const v = (k) => (j.nastawy && k in j.nastawy) || st.nastawyCzeka?.[k] ? n.N(k) : n.N(o.razem);   // przed nową nastawą — moc reaktora
+      return { n, v };
+    };
+    o.nastawy.forEach((k, i) => {
+      const ekran = i ? 'E2' : 'E1', suwak = i ? 'S2' : 'SL';
+      WIAZANIA[id].e[ekran] = (j, s, w, akcje, st) => { const { v } = nast(j, st, akcje); return { ekran: () => siatkaMocy(o, v(k)) }; };
+      WIAZANIA[id].e[suwak] = (j, s, w, akcje, st) => {
+        const { n, v } = nast(j, st, akcje);
+        return { poz: v(k), etykieta: `ogniwo ${i + 1}: ${Math.round(v(k) * o.hz)} Hz`,
+          ustawPoz: (x) => { const inne = v(o.nastawy[1 - i]); n.ustaw(k, x); n.ustaw(o.razem, (x + inne) / 2); } };
+      };
+    });
+  }
 }
 
 // Obrona punktowa (LP1–LP6, PP1–PP6): ekran — wycinek burty z 5 działkami (pozycje z danych gry) i ich stożkami ognia;
@@ -1107,9 +1129,9 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-scena.warstwy { background: #000; }
 .isd-pulpit.warstwy > .isd-obudowa { z-index: 0; }
 .isd-tlo-tel { background-size: cover; background-position: center; }
-/* telefon: strzałki obchodu na dole po bokach, małe — nie zasłaniają siatki */
-.isd-scena.telefon .isd-strzalka { top: auto; bottom: 0; transform: none; flex-direction: row; width: auto; padding: 4px 10px; gap: 6px; }
-.isd-scena.telefon .isd-strzalka b { font-size: 20px; }
+/* strzałki obchodu zawsze w tym samym miejscu (każdy pulpit, poziomy i telefon): na dole po bokach, małe */
+.isd-scena .isd-strzalka { top: auto; bottom: 0; transform: none; flex-direction: row; width: auto; padding: 4px 10px; gap: 6px; }
+.isd-scena .isd-strzalka b { font-size: 20px; }
 .isd-pulpit.warstwy > .isd-el { z-index: 1; background: transparent; }
 .isd-el.wa { overflow: visible; contain: layout; }
 .isd-wa-sprite { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -1393,7 +1415,7 @@ function budujScene(isd) {
       // kliknięcia (wciśnięty element znikał z DOM przed puszczeniem myszy).
       if (inny || !lewa.firstChild) {
         tytul.textContent = `${p.id} · ${p.nazwa}`;
-        const kol = MYSLIWCE_ISD.includes(p.id) ? MYSLIWCE_ISD : OBCHOD_ISD, i = kol.indexOf(p.id);
+        const kol = OBCHOD_PELNY, i = kol.indexOf(p.id);
         const sasiad = (d) => kol[(i + d + kol.length) % kol.length];
         lewa.replaceChildren(h('b', '‹'), h('span', sasiad(-1)));
         prawa.replaceChildren(h('b', '›'), h('span', sasiad(1)));

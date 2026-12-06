@@ -215,9 +215,36 @@ const kmsTekst = (v) => `${Math.round(Math.max(0, v) * SKALA).toLocaleString('pl
 // Ekran silnika: siatka 30 × 30 okrągłych lampek (jak rdzeń reaktora) — świeci tyle lampek, ile ciągu daje silnik
 // (bieżący ciąg × 900, od dołu, wiersz po wierszu); lampki między ciągiem bieżącym a nastawionym tlą się bursztynem
 // (nastawa, do której silnik jeszcze nie doszedł — np. przy słabym zasilaniu). Bez napisów — same światełka.
+// Ruch okrętu → obciążenie silników. Prędkość: j.v z serwera, a gdy jej nie ma (lot automatem, stary lot do planety) —
+// szacunek z tego, jak szybko zmienia się pozycja w układzie albo odległość do celu autopilota (czas realny × tempo świata).
+// Obciążenie = prędkość / prędkość maksymalna; cel (bursztyn) = prędkość, do której prowadzi ciąg / maksymalna.
+const HIST_RUCHU = new Map();
+function predkoscKms(j) {
+  const v = Math.max(0, (j.v || 0) * SKALA), t = performance.now(), tempo = j.ruch?.tempo || 1;
+  const h = HIST_RUCHU.get(j.id) || {}, p = j.lot?.uklad_km, km = autopilotJ(j, {})?.km;
+  let est = h.est || 0;
+  if (h.t != null) {
+    const dt = ((t - h.t) / 1000) * tempo;
+    const d = p && h.p ? Math.hypot(p[0] - h.p[0], p[1] - h.p[1]) : km != null && h.km != null ? Math.abs(h.km - km) : null;
+    if (d != null && d > 0 && dt > 0.5) est = d / dt;
+  }
+  if (h.t == null || (p && h.p && (p[0] !== h.p[0] || p[1] !== h.p[1])) || (km != null && km !== h.km)) HIST_RUCHU.set(j.id, { t, p, km, est });
+  return v > 0 ? v : est;
+}
+export function obciazenieSilnikow(j) {
+  const vMaks = (j.ruch?.v_maks || j.v_maks || 0) * SKALA;
+  if (!vMaks) return { obc: 0, cel: 0, v: 0, vMaks: 0 };
+  const v = predkoscKms(j), vCel = Math.max(0, (j.v_cel ?? j.ruch?.cel ?? 0) * SKALA);
+  return { obc: Math.min(1, v / vMaks), cel: Math.min(1, vCel / vMaks), v, vMaks };
+}
+
 function ekranSilnika(j, z) {
-  const zad = ciagSil(j, z);
-  const biez = Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
+  // Nastawa: ciąg zadany silnika (pod autopilotem — prędkość, do której prowadzi autopilot); bieżący: ile wynika z ruchu
+  // okrętu (prędkość / maksymalna), rozłożony na silniki w proporcji nastaw (silnik ze słabszą nastawą daje mniej).
+  const r = obciazenieSilnikow(j), naW = ['L', 'S', 'P'].map((x) => ciagSil(j, x)), maks = Math.max(...naW);
+  const zad = j.autopilot || maks < 0.005 ? Math.max(r.cel, r.obc) : ciagSil(j, z);
+  const udzial = maks >= 0.005 && !j.autopilot ? ciagSil(j, z) / maks : 1;
+  const biez = r.vMaks ? Math.min(1, r.obc * udzial) : Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
   const K = 30, n = K * K, wl = Math.round(biez * n), nast = Math.round(zad * n), GORA = 0;
   const c = h('canvas', { width: K * 10, height: K * 10 }), g = c.getContext('2d');
   g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
@@ -542,6 +569,108 @@ for (const [id, r] of Object.entries(REAKTORY_POM)) {
     });
   }
 }
+
+// ------------------------------------------------------------------------------------------- dopięcia
+// Elementy, które nie miały wiązania ze starą konsolą. Tam, gdzie jest mechanika — jej nastawy i rozkazy; nowe
+// przełączniki to nastawy okrętu (BITWA_NASTAWY: zapis na serwerze, widać je na każdym pulpicie, silnik ich jeszcze nie
+// liczy — mówi o tym podpowiedź).
+const NK = (pulpit) => (j, st, akcje) => nastawyKonsoli(j, st, akcje, pulpit);
+const przel = (pulpit, k, opisWl, opisWyl, nowe = true) => (j, s, w, akcje, st) => {
+  const n = NK(pulpit)(j, st, akcje), wl = n.N(k) >= 0.5;
+  return { wl, etykieta: `${wl ? opisWl : opisWyl}${nowe ? ' · nastawa okrętu (bez skutku w silniku walki)' : ''}`, klik: () => n.ustaw(k, wl ? 0 : 1) };
+};
+const zKlawisza = (tekst, napis, extra = {}) => (j, s, w) => (w[tekst] ? { ...w[tekst], napis, ...extra } : null);
+
+// Reaktory pomocnicze: START / STOP / WŁ-WYŁ i awaryjny zrzut ciepła — moc reaktora (jego nastawy) do zera albo z powrotem
+// do wartości sprzed zatrzymania (pamięć pulpitu; bez pamięci — połowa mocy).
+const MOC_POM = { P1: ['uzbr_max'], P2: ['moc_przedni_1', 'moc_przedni_2', 'moc_przedni'], P3: ['moc_zapas'] };
+for (const [id, klucze] of Object.entries(MOC_POM)) {
+  const e = WIAZANIA[id]?.e;
+  if (!e) continue;
+  const stan = (j, st, akcje) => { const n = NK('Reaktory')(j, st, akcje); return { n, moc: Math.max(...klucze.map((k) => n.N(k))) }; };
+  const stop = (j, st, akcje) => { const { n, moc } = stan(j, st, akcje);
+    if (moc > 0.001) (st.mocPrzedStop ||= {})[id] = Object.fromEntries(klucze.map((k) => [k, n.N(k)]));
+    klucze.forEach((k) => n.ustaw(k, 0)); };
+  const start = (j, st, akcje) => { const { n } = stan(j, st, akcje), pam = st.mocPrzedStop?.[id];
+    klucze.forEach((k) => n.ustaw(k, pam?.[k] || 0.5)); };
+  e.B1 = (j, s, w, akcje, st) => { const { moc } = stan(j, st, akcje);
+    return { napis: 'START', wl: moc > 0.001, etykieta: moc > 0.001 ? `reaktor pracuje — ${Math.round(moc * 100)}% mocy` : 'reaktor stoi — START przywraca moc', klik: () => start(j, st, akcje) }; };
+  e.B2 = (j, s, w, akcje, st) => { const { moc } = stan(j, st, akcje);
+    return { napis: 'STOP', wl: moc <= 0.001, etykieta: 'STOP: moc reaktora na 0 (START przywraca)', klik: () => stop(j, st, akcje) }; };
+  e.T = (j, s, w, akcje, st) => { const { moc } = stan(j, st, akcje);
+    return { wl: moc > 0.001, etykieta: moc > 0.001 ? 'reaktor WŁ (dotknij — wyłącz)' : 'reaktor WYŁ (dotknij — włącz)', klik: () => (moc > 0.001 ? stop : start)(j, st, akcje) }; };
+  e.R2 = (j, s, w, akcje, st) => ({ etykieta: 'AWARYJNY ZRZUT CIEPŁA: reaktor stop + wyrównanie obciążenia reaktorów',
+    klik: () => { stop(j, st, akcje); w['wyrównaj obciążenie reaktorów']?.klik?.(); } });
+}
+// P2: zasil oba generatory — ogniwa na równą (większą) moc i cały przydział mocy dla osłon
+WIAZANIA.P2.e.K9 = (j, s, w, akcje, st) => { const n = NK('Reaktory')(j, st, akcje), o1 = n.N('moc_przedni_1'), o2 = n.N('moc_przedni_2'), m = Math.max(o1, o2);
+  const ok = Math.abs(o1 - o2) < 0.01 && n.N('przydz_os') >= 0.99;
+  return { napis: 'ZASIL OBA\nGENERATORY', wl: ok, etykieta: ok ? 'oba generatory osłon zasilane równo' : 'dotknij: ogniwa na równą moc, przydział mocy dla osłon 100%',
+    klik: () => { n.ustaw('moc_przedni_1', m); n.ustaw('moc_przedni_2', m); n.ustaw('moc_przedni', m); n.ustaw('przydz_os', 1); } }; };
+// P3: zasilanie manewrowych i środkowego z zapasowego reaktora
+WIAZANIA.P3.e.K8 = przel('Reaktory', 'zapas_man', 'manewrowe zasilane z zapasowego reaktora', 'zasil manewrowe z zapasowego reaktora');
+WIAZANIA.P3.e.K9 = (j, s, w, akcje, st) => ({ ...przel('Reaktory', 'sync_zapas_sil', 'środkowy silnik zasilany z zapasowego reaktora', 'zasil środkowy silnik z zapasowego reaktora', false)(j, s, w, akcje, st) });
+// L1: Hz rdzenia AUTO — dostrojenie Hz bazowego do zapotrzebowania (najbliższy stopień natywny z zapasem 10%);
+// strojenie AUTO (T) — pulpit stroi sam, gdy zapotrzebowanie odjedzie o stopień; zrzut ciepła — rdzeń na najniższy stopień.
+const hzDoZapotrzebowania = (j) => {
+  const z = j.zasil, baza = j.nastawy?.czest_bazowa ?? 0.5, stopnie = (j.stopnie?.length ? j.stopnie : [900, 1200, 1800, 3600]).slice().sort((a, b) => a - b);
+  if (!z?.zrodla) return null;
+  const potrzeba = baza * 3600 * (z.zapotrzebowanie / z.zrodla) * 1.1;
+  return (stopnie.find((x) => x >= potrzeba) ?? stopnie[stopnie.length - 1]) / 3600;
+};
+WIAZANIA.L1.e.B2 = (j, s, w, akcje, st) => { const n = NK('Reaktory')(j, st, akcje), cel = hzDoZapotrzebowania(j), baza = n.N('czest_bazowa');
+  const ok = cel != null && Math.abs(cel - baza) < 1e-3;
+  return { napis: 'Hz\nAUTO', wl: ok, etykieta: cel == null ? 'brak danych o zapotrzebowaniu' : ok ? `Hz rdzenia zgodne z zapotrzebowaniem (${Math.round(baza * 3600)} Hz)`
+    : `dotknij: Hz rdzenia ${Math.round(baza * 3600)} → ${Math.round(cel * 3600)} (zapotrzebowanie ${Math.round(j.zasil.zapotrzebowanie)} / ${Math.round(j.zasil.zrodla)})`,
+    klik: () => cel != null && n.ustaw('czest_bazowa', cel) }; };
+WIAZANIA.L1.e.T = (j, s, w, akcje, st) => {
+  const n = NK('Reaktory')(j, st, akcje), auto = n.N('reak_auto') >= 0.5, cel = hzDoZapotrzebowania(j);
+  // strojenie automatem: najwyżej raz na 10 s, gdy Hz odjedzie od zapotrzebowania
+  if (auto && cel != null && Math.abs(cel - n.N('czest_bazowa')) >= 1e-3 && Date.now() - (st.reakAutoT || 0) > 10000) { st.reakAutoT = Date.now(); n.ustaw('czest_bazowa', cel); }
+  return { wl: auto, etykieta: auto ? 'strojenie AUTO — Hz rdzenia idzie za zapotrzebowaniem' : 'strojenie ręczne (dotknij — AUTO)', klik: () => n.ustaw('reak_auto', auto ? 0 : 1) };
+};
+WIAZANIA.L1.e.R2 = (j, s, w, akcje, st) => ({ etykieta: 'AWARYJNY ZRZUT CIEPŁA: rdzeń na najniższy stopień Hz, wkład paliwa 50%',
+  klik: () => { const n = NK('Reaktory')(j, st, akcje), st0 = Math.min(...(j.stopnie?.length ? j.stopnie : [900])); n.ustaw('czest_bazowa', st0 / 3600); n.ustaw('wklad_paliwa', 0.5); } });
+
+// L6: skale dalekie — radar okrętu w środku, zasięg: cały układ (krawędź układu), kwadrat (×10), galaktyka (×100)
+const skalaDaleka = (mn, opis) => (j, s, w, akcje, st) => {
+  const krawedz = (s.uklad?.krawedz_km || 7.5e9) / (s.skala_km || SKALA), km = krawedz * mn;
+  return { wl: st.skala === km, etykieta: `skala: ${opis}`, klik: () => { st.skala = km; st.zoom.radar = 1; akcje.odswiez(); } };
+};
+WIAZANIA.L6 = { e: { K4: skalaDaleka(1, 'cały układ'), K5: skalaDaleka(10, 'kwadrat galaktyki'), K6: skalaDaleka(100, 'galaktyka') } };
+
+// P5 Kontrola jonu: ogień wież, salwa, wstrzymanie, podsystem celu, ogień ciągły, Hz prawej wieży, synchronizacja wież
+const JON = 'Kontrola ognia';
+const podsystem = (i, nazwa) => (j, s, w, akcje, st) => { const n = NK(JON)(j, st, akcje), v = Math.round(n.N('jon_cel') * 4);
+  return { wl: v === i, etykieta: `cel dział jonowych: ${nazwa}${v === i ? ' (wybrany)' : ''} · nastawa okrętu`, klik: () => n.ustaw('jon_cel', i / 4) }; };
+WIAZANIA.P5 = { e: {
+  K6: przel(JON, 'jon_ogien_l', 'lewa wieża jonowa strzela', 'OGIEŃ: lewa wieża jonowa'),
+  K7: przel(JON, 'jon_ogien_p', 'prawa wieża jonowa strzela', 'OGIEŃ: prawa wieża jonowa'),
+  K8: (j, s, w, akcje, st) => { const n = NK(JON)(j, st, akcje), oba = n.N('jon_ogien_l') >= 0.5 && n.N('jon_ogien_p') >= 0.5;
+    return { wl: oba, etykieta: 'SALWA OBU WIEŻ: obie wieże jonowe strzelają', klik: () => { n.ustaw('jon_ogien_l', 1); n.ustaw('jon_ogien_p', 1); } }; },
+  K9: (j, s, w, akcje, st) => { const n = NK(JON)(j, st, akcje), stoi = n.N('jon_ogien_l') < 0.5 && n.N('jon_ogien_p') < 0.5;
+    return { wl: stoi, kolor: '#ff4433', etykieta: 'WSTRZYMAJ OGIEŃ: obie wieże jonowe milczą', klik: () => { n.ustaw('jon_ogien_l', 0); n.ustaw('jon_ogien_p', 0); n.ustaw('jon_ciagly', 0); } }; },
+  K10: (j, s, w, akcje, st) => ({ etykieta: 'RAPORT: stan wież jonowych', klik: () => { const n = NK(JON)(j, st, akcje);
+    akcje.komunikat(`Wieże jonowe: lewa ${n.N('jon_ogien_l') >= 0.5 ? 'strzela' : 'milczy'}, prawa ${n.N('jon_ogien_p') >= 0.5 ? 'strzela' : 'milczy'}`
+      + ` · cel: ${['osłony', 'silniki', 'broń', 'reaktor', 'osłony'][Math.round(n.N('jon_cel') * 4)]}${n.N('jon_ciagly') >= 0.5 ? ' · ogień ciągły' : ''}.`); } }),
+  K11: podsystem(0, 'osłony'), K12: podsystem(1, 'silniki'), K13: podsystem(2, 'broń'), K14: podsystem(3, 'reaktor'),
+  K15: przel(JON, 'jon_sync', 'wieże jonowe zsynchronizowane', 'SYNC WIEŻ jonowych'),
+  A6: (j, s, w, akcje, st) => { const wl = NK(JON)(j, st, akcje).N('jon_ciagly') >= 0.5; return { wl, kolor: '#ffd23a', etykieta: wl ? 'ogień ciągły' : 'ogień ciągły wył.' }; },
+  R2: przel(JON, 'jon_ciagly', 'OGIEŃ CIĄGŁY wieże jonowe', 'osłonięty: OGIEŃ CIĄGŁY'),
+  SP: (j, s, w, akcje, st) => { const n = NK(JON)(j, st, akcje); return n.suwak('jon_hz_p', 'Hz prawej wieży jonowej', (v) => `${Math.round(v * 900)} Hz`); },
+} };
+
+// P6 Myśliwce: chroń okręt / atak na wybrany klucz, następny klucz, lampka „klucz bez rozkazu chroni okręt”
+WIAZANIA.P6 = { e: {
+  K6: zKlawisza('wstrzymaj / zawróć', 'CHROŃ\nOKRĘT', { etykieta: 'rozkaz wybranemu kluczowi: ochrona okrętu' }),
+  K7: zKlawisza('kurs przechwycenia', 'ATAK', { etykieta: 'rozkaz wybranemu kluczowi: atak (kurs przechwycenia)' }),
+  K15: (j, s, w, akcje, st) => { const kl = (s.klucze || []).filter((k) => k.strona === j.strona && !k.ai).sort((a, b) => a.nr - b.nr);
+    const i = kl.findIndex((k) => k.id === st.wybranyKlucz), wyb = kl[i];
+    return { napis: 'NASTĘPNY\nKLUCZ', etykieta: wyb ? `wybrany klucz ${wyb.nr} (dotknij — następny)` : 'dotknij — wybierz klucz 1',
+      klik: () => { if (kl.length) { st.wybranyKlucz = kl[(i + 1) % kl.length].id; akcje.odswiez(); } } }; },
+  A6: (j, s) => { const ile = (s.klucze || []).filter((k) => k.strona === j.strona && !k.ai && k.stan === 'w_locie' && (k.rozkaz === 'ochrona' || !k.rozkaz)).length;
+    return { wl: ile > 0, etykieta: ile ? `${ile} kluczy chroni okręt` : 'żaden klucz nie chroni okrętu' }; },
+} };
 
 // Obrona punktowa (LP1–LP6, PP1–PP6): ekran — wycinek burty z 5 działkami (pozycje z danych gry) i ich stożkami ognia;
 // dotyk na ekranie ustawia centrum skupienia ognia, suwak (kąt pokrycia grupy PDLC) — rozpiętość stożka; klawisze
@@ -895,6 +1024,18 @@ function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, kl
   return false;
 }
 
+// Pismo na ekranach: jedna wielkość w pikselach pulpitu (ściana 3840 i telefon 1080 — ta sama liczba, bo pulpit skaluje się
+// cały). HTML — zmienna --f (CSS niżej), SVG — font-size w jednostkach viewBox przeliczony z rozmiaru rysunku na ekranie.
+const CZCIONKA_EKRANU = 34;
+function czcionkaSvg(tresc, px) {
+  for (const s of tresc.querySelectorAll('svg')) {
+    const vb = s.viewBox?.baseVal, w = s.clientWidth, hh = s.clientHeight;
+    if (!vb?.width || !w || !hh) continue;
+    const naJedn = Math.min(w / vb.width, hh / vb.height), f = `${(px / naJedn).toFixed(2)}px`;
+    for (const t of s.querySelectorAll('text')) if (t.style.fontSize !== f) { t.style.fontSize = f; t.removeAttribute('font-size'); }
+  }
+}
+
 function element(p, e, spec, isd, info, odswiez) {
   const b = pudelko(e.strefa);
   const kluczL = `${p.id}|${e.kod}`;
@@ -920,9 +1061,12 @@ function element(p, e, spec, isd, info, odswiez) {
       const tresc = h('div.isd-ekran-tresc', { style: skala !== 1
         ? `inset:auto;left:${wcisk}px;top:${wcisk}px;width:${sz / skala}px;height:${(b.h - 2 * wcisk) / skala}px;transform:scale(${skala});transform-origin:0 0`
         : `inset:${wcisk}px` });
+      // jedna wielkość pisma na wszystkich ekranach: CZCIONKA_EKRANU px pulpitu (treść w skali — przeliczona)
+      tresc.style.setProperty('--f', `${CZCIONKA_EKRANU / skala}px`);
       if (spec?.ekran) tresc.append(spec.ekran());
       else tresc.append(h('div.isd-tekst-ekranu.przygaszony', e.opis, h('div', { style: 'margin-top:10px;opacity:.7' }, e.nowe ? 'nowe · bez mechaniki' : 'bez mechaniki')));
       el.append(tresc);
+      if (tresc.querySelector('svg text')) requestAnimationFrame(() => czcionkaSvg(tresc, CZCIONKA_EKRANU / skala));
       if (p.warstwy) {
         // ramka ekranu ze sprite'a (9-slice: narożniki stałe, boki rozciągane) nad treścią, ciemna szyba pod treścią
         const bw = Math.round(Math.min(b.w, b.h) * 0.094);
@@ -1054,6 +1198,8 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-ekran { background: ${EKRAN_TLO}; }
 .isd-ekran-tresc { position: absolute; inset: 14px; overflow: hidden; container-type: inline-size; border-radius: 12px; }
 .isd-ekran-tresc > canvas { width: 100%; height: 100%; object-fit: contain; }
+/* jedna wielkość pisma na wszystkich ekranach (--f z elementu ekranu) */
+.isd-ekran-tresc :is(div, span, p, b, i, small, td, th, li, button, label) { font-size: var(--f) !important; }
 .isd-tekst-ekranu { font-family: var(--czcionka); color: #9fe8c8; font-size: 17px; line-height: 1.3; padding: 10px; }
 .isd-tekst-ekranu.przygaszony { color: ${ZIELONY}88; text-align: center; display: grid; place-content: center; height: 100%; box-sizing: border-box; }
 .isd-klawiatura { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; height: 100%; padding: 4px; box-sizing: border-box;

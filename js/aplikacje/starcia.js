@@ -3,7 +3,7 @@
 // Posiłki skaczące do układu wyskoczą o tyle po terminie, o ile miały po początku pauzy. api/starcia.php, MECHANIKA 13.
 
 import { h, wyczysc, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 
 const STATUS = { negocjacja: 'czas stoi — ustalanie terminu', umowione: 'termin umówiony', bitwa: 'bitwa trwa', zakonczone: 'zakończone',
   obronca_uciekl: 'obrońca uciekł — czas wrócił do normy', anulowane: 'odwołane przez MG' };
@@ -83,7 +83,7 @@ export default {
             : panel('STARCIA', h('p.maly-tekst', 'Brak starć. Starcie zaczyna się, gdy okręty skaczą do układu z wrogimi okrętami.')));
       } catch (e) { wyczysc(tresc).append(blad(e)); }
       clearTimeout(zegar);
-      if (!koniec) zegar = setTimeout(odswiez, 15000);
+      if (!koniec) zegar = setTimeout(odswiez, odstep(15000));
     }
 
     w.append(tresc);

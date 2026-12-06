@@ -5,7 +5,7 @@
 // od ruchu kontrolką (kilka ruchów = jeden zapis), a własny ruch wygrywa z odczytem, dopóki się nie zapisze.
 
 import { h, wyczysc } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import { utworzPanelKomrk } from './kokpit_panel.js';
 import { utworzPanelReaktora } from './reaktor_panel.js';
 import { utworzPanelBiblioteki } from './biblioteka_panel.js';
@@ -189,7 +189,7 @@ export function uruchomKokpit(w, start = 0) {
   }
 
   przelacz(Math.max(0, Math.min(STANOWISKA.length - 1, start)));
-  const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible') wczytaj(); }, ODSWIEZ_MS);
+  const odswiezanie = setInterval(() => { if (document.visibilityState === 'visible') wczytaj(); }, odstep(ODSWIEZ_MS));
   wczytaj();
 
   return () => {

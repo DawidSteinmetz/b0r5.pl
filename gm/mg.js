@@ -476,6 +476,8 @@ async function konta(edytowany = null) {
     ranga: h('input', { value: e.ranga || '' }),
     poziom: h('input', { type: 'number', min: 1, max: 9, value: e.poziom || 1 }),
     rola: h('select', h('option', { value: 'gracz', selected: e.rola !== 'mg' }, 'gracz'), h('option', { value: 'mg', selected: e.rola === 'mg' }, 'MG')),
+    // Poziom łącza (api/limity.php): standardowe — limit zapytań i wolniejsze odświeżanie; premium — pełna prędkość.
+    premium: h('select', h('option', { value: '0', selected: !e.premium }, 'standardowe'), h('option', { value: '1', selected: !!e.premium }, 'premium (pełna prędkość)')),
   };
   const zapisz = bezpiecznie(async () => {
     const dane = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
@@ -504,7 +506,7 @@ async function konta(edytowany = null) {
     h('div.karta', h('h2', e.id ? `Edycja: ${e.login}` : 'Nowe konto gracza'),
       nowe ? h('p.slaby', 'Dodaj gracza: login, postać i frakcja wystarczą. Z zaproszeniem dostaniesz jednorazowy kod — gracz wpisze go przy pierwszym wejściu i sam ustawi hasło.') : null,
       h('div.siatka', pole('Login', f.login), pole('Postać', f.postac), pole('Frakcja', f.frakcja),
-        pole('Oddział', f.oddzial), pole('Ranga', f.ranga), pole('Poziom uprawnień (1–9)', f.poziom), pole('Rola', f.rola),
+        pole('Oddział', f.oddzial), pole('Ranga', f.ranga), pole('Poziom uprawnień (1–9)', f.poziom), pole('Rola', f.rola), pole('Łącze holonetu', f.premium),
         nowe ? pole('Miejsce startowe (szablon)', start) : null,
         nowe ? h('label', h('span', zaproszenie, ' Zaproszenie (gracz sam ustawi hasło)')) : null,
         pole(nowe ? 'Hasło (tylko bez zaproszenia)' : 'Nowe hasło', f.klucz)),
@@ -522,7 +524,7 @@ async function konta(edytowany = null) {
     h('div.karta.przewijana', h('h2', `Konta (${uzytkownicy.length})`),
       h('table', h('tr', h('th', 'Login'), h('th', 'Postać'), h('th', 'Frakcja'), h('th', 'Oddział / ranga'), h('th', 'Poziom'), h('th', 'Gotowość'), h('th', '')),
         uzytkownicy.map((x) => h('tr',
-          h('td', x.login, x.rola === 'mg' ? h('span.slaby', ' (MG)') : null,
+          h('td', x.login, x.rola === 'mg' ? h('span.slaby', ' (MG)') : null, x.premium ? h('span.slaby', ' · premium') : null,
             detektywi?.has(x.login.toLowerCase()) ? h('span.slaby', ' · detektyw') : null),
           h('td', x.postac), h('td', x.frakcja), h('td', [x.oddzial, x.ranga].filter(Boolean).join(' / ')), h('td', x.poziom),
           gotowosc(x),

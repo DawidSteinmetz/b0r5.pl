@@ -5,7 +5,7 @@
 import { h, wyczysc, czasGry, dwaKroki, pasekLadowania, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata, ROZNICA_ZEGARA } from '../rdzen/narzedzia.js';
 import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
 import { promienOrbity, promienWariantu } from '../rdzen/orbity.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
@@ -676,7 +676,9 @@ export default {
     function cyklPlanety(p) {
       if (!cykle.has(p.nazwa)) {
         cykle.set(p.nazwa, null);
-        api('uklad', undefined, { planeta: p.nazwa }).then((d) => { cykle.set(p.nazwa, d.cykl); odswiez(); }).catch(() => {});
+        // Odmowa łącza (429, api/limity.php): zapomnij po czasie z serwera — przy następnym rysowaniu zapyta znowu.
+        api('uklad', undefined, { planeta: p.nazwa }).then((d) => { cykle.set(p.nazwa, d.cykl); odswiez(); })
+          .catch((e) => { if (e?.ponowZa) setTimeout(() => cykle.delete(p.nazwa), e.ponowZa * 1000); });
       }
       return cykle.get(p.nazwa);
     }
@@ -3979,7 +3981,7 @@ export default {
     window.addEventListener('datapad:alfabet', zmianaAlfabetu);
     document.fonts?.addEventListener('loadingdone', krojGotowy);
     ramka = requestAnimationFrame(klatka);
-    const odpytywanie = setInterval(pobierzPozycje, 15000);
+    const odpytywanie = setInterval(pobierzPozycje, odstep(15000)); // co 15 s premium, 30 s gracz (api/limity.php)
     // Pamięć widoku na czas logowania (sessionStorage, klucz konta; wylogowanie czyści — js/system.js).
     const kluczWidoku = `hololink.mapa.widok.${ctx.uzytkownik?.id ?? ctx.uzytkownik?.postac ?? ''}`;
     let widokGotowy = false;

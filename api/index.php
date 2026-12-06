@@ -76,6 +76,7 @@ require __DIR__ . '/bitwa.php';
 require __DIR__ . '/ai.php';
 require __DIR__ . '/sledztwa.php';
 require __DIR__ . '/publiczne.php';
+require __DIR__ . '/limity.php';
 require __DIR__ . '/instancje.php';
 require __DIR__ . '/ttd.php';
 require __DIR__ . '/wywiad.php';
@@ -453,6 +454,8 @@ $swiatStrony = (string) ($_SERVER['HTTP_X_SWIAT'] ?? '');
 if ($post && $swiatStrony !== '' && $swiatStrony !== (instancja_kod() ?? 'gra') && !in_array($akcja, ['instancja_wybierz', 'wyloguj'], true)) {
     blad('W innej karcie przeglądarki wybrano inny świat (teraz: ' . instancja_opis(instancja_kod())['nazwa'] . '). Nic nie zapisano. Odśwież stronę.', 409);
 }
+// Poziomy łącza (api/limity.php): gość i gracz mają limit zapytań na minutę, premium i MG — bez limitu.
+lacze_pilnuj($akcja);
 obsluz_instancje($akcja, $post);
 obsluz_wydarzenia($akcja, $post);
 obsluz_bank($akcja, $post);
@@ -516,8 +519,8 @@ switch ($akcja) {
         if ($post) blad('Zła metoda.', 405);
         // Publiczny wycinek: jawne układy, imperialne ISD z prawdziwym transponderem,
         // notowania bez portfeli/sald oraz wyłącznie modelowe, regularne linie dostaw.
-        // Liczy się kilka sekund (giełda z historią kursów), więc wynik bierzemy ze wspólnej pamięci na 60 s.
-        odpowiedz_publiczna('publiczny_panel', 60, function (): array {
+        // Liczy się kilka sekund (giełda z historią kursów), więc wynik bierzemy ze wspólnej pamięci (5 min).
+        odpowiedz_publiczna('publiczny_panel', LACZE_PAMIEC_PUBLICZNA_S, function (): array {
             $db = polaczenie_bazy();
             $znane = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
             $ph = implode(',', array_fill(0, count($znane), '?'));
@@ -590,9 +593,9 @@ switch ($akcja) {
         $u = $trybPubliczny ? null : ja();
         // Gość widzi tylko układy jawne. Galaktyczne, niepowiązane trasy mogą zdradzać
         // położenie tajnych światów; publiczne kontrakty pobiera osobny, filtrowany feed.
-        // Gość: ta sama lista dla wszystkich (~290 KB, filtr ukrytych planet idzie po każdym polu) — ze wspólnej pamięci na 60 s.
-        // Odkrycia i zmiany widoczności gość zobaczy więc najpóźniej po minucie.
-        if (!$u) odpowiedz_publiczna('mapa_dane_gosc', 60, function (): array {
+        // Gość: ta sama lista dla wszystkich (~290 KB, filtr ukrytych planet idzie po każdym polu) — ze wspólnej pamięci (5 min).
+        // Odkrycia i zmiany widoczności gość zobaczy więc najpóźniej po 5 minutach.
+        if (!$u) odpowiedz_publiczna('mapa_dane_gosc', LACZE_PAMIEC_PUBLICZNA_S, function (): array {
             if (!tabela_sql_dostepna('planety_gry') && !widocznosc_kategorie_dostepne()) {
                 $jawne = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
                 $ph = implode(',', array_fill(0, count($jawne), '?'));
@@ -894,6 +897,8 @@ switch ($akcja) {
             'ranga' => pole('ranga', 60),
             'poziom' => max(1, min(9, (int) ($w['poziom'] ?? 1))),
             'rola' => ($w['rola'] ?? '') === 'mg' ? 'mg' : 'gracz',
+            // Pełna prędkość łącza bez limitu zapytań (api/limity.php) — nadaje MG.
+            'premium' => !empty($w['premium']) && (string) $w['premium'] !== '0',
         ];
         if ($dane['login'] === '' || $dane['postac'] === '') blad('Login i postać są wymagane.');
         $klucz = (string) ($w['klucz'] ?? '');

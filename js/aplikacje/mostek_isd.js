@@ -938,7 +938,7 @@ function kopula(j) {
   const zywe = (g) => (g ? klamra(1 - (g.martwe || 0) / (g.n || 3600)) : 1);
   const burty = { l: zywe(gl), p: zywe(gp) };
   const stan = (k) => klamra(nast['pokr_' + k] ?? 1) * (k.endsWith('_l') ? burty.l : k.endsWith('_p') ? burty.p : (burty.l + burty.p) / 2);
-  const W = 300, H = 300, cx = 150, dl = 220, sz = dl * (584 / 1047) / 2, y0 = H / 2 - dl / 2, y1 = H / 2 + dl / 2;
+  const W = 300, H = 300, cx = 150, dl = 180, sz = dl * (584 / 1047) / 2, y0 = H / 2 - dl / 2, y1 = H / 2 + dl / 2;
   const A = [cx, y0], L = [cx - sz, y1], P = [cx + sz, y1], d = 16, T = 14;
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const odsun = (a, b, t, znak) => { const [x, y] = lerp(a, b, t), dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
@@ -946,9 +946,10 @@ function kopula(j) {
   const pkt = (p) => p.map((v) => v.toFixed(1)).join(' ');
   const ksztalty = {
     dziob: `M${pkt(odsun(A, L, 0.16, -1))} Q${pkt([cx, y0 - 2.2 * d])} ${pkt(odsun(A, P, 0.16, 1))}`,
-    gora_l: `M${pkt(odsun(A, L, 0.2, -1))} L${pkt(odsun(A, L, 0.56, -1))}`, dol_l: `M${pkt(odsun(A, L, 0.6, -1))} L${pkt(odsun(A, L, 1, -1))}`,
-    gora_p: `M${pkt(odsun(A, P, 0.2, 1))} L${pkt(odsun(A, P, 0.56, 1))}`, dol_p: `M${pkt(odsun(A, P, 0.6, 1))} L${pkt(odsun(A, P, 1, 1))}`,
-    rufa: `M${pkt([cx - sz + 4, y1 + d])} L${pkt([cx + sz - 4, y1 + d])}`,
+    gora_l: `M${pkt(odsun(A, L, 0.2, -1))} L${pkt(odsun(A, L, 0.56, -1))}`, dol_l: `M${pkt(odsun(A, L, 0.6, -1))} L${pkt(odsun(A, L, 0.93, -1))}`,
+    gora_p: `M${pkt(odsun(A, P, 0.2, 1))} L${pkt(odsun(A, P, 0.56, 1))}`, dol_p: `M${pkt(odsun(A, P, 0.6, 1))} L${pkt(odsun(A, P, 0.93, 1))}`,
+    // rufa: łuk za silnikami, od narożnika do narożnika
+    rufa: `M${pkt([cx - sz - d * 0.6, y1 + d * 0.5])} Q${pkt([cx, y1 + 2.4 * d])} ${pkt([cx + sz + d * 0.6, y1 + d * 0.5])}`,
   };
   const syl = sylwetka(j.profil || 'ISD_I', '#c4d4dc', 1);   // rozmiar 1 — sam rysunek (bez kropek uzbrojenia), skala niżej
   syl.setAttribute('transform', `translate(${cx} ${H / 2}) scale(${dl})`);

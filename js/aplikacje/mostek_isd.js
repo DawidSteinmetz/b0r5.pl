@@ -9,7 +9,7 @@ import { h } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { sterLokalny } from '../rdzen/orbity.js';
-import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli } from './konsole.js';
+import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli, sylwetka } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
 import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
@@ -929,33 +929,43 @@ function przegrzanie(j) {
     h('div', { style: 'font-size:11px;opacity:.7;margin-top:4px' }, 'dławienie od 100 · koniec poniżej 60'));
 }
 
-// Kopuła osłon z góry (E3 na L2): 7 sektorów wokół sylwetki — jasność = pokrycie granic, żółta ramka = wzmocnienie
-// (przerywana: przygotowanie / odnowienie), burty podbarwione obciążeniem swojego generatora.
-const KOPULA = {   // sektor → [x, y, w, h] w układzie 220 × 260
-  dziob: [70, 4, 80, 34], gora_l: [4, 50, 62, 70], dol_l: [4, 126, 62, 70], gora_p: [154, 50, 62, 70], dol_p: [154, 126, 62, 70],
-  hangar: [70, 172, 80, 28], rufa: [70, 206, 80, 30],
-};
+// Kopuła osłon z góry (E3 na L2): sylwetka ISD (ta sama co na radarze), wokół niej błękitna powłoka 7 sektorów —
+// grubość = stan osłony sektora (pokrycie granic × żywe żyły generatora burty; dziób, hangar i rufa — oba generatory):
+// gruba = 100%, połowa grubości = 50%, brak powłoki = 0%. Bez liczb. Wzmocnienie — jaśniejsza powłoka (przerywana:
+// przygotowanie / odnowienie).
 function kopula(j) {
   const nast = j.nastawy || {}, [gl, gp] = j.generatory || [];
-  const burta = (k) => (k.endsWith('_l') ? gl : k.endsWith('_p') ? gp : null);
-  const kafle = Object.entries(KOPULA).map(([k, [x, y, w, hh]]) => {
-    const pokr = Math.max(0, Math.min(1, nast['pokr_' + k] ?? 1)), wz = j.wzmocnienia?.[k], g = burta(k);
-    const napis = SEKT_L3.find((s) => s[0] === k)[3];
-    return svg('g', {},
-      svg('rect', { x, y, width: w, height: hh, rx: 6, fill: `rgba(61,240,122,${(0.08 + 0.45 * pokr).toFixed(2)})`,
-        stroke: wz ? '#ffd23a' : g ? kolObc(g.obciazenie_proc || 0) : '#2f6b4a', 'stroke-width': wz ? 3 : 1.5,
-        'stroke-dasharray': wz && wz.stan !== 'dziala' ? '5 4' : 'none' }),
-      svg('text', { x: x + w / 2, y: y + hh / 2 - 2, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 11 }, napis),
-      svg('text', { x: x + w / 2, y: y + hh / 2 + 11, 'text-anchor': 'middle', fill: '#8fd4b0', 'font-size': 10 },
-        `${Math.round(100 * pokr)}%${wz?.stan === 'dziala' ? ' ▲' : ''}`));
-  });
-  const pasek = (g, x, nazwa) => { const v = Math.min(100, g?.obciazenie_proc || 0);
-    return svg('g', {}, svg('rect', { x, y: 244, width: 96, height: 10, fill: '#0c1d16', stroke: '#1f4a33' }),
-      svg('rect', { x, y: 244, width: 0.96 * v, height: 10, fill: kolObc(v) }),
-      svg('text', { x, y: 240, fill: '#8fd4b0', 'font-size': 9 }, `${nazwa} ${g ? `${g.hz_osiagane} Hz · ${Math.round(v)}%` : '—'}`)); };
-  return svg('svg', { viewBox: '0 0 220 260', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
-    svg('path', { d: 'M110 44 L148 166 L72 166 Z', fill: '#1a3a2c', stroke: '#3df07a', 'stroke-width': 1.5 }),
-    ...kafle, pasek(gl, 6, 'L'), pasek(gp, 118, 'P'));
+  const zywe = (g) => (g ? klamra(1 - (g.martwe || 0) / (g.n || 3600)) : 1);
+  const burty = { l: zywe(gl), p: zywe(gp) };
+  const stan = (k) => klamra(nast['pokr_' + k] ?? 1) * (k.endsWith('_l') ? burty.l : k.endsWith('_p') ? burty.p : (burty.l + burty.p) / 2);
+  const W = 300, H = 300, cx = 150, dl = 220, sz = dl * (584 / 1047) / 2, y0 = H / 2 - dl / 2, y1 = H / 2 + dl / 2;
+  const A = [cx, y0], L = [cx - sz, y1], P = [cx + sz, y1], d = 16, T = 14;
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const odsun = (a, b, t, znak) => { const [x, y] = lerp(a, b, t), dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
+    return [x + (znak * dy / n) * d, y - (znak * dx / n) * d]; };
+  const pkt = (p) => p.map((v) => v.toFixed(1)).join(' ');
+  const ksztalty = {
+    dziob: `M${pkt(odsun(A, L, 0.16, -1))} Q${pkt([cx, y0 - 2.2 * d])} ${pkt(odsun(A, P, 0.16, 1))}`,
+    gora_l: `M${pkt(odsun(A, L, 0.2, -1))} L${pkt(odsun(A, L, 0.56, -1))}`, dol_l: `M${pkt(odsun(A, L, 0.6, -1))} L${pkt(odsun(A, L, 1, -1))}`,
+    gora_p: `M${pkt(odsun(A, P, 0.2, 1))} L${pkt(odsun(A, P, 0.56, 1))}`, dol_p: `M${pkt(odsun(A, P, 0.6, 1))} L${pkt(odsun(A, P, 1, 1))}`,
+    rufa: `M${pkt([cx - sz + 4, y1 + d])} L${pkt([cx + sz - 4, y1 + d])}`,
+  };
+  const syl = sylwetka(j.profil || 'ISD_I', '#c4d4dc', 1);   // rozmiar 1 — sam rysunek (bez kropek uzbrojenia), skala niżej
+  syl.setAttribute('transform', `translate(${cx} ${H / 2}) scale(${dl})`);
+  const powloka = Object.entries(ksztalty).map(([k, dd]) => {
+    const v = stan(k), wz = j.wzmocnienia?.[k];
+    if (v < 0.02) return null;
+    return svg('path', { d: dd, fill: 'none', stroke: wz ? '#c8f6ff' : '#4cc8ff', 'stroke-width': (T * v).toFixed(1), 'stroke-linecap': 'round',
+      'stroke-opacity': 0.9, 'stroke-dasharray': wz && wz.stan !== 'dziala' ? '8 5' : 'none', filter: 'url(#poswiata-oslon)' });
+  }).filter(Boolean);
+  // hangar (spód okrętu, środek kadłuba): owal powłoki na sylwetce
+  const vh = stan('hangar'), wzh = j.wzmocnienia?.hangar;
+  if (vh >= 0.02) powloka.push(svg('ellipse', { cx, cy: H / 2 + dl * 0.18, rx: sz * 0.42, ry: dl * 0.1, fill: 'none', stroke: wzh ? '#c8f6ff' : '#4cc8ff',
+    'stroke-width': (T * 0.7 * vh).toFixed(1), 'stroke-opacity': 0.85, 'stroke-dasharray': wzh && wzh.stan !== 'dziala' ? '8 5' : 'none' }));
+  return svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
+    svg('defs', {}, svg('filter', { id: 'poswiata-oslon', x: '-20%', y: '-20%', width: '140%', height: '140%' },
+      svg('feGaussianBlur', { stdDeviation: 2, result: 'r' }), svg('feMerge', {}, svg('feMergeNode', { in: 'r' }), svg('feMergeNode', { in: 'SourceGraphic' })))),
+    syl, ...powloka);
 }
 
 function specyfikacje(p, s, st, akcje) {

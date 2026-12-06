@@ -201,42 +201,29 @@ ${Math.round(f * 100)}%`,
 // Widok w jednostkach bitwy (konsole.js SKALA_KM): prędkość j.v w jednostkach/s → km/s.
 const SKALA = 10000;
 const kmsTekst = (v) => `${Math.round(Math.max(0, v) * SKALA).toLocaleString('pl-PL')} km/s`;
-const fmtKm = (km) => (km >= 1e6 ? `${(km / 1e6).toFixed(1)} mln km` : `${Math.round(km).toLocaleString('pl-PL')} km`);
 
+// Ekran silnika: siatka 30 × 30 okrągłych lampek (jak rdzeń reaktora) — świeci tyle lampek, ile ciągu daje silnik
+// (bieżący ciąg × 900, od dołu, wiersz po wierszu); lampki między ciągiem bieżącym a nastawionym tlą się bursztynem
+// (nastawa, do której silnik jeszcze nie doszedł — np. przy słabym zasilaniu). Nad siatką nazwa silnika, pod nią liczby.
 function ekranSilnika(j, z) {
-  // nastawiony = ciąg silnika; bieżący — ten ciąg, gdy okręt rozpędza się / płynie do prędkości zadanej (przy hamowaniu 0)
-  // silnik daje tyle, ile ma na przepustnicy (ograniczone zasilaniem); prędkość dochodzi do tej z ciągu
   const zad = ciagSil(j, z);
   const biez = Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
-  const wz = j.wzmocnienia?.[SIL[z].cel], zas = j.zasil?.sil ?? 1;
-  const R = 82, cx = 150, cy = 160, kat = (f) => (-225 + 270 * f) * Math.PI / 180;
-  const pkt = (f, r = R) => `${(cx + r * Math.cos(kat(f))).toFixed(1)} ${(cy + r * Math.sin(kat(f))).toFixed(1)}`;
-  const luk = (f0, f1, r = R) => `M ${pkt(f0, r)} A ${r} ${r} 0 ${(f1 - f0) * 270 > 180 ? 1 : 0} 1 ${pkt(f1, r)}`;
-  const kol = biez > 0.9 ? '#ffd23a' : ZIELONY;
-  const sk = skretJ(j);
-  return svg('svg', { viewBox: '0 0 300 300', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
-    svg('text', { x: 150, y: 28, 'text-anchor': 'middle', fill: '#ffd7a0', 'font-size': 16, 'letter-spacing': 2 }, `SILNIK ${SIL[z].nazwa.toUpperCase()}`),
-    // Autopilot w układzie trzyma stery: nastawy ciągu ustawia komputer, ręka na silnikach mu je odbiera.
-    ...(j.autopilot ? (() => {
-      const napis = `AUTOPILOT → ${String(j.autopilot.cel).toUpperCase()}${j.autopilot.km != null ? ` · ${fmtKm(j.autopilot.km)}` : ''}`;
-      const sciesnij = napis.length > 30 ? { textLength: 224, lengthAdjust: 'spacingAndGlyphs' } : {};
-      return [svg('rect', { x: 34, y: 36, width: 232, height: 18, rx: 3, fill: '#0f3d36', stroke: '#4de2c9', 'stroke-width': 1 }),
-        svg('text', { x: 150, y: 49.5, 'text-anchor': 'middle', fill: '#9ff5e6', 'font-size': 12, 'letter-spacing': 1, ...sciesnij }, napis)];
-    })() : []),
-    svg('path', { d: luk(0, 1), fill: 'none', stroke: '#16302a', 'stroke-width': 18 }),
-    biez > 0.002 ? svg('path', { d: luk(0, biez), fill: 'none', stroke: kol, 'stroke-width': 18 }) : '',
-    svg('path', { d: `M ${pkt(zad, R - 16)} L ${pkt(zad, R + 16)}`, stroke: '#ffffff', 'stroke-width': 4 }),
-    ...[0, 0.25, 0.5, 0.75, 1].map((f) => svg('path', { d: `M ${pkt(f, R + 12)} L ${pkt(f, R + 20)}`, stroke: '#6f9e98', 'stroke-width': 2 })),
-    svg('text', { x: 150, y: 172, 'text-anchor': 'middle', fill: kol, 'font-size': 44 }, `${Math.round(biez * 100)}`),
-    svg('text', { x: 150, y: 192, 'text-anchor': 'middle', fill: '#8fd4b0', 'font-size': 12 }, '% ciągu'),
-    svg('text', { x: 150, y: 232, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 13 }, `nastawiony ${Math.round(zad * 100)}%`),
-    // każda wartość w osobnym, wyśrodkowanym wierszu — długie liczby nie mogą wejść na sąsiedni napis
-    svg('text', { x: 150, y: 250, 'text-anchor': 'middle', fill: '#cfeedd', 'font-size': 13 }, `${kmsTekst(j.v)} → ${kmsTekst(j.v_cel ?? j.v)}`),
-    svg('text', { x: 150, y: 266, 'text-anchor': 'middle', fill: zas >= 0.95 ? '#8fd4b0' : '#ffd23a', 'font-size': 13 }, `zasilanie ${Math.round(100 * Math.min(1, zas))}%`),
-    svg('text', { x: 150, y: 282, 'text-anchor': 'middle', fill: wz?.stan === 'dziala' ? '#ffd23a' : '#4d6b5e', 'font-size': 13 },
-      wz ? `WZM ${wz.stan === 'dziala' ? 'aktywne' : wz.stan} ${Math.ceil(wz.za_s)} s` : 'WZM —'),
-    svg('text', { x: 150, y: 298, 'text-anchor': 'middle', fill: Math.abs(sk) > 0.5 ? '#ff8a30' : '#4d6b5e', 'font-size': 13 },
-      Math.abs(sk) > 0.5 ? `skręt ${sk > 0 ? '→' : '←'} ${Math.abs(Math.round(sk))}°` : `kurs ${Math.round(j.kurs || 0)}°`));
+  const K = 30, n = K * K, wl = Math.round(biez * n), nast = Math.round(zad * n), GORA = 26;
+  const c = h('canvas', { width: K * 10, height: K * 10 + GORA + 24 }), g = c.getContext('2d');
+  g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#ffd7a0'; g.font = '15px system-ui, sans-serif'; g.textAlign = 'center';
+  g.fillText(j.autopilot ? `SILNIK ${SIL[z].nazwa.toUpperCase()} · AUTOPILOT` : `SILNIK ${SIL[z].nazwa.toUpperCase()}`, c.width / 2, 18);
+  const pelny = biez > 0.9 ? '#ffd23a' : ZIELONY;
+  for (let i = 0; i < n; i++) {
+    const kol = i % K, wiersz = K - 1 - Math.floor(i / K);   // od dołu
+    g.fillStyle = i < wl ? pelny : i < nast ? '#5a4410' : '#123222';
+    g.beginPath(); g.arc(kol * 10 + 5, GORA + wiersz * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
+  }
+  g.fillStyle = '#9fe8c8'; g.textAlign = 'left';
+  g.fillText(`ciąg ${Math.round(biez * 100)}%`, 4, GORA + K * 10 + 18);
+  g.textAlign = 'right'; g.fillStyle = zad > biez + 0.005 ? '#ffb347' : '#5f8f7a';
+  g.fillText(`nastawa ${Math.round(zad * 100)}%`, c.width - 4, GORA + K * 10 + 18);
+  return c;
 }
 
 // L4 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y

@@ -502,8 +502,8 @@ function wiazaniaNawigacji() {
       klik: () => autopilotDoCelu(j, s, st, akcje) }; };
   e.T1 = 'synchronizacja z konsolą silników (ciąg lewej burty)';
   e.T2 = 'synchronizacja z konsolą silników (ciąg prawej burty)';
-  e.T3 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_sens_nav', 'nawigacja ↔ sensory (zmarszczki kontaktów)');
-  e.T4 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_grav_nav', 'nawigacja ↔ grawitacja');
+  e.T3 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_sens_nav', 'nawigacja ↔ sensory (skręt +5%)');
+  e.T4 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_grav_nav', 'nawigacja ↔ grawitacja (kompensatory, skręt +5%)');
   // UNIK AWARYJNY: zwrot o 90° od ciała na kursie (bez zagrożenia — w prawo) i wzmocnienie skrętu w tę stronę
   e.R1 = (j, s, w, akcje) => { const k = zagrozeniaL6(j, s).kolizja, wPrawo = !k || !k.z_prawej;
     return { etykieta: `UNIK AWARYJNY — zwrot 90° w ${wPrawo ? 'prawo' : 'lewo'}${k ? ` od: ${k.nazwa}` : ''}`, klik: () => {
@@ -601,17 +601,24 @@ for (const [id, r] of Object.entries(REAKTORY_POM)) {
 
 // ------------------------------------------------------------------------------------------- dopięcia
 // Elementy, które nie miały wiązania ze starą konsolą. Tam, gdzie jest mechanika — jej nastawy i rozkazy; nowe
-// przełączniki to nastawy okrętu (BITWA_NASTAWY: zapis na serwerze, widać je na każdym pulpicie, silnik ich jeszcze nie
-// liczy — mówi o tym podpowiedź).
+// przełączniki to nastawy okrętu (BITWA_NASTAWY: zapis na serwerze, widać je na każdym pulpicie, liczy je silnik walki).
 const NK = (pulpit) => (j, st, akcje) => nastawyKonsoli(j, st, akcje, pulpit);
-const przel = (pulpit, k, opisWl, opisWyl, nowe = true) => (j, s, w, akcje, st) => {
+const przel = (pulpit, k, opisWl, opisWyl) => (j, s, w, akcje, st) => {
   const n = NK(pulpit)(j, st, akcje), wl = n.N(k) >= 0.5;
-  return { wl, etykieta: `${wl ? opisWl : opisWyl}${nowe ? ' · nastawa okrętu (bez skutku w silniku walki)' : ''}`, klik: () => n.ustaw(k, wl ? 0 : 1) };
+  return { wl, etykieta: wl ? opisWl : opisWyl, klik: () => n.ustaw(k, wl ? 0 : 1) };
 };
 const zKlawisza = (tekst, napis, extra = {}) => (j, s, w) => (w[tekst] ? { ...w[tekst], napis, ...extra } : null);
 
-// Reaktory pomocnicze: START / STOP / WŁ-WYŁ i awaryjny zrzut ciepła — moc reaktora (jego nastawy) do zera albo z powrotem
-// do wartości sprzed zatrzymania (pamięć pulpitu; bez pamięci — połowa mocy).
+// Awaryjny zrzut ciepła (L1, P1–P3): silnik walki chłodzi rdzeń do 20°, potem sam kończy zrzut i przywraca moc. Drugie
+// dotknięcie przerywa. Poza bitwą rdzeń się nie grzeje.
+const zrzutCiepla = (k, skutek) => (j, s, w, akcje, st) => {
+  const n = NK('Reaktory')(j, st, akcje), wl = n.N(k) >= 0.5;
+  return { wl, kolor: '#ff4433', etykieta: wl ? `ZRZUT CIEPŁA TRWA — rdzeń ${Math.round(j.cieplo || 0)}°, koniec przy 20° (dotknij — przerwij)` : `AWARYJNY ZRZUT CIEPŁA: ${skutek}, aż rdzeń ostygnie do 20°`,
+    klik: () => (s.realny ? akcje.komunikat('Poza bitwą rdzeń się nie grzeje — zrzut ciepła działa w bitwie.')
+      : !wl && (j.cieplo || 0) <= 20 ? akcje.komunikat('Rdzeń jest chłodny — zrzut niepotrzebny.') : n.ustaw(k, wl ? 0 : 1)) };
+};
+// Reaktory pomocnicze: START / STOP / WŁ-WYŁ — moc reaktora (jego nastawy) do zera albo z powrotem do wartości sprzed
+// zatrzymania (pamięć pulpitu; bez pamięci — połowa mocy).
 const MOC_POM = { P1: ['uzbr_max'], P2: ['moc_przedni_1', 'moc_przedni_2', 'moc_przedni'], P3: ['moc_zapas'] };
 for (const [id, klucze] of Object.entries(MOC_POM)) {
   const e = WIAZANIA[id]?.e;
@@ -628,8 +635,7 @@ for (const [id, klucze] of Object.entries(MOC_POM)) {
     return { napis: 'STOP', wl: moc <= 0.001, etykieta: 'STOP: moc reaktora na 0 (START przywraca)', klik: () => stop(j, st, akcje) }; };
   e.T = (j, s, w, akcje, st) => { const { moc } = stan(j, st, akcje);
     return { wl: moc > 0.001, etykieta: moc > 0.001 ? 'reaktor WŁ (dotknij — wyłącz)' : 'reaktor WYŁ (dotknij — włącz)', klik: () => (moc > 0.001 ? stop : start)(j, st, akcje) }; };
-  e.R2 = (j, s, w, akcje, st) => ({ etykieta: 'AWARYJNY ZRZUT CIEPŁA: reaktor stop + wyrównanie obciążenia reaktorów',
-    klik: () => { stop(j, st, akcje); w['wyrównaj obciążenie reaktorów']?.klik?.(); } });
+  e.R2 = zrzutCiepla({ P1: 'zrzut_uzbr', P2: 'zrzut_przedni', P3: 'zrzut_zapas' }[id], 'reaktor bez mocy, rdzeń chłodzi się o 1,5°/s szybciej');
 }
 // P2: zasil oba generatory — ogniwa na równą (większą) moc i cały przydział mocy dla osłon
 WIAZANIA.P2.e.K9 = (j, s, w, akcje, st) => { const n = NK('Reaktory')(j, st, akcje), o1 = n.N('moc_przedni_1'), o2 = n.N('moc_przedni_2'), m = Math.max(o1, o2);
@@ -638,13 +644,13 @@ WIAZANIA.P2.e.K9 = (j, s, w, akcje, st) => { const n = NK('Reaktory')(j, st, akc
     klik: () => { n.ustaw('moc_przedni_1', m); n.ustaw('moc_przedni_2', m); n.ustaw('moc_przedni', m); n.ustaw('przydz_os', 1); } }; };
 // P3: zasilanie manewrowych i środkowego z zapasowego reaktora
 WIAZANIA.P3.e.K8 = przel('Reaktory', 'zapas_man', 'manewrowe zasilane z zapasowego reaktora', 'zasil manewrowe z zapasowego reaktora');
-WIAZANIA.P3.e.K9 = (j, s, w, akcje, st) => ({ ...przel('Reaktory', 'sync_zapas_sil', 'środkowy silnik zasilany z zapasowego reaktora', 'zasil środkowy silnik z zapasowego reaktora', false)(j, s, w, akcje, st) });
+WIAZANIA.P3.e.K9 = (j, s, w, akcje, st) => ({ ...przel('Reaktory', 'sync_zapas_sil', 'środkowy silnik zasilany z zapasowego reaktora', 'zasil środkowy silnik z zapasowego reaktora')(j, s, w, akcje, st) });
 // L1: Hz rdzenia AUTO — dostrojenie Hz bazowego do zapotrzebowania (najbliższy stopień natywny z zapasem 10%);
-// strojenie AUTO (T) — pulpit stroi sam, gdy zapotrzebowanie odjedzie o stopień; zrzut ciepła — rdzeń na najniższy stopień.
+// strojenie AUTO (T) — pulpit stroi sam, gdy zapotrzebowanie odjedzie o stopień.
 const hzDoZapotrzebowania = (j) => {
-  const z = j.zasil, baza = j.nastawy?.czest_bazowa ?? 0.5, stopnie = (j.stopnie?.length ? j.stopnie : [900, 1200, 1800, 3600]).slice().sort((a, b) => a - b);
+  const z = j.zasil, stopnie = (j.stopnie?.length ? j.stopnie : [900, 1200, 1800, 3600]).slice().sort((a, b) => a - b);
   if (!z?.zrodla) return null;
-  const potrzeba = baza * 3600 * (z.zapotrzebowanie / z.zrodla) * 1.1;
+  const potrzeba = 3600 * (z.zapotrzebowanie / z.zrodla) * 1.1;
   return (stopnie.find((x) => x >= potrzeba) ?? stopnie[stopnie.length - 1]) / 3600;
 };
 WIAZANIA.L1.e.B2 = (j, s, w, akcje, st) => { const n = NK('Reaktory')(j, st, akcje), cel = hzDoZapotrzebowania(j), baza = n.N('czest_bazowa');
@@ -658,8 +664,7 @@ WIAZANIA.L1.e.T = (j, s, w, akcje, st) => {
   if (auto && cel != null && Math.abs(cel - n.N('czest_bazowa')) >= 1e-3 && Date.now() - (st.reakAutoT || 0) > 10000) { st.reakAutoT = Date.now(); n.ustaw('czest_bazowa', cel); }
   return { wl: auto, etykieta: auto ? 'strojenie AUTO — Hz rdzenia idzie za zapotrzebowaniem' : 'strojenie ręczne (dotknij — AUTO)', klik: () => n.ustaw('reak_auto', auto ? 0 : 1) };
 };
-WIAZANIA.L1.e.R2 = (j, s, w, akcje, st) => ({ etykieta: 'AWARYJNY ZRZUT CIEPŁA: rdzeń na najniższy stopień Hz, wkład paliwa 50%',
-  klik: () => { const n = NK('Reaktory')(j, st, akcje), st0 = Math.min(...(j.stopnie?.length ? j.stopnie : [900])); n.ustaw('czest_bazowa', st0 / 3600); n.ustaw('wklad_paliwa', 0.5); } });
+WIAZANIA.L1.e.R2 = zrzutCiepla('zrzut_glowny', 'rdzeń na pół mocy, chłodzi się o 4°/s szybciej');
 
 // L6: skale dalekie — radar okrętu w środku, zasięg: cały układ (krawędź układu), kwadrat (×10), galaktyka (×100)
 const skalaDaleka = (mn, opis) => (j, s, w, akcje, st) => {
@@ -694,6 +699,10 @@ WIAZANIA.P5 = { e: {
 
 // P6 Myśliwce: chroń okręt / atak na wybrany klucz, następny klucz, lampka „klucz bez rozkazu chroni okręt”
 WIAZANIA.P6 = { e: {
+  // ile kluczy poderwie START (nastawa ile_kluczy; dawny zakres ile_max nie może jej ukrócić)
+  SL: (j, s, w, akcje, st) => { const n = NK('Myśliwce')(j, st, akcje), ile = (s.klucze || []).filter((k) => k.strona === j.strona && !k.ai).length;
+    return { poz: n.N('ile_kluczy'), etykieta: `do poderwania: ${Math.round(Math.min(n.N('ile_kluczy'), n.N('ile_max')) * ile)} z ${ile} kluczy (START)`,
+      ustawPoz: (v) => { if (n.N('ile_max') < 1) n.ustaw('ile_max', 1); n.ustaw('ile_kluczy', v); } }; },
   K6: zKlawisza('wstrzymaj / zawróć', 'CHROŃ\nOKRĘT', { etykieta: 'rozkaz wybranemu kluczowi: ochrona okrętu' }),
   K7: zKlawisza('kurs przechwycenia', 'ATAK', { etykieta: 'rozkaz wybranemu kluczowi: atak (kurs przechwycenia)' }),
   K15: (j, s, w, akcje, st) => { const kl = (s.klucze || []).filter((k) => k.strona === j.strona && !k.ai).sort((a, b) => a.nr - b.nr);
@@ -818,58 +827,62 @@ WIAZANIA.P4 = { e: {
   T1: (j, s, w, akcje) => { const sk = j.galaktyka?.skok;
     return { wl: !!sk, etykieta: sk ? `AWARYJNE WYJŚCIE ze skoku do ${sk.cel}` : 'awaryjne wyjście — okręt nie jest w skoku',
       klik: () => (sk ? akcje.rozkaz({ jednostka_id: j.id, kod: 'skok_przerwij', pulpit: 'P4' }) : akcje.komunikat('Okręt nie wykonuje skoku.')) }; },
-  T2: przel('P4', 'hiper_blokada', 'BLOKADA SKOKU W WALCE włączona', 'blokada skoku w walce wyłączona', false),
+  T2: przel('P4', 'hiper_blokada', 'BLOKADA SKOKU W WALCE włączona', 'blokada skoku w walce wyłączona'),
   R1: (j, s, w, akcje, st) => { const p = stanP4(st), gotowy = !!p.plan && p.plan.cel === p.cel;
     return { wl: gotowy, kolor: '#ff4433', etykieta: gotowy ? `SKOK do ${p.cel}` : 'SKOK — najpierw wylicz skok (K4)',
       klik: () => (gotowy ? skokP4(j, akcje, st, false) : akcje.komunikat('Najpierw WYLICZ SKOK (K4) do wybranego celu.')) }; },
 } };
 
 // Obrona punktowa (LP1–LP6, PP1–PP6): ekran — wycinek burty z 5 działkami (pozycje z danych gry) i ich stożkami ognia;
-// dotyk na ekranie ustawia centrum skupienia ognia, suwak (kąt pokrycia grupy PDLC) — rozpiętość stożka; klawisze
-// włączają / wyłączają działka, lampki pokazują ich stan. Centrum i wyłączenia — stan konsoli (bez serwera, nowe).
-const OBRONA_STAN = new Map();
+// dotyk na ekranie ustawia centrum skupienia ognia (cele do 30° od niego mają pierwszeństwo i działka trafiają je celniej,
+// resztę gorzej; dotyk na środku zdejmuje skupienie), suwak (kąt pokrycia grupy PDLC) — rozpiętość stożka; klawisze
+// włączają / wyłączają działka, lampki pokazują ich stan. Nastawy okrętu (silnik walki bitwa_obrona_punktowa):
+// pd_wyl_<pulpit> = maska wyłączonych / 31, pd_srodek_<pulpit> = (kąt od dziobu + 180) / 360, 0 — bez skupienia.
 const PD_ISD = Object.fromEntries((UZBROJENIE.ISD_I || []).filter((u) => u[1] === 'pd').map((u) => [u[0], u]));
-const stanObrony = (id) => { if (!OBRONA_STAN.has(id)) OBRONA_STAN.set(id, { wyl: new Set(), srodek: null }); return OBRONA_STAN.get(id); };
-function ekranObrony(id, v, akcje) {
-  const o = OBRONA_ISD[id], st = stanObrony(id), dz = o.nr.map((n) => PD_ISD[n]).filter(Boolean);
+const stanObrony = (id, j, stK, akcje) => {
+  const n = NK('Turbolasery')(j, stK, akcje), kW = `pd_wyl_${id.toLowerCase()}`, kS = `pd_srodek_${id.toLowerCase()}`, maska = Math.round(n.N(kW) * 31), sr = n.N(kS);
+  return { wyl: new Set(OBRONA_ISD[id].nr.filter((_, i) => (maska >> i) & 1)), srodek: sr > 0 ? Math.round(sr * 360 - 180) : null,
+    przelacz: (nr) => n.ustaw(kW, (maska ^ (1 << OBRONA_ISD[id].nr.indexOf(nr))) / 31), skup: (kat) => n.ustaw(kS, kat == null ? 0 : ((kat <= -180 ? 180 : kat) + 180) / 360) };
+};
+function ekranObrony(id, v, j, stK, akcje) {
+  const o = OBRONA_ISD[id], st = stanObrony(id, j, stK, akcje), dz = o.nr.map((n) => PD_ISD[n]).filter(Boolean);
   const wszystkie = Object.values(PD_ISD).filter((u) => (o.burta === 'L' ? u[2] < 0 : u[2] > 0)).sort((a, b) => a[3] - b[3]);
   const sx = dz.reduce((a, u) => a + u[2], 0) / dz.length, sy = dz.reduce((a, u) => a + u[3], 0) / dz.length;
   const k = 1100, W = 300, H = 300, px = (x) => W / 2 + (x - sx) * k, py = (y) => H / 2 + (y - sy) * k;
-  const srodek = st.srodek ?? dz[0]?.[4] ?? 0, pol = 8 + klamra(v) * 82, R = 95;
+  const os = dz[0]?.[4] ?? 0, srodek = st.srodek, pol = Math.min(179, (dz[0]?.[5] ?? 90) * (0.5 + klamra(v))), R = 95;   // łuk jak w silniku
   const kier = (a) => [Math.sin((a * Math.PI) / 180), -Math.cos((a * Math.PI) / 180)];
   const stozek = (u) => {
-    const [x, y] = [px(u[2]), py(u[3])], [x1, y1] = kier(srodek - pol), [x2, y2] = kier(srodek + pol);
+    const [x, y] = [px(u[2]), py(u[3])], [x1, y1] = kier(os - pol), [x2, y2] = kier(os + pol);
     return svg('path', { d: `M${x} ${y} L${x + x1 * R} ${y + y1 * R} A${R} ${R} 0 ${pol > 90 ? 1 : 0} 1 ${x + x2 * R} ${y + y2 * R} Z`,
       fill: st.wyl.has(u[0]) ? 'none' : '#3df07a22', stroke: st.wyl.has(u[0]) ? '#33433b' : '#3df07a88', 'stroke-width': 1 });
   };
-  const [cx, cy] = kier(srodek);
+  const [ax, ay] = kier((srodek ?? 0) - 30), [bx, by] = kier((srodek ?? 0) + 30);
   const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO};cursor:crosshair` },
     svg('polyline', { points: wszystkie.map((u) => `${px(u[2])},${py(u[3])}`).join(' '), fill: 'none', stroke: '#56626b', 'stroke-width': 3 }),
     ...dz.map(stozek),
-    svg('line', { x1: W / 2, y1: H / 2, x2: W / 2 + cx * 130, y2: H / 2 + cy * 130, stroke: '#ffd23a', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }),
+    ...(srodek == null ? [] : [svg('path', { d: `M${W / 2} ${H / 2} L${W / 2 + ax * 130} ${H / 2 + ay * 130} A130 130 0 0 1 ${W / 2 + bx * 130} ${H / 2 + by * 130} Z`,
+      fill: '#ffd23a18', stroke: '#ffd23a', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' })]),
     ...dz.map((u) => svg('circle', { cx: px(u[2]), cy: py(u[3]), r: 6, fill: st.wyl.has(u[0]) ? '#33433b' : ZIELONY })),
     ...dz.map((u) => svg('text', { x: px(u[2]) + (o.burta === 'L' ? -10 : 10), y: py(u[3]) + 4, fill: '#9fe8c8', 'font-size': 11,
       'text-anchor': o.burta === 'L' ? 'end' : 'start' }, String(u[0]))),
-    svg('text', { x: 6, y: 16, fill: '#9fe8c8', 'font-size': 12 }, `DZIAŁKA ${o.nr[0]}–${o.nr[4]} · STOŻEK ±${Math.round(pol)}° · CENTRUM ${Math.round(srodek)}°`),
+    svg('text', { x: 6, y: 16, fill: '#9fe8c8', 'font-size': 12 }, `DZIAŁKA ${o.nr[0]}–${o.nr[4]} · STOŻEK ±${Math.round(pol)}° · ${srodek == null ? 'BEZ SKUPIENIA' : `SKUPIENIE ${srodek}°`}`),
     svg('text', { x: 6, y: H - 8, fill: '#3df07a99', 'font-size': 10 }, o.burta === 'L' ? '↑ dziób · lewa burta' : '↑ dziób · prawa burta'));
   el.addEventListener('click', (ev) => {
     ev.stopPropagation();
     const r = el.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W - W / 2, y = ((ev.clientY - r.top) / r.height) * H - H / 2;
-    if (Math.hypot(x, y) < 8) return;
-    st.srodek = Math.round((Math.atan2(x, -y) * 180) / Math.PI);
-    akcje.odswiez?.();
+    st.skup(Math.hypot(x, y) < 20 ? null : Math.round((Math.atan2(x, -y) * 180) / Math.PI));
   });
   return el;
 }
 for (const id of Object.keys(OBRONA_ISD)) {
   const o = OBRONA_ISD[id], suwak = WIAZANIA_PROWIZORKA[id]?.e.SL;
-  const dzialko = (n) => (j, s, w, akcje) => { const st = stanObrony(id), wl = !st.wyl.has(n);
+  const dzialko = (n) => (j, s, w, akcje, stK) => { const st = stanObrony(id, j, stK, akcje), wl = !st.wyl.has(n);
     return { wl, kolor: wl ? ZIELONY : null, etykieta: `działko ${n}: ${wl ? 'gotowe' : 'wyłączone'}`, napis: `DZIAŁKO\n${n}`,
-      klik: () => { if (st.wyl.has(n)) st.wyl.delete(n); else st.wyl.add(n); akcje.odswiez?.(); } }; };
+      klik: () => st.przelacz(n) }; };
   WIAZANIA[id] = { e: {
-    E1: (j, s, w, akcje) => ({ ekran: () => ekranObrony(id, wartoscSuwaka(w[suwak]) || 0.5, akcje) }),
+    E1: (j, s, w, akcje, stK) => ({ ekran: () => ekranObrony(id, wartoscSuwaka(w[suwak]) ?? 0.5, j, stK, akcje) }),
     ...Object.fromEntries(o.nr.map((n, i) => [`K${i + 1}`, dzialko(n)])),
-    ...Object.fromEntries(o.nr.map((n, i) => [`A${i + 1}`, (j, s, w, akcje) => { const x = dzialko(n)(j, s, w, akcje); return { wl: x.wl, kolor: x.kolor, etykieta: x.etykieta }; }])),
+    ...Object.fromEntries(o.nr.map((n, i) => [`A${i + 1}`, (j, s, w, akcje, stK) => { const x = dzialko(n)(j, s, w, akcje, stK); return { wl: x.wl, kolor: x.kolor, etykieta: x.etykieta }; }])),
   } };
 }
 

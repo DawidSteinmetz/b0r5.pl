@@ -1037,10 +1037,17 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     $o = mostek_okret($obiektId);
     $d = mostek_dostep($u, $o);
     $pulpit = (string) ($w['pulpit'] ?? '');
-    if (!$d['pelny'] && !stanowisko_obejmuje($d['moje'], $pulpit)) return ['odmowa' => "Pulpit {$pulpit} nie jest Twoim stanowiskiem."];
+    $kod = (string) ($w['kod'] ?? '');
+    // Pilot: przydział „Klucz N” albo „Eskadra N” (klucze 3N−2…3N) pozwala wydawać rozkazy tylko swoim kluczom.
+    $nrKlucza = isset($w['klucz_id']) && !isset($w['generator_id']) ? (int) $w['klucz_id'] : 0;
+    $pilot = $nrKlucza > 0 && (in_array("Klucz {$nrKlucza}", $d['moje'], true) || in_array('Eskadra ' . intdiv($nrKlucza + 2, 3), $d['moje'], true));
+    if (!$d['pelny'] && !stanowisko_obejmuje($d['moje'], $pulpit)) {
+        if (!$pilot) return ['odmowa' => "Pulpit {$pulpit} nie jest Twoim stanowiskiem."];
+        if (!in_array($kod, ['start', 'patrol', 'ochrona', 'eskorta', 'atak', 'skan', 'powrot', 'przechwyc'], true))
+            return ['odmowa' => 'Figury i manewry klucza działają tylko w bitwie — poza nią: patrol, ochrona, atak, skan, powrót.'];
+    }
     $db = polaczenie_bazy();
     $teraz = czas_teraz();
-    $kod = (string) ($w['kod'] ?? '');
     if ($kod === 'skok' || $kod === 'skok_przerwij') return lot_reczny_skok($u, $obiektId, $w, $d);   // P4 Hiperprzestrzeń
     lot_reczny_przelicz($obiektId);
     // Autopilot nawigacji prowadzi okręt i sam ustawia ciąg silników. Konsola silników ma wtedy tylko awaryjny STOP,
@@ -1122,6 +1129,7 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     if (in_array($kod, ['nastawa', 'synchronizuj', 'przelacz'], true)) {
         $k = (string) ($w['nastawa'] ?? '');
         if (!isset(BITWA_NASTAWY[$k]) || str_starts_with($k, 'zapor_do_') || $k === 'blokada_od') return ['odmowa' => 'Nieznana nastawa.'];
+        if (str_starts_with($k, 'zrzut_')) return ['odmowa' => 'Poza bitwą rdzeń się nie grzeje — zrzut ciepła działa w bitwie.'];
         if ($k === 'hiper_zgoda' && !$d['pelny']) return ['odmowa' => 'Zgodę na skok daje kapitan okrętu albo MG.'];
         $v = max(0.0, min(1.0, (float) ($w['wartosc'] ?? 0)));
         if (str_starts_with($k, 'sync_') || str_starts_with($k, 'przel_')) $v = $v >= 0.5 ? 1.0 : 0.0;
@@ -1196,7 +1204,7 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
             return ['ok' => true, 'dziala_za_s' => max(0, (int) $wynik['start'] - $teraz), 'nazwa' => $wynik['nazwa']];
         }
         if (!$k) return ['odmowa' => "Klucz {$nr} jest w hangarze — najpierw START."];
-        $mapa = ['patrol' => 'patrol', 'ochrona' => 'ochrona', 'atak' => 'atak', 'skan' => 'skan', 'powrot' => 'powrot', 'przechwyc' => 'przechwyc'];
+        $mapa = ['patrol' => 'patrol', 'ochrona' => 'ochrona', 'eskorta' => 'ochrona', 'atak' => 'atak', 'skan' => 'skan', 'powrot' => 'powrot', 'przechwyc' => 'przechwyc'];
         if (!isset($mapa[$kod])) return ['odmowa' => 'Figury i manewry klucza działają tylko w bitwie — poza nią: patrol, ochrona, atak, skan, powrót.'];
         $cel = null;
         if (in_array($kod, ['atak', 'skan', 'przechwyc'], true)) {

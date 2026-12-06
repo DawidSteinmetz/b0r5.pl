@@ -34,6 +34,16 @@ const el = (lista) => lista.map(([kod, r, opis, napis, barwa], i) => ({ kod, r, 
 // świeci kolorem stanu (gotowy, w locie, powrót), zgaszona w hangarze i po stracie
 const lampa = (tekst) => (j, s, w) => { const x = w[tekst] || w[Object.keys(w).find((k) => k.startsWith(tekst))]; return x ? { ...x, klik: null, wl: x.wl ?? (!!x.kolor && !['#2a2a80', '#999999'].includes(x.kolor)) } : null; };
 
+// Eskadra: lampka klucza startuje go z hangaru, ATAK — gdy nikt nie leci — startuje całą eskadrę.
+const kluczEskadry = (s, j, nr) => (s.klucze || []).find((k) => k.nr === nr && k.strona === j.strona && !k.ai);
+const gotowy = (k) => !!k && k.stan === 'hangar' && k.start_za_s == null;
+const startuj = (akcje, k) => akcje.rozkaz({ klucz_id: k.id, kod: 'start', pulpit: 'Eskadra' });
+const lampaStartu = (tekst, nr) => (j, s, w, akcje) => { const x = lampa(tekst)(j, s, w), k = kluczEskadry(s, j, nr);
+  return x && gotowy(k) ? { ...x, etykieta: `${x.etykieta || `Klucz ${nr}`} (dotknij — START)`, klik: () => startuj(akcje, k) } : x; };
+const atakEskadry = (od) => (j, s, w, akcje) => { const moje = [od, od + 1, od + 2].map((nr) => kluczEskadry(s, j, nr)).filter(Boolean), hangar = moje.filter(gotowy);
+  const start = hangar.length > 0 && !moje.some((k) => ['w_locie', 'powrot'].includes(k.stan));
+  return { ...w['ATAK ESKADRY'], ...(start ? { etykieta: `START eskadry: ${hangar.length} kluczy z hangaru`, klik: () => hangar.forEach((k) => startuj(akcje, k)) } : {}) }; };
+
 export const KLUCZE_ISD = Array.from({ length: 18 }, (_, i) => `Klucz ${i + 1}`);
 export const ESKADRY_ISD = Array.from({ length: 6 }, (_, i) => `Eskadra ${i + 1}`);
 export const MYSLIWCE_ISD = [...ESKADRY_ISD, ...KLUCZE_ISD];
@@ -61,7 +71,7 @@ for (const [i, id] of KLUCZE_ISD.entries()) {
 
 for (const [i, id] of ESKADRY_ISD.entries()) {
   const nr = i + 1, od = 3 * nr - 2;
-  const rozk = [['K1', 'ATAK ESKADRY', 'ATAK\nESKADRY', 'zielony'], ['K2', 'przechwycenie', 'PRZE-\nCHWYĆ', 'zielony'], ['K3', 'patrol', 'PATROL', 'zielony'],
+  const rozk = [['K1', 'ATAK ESKADRY', 'START\nATAK', 'zielony'], ['K2', 'przechwycenie', 'PRZE-\nCHWYĆ', 'zielony'], ['K3', 'patrol', 'PATROL', 'zielony'],
     ['K4', 'eskorta', 'ESKORTA', 'zielony'], ['K5', 'skan eskadry', 'SKAN', 'zielony'], ['K6', 'ochrona okrętu', 'OCHRONA\nOKRĘTU', 'zielony'],
     ['K7', 'powrót eskadry', 'POWRÓT', 'czerwony']];
   const figury = FIGURY.map(([t, n, b], k) => [`F${k + 1}`, t, n, b]);
@@ -75,6 +85,6 @@ for (const [i, id] of ESKADRY_ISD.entries()) {
       ...figury.map(([kod, t, n, b]) => [kod, 'klawisz', `${t} (każdy klucz eskadry w locie)`, n, b]),
     ]) };
   WIAZANIA_MYSLIWCOW[id] = { konsole: [id], e: {
-    E1: 'EKRAN ESKADRY', L1: lampa('ESKADRA N'), ...Object.fromEntries([1, 2, 3].map((k) => [`L${k + 1}`, lampa(`Klucz ${k} · start za mm:ss`)])),
-    ...Object.fromEntries([...rozk, ...figury].map(([kod, t]) => [kod, t])) } };
+    E1: 'EKRAN ESKADRY', L1: lampa('ESKADRA N'), ...Object.fromEntries([1, 2, 3].map((k) => [`L${k + 1}`, lampaStartu(`Klucz ${k} · start za mm:ss`, od + k - 1)])),
+    ...Object.fromEntries([...rozk, ...figury].map(([kod, t]) => [kod, t])), K1: atakEskadry(od) } };
 }

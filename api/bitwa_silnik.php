@@ -557,7 +557,11 @@ function bitwa_obrona_punktowa(array &$S, int $tik, int $ji): void
     $s = sin(bitwa_radiany($j['kurs']));
     $c = cos(bitwa_radiany($j['kurs']));
     foreach ($sl['pd'][$j['profil']] ?? [] as [$nr, $x, $y, $lukS, $lukP, $zasieg, $theta, $hz]) {
-        $g = bitwa_grupa_pd($nr, $x, $y);
+        $isd = $j['profil'] === 'ISD_I' && $nr >= 101 && $nr <= 160;
+        $konsola = $isd ? ($nr <= 130 ? 'lp' : 'pp') . (intdiv(($nr - 101) % 30, 5) + 1) : null;   // pulpit LP1–PP6 działka
+        if ($isd && (bitwa_zaokr(bitwa_nast($j, 'pd_wyl_' . $konsola) * 31) >> (($nr - 101) % 5)) & 1) continue;   // działko wyłączone
+        $srodek = $isd ? bitwa_nast($j, 'pd_srodek_' . $konsola) : 0.0;
+        $g = bitwa_grupa_pd($nr, $x, $y, $isd);
         $kat = 0.5 + bitwa_nast($j, 'pd_kat_' . $g);
         $lukP = $lukP * $kat;
         $theta = $theta * $kat;
@@ -569,14 +573,21 @@ function bitwa_obrona_punktowa(array &$S, int $tik, int $ji): void
         $dzialko = ['x' => $j['x'] + $s * (-$y) * $dl + $c * $x * $dl, 'y' => $j['y'] + $c * (-$y) * $dl - $s * $x * $dl];
         $cel = null;
         $dn = null;
+        $wSkupieniu = false;
         foreach (bitwa_wrogie_klucze($S, $j['strona']) as $ti) {
             $d = bitwa_odleglosc($dzialko, $S['klucze'][$ti]);
-            if ($d > $zasieg || ($dn !== null && $d >= $dn)) continue;
-            if (abs(bitwa_norm180(bitwa_norm180(bitwa_namiar($dzialko, $S['klucze'][$ti]) - $j['kurs']) - $lukS)) > $lukP) continue;
+            if ($d > $zasieg) continue;
+            $kier = bitwa_norm180(bitwa_namiar($dzialko, $S['klucze'][$ti]) - $j['kurs']);
+            if (abs(bitwa_norm180($kier - $lukS)) > $lukP) continue;
+            // centrum skupienia: cel do 30° od niego ma pierwszeństwo przed bliższym
+            $sk = $srodek > 0 && abs(bitwa_norm180($kier - ($srodek * 360 - 180))) <= 30;
+            if ($cel !== null && ($sk === $wSkupieniu ? $d >= $dn : !$sk)) continue;
             $cel = $ti;
             $dn = $d;
+            $wSkupieniu = $sk;
         }
         if ($cel === null) continue;
+        if ($srodek > 0) $theta *= $wSkupieniu ? 0.85 : 1.15;
         $ft = bitwa_figura($S, bitwa_kanal_klucza($S['klucze'][$cel]));
         $p = bitwa_celnosc($theta / 1000 * ($ft && $prof[$ft]['theta_mn'] !== null ? (float) $prof[$ft]['theta_mn'] : 1), $dn,
             $sl['maszyny'][$S['klucze'][$cel]['typ']]['przekroj']);
@@ -628,6 +639,11 @@ const BITWA_WZMOCNIENIA = ['dziob', 'gora_l', 'gora_p', 'dol_l', 'dol_p', 'rufa'
     'gl_l', 'gl_p', 'gl_s', 'man_lg', 'man_pg', 'man_ld', 'man_pd', 'man_all', 'skret_l', 'skret_p', 'radar_tx', 'radar_rx', 'skan_nad', 'skan_rozdz', 'grawitacja', 'blokada', 'tasma_l', 'tasma_p'];
 const BITWA_SYNC_OSLON = ['sync_os_tl_l', 'sync_os_tl_p', 'sync_os_pr_l', 'sync_os_pr_p', 'sync_rufa_sg_l', 'sync_rufa_sg_p', 'sync_rufa_sm_l', 'sync_rufa_sm_p'];
 const BITWA_NASTAWY = [
+    // LP1–PP6: wyłączone działka (maska / 31, bit 0 = pierwsze) i centrum skupienia ognia ((kąt od dziobu + 180) / 360; 0 — brak)
+    'pd_wyl_lp1' => 0.0, 'pd_wyl_lp2' => 0.0, 'pd_wyl_lp3' => 0.0, 'pd_wyl_lp4' => 0.0, 'pd_wyl_lp5' => 0.0, 'pd_wyl_lp6' => 0.0, 'pd_wyl_pp1' => 0.0, 'pd_wyl_pp2' => 0.0, 'pd_wyl_pp3' => 0.0, 'pd_wyl_pp4' => 0.0, 'pd_wyl_pp5' => 0.0, 'pd_wyl_pp6' => 0.0,
+    'pd_srodek_lp1' => 0.0, 'pd_srodek_lp2' => 0.0, 'pd_srodek_lp3' => 0.0, 'pd_srodek_lp4' => 0.0, 'pd_srodek_lp5' => 0.0, 'pd_srodek_lp6' => 0.0, 'pd_srodek_pp1' => 0.0, 'pd_srodek_pp2' => 0.0, 'pd_srodek_pp3' => 0.0, 'pd_srodek_pp4' => 0.0, 'pd_srodek_pp5' => 0.0, 'pd_srodek_pp6' => 0.0,
+    // awaryjny zrzut ciepła (L1 rdzeń, P1–P3 reaktory pomocnicze)
+    'zrzut_glowny' => 0.0, 'zrzut_uzbr' => 0.0, 'zrzut_przedni' => 0.0, 'zrzut_zapas' => 0.0,
     'pokr_dziob' => 1.0, 'pokr_gora_l' => 1.0, 'pokr_gora_p' => 1.0, 'pokr_dol_l' => 1.0, 'pokr_dol_p' => 1.0, 'pokr_rufa' => 1.0, 'pokr_hangar' => 1.0,
     'sync_os_tl_l' => 0.0, 'sync_os_tl_p' => 0.0, 'sync_os_pr_l' => 0.0, 'sync_os_pr_p' => 0.0,
     'sync_rufa_sg_l' => 0.0, 'sync_rufa_sg_p' => 0.0, 'sync_rufa_sm_l' => 0.0, 'sync_rufa_sm_p' => 0.0,
@@ -724,15 +740,19 @@ function bitwa_mnoznik_skretu(array $S, array $j, string $b, bool $zakres = true
     if ($n('sync_man_' . $b) >= 0.5) $f *= 1.1;
     if ($n('zapas_man') >= 0.5 && $n('moc_zapas') > 0) $f *= 1.1;   // P3: manewrowe zasilane z zapasowego reaktora
     if ($n('sync_nav_' . $b) >= 0.5) $f *= 1.1;
+    if ($n('sync_sens_nav') >= 0.5) $f *= 1.05;   // L4: nawigacja z sensorami i z kompensatorami grawitacji
+    if ($n('sync_grav_nav') >= 0.5) $f *= 1.05;
     $pr = $n('przechyl');
     if ($pr < 0.25) $f *= $b === 'l' ? 1.15 : 0.9;
     elseif ($pr > 0.75) $f *= $b === 'p' ? 1.15 : 0.9;
     return $f;
 }
 
-function bitwa_grupa_pd(int $nr, float $x, float $y): string
+function bitwa_grupa_pd(int $nr, float $x, float $y, bool $isd = false): string
 {
     $b = $x < 0 ? 'l' : 'p';
+    // ISD: grupy jak pulpity — LP/PP 1–2 przód burty, 3–4 bok, 5–6 rufa (po 10 działek)
+    if ($isd) return ['przod_' . $b, 'bok_' . $b, 'rufa'][intdiv(($nr - 101) % 30, 10)];
     if ($y < -0.38) return 'dziob';
     if ($y < -0.1) return 'przod_' . $b;
     if ($y < 0.25) return $nr % 2 === 0 ? 'dol' : 'bok_' . $b;
@@ -783,7 +803,7 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     // L1 strojenie AUTO (reak_auto): co 10 s Hz bazowe rdzenia idzie za zapotrzebowaniem z poprzedniego tiku (+10%,
     // najbliższy stopień natywny ≥ 100 Hz) — jak pulpit (hzDoZapotrzebowania), także gdy nikt nie patrzy na L1.
     if (bitwa_nast($j, 'reak_auto') >= 0.5 && $tik % 10 === 0 && !empty($j['zasil']['zrodla']) && function_exists('bitwa_stopnie')) {
-        $potrzeba = bitwa_nast($j, 'czest_bazowa') * 3600 * ($j['zasil']['zapotrzebowanie'] / $j['zasil']['zrodla']) * 1.1;
+        $potrzeba = 3600 * ($j['zasil']['zapotrzebowanie'] / $j['zasil']['zrodla']) * 1.1;
         $stopnie = array_values(array_filter(bitwa_stopnie((int) ($p['zyly'] ?? 3600)), static fn($x) => $x >= 100));
         $wybor = end($stopnie);
         foreach ($stopnie as $x) if ($x >= $potrzeba) { $wybor = $x; break; }
@@ -798,6 +818,12 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $uzbr = 15 * (1 + 0.3 * $w('uzbr'));
     $przedni = 20 * $n('moc_przedni') * (1 + 0.3 * $w('przedni'));
     $zapas = 20 * $n('moc_zapas') * (1 + 0.3 * $w('zapas'));
+    // Awaryjny zrzut ciepła: rdzeń na pół mocy (4°/s), reaktor pomocniczy bez mocy (po 1,5°/s) — aż rdzeń ostygnie do 20°.
+    $zrzut = 0.0;
+    if ($n('zrzut_glowny') >= 0.5) { $glowny *= 0.5; $zrzut += 4; }
+    if ($n('zrzut_uzbr') >= 0.5) { $uzbr = 0.0; $zrzut += 1.5; }
+    if ($n('zrzut_przedni') >= 0.5) { $przedni = 0.0; $zrzut += 1.5; }
+    if ($n('zrzut_zapas') >= 0.5) { $zapas = 0.0; $zrzut += 1.5; }
     $os = 0.0;
     foreach ($j['generatory'] as $g) $os += $g['hz_osiagane'] * bitwa_moc_zyly($p);
     $os = $j['generatory'] ? 100 * $os / $p['moc_reaktora_w'] : 0.0;
@@ -891,8 +917,12 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $zgodne = (bool) $j['generatory'];
     foreach ($j['generatory'] as $g) if (abs($g['hz_osiagane'] / $g['zyly']['n'] - $baza) >= 1e-3) $zgodne = false;
     if ($zgodne && abs($n('tl_hz_max_l') - $baza) < 1e-3 && abs($n('tl_hz_max_p') - $baza) < 1e-3) $przyrost -= 0.5;
-    $cieplo = min(150.0, max(0.0, $j['cieplo'] + $przyrost));
+    $cieplo = min(150.0, max(0.0, $j['cieplo'] + $przyrost - $zrzut));
     $S['jednostki'][$ji]['cieplo'] = $cieplo;
+    if ($zrzut > 0 && $cieplo <= 20) {
+        foreach (['zrzut_glowny', 'zrzut_uzbr', 'zrzut_przedni', 'zrzut_zapas'] as $k) $S['jednostki'][$ji]['nastawy'][$k] = 0.0;
+        $S['zdarzenia'][] = ['tik' => $tik, 'rodzaj' => 'zrzut', 'opis' => "{$j['nazwa']}: koniec awaryjnego zrzutu ciepła — reaktory wracają do mocy", 'wartosc' => round($cieplo, 1)];
+    }
     if (!$j['dlawienie'] && $cieplo >= 100) {
         $S['jednostki'][$ji]['dlawienie'] = true;
         $S['zdarzenia'][] = ['tik' => $tik, 'rodzaj' => 'dlawienie', 'opis' => "{$j['nazwa']}: przegrzany rdzeń — dławienie reaktora", 'wartosc' => round($cieplo, 1)];

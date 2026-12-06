@@ -455,7 +455,11 @@ def obrona_punktowa(stan, tik, j):
     s, c = math.sin(radiany(j['kurs'])), math.cos(radiany(j['kurs']))
     for nr, x, y, luk_s, luk_p, zasieg, theta, hz in PD.get(j['profil'], []):
         # grupa działek (Turbolasery): kąt pokrycia rozszerza łuk kosztem celności, IFF i wzmocnienie poprawiają celność
-        g = grupa_pd(nr, x, y)
+        isd = j['profil'] == 'ISD_I' and 101 <= nr <= 160
+        konsola = ('lp' if nr <= 130 else 'pp') + str((nr - 101) % 30 // 5 + 1) if isd else None   # pulpit LP1–PP6 działka
+        if isd and (zaokr(nast(j, 'pd_wyl_' + konsola) * 31) >> ((nr - 101) % 5)) & 1: continue   # działko wyłączone
+        srodek = nast(j, 'pd_srodek_' + konsola) if isd else 0.0
+        g = grupa_pd(nr, x, y, isd)
         kat = 0.5 + nast(j, 'pd_kat_' + g)
         luk_p = luk_p * kat
         theta = theta * kat
@@ -466,13 +470,18 @@ def obrona_punktowa(stan, tik, j):
         if wzm(stan, j, 'pd_' + g): theta /= 1.5
         gx, gy = j['x'] + s * (-y) * dl + c * x * dl, j['y'] + c * (-y) * dl - s * x * dl
         dzialko = {'x': gx, 'y': gy}
-        cel, dn = None, None
+        cel, dn, w_skupieniu = None, None, False
         for t in wrogie_klucze(stan, j['strona']):
             d = odleglosc(dzialko, t)
-            if d > zasieg or (dn is not None and d >= dn): continue
-            if abs(norm180(norm180(namiar(dzialko, t) - j['kurs']) - luk_s)) > luk_p: continue
-            cel, dn = t, d
+            if d > zasieg: continue
+            kier = norm180(namiar(dzialko, t) - j['kurs'])
+            if abs(norm180(kier - luk_s)) > luk_p: continue
+            # centrum skupienia: cel do 30° od niego ma pierwszeństwo przed bliższym
+            sk = srodek > 0 and abs(norm180(kier - (srodek * 360 - 180))) <= 30
+            if cel is not None and (d >= dn if sk == w_skupieniu else not sk): continue
+            cel, dn, w_skupieniu = t, d, sk
         if cel is None: continue
+        if srodek > 0: theta *= 0.85 if w_skupieniu else 1.15
         ft = figura(stan, kanal_klucza(cel))
         p = celnosc(theta / 1000 * (ROZK[ft]['theta'] if ft and ROZK[ft]['theta'] else 1), dn, MASZ[cel['typ']]['przekroj'])
         kan = f'pd:{j["nr"]}:{nr}'
@@ -507,6 +516,11 @@ WZM_SENSOROW = ('radar_tx', 'radar_rx', 'skan_nad', 'skan_rozdz', 'grawitacja', 
 WZMOCNIENIA = SEKTORY + ('glowny', 'generator', 'uzbr', 'przedni', 'zapas', 'burta_l', 'burta_p') + WZM_BRONI + WZM_SILNIKOW + WZM_SENSOROW
 SYNC_OSLON = ('sync_os_tl_l', 'sync_os_tl_p', 'sync_os_pr_l', 'sync_os_pr_p', 'sync_rufa_sg_l', 'sync_rufa_sg_p', 'sync_rufa_sm_l', 'sync_rufa_sm_p')
 NASTAWY = {
+    # LP1–PP6: wyłączone działka (maska / 31, bit 0 = pierwsze) i centrum skupienia ognia ((kąt od dziobu + 180) / 360; 0 — brak)
+    'pd_wyl_lp1': 0.0, 'pd_wyl_lp2': 0.0, 'pd_wyl_lp3': 0.0, 'pd_wyl_lp4': 0.0, 'pd_wyl_lp5': 0.0, 'pd_wyl_lp6': 0.0, 'pd_wyl_pp1': 0.0, 'pd_wyl_pp2': 0.0, 'pd_wyl_pp3': 0.0, 'pd_wyl_pp4': 0.0, 'pd_wyl_pp5': 0.0, 'pd_wyl_pp6': 0.0,
+    'pd_srodek_lp1': 0.0, 'pd_srodek_lp2': 0.0, 'pd_srodek_lp3': 0.0, 'pd_srodek_lp4': 0.0, 'pd_srodek_lp5': 0.0, 'pd_srodek_lp6': 0.0, 'pd_srodek_pp1': 0.0, 'pd_srodek_pp2': 0.0, 'pd_srodek_pp3': 0.0, 'pd_srodek_pp4': 0.0, 'pd_srodek_pp5': 0.0, 'pd_srodek_pp6': 0.0,
+    # awaryjny zrzut ciepła (L1 rdzeń, P1–P3 reaktory pomocnicze)
+    'zrzut_glowny': 0.0, 'zrzut_uzbr': 0.0, 'zrzut_przedni': 0.0, 'zrzut_zapas': 0.0,
     **{'pokr_' + s: 1.0 for s in SEKTORY},
     **{k: 0.0 for k in SYNC_OSLON},
     'przydz_tl': 0.5, 'przydz_jon': 0.5, 'przydz_sil': 0.5, 'przydz_os': 1.0, 'przydz_hiper': 0.0,
@@ -614,15 +628,19 @@ def mnoznik_skretu(stan, j, b, zakres=True):
     if wzm(stan, j, 'man_all'): f *= 1.3
     if n('sync_man_' + b) >= 0.5: f *= 1.1
     if n('sync_nav_' + b) >= 0.5: f *= 1.1
+    if n('sync_sens_nav') >= 0.5: f *= 1.05   # L4: nawigacja z sensorami i z kompensatorami grawitacji
+    if n('sync_grav_nav') >= 0.5: f *= 1.05
     pr = n('przechyl')
     if pr < 0.25: f *= 1.15 if b == 'l' else 0.9
     elif pr > 0.75: f *= 1.15 if b == 'p' else 0.9
     return f
 
 
-def grupa_pd(nr, x, y):
+def grupa_pd(nr, x, y, isd=False):
     """Grupa działek obrony punktowej (konsola Turbolasery): dziób, przód i bok burty, dół (co drugie działko śródokręcia), rufa."""
     b = 'l' if x < 0 else 'p'
+    # ISD: grupy jak pulpity — LP/PP 1–2 przód burty, 3–4 bok, 5–6 rufa (po 10 działek)
+    if isd: return ('przod_' + b, 'bok_' + b, 'rufa')[(nr - 101) % 30 // 10]
     if y < -0.38: return 'dziob'
     if y < -0.1: return 'przod_' + b
     if y < 0.25: return 'dol' if nr % 2 == 0 else 'bok_' + b
@@ -675,6 +693,12 @@ def zasilanie(stan, tik, j):
     uzbr = 15 * (1 + 0.3 * w('uzbr'))
     przedni = 20 * n('moc_przedni') * (1 + 0.3 * w('przedni'))
     zapas = 20 * n('moc_zapas') * (1 + 0.3 * w('zapas'))
+    # awaryjny zrzut ciepła: rdzeń na pół mocy (4°/s), reaktor pomocniczy bez mocy (po 1,5°/s) — aż rdzeń ostygnie do 20°
+    zrzut = 0.0
+    if n('zrzut_glowny') >= 0.5: glowny, zrzut = glowny * 0.5, zrzut + 4
+    if n('zrzut_uzbr') >= 0.5: uzbr, zrzut = 0.0, zrzut + 1.5
+    if n('zrzut_przedni') >= 0.5: przedni, zrzut = 0.0, zrzut + 1.5
+    if n('zrzut_zapas') >= 0.5: zapas, zrzut = 0.0, zrzut + 1.5
     # odbiorcy
     os = 0.0
     for g in j['generatory']: os += g['hz_osiagane'] * moc_zyly(p)
@@ -761,7 +785,10 @@ def zasilanie(stan, tik, j):
     zgodne = bool(j['generatory']) and all(abs(g['hz_osiagane'] / g['zyly']['n'] - baza) < 1e-3 for g in j['generatory'])
     if zgodne and abs(n('tl_hz_max_l') - baza) < 1e-3 and abs(n('tl_hz_max_p') - baza) < 1e-3:
         przyrost -= 0.5
-    j['cieplo'] = min(150.0, max(0.0, j['cieplo'] + przyrost))
+    j['cieplo'] = min(150.0, max(0.0, j['cieplo'] + przyrost - zrzut))
+    if zrzut > 0 and j['cieplo'] <= 20:
+        for k in ('zrzut_glowny', 'zrzut_uzbr', 'zrzut_przedni', 'zrzut_zapas'): j['nastawy'][k] = 0.0
+        stan['zdarzenia'].append((tik, 'zrzut', j['nazwa'], round(j['cieplo'], 1)))
     if not j['dlawienie'] and j['cieplo'] >= 100:
         j['dlawienie'] = True
         stan['zdarzenia'].append((tik, 'dlawienie', j['nazwa'], 'start'))

@@ -15,6 +15,11 @@ export const OBUDOWY_ISD = {
     ramka: { x: 140, y: 110, w: 3558, h: 1938 },
     // płyty (wnętrze rowków) i śruby w narożnikach: górna x 384 / 3454, y 351 / 1256; dolna x 384 / 3461, y 1506 / 1850
     plyty: { gora: { x: 331, y: 303, w: 3176, h: 1001 }, dol: { x: 331, y: 1453, w: 3183, h: 447 } } },
+  // Obudowa pojedyncza (pulpity obrony w dokach, format telefonu) 2160 × 4680 z konsola_pojedyncza.png 851 × 1849.
+  // Śruby: górna płyta x 475 / 1683, y 526 / 2961; dolna x 475 / 1683, y 3290 / 4121. Środek x 1080.
+  pojedyncza: { tlo: ASSET('isd-obudowa-pojedyncza.jpg?v=d545fa77'), W: 2160, H: 4680,
+    ramka: { x: 188, y: 235, w: 1782, h: 4192 },
+    plyty: { gora: { x: 409, y: 466, w: 1342, h: 2571 }, dol: { x: 409, y: 3227, w: 1347, h: 962 } } },
 };
 
 const R = (x, y, w, h, rx = 0) => ({ t: 'rect', x, y, w, h, rx });
@@ -165,3 +170,15 @@ export const WARSTWY_ISD = {
       ['K11', 'K12'], ['K13', null], null, ['K5', 'K14'], ['K15', null], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']], { grupa: 30 }),
     klawisze: barwy({ zielony: 'K1 K2 K3 K11', blekitny: 'K4 K6', czerwony: 'K7 K13', granat: 'K8 K9 K10', bursztyn: 'K12', bialy: 'K5 K14 K15' }) },
 };
+
+// Obrona punktowa (LP1–6, PP1–6; grafika LP5 / PP5) na obudowie pojedynczej: u góry duży ekran burty ze stożkami,
+// pod nim suwak rozpiętości stożka i 5 lampek działek; na dole 5 kwadratowych klawiszy działek (3 + 2) i osłona WZMOCNIJ.
+const OBRONA_STREFY = {
+  E1: R(470, 600, 1220, 1220), SL: R(500, 1950, 120, 940),
+  ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`A${i + 1}`, O(760 + i * 200, 2420, 62)])),
+  K1: R(517, 3413, 280, 280, 12), K2: R(827, 3413, 280, 280, 12), K3: R(1137, 3413, 280, 280, 12),
+  K4: R(517, 3723, 280, 280, 12), K5: R(827, 3723, 280, 280, 12), R1: R(1467, 3506, 180, 405, 8),
+};
+for (const b of ['L', 'P']) for (let i = 1; i <= 6; i++) {
+  WARSTWY_ISD[`${b}P${i}`] = { obudowa: 'pojedyncza', strefy: OBRONA_STREFY, klawisze: barwy({ blekitny: 'K1 K2 K3 K4 K5' }) };
+}

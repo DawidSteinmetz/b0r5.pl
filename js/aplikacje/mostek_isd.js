@@ -260,7 +260,8 @@ function ekranSilnika(j, z) {
 
 // L4 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y
 // na północ), cel autopilota wybierany na ekranie albo z listy, kompas, rozkazy kursu, manewrowanie, synchronizacje.
-// Stan pulpitu (st): celUklad — { planeta_id } albo { k: [kx, ky] od słońca }, skalaUklad, oznaczPunkt.
+// Stan pulpitu (st): celUklad — { planeta_id }, { slonce: true } (tylko podgląd studni, autopilot w słońce nie leci)
+// albo { k: [kx, ky] od słońca }, skalaUklad, oznaczPunkt.
 const NAW = 'Nawigacja';
 const SKALE_L6 = [['blisko', 'BLISKO', 'okręt w środku, 3 mln km'], ['okolica', 'OKOLICA', 'okręt w środku, do najbliższej planety'],
   ['uklad', 'CAŁY\nUKŁAD', 'słońce w środku, wszystkie planety']];
@@ -272,7 +273,8 @@ const autopilotJ = (j, s) => j.autopilot || s.uklad?.autopilot || null;
 function celL6(s, st) {
   const u = s.uklad, c = st.celUklad;
   if (!u || !c) return null;
-  if (c.planeta_id) { const p = u.planety.find((x) => x.id === c.planeta_id); return p && { nazwa: p.nazwa, k: p.k, planeta: p }; }
+  if (c.planeta_id) { const p = u.planety.find((x) => x.id === c.planeta_id); return p && { nazwa: p.nazwa, k: p.k, planeta: p, cialo: p }; }
+  if (c.slonce) return { nazwa: 'słońce', k: u.slonce.k, slonce: true, cialo: u.slonce };
   return { nazwa: 'punkt układu', k: [c.k[0] - u.tu[0], c.k[1] - u.tu[1]] };
 }
 // zagrożenia: ciało na kursie w ciągu 10 min lotu (zbliżenie poniżej 5 promieni) i studnie, w których okręt jest
@@ -312,7 +314,7 @@ function trasaL6(j, s, st) {
     trasa = auto.trasa;
     pl = auto.planeta_id != null ? u.planety.find((p) => p.id === auto.planeta_id) || null : null;
     ro = auto.orbita_km || 0; k = auto.cel || trasa[trasa.length - 1];
-  } else if (c) {
+  } else if (c && !c.slonce) {
     plan = true; trasa = [[0, 0], c.k];
     pl = c.planeta || null; ro = pl ? (pl.orbity_km?.daleka || pl.r_km * 15) : 0; k = c.k;
   } else return null;
@@ -327,6 +329,7 @@ function autopilotDoCelu(j, s, st, akcje) {
   const u = s.uklad, c = st.celUklad;
   if (!u) return akcje.komunikat('Autopilot w układzie: okręt nie jest w układzie gwiezdnym.');
   if (!c) return akcje.komunikat('Najpierw wybierz cel: planetę na ekranie układu albo z listy (albo OZNACZ PUNKT).');
+  if (c.slonce) return akcje.komunikat('Słońce jest wybrane tylko do podglądu studni grawitacyjnej. Autopilot w słońce nie poleci: wybierz planetę albo punkt.');
   return akcje.rozkaz({ jednostka_id: j.id, kod: 'autopilot', pulpit: NAW, ...(c.planeta_id ? { planeta_id: c.planeta_id } : { kx: c.k[0], ky: c.k[1] }) });
 }
 
@@ -345,10 +348,13 @@ function ekranUkladu(j, s, st, akcje) {
     ...[0.25, 0.5, 1].map((f) => svg('circle', { cx: X([0, 0]), cy: Y([0, 0]), r: 140 * f, fill: 'none', stroke: '#123a30', 'stroke-width': 0.6 })),
     svg('text', { x: -146, y: 146, fill: '#4d8a78', 'font-size': 9 }, `zasięg ${kmTekst(R)}${st.oznaczPunkt ? ' · DOTKNIJ PUNKT' : ''}`),
     ...u.planety.filter((p) => !p.ksiezyc).map((p) => svg('circle', { cx: X(u.slonce.k), cy: Y(u.slonce.k), r: p.orbita_km * m, fill: 'none', stroke: '#1a2f3a', 'stroke-width': 0.5 })),
+    // Studnia grawitacyjna słońca (przerywana, gdy widać ją na ekranie) i samo słońce; słońce też da się wybrać.
+    u.slonce.studnia_km * m > 4 && !cel?.slonce ? svg('circle', { cx: X(u.slonce.k), cy: Y(u.slonce.k), r: u.slonce.studnia_km * m, fill: 'none', stroke: '#5a4a2a', 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }) : '',
     svg('circle', { cx: X(u.slonce.k), cy: Y(u.slonce.k), r: Math.max(3, u.slonce.r_km * m), fill: '#ffd23a' }),
+    cel?.slonce ? svg('circle', { cx: X(u.slonce.k), cy: Y(u.slonce.k), r: Math.max(7, u.slonce.r_km * m + 4), fill: 'none', stroke: '#ffd7a0', 'stroke-width': 1.2 }) : '',
     ...u.planety.flatMap((p) => {
       const wyb = cel?.planeta?.id === p.id, rs = p.studnia_km * m;
-      return [rs > 4 ? svg('circle', { cx: X(p.k), cy: Y(p.k), r: rs, fill: 'none', stroke: '#3a4b6a', 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }) : '',
+      return [rs > 4 && !wyb ? svg('circle', { cx: X(p.k), cy: Y(p.k), r: rs, fill: 'none', stroke: '#3a4b6a', 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }) : '',
         svg('circle', { cx: X(p.k), cy: Y(p.k), r: Math.max(p.ksiezyc ? 1.5 : 2.5, p.r_km * m), fill: wyb ? '#ffd7a0' : '#7fb4d8' }),
         wyb ? svg('circle', { cx: X(p.k), cy: Y(p.k), r: Math.max(7, p.r_km * m + 4), fill: 'none', stroke: '#ffd7a0', 'stroke-width': 1.2 }) : '',
         p.ksiezyc && !wyb ? '' : svg('text', { x: X(p.k) + 5, y: Y(p.k) - 4, fill: wyb ? '#ffd7a0' : '#8fb8cf', 'font-size': 8 }, p.nazwa)];
@@ -357,7 +363,16 @@ function ekranUkladu(j, s, st, akcje) {
     przew && przew.punkty.length > 1 ? svg('polyline', { points: przew.punkty.map((k) => `${X(k).toFixed(1)},${Y(k).toFixed(1)}`).join(' '), fill: 'none',
       stroke: przew.plan ? '#a6adb5' : '#4de2c9', 'stroke-width': 1.2, 'stroke-dasharray': przew.plan ? '5 4' : '4 3' })
       : auto && trasa.length > 1 ? svg('polyline', { points: trasa.map((k) => `${X(k).toFixed(1)},${Y(k).toFixed(1)}`).join(' '), fill: 'none', stroke: '#4de2c9', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }) : '',
-    cel && !cel.planeta ? svg('path', { d: `M ${X(cel.k) - 5} ${Y(cel.k) - 5} L ${X(cel.k) + 5} ${Y(cel.k) + 5} M ${X(cel.k) - 5} ${Y(cel.k) + 5} L ${X(cel.k) + 5} ${Y(cel.k) - 5}`, stroke: '#ffd7a0', 'stroke-width': 1.5 }) : '',
+    cel && !cel.cialo ? svg('path', { d: `M ${X(cel.k) - 5} ${Y(cel.k) - 5} L ${X(cel.k) + 5} ${Y(cel.k) + 5} M ${X(cel.k) - 5} ${Y(cel.k) + 5} L ${X(cel.k) + 5} ${Y(cel.k) - 5}`, stroke: '#ffd7a0', 'stroke-width': 1.5 }) : '',
+    // Studnia grawitacyjnej wybranego ciała (planeta, księżyc, słońce): wypełniony krąg i promień — w niej okręt pełznie
+    // (kordon, api/kordon.php). Także mała (co najmniej obwódka przy ciele) i wychodząca poza ekran.
+    ...(cel?.cialo ? (() => {
+      const c = cel.cialo, rs = c.studnia_km * m, rc = Math.max(c.ksiezyc ? 1.5 : 2.5, c.r_km * m), rr = Math.max(rs, rc + 3);
+      const w = Math.hypot(c.k[0], c.k[1]) < c.studnia_km;
+      return [svg('circle', { cx: X(c.k), cy: Y(c.k), r: rr, fill: 'rgba(255, 154, 58, 0.10)', stroke: w ? '#ff5a3a' : '#ff9a3a', 'stroke-width': 1.3 }),
+        svg('text', { x: X(c.k), y: Math.max(-136, Y(c.k) - Math.min(rr, 120) - 3), 'text-anchor': 'middle', fill: w ? '#ff7a5a' : '#ffb870', 'font-size': 8 },
+          `studnia ${kmTekst(c.studnia_km)}${w ? ' · JESTEŚ W ŚRODKU' : ''}`)];
+    })() : []),
     (() => { const kr = (j.kurs * Math.PI) / 180, dl = Math.min(140, Math.max(0, j.v) * SKALA * 600 * m);
       return dl > 2 ? svg('line', { x1: X([0, 0]), y1: Y([0, 0]), x2: X([0, 0]) + Math.sin(kr) * dl, y2: Y([0, 0]) - Math.cos(kr) * dl, stroke: '#3df07a', 'stroke-width': 1 }) : ''; })(),
     svg('path', { d: 'M 0 -7 L 4.5 5 L 0 2.5 L -4.5 5 Z', fill: '#3df07a', transform: `translate(${X([0, 0])} ${Y([0, 0])}) rotate(${j.kurs})` }));
@@ -366,7 +381,9 @@ function ekranUkladu(j, s, st, akcje) {
     const pt = el.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
     const q = pt.matrixTransform(el.getScreenCTM().inverse());
     const traf = u.planety.map((p) => [p, Math.hypot(X(p.k) - q.x, Y(p.k) - q.y)]).sort((a, b) => a[1] - b[1])[0];
-    if (!st.oznaczPunkt && traf && traf[1] < 10) st.celUklad = { planeta_id: traf[0].id };
+    const dSlonca = Math.hypot(X(u.slonce.k) - q.x, Y(u.slonce.k) - q.y);
+    if (!st.oznaczPunkt && traf && traf[1] < 10 && traf[1] <= dSlonca) st.celUklad = { planeta_id: traf[0].id };
+    else if (!st.oznaczPunkt && dSlonca < Math.max(10, u.slonce.r_km * m + 4)) st.celUklad = { slonce: true };
     else if (st.oznaczPunkt) { st.celUklad = { k: [u.tu[0] + sx + q.x / m, u.tu[1] + sy - q.y / m] }; st.oznaczPunkt = false; }
     else return akcje.komunikat('Dotknij planety albo naciśnij OZNACZ PUNKT i dotknij miejsca na mapie.');
     akcje.odswiez();
@@ -412,11 +429,18 @@ function ekranCelu(j, s, st, akcje) {
     auto?.km != null ? wiersz('do celu', kmTekst(auto.km)) : '',
     wiersz('cel', cel ? cel.nazwa : '—', cel ? '#ffd7a0' : '#4d6b5e'),
     d != null ? wiersz('odległość · namiar', `${kmTekst(d)} · ${Math.round(namiar(cel.k[0], cel.k[1]))}°`) : '',
+    // studnia grawitacyjna wybranego ciała: promień i czy okręt jest w środku (tam pełznie, kordon)
+    cel?.cialo ? wiersz('studnia', `${kmTekst(cel.cialo.studnia_km)}${d < cel.cialo.studnia_km ? ' · w środku' : ` · ${kmTekst(d - cel.cialo.studnia_km)} do granicy`}`,
+      d < cel.cialo.studnia_km ? '#ff7a5a' : '#ffb870') : '',
     // dolot autopilota liczony od bieżącego ruchu (łuk, zawracanie, hamowanie) — jak na mapie galaktyki
     przew ? wiersz(przew.plan ? 'dolot autopilotem' : 'do przylotu', przew.przylot ? mmssL6(przew.czas) : 'ponad 12 h', przew.plan ? '#a6adb5' : '#4de2c9')
-      : d != null ? wiersz('dolot (pełny ciąg)', mmssL6(d / vm + 120)) : '',
+      : d != null && !cel.slonce ? wiersz('dolot (pełny ciąg)', mmssL6(d / vm + 120)) : '',
     przew && przew.obrot > 1 ? wiersz('obrót na kurs', mmssL6(przew.obrot)) : '',
     h('div', { style: 'margin-top:4px;color:#4d8a78;font-size:11px' }, u ? 'CIAŁA UKŁADU — dotknij, żeby wybrać cel' : 'poza układem'),
+    ...(u ? [(() => { const wyb = !!cel?.slonce, b = h('div', { style: `display:flex;justify-content:space-between;padding:1px 4px;cursor:pointer;${wyb ? 'background:#3a2d12;color:#ffd7a0' : ''}` },
+      h('span', 'słońce (tylko studnia)'), h('span', kmTekst(Math.hypot(u.slonce.k[0], u.slonce.k[1]))));
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); st.celUklad = { slonce: true }; akcje.odswiez(); });
+      return b; })()] : []),
     ...lista.map(([p, dd]) => { const wyb = cel?.planeta?.id === p.id;
       const b = h('div', { style: `display:flex;justify-content:space-between;padding:1px 4px;cursor:pointer;${wyb ? 'background:#3a2d12;color:#ffd7a0' : ''}` },
         h('span', `${p.ksiezyc ? '· ' : ''}${p.nazwa}${u.orbita_planety_id === p.id ? ' (orbita)' : ''}`), h('span', kmTekst(dd)));

@@ -29,6 +29,11 @@ function pomiar_naglowek(): string
     foreach ($GLOBALS['pomiar_etapy'] ?? [] as $etap => $s) $czesci[] = $etap . ';dur=' . round($s * 1000, 1);
     $czesci[] = 'razem;dur=' . round((microtime(true) - (float) $_SERVER['REQUEST_TIME_FLOAT']) * 1000, 1);
     $l = $GLOBALS['pomiar_liczniki'] ?? [];
+    // OPcache: „wl+” = włączony i ten plik jest w pamięci, „wl-” = włączony, ale pliku brak, „wyl” = wyłączony,
+    // „brak” = rozszerzenie niezaładowane. Bez niego każde zapytanie kompiluje ~1,8 MB kodu API od nowa.
+    $oc = !extension_loaded('Zend OPcache') ? 'brak' : (!ini_get('opcache.enable') ? 'wyl'
+        : ((function_exists('opcache_is_script_cached') && @opcache_is_script_cached(__FILE__)) ? 'wl+' : 'wl-'));
+    $czesci[] = 'opcache;desc="' . $oc . ' ' . PHP_SAPI . '"';
     if ($l) $czesci[] = 'liczniki;desc="' . implode(' ', array_map(fn($k, $v) => preg_replace('/[^a-z0-9_]/i', '_', (string) $k) . '=' . $v, array_keys($l), $l)) . '"';
     return implode(', ', $czesci);
 }
@@ -321,9 +326,11 @@ function zmien(string $nazwa, callable $fn, $domyslne = [])
         $q = $db->prepare('UPDATE datapad_dane SET payload = ?, zmieniono = CURRENT_TIMESTAMP WHERE nazwa = ?');
         $q->execute([json_encode($dane, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $nazwa]);
         if (!$zagniezdzony) $db->commit();
+        if ($nazwa === 'uzytkownicy') unset($GLOBALS['uzytkownicy_pamiec']); // uzytkownicy(): wczytaj na nowo
         return $wynik;
     } catch (Throwable $e) {
         if (!$zagniezdzony && $db->inTransaction()) $db->rollBack();
+        if ($nazwa === 'uzytkownicy') unset($GLOBALS['uzytkownicy_pamiec']);
         throw $e;
     }
 }
@@ -353,7 +360,9 @@ function id(): string
 
 function uzytkownicy(): array
 {
-    return wczytaj('uzytkownicy');
+    // Raz na zapytanie: ja() woła to 3–5 razy (pomiar 7|12|16), a każde wczytanie to zapytanie SQL i dekodowanie
+    // całego dokumentu kont. zmien('uzytkownicy') czyści tę pamięć, więc zapis w tym samym zapytaniu jest widoczny.
+    return $GLOBALS['uzytkownicy_pamiec'] ??= wczytaj('uzytkownicy');
 }
 
 function bez_hasla(array $u): array

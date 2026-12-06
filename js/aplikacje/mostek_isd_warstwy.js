@@ -79,7 +79,10 @@ function ukladReaktora(kolumny, { ogniwa = false } = {}) {
     E3: R(2490, 355, 660, 420) };
   // dwa ogniwa (P2): dwa ekrany 600 × 600, każdy ze swoim suwakiem mocy po zewnętrznej stronie; SP — fader na dole
   if (ogniwa) { delete el.SP; Object.assign(el, { SL: R(920, 390, 120, 830), E1: R(1070, 505, 600, 600), E2: R(1700, 505, 600, 600), S2: R(2330, 390, 120, 830) }); }
-  for (let i = 0; i < 15; i++) el[`G${i + 1}`] = O(2480 + (i % 5) * 170, 880 + Math.floor(i / 5) * 140, 46);
+  // lampki stanu pod ekranem E3 — ekran i lampki odsunięte w prawo (przy dwóch ogniwach za suwakiem S2)
+  const gx = 2600;
+  el.E3 = R(2600, 355, 660, 420);
+  for (let i = 0; i < 15; i++) el[`G${i + 1}`] = O(gx + (i % 5) * 170, 880 + Math.floor(i / 5) * 140, 46);
   return dol(el, [...kolumny, null, ['T:T', 'L:L'], ['R:R1'], ['R:R2']]);
 }
 
@@ -233,8 +236,18 @@ export function ukladTelefonu(p, aspekt, aktywny) {
   // ekranu telefonu. Liczba kolumn — ta, przy której kwadraty są największe i wszystkie mieszczą się w obszarze;
   // siatka wyśrodkowana w obszarze.
   const H = Math.floor(W * aspekt), y0 = W + g, Hr = H - y0 - g;
-  let N = 2, uk = rozloz(2), c = 0;
-  for (let n = 2; n <= 10; n++) {
+  // Rzędy podane w pulpicie (p.wiersze — pulpity pilotów): każdy rząd od nowego wiersza, rząd lampek wyśrodkowany.
+  const wiersze = p.wiersze?.map((w) => w.map((k) => p.elementy.find((e) => e.kod === k)).filter(Boolean)).filter((w) => w.length);
+  const rzedy = wiersze && ((N) => ({ wiersze: wiersze.length, miejsca: wiersze.flatMap((w, r) => {
+    const od = w.every((e) => e.r === 'lampa') ? (N - w.length) / 2 : 0;
+    return w.map((e, k) => [e, r, od + k]);
+  }) }));
+  let N = 2, uk = (rzedy || rozloz)(2), c = 0;
+  if (rzedy) {
+    N = Math.max(...wiersze.map((w) => w.length));
+    uk = rzedy(N);
+    c = Math.min((W - (N - 1) * g) / N, (Hr - (uk.wiersze - 1) * g) / uk.wiersze);
+  } else for (let n = 2; n <= 10; n++) {
     const u = rozloz(n), cn = Math.min((W - (n - 1) * g) / n, (Hr - (u.wiersze - 1) * g) / u.wiersze);
     if (cn > c) { c = cn; N = n; uk = u; }
   }

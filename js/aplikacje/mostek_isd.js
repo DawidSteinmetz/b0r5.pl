@@ -537,13 +537,17 @@ const WIAZANIA = {
 // Reaktory pomocnicze P1–P3 (grafika L1): ciepło, dławienie, żyły i przegrzanie jak L1; E1 — siatka mocy tego reaktora
 // (świeci tyle lampek, ile mocy nastawiono suwakiem reaktora); bez napisów — same światełka.
 const wartoscSuwaka = (x) => (x ? (x.zakres ? x.zakres.max : x.poz ?? 0) : 0);
+// Macierz Bayera 8 × 8 (progi 0…63): lampki zapalają się równomiernie po całej siatce — przy połowie mocy szachownica.
+const BAYER = (() => { let m = [[0]]; for (let k = 0; k < 3; k++) m = [...m.map((r) => [...r.map((v) => 4 * v), ...r.map((v) => 4 * v + 2)]),
+  ...m.map((r) => [...r.map((v) => 4 * v + 3), ...r.map((v) => 4 * v + 1)])]; return m; })();
 function siatkaMocy(r, v) {
-  const [kx, ky] = r.siatka.split('×').map((x) => Number(x.trim())), n = kx * ky, wl = Math.round(klamra(v) * n);
+  const [kx, ky] = r.siatka.split('×').map((x) => Number(x.trim())), n = kx * ky, p = klamra(v);
   const c = h('canvas', { width: kx * 10, height: ky * 10 }), g = c.getContext('2d');
   g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < n; i++) {
-    g.fillStyle = i < wl ? ZIELONY : '#123222';
-    g.beginPath(); g.arc((i % kx) * 10 + 5, Math.floor(i / kx) * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
+    const x = i % kx, y = Math.floor(i / kx);
+    g.fillStyle = (BAYER[y % 8][x % 8] + 0.5) / 64 < p ? ZIELONY : '#123222';
+    g.beginPath(); g.arc(x * 10 + 5, y * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
   }
   return c;
 }
@@ -659,6 +663,9 @@ WIAZANIA.P5 = { e: {
   A6: (j, s, w, akcje, st) => { const wl = NK(JON)(j, st, akcje).N('jon_ciagly') >= 0.5; return { wl, kolor: '#ffd23a', etykieta: wl ? 'ogień ciągły' : 'ogień ciągły wył.' }; },
   R2: przel(JON, 'jon_ciagly', 'OGIEŃ CIĄGŁY wieże jonowe', 'osłonięty: OGIEŃ CIĄGŁY'),
   SP: (j, s, w, akcje, st) => { const n = NK(JON)(j, st, akcje); return n.suwak('jon_hz_p', 'Hz prawej wieży jonowej', (v) => `${Math.round(v * 900)} Hz`); },
+  // wieże jonowe: siatki 20 × 20 lampek — lewa: natężenie wiązki (SL), prawa: Hz prawej wieży (SP)
+  E2: (j, s, w) => ({ ekran: () => siatkaMocy({ siatka: '20 × 20' }, wartoscSuwaka(w['suwak: natężenie wiązki jonowej'])) }),
+  E3: (j, s, w, akcje, st) => ({ ekran: () => siatkaMocy({ siatka: '20 × 20' }, NK(JON)(j, st, akcje).N('jon_hz_p')) }),
 } };
 
 // P6 Myśliwce: chroń okręt / atak na wybrany klucz, następny klucz, lampka „klucz bez rozkazu chroni okręt”

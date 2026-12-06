@@ -2843,10 +2843,15 @@ export default {
                 opcja(n, null, () => krokLotu(k, f, { cel_planeta: p.nazwa, wariant: x }, (j) => norm(j.planeta || '') !== p.klucz)))))));
           }
           if (wDrodze) {
-            // Kierunek przylotu = kurs skoku (serwer: w układzie po km od słońca, poza nim po mapie galaktyki).
-            // Liczony z x/y na mapie galaktyki wychodził przy skoku w obrębie układu z różnicy ~0 (zawsze ze wschodu).
-            const kursSkoku = wDrodze.kurs_cel ?? wDrodze.kurs;
-            planSkoku = { planeta: p.nazwa, kierunek: kursSkoku ?? Math.atan2(p.y - wDrodze.y, p.x - wDrodze.x) / RAD,
+            // Kierunek przylotu = kurs skoku, jak na serwerze (start → cel: w układzie po km od słońca, poza nim po mapie
+            // galaktyki) i jak linia skoku na mapie. Dopóki jednostka stoi w miejscu startu (planeta, księżyc, punkt układu),
+            // liczony z tej samej geometrii (kierunekPrzylotu). Dopiero w nadprzestrzeni, przy skoku w obrębie układu
+            // (x/y na mapie galaktyki prawie równe celowi) — kurs jednostki, który po manewrze jest kursem skoku.
+            // Dawniej brany był kurs_cel, a przy pustym kursie zadanym serwer dawał 0°: przylot zawsze „z zachodu” (6.12.2026).
+            const wUkl = Math.hypot(p.x - Number(wDrodze.x), p.y - Number(wDrodze.y)) < STREFA_UKLADU_PC;
+            const kursJ = wDrodze.manewr_do && wDrodze.kurs_cel_deg != null ? Number(wDrodze.kurs_cel_deg) : wDrodze.kurs;
+            const zeStartu = !wUkl || wDrodze.planeta || wDrodze.uklad_kx != null;
+            planSkoku = { planeta: p.nazwa, kierunek: zeStartu || kursJ == null ? kierunekPrzylotu(wDrodze, p) : kursJ,
               wariant: wDrodze.wariant || 'daleka', reczny: !wDrodze.wariant, policzony: true, aktywny: true };
             odswiezUkladKarty?.();
           }

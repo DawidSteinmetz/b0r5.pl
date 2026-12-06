@@ -13,7 +13,7 @@ import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
 import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
 import { UZBROJENIE } from './pulpity_uklady.js';
-import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET } from './mostek_isd_warstwy.js';
+import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET, ukladTelefonu } from './mostek_isd_warstwy.js';
 
 export { PULPITY_ISD, OBCHOD_ISD };
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
@@ -35,7 +35,7 @@ const Z_TLEM = Object.fromEntries(OBCHOD_ISD.map((id) => {
 for (const [id, w] of Object.entries(WARSTWY_ISD)) {
   const z = Z_TLEM[id], ob = OBUDOWY_ISD[w.obudowa];
   if (!z || !ob) continue;
-  Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true,
+  Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true, obudowa: w.obudowa,
     elementy: z.elementy.filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
 }
 // Pulpit bez tła: prowizoryczny układ (mostek_isd_prowizorka.js — tylko najważniejsze funkcje): poziomy na pełny ekran
@@ -722,6 +722,7 @@ function ksztalt(o, at) {
 }
 // Obudowa z wyciętymi strefami elementów (jak szablony SVG); leży NAD elementami, nie łapie kliknięć.
 function obudowa(p) {
+  if (p.telefon) return h('div.isd-obudowa.isd-tlo-tel', { style: `width:${p.W}px;height:${p.H}px;background-image:url("${p.tloUrl}")` });
   if (p.tloUrl) return h('img.isd-obudowa', { src: p.tloUrl, width: p.W, height: p.H, alt: '', draggable: 'false' });
   const maska = `isd-wyc-${p.id}`;
   if (p.obudowa) {
@@ -1111,7 +1112,11 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-el.otwarta .isd-pokrywa { transform: perspective(200px) rotateX(75deg); }
 /* pulpit w trzech warstwach: obudowa (obraz bez otworów) pod osprzętem, osprzęt ze sprite'ów, treść z kodu */
 .isd-scena.warstwy { background: #000; }
-.isd-pulpit.warstwy > img.isd-obudowa { z-index: 0; }
+.isd-pulpit.warstwy > .isd-obudowa { z-index: 0; }
+.isd-tlo-tel { background-size: cover; background-position: center; }
+/* telefon: strzałki obchodu na dole po bokach, małe — nie zasłaniają siatki */
+.isd-scena.telefon .isd-strzalka { top: auto; bottom: 0; transform: none; flex-direction: row; width: auto; padding: 4px 10px; gap: 6px; }
+.isd-scena.telefon .isd-strzalka b { font-size: 20px; }
 .isd-pulpit.warstwy > .isd-el { z-index: 1; background: transparent; }
 .isd-el.wa { overflow: visible; contain: layout; }
 .isd-wa-sprite { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -1198,11 +1203,12 @@ function budujScene(isd) {
     const vw = el.clientWidth, vh = el.clientHeight;
     if (!vw || !vh) return;
     // układ tylko przy zmianie pulpitu albo rozmiaru (wołane co klatkę — bez zbędnych zapisów stylu)
-    const klucz = `${p.id}|${vw}|${vh}|${miejsce.firstChild === plyta}`;
+    const klucz = `${p.id}|${p.W}x${p.H}|${vw}|${vh}|${miejsce.firstChild === plyta}`;
     if (klucz === ulozono) return;
     ulozono = klucz;
     el.classList.toggle('z-tlem', !!p.tloUrl || !!p.prowizorka);
     el.classList.toggle('warstwy', !!p.warstwy);
+    el.classList.toggle('telefon', !!p.telefon);
     sciana.hidden = !!p.tloUrl || !!p.prowizorka;
     if (p.prowizorka && p.W < p.H) {
       // prowizorka pionowa (dok): wyznacznikiem jest wysokość — cały pulpit na wysokość ekranu, wyśrodkowany
@@ -1314,6 +1320,27 @@ function budujScene(isd) {
   window.addEventListener('pointercancel', puszczony, true);
   lewa.addEventListener('click', () => zmien?.(-1));
   prawa.addEventListener('click', () => zmien?.(1));
+  // Pulpity poziome (obudowa podwójna) są zawsze poziome — z obudową, na każdym ekranie. Pulpity pionowe (obudowa
+  // pojedyncza — obrona w dokach) są zawsze pionowe, w układzie telefonowym (ukladTelefonu): bez ramy obudowy, duży
+  // kwadratowy ekran i siatka kwadratów w proporcjach telefonu 9 : 19,5 — niezależnie od ekranu. Układ liczony przy
+  // zmianie pulpitu i ekranu na dużym ekranie (pamięć — telUklady).
+  let pZ = null;
+  const telUklady = new Map();
+  const ASPEKT_TEL = 19.5 / 9;
+  function widok() {
+    if (!pZ?.warstwy || pZ.obudowa !== 'pojedyncza') return pZ;
+    const akt = isd.ekranTel?.[pZ.id] || '';
+    const aspekt = ASPEKT_TEL, klucz = `${pZ.id}|${akt}`;
+    if (!telUklady.has(klucz)) telUklady.set(klucz, ukladTelefonu(pZ, aspekt, akt));
+    return telUklady.get(klucz);
+  }
+  function przelicz() {
+    const n = widok();
+    if (n === p || !dane) return;
+    p = n;
+    rysuj();
+    uloz();
+  }
   const ro = new ResizeObserver(() => { if (el.isConnected) uloz(); });
   ro.observe(el);
 
@@ -1323,7 +1350,11 @@ function budujScene(isd) {
   function rysuj() {
     if (isd.chwyt) return;   // przeciągany suwak — przerysowanie po puszczeniu (następny odczyt stanu)
     const { s, st, akcje } = dane;
-    const spec = specyfikacje(p, s, st, akcje);
+    const spec = { ...specyfikacje(p, s, st, akcje) };
+    // telefon: przełączniki ekranów (pseudo-elementy @kod) — świeci ten, który jest na dużym ekranie
+    if (p.telefon) for (const e of p.elementy) if (e.ekranDla) spec[e.kod] = { wl: e.ekranDla === p.ekranTel, kolor: '#7dffa8', napis: e.napis,
+      etykieta: e.ekranDla === p.ekranTel ? 'na dużym ekranie' : 'dotknij — na duży ekran',
+      klik: () => { (isd.ekranTel ||= {})[pZ.id] = e.ekranDla; przelicz(); } };
     if (plytaDla !== p) {
       plyta = h(p.warstwy ? 'div.isd-pulpit.warstwy' : 'div.isd-pulpit');
       obud = obudowa(p);
@@ -1358,8 +1389,9 @@ function budujScene(isd) {
   return {
     el,
     ustaw(nowy, s, st, akcje, zm) {
-      const inny = nowy !== p;
-      p = nowy;
+      const inny = nowy !== pZ;
+      pZ = nowy;
+      p = widok();
       zmien = zm;
       dane = { s, st, akcje };
       // Napisy i strzałki tylko przy zmianie pulpitu: podmiana zawartości przycisku co klatkę (50 ms) gubiła

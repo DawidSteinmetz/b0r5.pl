@@ -182,3 +182,69 @@ const OBRONA_STREFY = {
 for (const b of ['L', 'P']) for (let i = 1; i <= 6; i++) {
   WARSTWY_ISD[`${b}P${i}`] = { obudowa: 'pojedyncza', strefy: OBRONA_STREFY, klawisze: barwy({ blekitny: 'K1 K2 K3 K4 K5' }) };
 }
+
+// ------------------------------------------------------------------------------------------- telefon
+// Układ telefonowy (ekran pionowy): bez ramy obudowy, tło z płyty; u góry duży kwadratowy ekran, pod nim jak
+// najciaśniej kwadraty. Kilka ekranów — przełączane szarymi kwadratami (pseudo-elementy `@kod`); suwaki i fadery —
+// pionowy pasek na dwa pola; lampki — kontrolki w siatce. Kolejność: przełączniki ekranów, suwaki, lampki, potem reszta
+// jak na pulpicie (płyta górna, dolna; w płycie kolumnami od lewej) — grupy kolorów zostają razem.
+// Liczba kolumn: najmniejsza (największe kwadraty), przy której całość mieści się w proporcjach ekranu.
+export const TLO_TELEFONU = ASSET('isd-plyta-tel.jpg?v=187fa643');
+const NAZWY_EKRANOW = { E1: 'GŁÓWNY', E2: 'LEWY', E3: 'PRAWY', EL: 'LEWY', ES: 'ŚRODEK', EP: 'PRAWY' };
+
+export function ukladTelefonu(p, aspekt, aktywny) {
+  const W = 1080, m = 28, g = 16, S = W - 2 * m;
+  const ekrany = p.elementy.filter((e) => e.r === 'ekran');
+  const glowny = ekrany.find((e) => e.kod === aktywny) || ekrany.find((e) => e.kod === 'E1') || ekrany[0];
+  const plyty = OBUDOWY_ISD[p.obudowa]?.plyty;
+  const plyta = (e) => (plyty && (e.strefa.y ?? e.strefa.cy) >= plyty.dol.y ? 1 : 0);
+  const sx = (e) => e.strefa.x ?? e.strefa.cx - e.strefa.r, sy = (e) => e.strefa.y ?? e.strefa.cy - e.strefa.r;
+  // kolejność: suwaki, lampki, klawisze grupami barw (grupa tam, gdzie jej pierwszy klawisz na pulpicie; w grupie po
+  // numerach — K1, K2 …), przełączniki i czerwone przyciski, osłony
+  const rodzaj = (e) => ({ suwak: 1, fader: 1, lampa: 2, klawisz: 3, galka: 3, przelacznik: 4, czerwony: 4, oslona: 5 }[e.r] || 3);
+  const pulpitowa = (a, b) => plyta(a) - plyta(b) || sx(a) - sx(b) || sy(a) - sy(b);
+  const naturalnie = (a, b) => a.kod.localeCompare(b.kod, 'pl', { numeric: true });
+  const pozostale = p.elementy.filter((e) => e.r !== 'ekran');
+  const kl = pozostale.filter((e) => rodzaj(e) === 3).sort(pulpitowa);
+  const grupy = [...new Set(kl.map((e) => e.barwa || 'bialy'))];
+  const klawisze = grupy.flatMap((b) => kl.filter((e) => (e.barwa || 'bialy') === b).sort(naturalnie));
+  const reszta = [...pozostale.filter((e) => rodzaj(e) < 3).sort((a, b) => rodzaj(a) - rodzaj(b) || naturalnie(a, b)),
+    ...klawisze, ...pozostale.filter((e) => rodzaj(e) > 3).sort((a, b) => rodzaj(a) - rodzaj(b) || pulpitowa(a, b))];
+  const przel = ekrany.length > 1 ? [...ekrany].sort((a, b) => sx(a) - sx(b)).map((e) => ({ kod: `@${e.kod}`, r: 'klawisz', barwa: 'bialy', ekranDla: e.kod,
+    opis: `ekran ${NAZWY_EKRANOW[e.kod] || e.kod} na duży ekran`, napis: `EKRAN\n${NAZWY_EKRANOW[e.kod] || e.kod}` })) : [];
+  const pozycje = [...przel, ...reszta];
+  const wys = (e) => (e.r === 'suwak' || e.r === 'fader' ? 2 : 1);
+
+  // rozkład w siatce N kolumn: każdy element w pierwsze wolne pole (wiersz po wierszu), pasek suwaka na dwa wiersze
+  const rozloz = (N) => {
+    const zajete = [], miejsca = [];
+    const wolne = (r, c) => !zajete[r]?.[c];
+    for (const e of pozycje) {
+      let r = 0, c = 0;
+      for (;; c = (c + 1) % N, r += c === 0 ? 1 : 0) if (wolne(r, c) && (wys(e) === 1 || wolne(r + 1, c))) break;
+      for (let i = 0; i < wys(e); i++) (zajete[r + i] ||= [])[c] = true;
+      miejsca.push([e, r, c]);
+    }
+    return { miejsca, wiersze: zajete.length };
+  };
+  let N = 4, uk;
+  for (; N <= 9; N++) {
+    uk = rozloz(N);
+    const c = (S - (N - 1) * g) / N, H = m + S + g + uk.wiersze * (c + g) - g + m;
+    if (H / W <= aspekt) break;
+  }
+  if (N > 9) N = 9;
+  uk = rozloz(N);
+  const c = (S - (N - 1) * g) / N, y0 = m + S + g, H = Math.round(y0 + uk.wiersze * (c + g) - g + m);
+  const elementy = [{ ...glowny, strefa: R(m, m, S, S, 20) }];
+  for (const [e, r, k] of uk.miejsca) {
+    const x = m + k * (c + g), y = y0 + r * (c + g), cx = x + c / 2, cy = y + c / 2;
+    const s = e.r === 'lampa' ? O(cx, cy, c * 0.34)
+      : e.r === 'przelacznik' ? R(cx - c * 0.26, y, c * 0.52, c, 6)
+      : e.r === 'oslona' ? R(cx - c * 0.23, y, c * 0.46, c, 6)
+      : wys(e) === 2 ? R(cx - c * 0.2, y, c * 0.4, 2 * c + g, 6)
+      : R(x, y, c, c, 10);
+    elementy.push({ ...e, strefa: s });
+  }
+  return { ...p, W, H, ramka: { x: 0, y: 0, w: W, h: H }, tloUrl: TLO_TELEFONU, telefon: true, ekranTel: glowny?.kod, elementy };
+}

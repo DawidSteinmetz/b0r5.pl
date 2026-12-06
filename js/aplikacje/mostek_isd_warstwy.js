@@ -11,7 +11,7 @@ export const OSPRZET = (n) => ASSET(`isd-osprzet/${n}.png`);
 
 // Obudowa podwójna 3840 × 2160 (z konsola_podwojna.png 1672 × 941): zarys i dwie płyty w pikselach obrazu.
 export const OBUDOWY_ISD = {
-  podwojna: { tlo: ASSET('isd-obudowa-podwojna.jpg?v=fc8ea33c'), W: 3840, H: 2160,
+  podwojna: { tlo: ASSET('isd-obudowa-podwojna.jpg'), W: 3840, H: 2160,
     ramka: { x: 142, y: 103, w: 3561, h: 1947 },
     plyty: { gora: { x: 367, y: 294, w: 3113, h: 1017 }, dol: { x: 340, y: 1448, w: 3172, h: 457 } } },
 };

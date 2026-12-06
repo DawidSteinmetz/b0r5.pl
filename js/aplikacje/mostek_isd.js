@@ -898,7 +898,7 @@ function klawiatura(j, w, akcje, tylkoDane = false) {
     ...KLAWISZE.map(([napis, tekst]) => klawisz(napis, w[tekst])));
 }
 
-// Podgląd przegrzania rdzenia: ciepło 0–150 (silnik: dławienie od 100, koniec dławienia poniżej 60) — stan i liczba
+// Podgląd przegrzania rdzenia: ciepło 0–150 (silnik: dławienie od 100, koniec dławienia poniżej 60), pasek z progami
 // i przebieg z ostatnich ~3 minut (próbka co 2 s, z każdego odświeżenia stanu).
 const HIST_CIEPLA = new Map();   // jednostka → [{ t, c }]
 function przegrzanie(j) {
@@ -908,19 +908,23 @@ function przegrzanie(j) {
   if (!hist.length || teraz - hist[hist.length - 1].t >= 2000) hist.push({ t: teraz, c });
   while (hist.length > 90) hist.shift();
   const MAX = 150, kol = (v) => (v >= 100 ? '#ff4433' : v >= 60 ? '#ffd23a' : ZIELONY);
-  const stan = j.dlawienie ? 'DŁAWIENIE' : c >= 100 ? 'PRZEGRZANIE' : c >= 60 ? 'CIEPŁO WYSOKIE' : 'NORMA';
+  const stan = j.dlawienie ? 'DŁAWIENIE · 70% MOCY' : c >= 100 ? 'PRZEGRZANIE' : c >= 60 ? 'CIEPŁO WYSOKIE' : 'NORMA';
   // wykres 200×110: oś pozioma — czas (prawa krawędź = teraz), pionowa — ciepło 0…150
   const W = 200, H = 110, y = (v) => H - (Math.min(MAX, v) / MAX) * H;
   const pkt = hist.map((p, i) => `${((W * (i + 90 - hist.length)) / 89).toFixed(1)},${y(p.c).toFixed(1)}`).join(' ');
-  const wykres = svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', style: 'width:100%;flex:1;min-height:0;display:block;background:#04100c' },
+  const wykres = svg('svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', style: 'width:100%;height:110px;display:block;background:#04100c' },
     svg('rect', { x: 0, y: 0, width: W, height: y(100), fill: '#ff443318' }),
-    svg('line', { x1: 0, x2: W, y1: y(100), y2: y(100), stroke: '#ff4433', 'stroke-dasharray': '4 3', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }),
-    svg('line', { x1: 0, x2: W, y1: y(60), y2: y(60), stroke: '#ffd23a', 'stroke-dasharray': '4 3', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }),
+    svg('line', { x1: 0, x2: W, y1: y(100), y2: y(100), stroke: '#ff4433', 'stroke-dasharray': '4 3', 'stroke-width': 1 }),
+    svg('line', { x1: 0, x2: W, y1: y(60), y2: y(60), stroke: '#ffd23a', 'stroke-dasharray': '4 3', 'stroke-width': 1 }),
     hist.length > 1 ? svg('polyline', { points: pkt, fill: 'none', stroke: kol(c), 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }) : '');
-  // jeden wiersz: ciepło i stan (kolor), pod nim wykres z progami 60 (żółty) i 100 (czerwony) — bez opisów
-  return h('div.isd-tekst-ekranu', { style: 'padding:6px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px',
-    title: 'ciepło rdzenia · dławienie od 100 · koniec poniżej 60' },
-    h('div', { style: `display:flex;justify-content:space-between;color:${j.dlawienie ? '#ff8a30' : kol(c)}` }, h('span', stan), h('b', `${Math.round(c)}`)),
+  return h('div.isd-tekst-ekranu', { style: 'padding:6px;font-size:14px' },
+    h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline' }, h('span', 'CIEPŁO RDZENIA'),
+      h('b', { style: `font-size:30px;color:${kol(c)}` }, `${Math.round(c)}`)),
+    h('div', { style: `color:${j.dlawienie ? '#ff8a30' : kol(c)};letter-spacing:.08em;margin:2px 0 6px` }, stan),
+    h('div', { style: 'position:relative;height:14px;background:#0c1d16;border:1px solid #1f4a33;margin-bottom:8px' },
+      h('div', { style: `height:100%;width:${((100 * Math.min(MAX, c)) / MAX).toFixed(1)}%;background:${kol(c)}` }),
+      h('div', { style: `position:absolute;top:-3px;bottom:-3px;left:${(100 * 60) / MAX}%;width:2px;background:#ffd23a` }),
+      h('div', { style: `position:absolute;top:-3px;bottom:-3px;left:${(100 * 100) / MAX}%;width:2px;background:#ff4433` })),
     wykres);
 }
 

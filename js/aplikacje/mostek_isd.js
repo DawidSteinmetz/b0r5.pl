@@ -13,6 +13,7 @@ import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
 import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
 import { UZBROJENIE } from './pulpity_uklady.js';
+import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET } from './mostek_isd_warstwy.js';
 
 export { PULPITY_ISD, OBCHOD_ISD };
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
@@ -29,6 +30,14 @@ const Z_TLEM = Object.fromEntries(OBCHOD_ISD.map((id) => {
       return x ? { ...e, opis: x.opis, ...(x.napis ? { napis: x.napis } : {}) } : e; }),
     tloUrl: new URL('../../' + t.tlo, import.meta.url).href }];
 }).filter(Boolean));
+// Pulpit w trzech warstwach (mostek_isd_warstwy.js): obudowa bez otworów pod spodem, osprzęt ze sprite'ów w strefach
+// z układu, treść z tych samych wiązań — kody elementów jak w grafice pulpitu.
+for (const [id, w] of Object.entries(WARSTWY_ISD)) {
+  const z = Z_TLEM[id], ob = OBUDOWY_ISD[w.obudowa];
+  if (!z || !ob) continue;
+  Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true,
+    elementy: z.elementy.filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod] })) };
+}
 // Pulpit bez tła: prowizoryczny układ (mostek_isd_prowizorka.js — tylko najważniejsze funkcje): poziomy na pełny ekran
 // (cover, 3840×2160), pionowy (1920×2160) — cała wysokość ekranu.
 const PROW = Object.fromEntries(Object.entries(PROWIZORKA_ISD).map(([id, p]) => [id, { ...PO_ID[id], ...p, id }]));
@@ -792,6 +801,74 @@ function zywyUstaw(spec, akt, lok, odswiez) {
   return (v) => { const a = akt() || spec; return a.ustawZakres ? a.ustawZakres(v, 'max') : a.ustawPoz?.(v); };
 }
 
+// ------------------------------------------------------------------------------------------- osprzęt (warstwa 2)
+// Kolor stanu → najbliższa barwa sprite'a lampki (zielona, bursztynowa, czerwona, mleczna).
+function barwa(kolor) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(kolor || '');
+  if (!m) return 'zielona';
+  const [r, g, b] = [1, 2, 3].map((i) => parseInt(m[i], 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, b, g);
+  if (mx - mn < 0.18) return 'mleczna';
+  if (g >= r && g >= b) return 'zielona';
+  if (r >= g && g > b && g / r > 0.45) return 'bursztyn';
+  return r >= b ? 'czerwona' : 'mleczna';
+}
+const LAMPA = { zielona: 'lampa-zielona', bursztyn: 'lampa-bursztyn', czerwona: 'lampa-czerwona', mleczna: 'lampa-mleczna' };
+const SPRITE = (n, styl = '') => h('img.isd-wa-sprite', { src: OSPRZET(n), alt: '', draggable: false, decoding: 'sync', style: styl });
+
+// Element ze sprite'ów (pulpit w trzech warstwach). Zwraca false, gdy typ rysuje zwykła ścieżka (ekran, osłona, gałka).
+function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, klik) {
+  const naKlik = () => { if (klik) { el.classList.add('klikalny'); el.addEventListener('click', (ev) => { ev.stopPropagation(); klik(ev); }); } };
+  el.classList.add('wa');
+  switch (e.r) {
+    case 'lampa': {
+      el.classList.toggle('wl', wl);
+      el.append(SPRITE(LAMPA[barwa(kolor)]));
+      if (wl) el.style.setProperty('--kolor', kolor);
+      naKlik();
+      return true;
+    }
+    case 'klawisz': {
+      // biały mleczny klawisz; zapalony — barwa stanu nałożona na sprite (maska z tego samego obrazka)
+      el.classList.toggle('wl', wl);
+      const n = b.w / b.h > 1.8 ? 'klawisz-dlugi-bialy' : 'klawisz-bialy';
+      el.append(SPRITE(n));
+      if (wl) {
+        el.style.setProperty('--kolor', kolor);
+        const u = `url("${OSPRZET(n)}")`;
+        el.append(h('div.isd-wa-swiatlo', { style: `-webkit-mask-image:${u};mask-image:${u}` }));
+      }
+      const napis = spec?.napis ?? e.napis ?? NAPISY[p.id]?.[e.kod];
+      if (napis) el.append(h('span.isd-napis', { style: `font-size:${Math.max(7, Math.min(b.h * 0.26, (b.w / Math.max(...napis.split('\n').map((x) => x.length))) * 1.5))}px` }, napis));
+      naKlik();
+      return true;
+    }
+    case 'przelacznik': {
+      el.classList.toggle('wl', wl);
+      el.append(SPRITE(wl ? 'przelacznik-gora' : 'przelacznik-dol'));
+      naKlik();
+      return true;
+    }
+    case 'suwak': case 'fader': {
+      // szczelina ze sprite'a na całą strefę, w niej kanał świecący od dołu do gałki; gałka ze sprite'a
+      const gw = Math.round(b.w * 1.15), gh = Math.round(gw * 224 / 202), m = gh / 2;
+      const v0 = spec ? (spec.zakres ? spec.zakres.max : spec.poz ?? 0) : lok.poz;
+      const y = (v) => m + (1 - v) * (b.h - 2 * m);
+      const swiatlo = h('div.isd-wa-kanal');
+      const galka = SPRITE('suwak-galka-czarna', `position:absolute;left:50%;width:${gw}px;height:${gh}px;margin-left:${-gw / 2}px`);
+      galka.classList.add('isd-wa-galka');
+      el.append(SPRITE('suwak-szczelina'), swiatlo, galka);
+      const pokaz = (v) => { galka.style.top = `${y(v) - gh / 2}px`; swiatlo.style.top = `${y(v)}px`; swiatlo.style.bottom = `${b.h * 0.07}px`; };
+      pokaz(v0);
+      const ustaw = zywyUstaw(spec, akt, lok, odswiez);
+      if (ustaw) przeciagnij(el, isd, (ev, _e0, r) => klamra(1 - ((ev.clientY - r.top) / r.height * b.h - m) / (b.h - 2 * m)), pokaz, (v) => ustaw(v));
+      return true;
+    }
+  }
+  el.classList.remove('wa');
+  return false;
+}
+
 function element(p, e, spec, isd, info, odswiez) {
   const b = pudelko(e.strefa);
   const kluczL = `${p.id}|${e.kod}`;
@@ -808,16 +885,24 @@ function element(p, e, spec, isd, info, odswiez) {
   const wl = spec ? !!spec.wl : lok.wl;
   const kolor = spec?.kolor || ZIELONY;
 
+  if (p.warstwy && osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, klik)) return el;
+
   switch (e.r) {
     case 'ekran': {
       // treść projektowana na ekran ≥ 300 px szerokości; mniejszy ekran (tło na pełny ekran) — ta sama treść pomniejszona
-      const wcisk = Math.max(4, Math.min(14 * (p.tresc || 1), Math.round(b.w * 0.04))), sz = b.w - 2 * wcisk, skala = sz < 300 ? sz / 300 : p.tresc || 1;
+      const wcisk = p.warstwy ? Math.round(Math.min(b.w, b.h) * 0.094 * 1.05) : Math.max(4, Math.min(14 * (p.tresc || 1), Math.round(b.w * 0.04))), sz = b.w - 2 * wcisk, skala = sz < 300 ? sz / 300 : p.tresc || 1;
       const tresc = h('div.isd-ekran-tresc', { style: skala !== 1
         ? `inset:auto;left:${wcisk}px;top:${wcisk}px;width:${sz / skala}px;height:${(b.h - 2 * wcisk) / skala}px;transform:scale(${skala});transform-origin:0 0`
         : `inset:${wcisk}px` });
       if (spec?.ekran) tresc.append(spec.ekran());
       else tresc.append(h('div.isd-tekst-ekranu.przygaszony', e.opis, h('div', { style: 'margin-top:10px;opacity:.7' }, e.nowe ? 'nowe · bez mechaniki' : 'bez mechaniki')));
       el.append(tresc);
+      if (p.warstwy) {
+        // ramka ekranu ze sprite'a (9-slice: narożniki stałe, boki rozciągane) nad treścią, ciemna szyba pod treścią
+        const bw = Math.round(Math.min(b.w, b.h) * 0.094);
+        el.prepend(h('div.isd-wa-szyba', { style: `inset:${Math.round(bw * 0.55)}px;border-radius:${Math.round(bw * 0.4)}px` }));
+        el.append(h('div.isd-wa-ramka', { style: `border-width:${bw}px;border-image:url("${OSPRZET('ramka-ekranu')}") 64 / ${bw}px stretch` }));
+      }
       break;
     }
     case 'suwak': case 'fader': if (p.tloUrl || p.wzor) { suwakZWzoru(e, b, spec, lok, el, isd, odswiez, akt); break; } {
@@ -1006,6 +1091,33 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
   background: linear-gradient(180deg, rgba(220,60,50,.55), rgba(140,30,25,.75)); border: 2px solid #d32f2f; box-sizing: border-box; border-radius: 4px; }
 .isd-przelacznikZ .isd-pokrywa { top: 0; background: linear-gradient(180deg, rgba(211,47,47,.7), rgba(120,20,20,.8)); }
 .isd-el.otwarta .isd-pokrywa { transform: perspective(200px) rotateX(75deg); }
+/* pulpit w trzech warstwach: obudowa (obraz bez otworów) pod osprzętem, osprzęt ze sprite'ów, treść z kodu */
+.isd-scena.warstwy { background: #000; }
+.isd-pulpit.warstwy > img.isd-obudowa { z-index: 0; }
+.isd-pulpit.warstwy > .isd-el { z-index: 1; background: transparent; }
+.isd-el.wa { overflow: visible; contain: layout; }
+.isd-wa-sprite { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.isd-el.wa > .isd-wa-sprite:first-child { filter: drop-shadow(0 3px 4px #000b); }
+.isd-lampa.wa > .isd-wa-sprite { filter: brightness(.42) saturate(.6) drop-shadow(0 3px 4px #000b); transition: filter .15s; }
+.isd-lampa.wa.wl > .isd-wa-sprite { filter: brightness(1.25) saturate(1.2) drop-shadow(0 0 14px var(--kolor)) drop-shadow(0 0 5px var(--kolor)); }
+.isd-lampa.wa, .isd-lampa.wa.wl { background: transparent; box-shadow: none; }
+.isd-klawisz.wa, .isd-klawisz.wa.wl { background: transparent; box-shadow: none; }
+.isd-klawisz.wa > .isd-wa-sprite { filter: brightness(.7) drop-shadow(0 3px 4px #000b); }
+.isd-klawisz.wa.wl > .isd-wa-sprite { filter: brightness(1.05) drop-shadow(0 0 12px var(--kolor)); }
+.isd-wa-swiatlo { position: absolute; inset: 0; pointer-events: none; background: var(--kolor); mix-blend-mode: multiply;
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.isd-klawisz.wa .isd-napis { color: #1b2226; text-shadow: 0 1px 0 #fff6; }
+.isd-klawisz.wa.wl .isd-napis { color: #08130c; text-shadow: 0 0 6px #fff8; }
+.isd-przelacznik.wa { background: transparent; }
+.isd-suwak.wa, .isd-fader.wa { background: transparent; }
+.isd-wa-kanal { position: absolute; left: 50%; width: 22%; transform: translateX(-50%); border-radius: 3px; pointer-events: none;
+  background: linear-gradient(90deg, #2bd45f, #9dffb8 45%, #2bd45f); box-shadow: 0 0 10px ${ZIELONY}aa; }
+.isd-wa-galka { pointer-events: none; filter: drop-shadow(0 4px 4px #000c); }
+.isd-pulpit.warstwy .isd-ekran { background: transparent; overflow: visible; }
+.isd-wa-szyba { position: absolute; background: ${EKRAN_TLO}; box-shadow: inset 0 0 30px #000; }
+.isd-wa-ramka { position: absolute; inset: 0; border-style: solid; box-sizing: border-box; pointer-events: none;
+  filter: drop-shadow(0 4px 6px #000a); }
+.isd-pulpit.warstwy .isd-oslona.z-wzoru { background: transparent; }
 .isd-tytul { position: absolute; left: 12px; top: 10px; z-index: 3; pointer-events: none; font-family: var(--czcionka); font-size: 12px;
   letter-spacing: .16em; color: #4de2c9; text-shadow: 0 1px 3px #000; text-transform: uppercase; }
 .isd-info { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; max-width: min(760px, 86%); pointer-events: none;
@@ -1064,6 +1176,7 @@ function budujScene(isd) {
     if (klucz === ulozono) return;
     ulozono = klucz;
     el.classList.toggle('z-tlem', !!p.tloUrl || !!p.prowizorka);
+    el.classList.toggle('warstwy', !!p.warstwy);
     sciana.hidden = !!p.tloUrl || !!p.prowizorka;
     if (p.prowizorka && p.W < p.H) {
       // prowizorka pionowa (dok): wyznacznikiem jest wysokość — cały pulpit na wysokość ekranu, wyśrodkowany
@@ -1186,7 +1299,7 @@ function budujScene(isd) {
     const { s, st, akcje } = dane;
     const spec = specyfikacje(p, s, st, akcje);
     if (plytaDla !== p) {
-      plyta = h('div.isd-pulpit');
+      plyta = h(p.warstwy ? 'div.isd-pulpit.warstwy' : 'div.isd-pulpit');
       obud = obudowa(p);
       plytaDla = p;
     }

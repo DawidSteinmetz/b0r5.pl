@@ -1330,7 +1330,9 @@ function budujScene(isd) {
   function widok() {
     if (!pZ?.warstwy || pZ.obudowa !== 'pojedyncza') return pZ;
     const akt = isd.ekranTel?.[pZ.id] || '';
-    const aspekt = ASPEKT_TEL, klucz = `${pZ.id}|${akt}`;
+    // na pionowym ekranie (telefon) — jego proporcje, żeby układ wypełnił szerokość; inaczej 9 : 19,5
+    const vw = el.clientWidth, vh = el.clientHeight;
+    const aspekt = vw && vh > vw ? Math.floor((vh / vw) * 20) / 20 : ASPEKT_TEL, klucz = `${pZ.id}|${aspekt}|${akt}`;
     if (!telUklady.has(klucz)) telUklady.set(klucz, ukladTelefonu(pZ, aspekt, akt));
     return telUklady.get(klucz);
   }
@@ -1341,7 +1343,7 @@ function budujScene(isd) {
     rysuj();
     uloz();
   }
-  const ro = new ResizeObserver(() => { if (el.isConnected) uloz(); });
+  const ro = new ResizeObserver(() => { if (!el.isConnected) return; przelicz(); uloz(); });
   ro.observe(el);
 
   // Płyta i obudowa (obraz tła) zostają między odświeżeniami stanu — wymieniane są tylko elementy, inaczej tło

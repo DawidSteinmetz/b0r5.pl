@@ -193,7 +193,7 @@ export const TLO_TELEFONU = ASSET('isd-plyta-tel.jpg?v=187fa643');
 const NAZWY_EKRANOW = { E1: 'GŁÓWNY', E2: 'LEWY', E3: 'PRAWY', EL: 'LEWY', ES: 'ŚRODEK', EP: 'PRAWY' };
 
 export function ukladTelefonu(p, aspekt, aktywny) {
-  const W = 1080, m = 28, g = 16, S = W - 2 * m;
+  const W = 1080, m = 0, g = 16, S = W - 2 * m;   // bez marginesu: ekran z ramką na całą szerokość
   const ekrany = p.elementy.filter((e) => e.r === 'ekran');
   const glowny = ekrany.find((e) => e.kod === aktywny) || ekrany.find((e) => e.kod === 'E1') || ekrany[0];
   const plyty = OBUDOWY_ISD[p.obudowa]?.plyty;
@@ -235,8 +235,9 @@ export function ukladTelefonu(p, aspekt, aktywny) {
   }
   if (N > 9) N = 9;
   uk = rozloz(N);
-  const c = (S - (N - 1) * g) / N, y0 = m + S + g, H = Math.round(y0 + uk.wiersze * (c + g) - g + m);
-  const elementy = [{ ...glowny, strefa: R(m, m, S, S, 20) }];
+  // wysokość co najmniej w proporcjach ekranu — tło płyty do samego dołu, ekran przy górnej krawędzi
+  const c = (S - (N - 1) * g) / N, y0 = m + S + g, H = Math.max(Math.round(y0 + uk.wiersze * (c + g) - g + m), Math.floor(W * aspekt));
+  const elementy = [{ ...glowny, strefa: R(0, 0, W, W, 20) }];
   for (const [e, r, k] of uk.miejsca) {
     const x = m + k * (c + g), y = y0 + r * (c + g), cx = x + c / 2, cy = y + c / 2;
     const s = e.r === 'lampa' ? O(cx, cy, c * 0.34)

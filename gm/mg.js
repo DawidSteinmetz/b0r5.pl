@@ -897,7 +897,7 @@ async function stanPostaci() {
       btn('Ustaw dla zaznaczonych', () => ustaw(), '.glowny')),
     h('div.karta',
       h('h2', 'Pozycja (karta postaci)'),
-      h('p.slaby', 'Wybieraj od góry: obszar, potem planeta, flota albo okręt, potem miejsce. Flota bez wskazanego statku = okręt flagowy (możesz wybrać inny). '
+      h('p.slaby', 'Wpisz nazwę w wyszukiwarce i kliknij wynik albo wybieraj po kolei: obszar, potem planeta, flota albo okręt, potem miejsce. Flota bez wskazanego statku = okręt flagowy (możesz wybrać inny). '
         + 'Pozycja może kończyć się na dowolnym poziomie. Współrzędne i opis to opcjonalne szczegóły dla miejsc spoza katalogu. Możesz zaznaczyć też NPC z listy poniżej.'),
       hier.el,
       pole('Ustaw tę samą pozycję także NPC (Ctrl/⌘ + klik)', wyborNpc),
@@ -910,20 +910,31 @@ async function stanPostaci() {
 const REGIONY_MG = ['Głębokie Jądro', 'Światy Jądra', 'Kolonie', 'Wewnętrzne Rubieże', 'Obszar Ekspansji',
   'Środkowe Rubieże', 'Zewnętrzne Rubieże', 'Przestrzeń Huttów', 'Nieznane Regiony', 'Dzika Przestrzeń'];
 const PRZESTRZEN = '#przestrzen';
+const alfabetycznie = (a, b) => String(a).localeCompare(String(b), 'pl', { numeric: true, sensitivity: 'base' });
+const poNazwie = (a, b) => alfabetycznie(a.nazwa, b.nazwa);
+// Do szukania: małe litery bez znaków diakrytycznych („zlomowisko” znajdzie „Złomowisko”).
+const doSzukania = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 
 function pozycjaHierarchia({ planety, floty, lokacje, budynki }) {
+  // Wszystkie listy wyboru są alfabetyczne (okręty bez przedrostka „Pokład: ”).
+  const nazwaOkretu = (l) => l.nazwa.replace(/^Pokład: /, '');
+  planety = [...planety].sort(poNazwie);
+  floty = [...floty].sort(poNazwie);
+  budynki = [...budynki].sort(poNazwie);
+  lokacje = [...lokacje].sort((a, b) => alfabetycznie(nazwaOkretu(a), nazwaOkretu(b)));
   const obszarPlanety = (p) => (p.sektor ? `Sektor: ${p.sektor}` : p.region != null ? `Region: ${REGIONY_MG[p.region] || p.region}` : p.region_nazwa ? `Region: ${p.region_nazwa}` : 'Bez obszaru');
   const obszarNazwy = new Map(planety.map((p) => [p.nazwa, obszarPlanety(p)]));
   const obszarMiejsca = (nazwaPlanety) => (!nazwaPlanety || ['przestrzeń', '?'].includes(nazwaPlanety) ? PRZESTRZEN : obszarNazwy.get(nazwaPlanety) || 'Bez obszaru');
   const okrety = lokacje.filter((l) => l.klucz.startsWith('okret:'));
   const miejscaPlanet = lokacje.filter((l) => !l.klucz.startsWith('okret:') && !l.klucz.startsWith('flota:'));
   // Obszary: sektory, potem regiony; „przestrzeń” — floty i okręty poza układami.
-  const obszary = [...new Set(planety.map(obszarPlanety))].sort((a, b) => (a.startsWith('Sektor') === b.startsWith('Sektor') ? a.localeCompare(b, 'pl') : a.startsWith('Sektor') ? -1 : 1));
+  const obszary = [...new Set([...planety.map(obszarPlanety), ...okrety.map((l) => obszarMiejsca(l.planeta))])].filter((o) => o !== PRZESTRZEN)
+    .sort((a, b) => (a.startsWith('Sektor') === b.startsWith('Sektor') ? alfabetycznie(a, b) : a.startsWith('Sektor') ? -1 : 1));
   const opcja = (v, t) => h('option', { value: v }, t);
   const s = {
     obszar: h('select', opcja('', '— wybierz obszar —'), opcja(PRZESTRZEN, 'Przestrzeń (poza układami)'), obszary.map((o) => opcja(o, o))),
     rodzaj: h('select', opcja('planeta', 'Planeta / księżyc'), opcja('flota', 'Flota'), opcja('okret', 'Statek / okręt')),
-    szukaj: h('input', { placeholder: 'zawęź listę (nazwa)…' }),
+    szukaj: h('input', { type: 'search', placeholder: 'planeta, lokacja, flota albo okręt…', autocomplete: 'off' }),
     obiekt: h('select'),
     konkret: h('select'),
     pomieszczenie: h('select'),
@@ -940,20 +951,19 @@ function pozycjaHierarchia({ planety, floty, lokacje, budynki }) {
   let wnetrzeOkretu = 0;
 
   function obiekty() {
-    const ob = s.obszar.value, r = s.rodzaj.value, q = s.szukaj.value.trim().toLowerCase();
-    const pasuje = (n) => !q || n.toLowerCase().includes(q);
+    const ob = s.obszar.value, r = s.rodzaj.value;
     etykiety.obiekt.textContent = { planeta: 'Planeta / księżyc', flota: 'Flota', okret: 'Statek / okręt' }[r];
     if (!ob) return wypelnij(s.obiekt, [], '— najpierw obszar —');
     if (r === 'planeta') {
-      const lista = ob === PRZESTRZEN ? [] : planety.filter((p) => obszarPlanety(p) === ob && pasuje(p.nazwa));
-      return wypelnij(s.obiekt, lista.slice(0, 600).map((p) => opcja(p.nazwa, p.nazwa)), lista.length ? '— wybierz planetę —' : '— brak planet w tym obszarze —');
+      const lista = ob === PRZESTRZEN ? [] : planety.filter((p) => obszarPlanety(p) === ob);
+      return wypelnij(s.obiekt, lista.map((p) => opcja(p.nazwa, p.nazwa)), lista.length ? '— wybierz planetę —' : '— brak planet w tym obszarze —');
     }
     if (r === 'flota') {
-      const lista = floty.filter((f) => f.okrety.some((o) => obszarMiejsca(o.planeta) === ob) && pasuje(f.nazwa));
+      const lista = floty.filter((f) => f.okrety.some((o) => obszarMiejsca(o.planeta) === ob));
       return wypelnij(s.obiekt, lista.map((f) => opcja(String(f.id), `${f.nazwa} (${f.okrety.length})`)), lista.length ? '— wybierz flotę —' : '— brak flot w tym obszarze —');
     }
-    const lista = okrety.filter((l) => obszarMiejsca(l.planeta) === ob && pasuje(l.nazwa));
-    return wypelnij(s.obiekt, lista.map((l) => opcja(l.klucz, `${l.nazwa.replace(/^Pokład: /, '')}${l.planeta && l.planeta !== 'przestrzeń' ? ` · ${l.planeta}` : ''}`)),
+    const lista = okrety.filter((l) => obszarMiejsca(l.planeta) === ob);
+    return wypelnij(s.obiekt, lista.map((l) => opcja(l.klucz, `${nazwaOkretu(l)}${l.planeta && l.planeta !== 'przestrzeń' ? ` · ${l.planeta}` : ''}`)),
       lista.length ? '— wybierz okręt —' : '— brak okrętów w tym obszarze —');
   }
   function konkrety() {
@@ -965,7 +975,9 @@ function pozycjaHierarchia({ planety, floty, lokacje, budynki }) {
     } else if (r === 'flota') {
       etykiety.konkret.textContent = 'Statek we flocie';
       const f = floty.find((x) => String(x.id) === v);
-      wypelnij(s.konkret, (f?.okrety || []).map((o, i) => opcja(String(o.id), `${i ? '' : '★ flagowy: '}${o.nazwa}${o.klasa ? ` · ${o.klasa}` : ''}`)));
+      const flagowy = f?.okrety[0];
+      wypelnij(s.konkret, [...(f?.okrety || [])].sort(poNazwie).map((o) => opcja(String(o.id), `${o === flagowy ? '★ flagowy: ' : ''}${o.nazwa}${o.klasa ? ` · ${o.klasa}` : ''}`)));
+      if (flagowy) s.konkret.value = String(flagowy.id); // domyślnie flagowy, choć lista jest alfabetyczna
     }
   }
   async function pomieszczenia() {
@@ -980,7 +992,7 @@ function pozycjaHierarchia({ planety, floty, lokacje, budynki }) {
       if (id !== wnetrzeOkretu) return;
       const grupy = new Map();
       for (const x of lista) { if (!grupy.has(x.grupa)) grupy.set(x.grupa, []); grupy.get(x.grupa).push(x); }
-      wypelnij(s.pomieszczenie, [...grupy].map(([g, l]) => h('optgroup', { label: g || 'Okręt' }, l.map((x) => opcja(String(x.id), x.nazwa)))),
+      wypelnij(s.pomieszczenie, [...grupy].sort((a, b) => alfabetycznie(a[0] || 'Okręt', b[0] || 'Okręt')).map(([g, l]) => h('optgroup', { label: g || 'Okręt' }, l.sort(poNazwie).map((x) => opcja(String(x.id), x.nazwa)))),
         lista.length ? '— bez przypisania do pomieszczenia —' : '— okręt bez planu wnętrza —');
     } catch { wypelnij(s.pomieszczenie, [], '— bez przypisania do pomieszczenia —'); }
     podsumuj();
@@ -995,9 +1007,39 @@ function pozycjaHierarchia({ planety, floty, lokacje, budynki }) {
     if (s.miejsce.value.trim()) czesci.push(`„${s.miejsce.value.trim()}”`);
     sciezka.textContent = s.obszar.value ? `Pozycja: ${czesci.filter(Boolean).join(' → ')}` : 'Pozycja: — wybierz obszar —';
   }
-  s.obszar.addEventListener('change', () => { s.szukaj.value = ''; obiekty(); konkrety(); pomieszczenia(); podsumuj(); });
+  // Wyszukiwarka na górze: przeszukuje wszystko naraz, kliknięcie wyniku ustawia listy poniżej.
+  const ustaw = (obszar, rodzaj, obiekt, konkret = '') => {
+    s.obszar.value = obszar; s.rodzaj.value = rodzaj; obiekty();
+    s.obiekt.value = obiekt; konkrety();
+    if (konkret) s.konkret.value = konkret;
+    pomieszczenia(); podsumuj();
+    s.szukaj.value = ''; szukaj();
+  };
+  const indeks = [
+    ...planety.map((p) => ({ nazwa: p.nazwa, opis: `planeta · ${obszarPlanety(p)}`, wybierz: () => ustaw(obszarPlanety(p), 'planeta', p.nazwa) })),
+    ...miejscaPlanet.filter((l) => obszarNazwy.has(l.planeta)).map((l) => ({ nazwa: l.nazwa, opis: `${l.typ} · ${l.planeta}`, wybierz: () => ustaw(obszarNazwy.get(l.planeta), 'planeta', l.planeta, l.klucz) })),
+    ...floty.filter((f) => f.okrety.length).map((f) => ({ nazwa: f.nazwa, opis: `flota · okręty: ${f.okrety.length}`, wybierz: () => ustaw(obszarMiejsca(f.okrety[0].planeta), 'flota', String(f.id)) })),
+    ...okrety.map((l) => ({ nazwa: nazwaOkretu(l), opis: `okręt · ${l.planeta || 'przestrzeń'}`, wybierz: () => ustaw(obszarMiejsca(l.planeta), 'okret', l.klucz) })),
+  ].sort(poNazwie).map((x) => ({ ...x, klucz: doSzukania(x.nazwa) }));
+  const wyniki = h('div', { style: 'display:grid;gap:4px;max-height:320px;overflow-y:auto;margin:6px 0 12px' });
+  let znalezione = [];
+  function szukaj() {
+    const q = doSzukania(s.szukaj.value.trim());
+    znalezione = q ? indeks.filter((x) => x.klucz.includes(q)) : [];
+    wyczysc(wyniki).append(...znalezione.slice(0, 100).map((x) => h('button.btn', { type: 'button', style: 'text-align:left', onclick: x.wybierz }, x.nazwa, h('span.slaby', ` · ${x.opis}`))));
+    if (q && !znalezione.length) wyniki.append(h('span.slaby', 'Nic nie znaleziono.'));
+    if (znalezione.length > 100) wyniki.append(h('span.slaby', `Pokazano 100 z ${znalezione.length}. Wpisz więcej liter.`));
+  }
+  s.szukaj.addEventListener('input', szukaj);
+  // Enter: dokładna nazwa, a bez niej pierwszy wynik.
+  s.szukaj.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !znalezione.length) return;
+    e.preventDefault();
+    const q = doSzukania(s.szukaj.value.trim());
+    (znalezione.find((x) => x.klucz === q) || znalezione[0]).wybierz();
+  });
+  s.obszar.addEventListener('change', () => { obiekty(); konkrety(); pomieszczenia(); podsumuj(); });
   s.rodzaj.addEventListener('change', () => { obiekty(); konkrety(); pomieszczenia(); podsumuj(); });
-  s.szukaj.addEventListener('input', () => { obiekty(); konkrety(); pomieszczenia(); podsumuj(); });
   s.obiekt.addEventListener('change', () => { konkrety(); pomieszczenia(); podsumuj(); });
   s.konkret.addEventListener('change', () => { pomieszczenia(); podsumuj(); });
   for (const el of [s.pomieszczenie, s.miejsce]) el.addEventListener('input', podsumuj);
@@ -1006,7 +1048,8 @@ function pozycjaHierarchia({ planety, floty, lokacje, budynki }) {
 
   return {
     el: h('div',
-      h('div.siatka', pole('1. Obszar (sektor / region)', s.obszar), pole('2. Miejsce główne', s.rodzaj), pole('Szukaj', s.szukaj), pole(etykiety.obiekt, s.obiekt), poleKonkret, polePom),
+      pole('Szukaj miejsca', s.szukaj), wyniki,
+      h('div.siatka', pole('1. Obszar (sektor / region)', s.obszar), pole('2. Miejsce główne', s.rodzaj), pole(etykiety.obiekt, s.obiekt), poleKonkret, polePom),
       h('details', h('summary.slaby', 'Szczegóły (opcjonalnie): współrzędne, opis miejsca, budynek firmy'),
         h('div.siatka', pole('Współrzędne', s.wspolrzedne), pole('Miejsce (opis)', s.miejsce), pole('Budynek firmy (gdy bez lokacji)', s.budynek))),
       sciezka),

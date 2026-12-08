@@ -9,6 +9,8 @@ const liczba = (n, m = 2) => Number(n).toLocaleString('pl-PL', { minimumFraction
 const kr = (n) => `${Number(n).toLocaleString('pl-PL')} kr`;
 const kurs = (n) => `${liczba(n, n >= 1000 ? 0 : 2)} kr`;
 const proc = (a, b) => (b ? (a / b - 1) * 100 : 0);
+// Symbol na ekranie: towar z drugiej giełdy (w bazie np. TIBP.KUA) skrócony do TIB.K, żeby mieścił się w kolumnie.
+const symbolKrotki = (s) => s.replace(/^([^.]{1,3})[^.]*[.](.).*$/, '$1.$2');
 const RODZAJE = { spolka: 'Spółki', towar: 'Towary' };
 
 function zmiana(teraz, przed) {
@@ -99,9 +101,9 @@ export default {
       const rysujListe = () => {
         const q = filtr.szukaj.trim().toLowerCase();
         const widoczne = d.instrumenty.filter((i) => i.notowana !== false && (!filtr.gielda || i.gielda === filtr.gielda) && (!filtr.rodzaj || i.rodzaj === filtr.rodzaj)
-          && (!filtr.kategoria || i.kategoria === filtr.kategoria) && (!q || i.symbol.toLowerCase().includes(q) || i.nazwa.toLowerCase().includes(q)));
+          && (!filtr.kategoria || i.kategoria === filtr.kategoria) && (!q || i.symbol.toLowerCase().includes(q) || symbolKrotki(i.symbol).toLowerCase().includes(q) || i.nazwa.toLowerCase().includes(q)));
         wyczysc(lista).append(...(widoczne.length ? widoczne.map((i) => h('button.gielda-wiersz', { onclick: () => { wybrany = i.symbol; rysuj(); } },
-          h('span.gielda-symbol', i.symbol),
+          h('span.gielda-symbol', symbolKrotki(i.symbol)),
           h('span.gielda-nazwa', h('b', i.nazwa), h('span.slaby.maly-tekst', `${i.kategoria} · ${nazwaGieldy(i.gielda)}`)),
           wykres(i.seria, { maly: true }),
           h('span.gielda-kurs', h('b', kurs(i.kurs)), h('span.slaby.maly-tekst', `za ${i.jednostka}`)),
@@ -190,7 +192,7 @@ export default {
         const { n, wartosc, prowizja } = licz();
         const suma = typ === 'kup' ? wartosc + prowizja : Math.max(0, wartosc - prowizja);
         wyczysc(akcje).append(
-          h('div.rozpycha', h('b', `${typ === 'kup' ? 'Kupujesz' : 'Sprzedajesz'} ${n} × ${i.symbol} po ${kurs(i.kurs)}`),
+          h('div.rozpycha', h('b', `${typ === 'kup' ? 'Kupujesz' : 'Sprzedajesz'} ${n} × ${symbolKrotki(i.symbol)} po ${kurs(i.kurs)}`),
             h('div.slaby.maly-tekst', typ === 'kup' ? `Z rachunku zejdzie ${kr(suma)}.` : `Na rachunek wpłynie ${kr(suma)}.`)),
           h('button.przycisk', {
             onclick: async (e) => {
@@ -198,7 +200,7 @@ export default {
               try {
                 await api('gielda_transakcja', { symbol: i.symbol, typ, ilosc: n });
                 await wczytaj();
-                pokaz(`Zlecenie wykonane: ${typ === 'kup' ? 'kupno' : 'sprzedaż'} ${n} × ${i.symbol}.`, 'ok');
+                pokaz(`Zlecenie wykonane: ${typ === 'kup' ? 'kupno' : 'sprzedaż'} ${n} × ${symbolKrotki(i.symbol)}.`, 'ok');
                 rysuj();
               } catch (err) {
                 pokaz(err.message);
@@ -211,7 +213,7 @@ export default {
 
       if (ctx.gosc) return h('div.panel',
         h('div.rzad', h('div.rozpycha', h('h2', { style: 'margin:0' }, i.nazwa),
-          h('div.slaby.maly-tekst', `${i.symbol} · ${i.rodzaj === 'spolka' ? 'spółka' : 'towar'} · ${i.kategoria} · ${nazwaGieldy(i.gielda)}${i.pochodzenie ? ' · ' + i.pochodzenie : ''}`)),
+          h('div.slaby.maly-tekst', `${symbolKrotki(i.symbol)} · ${i.rodzaj === 'spolka' ? 'spółka' : 'towar'} · ${i.kategoria} · ${nazwaGieldy(i.gielda)}${i.pochodzenie ? ' · ' + i.pochodzenie : ''}`)),
           h('div', { style: 'text-align:right' }, h('div.gielda-duzy-kurs', kurs(i.kurs)), h('div.maly-tekst', zmiana(i.kurs, i.poprzedni), h('span.slaby', ` za ${i.jednostka}`)))),
         przyciski, miejsce, opis,
         h('p.slaby.maly-tekst', 'Publiczne notowanie. Zaloguj się, aby składać zlecenia.'));
@@ -219,7 +221,7 @@ export default {
       return h('div',
         h('div.panel',
           h('div.rzad', h('div.rozpycha', h('h2', { style: 'margin:0' }, `${i.nazwa}`),
-            h('div.slaby.maly-tekst', `${i.symbol} · ${i.rodzaj === 'spolka' ? 'spółka' : 'towar'}${i.notowana === false ? ' · poza giełdą' : ` · ${i.kategoria} · ${nazwaGieldy(i.gielda)}`}${i.pochodzenie ? ' · ' + i.pochodzenie : ''}`)),
+            h('div.slaby.maly-tekst', `${symbolKrotki(i.symbol)} · ${i.rodzaj === 'spolka' ? 'spółka' : 'towar'}${i.notowana === false ? ' · poza giełdą' : ` · ${i.kategoria} · ${nazwaGieldy(i.gielda)}`}${i.pochodzenie ? ' · ' + i.pochodzenie : ''}`)),
             h('div', { style: 'text-align:right' }, h('div.gielda-duzy-kurs', kurs(i.kurs)), h('div.maly-tekst', zmiana(i.kurs, i.poprzedni), h('span.slaby', ` za ${i.jednostka}`)))),
           przyciski, miejsce, opis),
         h('div.panel',
@@ -241,7 +243,7 @@ export default {
         suma += wartosc;
         koszt += p.koszt;
         return h('tr', { onclick: () => { if (i) { widok = 'notowania'; wybrany = sym; rysuj(); } }, style: 'cursor:pointer' },
-          h('td', h('b', sym), h('div.slaby.maly-tekst', i?.nazwa || 'wycofany z obrotu')),
+          h('td', h('b', symbolKrotki(sym)), h('div.slaby.maly-tekst', i?.nazwa || 'wycofany z obrotu')),
           h('td', `${p.ilosc}`), h('td', i ? kurs(i.kurs) : '—'), h('td', kr(wartosc)),
           h('td', zmiana(wartosc, p.koszt)));
       });
@@ -256,7 +258,7 @@ export default {
       const czas = (iso) => { const t = new Date(iso); return `${dzien(t)} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
       return h('div.panel', h('div.przewijana', h('table.tabela',
         h('tr', h('th', 'Data'), h('th', 'Zlecenie'), h('th', 'Kurs'), h('th', 'Kwota')),
-        lista.map((t) => h('tr', h('td', czas(t.data)), h('td', `${t.typ === 'kup' ? 'Kupno' : 'Sprzedaż'} ${t.ilosc} × ${t.symbol}`), h('td', kurs(t.kurs)),
+        lista.map((t) => h('tr', h('td', czas(t.data)), h('td', `${t.typ === 'kup' ? 'Kupno' : 'Sprzedaż'} ${t.ilosc} × ${symbolKrotki(t.symbol)}`), h('td', kurs(t.kurs)),
           h('td', h('span.zmiana.' + (t.typ === 'kup' ? 'minus' : 'plus'), (t.typ === 'kup' ? '−' : '+') + kr(t.typ === 'kup' ? t.wartosc + t.prowizja : Math.max(0, t.wartosc - t.prowizja)))))))));
     }
 

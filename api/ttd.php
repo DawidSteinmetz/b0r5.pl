@@ -15,6 +15,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ttd_swiat.php'; // flota świata: limit statków, stocznie, budżety NPC, kapitanowie-armatorzy
+if (is_file(__DIR__ . '/statki_mg.php')) require_once __DIR__ . '/statki_mg.php'; // panel MG: okręty wojskowe na mapie
 
 const TTD_ROLE_ZARZADU = ['wlasciciel', 'menedzer'];
 
@@ -171,6 +172,7 @@ function obsluz_ttd(string $akcja, bool $post): void
     obsluz_ttd_firmy($akcja, $post);
     obsluz_ttd_kapitanowie($akcja, $post);
     obsluz_ttd_swiat($akcja, $post);
+    if (function_exists('obsluz_okrety_mg')) obsluz_okrety_mg($akcja, $post);
     obsluz_ttd_mg($akcja, $post);
     switch ($akcja) {
         case 'ttd_mapa':

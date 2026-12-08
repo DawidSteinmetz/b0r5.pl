@@ -3,6 +3,7 @@
 
 import { h, wyczysc } from '../js/rdzen/narzedzia.js';
 import { api } from '../js/rdzen/api.js';
+import { panelOkretow } from './okrety.js';
 
 const TYPY = { lekki: 'Lekkie', sredni: 'Średnie', ciezki: 'Ciężkie' };
 const LADUNKI = { surowiec: 'surowce', paliwo: 'paliwa', przemysl: 'przemysł', zywnosc: 'żywność', bron: 'broń' };
@@ -21,7 +22,22 @@ const btn = (tekst, fn, klasa = '') => h('button.btn' + klasa, { type: 'button',
 const liczba = (n) => Number(n).toLocaleString('pl-PL');
 const ladunek = (k) => LADUNKI[k] || k;
 
+// Przełącznik na górze zakładki: statki transportowe (stocznie) albo wojskowe (mapa, gm/okrety.js).
+let dzial = 'transport';
 export async function panelStatkow(kontener) {
+  const DZIALY = { transport: ['Transportowe', panelTransportu], wojsko: ['Wojskowe', panelOkretow] };
+  const otworz = async () => {
+    wyczysc(kontener).append(h('div.rzad', { style: 'margin-bottom:16px' }, Object.entries(DZIALY).map(([k, [n]]) => h('button.btn' + (k === dzial ? '.glowny' : ''), { type: 'button', 'aria-pressed': String(k === dzial),
+      onclick: () => { dzial = k; otworz(); } }, n))));
+    // Własny pojemnik: szybkie przełączenie nie miesza dwóch paneli.
+    const tresc = h('div');
+    kontener.append(tresc);
+    try { await DZIALY[dzial][1](tresc); } catch (e) { tresc.append(msg(e.message)); }
+  };
+  await otworz();
+}
+
+async function panelTransportu(kontener) {
   let d = await api('ttd_mg_statki');
   let typ = 'lekki';
   const info = h('div', { role: 'status' });

@@ -2586,7 +2586,8 @@ function obsluz_floty(string $akcja, bool $post): void
             }
             $db->beginTransaction();
             try {
-                $db->prepare('DELETE FROM mapa_floty_jednostki WHERE flota_id=?')->execute([$flota]);
+                // Okręty, które zostają, zachowują wiersz: są w nim też promy z hangaru (lambda_liczba, sentinel_liczba).
+                $db->prepare('DELETE FROM mapa_floty_jednostki WHERE flota_id=?' . ($ids ? ' AND obiekt_id NOT IN (' . implode(',', $ids) . ')' : ''))->execute([$flota]);
                 if ($ids) {
                     $q = $db->prepare('INSERT INTO mapa_floty_jednostki (obiekt_id,flota_id,rola,kolejnosc,tie_liczba) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE flota_id=VALUES(flota_id),rola=VALUES(rola),kolejnosc=VALUES(kolejnosc),tie_liczba=VALUES(tie_liczba)');
                     foreach ($ids as $index => $objectId) {

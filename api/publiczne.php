@@ -177,6 +177,16 @@ function obsluz_publiczne(string $akcja, bool $post): void
     try {
         switch ($akcja) {
             case 'publiczne_planeta':
+                // Planeta zastrzeżona z własnymi źródłami: rynek tylko dla konta, które ją widzi.
+                $n = trim((string) ($_GET['planeta'] ?? ''));
+                if ($n !== '' && !publ_jawna($n) && ($ja = ja())) {
+                    $q = $db->prepare('SELECT id, nazwa FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
+                    $q->execute([$n]);
+                    $wl = $q->fetch(PDO::FETCH_ASSOC);
+                    if ($wl && planeta_widoczna_dla((int) $wl['id'], $ja) && ($rynek = ttd_rynek_wlasny((string) $wl['nazwa']))) {
+                        odpowiedz(['planeta' => $wl['nazwa'], 'rynek' => $rynek, 'pkb' => publ_pkb([]), 'kontrakty_przychodzace' => [], 'kontrakty_wychodzace' => [], 'linie' => [], 'czas' => czas_teraz()]);
+                    }
+                }
                 $p = publ_planeta_param();
                 $rynek = publ_rynek($p);
                 $dostawy = publ_dostawy($p);

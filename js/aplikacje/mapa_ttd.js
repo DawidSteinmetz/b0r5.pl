@@ -999,13 +999,13 @@ export function utworzTTD(m) {
     } }, 'Wybierz na mapie');
     return h('div.mapa-ttd-blok',
       h('p.maly-tekst', `Zakładasz firmę przewozową w tym świecie (rok ${d.rok}). Bank Galaktyczny daje kredyt startowy ${kwota(d.kredyt.start)}`
-        + ` (limit ${kwota(d.kredyt.maks)}, ${liczba(d.kredyt.procent_rok, 1)}% rocznie). Za te pieniądze kupisz pierwsze statki w stoczni.`),
+        + ` (limit ${kwota(d.kredyt.maks)}, ${liczba(d.kredyt.procent_rok, 1)}% rocznie). ${d.statki_start ? `Na start dostajesz też ${d.statki_start} lekkich frachtowców YT-1300. Czekają w siedzibie firmy.` : 'Za te pieniądze kupisz pierwsze statki w stoczni.'}`),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Nazwa firmy'), nazwa),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Siedziba'), h('div.rzad', { style: 'gap:6px' }, siedzibaEl, wybierz)),
       h('button.przycisk.maly', { type: 'button', onclick: async () => {
         try {
           await api('ttd_firma_zaloz', { nazwa: nazwa.value, siedziba });
-          otworzFirme('Firma założona. Kredyt startowy jest na rachunku — kup pierwszy statek w stoczni.');
+          otworzFirme(d.statki_start ? 'Firma założona. Kredyt jest na rachunku, a frachtowce czekają w siedzibie — wyznacz im trasy.' : 'Firma założona. Kredyt startowy jest na rachunku — kup pierwszy statek w stoczni.');
         } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
       } }, 'Załóż firmę'),
       info);

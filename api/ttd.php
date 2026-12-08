@@ -469,6 +469,8 @@ function obsluz_ttd(string $akcja, bool $post): void
 // utrzymanie) i planetą postoju. Odsetki kredytu i utrzymanie floty nalicza ttd_rozlicz (etap 2).
 
 const TTD_KREDYT_START = 1000000;     // kredyt startowy nowej firmy (kr)
+const TTD_START_STATKI = 5;             // tyle lekkich frachtowców dostaje za darmo nowa firma (tylko instancje)
+const TTD_START_KLASA = 'yt1300';
 const TTD_KREDYT_MAKS = 5000000;      // górny limit kredytu
 const TTD_KREDYT_KROK = 100000;       // pożyczka i spłata w krokach po 100 tys.
 const TTD_KREDYT_PROCENT_ROK = 4.0;   // oprocentowanie roczne (naliczanie: etap 2)
@@ -692,6 +694,22 @@ function ttd_firma_zalozyciela(string $uid): ?array
     return null;
 }
 
+// Statki na start (tylko instancje, raz na firmę). Firma założona wcześniej dostaje je przy otwarciu panelu firmy.
+function ttd_statki_startowe(string $uid): void
+{
+    if (instancja_kod() === null) return;
+    $f = ttd_firma_zalozyciela($uid);
+    if (!$f || !empty($f['dane']['ttd']['statki_start'])) return;
+    zmien('firmy', function (&$wszystko) use ($uid) {
+        foreach ($wszystko['firmy'] as &$f) {
+            if (($f['dane']['ttd']['zalozyciel'] ?? '') !== $uid || !empty($f['dane']['ttd']['statki_start'])) continue;
+            for ($i = 1; $i <= TTD_START_STATKI; $i++) $f['dane']['flota'][] = ttd_statek_nowy(TTD_START_KLASA, "YT-1300 nr {$i}", (string) ($f['dane']['ttd']['siedziba'] ?? 'Corellia'), 0, czas_teraz());
+            $f['dane']['ttd']['statki_start'] = true;
+            return;
+        }
+    }, firmy_puste());
+}
+
 // Stan firm gracza dla mapy: rachunek, kredyt, flota.
 function ttd_firmy_stan(array $u): array
 {
@@ -726,9 +744,10 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
         case 'ttd_firmy':
             $u = wymagaj_logowania();
             ttd_rozlicz();
+            ttd_statki_startowe((string) $u['id']);
             odpowiedz(['firmy' => ttd_firmy_stan($u), 'zalozona' => (bool) ttd_firma_zalozyciela((string) $u['id']), 'rok' => ttd_rok(),
                 'katalog' => ttd_katalog(), 'stocznie' => TTD_STOCZNIE, 'swiat' => ttd_swiat_stan((string) (array_key_first(ttd_moje_firmy($u)) ?? '')),
-                'kredyt' => ['start' => TTD_KREDYT_START, 'maks' => TTD_KREDYT_MAKS, 'krok' => TTD_KREDYT_KROK, 'procent_rok' => TTD_KREDYT_PROCENT_ROK]]);
+                'statki_start' => instancja_kod() === null ? 0 : TTD_START_STATKI, 'kredyt' => ['start' => TTD_KREDYT_START, 'maks' => TTD_KREDYT_MAKS, 'krok' => TTD_KREDYT_KROK, 'procent_rok' => TTD_KREDYT_PROCENT_ROK]]);
 
         case 'ttd_firma_zaloz':
             if (!$post) blad('Zła metoda.', 405);
@@ -750,6 +769,7 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
             }, firmy_puste());
             $klucz = 'f:' . $fid;
             zmien('bank', fn(&$bank) => bank_uznaj($bank, $klucz, TTD_KREDYT_START, 'Bank Galaktyczny', 'Kredyt startowy firmy', bank_wlasciciele()), bank_pusty());
+            ttd_statki_startowe($uid);
             odpowiedz(['ok' => true, 'id' => $fid, 'firmy' => ttd_firmy_stan($u)]);
 
         case 'ttd_kredyt':
@@ -1077,7 +1097,7 @@ function ttd_rynek(string $planeta, string $towar, ?int $t = null): array
     $r = ttd_rynek_bazowy($planeta, $towar);
     $m = 1 + ttd_rozwoj($planeta);
     $kurs = gielda_mnoznik_towaru($towar, $t);
-    return ttd_rynek_ceny($r['baza'], $r['indeks'], $r['prod'], $r['zuz'], $kurs, ttd_premia_stoczni($planeta, $towar))
+    return ttd_rynek_ceny($r['baza'], $r['indeks'], $r['prod'], $r['zuz'], $kurs, ttd_premia_stoczni($planeta, $towar) - (empty($r['wlasne']) ? 0.0 : TTD_WLASNE_TANIEJ))
         + ['kurs' => $kurs, 'prog' => $r['prog'], 'obrot' => $r['obrot'] * $m, 'prod' => $r['prod'] * $m, 'zuz' => $r['zuz'] * $m];
 }
 
@@ -1103,6 +1123,27 @@ function ttd_rynek_ceny(float $baza, float $indeks, float $prod, float $zuz, flo
 
 // Obieg rynku (gosp_rynek.obieg). Czarny rynek dostanie własny obieg i własne wiersze cen — wtedy podaje się go tutaj.
 const TTD_OBIEG = 'oficjalny_hurt';
+// Własne źródła: kopalnie na planetach zastrzeżonych. Osobny obieg, więc nie ma ich w danych publicznych, PKB ani u spółek
+// NPC. Kupuje tam tylko ten, kto widzi planetę (ttd_planeta). Zakup to koszt wydobycia: o marżę taniej niż u eksportera.
+const TTD_OBIEG_WLASNY = 'wlasne';
+const TTD_WLASNE_TANIEJ = 1.0;
+
+// Rynek własnych źródeł planety w układzie publ_rynek (dla osób, które widzą planetę).
+function ttd_rynek_wlasny(string $planeta): array
+{
+    $q = polaczenie_bazy()->prepare('SELECT r.planeta, r.towar, t.nazwa, t.kategoria, t.cena_bazowa_kr_t FROM gosp_rynek r JOIN gosp_towary t ON t.kod = r.towar WHERE r.planeta = ? AND r.obieg = ? ORDER BY t.nazwa');
+    $q->execute([$planeta, TTD_OBIEG_WLASNY]);
+    $w = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $c = ttd_rynek((string) $r['planeta'], (string) $r['towar']);
+        $w[] = ['planeta' => $r['planeta'], 'towar' => $r['towar'], 'towar_nazwa' => $r['nazwa'], 'kategoria' => $r['kategoria'],
+            'produkcja_t_doba' => round($c['prod'], 1), 'zuzycie_t_doba' => round($c['zuz'], 1), 'cena_kr_t' => round($c['cena'], 2), 'marza_kr_t' => round($c['marza'], 3), 'glebia_t' => round($c['glebia'], 2),
+            'cena_indeks' => round($c['cena'] / max(1, (float) $r['cena_bazowa_kr_t']), 3), 'kurs_gieldy' => round($c['kurs'], 3), 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
+            'szacunek' => false, 'wartosc_produkcji_doba' => round($c['prod'] * $c['cena']), 'wartosc_pkb_doba' => 0, 'dostawy_24h' => ['npc' => 0, 'gracze' => 0]];
+    }
+    return $w;
+}
+
 const TTD_PROG_RYNKU_T = 2000.0; // najmniejszy „obrót” w cenie z zapasem; drogie towary mają własny (gosp_towary.prog_rynku_t)
 
 function ttd_prog_rynku(string $towar): float
@@ -1130,6 +1171,10 @@ function ttd_rynek_bazowy(string $planeta, string $towar, string $obieg = TTD_OB
     $r = $q->fetch(PDO::FETCH_ASSOC);
     if ($r && (float) $r['cena_kr_t'] > 0) return $pamiec[$k] = ['baza' => $baza, 'indeks' => (float) $r['cena_indeks'], 'obrot' => (float) $r['produkcja_t_doba'] + (float) $r['zuzycie_t_doba'],
         'prod' => (float) $r['produkcja_t_doba'], 'zuz' => (float) $r['zuzycie_t_doba'], 'prog' => $prog];
+    if ($obieg === TTD_OBIEG) {
+        $q->execute([$planeta, $towar, TTD_OBIEG_WLASNY]);
+        if ($r = $q->fetch(PDO::FETCH_ASSOC)) return $pamiec[$k] = ['baza' => $baza, 'indeks' => 1.0, 'obrot' => (float) $r['produkcja_t_doba'], 'prod' => (float) $r['produkcja_t_doba'], 'zuz' => 0.0, 'prog' => $prog, 'wlasne' => true];
+    }
     return $pamiec[$k] = ['baza' => $baza, 'indeks' => 1.0, 'obrot' => 0.0, 'prod' => 0.0, 'zuz' => 0.0, 'prog' => $prog];
 }
 
@@ -1441,12 +1486,14 @@ function ttd_rozlicz(): void
                 } else {
                     $koszt = (int) round($ilosc * $cA);
                     $przychod = (int) round($przewiezione * $cB);
-                    if ($saldo[$klucz] < $koszt && $noga) {
+                    // Własny towar nie wymaga gotówki z góry: koszt wydobycia schodzi z zapłaty za dostawę.
+                    $brak = $saldo[$klucz] < $koszt && empty(ttd_rynek_bazowy((string) $n['a_nazwa'], (string) $n['towar'])['wlasne']);
+                    if ($brak && $noga) {
                         // Na ładunek powrotny nie starczyło: statek wraca pusty, trasa pracuje dalej.
                         $uwagi = $kom[1] = 'Brak środków na ładunek powrotny (' . number_format($koszt, 0, ',', ' ') . ' kr) — statek wrócił pusty.';
                         $koszt = $przychod = 0;
                         $przewiezione = 0;
-                    } elseif ($saldo[$klucz] < $koszt) {
+                    } elseif ($brak) {
                         $kom[0] = 'Brak środków na zakup ładunku (' . number_format($koszt, 0, ',', ' ') . ' kr) — trasa wstrzymana.';
                         $status = 'wstrzymana';
                         break;
@@ -1743,6 +1790,7 @@ function ttd_statki_w_locie(): array
     $w = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         if (!publ_jawna($r['a']) || !publ_jawna($r['b'])) continue;
+        if (!empty($r['dolot_z']) && !publ_jawna((string) $r['dolot_z'])) $r['dolot_z'] = $r['dolot_od_s'] = $r['dolot_x'] = $r['dolot_y'] = null; // nie zdradza położenia planety
         $n = $nazwy[$r['firma_id']] ?? ['firma' => '?', 'statki' => []];
         $w[] = ['trasa' => (int) $r['id'], 'firma' => $n['firma'], 'statek' => $n['statki'][$r['statek_id']] ?? 'statek',
             'towar' => $r['towar_nazwa'] ?? $r['towar'], 'a' => $r['a'], 'b' => $r['b'],

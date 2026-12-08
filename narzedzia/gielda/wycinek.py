@@ -185,8 +185,8 @@ if brak: out.append('-- Planet spoza mapy (nazwy w danych gospodarki): ' + ', '.
 out.append(wstaw('planety_gry', ['planeta_id', 'nazwa', 'typ_planety', 'urbanizacja', 'opis'], pg_w, 'Dane gry planet (tylko te, które je mają).'))
 out.append(wstaw('gielde', ['id', 'kod', 'planeta_id', 'nazwa', 'aktywna'], gielde, 'Giełdy.'))
 out.append(wstaw('kategorie_towarow', ['id', 'kod', 'nazwa'], kategorie, 'Kategorie katalogu (kod = towary.kategoria).'))
-out.append(wstaw('towary', ['id', 'nazwa', 'kategoria', 'masa_t_na_jednostke', 'jednostka', 'cena_bazowa', 'kontrabanda', 'opis'], towary,
-                 'Katalog towarów (cały). cena_bazowa = cena odniesienia za jednostkę katalogu.'))
+out.append(wstaw('towary', ['id', 'nazwa', 'kategoria', 'masa_t_na_jednostke', 'jednostka', 'cena_bazowa', 'kontrabanda', 'opis'], [t for t in towary if float(t['cena_bazowa'] or 0) > 0],
+                 'Katalog towarów (bez towarów o cenie 0). cena_bazowa = cena odniesienia za jednostkę katalogu.'))
 out.append(wstaw('firmy', ['podmiot_id', 'nazwa', 'profil', 'kapital_zakladowy', 'skala', 'opis'], firmy_w,
                  'Firmy (podmioty typu firma) — nazwa z tabeli podmioty.'))
 out.append("-- Notowania: wiersz instrumenty + gielda_kod, towar_nazwa, firma_nazwa (zamiast kluczy obcych) i stan historii kursów.\n")
@@ -205,7 +205,7 @@ out.append("""
 --   „Cukier z Zephyrii” (id 6, 200 000 kr/kg) i „Cukier 99,7%” (200 000 kr za zgrzewkę 10 kg) — decyzja MG;
 --   „Glitterstim” w katalogu 800 000 kr/kg (ceny Sektora Hune), notowanie GLT 1500 kr/kg (Nar Shaddaa);
 --   „Bacta” w litrach (120 kr/l), notowanie BCT w zbiornikach (900);
---   towary „… z <planeta>” o cenie 0 (fabularne Nowej Rebelii) — nie notuj ich.
+--   towary o cenie 0 są fabularne i nie ma ich w tym wycinku (luka w id) — nie notuj ich.
 -- Do uzgodnienia (ceny z dawnego JSON, bez odpowiednika w gospodarce — skala często wielokrotnie niższa niż gospodarki;
 -- uzgadnia krok danej giełdy): cor: COAXR, PLZ, ZBO, NRF, BCT, KOL, MDR, JED · crl: OGN, BRZ, HIP, WIN ·
 -- nar: COAX, BLS, GLT, RYL · hune: CUK997, SOL097 (decyzja MG). Spółki — ceny z JSON zostają.

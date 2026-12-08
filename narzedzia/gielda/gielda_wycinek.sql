@@ -465,7 +465,7 @@ INSERT INTO `kategorie_towarow` (id,kod,nazwa) VALUES
 (7,'luksus','Dobra luksusowe'),
 (8,'przyprawy','Przyprawy');
 
--- Katalog towarów (cały). cena_bazowa = cena odniesienia za jednostkę katalogu.
+-- Katalog towarów (bez towarów o cenie 0). cena_bazowa = cena odniesienia za jednostkę katalogu.
 INSERT INTO `towary` (id,nazwa,kategoria,masa_t_na_jednostke,jednostka,cena_bazowa,kontrabanda,opis) VALUES
 (1,'Paliwo hipernapędowe rafinowane','paliwo',1,'t',900,0,'Standardowe paliwo okrętowe. Obrót swobodny.'),
 (2,'Koaksium stabilizowane','paliwo',0.001,'kg',12000,1,'Paliwo skoków o podwyższonej sprawności. Obrót reglamentowany.'),
@@ -479,20 +479,6 @@ INSERT INTO `towary` (id,nazwa,kategoria,masa_t_na_jednostke,jednostka,cena_bazo
 (10,'Komputer nawigacyjny klasy 2','technika',0.2,'szt',45000,0,'Moduł obliczeń skoku. Wymaga aktualnych danych tras.'),
 (11,'Wino alderaańskie','luksus',0.0012,'szt',1500,0,'Rocznik sprzed zniszczenia Alderaanu. Rzadkość kolekcjonerska.'),
 (12,'Glitterstim','przyprawy',0.001,'kg',800000,1,'Narkotyk stymulujący. Obrót nielegalny w całym Sektorze Hune.'),
-(13,'Ruda żelaza z Teryphos','surowce',1,'tona',0,0,'Ruda żelaza wydobywana przez Nową Rebelię na Teryphos.'),
-(14,'Siarka surowa z Dramith','surowce',1,'tona',0,0,'Surowa siarka z ukrytych wyrobisk na Dramith.'),
-(15,'Lód przemysłowy z Kheross','surowce',1,'tona',0,0,'Lód do uzdatniania i zaopatrywania kolonii orbitalnych.'),
-(16,'Związki atmosferyczne Varnis Minor','surowce',1,'tona',0,0,'Zabezpieczone związki z toksycznej atmosfery Varnis Minor.'),
-(17,'Minerały geotermalne Ulgaris','surowce',1,'tona',0,0,'Minerały pozyskiwane przy źródłach geotermalnych Ulgaris.'),
-(18,'Kryształy przemysłowe Zorath','surowce',1,'tona',0,0,'Kryształy przemysłowe z pustynnych złóż Zorath.'),
-(19,'Metale ciężkie Menrath','surowce',1,'tona',0,0,'Metale odzyskane z podłoża i kraterów Menrath.'),
-(20,'Materiał biologiczny Feylith','surowce',1,'tona',0,0,'Próbki i materiał biologiczny z prymitywnej flory Feylith.'),
-(21,'Ruda asteroidowa Jorrek','surowce',1,'tona',0,0,'Ruda z planetoidalnego księżyca Jorrek.'),
-(22,'Izotopy przemysłowe Cindross','surowce',1,'tona',0,0,'Izotopy przeznaczone do kontrolowanego wykorzystania przemysłowego.'),
-(23,'Ruda węglanowa Orvas','surowce',1,'tona',0,0,'Surowce węglanowe wydobywane pod powierzchnią Orvas.'),
-(24,'Komponenty komunikacyjne Lyxar','technika',1,'tona',0,0,'Części do napraw i utrzymania punktów komunikacyjnych.'),
-(25,'Racje polowe Nowej Rebelii','zywnosc',1,'tona',0,0,'Długoterminowe racje polowe dla personelu baz.'),
-(26,'Paliwo do pojazdów Nowej Rebelii','paliwo',1,'tona',0,0,'Paliwo dla pojazdów naziemnych i generatorów baz.'),
 (28,'Ruda żelaza','surowce',1,'t',40,0,'Podstawowy surowiec hut durastali. Kuat jest największym odbiorcą.'),
 (29,'Węgiel','surowce',1,'t',30,0,'Surowiec energetyczny i hutniczy.'),
 (30,'Lommit','surowce',1,'t',220,0,'Ruda metali konstrukcyjnych dla hut.'),
@@ -909,7 +895,7 @@ INSERT INTO `gosp_rynek` (planeta,towar,produkcja_t_doba,zuzycie_t_doba,cena_ind
 --   „Cukier z Zephyrii” (id 6, 200 000 kr/kg) i „Cukier 99,7%” (200 000 kr za zgrzewkę 10 kg) — decyzja MG;
 --   „Glitterstim” w katalogu 800 000 kr/kg (ceny Sektora Hune), notowanie GLT 1500 kr/kg (Nar Shaddaa);
 --   „Bacta” w litrach (120 kr/l), notowanie BCT w zbiornikach (900);
---   towary „… z <planeta>” o cenie 0 (fabularne Nowej Rebelii) — nie notuj ich.
+--   towary o cenie 0 są fabularne i nie ma ich w tym wycinku (luka w id) — nie notuj ich.
 -- Do uzgodnienia (ceny z dawnego JSON, bez odpowiednika w gospodarce — skala często wielokrotnie niższa niż gospodarki;
 -- uzgadnia krok danej giełdy): cor: COAXR, PLZ, ZBO, NRF, BCT, KOL, MDR, JED · crl: OGN, BRZ, HIP, WIN ·
 -- nar: COAX, BLS, GLT, RYL · hune: CUK997, SOL097 (decyzja MG). Spółki — ceny z JSON zostają.

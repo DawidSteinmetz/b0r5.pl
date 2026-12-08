@@ -11,6 +11,10 @@
 declare(strict_types=1);
 
 const ATM_WEJSCIE_S = 180;          // zejście z orbity w atmosferę
+const ATM_ODCINEK_KM = 150;         // tyle łuku przed lądowiskiem (i za nim przy starcie) leci się w atmosferze
+const ATM_ORBITA_KMH = 25000;       // reszta łuku po niskiej orbicie, jak przelot orbitalny (PRZELOT_KMH, api/ladowanie.php)
+const ATM_ORBITA_MAX_S = 360;       // łuk po orbicie trwa najwyżej tyle (manewr zejścia planuje się z wyprzedzeniem)
+const ATM_ODCINEK_MAX_S = 240;      // ostatni odcinek w atmosferze trwa najwyżej tyle (wolny statek schodzi bliżej lądowiska)
 
 function atm_dostepna(): bool
 {
@@ -69,6 +73,15 @@ function atm_predkosc(int $id): float
     return max(50.0, (float) ($q->fetchColumn() ?: 1000));
 }
 
+// Czas lotu po łuku $km (s): okręt nie leci w atmosferze przez pół planety — zejście z orbity zaczyna nad lądowiskiem.
+// Większość łuku po niskiej orbicie z prędkością orbitalną, ostatnie ATM_ODCINEK_KM z prędkością atmosferyczną statku.
+function atm_czas_lotu_s(int $id, float $km): int
+{
+    $atm = min($km, (float) ATM_ODCINEK_KM);
+    $orbita = min((float) ATM_ORBITA_MAX_S, ($km - $atm) / ATM_ORBITA_KMH * 3600);
+    return (int) round($orbita + min((float) ATM_ODCINEK_MAX_S, $atm / atm_predkosc($id) * 3600));
+}
+
 function atm_planeta(int $id): ?array
 {
     $q = polaczenie_bazy()->prepare('SELECT o.planeta_id, p.nazwa, o.orbita_deg, o.kurs_deg FROM mapa_obiekty o JOIN mapa_planety p ON p.id = o.planeta_id WHERE o.id = ?');
@@ -86,7 +99,7 @@ function atm_ladowanie_start(int $id, int $lokId, int $teraz): int
     $d0 = atm_dl_pod($cykl, $kier, $teraz);
     [$s1, $d1] = atm_geo_lokacji($lokId, $cykl);
     $km = atm_luk_km((float) $cykl['srednica_km'] / 2, 0.0, $d0, $s1, $d1);
-    $koniec = $teraz + ATM_WEJSCIE_S + (int) round($km / atm_predkosc($id) * 3600);
+    $koniec = $teraz + ATM_WEJSCIE_S + atm_czas_lotu_s($id, $km);
     polaczenie_bazy()->prepare("UPDATE mapa_obiekty SET atm_rodzaj = 'ladowanie', atm_od_utc = ?, atm_do_utc = ?, atm_szer0 = 0, atm_dl0 = ?,
             atm_szer1 = ?, atm_dl1 = ?, atm_orbita_deg = NULL, ladowanie_cel_id = ?, status = 'w atmosferze' WHERE id = ?")
         ->execute([czas_utc($teraz), czas_utc($koniec), round($d0, 4), round($s1, 4), round($d1, 4), $lokId, $id]);
@@ -108,7 +121,7 @@ function atm_start(int $id, int $lokId, ?float $kierOrbity, int $teraz): array
         $s1 = 0.0;
         $km = atm_luk_km((float) $cykl['srednica_km'] / 2, $s0, $d0, $s1, $d1);
     }
-    $lot = (int) round($km / atm_predkosc($id) * 3600);
+    $lot = atm_czas_lotu_s($id, $km);
     polaczenie_bazy()->prepare("UPDATE mapa_obiekty SET atm_rodzaj = 'start', atm_od_utc = ?, atm_do_utc = ?, atm_szer0 = ?, atm_dl0 = ?,
             atm_szer1 = ?, atm_dl1 = ?, atm_orbita_deg = ? WHERE id = ?")
         ->execute([czas_utc($teraz), czas_utc($teraz + $lot + START_WZNOSZENIE_S), round($s0, 4), round($d0, 4), round($s1, 4), round($d1, 4), round($kierOrbity, 3), $id]);

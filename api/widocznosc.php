@@ -168,13 +168,15 @@ function katalog_planeta_widoczna(array $p, ?array $u): bool
     return isset(planety_niejawne_widoczne_nazwy($u)[mb_strtolower(trim((string) ($p['nazwa'] ?? '')))]);
 }
 
-// Nadaje kontu wiedzę o planecie. Zwraca true, gdy wiedza jest nowa.
+// Nadaje kontu wiedzę o planecie (i jej księżycach, migracja 132). Zwraca true, gdy wiedza o planecie jest nowa.
 function wiedza_nadaj(string $login, int $planetaId, string $zrodlo = 'mg', ?int $zrodloId = null): bool
 {
     $login = mb_strtolower(trim($login));
     if ($login === '' || !in_array($zrodlo, WIDOCZNOSC_ZRODLA, true) || !widocznosc_kategorie_dostepne()) return false;
     $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, zrodlo_id) VALUES (?,?,?,?)');
     $q->execute([$login, $planetaId, $zrodlo, $zrodloId]);
+    polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, zrodlo_id)
+        SELECT ?, planeta_id, ?, ? FROM planety_cykle WHERE macierz_planeta_id = ?')->execute([$login, $zrodlo, $zrodloId, $planetaId]);
     return $q->rowCount() > 0;
 }
 
@@ -190,8 +192,9 @@ function wiedza_nadaj_kategorie(string $login, string $kategoria, string $zrodlo
 function wiedza_odbierz(string $login, int $planetaId): void
 {
     if (!widocznosc_kategorie_dostepne()) return;
-    polaczenie_bazy()->prepare('DELETE FROM planety_wiedza WHERE konto_login=? AND planeta_id=?')
-        ->execute([mb_strtolower(trim($login)), $planetaId]);
+    polaczenie_bazy()->prepare('DELETE w FROM planety_wiedza w LEFT JOIN planety_cykle c ON c.planeta_id = w.planeta_id
+        WHERE w.konto_login = ? AND (w.planeta_id = ? OR c.macierz_planeta_id = ?)')
+        ->execute([mb_strtolower(trim($login)), $planetaId, $planetaId]);
 }
 
 function wiedza_odbierz_kategorie(string $login, string $kategoria): void

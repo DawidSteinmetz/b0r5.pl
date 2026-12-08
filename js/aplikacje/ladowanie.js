@@ -13,7 +13,9 @@ const ODSWIEZ_MS = 10000;
 const km = (v) => { const k = Math.round(v); return (k < 0 ? '−' : '') + String(Math.abs(k)).replace(/\B(?=(\d{3})+$)/g, ' '); };
 const zegar = (s) => { const t = Math.max(0, Math.ceil(s)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 
-export default {
+// Nazwa od ciała, przy którym (albo na którym) jest statek: „Księżyc · Nar Shaddaa”, „Planeta · Kuat” (api: `miejsce`).
+// Pulpit (js/system.js) ustawia ją po pierwszym odczycie stanu, konsola — po każdym.
+const APLIKACJA = {
   id: 'ladowanie',
   nazwa: 'Lądowanie',
   ikona: IKONA,
@@ -63,6 +65,9 @@ export default {
 
     function przyjmij(nowe) {
       d = nowe; roznica = (d.teraz || terazS()) - terazS();
+      const nazwa = d.miejsce || 'Lądowanie', tytul = document.getElementById('pasek-tytul');
+      if (tytul && tytul.textContent === APLIKACJA.nazwa) tytul.textContent = nazwa;
+      APLIKACJA.nazwa = nazwa;
       if (!d.statek) { wyczysc(kula).append(h('div.desant-brak', 'Nie jesteś na pokładzie statku, który może lądować.')); wyczysc(tresc); kluczRamki = ''; ramka = null; return; }
       if (wybrane && !cele().some((l) => l.id === wybrane)) wybrane = null;
       ustawKule();
@@ -94,9 +99,9 @@ export default {
         ...lad.map((x) => h('option', { value: x.id, selected: x.id === wybrane }, `${x.nazwa}${x.rodzaj ? ` (${x.rodzaj})` : ''}${x.minuty ? ` · ${km(x.km_lotu)} km · ${x.minuty} min` : ''}`)));
       const bliska = s.podejscie === 'bliska';
       wyczysc(tresc).append(
-        h('section', h('h2', 'Lądowanie'),
+        h('section', h('h2', d.miejsce || 'Lądowanie'),
           wiersz('Statek', s.nazwa + (s.klasa ? ` · ${s.klasa}` : '')),
-          wiersz('Planeta', d.planeta?.nazwa || '—'),
+          wiersz(d.miejsce?.startsWith('Księżyc') ? 'Księżyc' : 'Planeta', d.planeta?.nazwa || '—'),
           wiersz('Położenie', stan),
           s.atmosfera ? wiersz('Na miejscu za', h('span', { 'data-do': s.atmosfera.do }, zegar(s.atmosfera.do - teraz()))) : null,
           d.rozkazy ? null : h('p.slaby', 'Podgląd. Lądowaniem kieruje właściciel statku albo jego kapitan.'),
@@ -150,3 +155,5 @@ export default {
     };
   },
 };
+
+export default APLIKACJA;

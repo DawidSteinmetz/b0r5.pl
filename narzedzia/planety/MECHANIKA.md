@@ -318,7 +318,7 @@ Po desancie gracz jest na mostku ISD („ISD Walako”, na orbicie prosty klin z
 całym oddziałem. Pojedynczym szturmowcom nie wydaje się rozkazów. Klawisz **V** (albo przycisk) przejmuje sterowanie
 szturmowcem wybranym w panelu „Szturmowiec”; ponowne V albo oddalenie widoku wraca na mostek, a szturmowiec do grupy.
 
-**Rozkazy ogólne** to ikony w panelu „Łączność” (klawisze 1–8):
+**Rozkazy ogólne** to ikony w panelu „Łączność” (klawisze 1–9 i 0):
 
 | Nr | Rozkaz | Co robi grupa |
 |---|---|---|
@@ -326,10 +326,12 @@ szturmowcem wybranym w panelu „Szturmowiec”; ponowne V albo oddalenie widoku
 | 2 | Przeczesać teren | dochodzi na skraj koła o promieniu 85 m i przechodzi je raz jedną tyralierą (ok. 165 m, dwa rzuty); każda drużyna ma swój pas |
 | 3 | Kordon wokół statku | wraca pod prom i staje kręgiem 30 m, skutery 5 m dalej; sektor i 2 E-Weby na drużynę |
 | 4 | Obrona okrężna tutaj | krąg 18 m w obecnym miejscu (tuż przy promie kordon 30 m), sektor i 2 E-Weby na drużynę, dowodzenie w środku |
-| 5 | Skan terenu z miejsca | stoi bez ruchu do końca skanu (600 m) |
-| 6 | Powrót pod prom | zbiórka przy rampie |
-| 7 | Za prowadzonym szturmowcem | idzie za szturmowcem, którego prowadzi gracz |
-| 8 | Stój | zatrzymuje się od razu, bez narady |
+| 5 | Rozproszyć się i kryć za osłonami | każdy za najbliższym drzewem albo skałą do 40 m od środka grupy, najwyżej dwóch na osłonę, po stronie środka, przodem na zewnątrz i na kolanie; bez osłony: pojedynczo w odstępach 12–25 m; skutery 28 m od środka, dowodzenie w środku |
+| 6 | Skan terenu z miejsca | stoi bez ruchu do końca skanu (600 m) |
+| 7 | Baza z nadajnikiem dalekiego zasięgu | stawia w miejscu postoju generator, skrzynie i maszt 9 m z anteną talerzową (rozdz. 27); w demie 30 s |
+| 8 | Powrót pod prom | zbiórka przy rampie |
+| 9 | Za prowadzonym szturmowcem | idzie za szturmowcem, którego prowadzi gracz |
+| 0 | Stój | zatrzymuje się od razu, bez narady |
 
 Rozkazy 1 i 2 wymagają wskazania miejsca: na terenie, na zdjęciu z orbity, na kuli albo na holomapie.
 
@@ -353,6 +355,14 @@ spoza pierwszej ósemki schodzą trzema strumieniami.
 
 **E-Weby:** 12, po 2 na drużynę. Rozstawiają się przez 4 s w kordonie i obronie okrężnej, a przed wymarszem są
 składane. To na razie element obrazu i meldunku, bez walki. Rysunek jest własny i uproszczony (trójnóg i działo).
+Strzelec rozstawionego E-Webu klęczy przy działku (poza `kuca` w `rysujPostac`).
+
+**Zachowanie w postoju** (`rozgladanie`): kto stoi, co 1,4–5,4 s rozgląda się: patrzy przed siebie, obraca głowę ku
+patrzącemu albo przez ramię, a co piąty raz na chwilę odwraca się w drugą stronę. Na naradzie patrzy głównie na mówiących.
+Strzelcy E-Webów i kryjący się za osłoną obracają tylko głowę, nie odwracają się od swojego sektora.
+
+**Naramienniki:** dowódca drużyny ma pomarańczowy naramiennik, dowódca oddziału czerwony, dwie pozostałe osoby
+dowodzenia czarny (`paletaZ`). Widać je też na skuterach.
 
 **Wydajność:** piesi NPC są rysowani z gotowych klatek tej samej postaci (12 faz kroku), a miejsce w szyku liczy się
 raz na krok. W oknie 1024 × 768 klatka przy 75 postaciach to ok. 6–7,4 ms (przy 12 ok. 4,4 ms).
@@ -673,13 +683,13 @@ konsoli i wszyscy widzą to samo. Dokładnych kroków pojedynczych szturmowców 
 |---|---|
 | narada | 20 s |
 | marsz | długość trasy przy 2,8 m/s |
-| zadanie | marsz i powrót 10 s, skan 20 s, kordon i obrona 60 s, przeczesywanie 5 s i pas przy 1,8 m/s |
+| zadanie | marsz i powrót 10 s, skan 20 s, krycie 40 s, kordon i obrona 60 s, przeczesywanie 5 s i pas przy 1,8 m/s, baza 20 min |
 
 - **Trasa:** teren zna tylko przeglądarka, więc to ona liczy drogę (`planTrasy`). Serwer sprawdza odstępy punktów (do
   100 m, także od miejsca oddziału) i długość (do 12 km) i sam liczy czas. Nie sprawdza, czy trasa omija wodę i urwiska.
 - **Nowy rozkaz i „Stój”** przerywają poprzedni rozkaz tam, gdzie oddział akurat jest.
-- **Kordon i obrona** są potem trzymane do nowego rozkazu albo do odlotu okrętu. Po pozostałych rozkazach, bez rozkazu i
-  po odlocie oddział rozbija obóz. Reszta pilnuje kręgu, a jedna drużyna krąży wokół obozu (zmiana co 10 minut).
+- **Kordon, obrona i krycie** są potem trzymane do nowego rozkazu albo do utraty łączności. Po pozostałych rozkazach, bez
+  rozkazu i bez łączności oddział rozbija obóz. Reszta pilnuje kręgu, a jedna drużyna krąży wokół obozu (zmiana co 10 minut).
 - **Powrót promem** jest możliwy, gdy oddział nie wykonuje rozkazu i jest do 60 m od promu. Nikt nie zostaje na planecie.
 
 **Dowodzenie.** Kapitan, a pod jego nieobecność pierwszy oficer, może wydać każdy rozkaz każdemu oddziałowi. Oddział może
@@ -692,7 +702,66 @@ porucznika zostaje w grze na okręcie. Role wynikają z dowodzenia okrętem i pr
 (`desant_ostrzez`, kod 409 z `potwierdz`). `js/rdzen/api.js` pokazuje je jako ostrzeżenie mostka i po zgodzie ponawia
 rozkaz z `potwierdz_desant`. Dotyczy to skoku, lotu podświetlnego, zmiany orbity na krawędź układu i ręcznego steru.
 Patrol floty i ucieczka ze starcia nie pytają. Po odlocie nie ma łączności: oddział kończy rozkaz, rozbija obóz,
-patroluje i czeka. Nowe rozkazy może dostać, gdy okręt wróci.
+patroluje i czeka. Nowe rozkazy może dostać, gdy okręt wróci albo gdy oddział ma bazę z nadajnikiem.
+
+**Baza z nadajnikiem dalekiego zasięgu.** Rozkaz „baza” (bez celu, w miejscu postoju) stawia przez 20 minut obóz z
+generatorem i masztem z anteną. Gotowa baza to przekaźnik holonetu: łączność z oddziałem jest wtedy z każdego miejsca
+galaktyki, poza czasem, gdy okręt jest w nadprzestrzeni (`desant_lacznosc`, `desant_okret_w_skoku`). Z łącznością przez
+bazę oddział przyjmuje rozkazy i trzyma pozycje jak przy okręcie, a konsola Desant pokazuje go w „Obserwuj oddział” na
+kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem nadal wymaga okrętu na orbicie.
+- Bazę wylicza się z `desanty_rozkazy` (`oddzial_baza`): gotowa jest wtedy, gdy rozkaz „baza” trwał do końca, zanim przerwał
+  go inny rozkaz. Przerwana budowa nie przepada: rozkazy „baza” w promieniu 100 m (`ODDZIAL_BAZA_PROMIEN_M`) to jedna
+  budowa (`oddzial_budowy`), a nowy rozkaz „baza” w tym miejscu trwa tylko tyle, ile brakuje do 20 minut. Postęp wynika z
+  zapisanych rozkazów, więc nowa tabela ani kolumna nie są potrzebne (`rodzaj` to VARCHAR).
+- Oddział ma najwyżej jedną bazę. Baza zostaje na miejscu, gdy oddział odejdzie, i znika, gdy desant wróci na okręt.
+- Na kuli i zdjęciu z orbity baza ma pomarańczowy znacznik (kwadrat z masztem, w budowie sam obrys), na holomapie
+  romb „BAZA”. W widoku oddziału maszt rośnie z postępem budowy; nocą bazę i obóz oświetlają reflektory.
+
+**Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
+grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy
+„okop” do 25 m od siebie to jedno miejsce, przerwane kopanie zachowuje postęp, a okopy zostają w terenie, gdy grupa
+odejdzie. Grupa, która wraca do okopów (do 25 m), obsadza je od razu, a do niedokończonych dokopuje tylko brakujący czas.
+Na ziemi okopy to pierścień worków z piaskiem wokół miejsca (`workiOkopow`), który rośnie z postępem.
+
+**Grupy (migracja 135).** Oddział Sentinela dzieli się na grupy z całych drużyn: najmniejsza grupa to drużyna
+(12 szturmowców), dowodzenie (3 osoby) zostaje w grupie 0. `desanty_grupy` trzyma maskę drużyn każdej grupy, a
+`desanty_rozkazy.grupa` mówi, której grupy dotyczy rozkaz; bez wierszy oddział jest jedną grupą 0. Każda grupa ma własny
+rozkaz, miejsce i obóz z patrolem (`oddzial_stan(..., $grupa)`).
+- Podział (`desant_podziel`): wskazane drużyny odchodzą jako nowa grupa i stają tam, gdzie grupa jest (wiersz rozkazu
+  „podzial” bez czasu). Grupa macierzysta wykonuje dalej swój rozkaz.
+- Łączenie (`desant_polacz`): grupy stojące najwyżej 60 m od siebie. Znika grupa inna niż 0; gdy grupa 0 dołącza do
+  innej, przejmuje jej rozkaz. Ostatnie łączenie usuwa wiersze grup.
+- Powrót na okręt wymaga, żeby każda grupa stała przy promie (`oddzial_gotowy_do_powrotu`).
+- Baza i okopy są wspólne dla oddziału: liczą się rozkazy wszystkich grup.
+- W widoku oddziału każda grupa ma własny stan symulacji (`grupySceny`, `od` podmieniany w `npcKrok`); wybrana grupa
+  (konsola.wybrana) idzie ostatnia, więc panel, kamera i dziennik pokazują ją. Panel ma wybór grupy, „Dołącz do grupy”
+  dla grup w zasięgu i 12. ikonę „Podzielić grupę” (wybór drużyn). Rozkazy idą do wybranej grupy.
+
+**Panel rozkazów** ma 12 ikon w siatce 2×6, na wąskim ekranie (do 560 px) 3×4. Klawisze 1–9 i 0 to pierwsze dziesięć ikon.
+Przycisk w nagłówku zwija panel do jednej linii stanu (zapamiętane w `localStorage.oddzialZwiniety`).
+
+**Kolejka rozkazów (Shift).** Rozkaz wydany z wciśniętym Shiftem, gdy grupa wykonuje rozkaz, idzie do kolejki (`kolejka`
+w `desant_rozkaz`). Serwer zapisuje go z `wydano_utc` równym końcowi ostatniego rozkazu grupy i ze startem tam, gdzie ten
+się kończy; trasę scena liczy od tego miejsca (`kolejkaOgon`). Stan liczy się z ostatniego rozkazu wydanego do danej chwili
+(`oddzial_ostatni_rozkaz(..., $t)`), więc kolejka biegnie sama, także bez otwartej konsoli. Z Shiftem cel rozkazu zostaje
+uzbrojony: kolejne kliknięcia dokładają rozkazy (np. przeczesanie kilku miejsc po kolei). Najwyżej 8 rozkazów czeka
+(`ODDZIAL_KOLEJKA`); rozkaz bez Shifta, „Stój”, łączenie grup i powrót na okręt kasują kolejkę.
+
+**Przeczesywanie a woda.** Pas tyraliery idzie tylko po suchym lądzie (`pasPrzeczesania`). Gdzie linia przez koło wchodzi
+do wody, grupa obchodzi ją brzegiem (`planTrasy(..., sucho)`, bez brodów) do miejsca, gdzie linia znów wychodzi na ląd.
+Gdy brzegiem się nie da (wyspa, obejście ponad 4 promienie), pas kończy się na ostatnim suchym kawałku.
+
+**Doświadczenie drużyn (migracja 136, `api/desant_xp.php`).** XP zdobywa drużyna Sentinela (okręt, numer, drużyna 0–5) i
+zachowuje je między desantami (`oddzialy_xp`, suma wpisów).
+- Ukończony rozkaz w terenie daje drużynom grupy stałą kwotę (`ODDZIAL_XP_ROZKAZ`: marsz 5, przeczesanie 15, skan 10,
+  baza 30, okop 15, kordon/obrona/krycie 5, powrót 3). Przerwany nie daje nic. Rozlicza `xp_rozlicz` w `desant_domknij`
+  (`desanty_rozkazy.xp_utc`).
+- Quest: grupa, której szturmowiec podejdzie na 40 m do wraku Jedi, melduje go z widoku oddziału (`desant_quest`); serwer
+  sprawdza żeton wraku i planetę, daje 100 XP raz na drużynę i zapisuje znalazcę wraku. Inne questy: premia MG w konsoli
+  Desant (`desant_xp_premia`, od −500 do 1000 XP z powodem).
+- Poziomy od progów 0/100/250/500/1000 XP (1–5). Poziom grupy to średni poziom jej drużyn (w dół); grupa jest szybsza o 8%
+  za poziom ponad pierwszy (narada, marsz, przeczesywanie, budowa, kopanie; `desanty_rozkazy.tempo`), a jej skan i koło
+  przeczesania sięgają o 10% dalej za poziom.
 
 **Widok oddziału** („Obserwuj oddział”) to ta sama ramka z `&widok=oddzial` (`ODDZIAL`). `oddzialKrok` ustawia szyk według
 czasu serwera, a szturmowcy dochodzą na miejsca jak w rozdz. 16. Po otwarciu widoku albo dłuższej przerwie oddział

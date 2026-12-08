@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Słońca i księżyce · edytor MG</title>
+<link rel="stylesheet" href="../../css/system.css">
+<style>
+  /* Jedna kolumna paneli z etykietą (wzór: szeroka karta jednostki na mapie). */
+  body { margin: 0; background: var(--tlo); color: #cfe9e4; font: 13px/1.45 system-ui, sans-serif; }
+  main { width: min(480px, calc(100% - 24px)); margin: 16px auto 40px; display: grid; gap: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .panel { border: 1px solid var(--linia); border-radius: var(--promien); background: rgba(77, 226, 201, .035); padding: 12px 14px; }
+  .panel > .etykieta { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--akcent); padding-bottom: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--linia); }
+  .slaby { color: var(--tekst-slaby); }
+  .wiersz { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(120, 220, 210, .08); }
+  .wiersz:last-child { border-bottom: 0; }
+  .wiersz.wybrany { background: rgba(77, 226, 201, .08); margin: 0 -8px; padding: 6px 8px; border-radius: 4px; }
+  .pole { display: grid; grid-template-columns: 130px minmax(0, 1fr) 34px; align-items: center; gap: 8px; margin: 6px 0; }
+  .pole label { color: var(--tekst-slaby); white-space: nowrap; }
+  .pole output { text-align: right; font-variant-numeric: tabular-nums; }
+  .pole input[type=range] { width: 100%; }
+  .pole select, .pole input[type=number] { width: 100%; box-sizing: border-box; }
+  .przyciski { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .przyciski .caly { grid-column: 1 / -1; }
+  #duzy { display: block; width: 100%; max-width: 360px; aspect-ratio: 1; margin: 0 auto; background: #010204; border-radius: 4px; }
+  .odleglosci { display: flex; flex-wrap: nowrap; align-items: flex-end; justify-content: space-between; gap: 6px; margin-top: 10px; }
+  .odleglosci figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .odleglosci canvas { display: block; background: #010204; border-radius: 3px; }
+  .odleglosci figcaption { font-size: 11px; color: var(--tekst-slaby); }
+  .msg { padding: 8px 10px; border-radius: 4px; margin-top: 8px; }
+  .msg.ok { background: rgba(77, 226, 201, .1); }
+  .msg.blad { background: rgba(255, 90, 90, .12); color: #ffb3b3; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="tytul">Słońca i księżyce</h1>
+  <p class="slaby" id="opis">Wygląd liczy tablet gracza z kilku liczb. Z daleka ciało to zwykłe koło, szczegóły pojawiają się dopiero, gdy tarcza jest duża. Bez Twoich ustawień wygląd wynika z nazwy ciała.</p>
+  <section class="panel"><div class="etykieta">Ciała</div><div id="lista"></div></section>
+  <section class="panel" id="panelPodglad" hidden>
+    <div class="etykieta">Podgląd</div>
+    <canvas id="duzy"></canvas>
+    <div id="sterowanie"></div>
+    <div class="odleglosci" id="odleglosci"></div>
+    <p class="slaby" style="margin:8px 0 0">Pasek pokazuje, jak ciało wygląda z coraz większej odległości (promień tarczy w pikselach).</p>
+  </section>
+  <section class="panel" id="panelWyglad" hidden>
+    <div class="etykieta">Wygląd</div>
+    <div id="pola"></div>
+    <div class="przyciski">
+      <button class="przycisk caly" type="button" id="zapisz">Zapisz</button>
+      <button class="przycisk" type="button" id="cofnij">Cofnij niezapisane</button>
+      <button class="przycisk zly" type="button" id="przywroc">Wygląd z nazwy</button>
+    </div>
+    <div id="info"></div>
+  </section>
+</main>
+<script type="module">
+import { PARAMETRY, NAZWY, ODCIENIE, parametry, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo } from '../../js/rdzen/ciala.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, wl = {}, ...dzieci) => { const e = Object.assign(document.createElement(tag), wl); e.append(...dzieci.filter((d) => d != null)); return e; };
+const id = Number((location.hash.match(/^#(\d+)$/) || [])[1] || 0);
+const DEMO = !id;
+let api = null;
+if (!DEMO) ({ api } = await import('../../js/rdzen/api.js'));
+
+// Bez id planety (#demo albo otwarte z dysku): przykładowe ciała, bez zapisu.
+const PRZYKLAD = { planeta: { id: 0, nazwa: 'Przykład (bez zapisu)' }, dostepne: false,
+  slonca: [{ rodzaj: 'slonce', klucz: 'przyklad#0', nazwa: 'Przykład A', typ: 'G', rgb: [255, 236, 200], wyglad: null },
+    { rodzaj: 'slonce', klucz: 'przyklad#1', nazwa: 'Przykład B', typ: 'K', rgb: [255, 196, 140], wyglad: null }],
+  ksiezyce: [{ rodzaj: 'ksiezyc', klucz: 'przyklad i', nazwa: 'Przykład I', wyglad: null },
+    { rodzaj: 'ksiezyc', klucz: 'przyklad ii', nazwa: 'Przykład II', wyglad: { o: 2, m: 6 } },
+    { rodzaj: 'ksiezyc', klucz: 'przyklad iii', nazwa: 'Przykład III', wyglad: { l: 8, o: 4 } }] };
+
+let dane = null, wybrane = null, biezace = null, katSwiatla = 60, obrot = 0;
+
+function komunikat(t, rodzaj = 'ok') { $('info').replaceChildren(el('div', { className: `msg ${rodzaj}`, textContent: t })); }
+
+function rysujListe() {
+  const wiersz = (c) => el('div', { className: 'wiersz' + (wybrane && wybrane.klucz === c.klucz && wybrane.rodzaj === c.rodzaj ? ' wybrany' : '') },
+    el('div', {}, el('div', { textContent: c.nazwa + (c.sam ? ' (ten księżyc)' : '') }),
+      el('div', { className: 'slaby', textContent: (c.rodzaj === 'slonce' ? `słońce, klasa ${c.typ}` : 'księżyc') + ' · ' + (c.wyglad ? 'ustalił MG' : 'z nazwy') })),
+    el('button', { className: 'przycisk maly', type: 'button', textContent: 'Edytuj', onclick: () => wybierz(c) }));
+  const l = [...dane.slonca, ...dane.ksiezyce];
+  $('lista').replaceChildren(...(l.length ? l.map(wiersz) : [el('p', { className: 'slaby', textContent: 'Ta planeta nie ma słońca ani księżyców do ustawienia.' })]));
+}
+
+function wybierz(c) {
+  wybrane = c;
+  biezace = parametry(c.rodzaj, c.klucz, c.wyglad);
+  $('panelPodglad').hidden = $('panelWyglad').hidden = false;
+  $('info').replaceChildren();
+  rysujListe(); rysujPola(); rysujSterowanie();
+}
+
+function rysujPola() {
+  const r = wybrane.rodzaj, pola = [];
+  for (const [k, [min, maks]] of Object.entries(PARAMETRY[r])) {
+    if (k === 'z') continue;
+    const wyj = el('output', { textContent: biezace[k] });
+    let wej;
+    if (r === 'ksiezyc' && k === 'o') {
+      wej = el('select', { id: 'p_' + k }, ...ODCIENIE.map((n, i) => el('option', { value: i, textContent: n, selected: i === biezace.o })));
+      wyj.textContent = '';
+    } else wej = el('input', { id: 'p_' + k, type: 'range', min, max: maks, step: 1, value: biezace[k] });
+    wej.addEventListener('input', () => { biezace[k] = +wej.value; if (wej.type === 'range') wyj.textContent = wej.value; });
+    pola.push(el('div', { className: 'pole' }, el('label', { htmlFor: 'p_' + k, textContent: NAZWY[r][k] }), wej, wyj));
+  }
+  const ziarno = el('input', { id: 'p_z', type: 'number', min: 0, max: 4294967295, step: 1, value: biezace.z });
+  ziarno.addEventListener('change', () => { const v = Math.max(0, Math.min(4294967295, Math.floor(+ziarno.value || 0))); biezace.z = v; ziarno.value = v; });
+  pola.push(el('div', { className: 'pole' }, el('label', { htmlFor: 'p_z', textContent: 'Ziarno' }), ziarno,
+    el('button', { className: 'przycisk maly', type: 'button', textContent: '⟳', title: 'Losuj ziarno', onclick: () => { biezace.z = Math.floor(Math.random() * 4294967296); ziarno.value = biezace.z; } })));
+  $('pola').replaceChildren(...pola);
+}
+
+function rysujSterowanie() {
+  if (wybrane.rodzaj === 'slonce') { $('sterowanie').replaceChildren(); return; }
+  const suwak = (nazwa, min, max, wartosc, f) => {
+    const w = el('input', { type: 'range', min, max, step: 1, value: wartosc }), o = el('output', { textContent: wartosc + '°' });
+    w.addEventListener('input', () => { f(+w.value); o.textContent = w.value + '°'; });
+    return el('div', { className: 'pole' }, el('label', { textContent: nazwa }), w, o);
+  };
+  $('sterowanie').replaceChildren(suwak('Kąt słońca', -180, 180, katSwiatla, (v) => (katSwiatla = v)),
+    suwak('Obrót (podgląd)', -180, 180, obrot, (v) => (obrot = v)));
+}
+
+// Pasek odległości: te same progi co w oknie okrętu (js/rdzen/scena.js): małe tarcze rysowane zwykłym kołem.
+const ROZMIARY = [2, 5, 10, 18, 34];
+const pasek = ROZMIARY.map((r) => { const c = el('canvas'); c.width = c.height = Math.max(16, r * 2 + 12); c.style.width = c.style.height = c.width + 'px'; return c; });
+$('odleglosci').append(...pasek.map((c, i) => el('figure', {}, c, el('figcaption', { textContent: ROZMIARY[i] + ' px' }))));
+
+function faza(g, x, y, r, L) {                                  // oświetlona część koła jak sciezkaSwiatla w scenie
+  const f = L[2], s = L[0] >= 0 ? 1 : -1;
+  g.beginPath(); g.arc(x, y, r, -Math.PI / 2, Math.PI / 2, s < 0);
+  for (let i = 0; i <= 24; i++) { const th = Math.PI / 2 - Math.PI * i / 24; g.lineTo(x - s * r * f * Math.cos(th), y + r * Math.sin(th)); }
+  g.closePath();
+}
+function rysujCialo(g, x, y, r, t, duzy) {
+  const c = wybrane;
+  if (c.rodzaj === 'slonce') {
+    const [cr, cg, cb] = c.rgb || [255, 244, 225], R = Math.min(g.canvas.width / devicePixelRatio / 2, Math.max(r * 3, r * (2.2 + biezace.k * 0.25)));
+    const gr = g.createRadialGradient(x, y, 0, x, y, R);
+    gr.addColorStop(0, 'rgba(255,253,248,1)'); gr.addColorStop(0.07, `rgba(${cr},${cg},${cb},.9)`);
+    gr.addColorStop(0.25, `rgba(${cr},${cg},${cb},.18)`); gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+    g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2);
+    const tarcza = tarczaSlonca(c.klucz, biezace, r * devicePixelRatio, c.rgb, t, duzy);
+    if (tarcza) g.drawImage(tarcza, x - r, y - r, r * 2, r * 2);
+    else { g.fillStyle = `rgb(${Math.min(255, cr + 30)},${Math.min(255, cg + 30)},${Math.min(255, cb + 30)})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  } else {
+    const a = katSwiatla * Math.PI / 180, L = swiatlo(Math.cos(a), a >= 0 ? 1 : -1);
+    const tarcza = tarczaKsiezyca(c.klucz, biezace, r * devicePixelRatio, obrot, L, duzy);
+    if (tarcza) g.drawImage(tarcza, x - r, y - r, r * 2, r * 2);
+    else { g.fillStyle = '#15191e'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = barwaKsiezyca(biezace); faza(g, x, y, r, L); g.fill(); }
+  }
+}
+
+function klatka(ms) {
+  requestAnimationFrame(klatka);
+  if (!wybrane) return;
+  const t = Date.now() / 1000, duzy = $('duzy'), bokPx = Math.round(duzy.clientWidth * devicePixelRatio);
+  if (duzy.width !== bokPx) duzy.width = duzy.height = bokPx;
+  const g = duzy.getContext('2d');
+  g.clearRect(0, 0, bokPx, bokPx);
+  g.save(); g.scale(devicePixelRatio, devicePixelRatio);
+  const r = duzy.clientWidth * (wybrane.rodzaj === 'slonce' ? 0.3 : 0.42);
+  rysujCialo(g, duzy.clientWidth / 2, duzy.clientWidth / 2, r, t, true);
+  g.restore();
+  pasek.forEach((c, i) => { const p = c.getContext('2d'); p.clearRect(0, 0, c.width, c.height); rysujCialo(p, c.width / 2, c.height / 2, ROZMIARY[i], t, false); });
+}
+
+function nadpis() {                                             // tylko to, co różni się od wyglądu z nazwy (plus ziarno)
+  const d = parametry(wybrane.rodzaj, wybrane.klucz, null), w = {};
+  for (const k of Object.keys(PARAMETRY[wybrane.rodzaj])) if (biezace[k] !== d[k]) w[k] = biezace[k];
+  return w;
+}
+async function zmien(akcja, dodatki) {
+  if (DEMO) { komunikat('Podgląd bez serwera: zapis działa tylko w edytorze otwartym z panelu MG.', 'blad'); return; }
+  try {
+    const odp = await api(akcja, { id, rodzaj: wybrane.rodzaj, klucz: wybrane.klucz, ...dodatki });
+    const klucz = wybrane.klucz, rodzaj = wybrane.rodzaj;
+    dane = odp;
+    const c = [...dane.slonca, ...dane.ksiezyce].find((x) => x.klucz === klucz && x.rodzaj === rodzaj);
+    if (c) wybierz(c);
+    komunikat(akcja === 'mg_cialo_zapisz' ? 'Zapisano. Gracze zobaczą nowy wygląd po odświeżeniu sceny.' : 'Usunięto ustawienia: wrócił wygląd z nazwy.');
+  } catch (e) { komunikat(e.message, 'blad'); }
+}
+$('zapisz').onclick = () => {
+  const w = nadpis();
+  if (!Object.keys(w).length) zmien('mg_cialo_przywroc', {});
+  else zmien('mg_cialo_zapisz', { parametry: w });
+};
+$('przywroc').onclick = () => { if (confirm(`Usunąć ustawienia ciała ${wybrane.nazwa}? Wróci wygląd wynikający z nazwy.`)) zmien('mg_cialo_przywroc', {}); };
+$('cofnij').onclick = () => wybierz(wybrane);
+
+try {
+  dane = DEMO ? PRZYKLAD : await api('mg_ciala', undefined, { id });
+  $('tytul').textContent = `Słońca i księżyce · ${dane.planeta.nazwa}`;
+  if (!DEMO && !dane.dostepne) $('opis').after(el('div', { className: 'msg blad', textContent: 'Zapis wymaga importu SQL/hololink/040_ciala_wyglad.sql. Podgląd działa i bez niego.' }));
+  rysujListe();
+  const pierwsze = [...dane.slonca, ...dane.ksiezyce][0];
+  if (pierwsze) wybierz(pierwsze);
+} catch (e) { $('lista').replaceChildren(el('div', { className: 'msg blad', textContent: e.message })); }
+requestAnimationFrame(klatka);
+</script>
+</body>
+</html>

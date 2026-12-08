@@ -9,6 +9,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/firmy_npc.php'; // spółki giełdy jako firmy NPC
+
 const PROFILE_FIRM = ['transport', 'komorka', 'agencja', 'wydobycie', 'produkcja', 'finanse'];
 
 // Ukryte cechy osób (1–10). Klucz => nazwa wyświetlana. Gracz poznaje je tylko testem.
@@ -315,7 +317,7 @@ function firma_npc_domyslny(string $symbol): array
         'GIZ' => ['Ressa Varo', 'Dyrektorka handlowa'], 'VELT' => ['Tarok Venn', 'Dyrektor wydobycia'],
         'ORDE' => ['Jora Pell', 'Dyrektorka zakładów'], 'DELT' => ['Savin Korr', 'Dyrektor przetwórstwa'],
     ];
-    return $domyslni[$symbol] ?? ['Neri ' . $symbol, 'Dyrektor zarządzający'];
+    return $domyslni[$symbol] ?? firma_npc_menedzer($symbol);
 }
 
 // Pierwsze wejście MG do Katalogu tworzy brakujące firmy giełdowe, NPC-menadżerów

@@ -5,6 +5,8 @@ import { api, nasluchujApi } from './rdzen/api.js';
 import { URZADZENIE } from './rdzen/urzadzenie.js';
 import { utworzScene, TYPY_PLANET } from './rdzen/scena.js';
 import { ustawDzwiek, przelaczWyciszenie, wyciszony } from './rdzen/dzwiek.js';
+import { ustawMostekISD } from './rdzen/dzwiek_droida.js';
+import { ustawPoklad } from './rdzen/dzwiek_pokladu.js';
 
 import holonet from './aplikacje/holonet.js';
 import kalendarz from './aplikacje/kalendarz.js';
@@ -242,6 +244,12 @@ const losZ = (ziarno) => { let s = ziarno || 1; return () => ((s = (s * 1664525 
 function opisGwiazdy(s) {
   if (s.cialo) return { klucz: s.klucz, cialo: s.cialo };
   if (s.g) return { klucz: s.klucz, nazwa: s.g.n || null, klasa: s.g.typ || 'G5', d: s.g.d, znacznik: s.g.t || null };
+  // Gwiazda szumu (ta sama co na mapie): oznaczenie katalogowe zamiast nazwy. Planet z okna nie widać —
+  // poznaje się je dopiero na miejscu (katalogowanie po skoku), więc bez skanu.
+  if (s.szum) {
+    const { oznaczenie, klasa, typ, d } = s.szum;
+    return { klucz: s.klucz, nazwa: null, oznaczenie, klasa: klasa + (String(typ).match(/\d/)?.[0] ?? ''), opisTypu: typ, d, bezSkanu: true };
+  }
   // Gwiazda tła: klasa, odległość i liczba planet stałe dla tej gwiazdy (z jej miejsca na niebie).
   const los = losZ(skrot(s.klucz));
   let r = los() * 100, typ = 'M';
@@ -389,6 +397,7 @@ function pokazGwiazde(s, przypnij) {
   const znany = skany()[o.klucz];
   if (o.nazwa) { wynik.append(h('div.slaby', 'Układ w bazie nawigacyjnej')); if (przypnij) panelSkoku(o.nazwa, wynik); }
   else if (znany != null) pokazWynik(znany);
+  else if (o.bezSkanu) wynik.append(h('div.slaby', 'Planety układu poznasz dopiero na miejscu'));
   else if (przypnij) {
     wynik.append(h('button.przycisk.maly', { onclick: async (e) => {
       e.stopPropagation();
@@ -405,8 +414,8 @@ function pokazGwiazde(s, przypnij) {
     } }, 'Przeskanuj'));
   }
   wyczysc(gwiazdaInfo).append(
-    h('b', o.nazwa || 'Nieznana gwiazda'),
-    h('div', `klasa ${o.klasa} · ${KLASY_GWIAZD[klasa] || 'gwiazda'}`),
+    h('b', o.nazwa || o.oznaczenie || 'Nieznana gwiazda'),
+    h('div', `${o.opisTypu || `klasa ${o.klasa}`} · ${KLASY_GWIAZD[klasa] || 'gwiazda'}`),
     h('div.slaby', `ok. ${o.d.toLocaleString('pl-PL', { maximumFractionDigits: o.d < 10 ? 1 : 0 })} pc`),
     wynik);
   if (!gwiazdaInfo.isConnected) pulpit.append(gwiazdaInfo);
@@ -425,12 +434,29 @@ function gwiazdaWPunkcie(e) {
   const r = plotno.getBoundingClientRect();
   return scena.gwiazdaPod(e.clientX - r.left, e.clientY - r.top);
 }
+let ostatniaMysz = null; // punkt kursora nad tłem (clientX, clientY) — do odświeżania podpowiedzi bez ruchu myszy
 pulpit.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse' || gwiazdaPrzypieta) return;
-  const s = gwiazdaZdarzenia(e) ? gwiazdaWPunkcie(e) : null;
+  if (e.pointerType !== 'mouse') return;
+  ostatniaMysz = gwiazdaZdarzenia(e) ? { clientX: e.clientX, clientY: e.clientY } : null;
+  if (gwiazdaPrzypieta) return;
+  const s = ostatniaMysz ? gwiazdaWPunkcie(ostatniaMysz) : null;
   pulpit.style.cursor = s ? 'pointer' : '';
   pokazGwiazde(s, false);
 });
+pulpit.addEventListener('pointerleave', () => { ostatniaMysz = null; });
+// Ciała układu za oknem ruszają się (lot, zmiana orbity, obrót okrętu): podpowiedź nad ciałem — odległość
+// i położenie — odświeża się sama, także gdy kursor stoi. Przypięta podpowiedź gwiazdy (skan) zostaje bez zmian.
+setInterval(() => {
+  if (gwiazdaInfo.hidden || !html.classList.contains('z-tlem')) return;
+  if (gwiazdaPrzypieta) {
+    const s = scena.punkt(gwiazdaPrzypieta);
+    if (s?.cialo) pokazCialo(s, s.cialo);
+    return;
+  }
+  if (!ostatniaMysz) return;
+  const s = gwiazdaWPunkcie(ostatniaMysz);
+  if (!s || s.cialo) { pulpit.style.cursor = s ? 'pointer' : ''; pokazGwiazde(s, false); }
+}, 500);
 pulpit.addEventListener('click', (e) => {
   if (e.target.closest('.gwiazda-info')) return;
   if (!gwiazdaZdarzenia(e)) return;
@@ -604,7 +630,7 @@ function pokazPowiadomienia(lista) {
 async function sprawdzScene() {
   if (!stan.uzytkownik) return;
   try {
-    const { scena: s, teraz, liczniki: l, powiadomienia = [] } = await api('scena');
+    const { scena: s, teraz, liczniki: l, powiadomienia = [], poklad = null } = await api('scena');
     pokazPowiadomienia(powiadomienia);
     liczniki = l || null;
     rysujLiczniki();
@@ -614,6 +640,10 @@ async function sprawdzScene() {
     scena.ustaw({ ...s, przesuniecie: przesuniecieZegara });
     // Dźwięk: skok w nadprzestrzeń albo tło mostka (także bez sceny — poza skokiem gra zawsze tło).
     ustawDzwiek(s?.scena || 'kosmos', terazMs() + przesuniecieZegara - (s?.zmieniono || 0), Number(s?.zmieniono) || 0, s?.hiper === true);
+    // Mostek ISD (okna mostka): o pełnych godzinach wjeżdża mouse droid na przegląd.
+    ustawMostekISD(s?.okno === 'isd');
+    // Reaktory okrętu, na którego pokładzie jest postać (ISD, Kom'rk), z odległością od nich.
+    ustawPoklad(poklad);
     document.querySelectorAll('[data-miejsce]').forEach((el) => { el.textContent = opisMiejsca(); });
   } catch { /* brak zasięgu — zostaje ostatni znany stan */ }
 }
@@ -947,6 +977,8 @@ function ekranBlokady(komunikat = '') {
   // Pamięć sesji (np. zoom mapy) kończy się z logowaniem.
   try { Object.keys(sessionStorage).filter((k) => k.startsWith('hololink.mapa.')).forEach((k) => sessionStorage.removeItem(k)); } catch { /* bez pamięci */ }
   ustawDzwiek(null);
+  ustawMostekISD(false);
+  ustawPoklad(null);
   const bladEl = h('div');
   const login = h('input', { autocomplete: 'username', autocapitalize: 'off', spellcheck: false, required: true });
   const klucz = h('input', { type: 'password', autocomplete: 'current-password', required: true });
@@ -1289,8 +1321,8 @@ function ekranPulpitu() {
   }).catch(() => {});
   // Konsola „Lądowanie”: na pokładzie prywatnego statku, który może lądować (api/ladowanie.php). Okręty z Sentinelami mają Desant.
   if (!zegarSwiata().instancja) api('ladowanie_stan').then((d) => {
-    const jest = !!d?.statek;
-    if (jest !== !!stan.ladowanie) { stan.ladowanie = jest; if (siatka.isConnected) rysujIkony(siatka); }
+    const jest = !!d?.statek, nazwa = d?.miejsce || 'Lądowanie';     // „Księżyc · Nar Shaddaa”: od ciała, przy którym jest statek
+    if (jest !== !!stan.ladowanie || nazwa !== ladowanie.nazwa) { stan.ladowanie = jest; ladowanie.nazwa = nazwa; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
   // Konsola „Kokpit”: na pokładzie Kom'rka (api/kokpit.php); sam panel działa w kokpicie statku.
   if (!zegarSwiata().instancja) api('kokpit_stan').then((d) => {

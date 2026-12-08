@@ -189,7 +189,7 @@ def walka():
     kody = ', '.join(v(k) for k in UZBROJENIE)
     naglowek = ('-- Dane walki kluczy i obrony punktowej (generowane: python narzedzia/mostek/dane_sql.py — nie edytuj).\n'
                 '-- Kinematyka i broń maszyn (dane/maszyny.py WALKA), uzbrojenie okrętów na kadłubie (dane/uzbrojenie.py).\n'
-                '-- Wymaga migracji 074. Powtarzalna.\n\nUSE hololink;\nSET NAMES utf8mb4;\n\n')
+                '-- Wymaga migracji 074. Powtarzalna.\n\nUSE hololink;\nSET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n\n')
     return (naglowek + '-- Typy maszyn: walka\n' + upd + f'\nDELETE FROM profile_klas_uzbrojenie WHERE profil_kod IN ({kody});\n'
             + insert('profile_klas_uzbrojenie', kol, wiersze, False)
             + "\nINSERT INTO schema_migracje (wersja, opis)\nVALUES ('v075-mostek-dane-walka', 'Dane walki: kinematyka i broń maszyn, uzbrojenie okrętów na kadłubie')\n"
@@ -201,7 +201,7 @@ def zbuduj():
                 '-- scenariusze bitew (Atak na Walako, Szkolenie: klucze rebelii nad Walako).\n'
                 '-- PLIK GENEROWANY: python narzedzia/mostek/dane_sql.py — nie edytuj, zmieniaj dane w narzedzia/mostek/.\n'
                 '-- Wymaga migracji 068. Powtarzalna: ponowny import aktualizuje dane.\n\n'
-                'USE hololink;\nSET NAMES utf8mb4;\n\n')
+                'USE hololink;\nSET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n\n')
     czesci = [
         '-- Stałe wspólne\n' + mechanika_stale(),
         '-- Profile klas\n' + profile(),

@@ -58,8 +58,11 @@ function scena_gwiazdy(float $x, float $y): array
 {
     if (!tabela_sql_dostepna('mapa_planety')) return [];
     $z = GWIAZDY_ZASIEG_PC;
-    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety
-        WHERE id < ' . UKLAD_ID_OD . ' AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY POW(x-?,2)+POW(y-?,2) LIMIT ' . (GWIAZDY_MAKS + 20));
+    // Księżyce (planety_cykle.macierz_planeta_id) leżą w układzie swojej planety: to nie osobne gwiazdy.
+    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety p
+        WHERE id < ' . UKLAD_ID_OD . ' AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?
+          AND NOT EXISTS (SELECT 1 FROM planety_cykle c WHERE c.planeta_id = p.id AND c.macierz_planeta_id IS NOT NULL)
+        ORDER BY POW(x-?,2)+POW(y-?,2) LIMIT ' . (GWIAZDY_MAKS + 20));
     $q->execute([$x - $z, $x + $z, $y - $z, $y + $z, $x, $y]);
     $wynik = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) {
@@ -86,10 +89,12 @@ function scena_gwiazdy(float $x, float $y): array
 
 // Skatalogowane gwiazdy szumu w zasięgu czujników (KATALOG_ZASIEG_PC): kierunek, odległość, klasa i barwa jak w
 // api/astro.php. Przeglądarka rysuje je duże i jasne, bliższe większe. $wUkladzie: okręt jest w układzie (przy planecie
-// albo w jego punkcie), więc własną gwiazdę rysuje słońce i tu się ją pomija. Tylko gra właściwa.
+// albo w jego punkcie), więc własną gwiazdę rysuje słońce i tu się ją pomija. Katalog tylko w grze właściwej.
+// Zawsze dodaje `pc` (pozycja okrętu na mapie): z niej tablet liczy niebo z gwiazd szumu (js/rdzen/gwiazdy_tla.js).
 function scena_bliskie_gwiazdy(float $x, float $y, float $kurs, bool $wUkladzie = false): array
 {
-    if (instancja_kod() !== null || !function_exists('katalog_w_zasiegu')) return [];
+    $pc = ['pc' => [round($x, 3), round($y, 3)]];
+    if (instancja_kod() !== null || !function_exists('katalog_w_zasiegu')) return $pc;
     $lista = [];
     foreach (katalog_w_zasiegu($x, $y) as $g) {
         if ($wUkladzie && $g['odl'] < UKLAD_TOLERANCJA_PC) continue;
@@ -102,7 +107,7 @@ function scena_bliskie_gwiazdy(float $x, float $y, float $kurs, bool $wUkladzie 
         if ($t !== '') $w['towarzysz'] = astro_gwiazda(str_ends_with($t, ' III') ? 'RG' : (str_starts_with($t, 'DA') ? 'WD' : $t[0]))['rgb'];
         $lista[] = $w;
     }
-    return $lista ? ['bliskie' => $lista] : [];
+    return $pc + ($lista ? ['bliskie' => $lista] : []);
 }
 
 // Znacznik nieznanej gwiazdy (do skanu): id układu podpisane kluczem sesji — gracz nie zgadnie innych.
@@ -270,13 +275,22 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
     $lad = function_exists('floty_ladowanie_dostepne') && floty_ladowanie_dostepne();
     $q = $db->prepare('SELECT m.id,m.nazwa,m.klasa,m.planeta_id,m.x,m.y,m.przylot_utc,p.nazwa AS planeta'
         . ($lad ? ',m.ladowisko_id,m.start_utc,(SELECT nazwa FROM lokalizacje WHERE id=m.ladowisko_id) AS ladowisko,'
-            . '(SELECT x_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_x,(SELECT y_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_y' : '')
+            . '(SELECT x_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_x,(SELECT y_km FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_y,'
+            . '(SELECT COALESCE(rodzaj, typ) FROM lokalizacje WHERE id=m.ladowisko_id) AS lad_rodzaj,'
+            . '(SELECT p2.nazwa FROM lokalizacje l2 JOIN mapa_planety p2 ON p2.id=l2.planeta_id WHERE l2.id=m.ladowisko_id) AS lad_planeta' : '')
+        . ($lad && $gry ? ',(SELECT g2.typ_planety FROM lokalizacje l3 JOIN planety_gry g2 ON g2.planeta_id=l3.planeta_id WHERE l3.id=m.ladowisko_id) AS lad_typ' : '')
         . ($nav ? ',m.podejscie,m.podlot_start,m.podlot_cel,m.podlot_od_utc,m.podlot_do_utc' : '') . ($gry ? ',g.typ_planety' : '') . mapa_kurs_sql() . '
         FROM mapa_obiekty m LEFT JOIN mapa_planety p ON p.id=m.planeta_id'
         . ($gry ? ' LEFT JOIN planety_gry g ON g.planeta_id=m.planeta_id' : '') . ' WHERE m.id=?');
     $q->execute([$okretId]);
     $o = $q->fetch(PDO::FETCH_ASSOC);
     if (!$o) return null;
+    // Statek na lądowisku stoi na planecie lądowiska, nawet gdy w wierszu okrętu nie ma planety (inaczej okno pokazywało
+    // przestrzeń albo punkt układu zamiast lądowiska).
+    if (!empty($o['ladowisko_id']) && empty($o['planeta']) && !empty($o['lad_planeta'])) {
+        $o['planeta'] = $o['lad_planeta'];
+        $o['typ_planety'] = (string) ($o['lad_typ'] ?? '');
+    }
     // Okręt bez przypisanej planety, ale stojący w jej układzie (te same współrzędne): to ta planeta.
     if (empty($o['planeta']) && empty($o['planeta_id']) && ($o['uklad_kx'] ?? null) === null) {
         $pl = scena_planeta_przy((float) ($o['x'] ?? 0), (float) ($o['y'] ?? 0));
@@ -345,7 +359,11 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
         $pl = null; $min = INF;
         foreach ($planety as $p) {
             if (!empty($o['lot_cel_planeta_id']) && (int) $p['id'] === (int) $o['lot_cel_planeta_id']) { $pl = $p; break; }
-            [$px, $py] = astro_pozycja_km(astro_cykl((string) $p['nazwa']), $teraz);
+            // Księżyce (migracja 132) nie są ciałem głównym widoku: okno rysuje je przy planecie. Inaczej przy przelocie
+            // obok księżyca znikała planeta, a potem pojawiała się znikąd, gdy stała się bliższa.
+            $c = astro_cykl((string) $p['nazwa']);
+            if (!empty($c['macierz'])) continue;
+            [$px, $py] = astro_pozycja_km($c, $teraz);
             if (($d = hypot($kx - $px, $ky - $py)) < $min) { $min = $d; $pl = $p; }
         }
         if ($pl) return $baza + scena_z_punktu_ukladu($o, $gwiazdy, (string) $pl['nazwa'], $kx, $ky, $teraz, false)
@@ -357,7 +375,8 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
         $widok = mapa_kurs_pola($o) + ['gwiazdy' => $gwiazdy];
         if (!empty($cel['nazwa'])) {
             $cykl = astro_cykl((string) $cel['nazwa']);
-            $zostalo = (float) ($o['lot_km'] ?? 0) * (1 - floty_lot_ulamek(($teraz - $lotOd) / max(1, $lotDo - $lotOd)));
+            // Kordon grawitacyjny: w studni startu i celu okręt pełznie (api/kordon.php kordon_postep).
+            $zostalo = (float) ($o['lot_km'] ?? 0) * (1 - kordon_postep(floty_lot_ulamek(($teraz - $lotOd) / max(1, $lotDo - $lotOd)), $o['lot_trasa_json'] ?? null));
             $widok['orbita'] = floty_kat((float) ($widok['kurs'] ?? 0) + 180);
             $widok['cykl'] = $cykl;
             $widok['wysokosc_km'] = max(NISKA_ORBITA_KM, $zostalo + (float) $cykl['srednica_km'] * 15 / 2);
@@ -384,8 +403,11 @@ function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
                 + scena_bliskie_gwiazdy((float) ($o['x'] ?? 0), (float) ($o['y'] ?? 0), (float) ($o['kurs_deg'] ?? 0))];
     }
     if (!empty($o['ladowisko_id'])) {
-        // Na lądowisku: za oknem kokpitu powierzchnia planety (dzień/noc z cyklu planety i miejsca).
-        return $baza + ['scena' => 'powierzchnia', 'planeta' => $typ, 'odleglosc' => 'srednio', 'miejsce' => $planeta,
+        // Na lądowisku: za oknem kokpitu powierzchnia planety (dzień/noc z cyklu planety i miejsca). W hangarze (port,
+        // hangar albo „hangar” w nazwie) — wnętrze hangaru z otwartymi wrotami, a za nimi krajobraz (zabudowa) planety.
+        $wHangarze = in_array((string) ($o['lad_rodzaj'] ?? ''), ['hangar', 'port'], true)
+            || preg_match('/hangar/iu', (string) ($o['ladowisko'] ?? ''));
+        return ['wnetrze' => $wHangarze ? 'hangar' : ''] + $baza + ['scena' => 'powierzchnia', 'planeta' => $typ, 'odleglosc' => 'srednio', 'miejsce' => $planeta,
             'opis' => (string) ($o['ladowisko'] ?? 'Lądowisko'), 'zmieniono' => $zmieniono,
             'swiatlo' => astro_swiatlo($planeta, ['x' => (float) ($o['lad_x'] ?? 0), 'y' => (float) ($o['lad_y'] ?? 0)])];
     }
@@ -659,12 +681,89 @@ function scena_efektywna(string $uid): array
 // w locie i w punkcie układu. Błąd trafia do dziennika, a okno rysuje planetę po staremu.
 function scena_z_wygladem(array $s): array
 {
+    // Słońca i księżyce (api/ciala_wyglad.php): klucze i nadpisania MG. Księżyc skalny rysuje się jak księżyc, nie planeta.
+    if (!empty($s['widok']['cykl']) && instancja_kod() === null && function_exists('ciala_wyglad_do_cyklu')) {
+        try { $s['widok']['cykl'] = ciala_wyglad_do_cyklu($s['widok']['cykl']); }
+        catch (Throwable $e) { dziennik_bledow('słońca i księżyce w oknie: ' . $e->getMessage()); }
+        if (!empty($s['widok']['cykl']['wyglad_ciala'])) return $s;
+    }
     $id = (int) ($s['widok']['cykl']['mapa_id'] ?? 0);
     if (!$id || instancja_kod() !== null || !empty($s['widok']['bez_planety']) || !function_exists('planeta_wyglad_okna')) return $s;
     try {
         if ($wyglad = planeta_wyglad_okna($id)) $s['widok']['wyglad'] = $wyglad;
     } catch (Throwable $e) { dziennik_bledow('planeta w oknie: ' . $e->getMessage()); }
     return $s;
+}
+
+// Dźwięk pokładu (js/rdzen/dzwiek_pokladu.js): na ISD — stan pięciu reaktorów z nastaw mostka (okrety_nastawy, bez wpisu
+// wartości domyślne BITWA_NASTAWY) i czas dojścia postaci do ich pomieszczeń (min, jak wnetrze_info); na Kom'rku —
+// nastawy pulpitu reaktora (kokpit_reaktor) i pomieszczenie postaci. Poza tymi okrętami null.
+// Reaktor pomocniczy „pracuje”, gdy jest włączony w obieg: uzbrojenia — synchronizacja z baterią albo z reaktorem
+// głównym; generator — synchronizacja z reaktorem głównym albo z konsolą osłon / silników; zapasowy — silniki na
+// zasilaniu zapasowym albo synchronizacja z silnikiem środkowym; przedni — moc > 0. Hz z suwaków konsoli Reaktory.
+const DZWIEK_POKLADU_POMIESZCZENIA = [
+    'glowny' => 'Główna komora reaktora', 'uzbr' => 'Pomieszczenie zasilania baterii uzbrojenia',
+    'generator' => 'Rozdzielnia główna', 'zapas' => 'Główna maszynownia', 'przedni' => 'Obsługa przedniego projektora traktora',
+];
+
+function dzwiek_pokladu(string $uid): ?array
+{
+    $gdzie = ruch_gdzie(karta($uid), ruch_lokacje());
+    $id = (int) ($gdzie['okret_id'] ?? 0);
+    if (!$id) return null;
+    $rodzaj = scena_okno(($gdzie['klasa'] ?? '') . ' ' . ($gdzie['nazwa'] ?? ''));
+    $st = function_exists('wnetrze_postaci') ? wnetrze_postaci($uid, $id) : null;
+    $w = $st ? wnetrze_wezly($st['plan']) : [];
+    $tu = $st ? (string) ($w[$st['pomieszczenie']]['krotka'] ?? '') : '';
+    if ($rodzaj === 'komrk') {
+        return ['rodzaj' => 'komrk', 'okret_id' => $id, 'pomieszczenie' => $st && $st['przejscie'] ? 'korytarz' : $tu,
+            'nastawy' => function_exists('kokpit_reaktor_nastawy') ? kokpit_reaktor_nastawy($id) : null];
+    }
+    if ($rodzaj !== 'isd') return null;
+    $n = dzwiek_pokladu_bitwa($id) + (function_exists('okret_nastawy') ? okret_nastawy($id) : []) + (defined('BITWA_NASTAWY') ? BITWA_NASTAWY : []);
+    $v = static fn(string $k, float $d = 0.0): float => (float) ($n[$k] ?? $d);
+    $tak = static fn(string ...$k): bool => (bool) array_filter($k, static fn($x) => $v($x) >= 0.5);
+    $reaktory = [
+        'glowny' => ['wl' => true, 'hz' => round(3600 * $v('czest_bazowa', 0.5))],
+        'uzbr' => ['wl' => $tak('sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny'), 'hz' => round(3600 * $v('uzbr_max', 1))],
+        'generator' => ['wl' => $tak('sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil'), 'hz' => round(3600 * $v('gen_max', 1))],
+        'zapas' => ['wl' => $tak('przel_sil_zapas', 'sync_zapas_sil'), 'hz' => round(3600 * $v('moc_zapas', 0.5))],
+        'przedni' => ['wl' => true, 'hz' => round(1200 * $v('moc_przedni', 0.5))],
+    ];
+    foreach ($reaktory as &$r) if ($r['hz'] < 1) $r['wl'] = false;
+    unset($r);
+    $odl = [];
+    foreach (DZWIEK_POKLADU_POMIESZCZENIA as $kod => $nazwa) {
+        $cel = $st ? wnetrze_szukaj($w, $nazwa) : null;
+        $odl[$kod] = $cel === null ? null : round(wnetrze_czas_s($w, (int) $st['pomieszczenie'], $cel) / 60, 2);
+    }
+    // Surowe nastawy reaktorów: klient liczy z nich to samo co wyżej, gdy konsola poda zmianę przed zapisem.
+    $klucze = ['czest_bazowa', 'wklad_paliwa', 'uzbr_max', 'gen_max', 'moc_zapas', 'moc_przedni', 'sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny',
+        'sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil', 'przel_sil_zapas', 'sync_zapas_sil'];
+    $nastawy = [];
+    foreach ($klucze as $k) $nastawy[$k] = round($v($k), 4);
+    return ['rodzaj' => 'isd', 'okret_id' => $id, 'pomieszczenie' => $tu, 'reaktory' => $reaktory, 'nastawy' => $nastawy, 'odl' => $odl];
+}
+
+// Okręt w trwającym starciu (bitwa rzeczywista): konsole piszą wtedy do nastaw bitwy (bitwy_nastawy), nie okrętu —
+// dźwięk bierze je stamtąd. Poza bitwą pusta tablica.
+function dzwiek_pokladu_bitwa(int $id): array
+{
+    if (!function_exists('bitwa_nastawy_dostepne') || !bitwa_nastawy_dostepne()) return [];
+    try {
+        $q = polaczenie_bazy()->prepare("SELECT j.id FROM bitwy_jednostki j JOIN mapa_bitwy b ON b.id = j.bitwa_id
+            WHERE j.obiekt_id = ? AND b.rodzaj = 'rzeczywista' AND b.status = 'aktywna' ORDER BY b.id DESC LIMIT 1");
+        $q->execute([$id]);
+        $jid = (int) $q->fetchColumn();
+        if (!$jid) return [];
+        $q = polaczenie_bazy()->prepare('SELECT kod, wartosc FROM bitwy_nastawy WHERE bitwa_jednostka_id = ?');
+        $q->execute([$jid]);
+        $out = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string) $r['kod']] = (float) $r['wartosc'];
+        return $out;
+    } catch (Throwable $e) {
+        return [];
+    }
 }
 
 function teraz_ms(): int
@@ -699,7 +798,10 @@ function obsluz_sceny(string $akcja, bool $post): void
             $scena = scena_z_wygladem(scena_efektywna($u['id']));
             // Grafika miejsca (pomieszczenie okrętu albo lokacja), przypisana przez MG: tło pulpitu zamiast rysunku.
             try { $scena['grafika'] = grafika_miejsca((string) $u['id']); } catch (Throwable $e) {}
-            odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki,
+            // Reaktory słyszane na pokładzie (ISD, Kom'rk).
+            $poklad = null;
+            try { $poklad = dzwiek_pokladu((string) $u['id']); } catch (Throwable $e) {}
+            odpowiedz(['scena' => $scena, 'teraz' => teraz_ms(), 'liczniki' => $liczniki, 'poklad' => $poklad,
                 'powiadomienia' => function_exists('powiadomienia_nowe') ? powiadomienia_nowe($u, 5) : []]);
 
         case 'mg_grafiki':

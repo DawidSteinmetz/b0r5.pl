@@ -8,6 +8,9 @@ const PLIKI = { petla: 'sound/hiper.mp3' };
 const NAKLADKA = 1;        // s: o tyle kolejna kopia pętli zaczyna się przed końcem poprzedniej
 const WYPRZEDZENIE = 90;   // s: tyle pętli planujemy naprzód (karta w tle ma rzadkie zegary)
 const GLOSNOSC_TLA = 0.7;
+// Stary nagrany szum mostka (sound/mostek_isd.mp3) wyłączony: reaktory grają na żywo (js/rdzen/dzwiek_pokladu.js).
+// Żeby go przywrócić, wpisz tu 'sound/mostek_isd.mp3'.
+const PLIK_TLA = null;
 
 let ctx = null, glowny = null, wczytane = null;
 const bufory = {};
@@ -119,8 +122,9 @@ function zmienGlosnosc(cel, czas, poKoncu) {
 
 function tloStart(opoznienie = 0) {
   clearTimeout(startTla);
+  if (!PLIK_TLA) return;
   const start = () => {
-    if (!tlo.src) tlo.src = 'sound/mostek_isd.mp3';
+    if (!tlo.src) tlo.src = PLIK_TLA;
     tlo.volume = 0;
     tlo.play().then(() => zmienGlosnosc(GLOSNOSC_TLA, 1.5)).catch(() => {});
   };

@@ -275,6 +275,16 @@ Bez frameworków i bez budowania. Pliki trafiają na serwer w takiej postaci, w 
   Nal Hutta ma Nar Shaddaa na liście księżyców (widok układu).
 - **Pionowe miasto** (widok z okna, hotelu, kokpitu na lądowisku): warstwy wież do góry kadru,
   kładki, pasy okien, neony, mgła i przelatujące światła pojazdów; nad miastem Nal Hutta.
+- **Pionowe miasto z obrazu:** `assets/widoki/nar-shaddaa-pionowe-miasto.webp` wypełnia ekran (rysowane wieże tylko
+  zanim obraz się wczyta). W ciemnych oknach fasad (siatki z `narzedzia/widoki/okna_z_fasad.py`, dane w
+  `js/rdzen/okna_miasta_dane.js`) świecą światła według harmonogramu z `js/rdzen/okna_miasta.js`: każde okno losuje
+  typ osobno (mieszkanie, praca w domu, lokal nocny, klatka schodowa), więc nie ma zapalonych całych pięter. Okno ma
+  szablon godzin (np. 20:00–23:00) z szumem innym co dobę, ale tym samym na każdym tablecie; od 8:00 do 16:00 większość
+  jest w pracy i świeci ok. 10% okien, nieregularnie (ktoś akurat w domu). Godziny to zegar lokalnej doby księżyca; okna zapalają się
+  i gasną płynnie, każde w innej chwili.
+- **Hangar portu z obrazu:** statek w hangarze na planecie (`wnetrze: hangar`, poza ISD) widzi wrota
+  `assets/widoki/hangar-port.webp` (frontalnie, przezroczysty otwór; `HANGAR_PORTU` w `js/rdzen/scena.js`). Obraz wypełnia
+  ekran, a pionowe miasto wypełnia otwór wrót. Bez obrazu — dawne rysowane wrota.
 - Migracja 026 dodaje też Tracyna, którego 024 nie utworzyła (szukała planety „Nar Shaddaa”).
 - Migracja 027: Nar Shaddaa ma te same współrzędne mapy co Nal Hutta (jedno słońce, jeden układ).
   Na mapie księżyc rysuje się na orbicie Nal Hutty; przy równej odległości kod wybiera planetę.

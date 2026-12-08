@@ -59,6 +59,9 @@ function uklad_utworz(array $g, bool $odkryty = true): void
             if ($odkryty && $kategoria === PLANETA_NIEODKRYTA) {
                 $db->prepare('UPDATE mapa_planety SET nazwa=?, kategoria=? WHERE id=? AND kategoria=?')
                     ->execute([$nazwa, UKLAD_KATEGORIA, $id, PLANETA_NIEODKRYTA]);
+                ksiezyce_jako_ciala($id);                    // odkryty układ questa: księżyce z prawdziwą nazwą planety
+            } elseif ($kategoria !== PLANETA_NIEODKRYTA && uklad_ksiezyce_brakuja($id)) {
+                ksiezyce_jako_ciala($id);                    // układ sprzed migracji 132: księżyce jako cele lotu i orbity
             }
             continue;
         }
@@ -85,6 +88,7 @@ function uklad_utworz(array $g, bool $odkryty = true): void
                 if (tabela_sql_dostepna('planety_gry')) {
                     $db->prepare("INSERT IGNORE INTO planety_gry (planeta_id, typ_planety) VALUES (?, 'oceaniczna')")->execute([$id]);
                 }
+                ksiezyce_jako_ciala($id);                    // księżyce jako cele lotu i orbity (migracja 132)
             }
             if (!$zagniezdzona) $db->commit();
         } catch (Throwable $e) {
@@ -92,6 +96,16 @@ function uklad_utworz(array $g, bool $odkryty = true): void
             throw $e;
         }
     }
+}
+
+// Czy planeta ma księżyce, z których żaden nie jest jeszcze ciałem mapy (wiersz planety_cykle z planetą macierzystą).
+function uklad_ksiezyce_brakuja(int $id): bool
+{
+    if (!tabela_sql_dostepna('planety_cykle')) return false;
+    $q = polaczenie_bazy()->prepare('SELECT p.ksiezyce > 0 AND NOT EXISTS (SELECT 1 FROM planety_cykle c WHERE c.macierz_planeta_id = p.id)
+        FROM mapa_planety p WHERE p.id = ?');
+    $q->execute([$id]);
+    return (bool) $q->fetchColumn();
 }
 
 // Jak uklad_utworz, ale błąd trafia tylko do dziennika (wołane przy ruchu floty i karcie gwiazdy).

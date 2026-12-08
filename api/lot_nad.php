@@ -274,7 +274,7 @@ function nad_plan(int $okret, array $we, int $teraz): array
     } else {
         $bok = $nosStart[1] >= -1e-9 ? 90.0 : 270.0;
         [, , $nosKoniec] = nad_na_luku($l, $l['sigma']);
-        $kms = max(10.0, min(200.0, (float) $o['pc_doba'] * 2));      // jak w przelot_ustaw
+        $kms = min(KORDON_KMS, max(10.0, min(200.0, (float) $o['pc_doba'] * 2)));      // jak w przelot_ustaw
         $n['obrot'] = nad_czas_obrotu($nos, $nosStart, $rel0, $bok, $obrot);
         $n['lot'] = max(NAD_LOT_MIN_S, (int) round($km / $kms));
         $n['powrot'] = nad_czas_obrotu($nosKoniec, $przod, $bok, 180.0, $obrot);

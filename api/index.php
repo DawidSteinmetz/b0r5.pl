@@ -124,6 +124,7 @@ require __DIR__ . '/desant.php'; pomiar('m_desant');
 require __DIR__ . '/lot_nad.php'; pomiar('m_lot_nad');
 require __DIR__ . '/ladowanie.php'; pomiar('m_ladowanie');
 require __DIR__ . '/kokpit.php'; pomiar('m_kokpit');
+require __DIR__ . '/ciala_wyglad.php'; pomiar('m_ciala_wyglad');
 pomiar('moduly');
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
@@ -549,6 +550,7 @@ if (instancja_kod() === null) {
     obsluz_lot_nad($akcja, $post);
     obsluz_ladowanie($akcja, $post);
     obsluz_kokpit($akcja, $post);
+    obsluz_ciala_wyglad($akcja, $post);
 }
 
 switch ($akcja) {

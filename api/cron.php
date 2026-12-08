@@ -43,13 +43,14 @@ if ($blokada && !flock($blokada, LOCK_EX | LOCK_NB)) {
     exit("Poprzedni przebieg jeszcze trwa.\n");
 }
 
-// Kroki w kolejności: ruch flot (w nim patrole, starcia, loty nad planetą, lot ręczny), transport, wywiad, giełda.
+// Kroki w kolejności: ruch flot (w nim patrole, starcia, loty nad planetą, lot ręczny), transport, wywiad, giełda, firmy spółek.
 // Każdy osobno: błąd jednego trafia do dziennika i nie zatrzymuje pozostałych. blad() rzuca wyjątek zamiast exit.
 $kroki = [
     'floty' => fn() => floty_aktualizuj_ruch(),
     'ttd' => fn() => (function_exists('ttd_dostepna') && ttd_dostepna() && ttd_etap2()) ? ttd_rozlicz() : null,
     'wywiad' => fn() => wywiad_rozlicz(),
     'gielda' => fn() => gielda_dociagnij(),
+    'spolki' => fn() => firmy_npc_uzgodnij(),
 ];
 $GLOBALS['blad_wyjatkiem'] = true;
 $raport = [];

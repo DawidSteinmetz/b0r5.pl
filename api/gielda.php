@@ -391,11 +391,59 @@ function gielda_eps(string $symbol, string $dzien): float
     return max(-3.0, min(3.0, sqrt(-2 * log($u1)) * cos(2 * M_PI * $u2)));
 }
 
+// ---------- giełda a transport galaktyczny (migracja 138) ----------
+// Towary transportu (gosp_towary) mają notowanie: gielda_symbol. Kurs porusza cenami towaru na wszystkich planetach
+// (gielda_mnoznik_towaru), a zapasy po dostawach i zakupach transportowców poruszają kursem (gielda_podaz).
+function gielda_towary_powiazane(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT gielda_symbol, prog_rynku_t FROM gosp_towary LIMIT 0'); polaczenie_bazy()->query('SELECT kurs FROM kursy_dzienne LIMIT 0'); $jest = true; } catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+// Kurs towaru w dniu chwili $t względem ceny bazowej notowania (0,5–2; 1 — bez notowania).
+function gielda_mnoznik_towaru(string $kod, ?int $t = null): float
+{
+    static $dni = [];
+    if (!gielda_towary_powiazane()) return 1.0;
+    $dzien = date('Y-m-d', $t ?? czas_teraz());
+    if (!isset($dni[$dzien])) {
+        if (count($dni) > 60) $dni = [];
+        $dni[$dzien] = [];
+        $q = polaczenie_bazy()->prepare('SELECT g.kod, (SELECT k.kurs FROM kursy_dzienne k WHERE k.instrument_id = i.id AND k.data <= ? ORDER BY k.data DESC LIMIT 1) / i.cena_bazowa AS m
+            FROM gosp_towary g JOIN instrumenty i ON i.symbol = g.gielda_symbol WHERE i.notowany = 1 AND i.cena_bazowa > 0');
+        $q->execute([$dzien]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['m'] !== null) $dni[$dzien][$r['kod']] = max(0.5, min(2.0, (float) $r['m']));
+    }
+    return $dni[$dzien][$kod] ?? 1.0;
+}
+
+// Nacisk transportu na kurs: suma zapasów po dostawach (nadwyżka obniża, wykupienie podnosi) względem obrotu całego rynku,
+// [symbol => 0,8–1,25]. Przy nadrabianiu wielu dni naraz liczy się dzisiejszy stan zapasów.
+function gielda_podaz(): array
+{
+    static $w = null;
+    if ($w !== null) return $w;
+    $w = [];
+    if (!gielda_towary_powiazane()) return $w;
+    try {
+        $q = polaczenie_bazy()->prepare("SELECT g.gielda_symbol AS s, SUM(z.zapas) AS zapas, SUM(r.obrot) AS obrot FROM gosp_towary g
+            JOIN (SELECT towar, SUM(zapas_t * POW(0.5, GREATEST(0, ? - czas_s) / 172800)) AS zapas FROM ttd_zapasy GROUP BY towar) z ON z.towar = g.kod
+            JOIN (SELECT towar, SUM(produkcja_t_doba + zuzycie_t_doba) AS obrot FROM gosp_rynek WHERE obieg = 'oficjalny_hurt' GROUP BY towar) r ON r.towar = g.kod
+            WHERE g.gielda_symbol IS NOT NULL GROUP BY g.gielda_symbol");
+        $q->execute([czas_teraz()]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) if ((float) $r['obrot'] > 0) $w[$r['s']] = max(0.8, min(1.25, 1 - 0.5 * (float) $r['zapas'] / (float) $r['obrot']));
+    } catch (Throwable $e) { /* baza bez transportu */ }
+    return $w;
+}
+
 function gielda_krok(float $poprzedni, array $i, array $g, string $dzien, ?array $wydarzenia = null): float
 {
     $u = $g['ustawienia'];
     $w = wydarzenia_wplyw(gielda_obiekt($i, $g['gieldy']), $dzien, $wydarzenia);
-    $f = max(0.01, (float) $i['cena']) * $w['mnoznik'];
+    $f = max(0.01, (float) $i['cena']) * $w['mnoznik'] * (gielda_podaz()[$i['symbol']] ?? 1.0);
     $sigma = (float) ($i['zmiennosc'] ?? ($i['rodzaj'] === 'towar' ? $u['zmiennosc_towar'] : $u['zmiennosc_spolka']));
     $x = log($poprzedni) + (float) $u['powrot'] * (log($f) - log($poprzedni)) + $sigma * $w['niepewnosc'] * gielda_eps($i['symbol'], $dzien);
     return round(max(0.01, exp($x)), 2);
@@ -423,7 +471,15 @@ function gielda_dociagnij(): array
     }
     $idy = [];
     foreach ($db->query('SELECT symbol,id FROM instrumenty')->fetchAll(PDO::FETCH_ASSOC) as $r) $idy[(string)$r['symbol']] = (int)$r['id'];
-    $insert = $db->prepare('INSERT IGNORE INTO kursy_dzienne (instrument_id,data,kurs) VALUES (?,?,?)');
+    $doZapisu = [];
+    $zapisz = function () use (&$doZapisu, $db) {
+        foreach (array_chunk($doZapisu, 300) as $p) {
+            $db->prepare('INSERT IGNORE INTO kursy_dzienne (instrument_id,data,kurs) VALUES ' . implode(',', array_fill(0, count($p), '(?,?,?)')))->execute(array_merge(...$p));
+        }
+        $doZapisu = [];
+    };
+    // Instrument dodany do działającej giełdy dostaje 60 dni historii (nowa giełda — pełną, z ustawień).
+    $historiaNowych = $not ? 60 : max(30, (int) $g['ustawienia']['historia_dni']);
     // Przy szybkim tempie (x3600 — doba w 24 s) brakuje naraz wielu dni: wszystkie zapisy w jednej transakcji.
     $wlasna = !$db->inTransaction();
     if ($wlasna) $db->beginTransaction();
@@ -433,24 +489,25 @@ function gielda_dociagnij(): array
             $symbol = $i['symbol'];
             $iid = $idy[$symbol] ?? null;
             if (!$iid) continue;
-            if (empty($not[$symbol]['c'])) {
-                $od = date('Y-m-d', strtotime($dzis . ' -' . max(30, (int)$g['ustawienia']['historia_dni']) . ' days'));
+            $nowy = empty($not[$symbol]['c']);
+            if ($nowy) {
+                $od = date('Y-m-d', strtotime($dzis . ' -' . $historiaNowych . ' days'));
                 $kurs = round((float)$i['cena'], 2);
                 $not[$symbol] = ['od'=>$od,'c'=>[$kurs],'daty'=>[$od]];
-                $insert->execute([$iid,$od,$kurs]);
-                if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($od . ' 12:00'), $kurs);
+                $doZapisu[] = [$iid,$od,$kurs];
             }
             $ostatni = (string)end($not[$symbol]['daty']);
             $kurs = (float)end($not[$symbol]['c']);
             while ($ostatni < $dzis) {
                 $ostatni = date('Y-m-d', strtotime($ostatni . ' +1 day'));
                 $kurs = gielda_krok($kurs, $i, $g, $ostatni);
-                $insert->execute([$iid,$ostatni,$kurs]);
-                // Archiwum cen (migracja 112): każdy nowy dzień kursu przez filtr punktów przegięcia.
-                if (function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($ostatni . ' 12:00'), $kurs);
+                $doZapisu[] = [$iid,$ostatni,$kurs];
+                // Archiwum cen (migracja 112): każdy nowy dzień kursu przez filtr punktów przegięcia (historia nowego instrumentu — tylko ostatni dzień).
+                if ((!$nowy || $ostatni >= $dzis) && function_exists('archiwum_notuj')) archiwum_notuj('gielda', $symbol, (int) strtotime($ostatni . ' 12:00'), $kurs);
                 $not[$symbol]['c'][] = $kurs; $not[$symbol]['daty'][] = $ostatni;
             }
         }
+        $zapisz();
         if ($wlasna) $db->commit();
     } catch (Throwable $e) {
         if ($wlasna && $db->inTransaction()) $db->rollBack();

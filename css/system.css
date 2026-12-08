@@ -812,7 +812,11 @@ html.z-tlem #ekran::before {
 .mapa-ttd-wykres-podpowiedz i.wynik, .mapa-ttd-legenda-wykresu i.wynik { border-radius: 50%; background: var(--tekst); box-shadow: 0 0 0 2px #0a1114; }
 .mapa-ttd-legenda-wykresu { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--tekst-slaby); margin-bottom: 6px; }
 .mapa-ttd-kursy { margin-top: 4px; }
-.mapa-ttd-kursy summary { cursor: pointer; }
+.mapa-ttd-kursy summary, .mapa-ttd-kapitanowie summary { cursor: pointer; }
+.mapa-ttd-kapitanowie .lista { max-height: 260px; overflow-y: auto; }
+.mapa-ttd-kapitanowie .lista li { display: flex; align-items: center; gap: 10px; }
+.mapa-ttd-kapitanowie .lista li > div { min-width: 0; }
+.mapa-ttd-kapitanowie .lista .przycisk { flex: none; }
 @media (max-width: 760px) {
   .mapa-ttd-przycisk { min-width: 0; padding: 5px 7px; }
   .mapa-ttd-przycisk > span:last-child { display: none; }
@@ -1378,6 +1382,13 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
     color: var(--tekst-slaby); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
 }
 
+/* Rynek na karcie planety: jedna informacja w jednej linii, bez łamania. */
+.mapa-rynek-towar { padding: 8px 0; border-bottom: 1px solid var(--linia); }
+.mapa-rynek-nazwa { margin-bottom: 3px; color: var(--tekst); }
+.mapa-rynek-linia { display: flex; justify-content: space-between; gap: 10px; max-width: 420px; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.mapa-rynek-linia span { color: var(--tekst-slaby); }
+.mapa-rynek-linia b { color: var(--tekst); font-weight: normal; }
+
 /* Projektant tras (OPEN TTD): notka towaru unikalnego — limit na kurs, ranga kapitana, warunki przewozu. */
 .mapa-ttd-uwaga { margin-top: 6px; padding: 7px 9px; border: 1px solid rgba(255, 179, 71, 0.45); border-radius: var(--promien);
   background: rgba(255, 179, 71, 0.07); color: var(--tekst); line-height: 1.4; }
@@ -1537,6 +1548,8 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .desant-etap { color: var(--tekst-slaby); font-size: 13px; }
 .desant-pasek { height: 4px; margin: 6px 0 8px; background: rgba(120, 220, 210, 0.14); }
 .desant-pasek i { display: block; height: 100%; width: 0; background: var(--akcent); }
+.desant-grupy { font-size: 12px; white-space: pre-line; }
+.desant-grupy:empty { display: none; }
 .desant-odmowa { color: var(--niepewny); }
 .desant-wspolrzedne { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .desant-wsp { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--tekst-slaby); }

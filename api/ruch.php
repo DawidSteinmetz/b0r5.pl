@@ -284,6 +284,11 @@ function mapa_kurs_pola(array $r): array
             $trasa = json_decode((string) $r['lot_trasa_json'], true);
             if (is_array($trasa) && count($trasa) >= 2) $w['podswietlny']['trasa'] = $trasa;
         }
+        // Lot między układami z kordonem grawitacyjnym: ułamki czasu pełznięcia w studni startu i celu (api/kordon.php).
+        if (!empty($r['lot_trasa_json'])) {
+            $meta = json_decode((string) $r['lot_trasa_json'], true);
+            if (is_array($meta) && isset($meta['kordon'])) $w['podswietlny']['kordon'] = $meta['kordon'];
+        }
         // Lot w obrębie układu: początek i cel w km od słońca.
         if (($r['lot_start_kx'] ?? null) !== null && ($r['lot_cel_kx'] ?? null) !== null) {
             $w['podswietlny'] += ['k0' => [(float) $r['lot_start_kx'], (float) $r['lot_start_ky']], 'k1' => [(float) $r['lot_cel_kx'], (float) $r['lot_cel_ky']]];

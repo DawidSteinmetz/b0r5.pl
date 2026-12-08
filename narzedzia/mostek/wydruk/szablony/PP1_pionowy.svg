@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Szablon pulpitu PP1 (Kontrola lotów), 600 × 896. Warstwa „obudowa”: tło do przemalowania, strefy elementów są w niej wycięte (przezroczyste).
+     Warstwa „strefy przezroczyste”: szachownica + magentowa ramka = tu ma zostać przezroczystość; przed eksportem warstwę ukryj/usuń.
+     Poza zaokrąglonym obrysem konsoli też ma być przezroczysto. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="600" height="896" viewBox="0 0 600 896">
+  <defs>
+    <pattern id="szachownica" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#ffffff"/><rect width="8" height="8" fill="#cccccc"/><rect x="8" y="8" width="8" height="8" fill="#cccccc"/>
+    </pattern>
+    <mask id="wyciecia" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="896">
+      <rect width="600" height="896" fill="#fff"/>
+      <rect x="62" y="120" width="36" height="270" rx="6" fill="#000"/>
+      <rect x="120" y="90" width="360" height="300" rx="26" fill="#000"/>
+      <rect x="502" y="120" width="36" height="270" rx="6" fill="#000"/>
+      <rect x="250" y="418" width="30" height="56" rx="3" fill="#000"/>
+      <rect x="320" y="418" width="30" height="56" rx="3" fill="#000"/>
+      <rect x="68" y="576" width="330" height="246" rx="26" fill="#000"/>
+      <circle cx="520" cy="596" r="16" fill="#000"/>
+      <rect x="440" y="630" width="32" height="72" rx="3" fill="#000"/>
+    </mask>
+  </defs>
+  <g id="obudowa" inkscape:groupmode="layer" inkscape:label="obudowa" mask="url(#wyciecia)">
+    <rect x="4" y="4" width="592" height="888" rx="22" fill="#1d2328" stroke="#56626b" stroke-width="6"/>
+    <rect x="40" y="34" width="520" height="482" rx="10" fill="#262d33" stroke="#11181b" stroke-width="4"/>
+    <rect x="44" y="552" width="512" height="292" rx="10" fill="#262d33" stroke="#11181b" stroke-width="4"/>
+  </g>
+  <g id="strefy" inkscape:groupmode="layer" inkscape:label="strefy przezroczyste (ukryj przed eksportem)">
+    <rect x="62" y="120" width="36" height="270" rx="6" id="PP1-SL" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="120" y="90" width="360" height="300" rx="26" id="PP1-E1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="502" y="120" width="36" height="270" rx="6" id="PP1-SP" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="250" y="418" width="30" height="56" rx="3" id="PP1-B1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="320" y="418" width="30" height="56" rx="3" id="PP1-B2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="68" y="576" width="330" height="246" rx="26" id="PP1-E2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <circle cx="520" cy="596" r="16" id="PP1-L" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+    <rect x="440" y="630" width="32" height="72" rx="3" id="PP1-T" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="3" stroke-dasharray="10 6"/>
+  </g>
+</svg>

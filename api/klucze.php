@@ -303,6 +303,12 @@ function klucze_plan(array $klucz, string $rozkaz, ?int $celId, int $t0, array $
         $e = end($trasa);
         if ($m && hypot($e[1] - $m[0], $e[2] - $m[1]) > KLUCZ_ZASIEG_KM) blad('Cel poza zasięgiem operacyjnym (1 mln km od okrętu macierzystego).');
     }
+    // Kordon grawitacyjny (api/kordon.php): przez studnie ciał klucz pełznie — czasy punktów trasy liczone na nowo
+    // (mapa przesuwa klucz po tych samych punktach w czasie, więc pokazuje to samo).
+    if (isset($klucz['uklad_x'], $klucz['uklad_y'])) {
+        $trasa = kordon_trasa_czasowa($trasa, kordon_studnie((float) $klucz['uklad_x'], (float) $klucz['uklad_y'], $t0), $v);
+        $tDolot = (int) end($trasa)[0];
+    }
     return ['trasa' => $trasa, 'po_cel_id' => $po, 'po_promien_km' => $r, 'dolot' => $tDolot];
 }
 
@@ -485,7 +491,7 @@ function klucze_start(array $u, int $okret, string $rodzaj, string $tryb = 'auto
     $zajete = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
     $numer = 1; while (in_array($numer, $zajete, true)) $numer++;
     if ($numerChciany !== null && $numerChciany >= 1 && !in_array($numerChciany, $zajete, true)) $numer = $numerChciany;
-    $klucz = ['okret_id' => $okret, 'predkosc_kms' => klucze_predkosc($okret, $rodzaj)];
+    $klucz = ['okret_id' => $okret, 'predkosc_kms' => klucze_predkosc($okret, $rodzaj), 'uklad_x' => (float) $o['x'], 'uklad_y' => (float) $o['y']];
     $plan = klucze_plan($klucz, 'patrol', null, $start, $k0);
     if (!in_array($tryb, ['automat', 'as', 'standard', 'kadet'], true)) blad('Nieznany przydział załogi.');
     $db->beginTransaction();

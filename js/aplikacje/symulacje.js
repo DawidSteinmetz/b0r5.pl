@@ -6,7 +6,17 @@
 
 import { h, wyczysc } from '../rdzen/narzedzia.js';
 import { api, odstep } from '../rdzen/api.js';
+import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, zapiszSlady, zapiszZwroty, pulpityKlasy, oprawaPulpitu, wlasna } from './konsole.js';
+import { scenaISD, pulpitISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD } from './mostek_isd.js';
+
+// Nowe pulpity mostka ISD (mostek_isd.js — te same co na mostku w grze: tła, przyciski, funkcje) zamiast starych konsol
+// 13×7 tam, gdzie już są gotowe; pozostałe stanowiska zostają na starych konsolach. Nazwa stanowiska (przydziały) bez zmian.
+// Okręt ISD: pełny podgląd ma wszystkie pulpity nowego mostka w kolejności obchodu (OBCHOD_PELNY), jak mostek;
+// NOWE_ISD przekłada dawne nazwy przydziałów (Reaktory, Osłony …) na nowe pulpity.
+const NOWE_ISD = { Reaktory: 'L1', 'Osłony': 'L2', Silniki: 'L3', Nawigacja: 'L4',
+  'Kontrola ognia': 'L5', Radar: 'L6', 'Myśliwce': 'P6' };
+const klasaISD = (profil) => String(profil || '').trim().replace(/[\s-]+/g, '_').toUpperCase() === 'ISD_I';
 import { OdtwarzaczDzwiekow } from '../rdzen/odtwarzacz_dzwiekow.js';
 
 const DOWODZENIE = { gracze: 'gracze', radus: 'AI: Radus (agresywny)', ackbar: 'AI: Ackbar (defensywny)', calrissian: 'AI: Calrissian (zrównoważony)' };
@@ -193,9 +203,10 @@ export default {
       const akcjeKonsoli = {
         odswiez: () => rysujKonsole(),
         // Mostek bez symulacji: rozkaz do prawdziwego okrętu (api/lot_reczny.php — ster, nastawy, wzmocnienia).
-        rozkaz: (dane) => (mostek ? api('mostek_rozkaz', { okret: mostek, ...dane }).then((r) => {
-          wyczysc(komunikat).append(h(r.ok === false ? 'div.komunikat' : 'div.komunikat.ok', r.ok === false ? r.odmowa : 'Rozkaz przyjęty.'));
+        rozkaz: (dane) => (mostek ? (dane?.nastawa != null && nastawaPokladuISD(mostek, dane.nastawa, dane.wartosc), api('mostek_rozkaz', { okret: mostek, ...dane })).then((r) => {
+          wyczysc(komunikat).append(h(r.ok === false ? 'div.komunikat' : 'div.komunikat.ok', r.ok === false ? r.odmowa : r.komunikat || 'Rozkaz przyjęty.'));
           odswiez();
+          return r;
         }).catch((e) => wyczysc(komunikat).append(blad(e))) : rozkaz(dane)),
         komunikat: (tekst) => wyczysc(komunikat).append(h('div.komunikat.blad', tekst)),
       };
@@ -210,10 +221,8 @@ export default {
           wyczysc(konsolaEl).append(panel('STANOWISKO', h('p.maly-tekst', 'Czekasz na przydział stanowiska. Pulpit przydziela MG albo kapitan okrętu.')));
           return;
         }
-        const ekran = konsola(widok, ostatni, stanKonsol, akcjeKonsoli);
-        if (kiosk) { wyczysc(konsolaEl).append(ekran); return; }
-        // Ten sam układ co mostek: pulpit w oprawie (stała wielkość, komunikat nad pulpitem, pełny ekran z doku).
-        // Strzałki pełnego ekranu: poprzedni / następny pulpit z zakładek (bez przeglądu), w kółko.
+        // Strzałki: poprzedni / następny pulpit z zakładek (bez przeglądu), w kółko — na pełnym ekranie oprawy (stare
+        // konsole) albo po bokach sceny nowego pulpitu ISD (podpisane nazwami sąsiednich zakładek).
         const pulpityStrzalek = listaWidokow().map(([k]) => k).filter((k) => k !== 'przeglad');
         const zmien = pulpityStrzalek.length > 1 ? (d) => {
           const i = pulpityStrzalek.indexOf(widok);
@@ -221,16 +230,44 @@ export default {
           rysujZakladki();
           rysujKonsole();
         } : null;
-        oprawa.pokaz(ekran, komunikat, zmien);
+        const nowyIsd = nowyPulpitIsd(widok);
+        let ekran;
+        if (nowyIsd) {
+          try {
+            ekran = scenaISD({ id: nowyIsd, s: ostatni, st: stanKonsol, akcje: akcjeKonsoli, zmien });
+            const i = pulpityStrzalek.indexOf(widok), n = pulpityStrzalek.length;
+            for (const [kl, d] of [['lewa', -1], ['prawa', 1]]) {
+              const b = ekran.querySelector(`.isd-strzalka.${kl}`);
+              if (!b) continue;
+              b.style.display = zmien ? '' : 'none';
+              const podpis = b.querySelector('span'), nazwa = zmien ? nazwaWidoku(pulpityStrzalek[(i + d + n) % n]) : '';
+              if (podpis && podpis.textContent !== nazwa) podpis.textContent = nazwa;
+            }
+          } catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${nowyIsd} nie dał się narysować: ${e.message}`); }
+        } else ekran = konsola(widok, ostatni, stanKonsol, akcjeKonsoli);
+        if (kiosk) { if (konsolaEl.firstChild !== ekran) wyczysc(konsolaEl).append(ekran); return; }
+        // Ten sam układ co mostek: pulpit w oprawie (stała wielkość, komunikat nad pulpitem, pełny ekran z doku).
+        oprawa.pokaz(ekran, komunikat, nowyIsd ? null : zmien);
         if (oprawa.el.parentNode !== konsolaEl) wyczysc(konsolaEl).append(oprawa.el);
       }
+      // Stanowisko z nowym pulpitem ISD (L1–L5) — tylko okręt klasy ISD I.
+      function nowyPulpitIsd(k) {
+        if (OBCHOD_ISD.includes(k)) return k;   // przydział do pulpitu ISD (L1…PP6)
+        const profil = ostatni?.stanowiska?.okret?.profil || ostatni?.jednostki?.[0]?.profil;
+        return klasaISD(profil) ? NOWE_ISD[k] || (MYSLIWCE_ISD.includes(k) ? k : null) : null;   // pilot: pulpit telefonowy klucza / eskadry
+      }
+      const nazwaWidoku = (k) => { const n = nowyPulpitIsd(k); return n && n !== k ? `${n} ${pulpitISD(n)?.nazwa || k}` : k; };
       // Zakładki: pełny podgląd — przegląd, pulpity z mechaniką, potem pozostałe pulpity klasy; gracz — tylko swoje.
       function listaWidokow() {
         const st = ostatni?.stanowiska || { pelny: true, moje: [] };
         const profil = st.okret?.profil || ostatni?.jednostki?.[0]?.profil;
-        if (!st.pelny) return st.moje.map((k) => [k, k]);
+        if (!st.pelny) return st.moje.map((k) => [k, nazwaWidoku(k)]);
+        // okręt ISD: pulpity nowego mostka w kolejności obchodu (OBCHOD_PELNY: ściana L1–L6, P1–P6, doki, potem eskadry
+        // i klucze TIE) — te same co na mostku; stare konsole tylko dla innych klas
+        if (klasaISD(profil)) return [...(mostek ? [] : [['przeglad', 'Przegląd']]), ...OBCHOD_PELNY.map((k) =>
+          [k, MYSLIWCE_ISD.includes(k) ? k.replace('Eskadra ', 'E').replace('Klucz ', 'K') : `${k} ${pulpitISD(k)?.nazwa || ''}`.trim()])];
         const inne = pulpityKlasy(profil).filter((k) => !KONSOLE.includes(k));
-        return [...(mostek ? [] : [['przeglad', 'Przegląd']]), ...KONSOLE.map((k) => [k, k]), ...inne.map((k) => [k, k])];
+        return [...(mostek ? [] : [['przeglad', 'Przegląd']]), ...KONSOLE.map((k) => [k, nazwaWidoku(k)]), ...inne.map((k) => [k, k])];
       }
       function rysujZakladki() {
         const lista = listaWidokow();
@@ -253,7 +290,7 @@ export default {
             gracze.map((g) => h('option', { value: g.login, selected: przypisany[pulpit]?.login === g.login },
               `${g.postac}${g.na_pokladzie ? '' : ' (teleport)'}`))) : null;
           return h('tr',
-            h('td', pulpit),
+            h('td', OBCHOD_ISD.includes(pulpit) ? `${pulpit} · ${pulpitISD(pulpit)?.nazwa || ''}` : pulpit),
             h('td', przypisany[pulpit] ? przypisany[pulpit].postac : h('span.slaby', '—')),
             h('td', { style: 'text-align:right;white-space:nowrap' }, h('div', { style: 'display:flex;gap:4px;justify-content:flex-end' },
               wybor,
@@ -275,7 +312,8 @@ export default {
       function pulpityStanowisk(profil) {
         const klucze = (ostatni?.klucze || []).filter((k) => !k.ai).map((k) => k.nr).sort((a, b) => a - b);
         const eskadry = [...new Set(klucze.map((n) => Math.ceil(n / 3)))];
-        return [...pulpityKlasy(profil).filter((p) => p !== 'Klucz' && p !== 'Eskadra'),
+        // okręt ISD: pulpity nowego mostka (L1…PP6), każdy z mechaniką swojej konsoli
+        return [...(klasaISD(profil) ? OBCHOD_ISD : pulpityKlasy(profil).filter((p) => p !== 'Klucz' && p !== 'Eskadra')),
           ...eskadry.map((n) => `Eskadra ${n}`), ...klucze.map((n) => `Klucz ${n}`)];
       }
       async function wczytajGraczy() {
@@ -352,7 +390,7 @@ export default {
         const st = s.stanowiska || { pelny: true, moje: [] };
         if (!st.pelny && !st.moje.includes(widok)) widok = st.moje[0] || null;
         if (kiosk && !st.pelny) widok = st.moje[0] || null;
-        if (mostek && st.pelny && !widok) widok = KONSOLE[0];
+        if (mostek && st.pelny && !widok) widok = klasaISD(st.okret?.profil || s.jednostki?.[0]?.profil) ? OBCHOD_ISD[0] : KONSOLE[0];
         // Gracz ze stanowiskiem widzi tylko swój pulpit: bez nagłówka symulacji, zakładki tylko przy kilku pulpitach.
         naglowek.hidden = !st.pelny;
         zakladki.hidden = kiosk || (!st.pelny && st.moje.length < 2);

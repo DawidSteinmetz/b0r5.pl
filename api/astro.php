@@ -117,11 +117,11 @@ function astro_hash(string $nazwa, int $sol): int
 }
 
 // Cykl planety po nazwie (planeta z mapy albo z katalogu MG).
-function astro_cykl(string $nazwa): array
+function astro_cykl(string $nazwa, bool $odswiez = false): array
 {
     static $cache = [];
     $klucz = mb_strtolower(trim($nazwa));
-    if (isset($cache[$klucz])) return $cache[$klucz];
+    if (!$odswiez && isset($cache[$klucz])) return $cache[$klucz];
 
     $mapa = null;
     $nadpisy = [];
@@ -203,6 +203,80 @@ function astro_cykl(string $nazwa): array
         }
     }
     return $cache[$klucz] = $cykl;
+}
+
+// Księżyce planet z gwiazd szumu dostają id od tej wartości (nad układami szumu, api/planety_uklady.php UKLAD_ID_OD);
+// księżyce planet z map — kolejne id poniżej UKLAD_ID_OD. Wyższe id niż planeta: na współrzędnych układu wygrywa planeta.
+const KSIEZYC_SZUM_ID_OD = 2000000000;
+
+// Średnica księżyca bez wpisu MG: z nazwy, najwyżej 0,3 średnicy planety (to samo liczy migracja 132).
+function ksiezyc_srednica(string $nazwa, float $srednicaPlanety): float
+{
+    return round(min(0.3 * $srednicaPlanety, 600 + astro_hash($nazwa, 40) % 3400));
+}
+
+// Księżyce planety jako osobne ciała, jak Nar Shaddaa (migracja 132): wiersz mapa_planety we współrzędnych planety,
+// planety_cykle z planetą macierzystą, planety_gry i wiedza graczy jak u planety. Wtedy księżyc można zaznaczyć na mapie,
+// wyznaczyć jako cel lotu i wejść na jego orbitę. Księżyce wyliczane z liczby na mapie najpierw trafiają do
+// planety_ksiezyce z tymi samymi parametrami, więc nie zmieniają miejsca. Nazwa zajęta przez inną planetę — pomija.
+// Ponowne wywołanie nic nie psuje. Pomija czarne dziury, księżyce księżyców i nieodkryte układy questów.
+function ksiezyce_jako_ciala(int $planetaId): void
+{
+    if (!tabela_sql_dostepna('planety_ksiezyce') || !tabela_sql_dostepna('planety_cykle')) return;
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT p.*, c.macierz_planeta_id FROM mapa_planety p LEFT JOIN planety_cykle c ON c.planeta_id = p.id WHERE p.id = ?');
+    $q->execute([$planetaId]);
+    $p = $q->fetch(PDO::FETCH_ASSOC);
+    if (!$p || !empty($p['macierz_planeta_id']) || ($p['typ_ciala'] ?? '') === 'czarna_dziura'
+        || ($p['kategoria'] ?? '') === PLANETA_NIEODKRYTA) return;
+    $cykl = astro_cykl((string) $p['nazwa'], true);      // świeżo: układ mógł powstać w tym żądaniu
+    if (empty($cykl['ksiezyce']) || (int) ($cykl['mapa_id'] ?? 0) !== $planetaId) return;
+    $kategorie = widocznosc_kategorie_dostepne();
+    $gry = tabela_sql_dostepna('planety_gry');
+    $zastrzezona = 0;
+    if ($gry) {
+        $q = $db->prepare('SELECT zastrzezona FROM planety_gry WHERE planeta_id = ?');
+        $q->execute([$planetaId]);
+        $zastrzezona = (int) $q->fetchColumn();
+    }
+    $zagniezdzona = $db->inTransaction();
+    if (!$zagniezdzona) $db->beginTransaction();
+    try {
+        $jest = $db->prepare('SELECT 1 FROM mapa_planety WHERE nazwa = ?');
+        foreach ($cykl['ksiezyce'] as $k) {
+            $nazwa = (string) $k['nazwa'];
+            $sr = (float) ($k['srednica_km'] ?? 0) ?: ksiezyc_srednica($nazwa, (float) $cykl['srednica_km']);
+            $db->prepare('INSERT IGNORE INTO planety_ksiezyce (planeta_id, nazwa, promien_orbity_km, okres_dni, faza_deg, srednica_km) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$planetaId, $nazwa, round($k['promien_km'], 1), $k['okres_dni'], $k['faza'], $sr]);
+            $db->prepare('UPDATE planety_ksiezyce SET srednica_km = ? WHERE planeta_id = ? AND nazwa = ? AND (srednica_km IS NULL OR srednica_km <= 0)')
+                ->execute([$sr, $planetaId, $nazwa]);
+            $jest->execute([$nazwa]);
+            if ($jest->fetchColumn()) continue;
+            $q = $planetaId >= UKLAD_ID_OD
+                ? $db->query('SELECT GREATEST(' . (KSIEZYC_SZUM_ID_OD - 1) . ', COALESCE(MAX(id), 0)) + 1 FROM mapa_planety WHERE id >= ' . KSIEZYC_SZUM_ID_OD)
+                : $db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM mapa_planety WHERE id < ' . UKLAD_ID_OD);
+            $id = (int) $q->fetchColumn();
+            $doba = round((float) $k['okres_dni'] * 24, 2);       // zwrócony do planety jedną stroną
+            $db->prepare('INSERT INTO mapa_planety (id, nazwa, region, x, y, grawitacja, slonca, ksiezyce, doba, rok, srednica' . ($kategorie ? ', kategoria' : '') . ')
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?' . ($kategorie ? ', ?' : '') . ')')
+                ->execute(array_merge([$id, $nazwa, $p['region'], $p['x'], $p['y'], round($sr / 12742, 3), $p['slonca'], $doba, $p['rok'], $sr],
+                    $kategorie ? [$p['kategoria']] : []));
+            $db->prepare('INSERT INTO planety_cykle (planeta_id, macierz_planeta_id, promien_wokol_km, okres_wokol_dni, faza_wokol_deg, doba_h, srednica_km)
+                VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $planetaId, round($k['promien_km'], 1), $k['okres_dni'], $k['faza'], $doba, $sr]);
+            if ($gry) {
+                $typ = ['skalista', 'lodowa', 'pustynna', 'wulkaniczna'][astro_hash($nazwa, 41) % 4];
+                $db->prepare('INSERT IGNORE INTO planety_gry (planeta_id, typ_planety, zastrzezona) VALUES (?, ?, ?)')->execute([$id, $typ, $zastrzezona]);
+            }
+            if ($kategorie) {
+                $db->prepare('INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, zrodlo_id) SELECT konto_login, ?, zrodlo, zrodlo_id FROM planety_wiedza WHERE planeta_id = ?')
+                    ->execute([$id, $planetaId]);
+            }
+        }
+        if (!$zagniezdzona) $db->commit();
+    } catch (Throwable $e) {
+        if (!$zagniezdzona && $db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
 }
 
 // Szerokość i długość geograficzna lokacji: pola szer/dl albo przeliczenie x/y (km od punktu 0/0

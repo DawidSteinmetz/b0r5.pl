@@ -20,7 +20,7 @@ declare(strict_types=1);
 // k lądy, b brzeg, l las, g góry · d średnica (km), t doba (h), m księżyce · c miasto, u zabudowa (%), o morza, r rejony ·
 // p wzór (1 = Coruscant) · v woda i ląd: 0 zwykła, 1 sam ląd, 2 sam ocean
 const POWIERZCHNIA_PARAMETRY = ['k' => [1, 12], 'b' => [1, 12], 'l' => [1, 12], 'g' => [1, 12], 'd' => [1000, 40000], 't' => [4, 200],
-    'm' => [0, 6], 'c' => [0, 1], 'u' => [5, 100], 'o' => [0, 1], 'r' => [1, 12], 'p' => [0, 1], 'v' => [0, 2], 'y' => [0, 6]];
+    'm' => [0, 6], 'c' => [0, 1], 'u' => [5, 100], 'o' => [0, 1], 'r' => [1, 16], 'p' => [0, 1], 'v' => [0, 2], 'y' => [0, 6]];
 // y: rodzaj planety (RODZAJE w js/rdzen/planety/teren.js). 0 umiarkowana, reszta jak niżej.
 const POWIERZCHNIA_RODZAJE = [1 => 'pustynna', 2 => 'lodowa', 3 => 'wulkaniczna', 4 => 'gazowa', 5 => 'bagienna', 6 => 'skalista'];
 // Typ planety (planety_gry.typ_planety, planety_odkrycia.typ) → ustawienia generatora. Reszta z ziarna. Te same podpowiedzi

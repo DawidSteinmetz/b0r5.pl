@@ -7,7 +7,9 @@ import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api, odstep } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
-import { promienOrbity, promienWariantu } from '../rdzen/orbity.js';
+import { promienOrbity, promienWariantu, recznyStan } from '../rdzen/orbity.js';
+import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
+import { drogaZCzasu, postepKordonu } from '../rdzen/kordon.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
 import { KOMRK } from './sylwetka_komrk.js';
@@ -31,31 +33,8 @@ const ZOOM_MAKS = 1e16; // ISD (1,6 km) ok. 500 px
 // Mieszanie logarytmiczne: schemat (f = 0) → rzeczywista wielkość (f = 1), bez przeskoków.
 const mieszajLog = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : Math.exp(Math.log(Math.max(a, 1e-6)) * (1 - f) + Math.log(Math.max(b, 1e-6)) * f));
 
-// Lot ręczny z mostka (api/lot_reczny.php, MECHANIKA 11.5): stan z chwili odczytu i parametry ruchu — te same wzory co
-// serwer (krok 1 s: skręt do kursu zadanego, rozpęd, łuk z różnicy ciągu burt i trymu, przesuw dyszami), więc znacznik
-// płynie i obraca się między odczytami. Kurs nawigacyjny (od północy, zgodnie z zegarem) → mapy: 90 − kurs.
-const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
-export function recznyTeraz(o, t = teraz()) {
-  const r = o.reczny;
-  const T = Math.max(0, Math.min(180, t - r.t0));
-  let kurs = r.kurs, v = r.v, kc = r.kurs_cel, kx = r.k ? r.k[0] : 0, ky = r.k ? r.k[1] : 0;
-  for (let s = 0; s < T; s += 1) {
-    const dt = Math.min(1, T - s);
-    if (kc != null) {
-      const d = norm180(kc - kurs), zw = (r.obrot / 60) * (d < 0 ? r.ml : r.mp) * dt;
-      kurs = norm180(kurs + Math.max(-zw, Math.min(zw, d)));
-      if (Math.abs(norm180(kc - kurs)) < 1e-6) { kurs = kc; kc = null; }
-    }
-    v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
-    kurs = norm180(kurs + ((v > 0 ? (r.roznica * 0.3 * v) / r.v_maks : 0) + r.trym) * dt);
-    if (!r.orbita) {
-      const kr = (kurs * Math.PI) / 180;
-      kx += (v * Math.sin(kr) + r.vb * Math.cos(kr)) * dt;
-      ky += (v * Math.cos(kr) - r.vb * Math.sin(kr)) * dt;
-    }
-  }
-  return { kurs: (((90 - kurs) % 360) + 360) % 360, k: r.orbita ? null : [kx, ky] };
-}
+// Lot ręczny z mostka: wzory w js/rdzen/orbity.js (recznyStan), wspólne z oknem mostka.
+export const recznyTeraz = (o, t = teraz()) => recznyStan(o.reczny, t);
 
 // Kurs jednostki teraz (stopnie, układ mapy: 0° = wschód, 90° = północ), z trwającym manewrem.
 export function kursTeraz(o, t = teraz()) {
@@ -311,6 +290,7 @@ export default {
       slonce: '<circle cx="17" cy="24" r="8"/><path d="M17 10v-4M17 42v-4M6 13l-2-2M28 13l2-2M6 35l-2 2M28 35l2 2"/><circle cx="38" cy="24" r="3.5"/>',
       uklad: '<circle cx="24" cy="24" r="4"/><ellipse cx="24" cy="24" rx="17" ry="9"/><circle cx="39" cy="21" r="3"/>',
       sektor: '<rect x="10" y="10" width="28" height="28"/><path d="M10 24h28M24 10v28"/><circle cx="31" cy="17" r="3"/>',
+      galaktyka: '<circle cx="24" cy="24" r="4"/><path d="M28 24c0 8-12 9-16 2S12 8 26 8M20 24c0-8 12-9 16-2s0 18-14 18"/>',
       trasa: '<path d="M8 38c8-2 10-10 16-14s14-4 16-14"/><circle cx="8" cy="38" r="3"/><circle cx="40" cy="10" r="3"/>',
       kwadrat: '<rect x="12" y="12" width="24" height="24"/><circle cx="24" cy="24" r="3"/><path d="M12 6v4M36 6v4M6 12h4M6 36h4"/>',
       kwadraty: '<rect x="6" y="6" width="36" height="36"/><path d="M18 6v36M30 6v36M6 18h36M6 30h36"/><circle cx="24" cy="24" r="2.5"/>',
@@ -366,17 +346,39 @@ export default {
         if (ja?.k && cel.k) return ramkaKm(ja, ja.k, cel.k);
         return doProgu('uklad', celLotu);
       }
-      const dx = Math.max(Math.abs(cel.x - poz.x), 1), dy = Math.max(Math.abs(cel.y - poz.y), 1);
-      return przelec((cel.x + poz.x) / 2, (cel.y + poz.y) / 2, Math.min(szer * 0.8 / dx, wys * 0.8 / dy));
+      // Skok: cała linia od miejsca wejścia w nadprzestrzeń do wyjścia, od krawędzi do krawędzi ekranu. Minimum rozpiętości
+      // to ok. strefa układu (dawniej 1 pc — przy krótkich skokach kadr był wielokrotnie większy niż trasa).
+      const l = moj.lot, start = Number.isFinite(Number(l?.start_x)) && Number.isFinite(Number(l?.start_y)) ? [Number(l.start_x), Number(l.start_y)] : [poz.x, poz.y];
+      const xs = [start[0], poz.x, cel.x], ys = [start[1], poz.y, cel.y];
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const dx = Math.max(x1 - x0, STREFA_UKLADU_PC), dy = Math.max(y1 - y0, STREFA_UKLADU_PC);
+      return przelec((x0 + x1) / 2, (y0 + y1) / 2, Math.min(ZOOM_MAKS, szer * 0.9 / dx, wys * 0.9 / dy));
     }
     function ikonyZoomu() {
-      // Gość — i zalogowany bez nawigacji (bez pozycji na mapie): zamiast przybliżeń trzy przyciski danych publicznych.
-      // Zalogowany z pozycją ma przyciski nawigacji; dane publiczne widzi w karcie planety.
-      if (ctx.gosc || !mojZnacznik()) return [
-        { ikona: '<path d="M6 30h36l-4 8H10z"/><path d="M12 30V18h24v12M18 18v-6h12v6"/><circle cx="18" cy="24" r="1.5"/><circle cx="24" cy="24" r="1.5"/><circle cx="30" cy="24" r="1.5"/>', tytul: 'Połączenia turystyczne', akcja: () => otworzPubliczne('linie') },
-        { ikona: '<path d="M8 16h22l10 8-10 8H8z"/><path d="M14 22h10M14 26h6"/>', tytul: 'Kontrakty handlowe', akcja: () => otworzPubliczne('towar') },
-        { ikona: '<path d="M8 40V8M8 40h32"/><path d="M14 32l8-9 6 5 10-13"/>', tytul: 'Dane gospodarcze', akcja: () => otworzPubliczne('ranking') },
-      ];
+      // Gość i zalogowany bez pozycji na mapie: cztery przybliżenia — planeta, układ, sektor, galaktyka. Cel to wybrana
+      // planeta, a bez wyboru najbliższa środka widoku.
+      if (ctx.gosc || !mojZnacznik()) {
+        const cel = () => {
+          let p = wybrane?.planeta;
+          if (!p) {
+            const [x, y] = naMape(szer / 2, wys / 2);
+            let odl = Infinity;
+            for (const q of P) { const d = Math.hypot(q.x - x, q.y - y); if (d < odl) { odl = d; p = q; } }
+          }
+          return p ? { x: p.x, y: p.y, k: kmWUkladzie(p), p, pl: p } : null;
+        };
+        // Cel ustalany raz na kliknięcie: w trakcie wczytywania układu widok może się przesunąć.
+        const zoom = (prog) => () => {
+          const c = cel();
+          if (c) doProgu(prog, () => ({ ...c, k: kmWUkladzie(c.p) }));
+        };
+        return [
+          { ikona: IK.planeta, tytul: 'Zoom na planetę', akcja: zoom('planeta') },
+          { ikona: IK.uklad, tytul: 'Zoom na układ', akcja: zoom('uklad') },
+          { ikona: IK.sektor, tytul: 'Zoom na sektor', akcja: zoom('sektor') },
+          { ikona: IK.galaktyka, tytul: 'Zoom na galaktykę', akcja: () => calaGalaktyka(true) },
+        ];
+      }
       // W pustej przestrzeni (poza układem) progi „planeta / słońce / krawędź” nie mają sensu: zamiast nich
       // najbliższy układ (choćby na końcu galaktyki), sektor wokół mnie, mój kwadrat siatki i kwadrat z sąsiednimi.
       const poz = pozycjaTeraz(mojZnacznik());
@@ -579,12 +581,15 @@ export default {
     function postepLotu(o, t = teraz()) {
       const l = o?.podswietlny;
       if (!l || t < l.od || t >= l.do) return null;
-      // Rozpęd i hamowanie są krótkie: równe tempo po linii lotu (jak floty_lot_ulamek na serwerze).
-      return (t - l.od) / Math.max(1, l.do - l.od);
+      // Rozpęd i hamowanie są krótkie: równe tempo po linii lotu (jak floty_lot_ulamek na serwerze). Lot między układami
+      // z kordonem grawitacyjnym: w studni startu i celu jednostka pełznie, na mapie galaktyki stoi (l.kordon).
+      return postepKordonu((t - l.od) / Math.max(1, l.do - l.od), l.kordon);
     }
 
+    // f — ułamek czasu lotu; trasa z czasem przejścia ([kx, ky, u], kordon grawitacyjny) zamienia go na ułamek drogi.
     function punktNaTrasie(trasa, f) {
       if (!Array.isArray(trasa) || trasa.length < 2) return null;
+      f = drogaZCzasu(trasa, f);
       const odcinki = []; let calosc = 0;
       for (let i = 0; i < trasa.length - 1; i++) {
         const a = trasa[i], b = trasa[i + 1], dl = Math.hypot(Number(b[0]) - Number(a[0]), Number(b[1]) - Number(a[1]));
@@ -695,8 +700,17 @@ export default {
     }
     // Układ na ekranie w prawdziwej skali: orbita z promien_orbity_au (ekosfera gwiazdy), średnice
     // z danych planet, brzeg układu z krawedz_au. f = 1 (dawne mieszanie schematu ze skalą — wyłączone).
+    // Najdalszy brzeg układu (j.a.), jaki może mieć układ: dalej od ekranu nie ma po co pobierać jego danych.
+    const BRZEG_MAKS_AU = 300;
     function ukladNaEkranie(p) {
       if (skala < PROG_UKLADU) return null;
+      // Danych układu daleko poza ekranem nie pobieramy: przy dużym zbliżeniu pytały o nie pętle po wszystkich ciałach
+      // mapy (z księżycami tysiące zapytań ?a=uklad naraz, przeglądarka odmawiała: ERR_INSUFFICIENT_RESOURCES).
+      if (!cykle.has(p.nazwa)) {
+        const [sx0, sy0] = naEkran(p.x, p.y);
+        const zapas = Math.max(szer, wys) + BRZEG_MAKS_AU * KM_NA_AU * skala / KM_NA_PC;
+        if (!(Math.hypot(sx0 - szer / 2, sy0 - wys / 2) <= zapas)) return null;
+      }
       const cykl = cyklPlanety(p);
       if (!cykl) return null;
       const skm = skala / KM_NA_PC;
@@ -1102,6 +1116,8 @@ export default {
           const ak = Math.atan2(u.sy - my, u.sx - mx);
           c.fillStyle = '#1b2230'; c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.fill();
           c.fillStyle = '#b3c2d1'; c.beginPath(); c.arc(mx, my, mr, ak - Math.PI / 2, ak + Math.PI / 2); c.closePath(); c.fill();
+          // Cień planety: przy słońcu, planecie i księżycu w jednej linii cała tarcza ciemna.
+          if (k.cien > 0.01) { c.fillStyle = `rgba(27, 34, 48, ${(0.97 * k.cien).toFixed(3)})`; c.beginPath(); c.arc(mx, my, mr + 0.5, 0, Math.PI * 2); c.fill(); }
           if (mr >= 6) { c.strokeStyle = 'rgba(179, 194, 209, 0.35)'; c.lineWidth = 1; c.beginPath(); c.arc(mx, my, mr, 0, Math.PI * 2); c.stroke(); }
           if (rk > 30) { c.font = `11px ${kroj}`; c.fillStyle = kolory.slaby; napis(c, k.nazwa, mx + mr + 4, my - mr - 2); }
         });
@@ -1222,11 +1238,13 @@ export default {
           || obiektyMapy.find((o) => norm(o.nazwa) === norm(j.nazwa));
         let a = jednostka ? punktObiektu(jednostka) : null, b;
         const k0 = j.trasa_k0 || j.k0, k1 = j.trasa_k1 || j.k1;
-        const trasa = Array.isArray(j.trasa_k) && j.trasa_k.length >= 2
+        const przew = trasaPlanu(plan, j);
+        const trasa = przew ? przew.punkty.map((p) => naEkran(Number(j.x0), Number(j.y0), p[0], p[1]))
+          : Array.isArray(j.trasa_k) && j.trasa_k.length >= 2
           ? j.trasa_k.map((p) => naEkran(Number(j.x0), Number(j.y0), Number(p[0]), Number(p[1]))) : null;
         if (trasa) a = trasa[0];
         if (!a) a = k0 ? naEkran(Number(j.x0), Number(j.y0), Number(k0[0]), Number(k0[1])) : naEkran(Number(j.x0), Number(j.y0));
-        b = punktCelu();
+        b = przew ? trasa.at(-1) : punktCelu();
         if (!b && k0 && k1) b = naEkran(Number(j.x0), Number(j.y0), Number(k1[0]), Number(k1[1]));
         if (!b && Number.isFinite(Number(j.x1)) && Number.isFinite(Number(j.y1))) b = naEkran(Number(j.x1), Number(j.y1));
         if (!b) continue;
@@ -1286,21 +1304,60 @@ export default {
     }
 
     // Pozycja ciała w jego układzie: km od słońca (osie mapy); księżyc — od słońca przez planetę macierzystą.
-    function kmWUkladzie(pl) {
+    // t — chwila (s świata); domyślnie teraz (przewidywana trasa autopilota goni cel, który krąży).
+    function kmWUkladzie(pl, t = teraz()) {
       const c = pl && cyklPlanety(pl);
       if (!c) return null;
       if (c.macierz) {
         const r = wgKlucza.get(norm(c.macierz.nazwa));
-        const m = r && r !== pl ? kmWUkladzie(r) : null;
+        const m = r && r !== pl ? kmWUkladzie(r, t) : null;
         if (!m) return null;
-        const k = stanUkladu(cyklPlanety(r)).ksiezyce.find((x) => norm(x.nazwa) === pl.klucz);
+        const k = stanUkladu(cyklPlanety(r), t).ksiezyce.find((x) => norm(x.nazwa) === pl.klucz);
         if (!k) return m;
         const rk = k.promien_km || c.macierz.promien_km || 400000;
         return [m[0] + Math.cos(k.kat * RAD) * rk, m[1] + Math.sin(k.kat * RAD) * rk];
       }
-      const u = stanUkladu(c), R = (c.promien_orbity_au || 1) * KM_NA_AU;
+      const u = stanUkladu(c, t), R = (c.promien_orbity_au || 1) * KM_NA_AU;
       return [R * Math.cos(u.katPlanety * RAD), R * Math.sin(u.katPlanety * RAD)];
     }
+
+    // Przewidywana trasa autopilota (js/rdzen/autopilot.js — ten sam sterownik i fizyka co serwer): od bieżącego ruchu
+    // okrętu (o.reczny: prędkość, kurs, skręt; bez ruchu — stan z planu `start`) do celu. Liczona na nowo co sekundę,
+    // więc łuk nadąża za okrętem, który się przesuwa i obraca, i za zmianą nastaw na mostku.
+    // cel: { k: [kx, ky] } punkt układu albo { planeta (obiekt mapy), ro (km — promień orbity celu) }; trasa — łamana z serwera.
+    const pamiecTras = new Map();
+    function przewidywanaTrasa(klucz, o, start, trasa, krok, cel) {
+      const t = Math.floor(teraz()), stare = pamiecTras.get(klucz);
+      if (stare && stare.t === t) return stare.w;
+      let w = null;
+      const r = o?.reczny, ruch = r?.k && r.ap ? recznyStan(r, teraz()) : null;
+      const st = ruch ? { k: ruch.k, kurs: ruch.kursNav, v: ruch.v, p: r.ap } : start;
+      if (st?.k && st.p && Array.isArray(trasa) && trasa.length) {
+        const t0 = teraz(), pl = cel.planeta;
+        const celW = celAutopilota(cel.k || null, pl ? (s) => kmWUkladzie(pl, t0 + s) : null, cel.ro || 0);
+        w = symulujAutopilota({ k: st.k, kurs: st.kurs, v: st.v, trasa: [st.k, ...trasa.slice(krok)], krok: 1, celW, p: st.p });
+        if (w) w.eta = t0 + w.czas;
+      }
+      pamiecTras.set(klucz, { t, w });
+      if (pamiecTras.size > 50) pamiecTras.delete(pamiecTras.keys().next().value);
+      return w;
+    }
+    // Plan lotu z mapy (mapa_flota_lot plan): przewidywanie dla jednostki planu, która poleci autopilotem.
+    function trasaPlanu(plan, j) {
+      if (!j?.autopilot || !plan?.wynik) return null;
+      const c = plan.wynik.cel || {}, o = obiektyMapy.find((x) => Number(x.id) === Number(j.id));
+      const pl = c.planeta && !c.k ? wgKlucza.get(norm(c.planeta)) : null;
+      return przewidywanaTrasa(`plan:${j.id}:${plan.dane.cel_planeta || ''}:${plan.dane.wariant || ''}:${c.k || ''}`, o, j.autopilot, j.trasa_k, 1,
+        pl ? { planeta: pl, ro: c.orbita_km } : { k: c.k || j.k1 });
+    }
+    // Lot autopilota w toku (o.reczny.autopilot: pozostała trasa od bieżącego miejsca, cel).
+    function trasaLotu(o) {
+      const a = o?.reczny?.autopilot;
+      if (!a?.trasa || !o.reczny.ap) return null;
+      const pl = a.planeta ? wgKlucza.get(norm(a.planeta)) : null;   // planety mapy nie mają id SQL — kluczem jest nazwa
+      return przewidywanaTrasa(`lot:${o.id}`, o, null, a.trasa, 1, pl ? { planeta: pl, ro: a.orbita_km || 0 } : { k: a.cel || a.trasa.at(-1) });
+    }
+
     // Kierunek przylotu jednostki do planety (°, 0 = wschód, 90 = północ) — tak, jak liczy go serwer:
     // spoza układu po mapie galaktyki, w układzie po km od słońca (skąd → planeta).
     function kierunekPrzylotu(j, p) {
@@ -2152,6 +2209,17 @@ export default {
           else liniaNaEkranie(c, sx, sy, cx, cy);
           c.stroke(); c.setLineDash([]); c.restore();
         }
+        if (o.reczny?.autopilot && (!(o.id < 0) || wybrane?.obiekt?.id === o.id)) {
+          // Autopilot na fizyce steru: przewidywana trasa od bieżącego ruchu (łuk, zawracanie, przelot) — co sekundę na nowo.
+          const przew = trasaLotu(o);
+          if (przew && przew.punkty.length > 1) {
+            const pkt = przew.punkty.map((p) => naEkran(o.x, o.y, p[0], p[1]));
+            c.save(); c.strokeStyle = '#3ddc84'; c.globalAlpha = 0.9; c.setLineDash([2, 4]); c.beginPath();
+            liniaNaEkranie(c, sx, sy, pkt[1][0], pkt[1][1]);
+            for (let i = 1; i < pkt.length - 1; i++) liniaNaEkranie(c, pkt[i][0], pkt[i][1], pkt[i + 1][0], pkt[i + 1][1]);
+            c.stroke(); c.setLineDash([]); c.restore();
+          }
+        }
         if (o.dolot && teraz() < o.dolot.do) {
           // Dolot na inny wariant orbity: kropkowana linia po promieniu do miejsca na docelowej orbicie.
           const pl = planetaObiektu(o), u = pl && ukladNaEkranie(pl);
@@ -2514,7 +2582,7 @@ export default {
         doPoczatku() { stos.splice(1); pokaz(); },
       };
     }
-    const tabelaPlanu = (wiersze) => h('table.tabela.mapa-plan', wiersze.filter(Boolean).map(([k, v]) => h('tr', h('th', k), h('td', v))));
+    const tabelaPlanu = (wiersze) => h('table.tabela.mapa-plan', wiersze.filter(Boolean).map(([k, v]) => h('tr', h('th', k), v?.tagName === 'TD' ? v : h('td', v))));   // zywa() to już komórka
     const odlKm = (km) => (km >= KM_NA_AU * 0.1 ? `${liczba(km / KM_NA_AU, 2)} j.a.` : `${liczba(km)} km`);
     const odlTrasy = (km) => (km >= KM_NA_PC * 0.05 ? `${liczba(km / KM_NA_PC, 1)} pc` : odlKm(km));
     const blad = (e) => h('p.maly-tekst.mapa-blad', e.message || String(e));
@@ -2592,12 +2660,17 @@ export default {
             await pobierzPozycje(); await odswiezFloty();
           } catch (e) { lec.disabled = false; tresc.append(blad(e)); }
         } }, 'Leć');
-        wyczysc(tresc).append(h('p.slaby.maly-tekst', 'Na mapie: szara linia — obliczana trasa; zielona — lot w toku.'), tabelaPlanu([
+        // Autopilot (okręt z mostkiem w układzie): czasy z przewidywanej trasy od bieżącego ruchu, odświeżane co sekundę.
+        const ja = (w.jednostki || []).find((j) => j.autopilot);
+        const przew = () => (ja && podgladTrasy?.wynik === w ? trasaPlanu(podgladTrasy, ja) : null);
+        wyczysc(tresc).append(h('p.slaby.maly-tekst', ja ? 'Na mapie: szara linia — trasa autopilota liczona od bieżącego ruchu okrętu (przelicza się, gdy okręt leci albo skręca); zielona — lot w toku.'
+          : 'Na mapie: szara linia — obliczana trasa; zielona — lot w toku.'), tabelaPlanu([
           ['Dystans', odlTrasy(w.km)],
+          w.cel?.wariant && w.w_ukladzie ? ['Orbita celu', NAZWY_WARIANTOW[w.cel.wariant] || w.cel.wariant] : null,
           ['Prędkość', w.w_ukladzie ? `${liczba(w.predkosc_kms)} km/s (w układzie)` : w.pc_doba ? `${liczba(w.pc_doba, 1)} pc/doba` : `${liczba(w.predkosc_kms)} km/s`],
-          ['Obrót na kurs', czasTrwania(w.manewr_s)],
-          ['Lot', czasDlugi(w.lot_s)],
-          ['ETA', czasGry(w.eta)],
+          ['Obrót na kurs', ja ? zywa(() => { const p = przew(); return p ? czasTrwania(p.obrot) : null; }) : czasTrwania(w.manewr_s)],
+          ['Lot', ja ? zywa(() => { const p = przew(); return p ? `${czasDlugi(p.czas)}${p.przylot ? '' : ' (ponad 12 h)'}` : null; }) : czasDlugi(w.lot_s)],
+          ['ETA', ja ? zywa(() => { const p = przew(); return p ? czasGry(p.eta) : null; }) : czasGry(w.eta)],
         ]), lec);
       }).catch((e) => { pokazPrognoze('lot', dane, null, 'odrzucono'); wyczysc(tresc).append(blad(e)); });
     }
@@ -2784,10 +2857,21 @@ export default {
             }));
           }
           if (jednostki.some((j) => norm(j.planeta || '') !== p.klucz && !j.rozkaz_id)) {
-            opcje.push(opcja('Lot podświetlny', `do ${p.nazwa}`, () => krokLotu(k, f, { cel_planeta: p.nazwa }, (j) => norm(j.planeta || '') !== p.klucz)));
+            // Lot kończy się na wybranej orbicie celu (krawędź układu to nie orbita ciała, więc jej tu nie ma).
+            opcje.push(opcja('Lot podświetlny', `do ${p.nazwa} · wybór orbity`, () => k.dalej('Lot podświetlny: orbita',
+              h('div.mapa-krok-lista', ...Object.entries(NAZWY_WARIANTOW).filter(([x]) => x !== 'krawedz').map(([x, n]) =>
+                opcja(n, null, () => krokLotu(k, f, { cel_planeta: p.nazwa, wariant: x }, (j) => norm(j.planeta || '') !== p.klucz)))))));
           }
           if (wDrodze) {
-            planSkoku = { planeta: p.nazwa, kierunek: Math.atan2(p.y - wDrodze.y, p.x - wDrodze.x) / RAD,
+            // Kierunek przylotu = kurs skoku, jak na serwerze (start → cel: w układzie po km od słońca, poza nim po mapie
+            // galaktyki) i jak linia skoku na mapie. Dopóki jednostka stoi w miejscu startu (planeta, księżyc, punkt układu),
+            // liczony z tej samej geometrii (kierunekPrzylotu). Dopiero w nadprzestrzeni, przy skoku w obrębie układu
+            // (x/y na mapie galaktyki prawie równe celowi) — kurs jednostki, który po manewrze jest kursem skoku.
+            // Dawniej brany był kurs_cel, a przy pustym kursie zadanym serwer dawał 0°: przylot zawsze „z zachodu” (6.12.2026).
+            const wUkl = Math.hypot(p.x - Number(wDrodze.x), p.y - Number(wDrodze.y)) < STREFA_UKLADU_PC;
+            const kursJ = wDrodze.manewr_do && wDrodze.kurs_cel_deg != null ? Number(wDrodze.kurs_cel_deg) : wDrodze.kurs;
+            const zeStartu = !wUkl || wDrodze.planeta || wDrodze.uklad_kx != null;
+            planSkoku = { planeta: p.nazwa, kierunek: zeStartu || kursJ == null ? kierunekPrzylotu(wDrodze, p) : kursJ,
               wariant: wDrodze.wariant || 'daleka', reczny: !wDrodze.wariant, policzony: true, aktywny: true };
             odswiezUkladKarty?.();
           }
@@ -2819,12 +2903,10 @@ export default {
     // Blok lotu podświetlnego dla floty: trwający lot (przerwij) albo wyliczenie i rozkaz lotu do celu.
     // Karta punktu mapy dla dowódcy floty: krok 1 — skok albo lot; krok 3 — szczegóły i rozkaz.
     // Gwiazda szumu skatalogowana skokiem floty (api/planety.php, narzedzia/planety/MECHANIKA.md 13): jej dzikie planety.
-    // „Orbita planety” otwiera prototyp planety z ziarnem (krok 2: orbita, 3: lądownik, 4: oddział na powierzchni).
     function sekcjaGwiazdySzumu(x, y) {
       const sekcja = h('div');
       api('gwiazda_szumu', undefined, { x, y }).then((d) => {
         const g = d?.gwiazda; if (!g) return;
-        const adres = (p) => new URL(`../../narzedzia/planety/prototyp/#z${p.ziarno}`, import.meta.url).href;
         const kiedy = (u) => czasGry(new Date(String(u).replace(' ', 'T') + 'Z'));
         // Co już określono: 1 katalog (skok), 2 skan z orbity, 3 pierwsze lądowanie (MECHANIKA.md 22).
         const etapy = (p) => (p.nazwa ? h('div.slaby.maly-tekst', { style: 'margin-top:6px' },
@@ -2833,10 +2915,12 @@ export default {
           h('div', p.skan ? `Skan z orbity: ${p.skan.opis}; ląd ${p.skan.lad}%, morza ${p.skan.morze}%, lód ${p.skan.lod}% (na lądzie: lasy ${p.skan.las}%, góry ${p.skan.gory}%). ${p.skan.konto}, ${kiedy(p.skan.utc)}` : 'Skan z orbity: jeszcze nikt'),
           h('div', p.ladowanie ? `Pierwsze lądowanie: ${p.ladowanie.konto}, ${kiedy(p.ladowanie.utc)}` : 'Lądowanie: jeszcze nikt')) : null);
         sekcja.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Gwiazda szumu ${g.oznaczenie} · ${g.typ} (skatalogowana)`),
-          d.planety.length
-            ? h('div.rzad', { style: 'margin-top:6px;flex-wrap:wrap' }, ...d.planety.map((p) =>
-              h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres(p), '_blank', 'noopener') }, `Orbita planety ${p.nr + 1}`)), ...d.planety.map(etapy))
-            : h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.'));
+          ...(d.planety.length ? d.planety.map(etapy) : [h('p.slaby.maly-tekst', 'Brak planet, na których da się wylądować.')]));
+        // Księżyce układów dodanych przed migracją 132 serwer właśnie zamienił w ciała mapy: widać je po ponownym otwarciu.
+        if (d.mapa?.jest && d.planety.some((p) => p.nazwa && p.ksiezyce > 0 && !wgKlucza.get(norm(`${p.nazwa} I`)))) {
+          dane = null;
+          sekcja.append(h('p.slaby.maly-tekst', 'Księżyce tego układu można zaznaczyć i obrać za cel po ponownym otwarciu mapy.'));
+        }
         // Układ jest w bazie, ale na mapie dopiero wtedy, gdy gracz, który tu był, sam go doda (api/planety_uklady.php).
         if (d.mapa?.jest) sekcja.append(h('p.slaby.maly-tekst', 'Układ jest na twojej mapie.'));
         else if (d.mapa?.mozna) {
@@ -2856,17 +2940,6 @@ export default {
       return sekcja;
     }
 
-    // Planeta z map z powierzchnią ustaloną przez MG (api/planety_mg.php): wejście na orbitę.
-    function sekcjaPowierzchni(p) {
-      const sekcja = h('div');
-      api('planeta_powierzchnia', undefined, { nazwa: p.nazwa }).then((d) => {
-        if (d?.ziarno == null) return;
-        const adres = new URL(`../../narzedzia/planety/prototyp/#z${d.ziarno}`, import.meta.url).href;
-        sekcja.append(h('div.rzad', { style: 'margin-top:6px' },
-          h('button.przycisk.maly', { type: 'button', onclick: () => window.open(adres, '_blank', 'noopener') }, 'Orbita planety')));
-      }).catch(() => {});
-      return sekcja;
-    }
 
     function sekcjaPunktu(pkt) {
       const sekcja = h('div.mapa-nawigacja');
@@ -3117,17 +3190,17 @@ export default {
           sekcja('Gospodarka (rejestr B0R5)', !!rynek.length,
             rynek.length ? h('table.tabela',
               h('tr', h('th', 'PKB legalne'), h('td', `${kr(d.pkb.doba_kr)}/dobę`, h('div.slaby.maly-tekst', `${kr(d.pkb.rok_kr)} na rok standardowy (${d.pkb.dni_roku} dni)`)))) : null,
-            rynek.length ? h('table.tabela.tabela-skladana', { style: '--kolumny:3' },
-              h('tr.naglowek', h('th', 'Towar'), h('th', 'Produkcja / przywóz'), h('th', 'Zużycie'), h('th', 'Cena')),
-              rynek.map((r) => h('tr',
-                h('td', r.towar_nazwa, r.szacunek ? h('span.slaby.maly-tekst.tabela-dopisek', 'szacunek') : null),
-                // Bez produkcji: ile przywieziono w ostatnich 24 h świata (linie NPC + transportowce graczy).
-                r.produkcja_t_doba || !r.dostawy_24h
-                  ? h('td', { 'data-etykieta': 'Produkcja' }, r.produkcja_t_doba ? tDoba(r.produkcja_t_doba) : '—')
-                  : h('td', { 'data-etykieta': 'Dostawy 24 h' }, `${liczba(r.dostawy_24h.npc + r.dostawy_24h.gracze)} t`,
-                    h('div.slaby.maly-tekst', `przywóz 24 h · NPC ${liczba(r.dostawy_24h.npc)} t · gracze ${liczba(r.dostawy_24h.gracze)} t`)),
-                h('td', { 'data-etykieta': 'Zużycie' }, r.zuzycie_t_doba ? tDoba(r.zuzycie_t_doba) : '—'),
-                h('td', { 'data-etykieta': 'Cena' }, `${liczba(r.cena_kr_t, 2)} kr/t`, h('div.slaby.maly-tekst', `×${liczba(r.cena_indeks, 2)} średniej`)))))
+            // Jedna informacja = jedna linia: nazwa z lewej, liczba z prawej. Bez produkcji: przywóz z ostatnich 24 h świata.
+            rynek.length ? h('div.mapa-rynek', rynek.map((r) => {
+              const linia = (nazwa, wartosc) => h('div.mapa-rynek-linia', h('span', nazwa), h('b', wartosc));
+              return h('div.mapa-rynek-towar',
+                h('div.mapa-rynek-nazwa', r.towar_nazwa, r.szacunek ? h('span.slaby.maly-tekst.tabela-dopisek', 'szacunek') : null),
+                r.produkcja_t_doba || !r.dostawy_24h ? linia('Produkcja', r.produkcja_t_doba ? tDoba(r.produkcja_t_doba) : '—')
+                  : [linia('Przywóz NPC, 24 h', `${liczba(r.dostawy_24h.npc)} t`), linia('Przywóz graczy, 24 h', `${liczba(r.dostawy_24h.gracze)} t`)],
+                linia('Zużycie', r.zuzycie_t_doba ? tDoba(r.zuzycie_t_doba) : '—'),
+                linia('Cena', `${liczba(r.cena_kr_t, 2)} kr/t`),
+                linia('Cena do średniej', `×${liczba(r.cena_indeks, 2)}`));
+            }))
               : h('p.slaby.maly-tekst', 'Brak zarejestrowanego obrotu tej planety w B0R5.'),
             h('p.slaby.maly-tekst', 'Tylko legalny obrót zarejestrowany w B0R5. Szarej strefy nikt nie umie oszacować.')),
           sekcja(`Stałe kontrakty (${przych.length + wych.length})`, false,
@@ -3369,7 +3442,7 @@ export default {
           // Odkryta dzika planeta (nazwa z ziarna, np. „AR-8186 b”): wejście na orbitę i etapy odkrycia.
           // Planeta z map: wejście, jeśli MG ustalił jej powierzchnię.
           ctx.gosc || zegarSwiata().instancja || p.typCiala === 'czarna_dziura' ? null
-            : /^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? sekcjaGwiazdySzumu(p.x, p.y) : sekcjaPowierzchni(p),
+            : /^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? sekcjaGwiazdySzumu(p.x, p.y) : null,
           ctx.gosc ? null : listaObecnych(p),
           ctx.gosc ? null : sekcjaNawigacji(p),
           widokUkladu(p),

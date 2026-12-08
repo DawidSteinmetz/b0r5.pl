@@ -1,0 +1,174 @@
+Coruscant|4|kultura hightech|perfumy
+Alderaan|4|kultura sady|wino_alderaanskie
+Corellia|4|stocznie pojazdy|wino_korelianskie
+Kuat|4|stocznie bron|
+Chandrila|3|rolnictwo kultura|
+Hosnian Prime|4|hightech finanse|
+Brentaal IV|4|handel przemysl|
+Anaxes|3|bron|
+Carida|3|bron|
+Corulag|4|hightech pojazdy|
+Commenor|3|handel przemysl|
+Cato Neimoidia|3|finanse handel|
+Neimoidia|3|rolnictwo|
+Duro|3|stocznie|
+Empress Teta|3|gornictwo hightech|
+Metellos|3|przemysl|
+Alsakan|4|kultura tekstylia|
+Ralltiir|4|finanse hightech|
+Esseles|3|hightech|czesci_hipernapedu
+Tepasi|3|luksus pojazdy|
+Thyferra|3|medycyna|
+Taris|3|przemysl pojazdy|
+Telos IV|2|budulec|
+Mandalore|3|bron pojazdy|opancerzenie
+Concord Dawn|2|rolnictwo bron|
+Manaan|3|ocean medycyna|
+Mon Calamari|3|ocean stocznie|
+Malastare|3|paliwa hodowla|
+Naboo|3|kultura rolnictwo|
+Rodia|3|bron las|
+Ryloth|2|gornictwo|ryll_surowy
+Tatooine|1|pustkowie|
+Geonosis|2|przemysl droidy|
+Christophsis|2|hightech|
+Kessel|1|kopalnie_rzadkie|andris
+Toydaria|2|rolnictwo sady|
+Bespin|3|gaz kultura|
+Hoth|1|lod|
+Sluis Van|3|stocznie|
+Eriadu|4|przemysl tekstylia|
+Seswenna|2|gornictwo|
+Sullust|4|hightech gornictwo|bron_lekka
+Lothal|2|stocznie rolnictwo|
+Garel|2|handel|
+Mygeeto|3|kopalnie_rzadkie finanse|
+Muunilinst|4|finanse|
+Bastion|3|przemysl|
+Yaga Minor|3|stocznie|
+Ord Mantell|2|handel|
+Dathomir|1|las|
+Felucia|2|sady|
+Saleucami|2|rolnictwo|
+Cerea|2|rolnictwo kultura|
+Ithor|2|las sady|
+Agamar|2|rolnictwo|
+Dantooine|1|rolnictwo hodowla|
+Ansion|2|hodowla|
+Bilbringi|3|stocznie gornictwo|
+Borleias|2|medycyna|
+Fresia|3|stocznie hightech|
+Fondor|4|stocznie przemysl|
+Gyndine|3|stocznie|
+Nubia|3|stocznie hightech|
+Druckenwell|4|przemysl bron|
+Haruun Kal|1|las|
+Iridonia|2|bron|
+Glee Anselm|2|ocean|
+Champala|2|ocean kultura|
+Zeltros|3|kultura luksus|perfumy
+Devaron|2|gornictwo las|
+Abregado-rae|2|handel|
+Foless|3|hightech|
+Kooriva|3|przemysl|
+Kiffu|2|kopalnie_rzadkie|
+Trandosha|2|hodowla|
+Wroona|2|handel|
+Balmorra|4|bron przemysl|
+Humbarine|3|przemysl budulec|
+Arkania|3|medycyna kopalnie_rzadkie|bizuteria
+Serenno|3|luksus finanse|
+Raxus Prime|1|pustkowie|
+Celanon|3|handel rolnictwo|
+Bonadan|4|przemysl chemia|
+Etti IV|3|luksus kultura|
+Ammuud|2|hodowla|
+Lianna|4|stocznie hightech|
+Loronar|3|hightech stocznie|
+Hapes|3|luksus tekstylia|jedwab
+Shili|2|hodowla|
+Dorin|2|chemia|
+Utapau|2|gornictwo|
+Mustafar|2|gornictwo|
+Socorro|1|pustkowie|
+Roon|2|rolnictwo|
+Bakura|3|pojazdy sady|czesci_repulsorow
+Gamorr|1|rolnictwo|
+Endor|1|las|
+Affa|3|droidy|
+Gizer|3|rolnictwo|wino_korelianskie
+Tynna|3|finanse chemia|
+Aargau|4|finanse|aurodium
+Ghorman|3|tekstylia|jedwab
+Milagro|3|droidy przemysl|
+Chardaan|3|stocznie|
+Rothana|3|bron stocznie|
+Botajef|3|stocznie|
+Jabiim|2|gornictwo|
+Jakku|1|pustkowie|
+Ukio|3|rolnictwo|
+Salliche|4|rolnictwo|
+Ruan|3|rolnictwo|
+Aridus|2|pustkowie|
+Sacorria|2|rolnictwo|
+Selonia|2|rolnictwo ocean|
+Drall|2|rolnictwo kultura|
+Talus|2|przemysl|
+Tralus|2|przemysl|
+Rendili|3|stocznie|
+Vulpter|3|hightech droidy|
+Castell|3|przemysl|
+Metalorn|3|droidy przemysl|
+Foerost|3|stocznie|
+Kamino|2|medycyna ocean|
+Pantora|2|lod tekstylia|
+Takodana|1|handel|
+Aldhani|1|hodowla|
+Ferrix|1|gornictwo|czesci_uzywane
+Niamos|2|ocean luksus|
+Savareen|2|paliwa|
+Zygerria|2|kopalnie_rzadkie luksus|
+Ringo Vinda|2|stocznie|
+Scipio|3|finanse|
+Umbara|3|hightech bron|
+Ord Cestus|2|droidy|
+Dubrillion|3|przemysl|
+Columex|3|handel hodowla|
+Atzerri|2|handel|
+Elrood|2|handel gornictwo|
+Virujansi|2|luksus|
+Garqi|2|sady|drewno_greel
+Orinda|2|przemysl|
+Kothlis|3|hightech|
+Bothawui|4|hightech finanse|
+Kashyyyk|3|las|
+Cantonica|3|kultura luksus|
+Gatalenta|2|sady kultura|
+Mimban|2|kopalnie_rzadkie|cortosis
+Crait|1|gornictwo|
+Batuu|1|handel|
+Scarif|2|budulec|
+Jedha|1|kultura|
+Wobani|1|gornictwo|
+Kalarba|2|przemysl|
+Lorrd|3|kultura hightech|
+Vandor|1|lod|
+Orto Plutonia|1|lod|
+Terminus|2|handel|
+Roche|3|hightech stocznie|
+Barab I|1|pustkowie|
+Cyrkon|2|chemia|
+Ubrikkia|2|pojazdy|
+Anoat|1|chemia|
+Gala|1|rolnictwo|
+Phindar|2|handel|
+Adarlon|2|kultura|
+Brigia|1|gornictwo|
+Kal'Shebbol|2|handel|
+Lannik|1|hodowla|
+Quermia|2|hightech|
+Vjun|1|chemia|
+Subterrel|1|gornictwo|
+Nkllon|2|gornictwo|
+Kaikielius|3|bron|
+Ixtlar|3|chemia przemysl|

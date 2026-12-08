@@ -389,6 +389,22 @@ function bitwa_stale_dostepne(): bool
 
 // Myśliwce w hangarze okrętu na mostku bez symulacji (profile_klas.py: typ_mysliwcow; w SQL nie ma tej kolumny).
 const MOSTEK_TYP_MYSLIWCOW = ['ISD_I' => 'TIE_LN', 'MC80' => 'X_WING'];
+// Pulpity mostka ISD (js/aplikacje/mostek_isd_prowizorka.js, OBCHOD_ISD) przydzielane graczom: każdy wydaje rozkazy
+// z mechaniki starej konsoli (rozkaz niesie jej nazwę w polu pulpit). Pulpit bez konsoli — tylko podgląd.
+const ISD_PULPIT_KONSOLE = [
+    'L1' => ['Reaktory'], 'L2' => ['Osłony'], 'L3' => ['Silniki'], 'L4' => ['Nawigacja'], 'L5' => ['Kontrola ognia', 'Turbolasery'], 'L6' => ['Radar'],
+    'P1' => ['Reaktory'], 'P2' => ['Reaktory'], 'P3' => ['Reaktory'], 'P4' => [], 'P5' => ['Kontrola ognia', 'Turbolasery'], 'P6' => ['Myśliwce'],
+    'LP1' => ['Turbolasery'], 'LP2' => ['Turbolasery'], 'LP3' => ['Turbolasery'], 'LP4' => ['Turbolasery'], 'LP5' => ['Turbolasery'], 'LP6' => ['Turbolasery'],
+    'PP1' => ['Turbolasery'], 'PP2' => ['Turbolasery'], 'PP3' => ['Turbolasery'], 'PP4' => ['Turbolasery'], 'PP5' => ['Turbolasery'], 'PP6' => ['Turbolasery'],
+];
+
+// Czy przydzielone stanowiska ($moje: nazwy konsol albo pulpity ISD) obejmują rozkaz z konsoli $pulpit.
+function stanowisko_obejmuje(array $moje, string $pulpit): bool
+{
+    if (in_array($pulpit, $moje, true)) return true;
+    foreach ($moje as $m) if (in_array($pulpit, ISD_PULPIT_KONSOLE[$m] ?? [], true)) return true;
+    return false;
+}
 
 function mostek_okret(int $obiektId): array
 {
@@ -1133,14 +1149,14 @@ function obsluz_bitwa(string $akcja, bool $post): void
             $st = bitwa_stanowiska_widok($u, $b);
             if (!$st['pelny']) {
                 $pulpitRozkazu = (string) ($w['pulpit'] ?? (isset($w['klucz_id']) ? 'Myśliwce' : (isset($w['jednostka_id']) ? 'Sensory' : 'Osłony')));
-                $wolno = in_array($pulpitRozkazu, $st['moje'], true) && !isset($w['klucz_id']);
+                $wolno = stanowisko_obejmuje($st['moje'], $pulpitRozkazu) && !isset($w['klucz_id']);
                 if (isset($w['klucz_id'])) {
                     // Klucz: pulpit Myśliwce albo przydział „Klucz N” / „Eskadra N” (3 klucze: 1–3, 4–6, …) obejmujący ten klucz.
                     $q = $db->prepare('SELECT nr FROM bitwy_klucze WHERE id=? AND bitwa_id=?');
                     $q->execute([(int) $w['klucz_id'], (int) $b['id']]);
                     $nrK = (int) $q->fetchColumn();
                     foreach ($st['moje'] as $p) {
-                        if ($p === 'Myśliwce' || $p === "Klucz $nrK" || $p === 'Eskadra ' . (int) ceil($nrK / 3)) $wolno = true;
+                        if ($p === 'Myśliwce' || in_array('Myśliwce', ISD_PULPIT_KONSOLE[$p] ?? [], true) || $p === "Klucz $nrK" || $p === 'Eskadra ' . (int) ceil($nrK / 3)) $wolno = true;
                     }
                 }
                 if (!$wolno) blad("Ten rozkaz wydaje się z pulpitu {$pulpitRozkazu} — nie masz go przydzielonego.", 403);

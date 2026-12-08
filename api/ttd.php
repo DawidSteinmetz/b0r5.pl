@@ -14,6 +14,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/ttd_swiat.php'; // flota świata: limit statków, stocznie, budżety NPC, kapitanowie-armatorzy
+
 const TTD_ROLE_ZARZADU = ['wlasciciel', 'menedzer'];
 
 function ttd_dostepna(): bool
@@ -58,6 +60,7 @@ function ttd_moje_firmy(array $u): array
     $mg = ($u['rola'] ?? '') === 'mg';
     $w = [];
     foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) {
+        if ($mg && firma_npc($f) && empty($f['dane']['flota'])) continue; // spółki NPC nie mają transportu do prowadzenia
         if ($mg || in_array(firma_rola($f, (string) $u['id']), TTD_ROLE_ZARZADU, true)) $w[(string) $f['id']] = $f;
     }
     return $w;
@@ -148,7 +151,8 @@ function ttd_ladunek_z_wejscia(array $w, string $fid, array $statek, bool $aktyw
     $q->execute([$towar]);
     $kategoria = $q->fetchColumn();
     if ($kategoria === false) blad($opis . 'Nieznany towar.');
-    if (is_array($statek['kategorie'] ?? null) && !in_array($kategoria, $statek['kategorie'], true)) blad($opis . 'Ten statek nie wozi takiego ładunku.');
+    $kategorieStatku = ttd_kategorie_statku($statek);
+    if ($kategorieStatku !== null && !in_array($kategoria, $kategorieStatku, true)) blad($opis . 'Ten statek nie wozi takiego ładunku.');
     $ilosc = round((float) ($w['ilosc_t'] ?? 0), 1);
     $ladownosc = (float) ($statek['ladownosc'] ?? 0);
     if ($ilosc <= 0) blad($opis . 'Podaj ilość ładunku w tonach.');
@@ -166,6 +170,7 @@ function obsluz_ttd(string $akcja, bool $post): void
     if (!str_starts_with($akcja, 'ttd_')) return;
     obsluz_ttd_firmy($akcja, $post);
     obsluz_ttd_kapitanowie($akcja, $post);
+    obsluz_ttd_swiat($akcja, $post);
     switch ($akcja) {
         case 'ttd_mapa':
             ttd_rozlicz_odczyt();
@@ -175,7 +180,12 @@ function obsluz_ttd(string $akcja, bool $post): void
                 $bank = wczytaj('bank', bank_pusty());
                 foreach (array_keys(ttd_moje_firmy($ja)) as $fid) $salda[$fid] = (int) ($bank['konta']['f:' . $fid]['saldo'] ?? 0);
             }
-            odpowiedz(['planety' => ttd_pkb_planet(), 'statki' => ttd_statki_w_locie(), 'salda' => (object) $salda, 'czas' => czas_teraz()]);
+            // bez_planet: częste odświeżanie ruchu statków nie potrzebuje gospodarki ponad tysiąca planet.
+            odpowiedz((empty($_GET['bez_planet']) ? ['planety' => ttd_pkb_planet()] : []) + ['statki' => [...ttd_statki_w_locie(), ...ttd_swiat_statki()], 'salda' => (object) $salda, 'czas' => czas_teraz()]);
+
+        case 'ttd_spolki': // jawna lista spółek giełdy (także dla gościa)
+            try { firmy_npc_uzgodnij(); } catch (Throwable $e) { dziennik_bledow('firmy_npc_uzgodnij: ' . $e->getMessage()); }
+            odpowiedz(['spolki' => firmy_npc_lista()]);
 
         case 'ttd_ranking':
             $u = wymagaj_logowania();
@@ -210,8 +220,8 @@ function obsluz_ttd(string $akcja, bool $post): void
                     $statki[] = ['firma_id' => (string) $f['id'], 'firma' => $f['nazwa'], 'id' => (string) ($s['id'] ?? ''),
                         'nazwa' => (string) ($s['nazwa'] ?? 'Statek'), 'klasa' => TTD_KLASY[$s['klasa'] ?? '']['nazwa'] ?? null,
                         'ladownosc_t' => (float) ($s['ladownosc'] ?? 0), 'stan' => (string) ($s['stan'] ?? ''),
-                        'hipernaped' => (float) ($s['hipernaped'] ?? 2), 'kategorie' => $s['kategorie'] ?? null, 'planeta' => $s['planeta'] ?? null,
-                        'utrzymanie_kr_doba' => (float) ($s['utrzymanie_kr_doba'] ?? 0),
+                        'hipernaped' => (float) ($s['hipernaped'] ?? 2), 'kategorie' => ttd_kategorie_statku($s), 'planeta' => $s['planeta'] ?? null,
+                        'utrzymanie_kr_doba' => ttd_najety((string) ($s['id'] ?? ''))['stawka'] ?? ttd_utrzymanie_statku($s),
                         // ranga kapitana dla wymagań przewozu unikatów (Pilotaż kosmiczny albo Astronawigacja; null — bez kapitana)
                         'kapitan_ranga' => ttd_ranga_przewozu((string) $f['id'], (string) ($s['id'] ?? '')),
                         'kapitan' => ttd_kapitan_opis((string) $f['id'], (string) ($s['id'] ?? ''))];
@@ -455,105 +465,169 @@ function obsluz_ttd(string $akcja, bool $post): void
 // świecie jedną taką firmę. Statek kupiony w stoczni trafia do dane.flota z klasą z katalogu (ładowność, napęd,
 // utrzymanie) i planetą postoju. Odsetki kredytu i utrzymanie floty nalicza ttd_rozlicz (etap 2).
 
-const TTD_KREDYT_START = 100000000;   // kredyt startowy nowej firmy (kr)
-const TTD_KREDYT_MAKS = 500000000;    // górny limit kredytu
-const TTD_KREDYT_KROK = 10000000;     // pożyczka i spłata w krokach po 10 mln
+const TTD_KREDYT_START = 1000000;     // kredyt startowy nowej firmy (kr)
+const TTD_KREDYT_MAKS = 5000000;      // górny limit kredytu
+const TTD_KREDYT_KROK = 100000;       // pożyczka i spłata w krokach po 100 tys.
 const TTD_KREDYT_PROCENT_ROK = 4.0;   // oprocentowanie roczne (naliczanie: etap 2)
 
 // Katalog statków. od_roku: rok gry (1|1|0 = Proklamacja), od którego stocznie je sprzedają — jak daty
 // wprowadzenia pojazdów w OpenTTD. hipernaped: klasa napędu (1 — dwa razy szybszy skok niż 2, 3 — półtora raza
 // wolniejszy). kategorie: jakie ładunki wolno wozić (null — każde). typ: lekki | sredni | ciezki (filtr w stoczni).
 // stocznie: gdzie statek jest w sprzedaży => mnożnik ceny katalogowej (cena_kr) w tej stoczni; jedna stocznia —
-// model na wyłączność. Cenę liczy ttd_cena_statku. Kodów nie zmieniać: mają je kupione statki.
+// model na wyłączność. Cenę liczy ttd_cena_rynkowa (api/ttd_swiat.php). Kodów nie zmieniać: mają je kupione statki.
+// uzbrojenie (0–5) i skrytki_t (miejsce poza manifestem): przygotowane dla piratów i czarnego rynku, dziś nic nie zmieniają.
 const TTD_KLASY = [
     // — lekkie —
-    'yt1300' => ['nazwa' => 'YT-1300 (lekki frachtowiec)', 'typ' => 'lekki', 'ladownosc_t' => 100, 'cena_kr' => 800000, 'utrzymanie_kr_doba' => 600, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'yt1300' => ['nazwa' => 'YT-1300 (lekki frachtowiec)', 'typ' => 'lekki', 'ladownosc_t' => 100, 'cena_kr' => 100000, 'utrzymanie_kr_doba' => 300, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0, 'Lothal' => 1.08, 'Coruscant' => 1.15],
         'opis' => 'Tani i wszędobylski. Mały ładunek, dobry na drogie towary.'],
-    'ghtroc720' => ['nazwa' => 'Ghtroc 720', 'typ' => 'lekki', 'ladownosc_t' => 135, 'cena_kr' => 1000000, 'utrzymanie_kr_doba' => 700, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'ghtroc720' => ['nazwa' => 'Ghtroc 720', 'typ' => 'lekki', 'ladownosc_t' => 135, 'cena_kr' => 125000, 'utrzymanie_kr_doba' => 350, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Sluis Van' => 1.0, 'Eriadu' => 1.06],
         'opis' => 'Lekki frachtowiec o nieco większej ładowni niż YT-1300.'],
-    'hwk290' => ['nazwa' => 'HWK-290', 'typ' => 'lekki', 'ladownosc_t' => 75, 'cena_kr' => 1200000, 'utrzymanie_kr_doba' => 650, 'ladowanie_t_h' => 400, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => null,
+    'hwk290' => ['nazwa' => 'HWK-290', 'typ' => 'lekki', 'ladownosc_t' => 75, 'cena_kr' => 150000, 'utrzymanie_kr_doba' => 325, 'ladowanie_t_h' => 400, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0],
         'opis' => 'Mała ładownia, szybki skok. Na drogie ładunki i długie trasy.'],
-    'wayfarer' => ['nazwa' => 'Wayfarer (transportowiec modułowy)', 'typ' => 'lekki', 'ladownosc_t' => 220, 'cena_kr' => 1700000, 'utrzymanie_kr_doba' => 850, 'ladowanie_t_h' => 900, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'wayfarer' => ['nazwa' => 'Wayfarer (transportowiec modułowy)', 'typ' => 'lekki', 'ladownosc_t' => 220, 'cena_kr' => 212000, 'utrzymanie_kr_doba' => 425, 'ladowanie_t_h' => 900, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Kuat' => 1.0],
         'opis' => 'Największy z lekkich. Wymienny moduł ładowni skraca postój w porcie.'],
-    'yt2400' => ['nazwa' => 'YT-2400 (lekki frachtowiec)', 'typ' => 'lekki', 'ladownosc_t' => 150, 'cena_kr' => 1900000, 'utrzymanie_kr_doba' => 800, 'ladowanie_t_h' => 500, 'hipernaped' => 1.5, 'od_roku' => 6, 'kategorie' => null,
+    'yt2400' => ['nazwa' => 'YT-2400 (lekki frachtowiec)', 'typ' => 'lekki', 'ladownosc_t' => 150, 'cena_kr' => 238000, 'utrzymanie_kr_doba' => 400, 'ladowanie_t_h' => 500, 'hipernaped' => 1.5, 'od_roku' => 6, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0],
         'opis' => 'Następca YT-1300: większy i szybszy.'],
+    'yt1300_przerobiony' => ['nazwa' => 'YT-1300 po przeróbkach', 'typ' => 'lekki', 'ladownosc_t' => 80, 'cena_kr' => 600000, 'utrzymanie_kr_doba' => 1100, 'ladowanie_t_h' => 500, 'hipernaped' => 0.5, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Sullust' => 1.1], 'uzbrojenie' => 3, 'skrytki_t' => 5,
+        'opis' => 'Stary frachtowiec z wyczynowym hipernapędem 0,5. Najszybszy skok w katalogu, na małe i drogie ładunki.'],
+    'gx1' => ['nazwa' => 'GX1 Short Hauler', 'typ' => 'lekki', 'ladownosc_t' => 60, 'cena_kr' => 44000, 'utrzymanie_kr_doba' => 175, 'ladowanie_t_h' => 300, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Sluis Van' => 1.02, 'Eriadu' => 1.05], 'uzbrojenie' => 0, 'skrytki_t' => 0,
+        'opis' => 'Najtańszy statek w katalogu. Wolny skok, na sąsiednie układy.'],
+    'yt1000' => ['nazwa' => 'YT-1000', 'typ' => 'lekki', 'ladownosc_t' => 75, 'cena_kr' => 62000, 'utrzymanie_kr_doba' => 225, 'ladowanie_t_h' => 350, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Coruscant' => 1.12], 'uzbrojenie' => 0, 'skrytki_t' => 1,
+        'opis' => 'Poprzednik YT-1300: mniejszy i tańszy w utrzymaniu.'],
+    'barloz' => ['nazwa' => 'Barloz', 'typ' => 'lekki', 'ladownosc_t' => 120, 'cena_kr' => 78000, 'utrzymanie_kr_doba' => 450, 'ladowanie_t_h' => 300, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Sluis Van' => 1.05], 'uzbrojenie' => 1, 'skrytki_t' => 1,
+        'opis' => 'Stary kadłub: tani przy zakupie, drogi w utrzymaniu.'],
+    'g9_rigger' => ['nazwa' => 'G9 Rigger', 'typ' => 'lekki', 'ladownosc_t' => 90, 'cena_kr' => 88000, 'utrzymanie_kr_doba' => 300, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Sullust' => 1.05], 'uzbrojenie' => 1, 'skrytki_t' => 1,
+        'opis' => 'Prosty frachtowiec z obrotowym skrzydłem, lubiany przez małe firmy.'],
+    'tl1800' => ['nazwa' => 'Suwantek TL-1800', 'typ' => 'lekki', 'ladownosc_t' => 110, 'cena_kr' => 70000, 'utrzymanie_kr_doba' => 325, 'ladowanie_t_h' => 450, 'hipernaped' => 2.5, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Sullust' => 1.0, 'Eriadu' => 1.04], 'uzbrojenie' => 0, 'skrytki_t' => 0,
+        'opis' => 'Pakowny i tani, ale powolny.'],
+    'vcx100' => ['nazwa' => 'VCX-100', 'typ' => 'lekki', 'ladownosc_t' => 130, 'cena_kr' => 206000, 'utrzymanie_kr_doba' => 475, 'ladowanie_t_h' => 500, 'hipernaped' => 1.5, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Lothal' => 1.06], 'uzbrojenie' => 3, 'skrytki_t' => 3,
+        'opis' => 'Solidny frachtowiec z wieżyczkami i miejscem na mały prom.'],
+    'yv666' => ['nazwa' => 'YV-666', 'typ' => 'lekki', 'ladownosc_t' => 165, 'cena_kr' => 188000, 'utrzymanie_kr_doba' => 475, 'ladowanie_t_h' => 500, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Rendili' => 1.06], 'uzbrojenie' => 3, 'skrytki_t' => 2,
+        'opis' => 'Wysoki, pakowny kadłub z mocnym uzbrojeniem.'],
+    'yv929' => ['nazwa' => 'YV-929 (uzbrojony frachtowiec)', 'typ' => 'lekki', 'ladownosc_t' => 200, 'cena_kr' => 325000, 'utrzymanie_kr_doba' => 650, 'ladowanie_t_h' => 600, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0], 'uzbrojenie' => 5, 'skrytki_t' => 1,
+        'opis' => 'Najciężej uzbrojony z lekkich. Na trasy, na których robi się niebezpiecznie.'],
+    'st70' => ['nazwa' => 'ST-70 (kuter patrolowy)', 'typ' => 'lekki', 'ladownosc_t' => 50, 'cena_kr' => 238000, 'utrzymanie_kr_doba' => 450, 'ladowanie_t_h' => 300, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Sluis Van' => 1.0, 'Balmorra' => 1.05], 'uzbrojenie' => 4, 'skrytki_t' => 1,
+        'opis' => 'Dawny kuter wojskowy. Mała ładownia, szybki skok, dwa działa.'],
+    'kurier_sienar' => ['nazwa' => 'Kurier Sienar', 'typ' => 'lekki', 'ladownosc_t' => 30, 'cena_kr' => 400000, 'utrzymanie_kr_doba' => 750, 'ladowanie_t_h' => 300, 'hipernaped' => 0.75, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Lothal' => 1.0, 'Coruscant' => 1.08], 'uzbrojenie' => 1, 'skrytki_t' => 2,
+        'opis' => 'Bardzo szybki kurier na próbki, dane, biżuterię i aurodium.'],
+    'jacht_nubian' => ['nazwa' => 'Jacht kurierski Nubian', 'typ' => 'lekki', 'ladownosc_t' => 40, 'cena_kr' => 688000, 'utrzymanie_kr_doba' => 1300, 'ladowanie_t_h' => 250, 'hipernaped' => 0.9, 'od_roku' => 0, 'kategorie' => ['luksus', 'kultura', 'tekstylia', 'medycyna', 'przyprawy'],
+        'stocznie' => ['Nubia' => 1.0], 'uzbrojenie' => 0, 'skrytki_t' => 1,
+        'opis' => 'Elegancki i szybki. Dzieła sztuki, perfumy, jedwab i leki.'],
+    'yt2000' => ['nazwa' => 'YT-2000', 'typ' => 'lekki', 'ladownosc_t' => 115, 'cena_kr' => 188000, 'utrzymanie_kr_doba' => 375, 'ladowanie_t_h' => 500, 'hipernaped' => 1.75, 'od_roku' => 3, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0], 'uzbrojenie' => 2, 'skrytki_t' => 2,
+        'opis' => 'Nowszy YT z kabiną pośrodku i lepszym polem ostrzału.'],
     // — średnie —
-    'transport_kolonialny' => ['nazwa' => 'Transportowiec kolonialny', 'typ' => 'sredni', 'ladownosc_t' => 4500, 'cena_kr' => 14000000, 'utrzymanie_kr_doba' => 5500, 'ladowanie_t_h' => 3500, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => null,
+    'lantillian' => ['nazwa' => 'Lantillian Short Hauler', 'typ' => 'sredni', 'ladownosc_t' => 900, 'cena_kr' => 525000, 'utrzymanie_kr_doba' => 1100, 'ladowanie_t_h' => 1500, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Eriadu' => 1.0, 'Sluis Van' => 1.04], 'uzbrojenie' => 1, 'skrytki_t' => 0,
+        'opis' => 'Pomost między lekkimi i średnimi: pierwszy większy statek małej firmy.'],
+    'barka_kolonialna' => ['nazwa' => 'Barka kolonialna TGM', 'typ' => 'sredni', 'ladownosc_t' => 2500, 'cena_kr' => 1060000, 'utrzymanie_kr_doba' => 1900, 'ladowanie_t_h' => 2500, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Eriadu' => 1.0, 'Nubia' => 1.06], 'uzbrojenie' => 0, 'skrytki_t' => 0,
+        'opis' => 'Prosta barka na materiały budowlane, pojazdy i zaopatrzenie kolonii.'],
+    'ekspres_nubia' => ['nazwa' => 'Ekspres towarowy Nubia', 'typ' => 'sredni', 'ladownosc_t' => 1200, 'cena_kr' => 4750000, 'utrzymanie_kr_doba' => 4500, 'ladowanie_t_h' => 2500, 'hipernaped' => 0.75, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Nubia' => 1.0], 'uzbrojenie' => 1, 'skrytki_t' => 0,
+        'opis' => 'Szybki statek na terminowe ładunki każdego rodzaju.'],
+    'chemikaliowiec' => ['nazwa' => 'Chemikaliowiec Sullust', 'typ' => 'sredni', 'ladownosc_t' => 16000, 'cena_kr' => 6500000, 'utrzymanie_kr_doba' => 6500, 'ladowanie_t_h' => 20000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => ['chemia', 'paliwo'],
+        'stocznie' => ['Sullust' => 1.0, 'Fondor' => 1.07], 'uzbrojenie' => 0, 'skrytki_t' => 0,
+        'opis' => 'Kwasoodporne zbiorniki na chemikalia, chłodziwa i paliwa.'],
+    'autotransporter' => ['nazwa' => 'Autotransporter SoroSuub', 'typ' => 'sredni', 'ladownosc_t' => 5000, 'cena_kr' => 3380000, 'utrzymanie_kr_doba' => 3750, 'ladowanie_t_h' => 6000, 'hipernaped' => 1.5, 'od_roku' => 0, 'kategorie' => ['pojazdy', 'technika'],
+        'stocznie' => ['Sullust' => 1.0, 'Corellia' => 1.08], 'uzbrojenie' => 0, 'skrytki_t' => 0,
+        'opis' => 'Wielopokładowiec na śmigacze, skutery i droidy.'],
+    'transport_kolonialny' => ['nazwa' => 'Transportowiec kolonialny', 'typ' => 'sredni', 'ladownosc_t' => 4500, 'cena_kr' => 1750000, 'utrzymanie_kr_doba' => 2750, 'ladowanie_t_h' => 3500, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Lothal' => 1.0],
         'opis' => 'Najtańszy średni statek: wolny i prosty, na krótkie trasy.'],
-    'kontenerowiec' => ['nazwa' => 'Frachtowiec kontenerowy', 'typ' => 'sredni', 'ladownosc_t' => 6000, 'cena_kr' => 25000000, 'utrzymanie_kr_doba' => 7000, 'ladowanie_t_h' => 6000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'kontenerowiec' => ['nazwa' => 'Frachtowiec kontenerowy', 'typ' => 'sredni', 'ladownosc_t' => 6000, 'cena_kr' => 3120000, 'utrzymanie_kr_doba' => 3500, 'ladowanie_t_h' => 6000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0, 'Eriadu' => 0.94, 'Fondor' => 1.05, 'Coruscant' => 1.14],
         'opis' => 'Uniwersalny przewoźnik dóbr przemysłowych i technicznych.'],
-    'chlodniczy' => ['nazwa' => 'Frachtowiec chłodniczy', 'typ' => 'sredni', 'ladownosc_t' => 2000, 'cena_kr' => 30000000, 'utrzymanie_kr_doba' => 9000, 'ladowanie_t_h' => 4000, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => ['zywnosc', 'medycyna'],
+    'chlodniczy' => ['nazwa' => 'Frachtowiec chłodniczy', 'typ' => 'sredni', 'ladownosc_t' => 2000, 'cena_kr' => 3750000, 'utrzymanie_kr_doba' => 4500, 'ladowanie_t_h' => 4000, 'hipernaped' => 1, 'od_roku' => 0, 'kategorie' => ['zywnosc', 'medycyna'],
         'stocznie' => ['Sluis Van' => 1.0, 'Eriadu' => 1.04, 'Corellia' => 1.1],
         'opis' => 'Szybki, z ładownią chłodzoną: żywność i medykamenty.'],
-    'liniowiec_senat' => ['nazwa' => 'Liniowiec towarowy „Senat”', 'typ' => 'sredni', 'ladownosc_t' => 2500, 'cena_kr' => 95000000, 'utrzymanie_kr_doba' => 16000, 'ladowanie_t_h' => 3000, 'hipernaped' => 0.75, 'od_roku' => 0, 'kategorie' => ['luksus', 'przyprawy', 'medycyna'],
+    'liniowiec_senat' => ['nazwa' => 'Liniowiec towarowy „Senat”', 'typ' => 'sredni', 'ladownosc_t' => 2500, 'cena_kr' => 11900000, 'utrzymanie_kr_doba' => 8000, 'ladowanie_t_h' => 3000, 'hipernaped' => 0.75, 'od_roku' => 0, 'kategorie' => ['luksus', 'kultura', 'tekstylia', 'przyprawy', 'medycyna'],
         'stocznie' => ['Coruscant' => 1.0],
-        'opis' => 'Najszybszy statek w katalogu. Luksus, przyprawy i medykamenty.'],
-    'transport_techniki' => ['nazwa' => 'Pancerny transportowiec techniki', 'typ' => 'sredni', 'ladownosc_t' => 12000, 'cena_kr' => 48000000, 'utrzymanie_kr_doba' => 11000, 'ladowanie_t_h' => 7000, 'hipernaped' => 1.5, 'od_roku' => 0, 'kategorie' => ['bron', 'technika'],
+        'opis' => 'Najszybszy z większych statków. Luksus, kultura, tekstylia, przyprawy i medykamenty.'],
+    'transport_techniki' => ['nazwa' => 'Pancerny transportowiec techniki', 'typ' => 'sredni', 'ladownosc_t' => 12000, 'cena_kr' => 6000000, 'utrzymanie_kr_doba' => 5500, 'ladowanie_t_h' => 7000, 'hipernaped' => 1.5, 'od_roku' => 0, 'kategorie' => ['bron', 'technika', 'pojazdy'],
         'stocznie' => ['Balmorra' => 1.0],
         'opis' => 'Opancerzone ładownie na droidy, silniki i inną technikę (a z czasem broń).'],
-    'gr75' => ['nazwa' => 'GR-75 (transportowiec średni)', 'typ' => 'sredni', 'ladownosc_t' => 19000, 'cena_kr' => 80000000, 'utrzymanie_kr_doba' => 18000, 'ladowanie_t_h' => 12000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'gr75' => ['nazwa' => 'GR-75 (transportowiec średni)', 'typ' => 'sredni', 'ladownosc_t' => 19000, 'cena_kr' => 10000000, 'utrzymanie_kr_doba' => 9000, 'ladowanie_t_h' => 12000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Sluis Van' => 1.0, 'Rendili' => 1.05, 'Coruscant' => 1.16],
         'opis' => 'Sprawdzony transportowiec średni.'],
-    'modulowiec_sluis' => ['nazwa' => 'Transportowiec modułowy Sluis Van', 'typ' => 'sredni', 'ladownosc_t' => 28000, 'cena_kr' => 120000000, 'utrzymanie_kr_doba' => 23000, 'ladowanie_t_h' => 40000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'modulowiec_sluis' => ['nazwa' => 'Transportowiec modułowy Sluis Van', 'typ' => 'sredni', 'ladownosc_t' => 28000, 'cena_kr' => 15000000, 'utrzymanie_kr_doba' => 11500, 'ladowanie_t_h' => 40000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Sluis Van' => 1.0],
         'opis' => 'Ładuje całe moduły zamiast skrzyń: bardzo krótki postój, najlepszy na krótkich trasach.'],
-    'tankowiec' => ['nazwa' => 'Tankowiec', 'typ' => 'sredni', 'ladownosc_t' => 30000, 'cena_kr' => 90000000, 'utrzymanie_kr_doba' => 20000, 'ladowanie_t_h' => 30000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => ['paliwo'],
+    'tankowiec' => ['nazwa' => 'Tankowiec', 'typ' => 'sredni', 'ladownosc_t' => 30000, 'cena_kr' => 11200000, 'utrzymanie_kr_doba' => 10000, 'ladowanie_t_h' => 30000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => ['paliwo'],
         'stocznie' => ['Fondor' => 1.0, 'Eriadu' => 1.04, 'Kuat' => 1.12],
         'opis' => 'Wyłącznie paliwa: paliwo reaktorowe i gaz tibanna.'],
-    'opancerzony_balmorra' => ['nazwa' => 'Frachtowiec opancerzony Balmorra', 'typ' => 'sredni', 'ladownosc_t' => 24000, 'cena_kr' => 88000000, 'utrzymanie_kr_doba' => 17000, 'ladowanie_t_h' => 14000, 'hipernaped' => 2, 'od_roku' => 2, 'kategorie' => ['przemysl', 'technika', 'bron'],
+    'opancerzony_balmorra' => ['nazwa' => 'Frachtowiec opancerzony Balmorra', 'typ' => 'sredni', 'ladownosc_t' => 24000, 'cena_kr' => 11000000, 'utrzymanie_kr_doba' => 8500, 'ladowanie_t_h' => 14000, 'hipernaped' => 2, 'od_roku' => 2, 'kategorie' => ['przemysl', 'technika', 'bron', 'pojazdy'],
         'stocznie' => ['Balmorra' => 1.0],
         'opis' => 'Tania tona, ale tylko wyroby przemysłu, technika i broń.'],
-    'frachtowiec_fondor' => ['nazwa' => 'Szybki frachtowiec Fondor', 'typ' => 'sredni', 'ladownosc_t' => 15000, 'cena_kr' => 135000000, 'utrzymanie_kr_doba' => 24000, 'ladowanie_t_h' => 12000, 'hipernaped' => 1, 'od_roku' => 3, 'kategorie' => null,
+    'frachtowiec_fondor' => ['nazwa' => 'Szybki frachtowiec Fondor', 'typ' => 'sredni', 'ladownosc_t' => 15000, 'cena_kr' => 16900000, 'utrzymanie_kr_doba' => 12000, 'ladowanie_t_h' => 12000, 'hipernaped' => 1, 'od_roku' => 3, 'kategorie' => null,
         'stocznie' => ['Fondor' => 1.0],
         'opis' => 'Prawie dwa razy większy od Gozanti przy tym samym napędzie.'],
-    'gozanti_c' => ['nazwa' => 'Gozanti (krążownik transportowy)', 'typ' => 'sredni', 'ladownosc_t' => 8000, 'cena_kr' => 60000000, 'utrzymanie_kr_doba' => 15000, 'ladowanie_t_h' => 8000, 'hipernaped' => 1, 'od_roku' => 5, 'kategorie' => null,
+    'gozanti_c' => ['nazwa' => 'Gozanti (krążownik transportowy)', 'typ' => 'sredni', 'ladownosc_t' => 8000, 'cena_kr' => 7500000, 'utrzymanie_kr_doba' => 7500, 'ladowanie_t_h' => 8000, 'hipernaped' => 1, 'od_roku' => 5, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0, 'Lothal' => 1.07],
         'opis' => 'Uzbrojony i szybki — na niebezpieczne szlaki.'],
     // — ciężkie —
-    'kontenerowiec_kdy' => ['nazwa' => 'Kontenerowiec KDY', 'typ' => 'ciezki', 'ladownosc_t' => 45000, 'cena_kr' => 220000000, 'utrzymanie_kr_doba' => 38000, 'ladowanie_t_h' => 35000, 'hipernaped' => 1.5, 'od_roku' => 0, 'kategorie' => ['przemysl', 'technika', 'surowiec'],
+    'xiytiar' => ['nazwa' => 'Xiytiar (transportowiec TransGalMeg)', 'typ' => 'ciezki', 'ladownosc_t' => 50000, 'cena_kr' => 16200000, 'utrzymanie_kr_doba' => 20000, 'ladowanie_t_h' => 18000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => null,
+        'stocznie' => ['Eriadu' => 1.0, 'Rendili' => 1.05], 'uzbrojenie' => 1, 'skrytki_t' => 0,
+        'opis' => 'Tani duży transportowiec. Wolny i rzadko odnawiany.'],
+    'drzewowiec' => ['nazwa' => 'Masowiec budowlany', 'typ' => 'ciezki', 'ladownosc_t' => 110000, 'cena_kr' => 24400000, 'utrzymanie_kr_doba' => 19000, 'ladowanie_t_h' => 45000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['budownictwo', 'surowiec'],
+        'stocznie' => ['Bilbringi' => 1.0, 'Eriadu' => 1.03], 'uzbrojenie' => 0, 'skrytki_t' => 0,
+        'opis' => 'Permabeton, drewno, prefabrykaty i surowce.'],
+    'bff1' => ['nazwa' => 'BFF-1 (masowiec koreliański)', 'typ' => 'ciezki', 'ladownosc_t' => 95000, 'cena_kr' => 33800000, 'utrzymanie_kr_doba' => 23500, 'ladowanie_t_h' => 32000, 'hipernaped' => 2, 'od_roku' => 2, 'kategorie' => null,
+        'stocznie' => ['Corellia' => 1.0, 'Fondor' => 1.06], 'uzbrojenie' => 1, 'skrytki_t' => 0,
+        'opis' => 'Kontenerowy masowiec CEC z szybkim przeładunkiem.'],
+    'kontenerowiec_kdy' => ['nazwa' => 'Kontenerowiec KDY', 'typ' => 'ciezki', 'ladownosc_t' => 45000, 'cena_kr' => 27500000, 'utrzymanie_kr_doba' => 19000, 'ladowanie_t_h' => 35000, 'hipernaped' => 1.5, 'od_roku' => 0, 'kategorie' => ['przemysl', 'technika', 'surowiec', 'budownictwo', 'pojazdy'],
         'stocznie' => ['Kuat' => 1.0],
         'opis' => 'Dostawca wielkich stoczni: metale, podzespoły i sprzęt, szybciej niż Action IV.'],
-    'neutron_star' => ['nazwa' => 'Neutron Star (krążownik masowy)', 'typ' => 'ciezki', 'ladownosc_t' => 60000, 'cena_kr' => 185000000, 'utrzymanie_kr_doba' => 48000, 'ladowanie_t_h' => 22000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'neutron_star' => ['nazwa' => 'Neutron Star (krążownik masowy)', 'typ' => 'ciezki', 'ladownosc_t' => 60000, 'cena_kr' => 23100000, 'utrzymanie_kr_doba' => 24000, 'ladowanie_t_h' => 22000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Rendili' => 1.0],
         'opis' => 'Starszy kadłub: tani przy zakupie, drogi w utrzymaniu.'],
-    'action4' => ['nazwa' => 'Action IV (transportowiec)', 'typ' => 'ciezki', 'ladownosc_t' => 75000, 'cena_kr' => 250000000, 'utrzymanie_kr_doba' => 45000, 'ladowanie_t_h' => 25000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
+    'action4' => ['nazwa' => 'Action IV (transportowiec)', 'typ' => 'ciezki', 'ladownosc_t' => 75000, 'cena_kr' => 31200000, 'utrzymanie_kr_doba' => 22500, 'ladowanie_t_h' => 25000, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0, 'Rendili' => 1.08, 'Coruscant' => 1.15],
         'opis' => 'Masowiec CEC — kręgosłup handlu galaktycznego.'],
-    'masowiec_zbozowy' => ['nazwa' => 'Masowiec zbożowy', 'typ' => 'ciezki', 'ladownosc_t' => 90000, 'cena_kr' => 165000000, 'utrzymanie_kr_doba' => 34000, 'ladowanie_t_h' => 40000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['zywnosc', 'rolnictwo'],
+    'masowiec_zbozowy' => ['nazwa' => 'Masowiec zbożowy', 'typ' => 'ciezki', 'ladownosc_t' => 90000, 'cena_kr' => 20600000, 'utrzymanie_kr_doba' => 17000, 'ladowanie_t_h' => 40000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['zywnosc', 'rolnictwo'],
         'stocznie' => ['Lothal' => 0.95, 'Eriadu' => 1.0],
         'opis' => 'Wolny silos dla planet, które same się nie wyżywią. Tylko żywność i płody rolne.'],
-    'botajef' => ['nazwa' => 'Barka rudowa Botajef', 'typ' => 'ciezki', 'ladownosc_t' => 200000, 'cena_kr' => 400000000, 'utrzymanie_kr_doba' => 70000, 'ladowanie_t_h' => 40000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['surowiec'],
+    'botajef' => ['nazwa' => 'Barka rudowa Botajef', 'typ' => 'ciezki', 'ladownosc_t' => 200000, 'cena_kr' => 50000000, 'utrzymanie_kr_doba' => 35000, 'ladowanie_t_h' => 40000, 'hipernaped' => 3, 'od_roku' => 0, 'kategorie' => ['surowiec'],
         'stocznie' => ['Bilbringi' => 1.0, 'Fondor' => 1.06, 'Kuat' => 1.1],
         'opis' => 'Powolna, ogromna. Tylko surowce.'],
-    'masowiec_rendili' => ['nazwa' => 'Masowiec Rendili', 'typ' => 'ciezki', 'ladownosc_t' => 130000, 'cena_kr' => 285000000, 'utrzymanie_kr_doba' => 58000, 'ladowanie_t_h' => 28000, 'hipernaped' => 3, 'od_roku' => 1, 'kategorie' => null,
+    'masowiec_rendili' => ['nazwa' => 'Masowiec Rendili', 'typ' => 'ciezki', 'ladownosc_t' => 130000, 'cena_kr' => 35600000, 'utrzymanie_kr_doba' => 29000, 'ladowanie_t_h' => 28000, 'hipernaped' => 3, 'od_roku' => 1, 'kategorie' => null,
         'stocznie' => ['Rendili' => 1.0],
         'opis' => 'Najtańsza tona wśród ciężkich statków na każdy ładunek, ale wolny skok.'],
-    'holownik_bilbringi' => ['nazwa' => 'Holownik kontenerowy Bilbringi', 'typ' => 'ciezki', 'ladownosc_t' => 240000, 'cena_kr' => 360000000, 'utrzymanie_kr_doba' => 75000, 'ladowanie_t_h' => 60000, 'hipernaped' => 4, 'od_roku' => 2, 'kategorie' => ['surowiec', 'przemysl'],
+    'holownik_bilbringi' => ['nazwa' => 'Holownik kontenerowy Bilbringi', 'typ' => 'ciezki', 'ladownosc_t' => 240000, 'cena_kr' => 45000000, 'utrzymanie_kr_doba' => 37500, 'ladowanie_t_h' => 60000, 'hipernaped' => 4, 'od_roku' => 2, 'kategorie' => ['surowiec', 'przemysl', 'budownictwo'],
         'stocznie' => ['Bilbringi' => 1.0],
         'opis' => 'Ciągnie sznur kontenerów: ogromny ładunek, najwolniejszy skok w katalogu.'],
-    'action6' => ['nazwa' => 'Action VI (barka towarowa)', 'typ' => 'ciezki', 'ladownosc_t' => 100000, 'cena_kr' => 320000000, 'utrzymanie_kr_doba' => 55000, 'ladowanie_t_h' => 30000, 'hipernaped' => 2, 'od_roku' => 3, 'kategorie' => null,
+    'action6' => ['nazwa' => 'Action VI (barka towarowa)', 'typ' => 'ciezki', 'ladownosc_t' => 100000, 'cena_kr' => 40000000, 'utrzymanie_kr_doba' => 27500, 'ladowanie_t_h' => 30000, 'hipernaped' => 2, 'od_roku' => 3, 'kategorie' => null,
         'stocznie' => ['Corellia' => 1.0],
         'opis' => 'Nowsza, większa wersja Action IV.'],
-    'supertankowiec' => ['nazwa' => 'Supertankowiec Fondor', 'typ' => 'ciezki', 'ladownosc_t' => 140000, 'cena_kr' => 310000000, 'utrzymanie_kr_doba' => 62000, 'ladowanie_t_h' => 90000, 'hipernaped' => 2.5, 'od_roku' => 4, 'kategorie' => ['paliwo'],
+    'supertankowiec' => ['nazwa' => 'Supertankowiec Fondor', 'typ' => 'ciezki', 'ladownosc_t' => 140000, 'cena_kr' => 38800000, 'utrzymanie_kr_doba' => 31000, 'ladowanie_t_h' => 90000, 'hipernaped' => 2.5, 'od_roku' => 4, 'kategorie' => ['paliwo'],
         'stocznie' => ['Fondor' => 1.0],
         'opis' => 'Prawie pięć tankowców w jednym kadłubie. Tylko paliwa.'],
-    'rudowiec_kdy' => ['nazwa' => 'Rudowiec stoczniowy KDY', 'typ' => 'ciezki', 'ladownosc_t' => 350000, 'cena_kr' => 950000000, 'utrzymanie_kr_doba' => 140000, 'ladowanie_t_h' => 100000, 'hipernaped' => 2, 'od_roku' => 6, 'kategorie' => ['surowiec'],
+    'rudowiec_kdy' => ['nazwa' => 'Rudowiec stoczniowy KDY', 'typ' => 'ciezki', 'ladownosc_t' => 350000, 'cena_kr' => 118800000, 'utrzymanie_kr_doba' => 70000, 'ladowanie_t_h' => 100000, 'hipernaped' => 2, 'od_roku' => 6, 'kategorie' => ['surowiec'],
         'stocznie' => ['Kuat' => 1.0],
         'opis' => 'Największy statek w katalogu, zbudowany do zaopatrywania stoczni Kuat. Tylko surowce.'],
-    'star_galleon' => ['nazwa' => 'Star Galleon (uzbrojony transportowiec)', 'typ' => 'ciezki', 'ladownosc_t' => 100000, 'cena_kr' => 490000000, 'utrzymanie_kr_doba' => 90000, 'ladowanie_t_h' => 50000, 'hipernaped' => 1.5, 'od_roku' => 8, 'kategorie' => null,
+    'star_galleon' => ['nazwa' => 'Star Galleon (uzbrojony transportowiec)', 'typ' => 'ciezki', 'ladownosc_t' => 100000, 'cena_kr' => 61200000, 'utrzymanie_kr_doba' => 45000, 'ladowanie_t_h' => 50000, 'hipernaped' => 1.5, 'od_roku' => 8, 'kategorie' => null,
         'stocznie' => ['Kuat' => 1.0],
         'opis' => 'Szybszy i sprawniej ładowany niż Action VI, ale kosztowny.'],
 ];
 
 // Stocznie: planety, w których można kupić statek (dok w OpenTTD). Ofertę każdej wyznacza TTD_KLASY[…]['stocznie'].
-const TTD_STOCZNIE = ['Kuat', 'Corellia', 'Fondor', 'Sluis Van', 'Rendili', 'Bilbringi', 'Balmorra', 'Eriadu', 'Lothal', 'Coruscant'];
+const TTD_STOCZNIE = ['Kuat', 'Corellia', 'Fondor', 'Sluis Van', 'Rendili', 'Bilbringi', 'Balmorra', 'Eriadu', 'Lothal', 'Coruscant', 'Nubia', 'Sullust'];
 
 // Rok gry teraz: rok kalendarza (czas polski) − 2010; w instancji od Proklamacji zaczyna się od 0.
 function ttd_rok(): int
@@ -561,20 +635,35 @@ function ttd_rok(): int
     return (int) date('Y', czas_teraz()) - 2010;
 }
 
-// Cena statku w danej stoczni (katalogowa × mnożnik stoczni, do 10 tys. kr); null — ta stocznia go nie sprzedaje.
-function ttd_cena_statku(array $klasa, string $stocznia): ?int
+// Kategorie ładunku statku: z katalogu klasy (kupione wcześniej statki też dostają nowe kategorie), inaczej z floty firmy.
+function ttd_kategorie_statku(array $s): ?array
 {
-    $m = $klasa['stocznie'][$stocznia] ?? null;
-    return $m === null ? null : (int) (round($klasa['cena_kr'] * $m / 10000) * 10000);
+    $k = isset(TTD_KLASY[$s['klasa'] ?? '']) ? TTD_KLASY[$s['klasa']]['kategorie'] : ($s['kategorie'] ?? null);
+    return is_array($k) ? $k : null;
+}
+
+// Utrzymanie statku z katalogu klasy (także kupionego przed zmianą cennika), inaczej zapisane we flocie.
+function ttd_utrzymanie_statku(array $s): float
+{
+    return (float) (TTD_KLASY[$s['klasa'] ?? '']['utrzymanie_kr_doba'] ?? $s['utrzymanie_kr_doba'] ?? 0);
 }
 
 function ttd_katalog(): array
 {
     $rok = ttd_rok();
     $w = [];
+    $d = ttd_swiat();
+    $plac = [];
+    foreach ($d['rynek'] ?? [] as $o) $plac[$o['klasa']][$o['st']] = ($plac[$o['klasa']][$o['st']] ?? 0) + 1;
     foreach (TTD_KLASY as $kod => $k) {
         $ceny = [];
-        foreach (array_keys($k['stocznie']) as $st) $ceny[$st] = ttd_cena_statku($k, $st);
+        $dni = [];
+        foreach (array_keys($k['stocznie']) as $st) {
+            $ceny[$st] = ttd_cena_rynkowa($kod, $st, $d); // cena na dziś: zależy od liczby statków w galaktyce
+            if ($d) $dni[$st] = ttd_dni_zamowienia($d, $st, $kod);
+        }
+        // na_placu: sztuki do kupienia od ręki; dni_budowy: czas zamówienia; skup_kr: za tyle stocznie odkupią statek
+        $k += ['na_placu' => (object) ($plac[$kod] ?? []), 'dni_budowy' => (object) $dni, 'skup_kr' => ttd_cena_skupu($kod)];
         $k['stocznie'] = $ceny; // dla mapy: stocznia => cena w kr
         $w[] = ['kod' => $kod] + $k + ['dostepny' => $rok >= $k['od_roku']];
     }
@@ -603,7 +692,7 @@ function ttd_firmy_stan(array $u): array
             'kredyt' => (int) ($f['dane']['ttd']['kredyt'] ?? 0), 'siedziba' => $f['dane']['ttd']['siedziba'] ?? null,
             'flota' => array_map(fn($s) => ['id' => (string) ($s['id'] ?? ''), 'nazwa' => (string) ($s['nazwa'] ?? ''), 'klasa' => $s['klasa'] ?? null,
                 'ladownosc_t' => (float) ($s['ladownosc'] ?? 0), 'stan' => (string) ($s['stan'] ?? ''), 'planeta' => $s['planeta'] ?? null,
-                'hipernaped' => $s['hipernaped'] ?? null], $f['dane']['flota'] ?? [])];
+                'hipernaped' => $s['hipernaped'] ?? null, 'najem' => ttd_najety((string) ($s['id'] ?? ''))['klucz'] ?? null], $f['dane']['flota'] ?? [])];
     }
     return $w;
 }
@@ -625,7 +714,7 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
             $u = wymagaj_logowania();
             ttd_rozlicz();
             odpowiedz(['firmy' => ttd_firmy_stan($u), 'zalozona' => (bool) ttd_firma_zalozyciela((string) $u['id']), 'rok' => ttd_rok(),
-                'katalog' => ttd_katalog(), 'stocznie' => TTD_STOCZNIE,
+                'katalog' => ttd_katalog(), 'stocznie' => TTD_STOCZNIE, 'swiat' => ttd_swiat_stan((string) (array_key_first(ttd_moje_firmy($u)) ?? '')),
                 'kredyt' => ['start' => TTD_KREDYT_START, 'maks' => TTD_KREDYT_MAKS, 'krok' => TTD_KREDYT_KROK, 'procent_rok' => TTD_KREDYT_PROCENT_ROK]]);
 
         case 'ttd_firma_zaloz':
@@ -642,7 +731,7 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
                 }
                 $nowa = ['id' => id(), 'nazwa' => $nazwa, 'profil' => 'transport', 'czlonkowie' => [['uid' => $uid, 'rola' => 'wlasciciel']],
                     'dane' => firma_dane_puste('transport') + ['ttd' => ['zalozyciel' => $uid, 'zalozono' => czas_teraz(),
-                        'siedziba' => $siedziba['nazwa'], 'kredyt' => TTD_KREDYT_START]]];
+                        'siedziba' => $siedziba['nazwa'], 'kredyt' => TTD_KREDYT_START, 'skala' => TTD_SKALA]]];
                 $wszystko['firmy'][] = $nowa;
                 return $nowa['id'];
             }, firmy_puste());
@@ -687,7 +776,10 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
             if (ttd_rok() < $klasa['od_roku']) blad('Stocznie sprzedają ten statek dopiero od roku ' . $klasa['od_roku'] . '.');
             $stocznia = ttd_planeta((string) ($w['stocznia'] ?? ''), $u);
             if (!in_array($stocznia['nazwa'], TTD_STOCZNIE, true)) blad('Na tej planecie nie ma stoczni sprzedającej statki.');
-            $cena = ttd_cena_statku($klasa, $stocznia['nazwa']);
+            ttd_rozlicz();
+            if (!ttd_swiat()) blad('Rynek statków jeszcze nie działa. Spróbuj za chwilę.');
+            $cena = ttd_cena_rynkowa($kod, $stocznia['nazwa']);
+            $zamow = !empty($w['zamow']);
             if ($cena === null) blad('Stocznia ' . $stocznia['nazwa'] . ' nie sprzedaje tego statku. Kupisz go tu: ' . implode(', ', array_keys($klasa['stocznie'])) . '.');
             $nazwa = mb_substr(trim((string) ($w['nazwa'] ?? '')), 0, 80) ?: $klasa['nazwa'];
             if (!isset(ttd_moje_firmy($u)[$fid])) blad('Nie zarządzasz tą firmą.', 403);
@@ -695,16 +787,19 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
             $klucz = 'f:' . $fid;
             $nazwy = bank_wlasciciele();
             $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, $klucz, $cena, 'Stocznia ' . $stocznia['nazwa'],
-                'Zakup statku: ' . $klasa['nazwa'], $nazwy), bank_pusty());
+                ($zamow ? 'Zamówienie statku: ' : 'Zakup statku: ') . $klasa['nazwa'], $nazwy), bank_pusty());
             if ($wynik !== 'ok') blad('Na rachunku firmy brakuje środków (cena: ' . number_format($cena, 0, ',', ' ') . ' kr). Weź kredyt.');
-            $s = ['id' => id(), 'nazwa' => $nazwa, 'klasa' => $kod, 'ladownosc' => (int) $klasa['ladownosc_t'], 'stan' => 'sprawny',
-                'lokalizacja' => '', 'kapitan' => '', 'planeta' => $stocznia['nazwa'], 'hipernaped' => $klasa['hipernaped'],
-                'utrzymanie_kr_doba' => $klasa['utrzymanie_kr_doba'], 'kategorie' => $klasa['kategorie'],
-                'cena_zakupu' => $cena, 'kupiono' => czas_teraz()];
+            $s = ttd_statek_nowy($kod, $nazwa, $stocznia['nazwa'], $cena, czas_teraz());
+            $zwrot = fn() => zmien('bank', fn(&$bank) => bank_uznaj($bank, $klucz, $cena, 'Stocznia ' . $stocznia['nazwa'], 'Zwrot: zakup nieudany', $nazwy), bank_pusty());
+            try {
+                $r = ttd_statek_z_rynku($kod, $stocznia['nazwa'], $fid, $nazwa, $cena, $zamow);
+            } catch (Throwable $e) { $zwrot(); throw $e; }
+            if (!$r['ok']) { $zwrot(); blad('Na placu stoczni ' . $stocznia['nazwa'] . ' nie ma teraz tego statku. Zamów budowę.'); }
+            if ($zamow) odpowiedz(['ok' => true, 'zamowiono' => true, 'dni' => $r['dni'], 'nazwa' => $nazwa, 'firmy' => ttd_firmy_stan($u)]);
             try {
                 ttd_zmien_firme($u, $fid, function (&$f) use ($s) { $f['dane']['flota'][] = $s; });
             } catch (Throwable $e) {
-                zmien('bank', fn(&$bank) => bank_uznaj($bank, $klucz, $cena, 'Stocznia ' . $stocznia['nazwa'], 'Zwrot: zakup nieudany', $nazwy), bank_pusty());
+                $zwrot();
                 throw $e;
             }
             odpowiedz(['ok' => true, 'statek' => $s, 'firmy' => ttd_firmy_stan($u)]);
@@ -792,7 +887,7 @@ function ttd_port_jakosc(string $planeta): int
                 $j = max($j, (int) $q->fetchColumn());
             } catch (Throwable $e) { /* bez tabeli hangarów */ }
         }
-        $q = $db->prepare("SELECT COALESCE(SUM(produkcja_t_doba + zuzycie_t_doba), 0) FROM gosp_rynek WHERE LOWER(planeta) = LOWER(?) AND obieg = 'oficjalny_hurt'");
+        $q = $db->prepare("SELECT COALESCE(SUM(produkcja_t_doba + zuzycie_t_doba), 0) FROM gosp_rynek WHERE planeta = ? AND obieg = 'oficjalny_hurt'");
         $q->execute([$planeta]);
         $obrot = (float) $q->fetchColumn();
         $j = max($j, $obrot >= 50e6 ? 5 : ($obrot >= 10e6 ? 4 : ($obrot >= 2e6 ? 3 : ($obrot >= 2e5 ? 2 : 1))));
@@ -810,7 +905,7 @@ function ttd_magazyn(string $planeta, string $towar, int $t): array
     $r = ttd_rynek($planeta, $towar);
     $zapas = ttd_zapas($planeta, $towar, $t);
     $baza = $r['prod'] > 0 ? 2 * $r['prod'] : 0.5 * $r['obrot'];
-    return ['dostepne_t' => max(0.0, $baza + $zapas), 'uzupelnianie_t_doba' => max($r['prod'], 0.1 * $r['obrot'], 100.0)];
+    return ['dostepne_t' => max(0.0, $baza + $zapas), 'uzupelnianie_t_doba' => max($r['prod'], 0.1 * $r['obrot'], 0.05 * $r['prog'])];
 }
 
 // Czas w porcie: odprawa + przeładunek (tonaż / wydajność klasy statku × jakość portu), przy załadunku także
@@ -875,10 +970,12 @@ function ttd_noga(array $t, int $noga): array
 // Ceny przewozu w chwili $t: kupno na A, sprzedaż na B (w handlu z Negocjacjami kapitana) i najwyższa opłata frachtu.
 function ttd_ceny_nogi(array $n, array $bon, int $t): array
 {
-    $cA = ttd_cena(ttd_rynek((string) $n['a_nazwa'], (string) $n['towar']), ttd_zapas((string) $n['a_nazwa'], (string) $n['towar'], $t));
-    $cB = ttd_cena(ttd_rynek((string) $n['b_nazwa'], (string) $n['towar']), ttd_zapas((string) $n['b_nazwa'], (string) $n['towar'], $t));
-    $maks = (TTD_FRACHT_UDZIAL + $bon['fracht']) * max(0, $cB - $cA);
-    if ($n['tryb'] !== 'fracht') { $cA = round($cA * (1 - $bon['cena']), 2); $cB = round($cB * (1 + $bon['cena']), 2); }
+    // Cena średnia całego ładunku: kupowanie podnosi ją w trakcie załadunku, sprzedaż obniża — stąd pół ładunku.
+    $pol = max(0, (float) ($n['ilosc_t'] ?? 0)) / 2;
+    $cA = ttd_cena(ttd_rynek((string) $n['a_nazwa'], (string) $n['towar'], $t), ttd_zapas((string) $n['a_nazwa'], (string) $n['towar'], $t) - $pol);
+    $cB = ttd_cena(ttd_rynek((string) $n['b_nazwa'], (string) $n['towar'], $t), ttd_zapas((string) $n['b_nazwa'], (string) $n['towar'], $t) + $pol);
+    $maks = round((TTD_FRACHT_UDZIAL + $bon['fracht']) * max(0, $cB - $cA), 2);
+    if ($n['tryb'] !== 'fracht') $cB = round($cB + $bon['cena'] * max(0, $cB - $cA), 2);
     return ['a' => $cA, 'b' => $cB, 'maks' => $maks];
 }
 
@@ -960,27 +1057,66 @@ function ttd_trasa_pelna(int $id): ?array
 
 // Rynek planety dla towaru: cena lokalna, dobowa produkcja, zużycie i obrót. Rozwój planety (ttd_rozwoj) powiększa
 // produkcję i zużycie — większe magazyny i chłonniejszy rynek. Bez wiersza rynku — cena bazowa, mały obrót.
-function ttd_rynek(string $planeta, string $towar): array
+// Cenę porusza też kurs towaru na giełdzie CDEX w dniu chwili $t ('kurs', api/gielda.php: gielda_mnoznik_towaru).
+function ttd_rynek(string $planeta, string $towar, ?int $t = null): array
 {
     $r = ttd_rynek_bazowy($planeta, $towar);
     $m = 1 + ttd_rozwoj($planeta);
-    return ['cena' => $r['cena'], 'obrot' => $r['obrot'] * $m, 'prod' => $r['prod'] * $m, 'zuz' => $r['zuz'] * $m];
+    $kurs = gielda_mnoznik_towaru($towar, $t);
+    return ttd_rynek_ceny($r['baza'], $r['indeks'], $r['prod'], $r['zuz'], $kurs, ttd_premia_stoczni($planeta, $towar))
+        + ['kurs' => $kurs, 'prog' => $r['prog'], 'obrot' => $r['obrot'] * $m, 'prod' => $r['prod'] * $m, 'zuz' => $r['zuz'] * $m];
 }
 
-function ttd_rynek_bazowy(string $planeta, string $towar): array
+// SKALA ZAROBKÓW. Miara: 17 000 kr za czarter Tatooine–Alderaan to dla lekkiego frachtowca bardzo dużo, zwykły kurs daje kilka tysięcy.
+// Różnica cen między planetami to zapłata za przewóz, a nie procent ceny towaru: 'marza' (kr/t) rośnie wolniej niż cena bazowa.
+// Eksporter sprzedaje o jedną marżę taniej, importer kupuje o jedną drożej, daleki od producentów (indeks ponad 1,3) — do dwóch.
+// Gdy w galaktyce brakuje statków, marże są większe (ttd_niedobor_marza). $premia: stocznia bez metalu płaci za niego więcej.
+// 'glebia' (t) — głębokość rynku: tyle ton dostawy albo zakupu przesuwa cenę o pół marży. Drogich towarów rynek bierze mało.
+const TTD_MARZA = 0.071;
+const TTD_MARZA_POTEGA = 0.57;
+const TTD_GLEBIA_KR = 40000000;
+
+function ttd_rynek_ceny(float $baza, float $indeks, float $prod, float $zuz, float $kurs, float $premia = 0.0): array
+{
+    $baza = max(1.0, $baza);
+    $obrot = $prod + $zuz;
+    $marza = TTD_MARZA * $baza ** TTD_MARZA_POTEGA * ttd_niedobor_marza();
+    $poziom = $obrot > 0 ? ($zuz - $prod) / $obrot + max(0.0, min(1.0, $indeks - 1.3)) : 0.0;
+    $poziom += $premia;
+    $wielkosc = max(0.25, min(5.0, sqrt($obrot * $baza / 1e8)));
+    return ['cena' => $baza * $kurs + $marza * $poziom, 'baza' => $baza * $kurs, 'marza' => $marza, 'poziom' => $poziom, 'glebia' => TTD_GLEBIA_KR / $baza * $wielkosc];
+}
+
+// Obieg rynku (gosp_rynek.obieg). Czarny rynek dostanie własny obieg i własne wiersze cen — wtedy podaje się go tutaj.
+const TTD_OBIEG = 'oficjalny_hurt';
+const TTD_PROG_RYNKU_T = 2000.0; // najmniejszy „obrót” w cenie z zapasem; drogie towary mają własny (gosp_towary.prog_rynku_t)
+
+function ttd_prog_rynku(string $towar): float
+{
+    static $w = null;
+    if ($w === null) {
+        $w = [];
+        if (gielda_towary_powiazane()) $w = array_column(polaczenie_bazy()->query('SELECT kod, prog_rynku_t FROM gosp_towary WHERE prog_rynku_t > 0')->fetchAll(PDO::FETCH_ASSOC), 'prog_rynku_t', 'kod');
+    }
+    return (float) ($w[$towar] ?? TTD_PROG_RYNKU_T);
+}
+
+function ttd_rynek_bazowy(string $planeta, string $towar, string $obieg = TTD_OBIEG): array
 {
     static $pamiec = [];
-    $k = mb_strtolower($planeta) . '|' . $towar;
+    $k = mb_strtolower($planeta) . '|' . $towar . '|' . $obieg;
+    $prog = ttd_prog_rynku($towar);
     if (isset($pamiec[$k])) return $pamiec[$k];
     $db = polaczenie_bazy();
-    $q = $db->prepare("SELECT cena_kr_t, produkcja_t_doba, zuzycie_t_doba FROM gosp_rynek WHERE LOWER(planeta) = LOWER(?) AND towar = ? AND obieg = 'oficjalny_hurt'");
-    $q->execute([$planeta, $towar]);
-    $r = $q->fetch(PDO::FETCH_ASSOC);
-    if ($r && (float) $r['cena_kr_t'] > 0) return $pamiec[$k] = ['cena' => (float) $r['cena_kr_t'], 'obrot' => (float) $r['produkcja_t_doba'] + (float) $r['zuzycie_t_doba'],
-        'prod' => (float) $r['produkcja_t_doba'], 'zuz' => (float) $r['zuzycie_t_doba']];
     $q = $db->prepare('SELECT cena_bazowa_kr_t FROM gosp_towary WHERE kod = ?');
     $q->execute([$towar]);
-    return $pamiec[$k] = ['cena' => max(1.0, (float) $q->fetchColumn()), 'obrot' => 0.0, 'prod' => 0.0, 'zuz' => 0.0];
+    $baza = max(1.0, (float) $q->fetchColumn());
+    $q = $db->prepare("SELECT cena_kr_t, cena_indeks, produkcja_t_doba, zuzycie_t_doba FROM gosp_rynek WHERE planeta = ? AND towar = ? AND obieg = ?");
+    $q->execute([$planeta, $towar, $obieg]);
+    $r = $q->fetch(PDO::FETCH_ASSOC);
+    if ($r && (float) $r['cena_kr_t'] > 0) return $pamiec[$k] = ['baza' => $baza, 'indeks' => (float) $r['cena_indeks'], 'obrot' => (float) $r['produkcja_t_doba'] + (float) $r['zuzycie_t_doba'],
+        'prod' => (float) $r['produkcja_t_doba'], 'zuz' => (float) $r['zuzycie_t_doba'], 'prog' => $prog];
+    return $pamiec[$k] = ['baza' => $baza, 'indeks' => 1.0, 'obrot' => 0.0, 'prod' => 0.0, 'zuz' => 0.0, 'prog' => $prog];
 }
 
 function ttd_zapas(string $planeta, string $towar, int $t): float
@@ -999,7 +1135,7 @@ function ttd_zapas_zmien(string $planeta, string $towar, float $zmiana, int $t):
     $z = round($przed + $zmiana, 1);
     // Archiwum cen (migracja 112): cena tuż przed dostawą/zakupem (koniec wygasania zapasu) i zaraz po niej.
     if (function_exists('archiwum_notuj')) {
-        $r = ttd_rynek($planeta, $towar);
+        $r = ttd_rynek($planeta, $towar, $t);
         archiwum_notuj('rynek', "{$planeta}|{$towar}", $t - 1, ttd_cena($r, $przed));
         archiwum_notuj('rynek', "{$planeta}|{$towar}", $t, ttd_cena($r, $z));
     }
@@ -1007,11 +1143,11 @@ function ttd_zapas_zmien(string $planeta, string $towar, float $zmiana, int $t):
         ON DUPLICATE KEY UPDATE zapas_t = VALUES(zapas_t), czas_s = VALUES(czas_s)')->execute([$planeta, $towar, $z, $t]);
 }
 
-// Cena z zapasem: nadwyżka po dostawach obniża, drenaż po zakupach podnosi (0,4–2,0 ceny lokalnej).
+// Cena z zapasem: nadwyżka po dostawach obniża, drenaż po zakupach podnosi (od −2,5 do +3 marż względem ceny bazowej).
 function ttd_cena(array $rynek, float $zapas): float
 {
-    $skala = max(2000.0, $rynek['obrot']) * 3;
-    return round($rynek['cena'] * max(0.4, min(2.0, 1 - 0.5 * $zapas / $skala)), 2);
+    $poziom = max(-2.5, min(3.0, $rynek['poziom'] - 0.5 * $zapas / $rynek['glebia']));
+    return round(max(0.4 * $rynek['baza'], $rynek['baza'] + $rynek['marza'] * $poziom), 2);
 }
 
 // Księgowanie na rachunku firmy, także poniżej zera (koszty, odsetki). Kwota dodatnia — wpływ, ujemna — wydatek.
@@ -1095,15 +1231,18 @@ function ttd_nazwa_statku(string $fid, string $sid): string
 function ttd_koszty_doby(array $f): array
 {
     $utrzymanie = 0.0;
+    $najem = 0.0;
     foreach ($f['dane']['flota'] ?? [] as $s) {
+        // Kapitan-armator utrzymuje statek sam, firma płaci mu stawkę dobową.
+        if ($a = ttd_najety((string) ($s['id'] ?? ''))) { $najem += $a['stawka']; continue; }
         $kap = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? '')) : null;
-        $utrzymanie += (float) ($s['utrzymanie_kr_doba'] ?? 0) * ($kap['bonusy']['utrzymanie'] ?? 1);
+        $utrzymanie += ttd_utrzymanie_statku($s) * ($kap['bonusy']['utrzymanie'] ?? 1);
     }
-    $pensje = 0.0;
+    $pensje = $najem;
     if (ttd_kapitanowie_dostepni()) {
         $q = polaczenie_bazy()->prepare('SELECT COALESCE(SUM(pensja_kr_doba), 0) FROM ttd_kapitanowie WHERE firma_id = ? AND zwolniony = 0');
         $q->execute([(string) $f['id']]);
-        $pensje = (float) $q->fetchColumn();
+        $pensje += (float) $q->fetchColumn();
     }
     $odsetki = (int) ($f['dane']['ttd']['kredyt'] ?? 0) * TTD_KREDYT_PROCENT_ROK / 100 / TTD_DNI_ROKU;
     return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'razem' => $utrzymanie + $pensje + $odsetki];
@@ -1135,6 +1274,48 @@ function ttd_rozlicz_jesli_trzeba(): void
     ttd_rozlicz();
 }
 
+// MIEJSCE NA PIRATÓW. Ile ton z załadowanych $ilosc statek dowiózł w tym kursie. Dziś zawsze wszystko.
+// Napad zwróci tu mniej (ryzyko z trasy $n i chwili $tk, obrona z TTD_KLASY[…]['uzbrojenie']): firma płaci za cały zakup,
+// a zarabia na tym, co dojechało. Wynik musi zależeć tylko od trasy i $tk, bo rozliczenie może iść ponownie po błędzie.
+function ttd_dostarczone(array $n, ?array $statek, float $ilosc, int $tk): float
+{
+    return $ilosc;
+}
+
+// Przejście firm na nową skalę zarobków, raz na firmę (dane.ttd.skala): kredyt ÷100, pensje kapitanów ÷50, opłaty frachtu
+// wyższe niż teraz płacą odbiorcy — do 90% najwyższej (inaczej statki stanęłyby z ładunkiem). Rachunków nie rusza.
+const TTD_SKALA = 2;
+function ttd_nowa_skala(int $teraz): void
+{
+    $stare = [];
+    foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) if (isset($f['dane']['ttd']) && (int) ($f['dane']['ttd']['skala'] ?? 1) < TTD_SKALA) $stare[(string) $f['id']] = true;
+    if (!$stare) return;
+    $db = polaczenie_bazy();
+    $db->exec('DELETE FROM ttd_zapasy'); // zapasy po dostawach ze starej skali zalałyby nowe, płytsze rynki
+    $trasy = $db->query('SELECT t.*, pa.nazwa AS a_nazwa, pb.nazwa AS b_nazwa FROM ttd_trasy t JOIN mapa_planety pa ON pa.id = t.planeta_a JOIN mapa_planety pb ON pb.id = t.planeta_b')->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($trasy as $t) {
+        if (!isset($stare[(string) $t['firma_id']])) continue;
+        foreach (ttd_powrot($t) ? [0 => 'oplata_kr_t', 1 => 'p_oplata_kr_t'] : [0 => 'oplata_kr_t'] as $nr => $kol) {
+            $n = ttd_noga($t, $nr);
+            if ($n['tryb'] !== 'fracht') continue;
+            $maks = ttd_ceny_nogi($n, ttd_bonusy(null), $teraz)['maks'];
+            if ((float) $n['oplata_kr_t'] > $maks) $db->prepare("UPDATE ttd_trasy SET {$kol} = ? WHERE id = ?")->execute([max(0.01, round(0.9 * $maks, 2)), (int) $t['id']]);
+        }
+    }
+    if (ttd_kapitanowie_dostepni()) {
+        $q = $db->prepare('UPDATE ttd_kapitanowie SET pensja_kr_doba = GREATEST(1, ROUND(pensja_kr_doba / 50)) WHERE firma_id = ?');
+        foreach (array_keys($stare) as $fid) $q->execute([(string) $fid]);
+        ttd_kapitan_pamiec_wyczysc();
+    }
+    zmien('firmy', function (&$wszystko) use ($stare) {
+        foreach ($wszystko['firmy'] as &$f) {
+            if (!isset($stare[(string) $f['id']])) continue;
+            $f['dane']['ttd']['kredyt'] = (int) round((int) ($f['dane']['ttd']['kredyt'] ?? 0) / 100);
+            $f['dane']['ttd']['skala'] = TTD_SKALA;
+        }
+    }, firmy_puste());
+}
+
 // Rozliczenie wszystkiego, co minęło do teraz: kursy aktywnych tras i koszty firm. Raz na żądanie.
 function ttd_rozlicz(): void
 {
@@ -1146,6 +1327,7 @@ function ttd_rozlicz(): void
     $wlasna = !$db->inTransaction();
     if ($wlasna) $db->beginTransaction();
     try {
+        ttd_nowa_skala($teraz);
         // Kapitanowie premium czekający w portach wchodzą na pokład, gdy ich statek był w tym porcie (migracja 108).
         if (ttd_kol_poklad()) ttd_kapitanowie_zaokretuj($teraz);
         $trasy = $db->query("SELECT t.*, pa.nazwa AS a_nazwa, pb.nazwa AS b_nazwa, pa.x AS ax, pa.y AS ay, pb.x AS bx, pb.y AS by_ FROM ttd_trasy t
@@ -1155,6 +1337,7 @@ function ttd_rozlicz(): void
         $saldo = [];
         $ksiegi = []; // klucz rachunku => [[kwota, strona, tytul], ...]
         $wstrzymane = [];
+        $metal = []; // dostawy dla stoczni, zapisane po zatwierdzeniu kursów
         $kolP = ttd_kol_powrot();
         $insK = $db->prepare('INSERT INTO ttd_kursy (trasa_id, koniec_s, ilosc_t, cena_a, cena_b, przychod, koszt, uwagi' . ($kolP ? ', powrot, towar' : '')
             . ') VALUES (?,?,?,?,?,?,?,?' . ($kolP ? ',?,?' : '') . ')');
@@ -1216,33 +1399,34 @@ function ttd_rozlicz(): void
                 // Negocjacje kapitana, który był na pokładzie przy tym kursie: lepsze ceny i większy udział we frachcie.
                 $bon = ttd_kapitan_statku($t['firma_id'], $t['statek_id'], $tk)['bonusy'] ?? ttd_bonusy(null);
                 ['a' => $cA, 'b' => $cB, 'maks' => $maks] = ttd_ceny_nogi($n, $bon, $tk);
-                $przewiezione = $ilosc;
+                $przewiezione = min($ilosc, ttd_dostarczone($n, $statek, $ilosc, $tk));
+                $zaladowane = $ilosc;
                 $uwagi = null;
                 if ($n['tryb'] === 'fracht') {
                     $koszt = 0;
                     if ((float) $n['oplata_kr_t'] > $maks && !ttd_kol_zatrzymaj()) {
                         // Baza bez SQL/016: dawne zachowanie — kurs bez ładunku i bez opłaty.
                         $przewiezione = 0; $przychod = 0;
-                        $uwagi = $kom[$noga] = 'Nadawcy odmówili: opłata ' . round((float) $n['oplata_kr_t']) . ' kr/t, a płacą najwyżej ' . floor($maks) . ' kr/t.';
+                        $uwagi = $kom[$noga] = 'Nadawcy odmówili: opłata ' . number_format((float) $n['oplata_kr_t'], 2, ',', ' ') . ' kr/t, a płacą najwyżej ' . number_format($maks, 2, ',', ' ') . ' kr/t.';
                     } elseif ((float) $n['oplata_kr_t'] > $maks) {
                         // Bez zapłaty nie ma rozładunku: statek stoi z ładunkiem w porcie docelowym (zatrzymaj_po = 'zaplata'), kurs
                         // nierozliczony; każde rozliczenie sprawdza od nowa — po obniżeniu opłaty albo gdy ceny wrócą.
                         $czekaZaplaty = true;
-                        $kom[$noga] = 'Odbiorcy na ' . $n['b_nazwa'] . ' płacą najwyżej ' . number_format(floor($maks), 0, ',', ' ') . ' kr/t, a opłata to '
-                            . number_format(round((float) $n['oplata_kr_t']), 0, ',', ' ') . ' kr/t — statek stoi z ładunkiem. Obniż opłatę albo poczekaj, aż ceny wrócą.';
+                        $kom[$noga] = 'Odbiorcy na ' . $n['b_nazwa'] . ' płacą najwyżej ' . number_format($maks, 2, ',', ' ') . ' kr/t, a opłata to '
+                            . number_format((float) $n['oplata_kr_t'], 2, ',', ' ') . ' kr/t — statek stoi z ładunkiem. Obniż opłatę albo poczekaj, aż ceny wrócą.';
                         break;
                     } else {
                         // Rozładunek = przelew od odbiorców na rachunek firmy: osobny wpis w banku przy każdym rozładunku
                         // (bez scalania), z datą świata — bez przelewu statek się nie rozładowuje (wyżej).
-                        $przychod = (int) round($ilosc * (float) $n['oplata_kr_t']);
+                        $przychod = (int) round($przewiezione * (float) $n['oplata_kr_t']);
                         $ksiegi[$klucz][] = [$przychod, 'Odbiorcy ładunku na ' . $n['b_nazwa'],
-                            "Fracht {$n['a_nazwa']} → {$n['b_nazwa']}: rozładunek " . sl_data_gry($tk) . ', ' . number_format($ilosc, 0, ',', ' ')
-                            . ' t × ' . number_format((float) $n['oplata_kr_t'], 0, ',', ' ') . ' kr/t', false];
+                            "Fracht {$n['a_nazwa']} → {$n['b_nazwa']}: rozładunek " . sl_data_gry($tk) . ', ' . number_format($przewiezione, 0, ',', ' ')
+                            . ' t × ' . number_format((float) $n['oplata_kr_t'], 2, ',', ' ') . ' kr/t', false];
                         $kom[$noga] = null;
                     }
                 } else {
                     $koszt = (int) round($ilosc * $cA);
-                    $przychod = (int) round($ilosc * $cB);
+                    $przychod = (int) round($przewiezione * $cB);
                     if ($saldo[$klucz] < $koszt && $noga) {
                         // Na ładunek powrotny nie starczyło: statek wraca pusty, trasa pracuje dalej.
                         $uwagi = $kom[1] = 'Brak środków na ładunek powrotny (' . number_format($koszt, 0, ',', ' ') . ' kr) — statek wrócił pusty.';
@@ -1258,8 +1442,9 @@ function ttd_rozlicz(): void
                 }
                 if ($przewiezione > 0) {
                     ttd_wklad_kursu($n, $przewiezione, $tk, $przychod - $koszt); // rozwój planet i rankingi
-                    ttd_zapas_zmien($n['a_nazwa'], $n['towar'], -$przewiezione, $tk);
+                    ttd_zapas_zmien($n['a_nazwa'], $n['towar'], -$zaladowane, $tk);
                     ttd_zapas_zmien($n['b_nazwa'], $n['towar'], $przewiezione, $tk);
+                    if (isset(TTD_METALE[$n['towar']], TTD_POCHYLNIE[$n['b_nazwa']])) $metal[] = [$n['b_nazwa'], $n['towar'], $przewiezione];
                 }
                 $saldo[$klucz] += $przychod - $koszt;
                 $sumy[$noga]['p'] += $przychod; $sumy[$noga]['k'] += $koszt; $sumy[$noga]['n']++;
@@ -1397,6 +1582,10 @@ function ttd_rozlicz(): void
             }, firmy_puste());
         }
         if ($wlasna) $db->commit();
+        try {
+            foreach ($metal as [$p, $tw, $ile]) ttd_dostawa_dla_stoczni($p, $tw, $ile);
+            ttd_swiat_krok();
+        } catch (Throwable $e) { dziennik_bledow('ttd_swiat: ' . $e->getMessage() . ' w ' . basename($e->getFile()) . ':' . $e->getLine()); }
     } catch (Throwable $e) {
         if ($wlasna && $db->inTransaction()) $db->rollBack();
         dziennik_bledow('ttd_rozlicz: ' . $e->getMessage() . ' w ' . basename($e->getFile()) . ':' . $e->getLine());
@@ -1608,7 +1797,7 @@ function ttd_pkb_bazowe(string $planeta): float
     $k = mb_strtolower($planeta);
     if (isset($pamiec[$k])) return $pamiec[$k];
     $q = polaczenie_bazy()->prepare("SELECT COALESCE(SUM((produkcja_t_doba + ? * zuzycie_t_doba) * cena_kr_t), 0) FROM gosp_rynek
-        WHERE LOWER(planeta) = LOWER(?) AND obieg = 'oficjalny_hurt'");
+        WHERE planeta = ? AND obieg = 'oficjalny_hurt'");
     $q->execute([PUBL_PRZETWORSTWO, $planeta]);
     return $pamiec[$k] = (float) $q->fetchColumn();
 }
@@ -1645,8 +1834,8 @@ function ttd_wklad_kursu(array $t, float $ilosc, int $tk, int $zysk): void
     $fid = (string) $t['firma_id'];
     $a = (string) $t['a_nazwa'];
     $b = (string) $t['b_nazwa'];
-    $rA = ttd_rynek($a, (string) $t['towar']);
-    $rB = ttd_rynek($b, (string) $t['towar']);
+    $rA = ttd_rynek($a, (string) $t['towar'], $tk);
+    $rB = ttd_rynek($b, (string) $t['towar'], $tk);
     $potrzebne = ttd_wchlon($b, (string) $t['towar'], $ilosc, $rB['zuz'], $tk);
     $przyrost = function (string $planeta, float $wartosc): float {
         $pkb = ttd_pkb_bazowe($planeta);
@@ -1772,7 +1961,7 @@ function ttd_bonusy(?array $umiejetnosci): array
         'skok' => 1 - 0.06 * $r['astronawigacja'],        // do −30% czasu skoku
         'wzlot' => 1 - 0.08 * $r['pilotaz_kosm'],          // do −40% wznoszenia i dolotu
         'ladunek' => 1 - 0.08 * $r['przywodztwo'],         // do −40% załadunku i rozładunku
-        'cena' => 0.015 * $r['negocjacje'],                // handel: kupuje taniej i sprzedaje drożej o 1,5% na rangę
+        'cena' => 0.06 * $r['negocjacje'],                 // handel: różnica cen większa o 6% na rangę
         'fracht' => 0.03 * $r['negocjacje'],               // nadawcy oddają o 3 pkt % więcej różnicy cen na rangę
         'utrzymanie' => 1 - 0.05 * $r['mechanika']];       // do −25% utrzymania statku
 }
@@ -1841,7 +2030,7 @@ function ttd_kapitan_losuj(string $planeta, int $planetaId, int $okres, int $nr)
         'lojalnosc' => 3 + ttd_los($klucz, 's6', 6), 'konspiracja' => 1 + ttd_los($klucz, 's7', 5), 'handel' => 2 * $rB['negocjacje'] + 1 + ttd_los($klucz, 's8', 2)];
     foreach ($ukryte as &$v) $v = max(1, min(10, $v));
     unset($v);
-    $pensja = 800 + 600 * array_sum($rB) + 300 * $poziom;
+    $pensja = 16 + 12 * array_sum($rB) + 6 * $poziom; // kr na dobę
     $pobyt = 1 + ttd_los($klucz, 'pobyt', 3);
     $najlepsza = array_keys($rB, max($rB))[0];
     $opis = ['astronawigacja' => 'Zna skróty przez nadprzestrzeń.', 'pilotaz_kosm' => 'Pewna ręka przy starcie i dokowaniu.',
@@ -1897,7 +2086,7 @@ function ttd_bonusy_opis(array $b): array
     if ($b['skok'] < 1) $w[] = 'skok −' . round((1 - $b['skok']) * 100) . '%';
     if ($b['wzlot'] < 1) $w[] = 'wznoszenie i dolot −' . round((1 - $b['wzlot']) * 100) . '%';
     if ($b['ladunek'] < 1) $w[] = 'załadunek −' . round((1 - $b['ladunek']) * 100) . '%';
-    if ($b['cena'] > 0) $w[] = 'ceny ±' . round($b['cena'] * 100, 1) . '%, fracht +' . round($b['fracht'] * 100) . ' pkt';
+    if ($b['cena'] > 0) $w[] = 'zysk z handlu +' . round($b['cena'] * 100) . '%, fracht +' . round($b['fracht'] * 100) . ' pkt';
     if ($b['utrzymanie'] < 1) $w[] = 'utrzymanie −' . round((1 - $b['utrzymanie']) * 100) . '%';
     return $w;
 }
@@ -2180,6 +2369,7 @@ function ttd_przekotwicz(int $id, int $g): void
 // Kapitan z przydziału: imię i rangi stałe dla statku (z sumy kontrolnej firmy i statku), bez zapisu w bazie.
 function ttd_kapitan_przydzial(string $fid, string $sid): array
 {
+    if ($a = ttd_najety($sid)) return ['osoba_id' => null, 'imie' => $a['imie'], 'pensja_kr_doba' => $a['stawka'], 'premium' => false, 'bonusy' => ttd_bonusy($a['rangi'])];
     $imiona = ['Tarn', 'Vessa', 'Orrin', 'Kaela', 'Drey', 'Mira', 'Juno', 'Brask', 'Hesk', 'Lorra', 'Cade', 'Nyla', 'Fenn', 'Rhee', 'Jorus', 'Talia'];
     $nazwiska = ['Varn', 'Okkar', 'Dellis', 'Rook', 'Sabine', 'Torvin', 'Malk', 'Feyl', 'Arrandas', 'Krell', 'Dunn', 'Voss', 'Hallik', 'Brenn'];
     $h = crc32("kapitan|$fid|$sid");
@@ -2241,6 +2431,30 @@ function ttd_przelicz_trase_statku(string $fid, string $sid): void
     foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $id) ttd_uruchom((int) $id, true);
 }
 
+// Przydział zatrudnionego kapitana do statku ('' — rezerwa). Poprzedni kapitan premium statku schodzi do rezerwy.
+function ttd_kapitan_na_statek(string $fid, int $osoba, string $sid, string $stary): void
+{
+    $db = polaczenie_bazy();
+    if (ttd_kol_poklad()) {
+        // Kapitan wchodzi na pokład dopiero w porcie, w którym czeka — bez przenoszenia statku (ttd_kapitanowie_zaokretuj).
+        if ($stary === $sid) return;
+        $teraz = czas_teraz();
+        ttd_kapitan_zejscie($osoba, $teraz);
+        if ($sid === '') return;
+        $q = $db->prepare('SELECT osoba_id FROM ttd_kapitanowie WHERE firma_id = ? AND statek_id = ? AND zwolniony = 0 AND osoba_id <> ?');
+        $q->execute([$fid, $sid, $osoba]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $inny) ttd_kapitan_zejscie((int) $inny, $teraz);
+        $db->prepare('UPDATE ttd_kapitanowie SET statek_id = ?, przydzielono_s = ?, na_pokladzie_od_s = NULL WHERE osoba_id = ?')->execute([$sid, $teraz, $osoba]);
+        ttd_kapitan_pamiec_wyczysc();
+        ttd_kapitanowie_zaokretuj($teraz);
+        return;
+    }
+    if ($sid !== '') $db->prepare('UPDATE ttd_kapitanowie SET statek_id = NULL WHERE firma_id = ? AND statek_id = ? AND osoba_id <> ?')->execute([$fid, $sid, $osoba]);
+    $db->prepare('UPDATE ttd_kapitanowie SET statek_id = ? WHERE osoba_id = ?')->execute([$sid === '' ? null : $sid, $osoba]);
+    ttd_kapitan_pamiec_wyczysc();
+    foreach (array_unique(array_filter([$stary, $sid])) as $s) ttd_przelicz_trase_statku($fid, $s);
+}
+
 function obsluz_ttd_kapitanowie(string $akcja, bool $post): void
 {
     if (!in_array($akcja, ['ttd_kapitanowie', 'ttd_kapitan_zatrudnij', 'ttd_kapitan_przydziel', 'ttd_kapitan_zwolnij'], true)) return;
@@ -2252,17 +2466,26 @@ function obsluz_ttd_kapitanowie(string $akcja, bool $post): void
     if (!$firma) blad('Nie zarządzasz tą firmą.', 403);
     $siedziba = (string) ($firma['dane']['ttd']['siedziba'] ?? '');
     $db = polaczenie_bazy();
+    if ($akcja !== 'ttd_kapitanowie' && ttd_najety((string) ($w['statek_id'] ?? ''))) blad('Ten statek prowadzi jego właściciel.');
+    // Port: ze wskazanym statkiem — planeta, na której statek stoi (w locie: do której leci), bez statku — siedziba firmy.
+    $portStatku = (string) ($w['statek_id'] ?? '');
+    if ($portStatku !== '' && !ttd_statek_firmy($firma, $portStatku)) blad('Tego statku nie ma we flocie firmy.', 404);
+    $miejsce = $portStatku !== '' ? ttd_port_statku($fid, $portStatku, czas_teraz()) : $siedziba;
     switch ($akcja) {
         case 'ttd_kapitanowie':
-            $port = $siedziba !== '' ? ttd_planeta($siedziba, $u) : null;
+            $port = $miejsce !== '' ? ttd_planeta($miejsce, $u) : null;
             odpowiedz(['port' => $port['nazwa'] ?? null, 'teraz' => czas_teraz(),
                 'w_porcie' => $port ? array_map('ttd_kapitan_publiczny', ttd_kapitanowie_w_porcie($port, czas_teraz())) : [],
                 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
 
         case 'ttd_kapitan_zatrudnij':
             if (!$post) blad('Zła metoda.', 405);
-            if ($siedziba === '') blad('Firma nie ma siedziby — kapitanów zatrudnia się w jej porcie.');
-            $port = ttd_planeta($siedziba, $u);
+            if ($portStatku !== '') {
+                ttd_rozlicz(); // statek po zaległych kursach może stać już w innym porcie
+                $miejsce = ttd_port_statku($fid, $portStatku, czas_teraz());
+            }
+            if ($miejsce === '') blad($portStatku !== '' ? 'Statek nie ma wpisanej planety postoju.' : 'Firma nie ma siedziby — kapitanów zatrudnia się w jej porcie.');
+            $port = ttd_planeta($miejsce, $u);
             $klucz = (string) ($w['klucz'] ?? '');
             $k = null;
             foreach (ttd_kapitanowie_w_porcie($port, czas_teraz()) as $x) if ($x['klucz'] === $klucz) $k = $x;
@@ -2289,38 +2512,19 @@ function obsluz_ttd_kapitanowie(string $akcja, bool $post): void
                 if ($e instanceof PDOException && str_contains($e->getMessage(), 'Duplicate')) blad('Tego kapitana właśnie zatrudnił ktoś inny.');
                 throw $e;
             }
+            if ($portStatku !== '') ttd_kapitan_na_statek($fid, $osoba, $portStatku, '');
             odpowiedz(['ok' => true, 'osoba_id' => $osoba, 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
 
         case 'ttd_kapitan_przydziel':
             if (!$post) blad('Zła metoda.', 405);
             $osoba = (int) ($w['osoba_id'] ?? 0);
             $sid = (string) ($w['statek_id'] ?? '');
-            if ($sid !== '' && !ttd_statek_firmy($firma, $sid)) blad('Tego statku nie ma we flocie firmy.', 404);
             $q = $db->prepare('SELECT statek_id FROM ttd_kapitanowie WHERE osoba_id = ? AND firma_id = ? AND zwolniony = 0');
             $q->execute([$osoba, $fid]);
             $stary = $q->fetch(PDO::FETCH_ASSOC);
             if (!$stary) blad('Ten kapitan nie pracuje w twojej firmie.', 404);
             ttd_rozlicz();
-            if (ttd_kol_poklad()) {
-                // Kapitan wchodzi na pokład dopiero w porcie, w którym czeka — bez przenoszenia statku (ttd_kapitanowie_zaokretuj).
-                if ((string) $stary['statek_id'] !== $sid) {
-                    $teraz = czas_teraz();
-                    ttd_kapitan_zejscie($osoba, $teraz);
-                    if ($sid !== '') {
-                        $q = $db->prepare('SELECT osoba_id FROM ttd_kapitanowie WHERE firma_id = ? AND statek_id = ? AND zwolniony = 0 AND osoba_id <> ?');
-                        $q->execute([$fid, $sid, $osoba]);
-                        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $inny) ttd_kapitan_zejscie((int) $inny, $teraz);
-                        $db->prepare('UPDATE ttd_kapitanowie SET statek_id = ?, przydzielono_s = ?, na_pokladzie_od_s = NULL WHERE osoba_id = ?')->execute([$sid, $teraz, $osoba]);
-                        ttd_kapitan_pamiec_wyczysc();
-                        ttd_kapitanowie_zaokretuj($teraz);
-                    }
-                }
-                odpowiedz(['ok' => true, 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
-            }
-            if ($sid !== '') $db->prepare('UPDATE ttd_kapitanowie SET statek_id = NULL WHERE firma_id = ? AND statek_id = ? AND osoba_id <> ?')->execute([$fid, $sid, $osoba]);
-            $db->prepare('UPDATE ttd_kapitanowie SET statek_id = ? WHERE osoba_id = ?')->execute([$sid === '' ? null : $sid, $osoba]);
-            ttd_kapitan_pamiec_wyczysc();
-            foreach (array_unique(array_filter([(string) $stary['statek_id'], $sid])) as $s) ttd_przelicz_trase_statku($fid, $s);
+            ttd_kapitan_na_statek($fid, $osoba, $sid, (string) $stary['statek_id']);
             odpowiedz(['ok' => true, 'zatrudnieni' => ttd_kapitanowie_firmy($fid)]);
 
         case 'ttd_kapitan_zwolnij':

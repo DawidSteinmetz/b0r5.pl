@@ -76,10 +76,28 @@ rowne('inne ziarno — inny przebieg', a['zdarzenia'] != c['zdarzenia'], True)
 
 # --- ster okrętu gracza: rozkaz ster (3 s) — skręt z prędkością obrotu profilu i przyspieszenie do prędkości zadanej
 s = S.utworz('walako_atak', 1)
+# silniki domyślnie stoją (ciąg 0) — do steru trzeba dać ciąg
+s['jednostki'][0].setdefault('nastawy', {}).update({'sil_max_l': 1.0, 'sil_max_p': 1.0, 'sil_srodek': 1.0})
 S.przyjmij_rozkaz(s, '1:ster', 'ster', 5.0, wartosc='90;0.2')
 for _ in range(200): S.krok(s)
 rowne('ster: kurs zadany osiągnięty', round(s['jednostki'][0]['kurs'], 6), 90.0)
 rowne('ster: prędkość zadana osiągnięta', round(s['jednostki'][0]['v'], 6), 0.2)
+# silniki manewrowe (suwak skrętu w prawo na pulpicie nawigacji) obracają okręt także w miejscu: ISD 30°/min
+s = S.utworz('walako_atak', 1)
+j0 = s['jednostki'][0]
+j0['v'] = 0.0
+k0 = j0['kurs']
+j0.setdefault('nastawy', {}).update({'man_skret_p': 1.0})
+S.ster_okretu(s, j0)
+rowne('manewrowe: obrót w miejscu 0,5°/s', round(S.norm180(j0['kurs'] - k0), 6), 0.5)
+# sam prawy silnik na 100%: okręt leci i tylko lekko skręca w lewo (różnica burt = 0,1 obrotu)
+s = S.utworz('walako_atak', 1)
+j0 = s['jednostki'][0]
+j0.setdefault('nastawy', {}).update({'sil_max_p': 1.0})
+j0['v'] = S.STALE['v_maks_okretu']['ISD_I']
+k0 = j0['kurs']
+S.ster_okretu(s, j0)
+rowne('różnica burt: lekki łuk w lewo', round(S.norm180(j0['kurs'] - k0), 6), -0.05)
 
 # --- każdy scenariusz z dane/scenariusze.py buduje się i liczy 10 min bez błędu (nowe scenariusze z PROMPT_SCENARIUSZ.md)
 for sc in S.SCENARIUSZE:

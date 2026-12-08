@@ -198,17 +198,19 @@ function kontynent(wx, wy, x, y) {
 // Rejony to komórki Voronoja (siatka z drganiem, zawinięta w długości), granice lekko pofalowane szumem. Zabudowa
 // to szum skalibrowany tak, by zajmował zadany % kuli; na zabudowanym terenie grunt jest wyrównany (góry spłaszczone),
 // a morze, jeśli zostało, przykrywają platformy na wysokości 2 m.
+// Barwy to durabeton i stal budynków, prawie jednakowe: rejony różnią się w grze (opis, narracja), a na obrazie tylko
+// trochę jasnością (wyższa zabudowa łapie więcej światła), wysokością budynków, oknami i nocnymi światłami (neon).
 const DZIELNICE = [
-  { k: 'mieszkalny',      w: 30, luki: 0.04,  wys: [9, 30],  kol: [184, 168, 146], dach: [132, 98, 82],   okna: 0.55, swiatlo: 0.75 },
-  { k: 'przemysłowy',     w: 18, luki: 0.02,  wys: [6, 15],  kol: [132, 120, 104], dach: [92, 88, 82],    okna: 0.25, swiatlo: 0.55 },
-  { k: 'handlowy',        w: 14, luki: 0.06,  wys: [10, 28], kol: [150, 168, 184], dach: [96, 110, 124],  okna: 0.75, swiatlo: 0.95 },
-  { k: 'rozrywkowy',      w: 10, luki: 0.08,  wys: [10, 40], kol: [148, 96, 164],  dach: [78, 54, 96],    okna: 0.9,  swiatlo: 1, neon: true },
-  { k: 'elitarny',        w: 8,  luki: 0.3,   wys: [26, 52], kol: [226, 228, 234], dach: [182, 190, 200], okna: 0.6,  swiatlo: 0.65 },
-  { k: 'administracyjny', w: 8,  luki: 0.1,   wys: [18, 44], kol: [198, 190, 166], dach: [146, 136, 116], okna: 0.5,  swiatlo: 0.7 },
-  { k: 'portowy',         w: 6,  luki: 0.25,  wys: [4, 12],  kol: [108, 116, 124], dach: [176, 112, 52],  okna: 0.3,  swiatlo: 0.85 },
+  { k: 'mieszkalny',      w: 30, luki: 0.04,  wys: [9, 30],  kol: [150, 146, 140], dach: [112, 106, 100], okna: 0.55, swiatlo: 0.75 },
+  { k: 'przemysłowy',     w: 18, luki: 0.02,  wys: [6, 15],  kol: [130, 127, 122], dach: [96, 94, 90],    okna: 0.25, swiatlo: 0.55 },
+  { k: 'handlowy',        w: 14, luki: 0.06,  wys: [10, 28], kol: [148, 150, 152], dach: [108, 112, 116], okna: 0.75, swiatlo: 0.95 },
+  { k: 'rozrywkowy',      w: 10, luki: 0.08,  wys: [10, 40], kol: [148, 144, 149], dach: [106, 101, 109], okna: 0.9,  swiatlo: 1, neon: true },
+  { k: 'elitarny',        w: 8,  luki: 0.3,   wys: [26, 52], kol: [172, 172, 174], dach: [140, 142, 146], okna: 0.6,  swiatlo: 0.65 },
+  { k: 'administracyjny', w: 8,  luki: 0.1,   wys: [18, 44], kol: [162, 158, 150], dach: [124, 120, 112], okna: 0.5,  swiatlo: 0.7 },
+  { k: 'portowy',         w: 6,  luki: 0.25,  wys: [4, 12],  kol: [124, 125, 127], dach: [116, 106, 96],  okna: 0.3,  swiatlo: 0.85 },
 ];
 const DZ_SUMA = DZIELNICE.reduce((a, d) => a + d.w, 0);
-const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600];   // m, stopnie 1–12
+const ROZMIAR_REJONU = [14000, 11000, 9000, 7500, 6200, 5200, 4400, 3700, 3100, 2600, 2100, 1600, 1250, 950, 700, 500];   // m, stopnie 1–16
 const zawinX = (x) => ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
 function rejon(x, y) { return rejonKom(x, y)[0]; }
 // Nazwa rejonu: nazwana dzielnica wzoru (np. Coruscant) albo sektor z ziarna komórki.
@@ -230,6 +232,21 @@ function rejonKom(x, y) {
     if (d < best) { best = d; bi = iw; bj = j; typ = typRejonu(iw, j); }
   }
   return [typ, bi, bj];
+}
+// Odległość (m, w przybliżeniu) od granicy rejonu: połowa różnicy odległości do dwóch najbliższych środków komórek.
+// Na granicach biegną szerokie pasy ruchu bez zabudowy (wieżowce z bliska w prototypie).
+function rejonGranica(x, y) {
+  x = zawinX(x);
+  const s = P.dzS, n = P.dzN, cw = OBW_M / n;
+  const qx = x + 0.22 * s * fbm(S + 81, x / (s * 0.5), y / (s * 0.5), 2), qy = y + 0.22 * s * fbm(S + 82, x / (s * 0.5), y / (s * 0.5), 2);
+  const ci = Math.floor(qx / cw), cj = Math.floor(qy / s);
+  let d1 = Infinity, d2 = Infinity;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
+    const px = (i + 0.15 + 0.7 * los(S + 83, iw, j)) * cw, py = (j + 0.15 + 0.7 * los(S + 84, iw, j)) * s, d = Math.hypot(qx - px, qy - py);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return (d2 - d1) / 2;
 }
 function typRejonu(iw, j) {
   const n = P.nazwane?.get(iw + ',' + j);
@@ -374,7 +391,7 @@ function ustawPlanete(z, o, adres) {
   if (par('c') !== null) P.miasto = par('c') === 1;
   if (par('u') !== null) P.zabudowa = ogr(par('u'), 5, 100);
   if (par('o') !== null) P.oceany = ogr(par('o'), 0, 1);
-  if (par('r') !== null) P.rejony = ogr(par('r'), 1, 12);
+  if (par('r') !== null) P.rejony = ogr(par('r'), 1, ROZMIAR_REJONU.length);
   P.woda = par('v') !== null ? ogr(par('v'), 0, 2) : 0;
   P.wzor = par('p') && WZORY[par('p')] ? par('p') : 0;
   const wz = WZORY[P.wzor];

@@ -33,11 +33,19 @@ const svg = (tag, at = {}, tekst) => {
 const rad = (d) => (d * Math.PI) / 180;
 const odl = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mmss = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const km = (d) => (d >= 100 ? d.toFixed(0) : d.toFixed(1));
-// Promienie okręgów zostają dokładne (rysunek w skali); zaokrągla się tylko opis — poniżej 1 km w metrach.
+// Skala bitwy (jak api/bitwa_silnik.php BITWA_SKALA_KM): pozycje i prędkości w widoku są w jednostkach bitwy
+// (1 = 10 000 km, prędkość — jednostki na sekundę); opisy na pulpitach pokazują prawdziwe kilometry.
+export const SKALA_KM = 10000;
+const tys = (x) => String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, ' ');
+const kmRealne = (x) => (x >= 1e9 ? `${(x / 1.496e8).toFixed(1).replace('.', ',')} AU` : x >= 1e6 ? `${(x / 1e6).toFixed(x >= 1e7 ? 0 : 1).replace('.', ',')} mln`
+  : x >= 10 ? tys(x) : x.toFixed(1).replace('.', ','));
+// Odległość w jednostkach bitwy → tekst w km (bez jednostki „km” — dopisuje wywołujący).
+const km = (d) => (d < 0 ? '−' : '') + kmRealne(Math.abs(d) * SKALA_KM);
+// Prędkość (jednostki bitwy / s) → „1 234 km/s”.
+const kms = (v) => `${tys(Math.max(0, v) * SKALA_KM)} km/s`;
+// Promienie okręgów zostają dokładne (rysunek w skali); zaokrągla się tylko opis.
 const zaokr = (r) => r;
-const opisOdl = (r) => (r >= 10 ? `${Math.round(r)} km` : r >= 1 ? `${Math.round(r * 10) / 10} km`
-  : r >= 0.01 ? `${Math.round(r * 1000)} m` : `${Math.round(r * 10000) / 10} m`);
+const opisOdl = (r) => `${km(r)} km`;
 
 // Sylwetki z góry: małe rozmiary — wektorowy obrys (piksele obrazów wzorcowych, sprowadzone do długości 1, dziób
 // w górę); od 40 px — pełny rysunek z assets/sylwetki (niżej).
@@ -269,8 +277,10 @@ export function oprawaPulpitu(ctx) {
   const wyjscie = h('button.pulpit-wyjdz', { type: 'button', title: 'Zamknij pełny ekran pulpitu', 'aria-label': 'Zamknij pełny ekran pulpitu',
     html: `<svg viewBox="0 0 48 48">${IKONA_ZWYKLY}</svg>`, onclick: () => ustawPelny(false) });
   let komunikatEl = null, zegarKomunikatu = null, obserwator = null, widoczna = false;
+  let dodatkowe = [];   // ikonki aplikacji w doku widoczne tylko poza pełnym ekranem (np. „Nadaj uprawnienia” na mostku)
   const dok = () => ctx?.dok?.(widoczna ? [{ ikona: pelnyEkranPulpitu ? IKONA_ZWYKLY : IKONA_PELNY,
-    tytul: pelnyEkranPulpitu ? 'Zamknij pełny ekran pulpitu' : 'Pulpit na pełny ekran', akcja: () => { if (!pelnyEkranPulpitu) pelnyEkranUrzadzenia(); ustawPelny(!pelnyEkranPulpitu); } }] : null);
+    tytul: pelnyEkranPulpitu ? 'Zamknij pełny ekran pulpitu' : 'Pulpit na pełny ekran', akcja: () => { if (!pelnyEkranPulpitu) pelnyEkranUrzadzenia(); ustawPelny(!pelnyEkranPulpitu); } },
+  ...(pelnyEkranPulpitu ? [] : dodatkowe)] : null);
   const klawisz = (e) => { if (e.key === 'Escape' && pelnyEkranPulpitu) ustawPelny(false); };
   function ustawPelny(v) {
     pelnyEkranPulpitu = v;
@@ -281,6 +291,15 @@ export function oprawaPulpitu(ctx) {
   document.addEventListener('keydown', klawisz);
   return {
     el,
+    // pełny ekran pulpitu z kodu (np. wejście na mostek); prawdziwy pełny ekran przeglądarki tylko, gdy pozwoli
+    pelny(v) { if (v && !pelnyEkranPulpitu) pelnyEkranUrzadzenia(); ustawPelny(!!v); },
+    // ikonki dla doku poza pełnym ekranem: [{ ikona (SVG 48×48), tytul, akcja }]
+    ikony(lista) {
+      const nowe = lista || [];
+      if (nowe.length === dodatkowe.length && nowe.every((x, i) => x.tytul === dodatkowe[i].tytul)) { dodatkowe = nowe; return; }
+      dodatkowe = nowe;
+      dok();
+    },
     // ekran: pulpit (konsola); komunikat: element komunikatów aplikacji — pokazywany jako nakładka; zmien(kierunek):
     // przejście do poprzedniego (−1) / następnego (+1) pulpitu — bez niego (jeden pulpit) strzałek nie ma.
     pokaz(ekran, komunikat, zmien = null) {
@@ -294,8 +313,11 @@ export function oprawaPulpitu(ctx) {
         });
         obserwator.observe(komunikatEl, { childList: true });
       }
-      el.replaceChildren(ekran, nakladka, wyjscie, ...(zmien ? strzalki : []));
-      if (komunikatEl) nakladka.replaceChildren(komunikatEl);
+      // ten sam pulpit (scena ISD odświeża się w miejscu) — bez wyjmowania z DOM (mruganie, utrata przewinięcia)
+      const dzieci = [ekran, nakladka, wyjscie, ...(zmien ? strzalki : [])];
+      if (dzieci.length !== el.children.length || dzieci.some((d, i) => el.children[i] !== d)) el.replaceChildren(...dzieci);
+      // tylko gdy jeszcze go tam nie ma (pokaz woła się co klatkę — wyjmowanie i wkładanie komunikatów co 50 ms)
+      if (komunikatEl && nakladka.firstChild !== komunikatEl) nakladka.replaceChildren(komunikatEl);
       if (!widoczna) { widoczna = true; ustawPelny(pelnyEkranPulpitu); }
     },
     ukryj() {
@@ -377,6 +399,7 @@ function krokSuwakow(t) {
 }
 
 function pulpit(klasa, nazwa, wiazania) {
+  if (PRZECHWYC) return wiazania;   // wiazaniaKonsoli: same powiązania elementów, bez rysowania siatki
   const uklad = UKLADY[klasa]?.[nazwa];
   if (!uklad) return h('div.komunikat.blad', `Brak układu pulpitu ${nazwa} dla klasy ${klasa}.`);
   styleAnimacji();
@@ -568,19 +591,79 @@ function pulpit(klasa, nazwa, wiazania) {
 }
 
 // Siatka lampek (żyły generatora, baterii, porcje reaktora): K kolumn, kolor lampki z funkcji kolor(i) → [r, g, b];
-// każda lampka to mały kwadrat z minimalną przerwą (płótno w wyższej rozdzielczości, ostre piksele).
-function siatkaLampek(n, K, kolor) {
-  const W = Math.ceil(n / K), L = 6;
-  // lampki obejmują cały ekran urządzenia (kwadrat 60×60, prostokąt 60×20)
-  const c = h('canvas', { width: K * L, height: W * L, style: 'width:100%;height:100%;display:block;image-rendering:pixelated' });
+// każda lampka to mały kwadrat z minimalną przerwą (płótno w wyższej rozdzielczości, ostre piksele);
+// okragle: okrągłe lampki z oprawką i odblaskiem (reaktor główny).
+// Siatka lampek-żył (canvas). Świecące lampki żyją: każda ma własne, wolne wahanie jasności (naturalne fluktuacje),
+// do tego słaba fala płynąca po siatce i rzadkie przygaśnięcia — nawet gdy stan się nie zmienia. Canvas animuje się sam
+// (~12 klatek/s, póki jest w dokumencie); nowe dane można podać istniejącemu canvasowi: stary.zyly = nowy.zyly
+// (tak robi scena ISD, która zostawia element w DOM, żeby ekran nie mrugał).
+const ZYLY_FPS = 12;
+function siatkaLampek(n, K, kolor, { okragle = false } = {}) {
+  const W = Math.ceil(n / K), L = okragle ? 16 : 6, R = 6.2;
+  const c = h('canvas', { width: K * L, height: W * L,
+    style: okragle ? 'width:100%;height:100%;display:block;object-fit:contain' : 'width:100%;height:100%;display:block;image-rendering:pixelated' });
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#05080c';
-  ctx.fillRect(0, 0, K * L, W * L);
-  for (let i = 0; i < n; i++) {
-    const [r, g, b] = kolor(i);
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.fillRect((i % K) * L, Math.floor(i / K) * L, L - 1, L - 1);
+  // dane: kolory bazowe (rgb) i lista świecących lampek; tło (oprawki i lampki zgaszone) rysowane raz na zmianę danych
+  const dane = (kol) => {
+    const rgb = new Uint8Array(n * 3), swieca = [];
+    for (let i = 0; i < n; i++) {
+      const [r, g, b] = kol(i);
+      rgb[3 * i] = r; rgb[3 * i + 1] = g; rgb[3 * i + 2] = b;
+      if (r + g + b > 200) swieca.push(i);
+    }
+    return { rgb, swieca: Uint16Array.from(swieca), tlo: null };
+  };
+  const faza = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  function tlo(d) {
+    const t = document.createElement('canvas');
+    t.width = c.width; t.height = c.height;
+    const g = t.getContext('2d');
+    g.fillStyle = '#05080c';
+    g.fillRect(0, 0, t.width, t.height);
+    for (let i = 0; i < n; i++) {
+      const x = (i % K) * L, y = Math.floor(i / K) * L, lit = d.rgb[3 * i] + d.rgb[3 * i + 1] + d.rgb[3 * i + 2] > 200;
+      if (okragle) {
+        g.beginPath(); g.arc(x + L / 2, y + L / 2, R + 1.2, 0, 2 * Math.PI); g.fillStyle = '#0d1418'; g.fill();
+        if (lit) continue;
+        g.beginPath(); g.arc(x + L / 2, y + L / 2, R, 0, 2 * Math.PI);
+      } else if (lit) continue;
+      g.fillStyle = `rgb(${d.rgb[3 * i]},${d.rgb[3 * i + 1]},${d.rgb[3 * i + 2]})`;
+      if (okragle) g.fill(); else g.fillRect(x, y, L - 1, L - 1);
+    }
+    return t;
   }
+  function rysuj(t) {
+    const d = c.zyly;
+    if (!d.tlo) d.tlo = tlo(d);
+    ctx.drawImage(d.tlo, 0, 0);
+    for (const i of d.swieca) {
+      const f1 = faza(i), f2 = faza(i + 7919), col = i % K, row = Math.floor(i / K);
+      // wolne wahanie lampki + fala po siatce + rzadkie przygaśnięcie (krótki spadek, gdy szybka faza trafi w szczyt)
+      let k = 0.86 + 0.1 * Math.sin(t * (0.6 + 1.4 * f1) + 6.283 * f2) + 0.06 * Math.sin(t * 1.1 - col * 0.21 - row * 0.13);
+      const iskra = Math.sin(t * (2.3 + 3 * f2) + 40 * f1);
+      if (iskra > 0.985) k -= 0.35 * (iskra - 0.985) / 0.015;
+      k = Math.max(0.35, Math.min(1.12, k));
+      const r = Math.min(255, d.rgb[3 * i] * k) | 0, g = Math.min(255, d.rgb[3 * i + 1] * k) | 0, b = Math.min(255, d.rgb[3 * i + 2] * k) | 0;
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      const x = col * L, y = row * L;
+      if (okragle) {
+        ctx.beginPath(); ctx.arc(x + L / 2, y + L / 2, R, 0, 2 * Math.PI); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + L / 2 - 1.8, y + L / 2 - 1.8, 2.2, 0, 2 * Math.PI);
+        ctx.fillStyle = `rgba(255,255,255,${(0.4 + 0.2 * (k - 0.8)).toFixed(2)})`; ctx.fill();
+      } else ctx.fillRect(x, y, L - 1, L - 1);
+    }
+  }
+  c.zyly = dane(kolor);
+  rysuj(performance.now() / 1000);
+  // pętla animacji: działa, póki canvas jest w dokumencie (pierwsze 3 s czeka na wstawienie)
+  const start = performance.now();
+  let ostatnia = 0;
+  const klatka = (teraz) => {
+    if (!c.isConnected) { if (teraz - start > 3000) return; }
+    else if (teraz - ostatnia >= 1000 / ZYLY_FPS) { ostatnia = teraz; rysuj(teraz / 1000); }
+    requestAnimationFrame(klatka);
+  };
+  requestAnimationFrame(klatka);
   return c;
 }
 // Stopnie natywne urządzenia o n żyłach (dzielniki n) i suwak, który przeskakuje tylko na nie: połowa — n/2,
@@ -651,7 +734,7 @@ function przewidz(o, w, T, krok = 0.5) {
 }
 
 function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = null, obiekty = null, sektor = null, tory = false, prognozy = false,
-  tempo = st.tempo, maska = 0, strefy = [], zmarszczki = [], wiazkaWl = true, linie = [] }) {
+  tempo = st.tempo, maska = 0, strefy = [], zmarszczki = [], wiazkaWl = true, linie = [], bolty = true, luki = []  }) {
   const P = 200;
   const sk = (P - 6) / zasieg;
   // Środek w ruchu (klucz na telefonie, eskadra, okręt): ekran startuje z pozycji przewidzianej na teraz, a cały „świat”
@@ -675,7 +758,7 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
   // Strefa innego urządzenia (np. wnętrze 60 km na ekranie sensorów — tam pracuje radar) i granice stref (przerywane).
   if (maska) {
     e.append(svg('circle', { cx: P, cy: P, r: maska * sk, fill: 'rgba(20,30,34,.92)', stroke: 'rgba(77,226,201,.4)', 'stroke-dasharray': '4 4' }));
-    if (maska * sk > 30) e.append(svg('text', { x: P, y: P + 4, fill: 'rgba(77,226,201,.55)', 'font-size': 10, 'text-anchor': 'middle' }, `strefa radaru · ${maska} km`));
+    if (maska * sk > 30) e.append(svg('text', { x: P, y: P + 4, fill: 'rgba(77,226,201,.55)', 'font-size': 10, 'text-anchor': 'middle' }, `strefa radaru · ${opisOdl(maska)}`));
   }
   for (const { r, opis } of strefy) {
     if (r * sk > 2 * P) continue;
@@ -683,12 +766,21 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
     e.append(svg('text', { x: P - 4, y: P + r * sk - 4, fill: 'rgba(255,215,160,.75)', 'font-size': 10, 'text-anchor': 'end' }, opis));
   }
   // Zmarszczki nadprzestrzeni: przewidywane miejsce wyjścia ze skoku z elipsą niepewności (maleje z czasem obserwacji).
+  // Zmarszczka poza skalą ekranu (np. 100 km przy skali radaru 60 km) — na krawędzi ekranu w swoim namiarze, z odległością.
   for (const z of zmarszczki) {
-    const x = px(z.x), y = py(z.y), r = Math.max(4, z.r * sk);
+    const dx = z.x - srodek.x, dy = z.y - srodek.y, d = Math.hypot(dx, dy), poza = d > zasieg * 0.94;
+    const f = poza ? (zasieg * 0.94) / d : 1;
+    const x = px(srodek.x + dx * f), y = py(srodek.y + dy * f), r = poza ? 7 : Math.max(4, z.r * sk);
     const g = svg('g', { opacity: z.slaba ? 0.45 : 0.9 });
     for (const m of [1, 0.66, 0.33]) g.append(svg('circle', { cx: x, cy: y, r: r * m, fill: 'none', stroke: '#c99bff', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }));
     g.append(svg('animate', { attributeName: 'opacity', values: z.slaba ? '0.45;0.15;0.45' : '0.9;0.4;0.9', dur: '2s', repeatCount: 'indefinite' }));
-    g.append(svg('text', { x: x + r + 3, y: y + 4, fill: '#d9c2ff', 'font-size': 10 }, z.opis));
+    if (!poza) g.append(svg('text', { x: x + r + 3, y: y + 4, fill: '#d9c2ff', 'font-size': 10 }, z.opis));
+    else {
+      // podpis do środka ekranu (od krawędzi), wyśrodkowany: opis i odległość w dwóch wierszach
+      const ux = dx / d, uy = dy / d, tx = x - ux * 42, ty = y + uy * 42;   // między pierścieniem 1/2 a pełnym — bez nakładania na ich opisy
+      g.append(svg('text', { x: tx, y: ty - 2, fill: '#d9c2ff', 'font-size': 10, 'text-anchor': 'middle' }, z.opis));
+      g.append(svg('text', { x: tx, y: ty + 10, fill: '#d9c2ff', 'font-size': 10, 'text-anchor': 'middle' }, `zmarszczka · ${opisOdl(d)}`));
+    }
     e.append(g);
   }
   // Linie do źródeł emisji (Radar → zakłócenia: wskaż źródło)
@@ -698,6 +790,12 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
   if (sektor) {
     const a0 = rad((srodek.kurs || 0) + sektor[0]), a1 = rad((srodek.kurs || 0) + sektor[1]), R = zasieg * sk;
     e.append(svg('path', { d: `M${P} ${P} L${P + R * Math.sin(a0)} ${P - R * Math.cos(a0)} A${R} ${R} 0 0 1 ${P + R * Math.sin(a1)} ${P - R * Math.cos(a1)}Z`, fill: 'rgba(255,255,153,.12)' }));
+  }
+  // Łuki ostrzału baterii (siatka taktyczna): klin od działa na zasięg baterii; bateria z celem — jaśniejsza, z obwódką.
+  for (const l of luki) {
+    const ox = px(l.dz.x), oy = py(l.dz.y), Rl = Math.min(l.zasieg * sk, 3 * P), a0 = rad((srodek.kurs || 0) + l.od), a1 = rad((srodek.kurs || 0) + l.do);
+    e.append(svg('path', { d: `M${ox} ${oy} L${ox + Rl * Math.sin(a0)} ${oy - Rl * Math.cos(a0)} A${Rl} ${Rl} 0 ${l.do - l.od > 180 ? 1 : 0} 1 ${ox + Rl * Math.sin(a1)} ${oy - Rl * Math.cos(a1)}Z`,
+      fill: l.kolor, 'fill-opacity': l.aktywny ? 0.1 : 0.04, stroke: l.kolor, 'stroke-opacity': l.aktywny ? 0.55 : 0.2, 'stroke-dasharray': '6 5', 'stroke-width': 1 }));
   }
   // Wiązka omiatania: obraca się płynnie (animacja SVG; faza z zegara, więc przerysowanie co sekundę jej nie przerywa),
   // za nią rozmyta smuga zanikającej poświaty. Kontakty rozbłyskują, gdy wiązka nad nimi przechodzi, i przygasają.
@@ -800,6 +898,14 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
     miejsce.append(ikona, opisy);
     swiat.append(miejsce);
   }
+  // Cel ognia okrętu w środku (Kontrola ognia → wskaż cel): przerywana linia namiaru i celownik na celu.
+  const celO = srodek.cel_ognia != null ? (s.jednostki || []).find((x) => x.nr_jednostki === srodek.cel_ognia && x.strona !== srodek.strona) : null;
+  if (celO) {
+    const x = px(celO.x), y = py(celO.y);
+    swiat.append(svg('line', { x1: P, y1: P, x2: x, y2: y, stroke: '#ffd23a', 'stroke-width': 1, 'stroke-dasharray': '2 5', opacity: 0.7, 'pointer-events': 'none' }),
+      svg('path', { d: `M${x - 14} ${y} h8 M${x + 6} ${y} h8 M${x} ${y - 14} v8 M${x} ${y + 6} v8`, stroke: '#ffd23a', 'stroke-width': 1.5, fill: 'none', 'pointer-events': 'none' }));
+  }
+  if (bolty) { const b = boltyBitwy(s, st, px, py, sk); if (b) swiat.append(b); }
   return e;
 }
 
@@ -845,12 +951,18 @@ function radar(s, st, akcje) {
     return true;
   }).concat(f.nieznane ? szum : []);
   const zagrozenia = (burta) => obce.map((o) => ({ o, w: wzgledem(j, o) })).filter((x) => x.w.burta === burta).sort((a, b) => a.w.d - b.w.d).slice(0, 6);
-  const lista = (burta) => () => h('div', { style: `width:100%;height:100%;overflow:auto;padding:4px;box-sizing:border-box;font-size:max(7px,0.75cqw);text-align:left;color:#cfe;${CZCIONKA}` },
-    h('div', { style: 'color:#ffd7a0;margin-bottom:3px' }, `ZAGROŻENIA ${burta.toUpperCase()} BURTY`),
-    ...zagrozenia(burta).map(({ o, w }) => h('div', { style: 'border-bottom:1px solid rgba(255,255,255,.1);padding:1px 0' },
-      `${'nr' in o ? `${o.strona} ${o.nr} ${o.typ}` : o.nazwa} · ${w.namiar > 0 ? '+' : ''}${w.namiar}° · ${km(w.d)} km`
-      + ('nr' in o && o.v ? ` · ogień za ${mmss(Math.max(0, (w.d - ZASIEG_OGNIA_KM) / o.v))}` : ''))),
-    zagrozenia(burta).length ? null : h('div', { style: 'opacity:.6' }, 'brak'));
+  // Lista zagrożeń: najwyżej 12 linijek na wysokość ekranu (nagłówek + 11 kontaktów), czcionka z wysokości ekranu
+  // (kontener rozmiaru), każdy kontakt w jednej skróconej linii: kto · namiar · odległość · ogień za.
+  const lista = (burta) => () => {
+    const z = zagrozenia(burta), linia = 'height:calc(100cqh / 12);line-height:calc(100cqh / 12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    return h('div', { style: 'width:100%;height:100%;container-type:size;overflow:hidden' },
+      h('div', { style: `width:100%;height:100%;padding:0 3%;box-sizing:border-box;font-size:calc(100cqh / 12 * 0.72);text-align:left;color:#cfe;${CZCIONKA}` },
+        h('div', { style: linia + 'color:#ffd7a0' }, `ZAGROŻENIA ${burta.toUpperCase()} · ${z.length}`),
+        ...z.slice(0, 11).map(({ o, w }) => h('div', { style: linia + 'border-top:1px solid rgba(255,255,255,.1);box-sizing:border-box' },
+          `${'nr' in o ? `${o.typ} ${o.nr}` : o.nazwa} · ${w.namiar > 0 ? '+' : ''}${w.namiar}° · ${km(w.d)} km`
+          + ('nr' in o && o.v ? ` · ${mmss(Math.max(0, (w.d - ZASIEG_OGNIA_KM) / o.v))}` : ''))),
+        z.length ? null : h('div', { style: linia + 'opacity:.6' }, 'brak')));
+  };
   st.progZblizenia = Math.round(100 * N('prog_zblizenia'));
   const progKolizji = 30 * N('prog_kolizji');
   // kurs kolizyjny: najmniejsza odległość w ciągu 120 s ruchu po prostej (względem okrętu) poniżej progu
@@ -881,8 +993,10 @@ function radar(s, st, akcje) {
     'EKRAN RADARU · sylwetka ISD zawsze w środku · bliski zasięg 12 km na bieżąco · średni do 60 km odświeżany wiązką · kontakty IFF (własne, obce, nieznane) · klucze jako jeden symbol · tory i prognozy torów · pociski': {
       ekran: () => powiekszany(st, akcje, 'radar', (z) => ekranPlot(s, st, { zasieg: st.skala / z, srodek: j, pierscienie: [st.skala / 4 / z, st.skala / 2 / z, st.skala / z].map(zaokr),
         hz: st.syncSensory, wybierz, obiekty: [...widoczne, j], sektor: st.sektor ? sektor[st.sektor] : null, tory: st.tory, prognozy: st.prognozy,
+        // zmarszczki nadprzestrzeni z sensorów dalekiego zasięgu — na mostku ISD bez konsoli Sensory widzi je radar (L6)
+        zmarszczki: zmarszczkiSensorow(s, st, j),
         wiazkaWl: aktywny, linie: N('radar_zrodlo') >= 0.5 ? obce.filter((o) => !('nr' in o) && ((o.nastawy?.radar_aktywny ?? 1) >= 0.5 || (o.nastawy?.zaklocanie ?? 0) >= 0.5)) : [],
-        strefy: [{ r: RADAR_BLISKI_KM, opis: aktywny ? 'na bieżąco' : 'tryb bierny' }, ...(aktywny ? [{ r: R, opis: `granica radaru ${Math.round(R)} km` }] : []),
+        strefy: [{ r: RADAR_BLISKI_KM, opis: aktywny ? 'na bieżąco' : 'tryb bierny' }, ...(aktywny ? [{ r: R, opis: `granica radaru ${opisOdl(R)}` }] : []),
           ...(minD > 0.5 ? [{ r: minD, opis: 'tłumienie' }] : [])] })) },
     'skala: 12 km': skala(12), 'skala: 30 km': skala(30), 'skala: 60 km': skala(60),
     'odczyt: kontakty obce': { etykieta: `kontakty obce: ${obce.length}` },
@@ -899,14 +1013,14 @@ function radar(s, st, akcje) {
       const podpis = obce.filter((o) => odl(o, j) <= st.progZblizenia || cpa(o) <= progKolizji).map(idObiektu).sort().join(',');
       const wyciszony = alarm && st.alarmPotwierdzony === podpis;
       return { kolor: alarm && !wyciszony ? '#ff3333' : undefined, wl: alarm && !wyciszony,
-        etykieta: !alarm ? 'ALARM ZBLIŻENIA' : wyciszony ? 'alarm potwierdzony' : kolizja ? `KURS KOLIZYJNY · < ${progKolizji.toFixed(0)} km` : `ALARM ZBLIŻENIA · < ${st.progZblizenia} km`,
+        etykieta: !alarm ? 'ALARM ZBLIŻENIA' : wyciszony ? 'alarm potwierdzony' : kolizja ? `KURS KOLIZYJNY · < ${opisOdl(progKolizji)}` : `ALARM ZBLIŻENIA · < ${opisOdl(st.progZblizenia)}`,
         klik: () => { st.alarmPotwierdzony = alarm ? podpis : null; akcje.odswiez(); } };
     })(),
-    'suwak: próg alarmu zbliżenia': n.suwak('prog_zblizenia', 'próg alarmu', (v) => `${Math.round(100 * v)} km`),
-    'suwak: próg alarmu kursu kolizyjnego': n.suwak('prog_kolizji', 'próg kolizji', (v) => `${Math.round(30 * v)} km`),
+    'suwak: próg alarmu zbliżenia': n.suwak('prog_zblizenia', 'próg alarmu', (v) => opisOdl(Math.round(100 * v))),
+    'suwak: próg alarmu kursu kolizyjnego': n.suwak('prog_kolizji', 'próg kolizji', (v) => opisOdl(Math.round(30 * v))),
     'suwak: tempo omiatania': n.suwak('radar_tempo', 'omiatanie', (v) => `${Math.round(3 + 9 * v)} s/obrót`),
     'suwak: maksymalny zasięg radaru': { ...n.zakres('radar_zasieg_max', 'radar_zasieg_min', '', ''),
-      etykieta: `zasięg ${Math.round(R)} km`, etykietaMin: '' },
+      etykieta: `zasięg ${opisOdl(R)}`, etykietaMin: '' },
     'suwak: maksymalna czułość odbiornika': { ...n.zakres('radar_czul_max', 'radar_czul_min', '', ''),
       etykieta: `czułość ${Math.round(czulosc * 100)}%${szum.length ? ' · SZUM' : ''}`, etykietaMin: '' },
     'suwak: moc nadajnika': n.suwak('radar_moc', 'moc nadajnika', (v) => `×${(0.5 + v).toFixed(2)}`),
@@ -917,7 +1031,7 @@ function radar(s, st, akcje) {
     'zakłócenia: wskaż źródło': n.przelacznik('radar_zrodlo', 'zakłócenia: wskaż źródło emisji'),
     'synchronizacja IFF z konsolą myśliwców': n.przelacznik('sync_radar_iff'),
     'synchronizacja z kontrolą ognia (przydział celów)': n.przelacznik('sync_radar_ko'),
-    'tryb bierny (nasłuch)': { wl: !aktywny, przelacznik: true, klik: () => n.ustaw('radar_aktywny', 0), etykieta: aktywny ? 'tryb bierny (nasłuch)' : 'TRYB BIERNY · tylko 12 km' },
+    'tryb bierny (nasłuch)': { wl: !aktywny, przelacznik: true, klik: () => n.ustaw('radar_aktywny', 0), etykieta: aktywny ? 'tryb bierny (nasłuch)' : `TRYB BIERNY · tylko ${opisOdl(RADAR_BLISKI_KM)}` },
     'tryb aktywny (emisja)': { wl: aktywny, przelacznik: true, klik: () => n.ustaw('radar_aktywny', 1) },
     'wyślij namiar zagrożenia do turbolaserów': { klik: () => {
       const cel = obce.filter((o) => !('nr' in o)).sort((a, b) => odl(a, j) - odl(b, j))[0];
@@ -926,7 +1040,7 @@ function radar(s, st, akcje) {
       akcje.rozkaz({ jednostka_id: j.id, kod: 'cel_ognia', cel_nr: cel.nr_jednostki, pulpit: 'Radar' });
     } },
     'synchronizacja z sensorami (dane skanu, Hz celów)': przelacz('syncSensory'),
-    'synchronizacja z nawigacją (kurs i prędkość własna)': { ...przelacz('syncNawigacja'), etykieta: st.syncNawigacja ? `kurs ${Math.round(j.kurs)}° · ${j.v} km/s` : undefined },
+    'synchronizacja z nawigacją (kurs i prędkość własna)': { ...przelacz('syncNawigacja'), etykieta: st.syncNawigacja ? `kurs ${Math.round(j.kurs)}° · ${kms(j.v)}` : undefined },
     'wyślij namiar zagrożenia do osłon': { klik: wyslijDoOslon },
     'kasuj ślady': { klik: () => { st.slady.clear(); akcje.odswiez(); } },
     'zamroź obraz': przelacz('zamrozony'),
@@ -984,7 +1098,7 @@ function sensory(s, st, akcje) {
   const zmierzone = wrogie.filter((k) => st.hzPamiec.has(k.id)).map((k) => ({ ...k, hz: st.hzPamiec.get(k.id) }));
   const zmarszczki = zmarszczkiSensorow(s, st, j);
   const poziomy = j.zasiegi_sensorow || [1000, 3000, 10000, 30000];
-  const moc = { etykieta: `zasięg ${zasieg} km · ${kosztSensorow(zasieg)} porcji`,
+  const moc = { etykieta: `zasięg ${opisOdl(zasieg)} · ${kosztSensorow(zasieg)} porcji`,
     klik: () => akcje.rozkaz({ jednostka_id: j.id, kod: 'sensory_zasieg', zasieg_km: poziomy[(poziomy.indexOf(zasieg) + 1) % poziomy.length], pulpit: 'Sensory' }) };
   // grupy celów: typ maszyny → maksimum Hz zmierzonych kluczy (klucz mierzony jako jeden cel)
   const grupy = {};
@@ -1025,8 +1139,8 @@ function sensory(s, st, akcje) {
       ustawPoz: (v) => akcje.rozkaz({ jednostka_id: j.id, kod: 'sensory_zasieg', zasieg_km: poziomy[Math.round(v * (poziomy.length - 1))], pulpit: 'Sensory' }) },
     'suwak: maksymalna moc skanu': { zakres: { max: Math.max(0, poziomy.indexOf(zasieg)) / (poziomy.length - 1), min: null },
       ustawZakres: (v) => akcje.rozkaz({ jednostka_id: j.id, kod: 'sensory_zasieg', zasieg_km: poziomy[Math.round(v * (poziomy.length - 1))], pulpit: 'Sensory' }),
-      etykieta: `moc skanu: ${zasieg} km`, etykietaMin: '' },
-    'suwak: zasięg J skanu nadprzestrzeni (koszt k·J^1,618)': n.suwak('sens_nad', 'zasięg skanu nadprzestrzeni', (v) => `${Math.round(zasieg * (0.5 + v))} km`),
+      etykieta: `moc skanu: ${opisOdl(zasieg)}`, etykietaMin: '' },
+    'suwak: zasięg J skanu nadprzestrzeni (koszt k·J^1,618)': n.suwak('sens_nad', 'zasięg skanu nadprzestrzeni', (v) => opisOdl(zasieg * (0.5 + v))),
     'suwak: pasmo skanu (niskie: małe cele · wysokie: dokładna pozycja)': n.suwak('sens_pasmo', 'pasmo skanu', (v) => (v < 0.4 ? 'niskie' : v > 0.6 ? 'wysokie' : 'średnie')),
     'suwak: górna granica pasma skanu (Hz)': n.zakres('sens_hz_max', 'sens_hz_min', 'pasmo Hz do', 'od', (v) => `${Math.round(v * 3600)} Hz`),
     'suwak: czas integracji skanu nadprzestrzeni': n.suwak('sens_integr', 'czas integracji', (v) => `${(4 * v).toFixed(1)} s`),
@@ -1065,7 +1179,7 @@ const lampa = (k, etykieta) => ({ kolor: (LAMPA[k.stan] || LAMPA.hangar)[0], kol
 // wzmocnienia (rozkaz wzmocnij: 3 s, działa 12 s, odnowienie 24 s) i wyrównania grup. Do czasu odpowiedzi serwera
 // konsola pokazuje wartość wysłaną (czekającą), żeby suwak nie wracał na chwilę na stare miejsce.
 const r4 = (v) => Math.round(v * 10000) / 10000;
-function nastawyKonsoli(j, st, akcje, pulpitNazwa) {
+export function nastawyKonsoli(j, st, akcje, pulpitNazwa) {
   const serwer = j.nastawy || {};
   const czeka = (st.nastawyCzeka ||= {});
   for (const [k, c] of Object.entries(czeka)) if (Math.abs((serwer[k] ?? -1) - c.v) < 1e-6 || Date.now() - c.t > 20000) delete czeka[k];
@@ -1099,7 +1213,7 @@ function nastawyKonsoli(j, st, akcje, pulpitNazwa) {
 
 // ------------------------------------------------------------------------------------------- Osłony
 // Ekran żył generatora: lampka = żyła; świeci, gdy n mod (N/f) = 0 (MECHANIKA 3.1); martwa — ciemnoczerwona.
-function ekranZyl(g) {
+export function ekranZyl(g, opcje = {}) {
   const K = g.siatka_k || 60, n = g.n || 3600, f = g.hz_osiagane || 0, krok = f && n % f === 0 ? n / f : 0;
   const martwe = Uint8Array.from(atob(g.martwe_b64 || ''), (c) => c.charCodeAt(0));
   const temp = Uint8Array.from(atob(g.temperatury_b64 || ''), (c) => c.charCodeAt(0));
@@ -1110,7 +1224,7 @@ function ekranZyl(g) {
     if ((martwe[i >> 3] >> (i & 7)) & 1) return [92, 22, 22];
     if (krok && (i + 1) % krok === 0) return hsl(190 - Math.min(1, (temp[i] || 0) / 40) * 190, 85, jasnosc);
     return [16, 26, 34];
-  });
+  }, opcje);
 }
 
 function oslony(s, st, akcje) {
@@ -1169,6 +1283,17 @@ const KOLEJNOSC_REAKTORA = (() => {
   [...Array(n).keys()].sort((a, b) => ((a * 0.6180339887) % 1) - ((b * 0.6180339887) % 1)).forEach((i, r) => { ranga[i] = r; });
   return ranga;
 })();
+// Ranga żyły w siatce 60×60 do równomiernego zapalania (uogólniona macierz Bayera, 60 = 2·2·3·5 na każdej osi):
+// świecą żyły o randze < f. Najdrobniejszy poziom 2×2 daje szachownicę przy połowie, kolejne rozkładają resztę po kwadracie.
+const RANGA_60 = (() => {
+  const maly = (p, s, a, b) => (((b - s * a) % p + p) % p) * p + a;   // kolejność w bloku p×p: najpierw ukośna krata
+  const r = new Uint16Array(3600);
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {
+    r[y * 60 + x] = maly(2, 1, y % 2, x % 2) * 900 + maly(2, 1, (y >> 1) % 2, (x >> 1) % 2) * 225
+      + maly(3, 1, Math.floor(y / 4) % 3, Math.floor(x / 4) % 3) * 25 + maly(5, 2, Math.floor(y / 12), Math.floor(x / 12));
+  }
+  return r;
+})();
 function reaktory(s, st, akcje) {
   const j = wlasna(s);
   const n = nastawyKonsoli(j, st, akcje, 'Reaktory');
@@ -1219,6 +1344,12 @@ function reaktory(s, st, akcje) {
     'suwak: napięcie wyjściowe generatora': n.suwak('napiecie_gen', 'napięcie generatora (optimum 50%)'),
     'suwak: gęstość hipermaterii w komorze': n.suwak('gestosc', 'gęstość hipermaterii'),
     'suwak: siła pola zamykającego komory': n.suwak('pole_komory', 'pole komory (chłodzi)'),
+    // rozdział rdzenia (L1): 10% zawsze dla systemów, 90% dzielą osłony / silniki / broń; każdy na maksa — 30%, sam jeden — 90%
+    ...Object.fromEntries([['os', 'osłony'], ['sil', 'silniki'], ['bron', 'broń']].map(([k, opis]) => [`suwak: rozdział mocy rdzenia — ${opis}`,
+      n.suwak('rozdz_' + k, opis, (v) => `${Math.round((90 * v) / Math.max(1, N('rozdz_os') + N('rozdz_sil') + N('rozdz_bron')))}% rdzenia`
+        + (z?.['budzet_' + k] != null && z.nom_W ? ` · ${((z['budzet_' + k] / 100) * z.nom_W).toExponential(2)} J/s` : ''))])),
+    // wkład paliwa: jaka część mocy rdzenia (z SQL) jest włączona i idzie do rozdziału między podzespoły
+    'suwak: wkład paliwa reaktora głównego': n.suwak('wklad_paliwa', 'wkład paliwa', (v) => `${Math.round(v * 100)}% mocy rdzenia`),
     'suwak: częstotliwość bazowa reaktora (wzorzec dla konsol)': n.suwak('czest_bazowa', 'częstotliwość bazowa', (v) => `${Math.round(v * 3600)} Hz`),
     'suwak: rezerwa mocy na salwę': n.suwak('rez_salwa', 'rezerwa na salwę', procent('rez_salwa', 10)),
     'suwak: rezerwa mocy awaryjnej': n.suwak('rez_awaryjna', 'rezerwa awaryjna', procent('rez_awaryjna', 20)),
@@ -1270,8 +1401,19 @@ function reaktory(s, st, akcje) {
   })() : [];
   const wolne = j.dlawienie ? [150, 70, 20] : [24, 110, 60];
   const ekranU = (u, kolor) => () => siatkaHz(URZ[u].n, URZ[u].K, hzU(u), kolor);
+  // Reaktor główny: świeci f żył rozłożonych równomiernie po kwadracie (3600 — wszystkie, 1800 — szachownica, 900 — co druga
+  // w co drugim rzędzie …), barwa świecącej żyły — udział odbiorców (kolejno w rzędach).
   w['REAKTOR GŁÓWNY (jonizacji słonecznej I-a2b) · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · porcje mocy, ciepło, dławienie'] = {
-    ekran: ekranU('glowny', (nr, f) => { const u = (nr + 0.5) / f; for (const [g, k] of kolejnoscGl) if (u < g) return k; return wolne; }) };
+    ekran: () => {
+      const f = hzU('glowny');
+      let nr = 0;
+      return siatkaLampek(3600, 60, (i) => {
+        if (RANGA_60[i] >= f) return [16, 26, 34];
+        const u = (nr++ + 0.5) / f;
+        for (const [g, k] of kolejnoscGl) if (u < g) return k;
+        return wolne;
+      }, { okragle: true });
+    } };
   w['Reaktor pomocniczy uzbrojenia'] = { ekran: ekranU('uzbr', [255, 120, 90]) };
   w['Główny generator mocy'] = { ekran: ekranU('generator', [255, 215, 120]) };
   w['Zapasowy reaktor silników'] = { ekran: ekranU('zapas', [230, 236, 240]) };
@@ -1315,7 +1457,7 @@ function kluczPulpit(s, st, akcje, k, naglowekKlik) {
         obiekty: [...[...s.klucze.filter((x) => x.stan === 'w_locie' && x.id !== k.id), ...s.jednostki.filter((x) => x.stan !== 'oczekuje')]
           .filter((o) => !BEZ_SENSOROW.includes(k.typ) || o.strona === k.strona || odl(o, srodek) <= RADAR_WLASNY_KM
             || (j.stan === 'w_bitwie' && odl(o, j) <= RADAR_KM)), srodek] })) },
-    'odczyt: Hz klucza (baza / bieżący) · zmiany w cyklu': { etykieta: `Hz ${k.hz} · ${k.v ? `${k.v} km/s` : '—'}` },
+    'odczyt: Hz klucza (baza / bieżący) · zmiany w cyklu': { etykieta: `Hz ${k.hz} · ${k.v ? kms(k.v) : '—'}` },
     'START (gdy gotowy) · ATAK (w locie)': { etykieta: k.stan === 'hangar' ? 'START' : 'ATAK', klik: () => doKlucza(akcje, k, k.stan === 'hangar' ? 'start' : 'atak', 'Klucz') },
   };
   for (const [tekst, kod] of Object.entries(FIGURY)) w[tekst] = { klik: () => doKlucza(akcje, k, kod, 'Klucz') };
@@ -1340,9 +1482,16 @@ function mysliwce(s, st, akcje) {
   const nazwyR = { atak: 'atak', ochrona: 'ochrona', patrol: 'patrol', skan: 'skan' };
   const wymagaj = (fn) => () => (wybrany ? fn(wybrany) : akcje.komunikat('Najpierw wybierz klucz (lampka „Klucz N”; drugie dotknięcie — zbliżenie).'));
   const strona = (od, doN) => klucze.filter((k) => k.nr >= od && k.nr <= doN);
-  const kolejka = (od, doN, opis) => () => h('div', { style: `padding:3px 5px;font-size:max(7px,0.72cqw);color:#cfe;text-align:left;width:100%;${CZCIONKA}` },
-    `${opis}: ` + (strona(od, doN).filter((k) => k.stan === 'hangar' && k.start_za_s != null).sort((a, b) => a.start_za_s - b.start_za_s)
-      .map((k) => `K${k.nr} ${mmss(k.start_za_s)}`).join(' · ') || 'pusta'));
+  // kolejka taśmociągu: jak lista zagrożeń — najwyżej 12 linijek na wysokość ekranu (nagłówek + 11 kluczy)
+  const kolejka = (od, doN, opis) => () => {
+    const kl = strona(od, doN).filter((k) => k.stan === 'hangar' && k.start_za_s != null).sort((a, b) => a.start_za_s - b.start_za_s);
+    const linia = 'height:calc(100cqh / 12);line-height:calc(100cqh / 12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    return h('div', { style: 'width:100%;height:100%;container-type:size;overflow:hidden' },
+      h('div', { style: `width:100%;height:100%;padding:0 3%;box-sizing:border-box;font-size:calc(100cqh / 12 * 0.72);color:#cfe;text-align:left;${CZCIONKA}` },
+        h('div', { style: linia + 'color:#ffd7a0' }, `${opis.toUpperCase()} · ${kl.length}`),
+        ...kl.slice(0, 11).map((k) => h('div', { style: linia + 'border-top:1px solid rgba(255,255,255,.1);box-sizing:border-box' }, `klucz ${k.nr} · start za ${mmss(k.start_za_s)}`)),
+        kl.length ? null : h('div', { style: linia + 'opacity:.6' }, 'pusta')));
+  };
   const startStrony = (od, doN) => () => {
     const k = wHangarze(strona(od, doN))[0];
     if (k) doKlucza(akcje, k, 'start', 'Myśliwce'); else akcje.komunikat('Na tym pokładzie nie ma klucza czekającego na start.');
@@ -1459,7 +1608,7 @@ function ster(akcje, j, pulpitNazwa, { kurs = null, v = null }) {
   akcje.rozkaz({ jednostka_id: j.id, kod: 'ster', kurs: kurs ?? j.kurs_cel ?? j.kurs, v: v ?? j.v_cel ?? j.v, pulpit: pulpitNazwa });
 }
 const opisSteru = (j) => `kurs ${Math.round(j.kurs)}°${j.kurs_cel != null && Math.abs(norm180(j.kurs_cel - j.kurs)) > 0.5 ? ` → ${Math.round(j.kurs_cel)}°` : ''}`
-  + ` · ${(j.v * 3600).toFixed(0)} km/h${j.v_cel != null && Math.abs(j.v_cel - j.v) > 0.001 ? ` → ${(j.v_cel * 3600).toFixed(0)}` : ''}`;
+  + ` · ${kms(j.v)}${j.v_cel != null && Math.abs(j.v_cel - j.v) > 1e-4 ? ` → ${kms(j.v_cel)}` : ''}`;
 
 // ------------------------------------------------------------------------------------------- Nawigacja
 function nawigacja(s, st, akcje) {
@@ -1473,10 +1622,10 @@ function nawigacja(s, st, akcje) {
   const N = 'Nawigacja';
   const wymagajCelu = (fn) => () => (cel ? fn(cel) : akcje.komunikat('Najpierw wybierz cel na ekranie nawigacji.'));
   const przechwycenie = (c) => {
-    const vMoja = Math.max(0.05, j.v_maks || 0.27), t = odl(c, j) / vMoja;
+    const vMoja = Math.max(0.05, j.v_maks || 5.666), t = odl(c, j) / vMoja;
     return namiarNa(j, { x: c.x + (c.v || 0) * t * Math.sin(rad(c.kurs || 0)), y: c.y + (c.v || 0) * t * Math.cos(rad(c.kurs || 0)) });
   };
-  const ciag = (j.v_cel ?? j.v) / (j.v_maks || 0.27);
+  const ciag = (j.v_cel ?? j.v) / (j.v_maks || 5.666);
   const n = nastawyKonsoli(j, st, akcje, N);
   const obrot = j.obrot_deg_min || 30;
   // przeciążenie: przyspieszenie liniowe (do prędkości zadanej) i dośrodkowe w skręcie, w g (kompensatory je tłumią)
@@ -1509,9 +1658,9 @@ function nawigacja(s, st, akcje) {
     'suwak: skręt w prawo (różnica ciągu prawy − lewy)': { etykieta: 'skręt w prawo +30°', klik: () => ster(akcje, j, N, { kurs: norm180(kursCel + 30) }) },
     'wyrównaj kurs (stabilizacja zwrotu)': { klik: () => ster(akcje, j, N, { kurs: j.kurs }) },
     'PEŁNE HAMOWANIE': { wl: j.v_cel === 0, klik: () => ster(akcje, j, N, { v: 0 }) },
-    'CAŁA NAPRZÓD': { wl: j.v_cel != null && j.v_cel >= (j.v_maks || 0.27) - 1e-6, klik: () => ster(akcje, j, N, { v: j.v_maks }) },
-    'suwak: ciąg główny (prędkość zadana)': { poz: ciag, etykieta: `ciąg główny: ${Math.round(ciag * 100)}% · ${((j.v_cel ?? j.v) * 3600).toFixed(0)} km/h (dotknij miejsca)`,
-      klikX: (f) => ster(akcje, j, N, { v: Math.round(f * 20) / 20 * (j.v_maks || 0.27) }) },
+    'CAŁA NAPRZÓD': { wl: j.v_cel != null && j.v_cel >= (j.v_maks || 5.666) - 1e-6, klik: () => ster(akcje, j, N, { v: j.v_maks }) },
+    'suwak: ciąg główny (prędkość zadana)': { poz: ciag, etykieta: `ciąg główny: ${Math.round(ciag * 100)}% · ${kms(j.v_cel ?? j.v)} (dotknij miejsca)`,
+      klikX: (f) => ster(akcje, j, N, { v: Math.round(f * 20) / 20 * (j.v_maks || 5.666) }) },
     },
     // MECHANIKA 11.4: zakres prędkości kątowej skrętu, moc i kąt dysz manewrowych burt, przechył, wzmocnienia, synchronizacje
     'suwak: maksymalna prędkość kątowa skrętu w lewo': n.zakres('skret_max_l', 'skret_min_l', 'skręt w lewo maks.', 'min.', (v) => `${Math.round(v * obrot)}°/min`),
@@ -1544,7 +1693,7 @@ function nawigacja(s, st, akcje) {
 function silniki(s, st, akcje) {
   const j = wlasna(s);
   const N = 'Silniki';
-  const vMax = j.v_maks || 0.27;
+  const vMax = j.v_maks || 5.666;
   const ciag = (j.v_cel ?? j.v) / vMax, biezacy = j.v / vMax;
   const kursCel = j.kurs_cel ?? j.kurs;
   const skret = j.kurs_cel != null ? norm180(j.kurs_cel - j.kurs) : 0;
@@ -1565,8 +1714,8 @@ function silniki(s, st, akcje) {
     'Silnik główny środkowy': { ekran: ekranSilnika('silnik główny środkowy', 1) },
     'Silnik manewrowy lewy górny': { ekran: manewrowy('lewe górne') }, 'Silnik manewrowy prawy górny': { ekran: manewrowy('prawe górne') },
     'Silnik manewrowy lewy dolny': { ekran: manewrowy('lewe dolne') }, 'Silnik manewrowy prawy dolny': { ekran: manewrowy('prawe dolne') },
-    'suwak: maksymalny ciąg lewego silnika głównego': { etykieta: `maks. ${(vMax * 3600).toFixed(0)} km/h`, etykietaMin: 'min. 0', klikS: (gora) => ster(akcje, j, N, { v: gora ? vMax : 0 }) },
-    'suwak: maksymalny ciąg prawego silnika głównego': { etykieta: `maks. ${(vMax * 3600).toFixed(0)} km/h`, etykietaMin: 'min. 0', klikS: (gora) => ster(akcje, j, N, { v: gora ? vMax : 0 }) },
+    'suwak: maksymalny ciąg lewego silnika głównego': { etykieta: `maks. ${kms(vMax)}`, etykietaMin: 'min. 0', klikS: (gora) => ster(akcje, j, N, { v: gora ? vMax : 0 }) },
+    'suwak: maksymalny ciąg prawego silnika głównego': { etykieta: `maks. ${kms(vMax)}`, etykietaMin: 'min. 0', klikS: (gora) => ster(akcje, j, N, { v: gora ? vMax : 0 }) },
     'suwak: ciąg środkowego silnika głównego': { poz: ciag, etykieta: `ciąg ${Math.round(ciag * 100)}% (dotknij)`,
       klikX: (f, fy) => ster(akcje, j, N, { v: Math.round((1 - fy) * 20) / 20 * vMax }) },
     'wyrównaj ciąg silników': { etykieta: 'wyrównaj ciąg (utrzymaj prędkość)', klik: () => ster(akcje, j, N, { v: j.v }) },
@@ -1589,7 +1738,7 @@ function silniki(s, st, akcje) {
     'wyrównaj ciąg silników': n.wyrownaj('silniki', 'wyrównaj ciąg silników'),
     // STOP: pełne hamowanie i koniec skrętu (kurs zadany = obecny zwrot dziobu) rozkazem ster, a silniki manewrowe
     // wracają do ustawień domyślnych — ciąg, dysze i trymy na środek (50%); wysyła tylko te, które ktoś przesunął.
-    'STOP': { wl: j.v_cel === 0 && Math.abs(skret) <= 0.5, etykieta: j.v_cel === 0 && j.v > 0.0005 ? `STOP · hamuje ${(j.v * 3600).toFixed(0)} km/h` : 'STOP',
+    'STOP': { wl: j.v_cel === 0 && Math.abs(skret) <= 0.5, etykieta: j.v_cel === 0 && j.v > 1e-5 ? `STOP · hamuje ${kms(j.v)}` : 'STOP',
       klik: () => {
         ster(akcje, j, N, { kurs: j.kurs, v: 0 });
         for (const k of ['man_lg', 'man_pg', 'man_ld', 'man_pd', 'dysza_lg', 'dysza_pg', 'dysza_ld', 'dysza_pd', 'trym_odch', 'trym_poch']) {
@@ -1651,13 +1800,78 @@ function celeBaterii(s, j, rodzaj) {
     const wLuku = wrogie.filter((w) => odl(dz, w) <= zasieg && Math.abs(norm180(norm180(namiarNa(dz, w) - j.kurs) - lukS)) <= lukP)
       .sort((a, b) => odl(dz, a) - odl(dz, b));
     const cel = wLuku.find((w) => w.nr_jednostki === j.cel_ognia) || wLuku[0] || null;
-    return { nr, hz, zasieg, cel, d: cel ? odl(dz, cel) : null, lewa: x < 0 };
+    return { nr, hz, zasieg, cel, d: cel ? odl(dz, cel) : null, lewa: x < 0, dz, lukS, lukP };
   });
+}
+
+// Bolty na radarach mostka. Strzałów silnik nie zapisuje — obraz liczy się ze stanu bitwy tymi samymi regułami: wieże
+// turbolaserów biją najbliższy (albo wskazany) okręt wroga w łuku i zasięgu, w tempie z nastaw baterii; wieże jonowe —
+// gdy włączony ich ogień (P5); obrona punktowa — w klucze wroga do 5 km od burty; klucze myśliwców — w najbliższego
+// wroga w zasięgu ognia. Każdy strzał to krótki pocisk lecący od działa do celu z błyskiem na końcu (powtarzany co
+// okres ognia — animacja SVG z fazą z zegara, więc przerysowanie ekranu jej nie przerywa). Barwy: Imperium — zielone,
+// Rebelia — czerwone, jony — niebieskie; błysk na okręcie — błękitny (osłona).
+const BARWA_BOLTU = { imperium: '#62ff7e', rebelia: '#ff4b3a' }, BARWA_JONU = '#7cc4ff', MAKS_BOLTOW = 160;
+function boltyBitwy(s, st, px, py, sk) {
+  if (!s?.jednostki?.length || s.pauza || (s.status && s.status !== 'trwa')) return null;
+  const g = svg('g', { 'pointer-events': 'none' });
+  const t = zegar(st);
+  let ile = 0;
+  const strzal = (a, b, kolor, okres, faza, { grub = 1.6, blysk = false, oslona = false } = {}) => {
+    if (ile++ > MAKS_BOLTOW) return;
+    const x1 = px(a.x), y1 = py(a.y), x2 = px(b.x), y2 = py(b.y), dl = Math.hypot(x2 - x1, y2 - y1);
+    if (dl < 2) return;
+    const lot = Math.min(okres * 0.6, Math.max(0.4, Math.min(1.6, dl / 160))), f = lot / okres, kres = Math.min(16, Math.max(4, dl * 0.22));
+    const wiele = { dur: `${okres.toFixed(2)}s`, begin: `-${((t + faza) % okres).toFixed(2)}s`, repeatCount: 'indefinite' };
+    const p = svg('line', { x1, y1, x2, y2, stroke: kolor, 'stroke-width': grub, 'stroke-linecap': 'round', 'stroke-dasharray': `${kres} ${dl + kres}`,
+      'stroke-dashoffset': kres, opacity: 0 });
+    p.append(svg('animate', { attributeName: 'stroke-dashoffset', values: `${kres};${-dl};${-dl}`, keyTimes: `0;${f.toFixed(3)};1`, ...wiele }),
+      svg('animate', { attributeName: 'opacity', values: '1;1;0;0', keyTimes: `0;${f.toFixed(3)};${Math.min(1, f + 0.001).toFixed(3)};1`, ...wiele }));
+    g.append(p);
+    if (blysk) {
+      const c = svg('circle', { cx: x2, cy: y2, r: 0, fill: 'none', stroke: oslona ? '#9fe6ff' : kolor, 'stroke-width': 1.4, opacity: 0 });
+      const k = (x) => Math.min(1, x).toFixed(3);
+      c.append(svg('animate', { attributeName: 'r', values: `0;0;${oslona ? 9 : 5};${oslona ? 9 : 5}`, keyTimes: `0;${k(f)};${k(f + 0.12)};1`, ...wiele }),
+        svg('animate', { attributeName: 'opacity', values: '0;0.95;0;0', keyTimes: `0;${k(f)};${k(f + 0.12)};1`, ...wiele }));
+      g.append(c);
+    }
+  };
+  const okrety = s.jednostki.filter((x) => x.stan === 'w_bitwie');
+  const klucze = (s.klucze || []).filter((k) => k.stan === 'w_locie' && k.maszyny > 0);
+  for (const o of okrety) {
+    const kolor = BARWA_BOLTU[o.strona] || '#ffd23a', n = o.nastawy || {};
+    for (const b of celeBaterii(s, o, 'turbolaser')) {
+      if (!b.cel) continue;
+      const okres = 6 / (0.5 + (n[`tempo_${b.lewa ? 'l' : 'p'}`] ?? 0.5));
+      for (const i of [0, 1, 2]) strzal(b.dz, { x: b.cel.x + (i - 1) * 0.04, y: b.cel.y }, kolor, okres, b.nr * 0.7 + i * 0.22 + (b.lewa ? 0 : (n.opoznienie ?? 0) * okres),
+        { grub: 2, blysk: i === 2, oslona: true });
+    }
+    for (const b of celeBaterii(s, o, 'jon')) {
+      if (!b.cel || (n[`jon_ogien_${b.lewa ? 'l' : 'p'}`] ?? 0) < 0.5) continue;
+      strzal(b.dz, b.cel, BARWA_JONU, 8 / ((n.jon_ciagly ?? 0) >= 0.5 ? 1.5 : 1), (n.jon_sync ?? 0) >= 0.5 ? 0 : b.nr * 0.9, { grub: 2.6, blysk: true, oslona: true });
+    }
+    // obrona punktowa: działko najbliżej klucza wroga do 5 km, najwyżej 6 kluczy
+    const pd = (UZBROJENIE[o.profil] || []).filter((u) => u[1] === 'pd');
+    const zagrozenia = klucze.filter((k) => k.strona !== o.strona && odl(k, o) <= 5 + (o.dlugosc_km || 1)).sort((a, b) => odl(a, o) - odl(b, o)).slice(0, 6);
+    zagrozenia.forEach((k, i) => {
+      let naj = null, dn = Infinity;
+      for (const u of pd) { const dz = punktKadluba(o, u[2], u[3]), d = odl(dz, k); if (d < dn) { dn = d; naj = dz; } }
+      if (naj && dn <= 5) strzal(naj, k, kolor, 1.1, i * 0.37, { grub: 1, blysk: false });
+    });
+  }
+  for (const k of klucze) {
+    const wrogie = [...klucze.filter((x) => x.strona !== k.strona), ...okrety.filter((x) => x.strona !== k.strona)];
+    let cel = null, dn = Infinity;
+    for (const w of wrogie) { const d = odl(k, w) - ('nr' in w ? 0 : (w.dlugosc_km || 1) / 2); if (d < dn) { dn = d; cel = w; } }
+    if (!cel || dn > ZASIEG_OGNIA_KM) continue;
+    for (const i of [0, 1]) strzal({ x: k.x + (i - 0.5) * 0.03, y: k.y }, cel, BARWA_BOLTU[k.strona] || '#ffd23a', 1.4, k.id * 0.31 + i * 0.12,
+      { grub: 1.1, blysk: i === 0, oslona: !('nr' in cel) });
+  }
+  return ile ? g : null;
 }
 function turbolasery(s, st, akcje) {
   const j = wlasna(s);
   const tl = celeBaterii(s, j, 'turbolaser'), jon = celeBaterii(s, j, 'jon');
-  const opis = (b) => b ? (b.cel ? `${b.cel.nazwa} · ${km(b.d)} km` : `brak celu w łuku (${b.zasieg} km)`) : '—';
+  const opis = (b) => b ? (b.cel ? `${b.cel.nazwa} · ${km(b.d)} km` : `brak celu w łuku (${opisOdl(b.zasieg)})`) : '—';
   const wskazany = s.jednostki.find((x) => x.nr_jednostki === j.cel_ognia && x.strona !== j.strona);
   const n = nastawyKonsoli(j, st, akcje, 'Turbolasery');
   const N0 = tl[0]?.hz || 3600;
@@ -1774,7 +1988,10 @@ function kontrolaOgnia(s, st, akcje) {
     ...w,
     'wskazanie celu: siatka taktyczna': { ekran: () => powiekszany(st, akcje, 'ogien', (z) => ekranPlot(s, st, { zasieg: 50 / z, srodek: j,
       pierscienie: [10, 25, 50].map((r) => zaokr(r / z)), prognozy: true, wybierz: (o) => { st.oznaczony = idObiektu(o); akcje.odswiez(); },
-      obiekty: [...obce, j] })) },
+      // własne klucze i okręty też (żeby nie strzelać przez swoich), łuki obu baterii turbolaserów
+      obiekty: [...obce, ...s.klucze.filter((x) => x.stan === 'w_locie' && x.strona === j.strona), ...s.jednostki.filter((x) => x.strona === j.strona && x.id !== j.id && x.stan === 'w_bitwie'), j],
+      luki: [true, false].map((lewa) => { const b = tl.find((x) => x.lewa === lewa);
+        return b && { dz: punktKadluba(j, 0, 0.25), zasieg: b.zasieg, od: b.lukS - b.lukP, do: b.lukS + b.lukP, kolor: lewa ? '#62ff7e' : '#7cc4ff', aktywny: tl.some((x) => x.lewa === lewa && x.cel) }; }).filter(Boolean) })) },
     'stan baterii i dział jonowych': { ekran: stan },
     'przydziel cel lewej baterii': { klik: przydziel, etykieta: oznaczony ? `przydziel: ${oznaczony.nazwa}` : 'przydziel cel (dotknij okrętu)' },
     'przydziel cel prawej baterii': { klik: przydziel, etykieta: oznaczony ? `przydziel: ${oznaczony.nazwa}` : 'przydziel cel (dotknij okrętu)' },
@@ -1824,7 +2041,7 @@ function grawitacja(s, st, akcje) {
     h('div', { style: `color:${stanBl === 'utrzymana' ? '#99ff99' : stanBl === 'stabilizowanie' ? '#ffd27a' : '#9fb4c8'}` },
       `blokada Anchor/Lock: ${stanBl}${stanBl === 'stabilizowanie' ? ` (${Math.max(0, Math.ceil(stab - odZal))} s)` : ''}`),
     `odniesienie: ${ref ? `${ref.nazwa} · ${km(odl(ref, j))} km · namiar ${wzgledem(j, ref).namiar}°` : 'brak (pozycja własna)'}`, h('br'),
-    `pozycja: ${km(j.x)} / ${km(j.y)} km · kurs ${Math.round(j.kurs)}° · ${(j.v * 3600).toFixed(0)} km/h`, h('br'),
+    `pozycja: ${km(j.x)} / ${km(j.y)} km · kurs ${Math.round(j.kurs)}° · ${kms(j.v)}`, h('br'),
     `pole pokładowe ${g.toFixed(2).replace('.', ',')} g${slabe ? ' · słabe zasilanie' : ''}`);
   const opisStanu = { etykieta: `stan blokady: ${stanBl}` };
   return pulpit(j.profil, K, {
@@ -1853,6 +2070,17 @@ function grawitacja(s, st, akcje) {
     'ustaw pozycję względem odniesienia': { etykieta: ref ? `kurs na ${ref.nazwa}` : 'ustaw pozycję (wybierz odniesienie)',
       klik: () => (ref ? ster(akcje, j, K, { kurs: namiarNa(j, ref) }) : akcje.komunikat('Najpierw wybierz punkt odniesienia.')) },
   });
+}
+
+// Powiązania elementów konsoli (tekst elementu → { ekran, poz/ustawPoz, zakres/ustawZakres, wl, klik, etykieta … }) bez
+// rysowania siatki 13×7 — dla pulpitów mostka ISD (mostek_isd.js), które mają własny układ i podpinają się pod tę samą mechanikę.
+let PRZECHWYC = false;
+export function wiazaniaKonsoli(nazwa, s, st, akcje) {
+  PRZECHWYC = true;
+  try {
+    const w = konsola(nazwa, s, st, akcje);
+    return w && !(w instanceof Node) ? w : {};
+  } finally { PRZECHWYC = false; }
 }
 
 // Konsola o nazwie pulpitu (KONSOLE) albo stanowisko pilota: „Klucz N” (jeden klucz), „Eskadra N” (klucze 3N−2…3N).

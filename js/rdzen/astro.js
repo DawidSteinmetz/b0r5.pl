@@ -9,14 +9,37 @@ const norm360 = (k) => ((k % 360) + 360) % 360;
 
 const dni = (cykl, t) => (t - cykl.epoka) / 86400;
 
-// Położenie planety wokół słońca, kierunek do słońca i księżyce (kąty w układzie mapy).
+const KM_NA_AU = 149597870.7, PROMIEN_SLONCA_KM = 696000;
+
+// Cień planety na księżycu: 0 — w pełnym słońcu, 1 — cały w cieniu. s: odległość księżyca od środka planety wzdłuż osi
+// słońce → planeta (km, dodatnia za planetą), q: odległość od tej osi, Rp, rm: promienie planety i księżyca, Rs, D:
+// promień słońca i jego odległość od planety. Cień pełny zwęża się, półcień rozszerza (stożki od brzegów tarczy
+// słońca); między nimi przejście liniowe. Gdy cień pełny nie sięga księżyca, planeta zasłania tylko część słońca.
+export function cienNaKsiezycu(s, q, Rp, rm, Rs = PROMIEN_SLONCA_KM, D = KM_NA_AU) {
+  if (s <= 0 || !(Rp > 0)) return 0;
+  const ru = Rp - s * (Rs - Rp) / D, rp = Rp + s * (Rs + Rp) / D;
+  const c = Math.min(1, Math.max(0, (rp + rm - Math.abs(q)) / Math.max(1, rp - ru + 2 * rm)));
+  return ru > 0 ? c : c * Math.min(1, (Rp * D / (s * Rs)) ** 2);
+}
+
+// Cień planety na księżycu k (kat: stopnie od planety w układzie mapy) przy słońcu w kierunku katSlonca.
+function cienKsiezyca(cykl, k, kat, katSlonca) {
+  const a = (kat - katSlonca - 180) * RAD, rk = Number(k.promien_km) || 400000;
+  return cienNaKsiezycu(rk * Math.cos(a), rk * Math.sin(a), (Number(cykl.srednica_km) || 12742) / 2, (Number(k.srednica_km) || 3000) / 2,
+    Number(cykl.gwiazdy?.[0]?.promien_km) || PROMIEN_SLONCA_KM, (cykl.promien_orbity_au || 1) * KM_NA_AU);
+}
+
+// Położenie planety wokół słońca, kierunek do słońca i księżyce (kąty w układzie mapy; cien: 0–1, cień planety).
 export function stanUkladu(cykl, t = terazS()) {
   const d = dni(cykl, t);
-  const katPlanety = norm360(cykl.faza_orbity + 360 * d / cykl.rok_dni);
+  const katPlanety = norm360(cykl.faza_orbity + 360 * d / cykl.rok_dni), katSlonca = norm360(katPlanety + 180);
   return {
     katPlanety,
-    katSlonca: norm360(katPlanety + 180), // kierunek od planety do słońca
-    ksiezyce: (cykl.ksiezyce || []).map((k) => ({ ...k, kat: norm360(k.faza + 360 * d / k.okres_dni) })),
+    katSlonca, // kierunek od planety do słońca
+    ksiezyce: (cykl.ksiezyce || []).map((k) => {
+      const kat = norm360(k.faza + 360 * d / k.okres_dni);
+      return { ...k, kat, cien: cienKsiezyca(cykl, k, kat, katSlonca) };
+    }),
   };
 }
 

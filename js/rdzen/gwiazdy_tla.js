@@ -163,43 +163,50 @@ function kafelDane(tx, ty) {
   return d;
 }
 
-export function zachowane(tx, ty) {
-  const d = kafelDane(tx, ty);
-  if (d.zach) return d.zach;
-  const n = d.xs.length, zach = new Uint8Array(n).fill(1), d2 = ODSTEP_PC * ODSTEP_PC, R = ODSTEP_PC;
+// Reguła odstępu dla jednego kandydata (i kafla tx, ty o danych d). kaf(a, b): dane sąsiedniego kafla albo null.
+function odpada(d, tx, ty, i, kaf) {
+  const d2 = ODSTEP_PC * ODSTEP_PC, R = ODSTEP_PC;
+  const x = d.xs[i], y = d.ys[i], p = d.pr[i], ja = (ty * TX + tx) * 10000 + i;
+  let wyklucz = false;
+  for (let a = Math.floor((x - R - X0) / KAFEL); a <= Math.floor((x + R - X0) / KAFEL) && !wyklucz; a++) {
+    for (let b = Math.floor((Y0 - y - R) / KAFEL); b <= Math.floor((Y0 - y + R) / KAFEL) && !wyklucz; b++) {
+      const s = kaf(a, b); if (!s) continue;
+      const sx0 = X0 + a * KAFEL, syg = Y0 - b * KAFEL;
+      const c0 = Math.max(0, Math.floor((x - R - sx0) / R)), c1 = Math.min(KOM_N - 1, Math.floor((x + R - sx0) / R));
+      const r0 = Math.max(0, Math.floor((syg - y - R) / R)), r1 = Math.min(KOM_N - 1, Math.floor((syg - y + R) / R));
+      for (let c = c0; c <= c1 && !wyklucz; c++) {
+        for (let r = r0; r <= r1 && !wyklucz; r++) {
+          const l = s.siatka.get(c * KOM_N + r); if (!l) continue;
+          for (const j of l) {
+            const q = s.pr[j]; if (q < p) continue;
+            const on = (b * TX + a) * 10000 + j;
+            if (on === ja || (q === p && on < ja)) continue;
+            const dx = s.xs[j] - x, dy = s.ys[j] - y;
+            if (dx * dx + dy * dy < d2) { wyklucz = true; break; }
+          }
+        }
+      }
+    }
+  }
+  return wyklucz;
+}
+// Pobieranie danych sąsiednich kafli do reguły odstępu (z pamięcią na czas jednego liczenia).
+function sasiedziKafla(tx, ty, d) {
   const sasiedzi = new Map();
-  const kaf = (a, b) => {
+  return (a, b) => {
     if (a === tx && b === ty) return d;
     if (a < 0 || b < 0 || a >= TX || b >= TY) return null;
     const k = b * TX + a;
     if (!sasiedzi.has(k)) sasiedzi.set(k, kafelDane(a, b));
     return sasiedzi.get(k);
   };
-  for (let i = 0; i < n; i++) {
-    const x = d.xs[i], y = d.ys[i], p = d.pr[i], ja = (ty * TX + tx) * 10000 + i;
-    let odpada = false;
-    for (let a = Math.floor((x - R - X0) / KAFEL); a <= Math.floor((x + R - X0) / KAFEL) && !odpada; a++) {
-      for (let b = Math.floor((Y0 - y - R) / KAFEL); b <= Math.floor((Y0 - y + R) / KAFEL) && !odpada; b++) {
-        const s = kaf(a, b); if (!s) continue;
-        const sx0 = X0 + a * KAFEL, syg = Y0 - b * KAFEL;
-        const c0 = Math.max(0, Math.floor((x - R - sx0) / R)), c1 = Math.min(KOM_N - 1, Math.floor((x + R - sx0) / R));
-        const r0 = Math.max(0, Math.floor((syg - y - R) / R)), r1 = Math.min(KOM_N - 1, Math.floor((syg - y + R) / R));
-        for (let c = c0; c <= c1 && !odpada; c++) {
-          for (let r = r0; r <= r1 && !odpada; r++) {
-            const l = s.siatka.get(c * KOM_N + r); if (!l) continue;
-            for (const j of l) {
-              const q = s.pr[j]; if (q < p) continue;
-              const on = (b * TX + a) * 10000 + j;
-              if (on === ja || (q === p && on < ja)) continue;
-              const dx = s.xs[j] - x, dy = s.ys[j] - y;
-              if (dx * dx + dy * dy < d2) { odpada = true; break; }
-            }
-          }
-        }
-      }
-    }
-    if (odpada) zach[i] = 0;
-  }
+}
+
+export function zachowane(tx, ty) {
+  const d = kafelDane(tx, ty);
+  if (d.zach) return d.zach;
+  const n = d.xs.length, zach = new Uint8Array(n).fill(1), kaf = sasiedziKafla(tx, ty, d);
+  for (let i = 0; i < n; i++) if (odpada(d, tx, ty, i, kaf)) zach[i] = 0;
   d.zach = zach;
   return zach;
 }
@@ -355,3 +362,40 @@ export function rysujGwiazdyTla(g, v) {
   }
 }
 const liczbaAU = (a) => a.toLocaleString('pl-PL', { maximumFractionDigits: a < 1 ? 2 : 1 });
+
+// Niebo z punktu (x, y): gwiazdy szumu, które widać stąd gołym okiem przez okno. Zasięg zależy od klasy (jasne
+// olbrzymy widać przez pół galaktyki, czerwone karły tylko z bliska), poza tym te same gwiazdy co na mapie
+// (z regułą odstępu). `wys` (−1…1) to stała wysokość gwiazdy nad płaszczyzną mapy, a sama mapa jest płaska.
+// Dalekie gwiazdy układają się w pas Drogi Mlecznej.
+export const ZASIEG_KLASY = { O: 1000, B: 1000, A: 700, F: 350, G: 200, K: 120, RG: 900, WD: 15, M: 50 };
+const ZASIEG_IDX = KLASY.map((k) => ZASIEG_KLASY[k[0]]);
+const ZASIEG_MAKS = Math.max(...ZASIEG_IDX);
+export function gwiazdyWokol(x, y) {
+  const R = ZASIEG_MAKS, wynik = [];
+  const tx0 = Math.max(0, Math.floor((x - R - X0) / KAFEL)), tx1 = Math.min(TX - 1, Math.floor((x + R - X0) / KAFEL));
+  const ty0 = Math.max(0, Math.floor((Y0 - y - R) / KAFEL)), ty1 = Math.min(TY - 1, Math.floor((Y0 - y + R) / KAFEL));
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const x0 = X0 + tx * KAFEL, yg = Y0 - ty * KAFEL;
+      const bx = Math.min(Math.max(x, x0), x0 + KAFEL) - x, by = Math.min(Math.max(y, yg - KAFEL), yg) - y;
+      if (bx * bx + by * by > R * R) continue;
+      const n = liczbaWKaflu(tx, ty);
+      let d = null, kaf = null;
+      for (let i = 0; i < n; i++) {
+        const dx = x0 + u01(hash32(tx, ty, i, 1)) * KAFEL - x, dy = yg - u01(hash32(tx, ty, i, 2)) * KAFEL - y;
+        const odl = Math.hypot(dx, dy);
+        if (odl > R) continue;
+        const zasieg = ZASIEG_IDX[klasaIdx(hash32(tx, ty, i, 3))];
+        if (odl > zasieg) continue;
+        if (!d) { d = kafelDane(tx, ty); kaf = d.zach ? null : sasiedziKafla(tx, ty, d); }
+        if (d.zach ? !d.zach[i] : odpada(d, tx, ty, i, kaf)) continue;
+        const s = gwiazda(tx, ty, i);
+        s.d = odl; s.zasieg = zasieg; s.kat = Math.atan2(dy, dx) * 180 / Math.PI;
+        s.wys = u01(hash32(tx, ty, i, 11)) * 2 - 1;
+        s.oznaczenie = oznaczenie(s);
+        wynik.push(s);
+      }
+    }
+  }
+  return wynik;
+}

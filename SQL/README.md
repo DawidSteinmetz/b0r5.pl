@@ -73,3 +73,14 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 036 | `036_lot_nad.sql` (migracja 128, lot okrętu nad współrzędne planety) | ⬜ do wykonania | — |
 | 037 | `037_planety_rodzaje.sql` (migracja 130, rodzaje planet: historia wyglądu ustalanego przez MG, cofanie zmian) | ⬜ do wykonania | — |
 | 038 | `038_przelot_orbitalny.sql` (migracja 131, przelot statku między lądowiskami planety po niskiej orbicie) | ⬜ do wykonania | — |
+| 039 | `039_ksiezyce_jako_ciala.sql` (migracja 132, księżyce jako osobne ciała mapy: cel lotu i orbita) | ⬜ do wykonania | — |
+| 040 | `040_ciala_wyglad.sql` (migracja 134, wygląd słońc i księżyców ustalany przez MG) | ⬜ do wykonania | — |
+| 041 | `041_desant_grupy.sql` (migracja 135, desant: podział oddziału na grupy z drużyn, okopy) | ⬜ do wykonania | — |
+| 042 | `042_oddzialy_xp.sql` (migracja 136, doświadczenie drużyn desantu: rozkazy, cele questów, premie MG) | ⬜ do wykonania | — |
+| 043 | `043_autopilot_lot_reczny.sql` (migracja 137, autopilot w układzie na fizyce steru: trasa od bieżącego ruchu okrętu, łuki i hamowanie) | ⬜ do wykonania | ⬜ do wykonania |
+| 044 | `044_isd_obrona_punktowa.sql` (60 działek obrony punktowej ISD na obrysie burty z rysunku radaru; dane migracji 075) | ⬜ do wykonania | ⬜ do wykonania |
+| 045 | `045_isd_numeracja_pulpitow.sql` (mostek ISD: przydziały załogi na nowe numery pulpitów — L1–L5 obok siebie, Desant P3, Flota L6) | ⬜ do wykonania | ⬜ do wykonania |
+| 046 | `046_rynki_gielda.sql` (migracja 138, rynki ponad 1200 planet, nowe kategorie i towary, ceny towarów powiązane z giełdą, nowe spółki) | ⬜ do wykonania | ⬜ do wykonania |
+| 047 | `047_reset_od_proklamacji.sql` (**kasuje postęp świata „Od Proklamacji”** i puszcza go od 01\|01\|00; najpierw kopia bazy; drugie wykonanie nic nie robi) | — | ⬜ do wykonania |
+
+`hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji.

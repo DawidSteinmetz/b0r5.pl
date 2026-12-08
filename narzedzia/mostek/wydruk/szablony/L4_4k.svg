@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Szablon pulpitu L6 (Nawigacja), 3840 × 2160, pełny ekran. Obraz jest zawsze wyśrodkowany i przycinany do ekranu:
+     na 4:3 odpada lewy i prawy brzeg (zostaje x 480…3360), na 21:9 górny i dolny (zostaje y 257…1903).
+     Elementy leżą tylko w części wspólnej (żółta ramka); poza nią maluj tło, które może zniknąć.
+     Warstwa „tło”: obudowa do przemalowania, strefy elementów są w niej wycięte (przezroczyste).
+     Warstwy „strefy przezroczyste” i „linie kadrów” są pomocnicze — przed eksportem ukryj/usuń. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="3840" height="2160" viewBox="0 0 3840 2160">
+  <defs>
+    <pattern id="szachownica" width="24" height="24" patternUnits="userSpaceOnUse">
+      <rect width="24" height="24" fill="#ffffff"/><rect width="12" height="12" fill="#cccccc"/><rect x="12" y="12" width="12" height="12" fill="#cccccc"/>
+    </pattern>
+    <linearGradient id="sciana" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1217"/><stop offset="1" stop-color="#161d23"/></linearGradient>
+    <mask id="wyciecia" maskUnits="userSpaceOnUse" x="0" y="0" width="3840" height="2160">
+      <rect width="3840" height="2160" fill="#fff"/>
+      <rect x="580" y="380" width="110" height="880" rx="14" fill="#000"/>
+      <rect x="730" y="370" width="640" height="640" rx="40" fill="#000"/>
+      <circle cx="850" cy="1120" r="36" fill="#000"/>
+      <circle cx="1050" cy="1120" r="36" fill="#000"/>
+      <circle cx="1250" cy="1120" r="36" fill="#000"/>
+      <rect x="1450" y="350" width="940" height="940" rx="40" fill="#000"/>
+      <rect x="2470" y="370" width="640" height="640" rx="40" fill="#000"/>
+      <rect x="2470" y="1070" width="200" height="120" rx="12" fill="#000"/>
+      <rect x="2690" y="1070" width="200" height="120" rx="12" fill="#000"/>
+      <rect x="2910" y="1070" width="200" height="120" rx="12" fill="#000"/>
+      <rect x="3150" y="380" width="110" height="880" rx="14" fill="#000"/>
+      <rect x="600" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="730" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="860" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="990" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="1120" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="1250" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="1380" y="1420" width="70" height="380" rx="10" fill="#000"/>
+      <rect x="1560" y="1410" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="1810" y="1410" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="2060" y="1410" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="2310" y="1410" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="1560" y="1545" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="1810" y="1545" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="2060" y="1545" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="2310" y="1545" width="220" height="115" rx="12" fill="#000"/>
+      <rect x="1560" y="1690" width="970" height="115" rx="14" fill="#000"/>
+      <rect x="2640" y="1420" width="70" height="160" rx="8" fill="#000"/>
+      <rect x="2810" y="1420" width="70" height="160" rx="8" fill="#000"/>
+      <rect x="2980" y="1420" width="70" height="160" rx="8" fill="#000"/>
+      <rect x="3150" y="1420" width="70" height="160" rx="8" fill="#000"/>
+      <rect x="2640" y="1640" width="76" height="170" rx="10" fill="#000"/>
+      <rect x="2790" y="1660" width="130" height="130" rx="14" fill="#000"/>
+      <rect x="2990" y="1640" width="70" height="160" rx="8" fill="#000"/>
+      <circle cx="3160" cy="1720" r="36" fill="#000"/>
+    </mask>
+  </defs>
+  <g id="tlo" inkscape:groupmode="layer" inkscape:label="tło" mask="url(#wyciecia)">
+    <rect width="3840" height="2160" fill="url(#sciana)"/>
+    <rect x="500" y="270" width="2840" height="1620" rx="40" fill="#1d2328" stroke="#56626b" stroke-width="8"/>
+    <rect x="540" y="310" width="2760" height="1020" rx="16" fill="#262d33" stroke="#11181b" stroke-width="6"/>
+    <rect x="540" y="1370" width="2760" height="480" rx="16" fill="#262d33" stroke="#11181b" stroke-width="6"/>
+  </g>
+  <g id="strefy" inkscape:groupmode="layer" inkscape:label="strefy przezroczyste (ukryj przed eksportem)">
+    <rect x="580" y="380" width="110" height="880" rx="14" id="L6-SL" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="730" y="370" width="640" height="640" rx="40" id="L6-E2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="850" cy="1120" r="36" id="L6-A1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="1050" cy="1120" r="36" id="L6-A2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="1250" cy="1120" r="36" id="L6-A3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1450" y="350" width="940" height="940" rx="40" id="L6-E1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2470" y="370" width="640" height="640" rx="40" id="L6-E3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2470" y="1070" width="200" height="120" rx="12" id="L6-G1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2690" y="1070" width="200" height="120" rx="12" id="L6-G2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2910" y="1070" width="200" height="120" rx="12" id="L6-G3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="3150" y="380" width="110" height="880" rx="14" id="L6-SP" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="600" y="1420" width="70" height="380" rx="10" id="L6-F1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="730" y="1420" width="70" height="380" rx="10" id="L6-F2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="860" y="1420" width="70" height="380" rx="10" id="L6-F3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="990" y="1420" width="70" height="380" rx="10" id="L6-F4" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1120" y="1420" width="70" height="380" rx="10" id="L6-F5" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1250" y="1420" width="70" height="380" rx="10" id="L6-F6" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1380" y="1420" width="70" height="380" rx="10" id="L6-F7" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1560" y="1410" width="220" height="115" rx="12" id="L6-K1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1810" y="1410" width="220" height="115" rx="12" id="L6-K2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2060" y="1410" width="220" height="115" rx="12" id="L6-K3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2310" y="1410" width="220" height="115" rx="12" id="L6-K4" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1560" y="1545" width="220" height="115" rx="12" id="L6-K5" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1810" y="1545" width="220" height="115" rx="12" id="L6-K6" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2060" y="1545" width="220" height="115" rx="12" id="L6-K7" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2310" y="1545" width="220" height="115" rx="12" id="L6-K8" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="1560" y="1690" width="970" height="115" rx="14" id="L6-K9" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2640" y="1420" width="70" height="160" rx="8" id="L6-T1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2810" y="1420" width="70" height="160" rx="8" id="L6-T2" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2980" y="1420" width="70" height="160" rx="8" id="L6-T3" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="3150" y="1420" width="70" height="160" rx="8" id="L6-T4" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2640" y="1640" width="76" height="170" rx="10" id="L6-R1" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2790" y="1660" width="130" height="130" rx="14" id="L6-SC" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <rect x="2990" y="1640" width="70" height="160" rx="8" id="L6-T5" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+    <circle cx="3160" cy="1720" r="36" id="L6-L" fill="url(#szachownica)" stroke="#ff00ff" stroke-width="5" stroke-dasharray="16 10"/>
+  </g>
+  <g id="kadry" inkscape:groupmode="layer" inkscape:label="linie kadrów (ukryj przed eksportem)">
+    <rect x="480" y="257" width="2880" height="1646" fill="none" stroke="#ffd23a" stroke-width="6"/>
+    <rect x="192" y="0" width="3456" height="2160" fill="none" stroke="#00e5ff" stroke-width="4" stroke-dasharray="30 14"/>
+    <text x="212" y="60" fill="#00e5ff" font-family="sans-serif" font-size="44">16:10</text>
+    <rect x="480" y="0" width="2880" height="2160" fill="none" stroke="#00e5ff" stroke-width="4" stroke-dasharray="30 14"/>
+    <text x="500" y="60" fill="#00e5ff" font-family="sans-serif" font-size="44">4:3</text>
+    <rect x="0" y="257" width="3840" height="1646" fill="none" stroke="#00e5ff" stroke-width="4" stroke-dasharray="30 14"/>
+    <text x="20" y="317" fill="#00e5ff" font-family="sans-serif" font-size="44">21:9</text>
+    <line x1="1920" y1="0" x2="1920" y2="2160" stroke="#00e5ff" stroke-width="2" opacity=".5"/>
+    <line x1="0" y1="1080" x2="3840" y2="1080" stroke="#00e5ff" stroke-width="2" opacity=".5"/>
+  </g>
+</svg>

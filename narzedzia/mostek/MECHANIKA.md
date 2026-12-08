@@ -622,6 +622,16 @@ platforma ognia (θ baterii × 0,9, × 0,85 przy wzmocnieniu). Pole pokładowe (
 θ × 0,95. Pobór: blokada 10 × siła, pole i zasilanie ± 4 × (n − 0,5) (synchronizacja z reaktorem połowę), rezerwa blokady
 10 × n. „Równaj pole z reaktorem” — pole = częstotliwość bazowa; odniesienie (inny okręt) — odległość, namiar i kurs na nie.
 
+### Poprawki pulpitów ISD [R, 6.12.2026]
+
+- **LP1–PP6.** Działka ISD mają grupy jak pulpity: 1–2 przód burty, 3–4 bok, 5–6 rufa (wspólna dla obu burt). Klawisz wyłącza
+  działko (`pd_wyl_<pulpit>` = maska / 31). Centrum skupienia (`pd_srodek_<pulpit>`): cele do 30° od niego mają pierwszeństwo
+  przed bliższymi, rozrzut ×0,85; pozostałe cele ×1,15.
+- **Awaryjny zrzut ciepła** (`zrzut_*`): L1 — rdzeń na pół mocy, −4° na sekundę; P1–P3 — reaktor bez mocy, −1,5° na sekundę.
+  Kończy się sam przy 20°. Tylko w bitwie.
+- **L1 AUTO:** Hz rdzenia = 3600 × zapotrzebowanie / źródła × 1,1, w górę do stopnia natywnego.
+- **L4 T3, T4:** synchronizacja nawigacji z sensorami i z grawitacją — skręt ×1,05 każda.
+
 ## 11.5 Mostek w realnej grze — lot ręczny [R, 26.11.2026]
 
 Poza symulacją pulpity mostka (aplikacje Mostek i Symulacje → MOSTEK) sterują prawdziwym okrętem (`api/lot_reczny.php`,
@@ -642,6 +652,19 @@ Ruch — te same zasady co w symulacji (11.4, Silniki i Nawigacja), w skali ukł
   bez własnego lotu, dostają jego pozycję i kurs (mapa rozstawia je w szyku), na orbicie obracają się razem z nim;
 - Pozycja i kurs liczone leniwie przy każdym odczycie ruchu (krok 1 s w rozpędzie i skręcie do kursu zadanego, potem
   łuk albo prosta w zamkniętej postaci); zapis w mapa_obiekty (uklad_kx, uklad_ky, kurs_deg).
+
+## 11.6 Kordon grawitacyjny [R, 5.12.2026]
+
+Każde ciało z polem grawitacyjnym — gwiazdę układu, planetę i księżyc — otacza studnia (gwiazda 20 promieni, planeta
+i księżyc 30 promieni; `floty_studnie`). W studni każda jednostka pełznie: najwyżej 20 km/s (`KORDON_KMS` w
+`api/kordon.php` i `js/rdzen/kordon.js`), bez względu na napęd. Rozpędzony okręt zwalnia na granicy studni, po wyjściu
+z niej rozpędza się normalnie. Wyjątek: jednostka atmosferyczna (`moze_ladowac`), która ląduje — lot na bliską orbitę
+ciała, zejście na bliską orbitę przed lądowaniem i lot w atmosferze idą bez kordonu w studni tego ciała.
+Obejmuje: lot podświetlny w układzie (trasa z czasem przejścia `[kx, ky, u]`), lot między układami (wypełznięcie
+ze studni startu i pełznięcie w studni celu), lot do punktu skoku, zmianę orbity, wyjście z nadprzestrzeni na średnią
+i bliską orbitę (okręt wychodzi na dalekiej i schodzi ślimaczym dolotem), lot ręczny i autopilot, klucze myśliwców
+i promów, przeloty przy planecie (doki, hangar, lot nad współrzędne). Przykład: z bliskiej orbity planety jak Ziemia
+do punktu skoku (150 000 km) — ok. 2 godzin.
 
 ## 12. Decyzje do podjęcia (wspólne)
 

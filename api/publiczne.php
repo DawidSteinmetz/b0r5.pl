@@ -60,7 +60,9 @@ function publ_dostawy(string $planeta): array
         $q = $db->prepare("SELECT l.towar, SUM(l.t_doba) AS t FROM gosp_linie l JOIN gosp_obiekty o ON o.id = l.obiekt_id
             WHERE l.obieg = 'oficjalny_hurt' AND LOWER(o.planeta) = LOWER(?) GROUP BY l.towar");
         $q->execute([$planeta]);
-        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[$r['towar']]['npc'] = round((float) $r['t']);
+        // Linie wożą tylko taką część rozkładu, na jaką starcza statków w galaktyce (api/ttd_swiat.php).
+        $czesc = min(1.0, ttd_zaspokojenie());
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[$r['towar']]['npc'] = round((float) $r['t'] * $czesc);
     } catch (Throwable $e) { /* baza bez linii dostaw */ }
     try {
         $teraz = czas_teraz();
@@ -81,7 +83,7 @@ function publ_rynek(?string $planeta = null, ?string $towar = null): array
     if (!tabela_sql_dostepna('publiczny_rynek')) return [];
     $war = [];
     $par = [];
-    if ($planeta !== null) { $war[] = 'LOWER(planeta) = LOWER(?)'; $par[] = $planeta; }
+    if ($planeta !== null) { $war[] = 'planeta = ?'; $par[] = $planeta; }
     if ($towar !== null) { $war[] = 'towar = ?'; $par[] = $towar; }
     $q = polaczenie_bazy()->prepare('SELECT * FROM publiczny_rynek' . ($war ? ' WHERE ' . implode(' AND ', $war) : '') . ' ORDER BY planeta, towar_nazwa');
     $q->execute($par);
@@ -93,9 +95,12 @@ function publ_rynek(?string $planeta = null, ?string $towar = null): array
         $prod = round((float) $r['produkcja_t_doba'] * $m, 1);
         $zuz = round((float) $r['zuzycie_t_doba'] * $m, 1);
         $cena = (float) $r['cena_kr_t'];
+        // Cena dla kupca chodzi za kursem giełdy; PKB liczy się po cenie stałej, żeby nie skakało z notowaniami.
+        $kurs = function_exists('gielda_mnoznik_towaru') ? gielda_mnoznik_towaru((string) $r['towar']) : 1.0;
+        $c = ttd_rynek_ceny((float) $r['cena_bazowa_kr_t'], (float) $r['cena_indeks'], (float) $r['produkcja_t_doba'], (float) $r['zuzycie_t_doba'], $kurs, ttd_premia_stoczni((string) $r['planeta'], (string) $r['towar']));
         $w[] = ['planeta' => $r['planeta'], 'towar' => $r['towar'], 'towar_nazwa' => $r['towar_nazwa'], 'kategoria' => $r['kategoria'],
-            'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => $zuz, 'cena_kr_t' => $cena,
-            'cena_indeks' => (float) $r['cena_indeks'], 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
+            'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => $zuz, 'cena_kr_t' => round($c['cena'], 2), 'marza_kr_t' => round($c['marza'], 3), 'glebia_t' => round($c['glebia'], 2),
+            'cena_indeks' => round($c['cena'] / max(1, (float) $r['cena_bazowa_kr_t']), 3), 'kurs_gieldy' => round($kurs, 3), 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
             'szacunek' => $r['szczegolowosc'] === 'szacunek', 'wartosc_produkcji_doba' => round($prod * $cena),
             'wartosc_pkb_doba' => round(($prod + PUBL_PRZETWORSTWO * $zuz) * $cena)];
     }

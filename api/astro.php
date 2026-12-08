@@ -127,9 +127,12 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
     $nadpisy = [];
     $ksiezyce = [];
     if (tabela_sql_dostepna('mapa_planety')) {
-        $q = polaczenie_bazy()->prepare("SELECT id, doba, rok, ksiezyce, srednica, slonca, typ_ciala FROM mapa_planety WHERE REPLACE(nazwa, ' ', '') = ? LIMIT 1");
-        $q->execute([str_replace(' ', '', trim($nazwa))]);
-        $mapa = $q->fetch(PDO::FETCH_ASSOC) ?: null;
+        // Najpierw dokładna nazwa (indeks), dopiero potem bez spacji (przegląda całą tabelę).
+        foreach (['nazwa = ?' => trim($nazwa), "REPLACE(nazwa, ' ', '') = ?" => str_replace(' ', '', trim($nazwa))] as $warunek => $szukana) {
+            $q = polaczenie_bazy()->prepare("SELECT id, doba, rok, ksiezyce, srednica, slonca, typ_ciala FROM mapa_planety WHERE $warunek LIMIT 1");
+            $q->execute([$szukana]);
+            if ($mapa = $q->fetch(PDO::FETCH_ASSOC) ?: null) break;
+        }
     }
     if ($mapa && tabela_sql_dostepna('planety_cykle')) {
         $q = polaczenie_bazy()->prepare('SELECT * FROM planety_cykle WHERE planeta_id = ?');
@@ -187,6 +190,23 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
     $cykl['promien_orbity_au'] ??= round(sqrt(max(0.0001, $moc)), 4);
     $cykl['krawedz_au'] = round(ASTRO_KRAWEDZ_AU * sqrt(max(0.0001, $moc)), 2);
     $cykl['mapa_id'] = (int) ($mapa['id'] ?? 0);
+    // Kolejna planeta układu (migracja 139): to samo słońce co główna planeta układu (`slonce_od`), a orbita to
+    // wielokrotność jej orbity — zmiana gwiazdy przez MG przesuwa więc cały układ naraz.
+    if (!empty($nadpisy['uklad_planeta_id']) && (int) $nadpisy['uklad_planeta_id'] !== $cykl['mapa_id'] && empty($nadpisy['macierz_planeta_id'])) {
+        $q = polaczenie_bazy()->prepare('SELECT nazwa FROM mapa_planety WHERE id = ?');
+        $q->execute([(int) $nadpisy['uklad_planeta_id']]);
+        if (($glowna = $q->fetchColumn()) !== false) {
+            $cache[$klucz] = $cykl; // ochrona przed zapętleniem
+            $g = astro_cykl((string) $glowna);
+            if (($g['typ_ciala'] ?? '') !== 'czarna_dziura') {
+                foreach (['gwiazdy', 'krawedz_au'] as $pole) $cykl[$pole] = $g[$pole];
+                if (!isset($nadpisy['promien_orbity_au'])) {
+                    $cykl['promien_orbity_au'] = round((float) $g['promien_orbity_au'] * (float) ($nadpisy['orbita_wzgledna'] ?? 1), 4);
+                }
+                $cykl['slonce_od'] = (string) ($g['slonce_od'] ?? $g['nazwa']);
+            }
+        }
+    }
     // Księżyc z planetą macierzystą (np. Nar Shaddaa → Nal Hutta): słońce, rok i pory roku z orbity
     // planety macierzystej; na niebie księżyca widać planetę macierzystą (`macierz`).
     if (!empty($nadpisy['macierz_planeta_id'])) {
@@ -197,6 +217,7 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
             $cache[$klucz] = $cykl; // ochrona przed zapętleniem
             $rodzic = astro_cykl((string) $m['nazwa']);
             foreach (['faza_orbity', 'rok_dni', 'promien_orbity_au', 'gwiazdy', 'krawedz_au'] as $pole) $cykl[$pole] = $rodzic[$pole];
+            if (!empty($rodzic['slonce_od'])) $cykl['slonce_od'] = $rodzic['slonce_od'];
             $cykl['macierz'] = ['nazwa' => $m['nazwa'], 'typ' => ($m['typ_planety'] ?? '') ?: 'skalista',
                 'srednica_km' => $rodzic['srednica_km'], 'promien_km' => (float) ($nadpisy['promien_wokol_km'] ?? 400000),
                 'okres_dni' => (float) ($nadpisy['okres_wokol_dni'] ?? 20), 'faza' => (float) ($nadpisy['faza_wokol_deg'] ?? 0)];

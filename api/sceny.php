@@ -58,10 +58,10 @@ function scena_gwiazdy(float $x, float $y): array
 {
     if (!tabela_sql_dostepna('mapa_planety')) return [];
     $z = GWIAZDY_ZASIEG_PC;
-    // Księżyce (planety_cykle.macierz_planeta_id) leżą w układzie swojej planety: to nie osobne gwiazdy.
+    // Jedna gwiazda na układ: księżyce i kolejne planety leżą we współrzędnych głównej planety (najniższe id).
     $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety p
         WHERE id < ' . UKLAD_ID_OD . ' AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?
-          AND NOT EXISTS (SELECT 1 FROM planety_cykle c WHERE c.planeta_id = p.id AND c.macierz_planeta_id IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM mapa_planety g WHERE g.x = p.x AND g.y = p.y AND g.id < p.id)
         ORDER BY POW(x-?,2)+POW(y-?,2) LIMIT ' . (GWIAZDY_MAKS + 20));
     $q->execute([$x - $z, $x + $z, $y - $z, $y + $z, $x, $y]);
     $wynik = [];

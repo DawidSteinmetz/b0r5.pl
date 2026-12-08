@@ -1068,6 +1068,7 @@ export default {
       // Na ekranie (z zapasem); przy rzeczywistej skali ciała daleko poza ekranem pomijamy (i ogromne okręgi).
       const widac = (x, y, r) => x + r > -20 && x - r < szer + 20 && y + r > -20 && y - r < wys + 20;
       const OKRAG_MAKS = 2e5;
+      const narysowane = new Set(); // planety jednego układu mają wspólne słońce i krawędź: rysujemy je raz
       for (const p of P) {
         const [sx0, sy0] = naEkran(p.x, p.y);
         // układ blisko ekranu albo kamera w jego wnętrzu (rzeczywista skala: słońce daleko poza ekranem)
@@ -1081,14 +1082,16 @@ export default {
           c.fillStyle = '#050608'; c.beginPath(); c.arc(sx, sy, 8, 0, Math.PI * 2); c.fill(); c.strokeStyle = 'rgba(255, 208, 135, 0.9)'; c.lineWidth = 1; c.beginPath(); c.arc(sx, sy, 8, 0, Math.PI * 2); c.stroke(); c.restore();
           c.font = '11px ' + kroj; c.fillStyle = kolory.tekst; napis(c, p.nazwa, sx + 13, sy - 12); continue;
         }
+        const pierwsza = !narysowane.has(`${p.x}|${p.y}`);
+        narysowane.add(`${p.x}|${p.y}`);
         // brzeg całego układu (przerywany okrąg) — tam kończy się skok „krawędź układu”
-        if (u.Rbrzeg < OKRAG_MAKS) {
+        if (pierwsza && u.Rbrzeg < OKRAG_MAKS) {
           c.save(); c.strokeStyle = 'rgba(160, 200, 220, 0.18)'; c.setLineDash([3, 7]); c.lineWidth = 1;
           c.beginPath(); c.arc(sx, sy, u.Rbrzeg, 0, Math.PI * 2); c.stroke(); c.restore();
           if (u.Rbrzeg < Math.max(szer, wys) * 2) { c.font = `10px ${kroj}`; c.fillStyle = kolory.slaby; napis(c, 'krawędź układu', sx + u.Rbrzeg * 0.71 + 4, sy - u.Rbrzeg * 0.71); }
         }
         // słońca układu w prawdziwej wielkości (z promienia gwiazdy), najmniej kilka pikseli; łuna dookoła
-        (u.cykl.gwiazdy?.length ? u.cykl.gwiazdy : [{ rgb: [255, 244, 225], rozmiar: 1, typ: 'G' }]).forEach((gw, i) => {
+        if (pierwsza) (u.cykl.gwiazdy?.length ? u.cykl.gwiazdy : [{ rgb: [255, 244, 225], rozmiar: 1, typ: 'G' }]).forEach((gw, i) => {
           const [cr, cg, cb] = gw.rgb;
           const rReal = (gw.promien_km || PROMIEN_GWIAZDY_KM[gw.typ] || 696000) * skm;
           const rs = Math.max(SLONCE_MIN_PX * Math.sqrt(gw.rozmiar || 1), rReal);

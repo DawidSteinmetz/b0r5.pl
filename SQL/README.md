@@ -82,5 +82,11 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 045 | `045_isd_numeracja_pulpitow.sql` (mostek ISD: przydziały załogi na nowe numery pulpitów — L1–L5 obok siebie, Desant P3, Flota L6) | ⬜ do wykonania | ⬜ do wykonania |
 | 046 | `046_rynki_gielda.sql` (migracja 138, rynki ponad 1200 planet, nowe kategorie i towary, ceny towarów powiązane z giełdą, nowe spółki) | ⬜ do wykonania | ⬜ do wykonania |
 | 047 | `047_reset_od_proklamacji.sql` (**kasuje postęp świata „Od Proklamacji”** i puszcza go od 01\|01\|00; najpierw kopia bazy; drugie wykonanie nic nie robi) | — | ⬜ do wykonania |
+| 048 | `048_planety_ukladow_faza_1.sql` (migracja 139, brakujące planety układów z mapy: 270 układów, 814 planet) | ⬜ do wykonania | ⬜ do wykonania |
+| 049 | `049_planety_ukladow_faza_2.sql` (nowe układy: 500 układów, 548 planet) | ⬜ do wykonania | ⬜ do wykonania |
+| 050 | `050_planety_ukladow_faza_3.sql` (nowe układy: 500 układów, 527 planet) | ⬜ do wykonania | ⬜ do wykonania |
+| 051 | `051_planety_ukladow_faza_4.sql` (nowe układy: 500 układów, 533 planet) | ⬜ do wykonania | ⬜ do wykonania |
+| 052 | `052_planety_ukladow_faza_5.sql` (nowe układy: 500 układów, 521 planet) | ⬜ do wykonania | ⬜ do wykonania |
+| 053 | `053_planety_ukladow_faza_6.sql` (nowe układy: 475 układów, 491 planet) | ⬜ do wykonania | ⬜ do wykonania |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji.

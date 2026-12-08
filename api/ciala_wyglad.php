@@ -39,7 +39,7 @@ function ciala_klucz(string $nazwa): string
 // Klucze ciał w cyklu planety: [['slonce'|'ksiezyc', klucz, opis], …]. Słońca księżyca to słońca planety macierzystej.
 function ciala_klucze_cyklu(array $cykl): array
 {
-    $uklad = ciala_klucz((string) ($cykl['macierz']['nazwa'] ?? $cykl['nazwa'] ?? ''));
+    $uklad = ciala_klucz((string) ($cykl['slonce_od'] ?? $cykl['macierz']['nazwa'] ?? $cykl['nazwa'] ?? ''));
     $w = [];
     foreach (array_values($cykl['gwiazdy'] ?? []) as $i => $g) if (($g['typ'] ?? '') !== 'BH') $w[] = ['slonce', $uklad . '#' . $i];
     foreach ($cykl['ksiezyce'] ?? [] as $k) $w[] = ['ksiezyc', ciala_klucz((string) $k['nazwa'])];
@@ -70,7 +70,7 @@ function ciala_wyglad_do_cyklu(array $cykl): array
 {
     $klucze = ciala_klucze_cyklu($cykl);
     $mg = ciala_wyglad_wczytaj($klucze);
-    $uklad = ciala_klucz((string) ($cykl['macierz']['nazwa'] ?? $cykl['nazwa'] ?? ''));
+    $uklad = ciala_klucz((string) ($cykl['slonce_od'] ?? $cykl['macierz']['nazwa'] ?? $cykl['nazwa'] ?? ''));
     foreach ($cykl['gwiazdy'] ?? [] as $i => $g) {
         $k = $uklad . '#' . $i;
         $cykl['gwiazdy'][$i]['klucz'] = $k;

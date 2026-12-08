@@ -81,6 +81,7 @@ require __DIR__ . '/ttd.php';
 require __DIR__ . '/wywiad.php';
 require __DIR__ . '/planety.php';
 require __DIR__ . '/nasluch.php';
+require __DIR__ . '/zaplecze.php';
 require __DIR__ . '/desant.php';
 require __DIR__ . '/lot_nad.php';
 require __DIR__ . '/ladowanie.php';
@@ -429,6 +430,7 @@ obsluz_widocznosc($akcja, $post);
 if (instancja_kod() === null) {
     obsluz_planety($akcja, $post);
     obsluz_nasluch($akcja, $post);
+    obsluz_zaplecze($akcja, $post);
     obsluz_desant($akcja, $post);
     obsluz_lot_nad($akcja, $post);
     obsluz_ladowanie($akcja, $post);

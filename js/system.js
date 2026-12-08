@@ -25,12 +25,13 @@ import starcia from './aplikacje/starcia.js';
 import sledztwa from './aplikacje/sledztwa.js';
 import wywiad from './aplikacje/wywiad.js';
 import nasluch from './aplikacje/nasluch.js';
+import zaplecze from './aplikacje/zaplecze.js';
 import desant from './aplikacje/desant.js';
 import ladowanie from './aplikacje/ladowanie.js';
 import kokpit from './aplikacje/kokpit.js';
 import reaktor from './aplikacje/reaktor.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, desant, ladowanie, kokpit, reaktor, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, reaktor, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1312,6 +1313,11 @@ function ekranPulpitu() {
     const kafel = siatka.querySelector('[data-kartridz]');
     if (kafel) kafel.hidden = !(d?.przyznano && !d.zainstalowano);
     if (d?.zainstalowano && siatka.isConnected) rysujIkony(siatka);
+  }).catch(() => {});
+  // Zaplecze (api/zaplecze.php): tylko właściciel i MG.
+  if (!zegarSwiata().instancja) api('zaplecze_stan').then((d) => {
+    const jest = !!d?.zaplecze;
+    if (jest !== !!stan.zaplecze) { stan.zaplecze = jest; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
   // Konsola „Desant”: tylko na okręcie z hangarem Sentineli (api/desant.php). Brak okrętu albo migracji = brak ikony.
   if (!zegarSwiata().instancja) api('desant_stan').then((d) => {

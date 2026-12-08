@@ -658,7 +658,7 @@ function kokpit_nawi_cele(array $u, array $o, int $t): array
     if (($o['x'] ?? null) === null || !tabela_sql_dostepna('mapa_planety')) return [];
     $x0 = (float) $o['x']; $y0 = (float) $o['y'];
     $widoczne = planety_widoczne_dla($u);
-    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE 1' . planety_sql_odkryte() . ' ORDER BY POW(x-?,2)+POW(y-?,2), id LIMIT 120');
+    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE 1' . planety_sql_odkryte() . ' ORDER BY POW(x-?,2)+POW(y-?,2), ' . planety_sql_poboczna() . ', id LIMIT 120');
     $q->execute([$x0, $y0]);
     $uklad = function_exists('floty_uklad_dostepny') && floty_uklad_dostepny();
     $w = [];

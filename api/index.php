@@ -543,7 +543,7 @@ switch ($akcja) {
         }
         [$warunek, $parametry] = planety_sql_warunek('p', $u);
         $q = polaczenie_bazy()->prepare("SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
-            FROM mapa_planety p WHERE $warunek ORDER BY p.id");
+            FROM mapa_planety p WHERE $warunek ORDER BY " . planety_sql_poboczna('p') . ", p.id");
         $q->execute($parametry);
         $planety = $q->fetchAll(PDO::FETCH_NUM);
         if (!$u) odpowiedz(['planety' => $planety, 'szlaki' => []]);

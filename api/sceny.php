@@ -39,7 +39,7 @@ function scena_planeta_przy(float $x, float $y): ?array
     $gry = tabela_sql_dostepna('planety_gry');
     $q = polaczenie_bazy()->prepare('SELECT p.id, p.nazwa' . ($gry ? ', g.typ_planety' : '') . ' FROM mapa_planety p'
         . ($gry ? ' LEFT JOIN planety_gry g ON g.planeta_id=p.id' : '')
-        . ' WHERE ABS(p.x-?) < ? AND ABS(p.y-?) < ?' . planety_sql_odkryte('p') . ' ORDER BY POW(p.x-?,2)+POW(p.y-?,2), p.id LIMIT 1');
+        . ' WHERE ABS(p.x-?) < ? AND ABS(p.y-?) < ?' . planety_sql_odkryte('p') . ' ORDER BY POW(p.x-?,2)+POW(p.y-?,2), ' . planety_sql_poboczna('p') . ', p.id LIMIT 1');
     // Planeta za oknem tylko w strefie grawitacyjnej jej układu.
     $s = defined('STREFA_UKLADU_PC') ? STREFA_UKLADU_PC : 0.05;
     $q->execute([$x, $s, $y, $s, $x, $y]);
@@ -58,10 +58,10 @@ function scena_gwiazdy(float $x, float $y): array
 {
     if (!tabela_sql_dostepna('mapa_planety')) return [];
     $z = GWIAZDY_ZASIEG_PC;
-    // Jedna gwiazda na układ: księżyce i kolejne planety leżą we współrzędnych głównej planety (najniższe id).
+    // Jedna gwiazda na układ: księżyce i kolejne planety leżą we współrzędnych głównej planety (planety_sql_poboczna).
     $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety p
         WHERE id < ' . UKLAD_ID_OD . ' AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?
-          AND NOT EXISTS (SELECT 1 FROM mapa_planety g WHERE g.x = p.x AND g.y = p.y AND g.id < p.id)
+          AND NOT ' . planety_sql_poboczna('p') . '
         ORDER BY POW(x-?,2)+POW(y-?,2) LIMIT ' . (GWIAZDY_MAKS + 20));
     $q->execute([$x - $z, $x + $z, $y - $z, $y + $z, $x, $y]);
     $wynik = [];

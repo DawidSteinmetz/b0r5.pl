@@ -29,6 +29,21 @@ function planety_sql_odkryte(string $a = ''): string
     return widocznosc_kategorie_dostepne() ? ' AND ' . ($a !== '' ? "{$a}." : '') . "kategoria<>'" . PLANETA_NIEODKRYTA . "'" : '';
 }
 
+// Warunek SQL: ciało poboczne układu — księżyc (macierz_planeta_id) albo kolejna planeta (uklad_planeta_id, migracja 139).
+// W ORDER BY stawia główną planetę układu na początku, choćby inna planeta układu miała niższe id.
+function planety_sql_poboczna(string $a = 'mapa_planety'): string
+{
+    static $kolumny = null;
+    if (!preg_match('/^[a-z_][a-z0-9_]*$/i', $a)) throw new InvalidArgumentException('Zły alias tabeli.');
+    if ($kolumny === null) {
+        $kolumny = [];
+        foreach (['macierz_planeta_id', 'uklad_planeta_id'] as $k) {
+            try { polaczenie_bazy()->query("SELECT $k FROM planety_cykle LIMIT 0"); $kolumny[] = "gl.$k IS NOT NULL"; } catch (Throwable $e) { }
+        }
+    }
+    return $kolumny ? "EXISTS (SELECT 1 FROM planety_cykle gl WHERE gl.planeta_id = {$a}.id AND (" . implode(' OR ', $kolumny) . '))' : "({$a}.id IS NULL)";
+}
+
 function widocznosc_login(?array $u): string
 {
     return mb_strtolower(trim((string) ($u['login'] ?? '')));

@@ -928,12 +928,65 @@ export function utworzTTD(m) {
       info);
   }
 
+  // Kredyt firmy: ile wzięto, limit banku, ile jeszcze można pożyczyć, odsetki; kwota do wpisania albo z szybkich przycisków.
+  // Po pożyczce albo spłacie zmienia się tylko ta sekcja i rachunek firmy — panel zostaje na miejscu (bez przeładowania).
+  function sekcjaKredytu(f, d) {
+    const { krok, maks, procent_rok: procent } = d.kredyt;
+    const el = h('div.mapa-ttd-kredyt');
+    let kwotaKr = krok;
+    let komunikat = null;
+    const zaokr = (v) => Math.max(0, Math.floor(v / krok) * krok);
+    const rysuj = () => {
+      const wolne = Math.max(0, maks - f.kredyt);
+      const doSplaty = zaokr(Math.min(f.kredyt, Math.max(0, f.saldo)));
+      const odsetkiDoba = (f.kredyt * procent) / 100 / 368; // rok standardowy 368 dni (TTD_DNI_ROKU)
+      const pole = h('input', { type: 'number', min: krok, step: krok, value: String(kwotaKr), 'aria-label': 'Kwota w kr', inputmode: 'numeric' });
+      const pozycz = h('button.przycisk.maly', { type: 'button' });
+      const splac = h('button.przycisk.maly.drugi', { type: 'button' });
+      const odswiezPrzyciski = () => {
+        kwotaKr = zaokr(Number(pole.value) || 0);
+        pozycz.textContent = `Pożycz ${kwota(kwotaKr)}`;
+        splac.textContent = `Spłać ${kwota(kwotaKr)}`;
+        pozycz.disabled = !kwotaKr || kwotaKr > wolne;
+        splac.disabled = !kwotaKr || kwotaKr > doSplaty;
+        pozycz.title = kwotaKr > wolne ? `Bank pożyczy jeszcze najwyżej ${kwota(wolne)}` : '';
+        splac.title = kwotaKr > doSplaty ? (f.saldo < kwotaKr ? 'Za mało środków na rachunku' : 'Kredyt jest mniejszy') : '';
+      };
+      pole.addEventListener('input', odswiezPrzyciski);
+      const ustaw = (v) => { pole.value = String(zaokr(v)); odswiezPrzyciski(); };
+      const wykonaj = async (zmiana, przycisk) => {
+        pozycz.disabled = splac.disabled = true;
+        przycisk.textContent = 'Bank księguje…';
+        try {
+          const r = await api('ttd_kredyt', { firma_id: f.id, zmiana });
+          stanFirm = { ...(stanFirm || d), firmy: r.firmy };
+          Object.assign(f, r.firmy.find((x) => x.id === f.id) || {});
+          komunikat = h('div.komunikat.ok', zmiana > 0 ? `Pożyczono ${kwota(zmiana)}.` : `Spłacono ${kwota(-zmiana)}.`);
+          for (const s of panel.querySelectorAll(`[data-saldo-firmy="${f.id}"]`)) s.textContent = kwota(f.saldo);
+        } catch (e) { komunikat = h('div.komunikat.blad', e.message); }
+        rysuj();
+      };
+      pozycz.onclick = () => wykonaj(kwotaKr, pozycz);
+      splac.onclick = () => wykonaj(-kwotaKr, splac);
+      odswiezPrzyciski();
+      const chip = (tekst, v, tytul) => h('button.mapa-ttd-chip', { type: 'button', title: tytul, disabled: !v, onclick: () => ustaw(v) }, tekst);
+      wyczysc(el).append(
+        h('div', h('b', kwota(f.kredyt)), h('span.slaby', ` z ${kwota(maks)} (limit banku)`)),
+        h('div.mapa-ttd-postep.kredyt', h('i', { style: `width:${Math.min(100, (f.kredyt / maks) * 100)}%` })),
+        h('div.slaby.maly-tekst', wolne ? `Możesz jeszcze pożyczyć ${kwota(wolne)}.` : 'Limit wykorzystany — bank nie pożyczy więcej.',
+          f.kredyt ? ` Odsetki ok. ${kwota(odsetkiDoba)} na dobę (${liczba(procent, 1)}% rocznie).` : ''),
+        h('div.mapa-ttd-chipy', chip(kwota(krok), krok), chip(kwota(5 * krok), Math.min(5 * krok, Math.max(wolne, doSplaty)) && 5 * krok),
+          chip('do limitu', wolne, 'Cała reszta limitu'), chip('cały kredyt', doSplaty, 'Tyle, ile da się spłacić z rachunku')),
+        h('div.mapa-ttd-kredyt-pola', pole, pozycz, splac),
+        komunikat);
+    };
+    rysuj();
+    return el;
+  }
+
   // Karta firmy w zakładkach: Finanse i Kapitanowie (ostatnio wybrana zostaje); statki i trasy ma zakładka Statki.
   function kartaFirmy(f, d) {
     const info = h('div');
-    const kredyt = async (zmiana) => {
-      try { await api('ttd_kredyt', { firma_id: f.id, zmiana }); otworzFirme(); } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
-    };
     const wartoscFloty = f.flota.reduce((s, x) => s + (d.katalog.find((k) => k.kod === x.klasa)?.cena_kr || 0), 0);
     const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie']];
     const pasekZakladek = h('div.mapa-ttd-zakladki');
@@ -942,9 +995,7 @@ export function utworzTTD(m) {
       finanse: () => h('div',
         h('table.tabela.mapa-ttd-kalk',
           h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(f.saldo)))),
-          h('tr', h('th', 'Kredyt'), h('td', kwota(f.kredyt), h('div.rzad', { style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
-            h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt + d.kredyt.krok > d.kredyt.maks, onclick: () => kredyt(d.kredyt.krok) }, `pożycz ${kwota(d.kredyt.krok)}`),
-            h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt < d.kredyt.krok || f.saldo < d.kredyt.krok, onclick: () => kredyt(-d.kredyt.krok) }, `spłać ${kwota(d.kredyt.krok)}`)))),
+          h('tr', h('th', 'Kredyt'), h('td', sekcjaKredytu(f, d))),
           h('tr', h('th', 'Wartość firmy'), h('td', kwota(f.saldo - f.kredyt + wartoscFloty), h('div.slaby.maly-tekst', 'rachunek − kredyt + flota po cenie zakupu')))),
         h('button.przycisk.maly', { type: 'button', style: 'margin-top:8px', onclick: () => otworzFinanse(f.id) }, 'Wykres finansów')),
       kapitanowie: () => sekcjaKapitanow(f),

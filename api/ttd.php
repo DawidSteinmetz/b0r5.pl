@@ -655,7 +655,7 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
             $u = wymagaj_logowania();
             $fid = (string) (wejscie()['firma_id'] ?? '');
             $zmiana = (int) (wejscie()['zmiana'] ?? 0);
-            if ($zmiana === 0 || $zmiana % TTD_KREDYT_KROK !== 0) blad('Kredyt zmienia się o wielokrotność 10 mln kr.');
+            if ($zmiana === 0 || $zmiana % TTD_KREDYT_KROK !== 0) blad('Kredyt zmienia się o wielokrotność ' . number_format(TTD_KREDYT_KROK, 0, ',', ' ') . ' kr.');
             // Bank i firma to osobne zapisy (zmien() nie zagnieżdża transakcji): najpierw sprawdzenie limitu,
             // potem rachunek, na końcu stan kredytu w firmie.
             $f = ttd_moje_firmy($u)[$fid] ?? null;

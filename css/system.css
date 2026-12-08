@@ -1422,6 +1422,12 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .stan-uwaga { --stan: #ffb36b; }
 .mapa-ttd-postep { display: block; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
 .mapa-ttd-postep i { display: block; height: 100%; background: var(--stan); }
+.mapa-ttd-kredyt { display: grid; gap: 6px; }
+.mapa-ttd-kredyt .mapa-ttd-chipy { margin: 0; }
+.mapa-ttd-postep.kredyt { --stan: #ffb36b; margin: 2px 0; }
+.mapa-ttd-kredyt-pola { display: flex; flex-wrap: wrap; gap: 6px; }
+.mapa-ttd-kredyt-pola input { flex: 1 1 110px; min-width: 0; box-sizing: border-box; min-height: 34px; padding: 6px 10px; border: 1px solid var(--linia); border-radius: var(--promien); background: #05080a; color: var(--tekst); font: inherit; }
+.mapa-ttd-kredyt .komunikat { margin: 0; padding: 7px 10px; font-size: 12px; }
 
 /* OPEN TTD — okno na środku mapy: statek i projektant trasy. */
 .mapa-ttd-okno { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(780px, calc(100% - 24px)); max-height: calc(100% - 24px);

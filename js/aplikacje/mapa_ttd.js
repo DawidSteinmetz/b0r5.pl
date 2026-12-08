@@ -1164,7 +1164,8 @@ export function utworzTTD(m) {
     const filtry = h('div.mapa-ttd-chipy');
     const katalog = h('div.mapa-ttd-katalog');
     const TYPY = [['', 'Wszystkie wielkości'], ['lekki', 'Lekkie'], ['sredni', 'Średnie'], ['ciezki', 'Ciężkie']];
-    const ileWStoczni = (s) => d.katalog.filter((k) => k.stocznie[s] !== undefined).length;
+    const oferta = d.katalog.filter((k) => !k.wycofany); // model wycofany przez MG: tylko istniejące statki
+    const ileWStoczni = (s) => oferta.filter((k) => k.stocznie[s] !== undefined).length;
     const ustawStocznie = (s, zMapy = false) => {
       stoczniaWybrana = s; wyborStoczni.value = s;
       if (!zMapy) m.pokazPlanete?.(s);
@@ -1223,9 +1224,9 @@ export function utworzTTD(m) {
       rysujStanStoczni();
       wyczysc(filtry).append(
         chip(`Oferta: ${stoczniaWybrana} · ${ileWStoczni(stoczniaWybrana)}`, !stoczniaCaly, () => { stoczniaCaly = false; rysujOferte(); }),
-        chip(`Cały katalog · ${d.katalog.length}`, stoczniaCaly, () => { stoczniaCaly = true; rysujOferte(); }),
+        chip(`Cały katalog · ${oferta.length}`, stoczniaCaly, () => { stoczniaCaly = true; rysujOferte(); }),
         ...TYPY.map(([k, n]) => chip(n, stoczniaTyp === k, () => { stoczniaTyp = k; rysujOferte(); })));
-      const lista = d.katalog.filter((k) => (stoczniaCaly || k.stocznie[stoczniaWybrana] !== undefined) && (!stoczniaTyp || k.typ === stoczniaTyp));
+      const lista = oferta.filter((k) => (stoczniaCaly || k.stocznie[stoczniaWybrana] !== undefined) && (!stoczniaTyp || k.typ === stoczniaTyp));
       wyczysc(katalog).append(...(lista.length ? lista.map(kartaStatku)
         : [h('p.slaby.maly-tekst', `Stocznia ${stoczniaWybrana} nie buduje statków tej wielkości. Wybierz inną stocznię albo cały katalog.`)]));
     }

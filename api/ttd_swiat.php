@@ -57,7 +57,7 @@ function ttd_swiat_zmien(callable $fn)
 
 function ttd_flota_waga(?string $klasa): int
 {
-    return TTD_FLOTA_WAGA[TTD_KLASY[$klasa ?? '']['typ'] ?? 'lekki'] ?? 1;
+    return TTD_FLOTA_WAGA[ttd_klasy()[$klasa ?? '']['typ'] ?? 'lekki'] ?? 1;
 }
 
 // Część potrzeb galaktyki, na którą starcza statków (0–1,5). Statki graczy też się liczą ('gracze' odświeża krok dobowy).
@@ -97,7 +97,7 @@ function ttd_wsk_cen_statkow(?array $d = null): float
 // Cena klasy w stoczni teraz: katalogowa × stocznia × niedobór statków; niesprzedane sztuki w tej stoczni obniżają ją po 4%.
 function ttd_cena_rynkowa(string $kod, string $stocznia, ?array $d = null): ?int
 {
-    $k = TTD_KLASY[$kod] ?? null;
+    $k = ttd_klasy()[$kod] ?? null;
     if (!isset($k['stocznie'][$stocznia])) return null;
     $d ??= ttd_swiat();
     $ile = 0;
@@ -110,13 +110,13 @@ function ttd_cena_rynkowa(string $kod, string $stocznia, ?array $d = null): ?int
 
 function ttd_metal_statku(string $kod): float
 {
-    return TTD_KLASY[$kod]['cena_kr'] / 250;
+    return ttd_klasy()[$kod]['cena_kr'] / 250;
 }
 
 // Dni budowy przy tempie 1: YT-1300 8, Wayfarer 11, statek za 10 mln 64, za 30 mln 104.
 function ttd_dni_budowy(string $kod): float
 {
-    return 8 * (TTD_KLASY[$kod]['cena_kr'] / 100000) ** 0.45;
+    return 8 * (ttd_klasy()[$kod]['cena_kr'] / 100000) ** 0.45;
 }
 
 // Tempo: rozruch po wojnie (0,35 → 1 po 25 zbudowanych statkach) i rozwój planety. Metal z dostaw dokłada do dwóch razy tyle.
@@ -156,8 +156,8 @@ function ttd_klasa_na_sprzedaz(array $d, string $st, int $t): ?string
     $rok = (int) date('Y', $t) - 2010;
     $lista = [];
     $suma = 0.0;
-    foreach (TTD_KLASY as $kod => $k) {
-        if (!isset($k['stocznie'][$st]) || $k['od_roku'] > $rok || (ttd_cena_rynkowa($kod, $st, $d) ?? INF) > $budzet) continue;
+    foreach (ttd_klasy() as $kod => $k) {
+        if (!isset($k['stocznie'][$st]) || !empty($k['wycofany']) || $k['od_roku'] > $rok || (ttd_cena_rynkowa($kod, $st, $d) ?? INF) > $budzet) continue;
         $lista[$kod] = ($k['kategorie'] === null ? 1 : 0.4) / max(0.5, ($k['cena_kr'] / 100000) ** 0.1);
         $suma += $lista[$kod];
     }
@@ -245,7 +245,7 @@ function ttd_swiat_nowy(int $teraz): array
     $instr = firmy_npc_instrumenty();
     foreach ($instr as $s => $i) $d['wl'][(string) $s] = ['kasa' => (int) round(ttd_npc_dochod((string) $s) * 15), 'statki' => []];
     $klasy = ['lekki' => [], 'sredni' => [], 'ciezki' => []];
-    foreach (TTD_KLASY as $kod => $k) if ($k['od_roku'] <= ttd_rok() && $k['kategorie'] === null && $k['cena_kr'] < ($k['typ'] === 'lekki' ? 300000 : INF)) $klasy[$k['typ']][] = $kod;
+    foreach (ttd_klasy() as $kod => $k) if ($k['od_roku'] <= ttd_rok() && empty($k['wycofany']) && $k['kategorie'] === null && $k['cena_kr'] < ($k['typ'] === 'lekki' ? 300000 : INF)) $klasy[$k['typ']][] = $kod;
     // Statki, które przetrwały wojnę: najpierw przewoźnicy, potem największe spółki. Co czwarty lekki ma kapitana-armatora.
     $symbole = array_map('strval', array_keys($instr));
     usort($symbole, fn($a, $b) => ($instr[$b]['branza'] === 'transport') <=> ($instr[$a]['branza'] === 'transport') ?: $instr[$b]['cena_bazowa'] <=> $instr[$a]['cena_bazowa']);
@@ -254,7 +254,7 @@ function ttd_swiat_nowy(int $teraz): array
     foreach ($plan as $typ => $ile) {
         for ($i = 0; $i < $ile; $i++, $n++) {
             $kod = $klasy[$typ][crc32("start|$typ|$i") % count($klasy[$typ])];
-            $porty = array_keys(TTD_KLASY[$kod]['stocznie']);
+            $porty = array_keys(ttd_klasy()[$kod]['stocznie']);
             $statek = ttd_statek_npc($d, $kod, $porty[$i % count($porty)]);
             $statek['czeka_s'] = $teraz + crc32("postoj|$n") % 86400; // nie ruszają wszystkie naraz
             if ($typ === 'lekki' && ($i % 4 === 0 || !$symbole)) { ttd_kapitan_nowy($d, $statek, 20000 + 1000 * ($i % 20)); continue; }
@@ -267,7 +267,7 @@ function ttd_swiat_nowy(int $teraz): array
     }
     // Na placach stoi po jednym lekkim statku, na pochylniach zaczęte kadłuby.
     foreach (array_keys(TTD_POCHYLNIE) as $st) {
-        $lekkie = array_values(array_filter($klasy['lekki'], fn($k) => isset(TTD_KLASY[$k]['stocznie'][$st])));
+        $lekkie = array_values(array_filter($klasy['lekki'], fn($k) => isset(ttd_klasy()[$k]['stocznie'][$st])));
         if ($lekkie) $d['rynek'][] = ['klasa' => $lekkie[crc32("plac|$st") % count($lekkie)], 'st' => $st, 'od' => $teraz];
     }
     return $d;
@@ -290,7 +290,7 @@ function ttd_npc_doba(array &$d, int $t): void
         if ($t - $o['od'] < 2 * 86400 || $kupione >= 4) continue; // dwie doby pierwszeństwa dla graczy
         $cena = ttd_cena_rynkowa($o['klasa'], $o['st'], $d);
         // Co piąty lekki statek kupuje na raty nowy kapitan z własną działalnością.
-        if (TTD_KLASY[$o['klasa']]['typ'] === 'lekki' && TTD_KLASY[$o['klasa']]['cena_kr'] < 300000 && crc32("armator|$i|$t") % 5 === 0) {
+        if (ttd_klasy()[$o['klasa']]['typ'] === 'lekki' && ttd_klasy()[$o['klasa']]['cena_kr'] < 300000 && crc32("armator|$i|$t") % 5 === 0) {
             $s = ttd_statek_npc($d, $o['klasa'], $o['st']);
             ttd_kapitan_nowy($d, $s, 20000);
             unset($d['rynek'][$i]);
@@ -345,7 +345,7 @@ function ttd_npc_kurs(array $s, float $kasa, array $bonusy, int $t): ?array
 {
     static $towary = null;
     $towary ??= polaczenie_bazy()->query('SELECT kod, nazwa, kategoria FROM gosp_towary WHERE unikat = 0')->fetchAll(PDO::FETCH_ASSOC);
-    $k = TTD_KLASY[$s['klasa']] ?? null;
+    $k = ttd_klasy()[$s['klasa']] ?? null;
     $tu = ttd_wspolrzedne($s['planeta']);
     if (!$k || !$tu) return null;
     $dobre = array_values(array_filter($towary, fn($x) => $k['kategorie'] === null || in_array($x['kategoria'], $k['kategorie'], true)));
@@ -392,7 +392,7 @@ function ttd_npc_rozladunek(array &$d, string $wl, int $nr, int $teraz): void
 {
     $s = &$d['wl'][$wl]['statki'][$nr];
     $k = $s['kurs'];
-    $klasa = TTD_KLASY[$s['klasa']];
+    $klasa = ttd_klasy()[$s['klasa']];
     $przychod = $k['plan'];
     $cykl = max(3600, $k['koniec_s'] - $k['od_s']);
     if ($teraz - $k['koniec_s'] < TTD_NPC_ZALEGLOSC_S) {
@@ -434,7 +434,7 @@ function ttd_swiat_krok(): void
                 $d['gracze'] = 0;
                 foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) {
                     if (!isset($f['dane']['ttd'])) continue;
-                    foreach ($f['dane']['flota'] ?? [] as $s) if (isset(TTD_KLASY[$s['klasa'] ?? '']) && !ttd_najety((string) $s['id'])) $d['gracze'] += ttd_flota_waga($s['klasa']);
+                    foreach ($f['dane']['flota'] ?? [] as $s) if (isset(ttd_klasy()[$s['klasa'] ?? '']) && !ttd_najety((string) $s['id'])) $d['gracze'] += ttd_flota_waga($s['klasa']);
                 }
             }
             $t = $d['doba_s'];
@@ -493,7 +493,7 @@ function ttd_swiat_krok(): void
 
 function ttd_statek_nowy(string $kod, string $nazwa, string $planeta, int $cena, int $t): array
 {
-    $k = TTD_KLASY[$kod];
+    $k = ttd_klasy()[$kod];
     return ['id' => id(), 'nazwa' => $nazwa, 'klasa' => $kod, 'ladownosc' => (int) $k['ladownosc_t'], 'stan' => 'sprawny', 'lokalizacja' => '', 'kapitan' => '',
         'planeta' => $planeta, 'hipernaped' => $k['hipernaped'], 'utrzymanie_kr_doba' => $k['utrzymanie_kr_doba'], 'kategorie' => $k['kategorie'], 'cena_zakupu' => $cena, 'kupiono' => $t];
 }
@@ -503,7 +503,7 @@ function ttd_statek_nowy(string $kod, string $nazwa, string $planeta, int $cena,
 // Stawka za dobę: koszty statku i rata za niego. Tanieje razem ze statkami.
 function ttd_najem_stawka(string $klasa, ?array $d = null): int
 {
-    return (int) (round((TTD_KLASY[$klasa]['utrzymanie_kr_doba'] + TTD_KLASY[$klasa]['cena_kr'] * ttd_wsk_cen_statkow($d) / 250) / 10) * 10);
+    return (int) (round((ttd_klasy()[$klasa]['utrzymanie_kr_doba'] + ttd_klasy()[$klasa]['cena_kr'] * ttd_wsk_cen_statkow($d) / 250) / 10) * 10);
 }
 
 // Kapitan-armator, którego statek lata dla firmy gracza; null — statek jest własnością firmy.
@@ -520,7 +520,7 @@ function ttd_najety(string $sid): ?array
 function ttd_najem_zacznij(array &$w, array &$s): array
 {
     $fid = (string) $w['najem']['firma'];
-    $x = ttd_statek_nowy($s['klasa'], TTD_KLASY[$s['klasa']]['nazwa'] . ' · ' . $w['imie'], $s['planeta'], 0, czas_teraz());
+    $x = ttd_statek_nowy($s['klasa'], ttd_klasy()[$s['klasa']]['nazwa'] . ' · ' . $w['imie'], $s['planeta'], 0, czas_teraz());
     $x['id'] = 'najem_' . $s['id'];
     $jest = zmien('firmy', function (&$wszystko) use ($fid, $x) {
         foreach ($wszystko['firmy'] as &$f) if ((string) $f['id'] === $fid) { $f['dane']['flota'][] = $x; return true; }
@@ -542,7 +542,7 @@ function ttd_swiat_stan(?string $fid = null): ?array
         if (!isset($w['imie']) || !$w['statki']) continue;
         $s = $w['statki'][0];
         if (!empty($w['najem']) && $w['najem']['firma'] !== $fid) continue;
-        $kl = TTD_KLASY[$s['klasa']];
+        $kl = ttd_klasy()[$s['klasa']];
         $stawka = (int) ($w['najem']['stawka'] ?? ttd_najem_stawka($s['klasa'], $d));
         $kap[] = ['klucz' => (string) $k, 'imie' => $w['imie'], 'klasa' => $kl['nazwa'], 'ladownosc_t' => $kl['ladownosc_t'], 'hipernaped' => $kl['hipernaped'],
             'planeta' => $s['kurs']['b'] ?? $s['planeta'], 'wolny_s' => max($teraz, (int) ($s['kurs']['koniec_s'] ?? $teraz)), 'stawka' => $stawka, 'zaliczka' => TTD_NAJEM_ZALICZKA_DNI * $stawka,
@@ -554,7 +554,7 @@ function ttd_swiat_stan(?string $fid = null): ?array
         $t = ttd_tempo_stoczni($n, $s);
         $st[$n] = ['pochylnie' => TTD_POCHYLNIE[$n], 'zbudowano' => $s['zbudowano'], 'tempo' => round($t['baza'] + $t['metal'], 2), 'tempo_bez_metalu' => round($t['baza'], 2),
             'metal_t' => round($s['metal']), 'metal_pelny_t' => $t['metal_pelny'],
-            'budowa' => array_map(fn($b) => ['nazwa' => TTD_KLASY[$b['klasa']]['nazwa'], 'postep' => round(min(1, $b['postep']), 3), 'moj' => !empty($b['firma']) && $b['firma'] === $fid, 'zajety' => !empty($b['firma']),
+            'budowa' => array_map(fn($b) => ['nazwa' => ttd_klasy()[$b['klasa']]['nazwa'], 'postep' => round(min(1, $b['postep']), 3), 'moj' => !empty($b['firma']) && $b['firma'] === $fid, 'zajety' => !empty($b['firma']),
                 'dni' => (int) ceil(max(0, 1 - $b['postep']) * ttd_dni_budowy($b['klasa']) / max(0.05, $t['baza'] + $t['metal']))], $s['budowa']),
             'w_kolejce' => count($s['kolejka'])];
     }
@@ -575,7 +575,7 @@ function ttd_swiat_statki(): array
     foreach ($d['wl'] as $k => $o) {
         foreach ($o['statki'] as $s) {
             if (!($x = $s['kurs']) || !empty($s['firma'])) continue;
-            $w[] = ['trasa' => $s['id'], 'npc' => true, 'firma' => $o['imie'] ?? $nazwy[$k] ?? (string) $k, 'statek' => TTD_KLASY[$s['klasa']]['nazwa'], 'towar' => $x['nazwa'], 'a' => $x['a'], 'b' => $x['b'],
+            $w[] = ['trasa' => $s['id'], 'npc' => true, 'firma' => $o['imie'] ?? $nazwy[$k] ?? (string) $k, 'statek' => ttd_klasy()[$s['klasa']]['nazwa'], 'towar' => $x['nazwa'], 'a' => $x['a'], 'b' => $x['b'],
                 'ax' => $x['ax'], 'ay' => $x['ay'], 'bx' => $x['bx'], 'by' => $x['by'], 'start_s' => $x['start_s'], 'obieg_s' => 2 * $x['port_s'] + 2 * $x['lot_s'], 'lot_s' => $x['lot_s'],
                 'ladunek_s' => $x['port_s'], 'rozladunek_s' => $x['port_s'], 'powrot' => null, 'noga' => 0, 'czeka_zaplata' => false,
                 'dolot_z' => $x['z'], 'dolot_od_s' => $x['z'] ? $x['od_s'] : null, 'dolot_x' => $x['z'] ? $x['zx'] : null, 'dolot_y' => $x['z'] ? $x['zy'] : null];
@@ -624,7 +624,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
         case 'ttd_statek_sprzedaj':
             $sid = (string) ($w['statek_id'] ?? '');
             $s = ttd_statek_firmy(ttd_moje_firmy($u)[$fid], $sid);
-            if (!$s || !isset(TTD_KLASY[$s['klasa'] ?? ''])) blad('Tego statku nie można sprzedać.', 404);
+            if (!$s || !isset(ttd_klasy()[$s['klasa'] ?? ''])) blad('Tego statku nie można sprzedać.', 404);
             if (ttd_najety($sid)) blad('To statek kapitana, nie firmy.');
             ttd_statek_wolny($fid, $sid);
             $cena = ttd_cena_skupu((string) $s['klasa']);
@@ -632,7 +632,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
             $db = polaczenie_bazy();
             $db->beginTransaction();
             try {
-                ttd_swiat_zmien(function (&$d) use ($s) { $d['rynek'][] = ['klasa' => $s['klasa'], 'st' => (string) array_key_first(TTD_KLASY[$s['klasa']]['stocznie']), 'od' => czas_teraz()]; });
+                ttd_swiat_zmien(function (&$d) use ($s) { $d['rynek'][] = ['klasa' => $s['klasa'], 'st' => (string) array_key_first(ttd_klasy()[$s['klasa']]['stocznie']), 'od' => czas_teraz()]; });
                 $bylo = false;
                 foreach (wczytaj('firmy', firmy_puste())['firmy'] as $f) if ((string) $f['id'] === $fid && ttd_statek_firmy($f, $sid)) $bylo = true;
                 if (!$bylo) throw new RuntimeException('Statek został już sprzedany.');
@@ -690,7 +690,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
 
 function ttd_cena_skupu(string $kod): int
 {
-    return (int) (round(TTD_KLASY[$kod]['cena_kr'] * ttd_wsk_cen_statkow() * TTD_SKUP_UDZIAL / 1000) * 1000);
+    return (int) (round(ttd_klasy()[$kod]['cena_kr'] * ttd_wsk_cen_statkow() * TTD_SKUP_UDZIAL / 1000) * 1000);
 }
 
 // Zakup z placu stoczni albo zamówienie budowy. Zwraca [statek z placu | null, dni budowy].
@@ -714,4 +714,121 @@ function ttd_statek_z_rynku(string $kod, string $st, string $fid, string $nazwa,
         else $d['st'][$st]['kolejka'][] = ['klasa' => $kod] + $z;
         return ['ok' => true, 'dni' => $dni];
     });
+}
+
+// ---------- panel MG: modele statków i gotowe sztuki (gm/statki.js) ----------
+
+// Ile sztuk modelu jest w tym świecie: we flotach, na placach, pochylniach i w kolejkach stoczni.
+function ttd_ile_sztuk(): array
+{
+    $w = [];
+    $licz = function ($s) use (&$w) { $k = (string) ($s['klasa'] ?? ''); $w[$k] = ($w[$k] ?? 0) + 1; };
+    $d = ttd_swiat() ?? ['wl' => [], 'rynek' => [], 'st' => []];
+    foreach ($d['wl'] as $x) array_map($licz, $x['statki']);
+    array_map($licz, $d['rynek']);
+    foreach ($d['st'] as $x) array_map($licz, [...$x['budowa'], ...$x['kolejka']]);
+    // Statek najętego kapitana jest już policzony u właściciela.
+    foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) foreach ($f['dane']['flota'] ?? [] as $s) if (!str_starts_with((string) ($s['id'] ?? ''), 'najem_')) $licz($s);
+    return $w;
+}
+
+function ttd_mg_stan(): array
+{
+    $sztuk = ttd_ile_sztuk();
+    $klasy = [];
+    foreach (ttd_klasy() as $kod => $k) $klasy[] = ['kod' => $kod, 'mg' => !isset(TTD_KLASY[$kod]), 'sztuk' => $sztuk[$kod] ?? 0] + $k;
+    try { $ladunki = polaczenie_bazy()->query('SELECT DISTINCT kategoria FROM gosp_towary WHERE kategoria IS NOT NULL ORDER BY kategoria')->fetchAll(PDO::FETCH_COLUMN); } catch (Throwable $e) { $ladunki = []; }
+    $firmy = [];
+    foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) if (isset($f['dane']['ttd'])) $firmy[] = ['id' => (string) $f['id'], 'nazwa' => $f['nazwa']];
+    return ['ok' => true, 'klasy' => $klasy, 'stocznie' => TTD_STOCZNIE, 'ladunki' => $ladunki, 'firmy' => $firmy, 'rok' => ttd_rok(), 'rynek' => (bool) ttd_swiat()];
+}
+
+// Model z formularza MG. Zakresy pilnują, żeby budowa i kursy NPC dały się policzyć.
+function ttd_mg_klasa(array $w): array
+{
+    $liczba = function (string $pole, string $opis, float $min, float $maks) use ($w): float {
+        $v = $w[$pole] ?? null;
+        if (!is_numeric($v) || $v < $min || $v > $maks) blad("$opis: podaj liczbę od " . number_format($min, $min < 1 && $min > 0 ? 1 : 0, ',', ' ') . ' do ' . number_format($maks, 0, ',', ' ') . '.');
+        return (float) $v;
+    };
+    $nazwa = mb_substr(trim((string) ($w['nazwa'] ?? '')), 0, 80);
+    if (mb_strlen($nazwa) < 2) blad('Podaj nazwę statku.');
+    $typ = (string) ($w['typ'] ?? '');
+    if (!isset(TTD_FLOTA_WAGA[$typ])) blad('Wybierz kategorię statku.');
+    $stocznie = [];
+    foreach ((array) ($w['stocznie'] ?? []) as $st => $m) {
+        if (!in_array($st, TTD_STOCZNIE, true) || !is_numeric($m) || $m < 0.5 || $m > 3) blad('Stocznia: mnożnik ceny od 0,5 do 3.');
+        $stocznie[$st] = round((float) $m, 2);
+    }
+    if (!$stocznie) blad('Wybierz co najmniej jedną stocznię.');
+    $kategorie = array_values(array_unique(array_map('strval', (array) ($w['kategorie'] ?? []))));
+    if (array_diff($kategorie, ttd_mg_stan()['ladunki'])) blad('Nieznany rodzaj ładunku.');
+    return ['nazwa' => $nazwa, 'typ' => $typ, 'ladownosc_t' => (int) $liczba('ladownosc_t', 'Ładowność', 1, 1000000), 'cena_kr' => (int) $liczba('cena_kr', 'Cena', 10000, 1000000000),
+        'utrzymanie_kr_doba' => (int) $liczba('utrzymanie_kr_doba', 'Utrzymanie', 0, 1000000), 'ladowanie_t_h' => (int) $liczba('ladowanie_t_h', 'Przeładunek', 10, 1000000),
+        'hipernaped' => round($liczba('hipernaped', 'Hipernapęd', 0.5, 10), 2), 'od_roku' => (int) $liczba('od_roku', 'Od roku', 0, 100), 'kategorie' => $kategorie ?: null, 'stocznie' => $stocznie,
+        'uzbrojenie' => (int) $liczba('uzbrojenie', 'Uzbrojenie', 0, 5), 'skrytki_t' => (int) $liczba('skrytki_t', 'Skrytki', 0, 1000), 'opis' => mb_substr(trim((string) ($w['opis'] ?? '')), 0, 300)];
+}
+
+function obsluz_ttd_mg(string $akcja, bool $post): void
+{
+    if (!str_starts_with($akcja, 'ttd_mg_')) return;
+    $u = wymagaj_mg();
+    if ($akcja === 'ttd_mg_statki') odpowiedz(ttd_mg_stan());
+    if (!$post) blad('Zła metoda.', 405);
+    $w = wejscie();
+    $kod = (string) ($w['kod'] ?? '');
+    $k = ttd_klasy()[$kod] ?? null;
+    if ($kod !== '' && !$k) blad('Nie ma takiego modelu.', 404);
+    if ($akcja !== 'ttd_mg_statek_dodaj' && isset(TTD_KLASY[$kod])) blad('Wbudowanych modeli nie można zmieniać. Utwórz nowy na wzór tego.');
+    switch ($akcja) {
+        case 'ttd_mg_klasa_zapisz': // bez kodu — nowy model
+            $nowa = ttd_mg_klasa($w);
+            foreach (ttd_klasy() as $inny => $x) if ((string) $inny !== $kod && mb_strtolower($x['nazwa']) === mb_strtolower($nowa['nazwa'])) blad('Statek o tej nazwie już jest w katalogu.');
+            if (!empty($k['wycofany'])) $nowa['wycofany'] = true;
+            $kod = $kod ?: 'mg_' . id();
+            zmien('ttd_klasy_mg', function (&$d) use ($kod, $nowa) { $d[$kod] = $nowa; }, []);
+            ttd_klasy(true);
+            // Niesprzedane sztuki ze stoczni, która nie prowadzi już modelu, trafiają do pierwszej z listy.
+            if ($k && ttd_swiat() && array_diff_key($k['stocznie'], $nowa['stocznie'])) ttd_swiat_zmien(function (&$d) use ($kod, $nowa) {
+                foreach ($d['rynek'] as &$o) if ($o['klasa'] === $kod && !isset($nowa['stocznie'][$o['st']])) $o['st'] = (string) array_key_first($nowa['stocznie']);
+            });
+            odpowiedz(['kod' => $kod] + ttd_mg_stan());
+
+        case 'ttd_mg_klasa_wycofaj':
+            if (!$k) blad('Nie ma takiego modelu.', 404);
+            $wycofany = !empty($w['wycofany']);
+            zmien('ttd_klasy_mg', function (&$d) use ($kod, $wycofany) { if (!isset($d[$kod])) return; if ($wycofany) $d[$kod]['wycofany'] = true; else unset($d[$kod]['wycofany']); }, []);
+            ttd_klasy(true);
+            odpowiedz(ttd_mg_stan());
+
+        case 'ttd_mg_klasa_usun': // najpierw wycofanie, żeby nikt nie zamówił modelu w trakcie usuwania
+            if (!$k) blad('Nie ma takiego modelu.', 404);
+            if (empty($k['wycofany'])) blad('Najpierw wycofaj ten model ze sprzedaży.');
+            ttd_swiat(true);
+            if ($n = ttd_ile_sztuk()[$kod] ?? 0) blad("Nie można usunąć: w świecie są statki tego modelu ($n). Może pozostać wycofany.");
+            zmien('ttd_klasy_mg', function (&$d) use ($kod) { unset($d[$kod]); }, []);
+            ttd_klasy(true);
+            odpowiedz(ttd_mg_stan());
+
+        case 'ttd_mg_statek_dodaj': // gotowa sztuka: na plac stoczni (bez firma_id) albo do floty firmy gracza
+            if (!$k) blad('Wybierz model statku.', 404);
+            $st = (string) ($w['stocznia'] ?? '');
+            if (!isset($k['stocznie'][$st])) blad('Ta stocznia nie prowadzi tego modelu.');
+            $fid = (string) ($w['firma_id'] ?? '');
+            $ile = (int) ($w['ile'] ?? 1);
+            if ($ile < 1 || $ile > 10) blad('Dodaj od 1 do 10 statków naraz.');
+            if ($fid === '') {
+                if (!empty($k['wycofany']) || $k['od_roku'] > ttd_rok()) blad('Stocznie nie sprzedają teraz tego modelu. Możesz go dać firmie.');
+                if (!ttd_swiat()) blad('Rynek statków w tym świecie jeszcze nie działa. Otwórz raz mapę transportu.');
+                ttd_swiat_zmien(function (&$d) use ($kod, $st, $ile) { for ($i = 0; $i < $ile; $i++) $d['rynek'][] = ['klasa' => $kod, 'st' => $st, 'od' => czas_teraz()]; });
+            } else {
+                $nazwa = mb_substr(trim((string) ($w['nazwa'] ?? '')), 0, 80) ?: $k['nazwa'];
+                ttd_zmien_firme($u, $fid, function (&$f) use ($kod, $st, $ile, $nazwa) {
+                    if (!isset($f['dane']['ttd'])) blad('To nie jest firma przewozowa gracza.');
+                    for ($i = 1; $i <= $ile; $i++) $f['dane']['flota'][] = ttd_statek_nowy($kod, $ile > 1 ? "$nazwa $i" : $nazwa, $st, 0, czas_teraz());
+                });
+                ttd_powiadom_firme($fid, 'ttd', 'Nowy statek', ($ile > 1 ? "$nazwa: $ile szt." : $nazwa) . " czeka w stoczni $st.");
+            }
+            odpowiedz(ttd_mg_stan());
+    }
 }

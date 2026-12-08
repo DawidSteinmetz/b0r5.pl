@@ -219,7 +219,7 @@ function firma_npc_statystyki(string $s, array $f): ?array
     $zatrudnienie = (int) round($obrot / (90000 + $l('wyd', 120000)));
 
     // Flota: kilka wymienionych statków, reszta w liczbie.
-    $klasy = array_keys(array_filter(TTD_KLASY, fn($k) => $k['od_roku'] <= ttd_rok() && ($typFloty === 'flota' || $k['typ'] === $typFloty)
+    $klasy = array_keys(array_filter(ttd_klasy(), fn($k) => $k['od_roku'] <= ttd_rok() && empty($k['wycofany']) && ($typFloty === 'flota' || $k['typ'] === $typFloty)
         && ($k['kategorie'] === null || $typFloty === 'ciezki')));
     $statkow = $typFloty === 'flota' ? (int) round($baza * 1.6) : (int) round($baza / ($typFloty === 'ciezki' ? 5 : 8)) + 2;
     $flota = [];
@@ -229,7 +229,7 @@ function firma_npc_statystyki(string $s, array $f): ?array
     if ($swiat) {
         $statkow = count($swiat['statki']);
         foreach ($swiat['statki'] as $n => $x) {
-            $k = TTD_KLASY[$x['klasa']];
+            $k = ttd_klasy()[$x['klasa']];
             $flota[] = ['nazwa' => $s . '-' . (100 + $l('nr' . $n, 900)), 'klasa' => $k['nazwa'], 'ladownosc' => $k['ladownosc_t'], 'stan' => $x['kurs'] ? "w trasie {$x['kurs']['a']} → {$x['kurs']['b']}" : 'w porcie',
                 'planeta' => $x['planeta'], 'utrzymanie_kr_doba' => $k['utrzymanie_kr_doba'], 'kapitan_npc' => firma_npc_menedzer($s . '|kap' . $n)[0]];
         }
@@ -237,7 +237,7 @@ function firma_npc_statystyki(string $s, array $f): ?array
     }
     for ($n = 0; $n < min($statkow, $baza >= 250 ? 12 : 7) && $klasy; $n++) {
         $kod = $klasy[$l('kl' . $n, count($klasy))];
-        $k = TTD_KLASY[$kod];
+        $k = ttd_klasy()[$kod];
         [$kapitan] = firma_npc_menedzer($s . '|kap' . $n);
         $flota[] = ['nazwa' => $s . '-' . (100 + $l('nr' . $n, 900)), 'klasa' => $k['nazwa'], 'ladownosc' => $k['ladownosc_t'], 'stan' => $l('st' . $n, 8) ? 'sprawny' : 'w naprawie',
             'planeta' => $porty[$l('pl' . $n, count($porty))], 'utrzymanie_kr_doba' => $k['utrzymanie_kr_doba'], 'kapitan_npc' => $kapitan];

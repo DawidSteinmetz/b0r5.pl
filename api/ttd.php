@@ -171,6 +171,7 @@ function obsluz_ttd(string $akcja, bool $post): void
     obsluz_ttd_firmy($akcja, $post);
     obsluz_ttd_kapitanowie($akcja, $post);
     obsluz_ttd_swiat($akcja, $post);
+    obsluz_ttd_mg($akcja, $post);
     switch ($akcja) {
         case 'ttd_mapa':
             ttd_rozlicz_odczyt();
@@ -218,7 +219,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             foreach (ttd_moje_firmy($u) as $f) {
                 foreach ($f['dane']['flota'] ?? [] as $s) {
                     $statki[] = ['firma_id' => (string) $f['id'], 'firma' => $f['nazwa'], 'id' => (string) ($s['id'] ?? ''),
-                        'nazwa' => (string) ($s['nazwa'] ?? 'Statek'), 'klasa' => TTD_KLASY[$s['klasa'] ?? '']['nazwa'] ?? null,
+                        'nazwa' => (string) ($s['nazwa'] ?? 'Statek'), 'klasa' => ttd_klasy()[$s['klasa'] ?? '']['nazwa'] ?? null,
                         'ladownosc_t' => (float) ($s['ladownosc'] ?? 0), 'stan' => (string) ($s['stan'] ?? ''),
                         'hipernaped' => (float) ($s['hipernaped'] ?? 2), 'kategorie' => ttd_kategorie_statku($s), 'planeta' => $s['planeta'] ?? null,
                         'utrzymanie_kr_doba' => ttd_najety((string) ($s['id'] ?? ''))['stawka'] ?? ttd_utrzymanie_statku($s),
@@ -629,6 +630,16 @@ const TTD_KLASY = [
 // Stocznie: planety, w których można kupić statek (dok w OpenTTD). Ofertę każdej wyznacza TTD_KLASY[…]['stocznie'].
 const TTD_STOCZNIE = ['Kuat', 'Corellia', 'Fondor', 'Sluis Van', 'Rendili', 'Bilbringi', 'Balmorra', 'Eriadu', 'Lothal', 'Coruscant', 'Nubia', 'Sullust'];
 
+// Cały katalog: wbudowany i modele dodane przez MG (dokument datapad_dane 'ttd_klasy_mg', osobny w każdym świecie).
+// Model MG ma kod 'mg_…' i może być wycofany: stocznie go nie budują ani nie sprzedają, a istniejące statki pływają dalej.
+function ttd_klasy(bool $odNowa = false): array
+{
+    static $w = [];
+    $k = instancja_kod() ?? '';
+    if ($odNowa) unset($w[$k]);
+    return $w[$k] ??= TTD_KLASY + (array) wczytaj('ttd_klasy_mg', []);
+}
+
 // Rok gry teraz: rok kalendarza (czas polski) − 2010; w instancji od Proklamacji zaczyna się od 0.
 function ttd_rok(): int
 {
@@ -638,14 +649,14 @@ function ttd_rok(): int
 // Kategorie ładunku statku: z katalogu klasy (kupione wcześniej statki też dostają nowe kategorie), inaczej z floty firmy.
 function ttd_kategorie_statku(array $s): ?array
 {
-    $k = isset(TTD_KLASY[$s['klasa'] ?? '']) ? TTD_KLASY[$s['klasa']]['kategorie'] : ($s['kategorie'] ?? null);
+    $k = isset(ttd_klasy()[$s['klasa'] ?? '']) ? ttd_klasy()[$s['klasa']]['kategorie'] : ($s['kategorie'] ?? null);
     return is_array($k) ? $k : null;
 }
 
 // Utrzymanie statku z katalogu klasy (także kupionego przed zmianą cennika), inaczej zapisane we flocie.
 function ttd_utrzymanie_statku(array $s): float
 {
-    return (float) (TTD_KLASY[$s['klasa'] ?? '']['utrzymanie_kr_doba'] ?? $s['utrzymanie_kr_doba'] ?? 0);
+    return (float) (ttd_klasy()[$s['klasa'] ?? '']['utrzymanie_kr_doba'] ?? $s['utrzymanie_kr_doba'] ?? 0);
 }
 
 function ttd_katalog(): array
@@ -655,7 +666,7 @@ function ttd_katalog(): array
     $d = ttd_swiat();
     $plac = [];
     foreach ($d['rynek'] ?? [] as $o) $plac[$o['klasa']][$o['st']] = ($plac[$o['klasa']][$o['st']] ?? 0) + 1;
-    foreach (TTD_KLASY as $kod => $k) {
+    foreach (ttd_klasy() as $kod => $k) {
         $ceny = [];
         $dni = [];
         foreach (array_keys($k['stocznie']) as $st) {
@@ -771,8 +782,9 @@ function obsluz_ttd_firmy(string $akcja, bool $post): void
             $w = wejscie();
             $fid = (string) ($w['firma_id'] ?? '');
             $kod = (string) ($w['klasa'] ?? '');
-            $klasa = TTD_KLASY[$kod] ?? null;
+            $klasa = ttd_klasy()[$kod] ?? null;
             if (!$klasa) blad('Nie ma takiego statku w katalogu.', 404);
+            if (!empty($klasa['wycofany'])) blad('Stocznie nie sprzedają już tego statku.');
             if (ttd_rok() < $klasa['od_roku']) blad('Stocznie sprzedają ten statek dopiero od roku ' . $klasa['od_roku'] . '.');
             $stocznia = ttd_planeta((string) ($w['stocznia'] ?? ''), $u);
             if (!in_array($stocznia['nazwa'], TTD_STOCZNIE, true)) blad('Na tej planecie nie ma stoczni sprzedającej statki.');
@@ -928,7 +940,7 @@ function ttd_czas_portu(string $planeta, string $towar, float $ilosc, float $tem
 // Wydajność przeładunku statku (t/h) z klasy w katalogu.
 function ttd_tempo_ladowania(?array $statek): float
 {
-    return (float) (TTD_KLASY[$statek['klasa'] ?? '']['ladowanie_t_h'] ?? 10000);
+    return (float) (ttd_klasy()[$statek['klasa'] ?? '']['ladowanie_t_h'] ?? 10000);
 }
 
 function ttd_kol_zatrzymaj(): bool

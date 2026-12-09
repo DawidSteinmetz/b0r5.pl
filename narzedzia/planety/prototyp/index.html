@@ -1808,14 +1808,14 @@ const SZYKI = {                                        // miejsce względem kotw
     : z.np >= (od.piesi ?? PIESI_W_LINII) ? [-14, (z.np - (od.piesi ?? PIESI_W_LINII) - 1) * 2.5] : [z.np % 2 ? -5 : 0, (z.np / 2 - ((od.piesi ?? PIESI_W_LINII) - 1) / 4) * 5]),
 };
 const miejsceOk = (x, y) => wysokosc(x, y) > -0.5 && !zajete(x, y, 0.8);
-// Płaski teren pod bazę: koło 16 m (kopuły z płytą nadajnika) suche, różnica wysokości do 2,5 m, bez uskoku > 0,6 m na 4 m.
+// Płaski teren pod bazę: koło 18 m (kopuły z płytą nadajnika) suche, różnica wysokości do 2,5 m, bez uskoku > 0,6 m na 4 m.
 function plaskieMiejsce(x, y) {
   let lo = Infinity, hi = -Infinity;
-  for (let d = 0; d <= 16; d += 4) for (let k = 0; k < 12; k++) {
+  for (let d = 0; d <= 18; d += 3) for (let k = 0; k < 12; k++) {
     const a = k / 6 * Math.PI, h = wysokosc(x + Math.cos(a) * d, y + Math.sin(a) * d);
     if (h < 0.2) return false;
     lo = Math.min(lo, h); hi = Math.max(hi, h);
-    if (d && Math.abs(h - wysokosc(x + Math.cos(a) * (d - 4), y + Math.sin(a) * (d - 4))) > 0.6) return false;
+    if (d && Math.abs(h - wysokosc(x + Math.cos(a) * (d - 3), y + Math.sin(a) * (d - 3))) > 0.5) return false;
   }
   return hi - lo <= 2.5;
 }
@@ -2244,7 +2244,9 @@ function rysujKopule(g, q, a, b, R, stan = 1, antena = false) {
 function rysujObozowisko(g, sx, sy) {                  // obóz oddziału: cztery kopuły, skrzynie i lampa
   const q = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
   const w = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const v of pkt) g.lineTo(...q(...v)); g.closePath(); g.fill(); };
-  for (const [f, b] of [[-5, -4], [3, -5], [-5, 4], [3, 4]].sort((p, r) => p[0] + p[1] - r[0] - r[1])) rysujKopule(g, q, f, b, 2.4);
+  for (const [f, b, n, l] of [[-5.5, -4.5, 'kopula_e', 0], [3.5, -5.5, 'kopula_f', 1], [-5.5, 4.5, 'kopula_f', 0], [3.5, 4.5, 'kopula_e', 1]].sort((p, r) => p[0] + p[1] - r[0] - r[1])) {
+    const [x, y] = q(f, b, 0); if (!spriteBazy(g, n, x, y, 1, !!l)) rysujKopule(g, q, f, b, 2.4);
+  }
   for (const [f, b] of [[-0.4, 2.4], [0.7, 2.6], [0.1, 3.4]]) {
     w('#5a625c', [[f, b, 0.6], [f + 0.8, b, 0.6], [f + 0.8, b + 0.6, 0.6], [f, b + 0.6, 0.6]]);
     w('#3e4540', [[f, b + 0.6, 0.6], [f + 0.8, b + 0.6, 0.6], [f + 0.8, b + 0.6, 0], [f, b + 0.6, 0]]);
@@ -2290,11 +2292,42 @@ function rysujWorek(g, sx, sy, a) {
   g.fillStyle = '#e3d6ad'; g.beginPath(); g.ellipse(-1, -3, A * 1.0, A * 0.35, 0, 0, 2 * Math.PI); g.fill();
   g.restore();
 }
-// Baza: trzy duże kopuły-iglo wokół masztu (stawiane po kolei z postępem budowy, najpierw stelaż), generator i skrzynie.
-const BAZA_KOPULY = [[-2, -10, 3.6, 0.15], [-10, 2.5, 4.6, 0.35], [8, 5, 4.2, 0.55]];          // a, b, promień, od jakiego postępu
+// Grafiki bazy i obozu: atlas assets/desant/baza.webp (wycięty z assets/desant/baza_namioty.png). Wpis: x, y, szer., wys.
+// wycinka w atlasie, potem środek podstawy (cx, cy) i jej promień w poziomie (rx), w pikselach wycinka. Wszystkie wycinki
+// mają jedną skalę: tarcza płyty nadajnika (rx 256 px) ma 6 m promienia.
+const BAZA_ATLAS = {
+  platforma: [0, 0, 685, 676, 342, 483, 256], kopula_a: [0, 678, 424, 617, 214, 489.4, 206], kopula_c: [666, 678, 323, 349, 162, 250.8, 157],
+  kopula_b: [0, 1297, 259, 268, 129, 188.4, 126], kopula_e: [261, 1297, 231, 267, 115, 196.8, 112], kopula_f: [755, 1297, 233, 184, 115.5, 111.9, 113.5],
+  kopula_g: [426, 678, 238, 384, 119.5, 310.7, 115.5], skrzynie: [494, 1297, 141, 206, 69, 162.4, 66], panel: [637, 1297, 116, 186, 69.5, 157.7, 40.5],
+};
+const BAZA_M_NA_PX = 6 / 256;
+const bazaObraz = new Image(); bazaObraz.src = new URL('../../../assets/desant/baza.webp', location.href).href;
+const promienSprite = (n) => BAZA_ATLAS[n][6] * BAZA_M_NA_PX;                          // promień podstawy w metrach
+// Wycinek atlasu z podstawą w punkcie ekranu (x, y). Zwraca false, gdy atlas się jeszcze nie wczytał.
+function spriteBazy(g, n, x, y, alfa = 1, lustro = false) {
+  if (!bazaObraz.complete || !bazaObraz.naturalWidth) return false;
+  const [ax, ay, w, h, cx, cy] = BAZA_ATLAS[n], k = A * Math.SQRT2 * BAZA_M_NA_PX;
+  g.save(); g.globalAlpha *= alfa; g.translate(x, y); if (lustro) g.scale(-1, 1);
+  g.drawImage(bazaObraz, ax, ay, w, h, -cx * k, -cy * k, w * k, h * k); g.restore();
+  return true;
+}
+// Baza: płyta nadajnika z masztami, trzy kopuły-iglo, skrzynie i panel słoneczny. Kopuły stają po kolei z postępem budowy
+// (najpierw stelaż); póki atlas się wczytuje, wszystko rysuje kod.
+const BAZA_KOPULY = [[-2, -12, 'kopula_c', 0.15], [-9.5, 8.5, 'kopula_a', 0.35], [12, 2, 'kopula_b', 0.55]];   // a, b, wycinek, od jakiego postępu
+const BAZA_SPRZET = [[-3, 10.5, 'skrzynie', 0.1], [9, -4, 'panel', 0.25]];
 function rysujBaze(g, sx, sy, f) {
   const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
-  const kopula = ([a, b, R, od]) => { if (f > od) rysujKopule(g, q, a, b, R, f >= od + 0.2 ? 1 : (f - od) / 0.2, R > 4); };
+  if (bazaObraz.complete && bazaObraz.naturalWidth) {
+    const el = [...BAZA_KOPULY.map((k) => [...k, 1]), ...BAZA_SPRZET.map((k) => [...k, 0]), [0, 0, 'platforma', 0, 2]].sort((p, r) => p[0] + p[1] - r[0] - r[1]);
+    for (const [a, b, n, od, typ] of el) {
+      const [x, y] = q(a, b, 0);
+      if (typ === 2) spriteBazy(g, n, x, y, ogran(f * 4, 0.15, 1));
+      else if (f > od && typ === 0) spriteBazy(g, n, x, y);
+      else if (f > od) { const st = (f - od) / 0.2; if (st >= 1) spriteBazy(g, n, x, y); else rysujKopule(g, q, a, b, promienSprite(n), st); }
+    }
+    return;
+  }
+  const kopula = ([a, b, n, od]) => { const R = promienSprite(n); if (f > od) rysujKopule(g, q, a, b, R, f >= od + 0.2 ? 1 : (f - od) / 0.2, R > 4); };
   // Okrągła płyta nadajnika pod masztem: ciemna, z białym pierścieniem, liniami i czterema podporami.
   { const [px, py] = q(0, 0, 0), rx = 5.2 * A * Math.SQRT2, ry = rx / 2, kr = ogran(f * 3, 0, 1);
     g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(px + 3, py + 2, rx * kr, ry * kr, 0, 0, 7); g.fill();

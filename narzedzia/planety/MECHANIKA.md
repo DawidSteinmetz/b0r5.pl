@@ -716,11 +716,13 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Oddział ma najwyżej jedną bazę. Baza zostaje na miejscu, gdy oddział odejdzie, i znika, gdy desant wróci na okręt.
 - Na kuli i zdjęciu z orbity baza ma pomarańczowy znacznik (kwadrat z masztem, w budowie sam obrys), na holomapie
   romb „BAZA”. W widoku oddziału maszt rośnie z postępem budowy; nocą bazę i obóz oświetlają reflektory.
-- Wygląd: ciemna okrągła płyta nadajnika z masztem, wokół trzy duże białe kopuły-iglo z panelami, drzwiami i tarczą z logo
-  Imperium na czubku (`rysujBaze`, `rysujKopule`, `BAZA_KOPULY`). Kopuły stają po kolei z postępem budowy, najpierw stelaż.
-  Obóz oddziału to cztery mniejsze kopuły (`rysujObozowisko`).
-- Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 16 m różnica wysokości najwyżej 2,5 m,
-  bez uskoku ponad 0,6 m na 4 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
+- Wygląd z grafik: atlas `assets/desant/baza.webp`, wycięty z `assets/desant/baza_namioty.png` (`BAZA_ATLAS`: wycinek,
+  środek i promień podstawy; jedna skala, tarcza płyty ma 6 m promienia). Baza to płyta nadajnika z masztami, trzy
+  kopuły-iglo z logo Imperium, skrzynie i panel słoneczny (`rysujBaze`, `BAZA_KOPULY`, `BAZA_SPRZET`). Płyta pojawia się
+  od początku budowy, kopuły stają po kolei (najpierw stelaż rysowany kodem). Obóz oddziału to cztery małe kopuły
+  (`rysujObozowisko`). Póki atlas się wczytuje, bazę i obóz rysuje kod (`rysujKopule`, `rysujMaszt`).
+- Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
+  bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.
 
 **Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem

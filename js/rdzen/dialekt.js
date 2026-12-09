@@ -1,14 +1,17 @@
 // Dialekty datapada: Hune (polski, język źródłowy gry) i Basic (angielski).
 //
 // Teksty w kodzie zostają po polsku. W dialekcie Basic tłumacz pilnuje całego dokumentu (MutationObserver)
-// i podmienia teksty oraz atrybuty title / aria-label / placeholder, które są w słowniku (js/rdzen/dialekt_basic.js).
+// i podmienia teksty oraz atrybuty title / aria-label / placeholder, które są w słowniku. Tłumaczy też napisy
+// rysowane na płótnie (fillText / strokeText / measureText) oraz okna alert / confirm / prompt.
+// Słownik: js/rdzen/dialekt_basic_kod.js (wygenerowany z napisów kodu: dokładne teksty i szablony z {0}, {1}…)
+// oraz js/rdzen/dialekt_basic.js (ręczne wpisy i wzory regex — mają pierwszeństwo).
 // Brak wpisu = tekst zostaje po polsku, więc słownik można uzupełniać stopniowo, bez ruszania aplikacji.
-// W kodzie można też tłumaczyć wprost: t('Tekst po polsku') — np. dla tekstów rysowanych na płótnie.
+// W kodzie można też tłumaczyć wprost: t('Tekst po polsku').
 //
 // Wybór dialektu jest w pamięci urządzenia (jak krój pisma); zmiana przeładowuje datapad.
+// Słownik Basic ładuje się tylko w dialekcie Basic.
 
 import { pamiec } from './narzedzia.js';
-import { BASIC, BASIC_WZORY } from './dialekt_basic.js';
 
 export const DIALEKTY = {
   hune: { nazwa: 'Hune', skrot: 'Hu', jezyk: 'pl', opis: 'dialekt Hune (polski)' },
@@ -18,21 +21,90 @@ export const DIALEKTY = {
 const zapisany = pamiec.czytaj('dialekt', 'hune');
 export const dialekt = DIALEKTY[zapisany] ? zapisany : 'hune';
 
-const SLOWNIKI = { basic: [BASIC, BASIC_WZORY] };
-const [SLOWNIK, WZORY] = SLOWNIKI[dialekt] || [null, []];
+// ---------- słownik ----------
 
-// Tłumaczenie jednego tekstu: dokładny wpis, potem wzory (np. z liczbami). Białe znaki na brzegach zostają.
+let SLOWNIK = null;      // Map: dokładny tekst → tłumaczenie
+let WZORY = [];          // [RegExp, zamiana] — ręczne wzory
+const KUBELKI = new Map(); // początek szablonu (3 znaki) albo '$' + koniec → szablony
+let OGOLNE = [];         // szablony bez stałego początku i końca
+
+const ucieczka = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const norm = (s) => s.replace(/\s+/g, ' ');
+
+function dodajSzablon(pl, en) {
+  const czesci = pl.split(/\{(\d+)\}/); // [tekst, nr, tekst, nr, …, tekst]
+  const numery = [];
+  let wzor = '^';
+  czesci.forEach((c, i) => {
+    if (i % 2) { numery.push(+c); wzor += '(.*?)'; } else wzor += ucieczka(c);
+  });
+  const sz = { re: new RegExp(wzor + '$'), en, numery, waga: pl.replace(/\{\d+\}/g, '').length };
+  const pocz = czesci[0];
+  const kon = czesci[czesci.length - 1];
+  const klucz = pocz.length >= 3 ? pocz.slice(0, 3) : kon.length >= 3 ? '$' + kon.slice(-3) : null;
+  if (!klucz) { OGOLNE.push(sz); return; }
+  if (!KUBELKI.has(klucz)) KUBELKI.set(klucz, []);
+  KUBELKI.get(klucz).push(sz);
+}
+
+if (dialekt === 'basic') {
+  const [{ KOD_PARY, KOD_SZABLONY }, { BASIC, BASIC_WZORY }] = await Promise.all([
+    import('./dialekt_basic_kod.js'), import('./dialekt_basic.js'),
+  ]);
+  SLOWNIK = new Map(KOD_PARY);
+  for (const [k, v] of BASIC) SLOWNIK.set(norm(k), v);
+  WZORY = BASIC_WZORY;
+  for (const [pl, en] of KOD_SZABLONY) dodajSzablon(pl, en);
+  const poWadze = (a, b) => b.waga - a.waga;
+  for (const lista of KUBELKI.values()) lista.sort(poWadze);
+  OGOLNE.sort(poWadze);
+}
+
+// ---------- tłumaczenie ----------
+
+const PAMIEC = new Map();
+const LITERA = /[A-Za-zÀ-ž]/;
+
+function zSzablonu(lista, tekst, glebokosc) {
+  if (!lista) return undefined;
+  for (const sz of lista) {
+    const m = sz.re.exec(tekst);
+    if (!m) continue;
+    const wstawki = {};
+    sz.numery.forEach((nr, i) => { wstawki[nr] = glebokosc < 2 ? przetlumacz(m[i + 1], glebokosc + 1) : m[i + 1]; });
+    return sz.en.replace(/\{(\d+)\}/g, (_, nr) => wstawki[nr] ?? '');
+  }
+  return undefined;
+}
+
+function przetlumacz(tekst, glebokosc = 0) {
+  if (!tekst || !LITERA.test(tekst)) return tekst;
+  const n = norm(tekst);
+  let w = SLOWNIK.get(n);
+  if (w !== undefined) return w;
+  for (const [wzor, zamiana] of WZORY) if (wzor.test(n)) return n.replace(wzor, zamiana);
+  w = zSzablonu(KUBELKI.get(n.slice(0, 3)), n, glebokosc)
+    ?? zSzablonu(KUBELKI.get('$' + n.slice(-3)), n, glebokosc)
+    ?? zSzablonu(OGOLNE, n, glebokosc);
+  if (w === undefined && /[:.…]$/.test(n)) { // etykieta „Paliwo:” albo zdanie bez wpisu z kropką
+    const bez = SLOWNIK.get(n.slice(0, -1));
+    if (bez !== undefined) w = bez + n.at(-1);
+  }
+  return w ?? tekst;
+}
+
+// Tłumaczenie jednego tekstu. Białe znaki na brzegach zostają.
 export function t(tekst) {
   if (!SLOWNIK || typeof tekst !== 'string') return tekst;
   const rdzen = tekst.trim();
   if (!rdzen) return tekst;
-  let wynik = SLOWNIK.get(rdzen);
+  let wynik = PAMIEC.get(rdzen);
   if (wynik === undefined) {
-    for (const [wzor, zamiana] of WZORY) {
-      if (wzor.test(rdzen)) { wynik = rdzen.replace(wzor, zamiana); break; }
-    }
+    wynik = przetlumacz(rdzen);
+    if (PAMIEC.size > 20000) PAMIEC.clear();
+    PAMIEC.set(rdzen, wynik);
   }
-  if (wynik === undefined) return tekst;
+  if (wynik === rdzen) return tekst;
   return tekst.slice(0, tekst.indexOf(rdzen[0])) + wynik + tekst.slice(tekst.lastIndexOf(rdzen.at(-1)) + 1);
 }
 
@@ -79,11 +151,28 @@ function drzewo(korzen) {
   }
 }
 
+// Napisy na płótnie i okna przeglądarki: podmiana tekstu przed narysowaniem / pokazaniem.
+function tlumaczPlotnoIOkna() {
+  for (const K of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) {
+    if (!K) continue;
+    for (const m of ['fillText', 'strokeText', 'measureText']) {
+      const org = K.prototype[m];
+      if (!org) continue;
+      K.prototype[m] = function (tekst, ...reszta) { return org.call(this, typeof tekst === 'string' ? t(tekst) : tekst, ...reszta); };
+    }
+  }
+  for (const m of ['alert', 'confirm', 'prompt']) {
+    const org = window[m];
+    window[m] = (tekst, ...reszta) => org.call(window, typeof tekst === 'string' ? t(tekst) : tekst, ...reszta);
+  }
+}
+
 export function uruchomTlumaczenie() {
   document.documentElement.lang = DIALEKTY[dialekt].jezyk;
   document.documentElement.dataset.dialekt = dialekt;
   if (!SLOWNIK) return;
   document.title = t(document.title);
+  tlumaczPlotnoIOkna();
   drzewo(document.body);
   new MutationObserver((zmiany) => {
     for (const z of zmiany) {

@@ -1,4 +1,4 @@
-// Słownik dialektu Basic (angielski). Klucz: dokładny tekst po polsku z interfejsu (bez spacji na brzegach),
+// Ręczny słownik dialektu Basic (angielski) — ma pierwszeństwo przed wygenerowanym js/rdzen/dialekt_basic_kod.js. Klucz: dokładny tekst po polsku z interfejsu (bez spacji na brzegach),
 // wartość: tekst w Basic. Brakujące wpisy zostają w Hune (po polsku), więc słownik rośnie stopniowo.
 // Teksty z liczbami i nazwami tłumaczą wzory (BASIC_WZORY): wyrażenie regularne na cały tekst → zamiana.
 
@@ -241,4 +241,5 @@ export const BASIC_WZORY = [
   [/^Punkt w układzie (.+)$/, 'Point in the $1 system'],
   [/^Od planety (.+)$/, 'From planet $1'],
   [/^Flota (.+)$/, 'Fleet $1'],
+  [/^Klucz (\d+)$/, 'Flight $1'],
 ];

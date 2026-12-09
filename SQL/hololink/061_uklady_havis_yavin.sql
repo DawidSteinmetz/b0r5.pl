@@ -187,10 +187,9 @@ DROP TEMPORARY TABLE tmp_143_havis;
 
 -- Księżyce Havis III: wpisy (gdy ich nie ma), nowe nazwy, potem ciała mapy.
 CALL p_143_ksiezyce(@havis, 1);
-SET @k1s := (SELECT stara FROM tmp_143_nazwy_ksiezycow WHERE stara = 'Havis III I'),
-    @k1n := (SELECT nowa FROM tmp_143_nazwy_ksiezycow WHERE stara = 'Havis III I'),
-    @k2s := (SELECT stara FROM tmp_143_nazwy_ksiezycow WHERE stara = 'Havis III II'),
-    @k2n := (SELECT nowa FROM tmp_143_nazwy_ksiezycow WHERE stara = 'Havis III II');
+-- Osobne zapytania: MySQL nie otwiera tabeli tymczasowej dwa razy w jednym zapytaniu (#1137).
+SELECT stara, nowa INTO @k1s, @k1n FROM tmp_143_nazwy_ksiezycow WHERE stara = 'Havis III I';
+SELECT stara, nowa INTO @k2s, @k2n FROM tmp_143_nazwy_ksiezycow WHERE stara = 'Havis III II';
 CALL p_143_nazwa(@k1s, @k1n);
 CALL p_143_nazwa(@k2s, @k2n);
 CALL p_143_ksiezyce(@havis, 0);

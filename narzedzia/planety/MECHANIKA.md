@@ -761,8 +761,9 @@ uzbrojony: kolejne kliknięcia dokładają rozkazy (np. przeczesanie kilku miejs
 do wody, grupa obchodzi ją brzegiem (`planTrasy(..., sucho)`, bez brodów) do miejsca, gdzie linia znów wychodzi na ląd.
 Gdy brzegiem się nie da (wyspa, obejście ponad 4 promienie), pas kończy się na ostatnim suchym kawałku.
 
-**Skoordynowana analiza obszaru (migracja 144, tylko konsola).** Ikona „Skan” w konsoli otwiera wybór: „tylko tu” (zwykły
-skan z miejsca) albo koło 1, 2, 3 lub 5 km (`ODDZIAL_ANALIZA_R`). Przy wyborze panel pokazuje orientacyjny czas dla środka
+**Skoordynowana analiza obszaru (migracja 144, tylko konsola).** Osobna ikona w panelu rozkazów (trzynasta, przed
+„Podziel”, bez skrótu cyfrowego; w wersji demo ukryta). Otwiera wybór koła 1, 2, 3 lub 5 km (`ODDZIAL_ANALIZA_R`),
+potem gracz wskazuje środek. „Skan” to nadal zwykły skan z miejsca. Przy wyborze panel pokazuje orientacyjny czas dla środka
 pod kursorem (`szacujAnalize`: proste odcinki +20% na obejścia, marsz na środek, narada, tempo poziomu grupy).
 - Grupa idzie na środek koła, potem każda drużyna rusza w swój sektor (równy podział punktów po kącie). Punkty skanu leżą
   na siatce sześciokątnej co 1,5 zasięgu skanu, tylko na lądzie; punkt w wodzie przesuwa się na najbliższy ląd albo odpada.

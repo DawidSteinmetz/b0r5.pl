@@ -138,6 +138,9 @@ html.aurebesh .przelacznik .aur, html:not(.aurebesh) .przelacznik .lat { opacity
 html.aurebesh-klasyczny .przelacznik .aur { display: none; }
 html.aurebesh-klasyczny .przelacznik .aur-klasyczny { display: inline; }
 html.aurebesh-klasyczny { --czcionka: var(--aur-original); }
+/* Przełącznik dialektu (Hune / Basic) obok przełącznika alfabetu: wybrany jasny, drugi przygaszony. */
+.przelacznik-dialektu span + span { margin-left: 4px; }
+html:not([data-dialekt="basic"]) .przelacznik-dialektu [data-dialekt="basic"], html[data-dialekt="basic"] .przelacznik-dialektu [data-dialekt="hune"] { opacity: 0.35; }
 
 /* ---------- dok ---------- */
 
@@ -496,11 +499,34 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: 14px; }
   .blokada .blokada-wroc { position: static !important; transform: none !important; display: block; margin: 14px auto 0; }
 }
 /* Przycisk pełnego ekranu w pasku (na telefonie: pełny ekran i poziom). */
-#pasek-pelny { width: 26px; height: 26px; padding: 4px; border: 1px solid var(--linia); border-radius: 50%; background: transparent; color: var(--akcent); cursor: pointer; }
-#pasek-pelny[hidden] { display: none; }
-#pasek-pelny svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#pasek-pelny, #pasek-swiat { width: 26px; height: 26px; padding: 4px; border: 1px solid var(--linia); border-radius: 50%; background: transparent; color: var(--akcent); cursor: pointer; }
+#pasek-pelny[hidden], #pasek-swiat[hidden] { display: none; }
+#pasek-pelny svg, #pasek-swiat svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .blokada-zegar { font-size: clamp(56px, 12vw, 104px); text-align: center; color: var(--akcent); line-height: 1; }
 .blokada-data { text-align: center; color: var(--tekst-slaby); letter-spacing: 0.14em; margin: 8px 0 28px; }
+
+/* Świat gry (gra właściwa / instancja historyczna): ikonka przy zegarze, w instancji bursztynowa; lista światów pod paskiem. */
+#pasek-swiat { flex: none; }
+#pasek-swiat.w-instancji { color: var(--akcent-2); border-color: var(--akcent-2); }
+#pasek-swiat[aria-expanded="true"] { border-color: var(--akcent); background: rgba(77, 226, 201, 0.1); }
+.pasek-swiaty {
+  position: fixed; top: calc(env(safe-area-inset-top) + 44px); right: calc(env(safe-area-inset-right) + 12px); z-index: 80;
+  width: min(260px, calc(100vw - 24px)); display: grid; gap: 6px; padding: 12px 14px;
+  border: 1px solid var(--linia-mocna); border-radius: var(--promien); background: rgba(10, 17, 20, 0.96);
+}
+.pasek-swiaty-etykieta { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--akcent); padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--linia); }
+.pasek-swiaty button { width: 100%; padding: 8px 10px; text-align: left; border: 1px solid var(--linia); border-radius: var(--promien); background: rgba(77, 226, 201, 0.035); cursor: pointer; }
+.pasek-swiaty button:hover:not(:disabled) { border-color: var(--akcent); }
+.pasek-swiaty button.aktywna { border-color: var(--akcent); color: var(--akcent); cursor: default; }
+/* Wąski ekran: alfabet, dialekt, świat i zegar mieszczą się w pasku (mniejsze odstępy, ciaśniejsze przełączniki). */
+@media (max-width: 600px) {
+  #pasek { gap: 6px; padding: 6px 8px; letter-spacing: 0.04em; }
+  .pasek-prawa, .pasek-lewa { gap: 6px; }
+  #pasek .przelacznik { min-width: 0; min-height: 28px; padding: 2px 5px; font-size: 12px; }
+}
+@media (max-width: 420px) {
+  #pasek-siec { display: none; } /* zostają kreski zasięgu */
+}
 
 /* ---------- efekt włamania przy zmianie alfabetu ---------- */
 

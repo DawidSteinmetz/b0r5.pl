@@ -1,8 +1,9 @@
-// Ustawienia: alfabet (moduł ZPH), jasność, informacje o urządzeniu, blokada.
+// Ustawienia: alfabet (moduł ZPH), dialekt (Hune / Basic), jasność, informacje o urządzeniu, blokada.
 
 import { h, wyczysc, czasGry } from '../rdzen/narzedzia.js';
 import { URZADZENIE } from '../rdzen/urzadzenie.js';
 import { api } from '../rdzen/api.js';
+import { DIALEKTY, dialekt, ustawDialekt } from '../rdzen/dialekt.js';
 
 export default {
   id: 'ustawienia',
@@ -60,9 +61,6 @@ export default {
       let d;
       try { d = await api('instancje'); } catch (e) { return wyczysc(swiat).append(h('div.komunikat.blad', e.message)); }
       const b = d.biezaca, z = b.zegar;
-      const wybierz = async (kod) => {
-        try { await api('instancja_wybierz', { kod: kod || '' }); location.reload(); } catch (e) { swiat.append(h('div.komunikat.blad', e.message)); }
-      };
       const tempoTekst = !z ? 'czas realny' : z.wstrzymany ? 'pauza' : `x${z.tempo}`;
       const mg = [];
       if (z && u.rola === 'mg') {
@@ -93,8 +91,7 @@ export default {
           wiersz('Czas świata', z ? czasGry(z.teraz) : czasGry()),
           wiersz('Tempo', tempoTekst),
           z ? wiersz('Tempem steruje', z.zarzadca ? `MG i ${z.zarzadca}` : 'MG') : null),
-        h('div.rzad', { style: 'margin-top:12px;gap:8px;flex-wrap:wrap' }, d.instancje.map((i) =>
-          h('button.przycisk.maly' + ((i.kod || null) === (b.kod || null) ? '' : '.drugi'), { disabled: (i.kod || null) === (b.kod || null), onclick: () => wybierz(i.kod) }, i.nazwa))),
+        h('p.slaby.maly-tekst', { style: 'margin-top:10px' }, 'Świat zmienisz ikonką przy zegarze na górnym pasku.'),
         ...mg);
     };
     rysujSwiat();
@@ -105,6 +102,11 @@ export default {
         h('h2', { style: 'color: var(--zph)' }, 'Transliteracja · moduł ZPH'),
         h('p.slaby.maly-tekst', 'Moduł spoza listy zaufanego oprogramowania. Przepisuje wszystkie znaki systemu na alfabet łaciński.'),
         wybor),
+      h('div.panel',
+        h('h2', 'Dialekt'),
+        h('p.slaby.maly-tekst', 'Język interfejsu datapada. Hune to dialekt polski, Basic to angielski. Zmiana przeładowuje datapad.'),
+        h('div.przelacznik-duzy', Object.entries(DIALEKTY).map(([k, d]) =>
+          h('button.zawsze-lat' + (k === dialekt ? '.aktywna' : ''), { type: 'button', onclick: () => ustawDialekt(k) }, d.nazwa)))),
       h('form.panel', { style: 'border-color: var(--zph)', onsubmit: instaluj },
         h('h2', { style: 'color: var(--zph)' }, 'Wtyczki zewnętrzne'),
         h('p.slaby.maly-tekst', 'Oprogramowanie spoza oficjalnej dystrybucji. Instalacja wymaga klucza od dostawcy.'),

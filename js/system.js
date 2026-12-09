@@ -7,6 +7,7 @@ import { utworzScene, TYPY_PLANET } from './rdzen/scena.js';
 import { ustawDzwiek, przelaczWyciszenie, wyciszony } from './rdzen/dzwiek.js';
 import { ustawMostekISD } from './rdzen/dzwiek_droida.js';
 import { ustawPoklad } from './rdzen/dzwiek_pokladu.js';
+import { DIALEKTY, dialekt, nastepnyDialekt, ustawDialekt, uruchomTlumaczenie } from './rdzen/dialekt.js';
 
 import holonet from './aplikacje/holonet.js';
 import kalendarz from './aplikacje/kalendarz.js';
@@ -92,6 +93,25 @@ function zaklocenia() {
 document.getElementById('przelacznik-alfabetu').addEventListener('click', () => alfabet.przelacz());
 
 // ================================================================
+// Dialekt: Hune (polski) albo Basic (angielski) — js/rdzen/dialekt.js. Zmiana przeładowuje datapad.
+// ================================================================
+
+uruchomTlumaczenie();
+function zmienDialekt() {
+  zaklocenia();
+  setTimeout(() => ustawDialekt(nastepnyDialekt()), 180);
+}
+const tytulDialektu = () => `Dialekt: ${DIALEKTY[dialekt].nazwa} → ${DIALEKTY[nastepnyDialekt()].nazwa}`;
+function przelacznikDialektu(el = h('button.przelacznik.przelacznik-dialektu.zawsze-lat', { type: 'button' },
+  ...Object.entries(DIALEKTY).map(([k, d]) => h('span', { 'data-dialekt': k }, d.skrot)))) {
+  el.title = tytulDialektu();
+  el.setAttribute('aria-label', tytulDialektu());
+  el.addEventListener('click', zmienDialekt);
+  return el;
+}
+przelacznikDialektu(document.getElementById('przelacznik-dialektu'));
+
+// ================================================================
 // Pełny ekran i wybudzenie
 // ================================================================
 
@@ -172,6 +192,45 @@ function opisSwiata() {
   if (!z.instancja) return '';
   return `${nazwaSwiata || z.instancja} · ${z.tempo ? 'x' + z.tempo : 'pauza'}`;
 }
+
+// Świat (gra właściwa albo instancja historyczna): ikonka przy zegarze na pasku, lista światów pod nią.
+const IKONA_SWIATA = '<path d="M9 24a15 15 0 1 0 4.4-10.6"/><path d="M8 8v7h7"/><path d="M24 16v9l6 4"/>';
+const przyciskSwiata = document.getElementById('pasek-swiat');
+przyciskSwiata.querySelector('svg').innerHTML = IKONA_SWIATA;
+let swiaty = null;
+let menuSwiatow = null;
+function zamknijMenuSwiatow() {
+  menuSwiatow?.remove();
+  menuSwiatow = null;
+  przyciskSwiata.setAttribute('aria-expanded', 'false');
+}
+async function odswiezSwiaty() {
+  zamknijMenuSwiatow();
+  if (!stan.uzytkownik) { przyciskSwiata.hidden = true; return; }
+  try { swiaty = await api('instancje'); } catch { przyciskSwiata.hidden = true; return; }
+  rysujDokTempo(swiaty.biezaca?.zegar);
+  przyciskSwiata.hidden = !stan.uzytkownik || (swiaty.instancje || []).length < 2;
+  const b = swiaty.biezaca || {};
+  przyciskSwiata.classList.toggle('w-instancji', !!b.kod);
+  przyciskSwiata.title = `Świat gry: ${b.nazwa || 'gra właściwa'}`;
+  przyciskSwiata.setAttribute('aria-label', przyciskSwiata.title);
+}
+przyciskSwiata.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (menuSwiatow) return zamknijMenuSwiatow();
+  if (!swiaty) return;
+  const biezacy = swiaty.biezaca?.kod || null;
+  menuSwiatow = h('div.pasek-swiaty', { role: 'menu', onclick: (ev) => ev.stopPropagation() },
+    h('div.pasek-swiaty-etykieta', 'Wybierz świat'),
+    ...swiaty.instancje.map((i) => h('button' + ((i.kod || null) === biezacy ? '.aktywna' : ''), { type: 'button', role: 'menuitem',
+      disabled: (i.kod || null) === biezacy,
+      onclick: async () => {
+        try { await api('instancja_wybierz', { kod: i.kod || '' }); location.reload(); } catch (err) { zamknijMenuSwiatow(); komunikatPulpitu(err.message, 6000, '.alarm'); }
+      } }, i.nazwa)));
+  document.body.append(menuSwiatow);
+  przyciskSwiata.setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('click', () => { if (menuSwiatow) zamknijMenuSwiatow(); });
 
 function odswiezZegar() {
   document.getElementById('pasek-zegar').textContent = godzina();
@@ -927,6 +986,7 @@ async function rozruch() {
   nazwaSwiata = s?.instancja?.kod ? s.instancja.nazwa : '';
   rysujDokTempo(s?.instancja?.zegar);
   stan.gosc = !stan.uzytkownik;
+  odswiezSwiaty();
   if (stan.uzytkownik) ekranPulpitu();
   else ekranPubliczny();
 }
@@ -943,6 +1003,8 @@ function ekranPubliczny() {
   przyciskPrzewodnika.hidden = true;
   tlo(true);
   stan.gosc = true;
+  przyciskSwiata.hidden = true;
+  zamknijMenuSwiatow();
   ukryte = [];
   dolne = [];
   ukryteKafelki = [];
@@ -972,6 +1034,8 @@ function ekranBlokady(komunikat = '') {
   pokazPowloke(false);
   stan.uzytkownik = null;
   rysujDokTempo(null);
+  przyciskSwiata.hidden = true;
+  zamknijMenuSwiatow();
   stan.gosc = false;
   ukryte = null;
   przewodnik = null;
@@ -995,7 +1059,7 @@ function ekranBlokady(komunikat = '') {
         try {
           const odp = await api('zaloguj', { login: login.value, klucz: klucz.value });
           stan.uzytkownik = odp.uzytkownik;
-          api('instancje').then((d) => rysujDokTempo(d.biezaca?.zegar)).catch(() => {});
+          odswiezSwiaty();
           stan.gosc = false;
           zwolnijObrot();
           rysujPrzyciskIkonPulpitu();
@@ -1021,10 +1085,11 @@ function ekranBlokady(komunikat = '') {
     ),
   );
   wyczysc(pulpit).append(h('div.blokada', formularz));
-  // Przełącznik alfabetu jest dostępny także na blokadzie.
-  formularz.append(h('div', { style: 'text-align:center;margin-top:18px' },
+  // Przełączniki alfabetu i dialektu są dostępne także na blokadzie.
+  formularz.append(h('div', { style: 'display:flex;justify-content:center;gap:10px;margin-top:18px' },
     h('button.przelacznik', { type: 'button', onclick: () => alfabet.przelacz() },
-      h('span.lat', 'Aa'), h('span.aur', 'Aa'))));
+      h('span.lat', 'Aa'), h('span.aur', 'Aa')),
+    przelacznikDialektu()));
   // Nowy gracz: kod zaproszenia od MG i własne hasło (pierwsze wejście).
   const aktywacja = formularzZaproszenia(() => { aktywacja.hidden = true; formularz.hidden = false; });
   aktywacja.hidden = true;

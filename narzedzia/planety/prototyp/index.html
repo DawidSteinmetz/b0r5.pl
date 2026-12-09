@@ -1038,7 +1038,7 @@ function rysujMapeW() {
       const r = g.rozkaz; if (g.stan !== 'rozkaz' || r?.rodzaj !== 'analiza' || !r.drogi) continue;
       kolo2(r.x, r.y, r.r || 1000, 'rgba(143,230,255,.55)'); rysujDrogiAnalizy(r, naEkran);
     }
-    if (od.tryb === 'analiza' && mysz) { const m = naSwiatW(mysz[2], mysz[3]); if (m) kolo2(...m, konsola.analizaR, '#ffffff'); }
+    if (od.tryb === 'analiza') { const m = kursorSwiat(); if (m) kolo2(...m, konsola.analizaR, '#ffffff'); }
   }
   const [ga, gb] = naEkran(gracz.x, gracz.y), puls = 6 + (t * 14) % 14;
   ctx.strokeStyle = `rgba(255,255,255,${1 - (puls - 6) / 14})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(ga, gb, puls * 1.4, puls * 0.7, 0, 0, 7); ctx.stroke();
@@ -1568,7 +1568,7 @@ function uzbroj(k) {                                   // kliknięcie ikony: od 
   if (k === 'skan' && ODDZIAL) {                       // konsola: skan to wybór obszaru analizy („tylko tu”: zwykły skan z miejsca)
     if (!ladownik || desant.aktywny) return;
     od.tryb = od.tryb === 'analiza' ? null : 'analiza';
-    if (od.tryb) komunikat('Analiza obszaru: wybierz wielkość w panelu i wskaż środek. „Tylko tu”: skan z miejsca.');
+    if (od.tryb) { holomapaAnalizy(); komunikat('Analiza obszaru: wybierz wielkość w panelu (1–5 km) i kliknij środek na holomapie. Biorą w niej udział wszystkie grupy oddziału. „Tylko tu”: skan z miejsca.'); }
     return;
   }
   const r = rozkazDef(k); if (!r || !ladownik || desant.aktywny) return;
@@ -2135,6 +2135,7 @@ async function oddzialWydaj(k, x, y) {                 // trasa po terenie liczo
   const d = konsola.desant; if (!d || konsola.liczy) return;
   const powod = odmowaGrupy(); if (powod) { komunikat(powod); return; }
   if (k === 'zamna') return;
+  if (k === 'analiza') { oddzialAnaliza(x, y); return; }
   konsola.liczy = true;
   const dane = { typ: 'rozkaz', rodzaj: k, grupa: konsola.wybrana };
   // Shift: rozkaz do kolejki grupy. Trasa zaczyna się tam, gdzie grupa skończy ostatni rozkaz (bieżący albo z kolejki).
@@ -2155,12 +2156,6 @@ async function oddzialWydaj(k, x, y) {                 // trasa po terenie liczo
       }
       if (k === 'przeczesz') {
         dane.pas = pasPrzeczesania(mx, my, x, y);         // woda pominięta, obejścia brzegiem
-      }
-      if (k === 'analiza') {                               // trasy drużyn ze środka obszaru: punkty skanu po lądzie, na końcu baza
-        const w = await planujAnalize(trasa.length ? trasa[trasa.length - 1] : start, konsola.analizaR, g);
-        if (!w) { konsola.liczy = false; return; }
-        dane.drogi = w.drogi; dane.r = konsola.analizaR;
-        komunikat(`Analiza obszaru ${konsola.analizaR / 1000} km: ${w.skany} punktów skanu, ${w.drogi.length} drużyn. Czas ≈ ${czasOpis(w.czas)}.`);
       }
       Object.assign(dane, { x, y, trasa });
     }
@@ -2469,7 +2464,7 @@ document.getElementById('oddzial').addEventListener('click', (e) => {
   else if (b.dataset.g !== undefined) wybierzGrupe(Number(b.dataset.g));
   else if (b.dataset.dr !== undefined && konsola.podzial) { const l = konsola.podzial.druzyny, i = Number(b.dataset.dr); konsola.podzial.druzyny = l.includes(i) ? l.filter((q) => q !== i) : [...l, i].sort(); }
   else if (b.dataset.polacz !== undefined) oddzialWyslij({ typ: 'polacz', do: Number(b.dataset.polacz) });
-  else if (b.dataset.ar !== undefined) { const r = Number(b.dataset.ar); if (r) { konsola.analizaR = r; localStorage.setItem('analizaR', String(r)); } else { od.tryb = null; wydajRozkaz('skan'); } }
+  else if (b.dataset.ar !== undefined) { const r = Number(b.dataset.ar); if (r) { konsola.analizaR = r; localStorage.setItem('analizaR', String(r)); holomapaAnalizy(); } else { od.tryb = null; wydajRozkaz('skan'); } }
   else if (b.dataset.gAkcja === 'anuluj') konsola.podzial = null;
   else if (b.dataset.gAkcja === 'odlacz' && konsola.podzial) { oddzialWyslij({ typ: 'podzial', druzyny: konsola.podzial.druzyny }); konsola.podzial = null; }
   else return;
@@ -2568,19 +2563,72 @@ async function planujAnalize(c, R, g) {
 }
 // Szacunek czasu przy wyborze (bez planera): proste odcinki z zapasem 20% na obejścia, marsz na środek i narada.
 function szacujAnalize(cx, cy, R) {
-  const c = [cx, cy], pkt = punktyAnalizy(cx, cy, R), g = grupaSerwera(konsola.wybrana), n = g?.druzyny?.length || DRUZYN, k = koniecAnalizy();
+  const c = [cx, cy], pkt = punktyAnalizy(cx, cy, R), gr = grupyAnalizy(), n = gr.reduce((s, g) => s + g.druzyny.length, 0), k = koniecAnalizy();
   if (!pkt.length) return null;
   const drogi = sektoryAnalizy(c, pkt, n).map((s) => [...s.map((p) => [p[0], p[1], 1]), [k[0], k[1], 0]]);
-  const start = konsola.poz || c, marsz = Math.hypot(cx - start[0], cy - start[1]) * 1.25 / V_ANALIZA;
-  return { skany: pkt.length, czas: (20 + marsz + czasDrog(c, drogi) * 1.2) / tempoGrupy() };
+  const marsz = Math.max(0, ...gr.map((g) => (g.poz ? Math.hypot(cx - g.poz[0], cy - g.poz[1]) : 0))) * 1.25 / V_ANALIZA;
+  return { skany: pkt.length, czas: (20 + marsz + czasDrog(c, drogi) * 1.2) / Math.min(...gr.map((g) => tempoGrupy(g.nr))) };
 }
 function tekstSzacunku() {
   if (od.tryb !== 'analiza') return '';
-  const m = mysz && naSwiatW(mysz[2], mysz[3]); if (!m) return 'Wskaż środek obszaru.';
+  const m = kursorSwiat(); if (!m) return 'Wskaż środek obszaru na holomapie.';
   const kl = konsola.analizaR + '|' + Math.round(m[0] / 100) + '|' + Math.round(m[1] / 100), sz = konsola.szac;
   if (!sz || (sz.kl !== kl && performance.now() - sz.t > 250)) konsola.szac = { kl, t: performance.now(), w: szacujAnalize(m[0], m[1], konsola.analizaR) };
   const w = konsola.szac.w;
   return w ? `Środek pod kursorem: ${w.skany} punktów skanu, czas ≈ ${czasOpis(w.czas)} (z marszem i powrotem do bazy).` : 'Pod kursorem sama woda.';
+}
+// Punkt świata pod kursorem: na holomapie z jej skali, w widoku z ziemi z rzutu terenu.
+const kursorSwiat = () => (mysz ? (mapa.otwarta ? mapaNaSwiat(mysz[2], mysz[3]) : naSwiatW(mysz[2], mysz[3])) : null);
+// Holomapa na czas wyboru obszaru: wyśrodkowana na oddziale, skala tak, żeby koło zajmowało ok. 70% krótszego boku.
+function holomapaAnalizy() {
+  mapa.otwarta = true; klawisze.clear();
+  const p = konsola.poz || [gracz.x, gracz.y];
+  mapa.px = p[0] - gracz.x; mapa.py = p[1] - gracz.y;
+  mapa.zoom = ogran(0.35 * Math.min(cv.width, cv.height) * MK / (konsola.analizaR * Math.SQRT2 * 3), 0.12, 8);   // 5 km: poniżej zwykłego minimum 0,3
+}
+// Grupy oddziału w analizie: wszystkie, każda z drużynami i miejscem, w którym jest teraz (bez podziału: jedna, wszystkie drużyny).
+function grupyAnalizy() {
+  const lista = (grupySerwera() || []).filter((g) => g.druzyny?.length);
+  const poz = (nr) => (nr === grSim ? konsola.poz : grupySceny.get(nr)?.k.poz) || konsola.poz;
+  return lista.length ? lista.map((g) => ({ nr: g.nr, druzyny: g.druzyny, poz: poz(g.nr) })) : [{ nr: konsola.wybrana, druzyny: [...Array(DRUZYN).keys()], poz: konsola.poz }];
+}
+// Analiza obszaru całym oddziałem: każda grupa idzie na środek swoją trasą, punkty skanu dzielą się między wszystkie
+// drużyny oddziału, a każda grupa dostaje rozkaz z trasami swoich drużyn. Rozkazy idą po kolei (konsola przyjmuje jeden naraz).
+async function oddzialAnaliza(x, y) {
+  if (konsola.liczy) return;
+  konsola.liczy = true;
+  try {
+    const R = konsola.analizaR, c = [x, y], gr = grupyAnalizy(), wysylka = [];
+    for (const g of gr) {
+      const start = wolnyPunkt(...(g.poz || c));
+      let trasa = [];
+      if (Math.hypot(x - start[0], y - start[1]) > 8) {
+        komunikat(`Grupa ${g.nr + 1} sprawdza trasę na środek obszaru.`);
+        const plan = planTrasy(...start, x, y);
+        while (!planKrok(plan, 8)) await new Promise((r) => setTimeout(r, 0));
+        if (!plan.doszedl) { komunikat(`Grupa ${g.nr + 1} nie znajduje drogi na środek obszaru. Wskaż inny środek.`); return; }
+        trasa = [start, ...plan.trasa];
+      }
+      wysylka.push({ g, trasa, meta: trasa.length ? trasa[trasa.length - 1] : start });
+    }
+    const w = await planujAnalize(c, R, { druzyny: gr.flatMap((g) => g.druzyny) });
+    if (!w) return;
+    let i = 0;
+    for (const q of wysylka) {
+      const drogi = w.drogi.slice(i, i + q.g.druzyny.length); i += q.g.druzyny.length;
+      const doSrodka = Math.hypot(q.meta[0] - x, q.meta[1] - y) > 1 ? prostaDo(q.meta, c).map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10, 0]) : [];
+      q.dane = { typ: 'rozkaz', rodzaj: 'analiza', grupa: q.g.nr, x, y, trasa: q.trasa, r: R, drogi: drogi.map((d) => [...doSrodka, ...d]) };
+    }
+    if (w.drogi.reduce((n, d) => n + d.length, 0) + wysylka.length * 50 > ANALIZA_PUNKTY) { komunikat('Trasy drużyn są za długie dla tego obszaru. Wybierz mniejszy.'); return; }
+    komunikat(`Analiza obszaru ${R / 1000} km: ${w.skany} punktów skanu, ${w.drogi.length} drużyn w ${wysylka.length > 1 ? wysylka.length + ' grupach' : 'jednej grupie'}. Czas ≈ ${czasOpis(w.czas)}.`);
+    for (const q of wysylka) {
+      konsola.liczy = true; konsolaWyslij(q.dane);
+      const t0 = performance.now();
+      while (konsola.liczy && performance.now() - t0 < 15000) await new Promise((r) => setTimeout(r, 100));
+      konsola.liczy = true;
+    }
+  } catch (e) { komunikat('Nie udało się przekazać rozkazu.'); console.error(e); }
+  finally { konsola.liczy = false; }
 }
 function panelAnalizy() {
   if (od.tryb !== 'analiza') return '';

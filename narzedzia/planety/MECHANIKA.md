@@ -763,7 +763,12 @@ Gdy brzegiem się nie da (wyspa, obejście ponad 4 promienie), pas kończy się 
 
 **Skoordynowana analiza obszaru (migracja 144, tylko konsola).** Ikona „Skan” w konsoli otwiera wybór: „tylko tu” (zwykły
 skan z miejsca) albo koło 1, 2, 3 lub 5 km (`ODDZIAL_ANALIZA_R`). Przy wyborze panel pokazuje orientacyjny czas dla środka
-pod kursorem (`szacujAnalize`: proste odcinki +20% na obejścia, marsz na środek, narada, tempo poziomu grupy).
+pod kursorem (`szacujAnalize`: proste odcinki +20% na obejścia, marsz najdalszej grupy na środek, narada, tempo
+najwolniejszej grupy). Wybór otwiera holomapę wyśrodkowaną na oddziale, w skali, w której koło mieści się na ekranie
+(`holomapaAnalizy`); podgląd koła i szacunek idą za kursorem na holomapie (`kursorSwiat`).
+- W analizie biorą udział wszystkie grupy oddziału (`oddzialAnaliza`, `grupyAnalizy`). Każda grupa idzie na środek swoją
+  trasą, punkty skanu dzielą się na sektory między wszystkie drużyny oddziału, a każda grupa dostaje osobny rozkaz z trasami
+  swoich drużyn. Konsola przyjmuje jeden rozkaz naraz, więc idą po kolei. Konsola Desant przekazuje serwerowi `drogi` i `r`.
 - Grupa idzie na środek koła, potem każda drużyna rusza w swój sektor (równy podział punktów po kącie). Punkty skanu leżą
   na siatce sześciokątnej co 1,5 zasięgu skanu, tylko na lądzie; punkt w wodzie przesuwa się na najbliższy ląd albo odpada.
   Trasy między punktami idą lądem (`odcinekLadem`, wodę obchodzą brzegiem), punkt bez drogi lądem odpada. Na końcu każda

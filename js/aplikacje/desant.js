@@ -120,7 +120,7 @@ export default {
         powod = await rozkaz('desant_polacz', dane, () => `${kto} dołącza do grupy ${dane.do + 1}.`);
       } else {
         dane.rodzaj = String(q.rodzaj || '');
-        for (const pole of ['x', 'y', 'trasa', 'pas']) if (q[pole] !== undefined) dane[pole] = q[pole];
+        for (const pole of ['x', 'y', 'trasa', 'pas', 'drogi', 'r']) if (q[pole] !== undefined) dane[pole] = q[pole];   // drogi, r: analiza obszaru
         if (q.kolejka) dane.kolejka = true;                       // Shift: po bieżącym rozkazie
         powod = await rozkaz('desant_rozkaz', dane, () => (dane.rodzaj === 'stoj' ? `${kto}: grupa staje.` : `${kto}: ${ROZKAZY[dane.rodzaj] || 'rozkaz'}. ${dane.kolejka ? 'Rozkaz w kolejce.' : 'Rozkaz przyjęty.'}`));
       }

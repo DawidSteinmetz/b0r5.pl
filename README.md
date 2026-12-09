@@ -54,7 +54,7 @@ api/dane/                źródło importu z wcześniejszych wersji (poza gitem)
 gm/                      panel MG: konta, dokumenty, holonet, frakcje, harmonogram
 assets/czcionki/         czcionka Aurebesh
 narzedzia/czcionka/      generator czcionki Aurebesh
-narzedzia/sql/           budowa api/schema.sql z migracji i raport migracji JSON → SQL
+narzedzia/sql/           budowa api/schema.sql z migracji i raport tabel SQL (STAN.md)
 ```
 
 Bez frameworków i bez budowania. Pliki trafiają na serwer w takiej postaci, w jakiej są w repo.
@@ -101,7 +101,7 @@ Bez frameworków i bez budowania. Pliki trafiają na serwer w takiej postaci, w 
   ujawnia analiza sygnatury. Wykrycia skoków własnych i sojuszniczych okrętów są ukryte, opis — po najechaniu.
 - **Pokład statku** (Nawigacja, jedna zakładka z nazwą miejsca): start, zejście, promy, stocznia, radar oraz
   maszynownia (odczyt podzespołów; „Pogrzeb” — naprawa polowa z testem Mechaniki, najwyżej do 80%, raz na 12 h)
-  i ładownia (rzeczy z ekwipunku odkładane na statek, magazyn `ladownie` w datapad_dane).
+  i ładownia (rzeczy z ekwipunku odkładane na statek, magazyn `ladownie`: tabele `ladownie_okretow`, `ladownie_rzeczy`).
 - **Lokacje bez siatki** (np. import Kuat ze współrzędnymi NULL): `ruch_wspolrzedne_zastepcze` nadaje im stałe
   współrzędne z hierarchii (regiony setki km od środka, miasta dziesiątki, dzielnice kilometry), więc da się
   chodzić i jeździć taksówką. Gałąź orbity zostaje bez współrzędnych.
@@ -396,8 +396,8 @@ Bez frameworków i bez budowania. Pliki trafiają na serwer w takiej postaci, w 
 
 ## Baza danych SQL
 
-Docelowo cały stan gry leży w tabelach SQL, a dokumenty JSON w `datapad_dane` znikają moduł
-po module. Schemat jest celowo rozległy: tabele bez kodu to fundament pod przyszłe moduły.
+Cały stan gry leży w tabelach SQL (dawne dokumenty JSON z `datapad_dane` przeniosły migracje 145–146).
+Schemat jest celowo rozległy: tabele bez kodu to fundament pod przyszłe moduły.
 
 - **Bazę na serwerze zmienia się wyłącznie w phpMyAdmin** (Import pliku `.sql`). Pliki SQL
   wgrane na serwer leżą tam tylko archiwalnie; serwer sam niczego z nich nie wykonuje.
@@ -406,8 +406,8 @@ po module. Schemat jest celowo rozległy: tabele bez kodu to fundament pod przys
 - `api/schema.sql` to **plik wynikowy**: wszystkie migracje po kolei, do importu do nowej, pustej
   bazy. Po dodaniu migracji: `node narzedzia/sql/zbuduj.js` (sprawdzenie: `--sprawdz`).
 - **Działającą bazę** aktualizuje się tylko kolejnymi migracjami, po kopii zapasowej.
-- **Postęp przenoszenia JSON → SQL:** `node narzedzia/sql/stan.js` tworzy
-  `narzedzia/sql/STAN.md` (które dokumenty JSON są jeszcze używane i które tabele już mają kod).
+- **Raport tabel:** `node narzedzia/sql/stan.js` tworzy `narzedzia/sql/STAN.md` (gdzie PHP czyta
+  i zmienia dokumenty `wczytaj`/`zmien` i które tabele już mają kod).
 - Pliki `.sql` są zablokowane dla przeglądarki (`api/.htaccess`).
 - `api/schema.sql` zawiera też publiczną mapę z `api/mapa_seed.sql` (zaraz po 001), bo kolejne
   migracje odwołują się do planet. Mapa zawiera Havis III (id 2538), więc Dromund Kaas z migracji
@@ -416,8 +416,8 @@ po module. Schemat jest celowo rozległy: tabele bez kodu to fundament pod przys
   gitem, bo repo jest publiczne. Odtworzenie bazy od zera: `api/schema.sql`, potem te paczki
   w kolejności dat — wszystko importem w phpMyAdmin. Najprościej i najpewniej: import
   najnowszego zrzutu phpMyAdmin z `_kopia/` (też poza gitem), który zawiera schemat i dane.
-- Skrypty `api/importuj_mape.php` i `api/importuj_dane.php` to narzędzia lokalne (CLI), nie część
-  wdrożenia. `importuj_mape.php` tylko **dopisuje brakujące** planety i niczego nie kasuje.
+- Skrypt `api/importuj_mape.php` to narzędzie lokalne (CLI), nie część wdrożenia: tylko
+  **dopisuje brakujące** planety i niczego nie kasuje.
 - Dawne pełne migawki `schema_v3` … `schema_v12` są w historii gita; `api/schema.sql` ma te same
   polecenia co `schema_v12.sql`, plus mapę.
 
@@ -450,13 +450,13 @@ do której floty przypisany jest zajęty okręt, a API blokuje ponowne przydziel
 składu. Mapa pokazuje nazwy planet, postaci z rangą oraz flotę i jej dowódcę w krótkiej karcie
 po najechaniu kursorem.
 
-Runtime zapisuje i odczytuje pozycje z SQL, a równolegle utrzymuje ich kopię w dotychczasowym
-dokumencie `datapad_dane`, aby pozostałe moduły i starsze ścieżki ruchu działały podczas migracji.
+Runtime zapisuje i odczytuje pozycje z SQL, a równolegle utrzymuje ich kopię w karcie postaci
+(dokument `karty`, tabela `karty_postaci`), z której korzystają starsze ścieżki ruchu.
 Mapa synchronizuje pozycje postaci z SQL i pokazuje MG wszystkie postacie z pozycją; jednostki i
 inne obiekty mają własne rekordy w `mapa_obiekty` oraz listę odbiorców w `mapa_obiekty_dostep`.
-Pozostałe dokumenty aplikacji są nadal przechowywane jako JSON w kolumnie `payload` tabeli
-`datapad_dane`; ich konwersja będzie następować modułami w kolejnych migracjach. Nie usuwaj tej
-tabeli ani technicznych plików JSON (`manifest.webmanifest`, transport API, ustawienia lokalne).
+Pozostałe dane aplikacji (konta, bank, karty, firmy, katalog, kokpit…) leżą w tabelach opisanych
+w `api/dane_sql_specy.php`; `wczytaj()`/`zmien()` z `api/dane_sql.php` składają je w tablice PHP
+i zapisują tylko zmienione wiersze. Nowe pole dokumentu bez kolumny trafia do `dane_reszta`.
 
 Waluta księgowa ma jeden kod kanoniczny `CR`; `IC` jest aliasem tego samego Credit i nie tworzy
 drugiego salda. Rachunki istniejące w v2 są przypisywane do `CR`.
@@ -636,8 +636,8 @@ wybiera MG (np. „Biuro Analiz Rynkowych Sektora”). Zakładki:
 - **Rozliczenie w Banku:** zlecenie obciąża albo uznaje rachunek postaci („CDEX — rozliczenia
   giełdowe”), z prowizją (domyślnie 0,5%, min. 1 kr). Nie da się kupić za więcej, niż jest
   na koncie, ani sprzedać więcej, niż jest w portfelu.
-- **Dane** (`datapad_dane` w SQL; dokumenty domenowe w kolumnie JSON): `gielda` (giełdy, instrumenty, ustawienia), `gielda_notowania`
-  (kurs zamknięcia na każdy dzień, do 2 lat), `gielda_portfele`. Domyślny zestaw jest
+- **Dane** w tabelach SQL: giełdy i instrumenty (`instrumenty`), kurs zamknięcia na każdy dzień, do 2 lat
+  (`kursy_dzienne`), portfele i transakcje graczy (`portfele_gieldowe`, `transakcje_gieldowe`). Domyślny zestaw jest
   w `gielda_domyslna()`. Kategorie towarów są te same co w katalogu firm: paliwo, surowce,
   żywność, medycyna, technika, broń, luksus, przyprawy.
 - **Skrypt kursów:** każdy dzień liczony z poprzedniego: powrót do „wartości godziwej” (cena
@@ -786,7 +786,7 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   datapada (`katalog_dla_gracza()`) nie zawiera tych dwóch pól. Na mapie planeta zastrzeżona
   to różowy romb z podpisem i znaczkiem „Dane zastrzeżone” na karcie.
 - **Planety tajne w świecie gry** (zaginione, ukryte, obszary nieznane Republice i Imperium)
-  trzyma się w `datapad_dane` po stronie serwera (wpis `planety_ukryte`, poza publiczną mapą,
+  trzyma się po stronie serwera w tabeli `mapa_planety_ukryte` (poza publiczną mapą,
   w formacie gotowym do katalogu: `nazwa`, `mapa` z x, y i regionem, `dane_mapy`). Odsłonięcie planety to
   wpis w katalogu MG z polami `mapa` i ewentualnie `widoczna_dla`.
 - Mapa nie zmienia zasad skoku: Nawigacja dalej porównuje współrzędne z polem `wspolrzedne`
@@ -1017,7 +1017,7 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   okrętów i lokacji na planetach oraz **reguły po nazwie** (fragment nazwy → grafika; pierwsza pasująca wygrywa,
   „Wczytaj domyślne reguły ISD” dodaje gotowe). Przypisanie do miejsca wygrywa z regułą, „Bez grafiki” wyłącza obie.
 - Gracz widzi grafikę jako **tło pulpitu**, gdy postać jest w tym miejscu (w przejściu między pomieszczeniami — reguła
-  „korytarz”). Dane: `datapad_dane` → `grafiki_lokacji` (bez migracji); API: `mg_grafiki`, `mg_grafiki_zapisz`,
+  „korytarz”). Dane: dokument `grafiki_lokacji` (tabele `grafiki_lokacji_przypisania`, `grafiki_lokacji_reguly`); API: `mg_grafiki`, `mg_grafiki_zapisz`,
   `mg_grafika_wgraj`; scena dostaje pole `grafika` (api/sceny.php, `grafika_miejsca`).
 - Biblioteka wnętrz ISD (`assets/wnetrza/isd-*.svg`, lista: `lista.json`): postać stoi przy ścianie i patrzy na nią —
   każda grafika to **ściana na wprost** (turbowinda, stołówka, umywalnia, szatnia, reaktor z oknem na rdzeń, korytarz,
@@ -1061,7 +1061,7 @@ Aplikacja „Karta postaci” (pierwsza na pulpicie). Wszystko oprócz notatnika
   przerywa), potem test Przywództwa z karty EotE (Prezencja + ranga Przywództwa, trudność 2; przy morale < 30 — 3;
   bez karty — pula średnia). Sukces: morale grupy w górę, 2–3 PD; porażka: morale w dół, 1 PD. PD trafiają do „PD zdobytych”
   karty EotE. Ta sama grupa na okręcie raz na 24 h. Raport z opisem rozmowy widać do zamknięcia.
-- Dane: `datapad_dane` → `morale` (okręt → grupa → 0–100, start 60) i karta postaci (bez migracji). Panel MG → Stan postaci:
+- Dane: dokument `morale` (tabele `morale_okretow`, `morale_grup`: okręt → grupa → 0–100, start 60) i karta postaci. Panel MG → Stan postaci:
   karta **Morale załóg**. Grupy i wzorce nazw: `GRUPY_ZALOGI` w api/poklad.php.
 
 ## PD od MG; lądowanie promu

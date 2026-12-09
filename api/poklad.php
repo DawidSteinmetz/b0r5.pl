@@ -376,7 +376,7 @@ function wnetrze_info(array $u, int $okretId): ?array
 // Oficer (od chorążego; kapitan okrętu i MG zawsze) rozmawia z grupą załogi w pomieszczeniu: ok. 15 min, potem test
 // Przywództwa (pula z karty EotE: Prezencja i ranga Przywództwa; bez karty — średnia). Wynik: 1–3 PD (do „PD zdobytych”
 // karty EotE) i zmiana morale grupy na tym okręcie (sukces w górę, porażka w dół). Ta sama grupa raz na 24 h.
-// Dane: datapad_dane → morale (okręt → grupa → 0–100), karta → inspekcja / inspekcja_wynik / inspekcje_ostatnie.
+// Dane: dokument morale (tabele morale_okretow / morale_grup: okręt → grupa → 0–100), karta → inspekcja / inspekcja_wynik / inspekcje_ostatnie.
 const INSPEKCJA_S = 900;
 const INSPEKCJA_PRZERWA_S = 86400;
 const INSPEKCJA_MIN_STOPIEN = 4;
@@ -470,28 +470,17 @@ function inspekcja_dokoncz(string $uid): void
     });
 }
 
-// PD do „PD zdobytych” karty EotE gracza: karta w tabelach SQL (eote_sql_*), a bez nich — w karcie postaci.
+// PD do „PD zdobytych” karty EotE gracza (tabele eote_cv_*).
 // Zwraca false, gdy postać nie ma karty EotE (PD trafiają wtedy na bok: pd_bez_karty).
 function eote_gracz_dodaj_pd(string $uid, int $pd): bool
 {
-    if (function_exists('eote_gracz_odczytaj') && function_exists('eote_sql_zapisz')
-        && tabela_sql_dostepna('eote_cv_karty') && tabela_sql_dostepna('eote_cv_wartosci')) {
-        $legacy = wczytaj('karty', [])[$uid]['eote'] ?? null;
-        $e = eote_gracz_odczytaj($uid, is_array($legacy) ? ['eote' => $legacy] : null);
-        if (!is_array($e)) return false;
-        $pdKarty = (array) ($e['pd'] ?? []);
-        $pdKarty['zdobyte'] = (int) ($pdKarty['zdobyte'] ?? 0) + $pd;
-        $e['pd'] = $pdKarty;
-        eote_sql_zapisz('legacy_uid', $uid, $e);
-        return true;
-    }
-    $jest = false;
-    zmien('karty', function (&$karty) use ($uid, $pd, &$jest) {
-        if (!isset($karty[$uid]['eote']) || !is_array($karty[$uid]['eote'])) return;
-        $karty[$uid]['eote']['pd']['zdobyte'] = (int) ($karty[$uid]['eote']['pd']['zdobyte'] ?? 0) + $pd;
-        $jest = true;
-    });
-    return $jest;
+    $e = eote_gracz_odczytaj($uid);
+    if (!is_array($e)) return false;
+    $pdKarty = (array) ($e['pd'] ?? []);
+    $pdKarty['zdobyte'] = (int) ($pdKarty['zdobyte'] ?? 0) + $pd;
+    $e['pd'] = $pdKarty;
+    eote_sql_zapisz('legacy_uid', $uid, $e);
+    return true;
 }
 
 // Stan inspekcji do Nawigacji: trwa / wynik ostatniej / czy można w obecnym pomieszczeniu (grupa, morale, przerwa).
@@ -676,16 +665,8 @@ function awans_karta(string $uid, int $cel): void
         $e['poziom_kariery'] = $poziom;
         return $e;
     };
-    if (function_exists('eote_gracz_odczytaj') && function_exists('eote_sql_zapisz')
-        && tabela_sql_dostepna('eote_cv_karty') && tabela_sql_dostepna('eote_cv_wartosci')) {
-        $legacy = wczytaj('karty', [])[$uid]['eote'] ?? null;
-        $e = eote_gracz_odczytaj($uid, is_array($legacy) ? ['eote' => $legacy] : null);
-        if (is_array($e)) { $e = json_decode(json_encode($e), true); if ($n = $ustaw($e)) eote_sql_zapisz('legacy_uid', $uid, $n); }
-        return;
-    }
-    zmien('karty', function (&$karty) use ($uid, $ustaw) {
-        if (isset($karty[$uid]['eote']) && is_array($karty[$uid]['eote']) && ($n = $ustaw($karty[$uid]['eote']))) $karty[$uid]['eote'] = $n;
-    });
+    $e = eote_gracz_odczytaj($uid);
+    if (is_array($e) && ($n = $ustaw($e))) eote_sql_zapisz('legacy_uid', $uid, $n);
 }
 
 function obsluz_awanse(string $akcja, bool $post): void
@@ -737,9 +718,7 @@ function poklad_okret_postaci(array $u): int
 
 function poklad_ranga_umiejetnosci(array $u, string $klucz): int
 {
-    $legacy = wczytaj('karty', [])[$u['id']]['eote'] ?? null;
-    $e = function_exists('eote_gracz_odczytaj') ? eote_gracz_odczytaj((string) $u['id'], is_array($legacy) ? ['eote' => $legacy] : null) : $legacy;
-    $e = $e ? json_decode(json_encode($e), true) : [];
+    $e = eote_gracz_odczytaj((string) $u['id']) ?? [];
     return (int) ($e['umiejetnosci'][$klucz]['ranga'] ?? 0);
 }
 

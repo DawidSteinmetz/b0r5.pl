@@ -24,7 +24,7 @@
 // Liczniki (reaktor, osłony, kadłub) dostaje ten, kto widzi wskaźniki okrętu (kapitan albo gość za zgodą:
 // liczniki_postaci). Radar: kontakty z radar_kontakty() i własne jednostki w zasięgu radaru statku — nic ponad mapę.
 // Nastawy osłon zmienia właściciel, kapitan, dowódca floty, konto z dostępem do statku albo MG; reszta widzi.
-// Nastawy leżą w dokumencie `kokpit_oslony` (datapad_dane) pod id statku. Pobór osłon dolicza się do obciążenia reaktora
+// Nastawy leżą w tabeli kokpit_oslony (dokument `kokpit_oslony`, api/dane_sql.php) pod id statku. Pobór osłon dolicza się do obciążenia reaktora
 // w licznikach (liczniki_okretu → kokpit_pobor_oslon), więc kafelek stanu na pulpicie też go pokazuje.
 // Nastawy reaktora (dokument `kokpit_reaktor`) dają moc reaktora (kokpit_moc_reaktora): obciążenie w licznikach to
 // zapotrzebowanie statku podzielone przez tę moc — wyłączone rdzenie albo reset podnoszą je, maks. moc obniża.

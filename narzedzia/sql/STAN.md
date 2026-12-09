@@ -1,67 +1,112 @@
-# Stan migracji JSON → SQL
+# Stan tabel SQL
 
 Plik wynikowy: `node narzedzia/sql/stan.js`. Nie edytuj ręcznie.
 
-- Dokumenty JSON w `datapad_dane` nadal używane przez PHP: **19**
-- Tabele w `api/schema.sql`: **201**, z czego używane przez PHP: **31**
+- Dokumenty (wczytaj/zmien na tabelach z `api/dane_sql_specy.php`): **24**
+- Tabele w `api/schema.sql`: **350**, z czego używane przez PHP: **179**
 
-Moduł jest przeniesiony, gdy jego dokument znika z pierwszej tabeli, a kod czyta i zapisuje
-tabele SQL. Tabele „fundament” są celowo gotowe na przyszłość i czekają na moduły.
+Tabele „fundament” są celowo gotowe na przyszłość i czekają na moduły.
 
-## Dokumenty JSON do przeniesienia
+## Dokumenty
 
 | Dokument | odczyty | zmiany | pliki PHP |
 |---|---:|---:|---|
-| `firmy` | 19 | 13 | agencja.php, bank.php, czas.php, firmy.php, handel.php, karty.php, komorka.php, ruch.php, sceny.php |
-| `karty` | 11 | 19 | czas.php, karty.php, ruch.php |
-| `bank` | 5 | 21 | agencja.php, bank.php, firmy.php, gielda.php, handel.php, karty.php, ruch.php |
+| `firmy` | 39 | 24 | agencja.php, bank.php, czas.php, firmy.php, firmy_npc.php, handel.php, karty.php, komorka.php, ruch.php, sceny.php, ttd.php, ttd_swiat.php, wywiad.php |
+| `bank` | 12 | 40 | agencja.php, bank.php, firmy.php, firmy_npc.php, gielda.php, handel.php, karty.php, radar.php, ruch.php, ttd.php, ttd_swiat.php, wywiad.php, zaplecze.php |
+| `karty` | 16 | 31 | bitwa.php, czas.php, karty.php, poklad.php, ruch.php |
 | `katalog` | 5 | 5 | firmy.php, gielda.php, ruch.php |
 | `kanaly` | 5 | 5 | kanaly.php, wydarzenia.php |
 | `sceny` | 6 | 4 | karty.php, ruch.php, sceny.php |
 | `lacznosc` | 3 | 5 | ruch.php |
+| `uzytkownicy` | 1 | 6 | index.php, poklad.php |
+| `skrzynki` | 4 | 3 | index.php, kanaly.php, wywiad.php |
 | `dokumenty` | 5 | 2 | index.php, kanaly.php |
-| `skrzynki` | 3 | 3 | index.php, kanaly.php |
 | `kandydaci` | 2 | 3 | firmy.php |
-| `gielda_portfele` | 4 | 1 | gielda.php |
-| `gielda` | 1 | 3 | firmy.php, gielda.php |
-| `gielda_notowania` | 1 | 3 | gielda.php |
-| `uzytkownicy` | 1 | 3 | index.php |
 | `holonet` | 1 | 3 | index.php, wydarzenia.php |
 | `frakcje` | 2 | 2 | index.php |
 | `instalacje` | 2 | 2 | kanaly.php |
+| `ttd_klasy_mg` | 1 | 3 | ttd.php, ttd_swiat.php |
 | `wydarzenia` | 1 | 3 | wydarzenia.php |
 | `harmonogram` | 1 | 2 | index.php |
+| `kokpit_oslony` | 2 | 1 | kokpit.php |
+| `kokpit_reaktor` | 2 | 1 | kokpit.php |
+| `morale` | 2 | 1 | poklad.php |
+| `ladownie` | 1 | 2 | poklad.php |
+| `okrety_klasy_mg` | 1 | 2 | statki_mg.php |
+| `grafiki_lokacji` | 1 | 1 | sceny.php |
+| `ttd_swiat` | 1 | 1 | ttd_swiat.php |
+
+Wywołania z nazwą wyliczaną w kodzie (sprawdzić ręcznie):
+
+- `dane_sql.php: wczytaj($nazwa)`
+- `dane_sql.php: zmien($nazwa)`
+- `kokpit.php: wczytaj(kokpit_bibl_dok($id)`
+- `kokpit.php: zmien(kokpit_bibl_dok($id)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: wczytaj($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien(kokpit_bibl_dok((int)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: wczytaj(kokpit_nawi_dok($id)`
+- `kokpit.php: zmien(kokpit_nawi_dok($id)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: wczytaj($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: zmien($dok)`
+- `kokpit.php: wczytaj(kokpit_masz_dok($id)`
+- `kokpit.php: zmien(kokpit_masz_dok($id)`
+- `kokpit.php: wczytaj(kokpit_uzbr_dok($id)`
+- `kokpit.php: wczytaj(kokpit_uzbr_dok($id)`
+- `kokpit.php: zmien(kokpit_uzbr_dok($id)`
+- `kokpit.php: zmien(kokpit_uzbr_dok($id)`
 
 ## Tabele SQL według obszaru
 
 | Obszar | używane | fundament (jeszcze bez kodu) |
 |---|---|---|
-| budynki | `budynki` | `budynki_hangar` |
+| ai | `ai_szablony`, `ai_wywolania` | — |
+| archiwum | `archiwum_cen`, `archiwum_cen_stan` | — |
+| artefakty | `artefakty`, `artefakty_zlecenia`, `artefakty_zlecenia_dostep` | `artefakty_historia` |
+| bitwy | `bitwy_scenariusze`, `bitwy_scenariusze_strony`, `bitwy_scenariusze_jednostki`, `bitwy_scenariusze_klucze`, `bitwy_jednostki`, `bitwy_sekcje`, `bitwy_systemy`, `bitwy_zyly`, `bitwy_klucze`, `bitwy_piloci`, `bitwy_stanowiska`, `bitwy_rozkazy`, `bitwy_zdarzenia`, `bitwy_xp`, `bitwy_nastawy` | `bitwy_scenariusze_wyzwalacze`, `bitwy_blokady`, `bitwy_migawki` |
+| budynki | `budynki`, `budynki_hangar` | — |
 | ciagniki | — | `ciagniki_statki`, `ciagniki_emitery` |
+| czujniki | `czujniki_odkrycia` | — |
 | datapad | `datapad_dane`, `datapad_pozycje_legacy` | — |
+| desanty | `desanty`, `desanty_rozkazy` | — |
 | dialogi | — | `dialogi_wpisy` |
 | dochody | — | `dochody_stale` |
 | dokumenty | — | `dokumenty`, `dokumenty_slowniki` |
 | dziennik | — | `dziennik_zdarzen` |
 | ekwipunek | — | `ekwipunek_postaci` |
-| eote | — | `eote_umiejetnosci`, `eote_postacie_umiejetnosci`, `eote_talenty`, `eote_kariery`, `eote_specjalizacje`, `eote_postacie_specjalizacje`, `eote_talenty_wymagania`, `eote_postacie_talenty`, `eote_obrazenia_historia` |
-| firmy | — | `firmy`, `firmy_czlonkowie`, `firmy_bilans` |
+| eote | `eote_cv_karty`, `eote_cv_wartosci` | `eote_umiejetnosci`, `eote_postacie_umiejetnosci`, `eote_talenty`, `eote_kariery`, `eote_specjalizacje`, `eote_postacie_specjalizacje`, `eote_talenty_wymagania`, `eote_postacie_talenty`, `eote_obrazenia_historia` |
+| firmy | `firmy` | `firmy_czlonkowie`, `firmy_bilans` |
 | frakcje | — | `frakcje`, `frakcje_dowodzenie` |
-| gielde | — | `gielde` |
+| gen | `gen_gatunki`, `gen_populacja`, `gen_imiona`, `gen_archetypy`, `gen_charakter`, `gen_przedmioty`, `gen_rodzaje_miejsc`, `gen_kwestie_szumu`, `gen_presety_budynkow`, `gen_presety_lokali`, `gen_pochodzenie`, `gen_metryka`, `gen_znajomosci` | — |
+| gielde | `gielde` | — |
+| gosp | `gosp_towary`, `gosp_obiekty`, `gosp_zuzycie`, `gosp_linie`, `gosp_rynek` | `gosp_produkcja` |
 | gotowosc | — | `gotowosc_zalogi` |
 | grafiki | — | `grafiki_zmian_zalogi`, `grafiki_zmian_osoby` |
+| gwiazdy | `gwiazdy_katalog` | — |
 | hangary | — | `hangary_jednostek` |
 | harmonogramy | — | `harmonogramy_posilkow` |
 | historia | — | `historia_skokow`, `historia_wlasnosci`, `historia_lokalizacji`, `historia_zmian` |
 | holonet | — | `holonet_komunikaty` |
 | inspekcje | — | `inspekcje`, `inspekcje_znaleziska` |
 | instalacje | — | `instalacje_frakcji`, `instalacje_zasoby` |
-| instrumenty | — | `instrumenty` |
+| instancja | `instancja_zegar` | — |
+| instrumenty | `instrumenty` | — |
 | instytucje | — | `instytucje` |
 | jednostki | — | `jednostki_floty`, `jednostki_linie_zasilania` |
 | kalendarz | — | `kalendarz_sesji` |
 | kalendarze | — | `kalendarze_planetarne` |
 | kanaly | — | `kanaly`, `kanaly_wiadomosci` |
+| kartridze | `kartridze`, `kartridze_planety`, `kartridze_kategorie`, `kartridze_egzemplarze` | — |
 | karty | — | `karty_eote` |
 | kategorie | — | `kategorie_towarow` |
 | komponenty | — | `komponenty_modele`, `komponenty_egzemplarze`, `komponenty_montaze` |
@@ -70,59 +115,74 @@ tabele SQL. Tabele „fundament” są celowo gotowe na przyszłość i czekają
 | kontakty | — | `kontakty_czujnikow`, `kontakty_czujnikow_historia` |
 | kredyty | — | `kredyty` |
 | ksiegowania | — | `ksiegowania`, `ksiegowania_pozycje` |
-| kursy | — | `kursy_dzienne`, `kursy_walut` |
+| kursy | `kursy_dzienne` | `kursy_walut` |
 | lacznosc | — | `lacznosc_watki`, `lacznosc_wiadomosci` |
 | linie | — | `linie_zasilania_montaze` |
 | lokalizacje | `lokalizacje` | — |
 | magazyn | — | `magazyn_partie` |
 | magazyny | — | `magazyny` |
-| mapa | `mapa_planety`, `mapa_szlaki`, `mapa_obiekty`, `mapa_obiekty_dostep`, `mapa_floty`, `mapa_floty_jednostki`, `mapa_naped_jednostki`, `mapa_rozkazy_skokow`, `mapa_rozkazy_skokow_jednostki`, `mapa_teleporty_mg`, `mapa_bitwy`, `mapa_bitwy_uczestnicy`, `mapa_wykrycia_skokow` | — |
+| mapa | `mapa_planety`, `mapa_szlaki`, `mapa_obiekty`, `mapa_obiekty_dostep`, `mapa_floty`, `mapa_floty_jednostki`, `mapa_naped_jednostki`, `mapa_rozkazy_skokow`, `mapa_rozkazy_skokow_jednostki`, `mapa_teleporty_mg`, `mapa_bitwy`, `mapa_bitwy_uczestnicy`, `mapa_wykrycia_skokow`, `mapa_udostepnienia`, `mapa_klucze`, `mapa_piloci`, `mapa_patrole`, `mapa_patrole_punkty` | `mapa_planety_ukryte` |
+| mechanika | `mechanika_stale` | — |
 | misje | — | `misje`, `misje_jednostki`, `misje_osoby`, `misje_zmiany_magazynow` |
+| nasluch | `nasluch_moduly` | — |
+| npc | `npc_trasy` | — |
 | obiegi | — | `obiegi_automatow` |
 | odbiorcy | — | `odbiorcy_stali` |
+| okrety | `okrety_stanowiska`, `okrety_nastawy`, `okrety_lot_reczny`, `okrety_zyly`, `okrety_alarmy`, `okrety_zastepcy`, `okrety_lot_nad` | — |
 | operacje | — | `operacje_przechwycenia` |
 | oslony | — | `oslony_sektory`, `oslony_sektory_stan`, `oslony_generatory_sektory` |
-| osoby | `osoby` | `osoby_statystyki`, `osoby_profil_dialogowy`, `osoby_relacje`, `osoby_pamiec` |
+| osoby | `osoby`, `osoby_statystyki` | `osoby_profil_dialogowy`, `osoby_relacje`, `osoby_pamiec`, `osoby_karta_eote` |
 | pakiety | — | `pakiety_wiedzy`, `pakiety_zawartosc` |
 | parametry | — | `parametry_czestotliwosci_modeli` |
-| planety | `planety_gry`, `planety_wladza`, `planety_widocznosc_konta`, `planety_cykle`, `planety_ksiezyce` | `planety_widocznosc`, `planety_orbity`, `planety_specyfika`, `planety_kategorie_ceny` |
+| planety | `planety_gry`, `planety_wladza`, `planety_widocznosc_konta`, `planety_cykle`, `planety_ksiezyce`, `planety_kategorie`, `planety_wiedza`, `planety_wiedza_kategorie`, `planety_wyprawy`, `planety_wyprawy_gracze`, `planety_wraki`, `planety_odkrycia`, `planety_powierzchnia`, `planety_desant_zakaz`, `planety_powierzchnia_historia` | `planety_widocznosc`, `planety_orbity`, `planety_specyfika`, `planety_kategorie_ceny` |
 | plany | — | `plany_lotu`, `plany_lotu_przystanki`, `plany_lotu_operacje` |
 | podmioty | `podmioty` | — |
 | podroze | — | `podroze` |
 | pojazdy | — | `pojazdy` |
 | pomieszczenia | — | `pomieszczenia_jednostek` |
-| portfele | — | `portfele`, `portfele_gieldowe`, `portfele_salda` |
+| portfele | `portfele_gieldowe` | `portfele`, `portfele_salda` |
 | posiadane | — | `posiadane_pakiety` |
 | posilki | — | `posilki_zalogi` |
 | postacie | `postacie` | `postacie_statystyki`, `postacie_reputacja`, `postacie_kontakty`, `postacie_tozsamosci`, `postacie_notatnik`, `postacie_pozycja` |
+| powiadomienia | `powiadomienia` | — |
 | proby | — | `proby_logowania` |
+| profile | `profile_klas`, `profile_klas_kadlub`, `profile_klas_uzbrojenie` | `profile_klas_jednostki`, `profile_klas_sektory` |
 | przelewy | — | `przelewy` |
 | przydzialy | — | `przydzialy_zalogi`, `przydzialy_hangaru`, `przydzialy_kwater` |
+| questy | `questy_planety` | — |
 | rachunki | — | `rachunki`, `rachunki_waluty` |
+| radar | `radar_baza_sygnatur`, `radar_analizy`, `radar_identyfikacje` | — |
 | raporty | — | `raporty_wywiadowcze`, `raporty_wiarygodnosc_historia` |
 | regiony | — | `regiony` |
 | resynchronizacje | `resynchronizacje` | — |
-| rozkazy | — | `rozkazy_mostka`, `rozkazy_mostka_zmiany` |
+| rozkazy | `rozkazy_profile` | `rozkazy_mostka`, `rozkazy_mostka_zmiany` |
 | sceny | — | `sceny_postaci` |
 | schema | — | `schema_migracje` |
 | sesje | — | `sesje_dialogowe`, `sesje_symulacji` |
 | sklepy | — | `sklepy_oferty` |
 | skrzynki | — | `skrzynki_foldery`, `skrzynki_pliki` |
+| sledztwa | `sledztwa` | — |
+| sledztwo | `sledztwo_detektywi`, `sledztwo_zdarzenia`, `sledztwo_relacje`, `sledztwo_fazy_szablon`, `sledztwo_warianty`, `sledztwo_fazy`, `sledztwo_miejsca`, `sledztwo_postacie`, `sledztwo_droid`, `sledztwo_szum`, `sledztwo_dziennik`, `sledztwo_rozmowy`, `sledztwo_rozmowy_wpisy`, `sledztwo_nakazy`, `sledztwo_straz`, `sledztwo_przedmioty`, `sledztwo_przeszukania`, `sledztwo_alarmy`, `sledztwo_pozycje`, `sledztwo_przejscia`, `sledztwo_metryki`, `sledztwo_namiary`, `sledztwo_sformulowania`, `sledztwo_tropy`, `sledztwo_powiazania`, `sledztwo_drogi` | `sledztwo_slady` |
 | slowniki | — | `slowniki`, `slowniki_wpisy` |
 | stan | — | `stan_hipernapedow` |
+| starcia | `starcia`, `starcia_uczestnicy`, `starcia_skoki`, `starcia_obroncy`, `starcia_propozycje` | — |
+| stocznia | `stocznia_naprawy`, `stocznia_stanowiska` | — |
 | strefy | — | `strefy_niebezpieczne` |
 | symulacje | — | `symulacje_jednostki`, `symulacje_zaloga`, `symulacje_stany_systemow`, `symulacje_zdarzenia`, `symulacje_wyniki` |
 | systemy | — | `systemy_nawigacyjne`, `systemy_okretu`, `systemy_czujnikow` |
 | teczki | — | `teczki`, `teczki_meldunki` |
 | testy | — | `testy_statystyk`, `testy_statystyk_wyniki` |
-| towary | — | `towary`, `towary_kategorie` |
-| transakcje | — | `transakcje_gieldowe` |
+| tmp | — | `tmp_import_corellia_lokacje` |
+| towary | `towary` | `towary_kategorie` |
+| transakcje | `transakcje_gieldowe` | — |
 | transmisje | — | `transmisje` |
 | trasy | — | `trasy_skokow`, `trasy_skokow_kroki` |
-| typy | — | `typy_kadlubow`, `typy_kadlubow_sloty`, `typy_hipernapedow`, `typy_turbolaserow`, `typy_oslon`, `typy_reaktorow`, `typy_kwater_zalogi`, `typy_hangarow` |
+| ttd | `ttd_trasy`, `ttd_zapasy`, `ttd_kursy`, `ttd_kapitanowie`, `ttd_wklad`, `ttd_chlonnosc` | — |
+| turystyka | `turystyka_linie`, `turystyka_przystanki` | — |
+| typy | `typy_maszyn` | `typy_kadlubow`, `typy_kadlubow_sloty`, `typy_hipernapedow`, `typy_turbolaserow`, `typy_oslon`, `typy_reaktorow`, `typy_kwater_zalogi`, `typy_hangarow` |
 | uklady | — | `uklady_planetarne` |
 | uprawnienia | — | `uprawnienia_zawartosci` |
-| ustawienia | `ustawienia_kont` | `ustawienia` |
+| ustawienia | `ustawienia`, `ustawienia_kont` | — |
 | waluty | — | `waluty`, `waluty_aliasy` |
 | wskazniki | `wskazniki_zgody` | — |
 | wtyczki | — | `wtyczki_postaci` |
@@ -131,6 +191,7 @@ tabele SQL. Tabele „fundament” są celowo gotowe na przyszłość i czekają
 | wykrycia | — | `wykrycia_nadprzestrzenne` |
 | wymiany | — | `wymiany_walut` |
 | wyplaty | — | `wyplaty` |
+| wywiad | `wywiad_szpiedzy`, `wywiad_misje`, `wywiad_raporty`, `wywiad_ochrona`, `wywiad_slady`, `wywiad_ochrona_kupiona`, `wywiad_pulapki`, `wywiad_oferty`, `wywiad_zakupy`, `wywiad_sprzedawcy` | — |
 | zakazy | — | `zakazy_skokow` |
 | zatrudnienie | — | `zatrudnienie` |
 | zdjecia | `zdjecia_gwiazd` | — |

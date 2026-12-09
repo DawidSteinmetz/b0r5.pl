@@ -171,7 +171,7 @@ function planety_niejawne_widoczne_nazwy(?array $u): array
     return $cache[$klucz] = $z;
 }
 
-// Planeta katalogu (datapad_dane 'katalog'): pole widoczna_dla [loginy] ogranicza ją do tych kont i MG.
+// Planeta katalogu (dokument 'katalog', tabela katalog_planety): pole widoczna_dla [loginy] ogranicza ją do tych kont i MG.
 // Konto widzi ją też, gdy zna niejawną planetę mapy o tej samej nazwie (wiedza od MG, z kartridża, z odkrycia).
 function katalog_planeta_widoczna(array $p, ?array $u): bool
 {

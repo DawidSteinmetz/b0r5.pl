@@ -312,46 +312,15 @@ function eote_sql_zapisz(string $typKlucza, string|int $wartosc, array $e): void
     }
 }
 
-function eote_legacy_gracza_usun(string $uid): void
+// Karta EotE (CV) gracza w tabelach eote_cv_karty / eote_cv_wartosci.
+function eote_gracz_odczytaj(string $uid): ?array
 {
-    zmien('karty', function (&$k) use ($uid) {
-        unset($k[$uid]['eote']);
-        if (isset($k[$uid]) && !$k[$uid]) unset($k[$uid]);
-    });
-}
-
-function eote_gracz_odczytaj(string $uid, ?array $legacy = null): ?array
-{
-    $e = eote_sql_odczytaj('legacy_uid', $uid);
-    if ($e !== null) {
-        if (is_array($legacy)) eote_legacy_gracza_usun($uid);
-        return $e;
-    }
-    if (!is_array($legacy) || !isset($legacy['eote']) || !is_array($legacy['eote'])) return null;
-    // Jednorazowo przenieś stare CV z payloadu datapad_dane do tabel SQL.
-    if (tabela_sql_dostepna('eote_cv_karty') && tabela_sql_dostepna('eote_cv_wartosci')) {
-        eote_sql_zapisz('legacy_uid', $uid, $legacy['eote']);
-        eote_legacy_gracza_usun($uid);
-    }
-    return $legacy['eote'];
+    return eote_sql_odczytaj('legacy_uid', $uid);
 }
 
 function eote_npc_odczytaj(int $osoba): ?array
 {
-    if (!$osoba) return null;
-    $e = eote_sql_odczytaj('osoba_id', $osoba);
-    if ($e !== null) return $e;
-    // Importuj automatycznie CV zapisane dawniej przez migrację 040.
-    if (!tabela_sql_dostepna('osoby_karta_eote')) return null;
-    $q = polaczenie_bazy()->prepare('SELECT dane FROM osoby_karta_eote WHERE osoba_id = ?');
-    $q->execute([$osoba]);
-    $stare = $q->fetchColumn();
-    $e = $stare === false ? null : json_decode((string) $stare, true);
-    if (is_array($e) && tabela_sql_dostepna('eote_cv_karty') && tabela_sql_dostepna('eote_cv_wartosci')) {
-        eote_sql_zapisz('osoba_id', $osoba, $e);
-        polaczenie_bazy()->prepare('DELETE FROM osoby_karta_eote WHERE osoba_id = ?')->execute([$osoba]);
-    }
-    return is_array($e) ? $e : null;
+    return $osoba ? eote_sql_odczytaj('osoba_id', $osoba) : null;
 }
 
 function eote_npc_zapisz(int $osoba, array $e): void
@@ -363,7 +332,7 @@ function karta(string $uid): array
 {
     $k = wczytaj('karty', [])[$uid] ?? [];
     $k = array_replace_recursive(karta_pusta(), $k);
-    $eote = eote_gracz_odczytaj($uid, is_array($k['eote'] ?? null) ? ['eote' => $k['eote']] : null);
+    $eote = eote_gracz_odczytaj($uid);
     if ($eote !== null) $k['eote'] = $eote;
     else unset($k['eote']);
     $sql = pozycja_sql_odczytaj($uid);
@@ -533,8 +502,7 @@ function obsluz_karty(string $akcja, bool $post): void
             if (isset($_GET['uid'])) {
                 $uid = (string) $_GET['uid'];
                 if (!in_array($uid, array_column(uzytkownicy(), 'id'), true)) blad('Nie ma takiego gracza.', 404);
-                $legacy = wczytaj('karty', [])[$uid]['eote'] ?? null;
-                odpowiedz(['eote' => eote_gracz_odczytaj($uid, is_array($legacy) ? ['eote' => $legacy] : null)]);
+                odpowiedz(['eote' => eote_gracz_odczytaj($uid)]);
             }
             odpowiedz(['eote' => eote_npc_odczytaj((int) ($_GET['osoba'] ?? 0))]);
 
@@ -549,7 +517,6 @@ function obsluz_karty(string $akcja, bool $post): void
                 $uid = (string) $w['uid'];
                 if (!in_array($uid, array_column(uzytkownicy(), 'id'), true)) blad('Nie ma takiego gracza.', 404);
                 eote_sql_zapisz('legacy_uid', $uid, $e);
-                eote_legacy_gracza_usun($uid);
                 odpowiedz(['ok' => true, 'uid' => $uid]);
             }
             if (!tabela_sql_dostepna('eote_cv_karty') || !tabela_sql_dostepna('eote_cv_wartosci')) {

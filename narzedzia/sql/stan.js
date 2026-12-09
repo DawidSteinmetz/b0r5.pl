@@ -1,6 +1,6 @@
-// Raport postępu migracji z dokumentów JSON (datapad_dane) do tabel SQL.
-// Liczy, które dokumenty JSON są jeszcze czytane/zmieniane w PHP i które tabele schematu
-// są już używane przez kod. Wynik: narzedzia/sql/STAN.md
+// Raport tabel SQL: które tabele schematu są używane przez kod i gdzie PHP czyta / zmienia dokumenty
+// (wczytaj/zmien — tablice składane z tabel opisanych w api/dane_sql_specy.php; JSON-a w bazie już nie ma).
+// Wynik: narzedzia/sql/STAN.md
 //
 //   node narzedzia/sql/stan.js
 'use strict';
@@ -15,7 +15,7 @@ const php = fs.readdirSync(API).filter((f) => f.endsWith('.php'))
   .map((f) => ({ plik: f, kod: fs.readFileSync(path.join(API, f), 'utf8') }));
 const schemat = fs.readFileSync(path.join(API, 'schema.sql'), 'utf8').replace(/--[^\n]*/g, '');
 
-// --- dokumenty JSON ---
+// --- dokumenty (api/dane_sql.php) ---
 const dokumenty = new Map(); // nazwa -> {wczytaj, zmien, pliki:Set}
 const dynamiczne = [];
 for (const { plik, kod } of php) {
@@ -35,9 +35,13 @@ for (const { plik, kod } of php) {
 const tabele = [...new Set([...schemat.matchAll(/CREATE TABLE(?: IF NOT EXISTS)?\s+`?([a-z0-9_]+)/gi)].map((m) => m[1]))];
 // Nazwy tabel bywają takie same jak dokumentów JSON i kluczy tablic (np. „firmy”), więc
 // liczy się tylko nazwa w kontekście SQL (FROM/JOIN/INTO/UPDATE/TABLE) albo tabela_sql_dostepna().
+const specy = fs.readFileSync(path.join(API, 'dane_sql_specy.php'), 'utf8');
+const tabeleDokumentow = new Set([...specy.matchAll(/'t' => '([a-z0-9_]+)'/g)].map((m) => m[1]));
 const uzycie = new Map(tabele.map((t) => {
   const wzor = new RegExp(`(?:\\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\\s+\`?${t}\\b|tabela_sql_dostepna\\(\\s*'${t}')`, 'i');
-  return [t, php.filter(({ kod }) => wzor.test(kod)).map((p) => p.plik)];
+  const pliki = php.filter(({ kod }) => wzor.test(kod)).map((p) => p.plik);
+  if (tabeleDokumentow.has(t)) pliki.push('dane_sql.php'); // tabele dokumentów obsługuje api/dane_sql.php według specu
+  return [t, pliki];
 }));
 const grupy = new Map();
 for (const t of tabele) {
@@ -49,17 +53,16 @@ for (const t of tabele) {
 // --- raport ---
 const uzywane = tabele.filter((t) => uzycie.get(t).length);
 const linie = [
-  '# Stan migracji JSON → SQL',
+  '# Stan tabel SQL',
   '',
   'Plik wynikowy: `node narzedzia/sql/stan.js`. Nie edytuj ręcznie.',
   '',
-  `- Dokumenty JSON w \`datapad_dane\` nadal używane przez PHP: **${dokumenty.size}**`,
+  `- Dokumenty (wczytaj/zmien na tabelach z \`api/dane_sql_specy.php\`): **${dokumenty.size}**`,
   `- Tabele w \`api/schema.sql\`: **${tabele.length}**, z czego używane przez PHP: **${uzywane.length}**`,
   '',
-  'Moduł jest przeniesiony, gdy jego dokument znika z pierwszej tabeli, a kod czyta i zapisuje',
-  'tabele SQL. Tabele „fundament” są celowo gotowe na przyszłość i czekają na moduły.',
+  'Tabele „fundament” są celowo gotowe na przyszłość i czekają na moduły.',
   '',
-  '## Dokumenty JSON do przeniesienia',
+  '## Dokumenty',
   '',
   '| Dokument | odczyty | zmiany | pliki PHP |',
   '|---|---:|---:|---|',
@@ -78,4 +81,4 @@ for (const [g, ts] of [...grupy].sort((a, b) => a[0].localeCompare(b[0]))) {
 }
 linie.push('');
 fs.writeFileSync(WYNIK, linie.join('\n'));
-console.log(`STAN.md: ${dokumenty.size} dokumentów JSON, ${uzywane.length}/${tabele.length} tabel używanych.`);
+console.log(`STAN.md: ${dokumenty.size} dokumentów,${uzywane.length}/${tabele.length} tabel używanych.`);

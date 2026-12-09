@@ -7,6 +7,7 @@
 -- Zostają: konta (są w hololink), karty postaci, mapa, szlaki, odkrycia, rynki, towary, spółki, skrzynki, dokumenty,
 --   kanały, kalendarz sesji i okręty na mapie (tam, gdzie stoją; przerwany skok zostawia okręt w miejscu startu).
 -- Zabezpieczenia: w bazie gry właściwej (są w niej konta, nie ma zegara) przerywa z błędem i nic nie kasuje.
+-- Wymaga wykonanych 063 i 064 (dokumenty świata w tabelach, bez datapad_dane); inaczej przerywa i nic nie kasuje.
 
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -28,7 +29,11 @@ CREATE PROCEDURE p_047_reset()
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
-  IF (SELECT COUNT(*) FROM instancja_zegar WHERE id = 1) = 0 OR (SELECT COUNT(*) FROM datapad_dane WHERE nazwa = 'uzytkownicy') > 0 THEN
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('datapad_dane', 'dane_reszta', 'uzytkownicy')) <> 2
+     OR (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datapad_dane') > 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Najpierw wykonaj 063 i 064 (dane w tabelach, bez datapad_dane). Nic nie skasowano.';
+  END IF;
+  IF (SELECT COUNT(*) FROM instancja_zegar WHERE id = 1) = 0 OR (SELECT COUNT(*) FROM uzytkownicy) > 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'To nie jest baza hololink_i1. Nic nie skasowano.';
   END IF;
 
@@ -82,7 +87,46 @@ BEGIN
   CALL p_047_wyczysc('starcia');
   CALL p_047_wyczysc('mapa_bitwy');
   -- Dokumenty świata: firmy, bank i reszta wracają do pustych wartości domyślnych
-  DELETE FROM datapad_dane WHERE nazwa IN ('firmy', 'bank', 'ttd_swiat', 'lacznosc', 'ladownie', 'wydarzenia', 'holonet', 'morale', 'kokpit_oslony', 'kokpit_reaktor', 'kandydaci');
+  CALL p_047_wyczysc('firmy_graczy');
+  CALL p_047_wyczysc('firmy_graczy_czlonkowie');
+  CALL p_047_wyczysc('firmy_flota');
+  CALL p_047_wyczysc('firmy_budynki');
+  CALL p_047_wyczysc('firmy_zaloga');
+  CALL p_047_wyczysc('firmy_szlaki');
+  CALL p_047_wyczysc('firmy_magazyn');
+  CALL p_047_wyczysc('firmy_pojazdy');
+  CALL p_047_wyczysc('firmy_zaklady');
+  CALL p_047_wyczysc('firmy_misje');
+  CALL p_047_wyczysc('firmy_cele');
+  CALL p_047_wyczysc('bank_konta');
+  CALL p_047_wyczysc('bank_transakcje');
+  CALL p_047_wyczysc('bank_odbiorcy_konta');
+  CALL p_047_wyczysc('bank_odbiorcy');
+  CALL p_047_wyczysc('bank_dochody');
+  CALL p_047_wyczysc('ttd_swiat');
+  CALL p_047_wyczysc('ttd_stocznie');
+  CALL p_047_wyczysc('ttd_stocznie_budowa');
+  CALL p_047_wyczysc('ttd_stocznie_kolejka');
+  CALL p_047_wyczysc('ttd_wlasciciele');
+  CALL p_047_wyczysc('ttd_wlasciciele_statki');
+  CALL p_047_wyczysc('ttd_rynek_statkow');
+  CALL p_047_wyczysc('ttd_historia');
+  CALL p_047_wyczysc('ttd_historia_wartosci');
+  CALL p_047_wyczysc('lacznosc_kontrola');
+  CALL p_047_wyczysc('lacznosc_kontrola_wiadomosci');
+  CALL p_047_wyczysc('ladownie_okretow');
+  CALL p_047_wyczysc('ladownie_rzeczy');
+  CALL p_047_wyczysc('wydarzenia_mg');
+  CALL p_047_wyczysc('wydarzenia_mg_skutki');
+  CALL p_047_wyczysc('wydarzenia_mg_wyslane');
+  CALL p_047_wyczysc('holonet_wpisy');
+  CALL p_047_wyczysc('morale_okretow');
+  CALL p_047_wyczysc('morale_grup');
+  CALL p_047_wyczysc('kokpit_oslony');
+  CALL p_047_wyczysc('kokpit_reaktor');
+  CALL p_047_wyczysc('kandydaci_pula');
+  CALL p_047_wyczysc('kandydaci_statystyki');
+  DELETE FROM dane_reszta WHERE tabela IN ('firmy_graczy', 'firmy_graczy_czlonkowie', 'firmy_flota', 'firmy_budynki', 'firmy_zaloga', 'firmy_szlaki', 'firmy_magazyn', 'firmy_pojazdy', 'firmy_zaklady', 'firmy_misje', 'firmy_cele', 'bank_konta', 'bank_transakcje', 'bank_odbiorcy_konta', 'bank_odbiorcy', 'bank_dochody', 'ttd_swiat', 'ttd_stocznie', 'ttd_stocznie_budowa', 'ttd_stocznie_kolejka', 'ttd_wlasciciele', 'ttd_wlasciciele_statki', 'ttd_rynek_statkow', 'ttd_historia', 'ttd_historia_wartosci', 'lacznosc_kontrola', 'lacznosc_kontrola_wiadomosci', 'ladownie_okretow', 'ladownie_rzeczy', 'wydarzenia_mg', 'wydarzenia_mg_skutki', 'wydarzenia_mg_wyslane', 'holonet_wpisy', 'morale_okretow', 'morale_grup', 'kokpit_oslony', 'kokpit_reaktor', 'kandydaci_pula', 'kandydaci_statystyki', '#firmy', '#bank', '#ttd_swiat', '#lacznosc', '#ladownie', '#wydarzenia', '#holonet', '#morale', '#kokpit_oslony', '#kokpit_reaktor', '#kandydaci');
 
   -- 01|01|00 00:00 (01.01.2010 00:00 Europe/Warsaw), x60, po dogonieniu dzisiaj x1. Zarządca czasu bez zmian.
   UPDATE instancja_zegar SET realny_utc = UTC_TIMESTAMP(), wirtualny_utc = '2009-12-31 23:00:00', tempo = 60, wstrzymany = 0, dogania = 1 WHERE id = 1;

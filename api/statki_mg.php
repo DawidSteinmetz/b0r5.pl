@@ -3,7 +3,7 @@
 //
 // Klasa to tylko wzór: nowy okręt dostaje z niej własne wiersze w mapa_obiekty i mapa_naped_jednostki (a we flocie także
 // myśliwce i promy w mapa_floty_jednostki), więc zmiana albo usunięcie klasy nie rusza istniejących okrętów.
-// Klasy MG są w dokumencie datapad_dane 'okrety_klasy_mg' (osobnym w każdym świecie).
+// Klasy MG są w dokumencie 'okrety_klasy_mg' (tabela klasy_okretow_mg, osobna w każdym świecie).
 //
 //   ttd_mg_okrety        GET   katalog, floty, planety, okręty utworzone w panelu
 //   ttd_mg_okret_klasa   POST  nowa albo zmieniona klasa MG;  ttd_mg_okret_klasa_usun

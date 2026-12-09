@@ -46,6 +46,8 @@ if ($blokada && !flock($blokada, LOCK_EX | LOCK_NB)) {
 // Kroki w kolejności: ruch flot (w nim patrole, starcia, loty nad planetą, lot ręczny), transport, wywiad, giełda, firmy spółek.
 // Każdy osobno: błąd jednego trafia do dziennika i nie zatrzymuje pozostałych. blad() rzuca wyjątek zamiast exit.
 $kroki = [
+    // Dawne dokumenty JSON z datapad_dane do tabel (api/dane_sql.php). Po migracji 146 tabeli już nie ma — nic nie robi.
+    'dane' => fn() => dsql_przenies_wszystko(polaczenie_bazy()),
     'floty' => fn() => floty_aktualizuj_ruch(),
     'ttd' => fn() => (function_exists('ttd_dostepna') && ttd_dostepna() && ttd_etap2()) ? ttd_rozlicz() : null,
     'wywiad' => fn() => wywiad_rozlicz(),

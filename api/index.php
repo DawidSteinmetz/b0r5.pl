@@ -1,8 +1,8 @@
 <?php
 // Jedno wspólne API dla całego datapada i panelu MG.
 // Wywołanie: api/?a=<akcja>   (GET do odczytu, POST z JSON-em do zmian)
-// Trwałe dane aplikacji przechowuje SQL. Pliki w api/dane/ służą tylko do importu
-// danych ze starszych wersji podczas migracji.
+// Trwałe dane aplikacji przechowuje SQL (dane gry: api/dane_sql.php). W api/dane/ leżą tylko dziennik błędów,
+// limity zapytań i podręczna pamięć odpowiedzi.
 
 declare(strict_types=1);
 
@@ -46,6 +46,7 @@ register_shutdown_function(function (): void {
     echo json_encode(['blad' => 'Węzeł holonetu nie odpowiada. Spróbuj ponownie.'], JSON_UNESCAPED_UNICODE);
 });
 require_once __DIR__ . '/polaczenie.php';
+require_once __DIR__ . '/dane_sql.php';
 
 date_default_timezone_set('Europe/Warsaw');
 require __DIR__ . '/widocznosc.php';
@@ -161,81 +162,7 @@ function mapa_planety_ukryte_dla(?array $u): array
     return planety_niewidoczne_dla($u);
 }
 
-function plik(string $nazwa): string
-{
-    if (!is_dir(DANE)) {
-        mkdir(DANE, 0770, true);
-    }
-    return DANE . '/' . $nazwa . '.php';
-}
-
-function baza_dokumentu(string $nazwa): PDO
-{
-    return in_array($nazwa, DOKUMENTY_WSPOLNE, true) ? polaczenie_kont() : polaczenie_bazy();
-}
-
-// Import ze starych plików api/dane/ tylko do bazy głównej — instancja startuje bez danych gry właściwej.
-function plik_do_importu(string $nazwa): ?string
-{
-    if (instancja_kod() !== null && !in_array($nazwa, DOKUMENTY_WSPOLNE, true)) return null;
-    $f = plik($nazwa);
-    return is_file($f) ? $f : null;
-}
-
-function wczytaj(string $nazwa, $domyslne = [])
-{
-    $q = baza_dokumentu($nazwa)->prepare('SELECT payload FROM datapad_dane WHERE nazwa = ?');
-    $q->execute([$nazwa]);
-    $tresc = $q->fetchColumn();
-    if ($tresc !== false) return json_decode((string) $tresc, true) ?? $domyslne;
-    $f = plik_do_importu($nazwa);
-    if ($f === null) {
-        return $domyslne;
-    }
-    $tresc = (string) file_get_contents($f);
-    if (str_starts_with($tresc, STRAZNIK)) {
-        $tresc = substr($tresc, strlen(STRAZNIK));
-    }
-    $v = json_decode($tresc, true);
-    if (is_array($v)) {
-        $q = baza_dokumentu($nazwa)->prepare('INSERT IGNORE INTO datapad_dane (nazwa, payload) VALUES (?, ?)');
-        $q->execute([$nazwa, json_encode($v, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
-        return $v;
-    }
-    return $domyslne;
-}
-
-// Odczyt-zmiana-zapis w transakcji z blokadą rekordu, żeby zapisy się nie nadpisały.
-function zmien(string $nazwa, callable $fn, $domyslne = [])
-{
-    $db = baza_dokumentu($nazwa);
-    // Zapis wewnątrz innego zapisu na tym samym połączeniu (np. bank w trakcie zmiany firm) dołącza do
-    // zewnętrznej transakcji — PDO nie pozwala otworzyć drugiej. Zatwierdza i wycofuje ten zewnętrzny.
-    $zagniezdzony = $db->inTransaction();
-    if (!$zagniezdzony) $db->beginTransaction();
-    try {
-        $q = $db->prepare('INSERT IGNORE INTO datapad_dane (nazwa, payload) VALUES (?, ?)');
-        $q->execute([$nazwa, json_encode($domyslne, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
-        $nowy = $q->rowCount() === 1;
-        $q = $db->prepare('SELECT payload FROM datapad_dane WHERE nazwa = ? FOR UPDATE');
-        $q->execute([$nazwa]);
-        $payload = $q->fetchColumn();
-        $dane = json_decode((string) $payload, true) ?? $domyslne;
-        if ($nowy && ($f = plik_do_importu($nazwa)) !== null) {
-            $stare = (string) file_get_contents($f);
-            if (str_starts_with($stare, STRAZNIK)) $stare = substr($stare, strlen(STRAZNIK));
-            $dane = json_decode($stare, true) ?? $dane;
-        }
-        $wynik = $fn($dane);
-        $q = $db->prepare('UPDATE datapad_dane SET payload = ?, zmieniono = CURRENT_TIMESTAMP WHERE nazwa = ?');
-        $q->execute([json_encode($dane, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $nazwa]);
-        if (!$zagniezdzony) $db->commit();
-        return $wynik;
-    } catch (Throwable $e) {
-        if (!$zagniezdzony && $db->inTransaction()) $db->rollBack();
-        throw $e;
-    }
-}
+// Dane aplikacji (dawne dokumenty JSON): wczytaj() i zmien() w api/dane_sql.php.
 
 function wejscie(): array
 {

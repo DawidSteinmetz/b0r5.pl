@@ -10,7 +10,7 @@
 // Spółki NPC i kapitanowie mają własne budżety: kupują ładunek i statki tylko za to, co zarobili. Ich kursy zmieniają zapasy
 // na rynkach tak samo jak kursy graczy.
 //
-// Stan w dokumencie datapad_dane 'ttd_swiat' (bez osobnych tabel). Tworzy się sam przy pierwszym rozliczeniu.
+// Stan w dokumencie 'ttd_swiat' (tabele ttd_swiat, ttd_stocznie*, ttd_wlasciciele*, ttd_rynek_statkow, ttd_historia*). Tworzy się sam przy pierwszym rozliczeniu.
 //   wl:  właściciel => ['kasa', 'statki' => [...]]; klucz to symbol spółki albo 'k:<nr>' (kapitan: imie, rangi, najem)
 //   st:  stocznia => ['metal' => t, 'zbudowano' => n, 'budowa' => [...], 'kolejka' => [...]]
 //   rynek: statki na sprzedaż [['klasa', 'st', 'od'], ...]

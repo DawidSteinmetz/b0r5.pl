@@ -463,7 +463,7 @@ function obsluz_ttd(string $akcja, bool $post): void
 
 // ---------- firmy i statki (jak w OpenTTD: założenie firmy z kredytem, zakup pojazdu w doku) ----------
 //
-// Firma przewozowa to zwykła firma z profilem „transport” (dokument datapad_dane 'firmy', rachunek w banku
+// Firma przewozowa to zwykła firma z profilem „transport” (dokument 'firmy', rachunek w banku
 // świata 'f:<id>'), z dodatkowym blokiem dane.ttd: siedziba, data założenia, kredyt. Jeden gracz zakłada w jednym
 // świecie jedną taką firmę. Statek kupiony w stoczni trafia do dane.flota z klasą z katalogu (ładowność, napęd,
 // utrzymanie) i planetą postoju. Odsetki kredytu i utrzymanie floty nalicza ttd_rozlicz (etap 2).
@@ -634,7 +634,7 @@ const TTD_KLASY = [
 // Stocznie: planety, w których można kupić statek (dok w OpenTTD). Ofertę każdej wyznacza TTD_KLASY[…]['stocznie'].
 const TTD_STOCZNIE = ['Kuat', 'Corellia', 'Fondor', 'Sluis Van', 'Rendili', 'Bilbringi', 'Balmorra', 'Eriadu', 'Lothal', 'Coruscant', 'Nubia', 'Sullust'];
 
-// Cały katalog: wbudowany i modele dodane przez MG (dokument datapad_dane 'ttd_klasy_mg', osobny w każdym świecie).
+// Cały katalog: wbudowany i modele dodane przez MG (dokument 'ttd_klasy_mg', tabela klasy_statkow_ttd_mg, osobna w każdym świecie).
 // Model MG ma kod 'mg_…' i może być wycofany: stocznie go nie budują ani nie sprzedają, a istniejące statki pływają dalej.
 function ttd_klasy(bool $odNowa = false): array
 {

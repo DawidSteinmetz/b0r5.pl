@@ -202,8 +202,8 @@ function bank_inne_swiaty(): array
         if ($kod === instancja_kod()) continue;
         $swiat = ['nazwa' => instancja_opis($kod)['nazwa'], 'konta' => [], 'blad' => false];
         try {
-            $q = polaczenie_swiata($kod)->query("SELECT nazwa, payload FROM datapad_dane WHERE nazwa IN ('bank', 'firmy')");
-            $dok = array_map(fn($p) => json_decode((string) $p, true) ?: [], $q->fetchAll(PDO::FETCH_KEY_PAIR));
+            $db = polaczenie_swiata($kod);
+            $dok = ['bank' => dsql_wczytaj($db, 'bank') ?? [], 'firmy' => dsql_wczytaj($db, 'firmy') ?? []];
             $nazwy = bank_postacie();
             foreach ($dok['firmy']['firmy'] ?? [] as $f) $nazwy['f:' . $f['id']] = $f['nazwa'];
             $ostatnie = [];

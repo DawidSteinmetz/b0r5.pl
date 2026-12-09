@@ -478,9 +478,7 @@ function radar_moj_okret(array $u, int $id): bool
 function radar_moze_zmienic_transponder(array $u): ?string
 {
     if (($u['rola'] ?? '') === 'mg') return null;
-    $legacy = wczytaj('karty', [])[$u['id']]['eote'] ?? null;
-    $e = function_exists('eote_gracz_odczytaj') ? eote_gracz_odczytaj((string) $u['id'], is_array($legacy) ? ['eote' => $legacy] : null) : (karta((string) $u['id'])['eote'] ?? null);
-    $e = $e ? json_decode(json_encode($e), true) : null;
+    $e = eote_gracz_odczytaj((string) $u['id']);
     if (!$e) return 'Przeprogramowanie transpondera wymaga karty postaci (EotE).';
     if (!in_array($e['kariera'] ?? '', ['przemytnik', 'lowca'], true)) return 'Tylko doświadczeni przemytnicy i łowcy nagród wiedzą, jak to zrobić.';
     $kr = (int) ($e['umiejetnosci']['kretactwo']['ranga'] ?? 0);

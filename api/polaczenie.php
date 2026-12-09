@@ -13,7 +13,7 @@ declare(strict_types=1);
 // widzą tę samą chwilę świata, także przy tempie x60.
 
 const INSTANCJA_CIASTKO = 'dp_instancja';
-const DOKUMENTY_WSPOLNE = ['uzytkownicy']; // datapad_dane czytane zawsze z bazy głównej
+const DOKUMENTY_WSPOLNE = ['uzytkownicy']; // dokumenty (api/dane_sql.php) czytane zawsze z bazy głównej
 
 function konfiguracja_bazy(): array
 {

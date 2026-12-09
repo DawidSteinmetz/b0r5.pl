@@ -121,6 +121,10 @@ export default {
       } else {
         dane.rodzaj = String(q.rodzaj || '');
         for (const pole of ['x', 'y', 'trasa', 'pas', 'drogi', 'r']) if (q[pole] !== undefined) dane[pole] = q[pole];   // drogi, r: analiza obszaru
+        // Trasy jako napis: filtr hostingu odrzuca JSON z tysiącami elementów tablicy (HTTP 400 bez treści).
+        const napis = (t) => t.map((p) => p.map((v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v ? 1 : 0)).join(',')).join(';');
+        for (const pole of ['trasa', 'pas']) if (Array.isArray(dane[pole])) dane[pole] = napis(dane[pole]);
+        if (Array.isArray(dane.drogi)) dane.drogi = dane.drogi.map(napis).join('|');
         if (q.kolejka) dane.kolejka = true;                       // Shift: po bieżącym rozkazie
         powod = await rozkaz('desant_rozkaz', dane, () => (dane.rodzaj === 'stoj' ? `${kto}: grupa staje.` : `${kto}: ${ROZKAZY[dane.rodzaj] || 'rozkaz'}. ${dane.kolejka ? 'Rozkaz w kolejce.' : 'Rozkaz przyjęty.'}`));
       }

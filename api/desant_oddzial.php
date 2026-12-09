@@ -307,8 +307,24 @@ function oddzial_gotowy_do_powrotu(array $d, int $t): bool
 // ---------- rozkazy ----------
 
 // Punkty trasy od przeglądarki: [[x, y], …], odstępy do 100 m od $od, na planecie. Zwraca [punkty, długość].
+// Trasy przychodzą jako napis „x,y[,s];x,y[,s];…” (drogi analizy: trasy drużyn rozdzielone „|”). Filtr hostingu
+// (ModSecurity) liczy każdy element tablicy JSON jako argument i odrzuca żądanie z kilkoma tysiącami liczb kodem 400
+// bez treści. Tablice też są przyjmowane (starsze strony).
+function oddzial_rozpakuj_punkty($we)
+{
+    if (!is_string($we)) return $we;
+    if (strlen($we) > 400000) blad('Oddział nie może przyjąć tej trasy.');
+    return $we === '' ? [] : array_map(fn($p) => explode(',', $p), explode(';', $we));
+}
+function oddzial_rozpakuj_drogi($we)
+{
+    if (!is_string($we)) return $we;
+    if (strlen($we) > 400000) blad('Oddział nie może przyjąć tych tras.');
+    return array_map('oddzial_rozpakuj_punkty', explode('|', $we));
+}
 function oddzial_punkty($we, array $od, float $obwod): array
 {
+    $we = oddzial_rozpakuj_punkty($we);
     if ($we === null) return [[], 0.0];
     if (!is_array($we) || count($we) > 400) blad('Oddział nie może przyjąć tej trasy.');
     $w = []; $s = 0.0;
@@ -365,6 +381,7 @@ function oddzial_zapisz_rozkaz(array $d, int $grupa, string $rodzaj, array $tu, 
 // przy $koniec. Zwraca [drogi, czasy w sekundach przy tempie 1].
 function oddzial_drogi($we, int $ile, array $od, array $koniec, float $r, float $obwod): array
 {
+    $we = oddzial_rozpakuj_drogi($we);
     if (!is_array($we) || count($we) !== $ile) blad('Oddział nie może przyjąć tych tras. Wydaj rozkaz jeszcze raz.', 409);
     $drogi = []; $czasy = []; $punkty = 0; $skany = 0;
     foreach ($we as $droga) {

@@ -1106,6 +1106,13 @@ export default {
           tarcza.addColorStop(0, 'rgba(255, 252, 245, 1)'); tarcza.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0.95)`);
           c.fillStyle = tarcza; c.beginPath(); c.arc(gx, gy, rs, 0, Math.PI * 2); c.fill();
         });
+        // Nazwa układu przy słońcu (np. Havis, Yavin; migracja 143) — tylko gdy układ ją ma; pod gwiazdą, po prawej.
+        if (pierwsza && u.cykl.uklad) {
+          const gw = u.cykl.gwiazdy?.[0] || { rozmiar: 1, typ: 'G' };
+          const rs = Math.max(SLONCE_MIN_PX * Math.sqrt(gw.rozmiar || 1), (gw.promien_km || PROMIEN_GWIAZDY_KM[gw.typ] || 696000) * skm);
+          const d = Math.min(rs, szer, wys) * 0.71;
+          if (widac(sx + d, sy + d, 40)) { c.font = `11px ${kroj}`; c.fillStyle = kolory.akcent; napis(c, u.cykl.uklad, sx + d + 5, sy + d + 14); }
+        }
         if (R < OKRAG_MAKS) { c.strokeStyle = 'rgba(160, 200, 220, 0.22)'; c.lineWidth = 1; c.beginPath(); c.arc(sx, sy, R, 0, Math.PI * 2); c.stroke(); }
         // księżyce: prawdziwe promienie obiegu i średnice (kropki najmniej 2 px)
         u.u.ksiezyce.forEach((k) => {

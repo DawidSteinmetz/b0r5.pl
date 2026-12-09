@@ -190,6 +190,9 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
     $cykl['promien_orbity_au'] ??= round(sqrt(max(0.0001, $moc)), 4);
     $cykl['krawedz_au'] = round(ASTRO_KRAWEDZ_AU * sqrt(max(0.0001, $moc)), 2);
     $cykl['mapa_id'] = (int) ($mapa['id'] ?? 0);
+    // Nazwa układu (słońca), np. Havis albo Yavin (migracja 143): wpis przy głównej planecie układu,
+    // kolejne planety i księżyce dziedziczą ją niżej. Bez wpisu mapa nie podpisuje słońca.
+    $cykl['uklad'] = trim((string) ($nadpisy['nazwa_ukladu'] ?? '')) ?: null;
     // Kolejna planeta układu (migracja 139): to samo słońce co główna planeta układu (`slonce_od`), a orbita to
     // wielokrotność jej orbity — zmiana gwiazdy przez MG przesuwa więc cały układ naraz.
     if (!empty($nadpisy['uklad_planeta_id']) && (int) $nadpisy['uklad_planeta_id'] !== $cykl['mapa_id'] && empty($nadpisy['macierz_planeta_id'])) {
@@ -204,6 +207,7 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
                     $cykl['promien_orbity_au'] = round((float) $g['promien_orbity_au'] * (float) ($nadpisy['orbita_wzgledna'] ?? 1), 4);
                 }
                 $cykl['slonce_od'] = (string) ($g['slonce_od'] ?? $g['nazwa']);
+                $cykl['uklad'] = $g['uklad'] ?? $cykl['uklad'];
             }
         }
     }
@@ -218,6 +222,7 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
             $rodzic = astro_cykl((string) $m['nazwa']);
             foreach (['faza_orbity', 'rok_dni', 'promien_orbity_au', 'gwiazdy', 'krawedz_au'] as $pole) $cykl[$pole] = $rodzic[$pole];
             if (!empty($rodzic['slonce_od'])) $cykl['slonce_od'] = $rodzic['slonce_od'];
+            $cykl['uklad'] = $rodzic['uklad'] ?? $cykl['uklad'];
             $cykl['macierz'] = ['nazwa' => $m['nazwa'], 'typ' => ($m['typ_planety'] ?? '') ?: 'skalista',
                 'srednica_km' => $rodzic['srednica_km'], 'promien_km' => (float) ($nadpisy['promien_wokol_km'] ?? 400000),
                 'okres_dni' => (float) ($nadpisy['okres_wokol_dni'] ?? 20), 'faza' => (float) ($nadpisy['faza_wokol_deg'] ?? 0)];

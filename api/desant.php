@@ -23,7 +23,7 @@ const DESANT_PRZELOT_S = [60, 300];           // przelot po orbicie nad cel: naj
 const DESANT_ATMOSFERA_S = 180;               // wejście w atmosferę i lądowanie albo start i wznoszenie
 const DESANT_OBROT = 120.0;                   // zwrotność promu do czasu dolotu (jak Lambda)
 const DESANT_ODSTEP_M = 60.0;                 // najmniejsza odległość między lądowiskami
-const DESANT_POGODA = 'Warunki pogodowe uniemożliwiają desant.';
+const DESANT_POGODA = 'Brak odczytu powierzchni tej planety.';
 const DESANT_ZAKAZ = 'Rozkazy mówią wyraźnie: nie desantować się na tej planecie.';
 
 function desant_dostepny(): bool
@@ -107,20 +107,24 @@ function desant_zakazany(int $planetaId): bool
     return (bool) $q->fetchColumn();
 }
 
-// Planeta pod okrętem: {id, nazwa, odmowa, widok, odkrycie}. widok (jak planeta_widok): null, gdy planeta nie ma powierzchni
-// w bazie. odkrycie: wiersz planety_odkrycia albo null przy planecie z map. odmowa: powód albo null.
+// Planeta pod okrętem: {id, nazwa, odmowa, widok, odkrycie}. widok (jak planeta_widok): null tylko wtedy, gdy planety nie ma
+// na mapie. odkrycie: wiersz planety_odkrycia albo null przy planecie z map. odmowa: powód albo null.
+// Desant jest możliwy na każdej znanej planecie z powierzchnią: planeta z map bez ustawień MG dostaje teren z ziarna
+// domyślnego i typu planety (jak okno okrętu), planeta gwiazdy szumu bez wpisu odkrycia dostaje go odtworzonego z gwiazdy.
 function desant_planeta(int $planetaId): array
 {
     $m = powierzchnia_wiersz_mapy($planetaId);
     $widok = null; $odkrycie = null;
     if ($m && uklad_z_szumu($planetaId)) {
         $odkrycie = powierzchnia_odkrycie($planetaId);
+        if (!$odkrycie && odkrycia_dostepne()) {
+            $n = $planetaId - UKLAD_ID_OD; $kafel = intdiv(intdiv($n, 2), 10000);
+            planety_okresl(gt_gwiazda($kafel % GT_TX, intdiv($kafel, GT_TX), intdiv($n, 2) % 10000), null);
+            $odkrycie = powierzchnia_odkrycie($planetaId);
+        }
         if ($odkrycie) $widok = ['nazwa' => (string) $m['nazwa']] + planeta_widok($odkrycie);
-    } elseif ($m && powierzchnia_dostepna()) {
-        $q = polaczenie_bazy()->prepare('SELECT ziarno FROM planety_powierzchnia WHERE planeta_id=?');
-        $q->execute([$planetaId]);
-        $ziarno = $q->fetchColumn();
-        if ($ziarno !== false) $widok = powierzchnia_z_mapy($m, (int) $ziarno, powierzchnia_parametry($planetaId));
+    } elseif ($m) {
+        $widok = powierzchnia_z_mapy($m, ...powierzchnia_mapy_ziarno($planetaId, $m));
     }
     $odmowa = match (true) {
         desant_zakazany($planetaId) => DESANT_ZAKAZ,

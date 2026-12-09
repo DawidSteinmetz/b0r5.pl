@@ -627,9 +627,11 @@ Sentinele są wyposażeniem hangaru (`mapa_floty_jednostki.sentinel_liczba`, mig
 dostaje na początek 4. Każdy Sentinel to osobny desant z własnym lądowiskiem, więc kapitan może wysłać kilka naraz.
 Lądowiska muszą leżeć co najmniej 60 m od siebie. Oddziały i ich rozkazy opisuje rozdz. 27. Tylko gra właściwa.
 
-**Warunki.** Okręt jest na orbicie: nie w skoku, locie ani manewrze. Planeta musi mieć powierzchnię w bazie: odkryta
-przy gwieździe szumu (po skanie z orbity) albo z map, z wyglądem ustalonym przez MG. Bez niej gra odpowiada „Warunki
-pogodowe uniemożliwiają desant”. MG może zakazać desantu w konsoli, w zakładce „Planety”. Wtedy odpowiedź brzmi
+**Warunki.** Okręt jest na orbicie: nie w skoku, locie ani manewrze. Desant jest możliwy na każdej znanej planecie
+z powierzchnią. Planeta z map bez ustawień MG dostaje teren z ziarna domyślnego i typu planety, tak jak w oknie okrętu
+(`powierzchnia_mapy_ziarno`). Planeta gwiazdy szumu bez wpisu odkrycia dostaje go odtworzonego z gwiazdy
+(`planety_okresl`), a desant rusza po skanie z orbity w tej samej konsoli. Ramka kuli dostaje numer planety (`planeta=`),
+żeby serwer rozpoznał planetę bez wpisu MG po ziarnie domyślnym. MG może zakazać desantu w konsoli, w zakładce „Planety”. Wtedy odpowiedź brzmi
 „Rozkazy mówią wyraźnie: nie desantować się na tej planecie”. Na planecie 100% oceanu nie ma lądowania. Serwer nie liczy
 terenu, więc miejsce na lądzie wybiera przeglądarka.
 

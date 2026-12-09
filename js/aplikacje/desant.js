@@ -67,7 +67,7 @@ export default {
       kluczRamki = klucz;
       wyczysc(kula); ramka = null;
       if (!klucz) { kula.append(h('div.desant-brak', d.odmowa || 'Brak odczytu powierzchni.')); return; }
-      ramka = h('iframe.desant-ramka', { title: `Planeta ${p.nazwa}`, src: new URL(`../../narzedzia/planety/prototyp/?konsola=1${podglad ? '&widok=oddzial' : ''}#z${p.widok.ziarno}`, import.meta.url).href });
+      ramka = h('iframe.desant-ramka', { title: `Planeta ${p.nazwa}`, src: new URL(`../../narzedzia/planety/prototyp/?konsola=1&planeta=${p.id}${podglad ? '&widok=oddzial' : ''}#z${p.widok.ziarno}`, import.meta.url).href });
       kula.append(ramka);
     }
 

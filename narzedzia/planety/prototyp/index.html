@@ -34,7 +34,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #oddzial .stan b, #oddzial .prom b { color: #fff; font-weight: 500; }
 #oddzial .log { margin-top: 6px; display: grid; gap: 1px; min-height: 8.4em; align-content: end; } #oddzial .log b { color: #8fe6ff; font-weight: 500; } #oddzial .log .isd b { color: var(--akcent); }
 #oddzial .prom { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(120,230,255,.25); color: #7fa9b4; font-size: 11px; }
-#oddzial .rozkazy { display: grid; grid-template-columns: repeat(7, 44px); gap: 5px; margin-top: 8px; }
+#oddzial .rozkazy { display: grid; grid-template-columns: repeat(6, 44px); gap: 5px; margin-top: 8px; }
 @media (max-width: 560px) { #oddzial .rozkazy { grid-template-columns: repeat(4, 44px); } }
 #oddzial .grupy .wiersz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 5px; }
 #oddzial .grupy button { background: transparent; color: #8fe6ff; border: 1px solid rgba(143,230,255,.6); padding: 2px 7px; font: 11px var(--mono); cursor: pointer; }
@@ -1382,7 +1382,6 @@ const ROZKAZY = [
   { k: 'zamna', n: 'Za prowadzonym szturmowcem', i: '<circle cx="16" cy="6" r="2.4"/><path d="M16 10v10M4 12h7M8 9l3 3-3 3"/>' },
   { k: 'stoj', n: 'Stój', i: '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 12h6"/>' },
   { k: 'okop', n: 'Okopać się tutaj', i: '<path d="M2 15h20M4 15c0-3 2-4 4-4h8c2 0 4 1 4 4"/><path d="M5 19h14M12 3v6M9.5 6.5L12 9l2.5-2.5"/>' },
-  { k: 'analiza', n: 'Skoordynowana analiza obszaru', cel: true, i: '<circle cx="12" cy="12" r="9" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 10V5M14 12h5M12 14v5M10 12H5"/><circle cx="12" cy="4.5" r="1"/><circle cx="19.5" cy="12" r="1"/><circle cx="12" cy="19.5" r="1"/><circle cx="4.5" cy="12" r="1"/>' },
   { k: 'podziel', n: 'Podzielić grupę (wybór drużyn)', i: '<circle cx="12" cy="5" r="2"/><path d="M12 7v5M12 12l-6 5M12 12l6 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>' },
 ];
 const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 18, R_KRYJ = 40, BAZA_DEMO_S = 30;
@@ -1566,11 +1565,10 @@ function punktZbiorki() {                              // środek grupy, a po ko
 }
 function uzbroj(k) {                                   // kliknięcie ikony: od razu rozkaz albo czekanie na wskazanie celu
   if (k === 'podziel') { if (moznaPodzielic()) { konsola.podzial = konsola.podzial ? null : { grupa: konsola.wybrana, druzyny: [] }; od.tryb = null; } return; }
-  if (k === 'analiza') {                               // analiza obszaru: wielkość w panelu, potem środek na mapie
-    if (!ODDZIAL) { komunikat('Skoordynowana analiza obszaru działa z konsoli Desant (rozkazy zapisuje serwer).'); return; }
+  if (k === 'skan' && ODDZIAL) {                       // konsola: skan to wybór obszaru analizy („tylko tu”: zwykły skan z miejsca)
     if (!ladownik || desant.aktywny) return;
     od.tryb = od.tryb === 'analiza' ? null : 'analiza';
-    if (od.tryb) komunikat('Analiza obszaru: wybierz wielkość w panelu (1–5 km) i wskaż środek na mapie albo holomapie.');
+    if (od.tryb) komunikat('Analiza obszaru: wybierz wielkość w panelu i wskaż środek. „Tylko tu”: skan z miejsca.');
     return;
   }
   const r = rozkazDef(k); if (!r || !ladownik || desant.aktywny) return;
@@ -2426,8 +2424,8 @@ function oddzialUI() {
   el.hidden = orbita.aktywna || desant.aktywny || !zolnierze.length;
   if (el.hidden) { od.tryb = null; return; }
   if (!el.firstChild) {
-    el.innerHTML = `<h3><span>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</span><button type="button" class="zwin" data-zwin aria-expanded="true" title="Zwiń panel rozkazów">▾</button></h3><div class="grupy"></div><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) => (r.k === 'analiza' && !ODDZIAL ? '' :
-      `<button type="button" data-r="${r.k}" title="${r.n}${i < 10 ? ` (${(i + 1) % 10})` : ''}${r.k !== 'podziel' ? ' · Shift: do kolejki' : ''}" aria-label="${r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${i < 10 ? (i + 1) % 10 : ''}</i></button>`)).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
+    el.innerHTML = `<h3><span>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</span><button type="button" class="zwin" data-zwin aria-expanded="true" title="Zwiń panel rozkazów">▾</button></h3><div class="grupy"></div><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) =>
+      `<button type="button" data-r="${r.k}" title="${r.k === 'skan' && ODDZIAL ? 'Skan i skoordynowana analiza obszaru' : r.n}${i < 10 ? ` (${(i + 1) % 10})` : ''}${r.k !== 'podziel' ? ' · Shift: do kolejki' : ''}" aria-label="${r.k === 'skan' && ODDZIAL ? 'Skan i skoordynowana analiza obszaru' : r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${i < 10 ? (i + 1) % 10 : ''}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
     el.querySelector('.prom').innerHTML = sentinelOpis();
   }
   const ust = (kl, html) => { const e = el.querySelector(kl); if (e._html !== html) { e.innerHTML = html; e._html = html; } };
@@ -2442,7 +2440,7 @@ function oddzialUI() {
   ust('.log', od.log.slice(-6).map(([k, t]) => `<div class="${k === ISD ? 'isd' : ''}"><b>${esc(k)}</b> ${esc(t)}</div>`).join(''));
   for (const b of el.querySelectorAll('button[data-r]')) {
     const wyl = b.dataset.r === 'podziel' ? !moznaPodzielic() : (b.dataset.r === 'zamna' && (dowodzenie || ODDZIAL)) || (ODDZIAL && !!odmowaGrupy());
-    const jest = (k) => k === b.dataset.r;
+    const jest = (k) => k === b.dataset.r || (b.dataset.r === 'skan' && k === 'analiza');
     const akt = b.dataset.r === 'podziel' ? !!konsola.podzial : jest(od.tryb) || (!od.tryb && jest(od.rozkaz?.k));
     if (b.disabled !== wyl) b.disabled = wyl;
     b.classList.toggle('aktywny', akt);
@@ -2586,7 +2584,7 @@ function tekstSzacunku() {
 }
 function panelAnalizy() {
   if (od.tryb !== 'analiza') return '';
-  return `<div class="wiersz">Analiza obszaru:${ANALIZA_R.map((r) => ` <button type="button" data-ar="${r}" class="${r === konsola.analizaR ? 'aktywny' : ''}">${r / 1000} km</button>`).join('')}</div>`
+  return `<div class="wiersz">Analiza obszaru:${[0, ...ANALIZA_R].map((r) => ` <button type="button" data-ar="${r}" class="${r === konsola.analizaR ? 'aktywny' : ''}">${r ? `${r / 1000} km` : 'tylko tu'}</button>`).join('')}</div>`
     + '<div class="wiersz" data-szac></div>';
 }
 // Trasa drużyny w czasie: [chwila dojścia, chwila odejścia] dla każdego punktu (s od końca marszu, przy tempie 1).

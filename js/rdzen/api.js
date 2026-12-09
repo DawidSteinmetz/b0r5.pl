@@ -78,7 +78,8 @@ async function zapytanie(akcja, dane, parametry) {
     throw new BladSieci('Odlot wstrzymany. Oddziały są nadal poza okrętem.', 409);
   }
   if (!odp.ok || !json) {
-    const b = new BladSieci(json?.blad || 'Węzeł holonetu nie odpowiada. Spróbuj ponownie.', odp.status);
+    // Bez JSON-a (pusta odpowiedź, strona błędu hostingu): kod HTTP pomaga znaleźć przyczynę.
+    const b = new BladSieci(json?.blad || `Węzeł holonetu nie odpowiada (HTTP ${odp.status}${json ? '' : ', bez danych'}). Spróbuj ponownie.`, odp.status);
     b.problemy = json?.problemy || [];
     // 429: limit łącza (api/limity.php). Pętle odświeżania i tak łapią błąd i spróbują w następnym kroku.
     if (odp.status === 429) b.ponowZa = Number(json?.ponow_za) || Number(odp.headers.get('Retry-After')) || 5;

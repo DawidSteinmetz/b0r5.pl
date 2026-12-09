@@ -112,8 +112,13 @@ function odpowiedz($dane, int $kod = 200): never
     // Świat, z którego jest ta odpowiedź: kod („gra” = gra właściwa) i nazwa (js/rdzen/api.js, ustawSwiat).
     if (!headers_sent()) header('X-Swiat: ' . (instancja_kod() ?? 'gra') . ';' . rawurlencode(instancja_opis(instancja_kod())['nazwa']));
     if (!headers_sent() && $z) header('X-Zegar: ' . instancja_kod() . ';' . $z['teraz'] . ';' . zegar_tempo($z));
+    $json = json_encode($dane, JSON_UNESCAPED_UNICODE);
+    if ($json === false) {   // np. NAN/INF albo zły UTF-8: bez tego przeglądarka dostaje pustą odpowiedź, a dziennik nic
+        dziennik_bledow('json_encode: ' . json_last_error_msg());
+        $json = json_encode($dane, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
     http_response_code($kod);
-    echo json_encode($dane, JSON_UNESCAPED_UNICODE);
+    echo $json;
     exit;
 }
 

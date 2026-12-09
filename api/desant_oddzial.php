@@ -2,7 +2,7 @@
 // Oddziały desantu: rozkazy, porucznicy, obóz i ostrzeżenie przed odlotem okrętu (narzedzia/planety/MECHANIKA.md 27,
 // migracja 127). Akcje obsługuje api/desant.php.
 //
-//   POST api/?a=desant_rozkaz {id, rodzaj, x?, y?, trasa?, pas?}   rozkaz dla oddziału jednego Sentinela
+//   POST api/?a=desant_rozkaz {id, rodzaj, x?, y?, trasa?, pas?, drogi?, r?}   rozkaz dla oddziału jednego Sentinela
 //   POST api/?a=desant_porucznik {id, login}                       kapitan oddaje oddział graczowi (pusty login: odwołuje)
 //   POST api/?a=desant_podziel {id, grupa, druzyny: [0..5]}         z grupy odchodzą wskazane drużyny jako nowa grupa
 //   POST api/?a=desant_polacz {id, grupa, do}                       grupa dołącza do grupy „do” (stoją najwyżej 60 m od siebie)
@@ -16,22 +16,30 @@
 
 declare(strict_types=1);
 
-const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot', 'okop'];      // „stoj” tylko przerywa
-const ODDZIAL_IDZIE = ['marsz', 'przeczesz', 'kordon', 'powrot'];
-const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj', 'okop'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
+const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot', 'okop', 'analiza'];      // „stoj” tylko przerywa
+const ODDZIAL_IDZIE = ['marsz', 'przeczesz', 'kordon', 'powrot', 'analiza'];
+const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj', 'okop', 'analiza'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
 const ODDZIAL_NARADA_S = 20;
 const ODDZIAL_V_MARSZ = 2.8;                        // m/s, średnio z terenem
 const ODDZIAL_V_PRZECZES = 1.8;
 // baza: rozstawienie obozu z nadajnikiem dalekiego zasięgu (maszt, antena, generator) trwa 20 minut; okop: 10 minut kopania
 // podział: wiersz nowej grupy, który tylko ustala jej miejsce (bez narady, marszu i zadania)
-const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10, 'okop' => 600];
+const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10, 'okop' => 600, 'analiza' => 0];
 const ODDZIAL_ODCINEK_M = 100.0;                    // największy odstęp punktów trasy
 const ODDZIAL_TRASA_M = 12000.0;
 const ODDZIAL_PRZY_PROMIE_M = 60.0;                 // tak blisko promu oddział może wejść na pokład
 const ODDZIAL_BUDOWA_PROMIEN_M = ['baza' => 100.0, 'okop' => 25.0];   // tak blisko zaczętej bazy albo okopów oddział je dokańcza
 const ODDZIAL_DRUZYN = 6;                           // drużyny po 12 szturmowców; dowodzenie (3 osoby) zawsze w grupie 0
-const ODDZIAL_LACZENIE_M = 60.0;
-const ODDZIAL_KOLEJKA = 8;                           // najwięcej rozkazów czekających w kolejce grupy (Shift)                    // tak blisko muszą stać grupy, żeby się połączyć
+const ODDZIAL_LACZENIE_M = 60.0;                     // tak blisko muszą stać grupy, żeby się połączyć
+const ODDZIAL_KOLEJKA = 8;                           // najwięcej rozkazów czekających w kolejce grupy (Shift)
+// Skoordynowana analiza obszaru (migracja 144): grupa idzie na środek koła o promieniu z ODDZIAL_ANALIZA_R, drużyny rozchodzą
+// się każda swoją trasą (przeglądarka liczy ją po lądzie, wodę obchodząc brzegiem) i co jakiś czas stają na skan. Na końcu
+// wracają do gotowej bazy (bez niej pod prom) i trzymają tam pozycje. Czas: najdłuższa trasa drużyny marszem plus postoje.
+const ODDZIAL_ANALIZA_R = [1000, 2000, 3000, 5000];
+const ODDZIAL_SKAN_M = 600.0;                        // zasięg skanu na poziomie 1 (+10% za poziom grupy)
+const ODDZIAL_SKAN_POSTOJ_S = 60;                    // tyle drużyna stoi w punkcie skanu
+const ODDZIAL_ANALIZA_PUNKTY = 4000;                 // najwięcej punktów wszystkich tras drużyn
+const ODDZIAL_ANALIZA_SKANY = 220;
 
 function oddzialy_dostepne(): bool
 {
@@ -44,6 +52,31 @@ function oddzialy_dostepne(): bool
         } catch (Throwable $e) { $jest = false; }
     }
     return $jest;
+}
+
+function skany_dostepne(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT czas_utc FROM oddzialy_skany LIMIT 0'); $jest = true; }
+        catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+// Skany oddziałów na planecie desantu do chwili $t: [{x, y, r, t}] (holomapa w widoku oddziału).
+function oddzial_skany(array $d, int $t): array
+{
+    if (!skany_dostepne()) return [];
+    $q = polaczenie_bazy()->prepare('SELECT x, y, r, czas_utc FROM oddzialy_skany WHERE planeta_id=? AND czas_utc<=? ORDER BY id DESC LIMIT 3000');
+    $q->execute([(int) $d['planeta_id'], czas_utc($t)]);
+    return array_map(fn($r) => ['x' => round((float) $r['x'], 1), 'y' => round((float) $r['y'], 1), 'r' => round((float) $r['r']), 't' => czas_z_utc($r['czas_utc'])], $q->fetchAll(PDO::FETCH_ASSOC));
+}
+
+// Zasięg skanu grupy: ODDZIAL_SKAN_M i 10% więcej za każdy poziom grupy ponad pierwszy.
+function oddzial_zasieg_skanu(int $poziom): float
+{
+    return ODDZIAL_SKAN_M * (1 + 0.1 * ($poziom - 1));
 }
 
 function grupy_dostepne(): bool
@@ -145,7 +178,8 @@ function oddzial_przebieg(array $r, int $t): array
         $c < $marszDo => ['marsz', oddzial_na_trasie($trasa, ($c - $naradaDo) / max(1, $marszDo - $naradaDo))],
         default => ['zadanie', oddzial_na_trasie($pas, ($c - $marszDo - 4) / max(1, $do - $marszDo - 4))],
     };
-    return ['start' => $start, 'trasa' => $trasa, 'pas' => $pas, 'od' => $od, 'narada_do' => $naradaDo, 'marsz_do' => $marszDo, 'do' => $do,
+    return ['start' => $start, 'trasa' => $trasa, 'pas' => $pas, 'drogi' => $tr['d'] ?? null, 'r' => $tr['r'] ?? null, 'zasieg' => $tr['z'] ?? null,
+        'od' => $od, 'narada_do' => $naradaDo, 'marsz_do' => $marszDo, 'do' => $do,
         'koniec' => $koniec, 'faza' => $t >= $koniec ? 'koniec' : $faza, 'x' => $p[0], 'y' => $p[1]];
 }
 
@@ -161,7 +195,8 @@ function oddzial_stan(array $d, int $t, bool $przyOkrecie, int $grupa = 0): arra
     return ['x' => round($p['x'], 2), 'y' => round($p['y'], 2), 'stan' => $wToku ? 'rozkaz' : ($trzyma ? 'trzyma' : 'oboz'), 'od' => $wToku ? $p['od'] : $p['koniec'],
         'rozkaz' => $wToku || $trzyma ? ['id' => (int) $r['id'], 'rodzaj' => $r['rodzaj'], 'x' => (float) $r['cel_x'], 'y' => (float) $r['cel_y'],
             'od_porucznika' => (bool) $r['od_porucznika'], 'trasa' => $p['trasa'], 'pas' => $p['pas'], 'od' => $p['od'],
-            'narada_do' => $p['narada_do'], 'marsz_do' => $p['marsz_do'], 'do' => $p['do']] : null,
+            'narada_do' => $p['narada_do'], 'marsz_do' => $p['marsz_do'], 'do' => $p['do'], 'tempo' => (float) ($r['tempo'] ?? 1)]
+            + ($p['drogi'] ? ['drogi' => $p['drogi'], 'r' => $p['r'], 'zasieg' => $p['zasieg'], 'v' => ODDZIAL_V_MARSZ, 'postoj' => ODDZIAL_SKAN_POSTOJ_S] : []) : null,
         'kolejka' => $wToku ? oddzial_kolejka((int) $d['id'], $grupa, $t) : []];
 }
 
@@ -255,7 +290,7 @@ function oddzial_widok(array $u, ?string $rola, array $d, bool $przyOkrecie, int
             if (mb_strtolower((string) $k['login']) === mb_strtolower($porucznik['login'])) $porucznik['postac'] = (string) ($k['postac'] ?? $k['login']);
         }
     }
-    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'grupy' => $grupy, 'okopy' => $okopy, 'druzyny_xp' => xp_widok($d), 'questy' => xp_questy($d), 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem: baza nie ma rozkazów oddziałów (zaimportuj SQL/hololink/035_desant_oddzialy.sql).'];
+    return $stan + ['porucznik' => $porucznik, 'baza' => oddzial_baza($d, $t), 'grupy' => $grupy, 'okopy' => $okopy, 'druzyny_xp' => xp_widok($d), 'questy' => xp_questy($d), 'skany' => oddzial_skany($d, $t), 'odmowa' => oddzialy_dostepne() ? oddzial_odmowa($u, $rola, $d, $stan, $przyOkrecie, $t) : 'Brak łączności z oddziałem: baza nie ma rozkazów oddziałów (zaimportuj SQL/hololink/035_desant_oddzialy.sql).'];
 }
 
 // Czy cały oddział, każda grupa, jest przy promie i nie wykonuje rozkazu (warunek powrotu na okręt). Trzymany kordon
@@ -315,18 +350,70 @@ function oddzial_z_blokada(int $id, callable $fn): void
 
 // Wstawia rozkaz grupy. $tu: gdzie grupa jest, $cel, trasa marszu i pas przeczesywania, czasy etapów w sekundach.
 function oddzial_zapisz_rozkaz(array $d, int $grupa, string $rodzaj, array $tu, array $cel, array $trasa, array $pas, string $login, bool $odPorucznika,
-    int $teraz, int $narada, int $marsz, int $zadanie, float $tempo = 1.0): void
+    int $teraz, int $narada, int $marsz, int $zadanie, float $tempo = 1.0, array $dodatki = []): int
 {
     $g = grupy_dostepne(); $x = $g && xp_dostepne();
-    polaczenie_bazy()->prepare('INSERT INTO desanty_rozkazy (desant_id, ' . ($g ? 'grupa, ' : '') . ($x ? 'tempo, ' : '') . 'rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s)
+    $db = polaczenie_bazy();
+    $db->prepare('INSERT INTO desanty_rozkazy (desant_id, ' . ($g ? 'grupa, ' : '') . ($x ? 'tempo, ' : '') . 'rodzaj, start_x, start_y, cel_x, cel_y, trasa, login, od_porucznika, wydano_utc, narada_s, marsz_s, zadanie_s)
         VALUES (?, ' . ($g ? '?, ' : '') . ($x ? '?, ' : '') . '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([(int) $d['id']], $g ? [$grupa] : [], $x ? [$tempo] : [], [$rodzaj, round($tu[0], 1), round($tu[1], 1),
-        round($cel[0], 1), round($cel[1], 1), json_encode(['m' => $trasa, 'p' => $pas]), $login, $odPorucznika ? 1 : 0, czas_utc($teraz), $narada, $marsz, $zadanie]));
+        round($cel[0], 1), round($cel[1], 1), json_encode(['m' => $trasa, 'p' => $pas] + $dodatki), $login, $odPorucznika ? 1 : 0, czas_utc($teraz), $narada, $marsz, $zadanie]));
+    return (int) $db->lastInsertId();
+}
+
+// Trasy drużyn analizy obszaru: po jednej na drużynę grupy, [[x, y, skan], …] (skan 1: drużyna staje tu na skan). Każda
+// zaczyna się przy $od (środek obszaru), ma odstępy do 100 m, punkty skanu w kole o promieniu $r (z zapasem) i kończy się
+// przy $koniec. Zwraca [drogi, czasy w sekundach przy tempie 1].
+function oddzial_drogi($we, int $ile, array $od, array $koniec, float $r, float $obwod): array
+{
+    if (!is_array($we) || count($we) !== $ile) blad('Oddział nie może przyjąć tych tras. Wydaj rozkaz jeszcze raz.', 409);
+    $drogi = []; $czasy = []; $punkty = 0; $skany = 0;
+    foreach ($we as $droga) {
+        if (!is_array($droga) || count($droga) < 2) blad('Oddział nie może przyjąć tych tras.');
+        $punkty += count($droga);
+        if ($punkty > ODDZIAL_ANALIZA_PUNKTY) blad('Ten obszar ma za długie trasy. Wybierz mniejszy.');
+        $w = []; $dl = 0.0; $n = 0; $p0 = $od;
+        foreach ($droga as $p) {
+            if (!is_array($p) || !is_numeric($p[0] ?? null) || !is_numeric($p[1] ?? null)) blad('Oddział nie może przyjąć tych tras.');
+            $q = [round((float) $p[0], 1), round((float) $p[1], 1), !empty($p[2]) ? 1 : 0];
+            if (!is_finite($q[0]) || !is_finite($q[1]) || abs($q[0]) > $obwod || abs($q[1]) > $obwod / 4 + 1) blad('Ta trasa wychodzi poza planetę.');
+            $o = oddzial_odleglosc($p0, $q, $obwod);
+            if ($o > ODDZIAL_ODCINEK_M) blad('Oddział jest już gdzie indziej. Wydaj rozkaz jeszcze raz.', 409);
+            if ($q[2] && oddzial_odleglosc($od, $q, $obwod) > $r + 200) blad('Punkt skanu leży poza obszarem.');
+            $dl += $o; $n += $q[2]; $w[] = $q; $p0 = $q;
+        }
+        if (oddzial_odleglosc($p0, $koniec, $obwod) > ODDZIAL_PRZY_PROMIE_M) blad('Trasa drużyny nie wraca do bazy. Wydaj rozkaz jeszcze raz.', 409);
+        $skany += $n;
+        $drogi[] = $w; $czasy[] = $dl / ODDZIAL_V_MARSZ + $n * ODDZIAL_SKAN_POSTOJ_S;
+    }
+    if ($skany > ODDZIAL_ANALIZA_SKANY) blad('Za dużo punktów skanu. Wybierz mniejszy obszar.');
+    return [$drogi, $czasy];
+}
+
+// Chwile końca skanów na trasie drużyny, która wychodzi ze środka w chwili $t0: [[x, y, chwila], …].
+function oddzial_chwile_skanow(array $droga, array $od, int $t0, float $tempo, float $obwod): array
+{
+    $w = []; $s = 0.0; $p0 = $od;
+    foreach ($droga as $p) {
+        $s += oddzial_odleglosc($p0, $p, $obwod) / ODDZIAL_V_MARSZ; $p0 = $p;
+        if ($p[2]) { $s += ODDZIAL_SKAN_POSTOJ_S; $w[] = [$p[0], $p[1], $t0 + (int) ceil($s / $tempo)]; }
+    }
+    return $w;
+}
+
+// Zapisuje skany rozkazu z chwilami, w których się skończą. $skany: [[x, y, chwila], …].
+function oddzial_zapisz_skany(array $d, int $rozkazId, array $skany, float $r): void
+{
+    if (!skany_dostepne() || !$skany) return;
+    $q = polaczenie_bazy()->prepare('INSERT INTO oddzialy_skany (planeta_id, desant_id, rozkaz_id, x, y, r, czas_utc) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    foreach ($skany as [$x, $y, $t]) $q->execute([(int) $d['planeta_id'], (int) $d['id'], $rozkazId, $x, $y, $r, czas_utc((int) $t)]);
 }
 
 // Przerywa bieżący rozkaz grupy (także trzymane pozycje: miejsce zostaje, pozycje się zwijają).
 function oddzial_przerwij(array $d, int $grupa, int $teraz): void
 {
     $g = grupy_dostepne();
+    if (skany_dostepne()) polaczenie_bazy()->prepare('DELETE s FROM oddzialy_skany s JOIN desanty_rozkazy r ON r.id=s.rozkaz_id WHERE r.desant_id=?' . ($g ? ' AND r.grupa=?' : '') . ' AND s.czas_utc>?')
+        ->execute($g ? [(int) $d['id'], $grupa, czas_utc($teraz)] : [(int) $d['id'], czas_utc($teraz)]);   // skany, do których drużyny nie doszły
     polaczenie_bazy()->prepare('DELETE FROM desanty_rozkazy WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' AND wydano_utc>?')   // kolejka przepada
         ->execute($g ? [(int) $d['id'], $grupa, czas_utc($teraz)] : [(int) $d['id'], czas_utc($teraz)]);
     polaczenie_bazy()->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=?' . ($g ? ' AND grupa=?' : '') . ' AND przerwano_utc IS NULL')
@@ -354,7 +441,7 @@ function oddzial_rozkaz(array $u, array $we): never
         $okret = (int) $d['okret_id'];
         $grupa = (int) ($we['grupa'] ?? 0);
         [$rola, , $grupy, $stan] = oddzial_przed_rozkazem($u, $d, $grupa, $teraz);
-        $tempo = xp_grupa($d, $grupy[$grupa])['tempo'];                // doświadczenie drużyn przyspiesza grupę
+        ['tempo' => $tempo, 'poziom' => $poziom] = xp_grupa($d, $grupy[$grupa]);   // doświadczenie drużyn przyspiesza grupę
         $rodzaj = (string) ($we['rodzaj'] ?? '');
         if ($rodzaj !== 'stoj' && !in_array($rodzaj, ODDZIAL_ROZKAZY, true)) blad('Nieznany rozkaz.');
         if ($rodzaj === 'stoj') { oddzial_przerwij($d, $grupa, $teraz); return; }
@@ -369,6 +456,7 @@ function oddzial_rozkaz(array $u, array $we): never
                 $od = $po['do']; $stan['x'] = $po['x']; $stan['y'] = $po['y'];
             }
         }
+        if ($rodzaj === 'analiza' && !skany_dostepne()) blad('Zaimportuj SQL/hololink/062_oddzialy_skany.sql.', 503);
         if ($rodzaj === 'baza') {
             $b = oddzial_baza($d, $teraz);
             if ($b && ($b['gotowa'] || $b['w_toku'])) blad($b['gotowa'] ? 'Oddział ma już bazę z nadajnikiem.' : 'Oddział właśnie stawia bazę.', 409);
@@ -393,7 +481,7 @@ function oddzial_rozkaz(array $u, array $we): never
             $cel = [(float) $we['x'], (float) $we['y']];
             if (!is_finite($cel[0]) || !is_finite($cel[1]) || abs($cel[0]) > $obwod || abs($cel[1]) > $obwod / 4 + 1) blad('Ten cel leży poza planetą.');
         }
-        $trasa = $pas = []; $dl = $dlPas = 0.0;
+        $trasa = $pas = []; $dl = $dlPas = 0.0; $dodatki = []; $analiza = null;
         if (in_array($rodzaj, ODDZIAL_IDZIE, true)) {
             [$trasa, $dl] = oddzial_punkty($we['trasa'] ?? null, $tu, $obwod);
             $meta = $trasa ? $trasa[count($trasa) - 1] : $tu;
@@ -406,10 +494,33 @@ function oddzial_rozkaz(array $u, array $we): never
                 [$pas, $dlPas] = oddzial_punkty($we['pas'] ?? null, $meta, $obwod);
                 if (!$pas) blad('Tego terenu nie da się przeczesać. Wskaż inne miejsce.', 409);
             }
+            if ($rodzaj === 'analiza') {                             // drużyny rozchodzą się ze środka i wracają do bazy albo pod prom
+                $r = (float) ($we['r'] ?? 0);
+                if (!in_array((int) $r, ODDZIAL_ANALIZA_R, true)) blad('Wybierz wielkość obszaru.');
+                $b = oddzial_baza($d, $teraz);
+                $koniec = $b && $b['gotowa'] ? [$b['x'], $b['y']] : $prom;
+                [$drogi, $czasy] = oddzial_drogi($we['drogi'] ?? null, count(oddzial_druzyny_listy($grupy[$grupa])), $meta, $koniec, $r, $obwod);
+                $i = array_keys($czasy, max($czasy))[0];             // grupa na mapie: drużyna z najdłuższą trasą
+                $pas = array_map(fn($q) => [$q[0], $q[1]], $drogi[$i]);
+                $zadanie = (int) ceil(max($czasy));
+
+                $zasieg = oddzial_zasieg_skanu($poziom);
+                $dodatki = ['d' => $drogi, 'r' => (int) $r, 'z' => round($zasieg)];
+                $analiza = ['drogi' => $drogi, 'meta' => $meta, 'zasieg' => $zasieg];
+            }
         }
         if ($od === $teraz) oddzial_przerwij($d, $grupa, $teraz);
-        oddzial_zapisz_rozkaz($d, $grupa, $rodzaj, $tu, $cel, $trasa, $pas, (string) $u['login'], !in_array($rola, ['mg', 'kapitan', 'zastepca'], true), $od,
-            (int) ceil(ODDZIAL_NARADA_S / $tempo), (int) ceil($dl / (ODDZIAL_V_MARSZ * $tempo)), (int) ceil(max(1, $zadanie) / $tempo) + (int) ceil($dlPas / (ODDZIAL_V_PRZECZES * $tempo)), $tempo);
+        $narada = (int) ceil(ODDZIAL_NARADA_S / $tempo); $marsz = (int) ceil($dl / (ODDZIAL_V_MARSZ * $tempo));
+        $id = oddzial_zapisz_rozkaz($d, $grupa, $rodzaj, $tu, $cel, $trasa, $pas, (string) $u['login'], !in_array($rola, ['mg', 'kapitan', 'zastepca'], true), $od,
+            $narada, $marsz, (int) ceil(max(1, $zadanie) / $tempo) + (int) ceil($dlPas / (ODDZIAL_V_PRZECZES * $tempo)), $tempo, $dodatki);
+        // Skany trafiają do bazy od razu, z chwilą, w której się skończą; przerwanie rozkazu usuwa te, do których nie doszło.
+        if ($analiza) {
+            $skany = [];
+            foreach ($analiza['drogi'] as $droga) $skany = array_merge($skany, oddzial_chwile_skanow($droga, $analiza['meta'], $od + $narada + $marsz, $tempo, $obwod));
+            oddzial_zapisz_skany($d, $id, $skany, $analiza['zasieg']);
+        } elseif ($rodzaj === 'skan') {
+            oddzial_zapisz_skany($d, $id, [[$tu[0], $tu[1], $od + $narada + $marsz + (int) ceil(max(1, $zadanie) / $tempo)]], oddzial_zasieg_skanu($poziom));
+        }
     });
     odpowiedz(desant_stan($u, $okret, $teraz));
 }

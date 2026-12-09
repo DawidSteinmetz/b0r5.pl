@@ -90,5 +90,6 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 053 | `053_planety_ukladow_faza_6.sql` (nowe układy: 475 układów, 491 planet) | ⬜ do wykonania | ⬜ do wykonania |
 | 054 | `054_planety_do_swoich_ukladow.sql` (72 planet leżących osobno na mapie wraca do swoich układów, np. Drall, Selonia, Talus i Tralus do Corellii) | ⬜ do wykonania | ⬜ do wykonania |
 | 061 | `061_uklady_havis_yavin.sql` (migracja 143, nazwa układu przy słońcu; układ Havis: Havis I–V, nowe nazwy księżyców Havis III; Yavin z czwartym księżycem Yavin IV) | ⬜ do wykonania | ⬜ do wykonania |
+| 062 | `062_oddzialy_skany.sql` (migracja 144, desant: skoordynowana analiza obszaru, skany oddziałów zapisane w bazie) | ⬜ do wykonania | — |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji.

@@ -10,7 +10,7 @@ const ETAPY = { hangar: 'Wyjście z hangaru', dolot: 'Dolot na bliską orbitę',
 const ROLE = { mg: 'Dowodzenie: dowództwo', kapitan: 'Dowodzenie: kapitan', zastepca: 'Dowodzenie: pierwszy oficer, kapitana nie ma na pokładzie',
   zaloga: 'Podgląd. Rozkazy wydaje kapitan, a pod jego nieobecność pierwszy oficer.' };
 const ROZKAZY = { marsz: 'Marsz', przeczesz: 'Przeczesywanie terenu', kordon: 'Kordon wokół Sentinela', obrona: 'Obrona okrężna', kryj: 'Rozproszenie i krycie',
-  skan: 'Skan terenu', baza: 'Budowa bazy z nadajnikiem', powrot: 'Powrót pod prom', okop: 'Okopanie' };
+  skan: 'Skan terenu', baza: 'Budowa bazy z nadajnikiem', powrot: 'Powrót pod prom', okop: 'Okopanie', analiza: 'Analiza obszaru' };
 const FAZY_LOTU = { obrot: 'Obrót na kurs', lot: 'Lot po łuku', powrot: 'Zwrot ku planecie', nad: 'Okręt utrzymuje pozycję' };
 const ODSWIEZ_MS = 10000;
 const km = (v) => { const k = Math.round(v); return (k < 0 ? '−' : '') + String(Math.abs(k)).replace(/\B(?=(\d{3})+$)/g, ' '); };
@@ -53,7 +53,7 @@ export default {
       const x = obserwowany(); if (!x) return;
       const o = x.oddzial;
       doKuli({ typ: 'oddzial', teraz: teraz(), okret: d.okret.nazwa, niebo: x.planeta_id === d.planeta?.id ? d.niebo : null, nazwa: x.nazwa, prom: { x: x.x, y: x.y }, lot: { ladowanie: x.ladowanie, etapy: x.etapy },
-        oddzial: o ? { x: o.x, y: o.y, rozkaz: o.rozkaz, baza: o.baza || null, grupy: o.grupy || null, okopy: o.okopy || [], questy: o.questy || {}, kolejka: o.kolejka || [] } : null, przy_okrecie: x.przy_okrecie, lacznosc: !!x.lacznosc,
+        oddzial: o ? { x: o.x, y: o.y, rozkaz: o.rozkaz, baza: o.baza || null, grupy: o.grupy || null, okopy: o.okopy || [], questy: o.questy || {}, kolejka: o.kolejka || [], skany: o.skany || [] } : null, przy_okrecie: x.przy_okrecie, lacznosc: !!x.lacznosc,
         odmowa: wRozkazie ? 'Rozkaz w drodze.' : o ? o.odmowa : 'Oddział opuszcza Sentinela.', wDrodze: wRozkazie, prowadzi: d.rozkazy || !!o?.porucznik?.ja });
     };
 
@@ -295,11 +295,11 @@ export default {
     function etapGrupy(g, b, t) {
       const r = g.rozkaz, n = r && (ROZKAZY[r.rodzaj] || 'Rozkaz');
       if (r && g.stan === 'rozkaz') {
-        const w = { etap: `${n}: ${t < r.narada_do ? 'narada' : t < r.marsz_do ? 'w marszu' : r.rodzaj === 'okop' ? 'kopią' : 'w toku'}`, od: r.od, doT: r.do };
+        const w = { etap: `${n}: ${t < r.narada_do ? 'narada' : t < r.marsz_do ? 'w marszu' : r.rodzaj === 'okop' ? 'kopią' : r.rodzaj === 'analiza' ? 'drużyny w terenie' : 'w toku'}`, od: r.od, doT: r.do };
         if (r.rodzaj === 'baza' && b?.w_toku && t >= r.marsz_do) { w.od = b.od; w.doT = b.do; }   // pasek całej budowy, z pracą sprzed przerwy
         return w;
       }
-      const etap = g.stan === 'trzyma' ? (r?.rodzaj === 'okop' ? 'Okopani, trzymają pozycje' : `${n}: pozycje zajęte`) : b?.gotowa ? 'Baza z nadajnikiem, patrol w terenie'
+      const etap = g.stan === 'trzyma' ? (r?.rodzaj === 'okop' ? 'Okopani, trzymają pozycje' : r?.rodzaj === 'analiza' ? `Analiza obszaru zakończona, pilnują ${b?.gotowa ? 'nadajnika' : 'promu'}` : `${n}: pozycje zajęte`) : b?.gotowa ? 'Baza z nadajnikiem, patrol w terenie'
         : b && !b.w_toku ? `Obóz, patrol w terenie · budowa bazy przerwana (${Math.floor(b.postep * 100)}%)` : 'Obóz, patrol w terenie';
       return { etap, od: 0, doT: 0 };
     }

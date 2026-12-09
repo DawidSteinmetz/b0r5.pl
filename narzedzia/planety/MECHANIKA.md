@@ -716,6 +716,12 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Oddział ma najwyżej jedną bazę. Baza zostaje na miejscu, gdy oddział odejdzie, i znika, gdy desant wróci na okręt.
 - Na kuli i zdjęciu z orbity baza ma pomarańczowy znacznik (kwadrat z masztem, w budowie sam obrys), na holomapie
   romb „BAZA”. W widoku oddziału maszt rośnie z postępem budowy; nocą bazę i obóz oświetlają reflektory.
+- Wygląd: ciemna okrągła płyta nadajnika z masztem, wokół trzy duże białe kopuły-iglo z panelami, drzwiami i tarczą z logo
+  Imperium na czubku (`rysujBaze`, `rysujKopule`, `BAZA_KOPULY`). Kopuły stają po kolei z postępem budowy, najpierw stelaż.
+  Obóz oddziału to cztery mniejsze kopuły (`rysujObozowisko`).
+- Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 16 m różnica wysokości najwyżej 2,5 m,
+  bez uskoku ponad 0,6 m na 4 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
+  (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.
 
 **Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
 grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy
@@ -750,6 +756,21 @@ uzbrojony: kolejne kliknięcia dokładają rozkazy (np. przeczesanie kilku miejs
 **Przeczesywanie a woda.** Pas tyraliery idzie tylko po suchym lądzie (`pasPrzeczesania`). Gdzie linia przez koło wchodzi
 do wody, grupa obchodzi ją brzegiem (`planTrasy(..., sucho)`, bez brodów) do miejsca, gdzie linia znów wychodzi na ląd.
 Gdy brzegiem się nie da (wyspa, obejście ponad 4 promienie), pas kończy się na ostatnim suchym kawałku.
+
+**Skoordynowana analiza obszaru (migracja 144, tylko konsola).** Ikona „Skan” w konsoli otwiera wybór: „tylko tu” (zwykły
+skan z miejsca) albo koło 1, 2, 3 lub 5 km (`ODDZIAL_ANALIZA_R`). Przy wyborze panel pokazuje orientacyjny czas dla środka
+pod kursorem (`szacujAnalize`: proste odcinki +20% na obejścia, marsz na środek, narada, tempo poziomu grupy).
+- Grupa idzie na środek koła, potem każda drużyna rusza w swój sektor (równy podział punktów po kącie). Punkty skanu leżą
+  na siatce sześciokątnej co 1,5 zasięgu skanu, tylko na lądzie; punkt w wodzie przesuwa się na najbliższy ląd albo odpada.
+  Trasy między punktami idą lądem (`odcinekLadem`, wodę obchodzą brzegiem), punkt bez drogi lądem odpada. Na końcu każda
+  drużyna wraca do gotowej bazy (pilnować nadajnika), bez bazy pod prom. Trasy liczy przeglądarka (`planujAnalize`).
+- Serwer (`oddzial_drogi`) sprawdza trasy: jedna na drużynę, odcinki do 100 m, punkty skanu w kole, koniec przy bazie lub
+  promie, do 220 skanów i 4000 punktów. Czas zadania = najdłuższa trasa przy 2,8 m/s + 60 s postoju na każdy skan.
+- Każdy skan trafia do `oddzialy_skany` z chwilą, w której się skończy (`oddzial_zapisz_skany`); zwykły skan też. Widok
+  oddziału odkrywa holomapę ze skanów, których chwila minęła (`skanyOddzialuKrok`), także po ponownym otwarciu konsoli.
+  Przerwanie rozkazu i powrót na okręt kasują skany z przyszłości.
+- Holomapa i widok z ziemi pokazują koło obszaru, przerywane trasy drużyn i punkty skanu (pełne: zrobione).
+- XP za ukończoną analizę: 40.
 
 **Doświadczenie drużyn (migracja 136, `api/desant_xp.php`).** XP zdobywa drużyna Sentinela (okręt, numer, drużyna 0–5) i
 zachowuje je między desantami (`oddzialy_xp`, suma wpisów).
@@ -988,3 +1009,22 @@ Kategoria (`wnetrze_kategoria`) wynika z rodzaju i klasy statku, a bez nich z d�
 albo mostka (`wnetrze_w_sterowni`). Kapitan i właściciel statku po wejściu na pokład stoją w sterowni, reszta w korytarzu
 (na małym statku: w kokpicie). Stanowiska działek to na razie tylko miejsca na pokładzie; w starciach jeszcze nic nie dają.
 Statek bez hangaru: do promu wsiada się z całego pokładu, jak dotąd.
+
+## 36. Chmury na kuli planety
+
+Od 8.12.2026 planety z ziarna mają ruchome chmury: w oknie mostka, na kuli w konsolach Desant i Lądowanie i w edytorze MG.
+Rysuje je tylko WebGL (`kula_gl.js`); kula liczona procesorem jest bez chmur.
+
+| parametr | co ustawia | zakres |
+|----------|------------|--------|
+| `h` | zachmurzenie | 0 (brak) – 12 |
+| `f` | wielkość formacji | 1–12 |
+| `s` | wiatr: obieg planety w 120 min / `s` | 0 (stoją) – 12 |
+| `n` | układ (ziarno chmur) | 0–9999 |
+
+- Bez ustawień MG wartości wynikają z ziarna i rodzaju planety (`CHMURY` w `teren.js`). Skalista i gazowa domyślnie ich nie mają,
+  pustynna ma pył, wulkaniczna popiół, miasto smog. Wzór Coruscant przyjmuje z ustawień MG tylko chmury.
+- Ruch wynika z czasu świata, więc wszyscy widzą to samo. Tempo jest umowne, dużo szybsze od prawdziwego.
+- Szum na kuli jest wypalany do tekstury 1024 px (2048 px dla tarczy od 640 px). Całość płynie przez przesunięcie tekstury,
+  a warstwy szumu obracają się w różnym tempie, więc kształty się zmieniają. Nowe wypalenie co ok. 1,5 s przy wietrze 4.
+- Chmury rzucają cień i zasłaniają nocne światła miast. W prototypie gasną przy zbliżaniu, przed zdjęciem z orbity.

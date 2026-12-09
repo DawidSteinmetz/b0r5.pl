@@ -11,7 +11,7 @@
 
 declare(strict_types=1);
 
-const ODDZIAL_XP_ROZKAZ = ['marsz' => 5, 'przeczesz' => 15, 'kordon' => 5, 'obrona' => 5, 'kryj' => 5, 'skan' => 10, 'baza' => 30, 'powrot' => 3, 'okop' => 15];
+const ODDZIAL_XP_ROZKAZ = ['marsz' => 5, 'przeczesz' => 15, 'kordon' => 5, 'obrona' => 5, 'kryj' => 5, 'skan' => 10, 'baza' => 30, 'powrot' => 3, 'okop' => 15, 'analiza' => 40];
 const ODDZIAL_XP_QUEST = ['wrak_jedi' => [100, 'Odnaleziony wrak statku Jedi']];
 const ODDZIAL_XP_PROGI = [0, 100, 250, 500, 1000];   // XP potrzebne do poziomu 1, 2, 3, 4, 5
 const ODDZIAL_XP_TEMPO = 0.08;                        // tyle szybciej za każdy poziom ponad pierwszy

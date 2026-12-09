@@ -409,6 +409,7 @@ function desant_powrot(array $u, array $we): never
         if (!oddzial_gotowy_do_powrotu($w, $teraz)) blad('Oddział musi najpierw wrócić pod prom.', 409);
         $db = polaczenie_bazy();
         if (oddzialy_dostepne()) {                                   // zwija trzymany kordon
+            if (skany_dostepne()) $db->prepare('DELETE FROM oddzialy_skany WHERE desant_id=? AND czas_utc>?')->execute([(int) $w['id'], czas_utc($teraz)]);   // skany, do których nie doszło
             $db->prepare('DELETE FROM desanty_rozkazy WHERE desant_id=? AND wydano_utc>?')->execute([(int) $w['id'], czas_utc($teraz)]);   // kolejki przepadają
             $db->prepare('UPDATE desanty_rozkazy SET przerwano_utc=? WHERE desant_id=? AND przerwano_utc IS NULL')->execute([czas_utc($teraz), (int) $w['id']]);
         }

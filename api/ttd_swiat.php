@@ -135,6 +135,7 @@ function ttd_dostawa_dla_stoczni(string $planeta, string $towar, float $ilosc, ?
         if (!isset($x['st'][$planeta])) return;
         $maks = 10 * TTD_METAL_POCHYLNIA * TTD_POCHYLNIE[$planeta];
         $x['st'][$planeta]['metal'] = round(min($maks, $x['st'][$planeta]['metal'] + $ilosc * TTD_METALE[$towar]), 1);
+        foreach (ttd_wlasciciele_stoczni($planeta) as $sym => $u) ttd_obrot($x, $sym, 'm', $u * $ilosc * TTD_METALE[$towar], czas_teraz());
     };
     if ($d !== null) $dodaj($d);
     elseif (ttd_swiat()) ttd_swiat_zmien($dodaj);
@@ -293,6 +294,7 @@ function ttd_npc_doba(array &$d, int $t): void
         if (ttd_klasy()[$o['klasa']]['typ'] === 'lekki' && ttd_klasy()[$o['klasa']]['cena_kr'] < 300000 && crc32("armator|$i|$t") % 5 === 0) {
             $s = ttd_statek_npc($d, $o['klasa'], $o['st']);
             ttd_kapitan_nowy($d, $s, 20000);
+            ttd_sprzedaz_statku($d, $o['st'], $cena, $t);
             unset($d['rynek'][$i]);
             $kupione++;
             continue;
@@ -302,6 +304,7 @@ function ttd_npc_doba(array &$d, int $t): void
             $d['wl'][$k]['kasa'] -= $cena;
             $d['wl'][$k]['kupil_s'] = $t;
             $d['wl'][$k]['statki'][] = ttd_statek_npc($d, $o['klasa'], $o['st']);
+            ttd_sprzedaz_statku($d, $o['st'], $cena, $t);
             unset($d['rynek'][$i], $chetni[$n]);
             $kupione++;
             break;
@@ -408,7 +411,9 @@ function ttd_npc_rozladunek(array &$d, string $wl, int $nr, int $teraz): void
         $s['czeka_s'] = $teraz;
     }
     ttd_dostawa_dla_stoczni($k['b'], $k['towar'], TTD_METAL_OD_NPC * $k['t'], $d);
-    $d['wl'][$wl]['kasa'] = max(0, $d['wl'][$wl]['kasa'] + $przychod - (int) round($klasa['utrzymanie_kr_doba'] * $cykl * (1 + $zalegle) / 86400));
+    $wynik = $przychod - (int) round($klasa['utrzymanie_kr_doba'] * $cykl * (1 + $zalegle) / 86400);
+    $d['wl'][$wl]['kasa'] = max(0, $d['wl'][$wl]['kasa'] + $wynik);
+    if (!isset($d['wl'][$wl]['imie'])) ttd_obrot($d, $wl, 'h', $wynik - $k['koszt'], $teraz); // kasa spadła o koszt ładunku przy starcie kursu
     $s['planeta'] = $k['b'];
     $s['kurs'] = null;
 }
@@ -511,6 +516,7 @@ function ttd_najety(string $sid): ?array
 {
     if (!str_starts_with($sid, 'najem_')) return null;
     foreach (ttd_swiat()['wl'] ?? [] as $k => $w) {
+        if (!isset($w['imie'])) continue; // statki spółek nie są do wynajęcia (stary najem po resecie floty świata wskazywałby cudzy statek)
         foreach ($w['statki'] as $s) if ('najem_' . $s['id'] === $sid) return ['klucz' => (string) $k, 'imie' => $w['imie'], 'rangi' => $w['rangi'], 'stawka' => (int) ($w['najem']['stawka'] ?? 0), 'statek' => $s];
     }
     return null;
@@ -582,6 +588,107 @@ function ttd_swiat_statki(): array
         }
     }
     return $w;
+}
+
+// ---------- giełda: wyniki spółek z działań na mapie ----------
+//
+// W instancjach (hololink_i1) kurs spółki idzie za tym, co dzieje się na mapie, a nie tylko za wydarzeniami MG:
+//   • sprzedaż statków w stoczniach spółki (gracze i NPC; zamówienie liczy się w dniu zapłaty),
+//   • zapas metalu w tych stoczniach: pełny magazyn = metal tani (bez dopłaty za brak), pusty = drogi,
+//   • zysk z kursów własnej floty spółki (przewoźnicy mocno, reszta lekko).
+// Dobowe sumy (kr, t, sztuki) w $d['ob'][symbol][numer doby]; liczy się ostatnie 30 dób świata.
+// Giełda (gielda_krok) mnoży wartość godziwą spółki przez ttd_gielda_wyniki()[symbol]['mnoznik'] (0,5–2).
+// Zapis notowań bez zmian: dzienny kurs w kursy_dzienne, punkty przegięcia w archiwum cen.
+
+const TTD_GIELDA_DNI = 30;
+const TTD_GIELDA_STOCZNIA_KR = 400000;   // sprzedaż na pochylnię w 30 dób, przy której kurs stoi w miejscu
+const TTD_GIELDA_ZWROT_FLOTY = 0.25;     // zysk floty w 30 dób / wartość floty, przy którym kurs stoi w miejscu
+
+// Spółki stoczni planety: siedziba na planecie i branża stocznie albo napędy, udział według wielkości spółki.
+function ttd_wlasciciele_stoczni(string $st): array
+{
+    static $w = [];
+    if (isset($w[$st])) return $w[$st];
+    $lista = [];
+    foreach (firmy_npc_instrumenty() as $s => $i) {
+        if (mb_strtolower(trim((string) $i['pochodzenie'])) === mb_strtolower($st) && in_array($i['branza'], ['stocznie', 'napędy'], true)) $lista[(string) $s] = max(1.0, (float) $i['cena_bazowa']);
+    }
+    $suma = array_sum($lista);
+    return $w[$st] = $suma > 0 ? array_map(fn($x) => $x / $suma, $lista) : [];
+}
+
+function ttd_obrot(array &$d, string $sym, string $co, float $ile, int $t): void
+{
+    if ($ile == 0) return;
+    $dz = intdiv($t, 86400);
+    $d['ob'][$sym][$dz][$co] = round(($d['ob'][$sym][$dz][$co] ?? 0) + $ile, 2);
+    foreach ($d['ob'][$sym] as $k => $x) { if ($k > $dz - TTD_GIELDA_DNI - 1) break; unset($d['ob'][$sym][$k]); }
+    if (count($d['ob'][$sym]) > 1) ksort($d['ob'][$sym]);
+}
+
+function ttd_sprzedaz_statku(array &$d, string $st, int $cena, int $t): void
+{
+    foreach (ttd_wlasciciele_stoczni($st) as $sym => $u) {
+        ttd_obrot($d, $sym, 's', $u * $cena, $t);
+        ttd_obrot($d, $sym, 'n', $u, $t);
+    }
+}
+
+// [symbol => ['mnoznik' => 0,5–2, 'czynniki' => [[opis, mnożnik], …]]]. Puste poza instancjami i bez floty świata.
+function ttd_gielda_wyniki(): array
+{
+    static $w = [];
+    $klucz = (instancja_kod() ?? '') . '|' . intdiv(czas_teraz(), 86400);
+    if (isset($w[$klucz])) return $w[$klucz];
+    if (instancja_kod() === null || !($d = ttd_swiat())) return $w[$klucz] = [];
+    $dz = intdiv(czas_teraz(), 86400);
+    $dni = max(1, min(TTD_GIELDA_DNI, $dz - intdiv((int) $d['start_s'], 86400)));
+    $skala = TTD_GIELDA_DNI / $dni;
+    $pewnosc = min(1.0, $dni / 20); // pierwsze doby po starcie świata: mało danych, kurs rusza się ostrożnie
+    $suma = [];
+    foreach ($d['ob'] ?? [] as $sym => $doby) {
+        foreach ($doby as $k => $x) {
+            if ($k <= $dz - TTD_GIELDA_DNI) continue;
+            foreach ($x as $co => $v) $suma[(string) $sym][$co] = ($suma[(string) $sym][$co] ?? 0) + $v;
+        }
+    }
+    $wynik = [];
+    foreach (firmy_npc_instrumenty() as $sym => $i) {
+        $sym = (string) $sym;
+        $cz = [];
+        // Stocznie spółki.
+        $pochylnie = 0.0; $wypelnienie = 0.0;
+        foreach (TTD_POCHYLNIE as $st => $n) {
+            $u = ttd_wlasciciele_stoczni($st)[$sym] ?? 0;
+            if (!$u || !isset($d['st'][$st])) continue;
+            $pochylnie += $u * $n;
+            $wypelnienie += $u * $n * min(1, $d['st'][$st]['metal'] / ttd_tempo_stoczni($st, $d['st'][$st])['metal_pelny']);
+        }
+        if ($pochylnie > 0) {
+            $s = ($suma[$sym]['s'] ?? 0) * $skala;
+            $baza = TTD_GIELDA_STOCZNIA_KR * $pochylnie;
+            $m = max(0.75, min(1.6, (($s + 0.3 * $baza) / (1.3 * $baza)) ** 0.3));
+            $szt = ($suma[$sym]['n'] ?? 0) * $skala;
+            $cz[] = ['Sprzedaż statków w stoczniach spółki: ' . number_format($s, 0, ',', ' ') . ' kr w 30 dób (ok. ' . number_format($szt, 1, ',', ' ') . ' statku)', $m];
+            $wyp = $wypelnienie / $pochylnie;
+            $cz[] = ['Metal w magazynach stoczni: ' . round(100 * $wyp) . '% zapasu' . (!empty($suma[$sym]['m']) ? ', dowieziono ' . number_format($suma[$sym]['m'] * $skala, 0, ',', ' ') . ' t w 30 dób' : '') . ($wyp < 0.5 ? ' (stocznia dopłaca za metal)' : ' (metal tani)'), 0.92 + 0.16 * $wyp];
+        }
+        // Flota spółki.
+        $wartosc = 0.0;
+        foreach ($d['wl'][$sym]['statki'] ?? [] as $st) $wartosc += (float) (ttd_klasy()[$st['klasa']]['cena_kr'] ?? 0);
+        if ($wartosc > 0) {
+            $h = ($suma[$sym]['h'] ?? 0) * $skala;
+            $r = $h / $wartosc;
+            $wykl = $i['branza'] === 'transport' ? 0.3 : 0.12;
+            $m = max(0.8, min(1.25, (max(0.02, $r + TTD_GIELDA_ZWROT_FLOTY) / (2 * TTD_GIELDA_ZWROT_FLOTY)) ** $wykl));
+            $cz[] = ['Zysk floty spółki (' . count($d['wl'][$sym]['statki']) . ' statków): ' . number_format($h, 0, ',', ' ') . ' kr w 30 dób', $m];
+        }
+        if (!$cz) continue;
+        foreach ($cz as &$c) $c[1] = round(1 + $pewnosc * ($c[1] - 1), 3);
+        unset($c);
+        $wynik[$sym] = ['mnoznik' => round(max(0.5, min(2.0, array_product(array_column($cz, 1)))), 3), 'czynniki' => $cz];
+    }
+    return $w[$klucz] = $wynik;
 }
 
 // ---------- polecenia gracza ----------
@@ -701,11 +808,13 @@ function ttd_statek_z_rynku(string $kod, string $st, string $fid, string $nazwa,
             foreach ($d['rynek'] as $i => $o) {
                 if ($o['klasa'] !== $kod || $o['st'] !== $st) continue;
                 array_splice($d['rynek'], $i, 1);
+                ttd_sprzedaz_statku($d, $st, $cena, czas_teraz());
                 return ['ok' => true, 'dni' => 0];
             }
             return ['ok' => false, 'dni' => 0];
         }
         $dni = ttd_dni_zamowienia($d, $st, $kod);
+        ttd_sprzedaz_statku($d, $st, $cena, czas_teraz()); // zamówienie płatne z góry: przychód stoczni od razu
         $z = ['firma' => $fid, 'nazwa' => $nazwa, 'cena' => $cena];
         // Taki sam kadłub budowany bez nabywcy przechodzi na zamawiającego.
         $naj = null;

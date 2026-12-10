@@ -439,11 +439,21 @@ function gielda_podaz(): array
     return $w;
 }
 
+// Co z mapy porusza kursem spółki (instancje): [[opis, mnożnik], …] albo null.
+function gielda_wyniki_spolki(array $i): ?array
+{
+    if (($i['rodzaj'] ?? '') !== 'spolka' || !function_exists('ttd_gielda_wyniki')) return null;
+    $w = ttd_gielda_wyniki()[$i['symbol']] ?? null;
+    return $w ? ['mnoznik' => $w['mnoznik'], 'czynniki' => $w['czynniki']] : null;
+}
+
 function gielda_krok(float $poprzedni, array $i, array $g, string $dzien, ?array $wydarzenia = null): float
 {
     $u = $g['ustawienia'];
     $w = wydarzenia_wplyw(gielda_obiekt($i, $g['gieldy']), $dzien, $wydarzenia);
     $f = max(0.01, (float) $i['cena']) * $w['mnoznik'] * (gielda_podaz()[$i['symbol']] ?? 1.0);
+    // Instancje: spółka idzie za wynikami z mapy — sprzedaż statków, tani metal, zysk floty (api/ttd_swiat.php).
+    if (($i['rodzaj'] ?? '') === 'spolka' && function_exists('ttd_gielda_wyniki')) $f *= ttd_gielda_wyniki()[$i['symbol']]['mnoznik'] ?? 1.0;
     $sigma = (float) ($i['zmiennosc'] ?? ($i['rodzaj'] === 'towar' ? $u['zmiennosc_towar'] : $u['zmiennosc_spolka']));
     $x = log($poprzedni) + (float) $u['powrot'] * (log($f) - log($poprzedni)) + $sigma * $w['niepewnosc'] * gielda_eps($i['symbol'], $dzien);
     return round(max(0.01, exp($x)), 2);
@@ -602,7 +612,7 @@ function obsluz_gielda(string $akcja, bool $post): void
                 $ostatni = (float)end($c);
                 $poprzedni = (float)($c[count($c)-2] ?? $ostatni);
                 $lista[] = array_diff_key($i, ['cena'=>1, 'zmiennosc'=>1, 'katalog_id'=>1, 'firma_id'=>1]) + [
-                    'kurs'=>$ostatni, 'poprzedni'=>$poprzedni, 'seria'=>array_slice($c, -30),
+                    'kurs'=>$ostatni, 'poprzedni'=>$poprzedni, 'seria'=>array_slice($c, -30), 'wyniki'=>gielda_wyniki_spolki($i),
                 ];
             }
             odpowiedz(['dzien'=>date('Y-m-d', czas_teraz()), 'gieldy'=>$gieldy, 'instrumenty'=>$lista,
@@ -618,7 +628,7 @@ function obsluz_gielda(string $akcja, bool $post): void
                 if (($i['notowana'] ?? true) !== true && empty($portfel['pozycje'][$i['symbol']])) continue;
                 $c = $not[$i['symbol']]['c'] ?? [(float) $i['cena']];
                 $lista[] = array_diff_key($i, ['cena' => 1, 'zmiennosc' => 1]) + [
-                    'kurs' => end($c), 'poprzedni' => $c[count($c) - 2] ?? end($c), 'seria' => array_slice($c, -30),
+                    'kurs' => end($c), 'poprzedni' => $c[count($c) - 2] ?? end($c), 'seria' => array_slice($c, -30), 'wyniki' => gielda_wyniki_spolki($i),
                 ];
             }
             $bank = wczytaj('bank', bank_pusty());

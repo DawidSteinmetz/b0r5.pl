@@ -1065,6 +1065,11 @@ html.z-tlem #ekran::before {
 .gielda-wykres { margin: 8px 0; }
 .gielda-statystyki { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 .gielda-statystyki div { display: grid; gap: 2px; }
+/* Co porusza kursem spółki (instancje): opis z lewej, mnożnik z prawej. */
+.gielda-wyniki { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linia); }
+.gielda-wyniki-linia { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+.gielda-wyniki-linia span { color: var(--tekst-slaby); }
+.gielda-wyniki-linia b { font-weight: normal; white-space: nowrap; }
 .wykres { width: 100%; display: block; }
 .wykres-maly { width: 90px; height: 28px; display: block; }
 .wykres-linia { fill: none; stroke-width: 1.6; stroke: var(--tekst-slaby); }

@@ -164,6 +164,13 @@ export default {
         h('button' + (zakres === dni ? '.aktywna' : ''), { onclick: () => pokazZakres(dni) }, t))));
       pokazZakres(30);
 
+      // Instancje (hololink_i1): kurs spółki idzie za wynikami z mapy — każdy czynnik w jednej linii z mnożnikiem.
+      const wyniki = i.wyniki?.czynniki?.length ? h('div.gielda-wyniki',
+        h('div.rzad', h('b.rozpycha', 'Co porusza kursem'), h('span.maly-tekst', `wartość godziwa ×${i.wyniki.mnoznik.toFixed(2).replace('.', ',')}`)),
+        ...i.wyniki.czynniki.map(([opis, m]) => h('div.gielda-wyniki-linia', h('span', opis),
+          h('b.zmiana' + (m > 1.005 ? '.plus' : m < 0.995 ? '.minus' : ''), `×${m.toFixed(2).replace('.', ',')}`))),
+        h('p.slaby.maly-tekst', 'Wynika z mapy: statki kupowane w stoczniach spółki, metal dowieziony do jej stoczni, zysk jej floty. Kurs dochodzi do tego poziomu w kilka dni.')) : null;
+
       // Zlecenie: ilość → podsumowanie → zatwierdzenie.
       const ilosc = h('input', { type: 'number', min: 1, step: 1, value: 1, inputmode: 'numeric' });
       const podsumowanie = h('div.slaby.maly-tekst');
@@ -215,7 +222,7 @@ export default {
         h('div.rzad', h('div.rozpycha', h('h2', { style: 'margin:0' }, i.nazwa),
           h('div.slaby.maly-tekst', `${symbolKrotki(i.symbol)} · ${i.rodzaj === 'spolka' ? 'spółka' : 'towar'} · ${i.kategoria} · ${nazwaGieldy(i.gielda)}${i.pochodzenie ? ' · ' + i.pochodzenie : ''}`)),
           h('div', { style: 'text-align:right' }, h('div.gielda-duzy-kurs', kurs(i.kurs)), h('div.maly-tekst', zmiana(i.kurs, i.poprzedni), h('span.slaby', ` za ${i.jednostka}`)))),
-        przyciski, miejsce, opis,
+        przyciski, miejsce, opis, wyniki,
         h('p.slaby.maly-tekst', 'Publiczne notowanie. Zaloguj się, aby składać zlecenia.'));
 
       return h('div',
@@ -223,7 +230,7 @@ export default {
           h('div.rzad', h('div.rozpycha', h('h2', { style: 'margin:0' }, `${i.nazwa}`),
             h('div.slaby.maly-tekst', `${symbolKrotki(i.symbol)} · ${i.rodzaj === 'spolka' ? 'spółka' : 'towar'}${i.notowana === false ? ' · poza giełdą' : ` · ${i.kategoria} · ${nazwaGieldy(i.gielda)}`}${i.pochodzenie ? ' · ' + i.pochodzenie : ''}`)),
             h('div', { style: 'text-align:right' }, h('div.gielda-duzy-kurs', kurs(i.kurs)), h('div.maly-tekst', zmiana(i.kurs, i.poprzedni), h('span.slaby', ` za ${i.jednostka}`)))),
-          przyciski, miejsce, opis),
+          przyciski, miejsce, opis, wyniki),
         h('div.panel',
           h('h2', 'Zlecenie'),
           poz ? h('p.slaby.maly-tekst', `W portfelu: ${poz.ilosc} ${i.jednostka} · wartość ${kr(Math.round(poz.ilosc * i.kurs))}`) : null,

@@ -39,6 +39,8 @@ const PARY = [
   ['· bank księguje…', '· bank is booking…'],
   ['Pożycz', 'Borrow'],
   ['Spłać', 'Repay'],
+  ['Co porusza kursem', 'What moves the price'],
+  ['Wynika z mapy: statki kupowane w stoczniach spółki, metal dowieziony do jej stoczni, zysk jej floty. Kurs dochodzi do tego poziomu w kilka dni.', 'Driven by the map: ships bought at the company’s shipyards, metal delivered to them and its fleet’s profit. The price moves to this level over a few days.'],
   ['Ukryj zegar', 'Hide clock'],
   ['Pokaż zegar', 'Show clock'],
   ['Wycisz', 'Mute'],

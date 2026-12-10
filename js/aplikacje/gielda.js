@@ -25,8 +25,12 @@ const data = (od, i) => {
 };
 const dzien = (d) => `${String(d.getDate()).padStart(2, '0')}|${String(d.getMonth() + 1).padStart(2, '0')}`;
 
+// Data z rokiem kalendarza gry: 01|01|00 = 1 stycznia 2010.
+const dzienRok = (d) => `${dzien(d)}|${String(d.getFullYear() - 2010).padStart(2, '0')}`;
+
 // Wykres liniowy w SVG. Kolor: zielony, gdy kurs wzrósł w całym okresie, czerwony, gdy spadł.
-function wykres(ceny, { wys = 160, maly = false } = {}) {
+// skala: [min, max] wspólne dla kilku wykresów obok siebie (zakres „Od Proklamacji” z przerwą).
+function wykres(ceny, { wys = 160, maly = false, skala = null } = {}) {
   const svg = document.createElementNS(SVG, 'svg');
   const W = 300, H = 100;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -34,7 +38,7 @@ function wykres(ceny, { wys = 160, maly = false } = {}) {
   svg.classList.add(maly ? 'wykres-maly' : 'wykres');
   if (!maly) svg.style.height = wys + 'px';
   if (ceny.length < 2) return svg;
-  const min = Math.min(...ceny), max = Math.max(...ceny);
+  const [min, max] = skala || [Math.min(...ceny), Math.max(...ceny)];
   const zakres = max - min || 1;
   const pkt = ceny.map((c, i) => [i / (ceny.length - 1) * W, H - 4 - (c - min) / zakres * (H - 8)]);
   const linia = pkt.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
@@ -51,6 +55,25 @@ function wykres(ceny, { wys = 160, maly = false } = {}) {
   pl.setAttribute('vector-effect', 'non-scaling-stroke');
   svg.append(pl);
   return svg;
+}
+
+// „Od Proklamacji”: odcinki kursu (retrospekcja, ostatnie lata) w jednej skali, między nimi przerwa bez danych.
+// Szerokość odcinka według liczby punktów, przerwa stałej szerokości (lat bez danych nie rysuje się w skali).
+function wykresOdcinkow(segmenty, wys = 200) {
+  const wszystkie = segmenty.flatMap((s) => s.ceny);
+  const skala = [Math.min(...wszystkie), Math.max(...wszystkie)];
+  const kolor = wszystkie.at(-1) >= wszystkie[0] ? 'plus' : 'minus';
+  const el = h('div.gielda-odcinki');
+  segmenty.forEach((s, n) => {
+    if (n) el.append(h('div.gielda-przerwa', { style: `height:${wys}px` }, h('span', 'brak zagregowanych danych')));
+    const koniec = data(s.od, (s.ceny.length - 1) * (s.krok || 1));
+    const svg = wykres(s.ceny, { wys, skala });
+    svg.querySelectorAll('.plus, .minus').forEach((x) => x.classList.replace(x.classList.contains('plus') ? 'plus' : 'minus', kolor));
+    el.append(h('div.gielda-odcinek', { style: `flex-grow:${s.ceny.length}` },
+      s.etykieta ? h('div.slaby.maly-tekst.gielda-odcinek-nazwa', s.etykieta) : null, svg,
+      h('div.wykres-os.slaby.maly-tekst', h('span', dzienRok(data(s.od, 0))), h('span', dzienRok(koniec)))));
+  });
+  return el;
 }
 
 export default {
@@ -146,6 +169,21 @@ export default {
             h('div', h('span.slaby', 'Średnia'), h('b', kurs(ceny.reduce((a, b) => a + b, 0) / ceny.length))));
           return;
         }
+        if (dni === 'proklamacja') {
+          try {
+            const n = await api('gielda_notowania', undefined, { s: i.symbol, od: 'proklamacja' });
+            const seg = (n.segmenty || []).filter((s) => s.ceny.length > 1);
+            if (!seg.length) { wyczysc(miejsce).append(h('p.slaby.maly-tekst', 'Brak notowań od Proklamacji.')); wyczysc(opis); return; }
+            const ceny = seg.flatMap((s) => s.ceny);
+            wyczysc(miejsce).append(wykresOdcinkow(seg));
+            wyczysc(opis).append(
+              h('div', h('span.slaby', 'Zmiana'), zmiana(ceny.at(-1), ceny[0])),
+              h('div', h('span.slaby', 'Minimum'), h('b', kurs(Math.min(...ceny)))),
+              h('div', h('span.slaby', 'Maksimum'), h('b', kurs(Math.max(...ceny)))),
+              h('div', h('span.slaby', 'Średnia'), h('b', kurs(ceny.reduce((a, b) => a + b, 0) / ceny.length))));
+          } catch (e) { pokaz(e.message); }
+          return;
+        }
         try {
           const n = await api('gielda_notowania', undefined, { s: i.symbol, dni });
           wyczysc(miejsce).append(wykres(n.ceny, { wys: 200 }),
@@ -160,7 +198,7 @@ export default {
           pokaz(e.message);
         }
       };
-      const rysujPrzyciski = () => wyczysc(przyciski).append(...(ctx.gosc ? [] : [[30, '30 dni'], [90, '90 dni'], [365, 'Rok'], [730, '2 lata']].map(([dni, t]) =>
+      const rysujPrzyciski = () => wyczysc(przyciski).append(...(ctx.gosc ? [] : [[30, '30 dni'], [90, '90 dni'], [365, 'Rok'], [730, '2 lata'], ['proklamacja', 'Od Proklamacji']].map(([dni, t]) =>
         h('button' + (zakres === dni ? '.aktywna' : ''), { onclick: () => pokazZakres(dni) }, t))));
       pokazZakres(30);
 

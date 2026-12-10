@@ -1079,6 +1079,14 @@ html.z-tlem #ekran::before {
 .wykres-pole.plus { fill: var(--ok); }
 .wykres-pole.minus { fill: var(--zly); }
 .wykres-os { display: flex; justify-content: space-between; margin-top: 4px; }
+/* Zakres „Od Proklamacji”: odcinki kursu w jednej skali, między nimi przerwa bez danych. */
+.gielda-odcinki { display: flex; align-items: flex-end; gap: 0; }
+.gielda-odcinek { flex-basis: 0; min-width: 40px; }
+.gielda-odcinek-nazwa { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gielda-przerwa { flex: 0 0 54px; margin-bottom: 20px; display: flex; align-items: center; justify-content: center;
+  border-left: 1px dashed var(--linia); border-right: 1px dashed var(--linia);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.04) 6px 12px); }
+.gielda-przerwa span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; color: var(--tekst-slaby); text-align: center; line-height: 1.2; }
 .przewijana { overflow-x: auto; }
 @media (max-width: 640px) {
   .gielda-wiersz { grid-template-columns: 56px minmax(0, 1fr) auto; }

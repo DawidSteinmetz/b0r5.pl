@@ -299,6 +299,18 @@ function gielda_podmiot_uzytkownika(array $u): int
     $q = polaczenie_bazy()->prepare("SELECT p.podmiot_id FROM postacie p JOIN podmioty x ON x.id=p.podmiot_id WHERE x.typ='postac' AND x.nazwa=? LIMIT 1");
     $q->execute([(string)($u['postac'] ?? '')]);
     $id = $q->fetchColumn();
+    // Retrospekcja (instancja, np. „Od Proklamacji”): każdy gracz ma giełdę od razu — rekord postaci zakłada się sam.
+    if (!$id && instancja_kod() !== null) {
+        $db = polaczenie_bazy();
+        $nazwa = mb_substr(trim((string)($u['postac'] ?? '')) ?: (string)($u['login'] ?? 'gracz'), 0, 160);
+        $q->execute([$nazwa]);
+        $id = $q->fetchColumn();
+        if (!$id) {
+            $db->prepare("INSERT INTO podmioty (typ,nazwa,status) VALUES ('postac',?,'aktywny')")->execute([$nazwa]);
+            $id = (int)$db->lastInsertId();
+            $db->prepare("INSERT INTO postacie (podmiot_id,typ) VALUES (?,'postac')")->execute([$id]);
+        }
+    }
     if (!$id) blad('Ta postać nie ma jeszcze rekordu SQL. Powiąż postać w tabeli postacie przed użyciem giełdy.', 409);
     return (int)$id;
 }
@@ -436,6 +448,49 @@ function gielda_podaz(): array
         $q->execute([czas_teraz()]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) if ((float) $r['obrot'] > 0) $w[$r['s']] = max(0.8, min(1.25, 1 - 0.5 * (float) $r['zapas'] / (float) $r['obrot']));
     } catch (Throwable $e) { /* baza bez transportu */ }
+    return $w;
+}
+
+// ---------- zakres „Od Proklamacji” ----------
+// Kalendarz gry: 01|01|00 = 2010-01-01. W retrospekcji (instancja) — cała jej historia. W grze właściwej — historia
+// z retrospekcji, przerwa (lata bez zagregowanych danych) i ostatnie lata z kursów gry właściwej.
+const GIELDA_PROKLAMACJA = '2010-01-01';
+const GIELDA_PUNKTOW_SEGMENTU = 600;
+
+// Kursy instrumentu od $od w bazie $db: ['od' => data, 'krok' => dni między punktami, 'ceny' => […]] albo null.
+function gielda_seria_od(PDO $db, string $sym, string $od): ?array
+{
+    $q = $db->prepare('SELECT k.data, k.kurs FROM kursy_dzienne k JOIN instrumenty i ON i.id = k.instrument_id WHERE i.symbol = ? AND k.data >= ? ORDER BY k.data');
+    $q->execute([$sym, $od]);
+    $r = $q->fetchAll(PDO::FETCH_ASSOC);
+    if (count($r) < 2) return null;
+    $krok = (int) ceil(count($r) / GIELDA_PUNKTOW_SEGMENTU);
+    $ceny = [];
+    for ($i = 0; $i < count($r); $i += $krok) $ceny[] = (float) $r[$i]['kurs'];
+    return ['od' => (string) $r[0]['data'], 'krok' => $krok, 'ceny' => $ceny];
+}
+
+function gielda_od_proklamacji(string $sym): array
+{
+    if (instancja_kod() !== null) {
+        gielda_dociagnij();
+        $s = gielda_seria_od(polaczenie_bazy(), $sym, GIELDA_PROKLAMACJA);
+        return $s ? [$s + ['etykieta' => null]] : [];
+    }
+    $w = [];
+    $kody = array_keys(instancje_konfiguracja());
+    $kod = in_array('i1', $kody, true) ? 'i1' : ($kody[0] ?? null);
+    if ($kod !== null) {
+        try {
+            $s = gielda_seria_od(polaczenie_swiata((string) $kod), $sym, GIELDA_PROKLAMACJA);
+            if ($s) { $nazwa = instancja_opis((string) $kod)['nazwa']; $w[] = $s + ['etykieta' => $nazwa !== $kod ? $nazwa : 'Od Proklamacji']; }
+        } catch (Throwable $e) { /* retrospekcja niedostępna — zostają ostatnie lata */ }
+    }
+    $n = gielda_dociagnij()[$sym] ?? null;
+    if ($n && count($n['c']) >= 2) {
+        $krok = (int) ceil(count($n['c']) / GIELDA_PUNKTOW_SEGMENTU);
+        $w[] = ['od' => $n['od'], 'krok' => $krok, 'ceny' => array_values(array_filter($n['c'], fn($i) => $i % $krok === 0, ARRAY_FILTER_USE_KEY)), 'etykieta' => 'Ostatnie lata'];
+    }
     return $w;
 }
 
@@ -641,6 +696,10 @@ function obsluz_gielda(string $akcja, bool $post): void
         case 'gielda_notowania':
             wymagaj_logowania();
             $sym = (string) ($_GET['s'] ?? '');
+            if (($_GET['od'] ?? '') === 'proklamacja') {
+                if (!gielda_instrument($sym)) blad('Brak notowań tego instrumentu.', 404);
+                odpowiedz(['symbol' => $sym, 'segmenty' => gielda_od_proklamacji($sym)]);
+            }
             $dni = max(5, min(GIELDA_MAX_DNI, (int) ($_GET['dni'] ?? 90)));
             $instrument = gielda_instrument($sym);
             $n = $instrument && (($instrument['notowana'] ?? true) || !empty(gielda_portfel_sql(gielda_podmiot_uzytkownika(ja()))['pozycje'][$sym]))

@@ -485,14 +485,19 @@ function gielda_retro_pdo(): ?PDO
     try { return $kod !== null ? polaczenie_swiata($kod) : null; } catch (Throwable $e) { return null; }
 }
 
-// Dwa zakresy „Od Proklamacji” — do dziś gry właściwej i do dziś retrospekcji: [['id', 'do' => Y-m-d], …].
+// Zakres „Od Proklamacji” bieżącego świata: gracz w grze właściwej widzi go do jej dziś (teraz #1),
+// gracz w retrospekcji — do dziś retrospekcji (teraz #2). [['id', 'do' => Y-m-d]].
 function gielda_zakresy(): array
 {
-    $w = [['id' => 'wlasciwa', 'do' => date('Y-m-d', instancja_kod() !== null ? time() : czas_teraz())]];
-    if (instancja_kod() !== null) $retro = czas_teraz();
-    else $retro = ($p = gielda_retro_pdo()) ? (zegar_wczytaj($p)['teraz'] ?? null) : null;
-    if ($retro) $w[] = ['id' => 'retro', 'do' => date('Y-m-d', (int) $retro)];
-    return $w;
+    return [['id' => instancja_kod() !== null ? 'retro' : 'wlasciwa', 'do' => date('Y-m-d', czas_teraz())]];
+}
+
+// Dziś retrospekcji (jej zegar), także czytane z gry właściwej: Y-m-d albo null.
+function gielda_retro_dzis(): ?string
+{
+    if (instancja_kod() !== null) return date('Y-m-d', czas_teraz());
+    $t = ($p = gielda_retro_pdo()) ? (zegar_wczytaj($p)['teraz'] ?? null) : null;
+    return $t ? date('Y-m-d', (int) $t) : null;
 }
 
 // $do: 'retro' — kurs retrospekcji od 01|01|00 do jej dziś; 'wlasciwa' — ten sam odcinek, przerwa i ostatnie lata gry właściwej.
@@ -500,7 +505,7 @@ function gielda_od_proklamacji(string $sym, string $do = 'wlasciwa'): array
 {
     $w = [];
     if (instancja_kod() !== null) gielda_dociagnij();
-    $retroDo = array_column(gielda_zakresy(), 'do', 'id')['retro'] ?? '9999-12-31';
+    $retroDo = gielda_retro_dzis() ?? '9999-12-31';
     if (($p = gielda_retro_pdo()) && ($s = gielda_seria_od($p, $sym, GIELDA_PROKLAMACJA, $retroDo))) $w[] = $s + ['etykieta' => 'Od Proklamacji'];
     if ($do === 'retro') return $w ? [['etykieta' => null] + $w[0]] : [];
     if (instancja_kod() === null) {

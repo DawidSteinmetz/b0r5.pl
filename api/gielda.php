@@ -485,6 +485,23 @@ function gielda_retro_pdo(): ?PDO
     try { return $kod !== null ? polaczenie_swiata($kod) : null; } catch (Throwable $e) { return null; }
 }
 
+// Retrospekcja: kursy sprzed 01|01|00 (wojny klonów) nie istnieją dla graczy — notowania zaczynają się od Proklamacji.
+function gielda_przytnij(array $n): array
+{
+    if (instancja_kod() === null) return $n;
+    $pomin = max(0, (int) floor((strtotime(GIELDA_PROKLAMACJA) - strtotime($n['od'])) / 86400));
+    $pomin = min($pomin, max(0, count($n['c']) - 1));
+    if ($pomin) { $n['c'] = array_slice($n['c'], $pomin); $n['od'] = date('Y-m-d', strtotime($n['od'] . " +$pomin days")); }
+    return $n;
+}
+
+// Ile pełnych dni notowań ma świat: w retrospekcji od Proklamacji (przyciski 90 dni / rok / 2 lata pojawiają się, gdy ich dni minęły).
+function gielda_dni_danych(): int
+{
+    if (instancja_kod() === null) return GIELDA_MAX_DNI;
+    return max(0, (int) floor((czas_teraz() - strtotime(GIELDA_PROKLAMACJA . ' 00:00:00')) / 86400));
+}
+
 // Zakres „Od Proklamacji” bieżącego świata: gracz w grze właściwej widzi go do jej dziś (teraz #1),
 // gracz w retrospekcji — do dziś retrospekcji (teraz #2). [['id', 'do' => Y-m-d]].
 function gielda_zakresy(): array
@@ -693,7 +710,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             $lista = [];
             foreach ($g['instrumenty'] as $i) {
                 if (empty($i['notowana']) || !isset($widoczne[$i['gielda']])) continue;
-                $c = $historia[$i['symbol']]['c'] ?? [(float)$i['cena']];
+                $c = isset($historia[$i['symbol']]) ? gielda_przytnij($historia[$i['symbol']])['c'] : [(float)$i['cena']];
                 $ostatni = (float)end($c);
                 $poprzedni = (float)($c[count($c)-2] ?? $ostatni);
                 $lista[] = array_diff_key($i, ['cena'=>1, 'zmiennosc'=>1, 'katalog_id'=>1, 'firma_id'=>1]) + [
@@ -711,7 +728,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             $lista = [];
             foreach ($g['instrumenty'] as $i) {
                 if (($i['notowana'] ?? true) !== true && empty($portfel['pozycje'][$i['symbol']])) continue;
-                $c = $not[$i['symbol']]['c'] ?? [(float) $i['cena']];
+                $c = isset($not[$i['symbol']]) ? gielda_przytnij($not[$i['symbol']])['c'] : [(float) $i['cena']];
                 $lista[] = array_diff_key($i, ['cena' => 1, 'zmiennosc' => 1]) + [
                     'kurs' => end($c), 'poprzedni' => $c[count($c) - 2] ?? end($c), 'seria' => array_slice($c, -30), 'wyniki' => gielda_wyniki_spolki($i),
                 ];
@@ -720,7 +737,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             odpowiedz([
                 'dzien' => date('Y-m-d', czas_teraz()), 'gieldy' => $g['gieldy'], 'instrumenty' => $lista, 'prowizja' => $g['ustawienia']['prowizja'],
                 'portfel' => ['pozycje' => $portfel['pozycje'], 'historia' => array_slice(array_reverse($portfel['historia']), 0, 30)],
-                'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0, 'zakresy' => gielda_zakresy(),
+                'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0, 'zakresy' => gielda_zakresy(), 'dni_danych' => gielda_dni_danych(),
             ]);
 
         case 'gielda_notowania':
@@ -735,6 +752,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             $n = $instrument && (($instrument['notowana'] ?? true) || !empty(gielda_portfel_sql(gielda_podmiot_uzytkownika(ja()))['pozycje'][$sym]))
                 ? (gielda_dociagnij()[$sym] ?? null) : null;
             if (!$n) blad('Brak notowań tego instrumentu.', 404);
+            $n = gielda_przytnij($n);
             $c = array_slice($n['c'], -$dni);
             $od = date('Y-m-d', strtotime($n['od'] . ' +' . (count($n['c']) - count($c)) . ' days'));
             odpowiedz(['symbol' => $sym, 'od' => $od, 'ceny' => $c]);

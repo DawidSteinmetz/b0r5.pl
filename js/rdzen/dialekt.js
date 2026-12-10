@@ -4,6 +4,7 @@
 // i podmienia teksty oraz atrybuty title / aria-label / placeholder, które są w słowniku. Tłumaczy też napisy
 // rysowane na płótnie (fillText / strokeText / measureText) oraz okna alert / confirm / prompt.
 // Słownik: js/rdzen/dialekt_basic_kod.js (wygenerowany z napisów kodu: dokładne teksty i szablony z {0}, {1}…)
+// js/rdzen/dialekt_basic_dane.js (wygenerowany z napisów z bazy: towary, lokacje, gospodarka, giełda, śledztwa)
 // oraz js/rdzen/dialekt_basic.js (ręczne wpisy i wzory regex — mają pierwszeństwo).
 // Brak wpisu = tekst zostaje po polsku, więc słownik można uzupełniać stopniowo, bez ruszania aplikacji.
 // W kodzie można też tłumaczyć wprost: t('Tekst po polsku').
@@ -48,13 +49,14 @@ function dodajSzablon(pl, en) {
 }
 
 if (dialekt === 'basic') {
-  const [{ KOD_PARY, KOD_SZABLONY }, { BASIC, BASIC_WZORY }] = await Promise.all([
-    import('./dialekt_basic_kod.js'), import('./dialekt_basic.js'),
+  const [{ KOD_PARY, KOD_SZABLONY }, { DANE_PARY, DANE_WZORY, DANE_SZABLONY }, { BASIC, BASIC_WZORY }] = await Promise.all([
+    import('./dialekt_basic_kod.js'), import('./dialekt_basic_dane.js'), import('./dialekt_basic.js'),
   ]);
-  SLOWNIK = new Map(KOD_PARY);
+  SLOWNIK = new Map(DANE_PARY); // dane z bazy, potem napisy kodu, na końcu wpisy ręczne (nadpisują)
+  for (const [k, v] of KOD_PARY) SLOWNIK.set(k, v);
   for (const [k, v] of BASIC) SLOWNIK.set(norm(k), v);
-  WZORY = BASIC_WZORY;
-  for (const [pl, en] of KOD_SZABLONY) dodajSzablon(pl, en);
+  WZORY = [...BASIC_WZORY, ...DANE_WZORY];
+  for (const [pl, en] of [...KOD_SZABLONY, ...DANE_SZABLONY]) dodajSzablon(pl, en);
   const poWadze = (a, b) => b.waga - a.waga;
   for (const lista of KUBELKI.values()) lista.sort(poWadze);
   OGOLNE.sort(poWadze);
@@ -89,6 +91,11 @@ function przetlumacz(tekst, glebokosc = 0) {
   if (w === undefined && /[:.…]$/.test(n)) { // etykieta „Paliwo:” albo zdanie bez wpisu z kropką
     const bez = SLOWNIK.get(n.slice(0, -1));
     if (bez !== undefined) w = bez + n.at(-1);
+  }
+  if (w === undefined) { // „Żywność” w kodzie, „żywność” w bazie (i odwrotnie)
+    const p = n[0], q = p === p.toLowerCase() ? p.toUpperCase() : p.toLowerCase();
+    const inna = q !== p ? SLOWNIK.get(q + n.slice(1)) : undefined;
+    if (inna) w = (q === p.toUpperCase() ? inna[0].toLowerCase() : inna[0].toUpperCase()) + inna.slice(1);
   }
   return w ?? tekst;
 }

@@ -1676,6 +1676,18 @@ function ttd_uruchom(int $id, bool $odTeraz = false): void
     $bonusy = $kapitan['bonusy'] ?? null;
     $dolot = 0;
     $postoj = (string) ($statek['planeta'] ?? '');
+    // Statek stoi na B (np. pauza po rozładunku), a trasa ma ładunek powrotny: zaczyna od załadunku na B i leci z nim na A,
+    // bez pustego przelotu. Cykl ustawiony tak, jakby noga A → B właśnie się skończyła (noga 1, rozliczona wcześniej).
+    if (!$odTeraz && ttd_kol_powrot() && ttd_powrot($t) && $postoj !== '' && mb_strtolower($postoj) === mb_strtolower($t['b_nazwa'])) {
+        $cz = ttd_czasy_cyklu($t, $statek, $bonusy, czas_teraz());
+        $wstecz = (int) $cz['ladunek_s'] + (int) $cz['lot_s'] + (int) $cz['rozladunek_s'];
+        $kolLadunek = ttd_kol_rozladunek() ? ', ladunek_s = ' . (int) $cz['ladunek_s'] . ', rozladunek_s = ' . (int) $cz['rozladunek_s'] : '';
+        $kolDolot = ttd_kol_dolot() ? ', dolot_z = NULL, dolot_od_s = NULL' : '';
+        $db->prepare("UPDATE ttd_trasy SET status = 'aktywna', start_s = ?, obieg_s = ?, lot_s = ?{$kolLadunek}{$kolDolot}, noga = 1" . ttd_sql_powrot($cz)
+            . (ttd_kol_zatrzymaj() ? ", zatrzymaj_po = NULL, zatrzymaj_od_s = NULL" : "") . ", cykle_od_startu = 0, komunikat = ? WHERE id = ?")
+            ->execute([czas_teraz() - $wstecz, $cz['obieg_s'], $cz['lot_s'], "Statek stoi na {$t['b_nazwa']}: zaczyna od ładunku powrotnego.", $id]);
+        return;
+    }
     if (!$odTeraz && $postoj !== '' && mb_strtolower($postoj) !== mb_strtolower($t['a_nazwa'])) {
         $q = $db->prepare('SELECT x, y FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
         $q->execute([$postoj]);
@@ -1756,6 +1768,8 @@ function ttd_zatrzymaj(int $id, string $status = 'wstrzymana'): void
     $q->execute([$id]);
     $t = $q->fetch(PDO::FETCH_ASSOC);
     if (!$t) return;
+    // Statek zostaje tam, gdzie jest (w locie — w porcie, do którego leci), a nie wraca od razu na A.
+    if ($t['status'] === 'aktywna') $t['a_nazwa'] = ttd_port_statku((string) $t['firma_id'], (string) $t['statek_id'], czas_teraz()) ?: $t['a_nazwa'];
     $db->prepare('UPDATE ttd_trasy SET status = ?, start_s = NULL' . (ttd_kol_powrot() ? ', noga = 0' : '') . (ttd_kol_zatrzymaj() ? ', zatrzymaj_po = NULL, zatrzymaj_od_s = NULL' : '') . ' WHERE id = ?')->execute([$status, $id]);
     if ($t['status'] === 'aktywna') ttd_statek_postoj($t['firma_id'], $t['statek_id'], $t['a_nazwa']);
 }

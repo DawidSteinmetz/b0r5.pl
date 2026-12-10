@@ -4686,7 +4686,6 @@ export const KOD_SZABLONY = [
 ["Pochylnie: {0} z {1} zajęte{2}","Slipways: {0} of {1} occupied{2}"],
 ["pożycz {0}","borrow {0}"],
 ["wartość godziwa ×{0}","fair value ×{0}"],
-["Od Proklamacji do {0}","Since the Proclamation to {0}"],
 ["Produkowane na {0}","Produced on {0}"],
 ["Przejdź do stoczni {0}","Go to shipyard {0}"],
 ["przeładunek {0} t/h","transshipment {0} t/h"],

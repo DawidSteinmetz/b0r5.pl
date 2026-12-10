@@ -209,7 +209,7 @@ export default {
           pokaz(e.message);
         }
       };
-      const rysujPrzyciski = () => wyczysc(przyciski).append(...(ctx.gosc ? [] : [[30, '30 dni'], [90, '90 dni'], [365, 'Rok'], [730, '2 lata'], ...(d.zakresy || [{ id: 'wlasciwa' }]).map((z) => [z.id, z.do ? `Od Proklamacji do ${dzienRok(new Date(z.do + 'T12:00:00'))}` : 'Od Proklamacji'])].map(([dni, t]) =>
+      const rysujPrzyciski = () => wyczysc(przyciski).append(...(ctx.gosc ? [] : [[30, '30 dni'], [90, '90 dni'], [365, 'Rok'], [730, '2 lata'], ...(d.zakresy || [{ id: 'wlasciwa' }]).map((z) => [z.id, 'Od Proklamacji do teraz'])].map(([dni, t]) =>
         h('button' + (zakres === dni ? '.aktywna' : ''), { onclick: () => pokazZakres(dni) }, t))));
       pokazZakres(30);
 

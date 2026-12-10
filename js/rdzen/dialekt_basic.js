@@ -43,6 +43,7 @@ const PARY = [
   ['brak zagregowanych danych', 'no aggregated data'],
   ['Ostatnie lata', 'Recent years'],
   ['Od Proklamacji', 'Since the Proclamation'],
+  ['Od Proklamacji do teraz', 'Since the Proclamation until now'],
   ['Brak notowań od Proklamacji.', 'No quotes since the Proclamation.'],
   ['Wynika z mapy: statki kupowane w stoczniach spółki, metal dowieziony do jej stoczni, zysk jej floty. Kurs dochodzi do tego poziomu w kilka dni.', 'Driven by the map: ships bought at the company’s shipyards, metal delivered to them and its fleet’s profit. The price moves to this level over a few days.'],
   ['Ukryj zegar', 'Hide clock'],

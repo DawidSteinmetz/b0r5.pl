@@ -68,6 +68,7 @@ if (dialekt === 'basic') {
 
 const PAMIEC = new Map();
 const LITERA = /[A-Za-zÀ-ž]/;
+const POLSKIE = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(i|w|z|na|do|dla|od|pusty|pełny)\b/i; // kawałek, który pewnie jest jeszcze po polsku
 
 function zSzablonu(lista, tekst, glebokosc) {
   if (!lista) return undefined;
@@ -87,9 +88,21 @@ function przetlumacz(tekst, glebokosc = 0) {
   let w = SLOWNIK.get(n);
   if (w !== undefined) return w;
   for (const [wzor, zamiana] of WZORY) if (wzor.test(n)) return n.replace(wzor, zamiana);
+  // Napis sklejony z kawałków „statek · ładunek”, „100 pc · 326 lś”: każdy kawałek osobno, zanim szablon
+  // z krótkim stałym tekstem złapie całość („{0} myśliwców TIE”).
+  let kawalki;
+  if (glebokosc < 3 && n.includes(' · ')) {
+    const czesci = n.split(' · ');
+    const po = czesci.map((c) => przetlumacz(c, glebokosc + 1));
+    if (po.some((c, i) => c !== czesci[i])) {
+      kawalki = po.join(' · ');
+      if (po.every((c, i) => c !== czesci[i] || !POLSKIE.test(c))) return kawalki;
+    }
+  }
   w = zSzablonu(KUBELKI.get(n.slice(0, 3)), n, glebokosc)
     ?? zSzablonu(KUBELKI.get('$' + n.slice(-3)), n, glebokosc)
     ?? zSzablonu(OGOLNE, n, glebokosc);
+  if (kawalki && (w === undefined || POLSKIE.test(w))) return kawalki; // szablon zostawił polski — kawałki lepsze
   if (w === undefined && /[:.…]$/.test(n)) { // etykieta „Paliwo:” albo zdanie bez wpisu z kropką
     const bez = SLOWNIK.get(n.slice(0, -1));
     if (bez !== undefined) w = bez + n.at(-1);
@@ -99,7 +112,14 @@ function przetlumacz(tekst, glebokosc = 0) {
     const inna = q !== p ? SLOWNIK.get(q + n.slice(1)) : undefined;
     if (inna) w = (q === p.toUpperCase() ? inna[0].toLowerCase() : inna[0].toUpperCase()) + inna.slice(1);
   }
-  return w ?? tekst;
+  if (w === undefined && glebokosc < 3) { // „YT-1300 (lekki frachtowiec)”: nazwa i opis w nawiasie osobno
+    const m = /^(.+?) \(([^()]+)\)$/.exec(n);
+    if (m) {
+      const opis = przetlumacz(m[2], glebokosc + 1);
+      if (opis !== m[2]) w = `${przetlumacz(m[1], glebokosc + 1)} (${opis})`;
+    }
+  }
+  return w ?? kawalki ?? tekst;
 }
 
 // Tłumaczenie jednego tekstu. Białe znaki na brzegach zostają.

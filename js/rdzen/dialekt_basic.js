@@ -236,6 +236,25 @@ const PARY = [
   ['Średnia orbita', 'Medium orbit'],
   ['Bliska orbita', 'Low orbit'],
   ['Krawędź układu', 'System edge'],
+  // ---------- mapa: statki w locie (nazwa · ładunek) i opisy modeli w nawiasie ----------
+  ['pusty', 'empty'],
+  ['pełny', 'full'],
+  ['kuter patrolowy', 'patrol cutter'],
+  ['lekki frachtowiec', 'light freighter'],
+  ['uzbrojony frachtowiec', 'armed freighter'],
+  ['uzbrojony transportowiec', 'armed transport'],
+  ['transportowiec', 'transport'],
+  ['transportowiec modułowy', 'modular transport'],
+  ['transportowiec średni', 'medium transport'],
+  ['barka towarowa', 'cargo barge'],
+  ['krążownik transportowy', 'transport cruiser'],
+  ['krążownik masowy', 'bulk cruiser'],
+  ['masowiec koreliański', 'Corellian bulk freighter'],
+  ['podzespoły i sekcje myśliwców TIE', 'TIE fighter components and sections'],
+  ['zbliżenie maks. · 1:1', 'max zoom · 1:1'],
+  ['lommit', 'lommite'],
+  ['transpastal', 'transparisteel'],
+  ['karwanium', 'carvanium'],
 ];
 
 export const BASIC = new Map(PARY);
@@ -252,4 +271,7 @@ export const BASIC_WZORY = [
   [/^Od planety (.+)$/, 'From planet $1'],
   [/^Flota (.+)$/, 'Fleet $1'],
   [/^Klucz (\d+)$/, 'Flight $1'],
+  [/^([\d  ,.]+) lś$/, '$1 ly'],                                   // skala mapy: lata świetlne
+  [/^1 px = (\d+),(\d+) (\S+)$/, '1 px = $1.$2 $3'],                // przecinek dziesiętny → kropka
+  [/^YT-1300 nr (\d+)$/, 'YT-1300 no. $1'],
 ];

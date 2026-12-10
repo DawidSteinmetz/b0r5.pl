@@ -3,11 +3,12 @@
 -- NIE DA SIĘ COFNĄĆ. Najpierw kopia: phpMyAdmin → hololink_i1 → Eksport.
 -- Kasuje: firmy i floty transportowe, rachunki bankowe (także prywatne), trasy, kursy, zapasy, rozwój planet, rankingi,
 --   kapitanów i szpiegów, misje i raporty wywiadu, portfele i notowania giełdy, archiwum cen, powiadomienia, wydarzenia
---   i komunikaty holonetu, ładownie, łączność statków, skoki, patrole, desanty, naprawy, starcia i bitwy w toku.
+--   i komunikaty holonetu, ładownie, łączność statków, skoki, patrole, desanty (rozkazy, grupy, XP drużyn, skany),
+--   naprawy, starcia i bitwy w toku.
 -- Zostają: konta (są w hololink), karty postaci, mapa, szlaki, odkrycia, rynki, towary, spółki, skrzynki, dokumenty,
 --   kanały, kalendarz sesji i okręty na mapie (tam, gdzie stoją; przerwany skok zostawia okręt w miejscu startu).
 -- Zabezpieczenia: w bazie gry właściwej (są w niej konta, nie ma zegara) przerywa z błędem i nic nie kasuje.
--- Wymaga wykonanych 063 i 064 (dokumenty świata w tabelach, bez datapad_dane); inaczej przerywa i nic nie kasuje.
+-- Działa przed 063, między 063 a 064 i po 064: czyści dokumenty świata w tabelach i w datapad_dane, jeśli jeszcze jest.
 
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -29,11 +30,17 @@ CREATE PROCEDURE p_047_reset()
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
-  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('datapad_dane', 'dane_reszta', 'uzytkownicy')) <> 2
-     OR (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datapad_dane') > 0 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Najpierw wykonaj 063 i 064 (dane w tabelach, bez datapad_dane). Nic nie skasowano.';
+  -- Konta graczy są tylko w bazie gry właściwej: w tabeli uzytkownicy (po 063) albo w dokumencie datapad_dane (przed 064).
+  SET @konta_047 = 0;
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'uzytkownicy') > 0 THEN
+    SET @sql_047 = 'SELECT COUNT(*) INTO @konta_047 FROM uzytkownicy';
+    PREPARE z_047 FROM @sql_047; EXECUTE z_047; DEALLOCATE PREPARE z_047;
   END IF;
-  IF (SELECT COUNT(*) FROM instancja_zegar WHERE id = 1) = 0 OR (SELECT COUNT(*) FROM uzytkownicy) > 0 THEN
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datapad_dane') > 0 THEN
+    SET @sql_047 = 'SELECT @konta_047 + COUNT(*) INTO @konta_047 FROM datapad_dane WHERE nazwa = ''uzytkownicy''';
+    PREPARE z_047 FROM @sql_047; EXECUTE z_047; DEALLOCATE PREPARE z_047;
+  END IF;
+  IF (SELECT COUNT(*) FROM instancja_zegar WHERE id = 1) = 0 OR @konta_047 > 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'To nie jest baza hololink_i1. Nic nie skasowano.';
   END IF;
 
@@ -82,6 +89,10 @@ BEGIN
   CALL p_047_wyczysc('okrety_lot_nad');
   CALL p_047_wyczysc('okrety_lot_reczny');
   CALL p_047_wyczysc('okrety_alarmy');
+  CALL p_047_wyczysc('oddzialy_skany');
+  CALL p_047_wyczysc('oddzialy_xp');
+  CALL p_047_wyczysc('desanty_grupy');
+  CALL p_047_wyczysc('desanty_rozkazy');
   CALL p_047_wyczysc('desanty');
   CALL p_047_wyczysc('stocznia_naprawy');
   CALL p_047_wyczysc('starcia');
@@ -126,7 +137,15 @@ BEGIN
   CALL p_047_wyczysc('kokpit_reaktor');
   CALL p_047_wyczysc('kandydaci_pula');
   CALL p_047_wyczysc('kandydaci_statystyki');
-  DELETE FROM dane_reszta WHERE tabela IN ('firmy_graczy', 'firmy_graczy_czlonkowie', 'firmy_flota', 'firmy_budynki', 'firmy_zaloga', 'firmy_szlaki', 'firmy_magazyn', 'firmy_pojazdy', 'firmy_zaklady', 'firmy_misje', 'firmy_cele', 'bank_konta', 'bank_transakcje', 'bank_odbiorcy_konta', 'bank_odbiorcy', 'bank_dochody', 'ttd_swiat', 'ttd_stocznie', 'ttd_stocznie_budowa', 'ttd_stocznie_kolejka', 'ttd_wlasciciele', 'ttd_wlasciciele_statki', 'ttd_rynek_statkow', 'ttd_historia', 'ttd_historia_wartosci', 'lacznosc_kontrola', 'lacznosc_kontrola_wiadomosci', 'ladownie_okretow', 'ladownie_rzeczy', 'wydarzenia_mg', 'wydarzenia_mg_skutki', 'wydarzenia_mg_wyslane', 'holonet_wpisy', 'morale_okretow', 'morale_grup', 'kokpit_oslony', 'kokpit_reaktor', 'kandydaci_pula', 'kandydaci_statystyki', '#firmy', '#bank', '#ttd_swiat', '#lacznosc', '#ladownie', '#wydarzenia', '#holonet', '#morale', '#kokpit_oslony', '#kokpit_reaktor', '#kandydaci');
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dane_reszta') > 0 THEN
+    SET @sql_047 = 'DELETE FROM dane_reszta WHERE tabela IN (''firmy_graczy'', ''firmy_graczy_czlonkowie'', ''firmy_flota'', ''firmy_budynki'', ''firmy_zaloga'', ''firmy_szlaki'', ''firmy_magazyn'', ''firmy_pojazdy'', ''firmy_zaklady'', ''firmy_misje'', ''firmy_cele'', ''bank_konta'', ''bank_transakcje'', ''bank_odbiorcy_konta'', ''bank_odbiorcy'', ''bank_dochody'', ''ttd_swiat'', ''ttd_stocznie'', ''ttd_stocznie_budowa'', ''ttd_stocznie_kolejka'', ''ttd_wlasciciele'', ''ttd_wlasciciele_statki'', ''ttd_rynek_statkow'', ''ttd_historia'', ''ttd_historia_wartosci'', ''lacznosc_kontrola'', ''lacznosc_kontrola_wiadomosci'', ''ladownie_okretow'', ''ladownie_rzeczy'', ''wydarzenia_mg'', ''wydarzenia_mg_skutki'', ''wydarzenia_mg_wyslane'', ''holonet_wpisy'', ''morale_okretow'', ''morale_grup'', ''kokpit_oslony'', ''kokpit_reaktor'', ''kandydaci_pula'', ''kandydaci_statystyki'', ''#firmy'', ''#bank'', ''#ttd_swiat'', ''#lacznosc'', ''#ladownie'', ''#wydarzenia'', ''#holonet'', ''#morale'', ''#kokpit_oslony'', ''#kokpit_reaktor'', ''#kandydaci'')';
+    PREPARE z_047 FROM @sql_047; EXECUTE z_047; DEALLOCATE PREPARE z_047;
+  END IF;
+  -- Przed 064: te same dokumenty mogą jeszcze leżeć w datapad_dane (serwer przeniósłby je z powrotem do tabel).
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datapad_dane') > 0 THEN
+    SET @sql_047 = 'DELETE FROM datapad_dane WHERE nazwa IN (''firmy'', ''bank'', ''ttd_swiat'', ''lacznosc'', ''ladownie'', ''wydarzenia'', ''holonet'', ''morale'', ''kokpit_oslony'', ''kokpit_reaktor'', ''kandydaci'')';
+    PREPARE z_047 FROM @sql_047; EXECUTE z_047; DEALLOCATE PREPARE z_047;
+  END IF;
 
   -- 01|01|00 00:00 (01.01.2010 00:00 Europe/Warsaw), x60, po dogonieniu dzisiaj x1. Zarządca czasu bez zmian.
   UPDATE instancja_zegar SET realny_utc = UTC_TIMESTAMP(), wirtualny_utc = '2009-12-31 23:00:00', tempo = 60, wstrzymany = 0, dogania = 1 WHERE id = 1;

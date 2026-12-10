@@ -1422,6 +1422,10 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-uwaga-zla { margin-top: 4px; color: #ff8b78; }
 .mapa-ttd-uwaga-ok { margin-top: 4px; color: var(--ok, #3ddc84); }
 
+/* Kredyt firmy (OPEN TTD): wiersz „Pożycz” i wiersz „Spłać”, po dwa przyciski kwot. */
+.mapa-ttd-kredyt-przyciski { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 6px; align-items: center; margin-top: 6px; }
+.mapa-ttd-kredyt-przyciski .przycisk { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+
 /* Kapitan premium (OPEN TTD). */
 .mapa-ttd-premium { color: #ffd166; }
 

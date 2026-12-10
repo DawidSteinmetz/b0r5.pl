@@ -1014,22 +1014,41 @@ export function utworzTTD(m) {
   // Karta firmy w zakładkach: Finanse i Kapitanowie (ostatnio wybrana zostaje); statki i trasy ma zakładka Statki.
   function kartaFirmy(f, d) {
     const info = h('div');
-    const kredyt = async (zmiana) => {
-      try { await api('ttd_kredyt', { firma_id: f.id, zmiana }); otworzFirme(); } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
+    // Kredyt bez przeładowania panelu: liczby zmieniają się od razu po kliknięciu, żądania idą do banku po kolei,
+    // więc można klikać szybko. Odmowa banku cofa tylko tę jedną transzę.
+    let wToku = 0, kolejka = Promise.resolve();
+    const kredyt = (zmiana) => {
+      wyczysc(info);
+      wToku += zmiana;
+      odswiezFinanse();
+      kolejka = kolejka.then(async () => {
+        try {
+          const r = await api('ttd_kredyt', { firma_id: f.id, zmiana });
+          const nowa = r.firmy?.find((x) => x.id === f.id);
+          if (nowa) { f.saldo = nowa.saldo; f.kredyt = nowa.kredyt; }
+        } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
+        wToku -= zmiana;
+        odswiezFinanse();
+      });
     };
+    const odswiezFinanse = () => { if (zakladkaFirmy === 'finanse') wyczysc(tresc).append(widoki.finanse()); };
     const wartoscFloty = f.flota.filter((x) => !x.najem).reduce((s, x) => s + (d.katalog.find((k) => k.kod === x.klasa)?.cena_kr || 0), 0);
     const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Kapitanowie ze statkami']];
     const pasekZakladek = h('div.mapa-ttd-zakladki');
     const tresc = h('div.mapa-ttd-zakladka');
     const widoki = {
-      finanse: () => h('div',
+      finanse: () => {
+        const saldo = f.saldo + wToku, dlug = f.kredyt + wToku, krok = d.kredyt.krok;
+        const pozycz = (n) => h('button.przycisk.maly.drugi', { type: 'button', disabled: dlug + n * krok > d.kredyt.maks, onclick: () => kredyt(n * krok) }, kwota(n * krok));
+        const splac = (n) => h('button.przycisk.maly.drugi', { type: 'button', disabled: dlug < n * krok || saldo < n * krok, onclick: () => kredyt(-n * krok) }, kwota(n * krok));
+        return h('div',
         h('table.tabela.mapa-ttd-kalk',
-          h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(f.saldo)))),
-          h('tr', h('th', 'Kredyt'), h('td', kwota(f.kredyt), h('div.rzad', { style: 'gap:4px;margin-top:4px;flex-wrap:wrap' },
-            h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt + d.kredyt.krok > d.kredyt.maks, onclick: () => kredyt(d.kredyt.krok) }, `pożycz ${kwota(d.kredyt.krok)}`),
-            h('button.przycisk.maly.drugi', { type: 'button', disabled: f.kredyt < d.kredyt.krok || f.saldo < d.kredyt.krok, onclick: () => kredyt(-d.kredyt.krok) }, `spłać ${kwota(d.kredyt.krok)}`)))),
+          h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(saldo)))),
+          h('tr', h('th', 'Kredyt'), h('td', kwota(dlug), h('div.slaby.maly-tekst', h('span', `limit ${kwota(d.kredyt.maks)}`), wToku ? h('span', ' · bank księguje…') : null),
+            h('div.mapa-ttd-kredyt-przyciski', h('span.slaby.maly-tekst', 'Pożycz'), pozycz(1), pozycz(10), h('span.slaby.maly-tekst', 'Spłać'), splac(1), splac(10)))),
           h('tr', h('th', 'Wartość firmy'), h('td', kwota(f.saldo - f.kredyt + wartoscFloty), h('div.slaby.maly-tekst', 'rachunek − kredyt + flota po cenie zakupu')))),
-        h('button.przycisk.maly', { type: 'button', style: 'margin-top:8px', onclick: () => otworzFinanse(f.id) }, 'Wykres finansów')),
+        h('button.przycisk.maly', { type: 'button', style: 'margin-top:8px', onclick: () => otworzFinanse(f.id) }, 'Wykres finansów'));
+      },
       kapitanowie: () => sekcjaKapitanow(f),
       armatorzy: () => sekcjaArmatorow(f, d),
     };

@@ -5,6 +5,7 @@
 // rysowane na płótnie (fillText / strokeText / measureText) oraz okna alert / confirm / prompt.
 // Słownik: js/rdzen/dialekt_basic_kod.js (wygenerowany z napisów kodu: dokładne teksty i szablony z {0}, {1}…)
 // js/rdzen/dialekt_basic_dane.js (wygenerowany z napisów z bazy: towary, lokacje, gospodarka, giełda, śledztwa)
+// js/rdzen/dialekt_basic_reszta.js (komunikaty serwera z api/*.php, panel MG, podglądy pulpitów, lądowanie na planecie)
 // oraz js/rdzen/dialekt_basic.js (ręczne wpisy i wzory regex — mają pierwszeństwo).
 // Brak wpisu = tekst zostaje po polsku, więc słownik można uzupełniać stopniowo, bez ruszania aplikacji.
 // W kodzie można też tłumaczyć wprost: t('Tekst po polsku').
@@ -49,14 +50,15 @@ function dodajSzablon(pl, en) {
 }
 
 if (dialekt === 'basic') {
-  const [{ KOD_PARY, KOD_SZABLONY }, { DANE_PARY, DANE_WZORY, DANE_SZABLONY }, { BASIC, BASIC_WZORY }] = await Promise.all([
-    import('./dialekt_basic_kod.js'), import('./dialekt_basic_dane.js'), import('./dialekt_basic.js'),
+  const [{ KOD_PARY, KOD_SZABLONY }, { DANE_PARY, DANE_WZORY, DANE_SZABLONY }, { RESZTA_PARY, RESZTA_SZABLONY }, { BASIC, BASIC_WZORY }] = await Promise.all([
+    import('./dialekt_basic_kod.js'), import('./dialekt_basic_dane.js'), import('./dialekt_basic_reszta.js'), import('./dialekt_basic.js'),
   ]);
-  SLOWNIK = new Map(DANE_PARY); // dane z bazy, potem napisy kodu, na końcu wpisy ręczne (nadpisują)
+  SLOWNIK = new Map(DANE_PARY); // dane z bazy, reszta napisów (PHP, panel MG), napisy kodu, na końcu wpisy ręczne (nadpisują)
+  for (const [k, v] of RESZTA_PARY) SLOWNIK.set(k, v);
   for (const [k, v] of KOD_PARY) SLOWNIK.set(k, v);
   for (const [k, v] of BASIC) SLOWNIK.set(norm(k), v);
   WZORY = [...BASIC_WZORY, ...DANE_WZORY];
-  for (const [pl, en] of [...KOD_SZABLONY, ...DANE_SZABLONY]) dodajSzablon(pl, en);
+  for (const [pl, en] of [...KOD_SZABLONY, ...DANE_SZABLONY, ...RESZTA_SZABLONY]) dodajSzablon(pl, en);
   const poWadze = (a, b) => b.waga - a.waga;
   for (const lista of KUBELKI.values()) lista.sort(poWadze);
   OGOLNE.sort(poWadze);

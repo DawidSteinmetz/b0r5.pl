@@ -1080,6 +1080,10 @@ html.z-tlem #ekran::before {
 .wykres-pole.minus { fill: var(--zly); }
 .wykres-os { display: flex; justify-content: space-between; margin-top: 4px; }
 /* Zakres „Od Proklamacji”: odcinki kursu w jednej skali, między nimi przerwa bez danych. */
+/* Lista notowań: nagłówki grup (spółki / towary) i kategorii. */
+.gielda-grupa-rodzaj { margin: 14px 0 2px; color: var(--akcent, var(--tekst)); letter-spacing: 0.12em; text-transform: uppercase; font-size: 12px; }
+.gielda-grupa-rodzaj:first-child { margin-top: 0; }
+.gielda-grupa { margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid var(--linia); color: var(--tekst-slaby); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
 .gielda-odcinki { display: flex; align-items: flex-end; gap: 0; }
 .gielda-odcinek { flex-basis: 0; min-width: 40px; }
 .gielda-odcinek-nazwa { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

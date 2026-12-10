@@ -458,10 +458,10 @@ const GIELDA_PROKLAMACJA = '2010-01-01';
 const GIELDA_PUNKTOW_SEGMENTU = 600;
 
 // Kursy instrumentu od $od w bazie $db: ['od' => data, 'krok' => dni między punktami, 'ceny' => […]] albo null.
-function gielda_seria_od(PDO $db, string $sym, string $od): ?array
+function gielda_seria_od(PDO $db, string $sym, string $od, string $do = '9999-12-31'): ?array
 {
-    $q = $db->prepare('SELECT k.data, k.kurs FROM kursy_dzienne k JOIN instrumenty i ON i.id = k.instrument_id WHERE i.symbol = ? AND k.data >= ? ORDER BY k.data');
-    $q->execute([$sym, $od]);
+    $q = $db->prepare('SELECT k.data, k.kurs FROM kursy_dzienne k JOIN instrumenty i ON i.id = k.instrument_id WHERE i.symbol = ? AND k.data BETWEEN ? AND ? ORDER BY k.data');
+    $q->execute([$sym, $od, $do]);
     $r = $q->fetchAll(PDO::FETCH_ASSOC);
     if (count($r) < 2) return null;
     $krok = (int) ceil(count($r) / GIELDA_PUNKTOW_SEGMENTU);
@@ -470,26 +470,51 @@ function gielda_seria_od(PDO $db, string $sym, string $od): ?array
     return ['od' => (string) $r[0]['data'], 'krok' => $krok, 'ceny' => $ceny];
 }
 
-function gielda_od_proklamacji(string $sym): array
+// Świat retrospekcji: kod instancji (bieżącej albo „i1”, inaczej pierwszej z konfiguracji) i jego baza.
+function gielda_retro_kod(): ?string
 {
-    if (instancja_kod() !== null) {
-        gielda_dociagnij();
-        $s = gielda_seria_od(polaczenie_bazy(), $sym, GIELDA_PROKLAMACJA);
-        return $s ? [$s + ['etykieta' => null]] : [];
-    }
-    $w = [];
+    if (instancja_kod() !== null) return instancja_kod();
     $kody = array_keys(instancje_konfiguracja());
-    $kod = in_array('i1', $kody, true) ? 'i1' : ($kody[0] ?? null);
-    if ($kod !== null) {
+    return in_array('i1', $kody, true) ? 'i1' : (isset($kody[0]) ? (string) $kody[0] : null);
+}
+
+function gielda_retro_pdo(): ?PDO
+{
+    if (instancja_kod() !== null) return polaczenie_bazy();
+    $kod = gielda_retro_kod();
+    try { return $kod !== null ? polaczenie_swiata($kod) : null; } catch (Throwable $e) { return null; }
+}
+
+// Dwa zakresy „Od Proklamacji” — do dziś gry właściwej i do dziś retrospekcji: [['id', 'do' => Y-m-d], …].
+function gielda_zakresy(): array
+{
+    $w = [['id' => 'wlasciwa', 'do' => date('Y-m-d', instancja_kod() !== null ? time() : czas_teraz())]];
+    if (instancja_kod() !== null) $retro = czas_teraz();
+    else $retro = ($p = gielda_retro_pdo()) ? (zegar_wczytaj($p)['teraz'] ?? null) : null;
+    if ($retro) $w[] = ['id' => 'retro', 'do' => date('Y-m-d', (int) $retro)];
+    return $w;
+}
+
+// $do: 'retro' — kurs retrospekcji od 01|01|00 do jej dziś; 'wlasciwa' — ten sam odcinek, przerwa i ostatnie lata gry właściwej.
+function gielda_od_proklamacji(string $sym, string $do = 'wlasciwa'): array
+{
+    $w = [];
+    if (instancja_kod() !== null) gielda_dociagnij();
+    $retroDo = array_column(gielda_zakresy(), 'do', 'id')['retro'] ?? '9999-12-31';
+    if (($p = gielda_retro_pdo()) && ($s = gielda_seria_od($p, $sym, GIELDA_PROKLAMACJA, $retroDo))) $w[] = $s + ['etykieta' => 'Od Proklamacji'];
+    if ($do === 'retro') return $w ? [['etykieta' => null] + $w[0]] : [];
+    if (instancja_kod() === null) {
+        $n = gielda_dociagnij()[$sym] ?? null;
+        if ($n && count($n['c']) >= 2) {
+            $krok = (int) ceil(count($n['c']) / GIELDA_PUNKTOW_SEGMENTU);
+            $w[] = ['od' => $n['od'], 'krok' => $krok, 'ceny' => array_values(array_filter($n['c'], fn($i) => $i % $krok === 0, ARRAY_FILTER_USE_KEY)), 'etykieta' => 'Ostatnie lata'];
+        }
+    } else {
+        // Z retrospekcji: ostatnie lata z bazy gry właściwej (tam, gdzie już są notowania).
         try {
-            $s = gielda_seria_od(polaczenie_swiata((string) $kod), $sym, GIELDA_PROKLAMACJA);
-            if ($s) { $nazwa = instancja_opis((string) $kod)['nazwa']; $w[] = $s + ['etykieta' => $nazwa !== $kod ? $nazwa : 'Od Proklamacji']; }
-        } catch (Throwable $e) { /* retrospekcja niedostępna — zostają ostatnie lata */ }
-    }
-    $n = gielda_dociagnij()[$sym] ?? null;
-    if ($n && count($n['c']) >= 2) {
-        $krok = (int) ceil(count($n['c']) / GIELDA_PUNKTOW_SEGMENTU);
-        $w[] = ['od' => $n['od'], 'krok' => $krok, 'ceny' => array_values(array_filter($n['c'], fn($i) => $i % $krok === 0, ARRAY_FILTER_USE_KEY)), 'etykieta' => 'Ostatnie lata'];
+            $s = gielda_seria_od(polaczenie_kont(), $sym, date('Y-m-d', time() - (GIELDA_MAX_DNI + 1) * 86400));
+            if ($s) $w[] = $s + ['etykieta' => 'Ostatnie lata'];
+        } catch (Throwable $e) { /* gra właściwa niedostępna */ }
     }
     return $w;
 }
@@ -690,7 +715,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             odpowiedz([
                 'dzien' => date('Y-m-d', czas_teraz()), 'gieldy' => $g['gieldy'], 'instrumenty' => $lista, 'prowizja' => $g['ustawienia']['prowizja'],
                 'portfel' => ['pozycje' => $portfel['pozycje'], 'historia' => array_slice(array_reverse($portfel['historia']), 0, 30)],
-                'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0,
+                'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0, 'zakresy' => gielda_zakresy(),
             ]);
 
         case 'gielda_notowania':
@@ -698,7 +723,7 @@ function obsluz_gielda(string $akcja, bool $post): void
             $sym = (string) ($_GET['s'] ?? '');
             if (($_GET['od'] ?? '') === 'proklamacja') {
                 if (!gielda_instrument($sym)) blad('Brak notowań tego instrumentu.', 404);
-                odpowiedz(['symbol' => $sym, 'segmenty' => gielda_od_proklamacji($sym)]);
+                odpowiedz(['symbol' => $sym, 'segmenty' => gielda_od_proklamacji($sym, (string) ($_GET['do'] ?? 'wlasciwa'))]);
             }
             $dni = max(5, min(GIELDA_MAX_DNI, (int) ($_GET['dni'] ?? 90)));
             $instrument = gielda_instrument($sym);

@@ -125,12 +125,23 @@ export default {
         const q = filtr.szukaj.trim().toLowerCase();
         const widoczne = d.instrumenty.filter((i) => i.notowana !== false && (!filtr.gielda || i.gielda === filtr.gielda) && (!filtr.rodzaj || i.rodzaj === filtr.rodzaj)
           && (!filtr.kategoria || i.kategoria === filtr.kategoria) && (!q || i.symbol.toLowerCase().includes(q) || symbolKrotki(i.symbol).toLowerCase().includes(q) || i.nazwa.toLowerCase().includes(q)));
-        wyczysc(lista).append(...(widoczne.length ? widoczne.map((i) => h('button.gielda-wiersz', { onclick: () => { wybrany = i.symbol; rysuj(); } },
+        // Najpierw spółki, potem towary; w każdej grupie kategorie po kolei, z nagłówkiem.
+        const rodzajNr = (i) => (i.rodzaj === 'spolka' ? 0 : 1);
+        widoczne.sort((a, b) => rodzajNr(a) - rodzajNr(b) || String(a.kategoria).localeCompare(String(b.kategoria), 'pl') || a.nazwa.localeCompare(b.nazwa, 'pl'));
+        let grupa = '';
+        const naglowek = (i) => {
+          const g = `${i.rodzaj}|${i.kategoria}`;
+          if (g === grupa) return [];
+          const nowyRodzaj = grupa.split('|')[0] !== i.rodzaj;
+          grupa = g;
+          return [nowyRodzaj ? h('div.gielda-grupa-rodzaj', RODZAJE[i.rodzaj] || i.rodzaj) : null, h('div.gielda-grupa', i.kategoria || '—')].filter(Boolean);
+        };
+        wyczysc(lista).append(...(widoczne.length ? widoczne.flatMap((i) => [...naglowek(i), h('button.gielda-wiersz', { onclick: () => { wybrany = i.symbol; rysuj(); } },
           h('span.gielda-symbol', symbolKrotki(i.symbol)),
           h('span.gielda-nazwa', h('b', i.nazwa), h('span.slaby.maly-tekst', `${i.kategoria} · ${nazwaGieldy(i.gielda)}`)),
           wykres(i.seria, { maly: true }),
           h('span.gielda-kurs', h('b', kurs(i.kurs)), h('span.slaby.maly-tekst', `za ${i.jednostka}`)),
-          zmiana(i.kurs, i.poprzedni))) : [h('div.slaby', 'Brak instrumentów spełniających kryteria.')]));
+          zmiana(i.kurs, i.poprzedni))]) : [h('div.slaby', 'Brak instrumentów spełniających kryteria.')]));
       };
       szukaj.addEventListener('input', () => { filtr.szukaj = szukaj.value; rysujListe(); });
       const wybor = (opcje, klucz, wszystkie) => {
@@ -169,9 +180,9 @@ export default {
             h('div', h('span.slaby', 'Średnia'), h('b', kurs(ceny.reduce((a, b) => a + b, 0) / ceny.length))));
           return;
         }
-        if (dni === 'proklamacja') {
+        if (dni === 'wlasciwa' || dni === 'retro') {
           try {
-            const n = await api('gielda_notowania', undefined, { s: i.symbol, od: 'proklamacja' });
+            const n = await api('gielda_notowania', undefined, { s: i.symbol, od: 'proklamacja', do: dni });
             const seg = (n.segmenty || []).filter((s) => s.ceny.length > 1);
             if (!seg.length) { wyczysc(miejsce).append(h('p.slaby.maly-tekst', 'Brak notowań od Proklamacji.')); wyczysc(opis); return; }
             const ceny = seg.flatMap((s) => s.ceny);
@@ -187,7 +198,7 @@ export default {
         try {
           const n = await api('gielda_notowania', undefined, { s: i.symbol, dni });
           wyczysc(miejsce).append(wykres(n.ceny, { wys: 200 }),
-            h('div.wykres-os.slaby.maly-tekst', h('span', dzien(data(n.od, 0))), h('span', dzien(data(n.od, n.ceny.length - 1)))));
+            h('div.wykres-os.slaby.maly-tekst', h('span', dzienRok(data(n.od, 0))), h('span', dzienRok(data(n.od, n.ceny.length - 1)))));
           const min = Math.min(...n.ceny), max = Math.max(...n.ceny), sr = n.ceny.reduce((a, b) => a + b, 0) / n.ceny.length;
           wyczysc(opis).append(
             h('div', h('span.slaby', 'Zmiana'), zmiana(n.ceny[n.ceny.length - 1], n.ceny[0])),
@@ -198,7 +209,7 @@ export default {
           pokaz(e.message);
         }
       };
-      const rysujPrzyciski = () => wyczysc(przyciski).append(...(ctx.gosc ? [] : [[30, '30 dni'], [90, '90 dni'], [365, 'Rok'], [730, '2 lata'], ['proklamacja', 'Od Proklamacji']].map(([dni, t]) =>
+      const rysujPrzyciski = () => wyczysc(przyciski).append(...(ctx.gosc ? [] : [[30, '30 dni'], [90, '90 dni'], [365, 'Rok'], [730, '2 lata'], ...(d.zakresy || [{ id: 'wlasciwa' }]).map((z) => [z.id, z.do ? `Od Proklamacji do ${dzienRok(new Date(z.do + 'T12:00:00'))}` : 'Od Proklamacji'])].map(([dni, t]) =>
         h('button' + (zakres === dni ? '.aktywna' : ''), { onclick: () => pokazZakres(dni) }, t))));
       pokazZakres(30);
 

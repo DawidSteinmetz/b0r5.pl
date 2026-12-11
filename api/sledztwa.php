@@ -3258,7 +3258,7 @@ function sl_rodzaj(string $t, string $plec): string
 const SLEDZTWO_BIERNIK = [
     'czlowiek' => ['człowieka', 'kobietę'], 'twilek' => ['Twi\'leka', 'Twi\'lekankę'], 'rodianin' => ['Rodianina', 'Rodiankę'],
     'bothanin' => ['Bothanina', 'Bothankę'], 'trandoshanin' => ['Trandoshanina', 'Trandoshankę'], 'wookiee' => ['Wookieego', 'Wookieego (kobietę)'],
-    'gand' => ['Ganda', 'Gandkę'], 'droid' => ['droida', 'droida'],
+    'gand' => ['Ganda', 'Gandkę'], 'bith' => ['Bitha', 'Bithankę'], 'droid' => ['droida', 'droida'],
 ];
 
 // Status osoby ze sprawy (wg zgłoszenia — tak o niej mówi okolica), w bierniku: „Znał{eś|aś} <status> <imię>”.

@@ -93,5 +93,6 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 062 | `062_oddzialy_skany.sql` (migracja 144, desant: skoordynowana analiza obszaru, skany oddziałów zapisane w bazie) | ⬜ do wykonania | — |
 | 063 | `063_dane_bez_json.sql` (migracja 145, dane aplikacji w tabelach zamiast dokumentów JSON; serwer sam przenosi dane z `datapad_dane`) | ⬜ do wykonania | ⬜ do wykonania |
 | 064 | `064_bez_datapad_dane.sql` (migracja 146, usuwa `datapad_dane`; dopiero gdy cron albo gra przeniosły dokumenty — inaczej wynik STOP i nic nie znika) | ⬜ do wykonania | ⬜ do wykonania |
+| 065 | `065_archetyp_bogacz.sql` (migracja 147, śledztwa: archetyp bogacza w kasynie, hotelu i biurze; w scenie mężczyzna w szatach) | ⬜ do wykonania | ⬜ do wykonania |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

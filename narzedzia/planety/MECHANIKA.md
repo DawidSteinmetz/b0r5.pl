@@ -730,8 +730,9 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
   (źródło `assets/desant/szturmowcy_arkusz.png`, tablica `SZT_KL`, `rysujSzturmowca`): 5 kierunków marszu po 12 klatek
   (przodem, skos przodem, profil, skos tyłem, tyłem; w prawo odbicie lustrzane, razem 8 kierunków, `pionZ` daje ±1, ±0,5
   albo 0), 2 animacje śmierci (jeszcze nieużywane) i celowanie po 3 klatki na kierunek (postawa stojąca i klęcząca).
-  Bez naramienników. Naukowiec i jeździec na śmigaczu są nadal rysowani kodem (`rysujPostac`), tak samo szturmowcy,
-  póki arkusz się wczytuje.
+  Bez naramienników. Dowódca oddziału i naukowiec (gracz w tej roli też) to oficer z arkusza `assets/desant/oficer.webp`
+  (źródło `oficer_arkusz.png`, `OFI_KL`, ten sam układ rzędów; `ARKUSZE`). Jeździec na śmigaczu jest nadal rysowany kodem
+  (`rysujPostac`), tak samo piechota, póki arkusze się wczytują.
 
 **Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
 grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy

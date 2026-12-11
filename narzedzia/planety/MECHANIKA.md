@@ -726,6 +726,12 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
   bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.
+- Szturmowcy (pancerz z hełmem: zwiadowcy, gracz i NPC) są klatkami z arkusza `assets/desant/szturmowcy.webp`
+  (źródło `assets/desant/szturmowcy_arkusz.png`, tablica `SZT_KL`, `rysujSzturmowca`): 5 kierunków marszu po 12 klatek
+  (przodem, skos przodem, profil, skos tyłem, tyłem; w prawo odbicie lustrzane, razem 8 kierunków, `pionZ` daje ±1, ±0,5
+  albo 0), 2 animacje śmierci (jeszcze nieużywane) i celowanie po 3 klatki na kierunek (postawa stojąca i klęcząca).
+  Bez naramienników. Naukowiec i jeździec na śmigaczu są nadal rysowani kodem (`rysujPostac`), tak samo szturmowcy,
+  póki arkusz się wczytuje.
 
 **Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
 grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy

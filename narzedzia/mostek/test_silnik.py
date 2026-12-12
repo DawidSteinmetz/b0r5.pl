@@ -99,6 +99,49 @@ k0 = j0['kurs']
 S.ster_okretu(s, j0)
 rowne('różnica burt: lekki łuk w lewo', round(S.norm180(j0['kurs'] - k0), 6), -0.05)
 
+# --- energia między pulpitami: L1 rozdziela rdzeń, P1–P3 dokładają swoje, alarm włącza P1–P3 (domyślnie stoją)
+def moc(**nastawy):
+    s = S.utworz('walako_atak', 1)
+    j = s['jednostki'][0]
+    j['nastawy'].update(nastawy)
+    S.zasilanie(s, 0, j)
+    return s, j, j['zasil']
+s, j, z = moc()
+rowne('bez alarmu: P1–P3 stoją', [S.nast(j, k) for k in S.ALARM_NASTAWY], [0.0] * 7)
+rowne('bez alarmu: osłony i broń na rdzeniu', (z['os_hz'], z['bron'], z['sil']), (1.0, 1.0, 1.0))
+s, j, z = moc(rozdz_os=0.0)
+g = j['generatory'][0]
+rowne('L1 osłony 0%: generatory bez mocy', (z['os_hz'], z['oslona_l'], z['pobor_os']), (0.0, 0.0, 0.0))
+rowne('L1 osłony 0%: osłona nic nie zatrzymuje', S.trafienie_oslony(s, 0, j, g, 1e20, 900, 'test', 'x', j['x'], j['y'] + 5), (1e20, 0.0))
+s, j, z = moc(rozdz_os=0.0, **S.alarm_nastawy(0.5))
+rowne('L1 osłony 0%, żółty alarm: P2 trzyma osłony, mniejsza pojemność', (z['os_hz'], 0 < z['oslona_l'] < 1), (1.0, True))
+s, j, z = moc(rozdz_os=0.0, **S.alarm_nastawy(1.0))
+rowne('L1 osłony 0%, czerwony alarm: P2 trzyma osłony', z['os_hz'], 1.0)
+s, j, z = moc(rozdz_os=0.0, przel_podst_przedni=1.0, **S.alarm_nastawy(1.0))
+rowne('P2 przełączony na systemy: osłony bez mocy', z['os_hz'], 0.0)
+s, j, z = moc(rozdz_bron=0.0)
+rowne('L1 broń 0%: baterie i działka bez mocy', (z['bron'], z['tl_l'], z['jon']), (0.0, 0.0, 0.0))
+s, j, z = moc(rozdz_bron=0.0, sync_uzbr_tl_l=1.0)
+rowne('P1 stoi: „zasil lewą” nic nie daje', z['tl_l'], 0.0)
+s, j, z = moc(rozdz_bron=0.0, uzbr_max=1.0)
+rowne('L1 broń 0%, P1 na pełnej mocy: baterie strzelają', z['bron'] > 0.9, True)
+s, j, z = moc(rozdz_sil=0.0)
+rowne('L1 silniki 0%: bez ciągu i bez manewrowych', (z['v'], S.mnoznik_skretu(s, j, 'l', False)), (0.0, 0.0))
+s, j, z = moc(rozdz_sil=0.0, moc_zapas=1.0)
+rowne('P3 na pełnej mocy: okręt płynie bez L1', z['sil'], 1.0)
+s = S.utworz('walako_atak', 1)
+j = s['jednostki'][0]
+S.przyjmij_rozkaz(s, '1:n_alarm', 'nastawa', 0.0, wartosc='alarm=1')
+for _ in range(15): S.krok(s)
+rowne('czerwony alarm: P1–P3 na pełnej mocy', [S.nast(j, k) for k in S.ALARM_NASTAWY], [1.0] * 7)
+rowne('okręt AI w czerwonym alarmie', S.nast(s['jednostki'][1], 'moc_przedni'), 1.0)
+S.przyjmij_rozkaz(s, '1:n_moc_zapas', 'nastawa', 20.0, wartosc='moc_zapas=0.2')
+for _ in range(20): S.krok(s)
+rowne('reaktor przestawiony ręcznie w alarmie', S.nast(j, 'moc_zapas'), 0.2)
+S.przyjmij_rozkaz(s, '1:wyrownaj_reaktory', 'wyrownaj', 40.0, wartosc='reaktory')
+for _ in range(20): S.krok(s)
+rowne('wyrównaj reaktory: poziom alarmu', S.nast(j, 'moc_zapas'), 1.0)
+
 # --- każdy scenariusz z dane/scenariusze.py buduje się i liczy 10 min bez błędu (nowe scenariusze z PROMPT_SCENARIUSZ.md)
 for sc in S.SCENARIUSZE:
     try:
@@ -181,10 +224,17 @@ if '--php' in sys.argv:
                       (40, 1, 'n_blokada_moc', 'nastawa', 'blokada_moc=0.8'), (60, 1, 'n_sync_grav_nav', 'synchronizuj', 'sync_grav_nav=1'),
                       (70, 1, 'ster', 'ster', '-60;0.2'), (90, 1, 'wzm_blokada', 'wzmocnij', None), (100, 1, 'wzm_grawitacja', 'wzmocnij', None),
                       (250, 1, 'n_blokada', 'nastawa', 'blokada=0')]
+    # Alarm: czerwony (reaktory pomocnicze na pełnej mocy), potem L1 bez mocy dla osłon i broni, odwołanie alarmu (osłony
+    # gasną, baterie milczą, manewrowe stoją), żółty i „wyrównaj reaktory” w jego trakcie
+    ALARM_TEST = [(1, 1, 'n_alarm', 'nastawa', 'alarm=1'), (2, 1, 'ster', 'ster', '40;0.2'), (60, 1, 'n_rozdz_os', 'nastawa', 'rozdz_os=0'),
+                  (60, 1, 'n_rozdz_bron', 'nastawa', 'rozdz_bron=0'), (150, 1, 'n_alarm', 'nastawa', 'alarm=0'), (160, 1, 'n_rozdz_sil', 'nastawa', 'rozdz_sil=0'),
+                  (165, 1, 'ster', 'ster', '-40;0.2'), (240, 1, 'n_alarm', 'nastawa', 'alarm=0.5'), (260, 1, 'n_moc_zapas', 'nastawa', 'moc_zapas=0.1'),
+                  (290, 1, 'n_zapas_man', 'nastawa', 'zapas_man=1'), (320, 1, 'wyrownaj_reaktory', 'wyrownaj', 'reaktory')]
     przebiegi = [przebieg('walako_klucze', 5, True, 200), przebieg('walako_klucze', 9, False, 300), przebieg('walako_atak', 3, True, 420),
                  przebieg('walako_atak', 3, True, 420, NASTAWY_TEST), przebieg('walako_atak', 3, True, 420, OGIEN_TEST),
                  przebieg('walako_atak', 3, True, 420, RUCH_TEST), przebieg('walako_atak', 3, True, 420, SENSORY_TEST),
-                 przebieg('walako_klucze', 5, True, 300, MYSL_GRAW_TEST), przebieg('walako_atak', 3, True, 420, MYSL_GRAW_TEST)]
+                 przebieg('walako_klucze', 5, True, 300, MYSL_GRAW_TEST), przebieg('walako_atak', 3, True, 420, MYSL_GRAW_TEST),
+                 przebieg('walako_atak', 3, True, 420, ALARM_TEST)]
     for pb in przebiegi:
         zs = [[round(x, 2) if isinstance(x, float) else x for x in z] for z in pb['zasilanie']]
         print(f"  przebieg {pb['kod']}/{pb['ziarno']}/auto={pb['auto']}{' + nastawy' if pb['rozkazy'] else ''}: zasilanie {zs}")

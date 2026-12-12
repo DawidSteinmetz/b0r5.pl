@@ -1179,6 +1179,12 @@ const lampa = (k, etykieta) => ({ kolor: (LAMPA[k.stan] || LAMPA.hangar)[0], kol
 // wzmocnienia (rozkaz wzmocnij: 3 s, działa 12 s, odnowienie 24 s) i wyrównania grup. Do czasu odpowiedzi serwera
 // konsola pokazuje wartość wysłaną (czekającą), żeby suwak nie wracał na chwilę na stare miejsce.
 const r4 = (v) => Math.round(v * 10000) / 10000;
+// Alarm okrętu (0 — brak, 0,5 — żółty, 1 — czerwony) ustawia naraz reaktory pomocnicze P1–P3 i gotowość myśliwców
+// (serwer: BITWA_ALARM_NASTAWY) — konsola pokazuje je od razu, bez czekania na odpowiedź.
+const ALARM_NASTAWY = ['alarm', 'alarm_mysl', 'moc_przedni', 'moc_przedni_1', 'moc_przedni_2', 'moc_zapas', 'uzbr_max'];
+// Osłony bez mocy: L1 daje im 0% rdzenia, a reaktor osłon P2 stoi (zasil.os_hz — ile z Hz utrzymuje dostarczona moc).
+export const zasilanieOslon = (j) => Math.min(1, Math.max(0, j?.zasil?.os_hz ?? 1));
+const zywyGenerator = (j, g) => (zasilanieOslon(j) > 0 ? g : { ...g, hz_osiagane: 0 });
 export function nastawyKonsoli(j, st, akcje, pulpitNazwa) {
   const serwer = j.nastawy || {};
   const czeka = (st.nastawyCzeka ||= {});
@@ -1187,8 +1193,14 @@ export function nastawyKonsoli(j, st, akcje, pulpitNazwa) {
   const brak = () => akcje.komunikat('Nastawy osłon i reaktorów wymagają migracji 078 na serwerze.');
   const ustaw = (k, v) => {
     if (!j.nastawy_mozliwe) return brak();
-    czeka[k] = { v: r4(v), t: Date.now() };
-    akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: k, wartosc: r4(v), pulpit: pulpitNazwa });
+    const klucze = k === 'alarm' ? ALARM_NASTAWY : [k], wpis = { v: r4(v), t: Date.now() };
+    for (const x of klucze) czeka[x] = wpis;
+    // odmowa serwera — konsola wraca od razu do stanu okrętu
+    Promise.resolve(akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: k, wartosc: r4(v), pulpit: pulpitNazwa })).then((r) => {
+      if (r?.ok !== false) return;
+      for (const x of klucze) if (czeka[x] === wpis) delete czeka[x];
+      akcje.odswiez();
+    }).catch(() => {});
     akcje.odswiez();
   };
   const proc = (v) => `${Math.round(v * 100)}%`;
@@ -1246,8 +1258,8 @@ function oslony(s, st, akcje) {
   });
   for (const g of [L, P]) if (g && st.hzCel[g.id] === g.hz_zadane) delete st.hzCel[g.id];
   const w = {
-    'GENERATOR LEWY · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · żyły: świecące / martwe / temperatura': L && { ekran: () => ekranZyl(L) },
-    'GENERATOR PRAWY · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · żyły: świecące / martwe / temperatura': P && { ekran: () => ekranZyl(P) },
+    'GENERATOR LEWY · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · żyły: świecące / martwe / temperatura': L && { ekran: () => ekranZyl(zywyGenerator(j, L)) },
+    'GENERATOR PRAWY · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · żyły: świecące / martwe / temperatura': P && { ekran: () => ekranZyl(zywyGenerator(j, P)) },
     'suwak: maksymalna częstotliwość lewego generatora osłon': zakres(L),
     'suwak: maksymalna częstotliwość prawego generatora osłon': zakres(P),
     'wyrównaj osłony': { etykieta: 'wyrównaj osłony (oba na auto)', klik: () => j.generatory.forEach((g) => akcje.rozkaz({ generator_id: g.id, kod: 'auto', pulpit: 'Osłony' })) },
@@ -1366,10 +1378,10 @@ function reaktory(s, st, akcje) {
     'wyrównaj obciążenie reaktorów': n.wyrownaj('reaktory', 'wyrównaj obciążenie reaktorów'),
     'wyrównaj dystrybucję mocy': n.wyrownaj('dystrybucja', 'wyrównaj dystrybucję mocy'),
     // urządzenia: odczyt mocy (jednostki: % mocy nominalnej rdzenia)
-    'Przedni reaktor pomocniczy': { wl: N('moc_przedni') > 0, etykieta: `przedni reaktor · ${Math.round(20 * N('moc_przedni'))}${N('przel_podst_przedni') >= 0.5 ? ' · systemy podstawowe' : ' · do puli'}` },
+    'Przedni reaktor pomocniczy': { wl: N('moc_przedni') > 0, etykieta: `przedni reaktor · ${Math.round(20 * N('moc_przedni'))}${N('przel_podst_przedni') >= 0.5 ? ' · systemy podstawowe' : ' · osłony'}` },
     'Reaktor pomocniczy uzbrojenia': { wl: true, etykieta: `reaktor uzbrojenia · 15 · baterie ${z ? Math.round(z.bron * 100) : 100}%` },
     'Główny generator mocy': { wl: true, etykieta: `generator mocy · pula ${z ? Math.round(z.zrodla) : '—'}` },
-    'Zapasowy reaktor silników': { wl: N('moc_zapas') > 0, etykieta: `zapasowy · ${Math.round(20 * N('moc_zapas'))}${N('przel_sil_zapas') >= 0.5 ? ' · zasila silniki' : N('sync_zapas_sil') >= 0.5 ? ' · połowa do puli' : ' · w gotowości'}` },
+    'Zapasowy reaktor silników': { wl: N('moc_zapas') > 0, etykieta: `zapasowy · ${Math.round(20 * N('moc_zapas'))}${N('przel_sil_zapas') >= 0.5 ? ' · zasila silniki' : N('sync_zapas_sil') >= 0.5 ? ' · cała moc dla silników' : ' · połowa mocy dla silników'}` },
   };
   const SYNC = {
     'synchronizacja przedniego reaktora z promieniami ściągającymi': 'sync_przedni_pr',
@@ -1392,7 +1404,9 @@ function reaktory(s, st, akcje) {
     glowny: { k: 'czest_bazowa', n: 3600, K: 60 }, uzbr: { k: 'uzbr_max', n: 3600, K: 60 }, generator: { k: 'gen_max', n: 3600, K: 60 },
     zapas: { k: 'moc_zapas', n: 3600, K: 60 }, przedni: { k: 'moc_przedni', n: 1200, K: 60 },
   };
-  const hzU = (u) => najblizszyStopien(URZ[u].n, N(URZ[u].k));
+  // reaktory pomocnicze można wyłączyć (0 Hz); rdzeń i generator mocy — najniższy stopień 1 Hz
+  const stopienU = (u, v) => (v < 0.02 && (u === 'uzbr' || u === 'zapas' || u === 'przedni') ? 0 : najblizszyStopien(URZ[u].n, v));
+  const hzU = (u) => stopienU(u, N(URZ[u].k));
   const kolejnoscGl = z ? (() => {
     const suma = Math.max(z.zrodla, z.zapotrzebowanie, 1);
     let c = 0;
@@ -1419,9 +1433,9 @@ function reaktory(s, st, akcje) {
   w['Zapasowy reaktor silników'] = { ekran: ekranU('zapas', [230, 236, 240]) };
   w['Przedni reaktor pomocniczy'] = { ekran: ekranU('przedni', [201, 155, 255]) };
   const suwakHz = (u, opis) => ({ poz: hzU(u) / URZ[u].n, etykieta: `${opis}: ${hzU(u)} Hz`,
-    ustawPoz: (v) => n.ustaw(URZ[u].k, najblizszyStopien(URZ[u].n, v) / URZ[u].n) });
+    ustawPoz: (v) => n.ustaw(URZ[u].k, stopienU(u, v) / URZ[u].n) });
   const szaryHz = (u, opis) => ({ zakres: { max: hzU(u) / URZ[u].n, min: null }, etykieta: `${opis} ${hzU(u)} Hz`, etykietaMin: '',
-    ustawZakres: (v) => n.ustaw(URZ[u].k, najblizszyStopien(URZ[u].n, v) / URZ[u].n) });
+    ustawZakres: (v) => n.ustaw(URZ[u].k, stopienU(u, v) / URZ[u].n) });
   w['suwak: maksymalna moc reaktora pomocniczego uzbrojenia'] = szaryHz('uzbr', 'uzbrojenie');
   w['suwak: maksymalne obciążenie głównego generatora mocy'] = szaryHz('generator', 'generator');
   w['suwak: częstotliwość bazowa reaktora (wzorzec dla konsol)'] = suwakHz('glowny', 'reaktor główny');
@@ -1510,8 +1524,8 @@ function mysliwce(s, st, akcje) {
     if (!do_startu.length) return akcje.komunikat('Brak kluczy gotowych do startu w hangarze.');
     do_startu.forEach((k) => doKlucza(akcje, k, 'start', 'Myśliwce'));
   };
-  const alarm = N('alarm_mysl');
-  const alarmBtn = (v, ile, opis) => ({ wl: Math.abs(alarm - v) < 0.25, przelacznik: true, etykieta: opis, klik: () => { n.ustaw('alarm_mysl', v); poderwij(ile); } });
+  const alarm = N('alarm_mysl'), kAlarm = j.nastawy && 'alarm' in j.nastawy ? 'alarm' : 'alarm_mysl';   // alarm całego okrętu: także reaktory P1–P3
+  const alarmBtn = (v, ile, opis) => ({ wl: Math.abs(N(kAlarm) - v) < 0.25, przelacznik: true, etykieta: opis, klik: () => { n.ustaw(kAlarm, v); poderwij(ile); } });
   const interwal = Math.round(60 / ((0.5 + Math.min(Math.max(N('tasma_tempo'), N('tasma_min')), N('tasma_max'))) * (N('zaloga') >= 0.5 ? 1.25 : 1)
     * (alarm >= 0.75 ? 1.5 : alarm >= 0.25 ? 1.25 : 1)));
   const w = {
@@ -1879,7 +1893,7 @@ function turbolasery(s, st, akcje) {
   const stopien = (frac) => dzielniki.find((d) => d >= Math.max(1, frac * N0)) || N0;
   const bateria = (lewa) => () => {
     const b = tl.filter((x) => x.lewa === lewa);
-    const hz = stopien(n.N(lewa ? 'tl_hz_max_l' : 'tl_hz_max_p')), strzela = b.some((x) => x.cel);
+    const hz = (j.zasil?.[lewa ? 'tl_l' : 'tl_p'] ?? 1) > 0 ? stopien(n.N(lewa ? 'tl_hz_max_l' : 'tl_hz_max_p')) : 0, strzela = b.some((x) => x.cel);
     return siatkaHz(N0, Math.round(Math.sqrt(N0)) || 60, hz, strzela ? [255, 120, 90] : [77, 226, 201]);
   };
   const w = {

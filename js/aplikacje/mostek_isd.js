@@ -9,7 +9,7 @@ import { h } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { sterLokalny } from '../rdzen/orbity.js';
-import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli, sylwetka } from './konsole.js';
+import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli, sylwetka, zasilanieOslon } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
 import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
@@ -73,9 +73,9 @@ const REAKTOR_E1 = 'REAKTOR GŁÓWNY (jonizacji słonecznej I-a2b) · SIATKA 60�
 // Lampka = ile mocy dochodzi do checkpointu (j.zasil z silnika, 1 = całość): zielona ≥ 95%, żółta ≥ 60%, czerwona poniżej,
 // zgaszona — brak mocy. Środek 3. żyły — desynchronizacja manewrowych: świeci, gdy lewa i prawa burta mają inną synchronizację.
 const zasilU = (j, k) => j.zasil?.[k] ?? 1;
-const syncTL = (b) => (j) => ((j.nastawy?.['sync_uzbr_tl_' + b] ?? 0) >= 0.5 ? 1 : zasilU(j, 'bron'));
+const syncTL = (b) => (j) => ((j.nastawy?.['sync_uzbr_tl_' + b] ?? 0) >= 0.5 && (j.nastawy?.uzbr_max ?? 1) > 0 ? 1 : zasilU(j, 'bron'));   // P1 „zasil baterię” — tylko gdy reaktor pracuje
 const ZYLY = [
-  ['lewy generator osłon', (j) => zasilU(j, 'oslona_l')], ['radar', (j) => zasilU(j, 'podst')], ['prawy generator osłon', (j) => zasilU(j, 'oslona_p')],
+  ['lewy generator osłon', zasilanieOslon], ['radar', (j) => zasilU(j, 'podst')], ['prawy generator osłon', zasilanieOslon],
   ['lewy silnik', (j) => zasilU(j, 'sil')], ['środkowy silnik', (j) => zasilU(j, 'sil')], ['prawy silnik', (j) => zasilU(j, 'sil')],
   ['lewe silniki manewrowe', (j) => zasilU(j, 'sil')], ['desynchronizacja silników manewrowych', null], ['prawe silniki manewrowe', (j) => zasilU(j, 'sil')],
   ['lewa bateria turbolaserów', syncTL('l')], ['bateria dział jonowych', (j) => zasilU(j, 'bron')], ['prawa bateria turbolaserów', syncTL('p')],
@@ -117,9 +117,11 @@ const SYNC_L3 = ['synchronizacja z lewą baterią turbolaserów', 'synchronizacj
   'synchronizacja osłony rufowej z lewymi silnikami manewrowymi', 'synchronizacja osłony rufowej z prawymi silnikami manewrowymi'];
 const kolObc = (v) => (v > 90 ? '#ff4433' : v > 60 ? '#ffd23a' : ZIELONY);
 const genL3 = (i) => ({
-  ekran: (j) => { const g = j.generatory?.[i]; return g && { ekran: () => ekranZyl(g, { okragle: true }) }; },
+  ekran: (j) => { const g = j.generatory?.[i]; return g && { ekran: () => ekranZyl(zasilanieOslon(j) > 0 ? g : { ...g, hz_osiagane: 0 }, { okragle: true }) }; },
   lampa: (j) => { const g = j.generatory?.[i]; if (!g) return { wl: false, etykieta: 'brak generatora' };
-    const v = g.obciazenie_proc || 0;
+    const v = g.obciazenie_proc || 0, z = zasilanieOslon(j);
+    if (z <= 0) return { wl: true, kolor: '#ff4433', etykieta: 'OSŁONA ZGASZONA — brak mocy: L1 (rozdział: osłony) albo reaktor osłon P2' };
+    if (z < 0.95) return { wl: true, kolor: v > 90 ? '#ff4433' : '#ffd23a', etykieta: `za mało mocy — osłona pracuje na ${Math.round(100 * z)}% Hz · obciążenie ${Math.round(v)}%` };
     return { wl: true, kolor: kolObc(v), etykieta: `obciążenie ${Math.round(v)}%${v > 90 ? ' — ALARM' : ''} · martwe żyły ${g.martwe ?? 0}` }; },
   auto: (j, s, w, akcje) => { const g = j.generatory?.[i]; return g && { wl: !!g.auto, etykieta: g.auto ? 'tryb automatyczny' : 'strojenie ręczne — dotknij: AUTO',
     klik: () => akcje.rozkaz({ generator_id: g.id, kod: 'auto', pulpit: 'Osłony' }) }; },
@@ -530,6 +532,7 @@ const WIAZANIA = {
     A1: genL3(0).lampa, A2: genL3(1).lampa, B1: genL3(0).auto, B2: genL3(1).auto,
     E3: (j) => ({ ekran: () => kopula(j) }),
     L: (j) => { const baza = j.nastawy?.czest_bazowa ?? 0.5, g = j.generatory || [];
+      if (zasilanieOslon(j) <= 0) return { wl: false, etykieta: 'osłony bez mocy' };
       const ok = g.length > 0 && g.every((x) => Math.abs(x.hz_osiagane / (x.n || 3600) - baza) < 1e-3);
       return { wl: ok, etykieta: ok ? 'Hz osłon zgodne z rdzeniem' : `rdzeń ${Math.round(baza * 3600)} Hz · osłony ${g.map((x) => x.hz_osiagane).join(' / ')} Hz` }; },
     ...Object.fromEntries(SEKT_L3.map(([, opis], i) => [`F${i + 1}`, `suwak: stopień pokrycia granic ${opis}`])),
@@ -618,7 +621,7 @@ const zrzutCiepla = (k, skutek) => (j, s, w, akcje, st) => {
       : !wl && (j.cieplo || 0) <= 20 ? akcje.komunikat('Rdzeń jest chłodny — zrzut niepotrzebny.') : n.ustaw(k, wl ? 0 : 1)) };
 };
 // Reaktory pomocnicze: START / STOP / WŁ-WYŁ — moc reaktora (jego nastawy) do zera albo z powrotem do wartości sprzed
-// zatrzymania (pamięć pulpitu; bez pamięci — połowa mocy).
+// zatrzymania (pamięć pulpitu; bez pamięci — połowa mocy, w czerwonym alarmie pełna). Domyślnie stoją; włącza je alarm.
 const MOC_POM = { P1: ['uzbr_max'], P2: ['moc_przedni_1', 'moc_przedni_2', 'moc_przedni'], P3: ['moc_zapas'] };
 for (const [id, klucze] of Object.entries(MOC_POM)) {
   const e = WIAZANIA[id]?.e;
@@ -627,8 +630,8 @@ for (const [id, klucze] of Object.entries(MOC_POM)) {
   const stop = (j, st, akcje) => { const { n, moc } = stan(j, st, akcje);
     if (moc > 0.001) (st.mocPrzedStop ||= {})[id] = Object.fromEntries(klucze.map((k) => [k, n.N(k)]));
     klucze.forEach((k) => n.ustaw(k, 0)); };
-  const start = (j, st, akcje) => { const { n } = stan(j, st, akcje), pam = st.mocPrzedStop?.[id];
-    klucze.forEach((k) => n.ustaw(k, pam?.[k] || 0.5)); };
+  const start = (j, st, akcje) => { const { n } = stan(j, st, akcje), pam = st.mocPrzedStop?.[id], pelna = n.N('alarm') >= 0.75;
+    klucze.forEach((k) => n.ustaw(k, pelna ? 1 : pam?.[k] || 0.5)); };
   e.B1 = (j, s, w, akcje, st) => { const { moc } = stan(j, st, akcje);
     return { napis: 'START', wl: moc > 0.001, etykieta: moc > 0.001 ? `reaktor pracuje — ${Math.round(moc * 100)}% mocy` : 'reaktor stoi — START przywraca moc', klik: () => start(j, st, akcje) }; };
   e.B2 = (j, s, w, akcje, st) => { const { moc } = stan(j, st, akcje);
@@ -877,7 +880,8 @@ function ekranObrony(id, v, j, stK, akcje) {
 for (const id of Object.keys(OBRONA_ISD)) {
   const o = OBRONA_ISD[id], suwak = WIAZANIA_PROWIZORKA[id]?.e.SL;
   const dzialko = (n) => (j, s, w, akcje, stK) => { const st = stanObrony(id, j, stK, akcje), wl = !st.wyl.has(n);
-    return { wl, kolor: wl ? ZIELONY : null, etykieta: `działko ${n}: ${wl ? 'gotowe' : 'wyłączone'}`, napis: `DZIAŁKO\n${n}`,
+    const moc = zasilU(j, 'bron') > 0;
+    return { wl, kolor: wl ? (moc ? ZIELONY : '#ff4433') : null, etykieta: `działko ${n}: ${!wl ? 'wyłączone' : moc ? 'gotowe' : 'BEZ MOCY — L1 (rozdział: broń) albo reaktor P1'}`, napis: `DZIAŁKO\n${n}`,
       klik: () => st.przelacz(n) }; };
   WIAZANIA[id] = { e: {
     E1: (j, s, w, akcje, stK) => ({ ekran: () => ekranObrony(id, wartoscSuwaka(w[suwak]) ?? 0.5, j, stK, akcje) }),
@@ -971,7 +975,8 @@ function przegrzanie(j) {
 // przygotowanie / odnowienie).
 function kopula(j) {
   const nast = j.nastawy || {}, [gl, gp] = j.generatory || [];
-  const zywe = (g) => (g ? klamra(1 - (g.martwe || 0) / (g.n || 3600)) : 1);
+  const moc = zasilanieOslon(j);   // bez mocy z L1 i P2 kopuła gaśnie
+  const zywe = (g) => moc * (g ? klamra(1 - (g.martwe || 0) / (g.n || 3600)) : 1);
   const burty = { l: zywe(gl), p: zywe(gp) };
   const stan = (k) => klamra(nast['pokr_' + k] ?? 1) * (k.endsWith('_l') ? burty.l : k.endsWith('_p') ? burty.p : (burty.l + burty.p) / 2);
   const W = 300, H = 300, cx = 150, dl = 180, sz = dl * (584 / 1047) / 2, y0 = H / 2 - dl / 2, y1 = H / 2 + dl / 2;
@@ -1483,6 +1488,19 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
   padding: 6px 12px; border: 1px solid rgba(77,226,201,.4); border-radius: 6px; background: rgba(5,8,10,.85); color: #cfe;
   font-family: var(--czcionka); font-size: 12px; line-height: 1.35; text-align: center; }
 .isd-info:empty { display: none; }
+.isd-alarm { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px;
+  border: 1px solid rgba(77,226,201,.4); border-radius: 6px; background: rgba(5,8,10,.82); color: #4de2c9; font-family: var(--czcionka); font-size: 11px; letter-spacing: .1em; }
+.isd-alarm[hidden] { display: none; }
+.isd-alarm button { min-height: 24px; padding: 2px 8px; border: 1px solid #35505a; border-radius: 4px; background: #101a20; color: #8fa7b0; font: inherit; cursor: pointer; }
+.isd-alarm button:disabled { cursor: default; }
+.isd-alarm button.wl { border-color: #4de2c9; background: #12352f; color: #d8fff5; }
+.isd-alarm button.wl.zolty { border-color: #ffd23a; background: #5a4300; color: #ffe9a0; }
+.isd-alarm button.wl.czerwony { border-color: #ff5a48; background: #6a120c; color: #ffd9d4; }
+.isd-scena.alarm-zolty::after, .isd-scena.alarm-czerwony::after { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 46px 4px rgba(255,196,40,.42); }
+.isd-scena.alarm-czerwony::after { box-shadow: inset 0 0 56px 8px rgba(255,44,28,.55); animation: isd-alarm 1.6s ease-in-out infinite; }
+@keyframes isd-alarm { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .isd-scena.alarm-czerwony::after { animation: none; } }
+@media (max-width: 760px) { .isd-alarm { top: 30px; left: 10px; transform: none; } }
 .isd-strzalka { position: absolute; top: 50%; z-index: 4; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
   width: 40px; padding: 14px 0; border: 1px solid rgba(77,226,201,.45); background: rgba(5,8,10,.72); color: #4de2c9; cursor: pointer;
   opacity: .8; transition: opacity .15s, background .15s; font-family: var(--czcionka); }
@@ -1521,7 +1539,24 @@ function budujScene(isd) {
   const pelny = h('button.isd-pelny', { type: 'button', title: 'Pełny ekran' }, '⛶');
   pelny.addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen?.())?.catch?.(() => {}));
   swiat.append(sciana, miejsce);
-  el.append(swiat, tytul, info, lewa, prawa, pelny);
+  // Alarm okrętu — na każdym pulpicie: żółty włącza reaktory P1–P3 na pół mocy, czerwony na pełną, odwołanie je gasi.
+  // Ogłasza kapitan albo MG (inni widzą stan; P6 ma własne klawisze alarmu).
+  const alarmy = [[0, 'BRAK', 'brak'], [0.5, 'ŻÓŁTY', 'zolty'], [1, 'CZERWONY', 'czerwony']].map(([v, napis, kl]) => {
+    const b = h(`button.${kl}`, { type: 'button', title: ['Bez alarmu: reaktory P1–P3 stoją', 'Żółty alarm: reaktory P1–P3 na połowie mocy', 'Czerwony alarm: reaktory P1–P3 na pełnej mocy'][v * 2] }, napis);
+    b.addEventListener('click', () => { if (dane) nastawyKonsoli(wlasna(dane.s), dane.st, dane.akcje, 'Reaktory').ustaw('alarm', v); });
+    return { v, kl, b };
+  });
+  const alarm = h('div.isd-alarm', { role: 'group', 'aria-label': 'Alarm okrętu', hidden: true }, h('span', 'ALARM'), ...alarmy.map((a) => a.b));
+  let alarmByl = '';
+  function pokazAlarm({ s, st, akcje }) {
+    const j = s?.jednostki?.length ? wlasna(s) : null, jest = !!j?.nastawy && 'alarm' in j.nastawy, wolno = jest && s.stanowiska?.pelny !== false && !j.ai;
+    const v = jest ? nastawyKonsoli(j, st, akcje, 'Reaktory').N('alarm') : 0, stan = `${jest}|${wolno}|${v}`;
+    if (stan === alarmByl) return;   // wołane co klatkę
+    alarmByl = stan;
+    alarm.hidden = !jest;
+    for (const a of alarmy) { a.b.disabled = !wolno; a.b.classList.toggle('wl', a.v === v); a.b.setAttribute('aria-pressed', String(a.v === v)); if (a.v) el.classList.toggle(`alarm-${a.kl}`, jest && a.v === v); }
+  }
+  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm);
   let p = null, k = 1, zmien = null, dane = null, zegarInfo = null;
   const pan = () => (isd.pan[p.id] ||= { x: null, y: 0 });   // w jednostkach płyty
 
@@ -1724,6 +1759,7 @@ function budujScene(isd) {
       p = widok();
       zmien = zm;
       dane = { s, st, akcje };
+      pokazAlarm(dane);
       // Napisy i strzałki tylko przy zmianie pulpitu: podmiana zawartości przycisku co klatkę (50 ms) gubiła
       // kliknięcia (wciśnięty element znikał z DOM przed puszczeniem myszy).
       if (inny || !lewa.firstChild) {

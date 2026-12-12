@@ -24,7 +24,7 @@ import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
 import { przewidzStan } from '../../../js/aplikacje/mostek_ruch.js';
 
 const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, kurs_cel: 45, v: 0.15, v_cel: 0.2, v_maks: 5.666, obrot_deg_min: 30, ster: true, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
-  nastawy: { sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 1, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2, moc_przedni: 0.55, moc_przedni_1: 0.7, moc_przedni_2: 0.4, jon_moc: 0.6, jon_hz_p: 0.5, moc_zapas: 0.35 }, wzmocnienia: {},
+  nastawy: { alarm: 0, alarm_mysl: 0, sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 0, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2, moc_przedni: 0, moc_przedni_1: 0, moc_przedni_2: 0, jon_moc: 0.6, jon_hz_p: 0.5, moc_zapas: 0 }, wzmocnienia: {},
   generatory: [{ id: 1, kod: 'oslona_1', hz_zadane: 1800, hz_osiagane: 1800, n: 3600, siatka_k: 60, obciazenie_proc: 35, auto: true, martwe: 12 }, { id: 2, kod: 'oslona_2', hz_zadane: 900, hz_osiagane: 900, n: 3600, siatka_k: 60, obciazenie_proc: 72, auto: false, martwe: 40 }], stopnie: [3600, 1800, 1200, 900],
   zasil: { sil: 0.9, zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1,
     budzet_os: 24, budzet_bron: 24, budzet_sil: 24, budzet_podst: 8, nom_W: 7.73e24 } };
@@ -65,6 +65,9 @@ const akcje = {
     if (d.kod === 'awaryjny_stop') { delete j.autopilot; s.uklad.autopilot = null; j.v_cel = 0; j.kurs_cel = null;
       for (const k of ['sil_max_l', 'sil_max_p', 'sil_srodek', 'man_skret_l', 'man_skret_p']) j.nastawy[k] = 0; }
     if (d.kod === 'nastawa') { j.nastawy[d.nastawa] = d.wartosc; if (/^(sil|trym|man_skret)_/.test(d.nastawa)) delete j.autopilot; }
+    if (d.nastawa === 'alarm') for (const k of ['alarm_mysl', 'moc_przedni', 'moc_przedni_1', 'moc_przedni_2', 'moc_zapas', 'uzbr_max']) j.nastawy[k] = d.wartosc;
+    { const n = j.nastawy; j.zasil.os_hz = Math.min(1, (90 * n.rozdz_os / Math.max(1, n.rozdz_os + n.rozdz_bron + n.rozdz_sil) + 20 * n.moc_przedni) / 5);   // jak silnik: L1 + P2
+      const b = 90 * n.rozdz_bron + 15 * n.uzbr_max > 0; j.zasil.bron = b ? 1 : 0; j.zasil.tl_l = j.zasil.tl_p = j.zasil.bron; }
     if (d.nastawa?.startsWith('rozdz_')) { const f = ['os', 'bron', 'sil'], suma = Math.max(1, f.reduce((a, k) => a + j.nastawy['rozdz_' + k], 0));
       for (const k of f) j.zasil['budzet_' + k] = 0.9 * 80 * j.nastawy['rozdz_' + k] / suma; }
     if (d.kod === 'przestrojenie_reczne') { const g = j.generatory.find((x) => x.id === d.generator_id); if (g) g.hz_zadane = g.hz_osiagane = d.hz; }

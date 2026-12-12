@@ -662,7 +662,11 @@ function bitwa_utworz_z_danych(array $sc, string $scenariusz, string $nazwa, str
         $insJ = $db->prepare('INSERT INTO bitwy_jednostki (bitwa_id, obiekt_id, profil_kod, nazwa, strona, scenariusz_nr, stan, wejscie_tik, tasma_tik, x_km, y_km,
             vx_km_s, vy_km_s, v_km_s, zwrot_deg, kadlub_start) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,100)');
         $insS = $db->prepare('INSERT INTO bitwy_sekcje (bitwa_jednostka_id, sekcja, integralnosc) VALUES (?,?,?)');
-        $insG = $db->prepare("INSERT INTO bitwy_systemy (bitwa_jednostka_id, kod, stan, hz_zadane, hz_osiagane, hz_min, hz_max, auto) VALUES (?,?,'gotowy',?,?,?,?,1)");
+        $insG = $db->prepare("INSERT INTO bitwy_systemy (bitwa_jednostka_id, kod, stan, hz_zadane, hz_osiagane, hz_min, hz_max, auto) VALUES (?,?,'gotowy',?,?,?,?,?)");
+        // Nastawy pulpitów prawdziwego okrętu (i czerwony alarm okrętów AI) przechodzą do bitwy; suwaki skrętu nie — po
+        // autopilocie okręt kręciłby się w bitwie sam.
+        $insN = bitwa_nastawy_dostepne() ? $db->prepare('INSERT INTO bitwy_nastawy (bitwa_jednostka_id, kod, wartosc) VALUES (?,?,?)') : null;
+        $updSens = bitwa_sensory_dostepne() ? $db->prepare('UPDATE bitwy_jednostki SET zasieg_sensorow_km=? WHERE id=?') : null;
         $insZ = $db->prepare('INSERT INTO bitwy_zyly (system_id, liczba, martwe, temperatury) VALUES (?,?,?,?)');
         $idJednostki = [];
         foreach ($S['jednostki'] as $j) {
@@ -676,8 +680,10 @@ function bitwa_utworz_z_danych(array $sc, string $scenariusz, string $nazwa, str
                     ->execute([$jid, (int) $j['obiekt_id']]);
             }
             foreach ($j['sekcje'] as $sek => $v) $insS->execute([$jid, $sek, $v]);
+            if ($insN) foreach ($j['nastawy'] as $k => $v) if ($k !== 'man_skret_l' && $k !== 'man_skret_p') $insN->execute([$jid, $k, $v]);
+            if ($updSens && isset($j['zasieg_sensorow'])) $updSens->execute([(int) $j['zasieg_sensorow'], $jid]);
             foreach ($j['generatory'] as $g) {
-                $insG->execute([$jid, $g['kod'], $g['hz_zadane'], $g['hz_osiagane'], $g['hz_min'], $g['hz_max']]);
+                $insG->execute([$jid, $g['kod'], $g['hz_zadane'], $g['hz_osiagane'], $g['hz_min'], $g['hz_max'], !empty($g['auto']) ? 1 : 0]);
                 $insZ->execute([(int) $db->lastInsertId(), $g['zyly']['n'], $g['zyly']['martwe'], $g['zyly']['temperatury']]);
             }
         }
@@ -750,6 +756,8 @@ function bitwa_wczytaj_stan(array $b): array
             if (isset($poId[(int) $r['bitwa_jednostka_id']]) && isset(BITWA_NASTAWY[$r['kod']])) $S['jednostki'][$poId[(int) $r['bitwa_jednostka_id']]]['nastawy'][$r['kod']] = (float) $r['wartosc'];
         }
     }
+    // Okręty AI walczą w czerwonym alarmie (reaktory pomocnicze na pełnej mocy) — także w bitwach sprzed tej zasady.
+    foreach ($S['jednostki'] as $ji => $j) if ($j['ai']) $S['jednostki'][$ji]['nastawy'] += bitwa_alarm_ai();
     $indeksKlucza = [];
     $q = $db->prepare('SELECT * FROM bitwy_klucze WHERE bitwa_id=? ORDER BY id');
     $q->execute([$id]);
@@ -898,7 +906,7 @@ function bitwa_widok(array $b, array $S): array
         foreach ($j['sekcje'] as $sek => $v) $kadlub += $v * ($p['kadlub'][$sek] ?? 0);
         $c = bitwa_pojemnosc($p);
         $pobor = 0.0;
-        foreach ($j['generatory'] as $g) $pobor += ($g['hz_osiagane'] ? bitwa_hz_skuteczne($g['zyly'], $g['hz_osiagane']) : 0) * bitwa_moc_zyly($p);
+        foreach ($j['generatory'] as $g) $pobor += bitwa_hz_zasilone($j, $g) * bitwa_moc_zyly($p);
         $zasieg = (int) ($j['zasieg_sensorow'] ?? 1000);
         $jednostki[] = ['pobor_oslon_proc' => round(100 * $pobor / $p['moc_reaktora_w'], 2), 'stan' => $j['stan'],
             'wejscie_za_s' => $j['stan'] === 'oczekuje' ? round(max(0, $j['wejscie'] - $czas), 1) : null,
@@ -912,7 +920,7 @@ function bitwa_widok(array $b, array $S): array
             'kadlub' => round($kadlub, 3), 'sekcje' => array_map(static fn($v) => round($v, 3), $j['sekcje']),
             'stopnie' => array_values(array_filter(bitwa_stopnie($p['zyly']), static fn($s) => $s >= 100)),
             'generatory' => array_map(static fn($g) => $p ? ['id' => $g['id'], 'kod' => $g['kod'], 'hz_zadane' => $g['hz_zadane'], 'hz_osiagane' => $g['hz_osiagane'],
-                'hz_skuteczne' => $g['hz_osiagane'] ? bitwa_hz_skuteczne($g['zyly'], $g['hz_osiagane']) : 0, 'auto' => $g['auto'],
+                'hz_skuteczne' => bitwa_hz_zasilone($j, $g), 'auto' => $g['auto'],
                 'n' => $g['zyly']['n'], 'siatka_k' => $p['siatka'] ?? (int) ceil(sqrt($g['zyly']['n'])), 'hz_min' => $g['hz_min'], 'hz_max' => $g['hz_max'],
                 'martwe_b64' => base64_encode($g['zyly']['martwe']), 'temperatury_b64' => base64_encode($g['zyly']['temperatury']),
                 'obciazenie_proc' => round(100 * $g['obciazenie'] / $c, 1), 'rykoszet_j' => $g['rykoszet'], 'martwe' => bitwa_martwe($g['zyly'])] : [], $j['generatory'])];
@@ -1167,7 +1175,7 @@ function obsluz_bitwa(string $akcja, bool $post): void
             if ($q->fetchColumn()) odpowiedz(['ok' => true, 'powtorka' => true]);
             $odebrano = microtime(true);
             $kod = (string) ($w['kod'] ?? '');
-            [, , $wynik] = bitwa_dolicz((int) $b['id'], static function (array &$S, array $b) use ($w, $kod, $uid, $odebrano, $u) {
+            [, , $wynik] = bitwa_dolicz((int) $b['id'], static function (array &$S, array $b) use ($w, $kod, $uid, $odebrano, $u, $st) {
                 $czas = bitwa_czas_teraz($b);
                 $meta = ['uid' => $uid, 'odebrano' => bitwa_utc($odebrano), 'login' => (string) ($u['login'] ?? '')];
                 if (isset($w['klucz_id'])) {
@@ -1225,15 +1233,20 @@ function obsluz_bitwa(string $akcja, bool $post): void
                         } else {
                             $k = (string) ($w['nastawa'] ?? '');
                             if (!isset(BITWA_NASTAWY[$k]) || str_starts_with($k, 'zapor_do_')) return ['odmowa' => 'Nieznana nastawa.'];
+                            if ($k === 'alarm' && !$st['pelny'] && !stanowisko_obejmuje($st['moje'], 'Myśliwce')) return ['odmowa' => 'Alarm ogłasza kapitan okrętu, MG albo pulpit myśliwców (P6).'];
                             $czyPrzel = str_starts_with($k, 'przel_');
                             $czySync = str_starts_with($k, 'sync_');
                             $kod = $czyPrzel ? 'przelacz' : ($czySync ? 'synchronizuj' : 'nastawa');
                             $v = max(0.0, min(1.0, (float) ($w['wartosc'] ?? 0)));
                             if ($czyPrzel || $czySync) $v = $v >= 0.5 ? 1.0 : 0.0;
+                            if ($k === 'alarm') $v = bitwa_alarm_poziom($v);
                             $kanal = "{$j['nr']}:n_$k";
                             $wart = $k . '=' . round($v, 4);
                         }
                         $r = bitwa_przyjmij($S, $kanal, $kod, $czas, 'standard', null, $meta + ['wartosc' => $wart, 'pulpit' => $pulpitR]);
+                        // bitwa rzeczywista: alarm jest alarmem okrętu także po bitwie (okrety_alarmy)
+                        if (!is_array($r) && str_starts_with((string) $wart, 'alarm=') && ($b['rodzaj'] ?? '') === 'rzeczywista' && !empty($j['obiekt_id']) && function_exists('okret_alarm_zapisz'))
+                            okret_alarm_zapisz($u, (int) $j['obiekt_id'], (float) substr((string) $wart, 6));
                         return is_array($r) ? $r : ['dziala_za_s' => round($S['rozkazy'][$r]['dziala_od'] - $czas, 1)];
                     }
                     return ['odmowa' => 'Nie ma takiej jednostki.'];

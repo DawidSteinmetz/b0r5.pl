@@ -220,6 +220,7 @@ def utworz(scenariusz_kod, ziarno):
         # wyjście ze skoku później: jednostka czeka w nadprzestrzeni (sensory widzą jej zmarszczkę), nie walczy, nie leci
         if stan['jednostki'][-1]['wejscie'] > 0: stan['jednostki'][-1]['stan'] = 'oczekuje'
         stan['jednostki'][-1]['ai'] = next(t[2] for t in s['strony'] if t[0] == strona) != 'gracze'
+        if stan['jednostki'][-1]['ai']: stan['jednostki'][-1]['nastawy'] = alarm_ai()   # okręty AI walczą w czerwonym alarmie
     numery = {}
     # kolejność kluczy: strona, fala, typ maszyny (jak ORDER BY w PHP — tabela nie pamięta kolejności wpisów)
     for fala, strona, jedn_nr, typ, n, start, start_r, x, y, rozkaz in sorted(s['klucze'], key=lambda kl: (kl[1], kl[0], kl[3])):
@@ -397,6 +398,7 @@ def ogien_okretu(stan, tik, j):
         # prawa burta przesunięta o opóźnienie (ułamek odstępu salw)
         bb = 'l' if x < 0 else 'p'
         tryb = n('tryb_' + bb)
+        if zas(j, 'tl_' + bb) <= 0: continue   # baterie bez mocy milczą
         rate = zas(j, 'tl_' + bb) * tempo_ognia(j, bb) * (1.25 if wzm(stan, j, 'ogien_' + bb) else 1.0) * (1.5 if tryb >= 0.75 else 1.0)
         interwal = max(2, int(zaokr(b.get('ladowanie_tiki', 6) / max(0.05, rate))))
         faza = tik + nr + (int(zaokr(n('opoznienie') * interwal)) if bb == 'p' else 0)
@@ -429,6 +431,7 @@ def ogien_okretu(stan, tik, j):
             trafienie_oslony(stan, tik, cel, gen, trafienia * W_ENERGIA_ZYLY * hz_b * mn, hz_b, f'{j["nazwa"]} TL {nr}', kan, dzialo['x'], dzialo['y'])
     energia, lufy, ladowanie = STALE['jon'].get(j['profil'], (0, 0, 8))
     for nr, x, y, luk_s, luk_p, zasieg, theta, hz in JON.get(j['profil'], []):
+        if zas(j, 'jon') <= 0: continue
         if (tik + nr) % max(2, int(zaokr(ladowanie / max(0.05, zas(j, 'jon') * (1.5 if wzm(stan, j, 'jony') else 1.0))))): continue
         dzialo = punkt_na_kadlubie(j, x, y)
         cel, dn = cel_baterii(stan, j, dzialo, luk_s, luk_p, zasieg)
@@ -451,6 +454,7 @@ def ogien_okretu(stan, tik, j):
 def obrona_punktowa(stan, tik, j):
     """Działka obrony punktowej okrętu (pozycje i łuki z dane/uzbrojenie.py): każde strzela raz na tik do najbliższego
     klucza wroga w swoim zasięgu i łuku (łuk liczony od położenia działka, względem dziobu okrętu)."""
+    if zas(j, 'bron') <= 0: return   # działka bez mocy milczą
     dl = PROFILE[j['profil']]['dlugosc_m'] / 1000
     s, c = math.sin(radiany(j['kurs'])), math.cos(radiany(j['kurs']))
     for nr, x, y, luk_s, luk_p, zasieg, theta, hz in PD.get(j['profil'], []):
@@ -524,9 +528,9 @@ NASTAWY = {
     **{'pokr_' + s: 1.0 for s in SEKTORY},
     **{k: 0.0 for k in SYNC_OSLON},
     'przydz_tl': 0.5, 'przydz_jon': 0.5, 'przydz_sil': 0.5, 'przydz_os': 1.0, 'przydz_hiper': 0.0,
-    'moc_przedni': 0.5, 'moc_przedni_1': 0.5, 'moc_przedni_2': 0.5, 'zapas_man': 0.0, 'reak_auto': 0.0, 'hiper_zgoda': 0.0, 'hiper_blokada': 0.0,
-    'jon_ogien_l': 0.0, 'jon_ogien_p': 0.0, 'jon_cel': 0.0, 'jon_ciagly': 0.0, 'jon_sync': 0.0, 'jon_hz_p': 0.5, 'moc_zapas': 0.5, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
-    'czest_bazowa': 0.5, 'rez_salwa': 0.0, 'rez_awaryjna': 0.0, 'uzbr_min': 0.0, 'uzbr_max': 1.0, 'gen_min': 0.0, 'gen_max': 1.0,
+    'alarm': 0.0, 'moc_przedni': 0.0, 'moc_przedni_1': 0.0, 'moc_przedni_2': 0.0, 'zapas_man': 0.0, 'reak_auto': 0.0, 'hiper_zgoda': 0.0, 'hiper_blokada': 0.0,
+    'jon_ogien_l': 0.0, 'jon_ogien_p': 0.0, 'jon_cel': 0.0, 'jon_ciagly': 0.0, 'jon_sync': 0.0, 'jon_hz_p': 0.5, 'moc_zapas': 0.0, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
+    'czest_bazowa': 0.5, 'rez_salwa': 0.0, 'rez_awaryjna': 0.0, 'uzbr_min': 0.0, 'uzbr_max': 0.0, 'gen_min': 0.0, 'gen_max': 1.0,
     'sync_przedni_pr': 0.0, 'sync_zapas_sil': 0.0, 'sync_uzbr_tl_l': 0.0, 'sync_uzbr_tl_p': 0.0, 'sync_gen_sil': 0.0, 'sync_gen_os': 0.0,
     'sync_uzbr_glowny': 0.0, 'sync_glowny_pom': 0.0, 'sync_glowny_gen': 0.0, 'sync_gen_glowny': 0.0,
     'przel_sil_zapas': 0.0, 'przel_podst_przedni': 0.0,
@@ -579,6 +583,20 @@ GRUPY_WYROWNANIA = {
 }
 
 
+# Alarm okrętu (nastawa alarm: 0 — brak, 0,5 — żółty, 1 — czerwony) ustawia reaktory pomocnicze P1–P3 i gotowość
+# myśliwców: bez alarmu stoją, żółty — połowa mocy, czerwony — pełna. Potem każdą nastawę można zmienić na pulpicie.
+ALARM_NASTAWY = ('alarm', 'alarm_mysl', 'moc_przedni', 'moc_przedni_1', 'moc_przedni_2', 'moc_zapas', 'uzbr_max')
+
+
+def alarm_nastawy(v):
+    p = 1.0 if v >= 0.75 else 0.5 if v >= 0.25 else 0.0
+    return {k: p for k in ALARM_NASTAWY}
+
+
+def alarm_ai():
+    return {k: v for k, v in alarm_nastawy(1.0).items() if k != 'alarm_mysl'}
+
+
 def interwal_tasmy(stan, k):
     """Odstęp startów z taśmociągu okrętu matki klucza (s): tasma_s / (tempo w zakresie × wzmocnienie pokładu klucza
     (1–15 lewy, dalej prawy) × załoga wezwana × alarm żółty / czerwony)."""
@@ -627,6 +645,8 @@ def mnoznik_skretu(stan, j, b, zakres=True):
     if wzm(stan, j, 'man_' + b + 'd'): f *= 1.25
     if wzm(stan, j, 'man_all'): f *= 1.3
     if n('sync_man_' + b) >= 0.5: f *= 1.1
+    # manewrowe potrzebują mocy silników (L1, P3); P3 „zasil manewrowe” — pełna moc z reaktora awaryjnego i +10%
+    f *= 1.1 if n('zapas_man') >= 0.5 and n('moc_zapas') > 0 else min(1.0, zas(j, 'sil'))
     if n('sync_nav_' + b) >= 0.5: f *= 1.1
     if n('sync_sens_nav') >= 0.5: f *= 1.05   # L4: nawigacja z sensorami i z kompensatorami grawitacji
     if n('sync_grav_nav') >= 0.5: f *= 1.05
@@ -677,7 +697,8 @@ def koszt_sensorow(km):
 def zasilanie(stan, tik, j):
     """Bilans mocy okrętu na tik (MECHANIKA 11.4; jednostki: % mocy nominalnej rdzenia). Źródła: rdzeń (gęstość
     hipermaterii, sprawność generatora mocy, wzmocnienia, dławienie), reaktor uzbrojenia (najpierw baterie), przedni
-    reaktor (do puli albo tylko systemy podstawowe), zapasowy (silniki po przełączeniu, połowa do puli po synchronizacji).
+    reaktor (osłony albo po przełączeniu systemy podstawowe), zapasowy (silniki: połowa mocy, cała po synchronizacji
+    albo po przełączeniu silników na zapas).
     Niedobór dzielony proporcjonalnie; synchronizacje generatora z osłonami / silnikami dają im pierwszeństwo, rezerwa
     na salwę — bateriom. Wynik (mnożniki) w j['zasil']; ciepło rdzenia i dławienie w j['cieplo'], j['dlawienie']."""
     def n(k): return nast(j, k)
@@ -703,6 +724,7 @@ def zasilanie(stan, tik, j):
     os = 0.0
     for g in j['generatory']: os += g['hz_osiagane'] * moc_zyly(p)
     os = 100 * os / p['reaktor']['moc_W'] if j['generatory'] else 0.0
+    os_gen = os
     for s in SEKTORY: os += 4 * w(s) + 2 * n('pokr_' + s)
     for k in SYNC_OSLON: os += n(k)
     os_dozw = min(os, 100 * n('przydz_os'))
@@ -732,8 +754,8 @@ def zasilanie(stan, tik, j):
     suma_fr = max(1.0, fr['os'] + fr['bron'] + fr['sil'])
     budz = {k: 0.9 * rdzen * fr[k] / suma_fr for k in fr}
     budz['podst'] = 0.1 * rdzen
-    if not przel_podst: budz['podst'] += przedni
-    if not przel_sil and n('sync_zapas_sil') >= 0.5: budz['sil'] += 0.5 * zapas
+    if not przel_podst: budz['os'] += przedni   # P2 — reaktor osłon
+    if not przel_sil: budz['sil'] += zapas * (1.0 if n('sync_zapas_sil') >= 0.5 else 0.5)   # P3 — reaktor awaryjny silników
     if n('sync_uzbr_glowny') >= 0.5: budz['podst'] += z_uzbr - z_uzbr_bron
     pula = budz['os'] + budz['bron'] + budz['sil'] + budz['podst']
     # osłony biorą cały swój przydział (1 J osłony zatrzymuje 1 J bolta, ile — decyduje filtr Hz); pozostali tyle, ile potrzebują
@@ -756,17 +778,20 @@ def zasilanie(stan, tik, j):
     # mnożnik osłony: moc dostarczona na generator wobec poboru generatora przy pełnych żyłach (pojemność C ∝ dżulom osłony)
     nom = 100 * sum(g['zyly']['n'] for g in j['generatory']) * moc_zyly(p) / p['reaktor']['moc_W'] if j['generatory'] else 0.0
     f_os = dost['os'] / nom if nom > 0 else 0.0
+    # zasilanie generatorów osłon: ile z Hz, na które są ustawione, utrzymuje dostarczona moc (przy dużym poborze wystarcza
+    # 25% rdzenia); 0 — osłony zgaszone
+    os_hz = 0.0 if dost['os'] <= 1e-9 else min(1.0, dost['os'] / min(os_gen, 25.0)) if os_gen > 0 else 1.0
     f_bron = (z_uzbr_bron + dost['bron']) / bron if bron > 0 else 1.0
     f_sil = (min(1.0, zapas / sil) if sil > 0 else 1.0) if przel_sil else frac('sil')
     f_podst = (min(1.0, przedni / podst) if podst > 0 else 1.0) if przel_podst else frac('podst')
-    zas_ = {'os': f_os, 'bron': f_bron, 'sil': f_sil, 'podst': f_podst, 'jon': 10 * n('przydz_jon') / 5 * f_bron,
+    zas_ = {'os': f_os, 'os_hz': os_hz, 'bron': f_bron, 'sil': f_sil, 'podst': f_podst, 'jon': 10 * n('przydz_jon') / 5 * f_bron,
             'v': min(1.2, 15 * n('przydz_sil') / 7.5 * f_sil),
             'zrodla': pula, 'zapotrzebowanie': pop['os'] + pop['bron'] + pop['sil'] + pop['podst'], 'uzyte': dost['os'] + dost['bron'] + dost['sil'] + dost['podst'],
             'pobor_os': dost['os'], 'pobor_bron': dost['bron'] + z_uzbr_bron, 'pobor_sil': dost['sil'], 'pobor_podst': dost['podst'],
             'budzet_os': budz['os'], 'budzet_bron': budz['bron'], 'budzet_sil': budz['sil'], 'budzet_podst': budz['podst'],
             'moc_W': rdzen / 100 * p['reaktor']['moc_W'], 'nom_W': p['reaktor']['moc_W']}
     for b in ('l', 'p'):
-        zas_['tl_' + b] = 20 * n('przydz_tl') / 10 * (1.0 if n('sync_uzbr_tl_' + b) >= 0.5 else f_bron) * (1 + 0.1 * w('burta_' + b))
+        zas_['tl_' + b] = 20 * n('przydz_tl') / 10 * (1.0 if n('sync_uzbr_tl_' + b) >= 0.5 and z_uzbr > 0 else f_bron) * (1 + 0.1 * w('burta_' + b))
         zas_['oslona_' + b] = f_os * (1 + 0.08 * (n('sync_os_tl_' + b) + n('sync_os_pr_' + b))) * (1 + 0.1 * w('burta_' + b))
     j['zasil'] = zas_
     # ciepło rdzenia: rośnie przy wykorzystaniu > 85% i we wzmocnieniach, pole komory i synchronizacja z pomocniczymi je tłumią
@@ -838,7 +863,7 @@ def trafienie_oslony(stan, tik, j, gen, energia, hz_l, sprawca, ziarno_klucz, zx
     """Filtr (3.2), pojemność i rykoszet (3.4), uszkodzenia żył i kadłuba (3.5, W13); sektor osłony (MECHANIKA 11.4):
     przeciek na granicy sektora przy pokryciu < 100%, wzmocnienie sektora, synchronizacje rufy, pojemność z bilansu mocy."""
     p = PROFILE[j['profil']]
-    hz_o = hz_skuteczne(gen['zyly'], gen['hz_osiagane']) if gen['hz_osiagane'] else 0
+    hz_o = int(hz_skuteczne(gen['zyly'], gen['hz_osiagane']) * zas(j, 'os_hz')) if gen['hz_osiagane'] else 0   # bez mocy — 0 Hz
     do_kadluba, do_gen = filtr(energia, hz_o, hz_l) if hz_o else (energia, 0.0)
     sektor, burta = sektor_trafienia(stan, tik, j, zx, zy, ziarno_klucz)
     pokr = nast(j, 'pokr_' + sektor)
@@ -1081,10 +1106,11 @@ def krok(stan):
             nr = w['kanal'].split(':')[0]
             j = next(x for x in stan['jednostki'] if str(x['nr']) == nr)
             if w['kod'] == 'wyrownaj':
-                for k in GRUPY_WYROWNANIA[w['wartosc']]: j['nastawy'][k] = NASTAWY[k]
+                for k in GRUPY_WYROWNANIA[w['wartosc']]: j['nastawy'][k] = nast(j, 'alarm') if k in ALARM_NASTAWY else NASTAWY[k]
             else:
                 k, v = w['wartosc'].split('=')
-                j['nastawy'][k] = float(v)
+                if k == 'alarm': j['nastawy'].update(alarm_nastawy(float(v)))
+                else: j['nastawy'][k] = float(v)
                 if k == 'blokada' and float(v) >= 0.5:
                     j['nastawy']['blokada_od'] = float(tik)
                 if k.startswith('tryb_') and float(v) >= 0.75:

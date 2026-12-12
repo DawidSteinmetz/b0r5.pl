@@ -720,15 +720,16 @@ function dzwiek_pokladu(string $uid): ?array
             'nastawy' => function_exists('kokpit_reaktor_nastawy') ? kokpit_reaktor_nastawy($id) : null];
     }
     if ($rodzaj !== 'isd') return null;
+    if (function_exists('okret_alarm_uzgodnij')) okret_alarm_uzgodnij($id);   // reaktory pomocnicze słychać, gdy alarm je włączył
     $n = dzwiek_pokladu_bitwa($id) + (function_exists('okret_nastawy') ? okret_nastawy($id) : []) + (defined('BITWA_NASTAWY') ? BITWA_NASTAWY : []);
     $v = static fn(string $k, float $d = 0.0): float => (float) ($n[$k] ?? $d);
     $tak = static fn(string ...$k): bool => (bool) array_filter($k, static fn($x) => $v($x) >= 0.5);
     $reaktory = [
         'glowny' => ['wl' => true, 'hz' => round(3600 * $v('czest_bazowa', 0.5))],
-        'uzbr' => ['wl' => $tak('sync_uzbr_tl_l', 'sync_uzbr_tl_p', 'sync_uzbr_glowny'), 'hz' => round(3600 * $v('uzbr_max', 1))],
+        'uzbr' => ['wl' => true, 'hz' => round(3600 * $v('uzbr_max'))],   // reaktory pomocnicze: pracuje, gdy ma moc
         'generator' => ['wl' => $tak('sync_gen_glowny', 'sync_glowny_gen', 'sync_gen_os', 'sync_gen_sil'), 'hz' => round(3600 * $v('gen_max', 1))],
-        'zapas' => ['wl' => $tak('przel_sil_zapas', 'sync_zapas_sil'), 'hz' => round(3600 * $v('moc_zapas', 0.5))],
-        'przedni' => ['wl' => true, 'hz' => round(1200 * $v('moc_przedni', 0.5))],
+        'zapas' => ['wl' => true, 'hz' => round(3600 * $v('moc_zapas'))],
+        'przedni' => ['wl' => true, 'hz' => round(1200 * $v('moc_przedni'))],
     ];
     foreach ($reaktory as &$r) if ($r['hz'] < 1) $r['wl'] = false;
     unset($r);

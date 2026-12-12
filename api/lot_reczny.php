@@ -84,6 +84,52 @@ function okret_nastawa_ustaw(int $obiektId, string $kod, float $v): void
         ->execute([$obiektId, $kod, $v]);
 }
 
+// Alarm okrętu (okrety_alarmy: brak wiersza — bez alarmu, zolty, czerwony) jest jednym alarmem całej gry: ogłasza go
+// mostek, patrol albo maszynownia. Nastawa „alarm” i reaktory pomocnicze P1–P3 idą za nim (BITWA_ALARM_NASTAWY);
+// zmiana alarmu przestawia je raz, potem załoga może je zmienić na pulpitach.
+function okret_alarm_poziom(int $obiektId, array $nastawy): float
+{
+    if (!function_exists('tabela_sql_dostepna') || !tabela_sql_dostepna('okrety_alarmy')) return bitwa_alarm_poziom((float) ($nastawy['alarm'] ?? 0));
+    $q = polaczenie_bazy()->prepare('SELECT poziom FROM okrety_alarmy WHERE obiekt_id=?');
+    $q->execute([$obiektId]);
+    return ['zolty' => 0.5, 'czerwony' => 1.0][(string) $q->fetchColumn()] ?? 0.0;
+}
+
+function okret_alarm_uzgodnij(int $obiektId): void
+{
+    if (!lot_reczny_dostepny()) return;
+    $n = okret_nastawy($obiektId);
+    $v = okret_alarm_poziom($obiektId, $n);
+    if (isset($n['alarm']) && abs($n['alarm'] - $v) < 1e-6) return;
+    foreach (bitwa_alarm_nastawy($v) as $k => $x) okret_nastawa_ustaw($obiektId, $k, $x);
+}
+
+function okret_alarm_zapisz(array $u, int $obiektId, float $v): void
+{
+    $v = bitwa_alarm_poziom($v);
+    if (function_exists('tabela_sql_dostepna') && tabela_sql_dostepna('okrety_alarmy')) {
+        $db = polaczenie_bazy();
+        if ($v <= 0) $db->prepare('DELETE FROM okrety_alarmy WHERE obiekt_id=?')->execute([$obiektId]);
+        else $db->prepare('INSERT INTO okrety_alarmy (obiekt_id, poziom, powod, kontakt_json, ogloszono_utc, ogloszony_przez) VALUES (?,?,?,NULL,?,?)
+            ON DUPLICATE KEY UPDATE poziom=VALUES(poziom), powod=VALUES(powod), ogloszono_utc=VALUES(ogloszono_utc), ogloszony_przez=VALUES(ogloszony_przez)')
+            ->execute([$obiektId, $v >= 1 ? 'czerwony' : 'zolty', 'Ogłoszony z mostka.', czas_utc(czas_teraz()), (string) ($u['login'] ?? '')]);
+    }
+    if (lot_reczny_dostepny()) foreach (bitwa_alarm_nastawy($v) as $k => $x) okret_nastawa_ustaw($obiektId, $k, $x);
+}
+
+// Bilans mocy okrętu w locie (L1 — rozdział rdzenia, P3 — reaktor awaryjny silników) z tego samego wzoru co w bitwie;
+// pusta tablica, gdy klasa nie ma danych mechaniki (wtedy silniki mają pełną moc).
+function lot_reczny_zasil(array $S, array $j, ?string $profil): array
+{
+    try {
+        if (!$profil || !isset(bitwa_slowniki()['profile'][$profil])) return [];
+        $T = ['tik' => $S['tik'], '_dziala' => $S['_dziala'], 'zdarzenia' => [],
+            'jednostki' => [['nr' => 0, 'nazwa' => '', 'profil' => $profil, 'generatory' => [], 'cieplo' => 0.0, 'dlawienie' => false, 'nastawy' => $j['nastawy'] ?? []]]];
+        bitwa_zasilanie($T, (int) $S['tik'], 0);
+        return $T['jednostki'][0]['zasil'] ?? [];
+    } catch (Throwable $e) { return []; }
+}
+
 // Stan „jak w symulacji” do funkcji silnika (bitwa_nast, bitwa_wzm, bitwa_mnoznik_skretu): jednostka nr 0
 // z nastawami okrętu; wzmocnienia działają do chwili zapisanej w nastawie wzm_<cel> (czas uniksowy).
 function lot_reczny_stan(int $obiektId, int $teraz): array
@@ -117,6 +163,7 @@ function lot_reczny_wiersz(int $obiektId): ?array
 // różnica ciągu burt, trym odchylenia (°/s), przesuw dyszami (km/s). Wspólne dla przeliczenia i mapy (lot_reczny_mapa).
 function lot_reczny_parametry(array $S, array $j, array $r, bool $naOrbicie): array
 {
+    $j['zasil'] = lot_reczny_zasil($S, $j, $r['profil_klasy'] ?? null);   // silniki ciągną tyle, ile mocy dają L1 i P3
     $n = static fn(string $k): float => bitwa_nast($j, $k);
     $w = static fn(string $c): float => bitwa_wzm($S, $j, $c);
     $vMaks = lot_reczny_v_maks((float) $r['g']);
@@ -124,7 +171,7 @@ function lot_reczny_parametry(array $S, array $j, array $r, bool $naOrbicie): ar
     $wzmV = 1 + 0.1 * ($w('gl_l') + $w('gl_p') + $w('gl_s'));
     // Przyspieszenie i hamowanie stałe (silniki pracują pełną mocą do osiągnięcia prędkości), ciąg ogranicza prędkość.
     $a = lot_reczny_przyspieszenie($r['profil_klasy'] ?? null) * $wzmV * (1 + 0.1 * ($n('sync_gl_l_s') + $n('sync_gl_p_s')));
-    $vGoraPelny = $vMaks * $wzmV * (1 - 0.2 * abs($n('trym_poch') - 0.5));
+    $vGoraPelny = $vMaks * bitwa_zas($j, 'v') * $wzmV * (1 - 0.2 * abs($n('trym_poch') - 0.5));
     // Oba silniki manewrowe na maksa (skręt się znosi) pchają do przodu: do +10% prędkości z ciągu — sztuczka.
     $vGora = $vGoraPelny * $ciag * (1 + BITWA_MAN_NAPOR * min($n('man_skret_l'), $n('man_skret_p')));
     // Przepustnice = ciąg: silniki pracują od razu, okręt przyspiesza (hamuje) do prędkości, jaką daje ciąg.
@@ -270,7 +317,12 @@ function lot_reczny_przelicz(int $id): void
     // Bez ciągu i prędkości okręt zostaje tam, gdzie jest (na orbicie albo w punkcie układu) — obraca się tylko do
     // kursu zadanego i trymem; przesuw dyszami tylko poza orbitą. Bez kursu zadanego i trymów — tylko chwila przeliczenia.
     $n0 = okret_nastawy($id);
-    $ruch = (float) $r['v_kms'] > 0 || ($n0['sil_max_l'] ?? 0) + ($n0['sil_max_p'] ?? 0) + ($n0['sil_srodek'] ?? 0) > 1e-9;
+    $ciag = ($n0['sil_max_l'] ?? 0) + ($n0['sil_max_p'] ?? 0) + ($n0['sil_srodek'] ?? 0) > 1e-9;
+    if ($ciag) {   // przepustnice otwarte, ale silniki bez mocy (L1 0%, P3 stoi) — okręt nie schodzi z orbity
+        [$S0, $j0] = lot_reczny_stan($id, $teraz);
+        $ciag = bitwa_zas(['zasil' => lot_reczny_zasil($S0, $j0, $r['profil_klasy'] ?? null)], 'v') > 1e-9;
+    }
+    $ruch = (float) $r['v_kms'] > 0 || $ciag;
     $trymOdch = abs(($n0['trym_odch'] ?? 0.5) - 0.5) > 1e-9;
     $manewrowe = ($n0['man_skret_l'] ?? 0) > 1e-9 || ($n0['man_skret_p'] ?? 0) > 1e-9;
     $dysze = array_sum(array_map(static fn($k) => abs(($n0[$k] ?? 0.5) - 0.5), ['dysza_pg', 'dysza_pd', 'katdysz_p', 'dysza_lg', 'dysza_ld', 'katdysz_l'])) > 1e-9;
@@ -826,7 +878,10 @@ function lot_reczny_uklad_do_widoku(array $widok, int $obiektId, array $tu, int 
 // startują z tym, co załoga ustawiła.
 function okret_ustawienia_do_stanu(array &$S, int $ji, int $obiektId): void
 {
+    $ai = !empty($S['jednostki'][$ji]['ai']);   // okręt AI walczy w czerwonym alarmie (bitwa_alarm_ai), niezależnie od zapisanych nastaw
+    if (!$ai) okret_alarm_uzgodnij($obiektId);
     $n = okret_nastawy($obiektId);
+    if ($ai) $n = array_diff_key($n, array_flip(BITWA_ALARM_NASTAWY));
     if (!$n) return;
     $j = &$S['jednostki'][$ji];
     $j['nastawy'] = array_filter($n, static fn($k) => isset(BITWA_NASTAWY[$k]) && !str_starts_with($k, 'zapor_do_') && $k !== 'blokada_od', ARRAY_FILTER_USE_KEY)
@@ -1100,6 +1155,9 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
         if (!function_exists('floty_lot')) return ['odmowa' => 'Autopilot niedostępny.'];
         $r = lot_reczny_wiersz($obiektId);
         if (!$r || $r['x'] === null) return ['odmowa' => 'Okręt nie ma pozycji w układzie.'];
+        [$Sz, $jz] = lot_reczny_stan($obiektId, $teraz);
+        if (bitwa_zas(['zasil' => lot_reczny_zasil($Sz, $jz, $r['profil_klasy'] ?? null)], 'v') <= 1e-9)
+            return ['odmowa' => 'Silniki nie mają mocy — L1 (rozdział rdzenia: silniki) albo reaktor awaryjny P3.'];
         $cel = [];
         if (!empty($w['planeta_id'])) {
             $q = $db->prepare('SELECT nazwa FROM mapa_planety WHERE id=?');
@@ -1132,10 +1190,18 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
         if (str_starts_with($k, 'zrzut_')) return ['odmowa' => 'Poza bitwą rdzeń się nie grzeje — zrzut ciepła działa w bitwie.'];
         if ($k === 'hiper_zgoda' && !$d['pelny']) return ['odmowa' => 'Zgodę na skok daje kapitan okrętu albo MG.'];
         $v = max(0.0, min(1.0, (float) ($w['wartosc'] ?? 0)));
+        if ($k === 'alarm') {
+            if (!$d['pelny'] && !stanowisko_obejmuje($d['moje'], 'Myśliwce')) return ['odmowa' => 'Alarm ogłasza kapitan okrętu, MG albo pulpit myśliwców (P6).'];
+            okret_alarm_zapisz($u, $obiektId, $v);
+            return ['ok' => true, 'dziala_za_s' => 0];
+        }
         if (str_starts_with($k, 'sync_') || str_starts_with($k, 'przel_')) $v = $v >= 0.5 ? 1.0 : 0.0;
         // Ręka na ciągu silników, trymie albo manewrowych odbiera stery autopilotowi (prędkość i kurs zostają, jak były;
         // manewrowe autopilota na zero) — przed zapisem, żeby wyłączenie nie skasowało nowej nastawy.
         if (str_starts_with($k, 'sil_') || str_starts_with($k, 'trym_') || str_starts_with($k, 'man_skret_')) lot_reczny_autopilot_wylacz($obiektId);
+        // Okręt, którym jeszcze nikt nie sterował, nie ma wiersza lotu ręcznego — bez niego przepustnice i manewrowe nic nie robiły.
+        if (preg_match('/^(sil_|trym_|man_skret_|dysza_|katdysz_)/', $k))
+            $db->prepare('INSERT IGNORE INTO okrety_lot_reczny (obiekt_id, v_kms, v_cel_kms, kurs_cel_deg, ostatnio_utc) VALUES (?,0,0,NULL,?)')->execute([$obiektId, czas_utc($teraz)]);
         okret_nastawa_ustaw($obiektId, $k, round($v, 4));
         // Suwak skrętu = ręczny ster: kurs zadany (z rozkazu albo po autopilocie) przestaje obowiązywać — inaczej komputer
         // kręciłby z powrotem do niego pełnym obrotem i znosił skręt manewrowych (okręt stał albo kręcił w drugą stronę).
@@ -1147,7 +1213,8 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     if ($kod === 'wyrownaj') {
         $g = (string) ($w['grupa'] ?? '');
         if (!isset(BITWA_GRUPY_WYROWNANIA[$g])) return ['odmowa' => 'Nieznana grupa wyrównania.'];
-        foreach (BITWA_GRUPY_WYROWNANIA[$g] as $k) okret_nastawa_ustaw($obiektId, $k, BITWA_NASTAWY[$k]);
+        $n = okret_nastawy($obiektId);
+        foreach (BITWA_GRUPY_WYROWNANIA[$g] as $k) okret_nastawa_ustaw($obiektId, $k, bitwa_wyrownana($n, $k));
         return ['ok' => true, 'dziala_za_s' => 0];
     }
     if ($kod === 'wzmocnij') {

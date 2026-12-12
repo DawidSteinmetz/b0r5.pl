@@ -622,6 +622,21 @@ platforma ognia (θ baterii × 0,9, × 0,85 przy wzmocnieniu). Pole pokładowe (
 θ × 0,95. Pobór: blokada 10 × siła, pole i zasilanie ± 4 × (n − 0,5) (synchronizacja z reaktorem połowę), rezerwa blokady
 10 × n. „Równaj pole z reaktorem” — pole = częstotliwość bazowa; odniesienie (inny okręt) — odległość, namiar i kurs na nie.
 
+### Alarm okrętu i reaktory pomocnicze [U, 12.12.2026]
+
+Nastawa `alarm`: 0 — brak, 0,5 — żółty, 1 — czerwony. Ogłasza ją kapitan albo MG (kontrolka ALARM na każdym pulpicie ISD)
+oraz P6 (klawisze alarmu). To ten sam alarm co na mapie i w patrolu (`okrety_alarmy`). Zasady tego działu mają pierwszeństwo
+przed opisem bilansu mocy wyżej.
+
+- **P1–P3 domyślnie stoją.** Żółty alarm ustawia je na 50%, czerwony na 100%, odwołanie gasi. Potem moc można zmienić
+  suwakiem; „wyrównaj reaktory” wraca do poziomu alarmu. Alarm ustawia też gotowość myśliwców.
+- **P1** (15) zasila broń, **P2** (20) osłony, **P3** (20) silniki: połowa mocy, a cała po „zasil środkowy silnik”.
+- **Osłony bez mocy gasną.** Dostarczona moc wyznacza, ile Hz utrzymują generatory (`zasil.os_hz`); przy 0% z L1 i stojącym
+  P2 — 0 Hz. W alarmie P2 utrzyma osłony mimo 0% z L1.
+- **Broń bez mocy milczy** (turbolasery, jony, działka). „Zasil baterię” z P1 działa tylko, gdy P1 pracuje.
+- **Silniki i manewrowe** słabną z mocą, także w zwykłym locie; bez mocy okręt hamuje, a autopilot odmawia startu.
+- Okręty prowadzone przez komputer walczą w czerwonym alarmie. Nastawy okrętu przechodzą do bitwy.
+
 ### Poprawki pulpitów ISD [R, 6.12.2026]
 
 - **LP1–PP6.** Działka ISD mają grupy jak pulpity: 1–2 przód burty, 3–4 bok, 5–6 rufa (wspólna dla obu burt). Klawisz wyłącza

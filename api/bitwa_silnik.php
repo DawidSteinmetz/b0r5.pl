@@ -242,7 +242,10 @@ function bitwa_stan_ze_scenariusza(array $sc, int $ziarno): array
     }
     $strony = [];
     foreach ($sc['strony'] as $s) $strony[$s['strona']] = $s;
-    foreach ($S['jednostki'] as $ji => $j) $S['jednostki'][$ji]['ai'] = ($strony[$j['strona']]['dowodzenie'] ?? 'gracze') !== 'gracze';
+    foreach ($S['jednostki'] as $ji => $j) {
+        $S['jednostki'][$ji]['ai'] = ($strony[$j['strona']]['dowodzenie'] ?? 'gracze') !== 'gracze';
+        if ($S['jednostki'][$ji]['ai']) $S['jednostki'][$ji]['nastawy'] = bitwa_alarm_ai();   // okręty AI walczą w czerwonym alarmie
+    }
     $klucze = $sc['klucze'];
     usort($klucze, static fn($a, $b) => strcmp($a['strona'], $b['strona']) ?: ((int) $a['fala'] <=> (int) $b['fala']) ?: strcmp($a['typ_maszyny'], $b['typ_maszyny']));
     $numery = [];
@@ -467,6 +470,7 @@ function bitwa_ogien_okretu(array &$S, int $tik, int $ji): void
     foreach ($sl['tl'][$j['profil']] ?? [] as [$nr, $x, $y, $lukS, $lukP, $zasieg, $theta, $hz]) {
         $bb = $x < 0 ? 'l' : 'p';
         $tryb = $n('tryb_' . $bb);
+        if (bitwa_zas($j, 'tl_' . $bb) <= 0) continue;   // baterie bez mocy milczą
         $rate = bitwa_zas($j, 'tl_' . $bb) * bitwa_tempo_ognia($j, $bb) * (bitwa_wzm($S, $j, 'ogien_' . $bb) ? 1.25 : 1.0) * ($tryb >= 0.75 ? 1.5 : 1.0)
             * (($j['jon_bron_do'] ?? -1) > $tik ? 0.5 : 1.0);   // broń trafiona jonami (P5 cel: broń)
         $interwal = max(2, bitwa_zaokr(($p['ladowanie'] ?: 6) / max(0.05, $rate)));
@@ -511,7 +515,7 @@ function bitwa_ogien_okretu(array &$S, int $tik, int $ji): void
     $tempoBroni = ($j['jon_bron_do'] ?? -1) > $tik ? 0.5 : 1.0;
     foreach ($sl['jon'][$j['profil']] ?? [] as [$nr, $x, $y, $lukS, $lukP, $zasieg, $theta, $hz]) {
         $bj = $x < 0 ? 'l' : 'p';
-        if ($n('jon_ogien_' . $bj) < 0.5) continue;
+        if ($n('jon_ogien_' . $bj) < 0.5 || bitwa_zas($j, 'jon') <= 0) continue;
         $interwal = max(2, bitwa_zaokr($ladowanie / max(0.05, bitwa_zas($j, 'jon') * (bitwa_wzm($S, $j, 'jony') ? 1.5 : 1.0) * ($ciagly ? 1.5 : 1.0) * $tempoBroni)));
         if (($tik + ($sync ? 0 : $nr)) % $interwal) continue;
         $dzialo = bitwa_punkt_na_kadlubie($j, $x, $y);
@@ -553,6 +557,7 @@ function bitwa_obrona_punktowa(array &$S, int $tik, int $ji): void
     $sl = bitwa_slowniki();
     $prof = bitwa_rozkazy_profile();
     $j = $S['jednostki'][$ji];
+    if (bitwa_zas($j, 'bron') <= 0) return;   // działka bez mocy milczą
     $dl = $sl['profile'][$j['profil']]['dlugosc_m'] / 1000;
     $s = sin(bitwa_radiany($j['kurs']));
     $c = cos(bitwa_radiany($j['kurs']));
@@ -648,9 +653,9 @@ const BITWA_NASTAWY = [
     'sync_os_tl_l' => 0.0, 'sync_os_tl_p' => 0.0, 'sync_os_pr_l' => 0.0, 'sync_os_pr_p' => 0.0,
     'sync_rufa_sg_l' => 0.0, 'sync_rufa_sg_p' => 0.0, 'sync_rufa_sm_l' => 0.0, 'sync_rufa_sm_p' => 0.0,
     'przydz_tl' => 0.5, 'przydz_jon' => 0.5, 'przydz_sil' => 0.5, 'przydz_os' => 1.0, 'przydz_hiper' => 0.0,
-    'moc_przedni' => 0.5, 'moc_przedni_1' => 0.5, 'moc_przedni_2' => 0.5, 'zapas_man' => 0.0, 'reak_auto' => 0.0, 'hiper_zgoda' => 0.0, 'hiper_blokada' => 0.0,
-    'jon_ogien_l' => 1.0, 'jon_ogien_p' => 1.0, 'jon_cel' => 0.0, 'jon_ciagly' => 0.0, 'jon_sync' => 0.0, 'jon_hz_p' => 0.5, 'moc_zapas' => 0.5, 'czest_gen' => 0.5, 'napiecie_gen' => 0.5, 'gestosc' => 0.5, 'pole_komory' => 0.5, 'wklad_paliwa' => 1.0, 'rozdz_os' => 1.0, 'rozdz_bron' => 1.0, 'rozdz_sil' => 1.0,
-    'czest_bazowa' => 0.5, 'rez_salwa' => 0.0, 'rez_awaryjna' => 0.0, 'uzbr_min' => 0.0, 'uzbr_max' => 1.0, 'gen_min' => 0.0, 'gen_max' => 1.0,
+    'alarm' => 0.0, 'moc_przedni' => 0.0, 'moc_przedni_1' => 0.0, 'moc_przedni_2' => 0.0, 'zapas_man' => 0.0, 'reak_auto' => 0.0, 'hiper_zgoda' => 0.0, 'hiper_blokada' => 0.0,
+    'jon_ogien_l' => 1.0, 'jon_ogien_p' => 1.0, 'jon_cel' => 0.0, 'jon_ciagly' => 0.0, 'jon_sync' => 0.0, 'jon_hz_p' => 0.5, 'moc_zapas' => 0.0, 'czest_gen' => 0.5, 'napiecie_gen' => 0.5, 'gestosc' => 0.5, 'pole_komory' => 0.5, 'wklad_paliwa' => 1.0, 'rozdz_os' => 1.0, 'rozdz_bron' => 1.0, 'rozdz_sil' => 1.0,
+    'czest_bazowa' => 0.5, 'rez_salwa' => 0.0, 'rez_awaryjna' => 0.0, 'uzbr_min' => 0.0, 'uzbr_max' => 0.0, 'gen_min' => 0.0, 'gen_max' => 1.0,
     'sync_przedni_pr' => 0.0, 'sync_zapas_sil' => 0.0, 'sync_uzbr_tl_l' => 0.0, 'sync_uzbr_tl_p' => 0.0, 'sync_gen_sil' => 0.0, 'sync_gen_os' => 0.0,
     'sync_uzbr_glowny' => 0.0, 'sync_glowny_pom' => 0.0, 'sync_glowny_gen' => 0.0, 'sync_gen_glowny' => 0.0,
     'przel_sil_zapas' => 0.0, 'przel_podst_przedni' => 0.0,
@@ -692,6 +697,31 @@ const BITWA_GRUPY_WYROWNANIA = [
     'sensory' => ['sens_pasmo', 'sens_hz_max', 'sens_hz_min', 'sens_integr', 'sens_probki', 'sens_nad', 'skan_min'],
     'grawitacja' => ['pole', 'pole_min', 'pole_max', 'grav_zasil'],
 ];
+
+// Alarm okrętu (nastawa alarm: 0 — brak, 0,5 — żółty, 1 — czerwony) ustawia reaktory pomocnicze P1–P3 i gotowość
+// myśliwców: bez alarmu stoją, żółty — połowa mocy, czerwony — pełna. Potem każdą nastawę można zmienić na pulpicie.
+const BITWA_ALARM_NASTAWY = ['alarm', 'alarm_mysl', 'moc_przedni', 'moc_przedni_1', 'moc_przedni_2', 'moc_zapas', 'uzbr_max'];
+
+function bitwa_alarm_poziom(float $v): float
+{
+    return $v >= 0.75 ? 1.0 : ($v >= 0.25 ? 0.5 : 0.0);
+}
+
+function bitwa_alarm_nastawy(float $v): array
+{
+    return array_fill_keys(BITWA_ALARM_NASTAWY, bitwa_alarm_poziom($v));
+}
+
+function bitwa_alarm_ai(): array
+{
+    return array_diff_key(bitwa_alarm_nastawy(1.0), ['alarm_mysl' => 0]);
+}
+
+// Wartość po „wyrównaj”: reaktory pomocnicze wracają do poziomu alarmu, reszta — do wartości domyślnej.
+function bitwa_wyrownana(array $nastawy, string $k): float
+{
+    return in_array($k, BITWA_ALARM_NASTAWY, true) ? (float) ($nastawy['alarm'] ?? 0.0) : BITWA_NASTAWY[$k];
+}
 
 // Odstęp startów z taśmociągu (jak silnik.py interwal_tasmy).
 function bitwa_interwal_tasmy(array $S, array $k): int
@@ -738,7 +768,8 @@ function bitwa_mnoznik_skretu(array $S, array $j, string $b, bool $zakres = true
     if (bitwa_wzm($S, $j, 'man_' . $b . 'd')) $f *= 1.25;
     if (bitwa_wzm($S, $j, 'man_all')) $f *= 1.3;
     if ($n('sync_man_' . $b) >= 0.5) $f *= 1.1;
-    if ($n('zapas_man') >= 0.5 && $n('moc_zapas') > 0) $f *= 1.1;   // P3: manewrowe zasilane z zapasowego reaktora
+    // manewrowe potrzebują mocy silników (L1, P3); P3 „zasil manewrowe” — pełna moc z reaktora awaryjnego i +10%
+    $f *= $n('zapas_man') >= 0.5 && $n('moc_zapas') > 0 ? 1.1 : min(1.0, bitwa_zas($j, 'sil'));
     if ($n('sync_nav_' . $b) >= 0.5) $f *= 1.1;
     if ($n('sync_sens_nav') >= 0.5) $f *= 1.05;   // L4: nawigacja z sensorami i z kompensatorami grawitacji
     if ($n('sync_grav_nav') >= 0.5) $f *= 1.05;
@@ -827,6 +858,7 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $os = 0.0;
     foreach ($j['generatory'] as $g) $os += $g['hz_osiagane'] * bitwa_moc_zyly($p);
     $os = $j['generatory'] ? 100 * $os / $p['moc_reaktora_w'] : 0.0;
+    $osGen = $os;
     foreach (BITWA_SEKTORY as $s) $os += 4 * $w($s) + 2 * $n('pokr_' . $s);
     foreach (BITWA_SYNC_OSLON as $k) $os += $n($k);
     $osDozw = min($os, 100 * $n('przydz_os'));
@@ -858,8 +890,8 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $budz = [];
     foreach ($fr as $k => $v) $budz[$k] = 0.9 * $rdzen * $v / $sumaFr;
     $budz['podst'] = 0.1 * $rdzen;
-    if (!$przelPodst) $budz['podst'] += $przedni;
-    if (!$przelSil && $n('sync_zapas_sil') >= 0.5) $budz['sil'] += 0.5 * $zapas;
+    if (!$przelPodst) $budz['os'] += $przedni;   // P2 — reaktor osłon
+    if (!$przelSil) $budz['sil'] += $zapas * ($n('sync_zapas_sil') >= 0.5 ? 1.0 : 0.5);   // P3 — reaktor awaryjny silników
     if ($n('sync_uzbr_glowny') >= 0.5) $budz['podst'] += $zUzbr - $zUzbrBron;
     $pula = $budz['os'] + $budz['bron'] + $budz['sil'] + $budz['podst'];
     // osłony biorą cały swój przydział (1 J osłony zatrzymuje 1 J bolta, ile — decyduje filtr Hz); pozostali tyle, ile potrzebują
@@ -888,10 +920,13 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     foreach ($j['generatory'] as $g) $nZyl += $g['zyly']['n'];
     $nom = $j['generatory'] ? 100 * $nZyl * bitwa_moc_zyly($p) / $p['moc_reaktora_w'] : 0.0;
     $fOs = $nom > 0 ? $dost['os'] / $nom : 0.0;
+    // zasilanie generatorów osłon: ile z Hz, na które są ustawione, utrzymuje dostarczona moc (przy dużym poborze wystarcza
+    // 25% rdzenia); 0 — osłony zgaszone
+    $osHz = $dost['os'] <= 1e-9 ? 0.0 : ($osGen > 0 ? min(1.0, $dost['os'] / min($osGen, 25.0)) : 1.0);
     $fBron = $bron > 0 ? ($zUzbrBron + $dost['bron']) / $bron : 1.0;
     $fSil = $przelSil ? ($sil > 0 ? min(1.0, $zapas / $sil) : 1.0) : $frac('sil');
     $fPodst = $przelPodst ? ($podst > 0 ? min(1.0, $przedni / $podst) : 1.0) : $frac('podst');
-    $zas = ['os' => $fOs, 'bron' => $fBron, 'sil' => $fSil, 'podst' => $fPodst, 'jon' => 10 * $n('przydz_jon') / 5 * $fBron,
+    $zas = ['os' => $fOs, 'os_hz' => $osHz, 'bron' => $fBron, 'sil' => $fSil, 'podst' => $fPodst, 'jon' => 10 * $n('przydz_jon') / 5 * $fBron,
         'v' => min(1.2, 15 * $n('przydz_sil') / 7.5 * $fSil),
         'zrodla' => $pula, 'zapotrzebowanie' => $pop['os'] + $pop['bron'] + $pop['sil'] + $pop['podst'],
         'uzyte' => $dost['os'] + $dost['bron'] + $dost['sil'] + $dost['podst'],
@@ -899,7 +934,7 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
         'budzet_os' => $budz['os'], 'budzet_bron' => $budz['bron'], 'budzet_sil' => $budz['sil'], 'budzet_podst' => $budz['podst'],
         'moc_W' => $rdzen / 100 * $p['moc_reaktora_w'], 'nom_W' => (float) $p['moc_reaktora_w']];
     foreach (['l', 'p'] as $b) {
-        $zas['tl_' . $b] = 20 * $n('przydz_tl') / 10 * ($n('sync_uzbr_tl_' . $b) >= 0.5 ? 1.0 : $fBron) * (1 + 0.1 * $w('burta_' . $b));
+        $zas['tl_' . $b] = 20 * $n('przydz_tl') / 10 * ($n('sync_uzbr_tl_' . $b) >= 0.5 && $zUzbr > 0 ? 1.0 : $fBron) * (1 + 0.1 * $w('burta_' . $b));
         $zas['oslona_' . $b] = $fOs * (1 + 0.08 * ($n('sync_os_tl_' . $b) + $n('sync_os_pr_' . $b))) * (1 + 0.1 * $w('burta_' . $b));
     }
     $S['jednostki'][$ji]['zasil'] = $zas;
@@ -971,6 +1006,12 @@ function bitwa_generator_od_strony(array $j, float $x, float $y): int
     return $burta * $naBurte + $czesc;
 }
 
+// Hz, na których osłona naprawdę pracuje: Hz żywych żył × zasilanie generatorów (0% z L1 i stojący P2 — 0 Hz, osłony zgaszone).
+function bitwa_hz_zasilone(array $j, array $g): int
+{
+    return $g['hz_osiagane'] ? (int) (bitwa_hz_skuteczne($g['zyly'], $g['hz_osiagane']) * bitwa_zas($j, 'os_hz')) : 0;
+}
+
 function bitwa_trafienie(array &$S, int $tik, int $ji, int $gi, float $energia, float $hzL, string $sprawca, string $ziarnoKlucz, float $zx, float $zy): void
 {
     [$sektor, $burta] = bitwa_sektor_trafienia($S, $tik, $S['jednostki'][$ji], $zx, $zy, $ziarnoKlucz);
@@ -978,7 +1019,7 @@ function bitwa_trafienie(array &$S, int $tik, int $ji, int $gi, float $energia, 
     $j = &$S['jednostki'][$ji];
     $gen = &$j['generatory'][$gi];
     $p = bitwa_slowniki()['profile'][$j['profil']];
-    $hzO = $gen['hz_osiagane'] ? bitwa_hz_skuteczne($gen['zyly'], $gen['hz_osiagane']) : 0;
+    $hzO = bitwa_hz_zasilone($j, $gen);
     [$doKadluba, $doGen] = $hzO ? bitwa_filtr($energia, (float) $hzO, $hzL) : [$energia, 0.0];
     $pokr = bitwa_nast($j, 'pokr_' . $sektor);
     if ($pokr < 1 && $doGen > 0 && bitwa_los($S['ziarno'], $tik, 'granica', $ziarnoKlucz) < 0.2) {
@@ -1283,10 +1324,11 @@ function bitwa_krok(array &$S): void
             foreach ($S['jednostki'] as $ji => $j) {
                 if ($j['nr'] !== $nr) continue;
                 if ($w['kod'] === 'wyrownaj') {
-                    foreach (BITWA_GRUPY_WYROWNANIA[(string) $w['wartosc']] ?? [] as $k) $S['jednostki'][$ji]['nastawy'][$k] = BITWA_NASTAWY[$k];
+                    foreach (BITWA_GRUPY_WYROWNANIA[(string) $w['wartosc']] ?? [] as $k) $S['jednostki'][$ji]['nastawy'][$k] = bitwa_wyrownana($S['jednostki'][$ji]['nastawy'], $k);
                 } else {
                     [$k, $v] = explode('=', (string) $w['wartosc'], 2) + ['', '0'];
-                    if (isset(BITWA_NASTAWY[$k])) $S['jednostki'][$ji]['nastawy'][$k] = (float) $v;
+                    if ($k === 'alarm') $S['jednostki'][$ji]['nastawy'] = bitwa_alarm_nastawy((float) $v) + $S['jednostki'][$ji]['nastawy'];
+                    elseif (isset(BITWA_NASTAWY[$k])) $S['jednostki'][$ji]['nastawy'][$k] = (float) $v;
                     if ($k === 'blokada' && (float) $v >= 0.5) $S['jednostki'][$ji]['nastawy']['blokada_od'] = (float) $tik;
                     if (str_starts_with($k, 'tryb_') && (float) $v >= 0.75) {
                         $S['jednostki'][$ji]['nastawy']['zapor_do_' . substr($k, -1)] = (float) ($tik + 10 + bitwa_zaokr(50 * bitwa_nast($S['jednostki'][$ji], 'czas_zapor')));

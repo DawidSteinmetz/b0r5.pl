@@ -434,9 +434,12 @@ function kawalek(ci, cj) {
     const wlasna = i >= 0 && j >= 0 && i < N && j < N;
     if (!wlasna) continue;
     // Do przycięcia: komórka lekko powiększona, żeby na styku kawałków nie było ciemnej szczeliny.
-    const pp = new Path2D(), sr = iso(cx, cy, Math.max(0, ch));
-    for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); pp.lineTo(q[0] + (q[0] - sr[0]) * 0.12 - ox, q[1] + (q[1] - sr[1]) * 0.12 - oy); }
-    pp.closePath();
+    // Dwa trójkąty, każdy o tym samym obiegu: na stromym stoku obieg się odwraca i nakładające się komórki by się znosiły (czarne siatki).
+    const pp = new Path2D(), sr = iso(cx, cy, Math.max(0, ch)), ekr = [a, b, c2, d].map((v) => { const q = iso(v[0], v[1], v[3]); return [q[0] + (q[0] - sr[0]) * 0.12 - ox, q[1] + (q[1] - sr[1]) * 0.12 - oy]; });
+    for (const tr of [[ekr[0], ekr[1], ekr[2]], [ekr[0], ekr[2], ekr[3]]]) {
+      const [u, v, w2] = tr; if ((v[0] - u[0]) * (w2[1] - u[1]) - (w2[0] - u[0]) * (v[1] - u[1]) < 0) tr.reverse();
+      pp.moveTo(...tr[0]); pp.lineTo(...tr[1]); pp.lineTo(...tr[2]); pp.closePath();
+    }
     (bm === 'woda' ? woda : bm === 'miasto' ? bruk : lad).addPath(pp);
 
     // Obiekty z ziarna komórki.
@@ -590,6 +593,57 @@ function sprite(t, war) {
   SPRITE.set(klucz, sp);
   return sp;
 }
+// Rośliny z grafik: atlas assets/desant/rosliny.webp (narzedzia/desant/rosliny_atlas.py z arkuszy w assets/desant/umiarkowany/).
+// Wpis: x, y, szer., wys. w atlasie i x pnia; atlas ma ROSLINY_ZAPAS razy większą skalę niż ekran. Palmy rysuje dalej kod.
+const ATLAS_ROSLIN = {
+  swierk: [[0, 0, 151, 255, 77], [399, 0, 171, 247, 88], [1580, 0, 149, 242, 74], [953, 725, 160, 212, 79], [832, 947, 119, 170, 59], [1085, 947, 107, 160, 46]],
+  dab: [[153, 0, 244, 248, 127], [572, 0, 194, 246, 98], [985, 0, 219, 244, 116], [219, 257, 186, 233, 96], [1061, 257, 265, 230, 137], [0, 495, 245, 228, 120], [633, 495, 236, 226, 122], [1286, 495, 179, 223, 79], [1467, 495, 220, 222, 121], [237, 725, 227, 219, 116], [1199, 725, 138, 203, 66], [1778, 725, 220, 197, 122], [614, 947, 121, 174, 57]],
+  topola: [[768, 0, 136, 246, 52], [1731, 0, 113, 241, 59], [1846, 0, 88, 237, 44], [1115, 725, 82, 205, 38]],
+  cyprys: [[906, 0, 77, 246, 38]],
+  martwe: [[1206, 0, 187, 244, 108], [146, 257, 71, 235, 32], [1604, 257, 203, 229, 109], [497, 495, 134, 227, 66], [871, 495, 203, 226, 91], [1076, 495, 208, 225, 116], [1689, 495, 202, 222, 111], [816, 725, 135, 215, 74], [737, 947, 93, 170, 38]],
+  sosna: [[1395, 0, 183, 242, 93], [0, 947, 202, 197, 137]],
+  brzoza: [[0, 257, 144, 236, 74], [1893, 495, 134, 221, 67], [466, 725, 169, 219, 78], [637, 725, 177, 219, 35], [352, 947, 116, 185, 58], [470, 947, 142, 182, 74]],
+  modrzew: [[407, 257, 148, 233, 72]],
+  wierzba: [[557, 257, 232, 231, 113], [791, 257, 268, 231, 144], [1339, 725, 232, 200, 129], [204, 947, 146, 190, 70]],
+  jesien: [[1328, 257, 274, 230, 136], [0, 725, 235, 220, 119], [1573, 725, 203, 198, 110], [953, 947, 130, 165, 63]],
+  cedr: [[247, 495, 248, 227, 122]],
+  pien: [[1194, 947, 60, 77, 30], [1789, 947, 53, 42, 27]],
+  krzak: [[1256, 947, 97, 62, 48], [1547, 947, 58, 53, 29], [1607, 947, 92, 51, 46], [1701, 947, 86, 45, 43]],
+  trzcina: [[1355, 947, 58, 61, 29]],
+  kwiaty: [[1415, 947, 63, 58, 31]],
+  paproc: [[1480, 947, 65, 54, 33]],
+};
+const ROSLINY_ZAPAS = 1.6, roslinyObraz = new Image(); roslinyObraz.src = new URL('../../../assets/desant/rosliny.webp', location.href).href;
+// Gatunek: drzewa rosną zagajnikami (szum miejsca), z domieszką; wierzby na bagnach i przy wodzie, gdzieniegdzie martwe drzewo i pień.
+function gatunek(o) {
+  if (o.t !== 'drzewo' && o.t !== 'swierk') return o.t;
+  const r = (o.z >>> 8) % 100; if (r < 3) return 'martwe'; if (r < 5) return 'pien';
+  const n = fbm(SP + 64, o.x / 70, o.y / 70, 2) + (r - 50) * 0.004;
+  if (o.t === 'swierk') return n < -0.16 ? 'modrzew' : n < 0.14 ? 'swierk' : r % 7 === 0 ? 'cyprys' : r % 3 === 0 ? 'cedr' : 'sosna';
+  if (o.h < 2.4 && r < 60) return 'wierzba';
+  if (r > 94) return 'jesien';
+  return n < -0.14 ? 'brzoza' : n < 0.16 ? 'dab' : n < 0.22 ? 'topola' : 'brzoza';
+}
+// Wycinek przebarwiony na roślinność planety: zielone piksele biorą jej odcień, kora zostaje, różowe kwiaty biorą barwę kwiatów planety.
+function roslina(o) {
+  if (!roslinyObraz.complete || !roslinyObraz.naturalWidth) return null;
+  if (o.gat === undefined) o.gat = gatunek(o);
+  const l = ATLAS_ROSLIN[o.gat]; if (!l) return null;
+  const nr = (o.z >>> 3) % l.length, klucz = 'hd' + o.gat + nr; if (SPRITE.has(klucz)) return SPRITE.get(klucz);
+  const [x, y, w, h, ax] = l[nr], rob = document.createElement('canvas'), cv = document.createElement('canvas'); rob.width = cv.width = w; rob.height = cv.height = h;
+  const g = rob.getContext('2d', { willReadFrequently: true }); g.drawImage(roslinyObraz, x, y, w, h, 0, 0, w, h);
+  const im = g.getImageData(0, 0, w, h), d = im.data, c = P.g.rosliny, lc = Math.max(46, c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11), WZOR = [78, 100, 44];
+  const sila = ogran(Math.hypot(c[0] - WZOR[0], c[1] - WZOR[1], c[2] - WZOR[2]) / 90, 0.3, 1), jas = 1 + (lc / 88 - 1) * 0.6 * sila;
+  const kw = [1, 3, 5].map((k) => parseInt(String(P.kwiat).slice(k, k + 2), 16)), lkw = kw[0] * 0.3 + kw[1] * 0.59 + kw[2] * 0.11;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const L = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11, lisc = ogran((d[i + 1] * 1.08 - d[i]) / 10, 0, 1) * ogran((d[i + 1] - d[i + 2]) / 14 + 0.5, 0, 1) * sila;
+    if (o.gat === 'kwiaty' && d[i] > d[i + 1] + 18 && d[i + 2] > d[i + 1] - 6 && Number.isFinite(lkw)) { const f = Math.min(1.5, L * 1.5 / Math.max(60, lkw)); for (let k = 0; k < 3; k++) d[i + k] = kw[k] * f; continue; }
+    if (lisc > 0) { const f = L * jas / lc; for (let k = 0; k < 3; k++) d[i + k] += (c[k] * f - d[i + k]) * lisc; }
+  }
+  g.putImageData(im, 0, 0); cv.getContext('2d').drawImage(rob, 0, 0);     // na czyste płótno: odczytywane pikselami bywa wolne w rysowaniu
+  const sp = { cv, ax, ay: h - (ATLAS_ROSLIN.krzak === l || ATLAS_ROSLIN.paproc === l || ATLAS_ROSLIN.kwiaty === l ? 7 : 4) }; SPRITE.set(klucz, sp); return sp;
+}
 function cienPod(g, x, y, rx) { g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(x + rx * 0.45, y + rx * 0.12, rx, rx * 0.42, 0, 0, 7); g.fill(); }
 const CIENIE = { drzewo: 2.6, swierk: 1.8, palma: 2.2, krzak: 1.1, kwiaty: 1.1, kamien: 1.1, paproc: 0.9, trzcina: 0.6 };
 // Budynek: prostopadłościan (dwie widoczne ściany i dach) z oknami co piętro (3,4 m); ścieżki liczone raz na budynek,
@@ -641,6 +695,12 @@ function rysujObiekt(g, o, sx, sy) {
   if (o.t === 'wrak') { rysujWrak(g, sx, sy); return; }
   if (o.t === 'oboz') { rysujOboz(g, sx, sy); return; }
   if (o.t === 'jaskinia') { rysujJaskinie(g, sx, sy); return; }
+  const hd = roslina(o);
+  if (hd) {
+    const q = o.rozm * 1.05 / ROSLINY_ZAPAS;
+    cienPod(g, sx, sy, o.gat === 'pien' ? A : Math.min((CIENIE[o.t] || 1) * A * o.rozm, hd.cv.width * q * 0.42));
+    g.drawImage(hd.cv, sx - hd.ax * q, sy - hd.ay * q, hd.cv.width * q, hd.cv.height * q); return;
+  }
   const sp = sprite(o.t, o.z % 6), k = o.rozm * (o.t === 'drzewo' || o.t === 'palma' || o.t === 'swierk' ? 1.05 : 1);
   cienPod(g, sx, sy, (CIENIE[o.t] || 1) * A * o.rozm);
   g.drawImage(sp.cv, sx - sp.ax * k, sy - sp.ay * k, sp.cv.width * k, sp.cv.height * k);
@@ -1360,7 +1420,7 @@ function desantKoniec(cicho) {
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
   const z = zolnierze[s]; if (!z) return;
-  gracz.slot = s; z.lokalny = true; z.zdalny = false; z.wNamiocie = false;
+  gracz.slot = s; z.lokalny = true; z.zdalny = false; if (z.prog > 0) [z.x, z.y] = z.przed; z.wNamiocie = false; z.prog = 0;
   gracz.maSmig = !!z.sm; gracz.cel = null; gracz.krok = z.krok; gracz.kier = z.kier; gracz.amp = 0;
   if (z.sm) { Object.assign(smig, z.sm, { vx: 0, vy: 0, woda: WODA_S }); z.sm = smig; }
   gracz.jazda = !!z.sm && z.jazda;
@@ -1401,7 +1461,7 @@ const ROZKAZY = [
   { k: 'okop', n: 'Okopać się tutaj', i: '<path d="M2 15h20M4 15c0-3 2-4 4-4h8c2 0 4 1 4 4"/><path d="M5 19h14M12 3v6M9.5 6.5L12 9l2.5-2.5"/>' },
   { k: 'podziel', n: 'Podzielić grupę (wybór drużyn)', i: '<circle cx="12" cy="5" r="2"/><path d="M12 7v5M12 12l-6 5M12 12l6 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>' },
 ];
-const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 24, R_BAZA = 31, R_KRYJ = 40, BAZA_DEMO_S = 30;
+const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 24, R_BAZA = 34, R_KRYJ = 40, BAZA_DEMO_S = 30;
 let dowodzenie = false;                              // true: gracz dowodzi z ISD, false: prowadzi szturmowca gracz.slot
 // Stan grupy pod rozkazami. Po podziale oddziału (konsola) każda grupa ma własny: symulacja liczy grupy po kolei,
 // podstawiając `od` i jej pola konsoli (GRUPA_KONSOLA). Wybrana grupa idzie ostatnia, więc panel i kamera widzą ją.
@@ -1761,12 +1821,14 @@ function rozstaw(cx, cy, r) {
   const n = dr.length, sek = 2 * Math.PI / Math.max(1, n); let a0 = 0, best = Infinity;
   for (let k = 0; k < 24; k++) { const a = k / 24 * 2 * Math.PI; let s = 0; dr.forEach((d, i) => { s += Math.abs(katW(a + i * sek - d.a)); }); if (s < best) { best = s; a0 = a; } }
   for (const z of czlonkowie()) z.eweb = 0;
+  const zajeteMiejsca = [], luzem = (x, y) => zajeteMiejsca.every((p) => Math.hypot(p[0] - x, p[1] - y) >= 1.5);
   dr.forEach((d, i) => {
     const sr = a0 + i * sek, l = d.l.map((z) => [katW(kat(z) - sr), z]).sort((p, q) => p[0] - q[0]);
     l.forEach(([, z], k) => {
       const a = sr + ((k + 0.5) / l.length - 0.5) * sek, rr = r + (z.jazda && z.sm ? 5 : 0);
       z.krag = [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr];
-      for (const f of [1, 0.93, 1.07, 0.86, 1.15, 1.3]) { const x = cx + Math.cos(a) * rr * f, y = cy + Math.sin(a) * rr * f; if (miejsceOk(x, y)) { z.krag = [x, y]; break; } }
+      szukaj: for (const da of [0, 0.03, -0.03, 0.07, -0.07]) for (const f of [1, 0.93, 1.07, 0.86, 1.15, 1.3]) { const x = cx + Math.cos(a + da) * rr * f, y = cy + Math.sin(a + da) * rr * f; if (miejsceOk(x, y) && luzem(x, y)) { z.krag = [x, y]; break szukaj; } }
+      zajeteMiejsca.push(z.krag);
     });
     const piesi = l.map((q) => q[1]).filter((z) => !(z.jazda && z.sm));
     for (const f of [0.25, 0.75]) { const z = piesi[Math.floor(f * piesi.length)]; if (z) { z.eweb = -1; z.ewebKat = Math.atan2(z.krag[1] - cy, z.krag[0] - cx); } }   // −1: do rozstawienia
@@ -1900,9 +1962,39 @@ function odstep(z, dx, dy) {
     const d = Math.hypot(ax, ay); if (d >= ODSTEP_M || d < 0.01) continue;
     const w = (1 - d / ODSTEP_M) / d; ox += ax * w; oy += ay * w;
   }
+  const wstecz = ox * dx + oy * dy;                      // ktoś na wprost: odsuwa się w bok, nie cofa
+  if (wstecz < 0) { ox -= wstecz * dx; oy -= wstecz * dy; const bok = z.strona || 1; if (Math.hypot(ox, oy) < 0.15) { ox = -dy * bok * 0.4; oy = dx * bok * 0.4; } }
   const sila = Math.hypot(ox, oy); if (!sila) return [dx, dy];
   const k = Math.min(1.2, sila * 1.6) / sila, nx = dx + ox * k, ny = dy + oy * k, n = Math.hypot(nx, ny);
   return n < 0.2 ? [dx, dy] : [nx / n, ny / n];
+}
+// Kto ma kogoś tuż przed sobą, czeka. Z dwóch idących na siebie ustępuje ten z wyższym numerem, żeby nie stanęli obaj.
+const CZEKA_S = 3;
+function ktosZPrzodu(z, dx, dy) {
+  for (const o of zolnierze) {
+    if (o === z || !o.widoczny || o.wNamiocie || !(o.rusza || o.lokalny)) continue;     // stojącego na posterunku się obchodzi, nie czeka za nim
+    const [px, py] = pozycjaZ(o), ax = px - z.x, ay = py - z.y; if (Math.abs(ax) > 1.4 || Math.abs(ay) > 1.4) continue;
+    const d = Math.hypot(ax, ay); if (d > 1.4 || d < 0.01 || (ax * dx + ay * dy) / d < 0.75) continue;
+    if (o.nr > z.nr && o.rusza && o.m && (o.m[0] - px) * dx + (o.m[1] - py) * dy < 0) continue;
+    return true;
+  }
+  return false;
+}
+// Dwóch w jednym miejscu (przeniesienie z serwera, wyjście z bazy): ten z wyższym numerem odsuwa się, reszta stoi.
+function rozstep(z, dt) {
+  if (z.jazda && z.sm) return 0;
+  for (const o of zolnierze) {
+    if (o === z || !o.widoczny || o.wNamiocie || (o.nr > z.nr && !o.lokalny)) continue;
+    const [px, py] = pozycjaZ(o); let ax = z.x - px, ay = z.y - py; if (Math.abs(ax) > 0.85 || Math.abs(ay) > 0.85) continue;
+    let d = Math.hypot(ax, ay); if (d > 0.85) continue;
+    if (d < 0.02) { ax = Math.cos(z.nr * 2.4); ay = Math.sin(z.nr * 2.4); d = 1; }
+    const v = 2 * dt;
+    for (const k of [0, 0.8, -0.8, 1.6, -1.6]) {
+      const c = Math.cos(k), s = Math.sin(k), x = z.x + (ax * c - ay * s) / d * v, y = z.y + (ax * s + ay * c) / d * v;
+      if (wysokosc(x, y) > -0.8 && !zajete(x, y, 0.5)) { z.x = x; z.y = y; z.krok += v * 2.2; return v; }
+    }
+  }
+  return 0;
 }
 const OBEJSCIE_Z = [0, 0.45, 0.9, 1.35, 1.8, 2.2];
 function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca albo śmigacza; zwraca przebytą drogę
@@ -1914,10 +2006,13 @@ function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca 
   const wolne = (x, y) => {
     if (skalaNa(x, y)) return false;
     if (!jedzie) { const h1 = wysokosc(x, y); if ((h1 < -0.8 && h1 < h0) || (h1 - h0) / Math.max(v, 0.01) > 1.6) return false; }
-    if (luz) return !budynekNa(x, y, 0.5) && !bryla(x, y, jedzie ? 0.9 : 0.55) && odWraku(x, y) >= Math.min(3.8, odWraku(p.x, p.y));   // zaklinowany: przeciska się tylko między drzewami i ludźmi
+    if (postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y)) return false;   // przez człowieka nikt nie przechodzi, także zaklinowany
+    if (luz) return !budynekNa(x, y, 0.5) && !bryla(x, y, jedzie ? 0.9 : 0.55) && odWraku(x, y) >= Math.min(3.8, odWraku(p.x, p.y));   // zaklinowany: przeciska się tylko między drzewami
     if (!dowodzenie && Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9)) return false;
-    return !postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y) && !zajete(x, y, jedzie ? 0.9 : 0.55);
+    return !zajete(x, y, jedzie ? 0.9 : 0.55);
   };
+  if (!jedzie && ktosZPrzodu(z, dx, dy) && (z.czeka = (z.czeka || 0) + dt) < CZEKA_S) return 0;   // droga zajęta: stoi i czeka, aż się zwolni
+  if (!jedzie && z.czeka >= CZEKA_S && (z.czeka += dt) > CZEKA_S + 1.5) z.czeka = 0;             // długo nikt się nie ruszył: obchodzi bokiem
   for (const a of OBEJSCIE_Z) for (const zn of a ? [z.strona || 1, -(z.strona || 1)] : [1]) {
     const c = Math.cos(a * zn), sn = Math.sin(a * zn), kx = dx * c - dy * sn, ky = dx * sn + dy * c, nx = p.x + kx * v, ny = p.y + ky * v;
     if (!wolne(nx, ny)) continue;
@@ -1957,6 +2052,7 @@ function przeszkoda() {                                // grupa od 20 s nie moż
   } else { [od.x, od.y] = punktZbiorki(); od.szyk = 'blok'; koniecRozkazu('Nie utrzymamy szyku. Zbieramy się i czekamy na rozkazy.'); }
 }
 function npcKrok(dt) {                                 // każda grupa po kolei, wybrana na końcu (jej stan zostaje w `od`)
+  drzwiKrok(dt);
   if (ODDZIAL) ustawGrupy();
   if (grupySceny.size < 2) { przelaczGrupe(0); npcKrokGrupy(dt); return; }
   const w = grupySceny.has(konsola.wybrana) ? konsola.wybrana : 0;
@@ -2001,11 +2097,11 @@ function npcKrokGrupy(dt) {
   const wRuchu = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk === 'tyraliera'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
   const stoiKazdy = od.faza === 'lacze' || od.faza === 'namysl' || (od.faza === 'zadanie' && r.k === 'skan');
   for (const z of cz) {
-    if (wIglo(z)) continue;
+    if (wIglo(z, dt)) continue;
     const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = z.m, d = Math.hypot(tx - p.x, ty - p.y); let v = 0;
     if (z.dosc && Math.hypot(z.dosc[0] - tx, z.dosc[1] - ty) > 1) z.dosc = null;                // nowe miejsce: próbuje od nowa
     if (stoiKazdy || z.dosc) z.rusza = false; else if (d > (wRuchu ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
-    const wyszedl = wyjdzZBryly(z, dt);
+    const wyszedl = wyjdzZBryly(z, dt) || rozstep(z, dt);
     if (wyszedl) v = wyszedl;
     else if (z.rusza) {
       v = idzKu(z, tx, ty, z.spacer ? 2 : d < 1 ? vk * 0.8 : Math.min(jedzie ? 12 : 6.5, vk + d * 0.6), dt);
@@ -2049,7 +2145,7 @@ function naLamanej(pkt, f) {                           // punkt po ułamku drogi
 }
 function przeniesZ(z, x, y) {
   if (z.jazda && z.sm) { z.sm.x = x; z.sm.y = y; z.sm.h = Math.max(0, wysokosc(x, y)) + 0.9; }
-  z.x = x; z.y = y; z.od0 = null; z.luz = z.spr = z.stoi = 0; z.dosc = null; z.zgub = 0; z.wNamiocie = z.spacer = false;
+  z.x = x; z.y = y; z.od0 = null; z.luz = z.spr = z.stoi = 0; z.dosc = null; z.zgub = 0; z.wNamiocie = z.spacer = false; z.prog = 0;
 }
 const ZEJSCIE_S = 4.6;                                 // tyle przed dotknięciem ziemi zaczyna się animacja lądowania (desantKrok)
 function oddzialDane(d) {                              // dane z konsoli; w locie oddzial = null i widok śledzi prom
@@ -2109,14 +2205,27 @@ function drzwiOdpoczynku(z) {                          // punkt przed drzwiami i
   const n = Math.floor((serwerTeraz() + z.nr * 37 % 60) / ODPOCZYNEK_S); if ((z.nr + n) % 5) return null;
   const odl = (e) => Math.hypot(e.x - od.ox, e.y - od.oy), igla = obozy().el.filter((e) => e.t === 'iglo' && e.stan >= 1 && odl(e) < 75); if (!igla.length) return null;
   const e = igla[(Math.floor(z.nr / 5) + n) % igla.length];
+  if (!(z.prog > 0)) z.iglo = { k: kluczIglo(e), wew: naSkos(e.x, e.y, 0.6, e.R - 0.6) };
   return naSkos(e.x, e.y, 0.6, e.R + 0.8);
 }
-// Wejście do iglo i wyjście (po kolei, gdy przed drzwiami jest pusto). Zwraca true, gdy żołnierz jest w środku.
-function wIglo(z) {
-  if (z.wNamiocie) {
-    if (z.drzwi || zolnierze.some((o) => o !== z && o.widoczny && !o.wNamiocie && Math.hypot(o.x - z.x, o.y - z.y) < 1.1)) return true;
-    z.wNamiocie = false; z.amp = 0; z.spacer = true;
-  } else if (z.drzwi) { z.spacer = true; if (doMiejsca(z) < 1.3) { z.wNamiocie = true; return true; } }
+// Wejście do iglo i wyjście. Drzwi najpierw się rozsuwają, potem przechodzi jedna osoba naraz, reszta czeka przed nimi.
+// z.prog: 0 na zewnątrz, 1 w środku (wNamiocie, niewidoczny), pomiędzy: w progu. Zwraca true, gdy ruchem rządzą drzwi.
+const PROG_S = 1.1;
+function wIglo(z, dt) {
+  const ig = z.iglo, stan = z.prog || 0;
+  if (stan > 0 || (z.drzwi && doMiejsca(z) < 1.3)) {
+    const wchodzi = !!z.drzwi, ktos = zolnierze.some((o) => o !== z && o.prog > 0 && o.prog < 1 && o.iglo?.k === ig.k);
+    const tlok = !wchodzi && stan === 1 && zolnierze.some((o) => o !== z && o.widoczny && !o.wNamiocie && Math.hypot((o.sm && o.jazda ? o.sm.x : o.x) - z.przed[0], (o.sm && o.jazda ? o.sm.y : o.y) - z.przed[1]) < 1.1);
+    z.rusza = false; z.spacer = true;
+    if (stan === 1 && wchodzi) return true;                  // w środku, odpoczywa
+    const czeka = (stan === 0 || stan === 1) && (ktos || tlok), f = czeka ? 0 : otworzDrzwi(ig.k);
+    if (czeka || ((stan === 0 || stan === 1) && f < 1)) { z.amp += (0 - z.amp) * Math.min(1, dt * 8); z.kier = 1; return true; }
+    if (stan === 0) z.przed = [z.x, z.y];
+    z.prog = ogran(stan + (wchodzi ? dt : -dt) / PROG_S, 0, 1); z.wNamiocie = z.prog === 1;
+    z.x = z.przed[0] + (ig.wew[0] - z.przed[0]) * z.prog; z.y = z.przed[1] + (ig.wew[1] - z.przed[1]) * z.prog;
+    z.amp = 1; z.krok += 3 * dt; z.pion = wchodzi ? -1 : 1;
+    if (z.prog > 0) return true;
+  }
   if (!spokoj() || (!z.drzwi && doMiejsca(z) < 1)) z.spacer = false;
   return false;
 }
@@ -2369,15 +2478,31 @@ const BAZA_ATLAS = {
   platforma: [0, 0, 685, 676, 342, 483, 256], skrzynie: [494, 1297, 141, 206, 69, 162.4, 66], panel: [637, 1297, 116, 186, 69.5, 157.7, 40.5],
 };
 // Iglo: assets/desant/iglo.webp (wycięte z iglo_arkusz.png): trzy kopuły z jednakowymi drzwiami. Wpis: x, y, szer., wys., środek
-// podstawy (cx, cy), wysokość otworu drzwi (px). Każde jest skalowane tak, żeby otwór miał DRZWI_PX na ekranie; szturmowiec ma ok. 36 px.
-const IGLA = [[0, 0, 263, 167, 131, 94, 63], [265, 0, 261, 167, 130, 94, 61], [528, 0, 216, 150, 108, 87, 57]], DRZWI_PX = 48;
+// podstawy (cx, cy), wysokość otworu drzwi (px), skrzydła drzwi [x0, y0, x1, y1]. Każde jest skalowane tak, żeby otwór miał DRZWI_PX na ekranie; szturmowiec ma ok. 36 px.
+const IGLA = [[0, 0, 263, 167, 131, 94, 63, [125, 102, 164, 152]], [265, 0, 261, 167, 130, 94, 61, [122, 104, 159, 153]], [528, 0, 216, 150, 108, 87, 57, [93, 92, 128, 138]]], DRZWI_PX = 48;
 const BAZA_M_NA_PX = 6 / 256;
 const bazaObraz = new Image(); bazaObraz.src = new URL('../../../assets/desant/baza.webp', location.href).href;
 const igloObraz = new Image(); igloObraz.src = new URL('../../../assets/desant/iglo.webp', location.href).href;
-function spriteIglo(g, nr, x, y) {
+// Drzwi iglo: dwa skrzydła rozsuwają się na boki za framugę. Stan na iglo (klucz: miejsce): f 0–1 otwarcie, popros: ile sekund ma
+// jeszcze być otwarte; prosi o to każdy, kto wchodzi albo wychodzi (wIglo).
+const DRZWI = new Map(), DRZWI_S = 0.7, kluczIglo = (e) => Math.round(e.x * 10) + '|' + Math.round(e.y * 10);
+function otworzDrzwi(k) { let d = DRZWI.get(k); if (!d) DRZWI.set(k, d = { f: 0, popros: 0 }); d.popros = 0.8; return d.f; }
+function drzwiKrok(dt) { for (const [k, d] of DRZWI) { d.popros -= dt; d.f = ogran(d.f + (d.popros > 0 ? dt : -dt) / DRZWI_S, 0, 1); if (!d.f && d.popros <= 0) DRZWI.delete(k); } }
+function rysujDrzwi(g, [ax, ay, , , cx, cy, , [x0, y0, x1, y1]], k, x, y, f) {
+  const w = x1 - x0, h = y1 - y0, s = (w / 2) * ss(0, 1, f) * 0.94, X = x + (x0 - cx) * k, Y = y + (y0 - cy) * k;
+  g.save(); g.beginPath(); g.rect(X, Y, w * k, h * k); g.clip();
+  const gr = g.createLinearGradient(0, Y, 0, Y + h * k); gr.addColorStop(0, '#15130f'); gr.addColorStop(0.6, '#4a3a22'); gr.addColorStop(1, '#8a6a38');   // ciepłe światło w środku
+  g.fillStyle = gr; g.fillRect(X, Y, w * k, h * k);
+  g.drawImage(igloObraz, ax + x0, ay + y0, w / 2, h, X - s * k, Y, w * k / 2, h * k);
+  g.drawImage(igloObraz, ax + x0 + w / 2, ay + y0, w / 2, h, X + (w / 2 + s) * k, Y, w * k / 2, h * k);
+  g.restore();
+}
+function spriteIglo(g, nr, x, y, otwarte = 0) {
   if (!igloObraz.complete || !igloObraz.naturalWidth) return false;
   const [ax, ay, w, h, cx, cy, drzwi] = IGLA[nr % IGLA.length], k = DRZWI_PX / drzwi;
-  g.save(); g.imageSmoothingQuality = 'high'; g.drawImage(igloObraz, ax, ay, w, h, x - cx * k, y - cy * k, w * k, h * k); g.restore();
+  g.save(); g.imageSmoothingQuality = 'high'; g.drawImage(igloObraz, ax, ay, w, h, x - cx * k, y - cy * k, w * k, h * k);
+  if (otwarte > 0) rysujDrzwi(g, IGLA[nr % IGLA.length], k, x, y, otwarte);
+  g.restore();
   return true;
 }
 // Wycinek atlasu z podstawą w punkcie ekranu (x, y). Zwraca false, gdy atlas się jeszcze nie wczytał.
@@ -2425,7 +2550,7 @@ function obozy() {
     uklad.forEach(([t, r, d, R, od], nr) => { const [ex, ey] = naSkos(x, y, r, d); if (f >= od) el.push({ t, nr, x: ex, y: ey, h: wysokosc(ex, ey), R, stan: t === 'plyta' ? f : od ? ogran((f - od) / 0.2, 0, 1) : 1 }); });
   };
   if (ladownik) {
-    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); place.push([...srodekBazy(bz), 32], [...naSkos(bz.x, bz.y, 0, 5), 32]); }
+    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); place.push([...srodekBazy(bz), 35], [...naSkos(bz.x, bz.y, 0, 5), 34]); }
     for (const [nr, g] of grupySceny) {                  // obozy wszystkich grup (wybrana ma swój w konsola.oboz)
       const ob = nr === grSim ? konsola.oboz : g.k.oboz; if (!ob) continue;
       if (bz && (Math.hypot(bz.x - ob[0], bz.y - ob[1]) < 60 || (Math.hypot(bz.x - ladownik.x, bz.y - ladownik.y) < 80 && Math.hypot(ob[0] - ladownik.x, ob[1] - ladownik.y) < 45))) continue;
@@ -2449,7 +2574,7 @@ function rysujElement(g, sx, sy, o) {
     if (o.stan < 1) { rysujKopule(g, q, 0, 0, IGLO_R, o.stan); return; }
     const rx = IGLO_R * A * Math.SQRT2;
     g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(sx + rx * 0.14, sy + rx * 0.06, rx * 1.05, rx * 0.54, 0, 0, 7); g.fill();
-    if (!spriteIglo(g, o.nr, sx, sy)) rysujKopule(g, q, 0, 0, IGLO_R);
+    if (!spriteIglo(g, o.nr, sx, sy, DRZWI.get(kluczIglo(o))?.f)) rysujKopule(g, q, 0, 0, IGLO_R);
   } else spriteBazy(g, o.t, sx, sy);
 }
 function rysujPlyte(g, sx, sy, f) {
@@ -3303,7 +3428,7 @@ function rysuj() {
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
-    if (o.t === 'npc') { rysujPiechura(ctx, x, y + (o.h < 0 ? 3 : 0), o.z); if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
+    if (o.t === 'npc') { if (o.z.prog > 0) ctx.globalAlpha = 1 - ss(0.55, 1, o.z.prog); rysujPiechura(ctx, x, y + (o.h < 0 ? 3 : 0), o.z); ctx.globalAlpha = 1; if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
     if (o.t === 'gracz' && rysujSzturmowca(ctx, x, y + (o.h < 0 ? 3 : 0), gracz.kier, gracz.pion || 0, Math.floor(((gracz.krok / (2 * Math.PI)) % 1 + 1) % 1 * 12), gracz.amp < 0.3, PALETY[rola].glowa === 'helm' ? 'szturmowiec' : 'oficer')) continue;
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp, PALETY[rola], 0, gracz.amp > 0.3 ? gracz.pion || 0 : 0); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
   }
@@ -3458,7 +3583,7 @@ const siec = {
   },
   prowadz(z, r, dt, teraz) {
     const m = r.st, wiek = Math.min(0.5, (teraz - r.odebrano) / 1000), k = Math.min(1, dt * 10);
-    z.zdalny = true; z.wNamiocie = false; z.nick = r.nick; z.rola = r.rola; z.widoczny = true;
+    z.zdalny = true; z.wNamiocie = false; z.prog = 0; z.nick = r.nick; z.rola = r.rola; z.widoczny = true;
     const zbliz = (o, tx, ty) => { if (Math.hypot(tx - o.x, ty - o.y) > 40) { o.x = tx; o.y = ty; } else { o.x += (tx - o.x) * k; o.y += (ty - o.y) * k; } };
     if (z.sm) {
       const sm = z.sm;

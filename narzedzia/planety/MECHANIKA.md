@@ -325,7 +325,7 @@ szturmowcem wybranym w panelu „Szturmowiec”; ponowne V albo oddalenie widoku
 | 1 | Marsz do punktu (także prawy przycisk myszy) | zbiórka w bloku, potem kolumna czwórkami po śladzie czoła; po 2 skutery na szpicy, w środku i z tyłu |
 | 2 | Przeczesać teren | dochodzi na skraj koła o promieniu 85 m i przechodzi je raz jedną tyralierą (ok. 165 m, dwa rzuty); każda drużyna ma swój pas |
 | 3 | Kordon wokół statku | wraca pod prom i staje kręgiem 30 m, skutery 5 m dalej; sektor i 2 E-Weby na drużynę |
-| 4 | Obrona okrężna tutaj | krąg 24 m w obecnym miejscu (przy bazie 31 m wokół całej bazy, tuż przy promie kordon 30 m), sektor i 2 E-Weby na drużynę, dowodzenie w środku |
+| 4 | Obrona okrężna tutaj | krąg 24 m w obecnym miejscu (przy bazie 34 m wokół całej bazy, tuż przy promie kordon 30 m), sektor i 2 E-Weby na drużynę, dowodzenie w środku |
 | 5 | Rozproszyć się i kryć za osłonami | każdy za najbliższym drzewem albo skałą do 40 m od środka grupy, najwyżej dwóch na osłonę, po stronie środka, przodem na zewnątrz i na kolanie; bez osłony: pojedynczo w odstępach 12–25 m; skutery 28 m od środka, dowodzenie w środku |
 | 6 | Skan terenu z miejsca | stoi bez ruchu do końca skanu (600 m) |
 | 7 | Baza z nadajnikiem dalekiego zasięgu | stawia w miejscu postoju generator, skrzynie i maszt 9 m z anteną talerzową (rozdz. 27); w demie 30 s |
@@ -344,7 +344,7 @@ głębokiej wodzie przenosi się na brzeg do 150 m albo rozkaz jest odrzucany.
 **Zawsze w grupie.** Wszyscy trzymają miejsca w szyku wokół wspólnej kotwicy. Przed marszem i po nim grupa zbiera się w bloku. Kotwica zwalnia, gdy ludzie zostają z
 tyłu, i staje, gdy ktoś jest dalej niż 20 m od swojego miejsca. Po 20 s czekania grupa raz zmienia trasę, a potem
 melduje, że nie utrzyma szyku (w czasie przeczesywania po 45 s pomija fragment). Kto przez 2 s się nie przesunie, przez 2,5 s
-przeciska się między drzewami i ludźmi, ale nigdy przez bryły (`bryla`: prom, iglo, płyta z anteną, skrzynie, panel, lampa).
+przeciska się między drzewami, ale nigdy przez ludzi ani bryły (`bryla`: prom, iglo, płyta z anteną, skrzynie, panel, lampa).
 Bryły wszyscy obchodzą łukiem (`omijaBryly`), a kto znalazł się w środku, bo baza tam stanęła, wychodzi (`wyjdzZBryly`). Gdy to nie pomoże, a miejsce jest dalej niż 15 m, wraca na 12 s do środka grupy;
 w postoju zostaje tam, gdzie stoi. Marsz 3,4 m/s, przeczesywanie 1,8 m/s. Grupa odkrywa holomapę swoimi oczami.
 
@@ -728,13 +728,18 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
   `zajete`. `miejsceUkladu` szuka najbliższego równego i suchego miejsca, w którym cały układ stoi poza kordonem promu;
   drzewa i kamienie w obrębie bazy i obozu znikają (`wykarczowane`). Grupa obozująca przy bazie nie stawia własnych
   iglo. Iglo stają po kolei (najpierw stelaż rysowany kodem). Póki atlas się wczytuje, rysuje kod.
-- Grupa, która stoi do 60 m od bazy albo przy promie obok bazy (`bazaPrzy`), otacza całą bazę kręgiem 31 m, nie prom. Prom
+- Grupa, która stoi do 60 m od bazy albo przy promie obok bazy (`bazaPrzy`), otacza całą bazę kręgiem 34 m, nie prom. Prom
   otacza tylko na rozkaz „kordon”. Okopy przy bazie też biegną wokół całej bazy.
 - Odpoczynek (`drzwiOdpoczynku`, `wIglo`): w obozie, bazie, obronie i okopach co piąty żołnierz idzie do iglo na 5 min i znika w
   środku, potem wraca i idzie następny. Liczone z czasu serwera i numeru żołnierza. Zostają E-Weby, skutery, dowodzenie i patrol.
+  Drzwi rozsuwają się na boki (`DRZWI`, `rysujDrzwi`), przez próg przechodzi jedna osoba naraz, reszta czeka.
   Przy nowym rozkazie wszyscy wychodzą. To tylko obraz: stan na serwerze się nie zmienia.
 - Odstępy: patrol co 5 m, kolumna 2,5 m w bok i 3,4 m w głąb, blok 2,8 m; w ruchu każdy odchyla się od kogoś bliższego niż
-  2,2 m (`odstep`).
+  2,2 m (`odstep`). Kto ma przed sobą idącego, staje i czeka do 3 s (`ktosZPrzodu`), stojącego obchodzi bokiem. Dwóch w jednym
+  miejscu rozchodzi się (`rozstep`).
+- Rośliny z grafik: atlas `assets/desant/rosliny.webp` (`ATLAS_ROSLIN`), składany przez `narzedzia/desant/rosliny_atlas.py` z arkuszy
+  `assets/desant/umiarkowany/`. Gatunek zależy od miejsca (`gatunek`: zagajniki, wierzby przy wodzie, gdzieniegdzie martwe drzewa), liście
+  są przebarwiane na roślinność planety (`roslina`). Palmy, kamienie i trawę na gruncie dalej rysuje kod.
 - Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
   bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.

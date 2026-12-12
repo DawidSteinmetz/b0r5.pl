@@ -87,6 +87,17 @@ export function recznyStan(r, t) {
     if (wS) v = Math.min(v, vK);
     if (kordon && !wS && v > 0) dt = Math.min(dt, Math.max(0.05, doGranicy(kx, ky, kordon) / v));
     const celK = wS ? Math.min(r.cel, vK) : r.cel, vb = wS ? Math.max(-vK, Math.min(vK, r.vb || 0)) : r.vb;
+    // bliska orbita to najniżej: okręt schodzący niżej staje (serwer zostawia go na tej orbicie, api/lot_reczny.php lot_reczny_granice)
+    if (kordon?.granice && (v > 0 || celK > 0 || vb)) {
+      const kr = (kurs * Math.PI) / 180, vv = Math.max(v, 1e-3), mx = vv * Math.sin(kr) + vb * Math.cos(kr), my = vv * Math.cos(kr) - vb * Math.sin(kr);
+      let stop = false;
+      for (const [gx, gy, gr] of kordon.granice) {
+        const dx = kx - gx, dy = ky - gy, d = Math.hypot(dx, dy);
+        if (d <= gr * 1.000001 && dx * mx + dy * my < -0.01 * d * Math.hypot(mx, my)) { stop = true; break; }
+        dt = Math.min(dt, Math.max(0.5, Math.abs(d - gr) / Math.max(1, v)));
+      }
+      if (stop) { v = 0; break; }
+    }
     const poZmianie = lok && s >= lok.odS;
     if (poZmianie) kc = null;
     if (kc != null && !r.blokada) {           // blokada: serwer nie obraca do kursu zadanego, więc tu też nie

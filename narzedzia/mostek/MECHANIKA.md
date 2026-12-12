@@ -637,6 +637,14 @@ przed opisem bilansu mocy wyżej.
 - **Silniki i manewrowe** słabną z mocą, także w zwykłym locie; bez mocy okręt hamuje, a autopilot odmawia startu.
 - Okręty prowadzone przez komputer walczą w czerwonym alarmie. Nastawy okrętu przechodzą do bitwy.
 
+### Blokada silników przy planecie [U, 12.12.2026]
+
+Bliska orbita to najniżej, dokąd okręt może podlecieć (wyjątek: jednostki, które umieją lądować). Gdy stoi na niej dziobem do
+planety, silniki główne nie ruszą — pulpit podaje, że trzeba zmienić kąt. Obrót działa zawsze; rozkaz z kursem od planety jest
+przyjęty i silniki ruszają, gdy okręt się odwróci. Okręt schodzący z wyższej orbity komputer zatrzymuje na bliskiej i zdejmuje ciąg.
+
+**Ekrany reaktorów i generatorów:** przy połowie mocy i mniej lampki świecą w szachownicy, nie w liniach.
+
 ### Poprawki pulpitów ISD [R, 6.12.2026]
 
 - **LP1–PP6.** Działka ISD mają grupy jak pulpity: 1–2 przód burty, 3–4 bok, 5–6 rufa (wspólna dla obu burt). Klawisz wyłącza

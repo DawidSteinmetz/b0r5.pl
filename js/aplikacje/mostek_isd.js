@@ -564,6 +564,14 @@ const WIAZANIA = {
 // Reaktory pomocnicze P1–P3 (grafika L1): ciepło, dławienie, żyły i przegrzanie jak L1; E1 — siatka mocy tego reaktora
 // (świeci tyle lampek, ile mocy nastawiono suwakiem reaktora); bez napisów — same światełka.
 const wartoscSuwaka = (x) => (x ? (x.zakres ? x.zakres.max : x.poz ?? 0) : 0);
+// Ogniwo reaktora pomocniczego: od połowy mocy w dół szachownica coraz rzadsza (co s-ta lampka: co b-ty rząd, w nim co a-ta,
+// następny świecący rząd przesunięty o pół oczka) — nigdy proste linie; powyżej połowy dochodzą kolejne lampki.
+const swieciOgniwo = (x, y, p) => {
+  if (p > 0.5) return (BAYER[y % 8][x % 8] + 0.5) / 64 < p;
+  if (p <= 0.001) return false;
+  const s = Math.max(2, Math.round(1 / p)), b = Math.max(1, Math.round(Math.sqrt(s / 2))), a = Math.max(2, Math.round(s / b));
+  return y % b === 0 && (x + Math.floor(a / 2) * (y / b)) % a === 0;
+};
 // Macierz Bayera 8 × 8 (progi 0…63): lampki zapalają się równomiernie po całej siatce — przy połowie mocy szachownica.
 const BAYER = (() => { let m = [[0]]; for (let k = 0; k < 3; k++) m = [...m.map((r) => [...r.map((v) => 4 * v), ...r.map((v) => 4 * v + 2)]),
   ...m.map((r) => [...r.map((v) => 4 * v + 3), ...r.map((v) => 4 * v + 1)])]; return m; })();
@@ -573,7 +581,7 @@ function siatkaMocy(r, v) {
   g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < n; i++) {
     const x = i % kx, y = Math.floor(i / kx);
-    g.fillStyle = (BAYER[y % 8][x % 8] + 0.5) / 64 < p ? ZIELONY : '#123222';
+    g.fillStyle = swieciOgniwo(x, y, p) ? ZIELONY : '#123222';
     g.beginPath(); g.arc(x * 10 + 5, y * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
   }
   return c;
@@ -1491,6 +1499,9 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-alarm { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px;
   border: 1px solid rgba(77,226,201,.4); border-radius: 6px; background: rgba(5,8,10,.82); color: #4de2c9; font-family: var(--czcionka); font-size: 11px; letter-spacing: .1em; }
 .isd-alarm[hidden] { display: none; }
+.isd-blokada { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 4; max-width: 86%; padding: 4px 10px; border: 1px solid #ff9a50; border-radius: 6px;
+  background: rgba(60,26,4,.92); color: #ffd9b0; font-family: var(--czcionka); font-size: 12px; text-align: center; pointer-events: none; }
+.isd-blokada[hidden] { display: none; }
 .isd-alarm button { min-height: 24px; padding: 2px 8px; border: 1px solid #35505a; border-radius: 4px; background: #101a20; color: #8fa7b0; font: inherit; cursor: pointer; }
 .isd-alarm button:disabled { cursor: default; }
 .isd-alarm button.wl { border-color: #4de2c9; background: #12352f; color: #d8fff5; }
@@ -1500,7 +1511,7 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-scena.alarm-czerwony::after { box-shadow: inset 0 0 56px 8px rgba(255,44,28,.55); animation: isd-alarm 1.6s ease-in-out infinite; }
 @keyframes isd-alarm { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .isd-scena.alarm-czerwony::after { animation: none; } }
-@media (max-width: 760px) { .isd-alarm { top: 30px; left: 10px; transform: none; } }
+@media (max-width: 760px) { .isd-alarm { top: 30px; left: 10px; transform: none; } .isd-blokada { top: 70px; } }
 .isd-strzalka { position: absolute; top: 50%; z-index: 4; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
   width: 40px; padding: 14px 0; border: 1px solid rgba(77,226,201,.45); background: rgba(5,8,10,.72); color: #4de2c9; cursor: pointer;
   opacity: .8; transition: opacity .15s, background .15s; font-family: var(--czcionka); }
@@ -1547,6 +1558,13 @@ function budujScene(isd) {
     return { v, kl, b };
   });
   const alarm = h('div.isd-alarm', { role: 'group', 'aria-label': 'Alarm okrętu', hidden: true }, h('span', 'ALARM'), ...alarmy.map((a) => a.b));
+  // Blokada silników przy planecie (serwer: lot_reczny_blokada_planety): napis na pulpitach silników, napędu i nawigacji.
+  const blokada = h('div.isd-blokada', { role: 'status', hidden: true });
+  function pokazBlokade({ s }, id) {
+    const p = ['L3', 'L4', 'L6', 'P3'].includes(id) && s?.jednostki?.length ? wlasna(s)?.lot?.blokada_planety : null;
+    const tekst = p ? `BLOKADA SILNIKÓW · za blisko planety ${p} — odwróć dziób od planety, żeby opuścić bliską orbitę` : '';
+    if (blokada.textContent !== tekst) { blokada.textContent = tekst; blokada.hidden = !tekst; }
+  }
   let alarmByl = '';
   function pokazAlarm({ s, st, akcje }) {
     const j = s?.jednostki?.length ? wlasna(s) : null, jest = !!j?.nastawy && 'alarm' in j.nastawy, wolno = jest && s.stanowiska?.pelny !== false && !j.ai;
@@ -1556,7 +1574,7 @@ function budujScene(isd) {
     alarm.hidden = !jest;
     for (const a of alarmy) { a.b.disabled = !wolno; a.b.classList.toggle('wl', a.v === v); a.b.setAttribute('aria-pressed', String(a.v === v)); if (a.v) el.classList.toggle(`alarm-${a.kl}`, jest && a.v === v); }
   }
-  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm);
+  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm, blokada);
   let p = null, k = 1, zmien = null, dane = null, zegarInfo = null;
   const pan = () => (isd.pan[p.id] ||= { x: null, y: 0 });   // w jednostkach płyty
 
@@ -1760,6 +1778,7 @@ function budujScene(isd) {
       zmien = zm;
       dane = { s, st, akcje };
       pokazAlarm(dane);
+      pokazBlokade(dane, nowy?.id);
       // Napisy i strzałki tylko przy zmianie pulpitu: podmiana zawartości przycisku co klatkę (50 ms) gubiła
       // kliknięcia (wciśnięty element znikał z DOM przed puszczeniem myszy).
       if (inny || !lewa.firstChild) {

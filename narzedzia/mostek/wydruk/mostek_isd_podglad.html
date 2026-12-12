@@ -31,6 +31,8 @@ const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, ku
 // ?auto=1 — okręt leci autopilotem (napis AUTOPILOT na ekranach L5; ręka na silnikach go wyłącza).
 if (new URLSearchParams(location.search).get('auto')) j.autopilot = { cel: 'Coruscant', km: 4200000 };
 const s = { jednostki: [j], klucze: [], status: 'trwa', pauza: false, realny: true };
+// ?blisko=1 — okręt na bliskiej orbicie, dziobem do planety (blokada silników)
+if (new URLSearchParams(location.search).get('blisko')) j.lot = { orbita: true, blokada_planety: 'Coruscant' };
 // 18 udawanych kluczy TIE (pulpity pilotów): część w locie wokół okrętu, część w hangarze
 const STANY = ['w_locie', 'w_locie', 'gotowy', 'hangar', 'powrot', 'hangar'];
 for (let nr = 1; nr <= 18; nr++) s.klucze.push({ id: 100 + nr, nr, strona: 'imperium', typ: 'TIE_LN', maszyna: 'TIE/ln', maszyny: nr % 3 ? 4 : 3,

@@ -674,11 +674,32 @@ function stopnieN(n) {
   return dzielnikiN.get(n);
 }
 const najblizszyStopien = (n, v) => stopnieN(n).reduce((a, b) => (Math.abs(b - v * n) < Math.abs(a - v * n) ? b : a), n);
-// Siatka żył urządzenia przy f Hz: świeci co (n/f)-ta żyła (MECHANIKA 3.1); kolor(nrŚwiecącej, ileŚwiecących) albo stały.
+// Siatka żył urządzenia przy f Hz: świeci co (n/f)-ta żyła (MECHANIKA 3.1), na ekranie w szachownicy; kolor(nrŚwiecącej, ileŚwiecących) albo stały.
+// Które lampki siatki (n, K w rzędzie) świecą przy f Hz: szachownica, nigdy proste linie. Co s-ta lampka (s = n/f) to krata
+// a × b = s: świeci co b-ty rząd, w nim co a-ta lampka, a kolejne świecące rzędy są przesunięte o pół oczka (2 — szachownica).
+const SZACHOWNICE = new Map();
+function szachownica(n, K, f) {
+  const klucz = `${n}|${K}|${f}`;
+  if (SZACHOWNICE.has(klucz)) return SZACHOWNICE.get(klucz);
+  const w = new Uint8Array(n), s = f && n % f === 0 ? n / f : 0, R = n / K;
+  let krata = null;
+  if (s && Number.isInteger(R)) for (let b = 1; b <= R; b++) {
+    const a = s / b, ocena = Math.abs(Math.log(a / (2 * b)));   // a = 2b: odstępy w pionie i w poziomie równe
+    if (R % b === 0 && Number.isInteger(a) && K % a === 0 && (!krata || ocena < krata.ocena)) krata = { a, b, ocena };
+  }
+  if (s) for (let i = 0; i < n; i++) {
+    if (!krata) { w[i] = (i + 1) % s === 0 ? 1 : 0; continue; }
+    const r = Math.floor(i / K), { a, b } = krata;
+    w[i] = r % b === 0 && (i % K + Math.floor(a / 2) * (r / b)) % a === 0 ? 1 : 0;
+  }
+  if (SZACHOWNICE.size > 100) SZACHOWNICE.clear();
+  SZACHOWNICE.set(klucz, w);
+  return w;
+}
 function siatkaHz(n, K, f, kolor, ciemna = [16, 26, 34]) {
-  const krok = f && n % f === 0 ? n / f : 0;
+  const swieci = szachownica(n, K, f);
   let nr = 0;
-  return siatkaLampek(n, K, (i) => (krok && (i + 1) % krok === 0 ? (typeof kolor === 'function' ? kolor(nr++, f) : kolor) : ciemna));
+  return siatkaLampek(n, K, (i) => (swieci[i] ? (typeof kolor === 'function' ? kolor(nr++, f) : kolor) : ciemna));
 }
 
 const hsl = (hh, s, l) => {
@@ -1232,7 +1253,15 @@ export function ekranZyl(g, opcje = {}) {
   // Jak w prototypie konsoli osłon: świecąca żyła — barwa od turkusu (zimna) do czerwieni (40° do przepalenia),
   // jasność spada przy przeciążeniu generatora; nieaktywna — ciemna; martwa — ciemnoczerwona. Cały ekran to żyły.
   const jasnosc = 10 + 52 * Math.min(1.1, 100 / Math.max(100, g.obciazenie_proc || 0));
-  return siatkaLampek(n, K, (i) => {
+  // Na ekranie żyły pracujące stoją w szachownicy: kolejne świecące miejsca to kolejne pracujące żyły, ciemne — pozostałe.
+  const swieci = szachownica(n, K, krok ? f : 0), zyla = new Uint16Array(n);
+  for (let m = 0, v1 = krok - 1, v0 = 0; m < n; m++) {
+    if (swieci[m]) { zyla[m] = v1; v1 += krok; continue; }
+    if (krok) while ((v0 + 1) % krok === 0) v0++;
+    zyla[m] = v0++;
+  }
+  return siatkaLampek(n, K, (m) => {
+    const i = zyla[m];
     if ((martwe[i >> 3] >> (i & 7)) & 1) return [92, 22, 22];
     if (krok && (i + 1) % krok === 0) return hsl(190 - Math.min(1, (temp[i] || 0) / 40) * 190, 85, jasnosc);
     return [16, 26, 34];
@@ -1294,17 +1323,6 @@ const KOLEJNOSC_REAKTORA = (() => {
   const n = 3600, ranga = new Int16Array(n);
   [...Array(n).keys()].sort((a, b) => ((a * 0.6180339887) % 1) - ((b * 0.6180339887) % 1)).forEach((i, r) => { ranga[i] = r; });
   return ranga;
-})();
-// Ranga żyły w siatce 60×60 do równomiernego zapalania (uogólniona macierz Bayera, 60 = 2·2·3·5 na każdej osi):
-// świecą żyły o randze < f. Najdrobniejszy poziom 2×2 daje szachownicę przy połowie, kolejne rozkładają resztę po kwadracie.
-const RANGA_60 = (() => {
-  const maly = (p, s, a, b) => (((b - s * a) % p + p) % p) * p + a;   // kolejność w bloku p×p: najpierw ukośna krata
-  const r = new Uint16Array(3600);
-  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) {
-    r[y * 60 + x] = maly(2, 1, y % 2, x % 2) * 900 + maly(2, 1, (y >> 1) % 2, (x >> 1) % 2) * 225
-      + maly(3, 1, Math.floor(y / 4) % 3, Math.floor(x / 4) % 3) * 25 + maly(5, 2, Math.floor(y / 12), Math.floor(x / 12));
-  }
-  return r;
 })();
 function reaktory(s, st, akcje) {
   const j = wlasna(s);
@@ -1415,14 +1433,13 @@ function reaktory(s, st, akcje) {
   })() : [];
   const wolne = j.dlawienie ? [150, 70, 20] : [24, 110, 60];
   const ekranU = (u, kolor) => () => siatkaHz(URZ[u].n, URZ[u].K, hzU(u), kolor);
-  // Reaktor główny: świeci f żył rozłożonych równomiernie po kwadracie (3600 — wszystkie, 1800 — szachownica, 900 — co druga
-  // w co drugim rzędzie …), barwa świecącej żyły — udział odbiorców (kolejno w rzędach).
+  // Reaktor główny: świeci f żył w szachownicy (3600 — wszystkie, 1800 — co druga, dalej coraz rzadsza), barwa świecącej żyły — udział odbiorców (kolejno w rzędach).
   w['REAKTOR GŁÓWNY (jonizacji słonecznej I-a2b) · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · porcje mocy, ciepło, dławienie'] = {
     ekran: () => {
-      const f = hzU('glowny');
+      const f = hzU('glowny'), swieci = szachownica(3600, 60, f);
       let nr = 0;
       return siatkaLampek(3600, 60, (i) => {
-        if (RANGA_60[i] >= f) return [16, 26, 34];
+        if (!swieci[i]) return [16, 26, 34];
         const u = (nr++ + 0.5) / f;
         for (const [g, k] of kolejnoscGl) if (u < g) return k;
         return wolne;

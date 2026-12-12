@@ -226,6 +226,7 @@ function lot_reczny_mapa(int $obiektId): ?array
             $wpis['ap'] = $ap;
             // Kordon grawitacyjny: studnie układu (km od słońca) i prędkość ślimaka — tablet zwalnia okręt tak jak serwer.
             if (!$naOrbicie && $r['x'] !== null && ($kordon = kordon_dla_mapy((float) $r['x'], (float) $r['y'], $teraz))) {
+                $kordon['granice'] = array_map(static fn($g) => [round($g[0], 1), round($g[1], 1), round($g[2], 1)], lot_reczny_granice($id, $r, $teraz));
                 $wpis['kordon'] = $kordon;
                 $wpis['ap']['kordon'] = $kordon;
             }
@@ -290,6 +291,61 @@ function lot_reczny_poza_ukladem(array $r, ?float $kx, ?float $ky): bool
     return $R !== null && hypot($kx, $ky) > $R;
 }
 
+// Blokada silników przy planecie: bliska orbita to najniżej, dokąd okręt może podlecieć. Dziobem do planety silniki nie ruszą,
+// a okręt schodzący niżej komputer zatrzymuje na bliskiej orbicie. Nie dotyczy jednostek, które umieją lądować.
+// Granice: [[kx, ky, promień bliskiej orbity km, nazwa, id planety], ...] (km od słońca) w chwili $t.
+function lot_reczny_granice(int $id, array $r, int $t): array
+{
+    static $laduje = [], $pamiec = [];
+    if (($r['x'] ?? null) === null || ($r['y'] ?? null) === null || !function_exists('floty_planety_ukladu') || !function_exists('floty_promien_orbity_km')) return [];
+    if (!isset($laduje[$id])) {
+        try {
+            $q = polaczenie_bazy()->prepare('SELECT moze_ladowac FROM mapa_naped_jednostki WHERE obiekt_id=?');
+            $q->execute([$id]);
+            $laduje[$id] = (bool) $q->fetchColumn();
+        } catch (Throwable $e) { $laduje[$id] = false; }
+    }
+    if ($laduje[$id]) return [];
+    $klucz = "{$r['x']}|{$r['y']}|$t";
+    if (!isset($pamiec[$klucz])) {
+        $g = [];
+        foreach (floty_planety_ukladu((float) $r['x'], (float) $r['y']) as $p) {
+            $c = astro_cykl((string) $p['nazwa']);
+            [$px, $py] = astro_pozycja_km($c, $t);
+            $ro = floty_promien_orbity_km((float) ($c['srednica_km'] ?? 12000) / 2, 'bliska');
+            if ($ro !== null && is_finite((float) $px) && is_finite((float) $py)) $g[] = [(float) $px, (float) $py, (float) $ro, (string) $p['nazwa'], (int) $p['id']];
+        }
+        if (count($pamiec) > 64) array_shift($pamiec);
+        $pamiec[$klucz] = $g;
+    }
+    return $pamiec[$klucz];
+}
+
+// Planeta, do której okręt jest za blisko, płynąc w kierunku $kier (° nawigacyjny): na bliskiej orbicie albo niżej
+// i kierunek schodzi w dół. Null — wolno lecieć. $zapas — ułamek promienia ponad granicę.
+function lot_reczny_za_blisko(array $granice, float $kx, float $ky, float $kier, float $zapas = 0.0): ?array
+{
+    $k = deg2rad($kier);
+    foreach ($granice as $g) {
+        $dx = $kx - $g[0]; $dy = $ky - $g[1]; $d = hypot($dx, $dy);
+        if ($d <= $g[2] * (1 + $zapas) && ($dx * sin($k) + $dy * cos($k)) < -0.01 * $d) return $g;
+    }
+    return null;
+}
+
+// To samo dla okrętu z bazy (wiersz po przeliczeniu): miejsce na orbicie albo punkt układu, kierunek dziobu ($kurs — inny kurs).
+function lot_reczny_blokada_planety(int $id, array $r, int $t, ?float $kurs = null): ?array
+{
+    if ($r['planeta_id'] !== null) $k = function_exists('floty_miejsce_na_orbicie_km') ? floty_miejsce_na_orbicie_km($id, $t) : null;
+    else $k = $r['uklad_kx'] !== null && $r['uklad_ky'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null;
+    return $k ? lot_reczny_za_blisko(lot_reczny_granice($id, $r, $t), $k[0], $k[1], $kurs ?? 90 - (float) $r['kurs_deg'], 0.02) : null;
+}
+
+function lot_reczny_blokada_tekst(array $g): string
+{
+    return "Blokada silników: okręt jest za blisko planety {$g[3]} i stoi do niej dziobem. Żeby opuścić bliską orbitę, zmień kąt — odwróć dziób od planety.";
+}
+
 function lot_reczny_przelicz(int $id): void
 {
     $db = polaczenie_bazy();
@@ -321,6 +377,8 @@ function lot_reczny_przelicz(int $id): void
     if ($ciag) {   // przepustnice otwarte, ale silniki bez mocy (L1 0%, P3 stoi) — okręt nie schodzi z orbity
         [$S0, $j0] = lot_reczny_stan($id, $teraz);
         $ciag = bitwa_zas(['zasil' => lot_reczny_zasil($S0, $j0, $r['profil_klasy'] ?? null)], 'v') > 1e-9;
+        // Na bliskiej orbicie dziobem do planety: ciąg czeka, aż okręt się odwróci (obrót działa).
+        if ($ciag && $r['planeta_id'] !== null && lot_reczny_blokada_planety($id, $r, $teraz)) { $ciag = false; $r['v_kms'] = 0; }
     }
     $ruch = (float) $r['v_kms'] > 0 || $ciag;
     $trymOdch = abs(($n0['trym_odch'] ?? 0.5) - 0.5) > 1e-9;
@@ -367,17 +425,30 @@ function lot_reczny_przelicz(int $id): void
     // granicy (krok kończy się na granicy, żeby jej nie przeskoczyć), a ruch ustalony liczy się kawałkami do granic.
     $studnie = !$naOrbicie && $r['x'] !== null && $r['y'] !== null ? kordon_studnie((float) $r['x'], (float) $r['y'], $teraz) : [];
     $vbK = $vb;
+    // Bliska orbita — najniżej: krok kończy się na jej granicy, a okręt schodzący niżej zostaje na niej zatrzymany ($nisko).
+    $granice = !$naOrbicie ? lot_reczny_granice($id, $r, $teraz) : [];
+    $nisko = null;
+    $schodzi = static function (float $v0, float $vb0) use (&$kx, &$ky, &$kurs, $granice): ?array {
+        return $granice && (abs($v0) > 1e-9 || abs($vb0) > 1e-9) ? lot_reczny_za_blisko($granice, $kx, $ky, $kurs + rad2deg(atan2($vb0, $v0)), 1e-6) : null;
+    };
+    $doGranicy = static function (float $vr) use (&$kx, &$ky, $granice): float {
+        $m = INF;
+        foreach ($granice as $g) $m = min($m, abs(hypot($kx - $g[0], $ky - $g[1]) - $g[2]));
+        return max(0.5, $m / max(1e-9, $vr));
+    };
     while ($t < $T && $kroki < LOT_RECZNY_MAKS_KROKOW) {
         $wStudni = $studnie && kordon_w_studni($kx, $ky, $studnie);
         if ($wStudni) $v = min($v, KORDON_KMS);
         $vbK = $wStudni ? max(-KORDON_KMS, min(KORDON_KMS, $vb)) : $vb;
         $celK = $wStudni ? min($cel, KORDON_KMS) : $cel;
+        if ($nisko = $schodzi(max($v, min($celK, 1e-3)), $vbK)) break;
         $ustalony = abs($celK - $v) < 1e-9 && ($kursCel === null || abs(bitwa_norm180($kursCel - $kurs)) < 1e-6);
         if ($ustalony && !$studnie) break;
         if ($ustalony) {
             $omega = lot_reczny_omega($roznica, $obrot, $v, $vMaks) + $trym;
             $vr = hypot($v, $vbK);
             $dt = $vr > 1e-9 ? min($T - $t, max(0.05, kordon_do_granicy($kx, $ky, $studnie) / $vr)) : $T - $t;
+            if ($granice && $vr > 1e-9) $dt = min($dt, $doGranicy($vr));
             [$kx, $ky, $kurs] = kordon_luk($kx, $ky, $kurs, $v, $vbK, $omega, $dt);
             $kurs = bitwa_norm180($kurs);
             $t += $dt;
@@ -386,6 +457,7 @@ function lot_reczny_przelicz(int $id): void
         }
         $dt = min(($kroki < 600 ? LOT_RECZNY_KROK_S : 10.0) * $skala, $T - $t);
         if ($studnie && !$wStudni && $v > 0) $dt = min($dt, max(0.05, kordon_do_granicy($kx, $ky, $studnie) / $v));
+        if ($wStudni && $granice && ($v > 0 || abs($vbK) > 1e-9)) $dt = min($dt, $doGranicy(hypot(min($v + $a * $dt, KORDON_KMS), $vbK)));
         if ($kursCel !== null && !$blokada) {
             $d = bitwa_norm180($kursCel - $kurs);
             // Te same mnożniki burt co we wpisie dla okna, mapy i mostka (lot_reczny_parametry: bez zakresu skret_min/max).
@@ -405,7 +477,8 @@ function lot_reczny_przelicz(int $id): void
     }
     if ($studnie && kordon_w_studni($kx, $ky, $studnie)) { $v = min($v, KORDON_KMS); $vb = $vbK; }
     // Ustalony ruch (prędkość osiągnięta, kurs zadany osiągnięty): łuk o stałej prędkości kątowej albo prosta.
-    $R = $T - $t;
+    $nisko ??= $schodzi($v, $vb);
+    $R = $nisko ? 0 : $T - $t;
     if ($R > 0) {
         $omega = lot_reczny_omega($roznica, $obrot, $v, $vMaks) + $trym;
         $k0 = bitwa_radiany($kurs);
@@ -431,8 +504,9 @@ function lot_reczny_przelicz(int $id): void
         $kx *= 0.995 * $R / $d; $ky *= 0.995 * $R / $d;
         $v = 0.0; $zatrzymaj = true;
     }
+    if ($nisko) { $v = 0.0; $zatrzymaj = true; }
     if ($zatrzymaj) {
-        $kursCel = null;
+        if (!$nisko) $kursCel = null;
         $db->prepare('UPDATE okrety_lot_reczny SET v_cel_kms=0 WHERE obiekt_id=?')->execute([$id]);
         lot_reczny_przepustnice($id, 0.0);   // komputer zdejmuje ciąg (inaczej okręt ruszyłby znowu)
     }
@@ -447,7 +521,16 @@ function lot_reczny_przelicz(int $id): void
     }
     $db->prepare('UPDATE okrety_lot_reczny SET v_kms=?, kurs_cel_deg=?, ostatnio_utc=? WHERE obiekt_id=?')
         ->execute([$v, $kursCel, czas_utc($teraz), $id]);
-    lot_reczny_flota_za_okretem($id, $poprzednio, $naOrbicie ? null : [round($kx, 1), round($ky, 1)], $kursMapy);
+    $eskorta = lot_reczny_flota_za_okretem($id, $poprzednio, $naOrbicie ? null : [round($kx, 1), round($ky, 1)], $kursMapy);
+    // Zatrzymany przy planecie: okręt (z eskortą) zostaje na bliskiej orbicie nad miejscem, w którym zszedł za nisko — w punkcie
+    // układu planeta, która krąży, wjechałaby na niego.
+    if ($nisko && function_exists('floty_lot_zakoncz') && ($xy = floty_wsp_planety($nisko[4]))) {
+        $kat = round(fmod(rad2deg(atan2($ky - $nisko[1], $kx - $nisko[0])) + 360, 360), 2);
+        foreach ([$id, ...$eskorta] as $o) {
+            floty_lot_zakoncz($db, $o, $xy[0], $xy[1], $nisko[4], $teraz, true, [$kx, $ky], 'bliska');
+            if (function_exists('floty_orbita_dostepna') && floty_orbita_dostepna()) $db->prepare('UPDATE mapa_obiekty SET orbita_deg=? WHERE id=?')->execute([$kat, $o]);
+        }
+    }
 }
 
 // Nazwa planety po id SQL (mapa w przeglądarce rozpoznaje ciała po nazwie) albo null.
@@ -811,7 +894,8 @@ function lot_reczny_do_widoku(array $widok, int $obiektId): array
             'tempo' => function_exists('zegar_tempo') ? zegar_tempo(zegar_swiata()) : 1.0];
     } catch (Throwable $e) { $j['ruch'] = null; }
     $j['lot'] = ['autopilot' => $r['lot_do_utc'] !== null || $auto !== null, 'orbita' => $r['planeta_id'] !== null,
-        'uklad_km' => $r['uklad_kx'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null];
+        'uklad_km' => $r['uklad_kx'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null, 'blokada_planety' => null];
+    if ($r['lot_do_utc'] === null && $auto === null) try { $j['lot']['blokada_planety'] = lot_reczny_blokada_planety($obiektId, $r, $teraz)[3] ?? null; } catch (Throwable $e) { }
     try { $j['galaktyka'] = lot_reczny_galaktyka($obiektId); } catch (Throwable $e) { $j['galaktyka'] = null; }
     unset($j);
     $widok['realny'] = true;
@@ -1133,6 +1217,8 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
         $vMaks = lot_reczny_v_maks((float) $r['g']);
         $kurs = isset($w['kurs']) ? bitwa_norm180((float) $w['kurs']) : null;
         $v = isset($w['v']) ? max(0.0, min($vMaks, (float) $w['v'] * BITWA_SKALA_KM)) : null;   // v w jednostkach bitwy/s
+        // Za blisko planety: ciąg tylko z kursem od niej (z nowym kursem silniki ruszą, gdy okręt się odwróci). Sam kurs — zawsze.
+        if ($v > 0 && $r['lot_do_utc'] === null && ($bl = lot_reczny_blokada_planety($obiektId, $r, $teraz, $kurs))) return ['odmowa' => lot_reczny_blokada_tekst($bl)];
         // Ręczne przejmuje od autopilota: przerwany lot podświetlny, zejście z orbity przy pierwszym przeliczeniu.
         if ($r['lot_do_utc'] !== null && function_exists('floty_lot_przerwij')) { try { floty_lot_przerwij([$obiektId]); } catch (Throwable $e) {} }
         lot_reczny_autopilot_wylacz($obiektId);
@@ -1196,6 +1282,10 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
             return ['ok' => true, 'dziala_za_s' => 0];
         }
         if (str_starts_with($k, 'sync_') || str_starts_with($k, 'przel_')) $v = $v >= 0.5 ? 1.0 : 0.0;
+        // Silniki główne na bliskiej orbicie dziobem do planety — nie ruszą (ciąg można tylko zmniejszyć).
+        if (in_array($k, ['sil_max_l', 'sil_max_p', 'sil_srodek'], true) && $v > (okret_nastawy($obiektId)[$k] ?? BITWA_NASTAWY[$k] ?? 0) + 1e-6
+            && ($rb = lot_reczny_wiersz($obiektId)) && $rb['lot_do_utc'] === null && ($bl = lot_reczny_blokada_planety($obiektId, $rb, $teraz)))
+            return ['odmowa' => lot_reczny_blokada_tekst($bl)];
         // Ręka na ciągu silników, trymie albo manewrowych odbiera stery autopilotowi (prędkość i kurs zostają, jak były;
         // manewrowe autopilota na zero) — przed zapisem, żeby wyłączenie nie skasowało nowej nastawy.
         if (str_starts_with($k, 'sil_') || str_starts_with($k, 'trym_') || str_starts_with($k, 'man_skret_')) lot_reczny_autopilot_wylacz($obiektId);

@@ -2329,6 +2329,62 @@ function sl_start(PDO $db, array $s): array
     return [$m, $vip];
 }
 
+// Odprawa u przełożonego (intro przygodówki): kilka krótkich kwestii z danych sprawy. Mówi to, co biuro wie ze
+// zgłoszenia (wersja zgłoszona, nie prawda), gdzie droid zaczyna i jak nim sterować. Bez AI, deterministycznie.
+const SLEDZTWO_PRZELOZONY = ['imie' => 'Varo Kesh', 'stopien' => 'komisarz', 'biuro' => 'Biuro Śledcze Nar Shaddaa'];
+
+function sl_odprawa(PDO $db, array $s, array $u): array
+{
+    $pule = sl_pule($db);
+    $q = $db->prepare('SELECT COALESCE(zg.nazwa, z.nazwa) AS zgloszone, r.rola_a, l.nazwa AS skupisko
+        FROM sledztwa s JOIN sledztwo_zdarzenia z ON z.id = s.zdarzenie_id LEFT JOIN sledztwo_zdarzenia zg ON zg.id = s.zdarzenie_zgloszone_id
+        JOIN sledztwo_relacje r ON r.id = s.relacja_id LEFT JOIN lokalizacje l ON l.id = s.skupisko_id WHERE s.id = ?');
+    $q->execute([(int) $s['id']]);
+    $sp = $q->fetch() ?: ['zgloszone' => 'zgłoszenie', 'rola_a' => '', 'skupisko' => null];
+    $q = $db->prepare('SELECT * FROM sledztwo_postacie WHERE sledztwo_id = ? AND kod IS NOT NULL');
+    $q->execute([(int) $s['id']]);
+    $os = [];
+    foreach ($q->fetchAll() as $p) $os[$p['kod']] = $p;
+    [$start, $vip] = sl_start($db, $s);
+    $q = $db->prepare('SELECT droid_oznaczenie FROM sledztwo_detektywi WHERE konto_login = ?');
+    $q->execute([(string) $u['login']]);
+    $droid = (string) ($q->fetchColumn() ?: 'DT-4');
+
+    $postac = trim((string) ($u['postac'] ?? ''));
+    $nazwisko = $postac !== '' ? (string) array_slice(preg_split('/\s+/u', $postac), -1)[0] : 'detektywie';
+    $A = $os['A'] ?? null;
+    $kogo = $A ? sl_profil_postaci($A, $pule)['pelne'] . ($sp['rola_a'] ? ", {$sp['rola_a']}" : '') : null;
+    $rejon = $sp['skupisko'] ? "{$sp['skupisko']} na Nar Shaddaa" : 'Nar Shaddaa';
+    $gdzie = $start ? "{$start['nazwa']}, poziom {$start['poziom']}, lokal {$start['pokoj']}" : null;
+
+    // Pierwsze zdanie zgłoszenia (wersja zgłaszającego), jeśli jest.
+    $zdanie = '';
+    $q = $db->prepare('SELECT w.szkic FROM sledztwo_fazy f JOIN sledztwo_warianty w ON w.faza_nr = f.faza_nr AND w.nr = f.wariant_nr
+        WHERE f.sledztwo_id = ? AND f.faza_nr = 2');
+    $q->execute([(int) $s['id']]);
+    $szkic = (string) $q->fetchColumn();
+    if ($szkic !== '') {
+        $txt = trim(preg_replace('/\s+/u', ' ', sl_szkic_czytelny($szkic, array_values($os), $start['nazwa'] ?? null)));
+        $zdanie = (string) (preg_split('/(?<=[.!?])\s+/u', $txt)[0] ?? '');
+        if (mb_strlen($zdanie) > 180) $zdanie = rtrim(mb_substr($zdanie, 0, 177)) . '…';
+    }
+
+    $kwestie = ["Słuchaj, {$nazwisko}. Wiem, że dasz radę to udźwignąć."];
+    $kwestie[] = 'Mamy zgłoszenie: ' . mb_strtolower((string) $sp['zgloszone']) . '.' . ($kogo ? " Chodzi o: {$kogo}." : '');
+    if ($zdanie !== '') $kwestie[] = "Zgłaszający mówi tak: „{$zdanie}”";
+    $kwestie[] = "To {$rejon}. Mogą w tym siedzieć gangi, więc nie pójdziesz tam osobiście. Całą operację przeprowadzisz droidem {$droid}.";
+    if ($vip) {
+        $pv = sl_profil_postaci($vip, $pule);
+        $kwestie[] = "{$pv['pelne']} czeka na droida: {$gdzie}. {$droid} już tam stoi. Zacznij od rozmowy.";
+    } elseif ($gdzie) {
+        $kwestie[] = "Zgłoszenie było anonimowe. {$droid} stoi w miejscu zgłoszenia: {$gdzie}. Rozejrzyj się.";
+    }
+    $kwestie[] = 'Klikasz, dokąd ma iść, albo prowadzisz go klawiszami WASD. Kliknij kogoś, żeby z nim pogadać. Teczkę sprawy masz w ekwipunku.';
+    $kwestie[] = "Nie zawiedź mnie, {$nazwisko}.";
+    return ['przelozony' => SLEDZTWO_PRZELOZONY, 'detektyw' => $postac !== '' ? $postac : null, 'droid' => $droid,
+        'sprawa' => (int) $s['id'], 'kwestie' => $kwestie];
+}
+
 // Opis wyglądu i charakteru z karty EotE (do akt osobowych i profilu psychologicznego).
 function sl_profil_postaci(array $p, array $pule): array
 {
@@ -4823,6 +4879,13 @@ function obsluz_sledztwa(string $akcja, bool $post): void
                 });
 
             // Spis rejonu i planety (zakładka „Rejon”).
+            // Odprawa u przełożonego: krótkie intro fabularne na start sprawy (kwestie z danych sprawy, bez prawdy).
+            case 'sledztwo_odprawa':
+                if (!sl_detektyw($db, (string) $u['login'])) blad('Brak uprawnień.', 403);
+                $s = sl_biezace($db, (string) $u['login']);
+                if (!$s) blad('Brak otwartej sprawy.');
+                odpowiedz(sl_odprawa($db, $s, $u));
+
             case 'sledztwo_rejon':
                 if (!sl_detektyw($db, (string) $u['login'])) blad('Brak uprawnień.', 403);
                 $s = sl_biezace($db, (string) $u['login']);

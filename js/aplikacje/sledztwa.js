@@ -1,12 +1,13 @@
 // Droid śledczy: konsola operatora droida detektywistycznego (konto wpisane w sledztwo_detektywi; MG nadaje rolę
-// w zakładce Konta). Układ na cały ekran: plan piętra (skan DT-4, rysunek techniczny) zajmuje całą przestrzeń;
-// u góry zakładki i sterowanie ruchem, z boku wysuwany panel (Lokal, Ekwipunek, Rozmowa, Akta, Dziennik), na dole
-// pasek odczytu. Podłączenie do komputera (datapad, stanowisko, terminal) otwiera ekran komputera na całą przestrzeń.
-// Projekt: narzedzia/sledztwa/PROJEKT.md. API: api/sledztwa.php. Gracz nigdy nie dostaje prawdy o sprawie ani
-// informacji, który lokal jest fabularny.
+// w zakładce Konta). Przygodówka z widokiem z góry: piętro budynku jako scena (sledztwa_scena.js) na cały ekran, droid
+// prowadzony klikiem albo WASD. U góry jedna linia: gdzie jest droid i przyciski Notatnik, Teczka, Mapa, Dziennik; na dole
+// słowa droida i akcje w miejscu. Start sprawy: odprawa u przełożonego (sledztwo_odprawa). Podłączenie do komputera
+// otwiera jego ekran na całą przestrzeń. Projekt: narzedzia/sledztwa/PROJEKT.md. API: api/sledztwa.php. Gracz nigdy
+// nie dostaje prawdy o sprawie ani informacji, który lokal jest fabularny.
 
 import { h, wyczysc, czasGry, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
+import { utworzScene, rysujPortret } from './sledztwa_scena.js';
 
 const STAN = {
   losowanie: 'Biuro przyjmuje zgłoszenie…',
@@ -17,10 +18,7 @@ const STAN = {
   rozwiazane: 'Sprawa zamknięta.',
   blad: 'Akta sprawy uszkodzone — biuro je odtwarza.',
 };
-const STAN_DROIDA = { czeka: 'czeka na polecenia', w_drodze: 'w drodze', rozmowa: 'prowadzi rozmowę', skan: 'skanuje otoczenie',
-  dekodowanie: 'dekoduje dane', uszkodzony: 'uszkodzony' };
 const KTO = { droid: 'Droid', gracz: 'Ty', system: 'Biuro', npc: 'Rozmówca' };
-const STREFA = { parter: 'parter', pietro: 'piętro', gora: 'najwyższe piętro', techniczny: 'strefa techniczna' };
 const RODZAJ_P = { datapad: 'datapad', stanowisko: 'stanowisko pracy', terminal: 'terminal', kostka: 'kostka danych', dokument: 'dokument', osobisty: 'przedmiot osobisty' };
 const PODEJSCIA = [['oszustwo', 'Blef (Oszustwo)'], ['urok', 'Urok'], ['zastraszanie', 'Zastraszanie']];
 
@@ -56,7 +54,6 @@ const PODEJSCIA_R = [
   ['blef', 'Blef', 'Oszustwo: Spryt przeciw Intelektowi i Czujności (mało rozgarniętych łatwo nabrać)'],
   ['autorytet', 'Autorytet', 'Przywództwo: powołanie się na biuro; Prezencja przeciw Woli i Dyscyplinie'],
 ]; // jak SLEDZTWO_ZASIEG_TERMINALA w api/sledztwa.php
-const yPokoju = (strona) => (strona === 'gora' ? 0 : GLEB + KOR);
 
 const przycisk = (napis, akcja, klasa = '.drugi.maly', atr = {}) => {
   const b = h(`button.przycisk${klasa}`, atr, napis);
@@ -74,12 +71,12 @@ export default {
   uruchom(w) {
     w.classList.add('widok-mapa');
     const korzen = h('div', { style: 'position:absolute;inset:0;display:flex;flex-direction:column;background:var(--tlo);color:var(--tekst)' });
-    // Górny pasek: stały układ (siatka, teksty w jednej linii z wielokropkiem) — nie skacze przy odświeżaniu skanu.
-    const gora = h('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:12px;row-gap:6px;'
-      + 'align-items:center;padding:8px 12px;border-bottom:1px solid var(--linia);background:var(--panel-mocny);flex:none' });
+    // Górny pasek: jedna linia — gdzie jest droid i cztery przyciski (Notatnik, Teczka, Mapa, Dziennik).
+    const gora = h('div', { style: 'display:flex;align-items:center;gap:12px;padding:6px 12px;border-bottom:1px solid var(--linia);'
+      + 'background:var(--panel-mocny);flex:none;min-height:38px' });
     const obszar = h('div', { style: 'flex:1;position:relative;overflow:hidden;min-height:0' });
-    const planBox = h('div', { style: 'position:absolute;inset:0;padding:10px' });
-    const postepBox = h('div', { style: 'position:absolute;left:12px;right:12px;top:8px;pointer-events:none' });
+    const planBox = h('div', { style: 'position:absolute;inset:0' });
+    const postepBox = h('div', { style: 'position:absolute;left:12px;top:10px;pointer-events:none;z-index:1' });
     const komunikat = h('div', { style: 'position:absolute;left:50%;transform:translateX(-50%);top:36px;width:min(640px,90%);z-index:3' });
     const szuflada = h('div', { style: 'position:absolute;top:0;right:0;bottom:0;width:min(460px,94%);overflow-y:auto;padding:12px 14px;'
       + 'background:var(--panel-mocny);border-left:1px solid var(--linia-mocna);z-index:2', hidden: true });
@@ -115,15 +112,7 @@ export default {
       } catch (e) { pokaz(blad(e)); }
     }
 
-    // ---------- plan piętra (rysunek techniczny na całą przestrzeń) ----------
-
-    // Punkt w jednostkach planu z kliknięcia (10 j. = 1 m).
-    const punktSvg = (svg, e) => {
-      const m = svg.getScreenCTM();
-      if (!m) return null;
-      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-      return { x: Math.round(p.x), y: Math.round(p.y) };
-    };
+    // ---------- plan piętra ----------
     const odl = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
     // Terminal: blisko — podłączenie; daleko — droid podchodzi, a po dotarciu ekran otwiera się sam.
@@ -310,161 +299,79 @@ export default {
       return svg;
     }
 
+    // Scena piętra (sledztwa_scena.js): widok z góry pod kątem, sterowanie droidem klikiem i WASD.
+    let scena = null, zegarReczny = null;
+    function polozenieDroida() {
+      if (!d) return null;
+      return d.droid.stan === 'w_drodze' ? polozenieWDrodze() : { x: d.droid.x, y: d.droid.y ?? GLEB + KOR / 2 };
+    }
+    async function ruchReczny(p) {
+      if (!d) return;
+      try { await api('sledztwo_idz', { lokalizacja_id: d.plan.budynek_id, poziom: d.plan.poziom, pokoj: 'korytarz', ...p }); raport = null; }
+      catch (e) { pokaz(blad(e)); }
+      clearTimeout(zegarReczny);
+      zegarReczny = setTimeout(() => skanuj(), 1800);
+    }
     function planPietra() {
       if (jazdaWindy() === 'jedzie') return d.droid.droga ? widokDrogi() : widokSzybu();
-      const { plan, droid, kontakty, zasieg } = d;
-      const szer = plan.dl || Math.max(plan.szerokosc, P * 4);
-      const wys = GLEB * 2 + KOR;
-      const wDrodze = droid.stan === 'w_drodze';
-      const vb = [-WINDA - 16, -22, szer + WINDA + 32, wys + 44];
-      const svg = s('svg', { viewBox: vb.join(' '), width: '100%', height: '100%', preserveAspectRatio: 'xMidYMid meet',
-        style: 'display:block;color:var(--akcent);font-family:var(--czcionka);cursor:crosshair' },
-        s('defs', {}, s('pattern', { id: 'dt4-siatka', width: 10, height: 10, patternUnits: 'userSpaceOnUse' },
-          s('path', { d: 'M10 0H0V10', fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.08, 'stroke-width': 0.5 }))),
-        s('rect', { x: vb[0], y: vb[1], width: vb[2], height: vb[3], fill: 'url(#dt4-siatka)' }));
-      // Klik w dowolny punkt: droid idzie dokładnie tam (drzwiami i korytarzem, nie przez ściany).
-      svg.addEventListener('click', (e) => {
-        // Z jadącej windy nie da się wyjść.
-        if (jazdaWindy() === 'jedzie') { zakladka = 'winda'; rysujSzuflade(); return; }
-        const p = punktSvg(svg, e);
-        if (p) { zamiar = null; idz(plan.budynek_id, plan.poziom, 'korytarz', p); }
-      });
-      if (!wDrodze) {
-        svg.append(s('rect', { x: droid.x - zasieg, y: -14, width: zasieg * 2, height: wys + 28, fill: 'currentColor', 'fill-opacity': 0.05,
-          stroke: 'currentColor', 'stroke-opacity': 0.35, 'stroke-dasharray': '4 4', 'pointer-events': 'none' }),
-          s('text', { x: droid.x + zasieg - 3, y: -17, 'text-anchor': 'end', 'font-size': 6, fill: 'currentColor', 'fill-opacity': 0.5 }, `ZASIĘG ${zasieg / 10} m`));
-      }
-      svg.append(
-        s('g', { style: 'cursor:pointer', onclick: (e) => { e.stopPropagation(); winda(); } },
-          s('title', {}, 'Winda — kliknij, by wybrać poziom'),
-          s('rect', { x: -WINDA, y: GLEB, width: WINDA, height: KOR, fill: 'currentColor', 'fill-opacity': 0.06, stroke: 'currentColor', 'stroke-opacity': 0.8 }),
-          s('path', { d: `M${-WINDA} ${GLEB}L0 ${GLEB + KOR}M0 ${GLEB}L${-WINDA} ${GLEB + KOR}`, stroke: 'currentColor', 'stroke-opacity': 0.25 }),
-          s('text', { x: -WINDA / 2, y: GLEB + KOR + 10, 'text-anchor': 'middle', 'font-size': 7, fill: 'currentColor' }, 'WINDA ▲▼')),
-        s('line', { x1: 0, y1: GLEB, x2: szer, y2: GLEB, stroke: 'currentColor', 'stroke-opacity': 0.5 }),
-        s('line', { x1: 0, y1: GLEB + KOR, x2: szer, y2: GLEB + KOR, stroke: 'currentColor', 'stroke-opacity': 0.5 }),
-        s('text', { x: szer / 2, y: GLEB + KOR / 2 + 2, 'text-anchor': 'middle', 'font-size': 6, fill: 'currentColor', 'fill-opacity': 0.3, 'letter-spacing': 3,
-          'pointer-events': 'none' }, 'KORYTARZ'));
-      for (const p of plan.pokoje) {
-        const y = yPokoju(p.strona);
-        const wl = (p.szer || 1) * P;
-        const sx = p.x + wl / 2;
-        const tu = !wDrodze && droid.pokoj === p.nr;
-        const cel = wDrodze && droid.cel && droid.cel.pokoj === p.nr && droid.cel.poziom === plan.poziom && droid.cel.budynek_id === plan.budynek_id;
-        const wstep = p.zamkniete ? ' · zamknięty' : p.dostep === 'nakaz' ? ' · tylko z nakazem' : p.dostep === 'straz' ? ' · strzeżony' : '';
-        const ramka = p.zamkniete || p.dostep === 'nakaz' ? 'var(--zly)' : p.dostep === 'straz' ? 'var(--akcent-2)' : 'currentColor';
-        const yDrzwi = p.strona === 'gora' ? GLEB : GLEB + KOR;
-        svg.append(s('g', {},
-          s('title', {}, `Lokal ${p.nr} · ${p.rodzaj}${wstep} — kliknij miejsce, do którego ma podejść droid`),
-          s('rect', { x: p.x + 1, y: y + 1, width: wl - 2, height: GLEB - 2, fill: tu || cel ? 'currentColor' : 'transparent',
-            'fill-opacity': tu ? 0.14 : 0.07, stroke: ramka, 'stroke-opacity': p.zamkniete ? 0.5 : 0.9, 'stroke-width': 1.2,
-            'stroke-dasharray': cel ? '3 2' : null }),
-          s('text', { x: p.x + 5, y: y + 12, 'font-size': 9, fill: 'currentColor', 'pointer-events': 'none' }, p.nr),
-          s('text', { x: p.x + 5, y: y + 22, 'font-size': 6, fill: 'currentColor', 'fill-opacity': 0.7, 'pointer-events': 'none' }, p.rodzaj.slice(0, 15 * (p.szer || 1))),
-          p.dostep !== 'wolny' ? s('text', { x: p.x + wl - 6, y: y + GLEB - 7, 'text-anchor': 'end', 'font-size': 6.5, fill: ramka, 'pointer-events': 'none' },
-            p.dostep === 'nakaz' ? 'NAKAZ' : 'STRAŻ') : null,
-          p.zamkniete ? s('text', { x: p.x + 5, y: y + GLEB - 7, 'font-size': 6.5, fill: 'var(--zly)', 'pointer-events': 'none' }, 'ZAMEK') : null,
-          s('line', { x1: sx - 9, y1: yDrzwi, x2: sx + 9, y2: yDrzwi, stroke: p.zamkniete ? 'var(--zly)' : 'var(--tlo)', 'stroke-width': 3.5 }),
-          s('text', { x: sx, y: p.strona === 'gora' ? GLEB - 3 : GLEB + KOR + 9, 'text-anchor': 'middle', 'font-size': 6,
-            fill: 'currentColor', 'fill-opacity': 0.6, 'pointer-events': 'none' }, String(p.drzwi))));
-      }
-      for (const [et, t] of Object.entries(plan.terminale || {})) {
-        const blisko = !wDrodze && droid.pokoj === t.pokoj && odl(droid, t) <= ZASIEG_TERMINALA;
-        svg.append(s('g', { style: 'cursor:pointer', onclick: (e) => { e.stopPropagation(); terminal(et); } },
-          s('title', {}, `Terminal ${et}${t.pokoj === 'korytarz' ? ' (publiczny, korytarz)' : ` w lokalu ${t.pokoj}`} — ${blisko ? 'kliknij, by się podłączyć' : 'kliknij: droid podejdzie i się podłączy'}`),
-          s('rect', { x: t.x - 5, y: t.y - 6, width: 10, height: 12, fill: 'var(--tlo)', stroke: 'var(--akcent-2)', 'stroke-width': blisko ? 1.6 : 1 }),
-          s('text', { x: t.x, y: t.y + 15, 'text-anchor': 'middle', 'font-size': 6, fill: 'var(--akcent-2)' }, et)));
-      }
-      for (const k of kontakty) {
-        const y = k.y ?? (k.strona === 'korytarz' ? (k.przy === 'gora' ? GLEB + 9 : GLEB + KOR - 9) : yPokoju(k.strona) + 46);
-        const aktywny = d.rozmowa && d.rozmowa.kontakt === k.token;
-        svg.append(s('g', { style: 'cursor:pointer', onclick: (e) => { e.stopPropagation(); zacznijRozmowe(k.token); } },
-          s('title', {}, `${k.kod}: ${k.gatunek}, ${k.wyglad}${k.w_drzwiach ? ' — stoi w drzwiach' : ''} — kliknij: droid podejdzie na 2–3 m i zacznie rozmowę`),
-          s('circle', { cx: k.x, cy: y, r: 8, fill: 'transparent' }),
-          aktywny ? s('circle', { cx: k.x, cy: y, r: 6.5, fill: 'none', stroke: 'var(--ok)' }) : null,
-          s('circle', { cx: k.x, cy: y, r: 3.5, fill: k.w_drzwiach ? 'var(--zly)' : 'var(--akcent-2)' }),
-          s('text', { x: k.x + 5, y: y + 3, 'font-size': 6, fill: 'var(--akcent-2)' }, k.kod)));
-      }
-      // Droid: na miejscu albo w ruchu po trasie (animacja).
-      const znacznik = s('g', { 'pointer-events': 'none' },
-        s('circle', { cx: 0, cy: 0, r: 6, fill: 'none', stroke: 'var(--ok)', 'stroke-width': 1.5 }),
-        s('circle', { cx: 0, cy: 0, r: 2, fill: 'var(--ok)' }),
-        s('text', { x: 0, y: -9, 'text-anchor': 'middle', 'font-size': 6, fill: 'var(--ok)' }, d.oznaczenie || 'DT-4'));
-      if (wDrodze && droid.trasa?.punkty?.length) {
-        svg.append(s('polyline', { points: droid.trasa.punkty.map((q) => q.join(',')).join(' '), fill: 'none', stroke: 'var(--ok)',
-          'stroke-opacity': 0.45, 'stroke-dasharray': '2 3', 'pointer-events': 'none' }));
-      }
-      svg.append(znacznik);
-      let etapWindy = jazdaWindy();
-      const ustaw = () => {
-        const etap = jazdaWindy();
-        if (etap !== etapWindy) {
-          etapWindy = etap;
-          if (zakladka === 'winda') rysujSzuflade();
-          // Droid wsiadł do windy: piętro znika, w jego miejscu szyb.
-          if (etap === 'jedzie') { wyczysc(planBox).append(planPietra()); return; }
-        }
-        const p = wDrodze ? polozenieWDrodze() : { x: droid.x, y: droid.y ?? GLEB + KOR / 2 };
-        znacznik.style.display = p ? '' : 'none';
-        if (p) znacznik.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
-      };
-      ustaw();
       clearInterval(animacja);
-      if (wDrodze) animacja = setInterval(() => { if (!svg.isConnected) clearInterval(animacja); else ustaw(); }, 100);
-      return svg;
+      if (!scena) {
+        scena = utworzScene({
+          pozycja: polozenieDroida,
+          wolno: () => komputerBox.hidden && jazdaWindy() !== 'jedzie',
+          klikPunkt: (p) => { zamiar = null; idz(d.plan.budynek_id, d.plan.poziom, 'korytarz', p); },
+          klikKontakt: (k) => zacznijRozmowe(k.token),
+          klikTerminal: (et) => terminal(et),
+          klikWinda: () => winda(),
+          ruchReczny,
+          zaslona: () => (szuflada.hidden ? 0 : szuflada.offsetWidth),
+        });
+      }
+      scena.ustaw(d);
+      return scena.el;
     }
 
-    // ---------- górny pasek: tytuł, zakładki, sterowanie ----------
+    // ---------- górny pasek: gdzie jest droid i cztery przyciski ----------
 
-    // Elementy paska tworzone raz; przy odświeżeniu zmieniają się tylko teksty, zakładki i (gdy trzeba) pola celu.
     const jednaLinia = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-    const pasekTytul = h('b', { style: `display:block;${jednaLinia}` });
-    const pasekInfo = h('div.slaby', { style: `${jednaLinia};font-size:12px` });
-    const pasekMiejsce = h('div.slaby', { style: `${jednaLinia};font-size:12px` });
-    const pasekZakladki = h('div', { style: 'display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;justify-self:end;max-width:100%' });
-    const pasekCel = h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:nowrap;justify-self:end' });
-    let podpisCelu = '';
+    const pasekTytul = h('b', { style: `flex:1;min-width:0;${jednaLinia}` });
+    const pasekZakladki = h('div', { style: 'display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;flex:none;max-width:70%' });
     const ustawTekst = (el, txt) => { if (el.textContent !== txt) { el.textContent = txt; el.title = txt; } };
+    const otworz = (k) => { zakladka = zakladka === k ? 'skan' : k; rysujSzuflade(); rysujGore(); };
 
     function rysujGore() {
-      if (!d) { wyczysc(gora); podpisCelu = ''; return; }
-      if (!gora.firstChild) {
-        gora.append(h('div', { style: 'grid-row:1 / span 2;min-width:0' }, pasekTytul, pasekInfo, pasekMiejsce), pasekZakladki, pasekCel);
-      }
-      const { plan, droid, budynki, poziom_max } = d;
+      if (!d) { wyczysc(gora); return; }
+      if (!gora.firstChild) gora.append(pasekTytul, pasekZakladki);
+      const { plan } = d;
       const liczba = (n) => (n ? ` (${n})` : '');
-      const zakl = [['skan', 'Skan'], ['lokal', 'Lokal' + liczba((d.przedmioty || []).length + d.kontakty.length)],
-        ['ekwipunek', 'Ekwipunek' + liczba((d.ekwipunek || []).length)], ...(rozmowa ? [['rozmowa', 'Rozmowa']] : []),
-        ['notatnik', 'Notatnik' + liczba(d.tropy_ile)], ['rejon', 'Rejon'], ['akta', 'Akta'], ['dziennik', 'Dziennik']];
-      // Cel: budynki rejonu i namiary od rozmówców (wybór namiaru wypełnia poziom i lokal).
+      const zakl = [...(rozmowa ? [['rozmowa', 'Rozmowa']] : []), ['notatnik', 'Notatnik' + liczba(d.tropy_ile)], ['teczka', 'Teczka'],
+        ['mapa', 'Mapa'], ['dziennik', 'Dziennik']];
+      ustawTekst(pasekTytul, `${plan.budynek} · poziom ${plan.poziom}`);
+      wyczysc(pasekZakladki).append(...zakl.map(([k, n]) =>
+        przycisk(n, () => otworz(k), zakladka === k ? '.maly' : '.drugi.maly', { style: 'white-space:nowrap;flex:none' })));
+    }
+
+    // Formularz celu (Mapa): budynek rejonu albo namiar, poziom, lokal.
+    function formularzCelu() {
+      const { plan, budynki, poziom_max } = d;
       const namiary = d.namiary || [];
-      const budynek = h('select', { style: 'max-width:260px' },
+      const budynek = h('select', { style: 'flex:1;min-width:0' },
         h('optgroup', { label: 'Budynki' }, budynki.length ? budynki.map((b) => h('option', { value: b.id, selected: b.id === plan.budynek_id }, b.nazwa))
           : [h('option', { value: '' }, 'Kompleks')]),
-        namiary.length ? h('optgroup', { label: 'Namiary (z akt i od rozmówców)' },
+        namiary.length ? h('optgroup', { label: 'Namiary' },
           namiary.map((n) => h('option', { value: `n${n.id}`, title: `Źródło: ${n.skad}` }, `◆ ${n.nazwa}`))) : null);
-      const poziom = h('input', { type: 'number', min: 1, max: poziom_max, value: plan.poziom, style: 'width:70px' });
-      const lokal = h('input', { placeholder: 'lokal / korytarz', style: 'width:120px' });
+      const poziom = h('input', { type: 'number', min: 1, max: poziom_max, value: plan.poziom, style: 'width:64px', title: 'Poziom' });
+      const lokal = h('input', { placeholder: 'lokal', style: 'width:80px' });
       const namiar = () => (budynek.value.startsWith('n') ? namiary.find((n) => `n${n.id}` === budynek.value) : null);
       budynek.onchange = () => { const n = namiar(); if (n) { poziom.value = n.poziom; lokal.value = n.pokoj; } };
-      const jedz = przycisk('Wyślij', () => {
+      const jedz = przycisk('Idź', () => {
         const n = namiar();
+        zakladka = 'skan';
         if (n) return idz(n.lokalizacja_id, Number(poziom.value) || n.poziom, lokal.value.trim() || n.pokoj);
         idz(budynek.value === '' ? null : Number(budynek.value), Number(poziom.value), lokal.value.trim() || 'korytarz');
       }, '.maly');
       lokal.onkeydown = (e) => { if (e.key === 'Enter') jedz.click(); };
-      ustawTekst(pasekTytul, `${d.oznaczenie || 'DT-4'} · ${plan.budynek.toUpperCase()} · POZIOM ${plan.poziom}`);
-      ustawTekst(pasekInfo, `${STREFA[plan.strefa] || plan.strefa} · ${plan.preset_nazwa}: parter ${plan.parter}, góra ${plan.gora} · ${STAN_DROIDA[droid.stan] || droid.stan}`);
-      ustawTekst(pasekMiejsce, d.miejsce_sprawy ? miejsceSprawy(d.miejsce_sprawy) : '');
-      // Zakładki: stała szerokość przycisków, jedna linia.
-      wyczysc(pasekZakladki).append(...zakl.map(([k, n]) =>
-        przycisk(n, () => { zakladka = zakladka === k && k !== 'skan' ? 'skan' : k; rysujSzuflade(); rysujGore(); }, zakladka === k ? '.maly' : '.drugi.maly',
-          { style: 'min-width:92px;white-space:nowrap;flex:none' })));
-      // Pola celu: przebudowa tylko, gdy zmieniły się budynki / namiary / piętro — i nie w trakcie pisania.
-      const podpis = JSON.stringify([budynki.map((b) => b.id), namiary.map((n) => n.id), plan.budynek_id, plan.poziom]);
-      if (podpis !== podpisCelu && !pasekCel.contains(document.activeElement)) {
-        podpisCelu = podpis;
-        wyczysc(pasekCel).append(budynek, h('span.slaby', 'poz.'), poziom, lokal, jedz);
-      }
+      return panel('DOKĄD', h('div', { style: 'display:flex;gap:6px;align-items:center' }, budynek, poziom, lokal, jedz));
     }
 
     function rysujPostep() {
@@ -472,31 +379,60 @@ export default {
       clearInterval(licznik);
       const { droid } = d;
       if (droid.stan !== 'w_drodze') return;
-      const pasek = h('div', { style: `height:4px;background:var(--akcent);width:${Math.round(droid.postep * 100)}%;transition:width 1s linear` });
-      const ile = h('span', czas(droid.zostalo_s));
+      const ile = h('b', czas(droid.zostalo_s));
       let zostalo = droid.zostalo_s;
-      const calosc = droid.zostalo_s / Math.max(0.0001, 1 - droid.postep);
       licznik = setInterval(() => {
         zostalo -= 1;
         ile.textContent = czas(zostalo);
-        pasek.style.width = `${Math.min(100, Math.round((1 - Math.max(0, zostalo) / calosc) * 100))}%`;
         if (zostalo <= 0) { clearInterval(licznik); skanuj().then(odswiez); }
       }, 1000);
-      postepBox.append(h('div', { style: 'background:var(--panel-mocny);border:1px solid var(--linia);padding:6px 10px;display:inline-block;max-width:100%' },
-        h('div', `W drodze: ${droid.cel.budynek}, poziom ${droid.cel.poziom}, ${lokalTxt(droid.cel.pokoj)} · zostało `, ile),
-        h('div', { style: 'height:4px;background:var(--linia);margin-top:4px' }, pasek)));
+      const inne = droid.cel.poziom !== d.plan.poziom || droid.cel.budynek_id !== d.plan.budynek_id;
+      postepBox.append(h('div', { style: 'background:rgba(5,8,10,.8);border:1px solid var(--linia);padding:4px 10px;font-size:13px' },
+        inne ? `W drodze: ${droid.cel.budynek}, poziom ${droid.cel.poziom} · ` : 'W drodze · ', ile));
     }
 
+    // Akcje w miejscu: przeszukanie lokalu i nasłuch (wynik w linii droida na dole).
+    async function przeszukaj() {
+      const pokoj = d.droid.pokoj;
+      scena?.gest('kuca', 3500);
+      try {
+        const r = await api('sledztwo_przeszukaj', {});
+        raport = { pokoj, ok: true, tekst: r.znalezione.length ? `Znalazłem: ${r.znalezione.join(', ')}.` : r.udane ? 'Nic tu nie ma.' : 'Niczego nie zauważyłem.' };
+      } catch (e) { raport = { pokoj, ok: false, tekst: e.message || String(e) }; }
+      await skanuj();
+    }
+    async function nasluch() {
+      const pokoj = d.droid.pokoj;
+      scena?.gest('nasluch', 5000);
+      try {
+        const r = await api('sledztwo_nasluch', {});
+        raport = { rodzaj: 'nasluch', pokoj, ok: r.udane, tekst: (r.uslyszane.length ? `Wyłapałem: ${r.uslyszane.join(' | ')}`
+          : r.udane ? `Nic o sprawie.${r.plotka ? ` Plotki: ${r.plotka}` : ''}` : 'Gwar, nic wyraźnego.') + (r.zauwazony ? ' Ktoś zauważył, że podsłuchuję!' : '') };
+      } catch (e) { raport = { rodzaj: 'nasluch', pokoj, ok: false, tekst: e.message || String(e) }; }
+      await skanuj();
+    }
+
+    // Dolny pasek: ostatnie słowa droida (albo wynik akcji) i przyciski tego, co można zrobić tutaj.
     function rysujDol() {
       wyczysc(dol);
       if (!d) return;
+      const { droid, plan } = d;
+      const stoi = droid.stan !== 'w_drodze';
+      const wLokalu = stoi && droid.pokoj !== 'korytarz';
       const ostatni = (d.meldunki || []).find((m) => m.kto === 'droid');
-      const { droid } = d;
-      const lacze = droid.stan === 'w_drodze'
-        ? `w drodze · ${droid.cel.budynek}, poziom ${droid.cel.poziom}, ${lokalTxt(droid.cel.pokoj)}`
-        : `łącze stabilne · ${droid.budynek}, poziom ${droid.poziom}, ${lokalTxt(droid.pokoj)} · kontakty w zasięgu: ${d.kontakty.length}`;
-      dol.append(h('div', h('b', `${d.oznaczenie || 'DT-4'} › `), ostatni ? `${ostatni.lokalnie || godz(ostatni.kiedy_utc)} ${ostatni.tresc}` : 'Gotowy.'),
-        h('div.slaby', h('b', 'ŁĄCZE › '), lacze));
+      const swiezy = raport && raport.pokoj === droid.pokoj && stoi;
+      const mowi = swiezy ? raport.tekst : ostatni ? ostatni.tresc : 'Gotowy. Kliknij, dokąd mam iść, albo prowadź mnie klawiszami WASD.';
+      const akcje = [];
+      if (wLokalu) akcje.push(przycisk('Przeszukaj', przeszukaj, '.maly', { title: 'Droid przeszukuje lokal (Percepcja).' }));
+      if (stoi) akcje.push(przycisk('Podsłuchaj', nasluch, '.drugi.maly', { title: 'Droid łowi strzępy rozmów obecnych tu ludzi. Raz na 10 minut w jednym miejscu.' }));
+      const przedm = (d.przedmioty || []).length;
+      if (wLokalu && przedm) akcje.push(przycisk(`Przedmioty (${przedm})`, () => otworz('lokal'), '.drugi.maly'));
+      const strzezone = stoi && plan.pokoje.some((p) => p.dostep === 'straz' && !p.zamkniete && Math.abs(p.x + (p.szer || 1) * P / 2 - droid.x) <= d.zasieg);
+      if (strzezone) akcje.push(przycisk('Strażnik', () => otworz('lokal'), '.drugi.maly', { title: 'Przekonaj strażnika, żeby wpuścił droida.' }));
+      dol.append(h('div', { style: 'display:flex;align-items:center;gap:10px;min-height:30px' },
+        h('div', { style: `flex:1;min-width:0;${jednaLinia};${swiezy ? `color:var(${raport.ok ? '--ok' : '--zly'})` : ''}`, title: mowi },
+          h('b', `${d.oznaczenie || 'DT-4'} › `), mowi),
+        h('div', { style: 'display:flex;gap:6px;flex:none' }, ...akcje)));
     }
 
     // ---------- panel boczny ----------
@@ -574,7 +510,7 @@ export default {
         h('div', h('b', p.nazwa), h('span.slaby', ` · ${RODZAJ_P[p.rodzaj] || p.rodzaj}`)),
         h('div.maly-tekst', Number(p.zabezpieczenie) && !Number(p.odblokowany) ? `Zabezpieczony (poziom ${p.zabezpieczenie}).`
           : Number(p.odblokowany) ? `Odblokowany (${p.sposob_odblokowania === 'terminal' ? 'terminal publiczny' : 'droid'}).` : p.opis),
-        przycisk('Podłącz / czytaj', () => otworzKomputer({ przedmiot_id: p.id })))) : h('p.maly-tekst', 'Droid niczego nie niesie. Przedmioty zabierasz w zakładce Lokal.'));
+        przycisk('Podłącz / czytaj', () => otworzKomputer({ przedmiot_id: p.id })))) : h('p.maly-tekst', 'Droid niczego nie niesie. Przedmioty z lokalu zabierasz przyciskiem „Przedmioty” na dole ekranu.'));
     }
 
     function zakladkaAkta() {
@@ -780,12 +716,15 @@ export default {
       szuflada.hidden = zakladka === 'skan' || !d;
       if (szuflada.hidden) return;
       if (zakladka === 'notatnik' && notatnik && szuflada.contains(notatnikBox)) return; // nie przerywaj pisania w notatniku
-      if (zakladka === 'rejon' && rejon && szuflada.contains(rejonBox)) return; // nie przerywaj wyszukiwania
+      if (zakladka === 'mapa' && rejon && szuflada.contains(rejonBox)) return; // nie przerywaj wyszukiwania ani wpisywania celu
       const zamknij = przycisk('×', () => { zakladka = 'skan'; rysujSzuflade(); rysujGore(); }, '.drugi.maly', { style: 'float:right;position:sticky;top:0;z-index:3', title: 'Zamknij panel' });
       // Panel windy tylko, gdy droid jest w windzie (albo do niej idzie).
       if (zakladka === 'winda' && !wWindzie() && !zamiar?.winda) { zakladka = 'skan'; szuflada.hidden = true; return; }
-      const tresc = { lokal: zakladkaLokal, ekwipunek: zakladkaEkwipunek, rozmowa: () => rozmowaBox, akta: zakladkaAkta, dziennik: zakladkaDziennik,
-        notatnik: zakladkaNotatnik, rejon: zakladkaRejon,
+      const tresc = { lokal: zakladkaLokal, rozmowa: () => rozmowaBox, dziennik: zakladkaDziennik, notatnik: zakladkaNotatnik,
+        // Teczka: odprawa, ekwipunek (z teczką od biura), wstęp i nakazy, akta sprawy.
+        teczka: () => h('div', panel('ODPRAWA', przycisk('Posłuchaj odprawy jeszcze raz', () => pokazOdprawe(true), '.drugi.maly')),
+          zakladkaEkwipunek(), wstep(), zakladkaAkta()),
+        mapa: () => h('div', formularzCelu(), zakladkaRejon()),
         winda: () => {
           if (wWindzie()) return zakladkaWinda();
           const etap = jazdaWindy();
@@ -802,7 +741,8 @@ export default {
 
     function rysujWszystko() {
       if (!d) return;
-      wyczysc(planBox).append(planPietra());
+      const widok = planPietra();
+      if (planBox.firstChild !== widok || planBox.childNodes.length !== 1) wyczysc(planBox).append(widok);
       rysujGore();
       rysujPostep();
       rysujDol();
@@ -877,70 +817,47 @@ export default {
     let procedura = 'wlasna', szkic = '', bladR = '', wybranyTrop = 0;
     try { if (localStorage.getItem('dt4-procedura') === 'jawna') procedura = 'jawna'; } catch (e) { /* bez pamięci przeglądarki */ }
 
-    // Analiza DT-4: co droid zrozumiał z wypowiedzi (postawa, sens, ustalenia, miejsca, szczerość, wniosek).
+    // Rozmówca mówi sam za siebie (pełna wypowiedź, pisana na żywo), a pod nią DT-4 dopisuje swoją analizę (wpis
+    // „Analiza:” z serwera): postawa, sens, co idzie do notatnika, namiary, ocena szczerości i wniosek — zwięźle.
     const POSTAWA = { 'współpracuje': 'var(--ok)', wrogi: 'var(--zly)', odmawia: 'var(--zly)', przestraszony: 'var(--akcent-2)', uprzejmy: 'var(--ok)', zbywa: 'currentColor' };
     function analizaEl(a) {
-      const wiersz = (etykieta, tresc) => h('div', { style: 'margin:2px 0' }, h('span.slaby', `${etykieta}: `), tresc);
-      return h('div', { style: 'margin:6px 0 10px;padding:6px 8px;border-left:3px solid var(--akcent);background:rgba(125,255,176,.04)' },
-        h('div', h('b', `${rozmowa?.kod || 'Rozmówca'} — analiza ${d?.oznaczenie || 'DT-4'} › `),
-          h('span', { style: `color:${POSTAWA[a.postawa] || 'currentColor'}` }, a.postawa)),
-        wiersz('Sens', a.sens.join('; ') + '.'),
-        a.ustalenia?.length ? wiersz('Ustalenia (do notatnika)', h('ul', { style: 'margin:2px 0 2px 18px;padding:0' }, a.ustalenia.map((x) => h('li', x)))) : null,
-        a.miejsca?.length ? wiersz('Wskazane miejsca (namiary)', a.miejsca.join('; ')) : null,
-        wiersz('Szczerość', a.szczerosc), a.wiarygodnosc !== '—' ? wiersz('Wiarygodność', a.wiarygodnosc) : null,
-        wiersz('Wniosek', a.wniosek));
+      const linia = (etykieta, tresc) => h('div', { style: 'margin:1px 0' }, h('span.slaby', `${etykieta}: `), tresc);
+      const szczera = a.szczerosc && a.szczerosc !== 'nie da się ocenić';
+      return h('div', { style: 'margin:2px 0 10px 14px;padding:4px 8px;border-left:2px solid var(--akcent);font-size:12.5px;opacity:.9' },
+        h('div', h('b', `${d?.oznaczenie || 'DT-4'} › `), h('span', { style: `color:${POSTAWA[a.postawa] || 'currentColor'}` }, a.postawa),
+          a.sens?.length ? ` — ${a.sens.join(', ')}.` : ''),
+        a.ustalenia?.length ? linia('Do notatnika', a.ustalenia.join('; ')) : null,
+        a.miejsca?.length ? linia('Namiary', a.miejsca.join('; ')) : null,
+        szczera ? linia('Szczerość', a.szczerosc) : null,
+        a.wniosek ? h('div', { style: 'margin:1px 0;font-style:italic;opacity:.8' }, a.wniosek) : null);
     }
 
     // Zapis przewija się sam tylko wtedy, gdy gracz jest przy końcu — inaczej zostaje tam, gdzie czyta.
-    const naDole = () => szuflada.scrollHeight - szuflada.scrollTop - szuflada.clientHeight < 60;
-    const przewinNaDol = () => { szuflada.scrollTop = szuflada.scrollHeight; };
-
-    // Najważniejsze z rozmowy (na górze): co ustalono, jakie miejsca wskazano, czy rozmówca coś ukrywa, wyniki testów.
-    const podsumowanieBox = h('div');
-    function rysujPodsumowanie() {
-      wyczysc(podsumowanieBox);
-      if (!rozmowa) return;
-      const ust = new Set(), mie = new Set(), testy = [];
-      let szcz = null;
-      for (const w of rozmowa.wpisy || []) {
-        if (w.kto !== 'system') continue;
-        if (w.tresc.startsWith('Test:')) testy.push(w.tresc.replace(/ \(.*$/, ''));
-        if (!w.tresc.startsWith('Analiza:')) continue;
-        try {
-          const a = JSON.parse(w.tresc.slice(8));
-          (a.ustalenia || []).forEach((x) => ust.add(x));
-          (a.miejsca || []).forEach((x) => mie.add(x));
-          if (a.szczerosc && a.szczerosc !== 'nie da się ocenić') szcz = a.szczerosc;
-        } catch { /* stary wpis */ }
-      }
-      if (!ust.size && !mie.size && !szcz && !testy.length) return;
-      podsumowanieBox.append(h('div', { style: 'margin:6px 0 10px;padding:6px 8px;border:1px solid var(--akcent);background:rgba(125,255,176,.05)' },
-        h('b', 'NAJWAŻNIEJSZE Z TEJ ROZMOWY'),
-        ust.size ? h('div', h('span.slaby', 'Ustalenia: '), h('ul', { style: 'margin:2px 0 2px 18px;padding:0' }, [...ust].map((x) => h('li', x)))) : null,
-        mie.size ? h('div', h('span.slaby', 'Miejsca: '), [...mie].join('; ')) : null,
-        szcz ? h('div', h('span.slaby', 'Ocena rozmówcy: '), szcz) : null,
-        testy.length ? h('div', h('span.slaby', 'Podejścia: '), testy.map((x) => x.replace(/^Test: /, '')).join('; ')) : null));
-    }
+    // Gdy gracz sam przewinie w górę (kółko, dotyk, klawisze), pisany tekst przestaje go ściągać na dół,
+    // dopóki sam nie wróci na koniec zapisu.
+    const naDole = (zapas = 60) => szuflada.scrollHeight - szuflada.scrollTop - szuflada.clientHeight < zapas;
+    let czyta = false;
+    szuflada.addEventListener('wheel', (e) => { if (e.deltaY < 0) czyta = true; }, { passive: true });
+    szuflada.addEventListener('touchmove', () => { czyta = true; }, { passive: true });
+    szuflada.addEventListener('keydown', (e) => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key) && e.target.tagName !== 'TEXTAREA') czyta = true; });
+    szuflada.addEventListener('pointerdown', (e) => { if (e.target === szuflada) czyta = true; }); // pasek przewijania
+    szuflada.addEventListener('scroll', () => { if (naDole(8)) czyta = false; }, { passive: true });
+    const przewinNaDol = () => { if (!czyta) szuflada.scrollTop = szuflada.scrollHeight; };
 
     function wypisz(wp, odRazu) {
-      // Analiza: blok zamiast surowego tekstu.
       if (wp.kto === 'system' && wp.tresc.startsWith('Analiza:')) {
         let a = null;
         try { a = JSON.parse(wp.tresc.slice(8)); } catch { a = null; }
-        if (a) { const dol = naDole(); listaR.append(analizaEl(a)); if (dol) przewinNaDol(); rysujPodsumowanie(); return new Promise((ok) => setTimeout(ok, odRazu ? 0 : 250)); }
-      }
-      // Surowa wypowiedź rozmówcy: zwinięta (łącze przesyła interpretację, nie dźwięk).
-      if (wp.kto === 'npc') {
-        listaR.append(h('details', { style: 'margin:2px 0;opacity:.65;font-size:12px' },
-          h('summary', { style: 'cursor:pointer' }, `surowy zapis wypowiedzi ${rozmowa?.kod || 'rozmówcy'}`), h('div', { style: 'white-space:pre-wrap;margin:2px 0 0 12px' }, wp.tresc)));
+        const el = a ? analizaEl(a) : null;
+        if (el) { listaR.append(el); przewinNaDol(); }
         return Promise.resolve();
       }
       const kto = wp.kto === 'npc' ? (rozmowa?.kod || 'Rozmówca') : KTO_R[wp.kto];
       const tekst = h('span', { style: 'white-space:pre-wrap' });
       const el = h('div', { style: `margin:6px 0;${wp.kto === 'system' ? (wp.tresc.startsWith('Test:') ? `font-weight:bold;color:var(${wp.tresc.includes(' UDANY') && !wp.tresc.includes('NIEUDANY') ? '--ok' : '--zly'})` : 'opacity:.6;font-style:italic') : ''}${wp.kto === 'operator' ? 'color:var(--akcent-2)' : ''}` },
         kto ? h('b', `${kto} › `) : null, tekst);
-      const dol = naDole(); // przed dopisaniem — czy gracz był przy końcu zapisu
       listaR.append(el);
+      przewinNaDol();
       if (odRazu) { tekst.textContent = wp.tresc; return Promise.resolve(); }
       return new Promise((gotowe) => {
         let i = 0;
@@ -948,7 +865,7 @@ export default {
           if (koniec) return gotowe();
           i = Math.min(wp.tresc.length, i + 2);
           tekst.textContent = wp.tresc.slice(0, i);
-          if (dol) przewinNaDol();
+          przewinNaDol();
           if (i < wp.tresc.length) setTimeout(krok, 28); else gotowe();
         };
         krok();
@@ -957,9 +874,8 @@ export default {
 
     function pokazRozmowe(r, odRazu = false) {
       if (!r) { rozmowa = null; wyczysc(rozmowaBox); if (zakladka === 'rozmowa') zakladka = 'skan'; rysujGore(); rysujSzuflade(); return; }
-      if (!rozmowa || rozmowa.id !== r.id) { wyczysc(listaR); wypisane.clear(); }
+      if (!rozmowa || rozmowa.id !== r.id) { wyczysc(listaR); wypisane.clear(); czyta = false; }
       rozmowa = r;
-      rysujPodsumowanie();
       for (const wp of r.wpisy || []) {
         if (wypisane.has(wp.id)) continue;
         wypisane.add(wp.id);
@@ -1010,8 +926,6 @@ export default {
         try { localStorage.setItem('dt4-procedura', procedura); } catch (e) { /* bez pamięci przeglądarki */ }
       };
       wyczysc(rozmowaBox).append(panel(`ROZMOWA · ${rozmowa.rozmowca} · ${lokalTxt(rozmowa.pokoj)}`,
-        h('p.maly-tekst', 'Zapis analityczny DT-4 — łącze przesyła interpretację rozmowy, nie dźwięk (tanie droidy śledcze nie mają modułu głosu). Surowe wypowiedzi są zwinięte.'),
-        podsumowanieBox,
         listaR,
         h('p.maly-tekst', status),
         zakonczona ? null : h('div', { style: 'margin:0 0 6px' }, wyborProcedury),
@@ -1069,6 +983,62 @@ export default {
       } catch (e) { pokaz(blad(e)); }
     }
 
+    // ---------- odprawa u przełożonego (intro sprawy) ----------
+
+    const odprawaBox = h('div', { style: 'position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:24px;'
+      + 'background:radial-gradient(ellipse at 35% 45%,#142028 0%,#05080a 72%)' });
+    korzen.append(odprawaBox);
+    let odprawaSprawdzona = null, odprawaKlawisz = null;
+    async function pokazOdprawe(wymus) {
+      const id = moje?.biezace?.id;
+      if (!id) return;
+      const kluczO = `dt4-odprawa-${id}`;
+      try { if (!wymus && localStorage.getItem(kluczO)) return; } catch { /* bez pamięci przeglądarki */ }
+      let o;
+      try { o = await api('sledztwo_odprawa'); } catch (e) { if (wymus) pokaz(blad(e)); return; }
+      if (koniec || !o?.kwestie?.length) return;
+      const portret = h('canvas', { width: 240, height: 330, style: 'width:min(200px,28vw);height:auto;flex:none' });
+      rysujPortret(portret, 'przelozony');
+      const kto = `${o.przelozony.stopien} ${o.przelozony.imie}`;
+      const tekst = h('div', { style: 'min-height:5.2em;font-size:17px;line-height:1.55;white-space:pre-wrap' });
+      const licz = h('span.slaby', { style: 'font-size:12px' });
+      const dalej = przycisk('Dalej ▸', () => naprzod(), '');
+      let i = -1, pisanie = null, pelny = '';
+      const zamknij = () => {
+        try { localStorage.setItem(kluczO, '1'); } catch { /* bez pamięci */ }
+        clearInterval(pisanie); odprawaBox.style.display = 'none'; wyczysc(odprawaBox);
+        document.removeEventListener('keydown', odprawaKlawisz, true); odprawaKlawisz = null;
+      };
+      const pokazKwestie = () => {
+        pelny = o.kwestie[i]; let n = 0;
+        licz.textContent = `${i + 1} / ${o.kwestie.length}`;
+        dalej.textContent = i === o.kwestie.length - 1 ? 'Do roboty' : 'Dalej ▸';
+        clearInterval(pisanie);
+        pisanie = setInterval(() => { n = Math.min(pelny.length, n + 2); tekst.textContent = pelny.slice(0, n); if (n >= pelny.length) { clearInterval(pisanie); pisanie = null; } }, 22);
+      };
+      function naprzod() {
+        if (pisanie) { clearInterval(pisanie); pisanie = null; tekst.textContent = pelny; return; }
+        if (i >= o.kwestie.length - 1) { zamknij(); return; }
+        i++; pokazKwestie();
+      }
+      if (odprawaKlawisz) document.removeEventListener('keydown', odprawaKlawisz, true);
+      odprawaKlawisz = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zamknij(); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); naprzod(); }
+      };
+      document.addEventListener('keydown', odprawaKlawisz, true);
+      wyczysc(odprawaBox).append(h('div', { style: 'width:min(860px,100%);display:flex;flex-direction:column;gap:14px' },
+        h('div.slaby', { style: 'letter-spacing:.2em;font-size:12px' }, `ODPRAWA · ${o.przelozony.biuro.toUpperCase()}`),
+        h('div', { style: 'display:flex;gap:22px;align-items:flex-end' }, portret,
+          h('div', { style: 'flex:1;min-width:0;border:1px solid var(--linia-mocna);background:rgba(5,8,10,.85);padding:16px 18px;cursor:pointer',
+            onclick: (e) => { if (e.target.tagName !== 'BUTTON') naprzod(); } },
+            h('div', { style: 'color:var(--akcent-2);margin-bottom:8px;text-transform:capitalize' }, kto), tekst,
+            h('div', { style: 'display:flex;gap:10px;align-items:center;margin-top:12px' }, licz, h('span', { style: 'flex:1' }),
+              przycisk('Pomiń', zamknij, '.drugi.maly'), dalej)))));
+      odprawaBox.style.display = 'flex';
+      naprzod();
+    }
+
     // ---------- odświeżanie ----------
 
     async function skanuj() {
@@ -1086,6 +1056,8 @@ export default {
         }
         if (d.rozmowa && (!rozmowa || rozmowa.id !== d.rozmowa.id)) await odswiezRozmowe(d.rozmowa.id);
         rysujWszystko();
+        // Pierwsze wejście w sprawę: odprawa u przełożonego (raz na sprawę).
+        if (moje?.biezace && odprawaSprawdzona !== moje.biezace.id) { odprawaSprawdzona = moje.biezace.id; pokazOdprawe(false); }
         // Po dotarciu: zaplanowane podłączenie do terminala.
         if (zamiar?.winda && d.droid.stan !== 'w_drodze') {
           zamiar = null;
@@ -1111,7 +1083,7 @@ export default {
       const nowa = przycisk('Przyjmij nową sprawę', async () => {
         nowa.disabled = true;
         // Nowa sprawa: od razu otwarty ekwipunek z teczką od biura (zgłoszenie, akta osobowe, profil psychologiczny).
-        try { await api('sledztwo_nowe', {}); zakladka = 'ekwipunek'; notatnik = null; wynikSprawy = null; zaznaczone.clear(); await odswiez(); }
+        try { await api('sledztwo_nowe', {}); zakladka = 'skan'; notatnik = null; wynikSprawy = null; zaznaczone.clear(); await odswiez(); }
         catch (e) { pokaz(blad(e)); nowa.disabled = false; }
       }, '');
       return h('div', { style: 'position:absolute;inset:0;overflow:auto;padding:24px' },
@@ -1132,7 +1104,7 @@ export default {
         } else {
           const bylaSprawa = maSprawe;
           maSprawe = !!moje.biezace;
-          if (!maSprawe) { d = null; wyczysc(gora); podpisCelu = ''; wyczysc(dol); szuflada.hidden = true; wyczysc(planBox).append(biuro()); }
+          if (!maSprawe) { d = null; wyczysc(gora); wyczysc(dol); szuflada.hidden = true; wyczysc(planBox).append(biuro()); }
           else if (!bylaSprawa) skanuj();
           else if (['akta', 'dziennik'].includes(zakladka)) rysujSzuflade();
         }
@@ -1144,6 +1116,8 @@ export default {
     odswiez();
     return () => {
       koniec = true; clearTimeout(zegar); clearTimeout(zegarSkanu); clearInterval(licznik); clearInterval(animacja); komputerBox.hidden = true;
+      clearTimeout(zegarReczny); scena?.zniszcz();
+      if (odprawaKlawisz) document.removeEventListener('keydown', odprawaKlawisz, true);
       if (escK) document.removeEventListener('keydown', escK);
     };
   },

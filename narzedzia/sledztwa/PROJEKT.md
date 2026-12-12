@@ -219,6 +219,25 @@ Do zmiany, gdy przyjdzie pora (dziś model to jedna sprawa = jeden detektyw = je
 1. Skan przestrzenny piętra (makieta DT-4). 2. Dziennik. 3. Koncentrat i tablica powiązań.
 4. Akta (zaczyn, postacie, miejsca). 5. Raport końcowy (ocena = pokrycie faz 1–7).
 
+### Przygodówka z widokiem z góry (decyzja autora, 8.12)
+
+Za dużo tekstu i za wysoki próg wejścia. Konsola ma działać jak stara przygodówka z widokiem z góry.
+- **Odprawa** (`sledztwo_odprawa`, `sl_odprawa`): na start sprawy rozmowa z przełożonym (komisarz Varo Kesh, Biuro Śledcze
+  Nar Shaddaa). Kilka krótkich kwestii z danych sprawy, czyli z wersji zgłoszonej, nie z prawdy: co zgłoszono, kogo dotyczy,
+  pierwsze zdanie zgłoszenia, rejon, „całą operację przeprowadzisz droidem” (gangi), gdzie czeka zgłaszający i jak sterować.
+  Pokazuje się raz na sprawę (`localStorage dt4-odprawa-<id>`). Można ją powtórzyć z Teczki.
+- **Scena** (`js/aplikacje/sledztwa_scena.js`): piętro z góry pod kątem, w stylu widoku oddziału z Desantu (te same sylwetki
+  z `rysujPostac`, chód, cienie, światło). Lokale mają podłogę, neon i meble według rodzaju (kasyno, kasa, bar, biuro,
+  pokój, magazyn, technika, sklep, toalety, hol). Meble są kosmetyczne i deterministyczne z numeru lokalu. Ludzie mają
+  wygląd z gatunku i zawodu i przechadzają się wokół miejsca z serwera.
+- **Sterowanie jedną jednostką:** klik w podłogę daje trasę serwera (drzwiami i korytarzem). WASD i strzałki to ruch na
+  żywo ze ścianami i drzwiami (zamknięte, z nakazem i strzeżone nie przepuszczają). Punkt postoju idzie do serwera
+  (`sledztwo_idz` z x, y) co 2,5 s i przy zatrzymaniu. Klik w człowieka zaczyna rozmowę, w terminal podłącza, w windę
+  wybiera piętro. Kółko myszy albo +/− zmienia przybliżenie.
+- **Mniej tekstu:** u góry jedna linia (budynek i poziom) i przyciski Notatnik, Teczka (odprawa, ekwipunek, wstęp i nakazy,
+  akta), Mapa (dokąd i spis budynków), Dziennik. Na dole słowa droida i akcje w miejscu: Przeszukaj, Podsłuchaj,
+  Przedmioty, Strażnik. Opisy pokazują się w dymku po wskazaniu myszą.
+
 ### Tropy, notatnik i rozwiązanie (migracja 094, zrobione 28.11)
 
 - **Trop** zapisuje się sam (`sl_trop_zapisz`, tabela `sledztwo_tropy`, bez powtórzeń po kluczu):

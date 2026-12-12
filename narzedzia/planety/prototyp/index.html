@@ -351,7 +351,12 @@ let FAKTURA = null, FALE = null;
 function faktury() {
   const f = document.createElement('canvas'); f.width = f.height = 96;
   const g = f.getContext('2d'); g.lineCap = 'round';
-  for (let k = 0; k < 520; k++) {
+  if (P.rodzaj === 1) for (let k = 0; k < 6; k++) for (const [dy, kol] of [[0, 'rgba(96,58,24,.13)'], [2, 'rgba(255,240,205,.17)']]) {   // piach: zmarszczki od wiatru
+    g.strokeStyle = kol; g.lineWidth = 1.6; g.beginPath();
+    for (let x = -4; x <= 100; x += 4) { const y = k * 16 + 6 + dy + Math.sin(x / 96 * 2 * Math.PI + k * 1.9) * 3.5 + Math.sin(x / 48 * 2 * Math.PI + k) * 1.4; if (x < 0) g.moveTo(x, y); else g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (let k = 0; k < (P.rodzaj === 1 ? 0 : 520); k++) {
     const x = los(S + 61, k, 0) * 96, y = los(S + 61, k, 1) * 96, d = 2 + los(S + 61, k, 2) * 4, w = (los(S + 61, k, 3) - 0.5) * 3;
     g.strokeStyle = k % 3 ? 'rgba(0,0,0,.16)' : 'rgba(255,250,210,.16)'; g.lineWidth = 1;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y - d); g.stroke();
@@ -447,14 +452,15 @@ function kawalek(ci, cj) {
     const px = cx + (los(SP + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(SP + 43, gi, gj) - 0.5) * G * 0.6;
     const rozm = 0.75 + los(SP + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
     let t = null;
-    if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
+    if (P.rodzaj === 1) t = bm === 'skaly' || bm === 'las' ? (r < 0.07 ? 'kamien' : r < 0.076 ? 'krzak' : null) : r < 0.014 ? 'kamien' : r < 0.018 ? 'krzak' : null;   // pustynna: piach, głazy i suche krzaki
+    else if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
     else if (bm === 'laka' && P.preset.las <= 2) t = r < 0.004 * P.preset.las ? 'drzewo' : r < 0.03 ? 'krzak' : r < 0.06 ? 'kamien' : null;   // pustynia
     else if (bm === 'laka') t = r < 0.022 ? (cieplo > 0.55 && r2 < 0.5 ? 'palma' : 'drzewo') : r < 0.06 ? 'krzak' : r < 0.075 ? 'kwiaty' : r < 0.085 ? 'kamien' : r < 0.1 ? 'paproc' : null;
     else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
     else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
     else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
     if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9 && !przyTropie(px, py)) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(SP + 46, gi, gj) });
-    if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < 3; q++) {
+    if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < (P.rodzaj === 1 ? 0 : 3); q++) {
       const tx = cx + (los(SP + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(SP + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(SP + 49, gi * 3 + q, gj)]);
     }
@@ -584,10 +590,10 @@ function sprite(t, war) {
   } else if (t === 'kamien') {
     w = 60; h = 50; cv.width = w; cv.height = h; ax = 30; ay = 42;
     const pkt = []; for (let k = 0; k < 9; k++) { const a = Math.PI + (k / 8) * Math.PI, rr = 0.75 + los(s, k, 1) * 0.3; pkt.push([ax + Math.cos(a) * 20 * rr, ay + Math.sin(a) * 22 * rr]); }
-    const baza = [124 + war * 4, 118 + war * 3, 108];
+    const baza = P.rodzaj === 1 ? [164 + war * 4, 124 + war * 3, 86] : [124 + war * 4, 118 + war * 3, 108];
     g.fillStyle = rgb(baza, 0.7); g.beginPath(); g.moveTo(ax + 20, ay); pkt.forEach((p) => g.lineTo(...p)); g.lineTo(ax - 20, ay + 2); g.quadraticCurveTo(ax, ay + 6, ax + 20, ay); g.fill();
     g.fillStyle = rgb(baza, 1.05); g.beginPath(); g.moveTo(...pkt[1]); for (let k = 2; k < 6; k++) g.lineTo(...pkt[k]); g.lineTo(ax + 2, ay - 6); g.fill();
-    kropki(g, 30, s + 4, ax, ay - 10, 15, 9, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.18)', 'rgba(90,110,60,.5)']);
+    kropki(g, 30, s + 4, ax, ay - 10, 15, 9, ['rgba(0,0,0,.25)', 'rgba(255,255,255,.18)', P.rodzaj === 1 ? 'rgba(120,76,40,.4)' : 'rgba(90,110,60,.5)']);
   }
   const sp = { cv, ax, ay };
   SPRITE.set(klucz, sp);
@@ -2522,42 +2528,74 @@ const BAZA_UKLAD = [['plyta', 0, 0, 8, 0], ['iglo', -11, -20, IGLO_R, 0.15], ['i
 const OBOZ_UKLAD = [['iglo', -10, -11, IGLO_R, 0], ['iglo', 10, -11, IGLO_R, 0], ['iglo', -10, 11, IGLO_R, 0], ['iglo', 10, 11, IGLO_R, 0], ['lampa', 0, 0, 1, 0]];
 const naSkos = (x, y, r, d) => [x + (r + d) / Math.SQRT2, y + (d - r) / Math.SQRT2];
 const srodekBazy = (bz) => naSkos(bz.x, bz.y, 0, -10.5);      // między płytą a tylnymi iglo
-// Najbliższe (x, y) miejsce, w którym cały układ stoi sucho i równo, poza kordonem promu. Tylko z terenu, więc u każdego to samo.
+// Miejsce najbliżej (x, y), w którym cały układ i krąg wokół niego stoją sucho i jak najrówniej, poza kordonem promu. Liczone
+// z terenu sprzed wyrównania (wysokoscT), więc u każdego gracza to samo.
 const miejscaUkladow = new Map();
 function miejsceUkladu(uklad, x, y) {
   const klucz = [S, uklad.length, x, y, ladownik.x, ladownik.y].join(); if (miejscaUkladow.has(klucz)) return miejscaUkladow.get(klucz);
-  const pasuje = (px, py, roznica) => {
-    const h0 = wysokosc(px, py); if (h0 < 0.3) return false;
-    return uklad.every(([, r, d, R]) => {
-      const [ex, ey] = naSkos(px, py, r, d);
-      if (Math.hypot(ex - ladownik.x, ey - ladownik.y) < R_KORDON + R + 3 || odWraku(ex, ey) < R + 4) return false;
-      return [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].every(([a, b]) => { const h = wysokosc(ex + a, ey + b); return h > 0.2 && Math.abs(h - h0) < roznica; });
-    });
-  };
-  let p = null;
-  for (const roznica of [1.5, 3, 99]) for (let d = 0; d <= 120 && !p; d += 4) for (let k = 0; k < (d ? 16 : 1) && !p; k++) {
-    const px = x + Math.cos(k / 8 * Math.PI) * d, py = y + Math.sin(k / 8 * Math.PI) * d; if (pasuje(px, py, roznica)) p = [px, py];
+  const baza = uklad === BAZA_UKLAD, krag = baza ? R_BAZA : R_PLACU_OBOZU;
+  let p = null, naj = Infinity;
+  for (let d = 0; d <= 120 && d * 0.06 < naj; d += 8) for (let k = 0; k < (d ? 16 : 1); k++) {
+    const px = x + Math.cos(k / 8 * Math.PI) * d, py = y + Math.sin(k / 8 * Math.PI) * d; let mn = Infinity, mx = -Infinity, kara = 0, ok = true;
+    for (const [, r, dd, R] of uklad) {
+      const [ex, ey] = naSkos(px, py, r, dd); if (Math.hypot(ex - ladownik.x, ey - ladownik.y) < R_KORDON + R + 3 || odWraku(ex, ey) < R + 4) { ok = false; break; }
+      for (const [a, b] of [[R, 0], [-R, 0], [0, R], [0, -R]]) { const h = wysokoscT(ex + a, ey + b); if (h < 0.2) ok = false; mn = Math.min(mn, h); mx = Math.max(mx, h); }
+      if (!ok) break;
+    }
+    if (!ok) continue;
+    const [sx, sy] = baza ? srodekBazy({ x: px, y: py }) : [px, py];
+    for (let a = 0; a < 12; a++) { const h = wysokoscT(sx + Math.cos(a * Math.PI / 6) * krag, sy + Math.sin(a * Math.PI / 6) * krag); if (h < 0.3) kara += 3; mn = Math.min(mn, h); mx = Math.max(mx, h); }
+    const koszt = mx - mn + kara + d * 0.06; if (koszt < naj) { naj = koszt; p = [px, py]; }
   }
   if (miejscaUkladow.size > 40) miejscaUkladow.clear();
   miejscaUkladow.set(klucz, p || [x, y]); return p || [x, y];
+}
+// Wyrównany grunt pod bazą i obozem (z kręgiem ludzi). Na zboczu krąg wypadałby na ekranie na kopułach iglo. Poza promieniem r
+// grunt schodzi łagodnie do terenu na SKARPA_M; pod promem i wrakiem zostaje, jak był. wysokosc() z teren.js jest tu podmieniona.
+const R_PLACU_OBOZU = 26, SKARPA_M = 30, wysokoscT = wysokosc;
+let PLACE = [], placeKlucz = '';
+wysokosc = function (x, y) {
+  let h = wysokoscT(x, y);
+  for (const q of PLACE) {
+    const d = Math.hypot(x - q.x, y - q.y); if (d >= q.r + SKARPA_M) continue;
+    let w = 0.96 * (1 - ss(q.r, q.r + SKARPA_M, d));
+    if (ladownik) w *= ss(R_PROM + 3, R_PROM + 18, Math.hypot(x - ladownik.x, y - ladownik.y));
+    if (wrak) w *= ss(8, 24, odWraku(x, y));
+    h += (q.h - h) * w;
+  }
+  return h;
+};
+function wyrownaj(lista) {                              // lista: [x, y, r]; przy zmianie kawałki terenu wokół rysują się od nowa
+  const klucz = [S, ...lista.map((q) => q.map(Math.round).join('/'))].join('|'); if (klucz === placeKlucz) return;
+  const stare = PLACE; placeKlucz = klucz; PLACE = [];
+  for (const [x, y, r] of lista) {
+    const h = []; for (const f of [0.25, 0.5, 0.75, 1]) for (let a = 0; a < 12; a++) h.push(wysokoscT(x + Math.cos(a * Math.PI / 6) * r * f, y + Math.sin(a * Math.PI / 6) * r * f));
+    if (Math.max(...h) - Math.min(...h) < 2) continue;   // równo: bez robót ziemnych
+    PLACE.push({ x, y, r, h: Math.max(1.8, h.reduce((s, v) => s + v, 0) / h.length) });
+  }
+  for (const k of [...kawalki.keys()]) {
+    const [ci, cj] = k.split(',').map(Number), x = (ci + 0.5) * KAW, y = (cj + 0.5) * KAW;
+    if ([...stare, ...PLACE].some((q) => Math.hypot(q.x - x, q.y - y) < q.r + SKARPA_M + KAW)) kawalki.delete(k);
+  }
 }
 // Obiekty bazy i obozów w scenie, raz na klatkę; place: [x, y, r] teren oczyszczony z drzew i kamieni (ku widzowi dalej, żeby korony nie zasłaniały iglo). Obóz grupy przy bazie
 // nie stawia własnych iglo, bo mieszka w bazie.
 const OBOZY = { klatka: -1, el: [], place: [], bryly: [] };
 function obozy() {
   if (OBOZY.klatka === klatka) return OBOZY;
-  const el = [], place = [], dodaj = (uklad, x, y, f) => {
+  const el = [], place = [], rowne = [], uklady = [], dodaj = (...u) => uklady.push(u), postaw = (uklad, x, y, f) => {
     uklad.forEach(([t, r, d, R, od], nr) => { const [ex, ey] = naSkos(x, y, r, d); if (f >= od) el.push({ t, nr, x: ex, y: ey, h: wysokosc(ex, ey), R, stan: t === 'plyta' ? f : od ? ogran((f - od) / 0.2, 0, 1) : 1 }); });
   };
   if (ladownik) {
-    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); place.push([...srodekBazy(bz), 35], [...naSkos(bz.x, bz.y, 0, 5), 34]); }
+    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); rowne.push([...srodekBazy(bz), R_BAZA + 6]); place.push([...srodekBazy(bz), 35], [...naSkos(bz.x, bz.y, 0, 5), 34]); }
     for (const [nr, g] of grupySceny) {                  // obozy wszystkich grup (wybrana ma swój w konsola.oboz)
       const ob = nr === grSim ? konsola.oboz : g.k.oboz; if (!ob) continue;
       if (bz && (Math.hypot(bz.x - ob[0], bz.y - ob[1]) < 60 || (Math.hypot(bz.x - ladownik.x, bz.y - ladownik.y) < 80 && Math.hypot(ob[0] - ladownik.x, ob[1] - ladownik.y) < 45))) continue;
       const [x, y] = miejsceUkladu(OBOZ_UKLAD, ...ob); if (place.some((p) => Math.hypot(p[0] - x, p[1] - y) < 12)) continue;
-      dodaj(OBOZ_UKLAD, x, y, 1); place.push([x, y, 23], [...naSkos(x, y, 0, 12), 23]);
+      dodaj(OBOZ_UKLAD, x, y, 1); rowne.push([x, y, R_PLACU_OBOZU]); place.push([x, y, 23], [...naSkos(x, y, 0, 12), 23]);
     }
   }
+  wyrownaj(rowne); for (const u of uklady) postaw(...u);        // najpierw grunt, potem wysokości obiektów
   const bryly = el.map((e) => [e.x, e.y, promienBryly(e)]); if (ladownik) bryly.push([ladownik.x, ladownik.y, R_PROM]);
   return Object.assign(OBOZY, { klatka, el, place, bryly });
 }
@@ -4415,7 +4453,8 @@ function rysujOrbite() {
   ctx.fillStyle = '#03050a'; ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(255,255,255,${0.15 + los(S + 7, i, 1) * 0.6})`; ctx.fillRect(los(S + 7, i, 2) * W, los(S + 7, i, 3) * H, 1.4, 1.4); }
   const atm = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.1);
-  atm.addColorStop(0, 'rgba(120,190,255,.45)'); atm.addColorStop(1, 'rgba(120,190,255,0)');
+  const pyl = P.rodzaj === 1 ? '243,194,122' : '120,190,255';             // pustynna: pył zamiast błękitu
+  atm.addColorStop(0, `rgba(${pyl},.45)`); atm.addColorStop(1, `rgba(${pyl},0)`);
   ctx.fillStyle = atm; ctx.beginPath(); ctx.arc(cx, cy, R * 1.1, 0, 7); ctx.fill();
   rysujKsiezyce(false);
   ctx.imageSmoothingEnabled = true;
@@ -4916,7 +4955,7 @@ function generatorUI() {
     + Object.entries(PRESETY).map(([k, d]) => `<label><span>${d.nazwa}</span><select data-k="${k}">${d.stopnie.map((n, i) =>
     `<option value="${i + 1}" ${P.preset[k] === i + 1 ? 'selected' : ''}>${i + 1} · ${n}</option>`).join('')}</select></label>`).join('')
     + '<h4>Chmury</h4>'
-    + [['h', 'ile', 'Zachmurzenie', 0, 12], ['f', 'skala', 'Wielkość formacji', 1, 12], ['s', 'wiatr', 'Wiatr (tempo ruchu)', 0, 12]].map(([k, pole, n, a, b]) =>
+    + [['h', 'ile', 'Zachmurzenie', 0, 12], ['f', 'skala', 'Wielkość formacji', 1, 12], ['s', 'wiatr', 'Wiatr (tempo ruchu)', 0, 12], ['j', 'burze', 'Burze piaskowe', 0, 6]].map(([k, pole, n, a, b]) =>
       `<label><span>${n}: <b data-ch="${k}">${P.chmury[pole]}</b></span><input type="range" data-p="${k}" data-chmury="${pole}" min="${a}" max="${b}" step="1" value="${P.chmury[pole]}"></label>`).join('')
     + `<label><span>Układ chmur (0–9999)</span><input type="number" data-p="n" data-chmury="uklad" min="0" max="9999" step="1" value="${P.chmury.uklad}"></label>`
     + '<button type="button" id="genChmury">Losuj chmury</button>'
@@ -4931,7 +4970,8 @@ function generatorUI() {
     const ust = { 1: { v: 1, las: 1 }, 2: { las: 2 }, 3: { gory: 10 }, 5: { las: 10, gory: 2 }, 6: { v: 1, las: 1 } }[e.target.value] || {};
     if (ust.v !== undefined) g.querySelector('[data-p="v"]').value = ust.v;
     for (const k of ['las', 'gory']) if (ust[k]) g.querySelector(`select[data-k="${k}"]`).value = ust[k];
-    const ch = CHMURY[e.target.value].ile; g.querySelector('[data-p="h"]').value = Math.round((ch[0] + ch[1]) / 2); chmuryNaKule();
+    const ch = CHMURY[e.target.value].ile; g.querySelector('[data-p="h"]').value = Math.round((ch[0] + ch[1]) / 2);
+    const bu = CHMURY[e.target.value].burze || [0, 0]; g.querySelector('[data-p="j"]').value = Math.round((bu[0] + bu[1]) / 2); chmuryNaKule();
   });
   g.querySelector('[data-p="u"]').addEventListener('input', (e) => { g.querySelector('#genU').textContent = e.target.value; });
   // Chmury widać od razu, bez ponownego skanu planety.
@@ -4945,11 +4985,11 @@ function generatorUI() {
   for (const el of chmuryPola) { el.addEventListener('input', chmuryNaKule); el.addEventListener('change', () => { el.value = P.chmury[el.dataset.chmury]; }); }
   g.querySelector('#genChmury').addEventListener('click', () => {
     const od = { ile: 2, skala: 1, wiatr: 2, uklad: 0 }, po = { ile: 10, skala: 12, wiatr: 9, uklad: 9999 };
-    for (const el of chmuryPola) { const k = el.dataset.chmury; el.value = od[k] + Math.floor(Math.random() * (po[k] - od[k] + 1)); }
+    for (const el of chmuryPola) { const k = el.dataset.chmury; if (!(k in od)) continue; el.value = od[k] + Math.floor(Math.random() * (po[k] - od[k] + 1)); }
     chmuryNaKule();
   });
   const zastosuj = () => {
-    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpvyhfsn]=\d+/g, '');
+    let hs = edycja ? '' : (location.hash || '').replace(/&[kblgdtmcuorpvyhfsnj]=\d+/g, '');
     const wz = g.querySelector('[data-p="p"]').value !== '0';                // wzór: tylko jego numer i chmury, reszta z encyklopedii
     for (const el of g.querySelectorAll('[data-p]')) if (!wz || el.dataset.p === 'p' || el.dataset.chmury) hs += '&' + el.dataset.p + '=' + Math.round(Number(el.value) || 0);
     if (!wz) for (const sel of g.querySelectorAll('select[data-k]')) hs += '&' + { kont: 'k', brzeg: 'b', las: 'l', gory: 'g' }[sel.dataset.k] + '=' + sel.value;

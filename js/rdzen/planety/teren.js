@@ -76,7 +76,7 @@ const PRESETY = {
 const RODZAJE = [
   null,
   { nazwa: 'pustynna', rosliny: [158, 132, 84], laka: [212, 178, 122], las: [170, 138, 88], bagno: [226, 216, 196], plaza: [230, 208, 160],
-    skaly: [150, 104, 72], snieg: [236, 228, 214], woda: [[64, 150, 150], [20, 70, 84]], lod: 0 },
+    skaly: [150, 104, 72], snieg: [236, 228, 214], woda: [[64, 150, 150], [20, 70, 84]], lod: 0, wydmy: true },
   { nazwa: 'lodowa', rosliny: [170, 190, 200], laka: [226, 234, 240], las: [196, 210, 220], bagno: [180, 200, 214], plaza: [206, 216, 222],
     skaly: [122, 134, 150], snieg: [244, 248, 252], woda: [[176, 206, 226], [120, 160, 196]], lod: 2 },
   { nazwa: 'wulkaniczna', rosliny: [74, 64, 56], laka: [62, 56, 54], las: [44, 40, 40], bagno: [96, 88, 70], plaza: [36, 32, 32],
@@ -371,6 +371,26 @@ function lodNa(lat, x) {                                                        
   if (P.rodzaj) { const l = rodzaj().lod; return !P.woda && l > 0 && Math.abs(lat) > (l === 2 ? 0.8 : 1.22) + fbm(S + 70, x / 3000, lat * 3, 2) * (l === 2 ? 0.2 : 0.12); }
   return !P.woda &&Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 
+// ---------- Chmury i burze piaskowe (MECHANIKA.md 36): parametry h, f, s, n, j; bez nich z ziarna i rodzaju planety ----------
+// Rysuje je tylko WebGL (kula_gl.js). ile: [od, do] zachmurzenia z ziarna (0–12), kol: barwa w pełnym słońcu.
+const CHMURY = [
+  { ile: [4, 8], kol: [250, 251, 253] },    // umiarkowana
+  { ile: [1, 1], kol: [244, 234, 216], burze: [3, 5] },    // pustynna: prawie bez chmur, za to burze piaskowe
+  { ile: [4, 7], kol: [244, 248, 252] },    // lodowa
+  { ile: [3, 6], kol: [112, 100, 95] },     // wulkaniczna: popiół
+  { ile: [0, 0], kol: [250, 240, 224] },    // gazowa: ma własne pasy
+  { ile: [7, 10], kol: [216, 223, 204] },   // bagienna
+  { ile: [0, 0], kol: [225, 225, 225] },    // skalista: bez atmosfery
+];
+const CHMURY_MIASTA = { ile: [2, 5], kol: [206, 202, 196] };   // smog
+function chmuryPlanety(par, ogr) {
+  const c = P.miasto ? CHMURY_MIASTA : CHMURY[P.rodzaj] || CHMURY[0];
+  const wez = (kl, a, b, domyslna) => (par(kl) !== null ? ogr(par(kl), a, b) : domyslna);
+  const b = c.burze || [0, 0];
+  return { burze: wez('j', 0, 6, b[0] + hash(S, 20, 5) % (b[1] - b[0] + 1)), burzaKol: [226, 172, 108], ile: wez('h', 0, 12, c.ile[0] + hash(S, 20, 1) % (c.ile[1] - c.ile[0] + 1)), wiatr: wez('s', 0, 12, 3 + hash(S, 20, 2) % 4),
+    skala: wez('f', 1, 12, 4 + hash(S, 20, 3) % 5), uklad: wez('n', 0, 9999, hash(S, 20, 4) % 10000), kol: c.kol };
+}
+
 const adresZ = (par) => Object.entries(par || {}).map(([k, v]) => `&${k}=${v}`).join('');          // parametry → jak w adresie
 
 // Ustawia bieżącą planetę (S, P, OBW_M) i kalibruje jej teren. o: dane planety z serwera (klasa prawdziwej gwiazdy, średnica,
@@ -402,6 +422,7 @@ function ustawPlanete(z, o, adres) {
   if (P.miasto) P.woda = 0;                             // planeta-miasto ma własne ustawienie mórz
   P.rodzaj = P.miasto || par('y') === null ? 0 : ogr(par('y'), 0, RODZAJE.length - 1);
   if (P.rodzaj && !rodzaj().gaz) P.g = { ...P.g, rosliny: rodzaj().rosliny };     // światło gwiazdy zostaje, rośliny z rodzaju
+  P.chmury = chmuryPlanety(par, ogr);
   if (o?.nazwa !== undefined) P.nazwa = o.nazwa;
   OBW_M = Math.round(64000 * P.srednica / 12742);
   kalibruj();
@@ -446,6 +467,11 @@ function barwaTerenu(x, y, lat) {                         // [rgb, światło noc
   let k = R.laka;
   const las = LAS_UDZIAL[P.preset.las - 1], wil = fbm(S + 205, c, s + lat * 3, 3);
   k = mieszaj(k, R.las, ost((wil - (0.3 - las * 0.6)) / 0.12) * Math.min(1, las * 3 + 0.15));
+  if (R.wydmy) {                                          // morza rdzawych wydm, jasne równiny solne i smugi grzbietów
+    k = mieszaj(k, [186, 128, 74], ost((fbm(S + 208, c * 1.2, s * 1.2 + lat * 3.6, 4) + 0.02) / 0.22) * 0.75);
+    k = mieszaj(k, [238, 218, 178], ost((fbm(S + 209, c * 1.6, s * 1.6 + lat * 5, 4) - 0.16) / 0.16) * 0.75);
+    const gr = Math.sin(lat * 70 + fbm(S + 210, c * 2, s * 2 + lat * 6, 4) * 22) * 0.02 + fbm(S + 211, c * 8, s * 8 + lat * 24, 3) * 0.12; k = k.map((v) => v * (1 + gr));
+  }
   if (h < 7 && R.bagna) k = mieszaj(k, R.bagno, ost((fbm(S + 206, c * 2, s * 2 + lat * 6, 3) + 0.1) / 0.2) * ost((7 - h) / 3));
   if (h < 2.2 && P.woda !== 1) k = mieszaj(k, R.plaza, ost((2.2 - h) / 0.9) * 0.7);
   const g = maskaGor(x, y);

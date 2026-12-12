@@ -737,6 +737,8 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Odstępy: patrol co 5 m, kolumna 2,5 m w bok i 3,4 m w głąb, blok 2,8 m; w ruchu każdy odchyla się od kogoś bliższego niż
   2,2 m (`odstep`). Kto ma przed sobą idącego, staje i czeka do 3 s (`ktosZPrzodu`), stojącego obchodzi bokiem. Dwóch w jednym
   miejscu rozchodzi się (`rozstep`).
+- Baza i obóz szukają w promieniu 120 m najrówniejszego miejsca (`miejsceUkladu`), a gdy zostaje ponad 2 m różnicy, grunt pod nimi i pod
+  kręgiem ludzi jest wyrównywany (`wyrownaj`, podmienione `wysokosc`). Na zboczu krąg wypadał na ekranie na kopułach iglo.
 - Rośliny z grafik: atlas `assets/desant/rosliny.webp` (`ATLAS_ROSLIN`), składany przez `narzedzia/desant/rosliny_atlas.py` z arkuszy
   `assets/desant/umiarkowany/`. Gatunek zależy od miejsca (`gatunek`: zagajniki, wierzby przy wodzie, gdzieniegdzie martwe drzewa), liście
   są przebarwiane na roślinność planety (`roslina`). Palmy, kamienie i trawę na gruncie dalej rysuje kod.
@@ -1054,10 +1056,14 @@ Rysuje je tylko WebGL (`kula_gl.js`); kula liczona procesorem jest bez chmur.
 | `f` | wielkość formacji | 1–12 |
 | `s` | wiatr: obieg planety w 120 min / `s` | 0 (stoją) – 12 |
 | `n` | układ (ziarno chmur) | 0–9999 |
+| `j` | burze piaskowe: ile naraz | 0–6 |
 
 - Bez ustawień MG wartości wynikają z ziarna i rodzaju planety (`CHMURY` w `teren.js`). Skalista i gazowa domyślnie ich nie mają,
-  pustynna ma pył, wulkaniczna popiół, miasto smog. Wzór Coruscant przyjmuje z ustawień MG tylko chmury.
+  pustynna ma mało chmur i 3–5 burz piaskowych, wulkaniczna popiół, miasto smog. Wzór Coruscant przyjmuje z ustawień MG tylko chmury.
 - Ruch wynika z czasu świata, więc wszyscy widzą to samo. Tempo jest umowne, dużo szybsze od prawdziwego.
 - Szum na kuli jest wypalany do tekstury 1024 px (2048 px dla tarczy od 640 px). Całość płynie przez przesunięcie tekstury,
   a warstwy szumu obracają się w różnym tempie, więc kształty się zmieniają. Nowe wypalenie co ok. 1,5 s przy wietrze 4.
 - Chmury rzucają cień i zasłaniają nocne światła miast. W prototypie gasną przy zbliżaniu, przed zdjęciem z orbity.
+- Burze piaskowe (`burzeTeraz` i `burze()` w `kula_gl.js`): wiry pyłu pod chmurami, w kanale G tekstury chmur. Każda żyje 4 h czasu
+  świata, rośnie i rozwiewa się, potem wstaje gdzie indziej. Suną na wschód (obieg 12 h). Miejsce wynika z układu `n` i czasu świata.
+- Planeta pustynna (`y` 1) na powierzchni: zmarszczki piasku zamiast trawy, głazy i rzadkie suche krzaki, bez drzew i kwiatów.

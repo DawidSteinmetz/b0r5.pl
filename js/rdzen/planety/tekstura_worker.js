@@ -8,7 +8,7 @@
 //               {typ: 'duza', klucz}                             po SZEROKOSCI policz jeszcze teksturę DUZA dla WebGL
 //   z Workera:  {typ: 'tekstura', klucz, szer}                   gotowa tekstura o tej szerokości
 //               {typ: 'kula', klucz, n, lon, lat, lonS, szer, px}   px: ArrayBuffer RGBA
-//               {typ: 'dane', klucz, szer, px, barwa}            px: RGBA, alfa = światła miast; barwa gwiazdy (mnożniki)
+//               {typ: 'dane', klucz, szer, px, barwa, chmury}            px: RGBA, alfa = światła miast; barwa gwiazdy (mnożniki); chmury (P.chmury)
 //               {typ: 'blad', klucz, tresc}
 
 importScripts('teren.js');
@@ -26,10 +26,10 @@ let praca = null;                      // {klucz, etap, tex, wiersz}; etap = SZE
 
 const blad = (klucz, e) => { praca = null; postMessage({ typ: 'blad', klucz, tresc: String(e?.message || e) }); };
 
-function wyslijDane(klucz, tex, barwa, kopia) {
+function wyslijDane(klucz, tex, { barwa, chmury }, kopia) {
   const px = kopia ? tex.d.slice() : tex.d;
   for (let i = 0; i < tex.sw.length; i++) px[i * 4 + 3] = tex.sw[i] * 255;
-  postMessage({ typ: 'dane', klucz, szer: tex.szer, px: px.buffer, barwa }, [px.buffer]);
+  postMessage({ typ: 'dane', klucz, szer: tex.szer, px: px.buffer, barwa, chmury }, [px.buffer]);
 }
 
 // Zaczyna kolejny etap bieżącej planety, jeśli jest co liczyć.
@@ -43,6 +43,7 @@ function dalej() {
     ustawPlanete(q.wyglad.ziarno, q.wyglad, adresZ(q.wyglad.parametry));
     ustawiona = klucz;
     q.barwa = P.g.swiatlo.map((b) => 0.7 + 0.3 * b / 255);      // jak warstwa „multiply” 30% na kuli prototypu
+    q.chmury = P.chmury;
   }
   const szer = SZEROKOSCI[etap] || DUZA, wys = szer / 2;
   const p = praca = { klucz, etap, wiersz: 0, tex: { szer, wys, d: new Uint8ClampedArray(szer * wys * 4), sw: new Float32Array(szer * wys) } };
@@ -57,7 +58,7 @@ function licz(p) {
     if (p.wiersz < wys) { setTimeout(() => licz(p), 0); return; }
     const q = gotowe.get(p.klucz);
     praca = null;
-    if (szer === DUZA) { duza = false; wyslijDane(p.klucz, p.tex, q.barwa, false); return; }
+    if (szer === DUZA) { duza = false; wyslijDane(p.klucz, p.tex, q, false); return; }
     q.tex = p.tex; q.etap = p.etap;
     postMessage({ typ: 'tekstura', klucz: p.klucz, szer });
     dalej();
@@ -87,7 +88,7 @@ onmessage = (e) => {
   try {
     if (m.typ === 'planeta') planetaNowa(m.klucz, m.wyglad);
     else if (m.typ === 'kula') kula(m);
-    else if (m.typ === 'dane') { const q = gotowe.get(m.klucz); if (q?.tex) wyslijDane(m.klucz, q.tex, q.barwa, true); }
+    else if (m.typ === 'dane') { const q = gotowe.get(m.klucz); if (q?.tex) wyslijDane(m.klucz, q.tex, q, true); }
     else if (m.typ === 'duza' && m.klucz === biezaca) { duza = true; dalej(); }
   } catch (er) { blad(m.klucz, er); }
 };

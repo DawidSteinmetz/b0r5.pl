@@ -20,7 +20,8 @@ declare(strict_types=1);
 // k lądy, b brzeg, l las, g góry · d średnica (km), t doba (h), m księżyce · c miasto, u zabudowa (%), o morza, r rejony ·
 // p wzór (1 = Coruscant) · v woda i ląd: 0 zwykła, 1 sam ląd, 2 sam ocean
 const POWIERZCHNIA_PARAMETRY = ['k' => [1, 12], 'b' => [1, 12], 'l' => [1, 12], 'g' => [1, 12], 'd' => [1000, 40000], 't' => [4, 200],
-    'm' => [0, 6], 'c' => [0, 1], 'u' => [5, 100], 'o' => [0, 1], 'r' => [1, 16], 'p' => [0, 1], 'v' => [0, 2], 'y' => [0, 6]];
+    'm' => [0, 6], 'c' => [0, 1], 'u' => [5, 100], 'o' => [0, 1], 'r' => [1, 16], 'p' => [0, 1], 'v' => [0, 2], 'y' => [0, 6],
+    'h' => [0, 12], 'f' => [1, 12], 's' => [0, 12], 'n' => [0, 9999], 'j' => [0, 6]];      // chmury: zachmurzenie, wielkość, wiatr, układ, burze piaskowe (MECHANIKA.md 36)
 // y: rodzaj planety (RODZAJE w js/rdzen/planety/teren.js). 0 umiarkowana, reszta jak niżej.
 const POWIERZCHNIA_RODZAJE = [1 => 'pustynna', 2 => 'lodowa', 3 => 'wulkaniczna', 4 => 'gazowa', 5 => 'bagienna', 6 => 'skalista'];
 // Typ planety (planety_gry.typ_planety, planety_odkrycia.typ) → ustawienia generatora. Reszta z ziarna. Te same podpowiedzi
@@ -58,7 +59,7 @@ function powierzchnia_dostepna(): bool
     return $jest;
 }
 
-// Sprawdza parametry. Wzór wyklucza resztę, a miasto ma własne ustawienie mórz, więc wyklucza sam ląd i sam ocean.
+// Sprawdza parametry. Wzór wyklucza resztę oprócz chmur, a miasto ma własne ustawienie mórz, więc wyklucza sam ląd i sam ocean.
 function powierzchnia_sprawdz($we): array
 {
     if (!is_array($we) || !$we) blad('Brak parametrów planety.');
@@ -70,7 +71,7 @@ function powierzchnia_sprawdz($we): array
         if ($v === false || $v < $min || $v > $maks) blad("Parametr „{$k}” musi być liczbą całkowitą od {$min} do {$maks}.");
         $w[$k] = $v;
     }
-    if (!empty($w['p'])) return ['p' => 1];
+    if (!empty($w['p'])) return ['p' => 1] + array_intersect_key($w, ['h' => 1, 'f' => 1, 's' => 1, 'n' => 1, 'j' => 1]);
     if (!empty($w['c'])) { $w['v'] = 0; unset($w['y']); }
     return $w;
 }

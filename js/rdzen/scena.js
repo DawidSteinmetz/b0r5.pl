@@ -742,7 +742,7 @@ export function utworzScene(canvas) {
     const { wyglad, cykl } = stan.widok || {};
     if (!wyglad || !k || !(cykl?.doba_h > 0)) return false;
     const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
-    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), true, k.szer);
+    return kulaOkna.daj(wyglad, srednicaPx, dlugoscPod(cykl, k.orbita, t), dlugoscPod(cykl, null, t), true, k.szer, t);
   }
 
   // ---------- warstwy ----------
@@ -1265,7 +1265,7 @@ export function utworzScene(canvas) {
       return;
     }
     const tarcza = tarczaZZiarna(k, R * 2 * dpr);
-    const atmosfera = tarcza === false ? info.atmosfera : ATMOSFERA_Z_ZIARNA;
+    const atmosfera = tarcza === false ? info.atmosfera : stan.widok?.wyglad?.parametry?.y === 1 ? TYPY_PLANET.pustynna.atmosfera : ATMOSFERA_Z_ZIARNA;   // pustynna: pył zamiast błękitu
     ctx.save();
     ctx.globalAlpha = pojawienie;
     // poświata atmosfery (z krawędzi układu szersza: mała tarcza ma być widać także od nocnej strony)

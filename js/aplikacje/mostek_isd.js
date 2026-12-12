@@ -148,7 +148,7 @@ const KLUCZ_CIAGU = { L: 'sil_max_l', S: 'sil_srodek', P: 'sil_max_p' };
 const CZEKA_CIAG = {};   // wysłany, a jeszcze nie odczytany ciąg (żeby drugi przycisk liczył średnią z nowej wartości)
 const ciagSil = (j, z) => {
   const k = KLUCZ_CIAGU[z], c = CZEKA_CIAG[k], serwer = j.nastawy?.[k] ?? 0;
-  if (j.autopilot) { delete CZEKA_CIAG[k]; return serwer; }   // ciąg ustawia autopilot
+  if (j.autopilot || j.prognoza?.silniki) { delete CZEKA_CIAG[k]; return serwer; }   // ciąg ustawia autopilot albo lot z mapy
   if (c && (Math.abs(serwer - c.v) < 1e-6 || Date.now() - c.t > 20000)) delete CZEKA_CIAG[k];
   return CZEKA_CIAG[k]?.v ?? serwer;
 };
@@ -172,7 +172,8 @@ function wiazaniaSilnikow() {
     e[z + 'G3'] = wzmLampa(d.cel);
     e[z + 'R'] = d.wzm;
     CIAGI.forEach((f, i) => {
-      e[`${z}A${i + 1}`] = (j, s, w, akcje) => ({ wl: Math.abs(ciagSil(j, z) - f) < 0.01, napis: `CIĄG
+      e[`${z}A${i + 1}`] = (j, s, w, akcje) => ({ wl: j.prognoza?.silniki ? CIAGI.reduce((a, b) => (Math.abs(b - ciagSil(j, z)) < Math.abs(a - ciagSil(j, z)) ? b : a)) === f   // lot z mapy: najbliższy stopień
+        : Math.abs(ciagSil(j, z) - f) < 0.01, napis: `CIĄG
 ${Math.round(f * 100)}%`,
         etykieta: `ciąg silnika ${d.nazwa}ego ${Math.round(f * 100)}% — prędkość zadana = średni ciąg trzech silników`,
         klik: () => ustawCiag(j, akcje, z, f) });
@@ -248,7 +249,8 @@ function ekranSilnika(j, z) {
   const zad = j.autopilot || maks < 0.005 ? Math.max(r.cel, r.obc) : ciagSil(j, z);
   const udzial = maks >= 0.005 && !j.autopilot ? ciagSil(j, z) / maks : 1;
   const biez = r.vMaks ? Math.min(1, r.obc * udzial) : Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
-  const K = 30, n = K * K, wl = Math.round(biez * n), nast = Math.round(zad * n), GORA = 0;
+  const mapa = j.prognoza?.silniki ? ciagSil(j, z) : null;   // lot z mapy: ciąg z prognozy trasy
+  const K = 30, n = K * K, wl = Math.round((mapa ?? biez) * n), nast = Math.round((mapa ?? zad) * n), GORA = 0;
   const c = h('canvas', { width: K * 10, height: K * 10 }), g = c.getContext('2d');
   g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
   const pelny = biez > 0.9 ? '#ffd23a' : ZIELONY;
@@ -311,6 +313,7 @@ function trasaL6(j, s, st) {
   const u = s.uklad, ap = j.ruch?.ap;
   if (!u || !ap) return null;
   const auto = u.autopilot, c = celL6(s, st);
+  if (auto?.mapa && auto.trasa?.length > 1) return { punkty: auto.trasa, czas: auto.za_s, przylot: true, obrot: 0, plan: false };   // lot z mapy: trasa z mapy
   let trasa, pl = null, ro = 0, k = null, plan = false;
   if (autopilotJ(j, s) && auto?.trasa?.length > 1) {
     trasa = auto.trasa;
@@ -468,7 +471,7 @@ function wiazaniaNawigacji() {
     const sw = n.suwak(`man_skret_${b}`, `skręt w ${b === 'l' ? 'lewo' : 'prawo'} (manewrowe)`, (v) => (r?.blokada ? `${Math.round(v * 100)}% · BLOKADA (Anchor/Lock) — okręt się nie obraca`
       : `${Math.round(v * 100)}% · ${(v * obr * m).toFixed(1).replace('.', ',')}°/min`));
     // nowy skręt od razu w przewidywaniu ruchu (okno mostka, mapa, pulpity) — bez czekania na odczyt serwera
-    return { ...sw, ustawPoz: (v) => { sterLokalny(j.id, b === 'l' ? v : n.N('man_skret_l'), b === 'p' ? v : n.N('man_skret_p')); sw.ustawPoz(v); } }; };
+    return { ...sw, ustawPoz: (v) => { const n0 = (k) => (j.prognoza ? 0 : n.N(k)); if (!j.prognoza?.silniki) sterLokalny(j.id, b === 'l' ? v : n0('man_skret_l'), b === 'p' ? v : n0('man_skret_p')); sw.ustawPoz(v); } }; };
   e.SL = skretSuwak('l');
   e.SP = skretSuwak('p');
   e.A1 = (j) => { const sk = skretJ(j); return { wl: Math.abs(sk) <= 0.5, etykieta: Math.abs(sk) <= 0.5 ? 'kurs osiągnięty' : `do kursu zadanego ${Math.round(sk)}°` }; };

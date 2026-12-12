@@ -637,6 +637,15 @@ przed opisem bilansu mocy wyżej.
 - **Silniki i manewrowe** słabną z mocą, także w zwykłym locie; bez mocy okręt hamuje, a autopilot odmawia startu.
 - Okręty prowadzone przez komputer walczą w czerwonym alarmie. Nastawy okrętu przechodzą do bitwy.
 
+### Lot z mapy na pulpitach [U, 12.12.2026]
+
+Gdy okręt leci trasą obliczoną przez komputer (lot podświetlny z mapy, zwrot i dojście do punktu skoku), L3 i L4 pokazują
+prognozę z tej trasy: ciąg trzech silników, skręt, manewrowe, dysze, przechył, trym i synchronizacje, a także kurs, prędkość,
+cel i pozostałą drogę. Uproszczenia [R]: ciąg 35% w studni, 50–100% poza nią; pełny suwak skrętu = pełny obrót okrętu; w zakręcie
+mocniej ciągnie silnik burty zewnętrznej. To tylko obraz — nastawy załogi się nie zmieniają (`lot_reczny_prognoza`, próbki co
+sekundę realną). Stery odbiera komputerowi AWARYJNY STOP, ZATRZYMAJ albo rozkaz kursu; sam suwak — odmowa z podpowiedzią.
+Przy kursie zadanym z pulpitu ruszają się suwaki skrętu.
+
 ### Blokada silników przy planecie [U, 12.12.2026]
 
 Bliska orbita to najniżej, dokąd okręt może podlecieć (wyjątek: jednostki, które umieją lądować). Gdy stoi na niej dziobem do

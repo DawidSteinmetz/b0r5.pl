@@ -20,9 +20,19 @@ const ruchJ = (j) => j?.ruch || null;
 export function stanRuchomy(s) {
   const j = s?.jednostki?.[0], r = ruchJ(j);
   if (!j || !r || !s.realny) return false;
+  if (j.prognoza) return true;
   if (Math.abs(r.cel - j.v) > 1e-9 || j.v > 0 || Math.abs(r.trym) > 1e-9) return true;
   if (j.kurs_cel != null && Math.abs(norm180(j.kurs_cel - j.kurs)) > 1e-6) return true;
   return (s.jednostki || []).some((o, i) => i > 0 && o.v > 0) || (s.klucze || []).some((k) => k.stan === 'w_locie' && k.v > 0);
+}
+
+// Lot z mapy (j.prognoza, api/lot_reczny.php lot_reczny_prognoza): próbki prędkości, kursu i nastaw co `co` sekund świata.
+// Między próbkami wszystko przesuwa się płynnie; przełączniki (sync_) przeskakują. T — sekundy świata od odczytu.
+function zPrognozy(p, T) {
+  const x = Math.max(0, Math.min(p.n.length - 1, T / p.co)), i = Math.min(p.n.length - 2, Math.floor(x)), f = x - i;
+  const a = p.n[i], b = p.n[i + 1], mix = (u, w) => u + (w - u) * f;
+  return { v: mix(a.v, b.v), kurs: a.kurs + norm180(b.kurs - a.kurs) * f,
+    nastawy: Object.fromEntries(Object.entries(a.n).map(([k, u]) => [k, k.startsWith('sync_') ? (f < 0.5 ? u : b.n[k]) : mix(u, b.n[k] ?? u)])) };
 }
 
 // Stan po dt sekundach realnych od odczytu (kopia — odczyt zostaje nietknięty).
@@ -40,7 +50,17 @@ export function przewidzStan(s, dtReal) {
   let auto = !!r.autopilot;
   // skręt zmieniony suwakiem na tym tablecie po odczycie (js/rdzen/orbity.js): od tej chwili nowy trym, ster ręczny
   const lok = skretLokalny(j.id, { ...r, autopilot: false }, dtReal, r.tempo ?? 1);   // j.ruch.trym zawiera manewrowe także pod autopilotem
+  const prog = j.prognoza?.n?.length > 1 && (j.prognoza.silniki || !lok) ? j.prognoza : null;   // ręka na suwaku skrętu kończy kurs zadany
   for (let i = 0; i < kroki; i++) {
+    if (prog) {
+      const p = zPrognozy(prog, (i + 1) * dt), kr = (p.kurs * Math.PI) / 180;
+      kurs = p.kurs;
+      if (prog.silniki) v = p.v;
+      else v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
+      dx += v * Math.sin(kr) * dt;
+      dy += v * Math.cos(kr) * dt;
+      continue;
+    }
     const poZmianie = lok && i * dt >= lok.odS;
     if (poZmianie) { kc = null; auto = false; }
     if (kc != null && !r.blokada && !auto) {
@@ -59,7 +79,11 @@ export function przewidzStan(s, dtReal) {
   }
   j.kurs = Math.round(norm360(kurs) * 100) / 100;
   j.v = Math.max(0, v);
-  if (j.kurs_cel != null && kc == null) j.kurs_cel = j.kurs;
+  if (prog) {
+    const p = zPrognozy(prog, T).nastawy;
+    j.nastawy = { ...j.nastawy, ...Object.fromEntries(Object.entries(p).filter(([k]) => k in (j.nastawy || {}))) };
+  }
+  if (!prog && j.kurs_cel != null && kc == null) j.kurs_cel = j.kurs;
   if (j.wzmocnienia) {
     j.wzmocnienia = Object.fromEntries(Object.entries(j.wzmocnienia).map(([k, w]) => [k, { ...w, za_s: Math.max(0, w.za_s - T) }])
       .filter(([, w]) => w.za_s > 0));

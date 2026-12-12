@@ -728,6 +728,13 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
   `zajete`. `miejsceUkladu` szuka najbliższego równego i suchego miejsca, w którym cały układ stoi poza kordonem promu;
   drzewa i kamienie w obrębie bazy i obozu znikają (`wykarczowane`). Grupa obozująca przy bazie nie stawia własnych
   iglo. Iglo stają po kolei (najpierw stelaż rysowany kodem). Póki atlas się wczytuje, rysuje kod.
+- Grupa, która stoi do 60 m od bazy albo przy promie obok bazy (`bazaPrzy`), otacza całą bazę kręgiem 31 m, nie prom. Prom
+  otacza tylko na rozkaz „kordon”. Okopy przy bazie też biegną wokół całej bazy.
+- Odpoczynek (`drzwiOdpoczynku`, `wIglo`): w obozie, bazie, obronie i okopach co piąty żołnierz idzie do iglo na 5 min i znika w
+  środku, potem wraca i idzie następny. Liczone z czasu serwera i numeru żołnierza. Zostają E-Weby, skutery, dowodzenie i patrol.
+  Przy nowym rozkazie wszyscy wychodzą. To tylko obraz: stan na serwerze się nie zmienia.
+- Odstępy: patrol co 5 m, kolumna 2,5 m w bok i 3,4 m w głąb, blok 2,8 m; w ruchu każdy odchyla się od kogoś bliższego niż
+  2,2 m (`odstep`).
 - Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
   bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.

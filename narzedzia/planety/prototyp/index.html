@@ -1360,7 +1360,7 @@ function desantKoniec(cicho) {
 // Gracz przejmuje szturmowca z miejsca s (tam, gdzie akurat stoi) albo oddaje go oddziałowi jako NPC.
 function przejmijSlot(s) {
   const z = zolnierze[s]; if (!z) return;
-  gracz.slot = s; z.lokalny = true; z.zdalny = false;
+  gracz.slot = s; z.lokalny = true; z.zdalny = false; z.wNamiocie = false;
   gracz.maSmig = !!z.sm; gracz.cel = null; gracz.krok = z.krok; gracz.kier = z.kier; gracz.amp = 0;
   if (z.sm) { Object.assign(smig, z.sm, { vx: 0, vy: 0, woda: WODA_S }); z.sm = smig; }
   gracz.jazda = !!z.sm && z.jazda;
@@ -1735,7 +1735,7 @@ function zadanie() {                                   // grupa jest na miejscu:
     od.szyk = 'tyraliera'; od.kat = Math.atan2(r.y - od.y, r.x - od.x); od.trasa = pasPrzeczesania(od.x, od.y, r.x, r.y); od.i = 0;
     meldunek(znakZ(dowodca()), 'Tyraliera. Każda drużyna ma swój pas. Zaczynamy.', dowodca());
   } else if (r.k === 'kordon') rozstaw(ladownik.x, ladownik.y, R_KORDON);
-  else if (r.k === 'obrona') { const [x, y] = od.szyk === 'krag' ? [od.ox, od.oy] : [od.sx, od.sy]; rozstaw(x, y, Math.hypot(x - ladownik.x, y - ladownik.y) < R_OBRONA + 14 ? R_KORDON : R_OBRONA); }
+  else if (r.k === 'obrona') { const [x, y] = od.szyk === 'krag' ? [od.ox, od.oy] : [od.sx, od.sy]; if (bazaPrzy(x, y)) oddzialRozstaw(x, y); else rozstaw(x, y, Math.hypot(x - ladownik.x, y - ladownik.y) < R_OBRONA + 14 ? R_KORDON : R_OBRONA); }
   else if (r.k === 'skan') { if (!mapa.skanuje) mapa.skanuje = { t0: performance.now(), x: od.sx, y: od.sy, r: 0 }; }
   else if (r.k === 'kryj') rozprosz(od.sx, od.sy);
   else if (r.k === 'baza') { [od.x, od.y] = wolnyPunkt(od.sx, od.sy); od.szyk = 'blok'; const t = serwerTeraz(); od.bazaLok = { x: od.x, y: od.y, od: t, do: t + BAZA_DEMO_S }; }
@@ -1772,7 +1772,7 @@ function rozstaw(cx, cy, r) {
     for (const f of [0.25, 0.75]) { const z = piesi[Math.floor(f * piesi.length)]; if (z) { z.eweb = -1; z.ewebKat = Math.atan2(z.krag[1] - cy, z.krag[0] - cx); } }   // −1: do rozstawienia
   });
   const [rx, ry] = r === R_KORDON && Math.hypot(cx - ladownik.x, cy - ladownik.y) < 1 ? promNaSwiat(-14, 0) : [cx, cy];
-  czlonkowie().filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = [rx + (i - 1) * 1.6, ry + (i - 1) * 1.6]; });
+  czlonkowie().filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = [rx + (i - 1) * 2.4, ry + (i - 1) * 2.4]; });
   od.szyk = 'krag'; od.ox = cx; od.oy = cy;
 }
 // Rozproszenie i krycie: każdy za najbliższą osłoną (drzewo, skała) do R_KRYJ od środka, najwyżej dwóch na osłonę, po stronie
@@ -1803,7 +1803,7 @@ function rozprosz(cx, cy) {
     const rr = 12 + (z.nr * 7) % 14;
     z.krag = p || obok(cx + Math.cos(a0) * rr, cy + Math.sin(a0) * rr); z.kryje = true;
   }
-  cz.filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = obok(cx + (i - 1) * 1.6, cy + (i - 1) * 1.6); z.kryje = true; });
+  cz.filter((z) => z.dr >= DRUZYN).forEach((z, i) => { z.krag = obok(cx + (i - 1) * 2.4, cy + (i - 1) * 2.4); z.kryje = true; });
   od.szyk = 'krag'; od.ox = cx; od.oy = cy; od.kryj = true;
 }
 // Postój: szturmowiec co kilka sekund się rozgląda (głowa ku nam albo przez ramię, czasem odwraca się na chwilę). Na naradzie
@@ -1821,7 +1821,7 @@ function rozgladanie(z, dt) {
 // ----- Szyk i ruch -----
 const PIESI_W_LINII = LUDZIE - SKUTERY - 3;            // bez skuterów i dowodzenia
 const SZYKI = {                                        // miejsce względem kotwicy: [do przodu, w bok] (m)
-  blok: (z) => (z.nb != null ? [(z.nb >> 1) * 5 - 5, z.nb % 2 ? 14 : -14] : [8 - Math.floor(z.np / 9) * 2.2, (z.np % 9 - 4) * 2.2]),
+  blok: (z) => (z.nb != null ? [(z.nb >> 1) * 5 - 5, z.nb % 2 ? 16 : -16] : [10 - Math.floor(z.np / 9) * 2.8, (z.np % 9 - 4) * 2.8]),
   tyraliera: (z) => (z.nb != null ? [z.nb < 2 ? 0 : -12, (z.nb % 2 ? 1 : -1) * (z.nb < 2 ? PIESI_W_LINII * 1.25 + 4 : z.nb < 4 ? 50 : 18)]
     : z.np >= (od.piesi ?? PIESI_W_LINII) ? [-14, (z.np - (od.piesi ?? PIESI_W_LINII) - 1) * 2.5] : [z.np % 2 ? -5 : 0, (z.np / 2 - ((od.piesi ?? PIESI_W_LINII) - 1) / 4) * 5]),
 };
@@ -1861,7 +1861,7 @@ function policzMiejsce(z) {
   if (z.zgub > 0) return od.szyk === 'kolumna' ? naSladzie(Math.min(6, od.przebyte)).slice(0, 2) : [od.x, od.y];   // nie może dojść: wraca do środka grupy
   let x, y, sx, sy;
   if (od.szyk === 'kolumna') {                           // czwórki po śladzie czoła; 2 skutery na szpicy, 2 w środku, 2 z tyłu
-    const s = z.nb == null ? 2 + Math.floor(z.np / 4) * 2 : z.nb < 2 ? 0 : z.nb < 4 ? 18 : 40, b = z.nb == null ? (z.np % 4 - 1.5) * 1.6 : z.nb < 2 ? (z.nb ? 3 : -3) : z.nb % 2 ? 6.5 : -6.5;
+    const s = z.nb == null ? 2 + Math.floor(z.np / 4) * 3.4 : z.nb < 2 ? 0 : z.nb < 4 ? 30 : 62, b = z.nb == null ? (z.np % 4 - 1.5) * 2.5 : z.nb < 2 ? (z.nb ? 3 : -3) : z.nb % 2 ? 7.5 : -7.5;
     if (s > od.przebyte) return z.baza || pozycjaZ(z);
     const [px, py, a] = naSladzie(s), f = z.nb != null && z.nb < 2 ? 8 : 0;
     sx = px; sy = py; x = px + Math.cos(a) * f - Math.sin(a) * b; y = py + Math.sin(a) * f + Math.cos(a) * b;
@@ -1890,11 +1890,26 @@ function omijaBryly(z, px, py, tx, ty) {
   const a2 = a + z.obchod.zn * (Math.sign(r) === z.obchod.zn ? Math.min(Math.abs(r), 0.5) : 0.5);
   return [bx + Math.cos(a2) * (R + 2), by + Math.sin(a2) * (R + 2)];
 }
+// Odstęp w marszu: kto ma kogoś bliżej niż ODSTEP_M, odchyla się od niego, zanim na siebie wpadną. Tuż przed swoim miejscem już nie.
+const ODSTEP_M = 2.2;
+function odstep(z, dx, dy) {
+  let ox = 0, oy = 0;
+  for (const o of zolnierze) {
+    if (o === z || !o.widoczny || o.wNamiocie) continue;
+    const [px, py] = pozycjaZ(o), ax = z.x - px, ay = z.y - py; if (Math.abs(ax) > ODSTEP_M || Math.abs(ay) > ODSTEP_M) continue;
+    const d = Math.hypot(ax, ay); if (d >= ODSTEP_M || d < 0.01) continue;
+    const w = (1 - d / ODSTEP_M) / d; ox += ax * w; oy += ay * w;
+  }
+  const sila = Math.hypot(ox, oy); if (!sila) return [dx, dy];
+  const k = Math.min(1.2, sila * 1.6) / sila, nx = dx + ox * k, ny = dy + oy * k, n = Math.hypot(nx, ny);
+  return n < 0.2 ? [dx, dy] : [nx / n, ny / n];
+}
 const OBEJSCIE_Z = [0, 0.45, 0.9, 1.35, 1.8, 2.2];
 function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca albo śmigacza; zwraca przebytą drogę
   const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = omijaBryly(z, p.x, p.y, cx, cy);
   let dx = tx - p.x, dy = ty - p.y; const d = Math.hypot(dx, dy); if (d < 1e-6) return 0;
   dx /= d; dy /= d;
+  if (!jedzie && d > 1.5 && !(z.luz > 0)) [dx, dy] = odstep(z, dx, dy);
   const h0 = wysokosc(p.x, p.y), v = Math.min(d, vmax * (!jedzie && h0 < 0 ? 0.55 : 1) * dt), luz = z.luz > 0;
   const wolne = (x, y) => {
     if (skalaNa(x, y)) return false;
@@ -1954,7 +1969,7 @@ function npcKrokGrupy(dt) {
   od.sx = mx; od.sy = my; od.rozrzut = Math.max(...cz.map((z) => { const [x, y] = pozycjaZ(z); return Math.hypot(x - mx, y - my); }));
   od.t += dt;
   if (ODDZIAL) oddzialKrok();
-  for (const z of cz) { z.zgub = Math.max(0, (z.zgub || 0) - dt); z.m = (ODDZIAL && (miejsceAnalizy(z) || miejscePatrolu(z))) || policzMiejsce(z); }       // raz na krok: kosztowne
+  for (const z of cz) { z.zgub = Math.max(0, (z.zgub || 0) - dt); const sluzba = ODDZIAL && (miejsceAnalizy(z) || miejscePatrolu(z)); z.drzwi = sluzba ? null : drzwiOdpoczynku(z); z.m = sluzba || z.drzwi || policzMiejsce(z); }       // raz na krok: kosztowne
   if (konsola.przenies) { konsola.przenies = false; for (const z of cz) przeniesZ(z, ...z.m); [od.sx, od.sy] = konsola.poz; }
   const r = od.rozkaz, naMiejscu = () => cz.reduce((n, z) => n + (doMiejsca(z) < 3 ? 1 : 0), 0);
   if (ODDZIAL) { if (od.faza === 'namysl' && od.narada) naradaKrok(dt); }
@@ -1973,7 +1988,7 @@ function npcKrokGrupy(dt) {
       else if (kotwicaKrok(dt, V_PRZECZES)) koniecRozkazu(`Teren przeczesany. Nowo odkryte: ${String(Math.round((mapa.odkryte - od.bylo) * MK * MK / 100) / 100).replace('.', ',')} ha.${wrak?.znaleziony && odWraku(r.x, r.y) < PRZECZES_R + 40 ? ' W rejonie leży wrak.' : ''}`);
       else if (od.czek > 45) przeszkoda();
     } else if (r.k === 'skan') { if (!mapa.skanuje) koniecRozkazu('Skan gotowy, dane na holomapie.'); }
-    else if (r.k === 'baza') { if (od.bazaLok && serwerTeraz() >= od.bazaLok.do) koniecRozkazu('Baza gotowa. Nadajnik dalekiego zasięgu nadaje, łączność z okrętem z każdego miejsca.'); }
+    else if (r.k === 'baza') { if (od.bazaLok && serwerTeraz() >= od.bazaLok.do) { koniecRozkazu('Baza gotowa. Nadajnik dalekiego zasięgu nadaje, łączność z okrętem z każdego miejsca.'); oddzialRozstaw(od.bazaLok.x, od.bazaLok.y); } }
     else if (od.szyk === 'blok') {
       const ile = cz.reduce((n, z) => n + (doMiejsca(z) < 3 || (z.dosc && doMiejsca(z) < 15) ? 1 : 0), 0);   // miejsce za ścianą: stoi obok, ale z grupą
       if (od.t > 2 && (ile === cz.length || od.t > 40)) koniecRozkazu((r.niedojscie ? 'Dalej nie przejdziemy. Jesteśmy najbliżej celu, jak się da' : r.k === 'powrot' ? 'Jesteśmy przy rampie' : 'Jesteśmy w punkcie')
@@ -1986,13 +2001,14 @@ function npcKrokGrupy(dt) {
   const wRuchu = od.faza === 'marsz' || (od.faza === 'zadanie' && od.szyk === 'tyraliera'), vk = od.szyk === 'tyraliera' ? V_PRZECZES : V_MARSZ;
   const stoiKazdy = od.faza === 'lacze' || od.faza === 'namysl' || (od.faza === 'zadanie' && r.k === 'skan');
   for (const z of cz) {
+    if (wIglo(z)) continue;
     const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = z.m, d = Math.hypot(tx - p.x, ty - p.y); let v = 0;
     if (z.dosc && Math.hypot(z.dosc[0] - tx, z.dosc[1] - ty) > 1) z.dosc = null;                // nowe miejsce: próbuje od nowa
     if (stoiKazdy || z.dosc) z.rusza = false; else if (d > (wRuchu ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
     const wyszedl = wyjdzZBryly(z, dt);
     if (wyszedl) v = wyszedl;
     else if (z.rusza) {
-      v = idzKu(z, tx, ty, d < 1 ? vk * 0.8 : Math.min(jedzie ? 12 : 6.5, vk + d * 0.6), dt);
+      v = idzKu(z, tx, ty, z.spacer ? 2 : d < 1 ? vk * 0.8 : Math.min(jedzie ? 12 : 6.5, vk + d * 0.6), dt);
       // Utknięcie: przez 2 s prawie bez przesunięcia (drganie w miejscu też się liczy); wtedy 2,5 s przeciska się.
       // Daleko od miejsca i dalej bez skutku: na 12 s wraca do środka grupy. Blisko, w postoju: zostaje tam, gdzie stoi.
       z.luz = Math.max(0, (z.luz || 0) - dt); z.spr = (z.spr || 0) + dt;
@@ -2019,7 +2035,7 @@ function npcKrokGrupy(dt) {
 
 // ----- Oddział prowadzony czasem serwera (konsola „Desant”, MECHANIKA.md 27) -----
 const serwerTeraz = () => Date.now() / 1000 + konsola.przes;
-const TRZYMANE = ['kordon', 'obrona', 'kryj', 'okop'], PATROL_R = 60, PATROL_V = 1.3, PATROL_ZMIANA_S = 600;
+const TRZYMANE = ['kordon', 'obrona', 'kryj', 'okop'], PATROL_R = 60, PATROL_V = 1.3, PATROL_ODSTEP = 5, PATROL_ZMIANA_S = 600;
 function naLamanej(pkt, f) {                           // punkt po ułamku drogi: {x, y, kat, droga, slad}
   let dl = 0; for (let i = 1; i < pkt.length; i++) dl += Math.hypot(pkt[i][0] - pkt[i - 1][0], pkt[i][1] - pkt[i - 1][1]);
   let zost = dl * ogran(f, 0, 1), kat = null; const droga = zost, slad = [pkt[0]];
@@ -2033,7 +2049,7 @@ function naLamanej(pkt, f) {                           // punkt po ułamku drogi
 }
 function przeniesZ(z, x, y) {
   if (z.jazda && z.sm) { z.sm.x = x; z.sm.y = y; z.sm.h = Math.max(0, wysokosc(x, y)) + 0.9; }
-  z.x = x; z.y = y; z.od0 = null; z.luz = z.spr = z.stoi = 0; z.dosc = null; z.zgub = 0;
+  z.x = x; z.y = y; z.od0 = null; z.luz = z.spr = z.stoi = 0; z.dosc = null; z.zgub = 0; z.wNamiocie = z.spacer = false;
 }
 const ZEJSCIE_S = 4.6;                                 // tyle przed dotknięciem ziemi zaczyna się animacja lądowania (desantKrok)
 function oddzialDane(d) {                              // dane z konsoli; w locie oddzial = null i widok śledzi prom
@@ -2071,11 +2087,38 @@ function lotKrok() {
   widok.cel = Math.exp(Math.log(qKuli(1.4)) + (Math.log(2) - Math.log(qKuli(1.4))) * ss(0, 1, atm));
 }
 const obokPromu = (x, y) => Math.hypot(x - ladownik.x, y - ladownik.y) < 45;
+// Baza, w której mieszka grupa stojąca w (x, y): do 60 m od miejsca rozkazu budowy albo od płyty (płyta stoi czasem dalej,
+// bo odsuwa się od promu), także grupa przy promie, gdy baza jest tuż obok.
+function bazaPrzy(x, y) {
+  const bz = bazaTeraz(), b = ODDZIAL ? konsola.desant?.oddzial?.baza : od.bazaLok; if (!bz) return null;
+  const blisko = (p, d) => Math.hypot(p.x - x, p.y - y) < d;
+  return blisko(bz, 60) || blisko(b, 60) || (obokPromu(x, y) && Math.hypot(bz.x - ladownik.x, bz.y - ladownik.y) < 80) ? bz : null;
+}
 function oddzialRozstaw(x, y) {
-  const bz = obokPromu(x, y) ? null : bazaTeraz();
-  if (obokPromu(x, y)) rozstaw(ladownik.x, ladownik.y, R_KORDON);
-  else if (bz && Math.hypot(bz.x - x, bz.y - y) < 60) rozstaw(...srodekBazy(bz), R_BAZA);      // krąg wokół całej bazy, nie przez jej środek
+  const bz = bazaPrzy(x, y);
+  if (bz) rozstaw(...srodekBazy(bz), R_BAZA);              // krąg wokół całej bazy, nie przez jej środek
+  else if (obokPromu(x, y)) rozstaw(ladownik.x, ladownik.y, R_KORDON);
   else rozstaw(x, y, R_OBRONA);
+}
+// Odpoczynek i posiłek: w spokoju (obóz, baza, obrona, okopy) co piąty żołnierz schodzi z kręgu do iglo na ODPOCZYNEK_S, potem
+// wraca i idzie następny. Z czasu serwera i numeru, więc u każdego gracza znikają ci sami. Zostają: E-Weby, skutery, dowodzenie, patrol.
+const ODPOCZYNEK_S = 300;
+const spokoj = () => od.szyk === 'krag' && (od.faza === 'czeka' || (od.faza === 'trzyma' && !['kordon', 'kryj'].includes(od.rozkaz?.k)));
+function drzwiOdpoczynku(z) {                          // punkt przed drzwiami iglo albo null, gdy żołnierz ma stać na pozycji
+  if (z.sm || z.eweb || z.dr >= DRUZYN || !spokoj()) return null;
+  const n = Math.floor((serwerTeraz() + z.nr * 37 % 60) / ODPOCZYNEK_S); if ((z.nr + n) % 5) return null;
+  const odl = (e) => Math.hypot(e.x - od.ox, e.y - od.oy), igla = obozy().el.filter((e) => e.t === 'iglo' && e.stan >= 1 && odl(e) < 75); if (!igla.length) return null;
+  const e = igla[(Math.floor(z.nr / 5) + n) % igla.length];
+  return naSkos(e.x, e.y, 0.6, e.R + 0.8);
+}
+// Wejście do iglo i wyjście (po kolei, gdy przed drzwiami jest pusto). Zwraca true, gdy żołnierz jest w środku.
+function wIglo(z) {
+  if (z.wNamiocie) {
+    if (z.drzwi || zolnierze.some((o) => o !== z && o.widoczny && !o.wNamiocie && Math.hypot(o.x - z.x, o.y - z.y) < 1.1)) return true;
+    z.wNamiocie = false; z.amp = 0; z.spacer = true;
+  } else if (z.drzwi) { z.spacer = true; if (doMiejsca(z) < 1.3) { z.wNamiocie = true; return true; } }
+  if (!spokoj() || (!z.drzwi && doMiejsca(z) < 1)) z.spacer = false;
+  return false;
 }
 function oddzialEtap() {                               // {etap, r, x, y, kat, slad, droga} w tej chwili
   const s = grupaSerwera() || konsola.desant.oddzial || { ...konsola.desant.prom, rozkaz: null }, r = s.rozkaz, t = serwerTeraz();   // tuż po lądowaniu: jeszcze bez danych oddziału
@@ -2146,7 +2189,7 @@ function oddzialKrok() {
 }
 function miejscePatrolu(z) {                           // drużyna patrolowa krąży gęsiego wokół obozu, omijając wodę i drzewa
   if (!konsola.oboz || z.dr !== konsola.patrol || z.dr >= DRUZYN) return null;
-  const [cx, cy] = [od.ox, od.oy], a = serwerTeraz() * PATROL_V / PATROL_R - (z.nr % 12) * 2 / PATROL_R;
+  const [cx, cy] = [od.ox, od.oy], a = serwerTeraz() * PATROL_V / PATROL_R - (z.nr % 12) * PATROL_ODSTEP / PATROL_R;
   for (const r of [PATROL_R, PATROL_R * 0.9, PATROL_R * 1.1, PATROL_R * 0.8, PATROL_R * 0.7]) {
     const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (miejsceOk(x, y)) return [x, y];
   }
@@ -2213,7 +2256,7 @@ function oddzialOpis() {
 function oddzialOpisGrupy() {
   const e = oddzialEtap(), t = serwerTeraz(), za = (k) => { const s = Math.max(0, Math.ceil(k - t)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   if (e.etap === 'oboz') { const b = konsola.desant.oddzial?.baza;
-    return `${b?.gotowa ? 'baza z nadajnikiem' : 'obóz'} i patrol · czeka na rozkaz · ${czlonkowie().length} w grupie${b && !b.gotowa ? ` · budowa bazy przerwana (${Math.floor(b.postep * 100)}%)` : ''}`; }
+    return `${b?.gotowa ? 'baza z nadajnikiem' : 'obóz'} i patrol · czeka na rozkaz · ${czlonkowie().length} w grupie${((n) => (n ? `, ${n} odpoczywa w iglo` : ''))(czlonkowie().filter((z) => z.wNamiocie).length)}${b && !b.gotowa ? ` · budowa bazy przerwana (${Math.floor(b.postep * 100)}%)` : ''}`; }
   const n = rozkazDef(e.r.rodzaj)?.n || '';
   return `<b>${n}</b> · ` + { narada: 'narada', marsz: 'w marszu, na miejscu za ' + za(e.r.marsz_do), zadanie: (e.r.rodzaj === 'baza' ? 'stawia bazę, gotowa za ' : e.r.rodzaj === 'okop' ? 'kopie okopy, gotowe za ' : e.r.rodzaj === 'analiza' ? 'drużyny analizują obszar, koniec za ' : 'wykonuje, koniec za ') + za(e.r.do),
     trzyma: e.r.rodzaj === 'kryj' ? 'w ukryciu za osłonami' : e.r.rodzaj === 'okop' ? 'okopani, trzymają pozycje' : e.r.rodzaj === 'analiza' ? 'obszar przebadany, pilnują ' + (konsola.desant.oddzial?.baza?.gotowa ? 'nadajnika' : 'promu') : 'utrzymuje pozycje' }[e.etap]
@@ -2295,15 +2338,16 @@ function rysujEweb(g, sx, sy, kat) {
 // f: postęp budowy 0–1 (maszt rośnie, antena na końcu).
 // Okopy: pierścień worków z piaskiem wokół miejsca okopania; kopanie dokłada worki z postępem. Okopy z serwera zostają
 // w terenie, gdy grupa odejdzie (MECHANIKA.md 27); w demie jedno miejsce (od.okopLok).
-const OKOP_R = R_OBRONA + 1.6, OKOP_WORKI = 56;
+const OKOP_WORKI_M = 2.87;                              // odstęp worków; pierścień 1,6 m za kręgiem ludzi (przy bazie: wokół całej bazy)
 function workiOkopow() {
   const l = [], t = serwerTeraz();
   const okopy = ODDZIAL ? konsola.desant?.oddzial?.okopy || [] : od.okopLok ? [{ ...od.okopLok, postep: ogran((t - od.okopLok.od) / Math.max(1, od.okopLok.do - od.okopLok.od), 0, 1) }] : [];
   for (const o of okopy) {
     if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) continue;
-    const n = Math.ceil(OKOP_WORKI * ogran(o.postep, 0, 1));
+    const bz = bazaPrzy(o.x, o.y), [cx, cy] = bz ? srodekBazy(bz) : [o.x, o.y], R = (bz ? R_BAZA : R_OBRONA) + 1.6, ile = Math.round(2 * Math.PI * R / OKOP_WORKI_M);
+    const n = Math.ceil(ile * ogran(o.postep, 0, 1));
     for (let i = 0; i < n; i++) {
-      const a = (i / OKOP_WORKI) * 2 * Math.PI, x = o.x + Math.cos(a) * OKOP_R, y = o.y + Math.sin(a) * OKOP_R, h = wysokosc(x, y);
+      const a = (i / ile) * 2 * Math.PI, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, h = wysokosc(x, y);
       if (h > -0.3) l.push({ t: 'worek', x, y, h, a });
     }
   }
@@ -2768,7 +2812,7 @@ function miejsceAnalizy(z) {
   const a = konsola.analiza; if (!a) return null;
   const dr = grupySceny.get(grSim)?.druzyny || [...Array(DRUZYN).keys()];
   const i = Math.max(0, z.dr >= DRUZYN ? 0 : dr.indexOf(z.dr)), p = a[i] || a[0]; if (!p) return null;
-  const k = z.dr >= DRUZYN ? 12 + (z.nr % 3) : z.nr % 12, r = (z.sm ? 5 : 1.4) + Math.sqrt(k) * (z.sm ? 2 : 1.3), kat = k * 2.4;
+  const k = z.dr >= DRUZYN ? 12 + (z.nr % 3) : z.nr % 12, r = (z.sm ? 8 : 1.4) + Math.sqrt(k) * 2.2, kat = k * 2.4;
   for (const m of [1, 0.6, 0.3]) { const x = p.x + Math.cos(kat) * r * m, y = p.y + Math.sin(kat) * r * m; if (miejsceOk(x, y)) return [x, y]; }
   return [p.x, p.y];
 }
@@ -2861,7 +2905,7 @@ function nocNaEkranie(kx, ky, n) {
   if (ladownik) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
   { const bz = bazaTeraz(); if (bz) { swiatlo(bz.x, bz.y, wysokosc(bz.x, bz.y), 8 + 8 * bz.f, 0.9); for (const e of obozy().el) if (e.t === 'iglo') swiatlo(e.x + 3, e.y + 3, e.h, 8, 0.75); } }   // reflektory bazy
   for (const e of obozy().el) if (e.t === 'lampa') swiatlo(e.x, e.y, e.h, 16, 0.8);       // lampy obozów
-  for (const z of zolnierze) if (z.widoczny && !z.lokalny) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
+  for (const z of zolnierze) if (z.widoczny && !z.lokalny && !z.wNamiocie) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
   g.globalCompositeOperation = 'source-over';
   if (n < 1) { g.fillStyle = `rgba(255,110,40,${(1 - Math.abs(2 * n - 1)) * 0.14})`; g.fillRect(0, 0, W, H); }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(NOC_CV, 0, 0); ctx.restore();
@@ -3021,7 +3065,7 @@ function budynekNa(x, y, r) {
 function postacNa(x, y, r, ox, oy) {
   const blok = (px, py, rp) => { const d = Math.hypot(px - x, py - y); return d < r + rp && d < Math.hypot(px - ox, py - oy) - 1e-6; };
   for (const z of zolnierze) {
-    if (!z.widoczny || z.lokalny) continue;
+    if (!z.widoczny || z.lokalny || z.wNamiocie) continue;
     if (z.sm && blok(z.sm.x, z.sm.y, 1.1)) return true;
     if (!(z.jazda && z.sm) && blok(z.x, z.y, 0.45)) return true;
   }
@@ -3035,7 +3079,7 @@ function najblizej(x, y, R) {
     if (c) for (const o of c.obiekty) if (o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') m = Math.min(m, Math.hypot(o.x - x, o.y - y) - 0.4 * o.rozm);
     else if (o.t === 'budynek') m = Math.min(m, Math.hypot(Math.max(0, Math.abs(o.x - x) - o.a), Math.max(0, Math.abs(o.y - y) - o.b)));
   }
-  for (const z of zolnierze) if (z.widoczny && !z.lokalny) m = Math.min(m, Math.hypot(z.x - x, z.y - y));
+  for (const z of zolnierze) if (z.widoczny && !z.lokalny && !z.wNamiocie) m = Math.min(m, Math.hypot(z.x - x, z.y - y));
   return Math.max(0, m);
 }
 const OBEJSCIE = [0, 0.45, 0.9, 1.35];               // kąty prób obejścia (rad), w obie strony
@@ -3218,7 +3262,7 @@ function rysuj() {
   if (wrak && Math.hypot(wrak.jaskinia.x - kamera.x, wrak.jaskinia.y - kamera.y) < 200) lista.push({ t: 'jaskinia', x: wrak.jaskinia.x, y: wrak.jaskinia.y, h: wrak.jaskinia.h });
   if (gracz.maSmig && !desant.aktywny && !dowodzenie) lista.push({ t: 'smigacz', x: smig.x, y: smig.y });
   for (const z of zolnierze) {
-    if (!z.widoczny || z.lokalny) continue;
+    if (!z.widoczny || z.lokalny || z.wNamiocie) continue;
     if (z.sm) lista.push({ t: 'npcSmig', x: z.sm.x, y: z.sm.y, z });
     if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
     if (z.eweb === 1) { const ex = z.x + Math.cos(z.ewebKat) * 1.1, ey = z.y + Math.sin(z.ewebKat) * 1.1; lista.push({ t: 'eweb', x: ex, y: ey, h: wysokosc(ex, ey), kat: z.ewebKat }); }
@@ -3414,7 +3458,7 @@ const siec = {
   },
   prowadz(z, r, dt, teraz) {
     const m = r.st, wiek = Math.min(0.5, (teraz - r.odebrano) / 1000), k = Math.min(1, dt * 10);
-    z.zdalny = true; z.nick = r.nick; z.rola = r.rola; z.widoczny = true;
+    z.zdalny = true; z.wNamiocie = false; z.nick = r.nick; z.rola = r.rola; z.widoczny = true;
     const zbliz = (o, tx, ty) => { if (Math.hypot(tx - o.x, ty - o.y) > 40) { o.x = tx; o.y = ty; } else { o.x += (tx - o.x) * k; o.y += (ty - o.y) * k; } };
     if (z.sm) {
       const sm = z.sm;

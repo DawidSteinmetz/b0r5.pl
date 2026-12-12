@@ -14,7 +14,7 @@ const SUWAKI = {
   rozdz_os: ['Reaktor główny', 'moc dla osłon'], rozdz_bron: ['Reaktor główny', 'moc dla broni'], rozdz_sil: ['Reaktor główny', 'moc dla silników'],
   wklad_paliwa: ['Reaktor główny', 'moc rdzenia'],
   uzbr_max: ['Reaktor uzbrojenia', 'moc'], moc_przedni: ['Reaktor osłon', 'moc'], moc_zapas: ['Reaktor silników', 'moc'],
-  przydz_os: ['Stanowisko osłon', 'pobór mocy'],
+  przydz_os: ['Reaktor osłon', 'moc oddawaną osłonom'],
   pokr_dziob: ['Stanowisko osłon', 'osłonę dziobu'], pokr_rufa: ['Stanowisko osłon', 'osłonę rufy'], pokr_hangar: ['Stanowisko osłon', 'osłonę hangaru'],
   pokr_gora_l: ['Stanowisko osłon', 'osłonę górnej lewej burty'], pokr_gora_p: ['Stanowisko osłon', 'osłonę górnej prawej burty'],
   pokr_dol_l: ['Stanowisko osłon', 'osłonę dolnej lewej burty'], pokr_dol_p: ['Stanowisko osłon', 'osłonę dolnej prawej burty'],

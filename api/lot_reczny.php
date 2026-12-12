@@ -202,6 +202,10 @@ function lot_reczny_mapa(int $obiektId): ?array
         if (!lot_reczny_dostepny()) return null;
         try {
             $ids = polaczenie_bazy()->query('SELECT obiekt_id FROM okrety_lot_reczny WHERE v_kms > 0 OR v_cel_kms > 0 OR kurs_cel_deg IS NOT NULL'
+                // Skręt suwakami (manewrowe, trym) i otwarty ciąg: okręt rusza bez prędkości i kursu zadanego we wpisie — bez tego
+                // okno i mapa dostawały sam kurs co odczyt i obraz skakał.
+                . " OR obiekt_id IN (SELECT obiekt_id FROM okrety_nastawy WHERE (kod IN ('man_skret_l','man_skret_p','sil_max_l','sil_max_p','sil_srodek') AND wartosc > 0.000001)"
+                . " OR (kod = 'trym_odch' AND ABS(wartosc - 0.5) > 0.000001))"
                 . (lot_reczny_autopilot_dostepny() ? ' OR auto_od_utc IS NOT NULL' : ''))->fetchAll(PDO::FETCH_COLUMN);
         } catch (Throwable $e) { return null; }
         $teraz = czas_teraz();
@@ -346,10 +350,59 @@ function lot_reczny_blokada_tekst(array $g): string
     return "Blokada silników: okręt jest za blisko planety {$g[3]} i stoi do niej dziobem. Żeby opuścić bliską orbitę, zmień kąt — odwróć dziób od planety.";
 }
 
+// Porządek przed ruszeniem z mostka. Lot z mapy, który już się skończył, domyka się tutaj (dotąd robiła to dopiero mapa, a do
+// tego czasu mostek zerował ciąg przy każdym odczycie). Okręt w układzie bez planety i punktu dostaje daleką orbitę.
+function lot_reczny_domknij_lot(int $id, ?array $r): ?array
+{
+    static $trwa = false;
+    if (!$r || $trwa) return $r;
+    $trwa = true;
+    try {
+        $teraz = czas_teraz();
+        if ($r['lot_do_utc'] !== null && ($do = czas_z_utc((string) $r['lot_do_utc'])) <= $teraz && function_exists('floty_aktualizuj_loty')) {
+            floty_aktualizuj_loty();
+            if ($r['ostatnio_utc'] !== null && czas_z_utc((string) $r['ostatnio_utc']) < $do)
+                polaczenie_bazy()->prepare('UPDATE okrety_lot_reczny SET ostatnio_utc=? WHERE obiekt_id=?')->execute([czas_utc($do), $id]);
+            $r = lot_reczny_wiersz($id);
+        }
+        if ($r && $r['lot_do_utc'] === null && $r['planeta_id'] === null && $r['uklad_kx'] === null && $r['x'] !== null && !lot_reczny_w_skoku($id)
+            && ($pl = floty_planeta_w_punkcie((float) $r['x'], (float) $r['y']))) {
+            polaczenie_bazy()->prepare('UPDATE mapa_obiekty SET planeta_id=?' . (floty_orbita_dostepna() ? ', orbita_deg=COALESCE(orbita_deg, 0)' : '')
+                . (floty_nawigacja_dostepna() ? ", podejscie=COALESCE(podejscie, 'daleka')" : '') . ' WHERE id=?')->execute([$pl, $id]);
+            $r = lot_reczny_wiersz($id);
+        }
+    } catch (Throwable $e) {
+        if (function_exists('dziennik_bledow')) dziennik_bledow('lot_reczny_domknij_lot: ' . $e->getMessage());
+    } finally { $trwa = false; }
+    return $r;
+}
+
+// Okręt wykonuje rozkaz skoku (zwrot, dojście do punktu albo nadprzestrzeń).
+function lot_reczny_w_skoku(int $id): bool
+{
+    try {
+        $q = polaczenie_bazy()->prepare("SELECT 1 FROM mapa_rozkazy_skokow_jednostki WHERE obiekt_id=? AND status='w_nadprzestrzeni' LIMIT 1");
+        $q->execute([$id]);
+        return (bool) $q->fetchColumn();
+    } catch (Throwable $e) { return false; }
+}
+
+// Dlaczego silniki nie pociągną okrętu mimo ciągu (napis na pulpitach i odmowa) — null: pociągną. Blokada przy planecie ma własny napis.
+function lot_reczny_czemu_stoi(int $id, array $r, array $S, array $j): ?string
+{
+    if ($r['lot_do_utc'] !== null || $r['auto_od_utc'] !== null) return null;
+    if ($r['planeta_id'] === null && $r['uklad_kx'] === null)
+        return lot_reczny_w_skoku($id) ? 'Okręt jest w nadprzestrzeni albo przygotowuje skok — silniki podświetlne czekają.'
+            : 'Okręt jest w pustce między układami — silnikami podświetlnymi nigdzie nie doleci, potrzebny skok albo lot z mapy.';
+    if (bitwa_nast($j, 'blokada') >= 0.5) return 'Blokada grawitacyjna trzyma okręt — wyłącz ją na pulpicie grawitacji.';
+    if (bitwa_zas(['zasil' => lot_reczny_zasil($S, $j, $r['profil_klasy'] ?? null)], 'v') <= 1e-9) return 'Silniki bez mocy — L1: suwak silników i wkład paliwa albo reaktor P3.';
+    return null;
+}
+
 function lot_reczny_przelicz(int $id): void
 {
     $db = polaczenie_bazy();
-    $r = lot_reczny_wiersz($id);
+    $r = lot_reczny_domknij_lot($id, lot_reczny_wiersz($id));
     if (!$r || $r['ostatnio_utc'] === null) return;
     $teraz = czas_teraz();
     $od = czas_z_utc((string) $r['ostatnio_utc']);
@@ -1022,9 +1075,14 @@ function lot_reczny_do_widoku(array $widok, int $obiektId): array
             // sterownik autopilota w km i km/s (przewidywana trasa na ekranie układu, js/rdzen/autopilot.js)
             'ap' => lot_reczny_autopilot_p(lot_reczny_parametry($Sr, $jr, $r, false)),
             'tempo' => function_exists('zegar_tempo') ? zegar_tempo(zegar_swiata()) : 1.0];
+        // Stan jest z pełnej sekundy: ile sekund świata minęło od niej do wysłania (tablet zaczyna dorysowywać od właściwej chwili).
+        $mikro = microtime(true);
+        $j['ruch']['wiek_s'] = round((zegar_swiata() ? fmod($mikro, 1.0) : max(0.0, min(3.0, $mikro - $teraz))) * $j['ruch']['tempo'], 3);
+        if ($r['planeta_id'] === null && $r['uklad_kx'] !== null && $r['x'] !== null) $j['ruch']['kordon'] = kordon_dla_mapy((float) $r['x'], (float) $r['y'], $teraz);
     } catch (Throwable $e) { $j['ruch'] = null; }
     $j['lot'] = ['autopilot' => $r['lot_do_utc'] !== null || $auto !== null, 'orbita' => $r['planeta_id'] !== null,
         'uklad_km' => $r['uklad_kx'] !== null ? [(float) $r['uklad_kx'], (float) $r['uklad_ky']] : null, 'blokada_planety' => null];
+    try { [$Ss, $js] = lot_reczny_stan($obiektId, $teraz); $j['lot']['stoi'] = lot_reczny_czemu_stoi($obiektId, $r, $Ss, $js); } catch (Throwable $e) { }
     if ($r['lot_do_utc'] === null && $auto === null) try { $j['lot']['blokada_planety'] = lot_reczny_blokada_planety($obiektId, $r, $teraz)[3] ?? null; } catch (Throwable $e) { }
     // Lot z mapy: suwaki, przełączniki, prędkość i kurs na pulpitach według trasy obliczonej przez komputer.
     $prog = null;
@@ -1444,6 +1502,12 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
         if ($v > 0 && preg_match('/^(sil_|trym_|man_|nav_man_|katdysz_|dysza_|przechyl|sync_nav_|sync_man_|sync_gl_)/', $k)
             && ($rl = lot_reczny_wiersz($obiektId)) && $rl['lot_do_utc'] !== null && czas_z_utc((string) $rl['lot_do_utc']) > $teraz)
             return ['odmowa' => 'Okręt leci trasą z mapy i prowadzi go komputer. Stery przejmiesz przez AWARYJNY STOP, ZATRZYMAJ albo rozkaz kursu.'];
+        // Pustka między układami: ciąg i tak by spadł przy następnym odczycie — lepiej od razu powiedzieć dlaczego.
+        if ($v > 0 && str_starts_with($k, 'sil_') && ($rp = lot_reczny_domknij_lot($obiektId, lot_reczny_wiersz($obiektId))) && $rp['lot_do_utc'] === null
+            && $rp['planeta_id'] === null && $rp['uklad_kx'] === null) {
+            [$Sp, $jp] = lot_reczny_stan($obiektId, $teraz);
+            if ($txt = lot_reczny_czemu_stoi($obiektId, $rp, $Sp, $jp)) return ['odmowa' => $txt];
+        }
         // Silniki główne na bliskiej orbicie dziobem do planety — nie ruszą (ciąg można tylko zmniejszyć).
         if (in_array($k, ['sil_max_l', 'sil_max_p', 'sil_srodek'], true) && $v > (okret_nastawy($obiektId)[$k] ?? BITWA_NASTAWY[$k] ?? 0) + 1e-6
             && ($rb = lot_reczny_wiersz($obiektId)) && $rb['lot_do_utc'] === null && ($bl = lot_reczny_blokada_planety($obiektId, $rb, $teraz)))

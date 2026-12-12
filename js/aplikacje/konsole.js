@@ -69,10 +69,9 @@ const RYSUNKI = {
   ISD_I: { href: new URL('../../assets/sylwetki/isd_i.png', import.meta.url).href, maly: new URL('../../assets/sylwetki/isd_i_maly.png', import.meta.url).href, proporcja: 584 / 1047 },
   MC80: { href: new URL('../../assets/sylwetki/mc80.png', import.meta.url).href, maly: new URL('../../assets/sylwetki/mc80_maly.png', import.meta.url).href, proporcja: 383 / 1008 },
 };
-let licznikFiltrow = 0;
 function zabarwienie(kolor) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(kolor.slice(i, i + 2), 16) / 255);
-  const id = 'barwa' + (++licznikFiltrow);
+  const id = 'barwa-' + kolor.replace(/\W/g, '');   // stały: rysunek bez zmian nie różni się od poprzedniego
   const f = svg('filter', { id, 'color-interpolation-filters': 'sRGB' });
   const w = (c) => `${(c * 0.3).toFixed(3)} ${(c * 0.59).toFixed(3)} ${(c * 0.11).toFixed(3)} 0 0`;
   f.append(svg('feColorMatrix', { type: 'matrix', values: `${w(r)} ${w(g)} ${w(b)} 0 0 0 1 0` }));
@@ -758,6 +757,11 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
   tempo = st.tempo, maska = 0, strefy = [], zmarszczki = [], wiazkaWl = true, linie = [], bolty = true, luki = []  }) {
   const P = 200;
   const sk = (P - 6) / zasieg;
+  // Okręt w ruchu poza bitwą (js/aplikacje/mostek_ruch.js): ekran rysuje się na nowo do 20×/s ze stanem przewidzianym na teraz.
+  // Wtedy bez animacji SVG (każde przerysowanie zaczynało je od nowa — wiązka i kontakty mrugały, a ruch liczył się dwa razy)
+  // i bez rozmycia (najdroższe w malowaniu).
+  const klatki = !!s._klatki;
+  if (klatki) st = { ...st, ruchStoi: true, wiazkaStoi: true };
   // Środek w ruchu (klucz na telefonie, eskadra, okręt): ekran startuje z pozycji przewidzianej na teraz, a cały „świat”
   // przesuwa się przeciwnie do toru środka (animateMotion) — środek stoi, otoczenie płynie, bez skoku co odczyt.
   const dtS = !st.ruchStoi && srodek.v && s._odebrano ? Math.min(10, (Date.now() - s._odebrano) / 1000) : 0;
@@ -794,7 +798,7 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
     const x = px(srodek.x + dx * f), y = py(srodek.y + dy * f), r = poza ? 7 : Math.max(4, z.r * sk);
     const g = svg('g', { opacity: z.slaba ? 0.45 : 0.9 });
     for (const m of [1, 0.66, 0.33]) g.append(svg('circle', { cx: x, cy: y, r: r * m, fill: 'none', stroke: '#c99bff', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }));
-    g.append(svg('animate', { attributeName: 'opacity', values: z.slaba ? '0.45;0.15;0.45' : '0.9;0.4;0.9', dur: '2s', repeatCount: 'indefinite' }));
+    if (!klatki) g.append(svg('animate', { attributeName: 'opacity', values: z.slaba ? '0.45;0.15;0.45' : '0.9;0.4;0.9', dur: '2s', repeatCount: 'indefinite' }));
     if (!poza) g.append(svg('text', { x: x + r + 3, y: y + 4, fill: '#d9c2ff', 'font-size': 10 }, z.opis));
     else {
       // podpis do środka ekranu (od krawędzi), wyśrodkowany: opis i odległość w dwóch wierszach
@@ -822,21 +826,21 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
   // za nią rozmyta smuga zanikającej poświaty. Kontakty rozbłyskują, gdy wiązka nad nimi przechodzi, i przygasają.
   const katDeg = ((zegar(st) % tempo) / tempo) * 360;
   const R = zasieg * sk;
-  const idRozmycia = 'rozmycie' + Math.random().toString(36).slice(2, 9);
+  const idRozmycia = 'rozmycie-radaru', rozmycie = klatki ? {} : { filter: `url(#${idRozmycia})` };
   const filtr = svg('filter', { id: idRozmycia, x: '-20%', y: '-20%', width: '140%', height: '140%' });
   filtr.append(svg('feGaussianBlur', { stdDeviation: 2.2 }));
   const defs = svg('defs');
   defs.append(filtr);
   e.append(defs);
   const wiazka = svg('g', wiazkaWl ? {} : { display: 'none' });
-  const smuga = svg('g', { filter: `url(#${idRozmycia})` });
+  const smuga = svg('g', rozmycie);
   const PLASTRY = 20, KROK = 3; // 20 plastrów po 3° = 60° poświaty za wiązką
   for (let i = PLASTRY - 1; i >= 0; i--) {
     const a0 = rad(-(i + 1) * KROK), a1 = rad(-i * KROK);
     smuga.append(svg('path', { d: `M${P} ${P} L${P + R * Math.sin(a0)} ${P - R * Math.cos(a0)} A${R} ${R} 0 0 1 ${P + R * Math.sin(a1)} ${P - R * Math.cos(a1)}Z`,
       fill: '#4de2c9', 'fill-opacity': (0.26 * (1 - i / PLASTRY) ** 2).toFixed(3) }));
   }
-  wiazka.append(smuga, svg('line', { x1: P, y1: P, x2: P, y2: P - R, stroke: 'rgba(160,255,240,.9)', 'stroke-width': 2, filter: `url(#${idRozmycia})` }),
+  wiazka.append(smuga, svg('line', { x1: P, y1: P, x2: P, y2: P - R, stroke: 'rgba(160,255,240,.9)', 'stroke-width': 2, ...rozmycie }),
     svg('line', { x1: P, y1: P, x2: P, y2: P - R, stroke: 'rgba(160,255,240,.9)', 'stroke-width': 1 }));
   if (st.wiazkaStoi) wiazka.setAttribute('transform', `rotate(${katDeg} ${P} ${P})`);
   else wiazka.append(svg('animateTransform', { attributeName: 'transform', type: 'rotate', from: `${katDeg} ${P} ${P}`, to: `${katDeg + 360} ${P} ${P}`,
@@ -864,7 +868,7 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
     if (tory && !o.statyczny) {
       // Zanikający, rozmyty ogon za kontaktem (tylko obraz na bieżąco — echo nie zdradza ruchu między przejściami wiązki).
       const sl = (st.slady.get(id) || []).slice(-16);
-      const ogon = svg('g', { filter: `url(#${idRozmycia})` });
+      const ogon = svg('g', rozmycie);
       for (let i = 1; i < sl.length; i++) {
         const f = i / (sl.length - 1);
         ogon.append(svg('line', { x1: px(sl[i - 1][0]), y1: py(sl[i - 1][1]), x2: px(sl[i][0]), y2: py(sl[i][1]), stroke: kolor,
@@ -887,10 +891,11 @@ function ekranPlot(s, st, { zasieg, srodek, pierscienie, hz = false, wybierz = n
       opisy.append(svg('animateMotion', { path: sciezka, dur: '10s', fill: 'freeze' }));
     }
     // Poświata echa: pełna jasność, gdy wiązka przechodzi nad kontaktem, potem zanik do następnego obrotu.
-    if (!jestSrodkiem && o.statyczny && !st.wiazkaStoi) {
+    if (!jestSrodkiem && o.statyczny && (klatki || !st.wiazkaStoi)) {
       const namiar = ((Math.atan2(x - P, P - y) * 180) / Math.PI + 360) % 360;
       const odPrzejscia = (((katDeg - namiar) % 360) + 360) % 360 / 360 * tempo;
-      miejsce.append(svg('animate', { attributeName: 'opacity', values: '1;0.3', keyTimes: '0;1', dur: `${tempo}s`, begin: `-${odPrzejscia.toFixed(2)}s`, repeatCount: 'indefinite' }));
+      if (klatki) miejsce.setAttribute('opacity', (1 - 0.7 * odPrzejscia / tempo).toFixed(2));
+      else miejsce.append(svg('animate', { attributeName: 'opacity', values: '1;0.3', keyTimes: '0;1', dur: `${tempo}s`, begin: `-${odPrzejscia.toFixed(2)}s`, repeatCount: 'indefinite' }));
     }
     // obrót: przy animacji po torze ikona ustawia się wzdłuż toru (oś +x), więc dziób (−y) obracamy o 90°
     const obrot = svg('g', { transform: `rotate(${sciezka ? 90 : teraz.kurs})` });
@@ -1363,10 +1368,10 @@ function reaktory(s, st, akcje) {
     // zakresy: reaktor uzbrojenia (min — produkcja wymuszona, maks. — górna granica), generator mocy (udział rdzenia w puli)
     'suwak: maksymalna moc reaktora pomocniczego uzbrojenia': n.zakres('uzbr_max', 'uzbr_min', 'uzbrojenie maks.', 'min.'),
     'suwak: maksymalne obciążenie głównego generatora mocy': n.zakres('gen_max', 'gen_min', 'generator maks.', 'min.'),
-    'suwak: przydział mocy dla turbolaserów': n.suwak('przydz_tl', 'turbolasery', procent('przydz_tl', 20)),
+    'suwak: przydział mocy dla turbolaserów': n.suwak('przydz_tl', 'dopalanie turbolaserów (do 50% norma)'),
     'suwak: przydział mocy dla dział jonowych': n.suwak('przydz_jon', 'działa jonowe', procent('przydz_jon', 10)),
-    'suwak: przydział mocy dla silników jonowych': n.suwak('przydz_sil', 'silniki jonowe', procent('przydz_sil', 15)),
-    'suwak: przydział mocy dla osłon': n.suwak('przydz_os', 'osłony (limit)', procent('przydz_os', 100)),
+    'suwak: przydział mocy dla silników jonowych': n.suwak('przydz_sil', 'dopalanie silników (do 50% norma)'),
+    'suwak: przydział mocy dla osłon': n.suwak('przydz_os', 'moc reaktora P2 oddawana osłonom'),
     'suwak: przydział mocy dla hipernapędu': n.suwak('przydz_hiper', 'hipernapęd', procent('przydz_hiper', 10)),
     'suwak: moc przedniego reaktora pomocniczego': n.suwak('moc_przedni', 'moc przedniego', procent('moc_przedni', 20)),
     'suwak: moc zapasowego reaktora silników': n.suwak('moc_zapas', 'moc zapasowego', procent('moc_zapas', 20)),

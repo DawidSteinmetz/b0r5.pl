@@ -60,16 +60,44 @@ export function sterLokalny(id, l, p) {
 // Zmiana skrętu względem odczytu sprzed `wiekOdczytuS` sekund realnych: { odS — po ilu sekundach świata od odczytu,
 // trym — nowy trym (°/s, jak serwer: trym odchylenia + manewrowe) } albo null. r: parametry ruchu z serwera
 // (obrot, ml, mp, blokada, trym, man; autopilot — trym już bez manewrowych).
-export function skretLokalny(id, r, wiekOdczytuS, tempo = 1) {
+// wiekPytaniaS — ile sekund temu wysłano pytanie o ten odczyt (zmiana po nim jeszcze się w odczycie nie znalazła).
+export function skretLokalny(id, r, wiekOdczytuS, tempo = 1, wiekPytaniaS = wiekOdczytuS) {
   const z = id != null ? STER_LOKALNY.get(Number(id)) : null;
   if (!z || !r) return null;
   const wiekZmiany = (Date.now() - z.real) / 1000;
   if (wiekZmiany > 20) { STER_LOKALNY.delete(Number(id)); return null; }
-  if (wiekZmiany >= wiekOdczytuS) return null;          // odczyt serwera jest nowszy — już ją zawiera
+  if (wiekZmiany >= wiekPytaniaS) return null;          // odczyt serwera jest nowszy — już ją zawiera
   const man = r.blokada ? 0 : ((r.obrot || 0) / 60) * (z.p * (r.mp ?? 1) - z.l * (r.ml ?? 1));
   const baza = r.autopilot ? (r.trym || 0) : (r.trym || 0) - (r.man || 0);
-  return { odS: (wiekOdczytuS - wiekZmiany) * tempo, trym: baza + man };
+  return { odS: Math.max(0, wiekOdczytuS - wiekZmiany) * tempo, trym: baza + man };
 }
+
+// Łagodne przejście na nowy odczyt serwera. Serwer liczy w pełnych sekundach, a odpowiedź idzie przez sieć raz krócej, raz
+// dłużej, więc świeży odczyt trochę się różni od miejsca, do którego doszedł obraz — bez tego kurs i położenie przeskakiwały
+// co odczyt. Różnica znika płynnie w `ms`; większa niż `maks` (prawdziwa zmiana, nie poprawka) — od razu.
+// zrodlo — obiekt odczytu (nowy odczyt = nowy obiekt), kat — wartość w stopniach.
+const LAGODZENIE = new Map();
+let lagodzenieDo = 0;
+export function lagodz(klucz, zrodlo, wart, { kat = false, maks = Infinity, ms = 1200 } = {}) {
+  const t = performance.now(), w = LAGODZENIE.get(klucz);
+  if (!Number.isFinite(wart)) return wart;
+  if (!w || t - w.t > 2000) {
+    if (LAGODZENIE.size > 300) LAGODZENIE.clear();
+    LAGODZENIE.set(klucz, { zrodlo, odchyl: 0, od: t, byl: wart, t });
+    return wart;
+  }
+  if (w.zrodlo !== zrodlo) {
+    const d = kat ? norm180r(w.byl - wart) : w.byl - wart;
+    w.odchyl = Math.abs(d) <= maks ? d : 0;
+    w.od = t; w.zrodlo = zrodlo;
+    if (Math.abs(w.odchyl) > 1e-9) lagodzenieDo = Math.max(lagodzenieDo, t + ms);
+  }
+  const x = Math.min(1, (t - w.od) / ms), wynik = wart + w.odchyl * (1 - x * x * (3 - 2 * x));
+  w.byl = wynik; w.t = t;
+  return kat ? ((wynik % 360) + 360) % 360 : wynik;
+}
+// Czy któreś przejście jeszcze trwa (pętla klatek nie może wtedy stanąć w połowie).
+export const trwaLagodzenie = () => performance.now() < lagodzenieDo + 100;
 
 // Różnica ciągu burt skręca tylko lekko (jak api/bitwa_silnik.php BITWA_SKRET_ROZNICY); manewrowe są w r.trym.
 const SKRET_ROZNICY = 0.1;

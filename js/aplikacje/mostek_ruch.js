@@ -4,7 +4,8 @@
 // z różnicy ciągu burt i silniki manewrowe (trym). Jednostki bitwy (1 = SKALA_KM km), czas świata = realny × tempo.
 // Następny odczyt z serwera zastępuje przewidywanie.
 
-import { skretLokalny } from '../rdzen/orbity.js';
+import { skretLokalny, lagodz, trwaLagodzenie } from '../rdzen/orbity.js';
+import { wStudni, vKordonu } from '../rdzen/kordon.js';
 
 const SKALA_KM = 10000;
 const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -20,6 +21,7 @@ const ruchJ = (j) => j?.ruch || null;
 export function stanRuchomy(s) {
   const j = s?.jednostki?.[0], r = ruchJ(j);
   if (!j || !r || !s.realny) return false;
+  if (trwaLagodzenie()) return true;
   if (j.prognoza) return true;
   if (Math.abs(r.cel - j.v) > 1e-9 || j.v > 0 || Math.abs(r.trym) > 1e-9) return true;
   if (j.kurs_cel != null && Math.abs(norm180(j.kurs_cel - j.kurs)) > 1e-6) return true;
@@ -36,7 +38,8 @@ function zPrognozy(p, T) {
 }
 
 // Stan po dt sekundach realnych od odczytu (kopia — odczyt zostaje nietknięty).
-export function przewidzStan(s, dtReal) {
+// dtPytania — sekundy od wysłania pytania o ten odczyt (skręt zmieniony później jeszcze się w nim nie znalazł).
+export function przewidzStan(s, dtReal, dtPytania = dtReal) {
   const j0 = s?.jednostki?.[0], r = ruchJ(j0);
   if (!j0 || !r || !s.realny || !(dtReal > 0)) return s;
   const T = Math.min(MAKS_S, dtReal) * (r.tempo ?? 1);
@@ -49,8 +52,11 @@ export function przewidzStan(s, dtReal) {
   // i ani stopnia dalej. Bez autopilota kurs zadany prowadzi komputer steru.
   let auto = !!r.autopilot;
   // skręt zmieniony suwakiem na tym tablecie po odczycie (js/rdzen/orbity.js): od tej chwili nowy trym, ster ręczny
-  const lok = skretLokalny(j.id, { ...r, autopilot: false }, dtReal, r.tempo ?? 1);   // j.ruch.trym zawiera manewrowe także pod autopilotem
+  const lok = skretLokalny(j.id, { ...r, autopilot: false }, dtReal, r.tempo ?? 1, dtPytania);   // j.ruch.trym zawiera manewrowe także pod autopilotem
   const prog = j.prognoza?.n?.length > 1 && (j.prognoza.silniki || !lok) ? j.prognoza : null;   // ręka na suwaku skrętu kończy kurs zadany
+  // kordon grawitacyjny: w studni ciała prędkość najwyżej ślimacza, jak na serwerze — bez tego prędkość rosła między
+  // odczytami i co odczyt spadała skokiem
+  const k0 = r.kordon ? j.lot?.uklad_km : null, vK = vKordonu(r.kordon) / SKALA_KM;
   for (let i = 0; i < kroki; i++) {
     if (prog) {
       const p = zPrognozy(prog, (i + 1) * dt), kr = (p.kurs * Math.PI) / 180;
@@ -68,7 +74,9 @@ export function przewidzStan(s, dtReal) {
       kurs = norm180(kurs + Math.max(-zw, Math.min(zw, d)));
       if (Math.abs(norm180(kc - kurs)) < 1e-6) { kurs = kc; kc = null; }
     }
-    v += Math.max(-r.a * dt, Math.min(r.a * dt, r.cel - v));
+    const studnia = k0 && wStudni(k0[0] + dx * SKALA_KM, k0[1] + dy * SKALA_KM, r.kordon), cel = studnia ? Math.min(r.cel, vK) : r.cel;
+    if (studnia) v = Math.min(v, vK);
+    v += Math.max(-r.a * dt, Math.min(r.a * dt, cel - v));
     const omega = (v > 0 ? (r.skret_roznicy ?? 0.1) * r.roznica * (r.obrot / 60) * Math.min(1, (2 * v) / Math.max(1e-12, r.v_maks)) : 0) + (poZmianie ? lok.trym : r.trym);
     const krok = omega * dt, doCelu = auto && kc != null ? norm180(kc - kurs) : null;
     if (doCelu != null && Math.abs(doCelu) < 1e-9) kurs = kc;   // na kursie — stoi
@@ -108,4 +116,15 @@ export function przewidzStan(s, dtReal) {
     if (j.autopilot && tr?.length > 1) j.autopilot = { ...j.autopilot, km: Math.round(Math.hypot(tr[tr.length - 1][0], tr[tr.length - 1][1])) };
   }
   return wynik;
+}
+
+// Stan do narysowania: przewidywanie, w które nowy odczyt serwera wchodzi łagodnie (kurs, prędkość) zamiast skokiem.
+export function plynnyStan(s, dtReal, dtPytania = dtReal) {
+  const p = przewidzStan(s, dtReal, dtPytania), j = p?.jednostki?.[0];
+  if (!j || !s.realny) return p;
+  const w = { ...p, _klatki: stanRuchomy(s) };   // ekrany rysowane co klatkę — bez własnych animacji (konsole.js ekranPlot)
+  const kurs = lagodz(`pulpit|${j.id}|kurs`, s, j.kurs, { kat: true, maks: 25 });
+  const v = lagodz(`pulpit|${j.id}|v`, s, j.v);
+  if (Math.abs(norm180(kurs - j.kurs)) < 0.005 && Math.abs(v - j.v) < 1e-9) return w;
+  return { ...w, jednostki: [{ ...j, kurs: Math.round(kurs * 100) / 100, v: Math.max(0, v) }, ...w.jednostki.slice(1)] };
 }

@@ -21,7 +21,7 @@
 // Podgląd nowego mostka ISD bez serwera: udawany okręt (nastawy, moc rdzenia), rozkazy zmieniają stan lokalnie.
 import { scenaISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD, pulpitISD } from '../../../js/aplikacje/mostek_isd.js';
 import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
-import { przewidzStan } from '../../../js/aplikacje/mostek_ruch.js';
+import { plynnyStan } from '../../../js/aplikacje/mostek_ruch.js';
 
 const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, kurs_cel: 45, v: 0.15, v_cel: 0.2, v_maks: 5.666, obrot_deg_min: 30, ster: true, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
   nastawy: { alarm: 0, alarm_mysl: 0, sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 0, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2, moc_przedni: 0, moc_przedni_1: 0, moc_przedni_2: 0, jon_moc: 0.6, jon_hz_p: 0.5, moc_zapas: 0 }, wzmocnienia: {},
@@ -94,7 +94,7 @@ function rysuj() {
   pasek.replaceChildren(...[...OBCHOD_ISD, ...MYSLIWCE_ISD].map((x) => Object.assign(document.createElement('button'),
     { textContent: x.replace('Eskadra ', 'E').replace('Klucz ', 'K'), title: pulpitISD(x).nazwa, className: x === id ? 'aktywna' : '', onclick: () => { id = x; rysuj(); } })));
   // ?klatki=1 — jak mostek: stan przewidziany na teraz z ostatniego „odczytu” (co 6 s), przerysowanie co 50 ms
-  const sp = klatki ? przewidzStan(s, (performance.now() - odczytT) / 1000) : s;
+  const sp = klatki ? plynnyStan(s, (performance.now() - odczytT) / 1000) : s;
   const el = scenaISD({ id, s: sp, st, akcje, zmien });
   const m = document.getElementById('miejsce');
   if (m.firstChild !== el) m.replaceChildren(el);

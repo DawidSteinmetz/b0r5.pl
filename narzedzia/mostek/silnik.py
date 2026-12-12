@@ -727,12 +727,13 @@ def zasilanie(stan, tik, j):
     os_gen = os
     for s in SEKTORY: os += 4 * w(s) + 2 * n('pokr_' + s)
     for k in SYNC_OSLON: os += n(k)
-    os_dozw = min(os, 100 * n('przydz_os'))
-    tl = 20 * n('przydz_tl') * ((tempo_ognia(j, 'l') + tempo_ognia(j, 'p')) / 2) + 5 * (w('burta_l') + w('burta_p'))
+    # Suwaki P1 (turbolasery) i P3 (silniki) tylko dopalają ponad normę: mocy danej przez L1 nie odcinają
+    prz_tl, prz_sil = max(0.5, n('przydz_tl')), max(0.5, n('przydz_sil'))
+    tl = 20 * prz_tl * ((tempo_ognia(j, 'l') + tempo_ognia(j, 'p')) / 2) + 5 * (w('burta_l') + w('burta_p'))
     for c in WZM_BRONI: tl += 4 * w(c)
     tl += 2 * (n('sync_tl_os_l') + n('sync_tl_os_p'))
     jon = 10 * n('przydz_jon') * (0.5 + n('jon_moc'))
-    sil = 15 * n('przydz_sil')
+    sil = 15 * prz_sil
     for c in WZM_SILNIKOW: sil += 3 * w(c)
     podst = koszt_sensorow(j.get('zasieg_sensorow', 1000)) + 10 * n('przydz_hiper') + 3 * n('sync_przedni_pr') + 4 * n('pole_komory')
     podst += 4 * (n('radar_moc') - 0.5) + 4 * (n('sens_nad') - 0.5) - 2 * (1 - n('radar_aktywny')) - 2 * (1 - n('sens_aktywny')) + 6 * n('zaklocanie')
@@ -740,7 +741,8 @@ def zasilanie(stan, tik, j):
     moc_bl = min(max(n('blokada_moc'), n('blokada_min')), n('blokada_max'))
     podst += 10 * moc_bl * n('blokada') + 4 * (n('pole') - 0.5) + 4 * (n('grav_zasil') - 0.5) * (0.5 if n('sync_grav_reak') >= 0.5 else 1.0) + 10 * n('blokada_rez')
     podst = max(0.0, podst)
-    przel_sil, przel_podst = n('przel_sil_zapas') >= 0.5, n('przel_podst_przedni') >= 0.5
+    # przełączenie na reaktor, który stoi, nie działa — odbiorca zostaje na mocy z L1
+    przel_sil, przel_podst = n('przel_sil_zapas') >= 0.5 and zapas > 0, n('przel_podst_przedni') >= 0.5 and przedni > 0
     # reaktor uzbrojenia: najpierw baterie (produkcja w zakresie min…maks), nadwyżka do puli po synchronizacji z rdzeniem
     bron = tl + jon
     z_uzbr = max(min(bron, uzbr * n('uzbr_max')), uzbr * n('uzbr_min'))
@@ -754,12 +756,13 @@ def zasilanie(stan, tik, j):
     suma_fr = max(1.0, fr['os'] + fr['bron'] + fr['sil'])
     budz = {k: 0.9 * rdzen * fr[k] / suma_fr for k in fr}
     budz['podst'] = 0.1 * rdzen
-    if not przel_podst: budz['os'] += przedni   # P2 — reaktor osłon
+    # P2 — reaktor osłon dokłada się do mocy z L1; suwak przydz_os (P2) mówi, ile jego mocy idzie na osłony — mocy z L1 nie odcina
+    if not przel_podst: budz['os'] += przedni * n('przydz_os')
     if not przel_sil: budz['sil'] += zapas * (1.0 if n('sync_zapas_sil') >= 0.5 else 0.5)   # P3 — reaktor awaryjny silników
     if n('sync_uzbr_glowny') >= 0.5: budz['podst'] += z_uzbr - z_uzbr_bron
     pula = budz['os'] + budz['bron'] + budz['sil'] + budz['podst']
     # osłony biorą cały swój przydział (1 J osłony zatrzymuje 1 J bolta, ile — decyduje filtr Hz); pozostali tyle, ile potrzebują
-    pop = {'os': min(budz['os'], 100 * n('przydz_os')) if os > 0 else 0.0, 'bron': bron - z_uzbr_bron,
+    pop = {'os': budz['os'] if os > 0 else 0.0, 'bron': bron - z_uzbr_bron,
            'sil': 0.0 if przel_sil else sil, 'podst': 0.0 if przel_podst else podst}
     dost = {k: min(pop[k], budz[k]) for k in pop}
     reszta = sum(budz[k] - dost[k] for k in budz)
@@ -785,13 +788,13 @@ def zasilanie(stan, tik, j):
     f_sil = (min(1.0, zapas / sil) if sil > 0 else 1.0) if przel_sil else frac('sil')
     f_podst = (min(1.0, przedni / podst) if podst > 0 else 1.0) if przel_podst else frac('podst')
     zas_ = {'os': f_os, 'os_hz': os_hz, 'bron': f_bron, 'sil': f_sil, 'podst': f_podst, 'jon': 10 * n('przydz_jon') / 5 * f_bron,
-            'v': min(1.2, 15 * n('przydz_sil') / 7.5 * f_sil),
+            'v': min(1.2, 15 * prz_sil / 7.5 * f_sil),
             'zrodla': pula, 'zapotrzebowanie': pop['os'] + pop['bron'] + pop['sil'] + pop['podst'], 'uzyte': dost['os'] + dost['bron'] + dost['sil'] + dost['podst'],
             'pobor_os': dost['os'], 'pobor_bron': dost['bron'] + z_uzbr_bron, 'pobor_sil': dost['sil'], 'pobor_podst': dost['podst'],
             'budzet_os': budz['os'], 'budzet_bron': budz['bron'], 'budzet_sil': budz['sil'], 'budzet_podst': budz['podst'],
             'moc_W': rdzen / 100 * p['reaktor']['moc_W'], 'nom_W': p['reaktor']['moc_W']}
     for b in ('l', 'p'):
-        zas_['tl_' + b] = 20 * n('przydz_tl') / 10 * (1.0 if n('sync_uzbr_tl_' + b) >= 0.5 and z_uzbr > 0 else f_bron) * (1 + 0.1 * w('burta_' + b))
+        zas_['tl_' + b] = 20 * prz_tl / 10 * (1.0 if n('sync_uzbr_tl_' + b) >= 0.5 and z_uzbr > 0 else f_bron) * (1 + 0.1 * w('burta_' + b))
         zas_['oslona_' + b] = f_os * (1 + 0.08 * (n('sync_os_tl_' + b) + n('sync_os_pr_' + b))) * (1 + 0.1 * w('burta_' + b))
     j['zasil'] = zas_
     # ciepło rdzenia: rośnie przy wykorzystaniu > 85% i we wzmocnieniach, pole komory i synchronizacja z pomocniczymi je tłumią

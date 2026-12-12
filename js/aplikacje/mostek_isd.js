@@ -159,7 +159,9 @@ async function ustawCiag(j, akcje, z, f) {
   if (j.autopilot) return akcje.komunikat(AUTOPILOT_SILNIKI);
   CZEKA_CIAG[KLUCZ_CIAGU[z]] = { v: f, t: Date.now() };
   // przepustnica = ciąg: silnik pracuje od razu, okręt przyspiesza do prędkości z ciągu (bez osobnego rozkazu prędkości)
-  await akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: KLUCZ_CIAGU[z], wartosc: f, pulpit: 'Silniki' });
+  const wpis = CZEKA_CIAG[KLUCZ_CIAGU[z]], wynik = await akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: KLUCZ_CIAGU[z], wartosc: f, pulpit: 'Silniki' });
+  // odmowa — przycisk gaśnie od razu, a nie po 20 s
+  if (wynik?.ok === false && CZEKA_CIAG[KLUCZ_CIAGU[z]] === wpis) { delete CZEKA_CIAG[KLUCZ_CIAGU[z]]; akcje.odswiez(); }
 }
 function wiazaniaSilnikow() {
   const e = {};
@@ -249,7 +251,11 @@ function ekranSilnika(j, z) {
   const r = obciazenieSilnikow(j), naW = ['L', 'S', 'P'].map((x) => ciagSil(j, x)), maks = Math.max(...naW);
   const zad = j.autopilot || maks < 0.005 ? Math.max(r.cel, r.obc) : ciagSil(j, z);
   const udzial = maks >= 0.005 && !j.autopilot ? ciagSil(j, z) / maks : 1;
-  const biez = r.vMaks ? Math.min(1, r.obc * udzial) : Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
+  // Ciąg otwarty ręką: silnik pracuje od razu z tą mocą, jaką dostaje z L1 i P3 (prędkość rośnie powoli — pokazuje ją L4).
+  // Bez ciągu świeci hamowanie, a pod autopilotem — obciążenie z ruchu.
+  const reka = maks >= 0.005 && !j.autopilot, stoi = !!j.ruch?.blokada || !!j.lot?.blokada_planety || (j.zasil?.v ?? 1) <= 1e-9;
+  const biez = reka ? (stoi ? 0 : ciagSil(j, z) * Math.min(1, j.zasil?.sil ?? 1))
+    : r.vMaks ? Math.min(1, r.obc * udzial) : Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
   const mapa = j.prognoza?.silniki ? ciagSil(j, z) : null;   // lot z mapy: ciąg z prognozy trasy
   const K = 30, n = K * K, wl = Math.round((mapa ?? biez) * n), nast = Math.round((mapa ?? zad) * n), GORA = 0;
   const c = h('canvas', { width: K * 10, height: K * 10 }), g = c.getContext('2d');
@@ -1080,6 +1086,7 @@ function przeciagnij(el, isd, odczyt, podglad, koniec) {
     const b = el.getBoundingClientRect();
     let v = odczyt(ev0, ev0, b);
     isd.chwyt = true;
+    el.odcisk = null;   // uchwyt przesunięty ręką: następne przerysowanie ustawia go według stanu
     podglad(v);
     const ruch = (ev) => { v = odczyt(ev, ev0, b); podglad(v); };
     const pusc = () => {
@@ -1219,12 +1226,20 @@ function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, kl
 // Pismo na ekranach: jedna wielkość w pikselach pulpitu (ściana 3840 i telefon 1080 — ta sama liczba, bo pulpit skaluje się
 // cały). HTML — zmienna --f (CSS niżej), SVG — font-size w jednostkach viewBox przeliczony z rozmiaru rysunku na ekranie.
 const CZCIONKA_EKRANU = 34;
-function czcionkaSvg(tresc, px) {
-  for (const s of tresc.querySelectorAll('svg')) {
+// Zmierzony rozmiar zostaje w pamięci (CZCIONKI): kolejne klatki tego ekranu dostają go od razu, bez mierzenia układu strony.
+const CZCIONKI = new Map();
+const ustawPismo = (s, f) => { for (const t of s.querySelectorAll('text')) if (t.style.fontSize !== f) { t.style.fontSize = f; t.removeAttribute('font-size'); } };
+function czcionkaSvg(tresc, px, klucz) {
+  for (const [i, s] of [...tresc.querySelectorAll('svg')].entries()) {
+    const kl = `${klucz}|${i}|${s.getAttribute('viewBox')}`, zna = CZCIONKI.get(kl);
+    if (!s.isConnected) { if (zna) ustawPismo(s, zna.f); continue; }
+    if (zna && performance.now() - zna.t < 1000) { ustawPismo(s, zna.f); continue; }
     const vb = s.viewBox?.baseVal, w = s.clientWidth, hh = s.clientHeight;
     if (!vb?.width || !w || !hh) continue;
     const naJedn = Math.min(w / vb.width, hh / vb.height), f = `${(px / naJedn).toFixed(2)}px`;
-    for (const t of s.querySelectorAll('text')) if (t.style.fontSize !== f) { t.style.fontSize = f; t.removeAttribute('font-size'); }
+    if (CZCIONKI.size > 400) CZCIONKI.clear();
+    CZCIONKI.set(kl, { f, t: performance.now() });
+    ustawPismo(s, f);
   }
 }
 
@@ -1258,7 +1273,11 @@ function element(p, e, spec, isd, info, odswiez) {
       if (spec?.ekran) tresc.append(spec.ekran());
       else tresc.append(h('div.isd-tekst-ekranu.przygaszony', e.opis, h('div', { style: 'margin-top:10px;opacity:.7' }, e.nowe ? 'nowe · bez mechaniki' : 'bez mechaniki')));
       el.append(tresc);
-      if (tresc.querySelector('svg text')) requestAnimationFrame(() => czcionkaSvg(tresc, CZCIONKA_EKRANU / skala));
+      if (tresc.querySelector('svg text')) {
+        const kl = `${kluczL}|${b.w}x${b.h}`;
+        czcionkaSvg(tresc, CZCIONKA_EKRANU / skala, kl);
+        requestAnimationFrame(() => { if (tresc.isConnected) czcionkaSvg(tresc, CZCIONKA_EKRANU / skala, kl); });
+      }
       if (p.warstwy) {
         // ramka ekranu ze sprite'a (9-slice: narożniki stałe, boki rozciągane) nad treścią, ciemna szyba pod treścią
         const bw = Math.round(Math.min(b.w, b.h) * 0.094);
@@ -1566,7 +1585,9 @@ function budujScene(isd) {
   const blokada = h('div.isd-blokada', { role: 'status', hidden: true });
   function pokazBlokade({ s }, id) {
     const p = ['L3', 'L4', 'L6', 'P3'].includes(id) && s?.jednostki?.length ? wlasna(s)?.lot?.blokada_planety : null;
-    const tekst = p ? `BLOKADA SILNIKÓW · za blisko planety ${p} — odwróć dziób od planety, żeby opuścić bliską orbitę` : '';
+    const lot = ['L3', 'L4', 'P3'].includes(id) && s?.jednostki?.length ? wlasna(s) : null, n = lot?.nastawy || {};
+    const stoi = lot?.lot?.stoi && Math.max(n.sil_max_l || 0, n.sil_srodek || 0, n.sil_max_p || 0) > 0.005 ? lot.lot.stoi : '';
+    const tekst = !p ? stoi : `BLOKADA SILNIKÓW · za blisko planety ${p} — odwróć dziób od planety, żeby opuścić bliską orbitę`;
     if (blokada.textContent !== tekst) { blokada.textContent = tekst; blokada.hidden = !tekst; }
   }
   let alarmByl = '';
@@ -1755,12 +1776,16 @@ function budujScene(isd) {
     // wymiana wszystkiego co klatkę mrugała obrazkami i gubiła animacje przycisków.
     isd.spec = new Map(p.elementy.map((e) => [`${p.id}|${e.kod}`, spec[e.kod] || null]));
     const nowe = p.elementy.map((e) => element(p, e, spec[e.kod] || null, isd, pokazInfo, rysuj));
+    // Wygląd porównuje się z odciskiem z chwili narysowania, nie z żywym elementem: tłumacz dialektu (js/rdzen/dialekt.js)
+    // i dobór pisma zmieniają elementy już wstawione, więc po angielsku każdy był „inny” i cały pulpit (ok. 800 elementów
+    // i obrazków na sekundę) wymieniał się co klatkę — mrugał i zacinał.
+    for (const n of nowe) n.odcisk = n.outerHTML;
     const stare = plyta.children;
     if (stare.length === nowe.length + 1 && stare[nowe.length] === obud) {
       nowe.forEach((n, i) => {
         const o = stare[i];
-        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || !o.isEqualNode(n))) return o.replaceWith(n);
-        // isEqualNode nie porównuje zawartości canvasa: element zostaje, ale jego canvasy dostają nowy obraz
+        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || o.odcisk !== n.odcisk)) return o.replaceWith(n);
+        // odcisk nie obejmuje zawartości canvasa: element zostaje, ale jego canvasy dostają nowy obraz
         // (siatka żył — nowe dane do własnej animacji; inny canvas — przerysowanie)
         const cs = n.querySelectorAll('canvas');
         if (cs.length) o.querySelectorAll('canvas').forEach((c, k) => {

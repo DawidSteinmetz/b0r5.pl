@@ -4,7 +4,7 @@ import { api, odstep } from '../rdzen/api.js';
 import { nastawaPokladuISD } from '../rdzen/dzwiek_pokladu.js';
 import { konsola, KONSOLE, nowyStanKonsol, pulpityKlasy, oprawaPulpitu } from './konsole.js';
 import { scenaISD, OBCHOD_ISD, OBCHOD_PELNY, MYSLIWCE_ISD, pulpitISD } from './mostek_isd.js';
-import { przewidzStan, stanRuchomy } from './mostek_ruch.js';
+import { plynnyStan, stanRuchomy } from './mostek_ruch.js';
 // Ikonka doku „Nadaj uprawnienia” (klucz) — przydział załogi do pulpitów.
 // Nazwa stanowiska do wyświetlenia: pulpit ISD z nazwą (L1 · Reaktor główny), inne bez zmian.
 const nazwaStanowiska = (p) => (OBCHOD_ISD.includes(p) ? `${p} · ${pulpitISD(p)?.nazwa || p}` : p);
@@ -43,7 +43,8 @@ export default {
     let zamkniete = false;
     let kiosk = !!ctx.parametr?.stanowisko;
     const stanKonsol = nowyStanKonsol();
-    let odczytT = 0;           // performance.now() ostatniego odczytu stanu
+    let odczytT = 0;           // performance.now() chwili, z której jest ostatni odczyt stanu
+    let pytanieT = 0;          // performance.now() wysłania pytania o ten odczyt
     let klatka = null, licznikKlatek = 0;
     let strukturaMostka = '';
     let ramkaKiosku = null;
@@ -96,12 +97,21 @@ export default {
     // Pętla klatek: dorysowuje ruch między odczytami, tylko gdy coś się zmienia i karta jest widoczna.
     function startKlatek() {
       if (klatka) return;
-      klatka = setInterval(() => {
-        if (zamkniete || !aktywny || !stanOkretu || document.hidden || !stanRuchomy(stanOkretu)) return;
-        const isd = !!stanOkretu.stanowiska?.pelny && !kiosk && widokISD && !widokZalogi;
+      // Następna klatka po przerwie co najmniej 4× dłuższej niż samo rysowanie: na słabszym tablecie mniej klatek, ale bez
+      // zatykania dotyku i obrazu w oknie.
+      const krok = () => {
+        if (zamkniete) return;
+        const t0 = performance.now();
+        try { klatkaRysuj(); } finally { klatka = setTimeout(krok, Math.max(KLATKA_MS, Math.min(400, (performance.now() - t0) * 4))); }
+      };
+      const klatkaRysuj = () => {
+        if (!aktywny || !stanOkretu || document.hidden || !stanRuchomy(stanOkretu)) return;
+        // pulpity nowego mostka (dowódca i gracz na stanowisku) płynnie; stare konsole rzadziej
+        const isd = stanOkretu.stanowiska?.pelny ? !kiosk && widokISD && !widokZalogi : OBCHOD_ISD.includes(pulpitAktywny) || MYSLIWCE_ISD.includes(pulpitAktywny);
         if (!isd && ++licznikKlatek % Math.round(KLATKA_STARE_MS / KLATKA_MS)) return;
         rysujMostek(true);
-      }, KLATKA_MS);
+      };
+      klatka = setTimeout(krok, KLATKA_MS);
     }
     const widocznosc = () => { if (!document.hidden && aktywny && !zamkniete) odswiez(); };
     document.addEventListener('visibilitychange', widocznosc);
@@ -278,7 +288,7 @@ export default {
     function rysujMostek(klatka = false) {
       if (!stanOkretu || !aktywny) return;
       if (!klatka) zapamietaj();
-      const s = przewidzStan(stanOkretu, (performance.now() - odczytT) / 1000);
+      const s = plynnyStan(stanOkretu, (performance.now() - odczytT) / 1000, (performance.now() - pytanieT) / 1000);
       const st = stanOkretu.stanowiska || {};
       const dozwolone = st.pelny ? pulpity(stanOkretu) : (st.moje || []);
       if (!pulpitAktywny || !dozwolone.includes(pulpitAktywny)) pulpitAktywny = dozwolone[0] || null;
@@ -286,7 +296,7 @@ export default {
       const nowyIsd = isd && widokISD;
       // dowódca ISD: pulpity mostka, pod nimi pulpity pilotów (eskadry i klucze TIE, telefonowe)
       const zakladkaIsd = (n, napis, opis) => h('button' + (n === pulpitIsd ? '.aktywna' : ''), { title: opis, onclick: () => { pulpitIsd = n; rysujMostek(); } }, napis);
-      const pasek = nowyIsd ? h('div',
+      const pasek = klatka ? null : nowyIsd ? h('div',
         h('div.zakladki', OBCHOD_ISD.map((n) => zakladkaIsd(n, `${n} ${pulpitISD(n)?.nazwa || ''}`, pulpitISD(n)?.nazwa))),
         h('div.zakladki', MYSLIWCE_ISD.map((n) => zakladkaIsd(n, n.replace('Eskadra ', 'E').replace('Klucz ', 'K'), `${n} · ${pulpitISD(n)?.miejsce || ''}`))))
         : st.pelny && !kiosk ? h('div.zakladki', dozwolone.map((n) => h('button' + (n === pulpitAktywny ? '.aktywna' : ''), {
@@ -303,7 +313,7 @@ export default {
           try {
             const r = await api('mostek_rozkaz', { okret: aktywny.obiekt_id, ...dane });
             if (r.ok === false) wyczysc(komunikat).append(h('div.komunikat', r.odmowa));
-            else { wyczysc(komunikat); if (r.komunikat) komunikat.append(h('div.komunikat.ok', r.komunikat)); sygnaturaStanu = ''; await odswiez(); }
+            else { wyczysc(komunikat); if (r.komunikat) komunikat.append(h('div.komunikat.ok', r.komunikat)); sygnaturaStanu = ''; window.dispatchEvent(new Event('hololink-ruch')); await odswiez(); }
             return r;   // pulpit P4 czyta plan skoku z odpowiedzi
           } catch (e) { wyczysc(komunikat).append(blad(e)); }
         },
@@ -379,12 +389,17 @@ export default {
       if (!aktywny || wToku || zamkniete) return;
       wToku = true;
       try {
+        const pyt = performance.now();
         const { stan } = await api('mostek_stan', undefined, { okret: aktywny.obiekt_id });
+        // wiek_s: ile sekund świata minęło od pełnej sekundy, na którą serwer policzył stan (bez tego kurs cofał się do 1 s)
+        const ruch = stan?.jednostki?.[0]?.ruch, wiek = ruch?.wiek_s || 0, dotarlo = performance.now();
+        if (ruch) delete ruch.wiek_s;
         const sygnatura = JSON.stringify(stan);
         if (sygnatura !== sygnaturaStanu) {
           sygnaturaStanu = sygnatura;
           stanOkretu = stan;
-          odczytT = performance.now();
+          odczytT = dotarlo - (ruch?.tempo > 0 ? (wiek / ruch.tempo) * 1000 : 0) - Math.min(300, (dotarlo - pyt) * 0.3);
+          pytanieT = pyt;
           rysujMostek();
           startKlatek();
         }
@@ -428,7 +443,7 @@ export default {
       zapiszPamiec();
       zamkniete = true;
       clearTimeout(timer);
-      clearInterval(klatka);
+      clearTimeout(klatka);
       document.removeEventListener('visibilitychange', widocznosc);
       window.removeEventListener('pagehide', zapiszPamiec);
       oprawa.zniszcz();

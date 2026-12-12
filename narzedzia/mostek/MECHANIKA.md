@@ -633,9 +633,20 @@ przed opisem bilansu mocy wyżej.
 - **P1** (15) zasila broń, **P2** (20) osłony, **P3** (20) silniki: połowa mocy, a cała po „zasil środkowy silnik”.
 - **Osłony bez mocy gasną.** Dostarczona moc wyznacza, ile Hz utrzymują generatory (`zasil.os_hz`); przy 0% z L1 i stojącym
   P2 — 0 Hz. W alarmie P2 utrzyma osłony mimo 0% z L1.
+- **Suwaki na P1–P3 nie odcinają mocy z L1.** „Moc P2 oddawana osłonom” (`przydz_os`) dzieli tylko moc P2. Przydział
+  turbolaserów (P1) i silników (P3) do 50% to norma, wyżej — dopalanie (silniki do 120%). Przełączenie odbiorcy na reaktor,
+  który stoi (np. „SILNIKI → ZAPAS” bez alarmu), nic nie zmienia: odbiorca zostaje na L1.
 - **Broń bez mocy milczy** (turbolasery, jony, działka). „Zasil baterię” z P1 działa tylko, gdy P1 pracuje.
 - **Silniki i manewrowe** słabną z mocą, także w zwykłym locie; bez mocy okręt hamuje, a autopilot odmawia startu.
 - Okręty prowadzone przez komputer walczą w czerwonym alarmie. Nastawy okrętu przechodzą do bitwy.
+
+### Ruch i obraz między odczytami [U, 12.12.2026]
+
+- Serwer dosyła parametry ruchu okna i mapy także okrętowi, który tylko kręci się silniczkami albo ma otwarty ciąg
+  (`lot_reczny_mapa`). Stan jest z pełnej sekundy — `ruch.wiek_s` mówi, ile czasu minęło od niej.
+- Nowy odczyt wchodzi łagodnie przez 1,2 s (`lagodz`, js/rdzen/orbity.js), bez przeskoku kursu, prędkości i miejsca.
+- Element pulpitu wymienia się tylko, gdy zmienił się jego wygląd (`odcisk`); tłumaczenie na Basic się nie liczy.
+- Gdy ciąg jest otwarty, a okręt stoi (pustka między układami, blokada grawitacyjna, brak mocy), pulpit pisze dlaczego (`lot.stoi`).
 
 ### Meldunki stanowisk [U, na próbę, 12.12.2026]
 

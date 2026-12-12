@@ -861,12 +861,14 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $osGen = $os;
     foreach (BITWA_SEKTORY as $s) $os += 4 * $w($s) + 2 * $n('pokr_' . $s);
     foreach (BITWA_SYNC_OSLON as $k) $os += $n($k);
-    $osDozw = min($os, 100 * $n('przydz_os'));
-    $tl = 20 * $n('przydz_tl') * ((bitwa_tempo_ognia($j, 'l') + bitwa_tempo_ognia($j, 'p')) / 2) + 5 * ($w('burta_l') + $w('burta_p'));
+    // Suwaki P1 (turbolasery) i P3 (silniki) tylko dopalają ponad normę: mocy danej przez L1 nie odcinają
+    $przTl = max(0.5, $n('przydz_tl'));
+    $przSil = max(0.5, $n('przydz_sil'));
+    $tl = 20 * $przTl * ((bitwa_tempo_ognia($j, 'l') + bitwa_tempo_ognia($j, 'p')) / 2) + 5 * ($w('burta_l') + $w('burta_p'));
     foreach (BITWA_WZM_BRONI as $cw) $tl += 4 * $w($cw);
     $tl += 2 * ($n('sync_tl_os_l') + $n('sync_tl_os_p'));
     $jon = 10 * $n('przydz_jon') * (0.5 + $n('jon_moc'));
-    $sil = 15 * $n('przydz_sil');
+    $sil = 15 * $przSil;
     foreach (BITWA_WZM_SILNIKOW as $cw) $sil += 3 * $w($cw);
     $podst = bitwa_koszt_sensorow_silnik((int) ($j['zasieg_sensorow'] ?? 1000)) + 10 * $n('przydz_hiper') + 3 * $n('sync_przedni_pr') + 4 * $n('pole_komory');
     $podst += 4 * ($n('radar_moc') - 0.5) + 4 * ($n('sens_nad') - 0.5) - 2 * (1 - $n('radar_aktywny')) - 2 * (1 - $n('sens_aktywny')) + 6 * $n('zaklocanie');
@@ -874,8 +876,9 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $mocBl = min(max($n('blokada_moc'), $n('blokada_min')), $n('blokada_max'));
     $podst += 10 * $mocBl * $n('blokada') + 4 * ($n('pole') - 0.5) + 4 * ($n('grav_zasil') - 0.5) * ($n('sync_grav_reak') >= 0.5 ? 0.5 : 1.0) + 10 * $n('blokada_rez');
     $podst = max(0.0, $podst);
-    $przelSil = $n('przel_sil_zapas') >= 0.5;
-    $przelPodst = $n('przel_podst_przedni') >= 0.5;
+    // przełączenie na reaktor, który stoi, nie działa — odbiorca zostaje na mocy z L1
+    $przelSil = $n('przel_sil_zapas') >= 0.5 && $zapas > 0;
+    $przelPodst = $n('przel_podst_przedni') >= 0.5 && $przedni > 0;
     $bron = $tl + $jon;
     $zUzbr = max(min($bron, $uzbr * $n('uzbr_max')), $uzbr * $n('uzbr_min'));
     $zUzbrBron = min($zUzbr, $bron);
@@ -890,12 +893,13 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $budz = [];
     foreach ($fr as $k => $v) $budz[$k] = 0.9 * $rdzen * $v / $sumaFr;
     $budz['podst'] = 0.1 * $rdzen;
-    if (!$przelPodst) $budz['os'] += $przedni;   // P2 — reaktor osłon
+    // P2 — reaktor osłon dokłada się do mocy z L1; suwak przydz_os (P2) mówi, ile jego mocy idzie na osłony — mocy z L1 nie odcina
+    if (!$przelPodst) $budz['os'] += $przedni * $n('przydz_os');
     if (!$przelSil) $budz['sil'] += $zapas * ($n('sync_zapas_sil') >= 0.5 ? 1.0 : 0.5);   // P3 — reaktor awaryjny silników
     if ($n('sync_uzbr_glowny') >= 0.5) $budz['podst'] += $zUzbr - $zUzbrBron;
     $pula = $budz['os'] + $budz['bron'] + $budz['sil'] + $budz['podst'];
     // osłony biorą cały swój przydział (1 J osłony zatrzymuje 1 J bolta, ile — decyduje filtr Hz); pozostali tyle, ile potrzebują
-    $pop = ['os' => $os > 0 ? min($budz['os'], 100 * $n('przydz_os')) : 0.0, 'bron' => $bron - $zUzbrBron,
+    $pop = ['os' => $os > 0 ? $budz['os'] : 0.0, 'bron' => $bron - $zUzbrBron,
         'sil' => $przelSil ? 0.0 : $sil, 'podst' => $przelPodst ? 0.0 : $podst];
     $dost = [];
     foreach ($pop as $k => $v) $dost[$k] = min($v, $budz[$k]);
@@ -927,14 +931,14 @@ function bitwa_zasilanie(array &$S, int $tik, int $ji): void
     $fSil = $przelSil ? ($sil > 0 ? min(1.0, $zapas / $sil) : 1.0) : $frac('sil');
     $fPodst = $przelPodst ? ($podst > 0 ? min(1.0, $przedni / $podst) : 1.0) : $frac('podst');
     $zas = ['os' => $fOs, 'os_hz' => $osHz, 'bron' => $fBron, 'sil' => $fSil, 'podst' => $fPodst, 'jon' => 10 * $n('przydz_jon') / 5 * $fBron,
-        'v' => min(1.2, 15 * $n('przydz_sil') / 7.5 * $fSil),
+        'v' => min(1.2, 15 * $przSil / 7.5 * $fSil),
         'zrodla' => $pula, 'zapotrzebowanie' => $pop['os'] + $pop['bron'] + $pop['sil'] + $pop['podst'],
         'uzyte' => $dost['os'] + $dost['bron'] + $dost['sil'] + $dost['podst'],
         'pobor_os' => $dost['os'], 'pobor_bron' => $dost['bron'] + $zUzbrBron, 'pobor_sil' => $dost['sil'], 'pobor_podst' => $dost['podst'],
         'budzet_os' => $budz['os'], 'budzet_bron' => $budz['bron'], 'budzet_sil' => $budz['sil'], 'budzet_podst' => $budz['podst'],
         'moc_W' => $rdzen / 100 * $p['moc_reaktora_w'], 'nom_W' => (float) $p['moc_reaktora_w']];
     foreach (['l', 'p'] as $b) {
-        $zas['tl_' . $b] = 20 * $n('przydz_tl') / 10 * ($n('sync_uzbr_tl_' . $b) >= 0.5 && $zUzbr > 0 ? 1.0 : $fBron) * (1 + 0.1 * $w('burta_' . $b));
+        $zas['tl_' . $b] = 20 * $przTl / 10 * ($n('sync_uzbr_tl_' . $b) >= 0.5 && $zUzbr > 0 ? 1.0 : $fBron) * (1 + 0.1 * $w('burta_' . $b));
         $zas['oslona_' . $b] = $fOs * (1 + 0.08 * ($n('sync_os_tl_' . $b) + $n('sync_os_pr_' . $b))) * (1 + 0.1 * $w('burta_' . $b));
     }
     $S['jednostki'][$ji]['zasil'] = $zas;

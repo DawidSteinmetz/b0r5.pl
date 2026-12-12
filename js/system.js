@@ -708,6 +708,9 @@ async function sprawdzScene() {
   } catch { /* brak zasięgu — zostaje ostatni znany stan */ }
 }
 setInterval(sprawdzScene, 6000);
+// Rozkaz z mostka (skręt, ciąg): okno dostaje nowy ruch od razu, nie dopiero przy następnym odczycie.
+let zegarRuchu = null;
+window.addEventListener('hololink-ruch', () => { clearTimeout(zegarRuchu); zegarRuchu = setTimeout(sprawdzScene, 250); });
 // Podpis na pulpicie dogania tło (skok → nadprzestrzeń) bez czekania na serwer.
 setInterval(() => document.querySelectorAll('[data-miejsce]').forEach((el) => { el.textContent = opisMiejsca(); }), 2000);
 

@@ -17,7 +17,7 @@
 // jest niewidoczna (otwarta aplikacja, wygaszony ekran), żeby nie drenować baterii.
 
 import { cienNaKsiezycu, dlugoscPod, obrotNieba, polozenieNaNiebie, pora as poraAstro, stanUkladu } from './astro.js';
-import { promienOrbity, promienDolotu, NISKA_ORBITA_KM, recznyStan } from './orbity.js';
+import { promienOrbity, promienDolotu, NISKA_ORBITA_KM, recznyStan, lagodz } from './orbity.js';
 import { drogaZCzasu, postepKordonu } from './kordon.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
@@ -176,7 +176,11 @@ const norm180 = (k) => ((((k + 180) % 360) + 360) % 360) - 180;
 // Kurs dziobu teraz (z trwającym manewrem). Kąty w układzie mapy: 0° = wschód, 90° = północ.
 function kursDziobu(widok, t) {
   // Lot ręczny z mostka: kurs liczony co klatkę tymi samymi wzorami co serwer i mapa (obrót płynie między odczytami sceny).
-  if (widok?.reczny) return recznyStan(widok.reczny, t).kurs;
+  // Nowy odczyt (i koniec lotu ręcznego) przechodzi łagodnie, bez przeskoku obrazu.
+  if (widok?.reczny) return lagodz('okno', widok.reczny, recznyStan(widok.reczny, t).kurs, { kat: true, maks: 25 });
+  return lagodz('okno', 'mapa', kursZManewru(widok, t), { kat: true, maks: 5 });
+}
+function kursZManewru(widok, t) {
   const m = widok?.manewr;
   if (m && t < m.do) {
     const p = Math.max(0, Math.min(1, (t - m.od) / Math.max(1, m.do - m.od)));
@@ -419,7 +423,7 @@ export function utworzScene(canvas) {
     // planety oraz słońca — bez czekania na kolejny odczyt sceny.
     if (v?.reczny?.k && !l && v.cykl && v.slonce) {
       const t = (terazMs() + (stan.przesuniecie || 0)) / 1000;
-      const [kx, ky] = recznyStan(v.reczny, t).k;
+      const [kx, ky] = recznyStan(v.reczny, t).k.map((q, i) => lagodz(`okno-k${i}`, v.reczny, q, { maks: 3e5 }));
       return zPunktuUkladu(v, kx, ky, t);
     }
     // Zmiana orbity (dolot): okręt płynnie zbliża się do planety albo od niej oddala (ten sam promień co na mapie).

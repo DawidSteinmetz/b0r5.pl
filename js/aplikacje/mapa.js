@@ -7,7 +7,7 @@ import { stanUkladu, stronaOrbity, wysokoscSlonca } from '../rdzen/astro.js';
 import { panelZgod } from '../rdzen/wskazniki.js';
 import { api, odstep } from '../rdzen/api.js';
 import { rysujGwiazdyTla } from '../rdzen/gwiazdy_tla.js';
-import { promienOrbity, promienWariantu, recznyStan } from '../rdzen/orbity.js';
+import { promienOrbity, promienWariantu, recznyStan, lagodz } from '../rdzen/orbity.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { drogaZCzasu, postepKordonu } from '../rdzen/kordon.js';
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
@@ -34,7 +34,13 @@ const ZOOM_MAKS = 1e16; // ISD (1,6 km) ok. 500 px
 const mieszajLog = (a, b, f) => (f <= 0 ? a : f >= 1 ? b : Math.exp(Math.log(Math.max(a, 1e-6)) * (1 - f) + Math.log(Math.max(b, 1e-6)) * f));
 
 // Lot ręczny z mostka: wzory w js/rdzen/orbity.js (recznyStan), wspólne z oknem mostka.
-export const recznyTeraz = (o, t = teraz()) => recznyStan(o.reczny, t);
+export const recznyTeraz = (o, t = teraz()) => {
+  const s = recznyStan(o.reczny, t);
+  if (Math.abs(t - teraz()) > 0.05) return s;
+  // bieżąca chwila: nowy odczyt serwera przechodzi łagodnie (bez przeskoku znacznika)
+  return { ...s, kurs: lagodz(`mapa|${o.id}`, o.reczny, s.kurs, { kat: true, maks: 25 }),
+    k: s.k && s.k.map((q, i) => lagodz(`mapa|${o.id}|${i}`, o.reczny, q, { maks: 3e5 })) };
+};
 
 // Kurs jednostki teraz (stopnie, układ mapy: 0° = wschód, 90° = północ), z trwającym manewrem.
 export function kursTeraz(o, t = teraz()) {

@@ -325,7 +325,7 @@ szturmowcem wybranym w panelu „Szturmowiec”; ponowne V albo oddalenie widoku
 | 1 | Marsz do punktu (także prawy przycisk myszy) | zbiórka w bloku, potem kolumna czwórkami po śladzie czoła; po 2 skutery na szpicy, w środku i z tyłu |
 | 2 | Przeczesać teren | dochodzi na skraj koła o promieniu 85 m i przechodzi je raz jedną tyralierą (ok. 165 m, dwa rzuty); każda drużyna ma swój pas |
 | 3 | Kordon wokół statku | wraca pod prom i staje kręgiem 30 m, skutery 5 m dalej; sektor i 2 E-Weby na drużynę |
-| 4 | Obrona okrężna tutaj | krąg 18 m w obecnym miejscu (tuż przy promie kordon 30 m), sektor i 2 E-Weby na drużynę, dowodzenie w środku |
+| 4 | Obrona okrężna tutaj | krąg 24 m w obecnym miejscu (przy bazie 31 m wokół całej bazy, tuż przy promie kordon 30 m), sektor i 2 E-Weby na drużynę, dowodzenie w środku |
 | 5 | Rozproszyć się i kryć za osłonami | każdy za najbliższym drzewem albo skałą do 40 m od środka grupy, najwyżej dwóch na osłonę, po stronie środka, przodem na zewnątrz i na kolanie; bez osłony: pojedynczo w odstępach 12–25 m; skutery 28 m od środka, dowodzenie w środku |
 | 6 | Skan terenu z miejsca | stoi bez ruchu do końca skanu (600 m) |
 | 7 | Baza z nadajnikiem dalekiego zasięgu | stawia w miejscu postoju generator, skrzynie i maszt 9 m z anteną talerzową (rozdz. 27); w demie 30 s |
@@ -719,10 +719,13 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Na kuli i zdjęciu z orbity baza ma pomarańczowy znacznik (kwadrat z masztem, w budowie sam obrys), na holomapie
   romb „BAZA”. W widoku oddziału maszt rośnie z postępem budowy; nocą bazę i obóz oświetlają reflektory.
 - Wygląd z grafik: atlas `assets/desant/baza.webp`, wycięty z `assets/desant/baza_namioty.png` (`BAZA_ATLAS`: wycinek,
-  środek i promień podstawy; jedna skala, tarcza płyty ma 6 m promienia). Baza to płyta nadajnika z masztami, trzy
-  kopuły-iglo z logo Imperium, skrzynie i panel słoneczny (`rysujBaze`, `BAZA_KOPULY`, `BAZA_SPRZET`). Płyta pojawia się
-  od początku budowy, kopuły stają po kolei (najpierw stelaż rysowany kodem). Obóz oddziału to cztery małe kopuły
-  (`rysujObozowisko`). Póki atlas się wczytuje, bazę i obóz rysuje kod (`rysujKopule`, `rysujMaszt`).
+  środek i promień podstawy; jedna skala, tarcza płyty ma 6 m promienia). Baza to płyta nadajnika z masztami, cztery
+  iglo, skrzynie i panel słoneczny (`BAZA_UKLAD`), obóz to cztery iglo i lampa (`OBOZ_UKLAD`). Iglo jest wszędzie to
+  samo: jeden wycinek, promień 4,5 m, te same drzwi wyższe od szturmowca, bez odbić. Między obiektami jest co najmniej
+  6 m przejścia. Każdy element to osobny obiekt sceny (`obozy`): stoi na swojej wysokości terenu i jest przeszkodą w
+  `zajete`. `miejsceUkladu` szuka najbliższego równego i suchego miejsca, w którym cały układ stoi poza kordonem promu;
+  drzewa i kamienie w obrębie bazy i obozu znikają (`wykarczowane`). Grupa obozująca przy bazie nie stawia własnych
+  iglo. Iglo stają po kolei (najpierw stelaż rysowany kodem). Póki atlas się wczytuje, rysuje kod.
 - Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
   bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.

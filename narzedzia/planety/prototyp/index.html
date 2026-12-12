@@ -1176,7 +1176,7 @@ function rysujProm(g, sx, sy) {
     }
     for (const [f, kol] of [[f0, '#6c7177'], [f1, '#9ea3a8']]) sc(kol, ...Array.from({ length: n }, (_, i) => [f, b + Math.cos(i / n * 6.283) * r, u + Math.sin(i / n * 6.283) * r]));
   };
-  // Grafika wchodzi, gdy skrzydła kończą się składać (rysunek z kodu wtedy zanika); rampa z kodu wystaje zza rufy.
+  // Grafika wchodzi, gdy skrzydła kończą się składać (rysunek z kodu wtedy zanika).
   const graf = promObraz.complete && promObraz.naturalWidth ? Math.min(1, Math.max(0, (promStan.skrzydla - 0.75) / 0.25)) : 0;
   // cień (pod grafiką bliżej kadłuba, bez skrzydeł)
   g.fillStyle = 'rgba(10,14,6,.32)'; g.beginPath();
@@ -1187,8 +1187,6 @@ function rysujProm(g, sx, sy) {
   const grafika = () => { g.save(); g.globalAlpha = graf; g.imageSmoothingQuality = 'high';
     g.drawImage(promObraz, sx - PROM_SR[0] * PROM_SKALA, sy - lot * B - PROM_SR[1] * PROM_SKALA, promObraz.naturalWidth * PROM_SKALA, promObraz.naturalHeight * PROM_SKALA); g.restore(); };
   if (graf >= 1) {
-    const r = promStan.rampa, fi = r * 2.0, ef = -6.25 - 3.2 * Math.sin(fi), eu = 1.25 + 3.2 * Math.cos(fi);
-    if (r > 0.02) { g.fillStyle = '#8d9298'; g.strokeStyle = 'rgba(30,34,38,.6)'; g.lineWidth = 0.8; g.beginPath(); for (const p of [[-5, 1.2, 1.25], [-5, -1.2, 1.25], [ef, -1.2, eu], [ef, 1.2, eu]]) g.lineTo(...P(...p)); g.closePath(); g.fill(); g.stroke(); }
     grafika(); return;
   }
   g.globalAlpha = Math.min(1, 2 - 2 * graf);
@@ -1403,7 +1401,7 @@ const ROZKAZY = [
   { k: 'okop', n: 'Okopać się tutaj', i: '<path d="M2 15h20M4 15c0-3 2-4 4-4h8c2 0 4 1 4 4"/><path d="M5 19h14M12 3v6M9.5 6.5L12 9l2.5-2.5"/>' },
   { k: 'podziel', n: 'Podzielić grupę (wybór drużyn)', i: '<circle cx="12" cy="5" r="2"/><path d="M12 7v5M12 12l-6 5M12 12l6 5"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>' },
 ];
-const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 18, R_KRYJ = 40, BAZA_DEMO_S = 30;
+const PRZECZES_R = 85, V_MARSZ = 3.4, V_PRZECZES = 1.8, R_KORDON = 30, R_OBRONA = 24, R_BAZA = 31, R_KRYJ = 40, BAZA_DEMO_S = 30;
 let dowodzenie = false;                              // true: gracz dowodzi z ISD, false: prowadzi szturmowca gracz.slot
 // Stan grupy pod rozkazami. Po podziale oddziału (konsola) każda grupa ma własny: symulacja liczy grupy po kolei,
 // podstawiając `od` i jej pola konsoli (GRUPA_KONSOLA). Wybrana grupa idzie ostatnia, więc panel i kamera widzą ją.
@@ -1783,6 +1781,7 @@ function rozstaw(cx, cy, r) {
 function rozprosz(cx, cy) {
   const oslony = [], ci = Math.floor(cx / KAW), cj = Math.floor(cy / KAW);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of kawalek(ci + a, cj + b).obiekty) {
+    if (wykarczowane(o)) continue;
     if (!['drzewo', 'swierk', 'palma', 'kamien'].includes(o.t)) continue;
     const d = Math.hypot(o.x - cx, o.y - cy); if (d < 5 || d > R_KRYJ || wysokosc(o.x, o.y) < -0.3) continue;
     oslony.push({ o, d, ile: 0 });
@@ -2061,7 +2060,12 @@ function lotKrok() {
   widok.cel = Math.exp(Math.log(qKuli(1.4)) + (Math.log(2) - Math.log(qKuli(1.4))) * ss(0, 1, atm));
 }
 const obokPromu = (x, y) => Math.hypot(x - ladownik.x, y - ladownik.y) < 45;
-function oddzialRozstaw(x, y) { if (obokPromu(x, y)) rozstaw(ladownik.x, ladownik.y, R_KORDON); else rozstaw(x, y, R_OBRONA); }
+function oddzialRozstaw(x, y) {
+  const bz = obokPromu(x, y) ? null : bazaTeraz();
+  if (obokPromu(x, y)) rozstaw(ladownik.x, ladownik.y, R_KORDON);
+  else if (bz && Math.hypot(bz.x - x, bz.y - y) < 60) rozstaw(...srodekBazy(bz), R_BAZA);      // krąg wokół całej bazy, nie przez jej środek
+  else rozstaw(x, y, R_OBRONA);
+}
 function oddzialEtap() {                               // {etap, r, x, y, kat, slad, droga} w tej chwili
   const s = grupaSerwera() || konsola.desant.oddzial || { ...konsola.desant.prom, rozkaz: null }, r = s.rozkaz, t = serwerTeraz();   // tuż po lądowaniu: jeszcze bez danych oddziału
   if (!r) return { etap: 'oboz', r: null, x: s.x, y: s.y };
@@ -2255,12 +2259,9 @@ function rysujKopule(g, q, a, b, R, stan = 1, antena = false) {
   g.fillStyle = '#eef1f3'; g.beginPath(); g.ellipse(tx, ty, lr * 1.1, lr * 1.1 * 0.52, 0, 0, 7); g.fill();
   logoImperium(g, tx, ty, lr * 0.95, 0.52);
 }
-function rysujObozowisko(g, sx, sy) {                  // obóz oddziału: cztery kopuły, skrzynie i lampa
+function rysujLampe(g, sx, sy) {                       // środek obozu: skrzynie i lampa
   const q = (f, b, u) => [sx + (f - b) * A, sy + (f + b) * A / 2 - u * B];
   const w = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const v of pkt) g.lineTo(...q(...v)); g.closePath(); g.fill(); };
-  for (const [f, b, n, l] of [[-5.5, -4.5, 'kopula_e', 0], [3.5, -5.5, 'kopula_f', 1], [-5.5, 4.5, 'kopula_f', 0], [3.5, 4.5, 'kopula_e', 1]].sort((p, r) => p[0] + p[1] - r[0] - r[1])) {
-    const [x, y] = q(f, b, 0); if (!spriteBazy(g, n, x, y, 1, !!l)) rysujKopule(g, q, f, b, 2.4);
-  }
   for (const [f, b] of [[-0.4, 2.4], [0.7, 2.6], [0.1, 3.4]]) {
     w('#5a625c', [[f, b, 0.6], [f + 0.8, b, 0.6], [f + 0.8, b + 0.6, 0.6], [f, b + 0.6, 0.6]]);
     w('#3e4540', [[f, b + 0.6, 0.6], [f + 0.8, b + 0.6, 0.6], [f + 0.8, b + 0.6, 0], [f, b + 0.6, 0]]);
@@ -2283,7 +2284,7 @@ function rysujEweb(g, sx, sy, kat) {
 // f: postęp budowy 0–1 (maszt rośnie, antena na końcu).
 // Okopy: pierścień worków z piaskiem wokół miejsca okopania; kopanie dokłada worki z postępem. Okopy z serwera zostają
 // w terenie, gdy grupa odejdzie (MECHANIKA.md 27); w demie jedno miejsce (od.okopLok).
-const OKOP_R = R_OBRONA + 1.6, OKOP_WORKI = 44;
+const OKOP_R = R_OBRONA + 1.6, OKOP_WORKI = 56;
 function workiOkopow() {
   const l = [], t = serwerTeraz();
   const okopy = ODDZIAL ? konsola.desant?.oddzial?.okopy || [] : od.okopLok ? [{ ...od.okopLok, postep: ogran((t - od.okopLok.od) / Math.max(1, od.okopLok.do - od.okopLok.od), 0, 1) }] : [];
@@ -2318,30 +2319,78 @@ const BAZA_M_NA_PX = 6 / 256;
 const bazaObraz = new Image(); bazaObraz.src = new URL('../../../assets/desant/baza.webp', location.href).href;
 const promienSprite = (n) => BAZA_ATLAS[n][6] * BAZA_M_NA_PX;                          // promień podstawy w metrach
 // Wycinek atlasu z podstawą w punkcie ekranu (x, y). Zwraca false, gdy atlas się jeszcze nie wczytał.
-function spriteBazy(g, n, x, y, alfa = 1, lustro = false) {
+function spriteBazy(g, n, x, y, alfa = 1, skala = 1) {
   if (!bazaObraz.complete || !bazaObraz.naturalWidth) return false;
-  const [ax, ay, w, h, cx, cy] = BAZA_ATLAS[n], k = A * Math.SQRT2 * BAZA_M_NA_PX;
-  g.save(); g.globalAlpha *= alfa; g.translate(x, y); if (lustro) g.scale(-1, 1);
+  const [ax, ay, w, h, cx, cy] = BAZA_ATLAS[n], k = A * Math.SQRT2 * BAZA_M_NA_PX * skala;
+  g.save(); g.globalAlpha *= alfa; g.imageSmoothingQuality = 'high'; g.translate(x, y);
   g.drawImage(bazaObraz, ax, ay, w, h, -cx * k, -cy * k, w * k, h * k); g.restore();
   return true;
 }
-// Baza: płyta nadajnika z masztami, trzy kopuły-iglo, skrzynie i panel słoneczny. Kopuły stają po kolei z postępem budowy
-// (najpierw stelaż); póki atlas się wczytuje, wszystko rysuje kod.
-const BAZA_KOPULY = [[-2, -12, 'kopula_c', 0.15], [-9.5, 8.5, 'kopula_a', 0.35], [12, 2, 'kopula_b', 0.55]];   // a, b, wycinek, od jakiego postępu
-const BAZA_SPRZET = [[-3, 10.5, 'skrzynie', 0.1], [9, -4, 'panel', 0.25]];
-function rysujBaze(g, sx, sy, f) {
-  const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
-  if (bazaObraz.complete && bazaObraz.naturalWidth) {
-    const el = [...BAZA_KOPULY.map((k) => [...k, 1]), ...BAZA_SPRZET.map((k) => [...k, 0]), [0, 0, 'platforma', 0, 2]].sort((p, r) => p[0] + p[1] - r[0] - r[1]);
-    for (const [a, b, n, od, typ] of el) {
-      const [x, y] = q(a, b, 0);
-      if (typ === 2) spriteBazy(g, n, x, y, ogran(f * 4, 0.15, 1));
-      else if (f > od && typ === 0) spriteBazy(g, n, x, y);
-      else if (f > od) { const st = (f - od) / 0.2; if (st >= 1) spriteBazy(g, n, x, y); else rysujKopule(g, q, a, b, promienSprite(n), st); }
-    }
-    return;
+// Baza i obóz składają się z osobnych obiektów: każdy stoi na swojej wysokości terenu, ma swoją kolejność rysowania i jest
+// przeszkodą dla ludzi. Układ: [rodzaj, w prawo, ku widzowi (m, osie ekranu), promień (m), od jakiego postępu budowy].
+// Iglo jest jedno: ten sam wycinek, ten sam rozmiar i te same drzwi (wyższe od szturmowca), bez odbić. Przejścia mają 6 m i więcej.
+const IGLO_R = 4.5, IGLO = 'kopula_f';
+const BAZA_UKLAD = [['plyta', 0, 0, 8, 0], ['iglo', -11, -20, IGLO_R, 0.15], ['iglo', 11, -20, IGLO_R, 0.35], ['iglo', -19.5, -1, IGLO_R, 0.5], ['iglo', 19.5, -1, IGLO_R, 0.65],
+  ['skrzynie', -13, 12, 1.6, 0.1], ['panel', 13, 12, 1.4, 0.25]];
+const OBOZ_UKLAD = [['iglo', -9, -10.5, IGLO_R, 0], ['iglo', 9, -10.5, IGLO_R, 0], ['iglo', -9, 10.5, IGLO_R, 0], ['iglo', 9, 10.5, IGLO_R, 0], ['lampa', 0, 0, 1, 0]];
+const naSkos = (x, y, r, d) => [x + (r + d) / Math.SQRT2, y + (d - r) / Math.SQRT2];
+const srodekBazy = (bz) => naSkos(bz.x, bz.y, 0, -10.5);      // między płytą a tylnymi iglo
+// Najbliższe (x, y) miejsce, w którym cały układ stoi sucho i równo, poza kordonem promu. Tylko z terenu, więc u każdego to samo.
+const miejscaUkladow = new Map();
+function miejsceUkladu(uklad, x, y) {
+  const klucz = [S, uklad.length, x, y, ladownik.x, ladownik.y].join(); if (miejscaUkladow.has(klucz)) return miejscaUkladow.get(klucz);
+  const pasuje = (px, py, roznica) => {
+    const h0 = wysokosc(px, py); if (h0 < 0.3) return false;
+    return uklad.every(([, r, d, R]) => {
+      const [ex, ey] = naSkos(px, py, r, d);
+      if (Math.hypot(ex - ladownik.x, ey - ladownik.y) < R_KORDON + R + 3 || odWraku(ex, ey) < R + 4) return false;
+      return [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].every(([a, b]) => { const h = wysokosc(ex + a, ey + b); return h > 0.2 && Math.abs(h - h0) < roznica; });
+    });
+  };
+  let p = null;
+  for (const roznica of [1.5, 3, 99]) for (let d = 0; d <= 120 && !p; d += 4) for (let k = 0; k < (d ? 16 : 1) && !p; k++) {
+    const px = x + Math.cos(k / 8 * Math.PI) * d, py = y + Math.sin(k / 8 * Math.PI) * d; if (pasuje(px, py, roznica)) p = [px, py];
   }
-  const kopula = ([a, b, n, od]) => { const R = promienSprite(n); if (f > od) rysujKopule(g, q, a, b, R, f >= od + 0.2 ? 1 : (f - od) / 0.2, R > 4); };
+  if (miejscaUkladow.size > 40) miejscaUkladow.clear();
+  miejscaUkladow.set(klucz, p || [x, y]); return p || [x, y];
+}
+// Obiekty bazy i obozów w scenie, raz na klatkę; place: [x, y, r] teren oczyszczony z drzew i kamieni (ku widzowi dalej, żeby korony nie zasłaniały iglo). Obóz grupy przy bazie
+// nie stawia własnych iglo, bo mieszka w bazie.
+const OBOZY = { klatka: -1, el: [], place: [] };
+function obozy() {
+  if (OBOZY.klatka === klatka) return OBOZY;
+  const el = [], place = [], dodaj = (uklad, x, y, f) => {
+    for (const [t, r, d, R, od] of uklad) { const [ex, ey] = naSkos(x, y, r, d); if (f >= od) el.push({ t, x: ex, y: ey, h: wysokosc(ex, ey), R, stan: t === 'plyta' ? f : od ? ogran((f - od) / 0.2, 0, 1) : 1 }); }
+  };
+  if (ladownik) {
+    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); place.push([...srodekBazy(bz), 29], [...naSkos(bz.x, bz.y, 0, 6), 25]); }
+    for (const [nr, g] of grupySceny) {                  // obozy wszystkich grup (wybrana ma swój w konsola.oboz)
+      const ob = nr === grSim ? konsola.oboz : g.k.oboz; if (!ob) continue;
+      if (bz && (Math.hypot(bz.x - ob[0], bz.y - ob[1]) < 60 || (Math.hypot(bz.x - ladownik.x, bz.y - ladownik.y) < 80 && Math.hypot(ob[0] - ladownik.x, ob[1] - ladownik.y) < 45))) continue;
+      const [x, y] = miejsceUkladu(OBOZ_UKLAD, ...ob); if (place.some((p) => Math.hypot(p[0] - x, p[1] - y) < 12)) continue;
+      dodaj(OBOZ_UKLAD, x, y, 1); place.push([x, y, 21], [...naSkos(x, y, 0, 12), 21]);
+    }
+  }
+  return Object.assign(OBOZY, { klatka, el, place });
+}
+const ROSLINY_I_GLAZY = new Set(['drzewo', 'swierk', 'palma', 'krzak', 'kwiaty', 'paproc', 'trzcina', 'kamien']);
+const wykarczowane = (o) => ROSLINY_I_GLAZY.has(o.t) && obozy().place.some(([x, y, r]) => Math.abs(o.x - x) < r && Math.abs(o.y - y) < r && Math.hypot(o.x - x, o.y - y) < r);
+const wObiekcieObozu = (x, y, r) => obozy().el.some((e) => Math.abs(e.x - x) < e.R + r && Math.abs(e.y - y) < e.R + r && Math.hypot(e.x - x, e.y - y) < (e.t === 'plyta' ? 6.6 : e.R) + r);
+const ELEMENTY = new Set(['plyta', 'iglo', 'skrzynie', 'panel', 'lampa']);
+function rysujElement(g, sx, sy, o) {
+  const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
+  if (o.t === 'lampa') rysujLampe(g, sx, sy);
+  else if (o.t === 'plyta') rysujPlyte(g, sx, sy, o.stan);
+  else if (o.t === 'iglo') {                                // w budowie stelaż, potem grafika; póki atlas się wczytuje, kopuła z kodu
+    if (o.stan < 1) { rysujKopule(g, q, 0, 0, IGLO_R, o.stan); return; }
+    const rx = IGLO_R * A * Math.SQRT2;
+    g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(sx + rx * 0.14, sy + rx * 0.06, rx * 1.05, rx * 0.54, 0, 0, 7); g.fill();
+    if (!spriteBazy(g, IGLO, sx, sy, 1, IGLO_R / promienSprite(IGLO))) rysujKopule(g, q, 0, 0, IGLO_R);
+  } else spriteBazy(g, o.t, sx, sy);
+}
+function rysujPlyte(g, sx, sy, f) {
+  const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
+  if (spriteBazy(g, 'platforma', sx, sy, ogran(f * 4, 0.15, 1))) return;
   // Okrągła płyta nadajnika pod masztem: ciemna, z białym pierścieniem, liniami i czterema podporami.
   { const [px, py] = q(0, 0, 0), rx = 5.2 * A * Math.SQRT2, ry = rx / 2, kr = ogran(f * 3, 0, 1);
     g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(px + 3, py + 2, rx * kr, ry * kr, 0, 0, 7); g.fill();
@@ -2353,9 +2402,7 @@ function rysujBaze(g, sx, sy, f) {
       for (const [a, b] of [[5.6, 0], [-5.6, 0], [0, 5.6], [0, -5.6]]) { const [x1, y1] = q(a, b, 0); g.fillStyle = '#4a5056'; g.fillRect(x1 - 3, y1 - 4, 6, 5); }
     }
   }
-  for (const k of BAZA_KOPULY) if (k[0] + k[1] < 0) kopula(k);      // kopuły za masztem
   rysujMaszt(g, q, f);
-  for (const k of BAZA_KOPULY) if (k[0] + k[1] >= 0) kopula(k);     // przed masztem
 }
 function rysujMaszt(g, q, f) {
   const w = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const v of pkt) g.lineTo(...q(...v)); g.closePath(); g.fill(); };
@@ -2383,13 +2430,11 @@ function rysujMaszt(g, q, f) {
   if (f >= 1 && performance.now() % 1500 < 260) { const [lx, ly] = q(0, 0, hm + 0.3); g.fillStyle = 'rgba(255,70,60,.95)'; g.beginPath(); g.arc(lx, ly, 2.6, 0, 7); g.fill(); }
 }
 let bazaPoz = null;
-function bazaTeraz() {                                  // maszt bazy {x, y, f} albo null; obok obozu, na suchym i wolnym miejscu
+function bazaTeraz() {                                  // płyta bazy {x, y, f} albo null; na równym i poza kordonem promu
   const b = ODDZIAL ? konsola.desant?.oddzial?.baza : od.bazaLok; if (!b || !ladownik || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return null;
-  const k = b.x + ',' + b.y;
+  const k = [S, b.x, b.y, ladownik.x, ladownik.y].join();
   if (bazaPoz?.k !== k) {
-    let p = null;
-    for (let i = 0; i < 40 && !p; i++) { const r = 9 + i * 0.4, a = -0.7 + i * 2.4, x = b.x + Math.cos(a) * r, y = b.y + Math.sin(a) * r; if (miejsceOk(x, y)) p = [x, y]; }
-    bazaPoz = { k, p: p || [b.x + 9, b.y] };
+    bazaPoz = { k, p: miejsceUkladu(BAZA_UKLAD, b.x, b.y) };
   }
   // serwer: przerwana budowa ma zapisany postęp, w toku od/do obejmują całą budowę (z pracą sprzed przerwy); demo: tylko od/do
   const f = b.gotowa ? 1 : 'postep' in b && !b.w_toku ? b.postep : ogran((serwerTeraz() - b.od) / Math.max(1, b.do - b.od), 0, 1);
@@ -2794,8 +2839,8 @@ function nocNaEkranie(kx, ky, n) {
     swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
   } else swiatlo(gracz.x, gracz.y, wysokosc(gracz.x, gracz.y), 11, 0.95);
   if (ladownik) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
-  { const bz = bazaTeraz(); if (bz) swiatlo(bz.x, bz.y, wysokosc(bz.x, bz.y), 6 + 6 * bz.f, 0.9); }   // reflektory bazy
-  if (konsola.oboz) swiatlo(konsola.oboz[0], konsola.oboz[1], wysokosc(...konsola.oboz), 9, 0.8);       // lampa obozu
+  { const bz = bazaTeraz(); if (bz) { swiatlo(bz.x, bz.y, wysokosc(bz.x, bz.y), 8 + 8 * bz.f, 0.9); for (const e of obozy().el) if (e.t === 'iglo') swiatlo(e.x + 3, e.y + 3, e.h, 8, 0.75); } }   // reflektory bazy
+  for (const e of obozy().el) if (e.t === 'lampa') swiatlo(e.x, e.y, e.h, 16, 0.8);       // lampy obozów
   for (const z of zolnierze) if (z.widoczny && !z.lokalny) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
   g.globalCompositeOperation = 'source-over';
   if (n < 1) { g.fillStyle = `rgba(255,110,40,${(1 - Math.abs(2 * n - 1)) * 0.14})`; g.fillRect(0, 0, W, H); }
@@ -2920,10 +2965,11 @@ function wyladuj(z, miejsce) {
 }
 
 function zajete(x, y, r = 0.55) {
+  if (wObiekcieObozu(x, y, r)) return true;
   const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
-    if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
+    if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && !wykarczowane(o) && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
   return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
 }
@@ -3130,7 +3176,7 @@ function rysuj() {
       continue;
     }
     ctx.drawImage(c.cv, x, y);
-    for (const o of c.obiekty) lista.push(o);
+    for (const o of c.obiekty) if (!wykarczowane(o)) lista.push(o);
   }
   lista.push(ladownik);
   if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
@@ -3144,12 +3190,8 @@ function rysuj() {
     if (z.eweb === 1) { const ex = z.x + Math.cos(z.ewebKat) * 1.1, ey = z.y + Math.sin(z.ewebKat) * 1.1; lista.push({ t: 'eweb', x: ex, y: ey, h: wysokosc(ex, ey), kat: z.ewebKat }); }
   }
   if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
-  for (const [nr, g] of grupySceny) {                    // obozy wszystkich grup (wybrana ma swój w konsola.oboz)
-    const ob = nr === grSim ? konsola.oboz : g.k.oboz;
-    if (ob) lista.push({ t: 'obozowisko', x: ob[0], y: ob[1], h: wysokosc(...ob) });
-  }
+  for (const e of obozy().el) lista.push(e);
   for (const w of workiOkopow()) lista.push(w);
-  { const bz = bazaTeraz(); if (bz) lista.push({ t: 'bazaN', x: bz.x, y: bz.y, h: wysokosc(bz.x, bz.y), f: bz.f }); }
   for (const o of lista) o.k = o.x + o.y;
   if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
     if (!(o.t === 'gracz' || o.t === 'npc' || o.t === 'npcSmig' || o.t === 'smigacz')) continue;
@@ -3175,9 +3217,8 @@ function rysuj() {
     }
     if (o.t === 'latarnia') widoczneL.push(o);
     if (o.t === 'eweb') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujEweb(ctx, ex - kx + W / 2, ey - ky + H / 2, o.kat); continue; }
-    if (o.t === 'obozowisko') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujObozowisko(ctx, ex - kx + W / 2, ey - ky + H / 2); continue; }
+    if (ELEMENTY.has(o.t)) { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujElement(ctx, ex - kx + W / 2, ey - ky + H / 2, o); continue; }
     if (o.t === 'worek') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujWorek(ctx, ex - kx + W / 2, ey - ky + H / 2, o.a); continue; }
-    if (o.t === 'bazaN') { const [ex, ey] = iso(o.x, o.y, Math.max(0, o.h)); rysujBaze(ctx, ex - kx + W / 2, ey - ky + H / 2, o.f); continue; }
     if (o.t === 'smigacz') { rysujSmigacz(ctx, kx, ky, gracz.jazda, smig, PALETY[rola]); continue; }
     if (o.t === 'npcSmig') { rysujSmigacz(ctx, kx, ky, o.z.jazda, o.z.sm, paletaZ(o.z)); if (o.z.zdalny && o.z.jazda) etykiety.push([o.z.sm.x, o.z.sm.y, o.z.sm.h + 2.6, o.z.nick]); continue; }
     if (o.t === 'ladownik' && promStan.lot > 2) continue;                       // w powietrzu: rysowany na końcu

@@ -344,7 +344,8 @@ głębokiej wodzie przenosi się na brzeg do 150 m albo rozkaz jest odrzucany.
 **Zawsze w grupie.** Wszyscy trzymają miejsca w szyku wokół wspólnej kotwicy. Przed marszem i po nim grupa zbiera się w bloku. Kotwica zwalnia, gdy ludzie zostają z
 tyłu, i staje, gdy ktoś jest dalej niż 20 m od swojego miejsca. Po 20 s czekania grupa raz zmienia trasę, a potem
 melduje, że nie utrzyma szyku (w czasie przeczesywania po 45 s pomija fragment). Kto przez 2 s się nie przesunie, przez 2,5 s
-przeciska się między drzewami i ludźmi. Gdy to nie pomoże, a miejsce jest dalej niż 15 m, wraca na 12 s do środka grupy;
+przeciska się między drzewami i ludźmi, ale nigdy przez bryły (`bryla`: prom, iglo, płyta z anteną, skrzynie, panel, lampa).
+Bryły wszyscy obchodzą łukiem (`omijaBryly`), a kto znalazł się w środku, bo baza tam stanęła, wychodzi (`wyjdzZBryly`). Gdy to nie pomoże, a miejsce jest dalej niż 15 m, wraca na 12 s do środka grupy;
 w postoju zostaje tam, gdzie stoi. Marsz 3,4 m/s, przeczesywanie 1,8 m/s. Grupa odkrywa holomapę swoimi oczami.
 
 **Pełny Sentinel: załoga skanująco-poszukiwawcza.** Na powierzchnię schodzi 75 ludzi: 6 drużyn po 12 i 3 osoby
@@ -720,9 +721,10 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
   romb „BAZA”. W widoku oddziału maszt rośnie z postępem budowy; nocą bazę i obóz oświetlają reflektory.
 - Wygląd z grafik: atlas `assets/desant/baza.webp`, wycięty z `assets/desant/baza_namioty.png` (`BAZA_ATLAS`: wycinek,
   środek i promień podstawy; jedna skala, tarcza płyty ma 6 m promienia). Baza to płyta nadajnika z masztami, cztery
-  iglo, skrzynie i panel słoneczny (`BAZA_UKLAD`), obóz to cztery iglo i lampa (`OBOZ_UKLAD`). Iglo jest wszędzie to
-  samo: jeden wycinek, promień 4,5 m, te same drzwi wyższe od szturmowca, bez odbić. Między obiektami jest co najmniej
-  6 m przejścia. Każdy element to osobny obiekt sceny (`obozy`): stoi na swojej wysokości terenu i jest przeszkodą w
+  iglo, skrzynie i panel słoneczny (`BAZA_UKLAD`), obóz to cztery iglo i lampa (`OBOZ_UKLAD`). Iglo to trzy
+  wycinki z `assets/desant/iglo.webp` (z `iglo_arkusz.png`, tablica `IGLA`) o jednakowych drzwiach; skala tak dobrana, żeby
+  otwór miał 48 px (`DRZWI_PX`) przy szturmowcu 36 px, promień ok. 6 m, bez odbić. Między obiektami jest co najmniej 5 m
+  przejścia. Każdy element to osobny obiekt sceny (`obozy`): stoi na swojej wysokości terenu i jest przeszkodą w
   `zajete`. `miejsceUkladu` szuka najbliższego równego i suchego miejsca, w którym cały układ stoi poza kordonem promu;
   drzewa i kamienie w obrębie bazy i obozu znikają (`wykarczowane`). Grupa obozująca przy bazie nie stawia własnych
   iglo. Iglo stają po kolei (najpierw stelaż rysowany kodem). Póki atlas się wczytuje, rysuje kod.

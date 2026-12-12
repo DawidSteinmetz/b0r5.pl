@@ -1874,23 +1874,32 @@ function policzMiejsce(z) {
   for (const m of [0.85, 0.7, 0.5, 0.3]) { const px = sx + (x - sx) * m, py = sy + (y - sy) * m; if (miejsceOk(px, py)) return [px, py]; }
   return [sx, sy];
 }
-function omijaStatek(px, py, tx, ty) {                 // droga przez kadłub: idź po łuku wokół statku
-  const R = 13, ax = px - ladownik.x, ay = py - ladownik.y, dx = tx - px, dy = ty - py, dd = dx * dx + dy * dy;
-  const t = dd ? -(ax * dx + ay * dy) / dd : 0;
-  if (t <= 0 || t >= 1 || Math.hypot(ax + dx * t, ay + dy * t) >= R - 0.5) return [tx, ty];
-  const a = Math.atan2(ay, ax), r = katW(Math.atan2(ty - ladownik.y, tx - ladownik.x) - a), a2 = a + Math.sign(r || 1) * Math.min(Math.abs(r), 0.5);
-  return [ladownik.x + Math.cos(a2) * (R + 1.5), ladownik.y + Math.sin(a2) * (R + 1.5)];
+// Droga przez prom, iglo albo antenę: idź po łuku wokół pierwszej z nich. Raz wybranej strony trzyma się do końca (z.obchod),
+// bo gdy cel leży dokładnie za bryłą, krótsza strona zmienia się co krok i żołnierz drepcze w miejscu.
+function omijaBryly(z, px, py, tx, ty) {
+  const dx = tx - px, dy = ty - py, dd = dx * dx + dy * dy; if (!dd) return [tx, ty];
+  let blisko = null, tb = 1;
+  for (const b of bryly()) {
+    const ax = px - b[0], ay = py - b[1], t = -(ax * dx + ay * dy) / dd;
+    if (t <= 0 || t >= 1 || t >= tb || Math.hypot(ax + dx * t, ay + dy * t) >= b[2] + 1) continue;
+    tb = t; blisko = b;
+  }
+  if (!blisko) { z.obchod = null; return [tx, ty]; }
+  const [bx, by, R] = blisko, a = Math.atan2(py - by, px - bx), r = katW(Math.atan2(ty - by, tx - bx) - a);
+  if (z.obchod?.x !== bx || z.obchod.y !== by) z.obchod = { x: bx, y: by, zn: Math.sign(r) || 1 };
+  const a2 = a + z.obchod.zn * (Math.sign(r) === z.obchod.zn ? Math.min(Math.abs(r), 0.5) : 0.5);
+  return [bx + Math.cos(a2) * (R + 2), by + Math.sin(a2) * (R + 2)];
 }
 const OBEJSCIE_Z = [0, 0.45, 0.9, 1.35, 1.8, 2.2];
 function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca albo śmigacza; zwraca przebytą drogę
-  const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = omijaStatek(p.x, p.y, cx, cy);
+  const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = omijaBryly(z, p.x, p.y, cx, cy);
   let dx = tx - p.x, dy = ty - p.y; const d = Math.hypot(dx, dy); if (d < 1e-6) return 0;
   dx /= d; dy /= d;
   const h0 = wysokosc(p.x, p.y), v = Math.min(d, vmax * (!jedzie && h0 < 0 ? 0.55 : 1) * dt), luz = z.luz > 0;
   const wolne = (x, y) => {
     if (skalaNa(x, y)) return false;
     if (!jedzie) { const h1 = wysokosc(x, y); if ((h1 < -0.8 && h1 < h0) || (h1 - h0) / Math.max(v, 0.01) > 1.6) return false; }
-    if (luz) return !budynekNa(x, y, 0.5);               // zaklinowany: przeciska się między drzewami i ludźmi
+    if (luz) return !budynekNa(x, y, 0.5) && !bryla(x, y, jedzie ? 0.9 : 0.55) && odWraku(x, y) >= Math.min(3.8, odWraku(p.x, p.y));   // zaklinowany: przeciska się tylko między drzewami i ludźmi
     if (!dowodzenie && Math.hypot(gracz.x - x, gracz.y - y) < (jedzie ? 1.8 : 0.9)) return false;
     return !postacNa(x, y, jedzie ? 1.0 : 0.45, p.x, p.y) && !zajete(x, y, jedzie ? 0.9 : 0.55);
   };
@@ -1980,7 +1989,9 @@ function npcKrokGrupy(dt) {
     const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = z.m, d = Math.hypot(tx - p.x, ty - p.y); let v = 0;
     if (z.dosc && Math.hypot(z.dosc[0] - tx, z.dosc[1] - ty) > 1) z.dosc = null;                // nowe miejsce: próbuje od nowa
     if (stoiKazdy || z.dosc) z.rusza = false; else if (d > (wRuchu ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
-    if (z.rusza) {
+    const wyszedl = wyjdzZBryly(z, dt);
+    if (wyszedl) v = wyszedl;
+    else if (z.rusza) {
       v = idzKu(z, tx, ty, d < 1 ? vk * 0.8 : Math.min(jedzie ? 12 : 6.5, vk + d * 0.6), dt);
       // Utknięcie: przez 2 s prawie bez przesunięcia (drganie w miejscu też się liczy); wtedy 2,5 s przeciska się.
       // Daleko od miejsca i dalej bez skutku: na 12 s wraca do środka grupy. Blisko, w postoju: zostaje tam, gdzie stoi.
@@ -2311,28 +2322,35 @@ function rysujWorek(g, sx, sy, a) {
 // wycinka w atlasie, potem środek podstawy (cx, cy) i jej promień w poziomie (rx), w pikselach wycinka. Wszystkie wycinki
 // mają jedną skalę: tarcza płyty nadajnika (rx 256 px) ma 6 m promienia.
 const BAZA_ATLAS = {
-  platforma: [0, 0, 685, 676, 342, 483, 256], kopula_a: [0, 678, 424, 617, 214, 489.4, 206], kopula_c: [666, 678, 323, 349, 162, 250.8, 157],
-  kopula_b: [0, 1297, 259, 268, 129, 188.4, 126], kopula_e: [261, 1297, 231, 267, 115, 196.8, 112], kopula_f: [755, 1297, 233, 184, 115.5, 111.9, 113.5],
-  kopula_g: [426, 678, 238, 384, 119.5, 310.7, 115.5], skrzynie: [494, 1297, 141, 206, 69, 162.4, 66], panel: [637, 1297, 116, 186, 69.5, 157.7, 40.5],
+  platforma: [0, 0, 685, 676, 342, 483, 256], skrzynie: [494, 1297, 141, 206, 69, 162.4, 66], panel: [637, 1297, 116, 186, 69.5, 157.7, 40.5],
 };
+// Iglo: assets/desant/iglo.webp (wycięte z iglo_arkusz.png): trzy kopuły z jednakowymi drzwiami. Wpis: x, y, szer., wys., środek
+// podstawy (cx, cy), wysokość otworu drzwi (px). Każde jest skalowane tak, żeby otwór miał DRZWI_PX na ekranie; szturmowiec ma ok. 36 px.
+const IGLA = [[0, 0, 263, 167, 131, 94, 63], [265, 0, 261, 167, 130, 94, 61], [528, 0, 216, 150, 108, 87, 57]], DRZWI_PX = 48;
 const BAZA_M_NA_PX = 6 / 256;
 const bazaObraz = new Image(); bazaObraz.src = new URL('../../../assets/desant/baza.webp', location.href).href;
-const promienSprite = (n) => BAZA_ATLAS[n][6] * BAZA_M_NA_PX;                          // promień podstawy w metrach
+const igloObraz = new Image(); igloObraz.src = new URL('../../../assets/desant/iglo.webp', location.href).href;
+function spriteIglo(g, nr, x, y) {
+  if (!igloObraz.complete || !igloObraz.naturalWidth) return false;
+  const [ax, ay, w, h, cx, cy, drzwi] = IGLA[nr % IGLA.length], k = DRZWI_PX / drzwi;
+  g.save(); g.imageSmoothingQuality = 'high'; g.drawImage(igloObraz, ax, ay, w, h, x - cx * k, y - cy * k, w * k, h * k); g.restore();
+  return true;
+}
 // Wycinek atlasu z podstawą w punkcie ekranu (x, y). Zwraca false, gdy atlas się jeszcze nie wczytał.
-function spriteBazy(g, n, x, y, alfa = 1, skala = 1) {
+function spriteBazy(g, n, x, y, alfa = 1) {
   if (!bazaObraz.complete || !bazaObraz.naturalWidth) return false;
-  const [ax, ay, w, h, cx, cy] = BAZA_ATLAS[n], k = A * Math.SQRT2 * BAZA_M_NA_PX * skala;
+  const [ax, ay, w, h, cx, cy] = BAZA_ATLAS[n], k = A * Math.SQRT2 * BAZA_M_NA_PX;
   g.save(); g.globalAlpha *= alfa; g.imageSmoothingQuality = 'high'; g.translate(x, y);
   g.drawImage(bazaObraz, ax, ay, w, h, -cx * k, -cy * k, w * k, h * k); g.restore();
   return true;
 }
 // Baza i obóz składają się z osobnych obiektów: każdy stoi na swojej wysokości terenu, ma swoją kolejność rysowania i jest
 // przeszkodą dla ludzi. Układ: [rodzaj, w prawo, ku widzowi (m, osie ekranu), promień (m), od jakiego postępu budowy].
-// Iglo jest jedno: ten sam wycinek, ten sam rozmiar i te same drzwi (wyższe od szturmowca), bez odbić. Przejścia mają 6 m i więcej.
-const IGLO_R = 4.5, IGLO = 'kopula_f';
-const BAZA_UKLAD = [['plyta', 0, 0, 8, 0], ['iglo', -11, -20, IGLO_R, 0.15], ['iglo', 11, -20, IGLO_R, 0.35], ['iglo', -19.5, -1, IGLO_R, 0.5], ['iglo', 19.5, -1, IGLO_R, 0.65],
+// Iglo: wszystkie mają te same drzwi (wyższe od szturmowca o jedną trzecią), bez odbić. Przejścia mają 5 m i więcej.
+const IGLO_R = 6;
+const BAZA_UKLAD = [['plyta', 0, 0, 8, 0], ['iglo', -11, -20, IGLO_R, 0.15], ['iglo', 11, -20, IGLO_R, 0.35], ['iglo', -22, -1, IGLO_R, 0.5], ['iglo', 22, -1, IGLO_R, 0.65],
   ['skrzynie', -13, 12, 1.6, 0.1], ['panel', 13, 12, 1.4, 0.25]];
-const OBOZ_UKLAD = [['iglo', -9, -10.5, IGLO_R, 0], ['iglo', 9, -10.5, IGLO_R, 0], ['iglo', -9, 10.5, IGLO_R, 0], ['iglo', 9, 10.5, IGLO_R, 0], ['lampa', 0, 0, 1, 0]];
+const OBOZ_UKLAD = [['iglo', -10, -11, IGLO_R, 0], ['iglo', 10, -11, IGLO_R, 0], ['iglo', -10, 11, IGLO_R, 0], ['iglo', 10, 11, IGLO_R, 0], ['lampa', 0, 0, 1, 0]];
 const naSkos = (x, y, r, d) => [x + (r + d) / Math.SQRT2, y + (d - r) / Math.SQRT2];
 const srodekBazy = (bz) => naSkos(bz.x, bz.y, 0, -10.5);      // między płytą a tylnymi iglo
 // Najbliższe (x, y) miejsce, w którym cały układ stoi sucho i równo, poza kordonem promu. Tylko z terenu, więc u każdego to samo.
@@ -2356,26 +2374,28 @@ function miejsceUkladu(uklad, x, y) {
 }
 // Obiekty bazy i obozów w scenie, raz na klatkę; place: [x, y, r] teren oczyszczony z drzew i kamieni (ku widzowi dalej, żeby korony nie zasłaniały iglo). Obóz grupy przy bazie
 // nie stawia własnych iglo, bo mieszka w bazie.
-const OBOZY = { klatka: -1, el: [], place: [] };
+const OBOZY = { klatka: -1, el: [], place: [], bryly: [] };
 function obozy() {
   if (OBOZY.klatka === klatka) return OBOZY;
   const el = [], place = [], dodaj = (uklad, x, y, f) => {
-    for (const [t, r, d, R, od] of uklad) { const [ex, ey] = naSkos(x, y, r, d); if (f >= od) el.push({ t, x: ex, y: ey, h: wysokosc(ex, ey), R, stan: t === 'plyta' ? f : od ? ogran((f - od) / 0.2, 0, 1) : 1 }); }
+    uklad.forEach(([t, r, d, R, od], nr) => { const [ex, ey] = naSkos(x, y, r, d); if (f >= od) el.push({ t, nr, x: ex, y: ey, h: wysokosc(ex, ey), R, stan: t === 'plyta' ? f : od ? ogran((f - od) / 0.2, 0, 1) : 1 }); });
   };
   if (ladownik) {
-    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); place.push([...srodekBazy(bz), 29], [...naSkos(bz.x, bz.y, 0, 6), 25]); }
+    const bz = bazaTeraz(); if (bz) { dodaj(BAZA_UKLAD, bz.x, bz.y, bz.f); place.push([...srodekBazy(bz), 32], [...naSkos(bz.x, bz.y, 0, 5), 32]); }
     for (const [nr, g] of grupySceny) {                  // obozy wszystkich grup (wybrana ma swój w konsola.oboz)
       const ob = nr === grSim ? konsola.oboz : g.k.oboz; if (!ob) continue;
       if (bz && (Math.hypot(bz.x - ob[0], bz.y - ob[1]) < 60 || (Math.hypot(bz.x - ladownik.x, bz.y - ladownik.y) < 80 && Math.hypot(ob[0] - ladownik.x, ob[1] - ladownik.y) < 45))) continue;
       const [x, y] = miejsceUkladu(OBOZ_UKLAD, ...ob); if (place.some((p) => Math.hypot(p[0] - x, p[1] - y) < 12)) continue;
-      dodaj(OBOZ_UKLAD, x, y, 1); place.push([x, y, 21], [...naSkos(x, y, 0, 12), 21]);
+      dodaj(OBOZ_UKLAD, x, y, 1); place.push([x, y, 23], [...naSkos(x, y, 0, 12), 23]);
     }
   }
-  return Object.assign(OBOZY, { klatka, el, place });
+  const bryly = el.map((e) => [e.x, e.y, promienBryly(e)]); if (ladownik) bryly.push([ladownik.x, ladownik.y, R_PROM]);
+  return Object.assign(OBOZY, { klatka, el, place, bryly });
 }
 const ROSLINY_I_GLAZY = new Set(['drzewo', 'swierk', 'palma', 'krzak', 'kwiaty', 'paproc', 'trzcina', 'kamien']);
 const wykarczowane = (o) => ROSLINY_I_GLAZY.has(o.t) && obozy().place.some(([x, y, r]) => Math.abs(o.x - x) < r && Math.abs(o.y - y) < r && Math.hypot(o.x - x, o.y - y) < r);
-const wObiekcieObozu = (x, y, r) => obozy().el.some((e) => Math.abs(e.x - x) < e.R + r && Math.abs(e.y - y) < e.R + r && Math.hypot(e.x - x, e.y - y) < (e.t === 'plyta' ? 6.6 : e.R) + r);
+const promienBryly = (e) => (e.t === 'plyta' ? 6.6 : e.R);
+const wObiekcieObozu = (x, y, r) => obozy().el.some((e) => Math.abs(e.x - x) < e.R + r && Math.abs(e.y - y) < e.R + r && Math.hypot(e.x - x, e.y - y) < promienBryly(e) + r);
 const ELEMENTY = new Set(['plyta', 'iglo', 'skrzynie', 'panel', 'lampa']);
 function rysujElement(g, sx, sy, o) {
   const q = (a, b, u) => [sx + (a - b) * A, sy + (a + b) * A / 2 - u * B];
@@ -2385,7 +2405,7 @@ function rysujElement(g, sx, sy, o) {
     if (o.stan < 1) { rysujKopule(g, q, 0, 0, IGLO_R, o.stan); return; }
     const rx = IGLO_R * A * Math.SQRT2;
     g.fillStyle = 'rgba(10,14,6,.3)'; g.beginPath(); g.ellipse(sx + rx * 0.14, sy + rx * 0.06, rx * 1.05, rx * 0.54, 0, 0, 7); g.fill();
-    if (!spriteBazy(g, IGLO, sx, sy, 1, IGLO_R / promienSprite(IGLO))) rysujKopule(g, q, 0, 0, IGLO_R);
+    if (!spriteIglo(g, o.nr, sx, sy)) rysujKopule(g, q, 0, 0, IGLO_R);
   } else spriteBazy(g, o.t, sx, sy);
 }
 function rysujPlyte(g, sx, sy, f) {
@@ -2964,6 +2984,19 @@ function wyladuj(z, miejsce) {
   desantStart();
 }
 
+// Bryły nie do przejścia dla nikogo, także dla żołnierza, który utknął i przeciska się między drzewami: prom, iglo, płyta
+// z anteną, skrzynie, panel, lampa, wrak i budynki. Zwraca [x, y, promień] koła, w którym leży punkt, albo null.
+const R_PROM = 10;
+const bryly = () => obozy().bryly;
+const bryla = (x, y, r) => bryly().find(([bx, by, R]) => Math.hypot(bx - x, by - y) < R + r) || null;
+// Kto już jest w środku (baza stanęła w tym miejscu, przeniesienie z serwera), wychodzi najkrótszą drogą na zewnątrz.
+function wyjdzZBryly(z, dt) {
+  const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, b = bryla(p.x, p.y, jedzie ? 0.899 : 0.549); if (!b) return 0;
+  let dx = p.x - b[0], dy = p.y - b[1], d = Math.hypot(dx, dy); if (d < 0.01) { dx = 1; dy = 1; d = Math.SQRT2; }
+  const v = 5 * dt; p.x += dx / d * v; p.y += dy / d * v; z.x = p.x; z.y = p.y;
+  if (!jedzie) { z.krok += v * 2.2; if (Math.abs(dx - dy) > 0.01) z.kier = dx - dy > 0 ? 1 : -1; z.pion = pionZ(dx, dy); }
+  return v;
+}
 function zajete(x, y, r = 0.55) {
   if (wObiekcieObozu(x, y, r)) return true;
   const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
@@ -2971,7 +3004,7 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && !wykarczowane(o) && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < 10 || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
+  return Math.hypot(ladownik.x - x, ladownik.y - y) < R_PROM + r || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
 }
 // Budynki zatrzymują też śmigacz w turbo (drzewa i skały przelatuje górą).
 function budynekNa(x, y, r) {
@@ -3061,6 +3094,7 @@ function ruch(dt) {
     odkrywaj(); skanujKrok(); probkiKrok(); wrakSprawdz(); sledztwoKrok();
     return;
   }
+  wyjdzZBryly(gracz.jazda ? { jazda: true, sm: smig } : gracz, dt);
   let [dx, dy] = mapa.otwarta || probki.otwarte ? [0, 0] : kierunek();
   if (gracz.jazda) {
     // Śmigacz: bezwładność, unosi się ~1 m nad gruntem i wodą. Bez zapłonu (Z) nie ma ciągu, wytraca prędkość.

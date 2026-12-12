@@ -1,10 +1,10 @@
 ﻿// Pliki systemu w pamiÄ™ci tabletu: datapad uruchamia siÄ™ nawet przy sĹ‚abym zasiÄ™gu.
 // Dane gry (api/) zawsze idÄ… z sieci. Po zmianie plikĂłw systemu podbijcie WERSJA.
-const WERSJA = 'hololink-345';
+const WERSJA = 'hololink-346';
 const PLIKI = [
   './', 'index.html', 'manifest.webmanifest', 'css/system.css', 'css/cv.css', 'js/rdzen/eote.js', 'assets/ikona.svg', 'assets/czcionki/aurebesh-original.otf',
   'assets/wnetrza/isd-winda.svg', 'assets/wnetrza/isd-stolowka.svg', 'assets/wnetrza/isd-umywalnia.svg', 'assets/wnetrza/isd-szatnia.svg', 'assets/wnetrza/isd-reaktor.svg', 'assets/wnetrza/isd-korytarz.svg', 'assets/wnetrza/isd-kajuta.svg', 'assets/wnetrza/isd-koszary.svg', 'assets/wnetrza/isd-hangar.svg', 'assets/wnetrza/isd-ambulatorium.svg', 'assets/wnetrza/isd-cela.svg', 'assets/wnetrza/isd-maszynownia.svg', 'assets/wnetrza/isd-centrum.svg', 'assets/wnetrza/isd-zbrojownia.svg', 'assets/wnetrza/isd-magazyn.svg', 'assets/wnetrza/isd-iluminator-okno.svg', 'assets/wnetrza/isd-panorama-okno.svg',
-  'assets/frakcje/imperium.webp', 'assets/desant/baza.webp', 'assets/desant/sentinel.webp', 'assets/desant/szturmowcy.webp', 'assets/desant/oficer.webp', 'assets/widoki/rama-okna.webp', 'assets/widoki/rama-isd.webp',
+  'assets/frakcje/imperium.webp', 'assets/desant/baza.webp', 'assets/desant/iglo.webp', 'assets/desant/sentinel.webp', 'assets/desant/szturmowcy.webp', 'assets/desant/oficer.webp', 'assets/widoki/rama-okna.webp', 'assets/widoki/rama-isd.webp',
   'js/system.js', 'js/rdzen/kafle_lotu.js', 'js/rdzen/api.js', 'js/rdzen/narzedzia.js', 'js/rdzen/dialekt.js', 'js/rdzen/dialekt_basic.js', 'js/rdzen/dialekt_basic_kod.js', 'js/rdzen/dialekt_basic_dane.js', 'js/rdzen/dialekt_basic_reszta.js', 'js/rdzen/urzadzenie.js', 'js/rdzen/scena.js', 'js/rdzen/orbity.js', 'js/rdzen/autopilot.js', 'js/rdzen/kordon.js', 'js/rdzen/planety/kula_okna.js', 'js/rdzen/planety/kula_gl.js', 'js/rdzen/planety/tekstura_worker.js', 'js/rdzen/planety/teren.js', 'js/rdzen/planety/lot_nad.js', 'js/rdzen/astro.js', 'js/rdzen/gwiazdy_tla.js', 'js/rdzen/ciala.js', 'js/rdzen/wskazniki.js', 'js/rdzen/dzwiek.js',
   'narzedzia/planety/prototyp/',           // kula w konsoli â€žDesantâ€ť i widok z orbity: strona otwierana w ramce albo w nowej karcie
   'js/rdzen/odtwarzacz_dzwiekow.js', 'js/rdzen/dzwieki_baza.js', 'js/rdzen/dzwieki_baza.json', 'narzedzia/dzwieki/osĹ‚ona_isd_i_1.json', 'js/rdzen/dzwiek_oslon.js',

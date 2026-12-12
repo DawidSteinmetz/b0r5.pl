@@ -292,6 +292,7 @@ function miastoH(x, y, h) {
 // Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
 const SZEW_M = 2500;
 function wysokosc(x, y) {
+  if (P.pelna) return wysokoscPelna(x, y);
   if (P.rodzaj) {                                         // rodzaje: gaz bez powierzchni, skalista z kraterami
     if (P.rodzaj === 4) return -60;
     const h = wysokoscN(x, y);
@@ -352,6 +353,7 @@ function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
 function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
 const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
 function biom(h, m, x, y) {
+  if (P.pelna) return x !== undefined && polaPelne(x, y, 1000).g > 0.5 ? 'skaly' : 'laka';
   if (h < 0) return 'woda';
   if (P.miasto && x !== undefined && zabudowa(x, y) >= 0.5) return 'miasto';
   if (h < 1.3) return 'plaza';
@@ -424,8 +426,10 @@ function ustawPlanete(z, o, adres) {
   if (P.rodzaj && !rodzaj().gaz) P.g = { ...P.g, rosliny: rodzaj().rosliny };     // światło gwiazdy zostaje, rośliny z rodzaju
   P.chmury = chmuryPlanety(par, ogr);
   if (o?.nazwa !== undefined) P.nazwa = o.nazwa;
-  OBW_M = Math.round(64000 * P.srednica / 12742);
+  OBW_M = OBW_MALY = Math.round(64000 * P.srednica / 12742);
   kalibruj();
+  P.pelna = par('e') === 1 && P.rodzaj === 1 && P.woda === 1;      // prawdziwa skala: kształt lądów skalibrowany jak zwykle, potem pełny obwód
+  if (P.pelna) OBW_M = Math.round(Math.PI * 1000 * P.srednica);
 }
 
 // Jeden wiersz v mapy planety szer × wys (rzut walcowy): barwy do d (RGBA), światła miast do sw.
@@ -449,8 +453,9 @@ function wierszTekstury(d, sw, szer, wys, v) {
 // Barwy rodzajów (y > 0): biom z wilgotności, lekko jaśniej wyżej; lawa świeci nocą jak światła miast.
 const barwaBiomu = (b) => (P.rodzaj && !rodzaj().gaz ? rodzaj()[b] || null : null);
 const barwaWody = (t) => (P.rodzaj && !rodzaj().gaz ? mieszaj(rodzaj().woda[0], rodzaj().woda[1], t) : null);
-function barwaTerenu(x, y, lat) {                         // [rgb, światło nocą 0…1]
+function barwaTerenu(x, y, lat, mp = OBW_M / 768) {       // [rgb, światło nocą 0…1]; mp: metrów na piksel (tylko prawdziwa skala)
   const R = rodzaj();
+  if (P.pelna) return [barwaPelna(polaPelne(x, y, mp)), 0];
   if (R.gaz) return [barwaGazu(x, lat), 0];
   if (lodNa(lat, x)) return [mieszaj([226, 236, 244], R.snieg, 0.3), 0];
   const h = wysokosc(x, y), ost = (v) => Math.max(0, Math.min(1, v));
@@ -480,6 +485,73 @@ function barwaTerenu(x, y, lat) {                         // [rgb, światło noc
   const f = R.kratery ? 0.72 + ost((h - 1.4) / 30) * 0.5 : 0.9 + ost(g / 0.08) * 0.15;
   return [k.map((v) => Math.min(255, v * f)), 0];
 }
+// ---------- Prawdziwa skala (MECHANIKA.md 37, próba): parametr e, tylko pustynna bez mórz ----------
+// Obwód z prawdziwej średnicy zamiast 64 km na 12 742 km. Największe formy to te same szumy co na pomniejszonej kuli (z orbity wygląda
+// tak samo), niżej dochodzą kolejne oktawy aż do setek metrów, a przy gruncie zwykłe pagórki. mp: metrów na piksel, drobniejsze
+// oktawy pomija. Siatki oktaw mieszczą się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
+let OBW_MALY = 64000;                                  // obwód tej samej planety w zwykłej, pomniejszonej skali gry
+const PELNA_L0 = 600000;                               // najdłuższa fala szczegółów (m)
+function szumO(s, x, y, n) {                           // szum okresowy w x co n komórek
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, a0 = ((xi % n) + n) % n, b0 = (a0 + 1) % n;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = los(s, a0, yi), b = los(s, b0, yi), c = los(s, a0, yi + 1), d = los(s, b0, yi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+// Pasma górskie 0…1: szum kierunkowy (bez „kratki”), każda drobniejsza oktawa tylko tam, gdzie jest już grzbiet, a całość wygięta,
+// więc grzbiety rozgałęziają się jak żebra, zamiast zamykać się w kółka.
+const KIER8 = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
+function szumK(s, x, y, n) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, a0 = ((xi % n) + n) % n, b0 = (a0 + 1) % n;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const w = (i, j, dx, dy) => { const g = KIER8[Math.floor(los(s, i, j) * 8) & 7]; return g[0] * dx + g[1] * dy; };
+  const a = w(a0, yi, fx, fy), b = w(b0, yi, fx - 1, fy), c = w(a0, yi + 1, fx, fy - 1), d = w(b0, yi + 1, fx - 1, fy - 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 1.5;
+}
+function grzbiety(s, x, y, L, okt) {
+  let n = Math.max(3, Math.round(OBW_M / L)), a = 0.55, w = 0, waga = 1; const u = x / OBW_M + 0.5, v = y / OBW_M;
+  const wx = (szumK(s + 7, u * n, v * n, n) + szumK(s + 8, u * n * 3, v * n * 3, n * 3) * 0.35) * 0.45 / n, wy = (szumK(s + 9, u * n, v * n, n) + szumK(s + 10, u * n * 3, v * n * 3, n * 3) * 0.35) * 0.45 / n;
+  for (let i = 0; i < okt; i++) {
+    const q = szumK(s + 20 + i * 101, (u + wx) * n, (v + wy) * n + i * 0.37, n), r = (1.05 - Math.sqrt(q * q + 0.0025)) ** 2;   // pierwiastek: grzbiet lekko zaokrąglony
+    w += r * a * waga; waga = Math.max(0, Math.min(1, r * waga * 1.6)); a *= 0.5; n *= 2;
+  }
+  return w;
+}
+const oktaw = (L, mp, maks) => Math.max(0, Math.min(maks, Math.floor(Math.log2(L / (4 * mp))) + 1));
+function fbmO(s, x, y, L, okt, spad = 0.5) {
+  let w = 0, a = 1, n = Math.max(3, Math.round(OBW_M / L)); const u = x / OBW_M + 0.5, v = y / OBW_M;
+  for (let i = 0; i < okt; i++) { w += szumO(s + i * 101, u * n, v * n + i * 0.37, n) * a; a *= spad; n *= 2; }
+  return w;
+}
+function polaPelne(x, y, mp) {                         // rdzawe piaski r, sól s, góry g (0–1) i drobne cieniowanie d
+  x = zawinX(x);
+  const lon = xNaLon(x), lat = yNaLat(y), c = Math.cos(lon), si = Math.sin(lon), k = oktaw(PELNA_L0, mp, 11), ost = (v) => Math.max(0, Math.min(1, v));
+  const d1 = fbmO(S + 220, x, y, PELNA_L0, k) * 0.5, d2 = fbmO(S + 240, x, y, PELNA_L0, k) * 0.5, o = OBW_M, sk = OBW_M / OBW_MALY;
+  OBW_M = OBW_MALY; const mg = maskaGor(x / sk, y / sk); OBW_M = o;
+  const g = ost((mg + (d1 + d2) * 0.13) / 0.16);                                      // szeroki, postrzępiony brzeg: góry wyrastają z pogórza
+  return { g: g * g * (3 - 2 * g), r: ost((fbm(S + 208, c * 3, si * 3 + lat * 3.6, 4) + d2 * 0.3 + 0.02) / 0.22), s: ost((fbm(S + 209, c * 4, si * 4 + lat * 5, 4) - d1 * 0.3 - 0.16) / 0.16),
+    d: d1 * 0.14 + d2 * 0.1 + fbm(S + 211, c * 17, si * 17 + lat * 24, 3) * 0.1 };
+}
+function barwaPelna(p) {
+  const R = rodzaj(); let k = mieszaj(R.laka, [186, 128, 74], p.r * 0.75);
+  k = mieszaj(k, [238, 218, 178], p.s * 0.75); k = mieszaj(k, R.skaly, p.g * 0.85);
+  return k.map((v) => Math.min(255, v * (0.94 + p.g * 0.1) * (1 + p.d)));
+}
+// Wysokość okolicy bez pagórków przy gruncie: równiny falują o setki metrów, góry mają do ok. 4 km nad okolicą.
+function tloPelne(x, y, mp = 250, p = polaPelne(x, y, mp)) {
+  x = zawinX(x);
+  const k = oktaw(120000, mp, 9), gr = p.g > 0 ? grzbiety(S + 280, x, y, 240000, oktaw(240000, mp, 9)) * 3800 * p.g : 0;
+  return Math.max(20, 1200 + fbmO(S + 260, x, y, 4000000, 3) * 350 + fbmO(S + 270, x, y, 120000, k, 0.52) * 170 + gr);
+}
+function wysokoscPelna(x, y, mp = 1) {
+  x = zawinX(x);
+  const p = polaPelne(x, y, Math.max(mp, 250)), h = tloPelne(x, y, Math.max(mp, 250), p); if (mp > 60) return h;
+  const blisko = (xx) => fbm(S + 2, xx / 140, y / 140, 4) * (1.5 + P.preset.gory * 0.55) + fbm(S + 4, xx / 14, y / 14, 2) * 0.5 + (p.g > 0 ? (1 - Math.abs(fbm(S + 3, xx / 420, y / 420, 3))) ** 2 * 45 * p.g : 0);
+  let b = blisko(x); if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); b = b * (1 - u) + blisko(x - OBW_M) * u; }
+  return h + b;
+}
+// Wysokość do progów i odcieni map (dobranych do małej planety): nad okolicą, a nie nad poziomem zerowym.
+const wzgledna = (h, x, y) => (P.pelna ? h - tloPelne(x, y) + 6 : h);
+
 // Maska pasm górskich jak w wysokoscP (> 0: góry), zszyta na szwie mapy.
 function maskaGor(x, y) {
   x = zawinX(x);

@@ -1067,3 +1067,19 @@ Rysuje je tylko WebGL (`kula_gl.js`); kula liczona procesorem jest bez chmur.
 - Burze piaskowe (`burzeTeraz` i `burze()` w `kula_gl.js`): wiry pyłu pod chmurami, w kanale G tekstury chmur. Każda żyje 4 h czasu
   świata, rośnie i rozwiewa się, potem wstaje gdzie indziej. Suną na wschód (obieg 12 h). Miejsce wynika z układu `n` i czasu świata.
 - Planeta pustynna (`y` 1) na powierzchni: zmarszczki piasku zamiast trawy, głazy i rzadkie suche krzaki, bez drzew i kwiatów.
+
+## 37. Prawdziwa skala (próba, tylko demo)
+
+Zwykła planeta ma obwód pomniejszony: 64 km przy średnicy 12 742 km. Parametr `e=1` w adresie włącza prawdziwy obwód
+(`π · średnica`; Tatooine 32 877 km). Działa tylko na pustynnej bez mórz (`y` 1, `v` 1) i nie ma go na serwerze, więc planety w grze
+się nie zmieniają. Adres z `&e=1` zawsze otwiera demo, bez pytania serwera:
+`narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`. Wybór jest też w presetach planety („Skala”).
+
+- Największe formy (plamy piasku, sól, góry) to te same szumy co na małej planecie, więc kula wygląda podobnie. Niżej dochodzą
+  kolejne oktawy szumu (`polaPelne`, `tloPelne` w `teren.js`) od 600 km do kilkuset metrów, a przy gruncie zwykłe pagórki.
+  Siatka każdej oktawy mieści się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
+- Góry: `grzbiety`, do ok. 4 km nad okolicą, na ok. 2–4% lądu. Równiny falują o setki metrów na dziesiątkach kilometrów.
+- Zdjęcie z orbity ma 15 poziomów zamiast 7; daleki poziom liczy tylko oktawy, które na nim widać. Kółko przybliża szybciej.
+- Progi wysokości (lądowisko, kolory holomapy, skan spod chmur) liczą się od wysokości okolicy (`wzgledna`), nie od zera.
+- Poza próbą: loty i dojazdy, wyniki skanu planety, anomalie wraku (koło 1,2 km; na kuli rysowane większe, żeby było je widać),
+  planety z morzami i rzekami, serwer (`api/desant.php`, `api/planety_odkrycia.php` liczą obwód pomniejszony).

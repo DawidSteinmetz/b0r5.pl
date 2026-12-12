@@ -473,17 +473,47 @@ export function utworzScene(canvas) {
   // Widok z punktu układu (kx, ky km od słońca) w chwili t: kierunek i wysokość nad planetą, kierunek i odległość słońca.
   function zPunktuUkladu(v, kx, ky, t, kurs = null) {
     const RAD = Math.PI / 180;
-    const R = (v.cykl.promien_orbity_au || 1) * KM_NA_AU_SCENA, kp = stanUkladu(v.cykl, t).katPlanety * RAD;
-    let px = R * Math.cos(kp), py = R * Math.sin(kp);
-    // Księżyc: jego cykl ma orbitę planety macierzystej, więc do niej dochodzi miejsce na orbicie wokół planety
-    // (jak astro_pozycja_km w api/astro.php). Bez tego odległość liczyła się do planety, a po przylocie skakała.
-    if (v.cykl.macierz) {
-      const km = katKsiezyca(v.cykl, t) * RAD, rk = Number(v.cykl.macierz.promien_km) || 400000;
-      px += rk * Math.cos(km); py += rk * Math.sin(km);
-    }
+    const [px, py] = polozenieCiala(v.cykl, t);
     const d = Math.max(1, Math.hypot(kx - px, ky - py));
     return { ...v, ...(kurs != null ? { kurs } : {}), orbita: Math.atan2(ky - py, kx - px) / RAD, wysokosc_km: Math.max(300, d - (Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2),
       slonce: { kat: Math.atan2(-ky, -kx) / RAD, km: Math.max(1, Math.hypot(kx, ky)) } };
+  }
+  // Położenie planety albo księżyca (km od słońca) w chwili t.
+  function polozenieCiala(cykl, t) {
+    const RAD = Math.PI / 180;
+    const R = (cykl.promien_orbity_au || 1) * KM_NA_AU_SCENA, kp = stanUkladu(cykl, t).katPlanety * RAD;
+    let px = R * Math.cos(kp), py = R * Math.sin(kp);
+    // Księżyc: jego cykl ma orbitę planety macierzystej, więc do niej dochodzi miejsce na orbicie wokół planety
+    // (jak astro_pozycja_km w api/astro.php). Bez tego odległość liczyła się do planety, a po przylocie skakała.
+    if (cykl.macierz) {
+      const km = katKsiezyca(cykl, t) * RAD, rk = Number(cykl.macierz.promien_km) || 400000;
+      px += rk * Math.cos(km); py += rk * Math.sin(km);
+    }
+    return [px, py];
+  }
+  // Prędkość okrętu (km/s) w chwili t: lot ręczny, lot podświetlny, dolot na inną orbitę, przelot do doku; na postoju 0.
+  function predkoscLotu(v, t) {
+    if (v.reczny) return lagodz('okno-v', v.reczny, recznyStan(v.reczny, t).v);
+    const l = v.podswietlny;
+    if (l && t >= l.od && t < l.do) {
+      const czas = Math.max(1, l.do - l.od), droga = (f) => (Array.isArray(l.trasa) ? drogaZCzasu(l.trasa, f) : postepKordonu(f, l.kordon));
+      const f = (t - l.od) / czas, df = Math.min(1 / czas, 1 - f);
+      return df > 0 ? (Number(l.km) || 0) * (droga(f + df) - droga(f)) / (df * czas) : 0;
+    }
+    const Rp = (Number(v.cykl?.srednica_km) || SREDNICA_DOMYSLNA_KM) / 2, p = v.przelot;
+    if (p && t < p.do) {
+      const luk = ((((p.kat1 - p.kat0) % 360) + 540) % 360 - 180) * Math.PI / 180;
+      return Math.hypot(p.r1 - p.r0, luk * (p.r0 + p.r1) / 2) / Math.max(1, p.do - p.od);
+    }
+    if (v.dolot && t > v.dolot.od && t < v.dolot.do) return Math.abs((promienDolotu(Rp, v.dolot, t + 1) ?? 0) - (promienDolotu(Rp, v.dolot, t) ?? 0));
+    const n = stan.widok?.lot_nad;
+    if (n && n.cykl && t < n.od + n.obrot + n.lot + n.powrot) {
+      // po łuku nad powierzchnią: droga kątowa między dwiema chwilami × promień
+      const a = globalThis.LotNad.stan(n, t), b = globalThis.LotNad.stan(n, t + 1), q = Math.PI / 180;
+      const c = Math.sin(a.szer * q) * Math.sin(b.szer * q) + Math.cos(a.szer * q) * Math.cos(b.szer * q) * Math.cos((b.dl - a.dl) * q);
+      return Math.acos(Math.max(-1, Math.min(1, c))) * (Rp + (Number(v.wysokosc_km) || NISKA_ORBITA_KM));
+    }
+    return 0;
   }
 
   // Wysokość nad planetą (km): z serwera (lot, punkt układu) albo z wariantu orbity — tak samo jak na mapie
@@ -2141,6 +2171,32 @@ export function utworzScene(canvas) {
       start = performance.now();
     },
     slonceWidoczne,
+    // Dane lotu okrętu w tej chwili (kafelki pulpitu, js/rdzen/kafle_lotu.js) albo null, gdy nie leci w normalnej przestrzeni:
+    // v km/s · k km od słońca układu · pc — miejsce na mapie galaktyki (lot między układami) · kurs od północy · wysokosc km ·
+    // nachylenie: kąt dziobu nad horyzontem planety (90 — prosto od niej, 0 — równolegle do powierzchni, −90 — prosto w nią).
+    lot() {
+      const t = (terazMs() + (stan.przesuniecie || 0)) / 1000, v = widokTeraz();
+      if (!v || v.na_ladowisku || !['orbita', 'kosmos', 'wyjscie'].includes(stan.scena)) return null;
+      const kurs = kursDziobu(v, t), RAD = Math.PI / 180, l = v.podswietlny;
+      const w = { v: predkoscLotu(v, t), kurs: Number.isFinite(kurs) ? (((90 - kurs) % 360) + 360) % 360 : null, k: null, pc: null, nachylenie: null, wysokosc: null };
+      if (l && !l.k0 && t >= l.od && t < l.do) {
+        const f = postepKordonu((t - l.od) / Math.max(1, l.do - l.od), l.kordon);
+        w.pc = [l.x0 + (l.x1 - l.x0) * f, l.y0 + (l.y1 - l.y0) * f];
+      }
+      if (v.cykl && !v.bez_planety) {
+        const sr = Number(v.cykl.srednica_km) || SREDNICA_DOMYSLNA_KM;
+        w.wysokosc = wysokoscOrbity(sr);
+        if (v.orbita != null) {
+          if (w.kurs != null) w.nachylenie = 90 - Math.abs(norm180(kurs - v.orbita));
+          if (!w.pc && !v.slonce) {
+            const [px, py] = polozenieCiala(v.cykl, t), r = sr / 2 + w.wysokosc;
+            w.k = [px + r * Math.cos(v.orbita * RAD), py + r * Math.sin(v.orbita * RAD)];
+          }
+        }
+      }
+      if (!w.pc && v.slonce?.km > 1) w.k = [-v.slonce.km * Math.cos(v.slonce.kat * RAD), -v.slonce.km * Math.sin(v.slonce.kat * RAD)];
+      return w;
+    },
     // Części ekranu zasłonięte paskiem stanu, dokiem i wcięciami telefonu (px): okno środkuje się w reszcie.
     ustawMarginesy(m) { marginesy = m; },
     // Gwiazda najbliżej punktu ekranu (px względem płótna), niezasłonięta ramą okna; albo null.

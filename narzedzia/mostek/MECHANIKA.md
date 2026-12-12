@@ -645,6 +645,8 @@ przed opisem bilansu mocy wyżej.
 - Serwer dosyła parametry ruchu okna i mapy także okrętowi, który tylko kręci się silniczkami albo ma otwarty ciąg
   (`lot_reczny_mapa`). Stan jest z pełnej sekundy — `ruch.wiek_s` mówi, ile czasu minęło od niej.
 - Nowy odczyt wchodzi łagodnie przez 1,2 s (`lagodz`, js/rdzen/orbity.js), bez przeskoku kursu, prędkości i miejsca.
+- Lampki na ekranach nie zmieniają się skokiem: po odcięciu mocy wygasają jedna po drugiej (ok. 3 s), po podaniu zapalają się
+  kolejno (ok. 1,5 s); słupek silnika opada od góry i rośnie od dołu. To tylko obraz — moc w silniku zmienia się od razu.
 - Element pulpitu wymienia się tylko, gdy zmienił się jego wygląd (`odcisk`); tłumaczenie na Basic się nie liczy.
 - Gdy ciąg jest otwarty, a okręt stoi (pustka między układami, blokada grawitacyjna, brak mocy), pulpit pisze dlaczego (`lot.stoi`).
 

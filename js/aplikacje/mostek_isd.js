@@ -10,7 +10,7 @@ import { api } from '../rdzen/api.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { sterLokalny } from '../rdzen/orbity.js';
 import { meldunki } from './mostek_meldunki.js';
-import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli, sylwetka, zasilanieOslon } from './konsole.js';
+import { wiazaniaKonsoli, wlasna, ekranZyl, siatkaLampek, nastawyKonsoli, sylwetka, zasilanieOslon } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
 import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
@@ -257,16 +257,12 @@ function ekranSilnika(j, z) {
   const biez = reka ? (stoi ? 0 : ciagSil(j, z) * Math.min(1, j.zasil?.sil ?? 1))
     : r.vMaks ? Math.min(1, r.obc * udzial) : Math.min(1, zad * Math.min(1, j.zasil?.sil ?? 1));
   const mapa = j.prognoza?.silniki ? ciagSil(j, z) : null;   // lot z mapy: ciąg z prognozy trasy
-  const K = 30, n = K * K, wl = Math.round((mapa ?? biez) * n), nast = Math.round((mapa ?? zad) * n), GORA = 0;
-  const c = h('canvas', { width: K * 10, height: K * 10 }), g = c.getContext('2d');
-  g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
-  const pelny = biez > 0.9 ? '#ffd23a' : ZIELONY;
-  for (let i = 0; i < n; i++) {
-    const kol = i % K, wiersz = K - 1 - Math.floor(i / K);   // od dołu
-    g.fillStyle = i < wl ? pelny : i < nast ? '#5a4410' : '#123222';
-    g.beginPath(); g.arc(kol * 10 + 5, GORA + wiersz * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
-  }
-  return c;
+  const K = 30, n = K * K, wl = Math.round((mapa ?? biez) * n), nast = Math.round((mapa ?? zad) * n);
+  const pelny = biez > 0.9 ? [255, 210, 58] : [61, 240, 122];
+  return siatkaLampek(n, K, (x) => {
+    const i = (K - 1 - Math.floor(x / K)) * K + x % K;   // od dołu
+    return i < wl ? pelny : i < nast ? [90, 68, 16] : [18, 50, 34];
+  }, { kropki: true, fala: true });
 }
 
 // L4 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y
@@ -587,14 +583,7 @@ const BAYER = (() => { let m = [[0]]; for (let k = 0; k < 3; k++) m = [...m.map(
   ...m.map((r) => [...r.map((v) => 4 * v + 3), ...r.map((v) => 4 * v + 1)])]; return m; })();
 function siatkaMocy(r, v) {
   const [kx, ky] = r.siatka.split('×').map((x) => Number(x.trim())), n = kx * ky, p = klamra(v);
-  const c = h('canvas', { width: kx * 10, height: ky * 10 }), g = c.getContext('2d');
-  g.fillStyle = EKRAN_TLO; g.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < n; i++) {
-    const x = i % kx, y = Math.floor(i / kx);
-    g.fillStyle = swieciOgniwo(x, y, p) ? ZIELONY : '#123222';
-    g.beginPath(); g.arc(x * 10 + 5, y * 10 + 5, 3.6, 0, 2 * Math.PI); g.fill();
-  }
-  return c;
+  return siatkaLampek(n, kx, (i) => (swieciOgniwo(i % kx, Math.floor(i / kx), p) ? [61, 240, 122] : [18, 50, 34]), { kropki: true });
 }
 for (const [id, r] of Object.entries(REAKTORY_POM)) {
   const L1 = WIAZANIA.L1.e;
@@ -1485,14 +1474,16 @@ html.pulpit-pelny-ekran .pulpit-oprawa > .isd-scena { width: 100%; height: 100%;
 .isd-el.wa { overflow: visible; contain: layout; }
 .isd-wa-sprite { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .isd-el.wa > .isd-wa-sprite:first-child { filter: drop-shadow(0 3px 4px #000b); }
-.isd-lampa.wa > .isd-wa-sprite { filter: brightness(.42) saturate(.6) drop-shadow(0 3px 4px #000b); transition: filter .15s; }
+.isd-lampa.wa > .isd-wa-sprite { filter: brightness(.42) saturate(.6) drop-shadow(0 3px 4px #000b) drop-shadow(0 0 0 transparent); transition: filter 1.1s cubic-bezier(.2,.7,.3,1); }
+.isd-lampa.wa.wl > .isd-wa-sprite { transition-duration: .3s; }
 .isd-lampa.wa.wl > .isd-wa-sprite { filter: brightness(1.25) saturate(1.2) drop-shadow(0 0 14px var(--kolor)) drop-shadow(0 0 5px var(--kolor)); }
 .isd-lampa.wa, .isd-lampa.wa.wl { background: transparent; box-shadow: none; }
 .isd-czerwony.wa { background: transparent; border-radius: 50%; }
-.isd-czerwony.wa > .isd-wa-sprite { filter: brightness(.8) drop-shadow(0 4px 5px #000b); }
+.isd-czerwony.wa > .isd-wa-sprite { filter: brightness(.8) drop-shadow(0 4px 5px #000b); transition: filter .8s ease-out; }
 .isd-czerwony.wa.wl > .isd-wa-sprite { filter: brightness(1.2) drop-shadow(0 0 14px var(--kolor)); }
 .isd-klawisz.wa, .isd-klawisz.wa.wl { background: transparent; box-shadow: none; }
-.isd-klawisz.wa > .isd-wa-sprite { filter: brightness(.7) drop-shadow(0 3px 4px #000b); }
+.isd-klawisz.wa > .isd-wa-sprite { filter: brightness(.7) drop-shadow(0 3px 4px #000b); transition: filter .8s ease-out; }
+.isd-klawisz.wa.wl > .isd-wa-sprite { transition-duration: .25s; }
 .isd-klawisz.wa.wl > .isd-wa-sprite { filter: brightness(1.05) drop-shadow(0 0 12px var(--kolor)); }
 .isd-wa-swiatlo { position: absolute; inset: 0; pointer-events: none; background: var(--kolor); mix-blend-mode: multiply;
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
@@ -1559,7 +1550,58 @@ export function scenaISD({ id, s, st, akcje, zmien = null }) {
   return sc.el;
 }
 
-const rowneZyly = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+// Ekrany z lampkami zostają na ekranie na stałe: nowy odczyt podaje płótnu nowe dane, a ono samo gasi i zapala lampki
+// (konsole.js siatkaLampek). Po przejściu na inny pulpit i z powrotem zmiana też jest widoczna — do ZNA_EKRAN_MS.
+const ZNA_EKRAN_MS = 60000;
+function zachowajPlotna(isd, klucz, n) {
+  if (n.dataset.kod == null) return;
+  const pam = (isd.plotna ||= new Map()), t = performance.now();
+  n.querySelectorAll('canvas').forEach((nc, i) => {
+    if (!nc.zyly) return;
+    const kl = `${klucz}|${i}`, w = pam.get(kl), c = w?.c;
+    if (!c || c === nc || c.width !== nc.width || c.height !== nc.height) { pam.set(kl, { c: nc, t }); return; }
+    c.ustawZyly(nc.zyly, t - w.t < ZNA_EKRAN_MS);
+    nc.porzucony = true;
+    w.t = t;
+    nc.replaceWith(c);
+    c.wznow();
+  });
+}
+// Element bez zmian zostaje: jego płótna dostają tylko nowe dane.
+function zachowajNaMiejscu(isd, klucz, o, cs) {
+  o.querySelectorAll('canvas').forEach((c, i) => {
+    const nc = cs[i];
+    if (!nc?.zyly || !c.ustawZyly) return;
+    nc.porzucony = true;
+    c.ustawZyly(nc.zyly);
+    (isd.plotna ||= new Map()).set(`${klucz}|${i}`, { c, t: performance.now() });
+  });
+}
+const jestPlynnie = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Wymiana elementu na nowy wygląd: lampka i klawisz rozjaśniają się albo gasną, uchwyt suwaka dojeżdża na miejsce.
+function podmienPlynnie(o, n) {
+  o.replaceWith(n);
+  if (!jestPlynnie || o.dataset.kod !== n.dataset.kod) return;
+  const byl = o.classList.contains('wl'), jest = n.classList.contains('wl');
+  if (byl !== jest) {
+    if (!n.style.getPropertyValue('--kolor')) n.style.setProperty('--kolor', o.style.getPropertyValue('--kolor'));
+    n.classList.toggle('wl', byl); void n.offsetWidth; n.classList.toggle('wl', jest);
+    const sw = (jest ? n : o).querySelector(':scope > .isd-wa-swiatlo');   // barwa nałożona na biały klawisz
+    if (sw) {
+      if (!jest) n.insertBefore(sw, n.children[1] || null);
+      const a = sw.animate([{ opacity: jest ? 0 : 1 }, { opacity: jest ? 1 : 0 }], { duration: jest ? 250 : 800, easing: 'ease-out' });
+      if (!jest) a.onfinish = a.oncancel = () => sw.remove();
+    }
+  }
+  const CZESCI = '.isd-wa-galka, .isd-wz-uchwyt, .isd-uchwyt, .isd-wa-kanal, .isd-wz-swiatlo, .isd-tor-wyp';
+  const stare = o.querySelectorAll(CZESCI);
+  n.querySelectorAll(CZESCI).forEach((c, i) => {
+    const s = stare[i], z = parseFloat(s?.style.top), na = parseFloat(c.style.top);
+    if (!(Math.abs(z - na) > 6)) return;   // drobne ruchy (lot z mapy co klatkę) i tak są płynne
+    const h0 = s.style.height, h1 = c.style.height;
+    c.animate([{ top: `${z}px`, ...(h0 && h1 ? { height: h0 } : {}) }, { top: `${na}px`, ...(h0 && h1 ? { height: h1 } : {}) }], { duration: 450, easing: 'ease-in-out' });
+  });
+}
 
 function budujScene(isd) {
   const el = h('div.isd-scena');
@@ -1780,23 +1822,24 @@ function budujScene(isd) {
     // i dobór pisma zmieniają elementy już wstawione, więc po angielsku każdy był „inny” i cały pulpit (ok. 800 elementów
     // i obrazków na sekundę) wymieniał się co klatkę — mrugał i zacinał.
     for (const n of nowe) n.odcisk = n.outerHTML;
-    const stare = plyta.children;
+    const stare = plyta.children, klP = (i) => `${p.id}|${p.elementy[i].kod}`;
     if (stare.length === nowe.length + 1 && stare[nowe.length] === obud) {
       nowe.forEach((n, i) => {
         const o = stare[i];
-        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || o.odcisk !== n.odcisk)) return o.replaceWith(n);
+        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || o.odcisk !== n.odcisk)) { zachowajPlotna(isd, klP(i), n); return podmienPlynnie(o, n); }
         // odcisk nie obejmuje zawartości canvasa: element zostaje, ale jego canvasy dostają nowy obraz
         // (siatka żył — nowe dane do własnej animacji; inny canvas — przerysowanie)
         const cs = n.querySelectorAll('canvas');
+        if (cs.length) zachowajNaMiejscu(isd, klP(i), o, cs);
         if (cs.length) o.querySelectorAll('canvas').forEach((c, k) => {
           const nc = cs[k];
           if (!nc) return;
-          if (nc.zyly && c.zyly) { if (!rowneZyly(c.zyly.rgb, nc.zyly.rgb)) c.zyly = nc.zyly; }   // te same dane — zostaje gotowe tło
-          else if (c.width === nc.width && c.height === nc.height) { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(nc, 0, 0); }
+          if (nc.zyly) return;   // już obsłużone (zachowajPlotna)
+          if (c.width === nc.width && c.height === nc.height) { const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(nc, 0, 0); }
           else c.replaceWith(nc);
         });
       });
-    } else plyta.replaceChildren(...nowe, obud);
+    } else { nowe.forEach((n, i) => zachowajPlotna(isd, klP(i), n)); plyta.replaceChildren(...nowe, obud); }
     if (miejsce.firstChild !== plyta) miejsce.replaceChildren(plyta);
   }
 

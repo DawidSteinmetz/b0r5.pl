@@ -4,6 +4,7 @@ import { h, wyczysc, ikona, godzina, dataGST, czekaj, pamiec, ladowaniePelne, te
 import { api, nasluchujApi } from './rdzen/api.js';
 import { URZADZENIE } from './rdzen/urzadzenie.js';
 import { utworzScene, TYPY_PLANET } from './rdzen/scena.js';
+import { KAFLE_LOTU, kafleLotu, odswiezKafleLotu } from './rdzen/kafle_lotu.js';
 import { ustawDzwiek, przelaczWyciszenie, wyciszony } from './rdzen/dzwiek.js';
 import { ustawMostekISD } from './rdzen/dzwiek_droida.js';
 import { ustawPoklad } from './rdzen/dzwiek_pokladu.js';
@@ -616,6 +617,13 @@ setInterval(() => {
     el.style.width = `${Math.max(0, Math.min(100, ((teraz - od) / Math.max(1, d - od)) * 100))}%`;
   });
 }, 1000);
+
+// Kafelki lotu (prędkość, współrzędne, kurs, nachylenie, wysokość): widzi je ten, kto widzi liczniki pokładowe.
+function rysujKafleLotu() {
+  const siatka = document.querySelector('.siatka-aplikacji');
+  if (siatka && !document.hidden && odswiezKafleLotu(siatka, liczniki ? scena.lot() : null, ukryteKafelki)) rozmiescKafelkiPulpitu(siatka);
+}
+setInterval(rysujKafleLotu, 500);
 
 // Aparat: przycisk „Zdjęcie” na pulpicie, gdy słońce układu jest w kadrze (wyczyn Fotograf gwiazd).
 const IKONA_APARATU = '<rect x="8" y="16" width="32" height="22" rx="3"/><circle cx="24" cy="27" r="6"/><path d="M18 16l3-5h6l3 5"/>';
@@ -1235,6 +1243,7 @@ const NAZWY_KAFELKOW_PULPITU = {
   status: 'Paliwo · reaktor · osłony · kadłub',
   aparat: 'Zdjęcie słońca',
   'naprawa-okret': 'Prognoza naprawy okrętu',
+  ...Object.fromEntries(KAFLE_LOTU.map((k) => [k.id, k.nazwa.split(/[:(]/)[0].trim()])),
 };
 async function wczytajPulpit() {
   ukryte = pamiec.czytaj(kluczPulpitu(), []);
@@ -1361,6 +1370,7 @@ function ekranPulpitu() {
       h('div.ikona-aplikacji.kafel-odliczanie', { 'data-odliczanie': '', 'data-pulpit-kafel': 'odliczanie', hidden: !liczniki?.odliczanie }),
       h('div.kafle-napraw', { 'data-naprawy': '' }),
       h('div.ikona-aplikacji.kafel-liczniki', { 'data-liczniki': '', 'data-pulpit-kafel': 'status', hidden: !liczniki }),
+      ...kafleLotu(),
       h('button.ikona-aplikacji.kafel-aparat', { 'data-aparat': '', 'data-pulpit-kafel': 'aparat', hidden: true, onclick: zrobZdjecie, title: 'Zdjęcie słońca' }, ikona(IKONA_APARATU), h('span', 'Zdjęcie')),
       h('button.ikona-aplikacji.kafel-kartridz', { 'data-kartridz': '', 'data-pulpit-kafel': 'kartridz', hidden: true, onclick: () => instalujKartridz(siatka), title: 'Nowy kartridż: moduł nasłuchu' }, ikona(IKONA_KARTRIDZA), h('span', 'Kartridż'))),
   );
@@ -1368,6 +1378,7 @@ function ekranPulpitu() {
   else wczytajPrzewodnik().then(() => { if (document.querySelector('.siatka-aplikacji')) pokazPrzewodnik(); });
   const pierwszy = ukryte === null;
   rysujIkony(siatka);
+  rysujKafleLotu();
   if (pierwszy) wczytajPulpit().then(() => siatka.isConnected && rysujIkony(siatka));
   // Detektyw (sledztwo_detektywi): ikona „Droid śledczy”. Brak modułu albo błąd = brak ikony.
   api('sledztwo_moje').then((d) => {

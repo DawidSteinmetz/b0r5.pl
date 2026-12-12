@@ -239,6 +239,16 @@ html.mapa-telefon #dok-tempo { display: none; } /* dok mapy na telefonie: sztywn
 .album-zdjecie figcaption b { color: var(--akcent); font-weight: normal; }
 /* Aparat (zdjęcie słońca) i komunikat na pulpicie */
 .kafel-aparat[hidden], .kafel-liczniki[hidden], .kafel-odliczanie[hidden] { display: none; }
+.kafel-lotu { gap: 4px; padding: 12px 6px 10px; cursor: default; letter-spacing: 0; }
+.kafel-lotu[hidden] { display: none; }
+.kafel-lotu .obrot { transform-origin: 24px 24px; transition: transform .5s linear; }
+.kafel-lotu-liczba { font-size: 22px; line-height: 1.15; font-weight: normal; color: var(--tekst); white-space: pre; font-variant-numeric: tabular-nums; }
+.kafel-lotu-liczba.dwie { font-size: 15px; }
+.kafel-stopien { font: normal 1em Arial, sans-serif; }
+.kafel-lotu small { font-size: 11px; line-height: 1; color: var(--tekst-slaby); }
+.kafel-lotu small:empty { display: none; }
+.ikony-dolne > .kafel-lotu[data-pulpit-kafel] { flex: 0 0 116px; min-width: 0; padding: 8px 4px; gap: 3px; }
+.ikony-dolne > .kafel-lotu svg { width: 34px; height: 34px; }
 .kafel-odliczanie { justify-content: center; gap: 8px; cursor: default; }
 /* Naprawy w stoczni: kafelki w tej samej siatce co aplikacje (opakowanie nie tworzy własnego pola siatki). */
 .kafle-napraw { display: contents; }

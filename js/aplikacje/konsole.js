@@ -594,13 +594,16 @@ function pulpit(klasa, nazwa, wiazania) {
 // okragle: okrągłe lampki z oprawką i odblaskiem (reaktor główny).
 // Siatka lampek-żył (canvas). Świecące lampki żyją: każda ma własne, wolne wahanie jasności (naturalne fluktuacje),
 // do tego słaba fala płynąca po siatce i rzadkie przygaśnięcia — nawet gdy stan się nie zmienia. Canvas animuje się sam
-// (~12 klatek/s, póki jest w dokumencie); nowe dane można podać istniejącemu canvasowi: stary.zyly = nowy.zyly
-// (tak robi scena ISD, która zostawia element w DOM, żeby ekran nie mrugał).
-const ZYLY_FPS = 12;
-function siatkaLampek(n, K, kolor, { okragle = false } = {}) {
-  const W = Math.ceil(n / K), L = okragle ? 16 : 6, R = 6.2;
+// (~12 klatek/s, póki jest w dokumencie); nowe dane podaje się istniejącemu canvasowi: stary.ustawZyly(nowy.zyly)
+// (tak robi scena ISD, która zostawia canvas na ekranie). Zmiana nie jest wtedy nagła: lampki tracące moc wygasają jedna po
+// drugiej, w losowej kolejności, powoli stygnąc, a zasilone zapalają się kolejno (GASNIE / ZAPALA, sekundy).
+// `fala` — słupek silnika: rośnie od dołu i opada od góry. `kropki` — spokojne lampki bez wahań.
+const ZYLY_FPS = 12, ZYLY_FPS_ZMIANY = 30;
+const GASNIE = { rozrzut: 1.9, czas: 1.1 }, ZAPALA = { rozrzut: 1.1, czas: 0.45 }, BARWA_CZAS = 0.6;
+export function siatkaLampek(n, K, kolor, { okragle = false, kropki = false, fala = false } = {}) {
+  const W = Math.ceil(n / K), L = okragle ? 16 : kropki ? 10 : 6, R = kropki ? 3.6 : 6.2, kolo = okragle || kropki;
   const c = h('canvas', { width: K * L, height: W * L,
-    style: okragle ? 'width:100%;height:100%;display:block;object-fit:contain' : 'width:100%;height:100%;display:block;image-rendering:pixelated' });
+    style: okragle ? 'width:100%;height:100%;display:block;object-fit:contain' : kropki ? '' : 'width:100%;height:100%;display:block;image-rendering:pixelated' });
   const ctx = c.getContext('2d');
   // dane: kolory bazowe (rgb) i lista świecących lampek; tło (oprawki i lampki zgaszone) rysowane raz na zmianę danych
   const dane = (kol) => {
@@ -613,58 +616,97 @@ function siatkaLampek(n, K, kolor, { okragle = false } = {}) {
     return { rgb, swieca: Uint16Array.from(swieca), tlo: null };
   };
   const faza = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  const suma = (rgb, i) => rgb[3 * i] + rgb[3 * i + 1] + rgb[3 * i + 2];
   function tlo(d) {
     const t = document.createElement('canvas');
     t.width = c.width; t.height = c.height;
     const g = t.getContext('2d');
-    g.fillStyle = '#05080c';
+    g.fillStyle = kropki ? '#06121a' : '#05080c';
     g.fillRect(0, 0, t.width, t.height);
     for (let i = 0; i < n; i++) {
-      const x = (i % K) * L, y = Math.floor(i / K) * L, lit = d.rgb[3 * i] + d.rgb[3 * i + 1] + d.rgb[3 * i + 2] > 200;
-      if (okragle) {
-        g.beginPath(); g.arc(x + L / 2, y + L / 2, R + 1.2, 0, 2 * Math.PI); g.fillStyle = '#0d1418'; g.fill();
-        if (lit) continue;
-        g.beginPath(); g.arc(x + L / 2, y + L / 2, R, 0, 2 * Math.PI);
-      } else if (lit) continue;
+      const x = (i % K) * L, y = Math.floor(i / K) * L, lit = suma(d.rgb, i) > 200;
+      if (okragle) { g.beginPath(); g.arc(x + L / 2, y + L / 2, R + 1.2, 0, 2 * Math.PI); g.fillStyle = '#0d1418'; g.fill(); }
+      if (lit) continue;
       g.fillStyle = `rgb(${d.rgb[3 * i]},${d.rgb[3 * i + 1]},${d.rgb[3 * i + 2]})`;
-      if (okragle) g.fill(); else g.fillRect(x, y, L - 1, L - 1);
+      if (kolo) { g.beginPath(); g.arc(x + L / 2, y + L / 2, R, 0, 2 * Math.PI); g.fill(); } else g.fillRect(x, y, L - 1, L - 1);
     }
     return t;
   }
+  // przejścia w toku: nr lampki → { z: [r, g, b] na początku, od, czas } (s)
+  const przejscia = new Map();
+  const teraz = (d, i, t) => {
+    const p = przejscia.get(i), b = [d.rgb[3 * i], d.rgb[3 * i + 1], d.rgb[3 * i + 2]];
+    if (!p) return b;
+    const x = (t - p.od) / p.czas;
+    if (x <= 0) return p.z;
+    if (x >= 1) { przejscia.delete(i); return b; }
+    const f = p.gasnie ? 1 - (1 - x) ** 2 : x * x * (3 - 2 * x);   // gasnąca szybko traci blask, potem dogasa
+    return p.z.map((v, k) => v + (b[k] - v) * f);
+  };
   function rysuj(t) {
     const d = c.zyly;
     if (!d.tlo) d.tlo = tlo(d);
     ctx.drawImage(d.tlo, 0, 0);
-    for (const i of d.swieca) {
+    const lampka = (i) => {
+      const zmienia = przejscia.has(i), kol = teraz(d, i, t), moc = Math.min(1, (kol[0] + kol[1] + kol[2]) / 200);
       const f1 = faza(i), f2 = faza(i + 7919), col = i % K, row = Math.floor(i / K);
-      // wolne wahanie lampki + fala po siatce + rzadkie przygaśnięcie (krótki spadek, gdy szybka faza trafi w szczyt)
-      let k = 0.86 + 0.1 * Math.sin(t * (0.6 + 1.4 * f1) + 6.283 * f2) + 0.06 * Math.sin(t * 1.1 - col * 0.21 - row * 0.13);
-      const iskra = Math.sin(t * (2.3 + 3 * f2) + 40 * f1);
-      if (iskra > 0.985) k -= 0.35 * (iskra - 0.985) / 0.015;
-      k = Math.max(0.35, Math.min(1.12, k));
-      const r = Math.min(255, d.rgb[3 * i] * k) | 0, g = Math.min(255, d.rgb[3 * i + 1] * k) | 0, b = Math.min(255, d.rgb[3 * i + 2] * k) | 0;
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      let k = 1;
+      if (!kropki && moc > 0.5) {
+        // wolne wahanie lampki + fala po siatce + rzadkie przygaśnięcie (krótki spadek, gdy szybka faza trafi w szczyt)
+        k = 0.86 + 0.1 * Math.sin(t * (0.6 + 1.4 * f1) + 6.283 * f2) + 0.06 * Math.sin(t * 1.1 - col * 0.21 - row * 0.13);
+        const iskra = Math.sin(t * (2.3 + 3 * f2) + 40 * f1);
+        if (iskra > 0.985 && !zmienia) k -= 0.35 * (iskra - 0.985) / 0.015;
+        k = Math.max(0.35, Math.min(1.12, k));
+      }
+      ctx.fillStyle = `rgb(${Math.min(255, kol[0] * k) | 0},${Math.min(255, kol[1] * k) | 0},${Math.min(255, kol[2] * k) | 0})`;
       const x = col * L, y = row * L;
-      if (okragle) {
-        ctx.beginPath(); ctx.arc(x + L / 2, y + L / 2, R, 0, 2 * Math.PI); ctx.fill();
-        ctx.beginPath(); ctx.arc(x + L / 2 - 1.8, y + L / 2 - 1.8, 2.2, 0, 2 * Math.PI);
-        ctx.fillStyle = `rgba(255,255,255,${(0.4 + 0.2 * (k - 0.8)).toFixed(2)})`; ctx.fill();
-      } else ctx.fillRect(x, y, L - 1, L - 1);
-    }
+      if (!kolo) { ctx.fillRect(x, y, L - 1, L - 1); return; }
+      ctx.beginPath(); ctx.arc(x + L / 2, y + L / 2, R, 0, 2 * Math.PI); ctx.fill();
+      if (!okragle || moc < 0.3) return;
+      ctx.beginPath(); ctx.arc(x + L / 2 - 1.8, y + L / 2 - 1.8, 2.2, 0, 2 * Math.PI);
+      ctx.fillStyle = `rgba(255,255,255,${((0.4 + 0.2 * (k - 0.8)) * moc).toFixed(2)})`; ctx.fill();
+    };
+    for (const i of d.swieca) lampka(i);
+    for (const i of [...przejscia.keys()]) if (suma(d.rgb, i) <= 200) lampka(i);
   }
   c.zyly = dane(kolor);
-  rysuj(performance.now() / 1000);
-  // pętla animacji: działa, póki canvas jest w dokumencie (pierwsze 3 s czeka na wstawienie)
-  const start = performance.now();
-  let ostatnia = 0;
-  const klatka = (teraz) => {
-    if (!c.isConnected) { if (teraz - start > 3000) return; }
-    else if (teraz - ostatnia >= 1000 / ZYLY_FPS) { ostatnia = teraz; rysuj(teraz / 1000); }
+  // Nowe dane na tym samym canvasie; plynnie = false — od razu (ekran dawno nieoglądany).
+  c.ustawZyly = (nowe, plynnie = true) => {
+    const d = c.zyly, t = performance.now() / 1000, zmiany = [];
+    for (let i = 0; i < n; i++) if (d.rgb[3 * i] !== nowe.rgb[3 * i] || d.rgb[3 * i + 1] !== nowe.rgb[3 * i + 1] || d.rgb[3 * i + 2] !== nowe.rgb[3 * i + 2]) zmiany.push(i);
+    if (!zmiany.length) return;
+    if (!plynnie || spokojnie) przejscia.clear();
+    else {
+      const ile = zmiany.length, wLewo = zmiany.map((i) => [i, teraz(d, i, t)]);
+      wLewo.forEach(([i, z], nr) => {
+        const bylo = z[0] + z[1] + z[2] > 200, bedzie = suma(nowe.rgb, i) > 200, gasnie = bylo && !bedzie;
+        const p = gasnie ? GASNIE : ZAPALA, rozrzut = bylo === bedzie ? 0 : p.rozrzut * Math.min(1, ile / (fala ? n / 3 : 40));
+        const kolej = fala ? (gasnie ? nr / ile : 1 - nr / ile) : faza(i + 313);
+        przejscia.set(i, { z, gasnie, od: t + rozrzut * kolej, czas: bylo === bedzie ? BARWA_CZAS : fala ? p.czas * 0.5 : p.czas });
+      });
+    }
+    c.zyly = nowe;
+    c.wznow();
+  };
+  // pętla animacji: działa, póki canvas jest w dokumencie (pierwsze 3 s czeka na wstawienie; porzucony — wcale)
+  let start = performance.now(), ostatnia = 0, dziala = false, narysowane = null;
+  const klatka = (ms) => {
+    if (c.porzucony) { dziala = false; return; }
+    if (!c.isConnected) { if (ms - start > 3000) { dziala = false; return; } } else {
+      start = ms;
+      const zmiana = przejscia.size > 0;
+      // kropki stoją nieruchomo, więc bez zmiany nie ma czego rysować
+      if (narysowane !== c.zyly || zmiana || !kropki) {
+        if (narysowane !== c.zyly || ms - ostatnia >= 1000 / (zmiana ? ZYLY_FPS_ZMIANY : ZYLY_FPS) - 4) { ostatnia = ms; narysowane = c.zyly; rysuj(ms / 1000); }
+      }
+    }
     requestAnimationFrame(klatka);
   };
-  requestAnimationFrame(klatka);
+  c.wznow = () => { start = performance.now(); if (!dziala) { dziala = true; requestAnimationFrame(klatka); } };
+  c.wznow();
   return c;
 }
+const spokojnie = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // Stopnie natywne urządzenia o n żyłach (dzielniki n) i suwak, który przeskakuje tylko na nie: połowa — n/2,
 // 1/3 — n/3, 1/4 — n/4 …; 75% przy 3600 żyłach nie istnieje (2700 nie dzieli 3600), więc uchwyt wraca na 1/2 albo 1.
 const dzielnikiN = new Map();

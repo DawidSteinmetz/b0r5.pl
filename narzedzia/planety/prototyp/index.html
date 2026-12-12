@@ -1183,6 +1183,7 @@ function rysujProm(g, sx, sy) {
   const Pz = (f, b) => { const dx = (c * f - s * b) * k, dy = (s * f + c * b) * k; return [sx + (dx - dy) * A, sy + (dx + dy) * A / 2]; };
   g.globalAlpha = Math.max(0.25, 1 - lot / 90);
   for (const [f, b] of [[8.5, 0], [5, 3.6], [-6, 3.8], [-7, 7 - 3.2 * graf], [-8, 0], [-7, -7 + 3.2 * graf], [-6, -3.8], [5, -3.6]]) g.lineTo(...Pz(f + (2 + lot * 0.15) * (1 - graf * 0.6), b + (2 + lot * 0.15) * (1 - graf * 0.6))); g.fill(); g.globalAlpha = 1;
+  klebyPylu(g, sx, sy, false);
   const grafika = () => { g.save(); g.globalAlpha = graf; g.imageSmoothingQuality = 'high';
     g.drawImage(promObraz, sx - PROM_SR[0] * PROM_SKALA, sy - lot * B - PROM_SR[1] * PROM_SKALA, promObraz.naturalWidth * PROM_SKALA, promObraz.naturalHeight * PROM_SKALA); g.restore(); };
   if (graf >= 1) {
@@ -2807,13 +2808,50 @@ function pyl(kx, ky) {                                    // pył przy przyziemi
   const x = x0 - kx + W / 2, y = y0 - ky + H / 2;
   if (promStan.lot > 0.3) {
     const a = Math.min(0.5, 12 / (promStan.lot + 6));
-    const gr = ctx.createRadialGradient(x, y, 0, x, y, 120); gr.addColorStop(0, `rgba(180,215,255,${a})`); gr.addColorStop(1, 'rgba(180,215,255,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(x, y, 140, 70, 0, 0, 7); ctx.fill();
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.5);
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 140); gr.addColorStop(0, `rgba(180,215,255,${a})`); gr.addColorStop(1, 'rgba(180,215,255,0)');
+    ctx.fillStyle = gr; ctx.fillRect(-140, -140, 280, 280); ctx.restore();
   }
-  if (t > 3.6 && t < 7.5) {
-    const p = (t - 3.6) / 3.9;
-    for (let i = 0; i < 3; i++) { const r = (p + i * 0.12) * 260; ctx.strokeStyle = `rgba(200,185,150,${0.45 * (1 - p)})`; ctx.lineWidth = 10 - i * 3; ctx.beginPath(); ctx.ellipse(x, y, r, r / 2, 0, 0, 7); ctx.stroke(); }
+  klebyPylu(ctx, x, y, true);
+}
+// Kłęby pyłu spod silników, w barwie gruntu wokół promu. Wychodzą spod kadłuba na boki, rosną, unoszą się i rzedną.
+// Część jest za promem (przod = false, rysuje rysujProm), część przed nim. Układ z ziarna, więc bez migotania.
+const PYL = { N: 46, OD: 2.6, klucz: '', obl: [] };
+function oblokiPylu() {
+  const klucz = S + ':' + ladownik.x + ',' + ladownik.y; if (PYL.klucz === klucz) return PYL.obl;
+  PYL.klucz = klucz;
+  const sr = [0, 0, 0]; let ile = 0;
+  for (let k = 0; k < 40; k++) {
+    const a = k * 2.4, r = 2 + k * 0.4, x = ladownik.x + Math.cos(a) * r, y = ladownik.y + Math.sin(a) * r, [kol] = barwaKomorki(x, y, wysokosc(x, y), 0, 0);
+    if (kol.every(Number.isFinite)) { kol.forEach((v, i) => (sr[i] += v)); ile++; }
   }
+  const grunt = mieszaj(sr.map((v) => v / Math.max(1, ile)), [255, 250, 240], 0.14),   // odrobinę jaśniej niż grunt, inaczej pył znika na jego tle
+    barwa = (f, al) => `rgba(${grunt.map((v) => Math.round(Math.min(255, v * f))).join(',')},${al})`;
+  PYL.obl = [0, 1, 2, 3].map((w) => {                       // obłok: kilkanaście miękkich plam, dół w cieniu, góra w świetle
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    for (let i = 0; i < 18; i++) {
+      const a = los(S + 971, w, i) * 6.283, d = Math.sqrt(los(S + 972, w, i)) * 34, r = 15 + los(S + 973, w, i) * 13, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d * 0.75;
+      const f = 1.34 - (y - 38) / 52 * 0.44, gr = g.createRadialGradient(x, y - r * 0.2, 0, x, y, r);
+      gr.addColorStop(0, barwa(f, 0.5)); gr.addColorStop(0.55, barwa(f * 0.97, 0.26)); gr.addColorStop(1, barwa(f * 0.94, 0));
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    }
+    return c;
+  });
+  return PYL.obl;
+}
+function klebyPylu(g, x, y, przod) {
+  const t = desant.t - PYL.OD; if (!desant.aktywny || t < 0 || t > 7) return;
+  const obl = oblokiPylu();
+  g.save();
+  for (let i = 0; i < PYL.N; i++) {
+    const a = (i + los(S + 961, i, 0)) / PYL.N * 6.283; if (Math.sin(a) > 0 !== przod) continue;
+    const zycie = 2.4 + los(S + 962, i, 0) * 1.8, p = (t - los(S + 963, i, 0) * 2.2) / zycie; if (p <= 0 || p >= 1) continue;
+    const wyj = 1 - (1 - p) * (1 - p), r = 80 + wyj * (90 + los(S + 964, i, 0) * 130), d = (80 + los(S + 965, i, 0) * 55) * (0.6 + wyj * 1.1);
+    const alfa = 0.85 * Math.min(1, p / 0.18) * Math.pow(1 - p, 0.9);
+    g.save(); g.globalAlpha = alfa; g.translate(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.5 - d * 0.18 - p * 16); g.rotate((los(S + 966, i, 0) - 0.5) * (0.5 + p * 0.5));
+    g.drawImage(obl[i % 4], -d / 2, -d * 0.42, d, d * 0.84); g.restore();
+  }
+  g.restore();
 }
 
 // ---------- Stan gry ----------

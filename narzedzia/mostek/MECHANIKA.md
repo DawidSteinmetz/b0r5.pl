@@ -637,6 +637,13 @@ przed opisem bilansu mocy wyżej.
 - **Silniki i manewrowe** słabną z mocą, także w zwykłym locie; bez mocy okręt hamuje, a autopilot odmawia startu.
 - Okręty prowadzone przez komputer walczą w czerwonym alarmie. Nastawy okrętu przechodzą do bitwy.
 
+### Meldunki stanowisk [U, na próbę, 12.12.2026]
+
+Małe wiadomości na pulpitach ISD o tym, co robią inne stanowiska („Stanowisko osłon zwiększa częstotliwość prawego generatora
+(900 → 1800 Hz), potrzebuje więcej mocy”). Przełącznik obok pełnego ekranu, osobno na każdym urządzeniu, domyślnie włączone.
+Powstają w przeglądarce z porównania kolejnych stanów okrętu (`js/aplikacje/mostek_meldunki.js`), bez zapisu na serwerze.
+„Potrzebuje więcej mocy” tylko wtedy, gdy przydział z L1 i P2 naprawdę nie wystarczy.
+
 ### Lot z mapy na pulpitach [U, 12.12.2026]
 
 Gdy okręt leci trasą obliczoną przez komputer (lot podświetlny z mapy, zwrot i dojście do punktu skoku), L3 i L4 pokazują

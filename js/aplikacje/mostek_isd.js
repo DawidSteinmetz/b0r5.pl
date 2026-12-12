@@ -9,6 +9,7 @@ import { h } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { sterLokalny } from '../rdzen/orbity.js';
+import { meldunki } from './mostek_meldunki.js';
 import { wiazaniaKonsoli, wlasna, ekranZyl, nastawyKonsoli, sylwetka, zasilanieOslon } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
@@ -1577,7 +1578,9 @@ function budujScene(isd) {
     alarm.hidden = !jest;
     for (const a of alarmy) { a.b.disabled = !wolno; a.b.classList.toggle('wl', a.v === v); a.b.setAttribute('aria-pressed', String(a.v === v)); if (a.v) el.classList.toggle(`alarm-${a.kl}`, jest && a.v === v); }
   }
-  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm, blokada);
+  // Meldunki między stanowiskami (na próbę) — przełącznik obok pełnego ekranu.
+  const mel = meldunki();
+  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm, blokada, mel.lista, mel.przycisk);
   let p = null, k = 1, zmien = null, dane = null, zegarInfo = null;
   const pan = () => (isd.pan[p.id] ||= { x: null, y: 0 });   // w jednostkach płyty
 
@@ -1782,6 +1785,7 @@ function budujScene(isd) {
       dane = { s, st, akcje };
       pokazAlarm(dane);
       pokazBlokade(dane, nowy?.id);
+      mel.krok(s?.jednostki?.length ? wlasna(s) : null);
       // Napisy i strzałki tylko przy zmianie pulpitu: podmiana zawartości przycisku co klatkę (50 ms) gubiła
       // kliknięcia (wciśnięty element znikał z DOM przed puszczeniem myszy).
       if (inny || !lewa.firstChild) {

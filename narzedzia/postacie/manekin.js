@@ -293,6 +293,16 @@ const OBCY = {
     for (const r of [-1, 1]) B.push(e(g(4.5, r * 3, 0.3), [[0.87, r * 0.5, 0], [-r * 0.5, 0.87, 0], [0, 0, 1]], H(2, 2.5, 2.2), oko), e(g(4.8, r * 1.9, -3.3), OS, H(2, 1.9, 1.3), s), e(g(-1.2, r * 6, -1), OS, H(1.2, 0.6, 1.5), c));
     return B;
   } },
+  twilek: { szyja: [156, 151, 140, 0.04], bryly(g, H, Q, mowi) {   // kobieta; dwa głowoogony z tyłu czaszki z rzemykami opadają za ramionami (w masce to głowa, nie szyja)
+    const s = [160, 155, 144, 0.05], c = [142, 137, 127, 0.05], zr = [44, 36, 30, 0.2], d = mowi ? 0.9 : 0;
+    const B = [e(g(-0.3, 0, 1.2), OS, H(6.8, 5.9, 6.4), s), e(g(1.8, 0, -3), OS, H(4.8, 4.4, 4.7 + d * 0.5), s), k(g(6.3, 0, 0.6), g(7, 0, -1.6), 0.5 * Q, 0.85 * Q, s), e(g(6.05, 0, -4.2 - d * 0.4), OS, H(0.8, 1.5 - d * 0.3, 0.45 + d * 0.75), mowi ? [96, 26, 28, 0.1] : [128, 92, 84, 0.1])];
+    for (const r of [-1, 1]) {
+      B.push(e(g(6, r * 2.4, 0.3), OS, H(0.7, 1.25, 0.65), [226, 222, 212, 0.4]), e(g(6.5, r * 2.35, 0.3), OS, H(0.4, 0.6, 0.6), zr), k(g(6.4, r * 1.3, 1.6), g(5.4, r * 3.9, 2), 0.3 * Q, 0.25 * Q, c), k(g(-0.3, r * 5.2, -0.6), g(-0.9, r * 7.2, 0), 1.2 * Q, 0.6 * Q, s));
+      const P = [[-0.6, 2.3, 3.9, 2.8], [-3.5, 3.7, 3.6, 2.6], [-5, 5, 1, 2.25], [-4.9, 5.9, -2.6, 1.85], [-4.1, 6.2, -6.2, 1.4], [-3.2, 5.9, -9.8, 0.6]]; for (let i = 0; i < 5; i++) { const [a, b] = [P[i], P[i + 1]]; B.push(k(g(a[0], r * a[1], a[2]), g(b[0], r * b[1], b[2]), a[3] * Q, b[3] * Q, c)); }
+      for (const [i, w] of [[2, 2.35], [3, 1.95], [4, 1.5]]) { const a = P[i]; B.push(e(g(a[0], r * a[1], a[2]), OS, H(w, w, 0.45), zr)); }
+    }
+    return B;
+  } },
 };
 // Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
 function glowaZPozy([rodzaj, pole, mina], SK = 1, gatunek = '') {
@@ -321,11 +331,11 @@ export function tabelaGlow() {
   const mowi = {}; W.forEach((w, i) => { if (MINY[i]) return; let m = 0.14; W.forEach((v, j) => { const o = MINY[j] === 'mowi' ? odl(w, v) : 9; if (o < m - 1e-6) { m = o; mowi[i] = j; } }); });      // ta sama głowa do 8° obok
   return pola.join('\n') + '\nMOWI ' + JSON.stringify(mowi);
 }
-// Maska do import.js (MASKI.glowa): czerwona głowa, niebieska szyja.
-export function maskaGlowy() {
+// Maska do import.js (MASKI.glowa): czerwona głowa, niebieska szyja. gatunek: gdy coś wystaje poza ludzką głowę (głowoogony).
+export function maskaGlowy(gatunek = '') {
   const c = document.createElement('canvas'); c.width = 1536; c.height = 1152; const g = c.getContext('2d');
   WZOR.forEach((v, n) => {
-    const b = rysujBryly(...glowaZPozy(v), 128, 128, 64, 60, 2), d = g.createImageData(128, 128);
+    const b = rysujBryly(...glowaZPozy(v, 1, gatunek), 128, 128, 64, 60, 2), d = g.createImageData(128, 128);
     b.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, (n % 12) * 128, Math.floor(n / 12) * 128);
   });
   return c.toDataURL();

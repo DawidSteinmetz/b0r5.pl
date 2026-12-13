@@ -49,6 +49,58 @@ globalThis.IMPORT = (() => {
     return nas ? 'kolor' : 'jasne';
   }
 
+  // Plansza przerysowana z wersji opisowej (*-opis.png): z lewej kolumna podpisów, u góry tytuł, w polach szare tło, linia stóp
+  // i napis. Wycinamy każde pole z osobna, bez podpisu, i składamy czystą planszę na przezroczystym tle. Null: to nie opisowa.
+  const OPIS = { lewo: 270, gora: 64, napis: 19 };         // px obrazu 1806 × 1088, jak w manekin.js (opisana)
+  function zOpisowej(obraz, pl, w0, h0) {
+    const c = plotno(w0, h0), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(obraz, 0, 0); const z = g.getImageData(0, 0, w0, h0).data;
+    const kx = w0 / (OPIS.lewo + SZER), ky = h0 / (OPIS.gora + WYS), X0 = OPIS.lewo * kx, Y0 = OPIS.gora * ky;
+    const jasn = (x, y) => { const l = []; for (let k = 0; k < 200; k++) { const i = (Math.floor(y(k / 200)) * w0 + Math.floor(x(k / 200))) * 4; if (z[i + 3] < 200) return -1; l.push(Math.max(z[i], z[i + 1], z[i + 2])); } return mediana(l); };
+    const pas = jasn(() => X0 * 0.03, (q) => Y0 + q * (h0 - Y0)), tyt = jasn((q) => w0 * (0.75 + q * 0.24), () => Y0 * 0.15), pola = jasn((q) => X0 + q * (w0 - X0), () => Y0 + 4 * ky);
+    if (pas < 0 || tyt < 0 || pas > 70 || tyt > 70 || pola < pas + 10 || pola > 130) return null;
+    const R = pl.pole, pw = R * kx, ph = R * ky, s = Math.min(R / pw, R / ph), wy = plotno(SZER, WYS), o = wy.getContext('2d'); o.imageSmoothingQuality = 'high';
+    for (let n = 0; n < pl.kol * pl.rz; n++) {
+      const x0 = Math.round(X0 + (n % pl.kol) * pw) + 2, y0 = Math.round(Y0 + Math.floor(n / pl.kol) * ph) + 2, w = Math.min(w0 - x0, Math.round(pw) - 4), h = Math.min(h0 - y0, Math.round(ph) - 4), dol = h - Math.ceil(OPIS.napis * ky);
+      const t = plotno(w, h), tg = t.getContext('2d'), d = wytnijSzare(tg.createImageData(w, h), z, w0, x0, y0, w, h, dol, R === 256 ? 190 / 256 : 104 / 128); tg.putImageData(d, 0, 0);
+      const kx0 = (n % pl.kol) * R, ky0 = Math.floor(n / pl.kol) * R; o.drawImage(t, kx0 + R / 2 + (2 - pw / 2) * s, ky0 + R / 2 + (2 - ph / 2) * s, w * s, h * s);
+    }
+    return wy;
+  }
+  // Tło pola to łagodne przejście szarości: powierzchnia 2. stopnia dopasowana do pikseli tła, plus poprawka wiersza (linia stóp).
+  function wytnijSzare(d, z, w0, x0, y0, w, h, dol, stopy) {
+    const N = w * h, p = d.data, tlo = new Float32Array(N * 3), roz = new Float32Array(N), baza = (x, y) => { const a = x / w - 0.5, b = y / h - 0.5; return [1, a, b, a * a, b * b, a * b]; };
+    const zr = (x, y, c) => z[((y0 + y) * w0 + x0 + x) * 4 + c];
+    const odl = (r, g, b) => Math.sqrt(r * r + g * g + b * b + 4 * (r - b) * (r - b));                         // tło jest niebieskawe, więc odcień waży więcej niż jasność
+    let wspol = null;
+    for (let kr = 0; kr < 7; kr++) {
+      const M = Array.from({ length: 6 }, () => new Float64Array(9)), prog = [0, 60, 40, 28, 20, 16, 16][kr];
+      for (let y = 0; y < dol; y += 2) for (let x = 0; x < w; x += 2) {
+        if (!wspol && x > 5 && x < w - 6 && y > 5) continue;
+        const f = baza(x, y); if (wspol) { if (odl(...[0, 1, 2].map((c) => wspol.reduce((v, r, i) => v + r[c] * f[i], -zr(x, y, c)))) > prog) continue; }
+        for (let i = 0; i < 6; i++) { for (let j = 0; j < 6; j++) M[i][j] += f[i] * f[j]; for (let c = 0; c < 3; c++) M[i][6 + c] += f[i] * zr(x, y, c); }
+      }
+      for (let i = 0; i < 6; i++) M[i][i] += 1e-3;
+      for (let i = 0; i < 6; i++) { const q = M[i][i]; for (let j = i; j < 9; j++) M[i][j] /= q; for (let k = 0; k < 6; k++) if (k !== i) { const m = M[k][i]; for (let j = i; j < 9; j++) M[k][j] -= m * M[i][j]; } }
+      wspol = M.map((r) => [r[6], r[7], r[8]]);
+    }
+    for (let y = 0; y < h; y++) {
+      const r = [[], [], []], linia = Math.abs(y / h - stopy) < 0.03;
+      for (let x = 0; x < w; x++) { const f = baza(x, y), i = (y * w + x) * 3; for (let c = 0; c < 3; c++) { let v = 0; for (let k = 0; k < 6; k++) v += wspol[k][c] * f[k]; tlo[i + c] = v; } const e = [0, 1, 2].map((c) => zr(x, y, c) - tlo[i + c]); if (linia && (x < w * 0.3 || x > w * 0.7)) e.forEach((v, c) => r[c].push(v)); }
+      let pop = r.map(mediana); if (r[0].filter((_, k) => odl(...r.map((l, c) => l[k] - pop[c])) < 22).length < Math.max(1, r[0].length * 0.6)) pop = [0, 0, 0];   // linia: ten sam kolor przez boki pola
+      for (let x = 0; x < w; x++) { const i = y * w + x; for (let c = 0; c < 3; c++) tlo[i * 3 + c] += pop[c]; roz[i] = y >= dol ? 0 : odl(zr(x, y, 0) - tlo[i * 3], zr(x, y, 1) - tlo[i * 3 + 1], zr(x, y, 2) - tlo[i * 3 + 2]); }
+    }
+    // Od brzegu pola do sylwetki; potem zamknięte prześwity (między drążkami, pod ramieniem), jeśli są gładkie jak tło.
+    const A = 12, B = 28, byl = new Uint8Array(N), stos = []; const dod = (x, y, q) => { const i = y * w + x; if (x >= 0 && y >= 0 && x < w && y < h && !byl[i] && roz[i] < q) { byl[i] = 1; stos.push(i); } };
+    const zalej = (q, l) => { while (stos.length) { const i = stos.pop(), x = i % w, y = (i / w) | 0; l?.push(i); dod(x + 1, y, q); dod(x - 1, y, q); dod(x, y + 1, q); dod(x, y - 1, q); } };
+    for (let x = 0; x < w; x++) { dod(x, 0, B); dod(x, h - 1, B); } for (let y = 0; y < h; y++) { dod(0, y, B); dod(w - 1, y, B); } zalej(B);
+    for (let i = 0; i < N; i++) if (!byl[i] && roz[i] < 12) { const l = []; byl[i] = 1; stos.push(i); zalej(18, l); if (l.length < 10 || l.filter((j) => roz[j] < 12).length < l.length * 0.55) for (const j of l) byl[j] = 2; }
+    for (let i = 0; i < N; i++) {
+      const a = byl[i] === 1 ? Math.max(0, Math.min(1, (roz[i] - A) / (B - A))) : 1, x = i % w, y = (i / w) | 0;
+      for (let c = 0; c < 3; c++) p[i * 4 + c] = a > 0.2 ? (zr(x, y, c) - (1 - a) * tlo[i * 3 + c]) / a : zr(x, y, c); p[i * 4 + 3] = Math.round(255 * a);
+    }
+    return d;
+  }
+
   // Spójne plamy (sąsiedztwo 8) z kryciem powyżej 60. Zwraca [etykiety, plamy].
   function plamy(p, w, h) {
     const et = new Int32Array(w * h), l = [null], stos = [];
@@ -66,7 +118,9 @@ globalThis.IMPORT = (() => {
 
   // obraz: Image albo canvas. rodzaj: plansza z POSTACIE.PLANSZE. pelna: postać ma własną głowę.
   function plansza(obraz, rodzaj, pelna = true) {
-    const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, wz = globalThis.MIARY[rodzaj], uwagi = [], w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
+    const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, wz = globalThis.MIARY[rodzaj], uwagi = [];
+    let w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
+    const czysta = zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
     if (Math.abs(w0 / h0 - 1.5) > 0.06) uwagi.push(['format', `Obraz ma ${w0} × ${h0} px, a plansza ma proporcje 3 : 2. Rozciągam, ale lepiej wygenerować ją ponownie.`]);
     const c = plotno(SZER, WYS), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(obraz, 0, 0, SZER, WYS);
     const d = g.getImageData(0, 0, SZER, WYS), p = d.data; wytnijTlo(d, SZER, WYS, uwagi);
@@ -110,11 +164,12 @@ globalThis.IMPORT = (() => {
         td.data[j] = p[i * 4]; td.data[j + 1] = gr; td.data[j + 2] = p[i * 4 + 2]; td.data[j + 3] = a;
       }
       tg.putImageData(td, 0, 0);
-      // Stopy na linii wzorca; w poziomie środek ciężkości na środek ciężkości wzorca.
-      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = ky + m[3] + 1 - (h - 1) * skala;
+      // Stopy na linii wzorca; w poziomie środek ciężkości na środek ciężkości wzorca. Śmigacz wisi w powietrzu: środek na środek,
+      // żeby maszyna innej długości niż wzorzec nie skakała przy skręcie.
+      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : ky + m[3] + 1 - (h - 1) * skala;
       o.save(); o.beginPath(); o.rect(kx, ky, R, R); o.clip(); o.drawImage(t, dx, dy, w * skala, h * skala); o.restore(); gotowe.add(n);
       if (dx + 3 < kx || dy + 3 < ky || dx + w * skala > kx + R + 3) uwagi.push(['przycięte', `${opis(n)}: wystaje poza pole, brzeg przycięty.`, n]);
-      const wys = (q.y1 - q.y0) * skala / Math.max(1, m[3] - m[1]); if (!zlane.has(n) && (wys < 0.72 || wys > 1.35)) uwagi.push(['poza', `${opis(n)}: wysokość ${Math.round(wys * 100)}% wzorca, sprawdź pozę.`, n]);
+      const wys = (rodzaj === 'pojazd' ? Math.max(q.y1 - q.y0, q.x1 - q.x0) : q.y1 - q.y0) * skala / Math.max(1, m[3] - m[1], rodzaj === 'pojazd' ? m[2] - m[0] : 0); if (!zlane.has(n) && (wys < (rodzaj === 'pojazd' ? 0.55 : 0.72) || wys > 1.35)) uwagi.push(['poza', `${opis(n)}: wielkość ${Math.round(wys * 100)}% wzorca, sprawdź pozę.`, n]);
       if (!pelna) {
         if (zr) { glowy[n * 3] = dx - kx + (gx - q.x0 + 1.5) * skala; glowy[n * 3 + 1] = dy - ky + (gy - q.y0 + 1.5) * skala; glowy[n * 3 + 2] = zr * skala; }
         else if (opisPozy(rodzaj, n)) uwagi.push(['głowa', `${opis(n)}: nie widać zielonej kuli, postać będzie tu bez głowy.`, n]);
@@ -158,5 +213,5 @@ globalThis.IMPORT = (() => {
     });
     return `// Spis postaci z plansz. Zapisuje go narzędzie narzedzia/postacie/index.html, nie trzeba go zmieniać ręcznie.\n// wys: wzrost względem człowieka, glowa: false = głowa z osobnej planszy, g: miejsca głów (x, y, promień na pole).\nPOSTACIE.dodaj({\n${l.join('\n')}\n});\n`;
   }
-  return { plansza, gdzie, opisPola, spisJs, plamy };
+  return { plansza, gdzie, opisPola, spisJs, plamy, zOpisowej };
 })();

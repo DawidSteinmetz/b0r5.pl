@@ -33,7 +33,8 @@ zmieniają: hełmy, droidy, Gand, postacie jedyne.
 | Śmigacz | | `pojazd.png` | `pojazd-opis.png` |
 | Głowy | | `glowy.png` | `glowy-opis.png` |
 
-Plik `*-opis.png` jest dla ludzi. Generatorowi daj czystą planszę, bo napisy i siatkę przerysuje razem z postaciami.
+Generatorowi najlepiej dać czystą planszę: wynik jest większy i ma ostrzejszy brzeg. Plansza przerysowana z wersji `*-opis.png` też
+przejdzie, narzędzie samo odetnie tytuł, podpisy, linię stóp i szare tło (wyjątek: „Głowy”, tam podpis zasłania szyję).
 
 ## Polecenia do generatora
 
@@ -77,6 +78,7 @@ wycina zieleń tylko w okolicy kuli, ale omijaj jaskrawą zieleń przy szyi.
 - `assets/postacie/spis.js`: spis postaci, zapisuje go narzędzie.
 - Śledztwa wybierają strój w `arkuszKontaktu`. Postać ze spisu o tej samej nazwie (np. `barman`) zastępuje stary arkusz z
   `assets/sledztwa` we wszystkich pozach, które ma na planszach.
+- Desant: na śmigaczach jeździ `zwiadowca`. Gdy dostanie planszę „Ruch”, będzie też chodził we własnej zbroi (`planszaRoli`).
 - Plansza „Śmigacz”: 9 kierunków co 22,5° z jeźdźcem i 9 bez, druga strona to odbicie, razem 16 kierunków.
 
 **Nowa poza w całej grze:** wiersz w `POZY`, ustawienie szkieletu w `narzedzia/postacie/pozy.js`, potem szablony od nowa

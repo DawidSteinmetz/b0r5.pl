@@ -853,7 +853,7 @@ window.smigGracza = smig;
 function rysujSmigacz(g, kx, ky, jezdziec, smig = window.smigGracza, pal) {
   const c = Math.cos(smig.kat), s = Math.sin(smig.kat);
   { const ziemia = Math.max(0, wysokosc(smig.x, smig.y)), [px, py] = iso(smig.x, smig.y, ziemia);      // plansza „pojazd”: 16 kierunków; bez niej bryła poniżej
-    if (POSTACIE.rysujPojazd(g, px - kx + W / 2, py - ky + H / 2, WZROST_PX, planszaRoli(pal || PALETY[rola]), { kat: Math.atan2(c + s, c - s), jezdziec, unos: Math.max(0, (smig.h - ziemia) * B - 6) })) return; }
+    if (POSTACIE.rysujPojazd(g, px - kx + W / 2, py - ky + H / 2, WZROST_PX, planszaSmigacza(pal || PALETY[rola], jezdziec), { kat: Math.atan2(c + s, c - s), jezdziec, unos: Math.max(0, (smig.h - ziemia) * B - 6) })) return; }
   const P3 = (f, b, u) => { const q = iso(smig.x + c * f - s * b, smig.y + s * f + c * b, smig.h + u); return [q[0] - kx + W / 2, q[1] - ky + H / 2]; };
   const wielo = (kol, pkt) => { g.fillStyle = kol; g.beginPath(); for (const p of pkt) g.lineTo(...P3(...p)); g.closePath(); g.fill(); };
   const grunt = Math.max(0, wysokosc(smig.x, smig.y));
@@ -2688,7 +2688,9 @@ const KLATKI = new Map();
 const WZROST_PX = 36;
 POSTACIE.ustawAdres(new URL('../../../assets/postacie/', location.href).href);
 const katPostaci = (kier, pion) => Math.atan2(pion, Math.abs(pion) >= 1 ? 0 : (kier > 0 ? 1 : -1) * (pion ? Math.abs(pion) : 1));   // kier ±1, pion 1: do kamery
-const planszaRoli = (pal, dowodzi) => (dowodzi || pal.glowa !== 'helm' ? 'oficer' : 'szturmowiec');
+const planszaRoli = (pal, dowodzi, smig) => (dowodzi || pal.glowa !== 'helm' ? 'oficer' : smig && POSTACIE.ma('zwiadowca', 'ruch') ? 'zwiadowca' : 'szturmowiec');
+// Na śmigaczu jeździ zwiadowca (scout trooper), pusty śmigacz jest zawsze jego. Pieszo ma własny strój, gdy dostanie planszę „Ruch”.
+const planszaSmigacza = (pal, jezdziec) => { const r = planszaRoli(pal, false, true); return (r !== 'oficer' || !jezdziec) && POSTACIE.ma('zwiadowca', 'pojazd') ? 'zwiadowca' : r; };
 // Zajęcie na postoju: klęczy albo leży na stanowisku, kopie okopy i stawia bazę, skanuje. Zadanie oddziału widać po ludziach.
 function pozaPiechura(z) {
   if (z.amp >= 0.3) return 'chod';
@@ -2703,7 +2705,7 @@ function rysujPiechura(g, x, y, z) {
   const stoi = z.amp < 0.3, kuca = stoi && (z.eweb === 1 || (z.kryje && od.kryj && od.szyk === 'krag'));
   const am = kuca ? 0 : Math.round(Math.max(0, Math.min(1, z.amp)) * 2), fa = am ? Math.floor(((z.krok / (2 * Math.PI)) % 1 + 1) % 1 * 12) : 0;
   const pz = stoi ? Math.round((z.patrz || 0) * 2) / 2 : 0, kier = stoi && z.odwrot ? -z.kier : z.kier, pal = paletaZ(z);
-  if (POSTACIE.rysuj(g, x, y, WZROST_PX, planszaRoli(pal, z.dowodzi), { poza: pozaPiechura(z), kat: katPostaci(kier, z.pion || 0), faza: z.krok, t: performance.now() / 1000, ziarno: z.np ?? 0 })) return;
+  if (POSTACIE.rysuj(g, x, y, WZROST_PX, planszaRoli(pal, z.dowodzi, z.sm), { poza: pozaPiechura(z), kat: katPostaci(kier, z.pion || 0), faza: z.krok, t: performance.now() / 1000, ziarno: z.np ?? 0 })) return;
   const pion = am ? z.pion || 0 : 0;                                  // idzie w dół / w górę ekranu: przodem / tyłem
   const kl = (z.rola || '') + '|' + (pal.nar || '') + '|' + kier + '|' + am + '|' + fa + '|' + (kuca ? 'k' : 'c') + pz + '|' + pion;
   let k = KLATKI.get(kl);
@@ -3465,7 +3467,7 @@ function rysuj() {
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
     if (o.t === 'npc') { if (o.z.prog > 0) ctx.globalAlpha = 1 - ss(0.55, 1, o.z.prog); rysujPiechura(ctx, x, y + (o.h < 0 ? 3 : 0), o.z); ctx.globalAlpha = 1; if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
-    if (o.t === 'gracz' && POSTACIE.rysuj(ctx, x, y + (o.h < 0 ? 3 : 0), WZROST_PX, planszaRoli(PALETY[rola]), { poza: gracz.amp >= 0.3 ? 'chod' : mapa.skanuje ? 'skanuje' : 'stoi', kat: katPostaci(gracz.kier, gracz.pion || 0), faza: gracz.krok, t: performance.now() / 1000 })) continue;
+    if (o.t === 'gracz' && POSTACIE.rysuj(ctx, x, y + (o.h < 0 ? 3 : 0), WZROST_PX, planszaRoli(PALETY[rola], false, gracz.maSmig), { poza: gracz.amp >= 0.3 ? 'chod' : mapa.skanuje ? 'skanuje' : 'stoi', kat: katPostaci(gracz.kier, gracz.pion || 0), faza: gracz.krok, t: performance.now() / 1000 })) continue;
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp, PALETY[rola], 0, gracz.amp > 0.3 ? gracz.pion || 0 : 0); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
   }
   if (promStan.lot > 2) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }

@@ -33,4 +33,10 @@ POSTACIE.dodaj({
       pojazd: {"plik":"szturmowiec/pojazd.webp","v":1},
     },
   },
+  "zwiadowca": {
+    wys: 1, glowa: true,
+    plansze: {
+      pojazd: {"plik":"zwiadowca/pojazd.webp","v":1},
+    },
+  },
 });

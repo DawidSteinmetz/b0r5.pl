@@ -15,7 +15,7 @@ while ($l.IsListening) {
   if ($sciezka -eq 'proba.html') {
     $b = [Text.Encoding]::UTF8.GetBytes('<!doctype html><meta charset="utf-8"><title>proba</title><body>proba</body>')
     $c.Response.ContentType = 'text/html'
-  } elseif ((Test-Path $plik -PathType Leaf) -and ($plik -like "$Root\js\*" -or $plik -like "$Root\gm\*" -or $plik -like "$Root\css\*" -or $plik -like "$Root\assets\*" -or $plik -like "$Root\narzedzia\planety\*" -or $plik -like "$Root\kreator\*")) {
+  } elseif ((Test-Path $plik -PathType Leaf) -and ($plik -like "$Root\js\*" -or $plik -like "$Root\gm\*" -or $plik -like "$Root\css\*" -or $plik -like "$Root\assets\*" -or $plik -like "$Root\narzedzia\planety\*" -or $plik -like "$Root\kreator\*" -or $plik -like "$Root\narzedzia\misje\*")) {
     $b = [IO.File]::ReadAllBytes($plik)
     $e = [IO.Path]::GetExtension($plik)
     $c.Response.ContentType = $(if ($typy[$e]) { $typy[$e] } else { 'application/octet-stream' })

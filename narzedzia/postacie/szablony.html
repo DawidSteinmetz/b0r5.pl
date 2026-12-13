@@ -10,12 +10,13 @@
 <button id="rysuj">Rysuj</button> <a id="zapis"></a></p><div id="wynik"></div>
 <script src="../../js/rdzen/postacie.js"></script>
 <script type="module">
-import { plansza, naTle, opisana, ulozenia, fullHD } from "./manekin.js";
+import { plansza, naTle, opisana, ulozenia, fullHD, wzorGlowy } from "./manekin.js";
 import { ZESTAWY } from "./zestawy.js";
 const $ = (i) => document.getElementById(i);
 for (const [n, z] of Object.entries(ZESTAWY)) $("skora").add(new Option(z.nazwa, n));
 for (const [w, d] of Object.entries(POSTACIE.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, w));
 window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) => {
+  if (rodzaj === 'glowa' && tlo !== 'opis' && skora === 'manekin') return wzorGlowy(jakosc);      // wzór do rysowania, Full HD
   const c = await plansza(rodzaj, skora, { glowa, jakosc, postep: (q) => { $('zapis').textContent = Math.round(q * 100) + '%'; } });
   return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : tlo === 'hd' ? fullHD(c, rodzaj) : c;
 };

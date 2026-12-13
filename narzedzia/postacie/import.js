@@ -143,10 +143,10 @@ globalThis.IMPORT = (() => {
     return c;
   }
 
-  // Plansza Full HD (16 : 9, szablony hd-*.png): ta sama siatka, ale pola szersze niż wyższe. Każde pole osobno, bez rozciągania.
+  // Plansza Full HD (16 : 9): pola szersze niż wyższe. Każde pole osobno, bez rozciągania. Wzór „Głowa” ma inną siatkę niż plansza w grze.
   function zHD(obraz, pl, w0, h0) {
-    const R = pl.pole, c = plotno(SZER, wysPl(pl)), g = c.getContext('2d'), pw = w0 / pl.kol, ph = h0 / pl.rz, sw = Math.min(pw, ph); g.imageSmoothingQuality = 'high';
-    for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) g.drawImage(obraz, x * pw + (pw - sw) / 2, y * ph, sw, ph, x * R, y * R, R, R);
+    const R = pl.pole, c = plotno(SZER, wysPl(pl)), g = c.getContext('2d'), [wk, wr] = pl.wzor || [pl.kol, pl.rz], pw = w0 / wk, ph = h0 / wr, sw = Math.min(pw, ph); g.imageSmoothingQuality = 'high';
+    for (let n = 0; n < wk * wr; n++) g.drawImage(obraz, (n % wk) * pw + (pw - sw) / 2, Math.floor(n / wk) * ph + (ph - sw) / 2, sw, sw, (n % pl.kol) * R, Math.floor(n / pl.kol) * R, R, R);
     return c;
   }
 
@@ -154,9 +154,9 @@ globalThis.IMPORT = (() => {
   function plansza(obraz, rodzaj, pelna = true) {
     const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), wz = globalThis.MIARY[rodzaj], uwagi = [];
     let w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
-    const czysta = zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
+    const czysta = !pl.wzor && zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
     if (!czysta && rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1) < 0.04) { obraz = zKwadratu(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; uwagi.push(['format', 'Kwadratowa plansza, 12 × 10: pominięty drugi rząd profilu, trzy kroki profilu i blat złożone z sąsiednich klatek.']); }
-    if (!czysta && Math.abs(w0 / h0 / (16 / 9) - 1) < 0.04) { obraz = zHD(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; }
+    if (pl.wzor || !czysta && Math.abs(w0 / h0 / (16 / 9) - 1) < 0.04) { obraz = zHD(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; }
     // Pierwsza wersja „Podstawowej” miała 8 rzędów (3 : 2): trafia na górę, a pozy z dziewiątego rzędu dostają najbliższe zastępcze.
     const stara = rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1.5) < 0.06, DOL = stara ? 1024 : WYS;
     if (stara) uwagi.push(['format', 'Starsza plansza, 12 × 8: bez czołgania i podskoku. Zamiast nich będzie leżenie i postój.']);
@@ -216,7 +216,7 @@ globalThis.IMPORT = (() => {
       // Głowy: czubek na czubku wzorca, bo generator ucina szyję na różnej wysokości.
       // Stopy na linii wzorca; w poziomie środek ciężkości na środek ciężkości wzorca. Śmigacz wisi w powietrzu: środek na środek,
       // żeby maszyna innej długości niż wzorzec nie skakała przy skręcie.
-      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj.startsWith('glowy') ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
+      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj.startsWith('glow') ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
       o.save(); o.beginPath(); o.rect(kx, ky, R, R); o.clip(); o.drawImage(t, dx, dy, w * skala, h * skala); o.restore(); gotowe.add(n);
       if (dx + 3 < kx || dy + 3 < ky || dx + w * skala > kx + R + 3) uwagi.push(['przycięte', `${opis(n)}: wystaje poza pole, brzeg przycięty.`, n]);
       const wys = (rodzaj === 'pojazd' ? Math.max(q.y1 - q.y0, q.x1 - q.x0) : q.y1 - q.y0) * skala / Math.max(1, m[3] - m[1], rodzaj === 'pojazd' ? m[2] - m[0] : 0); if (!zlane.has(n) && (wys < (rodzaj === 'pojazd' ? 0.55 : 0.72) || wys > 1.35)) uwagi.push(['poza', `${opis(n)}: wielkość ${Math.round(wys * 100)}% wzorca, sprawdź pozę.`, n]);
@@ -232,7 +232,7 @@ globalThis.IMPORT = (() => {
       for (let i = 0; i < 3; i++) glowy[n * 3 + i] = glowy[z * 3 + i];
     }
     const pozy = new Map(); for (const [n, m] of wz.entries()) if (m) { const z = opisPozy(rodzaj, n); if (z) { const s = pozy.get(z) || [0, 0]; s[1]++; if (gotowe.has(n)) s[0]++; pozy.set(z, s); } }
-    return { plansza: wynik, g: !pelna && !rodzaj.startsWith('glowy') && rodzaj !== 'pojazd' ? glowy.map((v) => Math.round(v * 10) / 10) : null, uwagi, pozy, skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
+    return { plansza: wynik, g: !pelna && !rodzaj.startsWith('glow') && rodzaj !== 'pojazd' ? glowy.map((v) => Math.round(v * 10) / 10) : null, uwagi, pozy, skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
   }
 
   // ---------- Strój → góra i dół ----------

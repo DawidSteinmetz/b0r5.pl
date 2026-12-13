@@ -32,9 +32,9 @@ Do nawiasu:
 - `slate grey high-collar uniform jacket, black trousers, silver belt buckle, black gloves, polished black boots`
 - `teal padded jacket with a high collar, tan trousers, wide leather belt, dark gloves, brown boots`
 
-## Głowy
+## Głowy, osiem osób naraz (starszy układ)
 
-Szablon `assets/postacie/szablony/hd-glowy.png`, obraz poziomy 16:9 (Full HD). W narzędziu plansza „Głowy”, nazwa `glowy_ludzie`. Rzędy 5–7 noszą kobiety,
+Szablon `assets/postacie/szablony/glowy.png`, obraz poziomy 3:2. W narzędziu plansza „Głowy”, nazwa `glowy_ludzie`. Rzędy 5–7 noszą kobiety,
 pozostałe mężczyźni.
 
 ```text
@@ -44,31 +44,31 @@ Row 1: man, 35, short dark brown hair. Row 2: man, 25, blond hair, stubble. Row 
 
 Columns 1–5: front, front three-quarter left, left profile, back three-quarter left (no face visible), straight back. Columns 6–10: exactly the same five views again, with the mouth open in columns 6–8. Column 11: front, eyes closed. Column 12: front, wounded.
 
-KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, 12 columns × 8 rows, 96 heads, and the position, size and angle of every head. Keep the short neck. No shoulders, collar, hat or helmet.
+KEEP EXACTLY: 3:2 canvas, 12 columns × 8 rows, 96 heads, and the position, size and angle of every head. Keep the short neck. No shoulders, collar, hat or helmet.
 STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired, natural skin, soft light from above, crisp edges.
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 ```
 
-## Głowy do póz (pochylone, uniesione, leżące)
+## Głowa: jedna osoba, wszystkie pozy
 
-Plansza to 4 osoby po 24 ustawienia głowy, dwa rzędy na osobę. Osiem osób to dwie plansze, każda w nowym czacie, obraz poziomy 16:9 (Full HD).
-Dołącz **dwa obrazy w tej kolejności**: `assets/postacie/szablony/hd-glowy-pozy.png` (ustawienie głów) i `glowy-osoby-1.png` (osoby 1–4) albo
-`glowy-osoby-2.png` (osoby 5–8). W narzędziu plansza „Głowy do póz, osoby 1–4” albo „5–8”, nazwa `glowy_ludzie`.
-Przechyłu na bok się nie rysuje: gra sama obraca głowę do ciała. Bez tych plansz gra obraca zwykłe głowy.
+Wzór `assets/postacie/szablony/glowa-wzor.png`, Full HD 1920 × 1080 (16:9): 36 ustawień jednej głowy, 6 × 6. Wystarcza do każdej pozy ciała,
+przechył na bok robi gra. W narzędziu plansza „Głowa, jedna osoba”, nazwa np. `glowa_pilot`. Zmieniaj tylko PERSON.
 
 ```text
-Two images are attached. IMAGE 1 is a pose template: grey mannequin heads, 12 columns × 8 rows, seen from 24 different camera angles. IMAGE 2 shows 4 people, one per row.
-Redraw IMAGE 1 with the 4 people from IMAGE 2. Each person fills TWO rows of IMAGE 1: rows 1–2 = person in row 1 of IMAGE 2, rows 3–4 = person in row 2, rows 5–6 = person in row 3, rows 7–8 = person in row 4. Same faces, hair, beards and skin as in IMAGE 2.
+Redraw the attached template. It shows ONE head 36 times, 6 columns × 6 rows, each time from a different camera angle. Replace every grey mannequin head with the same single person.
 
-IMAGE 1 decides only angle, size and position.
-ODD rows, head bowed, looking down, seen from above. Columns 1–5: bowed, hair on top clearly visible, face foreshortened below it: front, front three-quarter left, left profile, back three-quarter left, back. Columns 6–10: the same five directions, bowed much more, mostly the top of the hair, only brows and nose visible at the bottom. Column 11: straight down on the crown, only hair. Column 12: left profile from above, eyes closed.
-EVEN rows, head raised, looking up, seen from below. Columns 1–5: slightly raised, underside of the chin visible: the same five directions. Columns 6–10: raised much more, underside of the jaw and nostrils visible. Column 11: front, straight from under the chin. Column 12: left profile from below, eyes closed.
+PERSON: [man, 35, short dark brown hair, light stubble]
 
-Do not turn the heads back to a normal eye-level view. Do not tilt them sideways. Mouths closed, eyes open except column 12.
+The template decides the angle, size and position of every head. Columns 1–5 in rows 1, 3, 4, 5 and 6: front, front three-quarter left, left profile, back three-quarter left, back.
+Row 1: head straight. Last one: front, eyes closed.
+Row 2: 1 front, mouth open. 2 front three-quarter left, mouth open. 3 left profile, mouth open. 4 front, head slightly bowed, mouth open. 5 front, head slightly bowed, eyes closed. 6 left profile, eyes closed.
+Row 3: head bowed, seen from above: hair on top clearly visible, the face still visible below it. Last one: left profile, eyes closed.
+Row 4: head bowed much more: mostly the top of the hair, only brows and nose at the bottom edge. Last one: straight down on the crown.
+Row 5: head slightly raised, seen from slightly below. Last one: straight from under the chin.
+Row 6: head raised much more: underside of the jaw and nostrils visible. Last one: left profile from below, eyes closed.
 
-KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, 12 columns × 8 rows, 96 heads, and the position, size and camera angle of every head from IMAGE 1. Keep the short neck. No shoulders, collar, hat or helmet.
-STYLE: exactly like IMAGE 2, realistic pre-rendered 3D game sprite, soft light from above, crisp edges.
-BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
+Same person, same hair, same colours in all 36. Do not turn heads back to a normal eye-level view, do not tilt them sideways, do not add or remove heads.
+KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, position, size and angle of every head. Keep the short neck. No shoulders, collar, hat or helmet.
+STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired used-future, natural skin, soft light from above, crisp edges.
+BACKGROUND: flat pure magenta #FF00FF. No shadows, grid, text or logo.
 ```
-
-Narzędzie przyjmuje też starsze szablony 3:2 (`glowy.png`, `glowy-pozy.png`, 1536 × 1024); format rozpoznaje samo.

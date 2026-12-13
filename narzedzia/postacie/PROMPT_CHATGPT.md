@@ -5,23 +5,35 @@ W narzędziu: Głowa „zielona kula”, Strój „osobno góra i dół”. Każ
 
 ## Strój
 
-Szablon `assets/postacie/szablony/kwadrat-mezczyzna.png` albo `kwadrat-kobieta.png`, obraz kwadratowy 1:1 (12 × 10, profil dwa razy;
-narzędzie samo przekłada na 12 × 9). Zmieniaj tylko OUTFIT.
+Szablon `assets/postacie/szablony/podstawowa-kobieta.png` albo `podstawowa-mezczyzna.png`, obraz poziomy 4:3, 12 × 9. Zmieniaj tylko OUTFIT.
+Starsze kwadratowe szablony `kwadrat-*.png` (12 × 10) narzędzie nadal przyjmuje.
 
 ```text
-Edit the attached pose template. Dress every grey mannequin in the same outfit. This is a clothing layer for a game: heads are added later, so it must not show any identity.
+Edit the attached image. Paint over it, do not design a new sheet. The result must line up with the attached image when one is laid on top of the other.
 
-OUTFIT: [worn rust-brown leather jacket closed at the neck with a low collar, sand-beige trousers, dark leather belt, thin dark brown gloves, tall black boots]
+Every grey mannequin is dressed, in place, in the same outfit:
+OUTFIT: [short dark teal jacket with a low stand-up collar, sand-beige trousers, brown leather belt, thin dark brown gloves, tall brown boots]
 
-HEADS: keep every head as the same flat pure green #00FF00 ball, same size and position. No face, hair, neck skin, hat, helmet or hood. Nothing overlaps the ball.
-NO VISIBLE SKIN: gloves in every figure, long sleeves, closed collar.
+For each figure separately: look at the mannequin in that exact spot and paint the clothes over it with the same outline, same arms, same legs, same direction and same size. Light upper body becomes the jacket. Dark legs become the trousers. Hands become gloves. Feet become boots.
 
-KEEP EXACTLY: square 1:1 canvas, 12 columns × 10 rows, 120 figures, and the position, size, pose and facing of every figure, even where rows look the same. Do not add, remove, move or mirror anything. Rifles only in the last three columns of rows 1–6; all other hands are empty. Keep the stools.
+HEADS: every head stays a flat pure green #00FF00 ball, same place and size, nothing overlapping it. No face, hair, neck, hat or hood. Real heads are added later.
+NO SKIN anywhere: long sleeves, closed collar, gloves in every figure.
 
-Identical outfit in all 120 figures. Top and trousers in clearly different colours, belt always at the same height, jacket ends at the belt. No coat, cape, skirt or backpack.
+The attached image has 12 columns and 9 rows, 108 figures. Check before you finish:
+- Row 1: all 12 figures seen from the front.
+- Row 2: all 12 turned three-quarter to the left.
+- Row 3: all 12 in left profile.
+- Row 4: all 12 seen from behind, turned slightly left.
+- Row 5: all 12 seen straight from behind.
+- Rows 6, 7, 8, 9: mixed views, copy each one from the attached image.
+- Seen from behind, only the back of the jacket: row 6 columns 5, 6, 11, 12; row 7 columns 5, 6, 11, 12; row 8 column 3; row 9 columns 9, 10.
+- A black rifle only in rows 1 to 5, columns 10, 11, 12. Everywhere else the hands are empty.
+- Stools only in row 7 columns 1 to 6 and row 8 columns 1 to 3.
+The view changes from row to row, not from column to column. In rows 1 to 5, columns 1 to 8, every leg and arm position is different: copy each one, never repeat a figure. Do not reorder, do not drop a row, do not mirror.
 
-STYLE: Star Wars inspired used-future, worn fabrics, muted film-like colours, realistic pre-rendered 3D game sprite, crisp edges, soft light from above.
-BACKGROUND: flat pure magenta #FF00FF, also between legs and under arms. No shadows, grid, text or logo. No pink, purple or green in the clothes.
+Identical outfit in all 108 figures. Jacket and trousers in clearly different colours. The jacket ends at the belt, the belt stays at the same height. No coat, cape, skirt, scarf or backpack. No pink, purple or green in the clothes.
+STYLE: Star Wars inspired used-future, worn fabrics, muted colours, realistic pre-rendered 3D game sprite, soft light from above, crisp edges.
+CANVAS: same landscape 4:3 proportions as the attached image. Background flat pure magenta #FF00FF, also between legs and under arms, no shadows, grid or text.
 ```
 
 Do nawiasu:

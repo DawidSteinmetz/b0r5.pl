@@ -66,6 +66,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_ruda/glowa.webp","v":1},
     },
   },
+  "glowa_siwa": {
+    wys: 1, glowa: true, plec: "k",
+    plansze: {
+      glowa: {"plik":"glowa_siwa/glowa.webp","v":1},
+    },
+  },
   "glowy_ludzie": {
     wys: 1, glowa: true,
     plansze: {

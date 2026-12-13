@@ -25,6 +25,7 @@ h2 small.zle { color: var(--zly); }
 .rz { display: flex; flex-wrap: wrap; gap: 6px; }
 .siatka { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; }
 .siatka button { padding: 0; position: relative; aspect-ratio: 1; overflow: hidden; background: #262c33; } .siatka.ub button { aspect-ratio: .74; }
+.siatka.premium button { background: linear-gradient(160deg, #4a3c1c, #221c10 70%); box-shadow: inset 0 0 0 1px #c9a24a; } .siatka.premium button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #f2cf7a; }
 .siatka canvas { width: 100%; height: 100%; display: block; } .siatka button[aria-pressed="true"] { background: #3b301a; box-shadow: inset 0 0 0 1px var(--akcent); }
 .barwy button { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--b); } .barwy button[aria-pressed="true"] { background: var(--b); box-shadow: 0 0 0 2px var(--tlo), 0 0 0 4px var(--akcent); }
 label.zn { display: flex; gap: 8px; align-items: center; margin-top: 9px; color: var(--slaby); font-size: 13px; } input[type=checkbox] { accent-color: var(--akcent); width: 16px; height: 16px; }

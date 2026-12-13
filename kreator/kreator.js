@@ -33,6 +33,7 @@ const wKroju = (n, plec) => (S[n].plec || plec) === plec;
 // Głowa: "nazwa" (plansza jednej osoby) albo "glowy_ludzie:nr" (starsza plansza z ośmioma osobami).
 const STARE = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };
 const glowy = (gat, plec) => [...P.osoby(plec, gat === 'czlowiek' ? '' : gat), ...(gat === 'czlowiek' && S.glowy_ludzie ? STARE[plec].map((i) => `glowy_ludzie:${i}`) : [])];
+const glowyPremium = (gat, plec) => P.osoby(plec, gat === 'czlowiek' ? '' : gat, true);      // osobna półka, poza losowaniem
 
 // ---------- Stan ----------
 let e = null, w = null;                                  // karta EotE i wygląd
@@ -109,11 +110,12 @@ function panelWygladu() {
   const g = GATUNKI[e.gatunek], cialo = w.caly && !S[w.caly].glowa ? w.caly : `${w.gora}+${w.dol}`, plcie = ['k', 'm'].filter((p) => glowy(e.gatunek, p).length), kroj = (n) => widok.obcyKroj || wKroju(n, w.plec) || n === w.gora || n === w.dol;
   const ub = (l, wybr, f, skl) => el('div', { class: 'siatka ub' }, l.map((n) => kafel(nazwa(n), n === wybr, zmien(() => f(n)), skl(n), glowaO())));
   const para = (n) => { const d = `${rdzen(n)}_dol`; return `${n}+${S[d] ? d : warstwa('dol').find((q) => pasuja(n, q) && wKroju(q, S[n].plec || w.plec))}`; };
+  const premium = glowyPremium(e.gatunek, w.plec), polkaGlow = (l, opis, kl = '') => el('div', { class: 'siatka' + kl }, l.map((n, i) => kafel(`${opis} ${i + 1}`, n === w.glowa && !wlasnaGlowa(), zmien(() => { w.glowa = n; if (wlasnaGlowa()) { w.caly = ''; if (!w.gora) losujUbranie(); } }), cialo, { ...glowaO(n), zblizenie: true })));
   return [
     el('h1', {}, 'Kto leci z kurierem?'),
     tyt('Gatunek'), el('div', { class: 'rz' }, GAT.map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); if (!widok.wlasneImie) e.imie = losujImie(k); })))), el('p', { class: 'opis' }, g.opis),
     tyt('Płeć'), el('div', { class: 'rz' }, [['k', 'Kobieta'], ['m', 'Mężczyzna']].map(([p, n]) => guzik(n, p === w.plec, zmien(() => ustawPlec(p)), { disabled: !plcie.includes(p), title: plcie.includes(p) ? undefined : 'Nie ma jeszcze takiej głowy' }))),
-    tyt('Głowa', wlasnaGlowa() ? 'ten strój ma własną głowę' : ''), el('div', { class: 'siatka' }, glowy(e.gatunek, w.plec).map((n, i) => kafel(`Głowa ${i + 1}`, n === w.glowa && !wlasnaGlowa(), zmien(() => { w.glowa = n; if (wlasnaGlowa()) { w.caly = ''; if (!w.gora) losujUbranie(); } }), cialo, { ...glowaO(n), zblizenie: true }))),
+    tyt('Głowa', wlasnaGlowa() ? 'ten strój ma własną głowę' : ''), polkaGlow(glowy(e.gatunek, w.plec), 'Głowa'), premium.length ? [tyt('Głowa premium'), polkaGlow(premium, 'Głowa premium', ' premium')] : null,
     glowaO().skora && !wlasnaGlowa() ? [tyt('Kolor skóry'), el('div', { class: 'rz barwy' }, SKORY.map((b, i) => guzik('', b === w.skora, zmien(() => (w.skora = b)), { style: `--b:${b}`, 'aria-label': `Odcień ${i + 1}` })))] : null,
     tyt('Ubranie', w.caly ? nazwa(w.caly) : widok.zakladka === 'dol' ? nazwa(w.dol) : nazwa(w.gora)),
     el('div', { class: 'rz', style: 'margin-bottom:8px' }, [['gora', 'Góra'], ['dol', 'Dół'], ['caly', 'Cały strój']].map(([k, n]) => guzik(n, widok.zakladka === k, zmien(() => (widok.zakladka = k))))),

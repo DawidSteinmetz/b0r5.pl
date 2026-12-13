@@ -108,6 +108,13 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_mlody/glowa.webp","v":1},
     },
   },
+  "glowa_okularnik": {
+    wys: 1, glowa: true, plec: "m", premium: true,
+    plansze: {
+      glowa: {"plik":"glowa_okularnik/glowa.webp","v":1},
+      widoki: {"plik":"glowa_okularnik/widoki.webp","v":1},
+    },
+  },
   "glowa_rodianin": {
     wys: 1, glowa: true, dla: "rodianin",
     plansze: {

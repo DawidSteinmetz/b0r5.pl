@@ -36,7 +36,8 @@ function glowa3d(o) {
   if (!S.glowy3d.maObraz(obr)) {
     const R = M.POLE, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = R; c.height = R * M.WIDOKI;
     for (let k = 0; k < M.WIDOKI; k++) if (!P.rysujGlowe(g, R / 2, R * k + 60, P.GLOWA, o.glowa, { kat: M.katWidoku(k), wariant: o.wariant, skora: o.skora, t: 1, bezSzyi: !w.plansze.glowa && k < 3 })) return null;
-    S.glowy3d.obraz(obr, c); if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([{ glowa: n, gatunek: w.dla || '', widoki: g.getImageData(0, 0, R, c.height).data.filter((v, i) => i % 4 === 3) }]); }
+    const ostre = !o.skora && w.plansze.widoki && P.obraz(o.glowa, 'widoki'); if (!ostre && !o.skora && w.plansze.widoki) return null;      // „widoki”: te same pięć pól w większej rozdzielczości (głowy premium)
+    S.glowy3d.obraz(obr, ostre || c); if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([{ glowa: n, gatunek: w.dla || '', widoki: g.getImageData(0, 0, R, c.height).data.filter((v, i) => i % 4 === 3) }]); }
   }
   return S.glowy3d.gotowa(n, obr) ? [n, obr, w.plansze.glowa ? 0 : 1.7] : null;      // ośmioro ludzi z pierwszej planszy malowano na wprost, bez pochylenia, więc siedzą wyżej
 }

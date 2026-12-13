@@ -358,8 +358,8 @@ globalThis.IMPORT = (() => {
   // Wpis do assets/postacie/spis.js: cały plik od nowa, w stałej kolejności.
   function spisJs(spis) {
     const w = (o) => JSON.stringify(o), l = Object.keys(spis).sort().map((n) => {
-      const s = spis[n], p = Object.keys(globalThis.POSTACIE.PLANSZE).filter((k) => s.plansze[k]).map((k) => { const { plik, v, g } = s.plansze[k]; return `      ${k}: ${w({ plik, v, ...(g ? { g } : {}) })},`; });
-      const cechy = ['warstwa', 'plec', 'dla', 'skora', 'szkic'].filter((k) => s[k]).map((k) => `, ${k}: ${w(s[k])}`).join('');
+      const s = spis[n], p = [...Object.keys(globalThis.POSTACIE.PLANSZE), 'widoki'].filter((k) => s.plansze[k]).map((k) => { const { plik, v, g } = s.plansze[k]; return `      ${k}: ${w({ plik, v, ...(g ? { g } : {}) })},`; });
+      const cechy = ['warstwa', 'plec', 'dla', 'skora', 'szkic', 'premium'].filter((k) => s[k]).map((k) => `, ${k}: ${w(s[k])}`).join('');
       return `  ${w(n)}: {\n    wys: ${s.wys ?? 1}, glowa: ${s.glowa !== false}${cechy},\n    plansze: {\n${p.join('\n')}\n    },\n  },`;
     });
     return `// Spis postaci z plansz. Zapisuje go narzędzie narzedzia/postacie/index.html, nie trzeba go zmieniać ręcznie.\n// wys: wzrost względem człowieka, glowa: false = głowa z osobnej planszy, g: miejsca głów (x, y, promień na pole).\n// warstwa: gora albo dol (samo ubranie, gra łączy je w "góra+dół"), plec i dla: kto to nosi, szkic: te plansze są z manekina, do podmiany.\nPOSTACIE.dodaj({\n${l.join('\n')}\n});\n`;

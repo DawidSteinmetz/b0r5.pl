@@ -44,6 +44,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_brunet/glowa.webp","v":1},
     },
   },
+  "glowa_ruda": {
+    wys: 1, glowa: true, plec: "k",
+    plansze: {
+      glowa: {"plik":"glowa_ruda/glowa.webp","v":1},
+    },
+  },
   "glowy_ludzie": {
     wys: 1, glowa: true,
     plansze: {

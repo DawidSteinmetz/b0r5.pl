@@ -16,19 +16,20 @@
 
 declare(strict_types=1);
 
-const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot', 'okop', 'analiza'];      // „stoj” tylko przerywa
-const ODDZIAL_IDZIE = ['marsz', 'przeczesz', 'kordon', 'powrot', 'analiza'];
-const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj', 'okop', 'analiza'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
+const ODDZIAL_ROZKAZY = ['marsz', 'przeczesz', 'kordon', 'obrona', 'kryj', 'skan', 'baza', 'powrot', 'okop', 'analiza', 'oslona'];      // „stoj” tylko przerywa
+const ODDZIAL_IDZIE = ['marsz', 'przeczesz', 'kordon', 'powrot', 'analiza', 'oslona'];
+const ODDZIAL_TRZYMA = ['kordon', 'obrona', 'kryj', 'okop', 'analiza', 'oslona'];  // po zajęciu pozycji trzymane do nowego rozkazu, póki jest łączność
 const ODDZIAL_NARADA_S = 20;
 const ODDZIAL_V_MARSZ = 2.8;                        // m/s, średnio z terenem
 const ODDZIAL_V_PRZECZES = 1.8;
 // baza: rozstawienie obozu z nadajnikiem dalekiego zasięgu (maszt, antena, generator) trwa 20 minut; okop: 10 minut kopania
 // podział: wiersz nowej grupy, który tylko ustala jej miejsce (bez narady, marszu i zadania)
-const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10, 'okop' => 600, 'analiza' => 0];
+const ODDZIAL_ZADANIE_S = ['marsz' => 10, 'przeczesz' => 5, 'kordon' => 60, 'obrona' => 60, 'kryj' => 40, 'skan' => 20, 'baza' => 1200, 'powrot' => 10, 'okop' => 600, 'analiza' => 0, 'oslona' => 60];
 const ODDZIAL_ODCINEK_M = 100.0;                    // największy odstęp punktów trasy
 const ODDZIAL_TRASA_M = 12000.0;
 const ODDZIAL_PRZY_PROMIE_M = 60.0;                 // tak blisko promu oddział może wejść na pokład
 const ODDZIAL_BUDOWA_PROMIEN_M = ['baza' => 100.0, 'okop' => 25.0];   // tak blisko zaczętej bazy albo okopów oddział je dokańcza
+const ODDZIAL_OSLONA_M = 400.0;                      // ochrona bazy i promu naraz: najdalej tyle od bazy do promu
 const ODDZIAL_DRUZYN = 6;                           // drużyny po 12 szturmowców; dowodzenie (3 osoby) zawsze w grupie 0
 const ODDZIAL_LACZENIE_M = 60.0;                     // tak blisko muszą stać grupy, żeby się połączyć
 const ODDZIAL_KOLEJKA = 8;                           // najwięcej rozkazów czekających w kolejce grupy (Shift)
@@ -184,7 +185,7 @@ function oddzial_przebieg(array $r, int $t): array
 }
 
 // Grupa $grupa oddziału desantu $d w chwili $t: {x, y, stan, od, rozkaz}. stan: rozkaz (w toku), trzyma (kordon, obrona,
-// krycie, okop), oboz. Bez rozkazu, po wykonaniu rozkazu i po odlocie okrętu grupa zakłada obóz, patroluje i czeka.
+// krycie, okop, ochrona bazy i promu), oboz. Bez rozkazu, po wykonaniu rozkazu i po odlocie okrętu grupa zakłada obóz, patroluje i czeka.
 function oddzial_stan(array $d, int $t, bool $przyOkrecie, int $grupa = 0): array
 {
     $r = oddzialy_dostepne() ? oddzial_ostatni_rozkaz((int) $d['id'], $grupa, $t) : null;
@@ -493,6 +494,13 @@ function oddzial_rozkaz(array $u, array $we): never
                 break;
             }
         }
+        if ($rodzaj === 'oslona') {                                  // ochrona bazy i promu: grupa idzie do bazy i obstawia jedno i drugie
+            $b = oddzial_baza($d, $od);                               // z kolejki: baza, jaka będzie, gdy rozkaz się zacznie
+            if (!$b) blad('Oddział nie ma bazy. Najpierw postawcie bazę z nadajnikiem.', 409);
+            if (!$b['gotowa'] && (!$b['w_toku'] || ($od === $teraz && ($stan['rozkaz']['rodzaj'] ?? '') === 'baza'))) blad('Baza nie jest gotowa. Najpierw dokończcie budowę.', 409);
+            $cel = [$b['x'], $b['y']];
+            if (oddzial_odleglosc($cel, $prom, $obwod) > ODDZIAL_OSLONA_M) blad('Baza i prom są za daleko od siebie (najwyżej ' . (int) ODDZIAL_OSLONA_M . ' m). Podziel oddział: jedna grupa do bazy, druga do kordonu.', 409);
+        }
         if ($cel === null) {
             if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Wskaż cel rozkazu.');
             $cel = [(float) $we['x'], (float) $we['y']];
@@ -506,6 +514,7 @@ function oddzial_rozkaz(array $u, array $we): never
             if (in_array($rodzaj, ['kordon', 'powrot'], true) && oddzial_odleglosc($meta, $prom, $obwod) > ODDZIAL_PRZY_PROMIE_M) {
                 blad('Oddział nie znajduje drogi pod prom. Przeprowadź go najpierw w inne miejsce.', 409);
             }
+            if ($rodzaj === 'oslona' && oddzial_odleglosc($meta, $cel, $obwod) > ODDZIAL_PRZY_PROMIE_M) blad('Oddział nie znajduje drogi do bazy.', 409);
             if ($rodzaj === 'marsz' && !$trasa && oddzial_odleglosc($tu, $cel, $obwod) > ODDZIAL_ODCINEK_M) blad('Oddział nie znajduje drogi do tego miejsca.', 409);
             if ($rodzaj === 'przeczesz') {
                 [$pas, $dlPas] = oddzial_punkty($we['pas'] ?? null, $meta, $obwod);

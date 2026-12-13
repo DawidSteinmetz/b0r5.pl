@@ -756,6 +756,13 @@ grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_b
 odejdzie. Grupa, która wraca do okopów (do 25 m), obsadza je od razu, a do niedokończonych dokopuje tylko brakujący czas.
 Na ziemi okopy to pierścień worków z piaskiem wokół miejsca (`workiOkopow`), który rośnie z postępem.
 
+**Ochrona bazy i promu.** Rozkaz „oslona” (bez celu) każe grupie pilnować obu miejsc naraz i trzymać pozycje do nowego rozkazu.
+Grupa z daleka najpierw idzie do bazy. Baza musi być gotowa (albo właśnie stawiana przez inną grupę) i stać do 400 m od promu
+(`ODDZIAL_OSLONA_M`, `OSLONA_MAX`). Do 100 m (`OSLONA_RAZEM`) oddział staje jednym kręgiem wokół obu (`obrysDwoch`), więc droga
+między nimi też jest osłonięta. Dalej są dwa kręgi: połowa drużyn przy bazie, połowa przy promie, a jedna drużyna dzieli się na pół.
+Dowodzenie jest w bazie. Dla serwera miejscem grupy jest baza, więc przed powrotem na okręt potrzebny jest rozkaz „Powrót pod prom”,
+jeśli baza stoi dalej niż 60 m od promu.
+
 **Grupy (migracja 135).** Oddział Sentinela dzieli się na grupy z całych drużyn: najmniejsza grupa to drużyna
 (12 szturmowców), dowodzenie (3 osoby) zostaje w grupie 0. `desanty_grupy` trzyma maskę drużyn każdej grupy, a
 `desanty_rozkazy.grupa` mówi, której grupy dotyczy rozkaz; bez wierszy oddział jest jedną grupą 0. Każda grupa ma własny
@@ -807,7 +814,7 @@ najwolniejszej grupy). Wybór otwiera holomapę wyśrodkowaną na oddziale, w sk
 **Doświadczenie drużyn (migracja 136, `api/desant_xp.php`).** XP zdobywa drużyna Sentinela (okręt, numer, drużyna 0–5) i
 zachowuje je między desantami (`oddzialy_xp`, suma wpisów).
 - Ukończony rozkaz w terenie daje drużynom grupy stałą kwotę (`ODDZIAL_XP_ROZKAZ`: marsz 5, przeczesanie 15, skan 10,
-  baza 30, okop 15, kordon/obrona/krycie 5, powrót 3). Przerwany nie daje nic. Rozlicza `xp_rozlicz` w `desant_domknij`
+  baza 30, okop 15, kordon/obrona/krycie/ochrona bazy i promu 5, powrót 3). Przerwany nie daje nic. Rozlicza `xp_rozlicz` w `desant_domknij`
   (`desanty_rozkazy.xp_utc`).
 - Quest: grupa, której szturmowiec podejdzie na 40 m do wraku Jedi, melduje go z widoku oddziału (`desant_quest`); serwer
   sprawdza żeton wraku i planetę, daje 100 XP raz na drużynę i zapisuje znalazcę wraku. Inne questy: premia MG w konsoli

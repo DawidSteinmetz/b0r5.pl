@@ -10,7 +10,7 @@ const ETAPY = { hangar: 'Wyjście z hangaru', dolot: 'Dolot na bliską orbitę',
 const ROLE = { mg: 'Dowodzenie: dowództwo', kapitan: 'Dowodzenie: kapitan', zastepca: 'Dowodzenie: pierwszy oficer, kapitana nie ma na pokładzie',
   zaloga: 'Podgląd. Rozkazy wydaje kapitan, a pod jego nieobecność pierwszy oficer.' };
 const ROZKAZY = { marsz: 'Marsz', przeczesz: 'Przeczesywanie terenu', kordon: 'Kordon wokół Sentinela', obrona: 'Obrona okrężna', kryj: 'Rozproszenie i krycie',
-  skan: 'Skan terenu', baza: 'Budowa bazy z nadajnikiem', powrot: 'Powrót pod prom', okop: 'Okopanie', analiza: 'Analiza obszaru' };
+  skan: 'Skan terenu', baza: 'Budowa bazy z nadajnikiem', powrot: 'Powrót pod prom', okop: 'Okopanie', analiza: 'Analiza obszaru', oslona: 'Ochrona bazy i promu' };
 const FAZY_LOTU = { obrot: 'Obrót na kurs', lot: 'Lot po łuku', powrot: 'Zwrot ku planecie', nad: 'Okręt utrzymuje pozycję' };
 const ODSWIEZ_MS = 10000;
 const km = (v) => { const k = Math.round(v); return (k < 0 ? '−' : '') + String(Math.abs(k)).replace(/\B(?=(\d{3})+$)/g, ' '); };

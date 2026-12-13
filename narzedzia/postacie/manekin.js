@@ -257,7 +257,7 @@ function obroc([F, R, U], [o, s, p]) {                   // osie głowy po obroc
 }
 // Obce gatunki we wzorze „Głowa”: manekin ma od razu pysk, oczy i czułki gatunku, bo z ludzkiego manekina generator gubi pochylenie głowy.
 // Nowy gatunek: kolor szyi i funkcja zwracająca bryły w tych samych jednostkach co brylyGlowy (przód, prawo, góra).
-const OBCY = {
+export const OBCY = {
   rodianin: { szyja: [84, 122, 70, 0.1], bryly(g, H, Q, mowi) {
     const s = [84, 122, 70, 0.12], c = [48, 80, 48, 0.1], j = [142, 152, 96, 0.12], oko = [24, 38, 104, 1];
     const B = [e(g(0, 0, 1), OS, H(7.4, 6.3, 7.2), s), k(g(2.2, 0, -2.4), g(8.2, 0, -4.8), 4.7 * Q, 2.5 * Q, j)];

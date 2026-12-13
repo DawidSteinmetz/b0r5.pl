@@ -57,7 +57,7 @@ async function wczytajWiele(lista) {
   seria = [];
   for (const f of l) {
     const o = new Image(); o.src = URL.createObjectURL(f); try { await o.decode(); } catch (e) { continue; }
-    const n = czystaNazwa(f.name.replace(/\.[^.]+$/, '')).replace(/_(podstawowa|ruch|czynnosci|walka)$/, '') || 'stroj', ile = seria.filter((q) => q.n === n || q.n.startsWith(n + '_')).length;
+    const n = czystaNazwa(f.name.replace(/\.[^.]+$/, '')).replace(/_(podstawowa|ruch|czynnosci|walka|bezczynnosc|praca_[a-z]+)$/, '') || 'stroj', ile = seria.filter((q) => q.n === n || q.n.startsWith(n + '_')).length;
     seria.push({ n: ile ? `${n}_${ile + 1}` : n, zrodlo: naPlotno(o) }); URL.revokeObjectURL(o.src);
   }
   if (seria.length) pokazZSerii(seria[0]);

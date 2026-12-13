@@ -402,6 +402,7 @@ function rysujKucajacego(g, x, y, s, st, nazwa, glowa) {
 // arkusz we wszystkich pozach, które ma na planszach. Reszta idzie po staremu, więc stroje można przenosić po jednym.
 const POZA_AKT = { skrzyzowane: 'skrzyzowane', biodra: 'biodra', kuca: 'kuca', nasluch: 'nasluch', skok: 'skok', rozmawia: 'rozmawia', gra: 'siedzi_stol', pisze: 'siedzi_stol', pije: 'siedzi_pije', rozdaje: 'blat', barman: 'blat', automat: 'siega' };
 const POZA_SIAD = { gra: 'siedzi_stol', pisze: 'siedzi_stol', automat: 'siedzi_stol', rozdaje: 'siedzi_stol', pije: 'siedzi_pije' };
+const PRACA_AKT = new Set(['barman', 'rozdaje']), ZAJETY_AKT = new Set([...PRACA_AKT, 'stoi', 'rozglada', 'skrzyzowane', 'biodra']);
 const TWARZE_PLCI = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };        // wiersze planszy glowy_ludzie: 4–6 to długie włosy
 // Twarz człowieka: wiersz tej planszy albo osoba z własną planszą „Głowa” (POSTACIE.osoby), wybrane stałym numerem postaci.
 function twarz(st) {
@@ -412,9 +413,11 @@ function twarz(st) {
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
   const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w) return false;
   if (glowa && (w.glowa || !PO.ma(glowa, 'glowy') && !PO.ma(glowa, 'glowa'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
-  const idzie = st.amp > 0.3, poza = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
+  const idzie = st.amp > 0.3, t = performance.now() / 1000, zwykla = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
+  // Strój z planszami zawodu: stojący pracuje (bar, stół krupiera) albo z nudów ziewa, przeciąga się, rozgląda (POSTACIE.zajecie).
+  const zaj = !idzie && !st.siad && !glowa && ZAJETY_AKT.has(st.akt || 'stoi') ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
   // 29, nie 32: na planszach postać ma z głową 100 px na 96, a stare arkusze rysują człowieka na 30 jednostek. Obok siebie mają być równi.
-  return PO.rysuj(g, x, y, s * 29, nazwa, { poza, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: performance.now() / 1000, ziarno: st.ziarno || 0,
+  return PO.rysuj(g, x, y, s * 29, nazwa, { poza: zaj ? zaj.poza : zwykla, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: zaj ? zaj.t : t, ziarno: zaj ? 0 : st.ziarno || 0,
     ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
 }
 function rysujKlatke(g, x, y, s, st, nazwa, glowa) {

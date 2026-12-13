@@ -132,6 +132,14 @@ function rekwizyty(z, L, R) {
   if (z.kubek !== undefined) B.push(k(add(R, [2.5, -1, 0]), add(R, [2.5 - z.kubek * 2.2, -1, 4.5 - z.kubek]), 2, 2.3, [120, 150, 168, 0.5]));
   if (z.skaner) { const o = [[1, 0, 0.5], [0, 1, 0], [-0.5, 0, 1]]; B.push(p(add(L, [2, 4, 2]), o, [1.6, 5, 3.4], 0.8, CZARNY), p(add(L, [0.7, 4, 2.7]), o, [0.8, 3.8, 2.4], 0.3, [96, 220, 190, 0], 1)); }
   if (z.skrzynia) B.push(p([20, 0, 55], OS, [8, 10.5, 7], 1, [98, 104, 92, 0.2]), p([20, 0, 55], OS, [8.4, 10.9, 1], 0.4, CZARNY));
+  // Za barem: szkło stoi pionowo nad dłonią, butelka przechyla się o podany kąt (0: pionowo).
+  const SZKLO = [150, 196, 214, 0.7], PIWO = [206, 150, 52, 0.4], BURSZTYN = [168, 84, 30, 0.5], SCIERKA = [228, 200, 104, 0.05], STAL = [196, 204, 214, 0.7], MOSIADZ = [222, 168, 62, 0.6], BIEL = [226, 226, 220, 0.05], wD = (s) => (s === 'L' ? L : R);
+  if (z.szklanka) { const q = wD(z.szklanka); B.push(k(add(q, [2.2, 0, -1]), add(q, [2.2, 0, 5.5]), 2, 2.6, SZKLO)); }
+  if (z.kufel) { const q = wD(z.kufel); B.push(k(add(q, [2.6, 0, -2]), add(q, [2.6, 0, 4.5]), 3, 3, PIWO), k(add(q, [2.6, 0, 4.8]), add(q, [2.6, 0, 6]), 3.1, 3, BIEL)); }
+  if (z.szmatka) { const q = wD(z.szmatka); B.push(p(add(q, [1.5, 0, -1.6]), OS, [4.2, 4.4, 1.3], 1, SCIERKA), p(add(q, [2, 2.5, -2.4]), OS, [2, 2, 2], 1, SCIERKA)); }
+  if (z.butelka !== undefined) { const a = z.butelka, d = [Math.sin(a) * 0.35, -Math.sin(a), Math.cos(a)], o = add(R, [1.8, 0, 0]); B.push(k(add(o, d, -4), add(o, d, 5), 2.5, 2.4, BURSZTYN), k(add(o, d, 6), add(o, d, 11), 1.2, 1.1, BURSZTYN)); }
+  if (z.shaker) { const d = jed(roz(R, L)); B.push(k(add(L, d, -1.5), add(R, d, -1), 3.8, 3.4, MOSIADZ), k(add(R, d, -0.5), add(R, d, 4.5), 2.8, 1.5, MOSIADZ)); }
+  if (z.taca) { const q = add(R, [1, 0, 3]); B.push(e(q, OS, [9.5, 9.5, 1.1], STAL)); for (const [a, b] of [[-3, -3], [3.5, 0], [-2.5, 4]]) B.push(k(add(q, [a, b, 1.5]), add(q, [a, b, 7]), 1.7, 2.1, SZKLO)); }
   if (z.granat) B.push(kula(add(R, [1.5, 0, 2.6]), 2.8, METAL));
   if (z.lopata) {
     const [a, b] = z.lopata, d = jed(roz(b, a)), kon = add(b, d, 13), n = prost([1, 0, 0.4], d);
@@ -249,7 +257,7 @@ const wid = ({ s, kat }) => ({ O: osieGlowy(s, KARK).map((v) => doWidoku(v, kat,
 const odl = (a, b) => Math.max(ac((a.O.reduce((q, v, i) => q + dot(v, b.O[i]), 0) - 1) / 2), ac(dot(a.k, b.k)) * 0.6);      // różnica ustawień w radianach
 export function tabelaGlow() {
   const lustro = ({ O: [F, R, U], k: w }) => ({ O: [[-F[0], F[1], F[2]], [R[0], -R[1], -R[2]], [-U[0], U[1], U[2]]], k: [-w[0], w[1], w[2]] }), W = WZOR.map(([r, p]) => wid(ukladGlowy(r, p)));
-  const pola = ['ruch', 'czynnosci', 'walka'].map((r) => {
+  const pola = ['ruch', 'czynnosci', 'walka', 'bezczynnosc', 'praca_barman'].map((r) => {
     const t = new Array(globalThis.POSTACIE.PLANSZE[r].rz * 12).fill(0);
     for (const u of ukladyGlow(r)) {
       const c = wid(u), ginie = u.n.startsWith('ginie'); let m = 9;

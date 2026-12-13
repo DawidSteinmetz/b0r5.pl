@@ -15,6 +15,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     ruch: { nazwa: 'Ruch', kol: 12, rz: 8, pole: 128 }, czynnosci: { nazwa: 'Czynności', kol: 12, rz: 8, pole: 128 },
     walka: { nazwa: 'Walka', kol: 12, rz: 8, pole: 128 }, pojazd: { nazwa: 'Śmigacz', kol: 6, rz: 4, pole: 256 },
     glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 }, glowa: { nazwa: 'Głowa, jedna osoba', kol: 12, rz: 9, pole: 128 },
+    bezczynnosc: { nazwa: 'Bezczynność', kol: 12, rz: 9, pole: 128 }, praca_barman: { nazwa: 'Praca: barman', kol: 12, rz: 9, pole: 128 },
   };
   const WYS = 96, STOPY = 104, SRODEK = 64;              // px pola 128: wysokość stojącego, linia stóp, oś ciała
   const KULA = 8, GLOWA = 41;                            // promień zielonej kuli w polu postaci i czaszki w polu głowy
@@ -48,6 +49,25 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     rzuca: { p: 'walka', rz: 6, n: 4, kier: 3, tempo: 5, raz: true, opis: 'rzuca granat', zamiast: ['celuje'] },
     ginie_odrzut: { p: 'walka', rz: 7, n: 12, kier: 1, tempo: 12, raz: true, opis: 'odrzut po trafieniu', zamiast: ['ginie'] },
   };
+  // Plansze zawodów: 9 czynności, każda w rzędzie, 4 klatki × 3 kierunki. „Bezczynność” jest wspólna dla wszystkich zawodów, „praca_<zawód>” własna.
+  // kolej: kolejność klatek jednego odegrania (dojście, powtórki, powrót), więc cztery rysunki dają pełny ruch.
+  const ZAWODOWE = {
+    bezczynnosc: [['ciezar', 'przestępuje z nogi na nogę', 0.9, [0, 1, 2, 3]], ['oglada', 'rozgląda się na boki', 1, [0, 1, 1, 0, 2, 3, 3, 2]], ['przeciaga', 'przeciąga się', 2.4, [0, 1, 2, 3, 3, 3, 2, 1, 0]],
+      ['ziewa', 'ziewa, dłoń przy ustach', 2, [0, 1, 2, 3, 3, 2, 1, 0]], ['kark', 'masuje kark', 2, [0, 1, 2, 3, 2, 3, 2, 1, 0]], ['nadgarstek', 'patrzy na komunikator', 1.8, [0, 1, 2, 3, 2, 3, 1, 0]],
+      ['zalozone', 'stoi z założonymi rękami', 0.8, [0, 1, 0, 2, 3, 2]], ['podparty', 'ręce na biodrach, prostuje plecy', 1.2, [0, 1, 2, 3, 3, 2, 1]], ['otrzepuje', 'strzepuje i poprawia rękaw', 2.6, [0, 1, 2, 3, 2, 3, 1, 0]]],
+    praca_barman: [['wyciera', 'wyciera blat', 4, [0, 1, 2, 3]], ['poleruje', 'poleruje szklankę', 3.5, [0, 1, 0, 1, 2, 3, 2, 3]], ['nalewa', 'nalewa z butelki', 2, [0, 1, 2, 3, 3, 2, 1, 0]], ['miesza', 'potrząsa shakerem', 7, [0, 1, 2, 3]],
+      ['podaje', 'podaje szklankę przez ladę', 2, [0, 1, 2, 3, 3, 2, 1, 0]], ['kran', 'nalewa z kranu', 1.6, [0, 1, 2, 3, 2, 3, 1, 0]], ['oparty', 'opiera się dłońmi o ladę', 0.8, [0, 1, 2, 3]], ['schyla', 'sięga pod ladę', 2, [0, 1, 2, 2, 3, 0]], ['taca', 'trzyma tacę ze szklankami', 1, [0, 1, 2, 3]]],
+  };
+  for (const [p, l] of Object.entries(ZAWODOWE)) l.forEach(([n, opis, tempo, kolej], rz) => { POZY[n] = { p, rz, n: 4, kier: 3, tempo, kolej, opis, zamiast: p === 'bezczynnosc' ? ['stoi'] : ['blat', 'stoi'] }; });
+  // Co robi postać stojąca w miejscu: w pracy głównie czynności zawodu, poza nią bezczynność, co pewien czas zwykła poza. Zwraca { poza, t } albo null
+  // (strój bez tych plansz). t liczy się od początku czynności. Wybór wynika z czasu i ziarna, więc nie trzeba nic pamiętać.
+  function zajecie(nazwa, wPracy, t, ziarno = 0) {
+    const pr = wPracy ? Object.keys(ZAWODOWE).find((p) => p !== 'bezczynnosc' && ma(nazwa, p)) : null, bz = ma(nazwa, 'bezczynnosc') ? 'bezczynnosc' : null; if (!pr && !bz) return null;
+    const T = 5 + (ziarno % 3), c = t + ziarno * 7.3, nr = Math.floor(c / T), los = (k) => { const x = Math.sin((nr + 1) * 127.1 + ziarno * 311.7 + k * 74.7) * 43758.5453; return x - Math.floor(x); };
+    const p = pr && (!bz || los(1) < 0.7) ? pr : bz; if (!pr && los(2) < 0.35) return null;
+    const [poza, , tempo, kolej] = ZAWODOWE[p][Math.floor(los(3) * 9)], dl = kolej.length / tempo, ile = p === 'bezczynnosc' && !kolej[kolej.length - 1] ? 1 : Math.max(1, Math.floor(T / dl)), od = c - nr * T;
+    return od < ile * dl ? { poza, t: od } : null;      // gest raz, czynność całymi powtórkami, potem zwykła poza
+  }
   // Plansza „Podstawowa”: 108 najważniejszych póz na jednej grafice. Rzędy 1–5 to pięć kierunków (marsz, stoi, celuje), niżej reszta.
   // Opis i pozy zastępcze jak w POZY; kl: które klatki pełnej pozy rysuje manekin. Osobne plansze mają pierwszeństwo.
   const PODSTAWOWA = Object.fromEntries(Object.entries({
@@ -69,6 +89,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     ruch: [1,1,1,1,1,1,1,1,1,1,1,1,13,13,13,13,13,13,13,13,13,13,13,13,25,25,25,25,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,49,49,49,49,49,49,49,49,49,49,49,49,9,9,21,21,33,33,45,45,57,57,107,9,61,-61,21,22,63,34,45,46,65,66,9,9,21,22,92,92,93,93,94,94,95,95,100,96],
     czynnosci: [67,67,67,67,69,69,69,69,71,71,71,71,85,-90,85,90,86,35,86,63,87,66,87,-66,73,73,73,73,75,75,75,75,77,77,77,77,10,61,61,61,34,63,63,63,58,65,65,65,79,79,79,79,81,81,81,81,83,83,83,83,10,10,10,10,34,34,34,34,58,58,58,58,9,9,9,9,33,33,33,33,57,57,57,57,90,90,90,90,63,22,63,63,-66,-66,-66,-66],
     walka: [10,10,22,22,34,34,46,46,58,58,97,-97,11,11,23,23,35,35,47,47,59,59,101,102,12,12,24,24,36,36,48,48,60,60,105,-105,79,67,67,67,81,69,69,69,83,71,71,71,73,73,73,73,75,75,75,75,77,77,77,77,9,9,9,9,33,33,33,33,57,57,57,57,9,9,11,107,33,33,35,35,57,57,59,59,21,21,21,21,21,21,21,21,21,21,21,63],
+    bezczynnosc: [61,9,-61,9,63,33,33,33,-66,57,66,57,90,-21,-90,21,63,21,33,45,-66,45,66,-45,9,61,61,61,33,63,63,63,57,65,65,65,9,61,61,61,33,63,63,63,57,65,65,65,9,73,73,90,33,75,75,75,57,77,77,-71,9,73,79,79,33,75,81,81,57,77,83,83,9,-61,21,-90,33,33,45,34,57,-65,-45,66,9,61,61,61,33,63,63,63,57,65,65,65,90,90,90,90,75,75,75,75,-71,-71,-71,-71],
+    praca_barman: [79,67,79,-67,81,69,81,81,83,71,83,-71,73,73,61,61,75,75,63,63,77,77,65,65,73,73,73,73,75,75,75,75,77,77,77,77,-90,-90,-90,-90,86,86,86,86,66,66,66,66,73,10,107,107,75,34,35,35,77,58,59,59,73,73,73,73,75,75,75,75,77,77,77,77,107,107,-90,-90,35,35,45,45,59,59,-45,66,79,67,67,73,81,69,69,75,83,71,71,77,85,-90,85,90,86,35,86,63,87,66,87,-66],
   };
   const MOWI = { 0: 88, 1: 88, 2: 88, 3: 88, 4: 88, 5: 88, 6: 88, 7: 88, 8: 88, 9: 88, 10: 88, 24: 63, 25: 63, 26: 63, 27: 63, 28: 63, 29: 63, 30: 63, 31: 63, 32: 63, 33: 63, 34: 63, 60: 88, 72: 73, 74: 75, 78: 73, 79: 73, 80: 75, 81: 75, 84: 88, 85: 63, 87: 88, 107: 88 };
   const CICHO = { 61: 60, 63: 62, 73: 72, 75: 74 };      // MOWI: to samo ustawienie głowy z otwartymi ustami, CICHO: z zamkniętymi
@@ -79,6 +101,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     ruch: [84,46,27,-2,85,51,31,-11,86,56,35,-21,87,62,37,-29,88,65,39,-34,89,69,41,-39,90,74,41,-43,91,80,41,-47,92,86,43,-51,93,97,51,-49,94,127,67,-61,95,-155,68,-125],
     czynnosci: [0,0,56,0,1,11,55,-1,2,0,56,0,3,11,55,-1,4,103,21,-33,5,113,21,-33,6,103,21,-33,7,113,21,-33,8,180,-6,0,9,-170,-5,1,10,180,-6,0,11,-170,-5,1,24,0,44,0,25,0,44,0,26,0,44,0,27,0,44,0,28,98,24,-20,29,98,24,-20,30,98,24,-20,31,98,24,-20,32,180,6,0,33,180,6,0,34,180,6,0,35,180,6,0,38,0,10,0,42,83,24,17,46,180,40,0,48,0,46,0,49,0,46,0,50,0,46,0,51,0,46,0,52,99,23,-23,53,99,23,-23,54,99,23,-23,55,99,23,-23,56,180,4,0,57,180,4,0,58,180,4,0,59,180,4,0,85,-24,32,0,93,156,18,0],
     walka: [24,0,39,0,25,0,39,0,26,51,34,-12,27,51,34,-12,28,96,24,-16,29,96,24,-16,30,139,15,-10,31,139,15,-10,32,180,11,0,33,180,11,0,10,16,47,-45,11,-16,47,45,22,83,-7,-28,23,130,48,-44,34,163,-6,29,35,-163,-6,-29,36,0,55,0,37,0,56,0,38,0,57,0,39,0,56,0,40,103,22,-32,41,103,21,-33,42,104,21,-34,43,103,21,-34,44,180,-5,0,45,180,-6,0,46,180,-7,0,47,180,-6,0,48,0,43,0,49,0,43,0,50,0,43,0,51,0,43,0,52,98,24,-20,53,98,24,-20,54,98,24,-20,55,98,24,-20,56,180,7,0,57,180,7,0,58,180,7,0,59,180,7,0,84,46,27,-2,85,43,19,7,86,41,11,14,87,40,4,20,88,40,-2,24,89,40,-7,29,90,41,-12,33,91,42,-16,37,92,44,-22,42,93,52,-27,46,94,63,-33,49,95,75,-40,54],
+    bezczynnosc: [13,-43,26,-2,15,43,26,2,17,47,23,-1,19,134,27,-1,21,136,24,2,23,-136,24,-2,26,0,12,0,27,0,2,0,30,84,24,14,31,80,23,25,34,180,38,0,35,180,48,0,39,0,6,0,42,86,25,11,43,81,23,21,47,180,44,0,49,0,38,0,50,0,45,0,51,-20,44,6,53,96,24,-14,54,99,23,-22,55,83,28,-22,57,180,12,0,58,180,5,0,59,165,6,-4,61,-5,40,1,62,-9,49,4,63,-9,49,4,65,93,25,-17,66,95,25,-27,67,95,25,-27,69,176,10,-1,70,174,1,-3,71,174,1,-3,74,31,26,1,75,23,34,-3,78,121,26,-1,79,116,22,-10,82,-149,24,-1,86,0,12,0,87,0,6,0,90,84,24,15,91,81,24,21,94,180,38,0,95,180,44,0,96,-24,44,8,97,-24,44,8,98,-24,44,8,99,-24,44,8,100,81,29,-22,101,81,29,-22,102,81,29,-22,103,81,29,-22,104,162,6,-6,105,162,6,-6,106,162,6,-6,107,162,6,-6],
+    praca_barman: [0,0,51,0,1,9,50,-2,2,0,51,0,3,-9,50,2,4,101,22,-28,5,109,21,-27,6,101,22,-28,7,94,24,-28,8,180,-1,0,9,-172,-1,1,10,180,-1,0,11,172,-1,-1,12,0,45,0,13,0,45,0,16,99,23,-22,17,99,23,-22,20,180,5,0,21,180,5,0,24,0,46,0,25,0,46,0,26,0,46,0,27,0,46,0,28,100,23,-23,29,100,23,-23,30,100,23,-23,31,100,23,-23,32,180,4,0,33,180,4,0,34,180,4,0,35,180,4,0,48,0,38,0,52,96,24,-15,53,95,25,-12,54,94,25,-9,56,180,12,0,60,0,45,0,61,0,45,0,62,0,45,0,63,0,45,0,64,99,23,-22,65,99,23,-22,66,99,23,-22,67,99,23,-22,68,180,5,0,69,180,5,0,70,180,5,0,71,180,5,0,74,25,31,9,78,122,33,-7,79,117,32,-6,82,-148,19,-8,83,-153,20,-7,84,0,48,0,85,0,56,0,86,0,57,0,87,0,47,0,88,100,23,-25,89,103,21,-34,90,104,21,-34,91,100,23,-24,92,180,2,0,93,180,-6,0,94,180,-7,0,95,180,3,0],
   };
   function osieWidoku(az, el) {                          // przód, prawo i góra głowy w układzie ekranu [x, y w dół, do kamery]
     const D = Math.PI / 180, a = Math.sin(az * D), b = Math.cos(az * D), s = Math.sin(el * D), c = Math.cos(el * D);
@@ -136,6 +160,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     if (o.klatka !== undefined) return Math.min(z.n - 1, o.klatka);
     if (o.faza !== undefined && z.marsz) return Math.floor((((o.faza / (2 * Math.PI)) % 1) + 1) % 1 * z.n) % z.n;
     if (!z.tempo) return 0;
+    if (z.kolej) { const k = Math.floor(((o.t || 0) + (o.ziarno || 0) * 1.37) * z.tempo), m = z.kolej.length; return z.kolej[((k % m) + m) % m]; }
     const k = ((o.t || 0) + (z.raz ? 0 : (o.ziarno || 0) * 1.37)) * z.tempo;
     return z.raz ? Math.max(0, Math.min(z.n - 1, Math.floor(k))) : Math.floor(((k % z.n) + z.n) % z.n);
   }
@@ -213,6 +238,6 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const calosci = (dla, plec) => Object.keys(spis).filter((n) => { const s = spis[n]; return !s.warstwa && s.dla === dla && (s.plec || plec) === plec; }).sort();
   // Osoby: głowy z planszą „Głowa” (cała plansza to jeden człowiek), w stałej kolejności.
   const osoby = (plec) => Object.keys(spis).filter((n) => spis[n].plansze.glowa && !spis[n].dla && (spis[n].plec || plec) === plec).sort();
-  return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw, calosci,
+  return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zajecie, zestaw, calosci,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

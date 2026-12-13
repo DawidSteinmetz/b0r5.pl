@@ -93,3 +93,15 @@ CANVAS: same landscape 4:3 proportions as the attached image. Background flat pu
 ```
 
 Opisy póz (leży, kuca, klatki marszu) celowo pominięte: ChatGPT układał z nich własną planszę zamiast przerysować wzór.
+
+## Zawód: trzy plansze w jednym czacie
+
+1. Strój na wzorze `podstawowa-mezczyzna.png`, jak każdy inny.
+2. Praca: załącz `praca-barman.png` i gotową planszę z punktu 1.
+3. Bezczynność: załącz `bezczynnosc.png` i gotową planszę z punktu 1.
+
+> Image 1 is a pose template, image 2 is the finished outfit. Repaint image 1 so that every figure wears exactly the outfit from image 2:
+> same colours, same belt, same gloves, same boots. Keep the canvas, the 12 × 9 grid and the position, size, pose and facing of every figure
+> exactly as in image 1. Keep the solid green ball in place of every head. Keep every object held in the hands, same shape, size and place, and
+> paint it realistically: [objects]. Do not add any furniture or new objects. The top must end exactly at the belt line. Flat pure magenta
+> #FF00FF background, no shadows, no grid, no text. Output PNG, 4:3.

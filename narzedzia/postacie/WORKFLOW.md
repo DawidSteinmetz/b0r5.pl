@@ -125,6 +125,9 @@ Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Mas
 - `assets/postacie/spis.js`: spis postaci, zapisuje go narzędzie.
 - Przechodnie w Śledztwach: postać z własną głową zapisana z rolą „przechodzień” (`dla: "przechodzien"`) trafia do losowania sama.
   Przy dwóch takich postaciach nosi je co trzeci przechodzień tej płci, z każdą następną częściej (`przechodzien` w `sledztwa_scena.js`).
+- Stroje zawodowe w Śledztwach: góra i dół z rolą w polu „Kto nosi” (`dla`: ochrona, mechanik, technik, doker, lekarz, barman,
+  krupier, handlarz, kurier, slicer, informator, lowca, bogacz) same trafiają do ludzi tego zawodu. Płeć „dowolna” = jeden strój dla
+  obu płci. Rozpoznaje je `ZAWODY` w `sledztwa_scena.js` po opisie postaci; zawód bez stroju wygląda po staremu.
 - Śledztwa wybierają strój w `arkuszKontaktu`. Postać ze spisu o tej samej nazwie (np. `barman`) zastępuje stary arkusz z
   `assets/sledztwa` we wszystkich pozach, które ma na planszach.
 - Desant: na śmigaczach jeździ `zwiadowca`. Gdy dostanie planszę „Ruch”, będzie też chodził we własnej zbroi (`planszaRoli`).

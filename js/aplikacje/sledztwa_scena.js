@@ -345,8 +345,12 @@ const BARMAN = /barman|kelner|barmank|kelnerk/i;
 const ROBOCZY = [[/krupier/i, 'krupier'], [/lekarz|medyk|sanitariusz|doktor/i, 'lekarz'], [/mechanik|monter/i, 'mechanik'], [/technik|inżynier|serwisant/i, 'technik'], [/doker|tragarz|robotnik|ładowacz/i, 'doker']];
 const MUNDUR = /obsług|recepcjon|boy|portier|sprzątacz|pomoc/i;
 const BOGACZ = /bogat|zamożn|bogacz|właściciel|dyrektor|kierownik|menedżer|biznes|lichwiarz|arystokrat|magnat|szlachc|bankier|inwestor|vip/i;
+// Strój zawodowy: narysowana góra i dół z rolą w spisie (dla: "ochrona", "mechanik"…), bez płci = dla obu. Ma pierwszeństwo przed
+// starym arkuszem; zawód bez własnego stroju wygląda po staremu. Nowy strój wystarczy zapisać w spisie z rolą z tej listy.
+const ZAWODY = [[OCHRONA, 'ochrona'], [BARMAN, 'barman'], ...ROBOCZY, [/łowc/i, 'lowca'], [/handlarz|sprzedawc|kupiec/i, 'handlarz'], [/kurier|posłan/i, 'kurier'], [/slicer/i, 'slicer'], [/informator/i, 'informator'], [BOGACZ, 'bogacz']];
+const strojZawodowy = (k) => { const z = ZAWODY.find(([w]) => w.test(k.wyglad || '')); return z ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, z[1], false) : null; };
 const glowaKontaktu = (k) => (GLOWY[GATUNEK_KOD(k.gatunek)] ? GATUNEK_KOD(k.gatunek) : null);
-const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) ? przechodzien(k) || (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
+const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) ? przechodzien(k) || strojZawodowy(k) || (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
 // Ubrania z części (góra + dół ze spisu postaci): ludzie bez własnego arkusza, czyli obsługa, sprzątacze i kobiety przy pracy.
 // Zwykli goście dostaną je zamiast jednego wspólnego stroju, gdy w spisie będą ubrania narysowane, a nie szkice z manekina.
 const czlowiek = (k) => GATUNEK_KOD(k.gatunek) === 'czlowiek' && (k.plec === 'm' || k.plec === 'k');

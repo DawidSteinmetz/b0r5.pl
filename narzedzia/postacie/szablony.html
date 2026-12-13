@@ -10,13 +10,18 @@
 <button id="rysuj">Rysuj</button> <a id="zapis"></a></p><div id="wynik"></div>
 <script src="../../js/rdzen/postacie.js"></script>
 <script type="module">
-import { plansza, naTle, opisana } from './manekin.js';
+import { plansza, naTle, opisana } from "./manekin.js";
+import { ZESTAWY } from "./zestawy.js";
 const $ = (i) => document.getElementById(i);
+for (const [n, z] of Object.entries(ZESTAWY)) $("skora").add(new Option(z.nazwa, n));
 for (const [w, d] of Object.entries(POSTACIE.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, w));
 window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) => {
   const c = await plansza(rodzaj, skora, { glowa, jakosc, postep: (q) => { $('zapis').textContent = Math.round(q * 100) + '%'; } });
   return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : c;
 };
+// Zestaw z zestawy.js: cała plansza do szablonu oraz góra i dół do gry, cięte według brył, więc bez zgadywania.
+window.zestaw = async (nazwa, rodzaj) => { const c = await plansza(rodzaj, nazwa, { glowa: "kula" }); return { c, magenta: naTle(c) }; };
+window.maska = async (rodzaj) => { const c = await plansza(rodzaj, "ciemna", { glowa: "kula" }), w = document.createElement("canvas"); w.width = 1536; w.height = 1024; const g = w.getContext("2d"), d = g.createImageData(1536, 1024); c.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, 0, 0); return w.toDataURL(); };
 $('rysuj').onclick = async () => {
   $('rysuj').disabled = true; $('zapis').removeAttribute('href');
   const c = await zrob($('skora').value, $('rodzaj').value, $('glowa').value, $('tlo').value); $('wynik').replaceChildren(c);

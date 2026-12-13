@@ -71,6 +71,41 @@ Pisz po angielsku, zmieniaj tylko fragment w nawiasie kwadratowym.
 Gdy generator gubi postacie albo zmienia pozy, daj mu połowę planszy i sklej obie przed wgraniem. Nie zamawiaj różowych i fioletowych strojów na magencie. Zielone ubranie: narzędzie
 wycina zieleń tylko w okolicy kuli, ale omijaj jaskrawą zieleń przy szyi.
 
+## Ubrania do mieszania
+
+Strój bez głowy można wgrać jako dwa ubrania: górę i dół. Rysujesz jak zwykle cały strój na jednej planszy, w narzędziu wybierasz
+Strój: „osobno góra i dół”, a ono tnie go w pasie według manekina i zapisuje `<nazwa>_gora` i `<nazwa>_dol`. Każda góra pasuje do
+każdego dołu o tej samej płci, bo pozy są te same. „Drugie ubranie” w podglądzie pokazuje strój z ubraniem już gotowym.
+
+Pasek należy do dołu. Przy krawędzi decyduje barwa, więc **góra i dół mają się wyraźnie różnić kolorem**. Płaszcze, suknie
+i zbroje zostają całe.
+
+Szablony w `assets/postacie/szablony/zestawy/` mają już właściwe kolory. Do każdego jest plansza `-ruch` i `-czynnosci`:
+
+| Nazwa w narzędziu | Ubranie | Kto nosi | Opis do polecenia |
+|---|---|---|---|
+| `ciemna` | Ciemna kurtka, jasne spodnie | gość, mężczyzna | an adult man, short dark navy jacket worn open over a grey shirt, light sand-beige trousers, brown leather belt, tall brown boots |
+| `jasna` | Jasna koszula, ciemne spodnie | gość, mężczyzna | an adult man, cream long-sleeved shirt with a small stand-up collar, tan leather belt, dark charcoal trousers, black low shoes |
+| `liberia` | Liberia obsługi, szare spodnie | obsługa, mężczyzna | a male hotel bellhop, buttoned burgundy red livery jacket with gold trim and two rows of gold buttons, light grey trousers with a thin gold side stripe, polished black shoes |
+| `robocza` | Pomarańczowa kamizelka, niebieskie spodnie | sprzątacz, mężczyzna | a male cleaner, orange work vest with pale reflective stripes over a grey long-sleeved shirt, blue work trousers, dark belt, heavy dark grey boots |
+| `blekitna` | Błękitna bluzka, jasne spodnie | gość, kobieta | an adult woman, light blue long-sleeved blouse with a small collar, brown leather belt, off-white trousers, tall dark brown boots |
+| `recepcja` | Granatowy mundur obsługi, kobieta | obsługa, kobieta | a female hotel receptionist, buttoned navy blue uniform jacket with silver trim and two rows of silver buttons, narrow silver belt, dark grey trousers, polished black shoes |
+
+Polecenie do tych szablonów (w nawias wstaw opis z tabeli):
+
+> Redraw this exact sprite sheet with every figure replaced by the same realistic character: [an adult man, short dark navy
+> jacket worn open over a grey shirt, light sand-beige trousers, brown leather belt, tall brown boots]. Keep the clothing colours
+> of the reference: the top and the trousers must stay clearly different in colour, and the belt line must stay at the same
+> height. Keep the canvas 1536×1024, the number of figures, and the position, size, pose and facing of every figure exactly as in
+> the reference. Keep the solid green ball in place of every head: no head, no hair, no face. Keep props and stools. Soft light
+> from above, pre-rendered 3D game sprite look. Flat pure magenta #FF00FF background, no shadows, no grid, no text.
+
+Wgraj pod nazwą z tabeli: rysunek zastąpi szkic z manekina i zachowa płeć oraz rolę. Dopóki wgrana jest jedna z dwóch plansz,
+druga zostaje szkicem, a zestaw liczy się jako nienarysowany. W Śledztwach zestawy noszą dziś obsługa, sprzątacze i kobiety przy pracy. Zwykli goście zaczną je
+nosić, gdy w spisie będzie pierwsza narysowana góra i dół bez roli (`ciemna`, `jasna`, `blekitna`).
+
+Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Maski cięcia (`maski.js`) liczy funkcja `maska` na tej samej stronie.
+
 ## Dla kodu
 
 - `js/rdzen/postacie.js`: siatka plansz, słownik póz `POZY`, pozy zastępcze, rysowanie (`POSTACIE.rysuj`, `rysujPojazd`).

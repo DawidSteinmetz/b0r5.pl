@@ -185,6 +185,46 @@ globalThis.IMPORT = (() => {
     return { plansza: wynik, g: !pelna && rodzaj !== 'glowy' && rodzaj !== 'pojazd' ? glowy.map((v) => Math.round(v * 10) / 10) : null, uwagi, pozy, skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
   }
 
+  // ---------- Strój → góra i dół ----------
+  // Maska (maski.js) mówi, która część manekina leży w każdym punkcie pola. Rysunek od generatora bywa przesunięty o parę
+  // pikseli, więc przy granicy decyduje barwa: piksel idzie do tej części, do której najbliższych pewnych pikseli pasuje.
+  const maski = {};
+  const gotowe = Promise.all(Object.entries(globalThis.MASKI || {}).map(async ([r, src]) => {
+    const o = new Image(); o.src = src; await o.decode(); const c = plotno(SZER, WYS), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(o, 0, 0);
+    const d = g.getImageData(0, 0, SZER, WYS).data, m = maski[r] = new Uint8Array(SZER * WYS); for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] < 128 ? 0 : d[i * 4] > 128 ? 1 : 2;
+  }));
+  const ZAKLAD = 4;                                        // px: o tyle dół zachodzi pod górę, żeby w pasie nie było szpar
+  function podziel(cv, rodzaj, klasy = null) {
+    const M = klasy || maski[rodzaj]; if (!M) return null;
+    const pl = globalThis.POSTACIE.PLANSZE[rodzaj], R = pl.pole, N = R * R, gora = plotno(SZER, WYS), dol = plotno(SZER, WYS), gg = gora.getContext('2d'), gd = dol.getContext('2d'), zr = cv.getContext('2d', { willReadFrequently: true });
+    const SAS = [1, -1, R, -R], PAS = 6, OKNO = 9;
+    for (let n = 0; n < pl.kol * pl.rz; n++) {
+      const kx = (n % pl.kol) * R, ky = Math.floor(n / pl.kol) * R, d = zr.getImageData(kx, ky, R, R), p = d.data, kl = new Uint8Array(N), kol = []; let jest = false;
+      for (let i = 0; i < N; i++) { const w = M[(ky + ((i / R) | 0)) * SZER + kx + i % R]; if (w) { kl[i] = w; kol.push(i); } if (p[i * 4 + 3] > 8) jest = true; }
+      if (!jest) continue;
+      const obok = (i, f) => { for (const s of SAS) { const j = i + s; if (j >= 0 && j < N && !(s === 1 && j % R === 0) && !(s === -1 && i % R === 0)) f(j); } };
+      for (let q = 0; q < kol.length; q++) obok(kol[q], (j) => { if (!kl[j]) { kl[j] = kl[kol[q]]; kol.push(j); } });                // poza sylwetką wzorca: najbliższa część
+      if (!klasy) {
+        const gl = new Uint8Array(N).fill(99), f = []; for (let i = 0; i < N; i++) obok(i, (j) => { if (kl[j] !== kl[i] && gl[i] === 99) { gl[i] = 0; f.push(i); } });
+        for (let q = 0; q < f.length; q++) if (gl[f[q]] < PAS) obok(f[q], (j) => { if (gl[j] === 99) { gl[j] = gl[f[q]] + 1; f.push(j); } });
+        const nowe = kl.slice();
+        for (const i of f) {
+          if (p[i * 4 + 3] < 40 || gl[i] >= PAS - 1) continue; const x = i % R, y = (i / R) | 0, l = [null, [], []];
+          for (let b = -OKNO; b <= OKNO; b++) for (let a = -OKNO; a <= OKNO; a++) { const X = x + a, Y = y + b, j = Y * R + X; if (X < 0 || Y < 0 || X >= R || Y >= R || p[j * 4 + 3] < 200 || gl[j] < 3) continue; l[kl[j]].push(Math.hypot(p[j * 4] - p[i * 4], p[j * 4 + 1] - p[i * 4 + 1], p[j * 4 + 2] - p[i * 4 + 2]) + Math.hypot(a, b)); }
+          if (l[1].length < 6 || l[2].length < 6) continue; const s = [1, 2].map((c) => l[c].sort((a, b) => a - b).slice(0, 5).reduce((a, b) => a + b, 0) / 5);
+          if (Math.abs(s[0] - s[1]) > 14) nowe[i] = s[0] < s[1] ? 1 : 2;
+        }
+        for (const i of f) { let s = 0, ile = 0; const x = i % R, y = (i / R) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (x + a >= 0 && x + a < R && y + b >= 0 && y + b < R) { ile++; s += nowe[i + b * R + a] === 1; } kl[i] = s * 2 > ile ? 1 : s * 2 < ile ? 2 : nowe[i]; }
+      }
+      const G = gg.createImageData(R, R), D = gd.createImageData(R, R);
+      for (let i = 0; i < N; i++) { const c = (kl[i] === 1 ? G : D).data; for (let q = 0; q < 4; q++) c[i * 4 + q] = p[i * 4 + q]; }
+      let br = []; for (let i = 0; i < N; i++) if (kl[i] === 2 && p[i * 4 + 3] > 200) obok(i, (j) => { if (kl[j] === 1 && p[j * 4 + 3] > 200) br.push([j, i]); });
+      for (let q = 0; q < ZAKLAD; q++) { const dalej = []; for (const [j, i] of br) { if (D.data[j * 4 + 3]) continue; for (let c = 0; c < 4; c++) D.data[j * 4 + c] = D.data[i * 4 + c]; obok(j, (m) => { if (kl[m] === 1 && p[m * 4 + 3] > 200) dalej.push([m, j]); }); } br = dalej; }
+      gg.putImageData(G, kx, ky); gd.putImageData(D, kx, ky);
+    }
+    return { gora, dol };
+  }
+
   // Która poza, kierunek i klatka leży w polu n.
   function gdzie(rodzaj, n) {
     const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], x = n % pl.kol, y = Math.floor(n / pl.kol);
@@ -209,9 +249,10 @@ globalThis.IMPORT = (() => {
   function spisJs(spis) {
     const w = (o) => JSON.stringify(o), l = Object.keys(spis).sort().map((n) => {
       const s = spis[n], p = Object.keys(globalThis.POSTACIE.PLANSZE).filter((k) => s.plansze[k]).map((k) => { const { plik, v, g } = s.plansze[k]; return `      ${k}: ${w({ plik, v, ...(g ? { g } : {}) })},`; });
-      return `  ${w(n)}: {\n    wys: ${s.wys ?? 1}, glowa: ${s.glowa !== false},\n    plansze: {\n${p.join('\n')}\n    },\n  },`;
+      const cechy = ['warstwa', 'plec', 'dla', 'szkic'].filter((k) => s[k]).map((k) => `, ${k}: ${w(s[k])}`).join('');
+      return `  ${w(n)}: {\n    wys: ${s.wys ?? 1}, glowa: ${s.glowa !== false}${cechy},\n    plansze: {\n${p.join('\n')}\n    },\n  },`;
     });
-    return `// Spis postaci z plansz. Zapisuje go narzędzie narzedzia/postacie/index.html, nie trzeba go zmieniać ręcznie.\n// wys: wzrost względem człowieka, glowa: false = głowa z osobnej planszy, g: miejsca głów (x, y, promień na pole).\nPOSTACIE.dodaj({\n${l.join('\n')}\n});\n`;
+    return `// Spis postaci z plansz. Zapisuje go narzędzie narzedzia/postacie/index.html, nie trzeba go zmieniać ręcznie.\n// wys: wzrost względem człowieka, glowa: false = głowa z osobnej planszy, g: miejsca głów (x, y, promień na pole).\n// warstwa: gora albo dol (samo ubranie, gra łączy je w "góra+dół"), plec i dla: kto to nosi, szkic: te plansze są z manekina, do podmiany.\nPOSTACIE.dodaj({\n${l.join('\n')}\n});\n`;
   }
-  return { plansza, gdzie, opisPola, spisJs, plamy, zOpisowej };
+  return { plansza, gdzie, opisPola, spisJs, plamy, zOpisowej, podziel, gotowe };
 })();

@@ -3,6 +3,7 @@
 // Pozy: pozy.js. Rysowanie brył: bryly.js. Stroje: PAL i bryly() poniżej.
 import { add, roz, dot, krz, dlug, jed, mix, prost, k, kula, p, e, rysujBryly, CE, SKALA } from './bryly.js';
 import { poza, JEZDZIEC, ZSIADA } from './pozy.js';
+import { ZESTAWY } from './zestawy.js';
 
 // ---------- Szkielet ----------
 const UDO = 22.5, GOLEN = 22, RAMIE = 16, PRZEDR = 15.5, TULOW = 29, BARK = 9.8, BIODRO = 4.6;   // px planszy, jak wzrost 96
@@ -19,11 +20,12 @@ const PAL = {
   cywil: { kurtka: [108, 84, 62, 0.06], klapa: [84, 64, 46, 0.06], koszula: [172, 164, 146, 0.05], spodnie: [62, 66, 76, 0.05], buty: [40, 33, 29, 0.3], pas: [54, 42, 33, 0.2], skora: [198, 156, 120, 0.1] },
   oficer: { kurtka: [84, 92, 62, 0.06], klapa: [74, 81, 54, 0.06], koszula: [74, 81, 54, 0.06], spodnie: [76, 84, 58, 0.05], buty: [24, 24, 26, 0.5], pas: [26, 26, 28, 0.4], skora: [198, 156, 120, 0.1], czapka: [74, 81, 54, 0.06] },
   szturmowiec: { plyta: [232, 236, 240, 0.55], spod: [30, 32, 37, 0.2], ciemne: [16, 17, 20, 0.6], szary: [128, 136, 146, 0.2] },
+  ...Object.fromEntries(Object.entries(ZESTAWY).map(([n, z]) => [n, { ...z, buty: z.obuwie, niskie: z.buty === 'niskie' }])),
 };
 const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 0, 0];
 const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-// skora: manekin | cywil | oficer | szturmowiec. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
+// skora: manekin | cywil | oficer | szturmowiec | nazwa z zestawy.js. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
 export function bryly(z, skora, glowa = 'pelna') {
   const B = [], P = PAL[skora], kr = jed(z.kreg);
   const bR = prost(z.bark, kr), pr = jed(krz(bR, kr)), hR = prost(z.bio, kr), hp = jed(krz(hR, kr));     // prawo × góra = przód
@@ -42,7 +44,8 @@ export function bryly(z, skora, glowa = 'pelna') {
       B.push(kula(d, 3.7, P.staw), k(...odc(d, f, 0.12, 0.92), 3.2, 2.7, kc), kula(f, 2.9, P.staw), k(...odc(f, h, 0.1, 0.9), 2.8, 2.1, kc), kula(h, 2.6, kc));
     }
     if (glowa === 'pelna') B.push(e(G, Og, [7.2, 6, 8], P.cialo), e(g3(6.6, 0, -0.6), Og, [2, 1.1, 2], P.staw), p(g3(5.8, 0, 2), Og, [1, 4.2, 0.7], 0.4, P.staw));
-  } else if (skora !== 'szturmowiec') {
+  } else if (P.kroj) zestaw();
+  else if (skora !== 'szturmowiec') {
     B.push(e(T(0, 0, TULOW * 0.68), O, [5.9, 9.4, 11], P.kurtka), p(T(0, 0, 8), O, [4.9, 7.4, 9], 3.5, P.kurtka), p(add(z.mied, kr, -1), Oh, [5, 7.2, 4], 3, P.spodnie));
     B.push(p(T(0, 0, 1.2), O, [5.5, 7.9, 1.3], 0.8, P.pas), p(T(5.2, 0, 1.2), O, [0.8, 1.7, 1.4], 0.4, METAL), p(T(4.6, 0, 18), O, [1.6, 1.7, 9], 1, P.koszula));
     for (const r of [-3.6, 3.6]) B.push(p(T(3.9, r, 20), O, [2, 1.5, 8.4], 1, P.klapa));
@@ -77,9 +80,39 @@ export function bryly(z, skora, glowa = 'pelna') {
       for (const s of [-1, 1]) B.push(p(g3(6.9, s * 3.2, 0.2), Og, [1.3, 2.1, 1.35], 0.6, C), kula(g3(6.8, s * 3.6, -5.6), 1.1, C), p(g3(-0.5, s * 7, -2), Og, [2.2, 0.8, 2.6], 0.5, P.szary));
     }
   }
+  // Warstwa każdej bryły: pas i wszystko pod nim to dół, reszta góra. Według niej tnie się ubrania (maski.js).
+  const DOL = new Set([P.spodnie, P.buty, P.pas, P.lampas, METAL]); for (const b of B) b.w = DOL.has(b.kol) ? 2 : 1;
   if (glowa === 'kula') B.push(kula(G, 8, ZIEL, 1));
   return B.concat(rekwizyty(z, reka[0][2], reka[1][2]));
+
+  // Zestaw ubrań do mieszania (zestawy.js): te same miejsca styku góry i dołu w każdym kroju.
+  function zestaw() {
+    const kob = P.plec === 'k', sz = kob ? 0.87 : 1, bd = kob ? 1.06 : 1, rk = kob ? 0.88 : 1, rek = P.kroj === 'kamizelka' ? P.koszula : P.kurtka;
+    B.push(e(T(0, 0, TULOW * 0.68), O, [5.9, 9.4 * sz, 11], P.kurtka), p(T(0, 0, 8), O, [4.9, 7.4 * (kob ? 0.88 : 1), 9], 3.5, P.kurtka), p(add(z.mied, kr, -1), Oh, [5, 7.2 * bd, 4], 3, P.spodnie));
+    if (kob) B.push(e(T(3.4, 0, 19), O, [4, 6.6, 4], P.kurtka));
+    B.push(p(T(0, 0, 1.2), O, [5.5, 7.9 * (kob ? 0.97 : 1), 1.3], 0.8, P.pas), p(T(5.2, 0, 1.2), O, [0.8, 1.7, 1.4], 0.4, METAL));
+    const przod = kob ? 1.4 : 0;
+    if (P.kroj === 'kurtka') { B.push(p(T(4.6, 0, 15), O, [1.6, 2.2, 12], 1, P.koszula)); for (const r of [-4, 4]) B.push(p(T(3.9, r, 17), O, [2, 1.6, 11.4], 1, P.klapa)); }
+    if (P.kroj === 'koszula') B.push(p(T(4.9 + przod, 0, 14.5), O, [1.2, 0.8, 11.5], 0.5, P.klapa), p(T(5.6, kob ? -3.6 : -4.4, 20), O, [0.6 + przod, 1.7, 1.6], 0.4, P.klapa));
+    if (P.kroj === 'kamizelka') { for (const u of [8.5, 14]) B.push(p(T(0, 0, u), O, [6.4, 8.6 * sz, 1], 0.6, P.klapa)); B.push(p(T(5.2, 0, 23), O, [1.2, 1.9, 4], 0.8, P.koszula)); }
+    if (P.kroj === 'liberia') {
+      for (const r of [-2.8, 2.8]) for (const u of [7, 11.5, 16, 20.5]) B.push(kula(T(5.7 + (u > 14 ? przod : 0), r, u), 0.85, P.klapa));
+      for (const i of [0, 1]) B.push(p(T(0, (i ? 1 : -1) * 7.4 * sz, 25.4), O, [3.2, 2.6, 0.8], 0.5, P.klapa));
+      B.push(p(T(0, 0, 3.4), O, [5.7, 8 * sz, 0.6], 0.4, P.klapa));
+    }
+    B.push(k(T(0, 0, TULOW - 2), add(szyja, gU, 1), 4.3 * rk, 3.6 * rk, P.kroj === 'liberia' ? P.klapa : P.kroj === 'kamizelka' ? P.koszula : P.kurtka), k(szyja, add(szyja, gU, 3), 2.9 * rk, 2.8 * rk, P.skora));
+    for (const i of [0, 1]) {
+      const [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]), bok = i ? 1 : -1;
+      B.push(k(a, b, 5.2, 4.1, P.spodnie));
+      if (P.niskie) B.push(k(...odc(b, c, 0, 0.94), 4.1, 3.5, P.spodnie)); else B.push(k(...odc(b, c, 0, 0.6), 4.1, 3.6, P.spodnie), k(...odc(b, c, 0.45, 1), 3.9, 3.2, P.buty));
+      if (P.lampas) B.push(k(add(a, hR, bok * 4.5), add(b, hR, bok * 3.5), 0.9, 0.9, P.lampas), k(add(b, hR, bok * 3.5), add(mix(b, c, 0.9), hR, bok * 2.9), 0.9, 0.9, P.lampas));
+      B.push(k(add(c, pal, -2.2), add(c, pal, 7.2), 3, 2.4, P.buty));
+      B.push(k(d, f, 4.1 * rk, 3.3 * rk, rek), k(...odc(f, h, 0, 0.82), 3.3 * rk, 2.7 * rk, rek), k(...odc(f, h, 0.78, 0.88), 2.9 * rk, 2.9 * rk, P.kroj === 'kurtka' ? P.koszula : P.klapa), kula(h, 2.6 * rk, P.skora), k(h, add(h, roz(h, f), 0.14), 2, 1.5, P.skora));
+    }
+    if (glowa === 'pelna') { const s = P.skora; B.push(e(G, Og, [6.4, 5.5, 7.4], s), e(g3(6, 0, -1), Og, [1.6, 0.9, 1.5], s), e(g3(-0.8, 0, 2.4), Og, [6.4, 5.9, 5.4], [46, 36, 30, 0.1])); }
+  }
 }
+
 // Rekwizyty należą do póz, więc wyglądają tak samo na każdej planszy.
 function rekwizyty(z, L, R) {
   const B = [];
@@ -91,7 +124,7 @@ function rekwizyty(z, L, R) {
   }
   if (z.stolek) {
     const [a, b] = z.mied;
-    B.push(e([a, b, 21.8], OS, [10.5, 10.5, 2.8], [92, 66, 58, 0.15]), k([a, b, 3], [a, b, 20], 2, 2, METAL), e([a, b, 1.2], OS, [7.5, 7.5, 1.5], METAL));
+    B.push(e([a, b, 21.8], OS, [10.5, 10.5, 2.8], [92, 66, 58, 0.15]), k([a, b, 3], [a, b, 20], 2, 2, METAL), e([a, b, 1.2], OS, [7.5, 7.5, 1.5], METAL)); for (const b of B.slice(-3)) b.w = 2;                                               // stołek: warstwa dołu
   }
   if (z.kubek !== undefined) B.push(k(add(R, [2.5, -1, 0]), add(R, [2.5 - z.kubek * 2.2, -1, 4.5 - z.kubek]), 2, 2.3, [120, 150, 168, 0.5]));
   if (z.skaner) { const o = [[1, 0, 0.5], [0, 1, 0], [-0.5, 0, 1]]; B.push(p(add(L, [2, 4, 2]), o, [1.6, 5, 3.4], 0.8, CZARNY), p(add(L, [0.7, 4, 2.7]), o, [0.8, 3.8, 2.4], 0.3, [96, 220, 190, 0], 1)); }
@@ -101,6 +134,7 @@ function rekwizyty(z, L, R) {
     const [a, b] = z.lopata, d = jed(roz(b, a)), kon = add(b, d, 13), n = prost([1, 0, 0.4], d);
     B.push(k(add(a, d, -5), kon, 1, 1, METAL), p(add(kon, d, 5), [n, krz(n, d), d], [0.7, 4.4, 5.6], 0.4, [128, 132, 136, 0.5]));
   }
+  for (const b of B) b.w ||= 1;
   return B;
 }
 
@@ -178,7 +212,7 @@ const czekaj = () => new Promise((r) => { const m = new MessageChannel(); m.port
 // Zwraca canvas 1536×1024 z przezroczystym tłem. uzbr: broń także w marszu i na postoju; jakosc: próbek na bok piksela.
 export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora === 'szturmowiec' || skora === 'oficer', jakosc = 3, postep = () => {} } = {}) {
   const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], cv = document.createElement('canvas'), zad = [], K = Math.PI / 4;
-  cv.width = 1536; cv.height = 1024; const g = cv.getContext('2d');
+  cv.width = 1536; cv.height = 1024; cv.klasy = new Uint8Array(1536 * 1024); const g = cv.getContext('2d');
   if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
   else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
   else for (const [n, z] of Object.entries(PO.POZY)) {
@@ -189,7 +223,9 @@ export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora ===
     }
   }
   let t = performance.now();
-  for (const [i, [x, y, f]] of zad.entries()) { g.drawImage(f(), x * pl.pole, y * pl.pole); if (performance.now() - t > 60) { postep((i + 1) / zad.length); await czekaj(); t = performance.now(); } }
+  for (const [i, [x, y, f]] of zad.entries()) {
+    const c = f(); g.drawImage(c, x * pl.pole, y * pl.pole); for (let w = 0; w < c.height; w++) cv.klasy.set(c.klasy.subarray(w * c.width, (w + 1) * c.width), (y * pl.pole + w) * 1536 + x * pl.pole);
+    if (performance.now() - t > 60) { postep((i + 1) / zad.length); await czekaj(); t = performance.now(); } }
   return cv;
 }
 // Tło dla generatora obrazów: jednolita magenta bez półprzezroczystych brzegów, żeby nie barwiła postaci.

@@ -346,7 +346,13 @@ const ROBOCZY = [[/krupier/i, 'krupier'], [/lekarz|medyk|sanitariusz|doktor/i, '
 const MUNDUR = /obsług|recepcjon|boy|portier|sprzątacz|pomoc/i;
 const BOGACZ = /bogat|zamożn|bogacz|właściciel|dyrektor|kierownik|menedżer|biznes|lichwiarz|arystokrat|magnat|szlachc|bankier|inwestor|vip/i;
 const glowaKontaktu = (k) => (GLOWY[GATUNEK_KOD(k.gatunek)] ? GATUNEK_KOD(k.gatunek) : null);
-const arkuszKontaktu = (k) => (GATUNEK_KOD(k.gatunek) === 'gand' ? 'gand' : GATUNEK_KOD(k.gatunek) === 'droid' ? 'droid_recepcja' : GATUNEK_KOD(k.gatunek) !== 'czlowiek' && !glowaKontaktu(k) ? null
+const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) ? (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
+// Ubrania z części (góra + dół ze spisu postaci): ludzie bez własnego arkusza, czyli obsługa, sprzątacze i kobiety przy pracy.
+// Zwykli goście dostaną je zamiast jednego wspólnego stroju, gdy w spisie będą ubrania narysowane, a nie szkice z manekina.
+const czlowiek = (k) => GATUNEK_KOD(k.gatunek) === 'czlowiek' && (k.plec === 'm' || k.plec === 'k');
+const ziarnoStroju = (k) => hash('strój' + (k.token || k.kod || ''));
+const strojZCzesci = (k) => { const w = k.wyglad || '', dla = /sprzątacz/i.test(w) ? 'sprzatacz' : MUNDUR.test(w) ? 'obsluga' : ''; return OCHRONA.test(w) ? null : POSTACIE.zestaw(ziarnoStroju(k), k.plec, dla) || POSTACIE.zestaw(ziarnoStroju(k), k.plec); };
+const strojArkusza = (k) => (GATUNEK_KOD(k.gatunek) === 'gand' ? 'gand' : GATUNEK_KOD(k.gatunek) === 'droid' ? 'droid_recepcja' : GATUNEK_KOD(k.gatunek) !== 'czlowiek' && !glowaKontaktu(k) ? null
   : OCHRONA.test(k.wyglad || '') ? (k.plec === 'k' ? null : 'ochroniarz')
   : BARMAN.test(k.wyglad || '') ? (k.plec === 'k' ? null : 'barman')
   : ROBOCZY.some(([w]) => w.test(k.wyglad || '')) ? (k.plec === 'k' ? null : ROBOCZY.find(([w]) => w.test(k.wyglad || ''))[1]) : MUNDUR.test(k.wyglad || '') ? null
@@ -389,12 +395,13 @@ function rysujKucajacego(g, x, y, s, st, nazwa, glowa) {
 // arkusz we wszystkich pozach, które ma na planszach. Reszta idzie po staremu, więc stroje można przenosić po jednym.
 const POZA_AKT = { skrzyzowane: 'skrzyzowane', biodra: 'biodra', kuca: 'kuca', nasluch: 'nasluch', skok: 'skok', rozmawia: 'rozmawia', gra: 'siedzi_stol', pisze: 'siedzi_stol', pije: 'siedzi_pije', rozdaje: 'blat', barman: 'blat', automat: 'siega' };
 const POZA_SIAD = { gra: 'siedzi_stol', pisze: 'siedzi_stol', automat: 'siedzi_stol', rozdaje: 'siedzi_stol', pije: 'siedzi_pije' };
+const TWARZE_PLCI = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };        // wiersze planszy glowy_ludzie: 4–6 to długie włosy
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
-  const PO = globalThis.POSTACIE, w = PO.spis[nazwa]; if (!w) return false;
+  const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w) return false;
   if (glowa && (w.glowa || !PO.ma(glowa, 'glowy'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
   const idzie = st.amp > 0.3, poza = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
   return PO.rysuj(g, x, y, s * 32, nazwa, { poza, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: performance.now() / 1000, ziarno: st.ziarno || 0,
-    glowa: glowa || undefined, wariant: st.wariant || st.ziarno || 0, mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
+    glowa: glowa || undefined, wariant: glowa ? st.wariant || 0 : TWARZE_PLCI[st.k?.plec]?.[(st.wariant || 0) % TWARZE_PLCI[st.k.plec].length] ?? (st.wariant || 0), mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
 }
 function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
   if (rysujZPlanszy(g, x, y, s, st, nazwa, glowa)) return true;

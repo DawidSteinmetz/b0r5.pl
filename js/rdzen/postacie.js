@@ -62,7 +62,9 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     return o.complete && o.naturalWidth ? o : null;
   }
   function dodaj(wpisy) { for (const [n, w] of Object.entries(wpisy)) { spis[n] = { wys: 1, glowa: true, ...w }; for (const p of Object.keys(PLANSZE)) obrazy.delete(n + '/' + p); } }
-  const ma = (nazwa, plansza) => !!(spis[nazwa] && (!plansza || spis[nazwa].plansze?.[plansza]));
+  // Nazwa postaci to wpis ze spisu albo "góra+dół": dwa ubrania o wspólnych pozach, rysowane jedno na drugim.
+  const czesci = (nazwa) => nazwa.split('+');
+  const ma = (nazwa, plansza) => czesci(nazwa).every((n) => spis[n] && (!plansza || spis[n].plansze?.[plansza]));
   const maPoze = (nazwa, poza) => ma(nazwa, POZY[poza]?.p);
   // Poza, którą ta postać naprawdę ma: proszona albo pierwsza zastępcza. Null: postać nie ma żadnej.
   function dobierz(nazwa, poza, byly = new Set()) {
@@ -97,9 +99,9 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   // klatka, glowa (nazwa planszy głów), wariant (wiersz głów), mowi, dokladnie (bez póz zastępczych), bezCienia }.
   // Zwraca false, gdy postaci albo pozy nie ma lub obraz się jeszcze wczytuje: wołający rysuje wtedy po swojemu.
   function rysuj(g, x, y, h, nazwa, o) {
-    const w = spis[nazwa]; if (!w) return false;
+    const cz = czesci(nazwa), w = spis[cz[0]]; if (!w) return false;
     const poza = o.dokladnie ? (maPoze(nazwa, o.poza) ? o.poza : null) : dobierz(nazwa, o.poza); if (!poza) return false;
-    const pl = POZY[poza].p, img = obraz(nazwa, pl); if (!img) return false;
+    const pl = POZY[poza].p, obr = cz.map((n) => obraz(n, pl)).reverse(); if (obr.includes(null)) return false;      // od dołu: spodnie, potem góra
     const [kol, rz, odb, k5] = pole(poza, o.kat ?? Math.PI / 2, o), P = 128, s = h * (w.wys || 1) / WYS;
     const gl = !w.glowa && w.plansze[pl].g, n = (rz * 12 + kol) * 3;
     g.save(); g.translate(x, y); if (!o.bezCienia) cien(g, h * 0.2);
@@ -113,7 +115,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
       g.drawImage(gi, (mruga ? 10 : kg) * P, ((o.wariant || 0) % 8) * P, P, P, gl[n] - SRODEK - 64 * q, gl[n + 1] - STOPY - 60 * q, P * q, P * q);
     };
     if (k5 >= 3) glowa();                                // tyłem: kołnierz i kaptur zasłaniają kark
-    g.drawImage(img, kol * P, rz * P, P, P, -SRODEK, -STOPY, P, P);
+    for (const img of obr) g.drawImage(img, kol * P, rz * P, P, P, -SRODEK, -STOPY, P, P);
     if (k5 < 3) glowa();
     g.restore();
     return true;
@@ -134,6 +136,13 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     g.restore();
     return true;
   }
-  return { PLANSZE, POZY, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd,
+  // Zestaw ubrań dla człowieka: "góra+dół" wybrane stałym ziarnem. plec: 'm' | 'k', dla: rola ('' zwykły gość). Gdy są już
+  // narysowane ubrania, szkice z manekina wypadają. Z tych samych kilku plansz powstaje góry × doły różnych ludzi.
+  function zestaw(ziarno, plec, dla = '', szkice = true) {
+    const wez = (warstwa) => { const l = Object.keys(spis).filter((n) => { const s = spis[n]; return s.warstwa === warstwa && (s.plec || plec) === plec && (s.dla || '') === dla; }).sort(), got = l.filter((n) => !spis[n].szkic); return got.length ? got : szkice ? l : []; };
+    const g = wez('gora'), d = wez('dol'); if (!g.length || !d.length) return null;
+    return g[ziarno % g.length] + '+' + d[Math.floor(ziarno / g.length) % d.length];
+  }
+  return { PLANSZE, POZY, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

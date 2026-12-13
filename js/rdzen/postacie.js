@@ -92,7 +92,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
         if (WIDOKI[i][2] && poz < 2) continue;
         const C = osieWidoku(odb ? -WIDOKI[i][0] : WIDOKI[i][0], WIDOKI[i][1]); let a = 0, b = 0, c = 0;
         for (let k = 0; k < 3; k++) { a += T[k][0] * C[k][0] + T[k][1] * C[k][1]; b += T[k][1] * C[k][0] - T[k][0] * C[k][1]; c += T[k][2] * C[k][2]; }
-        if (Math.hypot(a, b) + c > m + 1e-6) { m = Math.hypot(a, b) + c; naj = [i, Math.atan2(b, a), odb]; }
+        const oc = Math.hypot(a, b) + c - (WIDOKI[i][1] > 60 ? 0.2 : 0) - (WIDOKI[i][0] === 135 ? 0.1 : 0);      // w razie wątpliwości widok z twarzą, nie czubek ani tył
+        if (oc > m + 1e-6) { m = oc; naj = [i, Math.atan2(b, a), odb]; }
       }
     }
     ulozenia.set(kl, naj); return naj;

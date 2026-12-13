@@ -28,7 +28,7 @@ const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 
 const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // Osie głowy [przód, prawo, góra]: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
-export function osieGlowy(z) { const kr = jed(z.kreg), tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * 0.75)), gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
+export function osieGlowy(z, kark = 0.75) { const kr = jed(z.kreg), tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * kark)), gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
 // skora: manekin | cywil | oficer | szturmowiec | nazwa z zestawy.js. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
 export function bryly(z, skora, glowa = 'pelna') {
   const B = [], P = PAL[skora], kr = jed(z.kreg);
@@ -208,7 +208,11 @@ export function brylyGlowy(w, kol, manekin) {
   return B;
 }
 
-// Głowa widziana z azymutu az i wysokości el (POSTACIE.WIDOKI): pochylona ku kamerze wokół środka czaszki. Zwraca [bryły, kąt].
+// Pola wzoru „Głowa” [azymut, wysokość kamery nad głową, mina]. To, co generator z nich rysuje, opisuje POSTACIE.WIDOKI.
+const W5 = (el) => [0, 45, 90, 135, 180].map((az) => [az, el]);
+const WZOR = [...W5(25), [0, 25, 'oczy'], [0, 25, 'mowi'], [45, 25, 'mowi'], [90, 25, 'mowi'], [0, 43, 'mowi'], [0, 43, 'oczy'], [90, 25, 'oczy'],
+  ...W5(43), [90, 46, 'martwy'], ...W5(63), [0, 80], ...W5(-5), [0, -60], ...W5(-32), [75, -38, 'martwy']];
+// Głowa widziana z azymutu az i wysokości el (WZOR): pochylona ku kamerze wokół środka czaszki. Zwraca [bryły, kąt].
 export function glowaZ(w, [az, el, mina], manekin, SK = 1) {
   const D = Math.PI / 180, kat = Math.PI / 2 + az * D, d = (el - 25) * D, cx = Math.sin(kat), cy = Math.cos(kat), C = Math.cos(d), S = Math.sin(d);
   const ob = ([x, y, z]) => { const a = x * cx + y * cy, b = a * C + z * S - a; return [x + cx * b, y + cy * b, z * C - a * S]; };
@@ -216,12 +220,12 @@ export function glowaZ(w, [az, el, mina], manekin, SK = 1) {
   return [brylyGlowy(w, mina === 'mowi' ? 5 : mina ? 10 : 0, manekin).map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b), ra: b.ra * SK, rb: b.rb * SK } : { ...b, c: pt(b.c), o: b.o.map(ob), h: b.h.map((q) => q * SK), r: (b.r || 0) * SK })), kat];
 }
 // Ułożenie głowy w każdym polu planszy do POSTACIE.GLOWY_POZ: [pole, azymut, wysokość kamery, przechył] w stopniach, tylko tam,
-// gdzie zwykły widok głowy nie pasuje. Wynik wkleja się do js/rdzen/postacie.js (funkcja ulozenia w szablony.html).
+// gdzie zwykły widok głowy nie pasuje. Kark 0,92: leżący patrzy przed siebie, nie w ziemię. Wynik wkleja się do js/rdzen/postacie.js (funkcja ulozenia w szablony.html).
 export function ulozenia(rodzaj) {
   const PO = globalThis.POSTACIE, D = 180 / Math.PI, l = [];
   for (const [n, z] of PO.uklad(rodzaj)) for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
     const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0, f = z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n];
-    const [F, R, U] = osieGlowy(poza(n, ...f, false)).map((v) => doWidoku(v, Math.PI / 2 + kier * Math.PI / 4, 1));
+    const [F, R, U] = osieGlowy(poza(n, ...f, false), 0.92).map((v) => doWidoku(v, Math.PI / 2 + kier * Math.PI / 4, 1));
     const w = [Math.atan2(-R[2], F[2]) * D, Math.asin(U[2]) * D, Math.atan2(U[0], -U[1]) * D].map(Math.round);
     const pole = (z.rz + (z.rzedami ? q : 0)) * 12 + (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i;
     const k5 = z.kier === 1 ? 0 : kier, az = Math.abs((w[0] - k5 * 45 + 540) % 360 - 180);
@@ -240,7 +244,7 @@ export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora ===
   cv.width = 1536; cv.height = pl.rz * pl.pole; cv.klasy = new Uint8Array(1536 * cv.height); const g = cv.getContext('2d');
   if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
   else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
-  else if (rodzaj === 'glowa') PO.WIDOKI.forEach((v, n) => zad.push([n % 12, Math.floor(n / 12), () => rysujBryly(...glowaZ(0, v, skora === 'manekin'), 128, 128, 64, 60, jakosc)]));
+  else if (rodzaj === 'glowa') WZOR.forEach((v, n) => zad.push([n % 12, Math.floor(n / 12), () => rysujBryly(...glowaZ(0, v, skora === 'manekin'), 128, 128, 64, 60, jakosc)]));
   else for (const [n, z] of PO.uklad(rodzaj)) {
     for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
       const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;                                              // jeden widok: śmierć skosem, reszta przodem
@@ -270,10 +274,10 @@ export function fullHD(cv, rodzaj) {
   return naTle(w);
 }
 
-// Wzór planszy „Głowa” do rysowania: jedna osoba, 36 ustawień (POSTACIE.WIDOKI) na obrazie 1920 × 1080, 6 × 6 pól po 320 × 180.
+// Wzór planszy „Głowa” do rysowania: jedna osoba, 36 ustawień (WZOR) na obrazie 1920 × 1080, 6 × 6 pól po 320 × 180.
 export function wzorGlowy(jakosc = 3) {
   const w = document.createElement('canvas'), SK = 180 / 128; w.width = 1920; w.height = 1080; const g = w.getContext('2d');
-  globalThis.POSTACIE.WIDOKI.forEach((v, n) => g.drawImage(rysujBryly(...glowaZ(0, v, true, SK), 320, 180, 160, 60 * SK, jakosc), (n % 6) * 320, Math.floor(n / 6) * 180));
+  WZOR.forEach((v, n) => g.drawImage(rysujBryly(...glowaZ(0, v, true, SK), 320, 180, 160, 60 * SK, jakosc), (n % 6) * 320, Math.floor(n / 6) * 180));
   return naTle(w);
 }
 
@@ -296,7 +300,7 @@ export function opisana(cv, rodzaj) {
     const kat = ['0° = do kamery', '90° = profil w lewo', '180° = od kamery'];
     rzad(0, 'Jazda 0–112,5°', kat); rzad(1, 'Jazda 135–180°, pusty 0–45°', kat); rzad(2, 'Pusty 67,5–180°', kat); rzad(3, 'Zsiada i wybuch', ['profil, po 3 klatki']);
   } else if (GL) {
-    for (let y = 0; y < pl.rz; y++) { if (rodzaj === 'glowy') rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, rodzaj === 'glowa' ? PO.WIDOKI[y * 12 + x].join(' ') : x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
+    for (let y = 0; y < pl.rz; y++) { if (rodzaj === 'glowy') rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, rodzaj === 'glowa' ? WZOR[y * 12 + x].join(' ') : x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
   } else {
     const op = Array.from({ length: pl.rz }, () => new Set());
     for (const [n, z] of PO.uklad(rodzaj)) {

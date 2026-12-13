@@ -398,14 +398,20 @@ function rysujKucajacego(g, x, y, s, st, nazwa, glowa) {
 // arkusz we wszystkich pozach, które ma na planszach. Reszta idzie po staremu, więc stroje można przenosić po jednym.
 const POZA_AKT = { skrzyzowane: 'skrzyzowane', biodra: 'biodra', kuca: 'kuca', nasluch: 'nasluch', skok: 'skok', rozmawia: 'rozmawia', gra: 'siedzi_stol', pisze: 'siedzi_stol', pije: 'siedzi_pije', rozdaje: 'blat', barman: 'blat', automat: 'siega' };
 const POZA_SIAD = { gra: 'siedzi_stol', pisze: 'siedzi_stol', automat: 'siedzi_stol', rozdaje: 'siedzi_stol', pije: 'siedzi_pije' };
-const TWARZE_PLCI = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };        // wiersze planszy glowy_ludzie: 4–6 to długie włosy
+const TWARZE_PLCI = { m: [1, 2, 3, 7], k: [4, 5, 6] };           // wiersze planszy glowy_ludzie: 4–6 to długie włosy
+// Twarz człowieka: wiersz tej planszy albo osoba z własną planszą „Głowa” (POSTACIE.osoby), wybrane stałym numerem postaci.
+function twarz(st) {
+  const tw = TWARZE_PLCI[st.k?.plec]; if (!tw) return { wariant: st.wariant || 0 };
+  const os = globalThis.POSTACIE.osoby(st.k.plec), n = (st.wariant || 0) % (tw.length + os.length);
+  return n < os.length ? { glowa: os[n] } : { wariant: tw[n - os.length] };
+}
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
   const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w) return false;
-  if (glowa && (w.glowa || !PO.ma(glowa, 'glowy'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
+  if (glowa && (w.glowa || !PO.ma(glowa, 'glowy') && !PO.ma(glowa, 'glowa'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
   const idzie = st.amp > 0.3, poza = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
   // 29, nie 32: na planszach postać ma z głową 100 px na 96, a stare arkusze rysują człowieka na 30 jednostek. Obok siebie mają być równi.
   return PO.rysuj(g, x, y, s * 29, nazwa, { poza, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: performance.now() / 1000, ziarno: st.ziarno || 0,
-    glowa: glowa || undefined, wariant: glowa ? st.wariant || 0 : TWARZE_PLCI[st.k?.plec]?.[(st.wariant || 0) % TWARZE_PLCI[st.k.plec].length] ?? (st.wariant || 0), mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
+    ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
 }
 function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
   if (rysujZPlanszy(g, x, y, s, st, nazwa, glowa)) return true;

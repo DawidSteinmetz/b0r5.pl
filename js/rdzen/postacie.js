@@ -63,23 +63,32 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const SMIGACZ = { jazda: 0, pusty: 9, zsiada: 18, wybuch: 21 };
   const KIER3 = [0, 0, 1, 2, 2];                          // 5 kierunków → 3 (skosy do przodu i tyłu)
 
-  // Ustawienia głowy [azymut, wysokość kamery nad głową, mina] w stopniach, w kolejności pól planszy „Głowa”: 36 na osobę, we
-  // wzorze 6 × 6. Rzędy: prosto, mówi, pochylona, mocno pochylona, uniesiona, mocno uniesiona. Pierwsze pięć ma też plansza
-  // „Głowy”. Przechyłu na bok nie ma, bo obraca gra. Z miną: tylko na żądanie, „martwy” w pozach umierania.
-  const K5 = (el) => [0, 45, 90, 135, 180].map((az) => [az, el]);
-  const WIDOKI = [...K5(25), [0, 25, 'oczy'], [0, 25, 'mowi'], [45, 25, 'mowi'], [90, 25, 'mowi'], [0, 43, 'mowi'], [0, 43, 'oczy'], [90, 25, 'oczy'],
-    ...K5(43), [90, 46, 'martwy'], ...K5(63), [0, 80], ...K5(-5), [0, -60], ...K5(-32), [75, -38, 'martwy']];
-  const MOWI = { 0: 6, 1: 7, 2: 8, 12: 9 }, MRUGA = { 0: 5, 2: 11, 12: 10 };      // ustawienie → to samo z otwartymi ustami, z zamkniętymi oczami
+  // Ustawienia głowy [azymut, pochylenie w dół, mina] w stopniach, w kolejności pól planszy „Głowa”: 36 na osobę, we wzorze 6 × 6.
+  // Tak, jak rysuje je generator według wzoru glowa-wzor.png. Rzędy: prosto, mówi, pochylona, mocno pochylona, uniesiona, mocno
+  // uniesiona. Pierwsze pięć ma też plansza „Głowy”. Z miną: tylko na żądanie, „martwy” w pozach umierania. „pomiń”: pochylona
+  // widziana z tyłu, którą generator rysuje od przodu; zastępuje ją czubek głowy albo obrócony tył.
+  const WIDOKI = [
+    [0, 0], [45, 0], [90, 0], [135, 0], [180, 0], [0, 0, 'oczy'],
+    [0, 0, 'mowi'], [45, 0, 'mowi'], [90, 0, 'mowi'], [0, 18, 'mowi'], [0, 18, 'oczy'], [90, 0, 'oczy'],
+    [0, 25], [45, 25], [90, 25], [135, 25, 'pomiń'], [180, 25, 'pomiń'], [90, 4, 'martwy'],
+    [0, 42], [45, 42], [88, 42], [135, 42, 'pomiń'], [180, 42, 'pomiń'], [0, 64],
+    [0, -8], [45, -8], [90, -8], [135, -8], [180, -5], [0, -20],
+    [0, -28], [45, -24], [90, -20], [135, -20], [180, -10], [90, -18, 'martwy']];
+  const MOWI = { 0: 6, 1: 7, 2: 8, 12: 9 }, MRUGA = { 0: 5, 2: 11 };      // ustawienie → to samo z otwartymi ustami, z zamkniętymi oczami
   // Pola, w których głowa nie jest prosto: [pole, azymut, wysokość, przechył]. Liczy je ulozenia() z narzedzia/postacie/manekin.js.
   const GLOWY_POZ = {
-    podstawowa: [11,0,66,0,23,72,48,-43,35,107,19,-44,47,140,-6,-28,59,180,-16,0,66,11,55,-1,67,11,55,-1,68,113,21,-32,69,113,21,-32,70,-170,-5,1,71,-170,-5,1,72,0,42,0,73,0,42,0,74,98,24,-19,75,98,24,-19,76,180,8,0,77,180,8,0,78,0,44,0,79,0,44,0,80,99,24,-21,81,99,24,-21,82,180,6,0,83,180,6,0,90,46,27,-2,91,57,35,-22,92,65,39,-33,93,77,41,-45,94,99,48,-56,95,-161,62,-119,96,46,75,-78,97,-46,75,78,98,63,35,-73,99,130,64,-79,100,80,-2,-58,101,146,25,-70,102,111,-31,-30,103,165,-11,-53,104,159,-35,18,105,-159,-35,-18],
-    ruch: [84,46,27,-2,85,50,31,-11,86,56,34,-20,87,61,37,-28,88,64,38,-32,89,67,40,-36,90,72,40,-41,91,80,41,-48,92,89,43,-54,93,103,50,-56,94,138,63,-73,95,-161,62,-119],
-    czynnosci: [0,0,55,0,1,11,55,-1,2,0,55,0,3,11,55,-1,4,103,22,-32,5,113,21,-32,6,103,22,-32,7,113,21,-32,8,180,-5,0,9,-170,-5,1,10,180,-5,0,11,-170,-5,1,24,0,42,0,25,0,42,0,26,0,42,0,27,0,42,0,28,98,24,-19,29,98,24,-19,30,98,24,-19,31,98,24,-19,32,180,8,0,33,180,8,0,34,180,8,0,35,180,8,0,38,0,12,0,42,84,24,14,46,180,38,0,48,0,44,0,49,0,44,0,50,0,44,0,51,0,44,0,52,99,24,-21,53,99,24,-21,54,99,24,-21,55,99,24,-21,56,180,6,0,57,180,6,0,58,180,6,0,59,180,6,0,85,-24,32,0,93,156,18,0],
-    walka: [24,0,66,0,25,0,66,0,26,72,48,-43,27,72,48,-43,28,107,19,-44,29,107,19,-44,30,140,-6,-28,31,140,-6,-28,32,180,-16,0,33,180,-16,0,10,46,75,-78,11,-46,75,78,22,80,-2,-58,23,146,25,-70,34,159,-35,18,35,-159,-35,-18,36,0,52,0,37,0,55,0,38,0,58,0,39,0,56,0,40,102,22,-30,41,103,22,-32,42,104,21,-36,43,103,21,-34,44,180,-2,0,45,180,-5,0,46,180,-8,0,47,180,-6,0,48,0,41,0,49,0,41,0,50,0,41,0,51,0,41,0,52,97,24,-17,53,97,24,-17,54,97,24,-17,55,97,24,-17,56,180,9,0,57,180,9,0,58,180,9,0,59,180,9,0,79,94,25,-9,84,46,27,-2,85,43,19,6,86,41,11,14,87,40,4,19,88,40,-2,25,89,40,-8,29,90,41,-12,33,91,42,-17,38,92,44,-23,43,93,53,-28,47,94,64,-34,51,95,76,-40,56],
+    podstawowa: [11,0,39,0,23,51,34,-12,35,96,24,-16,47,139,15,-10,59,180,11,0,66,11,55,-1,67,11,55,-1,68,113,21,-33,69,113,21,-33,70,-170,-5,1,71,-170,-5,1,72,0,44,0,73,0,44,0,74,98,24,-20,75,98,24,-20,76,180,6,0,77,180,6,0,78,0,46,0,79,0,46,0,80,99,23,-23,81,99,23,-23,82,180,4,0,83,180,4,0,90,46,27,-2,91,57,35,-23,92,67,40,-36,93,77,41,-45,94,94,49,-49,95,-155,68,-125,96,16,47,-45,97,-16,47,45,98,50,18,-44,99,56,67,1,100,83,-7,-28,101,130,48,-44,102,123,-17,1,103,164,19,-45,104,163,-6,29,105,-163,-6,-29],
+    ruch: [84,46,27,-2,85,51,31,-11,86,56,35,-21,87,62,37,-29,88,65,39,-34,89,69,41,-39,90,74,41,-43,91,80,41,-47,92,86,43,-51,93,97,51,-49,94,127,67,-61,95,-155,68,-125],
+    czynnosci: [0,0,56,0,1,11,55,-1,2,0,56,0,3,11,55,-1,4,103,21,-33,5,113,21,-33,6,103,21,-33,7,113,21,-33,8,180,-6,0,9,-170,-5,1,10,180,-6,0,11,-170,-5,1,24,0,44,0,25,0,44,0,26,0,44,0,27,0,44,0,28,98,24,-20,29,98,24,-20,30,98,24,-20,31,98,24,-20,32,180,6,0,33,180,6,0,34,180,6,0,35,180,6,0,38,0,10,0,42,83,24,17,46,180,40,0,48,0,46,0,49,0,46,0,50,0,46,0,51,0,46,0,52,99,23,-23,53,99,23,-23,54,99,23,-23,55,99,23,-23,56,180,4,0,57,180,4,0,58,180,4,0,59,180,4,0,85,-24,32,0,93,156,18,0],
+    walka: [24,0,39,0,25,0,39,0,26,51,34,-12,27,51,34,-12,28,96,24,-16,29,96,24,-16,30,139,15,-10,31,139,15,-10,32,180,11,0,33,180,11,0,10,16,47,-45,11,-16,47,45,22,83,-7,-28,23,130,48,-44,34,163,-6,29,35,-163,-6,-29,36,0,55,0,37,0,56,0,38,0,57,0,39,0,56,0,40,103,22,-32,41,103,21,-33,42,104,21,-34,43,103,21,-34,44,180,-5,0,45,180,-6,0,46,180,-7,0,47,180,-6,0,48,0,43,0,49,0,43,0,50,0,43,0,51,0,43,0,52,98,24,-20,53,98,24,-20,54,98,24,-20,55,98,24,-20,56,180,7,0,57,180,7,0,58,180,7,0,59,180,7,0,84,46,27,-2,85,43,19,7,86,41,11,14,87,40,4,20,88,40,-2,24,89,40,-7,29,90,41,-12,33,91,42,-16,37,92,44,-22,42,93,52,-27,46,94,63,-33,49,95,75,-40,54],
   };
   function osieWidoku(az, el) {                          // przód, prawo i góra głowy w układzie ekranu [x, y w dół, do kamery]
     const D = Math.PI / 180, a = Math.sin(az * D), b = Math.cos(az * D), s = Math.sin(el * D), c = Math.cos(el * D);
     return [[-a, b * s, b * c], [-b, -a * s, -a * c], [0, -c, s]];
+  }
+  function osieUstawienia([az, dol], odb) {              // głowa pochylona w dół, kamera gry 25° nad nią
+    const [f, r, u] = osieWidoku(odb ? -az : az, 25), c = Math.cos(dol * Math.PI / 180), s = Math.sin(dol * Math.PI / 180);
+    return [f.map((v, i) => v * c - u[i] * s), r, f.map((v, i) => v * s + u[i] * c)];
   }
   const ulozenia = new Map();
   // Najbliższy widok dla pola: [numer w WIDOKI, obrót, odbicie] albo null (głowa prosto). poz 0: plansza „Głowy”, tylko
@@ -91,9 +100,9 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
       const r = t[n + 3] * Math.PI / 180, cr = Math.cos(r), sr = Math.sin(r), T = osieWidoku(t[n + 1], t[n + 2]).map(([x, y, z]) => [x * cr - y * sr, x * sr + y * cr, z]); let m = -9;
       for (let i = 0; i < (poz ? WIDOKI.length : 5); i++) for (const odb of [false, true]) {
         if (WIDOKI[i][2] && !(poz === 2 && WIDOKI[i][2] === 'martwy')) continue;
-        const C = osieWidoku(odb ? -WIDOKI[i][0] : WIDOKI[i][0], WIDOKI[i][1]); let a = 0, b = 0, c = 0;
+        const C = osieUstawienia(WIDOKI[i], odb); let a = 0, b = 0, c = 0;
         for (let k = 0; k < 3; k++) { a += T[k][0] * C[k][0] + T[k][1] * C[k][1]; b += T[k][1] * C[k][0] - T[k][0] * C[k][1]; c += T[k][2] * C[k][2]; }
-        const oc = Math.hypot(a, b) + c - (WIDOKI[i][1] > 60 ? 0.2 : 0) - (WIDOKI[i][0] === 135 ? 0.1 : 0);      // w razie wątpliwości widok z twarzą, nie czubek ani tył
+        const oc = Math.hypot(a, b) + c - (C[2][2] > 0.87 ? 0.2 : 0) - (WIDOKI[i][0] === 135 ? 0.1 : 0);      // w razie wątpliwości widok z twarzą, nie czubek ani tył
         if (oc > m + 1e-6) { m = oc; naj = [i, Math.atan2(b, a), odb]; }
       }
     }
@@ -204,6 +213,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   }
   // Postacie w jednym kawałku (własna głowa, cały strój) dla danej roli i płci, w stałej kolejności.
   const calosci = (dla, plec) => Object.keys(spis).filter((n) => { const s = spis[n]; return !s.warstwa && s.dla === dla && (s.plec || plec) === plec; }).sort();
-  return { PLANSZE, POZY, WIDOKI, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw, calosci,
+  // Osoby: głowy z planszą „Głowa” (cała plansza to jeden człowiek), w stałej kolejności.
+  const osoby = (plec) => Object.keys(spis).filter((n) => spis[n].plansze.glowa && !spis[n].dla && (spis[n].plec || plec) === plec).sort();
+  return { PLANSZE, POZY, WIDOKI, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw, calosci,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

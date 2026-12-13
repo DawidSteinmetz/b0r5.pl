@@ -9,6 +9,9 @@ GATUNKI.bith ||= { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 1
 
 // Tło: obraz 1920 × 1080. Stopy bohatera stoją w punkcie (x, y), a wzrost to liczba px obrazu. Podmiana tła: zmień plik.
 const TLO = { plik: '../assets/kreator/podest-wzor.png', w: 1920, h: 1080, x: 960, y: 772, wzrost: 400 };
+// Stroje, które są tylko modelem (js/rdzen/plynne.js), bez plansz: [nazwa, krój]. Bez WebGL 2 znikają z listy.
+const TYLKO_MODEL = { pancerz_peleryna: ['Pancerz z peleryną', 'm'], pancerz_zlocony: ['Pancerz złocony', 'k'] };
+for (const [n, [, plec]] of Object.entries(TYLKO_MODEL)) for (const warstwa of ['gora', 'dol']) globalThis.POSTACIE.spis[`${n}_${warstwa}`] = { wys: 1, glowa: false, warstwa, plec, plansze: {}, model: true };
 const P = globalThis.POSTACIE, $ = (id) => document.getElementById(id), los = (l) => l[Math.floor(Math.random() * l.length)];
 const KLUCZ = 'b0r5-kreator', GAT = ['czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek'], KAR = Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy);
 const SKORY = ['#4f94b8', '#4f949c', '#5f9a58', '#8a6fb0', '#b5577a', '#c0503f', '#d08a3c', '#c9b26a', '#8d8f96'];
@@ -19,11 +22,12 @@ const OGONKI = { barman: 'Strój barmana', kombinezon_mechanika: 'Kombinezon mec
   kurtka_pomaranczowa: 'Kurtka pomarańczowa', kurtka_rdzawa: 'Kurtka rdzawa', kurtka_rozpieta: 'Kurtka rozpięta', kurtka_technika: 'Kurtka technika', mundur_ochrony: 'Mundur ochrony', tunika_biala: 'Tunika biała', blekitna: 'Błękitny strój',
   ciemna: 'Ciemny strój', jasna: 'Jasny strój', liberia: 'Liberia', recepcja: 'Strój recepcji', robocza: 'Strój roboczy', cywil: 'Cywil', oficer: 'Oficer desantu', oficer_floty: 'Oficer floty',
   przemytnik_kamizelka: 'Przemytnik w kamizelce', przemytnik_kurtka: 'Przemytnik w kurtce', szturmowiec: 'Szturmowiec' };
-const rdzen = (n) => n.replace(/_(gora|dol)$/, ''), nazwa = (n) => OGONKI[rdzen(n)] || rdzen(n).replace(/_/g, ' ').replace(/^./, (z) => z.toUpperCase());
+const rdzen = (n) => n.replace(/_(gora|dol)$/, ''), nazwa = (n) => OGONKI[rdzen(n)] || TYLKO_MODEL[rdzen(n)]?.[0] || rdzen(n).replace(/_/g, ' ').replace(/^./, (z) => z.toUpperCase());
 const S = P.spis, szkic = (n) => (S[n].szkic ? 1 : 0), stojace = (n) => P.dobierz(n, 'stoi');
 const warstwa = (w) => Object.keys(S).filter((n) => S[n].warstwa === w).sort((a, b) => szkic(a) - szkic(b) || a.localeCompare(b));
 const CALE = Object.keys(S).filter((n) => !S[n].warstwa && !S[n].plansze.glowa && !S[n].plansze.glowy && stojace(n)).sort();
-const pasuja = (g, d) => Object.keys(S[g].plansze).some((p) => (p === 'podstawowa' || p === 'ruch') && S[d].plansze[p]);
+const model = (n) => n.split('+').some((c) => S[c]?.model), maModel = (n) => plynny.umie(`${n.replace(/_dol$/, '_gora')}+${n.replace(/_gora$/, '_dol')}`) || !!S[n].model;
+const pasuja = (g, d) => ((S[g].model || S[d].model) && maModel(g) && maModel(d)) || Object.keys(S[g].plansze).some((p) => (p === 'podstawowa' || p === 'ruch') && S[d].plansze[p]);
 const wKroju = (n, plec) => (S[n].plec || plec) === plec;
 // Głowa: "nazwa" (plansza jednej osoby) albo "glowy_ludzie:nr" (starsza plansza z ośmioma osobami).
 const STARE = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };
@@ -33,7 +37,7 @@ const glowy = (gat, plec) => [...P.osoby(plec, gat === 'czlowiek' ? '' : gat), .
 let e = null, w = null;                                  // karta EotE i wygląd
 const widok = { kier: 0, poza: 'stoi', zakladka: 'gora', obcyKroj: false, t0: performance.now(), plynny: true, kat: Math.PI / 2 };
 const GESTY = 'barman_gora+barman_dol';                  // płynny strój bez własnej planszy bezczynności bierze gesty z tego wpisu spisu
-const naPlynnie = (n) => widok.plynny && plynny.gotowy(n);
+const naPlynnie = (n) => (widok.plynny || model(n)) && plynny.gotowy(n);
 function nowy() {
   e = nowaKarta('gracz'); w = { plec: los(['k', 'm']), glowa: '', gora: '', dol: '', caly: '', skora: SKORY[1] };
   ustawGatunek('czlowiek'); ustawKariere('odkrywca'); losujUbranie(); e.imie = losujImie(e.gatunek);
@@ -47,10 +51,11 @@ function ustawGatunek(g) {
 function ustawPlec(p) { if (p === w.plec) return; w.plec = p; w.glowa = los(glowy(e.gatunek, p)); if (!w.caly && !wKroju(w.gora, p)) losujUbranie(); }
 function ustawKariere(k) { e.kariera = k; e.specjalizacje = [KARIERY[k].specjalizacje[0]]; for (const u of Object.values(e.umiejetnosci)) { delete u.wK; delete u.wS; delete u.wD; } przelicz(); }
 function losujUbranie() {
-  const g = warstwa('gora').filter((n) => wKroju(n, w.plec) && !szkic(n)); ustawGore(los(g)); const d = warstwa('dol').filter((n) => wKroju(n, w.plec) && !szkic(n) && pasuja(w.gora, n)); if (Math.random() < 0.5) w.dol = los(d);
+  const g = warstwa('gora').filter((n) => wKroju(n, w.plec) && !szkic(n) && !S[n].model); ustawGore(los(g)); const d = warstwa('dol').filter((n) => wKroju(n, w.plec) && !szkic(n) && !S[n].model && pasuja(w.gora, n)); if (Math.random() < 0.5) w.dol = los(d);
 }
 function ustawGore(n) {                                  // dół musi mieć te same pozy: gdy nie pasuje, wchodzi dół z tego samego kompletu
-  w.caly = ''; w.gora = n; if (w.dol && pasuja(n, w.dol) && wKroju(w.dol, w.plec) && szkic(w.dol) === szkic(n)) return;
+  w.caly = ''; w.gora = n; if (S[n].model) { w.dol = `${rdzen(n)}_dol`; return; } if (w.dol && S[w.dol].model) w.dol = '';
+  if (w.dol && pasuja(n, w.dol) && wKroju(w.dol, w.plec) && szkic(w.dol) === szkic(n)) return;
   const para = `${rdzen(n)}_dol`, l = warstwa('dol').filter((d) => pasuja(n, d)); w.dol = l.includes(para) ? para : l.find((d) => wKroju(d, w.plec)) || l[0];
 }
 const stroj = () => w.caly || `${w.gora}+${w.dol}`;
@@ -138,9 +143,9 @@ function pokaz() {
     const p = $(id), y = p.scrollTop, akt = p.contains(document.activeElement) ? [...p.querySelectorAll('button,input,select')].indexOf(document.activeElement) : -1;
     p.replaceChildren(...f().flat(2).filter(Boolean)); p.scrollTop = y; if (akt >= 0) p.querySelectorAll('button,input,select')[akt]?.focus({ preventScroll: true });
   }
-  const maP = (z) => (widok.plynny && plynny.umie(stroj())) || P.dobierz(stroj(), z) === z;      // model ma wszystkie pozy, plansze szkiców tylko część
+  const maP = (z) => ((widok.plynny || model(stroj())) && plynny.umie(stroj())) || P.dobierz(stroj(), z) === z;      // model ma wszystkie pozy, plansze szkiców tylko część
   if (!maP(widok.poza)) widok.poza = 'stoi';
-  const um = plynny.umie(stroj()); $('plynny').disabled = !um; $('plynny').setAttribute('aria-pressed', String(um && widok.plynny)); $('plynny').title = um ? 'Ruch liczony na bieżąco zamiast rysowanych klatek' : 'Ten strój ma tylko rysowane klatki';
+  const um = plynny.umie(stroj()); $('plynny').disabled = !um || model(stroj()); $('plynny').setAttribute('aria-pressed', String(um && (widok.plynny || model(stroj())))); $('plynny').title = um ? 'Ruch liczony na bieżąco zamiast rysowanych klatek' : 'Ten strój ma tylko rysowane klatki';
   $('pozy').replaceChildren(...POZY.map(([k, n]) => guzik(n, widok.poza === k, zmien(() => { widok.poza = k; widok.t0 = performance.now(); }), { disabled: !maP(k), title: maP(k) ? undefined : 'Ten strój nie ma takiej pozy' })));
 }
 function wiesc(t) { const x = $('wiesc'); x.textContent = t; x.hidden = false; clearTimeout(wiesc.t); wiesc.t = setTimeout(() => (x.hidden = true), 4000); }
@@ -192,4 +197,7 @@ cv.addEventListener('pointermove', (z) => { if (!chwyt) return; widok.kat -= (z.
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (chwyt = null));
 addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.key === 'ArrowLeft') obroc(-1); if (z.key === 'ArrowRight') obroc(1); });
 
-if (!wczytaj()) nowy(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then(() => pokaz());
+if (!wczytaj()) nowy(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
+  if (!jest) { for (const n of Object.keys(S)) if (S[n].model) delete S[n]; if (!S[w.gora] || !S[w.dol]) losujUbranie(); }
+  pokaz();
+});

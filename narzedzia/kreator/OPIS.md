@@ -35,3 +35,6 @@ LIGHT: one soft warm spotlight from above on the platform, cool blue-white light
 The wall directly behind the platform stays calm and fairly dark, because a character will stand there.
 No people, no text, no logos, no frame. 16:9, 1920 x 1080.
 ```
+
+Strój bez plansz (sam model): wpis w `STROJE` w `plynne.js` i w `TYLKO_MODEL` na początku `kreator.js`. Peleryna to pole `peleryna` (barwa)
+w `STROJE`, opcjonalnie `lamowka` i `ksztalt` [długość, o ile krótsza na rogach]; `damski: 1` daje węższe barki i szersze biodra.

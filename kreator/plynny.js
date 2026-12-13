@@ -10,6 +10,7 @@ export async function start(gotowe) {                    // gotowe(): wołane, g
     cv.addEventListener('webglcontextlost', () => { S = null; gotowe(); });
     watek = new Worker(new URL('../js/rdzen/plynne.js', import.meta.url), { type: 'module' }); watek.onmessage = ({ data }) => { S?.wstaw(data.n, data.m); gotowe(); };
   } catch (b) { S = null; console.warn('Płynne postacie niedostępne, zostają malowane:', b.message); }
+  return !!S;
 }
 const para = (stroj) => { const [a, b] = stroj.split('+'); return b && M?.STROJE[rdzen(a)] && M.STROJE[rdzen(b)] ? [rdzen(a), rdzen(b)] : null; };
 export const umie = (stroj) => !!(S && para(stroj));

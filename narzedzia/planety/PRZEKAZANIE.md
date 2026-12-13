@@ -6,13 +6,12 @@ Stan na 13.12.2026, po commicie 9f97177 (`sw.js` hololink-350). Opis działania:
 
 - Desant: rośliny z grafik HD, rozsuwane drzwi iglo, żołnierze czekają zamiast na siebie wchodzić, baza i obóz na wyrównanym gruncie.
 - Tatooine w całości pustynna, burze piaskowe widoczne z orbity (parametr `j`, SQL 068).
-- Prawdziwa skala planet pustynnych (`e` = 1) w grze i w edytorze MG: serwer, desant, lądowania (MECHANIKA 37, SQL 069).
-  Adres: `narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`
+- Prawdziwy obwód wszystkich planet w grze, w demo i w edytorze MG (MECHANIKA 37, SQL 069 i 071). Pomniejszona tylko z `e` = 0.
+  Adres: `narzedzia/planety/prototyp/index.html#z4242&k=7&b=7&l=8&g=7`
 
 ## Czeka
 
-- Ocena próby przez gracza. Jeśli skala pasuje: najpierw loty i skany na dużej planecie, potem planety z morzami i rzekami, na końcu
-  serwer (`api/desant.php` i `api/planety_odkrycia.php` liczą obwód pomniejszony, a `api/planety_mg.php` nie zna `e`).
+- Ocena skali przez gracza, potem loty i dojazdy na dużej planecie (rozkaz sięga 12 km).
 - Do potwierdzenia, czy na serwerze są pliki commitów e0005ee i 9f97177 oraz SQL 068 (`SQL/hololink/`, `SQL/hololink_i1/`).
 - Niesprawdzone: próba na telefonie i na serwerze, burze piaskowe w samym oknie mostka.
 - Grafiki do zrobienia: głazy HD, bezszwowe tekstury gruntu, niskie kępy trawy, później palmy i trzciny.
@@ -24,7 +23,7 @@ Stan na 13.12.2026, po commicie 9f97177 (`sw.js` hololink-350). Opis działania:
 - Przed commitem PHP: `php -l` na każdym `api/*.php` i szukanie powtórzonych nazw funkcji i stałych; jeden błąd wyłącza całe API.
 - Zmiana plików z pamięci podręcznej wymaga podbicia `WERSJA` w `sw.js`.
 - Repo jest publiczne: bez haseł, plików `*.prywatne.sql`, `api/konfiguracja-*.php` i `.claude/`.
-- Teren bez `e=1` musi dawać identyczne wysokości jak przed zmianą (porównanie z `git show HEAD:js/rdzen/planety/teren.js`).
+- Teren z `e=0` musi dawać identyczne wysokości jak przed zmianą (porównanie z `git show HEAD:js/rdzen/planety/teren.js`).
 
 ## Uwaga: folder roboczy ma więcej niż repo
 

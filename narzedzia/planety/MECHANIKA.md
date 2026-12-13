@@ -1072,21 +1072,25 @@ Rysuje je tylko WebGL (`kula_gl.js`); kula liczona procesorem jest bez chmur.
   świata, rośnie i rozwiewa się, potem wstaje gdzie indziej. Suną na wschód (obieg 12 h). Miejsce wynika z układu `n` i czasu świata.
 - Planeta pustynna (`y` 1) na powierzchni: zmarszczki piasku zamiast trawy, głazy i rzadkie suche krzaki, bez drzew i kwiatów.
 
-## 37. Prawdziwa skala (planety pustynne)
+## 37. Prawdziwa skala (wszystkie planety)
 
-Pomniejszona planeta ma obwód 64 km przy średnicy 12 742 km. Parametr `e` = 1 włącza prawdziwy obwód (`π · średnica`; Tatooine
-32 877 km). Działa tylko na pustynnej bez mórz (`y` 1, `v` 1). Każda planeta typu „pustynna” bez wpisu MG ma go od razu
-(`POWIERZCHNIA_Z_TYPU` w `api/planety_mg.php`), planety z wpisem dostały go w SQL 069. W edytorze MG wyłącza go pole „Obwód planety”
-(zapisane `e` = 0). Obwód na serwerze liczy jedna funkcja `powierzchnia_obwod` (desant, oddział, lądowanie), w przeglądarce
-`OBW_M` w `teren.js`; warunek jest ten sam w obu miejscach. Zmiana skali nie przesuwa wcześniejszych lądowisk: zostają ich metry,
-a więc inne miejsce na kuli. Rozkazy dalej sięgają 12 km (`ODDZIAL_TRASA_M`), dalej tylko powrót i nowe lądowanie.
-Adres demo: `narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`.
+Pomniejszona planeta miała obwód 64 km przy średnicy 12 742 km. Od 13|12|16 każda planeta ma prawdziwy obwód (`π · średnica`;
+Tatooine 32 877 km): z map, z gwiazd szumu i wzór, bez wpisu w bazie. Pomniejszony zostaje tylko tam, gdzie MG wybrał go w polu
+„Obwód planety” (zapisane `e` = 0). Warunek jest ten sam w `powierzchnia_prawdziwa_skala` (`api/planety_mg.php`) i `P.pelna`
+(`js/rdzen/planety/teren.js`), obwód na serwerze liczy jedna funkcja `powierzchnia_obwod`. SQL 071 przenosi istniejące lądowiska i
+oddziały na to samo miejsce większej kuli (× π · 12742 / 64). Rozkazy dalej sięgają 12 km (`ODDZIAL_TRASA_M`), dalej tylko powrót i
+nowe lądowanie. Adres demo: `narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3`.
 
-- Największe formy (plamy piasku, sól, góry) to te same szumy co na małej planecie, więc kula wygląda podobnie. Niżej dochodzą
-  kolejne oktawy szumu (`polaPelne`, `tloPelne` w `teren.js`) od 600 km do kilkuset metrów, a przy gruncie zwykłe pagórki.
-  Siatka każdej oktawy mieści się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
-- Góry: `grzbiety`, do ok. 4 km nad okolicą, na ok. 2–4% lądu. Równiny falują o setki metrów na dziesiątkach kilometrów.
-- Zdjęcie z orbity ma 15 poziomów zamiast 7; daleki poziom liczy tylko oktawy, które na nim widać. Kółko przybliża szybciej.
-- Progi wysokości (lądowisko, kolory holomapy, skan spod chmur) liczą się od wysokości okolicy (`wzgledna`), nie od zera.
-- Poza próbą: loty i dojazdy, wyniki skanu planety, anomalie wraku (koło 1,2 km; na kuli rysowane większe, żeby było je widać),
-  planety z morzami i rzekami.
+- Kształt lądów kalibruje się na małej kuli, dopiero potem `OBW_M` rośnie do pełnego. Planeta z orbity wygląda więc tak samo.
+- Pustynna bez mórz (`P.piaski`) ma własne wzory: `polaPelne`, `tloPelne`, `barwaPelna`. Plamy piasku, sól i góry, kolejne oktawy
+  szumu od 600 km do kilkuset metrów, przy gruncie zwykłe pagórki. Góry (`grzbiety`) do ok. 4 km, na ok. 2–4% lądu.
+- Pozostałe planety liczy `wysokoscWielka`: lądy, pasma gór, lasy, zabudowa i czapy to wzory małej kuli w jej metrach (`naMalej`).
+  Niżej dochodzą oktawy: zatoki od 12 km do 50 m, wyżyny, góry do ok. 3 km, postrzępione brzegi lasów i zabudowy. Niziny leżą
+  0–100 m nad morzem, bo woda, plaże i rzeki liczą się od zera. Skały zaczynają się od 450 m, śnieg od 2800 m, niżej ku biegunom.
+- Rzeki (`RZEKI`): duże z korytem ok. 80 m i strumienie ok. 12 m. Kratery (`krateryWielkie`): od setek km do 60 m.
+- Siatka każdej oktawy mieści się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
+- Zdjęcie z orbity ma 15 poziomów zamiast 7. Daleki poziom (`mp`, metry na piksel) liczy tylko formy, które na nim widać. Kółko
+  przybliża szybciej.
+- Progi wysokości (lądowisko, holomapa, skan spod chmur) biorą `wzgledna`: wysokość nad okolicą, a na planetach z morzami góry ściśnięte.
+- Wrak leży na najbliższym lądzie od miejsca z ziarna, które w prawdziwej skali może wypaść na oceanie.
+- Poza próbą: loty i dojazdy, anomalie wraku (koło 1,2 km; na kuli rysowane większe, żeby było je widać).

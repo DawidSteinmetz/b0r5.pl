@@ -21,23 +21,23 @@ declare(strict_types=1);
 // p wzór (1 = Coruscant) · v woda i ląd: 0 zwykła, 1 sam ląd, 2 sam ocean
 const POWIERZCHNIA_PARAMETRY = ['k' => [1, 12], 'b' => [1, 12], 'l' => [1, 12], 'g' => [1, 12], 'd' => [1000, 40000], 't' => [4, 200],
     'm' => [0, 6], 'c' => [0, 1], 'u' => [5, 100], 'o' => [0, 1], 'r' => [1, 16], 'p' => [0, 1], 'v' => [0, 2], 'y' => [0, 6],
-    'e' => [0, 1],                                      // prawdziwy obwód zamiast pomniejszonego (MECHANIKA.md 37), tylko pustynna bez mórz
+    'e' => [0, 1],                                      // prawdziwy obwód zamiast pomniejszonego (MECHANIKA.md 37); bez wpisu 1, 0 = MG wybrał pomniejszony
     'h' => [0, 12], 'f' => [1, 12], 's' => [0, 12], 'n' => [0, 9999], 'j' => [0, 6]];      // chmury: zachmurzenie, wielkość, wiatr, układ, burze piaskowe (MECHANIKA.md 36)
 // y: rodzaj planety (RODZAJE w js/rdzen/planety/teren.js). 0 umiarkowana, reszta jak niżej.
 const POWIERZCHNIA_RODZAJE = [1 => 'pustynna', 2 => 'lodowa', 3 => 'wulkaniczna', 4 => 'gazowa', 5 => 'bagienna', 6 => 'skalista'];
 // Typ planety (planety_gry.typ_planety, planety_odkrycia.typ) → ustawienia generatora. Reszta z ziarna. Te same podpowiedzi
 // daje edytor MG po wyborze rodzaju (prototyp, generatorUI).
 const POWIERZCHNIA_Z_TYPU = [
-    'pustynna' => ['y' => 1, 'v' => 1, 'l' => 1, 'e' => 1], 'lodowa' => ['y' => 2, 'l' => 2], 'wulkaniczna' => ['y' => 3, 'g' => 10],
+    'pustynna' => ['y' => 1, 'v' => 1, 'l' => 1], 'lodowa' => ['y' => 2, 'l' => 2], 'wulkaniczna' => ['y' => 3, 'g' => 10],
     'gazowa' => ['y' => 4], 'bagienna' => ['y' => 5, 'l' => 10, 'g' => 2], 'skalista' => ['y' => 6, 'v' => 1, 'l' => 1],
     'oceaniczna' => ['k' => 11], 'lesna' => ['l' => 11], 'miasto' => ['c' => 1, 'u' => 70, 'o' => 1, 'r' => 6],
     'pionowe_miasto' => ['c' => 1, 'u' => 100, 'o' => 0, 'r' => 8],
 ];
 
-// Prawdziwy obwód ma tylko planeta pustynna bez mórz z ustawieniem e = 1 (ten sam warunek co P.pelna w js/rdzen/planety/teren.js).
+// Prawdziwy obwód ma każda planeta (z map, z gwiazd szumu, wzór), chyba że MG ustawił e = 0. Ten sam warunek co P.pelna w teren.js.
 function powierzchnia_prawdziwa_skala(?array $p): bool
 {
-    return (int) ($p['e'] ?? 0) === 1 && (int) ($p['y'] ?? 0) === 1 && (int) ($p['v'] ?? 0) === 1 && empty($p['c']) && empty($p['p']);
+    return (int) ($p['e'] ?? 1) === 1;
 }
 
 // Obwód świata planety w metrach: prawdziwy albo pomniejszony (64 km na 12 742 km średnicy). Jak OBW_M w teren.js.
@@ -86,7 +86,7 @@ function powierzchnia_sprawdz($we): array
     }
     if (!empty($w['p'])) return ['p' => 1] + array_intersect_key($w, ['h' => 1, 'f' => 1, 's' => 1, 'n' => 1, 'j' => 1]);
     if (!empty($w['c'])) { $w['v'] = 0; unset($w['y']); }
-    if (!empty($w['e']) && !powierzchnia_prawdziwa_skala($w)) unset($w['e']);   // 0 zostaje: MG wybrał pomniejszony
+
     return $w;
 }
 

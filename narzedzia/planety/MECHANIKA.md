@@ -745,13 +745,10 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
   bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.
-- Szturmowcy (pancerz z hełmem: zwiadowcy, gracz i NPC) są klatkami z arkusza `assets/desant/szturmowcy.webp`
-  (źródło `assets/desant/szturmowcy_arkusz.png`, tablica `SZT_KL`, `rysujSzturmowca`): 5 kierunków marszu po 12 klatek
-  (przodem, skos przodem, profil, skos tyłem, tyłem; w prawo odbicie lustrzane, razem 8 kierunków, `pionZ` daje ±1, ±0,5
-  albo 0), 2 animacje śmierci (jeszcze nieużywane) i celowanie po 3 klatki na kierunek (postawa stojąca i klęcząca).
-  Bez naramienników. Dowódca oddziału i naukowiec (gracz w tej roli też) to oficer z arkusza `assets/desant/oficer.webp`
-  (źródło `oficer_arkusz.png`, `OFI_KL`, ten sam układ rzędów; `ARKUSZE`). Jeździec na śmigaczu jest nadal rysowany kodem
-  (`rysujPostac`), tak samo piechota, póki arkusze się wczytują.
+- Ludzie w terenie to klatki z plansz `assets/postacie` (`js/rdzen/postacie.js`, zasady w `narzedzia/postacie/WORKFLOW.md`): `szturmowiec`
+  albo `oficer` (dowódca oddziału i naukowiec, gracz w tej roli też). 8 kierunków, `pionZ` daje ±1, ±0,5 albo 0. Pozę wybiera
+  `pozaPiechura`: marsz, postój, klęczenie przy E-Webie, klęczenie i leżenie w ukryciu, kopanie przy okopach i bazie, skaner przy
+  skanie. Śmigacz z jeźdźcem ma 16 kierunków (`rysujPojazd`). Bez naramienników. Póki plansze się wczytują, rysuje kod (`rysujPostac`).
 
 **Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
 grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy
@@ -1068,12 +1065,15 @@ Rysuje je tylko WebGL (`kula_gl.js`); kula liczona procesorem jest bez chmur.
   świata, rośnie i rozwiewa się, potem wstaje gdzie indziej. Suną na wschód (obieg 12 h). Miejsce wynika z układu `n` i czasu świata.
 - Planeta pustynna (`y` 1) na powierzchni: zmarszczki piasku zamiast trawy, głazy i rzadkie suche krzaki, bez drzew i kwiatów.
 
-## 37. Prawdziwa skala (próba, tylko demo)
+## 37. Prawdziwa skala (planety pustynne)
 
-Zwykła planeta ma obwód pomniejszony: 64 km przy średnicy 12 742 km. Parametr `e=1` w adresie włącza prawdziwy obwód
-(`π · średnica`; Tatooine 32 877 km). Działa tylko na pustynnej bez mórz (`y` 1, `v` 1) i nie ma go na serwerze, więc planety w grze
-się nie zmieniają. Adres z `&e=1` zawsze otwiera demo, bez pytania serwera:
-`narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`. Wybór jest też w presetach planety („Skala”).
+Pomniejszona planeta ma obwód 64 km przy średnicy 12 742 km. Parametr `e` = 1 włącza prawdziwy obwód (`π · średnica`; Tatooine
+32 877 km). Działa tylko na pustynnej bez mórz (`y` 1, `v` 1). Każda planeta typu „pustynna” bez wpisu MG ma go od razu
+(`POWIERZCHNIA_Z_TYPU` w `api/planety_mg.php`), planety z wpisem dostały go w SQL 069. W edytorze MG wyłącza go pole „Obwód planety”
+(zapisane `e` = 0). Obwód na serwerze liczy jedna funkcja `powierzchnia_obwod` (desant, oddział, lądowanie), w przeglądarce
+`OBW_M` w `teren.js`; warunek jest ten sam w obu miejscach. Zmiana skali nie przesuwa wcześniejszych lądowisk: zostają ich metry,
+a więc inne miejsce na kuli. Rozkazy dalej sięgają 12 km (`ODDZIAL_TRASA_M`), dalej tylko powrót i nowe lądowanie.
+Adres demo: `narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`.
 
 - Największe formy (plamy piasku, sól, góry) to te same szumy co na małej planecie, więc kula wygląda podobnie. Niżej dochodzą
   kolejne oktawy szumu (`polaPelne`, `tloPelne` w `teren.js`) od 600 km do kilkuset metrów, a przy gruncie zwykłe pagórki.
@@ -1082,4 +1082,4 @@ się nie zmieniają. Adres z `&e=1` zawsze otwiera demo, bez pytania serwera:
 - Zdjęcie z orbity ma 15 poziomów zamiast 7; daleki poziom liczy tylko oktawy, które na nim widać. Kółko przybliża szybciej.
 - Progi wysokości (lądowisko, kolory holomapy, skan spod chmur) liczą się od wysokości okolicy (`wzgledna`), nie od zera.
 - Poza próbą: loty i dojazdy, wyniki skanu planety, anomalie wraku (koło 1,2 km; na kuli rysowane większe, żeby było je widać),
-  planety z morzami i rzekami, serwer (`api/desant.php`, `api/planety_odkrycia.php` liczą obwód pomniejszony).
+  planety z morzami i rzekami.

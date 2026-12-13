@@ -1,0 +1,132 @@
+// Pozy manekina: co robi szkielet w każdej pozie z POSTACIE.POZY (js/rdzen/postacie.js).
+//
+// Poza podaje miednicę, kierunek kręgosłupa, stopy (kostki) i dłonie w układzie [przód, prawo, góra] w px planszy; kolana
+// i łokcie wylicza kinematyka odwrotna (manekin.js). Nowa poza to kilka punktów tutaj i wiersz w POSTACIE.POZY.
+import { add, jed, mix } from './bryly.js';
+
+// Pary [lewa, prawa]. palce: kierunek stóp, kol i lok: w którą stronę zginają się kolana i łokcie, gl: kierunek twarzy.
+export const PODST = {
+  mied: [0, 0, 47], kreg: [0.04, 0, 1], bark: [0, 1, 0], bio: [0, 1, 0], gl: [1, 0, -0.04],
+  st: [[0, -6, 4], [1, 6, 4]], palce: [[1, -0.2, -0.08], [1, 0.2, -0.08]], kol: [[1, -0.15, 0.1], [1, 0.15, 0.1]],
+  dlon: [[3, -14.5, 45], [3, 14.5, 45]], lok: [[-1, -0.5, -0.2], [-1, 0.5, -0.2]],
+};
+export const ust = (z) => ({ ...PODST, ...z });
+// Broń w obu dłoniach: chwyt q, kierunek lufy d. Prawa dłoń na chwycie, lewa pod lufą.
+const zBronia = (z, q, d) => {
+  const w = jed(d);
+  return ust({ ...z, bron: { p: q, d: w }, dlon: [add(add(q, w, 10), [0, -1, -1.2]), q], lok: z.lok || [[-0.2, -0.7, -1], [-0.6, 0.7, -0.8]] });
+};
+const GOTOWA = [[9, 5, 60], [0.82, -0.62, 0.02]];        // broń przed piersią
+
+// Krok: f to faza 0–2π. Stopa od pięty do palców, potem przeniesienie; ręce na przemian z nogami.
+function krok(f, uzbr) {
+  const S = 16, st = [], palce = [], kol = [[1, -0.1, 0], [1, 0.1, 0]];
+  for (let i = 0; i < 2; i++) {
+    const x = ((f / (2 * Math.PI) + i * 0.5) % 1 + 1) % 1, r = i ? 4 : -4, b = i ? 0.1 : -0.1;
+    if (x < 0.56) {
+      const q = x / 0.56, pd = Math.max(0, q - 0.68) / 0.32;
+      st.push([S * (1 - 2 * q) + pd * 3, r, 4 + pd * 5.5]); palce.push([1, b, q < 0.12 ? 0.35 * (1 - q / 0.12) : -0.08 - pd * 0.75]);
+    } else {
+      const q = (x - 0.56) / 0.44, t = q * q * (3 - 2 * q);
+      st.push([-S + 3 + (2 * S - 3) * t, r, 4 + 9.5 * (1 - q) * (0.58 + q) + 2.2 * Math.sin(q * Math.PI)]); palce.push([1, b, -0.83 * (1 - t) + 0.35 * t]);
+    }
+  }
+  const w = Math.cos(f), u = 46.3 - 1.2 * Math.cos(2 * f);
+  const z = { mied: [0, 0, u], kreg: [0.07, 0, 1], bark: [0.16 * w, 1, 0], bio: [-0.12 * w, 1, 0], st, palce, kol, gl: [1, 0, -0.06] };
+  if (uzbr) return zBronia({ ...z, bark: [0.22, 1, 0] }, [9 + w, 5, u + 14], GOTOWA[1]);
+  return ust({ ...z, dlon: [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]] });
+}
+const SIAD = {
+  mied: [-1, 0, 29], kreg: [0.06, 0, 1], st: [[20, -8, 4], [21, 8, 4]], kol: [[1, -0.2, 1], [1, 0.2, 1]],
+  dlon: [[17, -7, 34.5], [17, 8, 34.5]], lok: [[-0.7, -0.8, -0.5], [-0.7, 0.8, -0.5]], stolek: true,
+};
+const KLEK = { mied: [-3, 0, 25], kreg: [0.14, 0, 1], st: [[15, -7, 4], [-20, 7, 5]], palce: [[1, -0.1, -0.05], [0.35, 0.1, -1]], kol: [[1, -0.2, 0.8], [1, 0.1, -0.7]] };
+const LEZY = {
+  mied: [-8, 0, 7], kreg: [0.95, 0, 0.3], st: [[-41, -16, 3.5], [-40, 17, 3.5]], palce: [[-0.5, -0.8, -0.3], [-0.5, 0.8, -0.3]],
+  kol: [[0, -1, -0.3], [0, 1, -0.3]], gl: [1, 0, 0.05], lok: [[0.2, -0.5, -1], [0, 0.6, -1]],
+};
+
+// Śmierć: kilka ustawień, klatki pośrednie z mieszania.
+function mieszaj(a, b, t) {
+  const w = {};
+  for (const n of Object.keys(PODST)) w[n] = Array.isArray(a[n][0]) ? a[n].map((v, i) => mix(v, b[n][i], t)) : mix(a[n], b[n], t);
+  return w;
+}
+const klatki = (kl, i, n) => { const x = i / (n - 1) * (kl.length - 1), q = Math.min(kl.length - 2, Math.floor(x)); return mieszaj(kl[q], kl[q + 1], x - q); };
+const ROZ = [[-0.3, -1, -0.5], [-0.3, 1, -0.5]];         // łokcie na boki
+const GINIE = [
+  ust({ dlon: [[6, -9, 60], [7, 8, 58]] }),
+  ust({ mied: [-3, 0, 40], kreg: [0.35, 0.1, 1], gl: [1, 0, -0.5], dlon: [[9, -4, 58], [9, 5, 54]], st: [[6, -8, 4], [-8, 8, 4]] }),
+  ust({ mied: [-5, 0, 25], kreg: [0.4, 0.1, 1], gl: [1, 0, -0.8], dlon: [[10, -8, 34], [8, 9, 30]], st: [[-20, -7, 5], [-24, 7, 5]], palce: [[0.2, 0, -1], [0.2, 0, -1]], kol: [[1, -0.1, -0.6], [1, 0.1, -0.6]] }),
+  ust({ mied: [-6, 0, 18], kreg: [1, 0.15, 0.55], gl: [0.8, 0.2, -0.8], dlon: [[25, -16, 8], [22, 18, 8]], st: [[-36, -9, 4], [-38, 9, 4]], palce: [[-0.6, 0, -0.8], [-0.6, 0, -0.8]], kol: [[0.4, -0.3, -1], [0.4, 0.3, -1]], lok: [[-0.3, -1, 0.5], [-0.3, 1, 0.5]] }),
+  ust({ mied: [-8, 0, 7], kreg: [1, 0.06, 0.02], gl: [0.6, 0.9, -0.3], dlon: [[36, -18, 3], [2, 22, 3]], st: [[-50, -11, 4], [-46, 14, 4]], palce: [[-0.8, -0.6, -0.2], [-0.8, 0.6, -0.2]], kol: [[0, -1, -0.2], [0, 1, -0.2]], lok: [[0, -1, 0.2], [0.3, 1, 0.2]] }),
+];
+const ODRZUT = [
+  ust({ dlon: [[10, -8, 60], [9, 8, 60]] }),
+  ust({ mied: [-4, 0, 46], kreg: [-0.45, 0, 1], gl: [1, 0, 0.5], dlon: [[4, -24, 78], [0, 26, 82]], lok: ROZ, st: [[10, -7, 5], [6, 8, 6]] }),
+  ust({ mied: [-10, 0, 38], kreg: [-1, 0, 0.8], gl: [0.9, 0, 0.9], dlon: [[-2, -28, 72], [-6, 28, 74]], lok: ROZ, st: [[22, -8, 22], [18, 9, 12]], palce: [[0.7, -0.2, 0.8], [0.8, 0.2, 0.6]], kol: [[0.5, 0, 1], [0.5, 0, 1]] }),
+  ust({ mied: [-8, 0, 14], kreg: [-1, 0, 0.35], gl: [0.5, 0, 1], dlon: [[-20, -30, 26], [-22, 30, 28]], lok: [[0, -1, 0], [0, 1, 0]], st: [[30, -10, 20], [32, 10, 10]], palce: [[0.4, -0.3, 1], [0.5, 0.3, 1]], kol: [[0, 0, 1], [0, 0, 1]] }),
+  ust({ mied: [2, 0, 6], kreg: [-1, 0.05, 0.02], gl: [0.2, 0.5, 1], dlon: [[-20, -33, 3], [-46, 25, 3]], lok: [[0, -1, 0], [0.4, 1, 0]], st: [[43, -12, 4], [38, 13, 4]], palce: [[0.3, -0.8, 0.7], [0.3, 0.8, 0.7]], kol: [[0, -0.3, 1], [0, 0.5, 1]] }),
+];
+const BOKI = [[-1, -0.5, -0.2], [-0.2, 0.7, -1]];
+const ROZKROK = [[2, -9, 4], [0, 9, 4]];
+
+// Poza z POSTACIE.POZY, klatka i z n. uzbr: postać nosi broń także w marszu i na postoju.
+export function poza(nazwa, i, n, uzbr) {
+  const s = Math.sin(2 * Math.PI * i / n), od = i % 2, q = i % 4;
+  switch (nazwa) {
+    case 'chod': return krok(2 * Math.PI * i / n, uzbr);
+    case 'stoi':
+      return uzbr ? zBronia({ bark: [0.22, 1, 0], mied: [0, 0, 46.6 - od * 0.6], st: [[4, -8, 4], [-3, 7, 4]] }, [9, 5, 58 - od * 0.8], [0.75, -0.6, -0.25])
+        : ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -14.5, 45 - od], [2, 14.5, 45 - od]] });
+    case 'skok':
+      return od ? ust({ mied: [0, 0, 51], st: [[-9, -6, 15], [3, 6, 11]], palce: [[1, 0, -1], [1, 0, -0.9]], dlon: [[8, -19, 86], [8, 19, 86]], lok: [[0, -1, -0.4], [0, 1, -0.4]] })
+        : ust({ mied: [-7, 0, 33], kreg: [0.5, 0, 1], st: [[0, -7, 4], [0, 7, 4]], dlon: [[-17, -13, 40], [-17, 13, 40]], lok: [[-1, -0.5, 0.6], [-1, 0.5, 0.6]] });
+    case 'rozmawia': return ust({ mied: [0, 0, 46.8], gl: [1, od ? 0.1 : -0.06, od ? -0.1 : 0], dlon: od ? [[17, -12, 62], [16, 13, 66]] : [[4, -14, 45], [18, 9, 60]], lok: [[-0.6, -0.5, -1], [-0.6, 0.6, -1]] });
+    case 'wola': return ust({ dlon: [[4, -14, 45], od ? [5, 22, 88] : [7, 11, 92]], lok: [[-1, -0.5, -0.2], [0, 1, -0.3]] });
+    case 'ginie': return klatki(GINIE, i, n);
+    case 'ginie_odrzut': return klatki(ODRZUT, i, n);
+    case 'kuca': return ust({ ...KLEK, kreg: [0.5, 0, 1], gl: [1, od ? 0.2 : 0, -0.6], dlon: [[22 + s * 3, -6, 17 + Math.max(0, s) * 4], [22 - s * 3, 7, 16 + Math.max(0, -s) * 5]], lok: [[-0.6, -1, 0.2], [-0.6, 1, 0.2]] });
+    case 'siedzi': return ust({ ...SIAD, kreg: [0.05 + s * 0.02, 0, 1], gl: [1, [0, 0.3, 0, -0.3][q], -0.05] });
+    case 'siedzi_stol': return ust({ ...SIAD, kreg: [0.2, 0, 1], gl: [1, 0, -0.35], dlon: [[22, q === 1 ? -9 : -7, q === 1 ? 47 : 44], [q === 3 ? 25 : 22, 7, q === 3 ? 47 : 44]] });
+    case 'siedzi_pije': {
+      const t = [0, 0.5, 1, 0.5][q];
+      return ust({ ...SIAD, kreg: [0.1 - t * 0.12, 0, 1], gl: [1, 0, -0.1 + t * 0.4], dlon: [[17, -8, 35], mix([21, 8, 42], [13, 2.5, 64], t)], lok: [[-0.7, -0.8, -0.5], [-0.2, 1, -0.6]], kubek: t });
+    }
+    case 'blat': return ust({ kreg: [0.2, 0, 1], gl: [1, 0, -0.4], mied: [-3, 0, 46.8], dlon: [[19 + s * 2, -8 - s * 3, 53], [19 - s * 2, 8 - s * 3, q === 1 ? 57 : 53]], lok: [[-0.6, -0.8, -0.6], [-0.6, 0.8, -0.6]] });
+    case 'siega': { const t = [0.3, 0.8, 1, 0.8][q]; return ust({ kreg: [0.08 + 0.1 * t, 0, 1], gl: [1, 0, -0.1], dlon: [[4, -14, 46], mix([13, 10, 60], [27, 6, 73], t)], lok: BOKI, st: [[5, -6, 4], [-5, 7, 4]], mied: [0, 0, 46] }); }
+    case 'skrzyzowane': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[9, 7, 64 - od * 0.6], [11, -6, 62 - od * 0.6]], lok: [[0.2, -1, -0.6], [0.2, 1, -0.6]], st: ROZKROK });
+    case 'biodra': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -8.5, 50], [2, 8.5, 50]], lok: [[-0.5, -1, 0.1], [-0.5, 1, 0.1]], st: ROZKROK });
+    case 'nasluch': return ust({ gl: [1, [-0.3, -0.45, -0.3, -0.15][q], -0.12], kreg: [0.12, 0, 1], dlon: [[4, -14, 46], [4, 10.5, 87]], lok: [[-1, -0.5, -0.2], [0.5, 1, -0.2]] });
+    case 'celuje': return zBronia({ mied: [-2, 0, 44], kreg: [0.13, 0, 1], bark: [0.3, 1, 0], st: [[11, -8, 4], [-11, 7, 4]], gl: [1, 0, -0.06], blysk: od }, [9 - od * 1.6, 4.5, 72 + od * 0.5], [1, -0.06, 0]);
+    case 'celuje_kleczac': return zBronia({ ...KLEK, bark: [0.3, 1, 0], blysk: od }, [6 - od * 1.5, 4.5, 51 + od * 0.4], [1, -0.05, 0]);
+    case 'lezy': return zBronia({ ...LEZY, blysk: od }, [26 - od * 1.4, 4, 14.5], [1, -0.05, 0.02]);
+    case 'kopie': {
+      const t = [0, 0.4, 1, 0.6][q], a = mix([9, 8, 60], [13, 8, 46], t), b = mix([19, -7, 42], [25, -5, 24], t);
+      return ust({ mied: [-6, 0, 43 - t * 4], kreg: mix([0.3, 0, 1], [0.8, 0, 1], t), bark: [0.2, 1, 0], gl: [1, 0, -0.6], st: [[11, -8, 4], [-10, 8, 4]], dlon: [b, a], lok: [[-0.5, -1, 0], [-0.8, 0.8, 0.5]], lopata: [a, b] });
+    }
+    case 'skanuje': return ust({ gl: [1, 0, -0.35], kreg: [0.08, 0, 1], dlon: [[18, -3, 62 + s], q === 2 ? [19, 3, 65] : [16, 10, 56]], lok: [[-0.4, -0.8, -1], [-0.4, 0.8, -1]], skaner: true });
+    case 'niesie': {
+      const z = krok(2 * Math.PI * i / n, false);
+      return { ...z, mied: add(z.mied, [-2, 0, 0]), bark: [0, 1, 0], kreg: [-0.08, 0, 1], dlon: [[16, -11, 52], [16, 11, 52]], lok: [[-0.6, -0.6, -1], [-0.6, 0.6, -1]], skrzynia: true };
+    }
+    case 'rzuca': return [
+      () => ust({ mied: [-2, 0, 45], bark: [0.4, 1, 0], st: [[9, -7, 4], [-10, 7, 4]], dlon: [[16, -10, 62], [6, 10, 60]], granat: true }),
+      () => ust({ mied: [-5, 0, 44], kreg: [-0.2, 0, 1], bark: [1, 0.9, 0], st: [[10, -7, 4], [-12, 7, 4]], dlon: [[20, -10, 74], [-20, 12, 84]], lok: [[0, -1, -0.4], [-0.6, 0.5, -0.8]], granat: true }),
+      () => ust({ mied: [0, 0, 44], kreg: [0.2, 0, 1], bark: [0.1, 1, 0], st: [[12, -7, 4], [-12, 7, 5]], dlon: [[10, -16, 56], [15, 11, 89]], lok: [[-0.6, -1, 0], [-0.4, 1, 0.2]], granat: true }),
+      () => ust({ mied: [4, 0, 43], kreg: [0.45, 0, 1], bark: [-0.6, 1, 0], st: [[13, -7, 4], [-14, 7, 7]], palce: [[1, -0.2, -0.08], [1, 0, -0.9]], dlon: [[-2, -16, 50], [31, 2, 62]], lok: [[-0.8, -1, 0], [0, 1, 0]] }),
+    ][q]();
+    default: throw new Error(`Manekin nie zna pozy „${nazwa}”: dopisz ją w narzedzia/postacie/pozy.js.`);
+  }
+}
+
+// Śmigacz: środek maszyny na [0, 0], ziemia na 0. Jeździec w siodle i trzy klatki zsiadania na prawą stronę.
+export const JEZDZIEC = {
+  ...PODST, mied: [-34, 0, 46], kreg: [0.62, 0, 1], gl: [1, 0, -0.02], st: [[-42, -11.5, 25], [-42, 11.5, 25]], palce: [[1, -0.1, 0], [1, 0.1, 0]],
+  kol: [[1, -0.55, 0.7], [1, 0.55, 0.7]], dlon: [[-3, -12, 47], [-3, 12, 47]], lok: [[-0.4, -1, -0.5], [-0.4, 1, -0.5]],
+};
+export const ZSIADA = [
+  { ...JEZDZIEC, mied: [-30, 0, 54], kreg: [0.35, 0, 1], st: [[-40, -11.5, 25], [-34, 12, 24]] },
+  { ...JEZDZIEC, mied: [-26, 8, 60], kreg: [0.3, 0.15, 1], bark: [0.2, 1, 0], st: [[-58, 2, 46], [-30, 13, 24]], dlon: [[-2, -10, 48], [-14, 22, 66]], kol: [[0.2, -0.5, 1], [1, 0.4, 0.3]], palce: [[0.6, 0, -0.6], [1, 0.1, 0]] },
+  { ...PODST, mied: [-24, 26, 45], kreg: [0.1, 0, 1], st: [[-32, 21, 4], [-16, 32, 4]], dlon: [[-8, 14, 48], [-22, 41, 47]], gl: [1, 0.2, 0] },
+];

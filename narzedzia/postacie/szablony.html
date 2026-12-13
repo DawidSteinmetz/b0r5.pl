@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><title>Szablony postaci</title>
+<style>body{margin:0;background:#14181d;color:#dfe6ee;font:15px system-ui,sans-serif;padding:16px}canvas{max-width:100%;display:block;margin:12px 0}button,select{font:inherit;padding:6px 10px}a{color:#8cd0ff}</style></head>
+<body><h1>Szablony i postacie domyślne</h1>
+<p>Rysuje plansze z manekina 3D. Gotowe szablony leżą w assets/postacie/szablony; ta strona jest potrzebna dopiero po zmianie póz (pozy.js) albo strojów (manekin.js).</p>
+<p><select id="skora"><option value="manekin">manekin</option><option value="cywil">cywil</option><option value="oficer">oficer</option><option value="szturmowiec">szturmowiec</option></select>
+<select id="rodzaj"></select>
+<select id="glowa"><option value="pelna">z głową</option><option value="kula">zielona kula zamiast głowy</option></select>
+<select id="tlo"><option value="opis">opisana</option><option value="magenta">czysta, tło magenta</option><option value="brak">czysta, przezroczysta</option></select>
+<button id="rysuj">Rysuj</button> <a id="zapis"></a></p><div id="wynik"></div>
+<script src="../../js/rdzen/postacie.js"></script>
+<script type="module">
+import { plansza, naTle, opisana } from './manekin.js';
+const $ = (i) => document.getElementById(i);
+for (const [w, d] of Object.entries(POSTACIE.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, w));
+window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) => {
+  const c = await plansza(rodzaj, skora, { glowa, jakosc, postep: (q) => { $('zapis').textContent = Math.round(q * 100) + '%'; } });
+  return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : c;
+};
+$('rysuj').onclick = async () => {
+  $('rysuj').disabled = true; $('zapis').removeAttribute('href');
+  const c = await zrob($('skora').value, $('rodzaj').value, $('glowa').value, $('tlo').value); $('wynik').replaceChildren(c);
+  const b = await new Promise((q) => c.toBlob(q)); $('zapis').textContent = 'Zapisz PNG'; $('zapis').href = URL.createObjectURL(b);
+  $('zapis').download = `${$('skora').value}-${$('rodzaj').value}.png`; $('rysuj').disabled = false;
+};
+</script></body></html>

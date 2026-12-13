@@ -195,7 +195,7 @@ function desant_czasy(array $o, array $widok, float $x, float $y, int $teraz): a
 
 function desant_obwod(array $widok): float
 {
-    return (float) round(64000 * (int) $widok['srednica'] / 12742);      // OBW_M w prototypie
+    return powierzchnia_obwod((float) $widok['srednica'], $widok['parametry'] ?? null);      // OBW_M w prototypie
 }
 
 // Wspólna kontrola planu i startu: [okręt, planeta, x, y, czasy]. Przerywa z powodem odmowy.

@@ -146,7 +146,7 @@ function planety_ladowanie(array $u, array $r, array $we): never
     if (($r['parametry']['y'] ?? 0) === 4) blad('Gazowy olbrzym nie ma powierzchni: prom nie ma gdzie wylądować.', 409);
     if (!is_numeric($we['x'] ?? null) || !is_numeric($we['y'] ?? null)) blad('Nie wskazano lądowiska.');
     $x = (float) $we['x']; $y = (float) $we['y'];
-    $obwod = 64000 * (int) $r['srednica_km'] / 12742;      // m świata gry, jak OBW_M w prototypie
+    $obwod = powierzchnia_obwod((float) $r['srednica_km'], $r['parametry'] ?? null);      // m świata gry, jak OBW_M w prototypie
     if (!is_finite($x) || !is_finite($y) || abs($x) > $obwod / 2 + 1 || abs($y) > $obwod / 4 + 1) blad('Lądowisko leży poza planetą.');
     $q = polaczenie_bazy()->prepare('UPDATE planety_odkrycia SET powierzchnia_ziarno=COALESCE(powierzchnia_ziarno, ?), lad_x=?, lad_y=?, lad_konto=?, lad_utc=UTC_TIMESTAMP()
         WHERE ziarno=? AND lad_utc IS NULL');

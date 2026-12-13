@@ -6,7 +6,7 @@ Stan na 13.12.2026, po commicie 9f97177 (`sw.js` hololink-350). Opis działania:
 
 - Desant: rośliny z grafik HD, rozsuwane drzwi iglo, żołnierze czekają zamiast na siebie wchodzić, baza i obóz na wyrównanym gruncie.
 - Tatooine w całości pustynna, burze piaskowe widoczne z orbity (parametr `j`, SQL 068).
-- Próba prawdziwej skali w demo (`e=1`): kula, przybliżanie, lądowanie, marsz, baza. Planety w grze bez zmian.
+- Prawdziwa skala planet pustynnych (`e` = 1) w grze i w edytorze MG: serwer, desant, lądowania (MECHANIKA 37, SQL 069).
   Adres: `narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`
 
 ## Czeka

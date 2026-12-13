@@ -4,6 +4,9 @@
 // WASD / strzałki (ruch na żywo ze ścianami; punkt postoju idzie do serwera). Klik w człowieka: rozmowa,
 // w terminal: podłączenie, w windę: wybór piętra. Geometria w jednostkach planu (10 j. = 1 m) jak w api/sledztwa.php.
 
+import '../rdzen/postacie.js';
+import '../../assets/postacie/spis.js';
+POSTACIE.ustawAdres(new URL('../../assets/postacie/', import.meta.url).href);
 const P = 60, GLEB = 70, KOR = 36, WINDA = 44;
 const KY = 0.78;            // skrót głębi (oś y świata na ekranie)
 const KZ = 0.62;            // wysokość (ściany, meble) na ekranie
@@ -382,7 +385,19 @@ function rysujKucajacego(g, x, y, s, st, nazwa, glowa) {
   g.restore();
   return true;
 }
+// Nowy układ plansz (js/rdzen/postacie.js) ma pierwszeństwo: postać ze spisu o nazwie stroju z arkuszKontaktu zastępuje stary
+// arkusz we wszystkich pozach, które ma na planszach. Reszta idzie po staremu, więc stroje można przenosić po jednym.
+const POZA_AKT = { skrzyzowane: 'skrzyzowane', biodra: 'biodra', kuca: 'kuca', nasluch: 'nasluch', skok: 'skok', rozmawia: 'rozmawia', gra: 'siedzi_stol', pisze: 'siedzi_stol', pije: 'siedzi_pije', rozdaje: 'blat', barman: 'blat', automat: 'siega' };
+const POZA_SIAD = { gra: 'siedzi_stol', pisze: 'siedzi_stol', automat: 'siedzi_stol', rozdaje: 'siedzi_stol', pije: 'siedzi_pije' };
+function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
+  const PO = globalThis.POSTACIE, w = PO.spis[nazwa]; if (!w) return false;
+  if (glowa && (w.glowa || !PO.ma(glowa, 'glowy'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
+  const idzie = st.amp > 0.3, poza = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
+  return PO.rysuj(g, x, y, s * 32, nazwa, { poza, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: performance.now() / 1000, ziarno: st.ziarno || 0,
+    glowa: glowa || undefined, wariant: st.wariant || st.ziarno || 0, mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
+}
 function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
+  if (rysujZPlanszy(g, x, y, s, st, nazwa, glowa)) return true;
   const ark = ARKUSZE[nazwa];
   if (!ark || !ark.img.complete || !ark.img.naturalWidth) return false;
   const idzie = st.amp > 0.3;

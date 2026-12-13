@@ -1,0 +1,232 @@
+// Manekin 3D: rysuje całe plansze postaci (każda poza z POSTACIE.POZY w każdym kierunku). Z niego są szablony dla grafika
+// i generatora obrazów (assets/postacie/szablony) oraz gotowe postacie domyślne (assets/postacie/szturmowiec, cywil).
+// Pozy: pozy.js. Rysowanie brył: bryly.js. Stroje: PAL i bryly() poniżej.
+import { add, roz, dot, krz, dlug, jed, mix, prost, k, kula, p, e, rysujBryly, CE, SKALA } from './bryly.js';
+import { poza, JEZDZIEC, ZSIADA } from './pozy.js';
+
+// ---------- Szkielet ----------
+const UDO = 22.5, GOLEN = 22, RAMIE = 16, PRZEDR = 15.5, TULOW = 29, BARK = 9.8, BIODRO = 4.6;   // px planszy, jak wzrost 96
+function staw(a, b, l1, l2, biegun) {                    // kinematyka odwrotna dwóch kości: [zgięcie, koniec]
+  let v = roz(b, a), d = dlug(v); const mx = l1 + l2 - 0.05;
+  if (d > mx) { b = add(a, v, mx / d); v = roz(b, a); d = mx; }
+  const u = jed(v), x = (d * d + l1 * l1 - l2 * l2) / (2 * d || 1), y = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  return [add(add(a, u, x), prost(biegun, u), y), b];
+}
+
+// ---------- Stroje: szkielet → bryły ----------
+const PAL = {
+  manekin: { cialo: [176, 180, 186, 0.15], lewa: [120, 128, 140, 0.15], staw: [86, 92, 102, 0.1] },
+  cywil: { kurtka: [108, 84, 62, 0.06], klapa: [84, 64, 46, 0.06], koszula: [172, 164, 146, 0.05], spodnie: [62, 66, 76, 0.05], buty: [40, 33, 29, 0.3], pas: [54, 42, 33, 0.2], skora: [198, 156, 120, 0.1] },
+  oficer: { kurtka: [84, 92, 62, 0.06], klapa: [74, 81, 54, 0.06], koszula: [74, 81, 54, 0.06], spodnie: [76, 84, 58, 0.05], buty: [24, 24, 26, 0.5], pas: [26, 26, 28, 0.4], skora: [198, 156, 120, 0.1], czapka: [74, 81, 54, 0.06] },
+  szturmowiec: { plyta: [232, 236, 240, 0.55], spod: [30, 32, 37, 0.2], ciemne: [16, 17, 20, 0.6], szary: [128, 136, 146, 0.2] },
+};
+const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 0, 0];
+const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+// skora: manekin | cywil | oficer | szturmowiec. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
+export function bryly(z, skora, glowa = 'pelna') {
+  const B = [], P = PAL[skora], kr = jed(z.kreg);
+  const bR = prost(z.bark, kr), pr = jed(krz(bR, kr)), hR = prost(z.bio, kr), hp = jed(krz(hR, kr));     // prawo × góra = przód
+  const O = [pr, bR, kr], Oh = [hp, hR, kr], T = (f, r, u) => add(add(add(z.mied, pr, f), bR, r), kr, u);
+  const noga = [0, 1].map((i) => { const b = add(z.mied, hR, i ? BIODRO : -BIODRO); return [b, ...staw(b, z.st[i], UDO, GOLEN, z.kol[i])]; });
+  const reka = [0, 1].map((i) => { const b = T(0, i ? BARK : -BARK, TULOW - 3); return [b, ...staw(b, z.dlon[i], RAMIE, PRZEDR, z.lok[i])]; });
+  // Głowa: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
+  const tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * 0.75)), gF = prost(tw, gU), gR = krz(gU, gF), Og = [gF, gR, gU];
+  const szyja = T(0.5, 0, TULOW + 1.5), G = add(add(szyja, gU, 7.6), gF, 1), g3 = (f, r, u) => add(add(add(G, gF, f), gR, r), gU, u);
+  const odc = (a, b, x, y) => [mix(a, b, x), mix(a, b, y)];
+  if (skora === 'manekin') {
+    B.push(e(T(0, 0, TULOW * 0.7), O, [5.6, 9.2, 10.5], P.cialo), e(T(0, 0, 9), O, [4.8, 6.4, 8], P.cialo), e(z.mied, Oh, [5.4, 7.6, 6], P.staw), k(T(0, 0, TULOW - 1), szyja, 3, 2.7, P.staw));
+    for (const i of [0, 1]) {
+      const kc = i ? P.cialo : P.lewa, [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]);
+      B.push(k(...odc(a, b, 0.08, 0.92), 5, 3.9, kc), kula(b, 3.9, P.staw), k(...odc(b, c, 0.1, 0.95), 3.9, 2.8, kc), k(add(c, pal, -2), add(c, pal, 7), 2.6, 2.1, kc));
+      B.push(kula(d, 3.7, P.staw), k(...odc(d, f, 0.12, 0.92), 3.2, 2.7, kc), kula(f, 2.9, P.staw), k(...odc(f, h, 0.1, 0.9), 2.8, 2.1, kc), kula(h, 2.6, kc));
+    }
+    if (glowa === 'pelna') B.push(e(G, Og, [7.2, 6, 8], P.cialo), e(g3(6.6, 0, -0.6), Og, [2, 1.1, 2], P.staw), p(g3(5.8, 0, 2), Og, [1, 4.2, 0.7], 0.4, P.staw));
+  } else if (skora !== 'szturmowiec') {
+    B.push(e(T(0, 0, TULOW * 0.68), O, [5.9, 9.4, 11], P.kurtka), p(T(0, 0, 8), O, [4.9, 7.4, 9], 3.5, P.kurtka), p(add(z.mied, kr, -1), Oh, [5, 7.2, 4], 3, P.spodnie));
+    B.push(p(T(0, 0, 1.2), O, [5.5, 7.9, 1.3], 0.8, P.pas), p(T(5.2, 0, 1.2), O, [0.8, 1.7, 1.4], 0.4, METAL), p(T(4.6, 0, 18), O, [1.6, 1.7, 9], 1, P.koszula));
+    for (const r of [-3.6, 3.6]) B.push(p(T(3.9, r, 20), O, [2, 1.5, 8.4], 1, P.klapa));
+    if (P.czapka) B.push(p(T(5.8, -4.2, 22), O, [0.5, 2, 1], 0.3, [170, 60, 48, 0.2]), p(add(z.mied, kr, -2.5), Oh, [5.9, 8, 4.5], 2.6, P.kurtka));   // odznaka, poły munduru
+    B.push(k(T(0, 0, TULOW - 2), add(szyja, gU, 1), 4.3, 3.6, P.kurtka), k(szyja, add(szyja, gU, 3), 2.9, 2.8, P.skora));
+    for (const i of [0, 1]) {
+      const [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]);
+      B.push(k(a, b, 5.2, 4.1, P.spodnie), k(...odc(b, c, 0, 0.6), 4.1, 3.6, P.spodnie), k(...odc(b, c, 0.45, 1), 3.9, 3.2, P.buty), k(add(c, pal, -2.2), add(c, pal, 7.2), 3, 2.4, P.buty));
+      B.push(k(d, f, 4.1, 3.3, P.kurtka), k(...odc(f, h, 0, 0.82), 3.3, 2.7, P.kurtka), k(...odc(f, h, 0.8, 0.88), 2.9, 2.9, P.koszula), kula(h, 2.6, P.skora), k(h, add(h, roz(h, f), 0.14), 2, 1.5, P.skora));
+    }
+    if (glowa === 'pelna') {
+      const s = P.skora, ciem = [46, 36, 30, 0.1];
+      B.push(e(G, Og, [6.4, 5.5, 7.4], s), e(g3(6, 0, -1), Og, [1.6, 0.9, 1.5], s), e(g3(-1.4, 0, 0.4), Og, [5.9, 5.8, 5.6], ciem));
+      for (const r of [-2.2, 2.2]) B.push(kula(g3(5.6, r, 0.6), 0.8, ciem));
+      if (P.czapka) B.push(p(g3(-0.2, 0, 4.6), Og, [6.8, 6.3, 2.6], 1.8, P.czapka), p(g3(6.6, 0, 2.6), Og, [2.4, 4.4, 0.6], 0.5, P.buty));
+      else B.push(e(g3(-0.8, 0, 3), Og, [6.4, 5.9, 5], ciem));
+    }
+  } else {
+    const W = P.plyta, S = P.spod, C = P.ciemne;
+    B.push(p(T(0, 0, 13), O, [4.6, 7.2, 13], 3, S), p(T(1, 0, 21.5), O, [5.4, 9, 6.4], 3.4, W), p(T(-4.6, 0, 20), O, [2.6, 7.2, 7], 1.6, W), p(T(-6.6, 0, 14.5), O, [1.6, 4, 1.8], 1.2, P.szary));
+    B.push(p(T(0.8, 0, 9.5), O, [4.9, 7, 4.6], 2.4, W), p(T(5.5, 2.6, 10), O, [0.5, 1.6, 1.4], 0.3, P.szary), p(T(0, 0, 2.6), O, [5.7, 8, 2], 1, W), p(T(5.4, 0, 2.6), O, [0.9, 2.2, 1.5], 0.4, P.szary));
+    for (const r of [-5, 5]) B.push(p(T(5.2, r, 2.4), O, [1, 1.4, 1.9], 0.4, W));
+    B.push(p(add(z.mied, kr, -2.2), Oh, [4.7, 6, 4], 2.4, W), k(T(0, 0, TULOW - 2), add(szyja, gU, 2), 4, 3.8, S), k(T(-6.2, -4, 0.6), T(-6.2, 4, 0.6), 1.8, 1.8, W));
+    for (const i of [0, 1]) {
+      const [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]), g = jed(roz(c, b)), prz = prost(z.kol[i], g);
+      B.push(k(a, b, 4, 3.2, S), k(...odc(a, b, 0.2, 0.8), 5.3, 4.5, W), k(b, c, 3.2, 2.8, S), k(...odc(b, c, 0.2, 0.84), 4.4, 3.7, W), p(add(b, prz, 2.2), [prz, krz(prz, g), g], [2, 3, 3.2], 1.4, W));
+      B.push(k(add(c, pal, -2.2), add(c, pal, 7.4), 3, 2.5, W), kula(add(c, [0, 0, 1]), 3.1, W));
+      B.push(k(d, f, 3, 2.7, S), e(add(d, bR, i ? 1 : -1), O, [4.6, 4, 4.8], W), k(...odc(d, f, 0.35, 0.82), 3.8, 3.4, W), k(f, h, 2.7, 2.3, S), k(...odc(f, h, 0.18, 0.8), 3.6, 3, W), kula(h, 2.6, S), k(h, add(h, roz(h, f), 0.14), 2, 1.5, S));
+    }
+    if (glowa === 'pelna') {
+      B.push(e(g3(0, 0, 1.4), Og, [7.8, 7.2, 7], W), p(g3(0.4, 0, -3.6), Og, [7.4, 7.2, 3.6], 2.6, W), p(g3(1.2, 0, 3), Og, [7, 7, 0.6], 0.5, C), p(g3(7.4, 0, -1.4), Og, [1.2, 1, 1.8], 0.6, W), p(g3(7.3, 0, -3.9), Og, [1, 2.7, 0.6], 0.4, C), p(g3(7.2, 0, -5.8), Og, [1.2, 1.5, 1], 0.5, P.szary));
+      for (const s of [-1, 1]) B.push(p(g3(6.9, s * 3.2, 0.2), Og, [1.3, 2.1, 1.35], 0.6, C), kula(g3(6.8, s * 3.6, -5.6), 1.1, C), p(g3(-0.5, s * 7, -2), Og, [2.2, 0.8, 2.6], 0.5, P.szary));
+    }
+  }
+  if (glowa === 'kula') B.push(kula(G, 8, ZIEL, 1));
+  return B.concat(rekwizyty(z, reka[0][2], reka[1][2]));
+}
+// Rekwizyty należą do póz, więc wyglądają tak samo na każdej planszy.
+function rekwizyty(z, L, R) {
+  const B = [];
+  if (z.bron) {
+    const { p: q, d } = z.bron, u = prost([0, 0, 1], d), r = krz(u, d), o = [d, r, u], w = (a, b, c) => add(add(add(q, d, a), r, b), u, c);
+    B.push(p(w(5, 0, 2.6), o, [8, 1.4, 1.9], 0.6, CZARNY), k(w(12, 0, 2.9), w(23, 0, 2.9), 1.15, 1.15, METAL), k(w(1, 0, 6), w(9, 0, 6), 1.2, 1.2, CZARNY));
+    B.push(p(w(6.5, -2.6, 2.4), o, [1.6, 2.6, 1], 0.4, METAL), k(q, w(-1.2, 0, -2.6), 1.4, 1.4, CZARNY), k(w(-3, 0, 2.4), w(-9, 0, 1.6), 1, 1.3, CZARNY));
+    if (z.blysk) B.push(e(w(26.5, 0, 2.9), o, [4.5, 2.6, 2.4], [255, 92, 48, 0], 1), e(w(26, 0, 2.9), o, [3, 2.8, 1.5], [255, 236, 190, 0], 1));
+  }
+  if (z.stolek) {
+    const [a, b] = z.mied;
+    B.push(e([a, b, 21.8], OS, [10.5, 10.5, 2.8], [92, 66, 58, 0.15]), k([a, b, 3], [a, b, 20], 2, 2, METAL), e([a, b, 1.2], OS, [7.5, 7.5, 1.5], METAL));
+  }
+  if (z.kubek !== undefined) B.push(k(add(R, [2.5, -1, 0]), add(R, [2.5 - z.kubek * 2.2, -1, 4.5 - z.kubek]), 2, 2.3, [120, 150, 168, 0.5]));
+  if (z.skaner) { const o = [[1, 0, 0.5], [0, 1, 0], [-0.5, 0, 1]]; B.push(p(add(L, [2, 4, 2]), o, [1.6, 5, 3.4], 0.8, CZARNY), p(add(L, [0.7, 4, 2.7]), o, [0.8, 3.8, 2.4], 0.3, [96, 220, 190, 0], 1)); }
+  if (z.skrzynia) B.push(p([20, 0, 55], OS, [8, 10.5, 7], 1, [98, 104, 92, 0.2]), p([20, 0, 55], OS, [8.4, 10.9, 1], 0.4, CZARNY));
+  if (z.granat) B.push(kula(add(R, [1.5, 0, 2.6]), 2.8, METAL));
+  if (z.lopata) {
+    const [a, b] = z.lopata, d = jed(roz(b, a)), kon = add(b, d, 13), n = prost([1, 0, 0.4], d);
+    B.push(k(add(a, d, -5), kon, 1, 1, METAL), p(add(kon, d, 5), [n, krz(n, d), d], [0.7, 4.4, 5.6], 0.4, [128, 132, 136, 0.5]));
+  }
+  return B;
+}
+
+// ---------- Śmigacz 74-Z ----------
+const BRAZ = [112, 92, 72, 0.2], CIEMNY = [58, 54, 52, 0.25], JASNY = [150, 138, 118, 0.25];
+const OGIEN = [[255, 226, 140, 0], [255, 150, 44, 0], [206, 66, 22, 0], [70, 62, 58, 0]];
+export function brylySmigacza() {
+  const B = [
+    p([-34, 0, 30], OS, [30, 7.5, 7.5], 3, BRAZ), p([-58, 0, 34], OS, [19, 9, 6.5], 3, CIEMNY), p([-38, 0, 39], OS, [20, 5.5, 3], 2.6, CIEMNY),            // kadłub, silnik, siodło
+    p([2, 0, 31], OS, [16, 5.6, 6], 3, BRAZ), p([8, 0, 37], [[1, 0, -0.35], [0, 1, 0], [0.35, 0, 1]], [10, 4.6, 2.4], 1.6, JASNY),                       // przód, pulpit
+    k([-70, 0, 34], [-80, 0, 34], 5.5, 4.5, METAL), e([-84, 0, 34], OS, [2.2, 3.4, 3.4], [255, 170, 92, 0], 1),                                          // dysza
+    p([-64, 0, 43.5], [[1, 0, 0.25], [0, 1, 0], [-0.25, 0, 1]], [10, 0.9, 4], 0.6, BRAZ), k([-14, 0, 20], [22, 0, 20], 2.4, 1.7, CZARNY), k([22, 0, 20], [36, 0, 20], 1.1, 1.1, METAL),   // statecznik, działko
+  ];
+  for (const s of [-1, 1]) {
+    B.push(k([8, s * 4.6, 31], [64, s * 7, 27], 1.9, 1.6, CIEMNY), k([64, s * 7, 27], [112, s * 9.5, 26], 1.6, 1.5, METAL), k([10, s * 3, 27], [58, s * 6, 24], 1.2, 1.2, CZARNY));   // wysięgniki
+    B.push(p([118, s * 10, 27], [[1, 0, 0.12], [0, 1, 0], [-0.12, 0, 1]], [11, 0.8, 6.5], 0.6, BRAZ), p([113, s * 13.5, 24], OS, [6, 3.5, 0.7], 0.5, JASNY));                          // łopatki
+    B.push(k([4, 0, 39], [0, s * 10.5, 45], 1.2, 1.1, METAL), k([0, s * 10.5, 45], [-4, s * 13, 45], 1.5, 1.5, CZARNY));                                                                // kierownica
+    B.push(k([-40, s * 6, 24], [-42, s * 12.5, 22], 1.4, 1.2, METAL), p([-42, s * 12, 21], OS, [4.5, 2.6, 0.8], 0.5, CZARNY), p([-60, s * 9.6, 33], OS, [13, 1, 4], 0.7, JASNY));       // podnóżki, osłony
+  }
+  return B;
+}
+const losuj = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function wybuch(f) {                                     // f 0–2: błysk, kula ognia, dym
+  const S = brylySmigacza(), B = [];
+  if (f === 0) B.push(...S);
+  if (f === 1) for (const [i, b] of S.entries()) {
+    if (losuj(i) < 0.5) continue;
+    const d = [(losuj(i + 9) - 0.5) * 60, (losuj(i + 19) - 0.5) * 40, losuj(i + 29) * 38];
+    B.push(b.t === 'k' ? { ...b, a: add(b.a, d), b: add(b.b, d) } : { ...b, c: add(b.c, d) });
+  }
+  const ile = [16, 60, 110][f], rr = [18, 46, 58][f], w = (i) => losuj(i + f * 50);
+  for (let i = 0; i < ile; i++) {
+    const a = w(i) * 7, q = Math.sqrt(w(i + 100)), r = rr * q, pr = [9, 12, 9][f] * (1.15 - q * 0.6), u = 30 + (w(i + 200) - 0.35) * rr * [0.9, 1, 1.5][f];
+    const nr = f === 2 ? (losuj(i + 300) < 0.7 ? 3 : 2) : Math.min(3, Math.floor(q * 3 + losuj(i + 300) * 0.9));
+    B.push(kula([(f < 2 ? -30 : -10) + Math.cos(a) * r, Math.sin(a) * r * 0.7, Math.max(pr * 0.6, u)], pr, OGIEN[nr], nr < 3 ? 1 : 0));
+  }
+  return B;
+}
+// Pole planszy „pojazd”: 0–8 jazda, 9–17 pusty (co 22,5° od „do kamery” w lewo), 18–20 zsiada, 21–23 wybuch. Zwraca [bryły, kąt].
+export function polePojazdu(nr, skora, glowa) {
+  if (nr < 9) return [[...brylySmigacza(), ...bryly(JEZDZIEC, skora, glowa)], Math.PI / 2 + nr * Math.PI / 8];
+  if (nr < 18) return [brylySmigacza(), Math.PI / 2 + (nr - 9) * Math.PI / 8];
+  return [nr < 21 ? [...brylySmigacza(), ...bryly(ZSIADA[nr - 18], skora, glowa)] : wybuch(nr - 21), Math.PI];
+}
+
+// ---------- Głowy ----------
+// Rząd to odmiana (skóra, włosy, 0 krótkie 1 siwa broda 2 długie 3 broda); kolumny 0–4 pięć kierunków, 5–9 te same
+// z otwartymi ustami, 10 mrugnięcie, 11 ranny.
+const TWARZE = [['#c69c78', '#3a2a1e', 0], ['#e0b894', '#8a6a3a', 0], ['#8a5a3c', '#1c1512', 0], ['#d2a988', '#8e8e8e', 1], ['#d8ae8c', '#5a2f1c', 2], ['#a87450', '#16110e', 2], ['#e6c2a2', '#c0a060', 2], ['#b98a68', '#6c6c6c', 3]];
+const hex = (t, s) => [1, 3, 5].map((i) => parseInt(t.slice(i, i + 2), 16)).concat(s);
+const WYS_GLOWY = 62;                                    // wysokość środka głowy nad „ziemią” pola (px układu postaci)
+export function brylyGlowy(w, kol, manekin) {
+  const [sk, wl, kr] = TWARZE[w % 8], s = manekin ? PAL.manekin.cialo : hex(sk, 0.1), h = manekin ? PAL.manekin.lewa : hex(wl, 0.12);
+  const mowi = kol >= 5 && kol < 10, ciemne = s.map((v, i) => (i < 3 ? v * 0.72 : v)), Q = 4.45;         // Q: ile razy większa niż na postaci
+  const g = (f, r, u) => [f * Q, r * Q, WYS_GLOWY + u * Q], H = (...a) => a.map((v) => v * Q);
+  const B = [e(g(0, 0, 1), OS, H(7.6, 6.4, 7.2), s), e(g(1.5, 0, -3.4), OS, H(5.6, 4.9, mowi ? 5.4 : 4.8), s), k(g(-1, 0, -6), g(-1.4, 0, -11), 3.1 * Q, 3.4 * Q, s), e(g(7, 0, -0.9), OS, H(1.7, 1.1, 1.7), s)];
+  for (const r of [-1, 1]) {
+    B.push(e(g(-0.4, r * 6.3, -0.6), OS, H(1.3, 0.8, 1.9), ciemne), k(g(6.6, r * 1.2, 2.5), g(6.2, r * 3.8, 2.5), 0.42 * Q, 0.42 * Q, h));
+    if (kol >= 10) B.push(k(g(6.4, r * 1.5, 0.7), g(6, r * 3.5, 0.7), 0.4 * Q, 0.4 * Q, ciemne));
+    else B.push(e(g(6.1, r * 2.5, 0.8), OS, H(0.9, 1.35, 0.85), [236, 234, 228, 0.3]), e(g(6.75, r * 2.5, 0.8), OS, H(0.6, 0.7, 0.75), [26, 22, 22, 0.4]));
+  }
+  B.push(e(g(6.1, 0, mowi ? -4.4 : -3.9), OS, H(1, mowi ? 1.7 : 1.9, mowi ? 1.15 : 0.4), mowi ? [72, 24, 26, 0.1] : ciemne));
+  if (manekin) return B;
+  B.push(e(g(-1.2, 0, 2.6), OS, H(7.5, 6.9, 6.7), h), p(g(3.4, 0, 5.8), [[1, 0, -0.5], [0, 1, 0], [0.5, 0, 1]], H(3.2, 5, 1.5), 1.4 * Q, h));
+  if (kr === 2) { B.push(e(g(-3.4, 0, -2.2), OS, H(5.2, 6.6, 7.6), h)); for (const r of [-1, 1]) B.push(k(g(-1, r * 6.2, 1), g(-1.6, r * 6, -7), 1.7 * Q, 1.4 * Q, h)); }
+  if (kr === 1 || kr === 3) B.push(e(g(3.6, 0, -5.6), OS, H(4, 4.4, 3.2), h), p(g(6.6, 0, -2.8), OS, H(0.8, 2.3, 0.5), 0.4 * Q, h));
+  if (kol === 11) B.push(e(g(6, 2.4, 3.6), OS, H(1, 0.9, 1.6), [150, 22, 20, 0.2]));
+  return B;
+}
+
+// ---------- Plansze ----------
+// Śmigacz na środku pola: dziób i rufa równo od brzegów.
+const PRZESUN = -21, przesun = (B) => B.map((b) => (b.t === 'k' ? { ...b, a: add(b.a, [PRZESUN, 0, 0]), b: add(b.b, [PRZESUN, 0, 0]) } : { ...b, c: add(b.c, [PRZESUN, 0, 0]) }));
+const czekaj = () => new Promise((r) => { const m = new MessageChannel(); m.port1.onmessage = () => { m.port1.close(); r(); }; m.port2.postMessage(0); });   // setTimeout w schowanej karcie czeka po sekundzie
+// Zwraca canvas 1536×1024 z przezroczystym tłem. uzbr: broń także w marszu i na postoju; jakosc: próbek na bok piksela.
+export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora === 'szturmowiec' || skora === 'oficer', jakosc = 3, postep = () => {} } = {}) {
+  const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], cv = document.createElement('canvas'), zad = [], K = Math.PI / 4;
+  cv.width = 1536; cv.height = 1024; const g = cv.getContext('2d');
+  if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
+  else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
+  else for (const [n, z] of Object.entries(PO.POZY)) {
+    if (z.p !== rodzaj) continue;
+    for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
+      const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;                                              // jeden widok: śmierć skosem, reszta przodem
+      zad.push([z.rzedami ? i : (z.kol || 0) + q * (z.krok || z.n) + i, z.rz + (z.rzedami ? q : 0), () => rysujBryly(bryly(poza(n, i, z.n, uzbr), skora, glowa), Math.PI / 2 + kier * K, 128, 128, PO.SRODEK, PO.STOPY, jakosc)]);
+    }
+  }
+  let t = performance.now();
+  for (const [i, [x, y, f]] of zad.entries()) { g.drawImage(f(), x * pl.pole, y * pl.pole); if (performance.now() - t > 60) { postep((i + 1) / zad.length); await czekaj(); t = performance.now(); } }
+  return cv;
+}
+// Tło dla generatora obrazów: jednolita magenta bez półprzezroczystych brzegów, żeby nie barwiła postaci.
+export function naTle(cv, tlo = [255, 0, 255]) {
+  const w = document.createElement('canvas'); w.width = cv.width; w.height = cv.height; const g = w.getContext('2d'); g.drawImage(cv, 0, 0);
+  const d = g.getImageData(0, 0, w.width, w.height);
+  for (let i = 0; i < d.data.length; i += 4) { if (d.data[i + 3] < 128) [d.data[i], d.data[i + 1], d.data[i + 2]] = tlo; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0); return w;
+}
+
+// Wersja opisana dla człowieka: siatka, linia stóp, nazwy póz i kierunków.
+const K5 = ['przodem', 'skos przodem', 'profil', 'skos tyłem', 'tyłem'], K3 = ['przodem', 'profil', 'tyłem'], PISMO = 'system-ui, sans-serif';
+export function opisana(cv, rodzaj) {
+  const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, LEW = 270, GORA = 64, w = document.createElement('canvas');
+  w.width = 1536 + LEW; w.height = 1024 + GORA; const g = w.getContext('2d');
+  g.fillStyle = '#1b2027'; g.fillRect(0, 0, w.width, w.height); g.fillStyle = '#fff'; g.font = `700 24px ${PISMO}`; g.fillText(`Plansza „${pl.nazwa}”`, 16, 40);
+  g.font = `15px ${PISMO}`; g.fillStyle = '#b8c4d0';
+  g.fillText(`1536 × 1024 px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${rodzaj === 'glowy' ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (rodzaj === 'glowy' ? '' : ' · żółta linia: stopy na ziemi'), LEW, 40);
+  g.save(); g.translate(LEW, GORA);
+  for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) { g.fillStyle = (x + y) % 2 ? '#39424d' : '#313944'; g.fillRect(x * R, y * R, R, R); }
+  if (rodzaj !== 'glowy') { g.fillStyle = 'rgba(255,210,80,.45)'; for (let y = 0; y < pl.rz; y++) g.fillRect(0, y * R + (rodzaj === 'pojazd' ? PO.POJAZD.stopy : PO.STOPY), 1536, 1); }
+  g.drawImage(cv, 0, 0);
+  const et = (x, y, t) => { g.font = `12px ${PISMO}`; const s = g.measureText(t).width + 8; g.fillStyle = 'rgba(10,14,18,.8)'; g.fillRect(x * R + 2, (y + 1) * R - 19, s, 17); g.fillStyle = '#ffd250'; g.fillText(t, x * R + 6, (y + 1) * R - 6); };
+  const rzad = (y, t, op) => { const s = y * R + R / 2 - 8; g.fillStyle = '#fff'; g.font = `700 16px ${PISMO}`; g.fillText(t, 16 - LEW, s); g.fillStyle = '#9fb0c0'; g.font = `13px ${PISMO}`; op.forEach((q, i) => g.fillText(q, 16 - LEW, s + 20 + i * 17)); };
+  if (rodzaj === 'pojazd') {
+    for (let i = 0; i < 24; i++) et(i % 6, Math.floor(i / 6), i < 18 ? `${i < 9 ? 'jazda' : 'pusty'} ${String((i % 9) * 22.5).replace('.', ',')}°` : i < 21 ? `zsiada ${i - 17}` : `wybuch ${i - 20}`);
+    const kat = ['0° = do kamery', '90° = profil w lewo', '180° = od kamery'];
+    rzad(0, 'Jazda 0–112,5°', kat); rzad(1, 'Jazda 135–180°, pusty 0–45°', kat); rzad(2, 'Pusty 67,5–180°', kat); rzad(3, 'Zsiada i wybuch', ['profil, po 3 klatki']);
+  } else if (rodzaj === 'glowy') {
+    for (let y = 0; y < 8; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
+  } else {
+    const op = Array.from({ length: pl.rz }, () => new Set());
+    for (const z of Object.values(PO.POZY)) {
+      if (z.p !== rodzaj) continue;
+      for (let q = 0; q < z.kier; q++) { const x = z.rzedami ? 0 : (z.kol || 0) + q * (z.krok || z.n), y = z.rz + (z.rzedami ? q : 0); et(x, y, z.kier === 1 ? (z.kol ? z.opis : 'skos przodem') : (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.opis); }
+    }
+    op.forEach((s, y) => { const l = [...s], [t, ...r] = l[0].split(/, | \(/); rzad(y, t, [...r.map((q) => q.replace(')', '')), ...l.slice(1).map((q) => 'oraz ' + q)]); });
+  }
+  g.restore(); return w;
+}

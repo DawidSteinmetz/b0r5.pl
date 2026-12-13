@@ -1,0 +1,139 @@
+'use strict';
+// Postacie z plansz grafik: jeden układ dla całej gry (narzedzia/postacie/WORKFLOW.md). Wspólne dla Desantu i Śledztw.
+//
+// Zwykły skrypt, nie moduł: prototyp planety ładuje go przez <script src> (także z dysku), a moduły przez import dla skutku.
+// Wszystko jest w globalnym POSTACIE. Spis gotowych postaci to assets/postacie/spis.js, zapisuje go narzędzie
+// narzedzia/postacie/index.html. Nowa postać nie wymaga żadnej zmiany w kodzie: wystarczą plansze i wpis w spisie.
+//
+// Plansza to 1536 × 1024 px. Siatka wynika z rodzaju planszy, więc kod nie zna współrzędnych klatek:
+//   ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; pojazd: 6 × 4 pola po 256 px.
+// Stojąca postać ma 96 px wysokości, stopy na y = 104 pola, środek ciała na x = 64. Skosy i profil patrzą w LEWO
+// (w prawo: odbicie). Postać bez własnej głowy ma w polu zieloną kulę; narzędzie wycina ją i zapisuje miejsce głowy.
+globalThis.POSTACIE = globalThis.POSTACIE || (() => {
+  const PLANSZE = {
+    ruch: { nazwa: 'Ruch', kol: 12, rz: 8, pole: 128 }, czynnosci: { nazwa: 'Czynności', kol: 12, rz: 8, pole: 128 },
+    walka: { nazwa: 'Walka', kol: 12, rz: 8, pole: 128 }, pojazd: { nazwa: 'Śmigacz', kol: 6, rz: 4, pole: 256 },
+    glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 },
+  };
+  const WYS = 96, STOPY = 104, SRODEK = 64;              // px pola 128: wysokość stojącego, linia stóp, oś ciała
+  const KULA = 8, GLOWA = 41;                            // promień zielonej kuli w polu postaci i czaszki w polu głowy
+  const POJAZD = { stopy: 190, srodek: 128 };            // px pola 256: punkt na ziemi pod środkiem śmigacza
+  // Pozy. kier: ile kierunków (5: przodem, skos przodem, profil, skos tyłem, tyłem; 3: przodem, profil, tyłem; 1: jeden widok).
+  // rz: rząd, kol: pierwsza kolumna, n: klatek na kierunek, rzedami: kolejny kierunek to następny rząd, tempo: klatek na
+  // sekundę, raz: gra raz i zostaje na ostatniej klatce, zamiast: pozy zastępcze (pierwsza, którą postać ma).
+  const POZY = {
+    chod: { p: 'ruch', rz: 0, n: 12, kier: 5, rzedami: true, opis: 'marsz' },
+    stoi: { p: 'ruch', rz: 5, n: 2, kier: 5, tempo: 0.5, opis: 'stoi, oddycha', zamiast: ['chod'] },
+    skok: { p: 'ruch', rz: 5, kol: 10, n: 2, kier: 1, tempo: 2.5, opis: 'podskok', zamiast: ['stoi'] },
+    rozmawia: { p: 'ruch', rz: 6, n: 2, kier: 5, tempo: 1.6, opis: 'mówi, gestykuluje', zamiast: ['stoi'] },
+    wola: { p: 'ruch', rz: 6, kol: 10, n: 2, kier: 1, tempo: 2, opis: 'macha ręką', zamiast: ['rozmawia', 'stoi'] },
+    ginie: { p: 'ruch', rz: 7, n: 12, kier: 1, tempo: 10, raz: true, opis: 'osuwa się i pada' },
+    kuca: { p: 'czynnosci', rz: 0, n: 4, kier: 3, tempo: 2.5, opis: 'kuca, przeszukuje', zamiast: ['celuje_kleczac'] },
+    siedzi: { p: 'czynnosci', rz: 1, n: 4, kier: 3, tempo: 0.7, opis: 'siedzi', zamiast: ['siedzi_stol'] },
+    siedzi_stol: { p: 'czynnosci', rz: 2, n: 4, kier: 3, tempo: 3, opis: 'siedzi przy stole, karty, klawiatura', zamiast: ['siedzi'] },
+    siedzi_pije: { p: 'czynnosci', rz: 3, n: 4, kier: 3, tempo: 0.8, opis: 'siedzi i pije', zamiast: ['siedzi_stol', 'siedzi'] },
+    blat: { p: 'czynnosci', rz: 4, n: 4, kier: 3, tempo: 2, opis: 'stoi i pracuje przy blacie', zamiast: ['rozmawia', 'stoi'] },
+    siega: { p: 'czynnosci', rz: 5, n: 4, kier: 3, tempo: 2, opis: 'sięga przed siebie (terminal, automat)', zamiast: ['blat', 'stoi'] },
+    skrzyzowane: { p: 'czynnosci', rz: 6, kol: 0, n: 2, kier: 3, krok: 4, tempo: 0.5, opis: 'skrzyżowane ręce', zamiast: ['stoi'] },
+    biodra: { p: 'czynnosci', rz: 6, kol: 2, n: 2, kier: 3, krok: 4, tempo: 0.5, opis: 'ręce na biodrach', zamiast: ['stoi'] },
+    nasluch: { p: 'czynnosci', rz: 7, n: 4, kier: 3, tempo: 0.8, opis: 'nasłuchuje, dłoń przy uchu', zamiast: ['stoi'] },
+    celuje: { p: 'walka', rz: 0, n: 2, kier: 5, tempo: 0, opis: 'celuje stojąc, strzał', zamiast: ['stoi'] },
+    celuje_kleczac: { p: 'walka', rz: 1, n: 2, kier: 5, tempo: 0, opis: 'celuje klęcząc, strzał', zamiast: ['celuje', 'kuca'] },
+    lezy: { p: 'walka', rz: 2, n: 2, kier: 5, tempo: 0, opis: 'leży i celuje, strzał', zamiast: ['celuje_kleczac'] },
+    kopie: { p: 'walka', rz: 3, n: 4, kier: 3, tempo: 2.5, opis: 'kopie, buduje', zamiast: ['kuca', 'celuje_kleczac'] },
+    skanuje: { p: 'walka', rz: 4, n: 4, kier: 3, tempo: 1, opis: 'trzyma skaner', zamiast: ['siega', 'stoi'] },
+    niesie: { p: 'walka', rz: 5, n: 4, kier: 3, tempo: 5, opis: 'niesie skrzynię', zamiast: ['chod'] },
+    rzuca: { p: 'walka', rz: 6, n: 4, kier: 3, tempo: 5, raz: true, opis: 'rzuca granat', zamiast: ['celuje'] },
+    ginie_odrzut: { p: 'walka', rz: 7, n: 12, kier: 1, tempo: 12, raz: true, opis: 'odrzut po trafieniu', zamiast: ['ginie'] },
+  };
+  // Śmigacz: 9 kierunków co 22,5° od „do kamery” przez lewo do „od kamery”; druga strona to odbicie, razem 16.
+  const SMIGACZ = { jazda: 0, pusty: 9, zsiada: 18, wybuch: 21 };
+  const KIER3 = [0, 0, 1, 2, 2];                          // 5 kierunków → 3 (skosy do przodu i tyłu)
+
+  const spis = {};                                       // nazwa → { wys, glowa, plansze: { ruch: { plik, g: [x, y, r, …] } } }
+  const baza = (() => { const s = typeof document !== 'undefined' && document.currentScript?.src; return s ? new URL('../../assets/postacie/', s).href : null; })();
+  let adres = baza;
+  const obrazy = new Map();
+  function obraz(nazwa, plansza) {
+    const d = spis[nazwa]?.plansze?.[plansza]; if (!d) return null;
+    if (d.img) return d.img;
+    const kl = nazwa + '/' + plansza; let o = obrazy.get(kl);
+    if (!o) { o = new Image(); o.src = new URL(d.plik || `${nazwa}/${plansza}.webp`, adres).href + (d.v ? `?v=${d.v}` : ''); obrazy.set(kl, o); }
+    return o.complete && o.naturalWidth ? o : null;
+  }
+  function dodaj(wpisy) { for (const [n, w] of Object.entries(wpisy)) { spis[n] = { wys: 1, glowa: true, ...w }; for (const p of Object.keys(PLANSZE)) obrazy.delete(n + '/' + p); } }
+  const ma = (nazwa, plansza) => !!(spis[nazwa] && (!plansza || spis[nazwa].plansze?.[plansza]));
+  const maPoze = (nazwa, poza) => ma(nazwa, POZY[poza]?.p);
+  // Poza, którą ta postać naprawdę ma: proszona albo pierwsza zastępcza. Null: postać nie ma żadnej.
+  function dobierz(nazwa, poza, byly = new Set()) {
+    if (maPoze(nazwa, poza)) return poza;
+    byly.add(poza);
+    for (const z of POZY[poza]?.zamiast || []) { if (byly.has(z)) continue; const w = dobierz(nazwa, z, byly); if (w) return w; }
+    return null;
+  }
+
+  // Kierunek: kąt na ekranie (rad): 0 w prawo, π/2 do kamery, −π/2 w głąb. Zwraca [rząd 0–4, czy odbić].
+  function kierunek(kat) {
+    const dx = Math.cos(kat), dy = Math.sin(kat), a = Math.atan2(Math.abs(dy), Math.abs(dx));
+    return [a > 1.178 ? (dy > 0 ? 0 : 4) : a > 0.393 ? (dy > 0 ? 1 : 3) : 2, dx > 0.01];
+  }
+  // Numer klatki: chód z fazy kroku (pełny cykl 2π), reszta z czasu t (s). ziarno rozsuwa ludzi w fazie.
+  function numer(z, o) {
+    if (o.klatka !== undefined) return Math.min(z.n - 1, o.klatka);
+    if (o.faza !== undefined && z === POZY.chod) return Math.floor((((o.faza / (2 * Math.PI)) % 1) + 1) % 1 * z.n) % z.n;
+    if (!z.tempo) return 0;
+    const k = ((o.t || 0) + (z.raz ? 0 : (o.ziarno || 0) * 1.37)) * z.tempo;
+    return z.raz ? Math.max(0, Math.min(z.n - 1, Math.floor(k))) : Math.floor(((k % z.n) + z.n) % z.n);
+  }
+  function pole(poza, kat, o = {}) {                     // [kolumna, rząd, odbicie, kierunek 0–4]
+    const z = POZY[poza], i = numer(z, o), [k5, lewo] = kierunek(kat);
+    if (z.kier === 1) return [(z.kol || 0) + i, z.rz, lewo && !!z.odbij, 0];
+    const k = z.kier === 3 ? KIER3[k5] : k5, odb = lewo && (z.kier === 3 ? k === 1 : k5 >= 1 && k5 <= 3);
+    return z.rzedami ? [i, z.rz + k, odb, k5] : [(z.kol || 0) + k * (z.krok || z.n) + i, z.rz, odb, z.kier === 3 ? [0, 2, 4][k] : k5];
+  }
+
+  function cien(g, w) { g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(0, 0, w, w * 0.38, 0, 0, 7); g.fill(); }
+  // Rysuje postać. (x, y): stopy na ekranie, h: wysokość stojącego człowieka w px ekranu. o: { poza, kat, faza, t, ziarno,
+  // klatka, glowa (nazwa planszy głów), wariant (wiersz głów), mowi, dokladnie (bez póz zastępczych), bezCienia }.
+  // Zwraca false, gdy postaci albo pozy nie ma lub obraz się jeszcze wczytuje: wołający rysuje wtedy po swojemu.
+  function rysuj(g, x, y, h, nazwa, o) {
+    const w = spis[nazwa]; if (!w) return false;
+    const poza = o.dokladnie ? (maPoze(nazwa, o.poza) ? o.poza : null) : dobierz(nazwa, o.poza); if (!poza) return false;
+    const pl = POZY[poza].p, img = obraz(nazwa, pl); if (!img) return false;
+    const [kol, rz, odb, k5] = pole(poza, o.kat ?? Math.PI / 2, o), P = 128, s = h * (w.wys || 1) / WYS;
+    const gl = !w.glowa && w.plansze[pl].g, n = (rz * 12 + kol) * 3;
+    g.save(); g.translate(x, y); if (!o.bezCienia) cien(g, h * 0.2);
+    if (odb) g.scale(-1, 1);
+    g.scale(s, s);
+    const glowa = () => {
+      if (!gl || !gl[n + 2]) return;
+      const gi = obraz(o.glowa || 'glowy_ludzie', 'glowy'); if (!gi) return;
+      const q = gl[n + 2] / GLOWA, kg = k5 + (o.mowi && Math.sin((o.t || 0) * 11 + (o.ziarno || 0)) > 0 ? 5 : 0);
+      const mruga = k5 === 0 && kg === 0 && ((o.t || 0) + (o.ziarno || 0) * 3) % 4.3 < 0.13;
+      g.drawImage(gi, (mruga ? 10 : kg) * P, ((o.wariant || 0) % 8) * P, P, P, gl[n] - SRODEK - 64 * q, gl[n + 1] - STOPY - 60 * q, P * q, P * q);
+    };
+    if (k5 >= 3) glowa();                                // tyłem: kołnierz i kaptur zasłaniają kark
+    g.drawImage(img, kol * P, rz * P, P, P, -SRODEK, -STOPY, P, P);
+    if (k5 < 3) glowa();
+    g.restore();
+    return true;
+  }
+  // Śmigacz: (x, y) punkt na ziemi pod maszyną, h: wysokość stojącego człowieka w px, unos: wysokość lotu w px ekranu.
+  function rysujPojazd(g, x, y, h, nazwa, o) {
+    const img = obraz(nazwa, 'pojazd'); if (!img) return false;
+    let nr, odb = false;
+    if (o.stan === 'zsiada' || o.stan === 'wybuch') { nr = SMIGACZ[o.stan] + Math.min(2, Math.max(0, Math.floor(o.klatka || 0))); odb = Math.cos(o.kat) > 0.01; }
+    else {
+      let a = o.kat - Math.PI / 2; a = Math.atan2(Math.sin(a), Math.cos(a));                  // 0: do kamery, dodatnie: w lewo
+      nr = Math.round(Math.abs(a) / (Math.PI / 8)); odb = a < 0 && nr > 0 && nr < 8; nr += o.jezdziec ? SMIGACZ.jazda : SMIGACZ.pusty;
+    }
+    const s = h * (spis[nazwa].wys || 1) / WYS;
+    g.save(); g.translate(x, y); if (!o.bezCienia) cien(g, h * 0.75);
+    g.translate(0, -(o.unos || 0)); if (odb) g.scale(-1, 1); if (o.przechyl) g.rotate(o.przechyl);
+    g.scale(s, s); g.drawImage(img, (nr % 6) * 256, Math.floor(nr / 6) * 256, 256, 256, -POJAZD.srodek, -POJAZD.stopy, 256, 256);
+    g.restore();
+    return true;
+  }
+  return { PLANSZE, POZY, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd,
+    ustawAdres: (a) => { adres = a; }, adres: () => adres };
+})();

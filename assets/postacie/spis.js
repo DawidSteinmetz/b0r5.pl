@@ -72,6 +72,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_blondynka/glowa.webp","v":1},
     },
   },
+  "glowa_bothanin": {
+    wys: 1, glowa: true, plec: "m", dla: "bothanin",
+    plansze: {
+      glowa: {"plik":"glowa_bothanin/glowa.webp","v":1},
+    },
+  },
   "glowa_brodacz": {
     wys: 1, glowa: true, plec: "m",
     plansze: {

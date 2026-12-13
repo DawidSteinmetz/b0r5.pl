@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Płynne postacie</title>
+<style>
+  :root { --tlo: #1d2126; --panel: #272c33; --linia: #3a414b; --tekst: #e6e3dc; --cichy: #a3a8b0; --akcent: #e2a13c; --scena: #8b8a83; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--tlo); color: var(--tekst); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 4px; } h2 { font-size: 18px; font-weight: 600; margin: 40px 0 4px; }
+  p { margin: 0 0 14px; color: var(--cichy); max-width: 72ch; }
+  canvas { display: block; width: 100%; } .scena { background: radial-gradient(ellipse at 50% 70%, #a5a399, var(--scena) 60%, #74746f); border-radius: 8px; touch-action: pan-y; }
+  .para { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } figure { margin: 0; position: relative; } figcaption { padding-top: 8px; } figcaption b { font-weight: 600; } figcaption span { color: var(--cichy); display: block; font-size: 14px; }
+  #teraz, #nowa { height: 400px; cursor: grab; } #duza { height: 560px; cursor: grab; } #rzad { height: 260px; } #brak { position: absolute; top: 170px; left: 0; right: 0; text-align: center; color: #26282b; }
+  .stol { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; } .panel { background: var(--panel); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  label { display: grid; gap: 4px; font-size: 14px; color: var(--cichy); } label output { color: var(--tekst); float: right; } label.w { display: flex; align-items: center; gap: 8px; color: var(--tekst); }
+  select, button { font: inherit; color: var(--tekst); background: #1b1f24; border: 1px solid var(--linia); border-radius: 6px; padding: 8px 10px; width: 100%; } button { cursor: pointer; } button:hover { border-color: var(--akcent); }
+  select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; } input[type=range] { width: 100%; accent-color: var(--akcent); } input[type=checkbox] { accent-color: var(--akcent); width: 17px; height: 17px; }
+  .przewin { overflow-x: auto; background: var(--scena); border-radius: 8px; } #arkusz { min-width: 1240px; } .ark { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; font-size: 14px; color: var(--cichy); } .ark div:first-child { display: grid; grid-template-rows: 48fr 60fr 66fr 66fr 78fr; align-items: center; }
+  #wczytuje { position: fixed; inset: 0; background: var(--tlo); display: grid; place-content: center; gap: 12px; z-index: 5; text-align: center; } #wczytuje i { display: block; height: 4px; background: var(--linia); width: 280px; } #postep { height: 4px; background: var(--akcent); width: 0; }
+  @media (max-width: 820px) { .stol { grid-template-columns: 1fr; } #teraz, #nowa { height: 290px; } #duza { height: 440px; } #rzad { height: 560px; } #brak { top: 120px; } }
+</style>
+</head>
+<body>
+<div id="wczytuje">Lepię postacie z części…<i><span id="postep" style="display:block"></span></i></div>
+<main>
+  <h1>Płynne postacie</h1>
+  <p>Ten sam krok, to samo tempo, ten sam kierunek. Przeciągnij postać, żeby ją obrócić. Strój zmieniasz niżej.</p>
+  <div class="para">
+    <figure><canvas id="teraz" class="scena"></canvas><div id="brak" hidden>Krupier nie ma jeszcze plansz w grze.</div><figcaption><b>Teraz w grze</b><span>8 rysunków na krok, 8 kierunków, cała postać naraz</span></figcaption></figure>
+    <figure><canvas id="nowa" class="scena"></canvas><figcaption><b>Moja wersja z części</b><span>ruch liczony na bieżąco, dowolny kierunek, teraz <span id="fps" style="display:inline">60</span> klatek na sekundę</span></figcaption></figure>
+  </div>
+
+  <h2>Złóż własną</h2>
+  <p>Nogi, tułów, ręce i głowa to osobne części. Możesz je mieszać, rozsunąć i dać nogom inną czynność niż rękom.</p>
+  <div class="stol">
+    <canvas id="duza" class="scena"></canvas>
+    <div class="panel">
+      <label>Tułów i ręce<select id="gora"></select></label>
+      <label class="w"><input type="checkbox" id="razem" checked>Nogi z tego samego stroju</label>
+      <label>Nogi<select id="dol"></select></label>
+      <label>Głowa<select id="glowa"></select></label>
+      <button id="losuj" type="button">Wylosuj zestaw</button>
+      <label>Co robi<select id="ruch"></select></label>
+      <label>Co robią nogi<select id="nogi"></select></label>
+      <label><span>Klatki<output id="gestoscN"></output></span><input id="gestosc" type="range" min="4" max="60" step="4" value="60"></label>
+      <label><span>Tempo<output id="tempoN"></output></span><input id="tempo" type="range" min="0.1" max="1.5" step="0.05" value="1"></label>
+      <label><span>Rozsunięcie części<output id="czesciN"></output></span><input id="czesci" type="range" min="0" max="1" step="0.01" value="0"></label>
+      <label class="w"><input type="checkbox" id="obrot">Obracaj powoli</label>
+    </div>
+  </div>
+
+  <h2>Wszystkie dzisiejsze stroje</h2>
+  <p>Jedenaście strojów z 13|12|16 i krupier, którego dopiero planujemy.</p>
+  <canvas id="rzad" class="scena"></canvas>
+
+  <h2>Arkusze części</h2>
+  <p>Jeden pełny krok w 24 klatkach, każda część osobno. Tak wyglądałyby plansze, gdyby gra miała dostać gotowe obrazki.</p>
+  <div class="ark"><div><span>Głowa</span><span>Tułów</span><span>Lewa ręka</span><span>Prawa ręka</span><span>Nogi</span></div><div class="przewin"><canvas id="arkusz"></canvas></div></div>
+</main>
+<!--SKRYPTY-->
+<script src="../../js/rdzen/postacie.js"></script>
+<script src="../../assets/postacie/spis.js"></script>
+<script type="module">
+  import { wczytajCzynnosci, STROJE } from './plynne.js';
+  import { start } from './plynne_strona.js';
+  const spis = globalThis.POSTACIE.spis, wez = (n, p) => new Promise((r) => { const w = spis[n]?.plansze[p]; if (!w) return r(); const o = new Image(); o.onload = () => { w.img = o; r(); }; o.onerror = r; o.src = '../../assets/postacie/' + w.plik; });
+  wczytajCzynnosci(globalThis.POSTACIE.ZAWODOWE);
+  await Promise.all([wez('glowa_brunet', 'glowa'), ...Object.keys(STROJE).flatMap((n) => [wez(n + '_gora', 'podstawowa'), wez(n + '_dol', 'podstawowa')])]);
+  start();
+</script>
+<!--KONIEC-->
+</body>
+</html>

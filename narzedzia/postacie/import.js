@@ -39,6 +39,18 @@ globalThis.IMPORT = (() => {
         // W głębi sylwetki domieszka to tylko kolor rozlany przez kompresję (albo fioletowawy materiał), nie prześwit.
         p[q + 3] = od[i] > 3 ? 255 : Math.round(255 * Math.max(0, Math.min(1, (1 - u - 0.2) / 0.65)));
       }
+      // Odcień brzegu (3 px) i miejsc z różową domieszką z czystych pikseli obok, jasność własna: kompresja rozlewa róż na jasne ubranie
+      // i samo odjęcie tła go nie zdejmuje.
+      const zielen = (q) => p[q + 1] > 130 && p[q + 1] - Math.max(p[q], p[q + 2]) > 70, jas = (r, gr, b) => 0.3 * r + 0.59 * gr + 0.11 * b;
+      const brudny = new Uint8Array(N); for (let i = 0; i < N; i++) brudny[i] = od[i] <= 3 || udzial[i] > 0.1 ? 1 : 0;
+      for (let k = 0; k < 4; k++) {
+        const czyste = []; for (let i = 0; i < N; i++) {
+          const q = i * 4; if (!brudny[i] || !p[q + 3] || zielen(q)) continue;
+          let r = 0, gr = 0, b = 0, ile = 0; for (const s of [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1]) { const j = i + s, e = j * 4; if (j < 0 || j >= N || brudny[j] || p[e + 3] < 120 || zielen(e)) continue; r += p[e]; gr += p[e + 1]; b += p[e + 2]; ile++; }
+          if (!ile) continue; const m = jas(p[q], p[q + 1], p[q + 2]) - jas(r / ile, gr / ile, b / ile); czyste.push(i, r / ile + m, gr / ile + m, b / ile + m);
+        }
+        for (let a = 0; a < czyste.length; a += 4) { const i = czyste[a]; brudny[i] = 0; for (let c = 0; c < 3; c++) p[i * 4 + c] = Math.max(0, Math.min(255, p[i * 4 + c] * 0.2 + czyste[a + 1 + c] * 0.8)); }
+      }
     } else if (nas) {
       for (let i = 0; i < p.length; i += 4) p[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (roz(i) - A) / (B - A))));
     } else {
@@ -193,9 +205,10 @@ globalThis.IMPORT = (() => {
         td.data[j] = p[i * 4]; td.data[j + 1] = gr; td.data[j + 2] = p[i * 4 + 2]; td.data[j + 3] = a;
       }
       tg.putImageData(td, 0, 0);
+      // Głowy: czubek na czubku wzorca, bo generator ucina szyję na różnej wysokości.
       // Stopy na linii wzorca; w poziomie środek ciężkości na środek ciężkości wzorca. Śmigacz wisi w powietrzu: środek na środek,
       // żeby maszyna innej długości niż wzorzec nie skakała przy skręcie.
-      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : ky + m[3] + 1 - (h - 1) * skala;
+      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj === 'glowy' ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
       o.save(); o.beginPath(); o.rect(kx, ky, R, R); o.clip(); o.drawImage(t, dx, dy, w * skala, h * skala); o.restore(); gotowe.add(n);
       if (dx + 3 < kx || dy + 3 < ky || dx + w * skala > kx + R + 3) uwagi.push(['przycięte', `${opis(n)}: wystaje poza pole, brzeg przycięty.`, n]);
       const wys = (rodzaj === 'pojazd' ? Math.max(q.y1 - q.y0, q.x1 - q.x0) : q.y1 - q.y0) * skala / Math.max(1, m[3] - m[1], rodzaj === 'pojazd' ? m[2] - m[0] : 0); if (!zlane.has(n) && (wys < (rodzaj === 'pojazd' ? 0.55 : 0.72) || wys > 1.35)) uwagi.push(['poza', `${opis(n)}: wielkość ${Math.round(wys * 100)}% wzorca, sprawdź pozę.`, n]);
@@ -226,7 +239,15 @@ globalThis.IMPORT = (() => {
   function podziel(cv, rodzaj, klasy = null) {
     const M = klasy || maski[rodzaj]; if (!M) return null;
     const pl = globalThis.POSTACIE.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), N = R * R, gora = plotno(SZER, WYS), dol = plotno(SZER, WYS), gg = gora.getContext('2d'), gd = dol.getContext('2d'), zr = cv.getContext('2d', { willReadFrequently: true });
-    const SAS = [1, -1, R, -R], PAS = 6, OKNO = 9;
+    const SAS = [1, -1, R, -R], PAS = 6, OKNO = 9, DALEKO = 14;
+    // Barwy całej góry i całego dołu (z pikseli pewnych, daleko od pasa): odcień, który ma tylko jedna część, rozstrzyga także dalej od granicy.
+    const hist = [null, new Float32Array(4096), new Float32Array(4096)], suma = [0, 0, 0], kosz = (p, q) => (p[q] >> 4) << 8 | (p[q + 1] >> 4) << 4 | p[q + 2] >> 4;
+    if (!klasy) {
+      const p = zr.getImageData(0, 0, SZER, WYS).data, G = 7;
+      for (let y = G; y < WYS - G; y++) for (let x = G; x < SZER - G; x++) { const i = y * SZER + x, c = M[i]; if (c && p[i * 4 + 3] > 220 && M[i - G] === c && M[i + G] === c && M[i - G * SZER] === c && M[i + G * SZER] === c) { hist[c][kosz(p, i * 4)]++; suma[c]++; } }
+      for (const c of [1, 2]) { const h = hist[c], g = h.slice(); for (let i = 0; i < 4096; i++) if (h[i]) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) { const r = (i >> 8) + a, s = (i >> 4 & 15) + b, t = (i & 15) + e; if ((a || b || e) && r >= 0 && s >= 0 && t >= 0 && r < 16 && s < 16 && t < 16) g[r << 8 | s << 4 | t] += h[i] / 2; } hist[c] = g; }
+    }
+    const zBarwy = (p, q) => { if (Math.max(p[q], p[q + 1], p[q + 2]) < 70 && Math.max(p[q], p[q + 1], p[q + 2]) - Math.min(p[q], p[q + 1], p[q + 2]) < 22 || !suma[1] || !suma[2]) return 0; const k = kosz(p, q), a = hist[1][k] / suma[1], b = hist[2][k] / suma[2]; return Math.max(a, b) < 4e-4 ? 0 : a > b * 6 ? 1 : b > a * 6 ? 2 : 0; };
     for (let n = 0; n < pl.kol * pl.rz; n++) {
       const kx = (n % pl.kol) * R, ky = Math.floor(n / pl.kol) * R, d = zr.getImageData(kx, ky, R, R), p = d.data, kl = new Uint8Array(N), kol = []; let jest = false;
       for (let i = 0; i < N; i++) { const w = M[(ky + ((i / R) | 0)) * SZER + kx + i % R]; if (w) { kl[i] = w; kol.push(i); } if (p[i * 4 + 3] > 8) jest = true; }
@@ -235,15 +256,21 @@ globalThis.IMPORT = (() => {
       for (let q = 0; q < kol.length; q++) obok(kol[q], (j) => { if (!kl[j]) { kl[j] = kl[kol[q]]; kol.push(j); } });                // poza sylwetką wzorca: najbliższa część
       if (!klasy) {
         const gl = new Uint8Array(N).fill(99), f = []; for (let i = 0; i < N; i++) obok(i, (j) => { if (kl[j] !== kl[i] && gl[i] === 99) { gl[i] = 0; f.push(i); } });
-        for (let q = 0; q < f.length; q++) if (gl[f[q]] < PAS) obok(f[q], (j) => { if (gl[j] === 99) { gl[j] = gl[f[q]] + 1; f.push(j); } });
+        for (let q = 0; q < f.length; q++) if (gl[f[q]] < DALEKO) obok(f[q], (j) => { if (gl[j] === 99) { gl[j] = gl[f[q]] + 1; f.push(j); } });
         const nowe = kl.slice();
         for (const i of f) {
-          if (p[i * 4 + 3] < 40 || gl[i] >= PAS - 1) continue; const x = i % R, y = (i / R) | 0, l = [null, [], []];
+          if (p[i * 4 + 3] < 40) continue; const zb = zBarwy(p, i * 4); if (zb) { nowe[i] = zb; continue; } if (gl[i] >= PAS - 1) continue; const x = i % R, y = (i / R) | 0, l = [null, [], []];
           for (let b = -OKNO; b <= OKNO; b++) for (let a = -OKNO; a <= OKNO; a++) { const X = x + a, Y = y + b, j = Y * R + X; if (X < 0 || Y < 0 || X >= R || Y >= R || p[j * 4 + 3] < 200 || gl[j] < 3) continue; l[kl[j]].push(Math.hypot(p[j * 4] - p[i * 4], p[j * 4 + 1] - p[i * 4 + 1], p[j * 4 + 2] - p[i * 4 + 2]) + Math.hypot(a, b)); }
           if (l[1].length < 6 || l[2].length < 6) continue; const s = [1, 2].map((c) => l[c].sort((a, b) => a - b).slice(0, 5).reduce((a, b) => a + b, 0) / 5);
           if (Math.abs(s[0] - s[1]) > 14) nowe[i] = s[0] < s[1] ? 1 : 2;
         }
         for (const i of f) { let s = 0, ile = 0; const x = i % R, y = (i / R) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (x + a >= 0 && x + a < R && y + b >= 0 && y + b < R) { ile++; s += nowe[i + b * R + a] === 1; } kl[i] = s * 2 > ile ? 1 : s * 2 < ile ? 2 : nowe[i]; }
+        // Strzępy: mały kawałek jednej części otoczony drugą należy do tej drugiej.
+        const by = new Uint8Array(N); for (let s0 = 0; s0 < N; s0++) {
+          if (by[s0] || p[s0 * 4 + 3] < 40) continue; const c = kl[s0], l = [s0]; by[s0] = 1; let styk = 0;
+          for (let q = 0; q < l.length; q++) obok(l[q], (j) => { if (p[j * 4 + 3] < 40) return; if (kl[j] !== c) styk++; else if (!by[j]) { by[j] = 1; l.push(j); } });
+          if (l.length < 45 && styk * 2 > Math.sqrt(l.length)) for (const i of l) kl[i] = 3 - c;
+        }
       }
       const G = gg.createImageData(R, R), D = gd.createImageData(R, R);
       for (let i = 0; i < N; i++) { const c = (kl[i] === 1 ? G : D).data; for (let q = 0; q < 4; q++) c[i * 4 + q] = p[i * 4 + q]; }

@@ -89,8 +89,8 @@ function przelicz() {
   if (!zrodlo) return;
   for (const q of seria) if (!q.w || q.w.klucz !== ustawienia()) { q.w = policz(q.zrodlo); q.w.klucz = ustawienia(); }
   w = biezaca()?.w || policz(zrodlo); seriaPokaz(); const { rodzaj, pelna } = w;
-  const c = $('wynik'), g = c.getContext('2d'), pl = PO.PLANSZE[rodzaj]; c.width = 1536; c.height = 1024; g.drawImage(w.plansza, 0, 0);
-  g.strokeStyle = 'rgba(255,255,255,.14)'; for (let x = 0; x <= 1536; x += pl.pole) g.strokeRect(x, 0, 0, 1024); for (let y = 0; y <= 1024; y += pl.pole) g.strokeRect(0, y, 1536, 0);
+  const c = $('wynik'), g = c.getContext('2d'), pl = PO.PLANSZE[rodzaj]; c.width = 1536; c.height = w.plansza.height; g.drawImage(w.plansza, 0, 0);
+  g.strokeStyle = 'rgba(255,255,255,.14)'; for (let x = 0; x <= 1536; x += pl.pole) g.strokeRect(x, 0, 0, c.height); for (let y = 0; y <= c.height; y += pl.pole) g.strokeRect(0, y, 1536, 0);
   g.lineWidth = 3; g.strokeStyle = '#ffb04a'; for (const [, , n] of w.uwagi) if (n !== undefined) g.strokeRect((n % pl.kol) * pl.pole + 2, Math.floor(n / pl.kol) * pl.pole + 2, pl.pole - 4, pl.pole - 4);
   if (w.g) { g.strokeStyle = '#00ff66'; g.lineWidth = 1.5; for (let n = 0; n < w.g.length / 3; n++) if (w.g[n * 3 + 2]) { g.beginPath(); g.arc((n % pl.kol) * pl.pole + w.g[n * 3], Math.floor(n / pl.kol) * pl.pole + w.g[n * 3 + 1], w.g[n * 3 + 2], 0, 7); g.stroke(); } }
   $('stan').textContent = `${pl.nazwa}: ${w.pola} z ${w.razem} pól`; $('stan').className = w.uwagi.length ? 'zle' : 'ok';

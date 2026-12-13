@@ -1,9 +1,9 @@
 'use strict';
 // Grafika od generatora albo grafika → plansza w układzie gry. Bez serwera i bez modułów: działa też z dysku (file://).
-// Kolejność: skala do 1536×1024 → wycięcie tła → postacie do pól → wspólna skala → wyrównanie do wzorca (MIARY) → zielone kule
+// Kolejność: skala do 1536×1024 („Podstawowa” 1536×1152) → wycięcie tła → postacie do pól → wspólna skala → wyrównanie do wzorca (MIARY) → zielone kule
 // głów. Ręcznie nie trzeba poprawiać ani siatki, ani tła, ani wysokości. Wynik: canvas, miejsca głów i lista uwag.
 globalThis.IMPORT = (() => {
-  const SZER = 1536, WYS = 1024;
+  const SZER = 1536, wysPl = (pl) => pl.rz * pl.pole;
   const plotno = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const mediana = (l) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
@@ -61,6 +61,7 @@ globalThis.IMPORT = (() => {
   // i napis. Wycinamy każde pole z osobna, bez podpisu, i składamy czystą planszę na przezroczystym tle. Null: to nie opisowa.
   const OPIS = { lewo: 270, gora: 64, napis: 19 };         // px obrazu 1806 × 1088, jak w manekin.js (opisana)
   function zOpisowej(obraz, pl, w0, h0) {
+    const WYS = wysPl(pl);
     const c = plotno(w0, h0), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(obraz, 0, 0); const z = g.getImageData(0, 0, w0, h0).data;
     const kx = w0 / (OPIS.lewo + SZER), ky = h0 / (OPIS.gora + WYS), X0 = OPIS.lewo * kx, Y0 = OPIS.gora * ky;
     const jasn = (x, y) => { const l = []; for (let k = 0; k < 200; k++) { const i = (Math.floor(y(k / 200)) * w0 + Math.floor(x(k / 200))) * 4; if (z[i + 3] < 200) return -1; l.push(Math.max(z[i], z[i + 1], z[i + 2])); } return mediana(l); };
@@ -126,18 +127,22 @@ globalThis.IMPORT = (() => {
 
   // obraz: Image albo canvas. rodzaj: plansza z POSTACIE.PLANSZE. pelna: postać ma własną głowę.
   function plansza(obraz, rodzaj, pelna = true) {
-    const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, wz = globalThis.MIARY[rodzaj], uwagi = [];
+    const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), wz = globalThis.MIARY[rodzaj], uwagi = [];
     let w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
     const czysta = zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
-    if (Math.abs(w0 / h0 - 1.5) > 0.06) uwagi.push(['format', `Obraz ma ${w0} × ${h0} px, a plansza ma proporcje 3 : 2. Rozciągam, ale lepiej wygenerować ją ponownie.`]);
-    const c = plotno(SZER, WYS), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(obraz, 0, 0, SZER, WYS);
+    // Pierwsza wersja „Podstawowej” miała 8 rzędów (3 : 2): trafia na górę, a pozy z dziewiątego rzędu dostają najbliższe zastępcze.
+    const stara = rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1.5) < 0.06, DOL = stara ? 1024 : WYS;
+    if (stara) uwagi.push(['format', 'Starsza plansza, 12 × 8: bez czołgania i podskoku. Zamiast nich będzie leżenie i postój.']);
+    else if (Math.abs(w0 / h0 / (SZER / WYS) - 1) > 0.04) uwagi.push(['format', `Obraz ma ${w0} × ${h0} px, a plansza ma proporcje ${WYS === 1152 ? '4 : 3' : '3 : 2'}. Rozciągam, ale lepiej wygenerować ją ponownie.`]);
+    const c = plotno(SZER, WYS), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(obraz, 0, 0, SZER, DOL);
+    if (stara) { const t = g.getImageData(12, 12, 1, 1).data; g.fillStyle = `rgba(${t[0]},${t[1]},${t[2]},${t[3] / 255})`; g.fillRect(0, DOL, SZER, WYS - DOL); }
     const d = g.getImageData(0, 0, SZER, WYS), p = d.data; wytnijTlo(d, SZER, WYS, uwagi);
 
     // Plama należy do pola, w którym leży jej środek. Plama na kilka pól to zetknięte postacie: dzielimy ją na granicach pól.
     const [et, lista] = plamy(p, SZER, WYS), nrPola = (x, y) => Math.min(pl.rz - 1, Math.max(0, Math.floor(y / R))) * pl.kol + Math.min(pl.kol - 1, Math.max(0, Math.floor(x / R)));
     // Aplikacja Gemini stawia w prawym dolnym rogu znak (gwiazdkę). Osobna, mała plama w tym miejscu wypada razem z brzegiem.
-    const rog = lista.filter((q) => q && q.sx / q.ile > SZER - 128 && q.sy / q.ile > WYS - 128), najw = Math.max(0, ...rog.map((q) => q.ile));
-    for (const q of rog) if (q.ile < najw * 0.6 && q.sy / q.ile < WYS - 24 && q.sx / q.ile > SZER - 115 && q.x1 - q.x0 < 80 && q.y1 - q.y0 < 80) {
+    const rog = lista.filter((q) => q && q.sx / q.ile > SZER - 128 && q.sy / q.ile > DOL - 128 && q.sy / q.ile < DOL), najw = Math.max(0, ...rog.map((q) => q.ile));
+    for (const q of rog) if (q.ile < najw * 0.6 && q.sy / q.ile < DOL - 24 && q.sx / q.ile > SZER - 115 && q.x1 - q.x0 < 80 && q.y1 - q.y0 < 80) {
       for (let y = Math.max(0, q.y0 - 6); y <= Math.min(WYS - 1, q.y1 + 6); y++) for (let x = Math.max(0, q.x0 - 6); x <= Math.min(SZER - 1, q.x1 + 6); x++) { const i = y * SZER + x; if (!et[i] || et[i] === q.n) { p[i * 4 + 3] = 0; et[i] = 0; } }
       lista[q.n] = null;
     }
@@ -165,7 +170,7 @@ globalThis.IMPORT = (() => {
     const wynik = plotno(SZER, WYS), o = wynik.getContext('2d'), glowy = new Array(pola.length * 3).fill(0), gotowe = new Set(); o.imageSmoothingQuality = 'high';
     for (const [n, q] of pola.entries()) {
       const m = wz[n], kx = (n % pl.kol) * R, ky = Math.floor(n / pl.kol) * R;
-      if (!ma(q)) { if (m) uwagi.push(['brak', `${opis(n)}: brak postaci.`, n]); continue; }
+      if (!ma(q)) { if (m && ky < DOL) uwagi.push(['brak', `${opis(n)}: brak postaci.`, n]); continue; }
       if (!m) { uwagi.push(['nadmiar', `${opis(n)}: to pole powinno być puste, pomijam.`, n]); continue; }
       if (zlane.has(n)) uwagi.push(['zlane', `${opis(n)}: postać styka się z sąsiednią, rozcięta na granicy pola.`, n]);
       const w = q.x1 - q.x0 + 3, h = q.y1 - q.y0 + 3, t = plotno(w, h), tg = t.getContext('2d'), td = tg.createImageData(w, h);
@@ -194,7 +199,7 @@ globalThis.IMPORT = (() => {
     }
     // Brak klatki: najbliższa klatka tej samej pozy i kierunku, żeby animacja nie migała.
     for (const [n, m] of wz.entries()) {
-      if (!m || gotowe.has(n)) continue; const z = sasiedzi(rodzaj, n).find((s) => gotowe.has(s)); if (z === undefined) continue;
+      if (!m || gotowe.has(n)) continue; const z = [...sasiedzi(rodzaj, n), ...zastepcze(rodzaj, n)].find((s) => gotowe.has(s)); if (z === undefined) continue;
       o.drawImage(wynik, (z % pl.kol) * R, Math.floor(z / pl.kol) * R, R, R, (n % pl.kol) * R, Math.floor(n / pl.kol) * R, R, R);
       for (let i = 0; i < 3; i++) glowy[n * 3 + i] = glowy[z * 3 + i];
     }
@@ -207,13 +212,13 @@ globalThis.IMPORT = (() => {
   // pikseli, więc przy granicy decyduje barwa: piksel idzie do tej części, do której najbliższych pewnych pikseli pasuje.
   const maski = {};
   const gotowe = Promise.all(Object.entries(globalThis.MASKI || {}).map(async ([r, src]) => {
-    const o = new Image(); o.src = src; await o.decode(); const c = plotno(SZER, WYS), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(o, 0, 0);
+    const o = new Image(); o.src = src; await o.decode(); const WYS = o.naturalHeight, c = plotno(SZER, WYS), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(o, 0, 0);
     const d = g.getImageData(0, 0, SZER, WYS).data, m = maski[r] = new Uint8Array(SZER * WYS); for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] < 128 ? 0 : d[i * 4] > 128 ? 1 : 2;
   }));
   const ZAKLAD = 4;                                        // px: o tyle dół zachodzi pod górę, żeby w pasie nie było szpar
   function podziel(cv, rodzaj, klasy = null) {
     const M = klasy || maski[rodzaj]; if (!M) return null;
-    const pl = globalThis.POSTACIE.PLANSZE[rodzaj], R = pl.pole, N = R * R, gora = plotno(SZER, WYS), dol = plotno(SZER, WYS), gg = gora.getContext('2d'), gd = dol.getContext('2d'), zr = cv.getContext('2d', { willReadFrequently: true });
+    const pl = globalThis.POSTACIE.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), N = R * R, gora = plotno(SZER, WYS), dol = plotno(SZER, WYS), gg = gora.getContext('2d'), gd = dol.getContext('2d'), zr = cv.getContext('2d', { willReadFrequently: true });
     const SAS = [1, -1, R, -R], PAS = 6, OKNO = 9;
     for (let n = 0; n < pl.kol * pl.rz; n++) {
       const kx = (n % pl.kol) * R, ky = Math.floor(n / pl.kol) * R, d = zr.getImageData(kx, ky, R, R), p = d.data, kl = new Uint8Array(N), kol = []; let jest = false;
@@ -260,6 +265,11 @@ globalThis.IMPORT = (() => {
   function sasiedzi(rodzaj, n) {
     const m = gdzie(rodzaj, n), pl = globalThis.POSTACIE.PLANSZE[rodzaj]; if (!m) return [];
     const b = n - m.i; return Array.from({ length: m.z.n }, (_, i) => i).sort((a, c) => Math.abs(a - m.i) - Math.abs(c - m.i)).map((i) => b + i).filter((s) => s !== n && Math.floor(s / pl.kol) === Math.floor(n / pl.kol));
+  }
+  // Pola póz zastępczych w tym samym kierunku (gdy na planszy nie ma żadnej klatki pozy).
+  function zastepcze(rodzaj, n) {
+    const PO = globalThis.POSTACIE, m = gdzie(rodzaj, n), pl = PO.PLANSZE[rodzaj], u = Object.fromEntries(PO.uklad(rodzaj)); if (!m) return [];
+    return (m.z.zamiast || []).filter((k) => u[k]?.kier === 5 && (m.z.kier === 5 || m.z.kier === 1)).map((k) => { const s = u[k]; return (s.rz + (s.rzedami ? m.q : 0)) * pl.kol + (s.kol || 0) + (s.rzedami ? 0 : m.q * (s.krok || s.n)); });
   }
   // Wpis do assets/postacie/spis.js: cały plik od nowa, w stałej kolejności.
   function spisJs(spis) {

@@ -5,13 +5,13 @@
 // Wszystko jest w globalnym POSTACIE. Spis gotowych postaci to assets/postacie/spis.js, zapisuje go narzędzie
 // narzedzia/postacie/index.html. Nowa postać nie wymaga żadnej zmiany w kodzie: wystarczą plansze i wpis w spisie.
 //
-// Plansza to 1536 × 1024 px. Siatka wynika z rodzaju planszy, więc kod nie zna współrzędnych klatek:
-//   podstawowa, ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; pojazd: 6 × 4 pola po 256 px.
+// Plansza to 1536 × 1024 px („Podstawowa” 1536 × 1152). Siatka wynika z rodzaju planszy, więc kod nie zna współrzędnych klatek:
+//   ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; podstawowa: 12 × 9; pojazd: 6 × 4 pola po 256 px.
 // Stojąca postać ma 96 px wysokości, stopy na y = 104 pola, środek ciała na x = 64. Skosy i profil patrzą w LEWO
 // (w prawo: odbicie). Postać bez własnej głowy ma w polu zieloną kulę; narzędzie wycina ją i zapisuje miejsce głowy.
 globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const PLANSZE = {
-    podstawowa: { nazwa: 'Podstawowa', kol: 12, rz: 8, pole: 128 },
+    podstawowa: { nazwa: 'Podstawowa', kol: 12, rz: 9, pole: 128 },
     ruch: { nazwa: 'Ruch', kol: 12, rz: 8, pole: 128 }, czynnosci: { nazwa: 'Czynności', kol: 12, rz: 8, pole: 128 },
     walka: { nazwa: 'Walka', kol: 12, rz: 8, pole: 128 }, pojazd: { nazwa: 'Śmigacz', kol: 6, rz: 4, pole: 256 },
     glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 },
@@ -21,9 +21,9 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const POJAZD = { stopy: 190, srodek: 128 };            // px pola 256: punkt na ziemi pod środkiem śmigacza
   // Pozy. kier: ile kierunków (5: przodem, skos przodem, profil, skos tyłem, tyłem; 3: przodem, profil, tyłem; 1: jeden widok).
   // rz: rząd, kol: pierwsza kolumna, n: klatek na kierunek, rzedami: kolejny kierunek to następny rząd, tempo: klatek na
-  // sekundę, raz: gra raz i zostaje na ostatniej klatce, zamiast: pozy zastępcze (pierwsza, którą postać ma).
+  // sekundę, marsz: klatka z drogi, nie z czasu, raz: gra raz i zostaje na ostatniej klatce, zamiast: pozy zastępcze (pierwsza, którą postać ma).
   const POZY = {
-    chod: { p: 'ruch', rz: 0, n: 12, kier: 5, rzedami: true, opis: 'marsz' },
+    chod: { p: 'ruch', rz: 0, n: 12, kier: 5, rzedami: true, marsz: true, opis: 'marsz' },
     stoi: { p: 'ruch', rz: 5, n: 2, kier: 5, tempo: 0.5, opis: 'stoi, oddycha', zamiast: ['chod'] },
     skok: { p: 'ruch', rz: 5, kol: 10, n: 2, kier: 1, tempo: 2.5, opis: 'podskok', zamiast: ['stoi'] },
     rozmawia: { p: 'ruch', rz: 6, n: 2, kier: 5, tempo: 1.6, opis: 'mówi, gestykuluje', zamiast: ['stoi'] },
@@ -41,13 +41,14 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     celuje: { p: 'walka', rz: 0, n: 2, kier: 5, tempo: 0, opis: 'celuje stojąc, strzał', zamiast: ['stoi'] },
     celuje_kleczac: { p: 'walka', rz: 1, n: 2, kier: 5, tempo: 0, opis: 'celuje klęcząc, strzał', zamiast: ['celuje', 'kuca'] },
     lezy: { p: 'walka', rz: 2, n: 2, kier: 5, tempo: 0, opis: 'leży i celuje, strzał', zamiast: ['celuje_kleczac'] },
+    czolga: { p: 'walka', rz: 0, kol: 10, n: 2, kier: 3, rzedami: true, marsz: true, tempo: 2, opis: 'czołga się', zamiast: ['lezy', 'celuje_kleczac'] },
     kopie: { p: 'walka', rz: 3, n: 4, kier: 3, tempo: 2.5, opis: 'kopie, buduje', zamiast: ['kuca', 'celuje_kleczac'] },
     skanuje: { p: 'walka', rz: 4, n: 4, kier: 3, tempo: 1, opis: 'trzyma skaner', zamiast: ['siega', 'stoi'] },
     niesie: { p: 'walka', rz: 5, n: 4, kier: 3, tempo: 5, opis: 'niesie skrzynię', zamiast: ['chod'] },
     rzuca: { p: 'walka', rz: 6, n: 4, kier: 3, tempo: 5, raz: true, opis: 'rzuca granat', zamiast: ['celuje'] },
     ginie_odrzut: { p: 'walka', rz: 7, n: 12, kier: 1, tempo: 12, raz: true, opis: 'odrzut po trafieniu', zamiast: ['ginie'] },
   };
-  // Plansza „Podstawowa”: 96 najważniejszych póz na jednej grafice. Rzędy 1–5 to pięć kierunków (marsz, stoi, celuje), niżej reszta.
+  // Plansza „Podstawowa”: 108 najważniejszych póz na jednej grafice. Rzędy 1–5 to pięć kierunków (marsz, stoi, celuje), niżej reszta.
   // Opis i pozy zastępcze jak w POZY; kl: które klatki pełnej pozy rysuje manekin. Osobne plansze mają pierwszeństwo.
   const PODSTAWOWA = Object.fromEntries(Object.entries({
     chod: { rz: 0, n: 8, kier: 5, rzedami: true }, stoi: { rz: 0, kol: 8, n: 1, kier: 5, rzedami: true, kl: [0] },
@@ -55,6 +56,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     rozmawia: { rz: 5, n: 2, kier: 3 }, kuca: { rz: 5, kol: 6, n: 2, kier: 3, tempo: 1.6, kl: [1, 3] },
     siedzi_stol: { rz: 6, n: 2, kier: 3, tempo: 1.6, kl: [1, 3] }, blat: { rz: 6, kol: 6, n: 2, kier: 3, tempo: 1.4, kl: [1, 3] },
     siedzi: { rz: 7, n: 1, kier: 3, kl: [0] }, wola: { rz: 7, kol: 3, n: 2, kier: 1 }, nasluch: { rz: 7, kol: 5, n: 1, kier: 1, kl: [0] }, ginie: { rz: 7, kol: 6, n: 6, kier: 1, tempo: 5 },
+    czolga: { rz: 8, n: 2, kier: 5 }, skok: { rz: 8, kol: 10, n: 2, kier: 1 },
   }).map(([n, z]) => [n, { ...POZY[n], kol: 0, krok: 0, rzedami: false, ...z, p: 'podstawowa' }]));
   const uklad = (plansza) => Object.entries(plansza === 'podstawowa' ? PODSTAWOWA : POZY).filter(([, z]) => z.p === plansza);      // pozy leżące na planszy: [nazwa, z]
   // Śmigacz: 9 kierunków co 22,5° od „do kamery” przez lewo do „od kamery”; druga strona to odbicie, razem 16.
@@ -94,7 +96,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   // Numer klatki: chód z fazy kroku (pełny cykl 2π), reszta z czasu t (s). ziarno rozsuwa ludzi w fazie.
   function numer(z, o) {
     if (o.klatka !== undefined) return Math.min(z.n - 1, o.klatka);
-    if (o.faza !== undefined && z.opis === POZY.chod.opis) return Math.floor((((o.faza / (2 * Math.PI)) % 1) + 1) % 1 * z.n) % z.n;
+    if (o.faza !== undefined && z.marsz) return Math.floor((((o.faza / (2 * Math.PI)) % 1) + 1) % 1 * z.n) % z.n;
     if (!z.tempo) return 0;
     const k = ((o.t || 0) + (z.raz ? 0 : (o.ziarno || 0) * 1.37)) * z.tempo;
     return z.raz ? Math.max(0, Math.min(z.n - 1, Math.floor(k))) : Math.floor(((k % z.n) + z.n) % z.n);

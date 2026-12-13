@@ -101,6 +101,12 @@ export function poza(nazwa, i, n, uzbr) {
     case 'celuje': return zBronia({ mied: [-2, 0, 44], kreg: [0.13, 0, 1], bark: [0.3, 1, 0], st: [[11, -8, 4], [-11, 7, 4]], gl: [1, 0, -0.06], blysk: od }, [9 - od * 1.6, 4.5, 72 + od * 0.5], [1, -0.06, 0]);
     case 'celuje_kleczac': return zBronia({ ...KLEK, bark: [0.3, 1, 0], blysk: od }, [6 - od * 1.5, 4.5, 51 + od * 0.4], [1, -0.05, 0]);
     case 'lezy': return zBronia({ ...LEZY, blysk: od }, [26 - od * 1.4, 4, 14.5], [1, -0.05, 0.02]);
+    case 'czolga': {                                     // na przemian: jedna ręka wyciągnięta i przeciwne kolano podciągnięte pod bok
+      const t = od ? 1 : 0, P = { dl: 42, sk: 15, kr: -17, pr: -43 };
+      return ust({ ...LEZY, mied: [-8, t ? -1 : 1, 8], kreg: [0.97, t ? -0.07 : 0.07, 0.2], bark: [t ? 0.3 : -0.3, 1, 0], gl: [1, 0, 0.1],
+        dlon: t ? [[P.dl, -13, 4], [P.sk, 15, 4]] : [[P.sk, -15, 4], [P.dl, 13, 4]], lok: [[-0.1, -1, 0.15], [-0.1, 1, 0.15]],
+        st: t ? [[P.pr, -11, 3.5], [P.kr - 8, 22, 4]] : [[P.kr - 8, -22, 4], [P.pr, 11, 3.5]], kol: [[0.6, -1, 0], [0.6, 1, 0]], ...(uzbr ? { bron: { p: [(t ? P.sk : P.dl) + 1, t ? 15 : 13, 5], d: jed([1, -0.25, 0.05]) } } : {}) });
+    }
     case 'kopie': {
       const t = [0, 0.4, 1, 0.6][q], a = mix([9, 8, 60], [13, 8, 46], t), b = mix([19, -7, 42], [25, -5, 24], t);
       return ust({ mied: [-6, 0, 43 - t * 4], kreg: mix([0.3, 0, 1], [0.8, 0, 1], t), bark: [0.2, 1, 0], gl: [1, 0, -0.6], st: [[11, -8, 4], [-10, 8, 4]], dlon: [b, a], lok: [[-0.5, -1, 0], [-0.8, 0.8, 0.5]], lopata: [a, b] });

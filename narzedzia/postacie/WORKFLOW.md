@@ -14,12 +14,12 @@ Plansze można dorabiać po jednej. Brakującą pozę gra zastępuje najbliższ�
 
 ## Najszybciej: jedna plansza „Podstawowa”
 
-96 najważniejszych póz na jednej grafice: rzędy 1–5 to pięć kierunków (8 klatek marszu, stoi, celuje stojąc, klęcząc, leżąc), niżej
-mówi, kuca, siedzi przy stole, pracuje przy blacie, siedzi, macha, nasłuchuje, pada. Szablony: `podstawowa-mezczyzna.png`,
+108 najważniejszych póz (12 × 9 pól, 1536 × 1152 px, format 4 : 3) na jednej grafice: rzędy 1–5 to pięć kierunków (8 klatek marszu, stoi, celuje stojąc, klęcząc, leżąc), niżej
+mówi, kuca, siedzi przy stole, pracuje przy blacie, siedzi, macha, nasłuchuje, pada, w ostatnim rzędzie czołga się (pięć kierunków) i podskakuje. Szablony: `podstawowa-mezczyzna.png`,
 `podstawowa-kobieta.png` (zielona kula, do strojów), `podstawowa-z-glowa.png` (hełm, własna głowa), opis pól `podstawowa-opis.png`.
 Gotowe polecenie i lista strojów: `PROMPT_GEMINI.md`. Narzędzie przyjmuje kilka plików naraz, nazwa pliku to nazwa stroju.
-Pozy spoza niej (kopanie, skaner, skrzynia, granat, picie, podskok) gra zastępuje najbliższą albo bierze z osobnych plansz, gdy
-postać je ma: te mają pierwszeństwo.
+Pozy spoza niej (kopanie, skaner, skrzynia, granat, picie) gra zastępuje najbliższą albo bierze z osobnych plansz, gdy
+postać je ma: te mają pierwszeństwo. Starsza wersja 12 × 8 (3 : 2) też się wgra, tylko bez czołgania i podskoku.
 
 ## Co narysować
 
@@ -129,7 +129,9 @@ Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Mas
 - Pola „Podstawowej” opisuje `PODSTAWOWA` w `postacie.js`. `POSTACIE.uklad(plansza)` daje pozy leżące na planszy.
 
 **Nowa poza w całej grze:** wiersz w `POZY`, ustawienie szkieletu w `narzedzia/postacie/pozy.js`, potem szablony od nowa
-(`szablony.html`) i miary w `miary.js` (funkcja `miary` na tej samej stronie). Są wolne pola: Walka, rzędy 1–3, kolumny 11–12.
+(`szablony.html`) i miary w `miary.js` (funkcja `miary` na tej samej stronie).
+Marsz i czołganie (`marsz: true`) biorą klatkę z przebytej drogi, reszta z czasu. Czołganie leży na „Walce” w rzędach 1–3,
+kolumny 11–12, więc wolnych pól już tam nie ma. W Desancie czołga się ten, kto będzie leżał za osłoną (`czolgaSie`).
 
 `szablony.html` i `manekin.js` rysują szablony oraz postacie domyślne `szturmowiec`, `oficer` i `cywil`. To moduły, więc strona
 działa z serwera, nie z dysku. Marsz, postój i upadek szturmowca i oficera pochodzą ze starszych grafik (`assets/desant/*_arkusz.png`),

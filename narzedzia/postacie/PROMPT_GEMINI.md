@@ -1,31 +1,31 @@
 # Stroje w Gemini: plansza „Podstawowa”
 
-Jedna grafika to jeden strój i 96 póz. Gra tnie go na górę i dół i łączy dowolną górę z dowolnym dołem tej samej płci:
+Jedna grafika to jeden strój i 108 póz. Gra tnie go na górę i dół i łączy dowolną górę z dowolnym dołem tej samej płci:
 10 strojów męskich daje 100 wyglądów, a z głowami jeszcze więcej.
 
 1. Wgraj do Gemini szablon z `assets/postacie/szablony/`: `podstawowa-mezczyzna.png` albo `podstawowa-kobieta.png`.
    Postać z hełmem albo własną głową: `podstawowa-z-glowa.png` i drugie polecenie.
-2. Ustaw format 3:2 i najwyższą rozdzielczość, jeśli Gemini daje wybór. Wklej polecenie z wybranym strojem.
+2. Ustaw format 4:3 i najwyższą rozdzielczość, jeśli Gemini daje wybór. Wklej polecenie z wybranym strojem.
 3. Zapisz wynik pod nazwą stroju, np. `pilot.png`. Następny strój rób w nowym czacie, zawsze z czystego szablonu.
 4. Otwórz `narzedzia/postacie/index.html`, ustaw płeć i upuść wszystkie pliki naraz. „Zapisz do gry”.
 
 ## Polecenie: strój (głowa osobno)
 
-> Edit the attached image. It is a sprite sheet used as a strict pose template: 12 columns × 8 rows, 96 figures. Redraw every grey mannequin as the same character wearing the same outfit:
+> Edit the attached image. It is a sprite sheet used as a strict pose template: 12 columns × 9 rows, 108 figures. Redraw every grey mannequin as the same character wearing the same outfit:
 >
 > **OUTFIT: [a male smuggler pilot: worn brown leather jacket over a cream shirt, dark navy trousers with a thin side stripe, wide leather belt with a metal buckle, tall scuffed black boots]**
 >
 > STYLE: Star Wars inspired used-future space opera. Worn, lived-in fabrics and leather, practical seams, pockets and buckles, small greebled metal details, muted film-like colours. Realistic pre-rendered 3D game sprite, crisp edges, soft light from above, readable at small size. Adult human proportions exactly like the mannequin.
 >
-> KEEP EXACTLY AS IN THE TEMPLATE: the canvas proportions 3:2, the grid, the number of figures, and the position, size, pose, limb placement and facing direction of every single figure. Every walking frame is different on purpose: copy each leg and arm position, never repeat a frame. Do not mirror, move, add, remove or reorder figures. Keep the stools. Where the mannequin aims a weapon, keep it as a compact black blaster rifle of the same size.
+> KEEP EXACTLY AS IN THE TEMPLATE: the canvas proportions 4:3, the grid, the number of figures, and the position, size, pose, limb placement and facing direction of every single figure. Every walking frame is different on purpose: copy each leg and arm position, never repeat a frame. Do not mirror, move, add, remove or reorder figures. Keep the stools. Row 9 shows the character crawling flat on the ground in five directions, then crouching and jumping: keep those poses, do not make them stand. Where the mannequin aims a weapon, keep it as a compact black blaster rifle of the same size.
 >
 > HEADS: every head must stay a flat solid pure green ball #00FF00, same size and place. No face, no hair, no helmet, no hat, no hood.
 >
-> OUTFIT RULES: identical outfit in all 96 figures. The upper garment and the trousers must have clearly different colours. The belt stays at the same height as in the template. The jacket ends at the belt: no long coat, cape, robe or skirt. No backpack. No pink, purple or bright green anywhere.
+> OUTFIT RULES: identical outfit in all 108 figures. The upper garment and the trousers must have clearly different colours. The belt stays at the same height as in the template. The jacket ends at the belt: no long coat, cape, robe or skirt. No backpack. No pink, purple or bright green anywhere.
 >
 > BACKGROUND: one flat pure magenta #FF00FF, edge to edge, also between legs and under arms. No shadows, no floor, no grid lines, no frames, no text, no numbers, no logo.
 >
-> Output one complete image with all 96 figures.
+> Output one complete image with all 108 figures.
 
 ## Polecenie: postać z hełmem albo własną głową
 
@@ -39,6 +39,7 @@ W narzędziu wybierz wtedy Głowa: „własna” i Strój: „cały”.
 
 - Powtarza ten sam krok: `Rows 1–5, columns 1–8 are an 8-frame walk cycle. Redraw them again and copy the exact leg and arm position of every mannequin in the template.`
 - Zmienił układ albo liczbę postaci: nowy czat i jeszcze raz czysty szablon. Nie poprawiaj takiej planszy.
+- Czołgający się wstali albo leżą nieruchomo: `Redraw row 9, columns 1–10 again: the character crawls flat on the belly, one arm reaching forward and the opposite knee pulled up, alternating between the two frames, exactly as in the template.`
 - Dodał twarze: `Replace every head with a flat solid #00FF00 ball, exactly as in the template. Change nothing else.`
 - Tło z cieniem: `Make the background one flat #FF00FF with no shadows. Change nothing else.`
 

@@ -211,10 +211,10 @@ export function brylyGlowy(w, kol, manekin) {
 // Śmigacz na środku pola: dziób i rufa równo od brzegów.
 const PRZESUN = -21, przesun = (B) => B.map((b) => (b.t === 'k' ? { ...b, a: add(b.a, [PRZESUN, 0, 0]), b: add(b.b, [PRZESUN, 0, 0]) } : { ...b, c: add(b.c, [PRZESUN, 0, 0]) }));
 const czekaj = () => new Promise((r) => { const m = new MessageChannel(); m.port1.onmessage = () => { m.port1.close(); r(); }; m.port2.postMessage(0); });   // setTimeout w schowanej karcie czeka po sekundzie
-// Zwraca canvas 1536×1024 z przezroczystym tłem. uzbr: broń także w marszu i na postoju; jakosc: próbek na bok piksela.
+// Zwraca canvas planszy (1536×1024, „Podstawowa” 1536×1152) z przezroczystym tłem. uzbr: broń także w marszu i na postoju; jakosc: próbek na bok piksela.
 export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora === 'szturmowiec' || skora === 'oficer', jakosc = 3, postep = () => {} } = {}) {
   const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], cv = document.createElement('canvas'), zad = [], K = Math.PI / 4;
-  cv.width = 1536; cv.height = 1024; cv.klasy = new Uint8Array(1536 * 1024); const g = cv.getContext('2d');
+  cv.width = 1536; cv.height = pl.rz * pl.pole; cv.klasy = new Uint8Array(1536 * cv.height); const g = cv.getContext('2d');
   if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
   else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
   else for (const [n, z] of PO.uklad(rodzaj)) {
@@ -242,10 +242,10 @@ export function naTle(cv, tlo = [255, 0, 255]) {
 const K5 = ['przodem', 'skos przodem', 'profil', 'skos tyłem', 'tyłem'], K3 = ['przodem', 'profil', 'tyłem'], PISMO = 'system-ui, sans-serif';
 export function opisana(cv, rodzaj) {
   const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, LEW = 270, GORA = 64, w = document.createElement('canvas');
-  w.width = 1536 + LEW; w.height = 1024 + GORA; const g = w.getContext('2d');
+  w.width = 1536 + LEW; w.height = cv.height + GORA; const g = w.getContext('2d');
   g.fillStyle = '#1b2027'; g.fillRect(0, 0, w.width, w.height); g.fillStyle = '#fff'; g.font = `700 24px ${PISMO}`; const tyt = `Plansza „${pl.nazwa}”`, OPX = Math.max(LEW, 32 + g.measureText(tyt).width); g.fillText(tyt, 16, 40);
   g.font = `15px ${PISMO}`; g.fillStyle = '#b8c4d0';
-  g.fillText(`1536 × 1024 px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${rodzaj === 'glowy' ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (rodzaj === 'glowy' ? '' : ' · żółta linia: stopy na ziemi'), OPX, 40);
+  g.fillText(`1536 × ${cv.height} px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${rodzaj === 'glowy' ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (rodzaj === 'glowy' ? '' : ' · żółta linia: stopy na ziemi'), OPX, 40);
   g.save(); g.translate(LEW, GORA);
   for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) { g.fillStyle = (x + y) % 2 ? '#39424d' : '#313944'; g.fillRect(x * R, y * R, R, R); }
   if (rodzaj !== 'glowy') { g.fillStyle = 'rgba(255,210,80,.45)'; for (let y = 0; y < pl.rz; y++) g.fillRect(0, y * R + (rodzaj === 'pojazd' ? PO.POJAZD.stopy : PO.STOPY), 1536, 1); }
@@ -260,11 +260,11 @@ export function opisana(cv, rodzaj) {
     for (let y = 0; y < 8; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
   } else {
     const op = Array.from({ length: pl.rz }, () => new Set());
-    for (const [, z] of PO.uklad(rodzaj)) {
+    for (const [n, z] of PO.uklad(rodzaj)) {
       const krotko = z.opis.split(/, | \(/)[0].replace('osuwa się i ', '');
       for (let q = 0; q < z.kier; q++) { const x = (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)), y = z.rz + (z.rzedami ? q : 0);
-        if (rodzaj === 'podstawowa') { et(x, y, z.rzedami || z.kier === 1 ? krotko : krotko + (z.n === 1 ? ', ' : ' · ') + K3[q]); op[y].add(z.rzedami ? K5[q] : krotko); continue; }
-        et(x, y, z.kier === 1 ? (z.kol ? z.opis : 'skos przodem') : (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.opis); }
+        if (rodzaj === 'podstawowa') { et(x, y, z.rzedami || z.kier === 1 ? krotko : krotko + (z.n === 1 ? ', ' : ' · ') + (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.rzedami ? K5[q] : krotko); continue; }
+        et(x, y, rodzaj === 'walka' && n === 'czolga' ? krotko + ' · ' + K3[q] : z.kier === 1 ? (z.kol ? z.opis : 'skos przodem') : (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.opis); }
     }
     op.forEach((s, y) => { const l = [...s], [t, ...r] = l[0].split(/, | \(/); rzad(y, t, [...r.map((q) => q.replace(')', '')), ...l.slice(1).map((q) => 'oraz ' + q)]); });
   }

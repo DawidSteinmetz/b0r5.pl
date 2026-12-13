@@ -2059,13 +2059,15 @@ function rozstep(z, dt) {
   }
   return 0;
 }
+// Za osłonę: kto będzie tam leżał, ostatnie metry pokonuje na brzuchu.
+const CZOLGA_M = 4.5, czolgaSie = (z) => !!(z.kryje && od.kryj && od.szyk === 'krag' && z.krag && (z.np ?? 0) % 2 && !z.jazda && !z.zdalny && Math.hypot(z.krag[0] - z.x, z.krag[1] - z.y) < CZOLGA_M);
 const OBEJSCIE_Z = [0, 0.45, 0.9, 1.35, 1.8, 2.2];
 function idzKu(z, cx, cy, vmax, dt) {                  // jeden krok szturmowca albo śmigacza; zwraca przebytą drogę
   const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = omijaBryly(z, p.x, p.y, cx, cy);
   let dx = tx - p.x, dy = ty - p.y; const d = Math.hypot(dx, dy); if (d < 1e-6) return 0;
   dx /= d; dy /= d;
   if (!jedzie && d > 1.5 && !(z.luz > 0)) [dx, dy] = odstep(z, dx, dy);
-  const h0 = wysokosc(p.x, p.y), v = Math.min(d, vmax * (!jedzie && h0 < 0 ? 0.55 : 1) * dt), luz = z.luz > 0;
+  const h0 = wysokosc(p.x, p.y), v = Math.min(d, vmax * (!jedzie && h0 < 0 ? 0.55 : 1) * (!jedzie && czolgaSie(z) ? 0.35 : 1) * dt), luz = z.luz > 0;
   const wolne = (x, y) => {
     if (skalaNa(x, y)) return false;
     if (!jedzie) { const h1 = wysokosc(x, y); if ((h1 < -0.8 && h1 < h0) || (h1 - h0) / Math.max(v, 0.01) > 1.6) return false; }
@@ -2163,7 +2165,7 @@ function npcKrokGrupy(dt) {
     if (wIglo(z, dt)) continue;
     const jedzie = !!(z.jazda && z.sm), p = jedzie ? z.sm : z, [tx, ty] = z.m, d = Math.hypot(tx - p.x, ty - p.y); let v = 0;
     if (z.dosc && Math.hypot(z.dosc[0] - tx, z.dosc[1] - ty) > 1) z.dosc = null;                // nowe miejsce: próbuje od nowa
-    if (stoiKazdy || z.dosc) z.rusza = false; else if (d > (wRuchu ? 0.4 : 1.2)) z.rusza = true; else if (d < 0.3) z.rusza = false;
+    if (stoiKazdy || z.dosc) z.rusza = false; else if (d > (wRuchu ? 0.4 : 1.2)) z.rusza = true; else if (d < (czolgaSie(z) ? 0.9 : 0.3)) z.rusza = false;      // na brzuchu nie poprawia się co do centymetra
     const wyszedl = wyjdzZBryly(z, dt) || rozstep(z, dt);
     if (wyszedl) v = wyszedl;
     else if (z.rusza) {
@@ -2746,7 +2748,7 @@ const planszaRoli = (pal, dowodzi, smig) => (dowodzi || pal.glowa !== 'helm' ? '
 const planszaSmigacza = (pal, jezdziec) => { const r = planszaRoli(pal, false, true); return (r !== 'oficer' || !jezdziec) && POSTACIE.ma('zwiadowca', 'pojazd') ? 'zwiadowca' : r; };
 // Zajęcie na postoju: klęczy albo leży na stanowisku, kopie okopy i stawia bazę, skanuje. Zadanie oddziału widać po ludziach.
 function pozaPiechura(z) {
-  if (z.amp >= 0.3) return 'chod';
+  if (z.amp >= 0.3) return !czolgaSie(z) ? 'chod' : z.rusza ? 'czolga' : 'lezy';
   if (z.eweb === 1) return 'celuje_kleczac';
   if (z.kryje && od.kryj && od.szyk === 'krag') return (z.np ?? 0) % 2 ? 'lezy' : 'celuje_kleczac';
   const r = od.faza === 'zadanie' && !z.zdalny ? od.rozkaz?.k : null;
@@ -2758,7 +2760,7 @@ function rysujPiechura(g, x, y, z) {
   const stoi = z.amp < 0.3, kuca = stoi && (z.eweb === 1 || (z.kryje && od.kryj && od.szyk === 'krag'));
   const am = kuca ? 0 : Math.round(Math.max(0, Math.min(1, z.amp)) * 2), fa = am ? Math.floor(((z.krok / (2 * Math.PI)) % 1 + 1) % 1 * 12) : 0;
   const pz = stoi ? Math.round((z.patrz || 0) * 2) / 2 : 0, kier = stoi && z.odwrot ? -z.kier : z.kier, pal = paletaZ(z);
-  if (POSTACIE.rysuj(g, x, y, WZROST_PX, planszaRoli(pal, z.dowodzi, z.sm), { poza: pozaPiechura(z), kat: katPostaci(kier, z.pion || 0), faza: z.krok, t: performance.now() / 1000, ziarno: z.np ?? 0 })) return;
+  if (POSTACIE.rysuj(g, x, y, WZROST_PX, planszaRoli(pal, z.dowodzi, z.sm), { poza: pozaPiechura(z), kat: katPostaci(kier, z.pion || 0), faza: z.krok * (czolgaSie(z) ? 2.4 : 1), t: performance.now() / 1000, ziarno: z.np ?? 0 })) return;
   const pion = am ? z.pion || 0 : 0;                                  // idzie w dół / w górę ekranu: przodem / tyłem
   const kl = (z.rola || '') + '|' + (pal.nar || '') + '|' + kier + '|' + am + '|' + fa + '|' + (kuca ? 'k' : 'c') + pz + '|' + pion;
   let k = KLATKI.get(kl);

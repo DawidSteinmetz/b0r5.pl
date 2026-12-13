@@ -287,6 +287,12 @@ const OBCY = {
     }
     return B;
   } },
+  bith: { szyja: [156, 151, 140, 0.04], bryly(g, H, Q, mowi) {   // wielka łysa czaszka, ogromne czarne oczy, brak nosa, pulchne fałdy nad małymi ustami
+    const s = [156, 151, 140, 0.05], c = [138, 133, 122, 0.05], zr = [30, 26, 22, 0.2], oko = [16, 16, 20, 1], d = mowi ? 1 : 0;
+    const B = [e(g(-1.2, 0, 2.2), OS, H(7.3, 6.5, 6.6), s), k(g(0.8, 0, -0.6), g(2.6, 0, -3.8), 5.3 * Q, 3.8 * Q, s), e(g(4.4, 0, -5.6 - d * 0.5), OS, H(2.6, 2.4, 1.4), s), e(g(6.3, 0, -4.9 - d * 0.3), OS, H(1, 1.5, 0.3 + d * 0.8), mowi ? [96, 26, 28, 0.1] : zr)];
+    for (const r of [-1, 1]) B.push(e(g(4.5, r * 3, 0.3), [[0.87, r * 0.5, 0], [-r * 0.5, 0.87, 0], [0, 0, 1]], H(2, 2.5, 2.2), oko), e(g(4.8, r * 1.9, -3.3), OS, H(2, 1.9, 1.3), s), e(g(-1.2, r * 6, -1), OS, H(1.2, 0.6, 1.5), c));
+    return B;
+  } },
 };
 // Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
 function glowaZPozy([rodzaj, pole, mina], SK = 1, gatunek = '') {

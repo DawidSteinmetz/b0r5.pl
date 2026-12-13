@@ -12,6 +12,15 @@ Jeden układ plansz dla całej gry. Nowa postać to nowe pliki i wpis w spisie, 
 
 Plansze można dorabiać po jednej. Brakującą pozę gra zastępuje najbliższą (klęczenie celowaniem, picie siedzeniem).
 
+## Najszybciej: jedna plansza „Podstawowa”
+
+96 najważniejszych póz na jednej grafice: rzędy 1–5 to pięć kierunków (8 klatek marszu, stoi, celuje stojąc, klęcząc, leżąc), niżej
+mówi, kuca, siedzi przy stole, pracuje przy blacie, siedzi, macha, nasłuchuje, pada. Szablony: `podstawowa-mezczyzna.png`,
+`podstawowa-kobieta.png` (zielona kula, do strojów), `podstawowa-z-glowa.png` (hełm, własna głowa), opis pól `podstawowa-opis.png`.
+Gotowe polecenie i lista strojów: `PROMPT_GEMINI.md`. Narzędzie przyjmuje kilka plików naraz, nazwa pliku to nazwa stroju.
+Pozy spoza niej (kopanie, skaner, skrzynia, granat, picie, podskok) gra zastępuje najbliższą albo bierze z osobnych plansz, gdy
+postać je ma: te mają pierwszeństwo.
+
 ## Co narysować
 
 | Postać | Plansze |
@@ -27,6 +36,7 @@ zmieniają: hełmy, droidy, Gand, postacie jedyne.
 
 | Plansza | Szablon bez głowy | Szablon z głową | Opis pól |
 |---|---|---|---|
+| Podstawowa | `podstawowa-mezczyzna.png`, `podstawowa-kobieta.png` | `podstawowa-z-glowa.png` | `podstawowa-opis.png` |
 | Ruch | `ruch-bez-glowy.png` | `ruch-z-glowa.png` | `ruch-opis.png` |
 | Czynności | `czynnosci-bez-glowy.png` | `czynnosci-z-glowa.png` | `czynnosci-opis.png` |
 | Walka | `walka-bez-glowy.png` | `walka-z-glowa.png` | `walka-opis.png` |
@@ -116,8 +126,10 @@ Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Mas
 - Desant: na śmigaczach jeździ `zwiadowca`. Gdy dostanie planszę „Ruch”, będzie też chodził we własnej zbroi (`planszaRoli`).
 - Plansza „Śmigacz”: 9 kierunków co 22,5° z jeźdźcem i 9 bez, druga strona to odbicie, razem 16 kierunków.
 
+- Pola „Podstawowej” opisuje `PODSTAWOWA` w `postacie.js`. `POSTACIE.uklad(plansza)` daje pozy leżące na planszy.
+
 **Nowa poza w całej grze:** wiersz w `POZY`, ustawienie szkieletu w `narzedzia/postacie/pozy.js`, potem szablony od nowa
-(`szablony.html`) i miary w `miary.js`. Są wolne pola: Walka, rzędy 1–3, kolumny 11–12.
+(`szablony.html`) i miary w `miary.js` (funkcja `miary` na tej samej stronie). Są wolne pola: Walka, rzędy 1–3, kolumny 11–12.
 
 `szablony.html` i `manekin.js` rysują szablony oraz postacie domyślne `szturmowiec`, `oficer` i `cywil`. To moduły, więc strona
 działa z serwera, nie z dysku. Marsz, postój i upadek szturmowca i oficera pochodzą ze starszych grafik (`assets/desant/*_arkusz.png`),

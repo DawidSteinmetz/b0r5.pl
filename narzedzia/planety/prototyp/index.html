@@ -2741,7 +2741,7 @@ const KLATKI = new Map();
 const WZROST_PX = 36;
 POSTACIE.ustawAdres(new URL('../../../assets/postacie/', location.href).href);
 const katPostaci = (kier, pion) => Math.atan2(pion, Math.abs(pion) >= 1 ? 0 : (kier > 0 ? 1 : -1) * (pion ? Math.abs(pion) : 1));   // kier ±1, pion 1: do kamery
-const planszaRoli = (pal, dowodzi, smig) => (dowodzi || pal.glowa !== 'helm' ? 'oficer' : smig && POSTACIE.ma('zwiadowca', 'ruch') ? 'zwiadowca' : 'szturmowiec');
+const planszaRoli = (pal, dowodzi, smig) => (dowodzi || pal.glowa !== 'helm' ? 'oficer' : smig && POSTACIE.maPoze('zwiadowca', 'chod') ? 'zwiadowca' : 'szturmowiec');
 // Na śmigaczu jeździ zwiadowca (scout trooper), pusty śmigacz jest zawsze jego. Pieszo ma własny strój, gdy dostanie planszę „Ruch”.
 const planszaSmigacza = (pal, jezdziec) => { const r = planszaRoli(pal, false, true); return (r !== 'oficer' || !jezdziec) && POSTACIE.ma('zwiadowca', 'pojazd') ? 'zwiadowca' : r; };
 // Zajęcie na postoju: klęczy albo leży na stanowisku, kopie okopy i stawia bazę, skanuje. Zadanie oddziału widać po ludziach.

@@ -6,11 +6,12 @@
 // narzedzia/postacie/index.html. Nowa postać nie wymaga żadnej zmiany w kodzie: wystarczą plansze i wpis w spisie.
 //
 // Plansza to 1536 × 1024 px. Siatka wynika z rodzaju planszy, więc kod nie zna współrzędnych klatek:
-//   ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; pojazd: 6 × 4 pola po 256 px.
+//   podstawowa, ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; pojazd: 6 × 4 pola po 256 px.
 // Stojąca postać ma 96 px wysokości, stopy na y = 104 pola, środek ciała na x = 64. Skosy i profil patrzą w LEWO
 // (w prawo: odbicie). Postać bez własnej głowy ma w polu zieloną kulę; narzędzie wycina ją i zapisuje miejsce głowy.
 globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const PLANSZE = {
+    podstawowa: { nazwa: 'Podstawowa', kol: 12, rz: 8, pole: 128 },
     ruch: { nazwa: 'Ruch', kol: 12, rz: 8, pole: 128 }, czynnosci: { nazwa: 'Czynności', kol: 12, rz: 8, pole: 128 },
     walka: { nazwa: 'Walka', kol: 12, rz: 8, pole: 128 }, pojazd: { nazwa: 'Śmigacz', kol: 6, rz: 4, pole: 256 },
     glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 },
@@ -46,6 +47,16 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     rzuca: { p: 'walka', rz: 6, n: 4, kier: 3, tempo: 5, raz: true, opis: 'rzuca granat', zamiast: ['celuje'] },
     ginie_odrzut: { p: 'walka', rz: 7, n: 12, kier: 1, tempo: 12, raz: true, opis: 'odrzut po trafieniu', zamiast: ['ginie'] },
   };
+  // Plansza „Podstawowa”: 96 najważniejszych póz na jednej grafice. Rzędy 1–5 to pięć kierunków (marsz, stoi, celuje), niżej reszta.
+  // Opis i pozy zastępcze jak w POZY; kl: które klatki pełnej pozy rysuje manekin. Osobne plansze mają pierwszeństwo.
+  const PODSTAWOWA = Object.fromEntries(Object.entries({
+    chod: { rz: 0, n: 8, kier: 5, rzedami: true }, stoi: { rz: 0, kol: 8, n: 1, kier: 5, rzedami: true, kl: [0] },
+    celuje: { rz: 0, kol: 9, n: 1, kier: 5, rzedami: true, kl: [0] }, celuje_kleczac: { rz: 0, kol: 10, n: 1, kier: 5, rzedami: true, kl: [0] }, lezy: { rz: 0, kol: 11, n: 1, kier: 5, rzedami: true, kl: [0] },
+    rozmawia: { rz: 5, n: 2, kier: 3 }, kuca: { rz: 5, kol: 6, n: 2, kier: 3, tempo: 1.6, kl: [1, 3] },
+    siedzi_stol: { rz: 6, n: 2, kier: 3, tempo: 1.6, kl: [1, 3] }, blat: { rz: 6, kol: 6, n: 2, kier: 3, tempo: 1.4, kl: [1, 3] },
+    siedzi: { rz: 7, n: 1, kier: 3, kl: [0] }, wola: { rz: 7, kol: 3, n: 2, kier: 1 }, nasluch: { rz: 7, kol: 5, n: 1, kier: 1, kl: [0] }, ginie: { rz: 7, kol: 6, n: 6, kier: 1, tempo: 5 },
+  }).map(([n, z]) => [n, { ...POZY[n], kol: 0, krok: 0, rzedami: false, ...z, p: 'podstawowa' }]));
+  const uklad = (plansza) => Object.entries(plansza === 'podstawowa' ? PODSTAWOWA : POZY).filter(([, z]) => z.p === plansza);      // pozy leżące na planszy: [nazwa, z]
   // Śmigacz: 9 kierunków co 22,5° od „do kamery” przez lewo do „od kamery”; druga strona to odbicie, razem 16.
   const SMIGACZ = { jazda: 0, pusty: 9, zsiada: 18, wybuch: 21 };
   const KIER3 = [0, 0, 1, 2, 2];                          // 5 kierunków → 3 (skosy do przodu i tyłu)
@@ -65,7 +76,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   // Nazwa postaci to wpis ze spisu albo "góra+dół": dwa ubrania o wspólnych pozach, rysowane jedno na drugim.
   const czesci = (nazwa) => nazwa.split('+');
   const ma = (nazwa, plansza) => czesci(nazwa).every((n) => spis[n] && (!plansza || spis[n].plansze?.[plansza]));
-  const maPoze = (nazwa, poza) => ma(nazwa, POZY[poza]?.p);
+  const gdziePoza = (nazwa, poza) => [POZY[poza], PODSTAWOWA[poza]].find((z) => z && ma(nazwa, z.p)) || null;      // pole z osobnej planszy, bez niej z „Podstawowej”
+  const maPoze = (nazwa, poza) => !!gdziePoza(nazwa, poza);
   // Poza, którą ta postać naprawdę ma: proszona albo pierwsza zastępcza. Null: postać nie ma żadnej.
   function dobierz(nazwa, poza, byly = new Set()) {
     if (maPoze(nazwa, poza)) return poza;
@@ -82,16 +94,16 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   // Numer klatki: chód z fazy kroku (pełny cykl 2π), reszta z czasu t (s). ziarno rozsuwa ludzi w fazie.
   function numer(z, o) {
     if (o.klatka !== undefined) return Math.min(z.n - 1, o.klatka);
-    if (o.faza !== undefined && z === POZY.chod) return Math.floor((((o.faza / (2 * Math.PI)) % 1) + 1) % 1 * z.n) % z.n;
+    if (o.faza !== undefined && z.opis === POZY.chod.opis) return Math.floor((((o.faza / (2 * Math.PI)) % 1) + 1) % 1 * z.n) % z.n;
     if (!z.tempo) return 0;
     const k = ((o.t || 0) + (z.raz ? 0 : (o.ziarno || 0) * 1.37)) * z.tempo;
     return z.raz ? Math.max(0, Math.min(z.n - 1, Math.floor(k))) : Math.floor(((k % z.n) + z.n) % z.n);
   }
-  function pole(poza, kat, o = {}) {                     // [kolumna, rząd, odbicie, kierunek 0–4]
-    const z = POZY[poza], i = numer(z, o), [k5, lewo] = kierunek(kat);
+  function pole(z, kat, o = {}) {                        // z: wiersz POZY albo PODSTAWOWA → [kolumna, rząd, odbicie, kierunek 0–4]
+    const i = numer(z, o), [k5, lewo] = kierunek(kat);
     if (z.kier === 1) return [(z.kol || 0) + i, z.rz, lewo && !!z.odbij, 0];
     const k = z.kier === 3 ? KIER3[k5] : k5, odb = lewo && (z.kier === 3 ? k === 1 : k5 >= 1 && k5 <= 3);
-    return z.rzedami ? [i, z.rz + k, odb, k5] : [(z.kol || 0) + k * (z.krok || z.n) + i, z.rz, odb, z.kier === 3 ? [0, 2, 4][k] : k5];
+    return z.rzedami ? [(z.kol || 0) + i, z.rz + k, odb, k5] : [(z.kol || 0) + k * (z.krok || z.n) + i, z.rz, odb, z.kier === 3 ? [0, 2, 4][k] : k5];
   }
 
   function cien(g, w) { g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(0, 0, w, w * 0.38, 0, 0, 7); g.fill(); }
@@ -101,8 +113,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   function rysuj(g, x, y, h, nazwa, o) {
     const cz = czesci(nazwa), w = spis[cz[0]]; if (!w) return false;
     const poza = o.dokladnie ? (maPoze(nazwa, o.poza) ? o.poza : null) : dobierz(nazwa, o.poza); if (!poza) return false;
-    const pl = POZY[poza].p, obr = cz.map((n) => obraz(n, pl)).reverse(); if (obr.includes(null)) return false;      // od dołu: spodnie, potem góra
-    const [kol, rz, odb, k5] = pole(poza, o.kat ?? Math.PI / 2, o), P = 128, s = h * (w.wys || 1) / WYS;
+    const z = gdziePoza(nazwa, poza), pl = z.p, obr = cz.map((n) => obraz(n, pl)).reverse(); if (obr.includes(null)) return false;      // od dołu: spodnie, potem góra
+    const [kol, rz, odb, k5] = pole(z, o.kat ?? Math.PI / 2, o), P = 128, s = h * (w.wys || 1) / WYS;
     const gl = !w.glowa && w.plansze[pl].g, n = (rz * 12 + kol) * 3;
     g.save(); g.translate(x, y); if (!o.bezCienia) cien(g, h * 0.2);
     if (odb) g.scale(-1, 1);
@@ -140,9 +152,13 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   // narysowane ubrania, szkice z manekina wypadają. Z tych samych kilku plansz powstaje góry × doły różnych ludzi.
   function zestaw(ziarno, plec, dla = '', szkice = true) {
     const wez = (warstwa) => { const l = Object.keys(spis).filter((n) => { const s = spis[n]; return s.warstwa === warstwa && (s.plec || plec) === plec && (s.dla || '') === dla; }).sort(), got = l.filter((n) => !spis[n].szkic); return got.length ? got : szkice ? l : []; };
-    const g = wez('gora'), d = wez('dol'); if (!g.length || !d.length) return null;
-    return g[ziarno % g.length] + '+' + d[Math.floor(ziarno / g.length) % d.length];
+    const g = wez('gora'), dol = wez('dol');
+    for (let i = 0; i < g.length; i++) {                 // dół musi mieć choć jedną planszę wspólną z górą
+      const gora = g[(ziarno + i) % g.length], d = dol.filter((n) => Object.keys(spis[n].plansze).some((p) => spis[gora].plansze[p]));
+      if (d.length) return gora + '+' + d[Math.floor(ziarno / g.length) % d.length];
+    }
+    return null;
   }
-  return { PLANSZE, POZY, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw,
+  return { PLANSZE, POZY, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

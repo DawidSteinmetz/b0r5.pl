@@ -3,7 +3,7 @@
 <style>body{margin:0;background:#14181d;color:#dfe6ee;font:15px system-ui,sans-serif;padding:16px}canvas{max-width:100%;display:block;margin:12px 0}button,select{font:inherit;padding:6px 10px}a{color:#8cd0ff}</style></head>
 <body><h1>Szablony i postacie domyślne</h1>
 <p>Rysuje plansze z manekina 3D. Gotowe szablony leżą w assets/postacie/szablony; ta strona jest potrzebna dopiero po zmianie póz (pozy.js) albo strojów (manekin.js).</p>
-<p><select id="skora"><option value="manekin">manekin</option><option value="cywil">cywil</option><option value="oficer">oficer</option><option value="szturmowiec">szturmowiec</option></select>
+<p><select id="skora"><option value="manekin">manekin</option><option value="wzor_m">wzór stroju, mężczyzna</option><option value="wzor_k">wzór stroju, kobieta</option><option value="cywil">cywil</option><option value="oficer">oficer</option><option value="szturmowiec">szturmowiec</option></select>
 <select id="rodzaj"></select>
 <select id="glowa"><option value="pelna">z głową</option><option value="kula">zielona kula zamiast głowy</option></select>
 <select id="tlo"><option value="opis">opisana</option><option value="magenta">czysta, tło magenta</option><option value="brak">czysta, przezroczysta</option></select>
@@ -21,7 +21,17 @@ window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) =
 };
 // Zestaw z zestawy.js: cała plansza do szablonu oraz góra i dół do gry, cięte według brył, więc bez zgadywania.
 window.zestaw = async (nazwa, rodzaj) => { const c = await plansza(rodzaj, nazwa, { glowa: "kula" }); return { c, magenta: naTle(c) }; };
-window.maska = async (rodzaj) => { const c = await plansza(rodzaj, "ciemna", { glowa: "kula" }), w = document.createElement("canvas"); w.width = 1536; w.height = 1024; const g = w.getContext("2d"), d = g.createImageData(1536, 1024); c.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, 0, 0); return w.toDataURL(); };
+window.maska = async (rodzaj) => { const c = await plansza(rodzaj, "wzor_m", { glowa: "kula" }), w = document.createElement("canvas"); w.width = 1536; w.height = 1024; const g = w.getContext("2d"), d = g.createImageData(1536, 1024); c.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, 0, 0); return w.toDataURL(); };
+// Miary pól do miary.js: ramka manekina i środek ciężkości, null: pole puste.
+window.miary = async (rodzaj) => {
+  const c = await plansza(rodzaj, 'manekin'), R = POSTACIE.PLANSZE[rodzaj].pole, d = c.getContext('2d').getImageData(0, 0, 1536, 1024).data, l = [];
+  for (let ky = 0; ky < 1024; ky += R) for (let kx = 0; kx < 1536; kx += R) {
+    let x0 = R, y0 = R, x1 = -1, y1 = -1, s = 0, ile = 0;
+    for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) if (d[((ky + y) * 1536 + kx + x) * 4 + 3] >= 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); s += x; ile++; }
+    l.push(ile ? [x0, y0, x1, y1, Math.round(s / ile * 10) / 10] : 0);
+  }
+  return JSON.stringify(l);
+};
 $('rysuj').onclick = async () => {
   $('rysuj').disabled = true; $('zapis').removeAttribute('href');
   const c = await zrob($('skora').value, $('rodzaj').value, $('glowa').value, $('tlo').value); $('wynik').replaceChildren(c);

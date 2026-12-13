@@ -18,12 +18,15 @@ canvas{max-width:100%;display:block}#wynik{background:repeating-conic-gradient(#
   <div class="rzad">
     <label>Nazwa postaci<input id="nazwa" list="nazwy" placeholder="np. barmanka" autocomplete="off" spellcheck="false"></label><datalist id="nazwy"></datalist>
     <label>Plansza<select id="rodzaj"></select></label>
-    <label>Głowa<select id="glowa"><option value="1">własna (hełm, droid, postać jedyna)</option><option value="0">zielona kula, głowa z osobnej planszy</option></select></label>
-    <label>Strój<select id="stroj"><option value="caly">cały (płaszcz, suknia, zbroja)</option><option value="dwa">osobno góra i dół, do mieszania</option></select></label>
+    <label>Głowa<select id="glowa"><option value="0">zielona kula, głowa z osobnej planszy</option><option value="1">własna (hełm, droid, postać jedyna)</option></select></label>
+    <label>Strój<select id="stroj"><option value="dwa">osobno góra i dół, do mieszania</option><option value="caly">cały (płaszcz, suknia, zbroja)</option></select></label>
+    <label>Płeć<select id="plec"><option value="m">mężczyzna</option><option value="k">kobieta</option><option value="">dowolna</option></select></label>
+    <label>Kto nosi<select id="dla"><option value="">zwykły gość</option><option value="obsluga">obsługa</option><option value="sprzatacz">sprzątacz</option></select></label>
     <label>Wzrost (człowiek = 1)<input id="wys" type="number" min="0.4" max="1.6" step="0.05" value="1"></label>
   </div>
-  <label id="zrzut" style="margin-top:14px"><input type="file" id="plik" accept="image/*">Upuść tu planszę albo kliknij, żeby wybrać plik</label>
+  <label id="zrzut" style="margin-top:14px"><input type="file" id="plik" accept="image/*" multiple>Upuść tu plansze albo kliknij, żeby wybrać pliki. Kilka naraz: nazwą stroju będzie nazwa pliku.</label>
 </section>
+<section id="seria" hidden><h2 id="seriaStan"></h2><div id="seriaLista"></div></section>
 <div class="dwa" id="po" hidden>
   <section><h2 id="stan"></h2><canvas id="wynik"></canvas><ul id="uwagi"></ul></section>
   <section><h2>Podgląd w ruchu</h2>
@@ -38,7 +41,8 @@ canvas{max-width:100%;display:block}#wynik{background:repeating-conic-gradient(#
 'use strict';
 const $ = (i) => document.getElementById(i), PO = POSTACIE, TEST = '__podglad__'; let w = null, folder = null;
 for (const [k, d] of Object.entries(PO.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, k));
-const nazwaOk = () => $('nazwa').value.trim().toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const czystaNazwa = (t) => t.trim().toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''), nazwaOk = () => czystaNazwa($('nazwa').value);
+let seria = [];                                           // kilka wgranych plansz: [{ n, zrodlo, w }], jedna naraz w podglądzie
 function spisPokaz() {
   const t = document.createElement('table'); t.style.cssText = 'border-collapse:collapse;width:100%'; const R = Object.entries(PO.PLANSZE);
   t.innerHTML = '<tr><th style="text-align:left;padding:6px">Postać</th>' + R.map(([, d]) => `<th style="padding:6px">${d.nazwa}</th>`).join('') + '</tr>';
@@ -46,23 +50,45 @@ function spisPokaz() {
   $('spis').replaceChildren(t); $('nazwy').replaceChildren(...Object.keys(PO.spis).filter((n) => !n.startsWith(TEST)).map((n) => new Option(n)));
   const g = $('czyjaGlowa'), b = g.value; g.replaceChildren(...Object.keys(PO.spis).filter((n) => PO.spis[n].plansze.glowy).map((n) => new Option(n === TEST ? 'wgrywana' : n, n))); if (b) g.value = b;
 }
-$('nazwa').addEventListener('change', () => { const s = PO.spis[nazwaOk()] || PO.spis[nazwaOk() + '_gora']; if (s) { $('stroj').value = s.warstwa ? 'dwa' : 'caly';  $('glowa').value = s.glowa === false ? '0' : '1'; $('wys').value = s.wys ?? 1; } });
+$('nazwa').addEventListener('change', () => { const s = PO.spis[nazwaOk()] || PO.spis[nazwaOk() + '_gora']; if (s) { $('stroj').value = s.warstwa ? 'dwa' : 'caly';  $('glowa').value = s.glowa === false ? '0' : '1'; $('wys').value = s.wys ?? 1; if (s.warstwa) { $('plec').value = s.plec || ''; $('dla').value = s.dla || ''; } } if (biezaca()) { biezaca().n = nazwaOk(); seriaPokaz(); } });
+const biezaca = () => seria.find((q) => q.zrodlo === zrodlo);
+async function wczytajWiele(lista) {
+  const l = [...lista].filter((f) => f.type.startsWith('image/')); if (l.length < 2) { seria = []; seriaPokaz(); wczytaj(l[0]); return; }
+  seria = [];
+  for (const f of l) {
+    const o = new Image(); o.src = URL.createObjectURL(f); try { await o.decode(); } catch (e) { continue; }
+    const n = czystaNazwa(f.name.replace(/\.[^.]+$/, '')).replace(/_(podstawowa|ruch|czynnosci|walka)$/, '') || 'stroj', ile = seria.filter((q) => q.n === n || q.n.startsWith(n + '_')).length;
+    seria.push({ n: ile ? `${n}_${ile + 1}` : n, zrodlo: naPlotno(o) }); URL.revokeObjectURL(o.src);
+  }
+  if (seria.length) pokazZSerii(seria[0]);
+}
+function pokazZSerii(q) { zrodlo = q.zrodlo; $('nazwa').value = q.n; przelicz(); }
+function seriaPokaz() {
+  $('seria').hidden = !seria.length; if (!seria.length) return;
+  const zle = seria.filter((q) => q.w?.uwagi.length).length; $('seriaStan').textContent = `Wgrane stroje: ${seria.length}${zle ? `, do sprawdzenia: ${zle}` : ''}. „Zapisz do gry” zapisze wszystkie.`;
+  $('seriaLista').className = 'rzad'; $('seriaLista').replaceChildren(...seria.map((q) => { const b = document.createElement('button'); b.textContent = `${q.n} · ${q.w ? `${q.w.pola}/${q.w.razem}` : '…'}${q.w?.uwagi.length ? ` · uwagi: ${q.w.uwagi.length}` : ''}`; b.className = q.zrodlo === zrodlo ? 'glowny' : ''; b.onclick = () => pokazZSerii(q); return b; }));
+}
 async function wczytaj(plik) {
   if (!plik || !plik.type.startsWith('image/')) return;
   const o = new Image(); o.src = URL.createObjectURL(plik); try { await o.decode(); } catch (e) { $('stan').textContent = 'Tego pliku nie da się odczytać jako obrazu.'; $('po').hidden = false; return; }
   obraz(o); URL.revokeObjectURL(o.src);
 }
 let zrodlo = null;
+const ustawienia = () => ['rodzaj', 'glowa', 'stroj'].map((i) => $(i).value).join();
 const dzielony = (rodzaj) => $('stroj').value === 'dwa' && rodzaj !== 'glowy' && rodzaj !== 'pojazd';
 function ktory() {                                       // nazwa do rysowania w podglądzie
   if (!w.czesci) return TEST; const p = $('para').value, s = PO.spis[p]; return s ? (s.warstwa === 'gora' ? p + '+' + TEST + 'd' : TEST + 'g+' + p) : TEST + 'g+' + TEST + 'd';
 }
-function obraz(o) {
-  const c = document.createElement('canvas'); c.width = o.naturalWidth || o.width; c.height = o.naturalHeight || o.height; c.getContext('2d').drawImage(o, 0, 0); zrodlo = c; przelicz();
+function naPlotno(o) { const c = document.createElement('canvas'); c.width = o.naturalWidth || o.width; c.height = o.naturalHeight || o.height; c.getContext('2d').drawImage(o, 0, 0); return c; }
+function obraz(o) { zrodlo = naPlotno(o); przelicz(); }
+function policz(z) {                                     // plansza gotowa do gry według wybranych ustawień
+  const rodzaj = $('rodzaj').value, pelna = $('glowa').value === '1', q = { ...IMPORT.plansza(z, rodzaj, pelna), rodzaj, pelna };
+  q.czesci = dzielony(rodzaj) ? IMPORT.podziel(q.plansza, rodzaj) : null; return q;
 }
 function przelicz() {
   if (!zrodlo) return;
-  const rodzaj = $('rodzaj').value, pelna = $('glowa').value === '1'; w = { ...IMPORT.plansza(zrodlo, rodzaj, pelna), rodzaj, pelna };
+  for (const q of seria) if (!q.w || q.w.klucz !== ustawienia()) { q.w = policz(q.zrodlo); q.w.klucz = ustawienia(); }
+  w = biezaca()?.w || policz(zrodlo); seriaPokaz(); const { rodzaj, pelna } = w;
   const c = $('wynik'), g = c.getContext('2d'), pl = PO.PLANSZE[rodzaj]; c.width = 1536; c.height = 1024; g.drawImage(w.plansza, 0, 0);
   g.strokeStyle = 'rgba(255,255,255,.14)'; for (let x = 0; x <= 1536; x += pl.pole) g.strokeRect(x, 0, 0, 1024); for (let y = 0; y <= 1024; y += pl.pole) g.strokeRect(0, y, 1536, 0);
   g.lineWidth = 3; g.strokeStyle = '#ffb04a'; for (const [, , n] of w.uwagi) if (n !== undefined) g.strokeRect((n % pl.kol) * pl.pole + 2, Math.floor(n / pl.kol) * pl.pole + 2, pl.pole - 4, pl.pole - 4);
@@ -71,7 +97,7 @@ function przelicz() {
   $('uwagi').replaceChildren(...w.uwagi.map(([, t]) => Object.assign(document.createElement('li'), { textContent: t })));
   PO.spis[TEST] = { wys: 1, glowa: pelna, plansze: { [rodzaj]: { img: w.plansza, g: w.g } } };
   const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
-  w.czesci = dzielony(rodzaj) ? IMPORT.podziel(w.plansza, rodzaj) : null; $('lZ').hidden = !w.czesci;
+  $('lZ').hidden = !w.czesci;
   delete PO.spis[TEST + 'g']; delete PO.spis[TEST + 'd'];
   if (w.czesci) {                                        // podgląd: wgrywany strój składa się z części, każdą można zamienić na inną ze spisu
     PO.spis[TEST + 'g'] = { wys: 1, glowa: pelna, plansze: { [rodzaj]: { img: w.czesci.gora, g: w.g } } }; PO.spis[TEST + 'd'] = { wys: 1, plansze: { [rodzaj]: { img: w.czesci.dol } } };
@@ -95,14 +121,16 @@ function klatka(t) {
 requestAnimationFrame(klatka);
 // Zapis: spis i plansza webp. „Zapisz do gry” pisze wprost do wskazanego folderu assets/postacie, „Pobierz” daje pliki do ręki.
 async function pliki() {
-  const n = nazwaOk().replace(/_(gora|dol)$/, ''); if (!n) { $('zapisano').textContent = 'Wpisz nazwę postaci.'; $('nazwa').focus(); return null; }
   const webp = (c) => new Promise((r) => c.toBlob(r, 'image/webp', 0.92)), l = [];
+  const doZapisu = seria.length ? seria : [{ n: nazwaOk(), w }];
+  for (const { n: n0, w } of doZapisu) {
+  const n = n0.replace(/_(gora|dol)$/, ''); if (!n) { $('zapisano').textContent = 'Wpisz nazwę postaci.'; $('nazwa').focus(); return null; }
   for (const [kto, c, warstwa] of w.czesci ? [[n + '_gora', w.czesci.gora, 'gora'], [n + '_dol', w.czesci.dol, 'dol']] : [[n, w.plansza, '']]) {
     const b = await webp(c); if (!b || b.type !== 'image/webp') { $('zapisano').textContent = 'Ta przeglądarka nie zapisuje WebP. Użyj Chrome albo Edge.'; return null; }
     const s = PO.spis[kto] || { plansze: {} }, plik = `${kto}/${w.rodzaj}.webp`, st = s.plansze[w.rodzaj]; s.wys = Number($('wys').value) || 1; if (w.rodzaj !== 'glowy' && w.rodzaj !== 'pojazd') s.glowa = warstwa === 'dol' ? false : w.pelna;
-    if (warstwa) { s.warstwa = warstwa; if (s.szkic) { s.szkic = s.szkic.filter((k) => k !== w.rodzaj); if (!s.szkic.length) delete s.szkic; } }       // prawdziwy rysunek zastępuje szkic, plansza po planszy
-    s.plansze[w.rodzaj] = { plik, v: (st?.v || 0) + 1, ...(w.g && warstwa !== 'dol' ? { g: w.g } : {}) }; PO.dodaj({ [kto]: s }); l.push({ n: kto, plik, b });
-  }
+    if (warstwa) { s.warstwa = warstwa; for (const k of ['plec', 'dla']) if ($(k).value) s[k] = $(k).value; else delete s[k]; if (s.szkic && w.rodzaj === 'podstawowa') { for (const k of s.szkic) delete s.plansze[k]; delete s.szkic; } if (s.szkic) { s.szkic = s.szkic.filter((k) => k !== w.rodzaj); if (!s.szkic.length) delete s.szkic; } }       // prawdziwy rysunek zastępuje szkic, plansza po planszy
+    s.plansze[w.rodzaj] = { plik, v: (st?.v || 0) + 1, ...(w.g && warstwa !== 'dol' ? { g: w.g } : {}) }; PO.dodaj({ [kto]: s }); l.push({ n: kto, plik, b, rodzaj: w.rodzaj });
+  } }
   return { l, js: new Blob([IMPORT.spisJs(Object.fromEntries(Object.entries(PO.spis).filter(([k]) => !k.startsWith(TEST))))], { type: 'text/javascript' }) };
 }
 $('zapisz').hidden = !window.showDirectoryPicker; if ($('zapisz').hidden) $('pobierz').className = 'glowny';
@@ -111,7 +139,7 @@ $('zapisz').addEventListener('click', async () => {
     folder ||= await showDirectoryPicker({ id: 'postacie', mode: 'readwrite' }); if (folder.name !== 'postacie') { $('zapisano').textContent = `Wskazano folder „${folder.name}”. Wskaż assets/postacie.`; folder = null; return; }
     const p = await pliki(); if (!p) return;
     const pisz = async (kat, nazwa, b) => { const f = await (await kat.getFileHandle(nazwa, { create: true })).createWritable(); await f.write(b); await f.close(); };
-    for (const q of p.l) await pisz(await folder.getDirectoryHandle(q.n, { create: true }), w.rodzaj + '.webp', q.b); await pisz(folder, 'spis.js', p.js);
+    for (const q of p.l) await pisz(await folder.getDirectoryHandle(q.n, { create: true }), q.rodzaj + '.webp', q.b); await pisz(folder, 'spis.js', p.js);
     $('zapisano').textContent = `Zapisano w assets/postacie: ${p.l.map((q) => q.plik).join(', ')} i spis.js.`; spisPokaz();
   } catch (e) { if (e.name !== 'AbortError') { folder = null; $('zapisano').textContent = 'Nie zapisano: ' + e.message; } }
 });
@@ -119,8 +147,8 @@ $('pobierz').addEventListener('click', async () => {
   const p = await pliki(); if (!p) return; const daj = (b, n) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   p.l.forEach((q, i) => setTimeout(() => daj(q.b, p.l.length > 1 ? q.plik.replace('/', '__') : w.rodzaj + '.webp'), i * 400)); setTimeout(() => daj(p.js, 'spis.js'), p.l.length * 400); $('zapisano').textContent = `Wgraj do assets/postacie: ${p.l.map((q) => q.plik).join(', ')} oraz spis.js.`; spisPokaz();
 });
-$('plik').addEventListener('change', (e) => { wczytaj(e.target.files[0]); e.target.value = ''; });
+$('plik').addEventListener('change', (e) => { const l = [...e.target.files]; e.target.value = ''; wczytajWiele(l); });
 for (const i of ['rodzaj', 'glowa', 'stroj']) $(i).addEventListener('change', przelicz);
-const z = $('zrzut'); for (const n of ['dragover', 'dragleave', 'drop']) addEventListener(n, (e) => { e.preventDefault(); z.classList.toggle('nad', n === 'dragover'); if (n === 'drop') wczytaj(e.dataTransfer.files[0]); });
+const z = $('zrzut'); for (const n of ['dragover', 'dragleave', 'drop']) addEventListener(n, (e) => { e.preventDefault(); z.classList.toggle('nad', n === 'dragover'); if (n === 'drop') wczytajWiele(e.dataTransfer.files); });
 spisPokaz(); IMPORT.gotowe.then(przelicz);
 </script></body></html>

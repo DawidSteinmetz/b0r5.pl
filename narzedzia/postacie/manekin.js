@@ -20,6 +20,8 @@ const PAL = {
   cywil: { kurtka: [108, 84, 62, 0.06], klapa: [84, 64, 46, 0.06], koszula: [172, 164, 146, 0.05], spodnie: [62, 66, 76, 0.05], buty: [40, 33, 29, 0.3], pas: [54, 42, 33, 0.2], skora: [198, 156, 120, 0.1] },
   oficer: { kurtka: [84, 92, 62, 0.06], klapa: [74, 81, 54, 0.06], koszula: [74, 81, 54, 0.06], spodnie: [76, 84, 58, 0.05], buty: [24, 24, 26, 0.5], pas: [26, 26, 28, 0.4], skora: [198, 156, 120, 0.1], czapka: [74, 81, 54, 0.06] },
   szturmowiec: { plyta: [232, 236, 240, 0.55], spod: [30, 32, 37, 0.2], ciemne: [16, 17, 20, 0.6], szary: [128, 136, 146, 0.2] },
+  // Szare wzory „Podstawowej”: jasna góra, ciemny dół, wyraźny pas. Kobieta ma węższe barki i talię.
+  ...Object.fromEntries(['m', 'k'].map((plec) => ['wzor_' + plec, { plec, kroj: 'koszula', kurtka: [196, 200, 206, 0.1], klapa: [170, 175, 182, 0.1], koszula: [196, 200, 206, 0.1], spodnie: [92, 102, 118, 0.08], buty: [40, 42, 48, 0.3], pas: [58, 62, 70, 0.3], skora: [150, 150, 152, 0.1] }])),
   ...Object.fromEntries(Object.entries(ZESTAWY).map(([n, z]) => [n, { ...z, buty: z.obuwie, niskie: z.buty === 'niskie' }])),
 };
 const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 0, 0];
@@ -215,11 +217,11 @@ export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora ===
   cv.width = 1536; cv.height = 1024; cv.klasy = new Uint8Array(1536 * 1024); const g = cv.getContext('2d');
   if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
   else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
-  else for (const [n, z] of Object.entries(PO.POZY)) {
-    if (z.p !== rodzaj) continue;
+  else for (const [n, z] of PO.uklad(rodzaj)) {
     for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
       const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;                                              // jeden widok: śmierć skosem, reszta przodem
-      zad.push([z.rzedami ? i : (z.kol || 0) + q * (z.krok || z.n) + i, z.rz + (z.rzedami ? q : 0), () => rysujBryly(bryly(poza(n, i, z.n, uzbr), skora, glowa), Math.PI / 2 + kier * K, 128, 128, PO.SRODEK, PO.STOPY, jakosc)]);
+      const f = z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n];
+      zad.push([(z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i, z.rz + (z.rzedami ? q : 0), () => rysujBryly(bryly(poza(n, ...f, uzbr), skora, glowa), Math.PI / 2 + kier * K, 128, 128, PO.SRODEK, PO.STOPY, jakosc)]);
     }
   }
   let t = performance.now();
@@ -241,9 +243,9 @@ const K5 = ['przodem', 'skos przodem', 'profil', 'skos tyłem', 'tyłem'], K3 = 
 export function opisana(cv, rodzaj) {
   const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, LEW = 270, GORA = 64, w = document.createElement('canvas');
   w.width = 1536 + LEW; w.height = 1024 + GORA; const g = w.getContext('2d');
-  g.fillStyle = '#1b2027'; g.fillRect(0, 0, w.width, w.height); g.fillStyle = '#fff'; g.font = `700 24px ${PISMO}`; g.fillText(`Plansza „${pl.nazwa}”`, 16, 40);
+  g.fillStyle = '#1b2027'; g.fillRect(0, 0, w.width, w.height); g.fillStyle = '#fff'; g.font = `700 24px ${PISMO}`; const tyt = `Plansza „${pl.nazwa}”`, OPX = Math.max(LEW, 32 + g.measureText(tyt).width); g.fillText(tyt, 16, 40);
   g.font = `15px ${PISMO}`; g.fillStyle = '#b8c4d0';
-  g.fillText(`1536 × 1024 px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${rodzaj === 'glowy' ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (rodzaj === 'glowy' ? '' : ' · żółta linia: stopy na ziemi'), LEW, 40);
+  g.fillText(`1536 × 1024 px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${rodzaj === 'glowy' ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (rodzaj === 'glowy' ? '' : ' · żółta linia: stopy na ziemi'), OPX, 40);
   g.save(); g.translate(LEW, GORA);
   for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) { g.fillStyle = (x + y) % 2 ? '#39424d' : '#313944'; g.fillRect(x * R, y * R, R, R); }
   if (rodzaj !== 'glowy') { g.fillStyle = 'rgba(255,210,80,.45)'; for (let y = 0; y < pl.rz; y++) g.fillRect(0, y * R + (rodzaj === 'pojazd' ? PO.POJAZD.stopy : PO.STOPY), 1536, 1); }
@@ -258,9 +260,11 @@ export function opisana(cv, rodzaj) {
     for (let y = 0; y < 8; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
   } else {
     const op = Array.from({ length: pl.rz }, () => new Set());
-    for (const z of Object.values(PO.POZY)) {
-      if (z.p !== rodzaj) continue;
-      for (let q = 0; q < z.kier; q++) { const x = z.rzedami ? 0 : (z.kol || 0) + q * (z.krok || z.n), y = z.rz + (z.rzedami ? q : 0); et(x, y, z.kier === 1 ? (z.kol ? z.opis : 'skos przodem') : (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.opis); }
+    for (const [, z] of PO.uklad(rodzaj)) {
+      const krotko = z.opis.split(/, | \(/)[0].replace('osuwa się i ', '');
+      for (let q = 0; q < z.kier; q++) { const x = (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)), y = z.rz + (z.rzedami ? q : 0);
+        if (rodzaj === 'podstawowa') { et(x, y, z.rzedami || z.kier === 1 ? krotko : krotko + (z.n === 1 ? ', ' : ' · ') + K3[q]); op[y].add(z.rzedami ? K5[q] : krotko); continue; }
+        et(x, y, z.kier === 1 ? (z.kol ? z.opis : 'skos przodem') : (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.opis); }
     }
     op.forEach((s, y) => { const l = [...s], [t, ...r] = l[0].split(/, | \(/); rzad(y, t, [...r.map((q) => q.replace(')', '')), ...l.slice(1).map((q) => 'oraz ' + q)]); });
   }

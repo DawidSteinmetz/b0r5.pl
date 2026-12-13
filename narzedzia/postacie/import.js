@@ -13,6 +13,13 @@ globalThis.IMPORT = (() => {
     const p = d.data, N = w * h; let puste = 0;
     for (let i = 3; i < p.length; i += 4) if (p[i] < 16) puste++;
     if (puste > N * 0.15) return 'przezroczyste';
+    // Wąska ramka na brzegu obrazu (do 8 px, inny kolor niż tło 12 px dalej): zamalowana tłem, żeby nie skleiła postaci.
+    { const s = [[], [], []], daj = (x, y) => { const i = (y * w + x) * 4; for (let c = 0; c < 3; c++) s[c].push(p[i + c]); }; for (let x = 12; x < w - 12; x += 3) { daj(x, 12); daj(x, h - 13); } for (let y = 12; y < h - 12; y += 3) { daj(12, y); daj(w - 13, y); }
+      const t = s.map(mediana), inny = (i) => Math.hypot(p[i] - t[0], p[i + 1] - t[1], p[i + 2] - t[2]) > 60;
+      if (Math.max(...t) - Math.min(...t) > 90) for (const [ile, dl, gdzie] of [[w, h, (k, q) => q * w + k], [w, h, (k, q) => q * w + w - 1 - k], [h, w, (k, q) => k * w + q], [h, w, (k, q) => (h - 1 - k) * w + q]]) for (let k = 0; k < Math.min(8, ile); k++) {
+        let n = 0; for (let q = 0; q < dl; q++) if (inny(gdzie(k, q) * 4)) n++; if (n < dl * 0.7) break;
+        for (let m = k; m <= k + 10; m++) for (let q = 0; q < dl; q++) { const i = gdzie(m, q) * 4; for (let c = 0; c < 3; c++) p[i + c] = t[c]; }
+      } }
     const br = [[], [], []], wez = (x, y) => { const i = (y * w + x) * 4; for (let c = 0; c < 3; c++) br[c].push(p[i + c]); };
     for (let x = 0; x < w; x += 4) { wez(x, 0); wez(x, 1); wez(x, h - 1); } for (let y = 0; y < h; y += 4) { wez(0, y); wez(w - 1, y); }
     const t = br.map(mediana), nas = Math.max(...t) - Math.min(...t) > 90, magenta = nas && t[0] > 140 && t[2] > 140 && t[1] < 110;
@@ -25,7 +32,8 @@ globalThis.IMPORT = (() => {
         let a = Math.max(0, Math.min(1, (roz(i) - A) / (B - A)));
         if (magenta) {                                    // brzeg zabarwiony tłem: odjęcie różowej domieszki
           const dom = Math.min(p[i], p[i + 2]) - p[i + 1];
-          if (dom > 24 && a < 1) { a = Math.min(a, 1 - Math.max(0, dom - 24) / 231); p[i] = Math.min(p[i], p[i + 1] + 24); p[i + 2] = Math.min(p[i + 2], p[i + 1] + 24); }
+          // Pełna magenta zmieszana z ciemnym ubraniem (szpara między nogami, pod ramieniem) też jest tłem, choć leży daleko od brzegu.
+          if (dom > 24) { a = Math.min(a, 1 - Math.max(0, dom - 24) / (a < 1 ? 231 : 130)); p[i] = Math.min(p[i], p[i + 1] + 24); p[i + 2] = Math.min(p[i + 2], p[i + 1] + 24); }
         }
         p[i + 3] = Math.round(255 * a);
       }
@@ -127,6 +135,12 @@ globalThis.IMPORT = (() => {
 
     // Plama należy do pola, w którym leży jej środek. Plama na kilka pól to zetknięte postacie: dzielimy ją na granicach pól.
     const [et, lista] = plamy(p, SZER, WYS), nrPola = (x, y) => Math.min(pl.rz - 1, Math.max(0, Math.floor(y / R))) * pl.kol + Math.min(pl.kol - 1, Math.max(0, Math.floor(x / R)));
+    // Aplikacja Gemini stawia w prawym dolnym rogu znak (gwiazdkę). Osobna, mała plama w tym miejscu wypada razem z brzegiem.
+    const rog = lista.filter((q) => q && q.sx / q.ile > SZER - 128 && q.sy / q.ile > WYS - 128), najw = Math.max(0, ...rog.map((q) => q.ile));
+    for (const q of rog) if (q.ile < najw * 0.6 && q.sy / q.ile < WYS - 24 && q.sx / q.ile > SZER - 115 && q.x1 - q.x0 < 80 && q.y1 - q.y0 < 80) {
+      for (let y = Math.max(0, q.y0 - 6); y <= Math.min(WYS - 1, q.y1 + 6); y++) for (let x = Math.max(0, q.x0 - 6); x <= Math.min(SZER - 1, q.x1 + 6); x++) { const i = y * SZER + x; if (!et[i] || et[i] === q.n) { p[i * 4 + 3] = 0; et[i] = 0; } }
+      lista[q.n] = null;
+    }
     const pole = new Int32Array(lista.length).fill(-1), zlane = new Set();
     for (const q of lista) {
       if (!q || q.ile < 14) continue;
@@ -159,7 +173,10 @@ globalThis.IMPORT = (() => {
       if (q.gn > 12) { gx = q.gx / q.gn; gy = q.gy / q.gn; zr = Math.max(Math.sqrt(q.gn / Math.PI), (q.gx1 - q.gx0 + 1) / 2, (q.gy1 - q.gy0 + 1) / 2); gx = (gx + (q.gx0 + q.gx1) / 2) / 2; gy = (gy + (q.gy0 + q.gy1) / 2) / 2; }
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const X = q.x0 - 1 + x, Y = q.y0 - 1 + y, i = Y * SZER + X; if (X < 0 || Y < 0 || X >= SZER || Y >= WYS || czyje[i] !== n) continue;
-        const j = (y * w + x) * 4; let a = p[i * 4 + 3], gr = p[i * 4 + 1]; const rb = Math.max(p[i * 4], p[i * 4 + 2]);
+        const j = (y * w + x) * 4; let a = p[i * 4 + 3]; const odk = zr ? Math.hypot(X - gx, Y - gy) : 0;
+        // obwódka kuli: zieleń zmieszana z tłem jest szara; wypada, gdy tuż za nią jest już tylko tło (kołnierz i dłoń zostają)
+        if (zr && odk > zr - 3 && odk < zr + 3) { const s = (zr + 5) / odk, ii = Math.round(gy + (Y - gy) * s) * SZER + Math.round(gx + (X - gx) * s); if (!(p[ii * 4 + 3] >= 60)) a = 0; }
+        let gr = p[i * 4 + 1]; const rb = Math.max(p[i * 4], p[i * 4 + 2]);
         if (zr && Math.hypot(X - gx, Y - gy) < zr + 3 && gr - rb > 14) { a = Math.round(a * Math.max(0, 1 - (gr - rb - 14) / 50)); gr = rb; }   // kula głowy i jej zielony brzeg
         td.data[j] = p[i * 4]; td.data[j + 1] = gr; td.data[j + 2] = p[i * 4 + 2]; td.data[j + 3] = a;
       }
@@ -228,9 +245,8 @@ globalThis.IMPORT = (() => {
   // Która poza, kierunek i klatka leży w polu n.
   function gdzie(rodzaj, n) {
     const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], x = n % pl.kol, y = Math.floor(n / pl.kol);
-    for (const [nazwa, z] of Object.entries(PO.POZY)) {
-      if (z.p !== rodzaj) continue;
-      for (let q = 0; q < z.kier; q++) { const x0 = z.rzedami ? 0 : (z.kol || 0) + q * (z.krok || z.n), y0 = z.rz + (z.rzedami ? q : 0); if (y === y0 && x >= x0 && x < x0 + z.n) return { nazwa, z, q, i: x - x0, x0 }; }
+    for (const [nazwa, z] of PO.uklad(rodzaj)) {
+      for (let q = 0; q < z.kier; q++) { const x0 = (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)), y0 = z.rz + (z.rzedami ? q : 0); if (y === y0 && x >= x0 && x < x0 + z.n) return { nazwa, z, q, i: x - x0, x0 }; }
     }
     return null;
   }

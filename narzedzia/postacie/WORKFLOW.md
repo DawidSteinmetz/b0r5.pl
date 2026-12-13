@@ -20,6 +20,7 @@ mówi, kuca, siedzi przy stole, pracuje przy blacie, siedzi, macha, nasłuchuje,
 Gotowe polecenie i lista strojów: `PROMPT_GEMINI.md`. Narzędzie przyjmuje kilka plików naraz, nazwa pliku to nazwa stroju.
 Pozy spoza niej (kopanie, skaner, skrzynia, granat, picie) gra zastępuje najbliższą albo bierze z osobnych plansz, gdy
 postać je ma: te mają pierwszeństwo. Starsza wersja 12 × 8 (3 : 2) też się wgra, tylko bez czołgania i podskoku.
+Kwadratowa plansza z Gemini (12 × 10, profil dwa razy) też przejdzie: narzędzie samo przekłada ją na 12 × 9 (`zKwadratu` w `import.js`).
 
 ## Co narysować
 

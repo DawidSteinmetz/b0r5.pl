@@ -27,28 +27,20 @@ globalThis.IMPORT = (() => {
     const odstaje = br[0].filter((_, i) => Math.hypot(br[0][i] - t[0], br[1][i] - t[1], br[2][i] - t[2]) > 60).length / br[0].length;
     if (odstaje > 0.12) uwagi.push(['tło', 'Tło nie jest jednolite. Wygeneruj planszę na gładkiej magencie (#FF00FF) albo z przezroczystym tłem.']);
     const A = nas ? 70 : 22, B = nas ? 170 : 60;
-    if (nas) {
-      for (let i = 0; i < p.length; i += 4) {
-        let a = Math.max(0, Math.min(1, (roz(i) - A) / (B - A)));
-        if (magenta) {                                    // brzeg zabarwiony tłem: odjęcie różowej domieszki
-          const dom = Math.min(p[i], p[i + 2]) - p[i + 1];
-          // Pełna magenta zmieszana z ciemnym ubraniem (szpara między nogami, pod ramieniem) też jest tłem, choć leży daleko od brzegu.
-          if (dom > 24) { a = Math.min(a, 1 - Math.max(0, dom - 24) / (a < 1 ? 231 : 130)); p[i] = Math.min(p[i], p[i + 1] + 24); p[i + 2] = Math.min(p[i + 2], p[i + 1] + 24); }
-        }
-        p[i + 3] = Math.round(255 * a);
+    if (magenta) {
+      // Piksel brzegu to mieszanka postaci i tła. Udział tła widać po różowej domieszce (tyle, o ile czerwień i błękit górują nad
+      // zielenią), więc odejmujemy dokładnie tyle koloru tła: skóra przy brzegu zostaje skórą, a ciemny but nie dostaje obwódki.
+      const pelnia = Math.min(t[0], t[2]) - t[1], udzial = new Float32Array(N), od = new Uint8Array(N).fill(9); let brzeg = [];
+      for (let i = 0; i < N; i++) { const q = i * 4; udzial[i] = Math.max(0, Math.min(1, (Math.min(p[q], p[q + 2]) - p[q + 1]) / pelnia)); if (udzial[i] > 0.5) { od[i] = 0; brzeg.push(i); } }
+      for (let k = 1; k <= 4; k++) { const dalej = []; for (const i of brzeg) for (const j of [i % w ? i - 1 : -1, (i + 1) % w ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < N && od[j] === 9) { od[j] = k; dalej.push(j); } brzeg = dalej; }
+      for (let i = 0; i < N; i++) {
+        const q = i * 4, u = udzial[i]; if (u > 0.85) { p[q + 3] = 0; continue; }
+        if (u > 0.02) for (let c = 0; c < 3; c++) p[q + c] = Math.max(0, Math.min(255, (p[q + c] - u * t[c]) / (1 - u)));
+        // W głębi sylwetki domieszka to tylko kolor rozlany przez kompresję (albo fioletowawy materiał), nie prześwit.
+        p[q + 3] = od[i] > 3 ? 255 : Math.round(255 * Math.max(0, Math.min(1, (1 - u - 0.2) / 0.65)));
       }
-      // JPEG i skalowanie rozlewają kolor tła do środka sylwetki: im bliżej tła, tym mocniej odjęta różowa domieszka.
-      if (magenta) {
-        let brzeg = []; const od = new Uint8Array(N); for (let i = 0; i < N; i++) if (p[i * 4 + 3] < 30) { od[i] = 1; brzeg.push(i); }
-        for (const sila of [1, 1, 0.85, 0.6, 0.35]) {
-          const dalej = [];
-          for (const i of brzeg) for (const j of [i % w ? i - 1 : -1, (i + 1) % w ? i + 1 : -1, i - w, i + w]) {
-            if (j < 0 || j >= N || od[j]) continue; od[j] = 1; dalej.push(j);
-            const q = j * 4, dom = Math.min(p[q], p[q + 2]) - p[q + 1] - 4; if (dom > 0) { p[q] -= dom * sila; p[q + 2] -= dom * sila; }
-          }
-          brzeg = dalej;
-        }
-      }
+    } else if (nas) {
+      for (let i = 0; i < p.length; i += 4) p[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (roz(i) - A) / (B - A))));
     } else {
       const stos = [], byl = new Uint8Array(N), dod = (x, y) => { const i = y * w + x; if (x >= 0 && y >= 0 && x < w && y < h && !byl[i] && roz(i * 4) < B) { byl[i] = 1; stos.push(i); } };
       for (let x = 0; x < w; x++) { dod(x, 0); dod(x, h - 1); } for (let y = 0; y < h; y++) { dod(0, y); dod(w - 1, y); }
@@ -125,11 +117,26 @@ globalThis.IMPORT = (() => {
     return [et, l];
   }
 
+  // Gemini oddaje „Podstawową” także jako kwadrat z 10 rzędami: profil (rząd 3) jest w nim dwa razy. Przekładamy pola na 12 × 9 i omijamy
+  // stałe pomyłki tego układu: plecak w krokach 4–6 profilu (biorą je kroki drugiej nogi, z boku takie same) i blat, gdzie druga klatka
+  // jest już tyłem, a dwie ostatnie przodem. Pole docelowe → [kolumna, rząd] w kwadracie.
+  const KWADRAT = { 27: [7, 2], 28: [0, 2], 29: [1, 2], 79: [6, 7], 82: [7, 7], 83: [7, 7] };
+  function zKwadratu(obraz, pl, w0, h0) {
+    const R = pl.pole, c = plotno(SZER, wysPl(pl)), g = c.getContext('2d'), pw = w0 / 12, ph = h0 / 10, s = R / ph, t = plotno(1, 1), tg = t.getContext('2d');
+    tg.drawImage(obraz, 4, 4, 1, 1, 0, 0, 1, 1); const b = tg.getImageData(0, 0, 1, 1).data; g.fillStyle = `rgba(${b[0]},${b[1]},${b[2]},${b[3] / 255})`; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high';
+    for (let n = 0; n < pl.kol * pl.rz; n++) {
+      const x = n % pl.kol, y = Math.floor(n / pl.kol), [k, r] = KWADRAT[n] || [x, y < 3 ? y : y + 1];
+      g.drawImage(obraz, k * pw, r * ph, pw, ph, x * R + (R - pw * s) / 2, y * R, pw * s, R);
+    }
+    return c;
+  }
+
   // obraz: Image albo canvas. rodzaj: plansza z POSTACIE.PLANSZE. pelna: postać ma własną głowę.
   function plansza(obraz, rodzaj, pelna = true) {
     const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), wz = globalThis.MIARY[rodzaj], uwagi = [];
     let w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
     const czysta = zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
+    if (!czysta && rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1) < 0.04) { obraz = zKwadratu(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; uwagi.push(['format', 'Kwadratowa plansza, 12 × 10: pominięty drugi rząd profilu, trzy kroki profilu i blat złożone z sąsiednich klatek.']); }
     // Pierwsza wersja „Podstawowej” miała 8 rzędów (3 : 2): trafia na górę, a pozy z dziewiątego rzędu dostają najbliższe zastępcze.
     const stara = rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1.5) < 0.06, DOL = stara ? 1024 : WYS;
     if (stara) uwagi.push(['format', 'Starsza plansza, 12 × 8: bez czołgania i podskoku. Zamiast nich będzie leżenie i postój.']);

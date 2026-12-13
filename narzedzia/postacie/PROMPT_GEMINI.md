@@ -41,6 +41,8 @@ W narzędziu wybierz wtedy Głowa: „własna” i Strój: „cały”.
 - Zmienił układ albo liczbę postaci: nowy czat i jeszcze raz czysty szablon. Nie poprawiaj takiej planszy.
 - Czołgający się wstali albo leżą nieruchomo: `Redraw row 9, columns 1–10 again: the character crawls flat on the belly, one arm reaching forward and the opposite knee pulled up, alternating between the two frames, exactly as in the template.`
 - Dodał twarze: `Replace every head with a flat solid #00FF00 ball, exactly as in the template. Change nothing else.`
+- Kwadratowy obraz albo dodatkowy rząd: `The sheet must be 4:3 with exactly 12 columns and 9 rows. Row 3 is the left profile and appears only once. Do not add or repeat rows.`
+- Plecak, czapka albo hełm tylko w części klatek: `The outfit must be identical in all 108 figures: no backpack, no hat and no helmet in any frame.`
 - Tło z cieniem: `Make the background one flat #FF00FF with no shadows. Change nothing else.`
 
 ## Stroje do wklejenia w nawias

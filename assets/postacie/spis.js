@@ -81,6 +81,18 @@ POSTACIE.dodaj({
       pojazd: {"plik":"oficer/pojazd.webp","v":1},
     },
   },
+  "przemytnik_kamizelka": {
+    wys: 1, glowa: true,
+    plansze: {
+      podstawowa: {"plik":"przemytnik_kamizelka/podstawowa.webp","v":1},
+    },
+  },
+  "przemytnik_kurtka": {
+    wys: 1, glowa: true,
+    plansze: {
+      podstawowa: {"plik":"przemytnik_kurtka/podstawowa.webp","v":1},
+    },
+  },
   "recepcja_dol": {
     wys: 0.95, glowa: false, warstwa: "dol", plec: "k", dla: "obsluga", szkic: ["ruch","czynnosci"],
     plansze: {

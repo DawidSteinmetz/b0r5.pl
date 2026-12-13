@@ -56,19 +56,25 @@ z rzędu 3, kolumny 5 należy do ciała z rzędu 3, kolumny 5 i ma jego kąt, pr
 do każdego stroju. W narzędziu plansza „Głowa, jedna osoba”, nazwa np. `glowa_pilot`, płeć. Zmieniaj tylko PERSON.
 
 ```text
-Redraw the attached template. It shows ONE head with its neck 108 times, 12 columns × 9 rows, each time in the position of a different body pose. Replace every mannequin head with the same single person.
+Edit the attached image. Paint over it, do not design a new sheet. The result must line up with the attached image when one is laid on top of the other.
 
-PERSON: [man, 35, short dark brown hair, light stubble]
+Every mannequin head is replaced, in place, by the head of this person:
+PERSON: [man, about 35, short dark brown hair, light stubble, small scar on the left eyebrow]
 
-HOW TO READ THE TEMPLATE: black cap = hair, exactly where the hair is. Light area = face skin: nose, brows, eyes, ears and mouth mark where they must be. Blue stub = neck: paint it as bare skin.
-Rows 1–5 are five views: front, front three-quarter left, left profile, back three-quarter left, back. Inside a row, columns 1–8 are a walk cycle: the head turns, nods and tilts by a few degrees from frame to frame. Copy these small differences exactly, do not repeat one head, but keep face, hair and light the same so it does not flicker. Column 12 is a person lying down.
-Rows 6–9 are people talking, crouching, sitting, falling and crawling, so heads are tilted and the neck comes out sideways or behind. This is intended. Neighbouring heads that look alike still differ by a small nod or turn: keep it. Copy the tilt of every head and the direction, length and end point of every neck exactly.
+For each head separately: look at the mannequin head in that exact spot and paint the person with the same outline, same direction of the nose, same tilt, same amount of visible hair and face. Black cap becomes hair. Light area becomes the face. Blue stub becomes the bare neck, same direction and length. Mouth and eyes open or closed as in the mannequin.
 
-Do not straighten any head. Do not turn any head to face the viewer. Where the template shows only hair, paint only hair. Where the neck is hidden, leave it hidden.
-Expressions: open mouth in row 6 columns 2 and 4, row 7 columns 2 and 4, row 8 column 5. Closed eyes in row 8 columns 11 and 12. All others: eyes open, mouth closed, calm.
+The attached image has 12 columns and 9 rows, 108 heads. Check before you finish:
+- Row 1: all 12 heads seen from the front.
+- Row 2: all 12 heads turned three-quarter to the left.
+- Row 3: all 12 heads in left profile.
+- Row 4: all 12 heads seen from behind, turned slightly left.
+- Row 5: all 12 heads seen straight from behind.
+- Rows 6, 7, 8, 9: mixed views, copy each one from the attached image.
+The view changes from row to row, not from column to column. Neighbouring heads that look almost the same are intended: keep them almost the same. Do not invent other views, do not reorder, do not drop a row.
 
-Same person, same hair, same colours, same head size in all 108. Do not add, remove, move or mirror anything.
-KEEP EXACTLY: 4:3 landscape canvas, 12 columns × 9 rows, and the position, size, angle and tilt of every head. Heads never touch each other. No shoulders, collar, hat or helmet.
-STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired used-future, natural skin and real hair, soft light from above, crisp edges.
-BACKGROUND: flat pure magenta #FF00FF. No shadows, grid, text or logo.
+Same person, hair, skin and light everywhere. No shoulders, clothes, hat or helmet.
+STYLE: realistic pre-rendered 3D game sprite, soft light from above, crisp edges.
+CANVAS: same landscape 4:3 proportions as the attached image. Background flat pure magenta #FF00FF, no shadows, grid or text.
 ```
+
+Opisy póz (leży, kuca, klatki marszu) celowo pominięte: ChatGPT układał z nich własną planszę zamiast przerysować wzór.

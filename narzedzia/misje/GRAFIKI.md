@@ -34,10 +34,10 @@ No text, no logos, no people, no frame. Landscape format, 1536 x 1024 or larger.
 ```
 
 Sprawdzić przed przysłaniem: nogi stoją na jednym poziomie, wysięgnik jest tylko jeden i cały w kadrze, tło jest czyste.
-Przysłany PNG przycinam, zmniejszam do ok. 800 px szerokości i zapisuję jako WebP. Skalę i punkt styku z ziemią ustawia `STATEK`
-w `js/rdzen/misje/misja.js`.
+**Przyjęty 13|12|16** (obraz autora, źródło: `zrodla/statek_kuriera.webp`). Tło wycięte, 1000 × 560 px. Statek na obrazie nie ma
+podpór, więc w grze wisi nisko na repulsorach. Skalę i punkt postoju ustawia `STATEK` w `js/rdzen/misje/misja.js`.
 
 ## 2. Następne w kolejce
 
-- Stworzenia: dziś rysuje je kod. Plansza w stylu postaci (pięć kierunków: marsz, atak, śmierć) po przyjęciu statku.
+- Stworzenia: dziś rysuje je kod. Plansza w stylu postaci (pięć kierunków: marsz, atak, śmierć).
 - Kryształy w sześciu kolorach: jeden rysunek skupiska, kolor nadaje kod.

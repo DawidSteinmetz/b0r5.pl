@@ -136,10 +136,10 @@ Lepsze modele ze sklepu mają więcej slotów i wyższą podstawę. Kryształ mo
 **[A]** Statek kuriera na orbicie to bezpieczne miejsce i zapis stanu. **Zapasy jedzenia się kończą**: zużywa je każda osoba na każdą
 dobę, a kurier (MG) będzie regularnie narzekał i poganiał po kryształy. Kryształy są więc i ulepszeniem, i walutą na jedzenie i paliwo.
 
-**[P] Statek: G9 Rigger** (typ statku *Twilight*, https://starwars.fandom.com/wiki/Twilight): stary frachtowiec przemytniczy, 34,1 m,
+**[A] Statek: G9 Rigger** (typ statku *Twilight*, https://starwars.fandom.com/wiki/Twilight): stary frachtowiec przemytniczy, 34,1 m,
 hipernapęd klasy 3, ładownia 70 t (warsztaty i hamaki), izba medyczna. Wybrany z kategorii wskazanej przez autora: siada na dzikiej
 planecie, stać na niego kuriera, a wolny hipernapęd daje czas na pracę przy stołach. Fabrycznie mieści 8 osób, więc przy 12 jest tłok
-i racje znikają szybciej. Grafika: malowany obraz, polecenie w `GRAFIKI.md`.
+i racje znikają szybciej. Grafika: obraz autora (`GRAFIKI.md`).
 
 Kurier to postać MG. Może latać albo zostawić statek na powierzchni i zbierać razem z graczami. Obłowieni gracze płacą
 mu za lot na najbliższą cywilizowaną planetę. Czas lotu jak w całej grze. W locie pracują przy stołach warsztatowych.
@@ -184,7 +184,7 @@ i kolejność oraz dzienny limit. Da się oszukać samą walkę, ale nie wartoś
 
 1. **Pierwsze wyjście** (demo, jedna osoba, bez serwera): własna postać, wzrok w lesie, horyzont i lornetka, jedna sygnatura,
    jedno stworzenie, strzelanie kliknięciem, skóra i kryształ, osadzenie kryształu w pistolecie. **Gotowe 13|12|16**, adres: strona planety
-   z `?misja=1`. Jest też śmierć z następcą, leczenie za racje i wzmocnienia pancerza. Tymczasowe: rysunek statku i stworzeń z kodu.
+   z `?misja=1`. Jest też śmierć z następcą, leczenie za racje i wzmocnienia pancerza. Tymczasowe: rysunek stworzeń z kodu.
 2. **Karta i zapis:** postać, plecak, sloty i zebrane złoża w SQL; wejście z gry.
 3. **Ekosystem:** pozostałe role stworzeń, rejony, gniazda, władcy, rany i upadek.
 4. **Statek:** stoły warsztatowe, ładownia, lot kuriera, sprzedaż i zakupy.

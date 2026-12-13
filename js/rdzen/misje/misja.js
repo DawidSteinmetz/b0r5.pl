@@ -190,29 +190,17 @@ globalThis.MISJA = (() => {
     }
   }
   function rysZmarly(g, x, y, o) { POSTACIE.rysuj(g, x, y, WZROST_PX, o.q.postac.stroj, { poza: 'ginie', kat: 0.4, t: (performance.now() - o.q.t) / 1000, glowa: o.q.postac.glowa }); g.strokeStyle = 'rgba(224,160,64,.8)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, 24, 11, 0, 0, 7); g.stroke(); }
-  // Statek kuriera: stary frachtowiec G9 Rigger, w metrach (f: przód, b: prawa burta, h: góra). Na postoju dolna płetwa jest złożona.
-  // Nos w prawo i do kamery, wysięgnik z działkiem na prawej burcie, duży silnik na lewej.
-  // Docelowo malowany obraz assets/misje/statek_kuriera.webp (polecenie: narzedzia/misje/GRAFIKI.md); bez niego tymczasowa bryła.
-  const STATEK = { szer: 330, dol: 0.9, obraz: new Image() }; STATEK.obraz.src = new URL('../../../assets/misje/statek_kuriera.webp', location.href).href;      // szer: px sceny, dol: wysokość punktu na ziemi pod środkiem (0–1)
+  // Statek kuriera: stary frachtowiec G9 Rigger, obraz autora (źródło i polecenie: narzedzia/misje). Wisi nisko na repulsorach, pod nim cień.
+  const STATEK = { szer: 480, x: 0.55, y: 0.8, zawis: 16, obraz: new Image(), cien: null };      // szer: px sceny; x, y: punkt obrazu nad miejscem postoju (0–1); zawis: px nad ziemią
+  STATEK.obraz.onload = () => {
+    const im = STATEK.obraz, c = document.createElement('canvas'); c.width = 300; c.height = Math.round(300 * im.naturalHeight / im.naturalWidth); const g = c.getContext('2d');
+    g.filter = 'blur(5px)'; g.drawImage(im, 12, 8, c.width - 24, c.height - 16); g.filter = 'none'; g.globalCompositeOperation = 'source-in'; g.fillStyle = '#080a08'; g.fillRect(0, 0, c.width, c.height); STATEK.cien = c;
+  };
+  STATEK.obraz.src = new URL('../../../assets/misje/statek_kuriera.webp', location.href).href;
   function rysProm(g, x, y) {
-    const im = STATEK.obraz; if (im.complete && im.naturalWidth) { const s = STATEK.szer, h = s * im.naturalHeight / im.naturalWidth; g.fillStyle = 'rgba(8,10,8,.34)'; g.beginPath(); g.ellipse(x, y, s * 0.4, s * 0.13, 0, 0, 7); g.fill(); g.imageSmoothingQuality = 'high'; g.drawImage(im, x - s / 2, y - h * STATEK.dol, s, h); return; }
-    const K = 0.92, p = (f, b, h) => [x + (f - b) * A * K * 0.8, y + (f + b) * A / 2 * K * 0.8 - h * B * K], obrys = (l) => { g.beginPath(); for (const w of l) g.lineTo(...w); g.closePath(); };
-    const bryla3 = (dol, gora, h0, h1, kol, dach = kol) => {      // ostrosłup ścięty: dol i gora to obrysy [f, b] o tej samej liczbie punktów
-      for (let i = 0; i < dol.length; i++) { const j = (i + 1) % dol.length, q = [p(...dol[i], h0), p(...dol[j], h0), p(...gora[j], h1), p(...gora[i], h1)]; if (q[1][0] >= q[0][0]) continue; const nf = dol[j][1] - dol[i][1], nb = dol[i][0] - dol[j][0], n = Math.hypot(nf, nb) || 1; g.fillStyle = bar(kol.map((v) => v * (0.72 + 0.2 * nb / n - 0.1 * nf / n))); obrys(q); g.fill(); g.strokeStyle = 'rgba(18,18,20,.35)'; g.lineWidth = 1; g.stroke(); }
-      g.fillStyle = bar(dach); obrys(gora.map((w) => p(...w, h1))); g.fill(); g.stroke();
-    };
-    const KREM = [176, 170, 150], GRAN = [86, 94, 112], RDZA = [142, 82, 48], lufa = (f, b, h, d = 2.6) => { g.strokeStyle = '#33363c'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(...p(f, b, h)); g.lineTo(...p(f + d, b, h)); g.stroke(); };
-    g.fillStyle = 'rgba(8,10,8,.36)'; obrys([[10, -3], [8, 5], [2, 7], [1, 17], [-2, 17], [-3, 7], [-9, 6], [-10, -9], [0, -10], [8, -6]].map((w) => p(...w, 0))); g.fill();
-    const wal = (h, r, kol) => { g.lineCap = 'butt'; g.strokeStyle = kol; g.lineWidth = r * B * K; g.beginPath(); g.moveTo(...p(-9, -7.6, h)); g.lineTo(...p(1, -7.6, h)); g.stroke(); };      // silnik
-    wal(4.2, 4.2, '#6f6b60'); wal(4.9, 2.4, '#a39d8b'); wal(5.4, 0.8, '#c4beaa'); { const c = p(1, -7.6, 4.2); g.fillStyle = '#4b4a46'; g.beginPath(); g.ellipse(c[0], c[1], 1.4 * B * K, 2.1 * B * K, -0.35, 0, 7); g.fill(); g.fillStyle = '#2a2b2d'; g.beginPath(); g.ellipse(c[0] + 1, c[1], 0.8 * B * K, 1.4 * B * K, -0.35, 0, 7); g.fill(); }
-    for (const [f, b] of [[6, 2.6], [-5, 4.4], [5, -3]]) { g.strokeStyle = '#3b3d40'; g.lineWidth = 6; g.beginPath(); g.moveTo(...p(f, b, 0)); g.lineTo(...p(f, b, 2)); g.stroke(); }
-    const dol = [[7.5, -2.6], [7.5, 2.6], [4.6, 5], [-7, 5], [-8.4, 3.4], [-8.4, -4], [-7, -5.4], [4.6, -5.4]], sr = dol.map(([f, b]) => [f * 1.06, b * 1.08]), gora = dol.map(([f, b]) => [f * 0.66 - 1, b * 0.6]);
-    bryla3(dol.map(([f, b]) => [f * 0.84, b * 0.8]), sr, 1.5, 3.1, KREM); bryla3(sr, sr, 3.1, 3.9, KREM); bryla3(sr.map(([f, b]) => [f * 0.96, b * 0.94]), gora, 3.9, 6.6, GRAN, GRAN.map((v) => v * 1.14));
-    g.fillStyle = '#16212b'; obrys([p(6.6, -1.9, 4.5), p(6.6, 1.9, 4.5), p(5, 2.1, 5.7), p(5, -2, 5.7)]); g.fill(); obrys([p(6, 2.9, 4.5), p(4.3, 4, 4.5), p(3.2, 3.3, 5.7), p(4.5, 2.5, 5.7)]); g.fill(); g.strokeStyle = 'rgba(150,190,210,.5)'; g.lineWidth = 1; g.stroke();      // kabina
-    g.strokeStyle = 'rgba(20,22,28,.45)'; for (const f of [-1.5, -4]) { g.beginPath(); g.moveTo(...p(f, 4.9, 4)); g.lineTo(...p(f * 0.8 - 0.8, 3, 6.6)); g.lineTo(...p(f * 0.8 - 0.8, -3, 6.6)); g.stroke(); } g.fillStyle = bar(RDZA, 0.75); obrys([p(-4.4, 5.35, 3.2), p(-6.6, 5.35, 3.2), p(-6.6, 5.35, 3.85), p(-4.9, 5.35, 3.85)]); g.fill();
-    bryla3([[-0.4, 1.2], [-0.4, 2.2], [-3.2, 2.2], [-3.2, 1.2]], [[-0.9, 1.3], [-0.9, 2.1], [-2.8, 2.1], [-2.8, 1.3]], 6.6, 8.9, GRAN); lufa(-0.8, 1.7, 8.1);      // działko na grzbiecie
-    obrys([p(2.4, 4.6, 2.1), p(-0.4, 4.6, 2.1), p(0.2, 8.4, 0), p(2.8, 8.4, 0)]); g.fillStyle = '#6d675c'; g.fill(); g.fillStyle = 'rgba(255,214,140,.85)'; obrys([p(2.3, 4.8, 2.1), p(-0.3, 4.8, 2.1), p(-0.3, 5.3, 3.7), p(2.3, 5.3, 3.7)]); g.fill();      // rampa
-    bryla3([[-2, 5], [-2.9, 16.4], [-4, 16.4], [-5.2, 5]], [[-2.2, 5], [-3, 16.4], [-3.9, 16.4], [-5, 5]], 3.3, 4, GRAN.map((v) => v * 0.82)); bryla3([[-2, 15.6], [-2, 17], [-5, 17], [-5, 15.6]], [[-2.2, 15.8], [-2.2, 16.8], [-4.8, 16.8], [-4.8, 15.8]], 2.3, 5.4, GRAN); lufa(-2, 16.3, 4.6);      // wysięgnik
+    const im = STATEK.obraz; if (!STATEK.cien) return; const s = STATEK.szer, h = s * im.naturalHeight / im.naturalWidth, lx = x - s * STATEK.x, ly = y - h * STATEK.y;
+    const za = zaslaniane.some(([a, b]) => a === gpx0 && b < y && a > lx + 10 && a < lx + s - 10 && b > ly);      // postać za kadłubem
+    g.save(); g.globalAlpha = 0.5; g.drawImage(STATEK.cien, lx + 10, ly + h * 0.1, s, h); g.globalAlpha = za ? 0.45 : 1; g.imageSmoothingQuality = 'high'; g.drawImage(im, lx, ly - STATEK.zawis, s, h); g.restore();
   }
   function doListy(lista) {
     zaslaniane.length = 0; stan.zaslon = false; const t = performance.now() / 1000;
@@ -223,7 +211,7 @@ globalThis.MISJA = (() => {
       STWORZENIA.rysuj(g, x, y, m, t); g.globalAlpha = 1;
       if (m.rany < m.maks || stan.cel === m) { const w = 34, yy = y - m.gat.wys * STWORZENIA.PX * 1.5 - 16; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x - w / 2 - 1, yy - 1, w + 2, 6); g.fillStyle = '#d8452f'; g.fillRect(x - w / 2, yy, w * Math.max(0, m.rany / m.maks), 4); }
     } });
-    for (const m of stan.padlina) if (odl(m, gracz) < 90) lista.push({ t: 'm', x: m.x, y: m.y, h: wysokosc(m.x, m.y), m: (g, x, y) => { g.globalAlpha = m.zabrane ? 0.5 : 1; STWORZENIA.rysuj(g, x, y, m, 0); g.globalAlpha = 1; } });
+    for (const m of stan.padlina) if (odl(m, gracz) < 90) lista.push({ t: 'm', x: m.x, y: m.y, h: wysokosc(m.x, m.y), m: (g, x, y) => { if (!m.zabrane) { zaslaniane.push([x, y, 0.9]); g.strokeStyle = 'rgba(224,160,64,.75)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, 26, 12, 0, 0, 7); g.stroke(); } g.globalAlpha = m.zabrane ? 0.5 : 1; STWORZENIA.rysuj(g, x, y, m, 0); g.globalAlpha = 1; } });
     for (const z of zlozaWokol(gracz.x, gracz.y, 95)) lista.push({ t: 'm', x: z.x, y: z.y, h: z.h, m: rysZloze, z });
     for (const q of stan.zmarli) if (odl(q, gracz) < 95) lista.push({ t: 'm', x: q.x, y: q.y, h: wysokosc(q.x, q.y), m: rysZmarly, q });
   }

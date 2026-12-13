@@ -56,7 +56,7 @@ w `STROJE`, opcjonalnie `lamowka` i `ksztalt` [długość, o ile krótsza na rog
 
 ## Konsola MG
 
-Ten sam kreator działa w panelu MG: Generator postaci, „Otwórz kreator” (wybrana karta gracza albo NPC) i „Nowy NPC w kreatorze”. Otwiera się
+Ten sam kreator działa w panelu MG: Generator postaci, „Edytuj postać i awatar” (albo „Postać i awatar” w Kontach; wybrana karta gracza albo NPC) i „Nowy NPC w kreatorze”. Otwiera się
 `kreator/index.html?mg=1` w ramce; `gm/generator.js` przekazuje kartę przez `postMessage` i zapisuje wynik zwykłym `mg_eote_zapisz`. Broń, sprzęt,
 historia i notatki zostają w formularzu. Gracz ma tam PD zdobyte i stopień we Flocie, a zasady tylko podpowiadają. NPC (sługus, rywal, nemezis)
 nie ma rachunku PD, ma za to szablony i losowanie. Droid, Gand i Wookiee nie mają głów, więc zostają w formularzu.

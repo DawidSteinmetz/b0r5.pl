@@ -14,7 +14,8 @@ const pole = (etykieta, el) => h('label', etykieta, el);
 const opcje = (lista, wartosc) => lista.map(([v, t]) => h('option', { value: v, selected: String(v) === String(wartosc) }, t));
 const kopia = (x) => JSON.parse(JSON.stringify(x));
 
-export async function panelGeneratora(kontener) {
+// start = { uid }: otwarcie z zakładki Konta od razu na postaci gracza, w kreatorze.
+export async function panelGeneratora(kontener, start = null) {
   const { postacie, npc = [] } = await api('mg_karty');
   let e = E.nowaKarta('gracz');
   let cel = ''; // 'u:<uid>' — gracz, 'n:<id>' — NPC, '' — nowa karta (zapis jako nowy NPC)
@@ -26,10 +27,10 @@ export async function panelGeneratora(kontener) {
   const wyborCelu = h('select', h('option', { value: '' }, '— nowa karta (zapis jako nowy NPC) —'),
     h('optgroup', { label: 'Postacie graczy' }, postacie.map((p) => h('option', { value: `u:${p.uid}` }, p.postac))),
     npc.length ? h('optgroup', { label: 'NPC' }, npc.map((n) => h('option', { value: `n:${n.id}` }, `${n.nazwa}${n.rola ? ` · ${n.rola}` : ''}`))) : null);
-  wyborCelu.addEventListener('change', async () => {
+  const wczytajCel = async () => {
     cel = wyborCelu.value;
     wyczysc(info);
-    if (!cel) { e = E.nowaKarta('rywal'); return przebuduj(); }
+    if (!cel) { e = E.nowaKarta('rywal'); przebuduj(); return true; }
     try {
       const [rodzaj, id] = [cel.slice(0, 1), cel.slice(2)];
       const r = await api('mg_eote', undefined, rodzaj === 'u' ? { uid: id } : { osoba: id });
@@ -37,14 +38,19 @@ export async function panelGeneratora(kontener) {
       else if (rodzaj === 'u') { e = E.nowaKarta('gracz'); e.imie = postacie.find((p) => p.uid === id)?.postac || ''; }
       else { const n = npc.find((x) => String(x.id) === id); e = E.nowaKarta('rywal'); e.imie = n?.nazwa || ''; e.rola = n?.rola || ''; }
       przebuduj();
-    } catch (err) { info.append(msg(err.message)); }
-  });
+      return true;
+    } catch (err) { info.append(msg(err.message)); return false; }
+  };
+  wyborCelu.addEventListener('change', wczytajCel);
 
   // Odświeżenie podglądu i rachunku PD bez przebudowy formularza (zachowuje fokus pola).
   function odswiez() {
     odswiezPD();
     wyczysc(podglad).append(h('div.slaby', 'Podgląd CV (tak zobaczy je gracz)'), E.rysujCV(h, e, { mg: true }));
-    wstawAwatar(podglad.querySelector('.cv-portret'), e.awatar);      // gracz z kreatora; pozostali mają literę
+    const portret = podglad.querySelector('.cv-portret');
+    wstawAwatar(portret, e.awatar);      // gracz z kreatora; pozostali mają literę
+    if (portret) { portret.style.cursor = 'pointer'; portret.title = 'Zmień awatar'; portret.onclick = otworzKreator; }
+    podglad.querySelector('.slaby').after(btn(e.awatar ? 'Zmień awatar' : 'Dodaj awatar', otworzKreator, '.glowny'));
     wyczysc(rachunek);
     if (e.tryb !== 'gracz') return;
     const r = E.rachunekPD(e);
@@ -56,14 +62,23 @@ export async function panelGeneratora(kontener) {
   // Ten sam kreator, którego używają gracze (kreator/index.html?mg=1): wygląd na podeście, cechy, umiejętności i talenty.
   // Dostaje bieżącą kartę, a po „Zapisz” oddaje ją tutaj. Broń, sprzęt, historia i notatki zostają w formularzu.
   const BEZ_GLOW = ['droid', 'gand', 'wookiee'];           // gatunki bez namalowanych głów
-  function otworzKreator() {
+  const PLIKI_KREATORA = ['kreator/index.html', 'kreator/kreator.js', 'kreator/kreator.css', 'kreator/plynny.js', 'kreator/ostrosc.js', 'js/rdzen/eote.js', 'js/rdzen/postacie.js', 'assets/postacie/spis.js'];
+  let otwieram = false;
+  async function otworzKreator() {
+    if (otwieram) return;
     wyczysc(info);
-    if (BEZ_GLOW.includes(e.gatunek)) { info.append(msg(`${E.GATUNKI[e.gatunek].nazwa}: kreator nie ma jeszcze głów tego gatunku. Tę kartę uzupełnij w formularzu poniżej.`)); return; }
+    if (BEZ_GLOW.includes(e.gatunek)) { info.append(msg(`${E.GATUNKI[e.gatunek].nazwa}: kreator nie ma jeszcze głów tego gatunku. Tę kartę uzupełnij w formularzu poniżej.`)); info.scrollIntoView({ block: 'center' }); return; }
+    // Przeglądarka potrafi trzymać kreator sprzed aktualizacji, a taki nie zna konsoli: najpierw odświeżamy jego pliki.
+    otwieram = true;
+    await Promise.all(PLIKI_KREATORA.map((p) => fetch(new URL(`../${p}`, import.meta.url), { cache: 'no-cache' }).then((o) => o.arrayBuffer()).catch(() => {})));
+    otwieram = false;
     const ramka = h('iframe', { title: 'Kreator postaci', src: new URL('../kreator/index.html?mg=1', import.meta.url).href,
       style: 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1000;background:#0b0d10' });
-    const zamknij = () => { removeEventListener('message', sluchaj); ramka.remove(); };
+    const straznik = setTimeout(() => { zamknij(); info.append(msg('Kreator nie odpowiedział. Odśwież stronę klawiszami Ctrl+F5 i spróbuj jeszcze raz.')); info.scrollIntoView({ block: 'center' }); }, 25000);
+    const zamknij = () => { clearTimeout(straznik); removeEventListener('message', sluchaj); ramka.remove(); };
     const sluchaj = async (z) => {
       if (z.source !== ramka.contentWindow || z.origin !== location.origin || z.data?.zrodlo !== 'kreator') return;
+      if (z.data.typ === 'gotowy') clearTimeout(straznik);
       if (z.data.typ === 'gotowy') ramka.contentWindow.postMessage({ typ: 'karta', karta: kopia(e), gracz: cel.startsWith('u:') }, location.origin);
       if (z.data.typ === 'zamknij') zamknij();
       if (z.data.typ !== 'zapisz') return;
@@ -352,16 +367,20 @@ export async function panelGeneratora(kontener) {
     h('div.karta', h('h2', 'Generator postaci (Edge of the Empire)'),
       h('div.rzad',
         h('div', { style: 'flex:2;min-width:240px' }, pole('Karta', wyborCelu)),
-        btn('Otwórz kreator', otworzKreator, '.glowny'),
+        btn('Edytuj postać i awatar', otworzKreator, '.glowny'),
         btn('Nowy NPC w kreatorze', () => { wyborCelu.value = cel = ''; e = E.nowaKarta('rywal'); e.imie = E.losujImie(e.gatunek); przebuduj(); otworzKreator(); }),
         btn('Zapisz', () => zapisz(false)),
         btn('Zapisz jako nowy NPC', () => zapisz(true)),
         btn('Wyczyść', () => { e = E.nowaKarta(cel.startsWith('u:') ? 'gracz' : 'rywal'); przebuduj(); })),
-      h('p.slaby', 'Kreator to ten sam podest, na którym gracze tworzą postacie: wygląd, cechy, umiejętności i talenty, a dla gracza także PD i stopień. Broń, sprzęt i historię wpiszesz w formularzu poniżej.'),
+      h('p.slaby', '„Edytuj postać i awatar” otwiera ten sam kreator, w którym gracze tworzą postacie: głowa, ubranie, cechy, umiejętności i talenty, a dla gracza także PD i stopień. Broń, sprzęt i historię wpiszesz w formularzu poniżej.'),
       h('p.slaby', 'Gracz widzi swoje CV w Karcie postaci (bez notatek MG). CV graczy i NPC zapisują się w SQL; przed pierwszym zapisem zaimportuj api/migracje/042_karty_eote_sql.sql.'),
       importEksport(),
       panelPD(),
       rachunek, info),
     h('div.gen-siatka', formularz, podglad));
   przebuduj();
+  if (start?.uid) {
+    wyborCelu.value = `u:${start.uid}`;
+    if (wyborCelu.value && await wczytajCel()) otworzKreator();
+  }
 }

@@ -562,6 +562,7 @@ async function konta(edytowany = null) {
               wyczysc(glowna); await konta();
               glowna.prepend(kartaZaproszenia(x.login, r.kod, r.wazne_do));
             })) : null,
+            x.rola !== 'mg' ? btn('Postać i awatar', () => { biezaca = 'generator'; for (const p of menu.children) p.classList.toggle('on', p.textContent === 'Generator postaci'); wyczysc(glowna); bezpiecznie(() => panelGeneratora(glowna, { uid: x.id }))(); }) : null,
             x.gotowosc?.postac ? btn('Reset postaci', bezpiecznie(() => resetPostaci(x))) : null,
             x.gotowosc?.postac === 'otwarta' ? btn('Zamknij kreator', bezpiecznie(async () => {
               await api('mg_kreator_otworz', { id: x.id, otwarty: false });

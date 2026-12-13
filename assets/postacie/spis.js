@@ -78,6 +78,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_siwa/glowa.webp","v":1},
     },
   },
+  "glowa_warkoczyki": {
+    wys: 1, glowa: true, plec: "k",
+    plansze: {
+      glowa: {"plik":"glowa_warkoczyki/glowa.webp","v":1},
+    },
+  },
   "glowy_ludzie": {
     wys: 1, glowa: true,
     plansze: {

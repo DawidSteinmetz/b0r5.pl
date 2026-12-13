@@ -5,6 +5,8 @@ karta i reguły EotE: `js/rdzen/eote.js`. Oznaczenia: **[A]** ustalił autor, **
 
 ## 1. Kim są i dlaczego tu są
 
+- **[A] Podpostać.** Każdy gracz ma osobną postać do wypraw. Nie jest to główna postać konta, ale łączy je więź Mocy: główna
+  postać widzi urywki wyprawy w snach i przeczuciach, a podpostać miewa myśli, które nie są jej. Karty, kredyty i sprzęt są osobne.
 - **[A]** Niezależni poszukiwacze, postacie początkujące według EotE, z podstawowym ekwipunkiem.
 - **[A]** Na planecie jest dużo energetycznych kryształów widocznych na skanerach. Ich kurier to postać MG.
 - **[P] Zawiązanie.** Upadające biuro pomiarów sektora wyprzedało archiwum sond. W jednym z zapisów jest planeta bez nazwy
@@ -73,9 +75,12 @@ zadaje 6 + sukcesy, więc małe zwierzę pada od 1–2 trafień, duże od 5–8.
 **PD** (te same co na karcie, wydawane jak dotąd): za odkrycie, nowy gatunek, oczyszczone gniazdo, cel wyprawy. Nie za każde
 zabicie, żeby nikt nie musiał wybijać stad. Orientacyjnie 10–15 PD na sesję.
 
-**[P] Upadek.** Nieprzytomnego podnosi towarzysz (medykament, 5 s) albo zaciąga na statek. Gdy nikt nie przyjdzie przez
-3 minuty, zabiera go kurier: plecak z tej wyprawy zostaje w terenie jako znacznik i można po niego wrócić, a postać ma ranę
-krytyczną do wyleczenia. Śmierć postaci tylko za zgodą gracza i MG.
+**[A] Śmierć jest trwała.** Gracz wraca jako nowa postać. Umowa dżentelmeńska: nowa postać dziedziczy ekwipunek po zmarłej. Ciało
+ze wszystkim zostaje w terenie, więc ktoś musi po nie pójść: towarzysze albo następca.
+
+**[P] Upadek.** Przy zerze ran pada rzut k100 na ranę krytyczną. Wynik do 80: postać jest nieprzytomna kilka sekund i wstaje z raną
+krytyczną. Powyżej 80: ginie. Każda nieleczona rana krytyczna dodaje 25 do rzutu, medpakiet odejmuje 20. Rany krytyczne leczy dopiero
+pobyt na statku, więc ranny powinien się wycofać, a nie ryzykować.
 
 ## 6. Stworzenia
 
@@ -128,11 +133,19 @@ Lepsze modele ze sklepu mają więcej slotów i wyższą podstawę. Kryształ mo
 
 ## 8. Statek, kurier i lot po sprzęt
 
-**[A]** Kurier to postać MG. Może latać albo zostawić statek na powierzchni i zbierać razem z graczami. Obłowieni gracze płacą
+**[A]** Statek kuriera na orbicie to bezpieczne miejsce i zapis stanu. **Zapasy jedzenia się kończą**: zużywa je każda osoba na każdą
+dobę, a kurier (MG) będzie regularnie narzekał i poganiał po kryształy. Kryształy są więc i ulepszeniem, i walutą na jedzenie i paliwo.
+
+**[P] Statek: G9 Rigger** (typ statku *Twilight*, https://starwars.fandom.com/wiki/Twilight): stary frachtowiec przemytniczy, 34,1 m,
+hipernapęd klasy 3, ładownia 70 t (warsztaty i hamaki), izba medyczna. Wybrany z kategorii wskazanej przez autora: siada na dzikiej
+planecie, stać na niego kuriera, a wolny hipernapęd daje czas na pracę przy stołach. Fabrycznie mieści 8 osób, więc przy 12 jest tłok
+i racje znikają szybciej. Grafika: malowany obraz, polecenie w `GRAFIKI.md`.
+
+Kurier to postać MG. Może latać albo zostawić statek na powierzchni i zbierać razem z graczami. Obłowieni gracze płacą
 mu za lot na najbliższą cywilizowaną planetę. Czas lotu jak w całej grze. W locie pracują przy stołach warsztatowych.
 
 - Odległość i czas liczy istniejący silnik lotów (`api/floty.php`: odległość, klasa i stan hipernapędu, manewry, orbity).
-  Dla celu do 100 pc i małego statku to orientacyjnie 0,5–1,5 h w jedną stronę, dokładnie poda go plan skoku.
+  Klasa 3 jest wolna, więc lot trwa dłużej niż pierwszy szacunek (0,5–1,5 h do 100 pc). Dokładnie poda go plan skoku.
 - **[P]** Opłata: paliwo + stawka kuriera, dzielona po równo między lecących. Kurier widzi prośbę i przyjmuje ją albo nie.
 - Na miejscu: istniejące sklepy i targi. Skóry, płyty i kryształy to zwykłe towary, więc ich cena wynika z rynku gry.
 - **Praca w locie** trwa w czasie gry i idzie dalej po zamknięciu przeglądarki:
@@ -154,14 +167,15 @@ planecie i gracze mają wtedy ciekawsze zajęcia.
 - Łup: skóry i złoża zbiera jedna osoba; z władców i wraków każdy uczestnik ma własny przydział, więc nie ma wyścigu.
 - Powyżej 12 osób zasady się nie zmieniają, ale trzeba pilnować łącza. Wyprawa ma dziś 12 miejsc (`PLANETY_SLOTY`).
 
-**Łącze.** Serwer gry przyjmuje 15–35 zapytań PHP na sekundę dla całej gry, a zwykły gracz ma 90 na minutę
-(`api/limity.php`). Obecna wyprawa pyta 4 razy na sekundę (240 na minutę): dla zwykłego gracza kończy się to odmową,
-a 12 osób zajęłoby cały serwer. Dlatego **[P]**:
+**Łącze.** Serwer gry przyjmuje 15–35 zapytań PHP na sekundę dla całej gry, a zwykły gracz ma 90 na minutę (`api/limity.php`). Obecna
+wyprawa pyta 4 razy na sekundę, więc do walki się nie nadaje. **[A]** Gdy serwer nie nadąża, postacie walczą półautomatycznie: są
+opóźnienia, a po obliczeniach gracz ogląda, jak potoczyła się walka. Dlatego:
 
-- Ruch i walka idą **bezpośrednio między przeglądarkami** (WebRTC), serwer tylko je kojarzy i przyjmuje wyniki.
-- Stworzenia w okolicy prowadzi przeglądarka jednej osoby; gdy wyjdzie, przejmuje następna.
-- Kto nie połączy się bezpośrednio, gra przez serwer z odświeżaniem co 2–3 s: widzi innych, ale walczy osobno.
-- Skutek uboczny: przy połączeniu bezpośrednim przeglądarki graczy poznają nawzajem swoje adresy IP.
+- Gracz wydaje **zamiar** (cel, ruch, unik, odwrót), a postać sama go wykonuje: podchodzi, celuje, strzela. Tak działa już etap 1.
+- W grupie serwer zbiera zamiary i liczy walkę **wymianami** po ok. 3 s (do 10 s pod obciążeniem), raz dla wszystkich. Przeglądarki
+  odtwarzają gotowy wynik. 12 osób to ok. 4 zapytania na sekundę.
+- Kto się spóźni z zamiarem, walczy dalej według ostatniego. Samotny gracz liczy walkę u siebie, bez opóźnień.
+- Reguły (`js/rdzen/misje/walka.js`) nie znają ekranu ani myszy, żeby dało się je przepisać na PHP.
 
 **Uczciwość.** Łup losuje serwer z ziarna, nie przeglądarka. Złoże i gniazdo można rozliczyć raz. Serwer sprawdza drogę, czas
 i kolejność oraz dzienny limit. Da się oszukać samą walkę, ale nie wartość łupu.
@@ -169,18 +183,19 @@ i kolejność oraz dzienny limit. Da się oszukać samą walkę, ale nie wartoś
 ## 10. Etapy
 
 1. **Pierwsze wyjście** (demo, jedna osoba, bez serwera): własna postać, wzrok w lesie, horyzont i lornetka, jedna sygnatura,
-   jedno stworzenie, strzelanie kliknięciem, skóra i kryształ, osadzenie kryształu w pistolecie.
+   jedno stworzenie, strzelanie kliknięciem, skóra i kryształ, osadzenie kryształu w pistolecie. **Gotowe 13|12|16**, adres: strona planety
+   z `?misja=1`. Jest też śmierć z następcą, leczenie za racje i wzmocnienia pancerza. Tymczasowe: rysunek statku i stworzeń z kodu.
 2. **Karta i zapis:** postać, plecak, sloty i zebrane złoża w SQL; wejście z gry.
 3. **Ekosystem:** pozostałe role stworzeń, rejony, gniazda, władcy, rany i upadek.
 4. **Statek:** stoły warsztatowe, ładownia, lot kuriera, sprzedaż i zakupy.
-5. **Razem:** łącze bezpośrednie, skalowanie, podnoszenie rannych, postać MG na ziemi.
+5. **Razem:** wymiany ognia liczone na serwerze, skalowanie, ratowanie rannych, postać MG na ziemi.
 6. **Cała planeta:** przeloty między rejonami, wraki, jaskinie z wnętrzem.
 
 Kod: osobne moduły `js/rdzen/misje/`, dołączane do sceny planety tylko w trybie misji, żeby nie zmienić Desantu.
 
-## 11. Do rozstrzygnięcia
+## 11. Rozstrzygnięcia autora (13|12|16)
 
-1. Postać: nowa, tylko do wypraw, czy istniejąca postać konta? (propozycja: nowa; konto ma dziś jedną kartę, często imperialną)
-2. Co, gdy MG nie ma w grze: czy statek stoi i czeka, czy kurier leci sam jako NPC? (propozycja: NPC według stałego cennika)
-3. Czy zgoda na bezpośrednie połączenia graczy (rozdz. 9)?
-4. Upadek: utrata plecaka z powrotem po niego czy coś surowszego? (rozdz. 5)
+1. Osobna podpostać do wypraw, połączona z główną Mocą (rozdz. 1).
+2. Bezpieczne miejsce to statek kuriera na orbicie, jedzenie się kończy (rozdz. 8).
+3. Przy opóźnieniach półautomatyczna walka z obejrzeniem wyniku, bez połączeń bezpośrednich (rozdz. 9).
+4. Śmierć jest trwała, następca dziedziczy ekwipunek (rozdz. 5).

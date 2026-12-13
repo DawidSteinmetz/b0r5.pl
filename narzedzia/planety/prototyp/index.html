@@ -152,10 +152,12 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
 // Gra: strona z serwera gry z adresem #z<ziarno> (otwarta z mapy). Planeta, żeton wraku i ziarno powierzchni pochodzą
 // z serwera, parametry w adresie są pomijane, nie ma losowania ani presetów, a etapy odkrycia zapisują się w bazie.
 // Demo: plik z dysku albo strona bez ziarna. Są wszystkie narzędzia, nic się nie zapisuje i nie ma łączności z grą.
-const TRYB_GRY = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '') && !/&e=1\b/.test(location.hash);   // e=1: próba prawdziwej skali, tylko demo
+// Wyprawa (narzedzia/misje/PROJEKT.md): ?misja=1 to demo mini misji, bez serwera. Kod w js/rdzen/misje/, ładowany tylko wtedy.
+const TRYB_MISJI = new URLSearchParams(location.search).get('misja') === '1';
+const TRYB_GRY = !TRYB_MISJI && /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '') && !/&e=1\b/.test(location.hash);   // e=1: próba prawdziwej skali, tylko demo
 // Edytor MG: strona z serwera z adresem #mg<id planety>, otwarta z konsoli MG (zakładka „Planety”). Ustawia wygląd
 // planety i zapisuje go w bazie. Bez łączności z wyprawą i bez wraku; uprawnienia MG sprawdza serwer.
-const TRYB_MG = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#mg\d+$/.test(location.hash || '');
+const TRYB_MG = !TRYB_MISJI && /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#mg\d+$/.test(location.hash || '');
 // Konsola „Desant” na okręcie (js/aplikacje/desant.js) otwiera tę stronę w ramce z ?konsola=1. Zostaje sama kula: bez
 // paneli, wyprawy i lądowania. Wskazane lądowisko trafia do konsoli, a Sentinela wysyła serwer (api/desant.php).
 const KONSOLA = TRYB_GRY && window.parent !== window && new URLSearchParams(location.search).get('konsola') === '1';
@@ -1011,7 +1013,7 @@ function chmuryKrok() {
       }
     }
   }
-  if (mapa.chmuryKrok >= n) { mapa.chmuryKrok = -1; if (!desant.aktywny) komunikat('Skan spod chmur gotowy: rzeki, morza, lasy i góry na holomapie (M).'); }
+  if (mapa.chmuryKrok >= n) { mapa.chmuryKrok = -1; if (!desant.aktywny && !TRYB_MISJI) komunikat('Skan spod chmur gotowy: rzeki, morza, lasy i góry na holomapie (M).'); }
 }
 function wBezruchu() {
   if (gracz.jazda) return Math.hypot(smig.vx, smig.vy) < 0.6;
@@ -1085,6 +1087,7 @@ function rysujMapeW() {
   ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
   for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
   znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
+  if (TRYB_MISJI) MISJA.naMapie(znacznik);
   if (wrak && wrak.sygnal) znacznik(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK JEDI' : 'SYGNAŁ METALU', 'romb');
   if (wrak) for (const [od, cel, r, nTrop, nJest, widz] of [[2, wrak.oboz, 150, 'TROP: OBÓZ?', 'OBÓZ', wrak.obozWidziany], [4, wrak.jaskinia, 250, 'TROP: JASKINIA?', 'JASKINIA', wrak.jaskiniaWidziana]]) {
     if (sled.etap < od) continue;
@@ -3445,9 +3448,9 @@ function ruch(dt) {
     if (wysokosc(smig.x, smig.y) < 0) smig.woda -= dt; else smig.woda = Math.min(WODA_S, smig.woda + dt * 30);
     if (smig.woda <= 0) { utonal(); return; }
     gracz.x = smig.x; gracz.y = smig.y;
-  } else if (dx || dy) {
+  } else if ((dx || dy) && !(TRYB_MISJI && !MISJA.predkosc())) {
     const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
-    const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
+    const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * (TRYB_MISJI ? MISJA.predkosc() : 1) * dt;
     // Głęboka woda, urwisko, drzewo, inny szturmowiec: najpierw próbujemy obejść (coraz szerszym łukiem, najpierw
     // w stronę, w którą obchodziliśmy ostatnio), dopiero gdy się nie da, stajemy.
     const wolne = (x, y) => { const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / v <= 1.6 && !zajete(x, y) && !postacNa(x, y, 0.45, gracz.x, gracz.y); };
@@ -3517,6 +3520,7 @@ function rysuj() {
     for (const o of c.obiekty) if (!wykarczowane(o)) lista.push(o);
   }
   lista.push(ladownik);
+  if (TRYB_MISJI) MISJA.doListy(lista);
   if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
   if (wrak && Math.hypot(wrak.oboz.x - kamera.x, wrak.oboz.y - kamera.y) < 200) lista.push({ t: 'oboz', x: wrak.oboz.x, y: wrak.oboz.y, h: wrak.oboz.h });
   if (wrak && Math.hypot(wrak.jaskinia.x - kamera.x, wrak.jaskinia.y - kamera.y) < 200) lista.push({ t: 'jaskinia', x: wrak.jaskinia.x, y: wrak.jaskinia.y, h: wrak.jaskinia.h });
@@ -3527,7 +3531,7 @@ function rysuj() {
     if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
     if (z.eweb === 1) { const ex = z.x + Math.cos(z.ewebKat) * 1.1, ey = z.y + Math.sin(z.ewebKat) * 1.1; lista.push({ t: 'eweb', x: ex, y: ey, h: wysokosc(ex, ey), kat: z.ewebKat }); }
   }
-  if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
+  if (!gracz.jazda && !desant.aktywny && !dowodzenie && !TRYB_MISJI) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   for (const e of obozy().el) lista.push(e);
   for (const w of workiOkopow()) lista.push(w);
   for (const o of lista) o.k = o.x + o.y;
@@ -3563,9 +3567,12 @@ function rysuj() {
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
+    if (o.m) { o.m(ctx, x, y, o); continue; }                                  // wyprawa rysuje swoje sama
+    if (TRYB_MISJI) ctx.globalAlpha = MISJA.alfa(o, x, y);
     if (o.t === 'npc') { if (o.z.prog > 0) ctx.globalAlpha = 1 - ss(0.55, 1, o.z.prog); rysujPiechura(ctx, x, y + (o.h < 0 ? 3 : 0), o.z); ctx.globalAlpha = 1; if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
     if (o.t === 'gracz' && POSTACIE.rysuj(ctx, x, y + (o.h < 0 ? 3 : 0), WZROST_PX, planszaRoli(PALETY[rola], false, gracz.maSmig), { poza: gracz.amp >= 0.3 ? 'chod' : mapa.skanuje ? 'skanuje' : 'stoi', kat: katPostaci(gracz.kier, gracz.pion || 0), faza: gracz.krok, t: performance.now() / 1000 })) continue;
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp, PALETY[rola], 0, gracz.amp > 0.3 ? gracz.pion || 0 : 0); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
+    if (TRYB_MISJI) ctx.globalAlpha = 1;
   }
   if (promStan.lot > 2) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }
   pyl(kx, ky);
@@ -3584,6 +3591,7 @@ function rysuj() {
   const [gx, gy] = iso(wz.x, wz.y, Math.max(0, wysokosc(wz.x, wz.y)));
   const ciemno = noc(gracz.x);
   if (ciemno > 0) nocNaEkranie(kx, ky, ciemno);
+  if (TRYB_MISJI) { MISJA.mgla(ctx, kx, ky); return; }
   const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (dowodzenie ? 60 + od.rozrzut : gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
   gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, dowodzenie ? 'rgba(5,7,10,.5)' : 'rgba(5,7,10,1)');
@@ -4444,6 +4452,7 @@ function rysujTaktyke() {
 
 // ----- Jedna klatka obrazu niezależnie od przybliżenia -----
 function rysujWidok() {
+  if (TRYB_MISJI && MISJA.lornetkaObraz(ctx)) return;
   const p = progi(), q = widok.q, zmiesz = (a, b) => ss(Math.log(a), Math.log(b), Math.log(q));
   if (q < p.c) klatka++;
   if (q < p.b) {
@@ -4458,8 +4467,9 @@ function rysujWidok() {
     if (q < p.d) rysujSat(q > p.c ? 1 - zmiesz(p.c, p.d) : 1);
   }
   if (!orbita.aktywna && ladownik && !desant.aktywny && (q < p.c || Math.hypot(od.sx - kamera.x, od.sy - kamera.y) > 120)) kawalkiWokol(od.sx, od.sy, 2);
-  rysujTaktyke();
+  if (!TRYB_MISJI) rysujTaktyke();
   if (!orbita.aktywna) nakladki();
+  if (TRYB_MISJI) MISJA.nakladki();
 }
 
 // ---------- Orbita: krok 2, planeta jako kula przed lądowaniem ----------
@@ -5146,6 +5156,7 @@ function petla(t) {
     if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
     orbitaSkan();
     if (orbita.aktywna) { if (!KONSOLA && !zegar.cykl) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    if (TRYB_MISJI) MISJA.krok(dt);
     niebKrok();
     if (ODDZIAL && konsola.desant && !ladownik) lotKrok();
     widokKrok(dt); rysujWidok();
@@ -5154,7 +5165,14 @@ function petla(t) {
   }
 }
 function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
-if (TRYB_GRY) graStart();
+async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
+  const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
+  for (const n of ['walka', 'stworzenia', 'wzrok', 'horyzont', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj();
+}
+if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); komunikat(e.message); });
+else if (TRYB_GRY) graStart();
 else if (TRYB_MG) mgStart();
 else {
   const zHash = /^#z(\d+)/.exec(location.hash || ''), wH = /[#&]w=(\d+)/.exec(location.hash || '');

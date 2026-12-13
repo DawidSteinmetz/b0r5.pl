@@ -1,4 +1,4 @@
-/* Panel wyprawy (js/rdzen/misje/misja.js). Ładowany tylko z ?misja=1, barwy i czcionki ze strony planety. */
+/* Okna i panel wyprawy (js/rdzen/misje/misja.js i panel.js). Ładowane tylko w wyprawie, barwy i czcionki ze strony planety. */
 body.misja :is(#panel, #oddzial, #akcje, #orbitaPanel, #generator, #pomoc, #pomin, #probki, #sledztwo) { display: none !important; }
 body.misja #komunikat { top: 168px; }
 #misjaUI { font: 13px/1.4 system-ui, sans-serif; color: var(--tekst); user-select: none; }
@@ -28,6 +28,11 @@ body.misja #komunikat { top: 168px; }
 #mPlecak .wyb, #mPlecak .moze { border-color: var(--akcent) !important; } #mPlecak .moze { opacity: 1; background: #221b10 !important; }
 #mKoniec { position: fixed; z-index: 5; inset: 0; background: rgba(8,4,4,.82); display: grid; place-content: center; justify-items: center; text-align: center; gap: 4px; padding: 20px; } #mKoniec p { max-width: 440px; margin: 4px 0; } #mKoniec h2 { margin: 0; color: #ff9a78; } #mKoniec button { margin-top: 12px; background: none; border: 1px solid var(--akcent); color: var(--akcent); padding: 9px 18px; }
 #misjaUI.zmapa :is(#mStan, #mLog, #mKurier) { visibility: hidden; }
+.mag { display: inline-flex; flex: none; gap: 2px; padding: 2px; border: 1px solid #5a5f66; } .mag b { width: 4px; height: 9px; background: #23282e; } .mag b.p { background: #e0a040; } .mag.brak { opacity: .45; border-style: dashed; }
+#mPlecak .dwie { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } #mPlecak .para { display: grid; grid-template-columns: 1fr auto; gap: 4px; } #mPlecak h4 small { flex: 1; align-self: center; }
+#mPlecak button.maly { font-size: 11px; font-weight: 400; color: var(--przygaszony); background: none; border: 1px solid #2c323a; padding: 3px 7px; min-height: 0; justify-content: center; }
+#mKompani { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; width: min(900px, calc(100vw - 40px)); max-height: 60dvh; overflow: auto; margin-top: 12px; }
+#mKompani button { display: grid; gap: 2px; text-align: left; background: var(--panel); border: 1px solid #4a4436; padding: 9px 11px; } #mKompani button:hover { border-color: var(--akcent); } #mKompani span { font-size: 12px; } #mKompani small { font-size: 11px; color: var(--przygaszony); }
 @media (max-width: 820px) {
   #mPasek { left: auto; right: 10px; transform: none; display: grid; grid-template-columns: 1fr 1fr; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); } #mStan { left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 190px; }
   #mLog { left: 10px; right: auto; bottom: 120px; text-align: left; width: 55vw; } #mUzyj { left: 10px; transform: none; bottom: 225px; } #mPlecak .kol { grid-template-columns: 1fr; gap: 6px; }

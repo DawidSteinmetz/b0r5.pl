@@ -205,10 +205,14 @@ i kolejność oraz dzienny limit. Da się oszukać samą walkę, ale nie wartoś
 ## 10. Etapy
 
 1. **Pierwsze wyjście** (demo, jedna osoba, bez serwera): **gotowe 13|12|16**, adres: strona planety z `?misja=1`. Tymczasowe: rysunek
-   stworzeń z kodu. Kryształy, śmierć i broń działają tam jeszcze po staremu, bez ustaleń z rozdz. 12–15.
+   stworzeń z kodu. Postać pochodzi z kreatora (z tej przeglądarki) albo jest losowa, nic się nie zapisuje.
 2. **Postać i statek:**
-   - kreator postaci: **gotowy 13|12|16** jako osobna strona, zapis tylko w przeglądarce;
-   - zapis w SQL: karta, plecak, magazynki, kryształy w gniazdach, zebrane złoża; wejście z gry;
+   - kreator postaci: **gotowy 13|12|16** jako osobna strona, „Zapisz postać” wysyła ją też na konto w grze;
+   - zapis w SQL (072) i wejście z gry (aplikacja „Wyprawa”, strona planety z `?wyprawa=<id>`): **napisane 13|12|16**, serwer jeszcze nieuruchomiony.
+     Klient sprawdzony na atrapie (`narzedzia/misje/atrapa_proba.js`). Skóry na statku wkłada się do pancerza od razu, bez stołu i czasu pracy.
+     Przyjęte liczby **[P]**: strzał, skan i wydobycie zużywają 1 + ⅓ sumy stopni kryształów; pistolet SoroSuub ma 16 strzałów zamiast 20;
+     kryształ w lornetce zjada jeden strzał na pół minuty; bez narzędzia wydobycie trwa 6 s zamiast 2,6 s i jest głośne;
+     porażka obniża jakość o stopień; kryształ oddany kurierowi to 2 racje za stopień; leczenie kosztuje rację; 12 medpakietów i 6 racji na start;
    - wnętrze statku: szablon, obraz autora, scena otwarcia (rozdz. 15);
    - praktyka, rangi, strzelnica; pierwsze 12 sztuczek, pary i natury kryształów.
 3. **Ekosystem:** pozostałe role stworzeń, rejony, gniazda, władcy, rany i upadek.

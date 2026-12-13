@@ -153,7 +153,8 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
 // z serwera, parametry w adresie są pomijane, nie ma losowania ani presetów, a etapy odkrycia zapisują się w bazie.
 // Demo: plik z dysku albo strona bez ziarna. Są wszystkie narzędzia, nic się nie zapisuje i nie ma łączności z grą.
 // Wyprawa (narzedzia/misje/PROJEKT.md): ?misja=1 to demo mini misji, bez serwera. Kod w js/rdzen/misje/, ładowany tylko wtedy.
-const TRYB_MISJI = new URLSearchParams(location.search).get('misja') === '1';
+// ?wyprawa=<id>: wyprawa z gry, planeta i postać z serwera (api/wyprawy.php), bez ziarna w adresie.
+const WYPRAWA = Number(new URLSearchParams(location.search).get('wyprawa')) || 0, TRYB_MISJI = !!WYPRAWA || new URLSearchParams(location.search).get('misja') === '1';
 const TRYB_GRY = !TRYB_MISJI && /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '') && !/&e=1\b/.test(location.hash);   // e=1: próba prawdziwej skali, tylko demo
 // Edytor MG: strona z serwera z adresem #mg<id planety>, otwarta z konsoli MG (zakładka „Planety”). Ustawia wygląd
 // planety i zapisuje go w bazie. Bez łączności z wyprawą i bez wraku; uprawnienia MG sprawdza serwer.
@@ -3262,7 +3263,7 @@ function przygotuj(z) {
     + `grawitacja <b>${wz.grawitacja}</b> · ludność <b>${wz.ludnosc}</b><br>księżyce: <b>${wz.ksiezyce.join(', ')}</b><br>ekumenopolis: <b>100%</b> zabudowy, bez mórz, woda w czapach lodowych<br>współrzędne galaktyczne <b>${wz.wspolrzedne}</b> · dane: Wookieepedia`;
   else document.getElementById('info').innerHTML = `gwiazda <b>${P.typ}</b> · ${P.g.nazwa}<br>doba <b>${P.doba} h</b> · średnica <b>${P.srednica} km</b> · księżyce <b>${P.ksiezyce}</b>${P.pelna ? `<br>prawdziwa skala: obwód <b>${Math.round(OBW_M / 1000).toLocaleString('pl-PL')} km</b>` : ''}<br>ziarno <b>${S}</b>${P.rodzaj ? ` · <b>${RODZAJE[P.rodzaj].nazwa}</b>` : ''}${P.miasto ? ` · <b>planeta-miasto</b> ${P.zabudowa}% zabudowy, ${P.oceany ? 'morza pod platformami' : 'bez mórz'}` : ''}<br>presety: lądy <b>${P.preset.kont}</b> · brzeg <b>${P.preset.brzeg}</b> · las <b>${P.preset.las}</b> · góry <b>${P.preset.gory}</b>`;
   if (gra) { graInfo(); return; }
-  if (edycja) return;
+  if (edycja || WYPRAWA) return;
   const reszta = (/^#z\d+(.*)$/.exec(location.hash || '') || [])[1] || '';
   try { history.replaceState(null, '', '#z' + S + reszta); } catch (e) { location.hash = 'z' + S + reszta; }
 }
@@ -5168,10 +5169,10 @@ function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
 async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
   const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
-  for (const n of ['walka', 'stworzenia', 'wzrok', 'horyzont', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
-  MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj();
+  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'horyzont', 'zapis', 'panel', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
 }
-if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); komunikat(e.message); });
+if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); const k = document.getElementById('komunikat'); k.textContent = e.message; k.hidden = false; });
 else if (TRYB_GRY) graStart();
 else if (TRYB_MG) mgStart();
 else {

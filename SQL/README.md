@@ -98,5 +98,6 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 068 | `068_tatooine_pustynna.sql` (migracja 149, Tatooine w całości pustynna, z burzami piaskowymi) | ⬜ do wykonania | ⬜ do wykonania |
 | 069 | `069_prawdziwy_obwod.sql` (migracja 150, planety pustynne bez mórz: prawdziwy obwód ze średnicy, np. Tatooine 32 877 km) | ✅ 13\|12\|16 | — |
 | 071 | `071_prawdziwy_obwod_wszystkie.sql` (migracja 151, prawdziwy obwód wszystkich planet: istniejące lądowiska i oddziały na to samo miejsce większej kuli; importować razem z plikami) | ⬜ do wykonania | — |
+| 072 | `072_wyprawy.sql` (migracja 152, wyprawy na nieznane planety: wyprawy, postacie, rzeczy i złoża; narzedzia/misje/PROJEKT.md) | ⬜ do wykonania | — |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

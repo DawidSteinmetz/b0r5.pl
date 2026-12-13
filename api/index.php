@@ -88,6 +88,7 @@ require __DIR__ . '/lot_nad.php';
 require __DIR__ . '/ladowanie.php';
 require __DIR__ . '/kokpit.php';
 require __DIR__ . '/kreator.php';
+require __DIR__ . '/wyprawy.php';
 require __DIR__ . '/ciala_wyglad.php';
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
@@ -372,6 +373,7 @@ if (instancja_kod() === null) {
     obsluz_ladowanie($akcja, $post);
     obsluz_kokpit($akcja, $post);
     obsluz_kreator($akcja, $post);
+    obsluz_wyprawy($akcja, $post);
     obsluz_ciala_wyglad($akcja, $post);
 }
 

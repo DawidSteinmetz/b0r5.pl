@@ -1,6 +1,6 @@
 ﻿# Próba kreatora bez PHP: pliki gry i udawane api/ (tylko tyle, ile trzeba do wejścia nowego gracza, kreatora i karty postaci).
 # Uruchomienie: .claude/launch.json → "kreator" (port 8796), adres http://localhost:8796/index.html, login: nowy, kod: AAAA-AAAA, hasło dowolne.
-# Stan (konto i karta) żyje w pamięci serwera. Adresy do ustawiania: /proba/nowy (konto bez karty), /proba/mg (karta od MG bez awatara), /proba/otwarta, /proba/wyloguj.
+# Stan (konto i karta) żyje w pamięci serwera. Adresy do ustawiania: /proba/nowy (konto bez karty), /proba/mg (karta od MG bez awatara), /proba/otwarta, /proba/wyloguj, /proba/swiat (gra właściwa ↔ „Od proklamacji”).
 # Zasad EotE tu nie ma: sprawdza je dopiero api/kreator.php na prawdziwym serwerze.
 param([int]$Port = 8796, [string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path)
 $l = New-Object System.Net.HttpListener
@@ -23,12 +23,17 @@ while ($l.IsListening) {
       'otwarta' { $s.otwarty = $true }
       'panel' { $s.mg = $true; $s.zalogowany = $true }
       'wyloguj' { $s.zalogowany = $false; $s.mg = $false }
+      'swiat' { $s.swiat = $(if ($s.swiat) { '' } else { 'i1' }) }
     }
     $o = @{ ok = $true; zrodlo = (Get-Zrodlo); ostatni = $s.ostatni }
   } elseif ($sciezka -eq 'api/' -or $sciezka -eq 'api/index.php') {
     $a = $c.Request.QueryString['a']; $w = $null
     if ($c.Request.HttpMethod -eq 'POST') { $r = New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8); $w = $r.ReadToEnd() | ConvertFrom-Json }
-    if ($a -eq 'stan') { $o = @{ uzytkownik = $(if ($s.zalogowany) { Get-Konto } else { $null }); mgIstnieje = $true; instancja = $null } }
+    $c.Response.Headers['X-Swiat'] = $(if ($s.swiat) { 'i1;Od%20proklamacji' } else { 'gra;Gra' })
+    if ($s.swiat) { $c.Response.Headers['X-Zegar'] = 'i1;' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + ';60' }
+    $podany = $c.Request.Headers['X-Swiat']
+    if ($w -and $podany -and $podany -ne $(if ($s.swiat) { 'i1' } else { 'gra' })) { $kod = 409; $o = @{ blad = 'W innej karcie przeglądarki wybrano inny świat.' } }
+    elseif ($a -eq 'stan') { $o = @{ uzytkownik = $(if ($s.zalogowany) { Get-Konto } else { $null }); mgIstnieje = $true; instancja = $(if ($s.swiat) { @{ kod = 'i1'; nazwa = 'Od proklamacji'; zegar = $null } } else { $null }) } }
     elseif ($a -in 'zaloguj', 'zaproszenie_aktywuj', 'konto_zaloz') { $s.zalogowany = $true; if ($a -eq 'konto_zaloz') { $s.karta = $null; $s.imie = $w.login; $s.login = $w.login }; $o = @{ uzytkownik = (Get-Konto); nowe_konto = ($a -ne 'zaloguj') } }
     elseif ($a -eq 'wyloguj') { $s.zalogowany = $false; $o = @{ ok = $true } }
     elseif (-not $s.zalogowany) { $kod = 401; $o = @{ blad = 'Wymagane logowanie.' } }

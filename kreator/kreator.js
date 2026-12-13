@@ -198,11 +198,12 @@ async function zapisz() {
 
 // ---------- Konto i szkic ----------
 // Szkic zapisuje się sam po każdej zmianie, osobno dla każdego konta. Po zatwierdzeniu postać jest już na serwerze.
-const konto = { uid: '', zamkniete: false, imieStale: false, gotowe: false }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '');
+const konto = { uid: '', swiat: 'gra', zamkniete: false, imieStale: false, gotowe: false }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '') + (konto.swiat === 'gra' ? '' : `:${konto.swiat}`);
 function szkicuj() { if (konto.gotowe && !konto.zamkniete) try { localStorage.setItem(klucz(), JSON.stringify({ wersja: 1, karta: e, wyglad: w })); } catch { /* bez pamięci szkicu nie będzie */ } }
 async function serwer(akcja, dane) {
   try {
-    const o = await fetch(new URL(`../api/?a=${akcja}`, import.meta.url), { method: dane ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: dane && JSON.stringify(dane) }), d = await o.json().catch(() => null);
+    const o = await fetch(new URL(`../api/?a=${akcja}`, import.meta.url), { method: dane ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', ...(dane ? { 'X-Swiat': konto.swiat } : {}) }, body: dane && JSON.stringify(dane) }), d = await o.json().catch(() => null);
+    if (!dane) konto.swiat = o.headers.get('X-Swiat')?.split(';')[0] || 'gra';      // świat wybrany przy otwarciu kreatora (api/instancje.php)
     return o.ok && d ? { ok: true, d } : { ok: false, powod: o.status === 401 ? 'Zaloguj się w HOLOLINK, żeby zatwierdzić postać.' : d?.blad || 'Serwer gry nie odpowiada.' };
   } catch { return { ok: false, powod: 'Brak łącza z serwerem gry.' }; }
 }

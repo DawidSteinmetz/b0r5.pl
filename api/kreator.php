@@ -1,5 +1,5 @@
 <?php
-// Kreator postaci dla nowych graczy (kreator/index.html, narzedzia/kreator/OPIS.md). Tylko gra właściwa, bez własnych tabel.
+// Kreator postaci dla nowych graczy (kreator/index.html, narzedzia/kreator/OPIS.md). Działa w każdym świecie, bez własnych tabel.
 //
 //   GET  api/?a=kreator_stan                          czy gracz może tworzyć postać, skąd jest obecna karta i jej wygląd
 //   POST api/?a=kreator_zapisz {karta, wyglad}        zatwierdzenie postaci: karta EotE konta i awatar
@@ -147,6 +147,24 @@ function kreator_zrodlo(?array $karta): string
     return !empty($karta['kreator']['zapisano']) ? 'kreator' : 'mg';
 }
 
+// Karta konta w grze właściwej, gdy wybrany jest inny świat (konta są wspólne, karty osobne). W grze właściwej: null.
+function kreator_karta_glowna(string $uid): ?array
+{
+    if (instancja_kod() === null) return null;
+    try {
+        $q = polaczenie_kont()->prepare('SELECT w.sciezka, w.typ, w.wartosc FROM eote_cv_wartosci w JOIN eote_cv_karty k ON k.id = w.karta_id WHERE k.legacy_uid = ? ORDER BY CHAR_LENGTH(w.sciezka), w.sciezka');
+        $q->execute([$uid]);
+        return eote_sql_zbuduj($q->fetchAll(PDO::FETCH_ASSOC));
+    } catch (Throwable $e) { return null; }
+}
+
+// Jak kreator_zrodlo(), ale w innym świecie bez karty liczy się też gra właściwa: kogo prowadzi tam MG, ten nie tworzy postaci sam.
+function kreator_zrodlo_konta(string $uid, ?array $karta): string
+{
+    $z = kreator_zrodlo($karta);
+    return $z === 'brak' && kreator_zrodlo(kreator_karta_glowna($uid)) === 'mg' ? 'mg' : $z;
+}
+
 // Oddaje kartę konta do kreatora. Woła to MG, a także wyprawy, gdy po śmierci postaci gracz ma stworzyć nową.
 function kreator_otworz(string $uid, bool $otwarty = true): bool
 {
@@ -174,7 +192,8 @@ function obsluz_kreator(string $akcja, bool $post): void
         case 'kreator_stan':
             $u = wymagaj_logowania();
             $k = eote_gracz_odczytaj((string) $u['id']);
-            $zrodlo = kreator_zrodlo($k);
+            $zrodlo = kreator_zrodlo_konta((string) $u['id'], $k);
+            $wzor = $k ?? kreator_karta_glowna((string) $u['id']);      // postać z gry właściwej czeka gotowa do zatwierdzenia
             $mg = ($u['rola'] ?? '') === 'mg';
             odpowiedz([
                 'konto' => (string) $u['id'],
@@ -182,9 +201,9 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'zrodlo' => $zrodlo,
                 'moze' => !$mg && in_array($zrodlo, ['brak', 'otwarta'], true),
                 // Imię jest częścią innych zapisów (giełda, śledztwa), więc po pierwszym zatwierdzeniu zmienia je tylko MG.
-                'imie_stale' => $k !== null,
-                'karta' => $k === null ? null : array_intersect_key($k, array_flip(['imie', 'gatunek', 'kariera', 'specjalizacje', 'cechy', 'umiejetnosci', 'talenty', 'zobowiazanie', 'motywacja'])),
-                'wyglad' => $k['awatar'] ?? null,
+                'imie_stale' => $wzor !== null || !empty($u['postac_stala']),
+                'karta' => $wzor === null ? null : array_intersect_key($wzor, array_flip(['imie', 'gatunek', 'kariera', 'specjalizacje', 'cechy', 'umiejetnosci', 'talenty', 'zobowiazanie', 'motywacja'])),
+                'wyglad' => $wzor['awatar'] ?? null,
             ]);
 
         case 'kreator_zapisz':
@@ -194,10 +213,11 @@ function obsluz_kreator(string $akcja, bool $post): void
             $uid = (string) $u['id'];
             $w = wejscie();
             $stara = eote_gracz_odczytaj($uid);
-            if (!in_array(kreator_zrodlo($stara), ['brak', 'otwarta'], true)) blad('Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.', 409);
+            if (!in_array(kreator_zrodlo_konta($uid, $stara), ['brak', 'otwarta'], true)) blad('Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.', 409);
             $nowa = kreator_karta($w['karta'] ?? null);
             $awatar = kreator_awatar($w['wyglad'] ?? null);
             if ($stara !== null) $nowa['imie'] = (string) ($stara['imie'] ?? '') ?: (string) $u['postac'];
+            elseif (!empty($u['postac_stala']) || kreator_karta_glowna($uid) !== null) $nowa['imie'] = (string) $u['postac'];
             elseif (kreator_zajete_imie($nowa['imie'], $uid)) blad('Ktoś już nosi to imię. Wybierz inne.', 409);
             // Reszta karty: jak nowaKarta() w js/rdzen/eote.js. Przy karcie oddanej przez MG broń, sprzęt, kredyty, historia i notatki zostają.
             $podstawa = $stara ?? ['grupa' => 3, 'pd' => ['zdobyte' => 0], 'kredyty' => 500, 'bronie' => [],
@@ -212,15 +232,18 @@ function obsluz_kreator(string $akcja, bool $post): void
             ] + $podstawa;
             unset($karta['poziom_kariery']);
             eote_sql_zapisz('legacy_uid', $uid, $karta);
-            if ($stara === null && $nowa['imie'] !== (string) $u['postac']) {      // pierwsza postać nadaje kontu imię w grze
+            if ($stara === null && empty($u['postac_stala'])) {      // pierwsza postać nadaje kontu imię, wspólne dla wszystkich światów
                 $imie = $nowa['imie'];
                 zmien('uzytkownicy', function (&$us) use ($uid, $imie) {
-                    foreach ($us as &$x) if ((string) $x['id'] === $uid) $x['postac'] = $imie;
+                    foreach ($us as &$x) if ((string) $x['id'] === $uid) {
+                        $x['postac'] = $imie;
+                        $x['postac_stala'] = true;
+                    }
                 });
             }
             // Wyprawy (api/wyprawy.php) trzymają własną kopię postaci z ranami i plecakiem. Ich odmowa nie cofa karty.
             $wyprawa = null;
-            if (function_exists('wyprawa_postac_wstaw') && wyprawy_dostepne()) {
+            if (instancja_kod() === null && function_exists('wyprawa_postac_wstaw') && wyprawy_dostepne()) {
                 try { $wyprawa = wyprawa_postac_wstaw($u, $karta, $awatar); }
                 catch (Throwable $ex) { $wyprawa = 'Wyprawy nie przyjęły jeszcze tej postaci. Daj znać MG.'; }
             }
@@ -231,7 +254,7 @@ function obsluz_kreator(string $akcja, bool $post): void
             wymagaj_mg();
             $uid = pole('id', 64);
             if (!in_array($uid, array_column(uzytkownicy(), 'id'), true)) blad('Nie ma takiego gracza.', 404);
-            if (!kreator_otworz($uid, !empty(wejscie()['otwarty']))) blad('To konto nie ma jeszcze karty, więc kreator jest dla niego otwarty.');
+            if (!kreator_otworz($uid, !empty(wejscie()['otwarty']))) blad('To konto nie ma jeszcze karty w tym świecie. Kartę od MG oddaj do kreatora w grze właściwej.');
             odpowiedz(['ok' => true]);
     }
 }

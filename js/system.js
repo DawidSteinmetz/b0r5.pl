@@ -1103,10 +1103,10 @@ function ekranBlokady(komunikat = '') {
     h('button.przelacznik', { type: 'button', onclick: () => alfabet.przelacz() },
       h('span.lat', 'Aa'), h('span.aur', 'Aa')),
     przelacznikDialektu()));
-  // Nowy gracz: zakłada konto sam i trafia do kreatora (tylko gra właściwa) albo ma kod zaproszenia od MG.
+  // Nowy gracz: zakłada konto sam i trafia do kreatora (w każdym świecie) albo ma kod zaproszenia od MG.
   const zakladanie = formularzZaproszenia(() => { zakladanie.hidden = true; formularz.hidden = false; }, true);
   zakladanie.hidden = true;
-  if (!zegarSwiata().instancja) formularz.querySelector('.panel').append(h('button.przycisk.drugi', { type: 'button', style: 'width:100%;margin-top:10px',
+  formularz.querySelector('.panel').append(h('button.przycisk.drugi', { type: 'button', style: 'width:100%;margin-top:10px',
     onclick: () => { formularz.hidden = true; zakladanie.hidden = false; } }, 'Nowa postać'));
   const aktywacja = formularzZaproszenia(() => { aktywacja.hidden = true; formularz.hidden = false; });
   aktywacja.hidden = true;
@@ -1425,7 +1425,7 @@ function ekranPulpitu() {
   }).catch(() => {});
   // Kreator postaci: konto bez karty EotE (nowy gracz) albo karta, którą MG oddał do kreatora (api/kreator.php).
   const nowyGracz = stan.nowyGracz; stan.nowyGracz = false;
-  if (zegarSwiata().instancja || u.rola === 'mg') stan.kreator = false;
+  if (u.rola === 'mg') stan.kreator = false;
   else api('kreator_stan').then((d) => {
     const jest = !!d?.moze;
     if (jest !== !!stan.kreator) { stan.kreator = jest; if (siatka.isConnected) { rysujIkony(siatka); if (document.querySelector('.przewodnik')) pokazPrzewodnik(true); } }

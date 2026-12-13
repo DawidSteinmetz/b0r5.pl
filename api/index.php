@@ -239,7 +239,7 @@ function gotowosc_gracza(array $u): array
     }
     return ['samo' => (int) ($u['zalozone'] ?? 0), 'konto' => $konto, 'zaproszenie_do' => $z ? (int) $z['wazne_do'] : null,
         'pozycja' => ($poz['planeta'] ?? '') !== '' || ($poz['lokacja'] ?? '') !== '',
-        'postac' => function_exists('kreator_zrodlo') ? kreator_zrodlo($karta['eote'] ?? null) : null,     // api/kreator.php
+        'postac' => function_exists('kreator_zrodlo_konta') ? kreator_zrodlo_konta((string) $u['id'], $karta['eote'] ?? null) : null,     // api/kreator.php
         'awatar' => !empty($karta['eote']['awatar']),
         'przewodnik' => !empty($przewodnik['ukonczony']) ? 'ukonczony' : (!empty($przewodnik['pominiety']) ? 'pominiety' : 'nie')];
 }
@@ -367,6 +367,7 @@ obsluz_ttd($akcja, $post);
 obsluz_wywiad($akcja, $post);
 obsluz_widocznosc($akcja, $post);
 // Planety z ziarna, wrak Jedi i nasłuch: tylko gra właściwa (instancje nie mają tabel 117–120, 122 i 124–128 ani układów z 123).
+obsluz_kreator($akcja, $post);       // w każdym świecie: konto jest wspólne, karta osobna
 if (instancja_kod() === null) {
     obsluz_planety($akcja, $post);
     obsluz_nasluch($akcja, $post);
@@ -375,7 +376,6 @@ if (instancja_kod() === null) {
     obsluz_lot_nad($akcja, $post);
     obsluz_ladowanie($akcja, $post);
     obsluz_kokpit($akcja, $post);
-    obsluz_kreator($akcja, $post);
     obsluz_wyprawy($akcja, $post);
     obsluz_ciala_wyglad($akcja, $post);
 }
@@ -561,7 +561,6 @@ switch ($akcja) {
         // Konto nie ma frakcji, oddziału ani rangi (więc i ich dokumentów), przydziela je MG w zakładce Konta.
         if (!$post) blad('Zła metoda.', 405);
         if (!REJESTRACJA_OTWARTA) blad('Nowe konta zakłada teraz tylko MG. Poproś o kod zaproszenia.', 403);
-        if (instancja_kod() !== null) blad('Nową postać zakłada się w grze właściwej. Zmień świat i spróbuj ponownie.', 409);
         $w = wejscie();
         $login = pole('login', 64);
         $klucz = (string) ($w['klucz'] ?? '');

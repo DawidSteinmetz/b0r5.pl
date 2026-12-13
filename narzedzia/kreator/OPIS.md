@@ -53,3 +53,7 @@ No people, no text, no logos, no frame. 16:9, 1920 x 1080.
 
 Strój bez plansz (sam model): wpis w `STROJE` w `plynne.js` i w `TYLKO_MODEL` na początku `kreator.js`. Peleryna to pole `peleryna` (barwa)
 w `STROJE`, opcjonalnie `lamowka` i `ksztalt` [długość, o ile krótsza na rogach]; `damski: 1` daje węższe barki i szersze biodra.
+
+## Światy
+
+Konto jest wspólne dla wszystkich światów, karta EotE osobna w każdym. „Nowa postać” i kreator działają w grze właściwej i w instancji („Od proklamacji”). Postać trafia do świata wybranego przy otwarciu kreatora; w drugim świecie kreator podsuwa kartę z gry właściwej do zatwierdzenia, a imię zostaje to samo (`postac_stala` w koncie). Kogo MG prowadzi w grze właściwej, ten nie tworzy postaci sam także w instancji. Wyprawy dostają postać tylko z gry właściwej.

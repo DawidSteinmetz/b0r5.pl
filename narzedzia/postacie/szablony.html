@@ -6,18 +6,18 @@
 <p><select id="skora"><option value="manekin">manekin</option><option value="wzor_m">wzór stroju, mężczyzna</option><option value="wzor_k">wzór stroju, kobieta</option><option value="cywil">cywil</option><option value="oficer">oficer</option><option value="szturmowiec">szturmowiec</option></select>
 <select id="rodzaj"></select>
 <select id="glowa"><option value="pelna">z głową</option><option value="kula">zielona kula zamiast głowy</option></select>
-<select id="tlo"><option value="opis">opisana</option><option value="magenta">czysta, tło magenta</option><option value="brak">czysta, przezroczysta</option></select>
+<select id="tlo"><option value="opis">opisana</option><option value="magenta">czysta, tło magenta</option><option value="hd">czysta, Full HD 1920 × 1080</option><option value="brak">czysta, przezroczysta</option></select>
 <button id="rysuj">Rysuj</button> <a id="zapis"></a></p><div id="wynik"></div>
 <script src="../../js/rdzen/postacie.js"></script>
 <script type="module">
-import { plansza, naTle, opisana, ulozenia } from "./manekin.js";
+import { plansza, naTle, opisana, ulozenia, fullHD } from "./manekin.js";
 import { ZESTAWY } from "./zestawy.js";
 const $ = (i) => document.getElementById(i);
 for (const [n, z] of Object.entries(ZESTAWY)) $("skora").add(new Option(z.nazwa, n));
 for (const [w, d] of Object.entries(POSTACIE.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, w));
 window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) => {
   const c = await plansza(rodzaj, skora, { glowa, jakosc, postep: (q) => { $('zapis').textContent = Math.round(q * 100) + '%'; } });
-  return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : c;
+  return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : tlo === 'hd' ? fullHD(c, rodzaj) : c;
 };
 // Zestaw z zestawy.js: cała plansza do szablonu oraz góra i dół do gry, cięte według brył, więc bez zgadywania.
 window.zestaw = async (nazwa, rodzaj) => { const c = await plansza(rodzaj, nazwa, { glowa: "kula" }); return { c, magenta: naTle(c) }; };

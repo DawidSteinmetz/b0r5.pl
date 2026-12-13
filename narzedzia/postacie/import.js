@@ -143,12 +143,20 @@ globalThis.IMPORT = (() => {
     return c;
   }
 
+  // Plansza Full HD (16 : 9, szablony hd-*.png): ta sama siatka, ale pola szersze niż wyższe. Każde pole osobno, bez rozciągania.
+  function zHD(obraz, pl, w0, h0) {
+    const R = pl.pole, c = plotno(SZER, wysPl(pl)), g = c.getContext('2d'), pw = w0 / pl.kol, ph = h0 / pl.rz, sw = Math.min(pw, ph); g.imageSmoothingQuality = 'high';
+    for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) g.drawImage(obraz, x * pw + (pw - sw) / 2, y * ph, sw, ph, x * R, y * R, R, R);
+    return c;
+  }
+
   // obraz: Image albo canvas. rodzaj: plansza z POSTACIE.PLANSZE. pelna: postać ma własną głowę.
   function plansza(obraz, rodzaj, pelna = true) {
     const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), wz = globalThis.MIARY[rodzaj], uwagi = [];
     let w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
     const czysta = zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
     if (!czysta && rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1) < 0.04) { obraz = zKwadratu(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; uwagi.push(['format', 'Kwadratowa plansza, 12 × 10: pominięty drugi rząd profilu, trzy kroki profilu i blat złożone z sąsiednich klatek.']); }
+    if (!czysta && Math.abs(w0 / h0 / (16 / 9) - 1) < 0.04) { obraz = zHD(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; }
     // Pierwsza wersja „Podstawowej” miała 8 rzędów (3 : 2): trafia na górę, a pozy z dziewiątego rzędu dostają najbliższe zastępcze.
     const stara = rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1.5) < 0.06, DOL = stara ? 1024 : WYS;
     if (stara) uwagi.push(['format', 'Starsza plansza, 12 × 8: bez czołgania i podskoku. Zamiast nich będzie leżenie i postój.']);

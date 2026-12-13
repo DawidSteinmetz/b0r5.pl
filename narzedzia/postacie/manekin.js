@@ -263,6 +263,14 @@ export function naTle(cv, tlo = [255, 0, 255]) {
   g.putImageData(d, 0, 0); return w;
 }
 
+// Szablon Full HD: te same pola na obrazie 1920 × 1080, szersze odstępy, tło magenta. Przyjmuje go zHD w import.js.
+export function fullHD(cv, rodzaj) {
+  const pl = globalThis.POSTACIE.PLANSZE[rodzaj], R = pl.pole, w = document.createElement('canvas'), pw = 1920 / pl.kol, ph = 1080 / pl.rz; w.width = 1920; w.height = 1080;
+  const g = w.getContext('2d'); g.imageSmoothingQuality = 'high';
+  for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) g.drawImage(cv, x * R, y * R, R, R, x * pw + (pw - ph) / 2, y * ph, ph, ph);
+  return naTle(w);
+}
+
 // Wersja opisana dla człowieka: siatka, linia stóp, nazwy póz i kierunków.
 const K5 = ['przodem', 'skos przodem', 'profil', 'skos tyłem', 'tyłem'], K3 = ['przodem', 'profil', 'tyłem'], PISMO = 'system-ui, sans-serif';
 export function opisana(cv, rodzaj) {

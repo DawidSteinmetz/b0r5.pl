@@ -34,7 +34,7 @@ Do nawiasu:
 
 ## Głowy
 
-Szablon `assets/postacie/szablony/glowy.png`, obraz poziomy 3:2. W narzędziu plansza „Głowy”, nazwa `glowy_ludzie`. Rzędy 5–7 noszą kobiety,
+Szablon `assets/postacie/szablony/hd-glowy.png`, obraz poziomy 16:9 (Full HD). W narzędziu plansza „Głowy”, nazwa `glowy_ludzie`. Rzędy 5–7 noszą kobiety,
 pozostałe mężczyźni.
 
 ```text
@@ -44,15 +44,15 @@ Row 1: man, 35, short dark brown hair. Row 2: man, 25, blond hair, stubble. Row 
 
 Columns 1–5: front, front three-quarter left, left profile, back three-quarter left (no face visible), straight back. Columns 6–10: exactly the same five views again, with the mouth open in columns 6–8. Column 11: front, eyes closed. Column 12: front, wounded.
 
-KEEP EXACTLY: 3:2 canvas, 12 columns × 8 rows, 96 heads, and the position, size and angle of every head. Keep the short neck. No shoulders, collar, hat or helmet.
+KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, 12 columns × 8 rows, 96 heads, and the position, size and angle of every head. Keep the short neck. No shoulders, collar, hat or helmet.
 STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired, natural skin, soft light from above, crisp edges.
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 ```
 
 ## Głowy do póz (pochylone, uniesione, leżące)
 
-Plansza to 4 osoby po 24 ustawienia głowy, dwa rzędy na osobę. Osiem osób to dwie plansze, każda w nowym czacie, obraz poziomy 3:2.
-Dołącz **dwa obrazy w tej kolejności**: `assets/postacie/szablony/glowy-pozy.png` (ustawienie głów) i `glowy-osoby-1.png` (osoby 1–4) albo
+Plansza to 4 osoby po 24 ustawienia głowy, dwa rzędy na osobę. Osiem osób to dwie plansze, każda w nowym czacie, obraz poziomy 16:9 (Full HD).
+Dołącz **dwa obrazy w tej kolejności**: `assets/postacie/szablony/hd-glowy-pozy.png` (ustawienie głów) i `glowy-osoby-1.png` (osoby 1–4) albo
 `glowy-osoby-2.png` (osoby 5–8). W narzędziu plansza „Głowy do póz, osoby 1–4” albo „5–8”, nazwa `glowy_ludzie`.
 Przechyłu na bok się nie rysuje: gra sama obraca głowę do ciała. Bez tych plansz gra obraca zwykłe głowy.
 
@@ -66,7 +66,9 @@ EVEN rows, head raised, looking up, seen from below. Columns 1–5: slightly rai
 
 Do not turn the heads back to a normal eye-level view. Do not tilt them sideways. Mouths closed, eyes open except column 12.
 
-KEEP EXACTLY: 3:2 canvas, 12 columns × 8 rows, 96 heads, and the position, size and camera angle of every head from IMAGE 1. Keep the short neck. No shoulders, collar, hat or helmet.
+KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, 12 columns × 8 rows, 96 heads, and the position, size and camera angle of every head from IMAGE 1. Keep the short neck. No shoulders, collar, hat or helmet.
 STYLE: exactly like IMAGE 2, realistic pre-rendered 3D game sprite, soft light from above, crisp edges.
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 ```
+
+Narzędzie przyjmuje też starsze szablony 3:2 (`glowy.png`, `glowy-pozy.png`, 1536 × 1024); format rozpoznaje samo.

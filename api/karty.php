@@ -516,6 +516,8 @@ function obsluz_karty(string $akcja, bool $post): void
             if (!empty($w['uid'])) {
                 $uid = (string) $w['uid'];
                 if (!in_array($uid, array_column(uzytkownicy(), 'id'), true)) blad('Nie ma takiego gracza.', 404);
+                // Wygląd z kreatora nie ginie, gdy MG wpisze kartę od zera albo wklei ją z pliku.
+                if (!isset($e['awatar']) && ($awatar = eote_gracz_odczytaj($uid)['awatar'] ?? null)) $e['awatar'] = $awatar;
                 eote_sql_zapisz('legacy_uid', $uid, $e);
                 odpowiedz(['ok' => true, 'uid' => $uid]);
             }

@@ -490,11 +490,14 @@ async function konta(edytowany = null) {
       : msg('Zapisano konto. Hasło przekaż graczowi osobno — w panelu nie da się go już odczytać.', 'ok'));
   });
   const GOTOWOSC = { aktywne: 'aktywne', zaproszenie: 'czeka na aktywację', wygaslo: 'zaproszenie wygasło' };
+  // Skąd jest postać gracza (api/kreator.php): nowi tworzą ją sami, resztę prowadzi MG.
+  const POSTAC = { brak: 'bez karty, kreator otwarty', otwarta: 'karta oddana do kreatora', kreator: 'postać z kreatora', mg: 'karta od MG' };
   const gotowosc = (x) => {
     const g = x.gotowosc;
     if (!g) return h('td.slaby', '—');
     const kroki = [[g.konto === 'aktywne', `konto ${GOTOWOSC[g.konto]}${g.zaproszenie_do && g.konto === 'zaproszenie' ? ` (do ${dataKrotka(new Date(g.zaproszenie_do * 1000))})` : ''}`],
       [g.pozycja, g.pozycja ? 'pozycja ustawiona' : 'brak pozycji'],
+      ...(g.postac ? [[g.postac === 'kreator' || g.postac === 'mg', POSTAC[g.postac] + (g.awatar ? ' z awatarem' : '')]] : []),
       [g.przewodnik !== 'nie', { ukonczony: 'przewodnik przejrzany', pominiety: 'przewodnik pominięty', nie: 'przewodnik nieotwarty' }[g.przewodnik]]];
     const gotowy = kroki[0][0] && kroki[1][0];
     return h('td', h('b', { style: `color:${gotowy ? 'var(--ok, #6fe07a)' : 'var(--niepewny, #f2b84b)'}` }, gotowy ? 'Gotowy do gry' : 'Przygotowanie w toku'),
@@ -503,7 +506,7 @@ async function konta(edytowany = null) {
 
   glowna.append(
     h('div.karta', h('h2', e.id ? `Edycja: ${e.login}` : 'Nowe konto gracza'),
-      nowe ? h('p.slaby', 'Dodaj gracza: login, postać i frakcja wystarczą. Z zaproszeniem dostaniesz jednorazowy kod — gracz wpisze go przy pierwszym wejściu i sam ustawi hasło.') : null,
+      nowe ? h('p.slaby', 'Dodaj gracza: login, postać i frakcja wystarczą. Z zaproszeniem dostaniesz jednorazowy kod — gracz wpisze go przy pierwszym wejściu, sam ustawi hasło i stworzy postać w kreatorze. Jeśli chcesz przygotować postać sam, zapisz mu kartę w Generatorze postaci, zanim wejdzie.') : null,
       h('div.siatka', pole('Login', f.login), pole('Postać', f.postac), pole('Frakcja', f.frakcja),
         pole('Oddział', f.oddzial), pole('Ranga', f.ranga), pole('Poziom uprawnień (1–9)', f.poziom), pole('Rola', f.rola),
         nowe ? pole('Miejsce startowe (szablon)', start) : null,
@@ -534,6 +537,12 @@ async function konta(edytowany = null) {
               const r = await api('mg_zaproszenie_nowe', { id: x.id });
               wyczysc(glowna); await konta();
               glowna.prepend(kartaZaproszenia(x.login, r.kod, r.wazne_do));
+            })) : null,
+            ['mg', 'kreator', 'otwarta'].includes(x.gotowosc?.postac) ? btn(x.gotowosc.postac === 'otwarta' ? 'Zamknij kreator' : 'Oddaj do kreatora', bezpiecznie(async () => {
+              const otwarty = x.gotowosc.postac !== 'otwarta';
+              if (otwarty && !confirm(`Pozwolić graczowi ${x.login} stworzyć postać od nowa w kreatorze? Po zatwierdzeniu zmienią się gatunek, kariera, cechy, umiejętności, talenty i wygląd. Imię, broń, sprzęt i historia zostaną.`)) return;
+              await api('mg_kreator_otworz', { id: x.id, otwarty });
+              wyczysc(glowna); await konta();
             })) : null,
             detektywi ? (() => {
               const d = detektywi.get(x.login.toLowerCase());

@@ -1,11 +1,9 @@
-// Kreator postaci do wypraw: osobna strona, bez serwera. Wygląd składa z plansz (js/rdzen/postacie.js), karta i rachunek PD
+// Kreator postaci dla nowych graczy. W grze otwiera go aplikacja js/aplikacje/kreator.js (ramka), postać zapisuje na koncie api/kreator.php;
+// bez serwera albo bez zalogowania strona też działa, ale zostaje tylko szkic w przeglądarce. Wygląd składa z plansz (js/rdzen/postacie.js), karta i rachunek PD
 // pochodzą z js/rdzen/eote.js. Bohater rusza się płynnie (plynny.js), a stroje bez modelu rysują się z plansz. Nowa głowa albo strój w assets/postacie/spis.js pojawia się tu sam. Opis: narzedzia/kreator/OPIS.md.
 import { CECHY, GATUNKI, KARIERY, SPECJALIZACJE, TALENTY, TALENT, UMIEJ, UMIEJETNOSCI, ZOBOWIAZANIA, MOTYWACJE, nowaKarta, cechyGatunku, limityDarmowych, darmoweRangi, pochodne, rachunekPD, karieraPostaci, kosztCechy, losujImie } from '../js/rdzen/eote.js';
 import { ostra } from './ostrosc.js';
 import * as plynny from './plynny.js';
-
-// Bith nie ma jeszcze wpisu w eote.js. Cechy i progi jak w api/migracje/148_gatunek_bith.sql; PD do zatwierdzenia.
-GATUNKI.bith ||= { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 11, pd: 110, opis: 'Wrażliwy wzrok i słuch, bystry umysł, kruche ciało.' };
 
 // Tło: obraz 1920 × 1080. Stopy bohatera stoją w punkcie (x, y), a wzrost to liczba px obrazu. Podmiana tła: zmień plik.
 const TLO = { plik: '../assets/kreator/podest-wzor.png', w: 1920, h: 1080, x: 960, y: 772, wzrost: 400 };
@@ -16,6 +14,9 @@ const P = globalThis.POSTACIE, $ = (id) => document.getElementById(id), los = (l
 const KLUCZ = 'b0r5-kreator', GAT = ['czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek'], KAR = Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy);
 const SKORY = ['#4f94b8', '#4f949c', '#5f9a58', '#8a6fb0', '#b5577a', '#c0503f', '#d08a3c', '#c9b26a', '#8d8f96'];
 const POZY = [['stoi', 'Stoi'], ['chod', 'Idzie'], ['celuje', 'Celuje'], ['kuca', 'Kuca']];
+const RANGA_MAKS = 2;                                    // najwyższa ranga umiejętności na start, ta sama w api/kreator.php
+const OPIS_CECHY = { krzepa: 'siła, walka wręcz, próg ran i pancerz', zwinnosc: 'strzelanie, skradanie, pilotaż', intelekt: 'mechanika, medycyna, komputery', spryt: 'percepcja, przetrwanie, oszustwo',
+  wola: 'dyscyplina, czujność, próg wysiłku', prezencja: 'urok, negocjacje, przywództwo' };
 
 // ---------- Spis części ----------
 const OGONKI = { barman: 'Strój barmana', kombinezon_mechanika: 'Kombinezon mechanika', koszula_kremowa: 'Koszula kremowa', kurtka_bordowa: 'Kurtka bordowa', kurtka_granatowa: 'Kurtka granatowa', kurtka_oliwkowa: 'Kurtka oliwkowa',
@@ -39,16 +40,23 @@ const widok = { kier: 0, poza: 'stoi', zakladka: 'gora', obcyKroj: false, t0: pe
 const GESTY = 'barman_gora+barman_dol';                  // płynny strój bez własnej planszy bezczynności bierze gesty z tego wpisu spisu
 const naPlynnie = (n) => (widok.plynny || model(n)) && plynny.gotowy(n);
 function nowy() {
-  e = nowaKarta('gracz'); w = { plec: los(['k', 'm']), glowa: '', gora: '', dol: '', caly: '', skora: SKORY[1] };
-  ustawGatunek('czlowiek'); ustawKariere('odkrywca'); losujUbranie(); e.imie = losujImie(e.gatunek);
+  e = nowaKarta('gracz'); w = { plec: los(['k', 'm']), glowa: '', gora: '', dol: '', caly: '', skora: SKORY[1] }; widok.chce = w.plec; widok.wlasneImie = false;
+  ustawGatunek('czlowiek', true); ustawKariere('odkrywca'); losujUbranie(); e.imie = losujImie(e.gatunek);
 }
-function ustawGatunek(g) {
-  e.gatunek = g; e.cechy = cechyGatunku(g); e.umiejetnosci = {}; e.talenty = [];
-  const t = GATUNKI[g].talent; if (t) e.talenty.push({ nazwa: t, poziom: TALENT[t]?.poziom || 1, ranga: 1, gatunku: true });
-  if (!glowy(g, w.plec).length) w.plec = w.plec === 'k' ? 'm' : 'k';
-  w.glowa = los(glowy(g, w.plec)); przelicz();
+// Każdy gatunek ma inne cechy na start, więc podniesione wracają do jego wartości. Reszta wyborów zostaje, a powrót do gatunku oddaje to, co miał.
+const pamiecGat = {};
+function ustawGatunek(g, start = false) {
+  if (!start && g === e.gatunek) return;
+  const z = (f) => Object.keys(e.umiejetnosci).filter((k) => e.umiejetnosci[k][f]), baza = cechyGatunku(e.gatunek), podniesione = !start && CECHY.some(([k]) => e.cechy[k] > baza[k]);
+  if (!start) pamiecGat[e.gatunek] = { cechy: { ...e.cechy }, wD: z('wD'), wG: z('wG') };
+  const bylo = start ? null : pamiecGat[g], t = GATUNKI[g].talent; e.gatunek = g; e.cechy = bylo ? { ...bylo.cechy } : cechyGatunku(g);
+  for (const u of Object.values(e.umiejetnosci)) { delete u.wD; delete u.wG; } for (const f of ['wD', 'wG']) for (const k of bylo?.[f] || []) (e.umiejetnosci[k] ||= {})[f] = true;
+  e.talenty = e.talenty.filter((q) => !q.gatunku && q.nazwa !== t); if (t) e.talenty.unshift({ nazwa: t, poziom: TALENT[t]?.poziom || 1, ranga: 1, gatunku: true });
+  przelicz(); while (rachunekPD(e).zostalo < 0 && e.talenty.some((q) => !q.gatunku)) e.talenty.pop();
+  const p = widok.chce || w.plec; w.plec = glowy(g, p).length ? p : p === 'k' ? 'm' : 'k'; w.glowa = los(glowy(g, w.plec)); if (w.gora && !w.caly && !(wKroju(w.gora, w.plec) && wKroju(w.dol, w.plec))) losujUbranie();
+  if (podniesione && !bylo) wiesc(`${GATUNKI[g].nazwa} ma inne cechy na start, więc rozdaj je od nowa. Pozostałe wybory zostały.`);
 }
-function ustawPlec(p) { if (p === w.plec) return; w.plec = p; w.glowa = los(glowy(e.gatunek, p)); if (!w.caly && !wKroju(w.gora, p)) losujUbranie(); }
+function ustawPlec(p) { if (p === w.plec) return; widok.chce = w.plec = p; w.glowa = los(glowy(e.gatunek, p)); if (!w.caly && !(wKroju(w.gora, p) && wKroju(w.dol, p))) losujUbranie(); }
 function ustawKariere(k) { e.kariera = k; e.specjalizacje = [KARIERY[k].specjalizacje[0]]; for (const u of Object.values(e.umiejetnosci)) { delete u.wK; delete u.wS; delete u.wD; } przelicz(); }
 function losujUbranie() {
   const g = warstwa('gora').filter((n) => wKroju(n, w.plec) && !szkic(n) && !S[n].model); ustawGore(los(g)); const d = warstwa('dol').filter((n) => wKroju(n, w.plec) && !szkic(n) && !S[n].model && pasuja(w.gora, n)); if (Math.random() < 0.5) w.dol = los(d);
@@ -67,6 +75,7 @@ function przelicz() {
   const spec = new Set(e.specjalizacje.flatMap((s) => SPECJALIZACJE[s].umiejetnosci)), kar = new Set(karieraPostaci(e).umiejetnosci), g = GATUNKI[e.gatunek];
   for (const [k] of UMIEJETNOSCI) {
     const u = (e.umiejetnosci[k] ||= {}); if (!kar.has(k)) delete u.wK; if (!spec.has(k)) delete u.wS; if (kar.has(k) || spec.has(k)) delete u.wD; if (!g.wybor?.includes(k)) delete u.wG;
+    for (const f of ['wS', 'wK', 'wD']) if (darmoweRangi(e, k) > RANGA_MAKS) delete u[f];
     u.ranga = darmoweRangi(e, k); if (!u.ranga) delete e.umiejetnosci[k];
   }
 }
@@ -102,7 +111,7 @@ function panelWygladu() {
   const para = (n) => { const d = `${rdzen(n)}_dol`; return `${n}+${S[d] ? d : warstwa('dol').find((q) => pasuja(n, q) && wKroju(q, S[n].plec || w.plec))}`; };
   return [
     el('h1', {}, 'Kto leci z kurierem?'),
-    tyt('Gatunek'), el('div', { class: 'rz' }, GAT.map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); e.imie = losujImie(GATUNKI[k] && k !== 'bith' ? k : 'czlowiek'); })))), el('p', { class: 'opis' }, g.opis),
+    tyt('Gatunek'), el('div', { class: 'rz' }, GAT.map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); if (!widok.wlasneImie) e.imie = losujImie(k); })))), el('p', { class: 'opis' }, g.opis),
     tyt('Płeć'), el('div', { class: 'rz' }, [['k', 'Kobieta'], ['m', 'Mężczyzna']].map(([p, n]) => guzik(n, p === w.plec, zmien(() => ustawPlec(p)), { disabled: !plcie.includes(p), title: plcie.includes(p) ? undefined : 'Nie ma jeszcze takiej głowy' }))),
     tyt('Głowa', wlasnaGlowa() ? 'ten strój ma własną głowę' : ''), el('div', { class: 'siatka' }, glowy(e.gatunek, w.plec).map((n, i) => kafel(`Głowa ${i + 1}`, n === w.glowa && !wlasnaGlowa(), zmien(() => { w.glowa = n; if (wlasnaGlowa()) { w.caly = ''; if (!w.gora) losujUbranie(); } }), cialo, { ...glowaO(n), zblizenie: true }))),
     glowaO().skora && !wlasnaGlowa() ? [tyt('Kolor skóry'), el('div', { class: 'rz barwy' }, SKORY.map((b, i) => guzik('', b === w.skora, zmien(() => (w.skora = b)), { style: `--b:${b}`, 'aria-label': `Odcień ${i + 1}` })))] : null,
@@ -118,27 +127,30 @@ function panelWygladu() {
 function panelKarty() {
   const g = GATUNKI[e.gatunek], baza = cechyGatunku(e.gatunek), r = rachunekPD(e), poch = pochodne(e), lim = limityDarmowych(e), kar = karieraPostaci(e).umiejetnosci, spec = SPECJALIZACJE[e.specjalizacje[0]].umiejetnosci;
   const wybor = (opis, lista, akt, f) => el('label', { class: 'pole' }, el('span', {}, opis), el('select', { zmiana: (z) => { f(z.target.value); pokaz(); } }, lista.map(([k, n]) => el('option', { value: k, selected: k === akt }, n))));
-  const umiej = (tytul, klucze, pole, ile) => { const ma = ileWzietych(pole); return [tyt(tytul, `${ma} z ${ile}`), el('div', { class: 'rz um' }, klucze.map((k) => { const u = e.umiejetnosci[k] || {}, n = u.ranga || 0; return guzik([UMIEJ[k].nazwa, n ? el('i', { 'aria-label': `ranga ${n}` }, '●'.repeat(n)) : null], u[pole], zmien(() => { const q = (e.umiejetnosci[k] ||= {}); if (q[pole]) delete q[pole]; else { if (pole === 'wG') for (const x of Object.values(e.umiejetnosci)) delete x.wG; q[pole] = true; } przelicz(); }), { disabled: !u[pole] && ma >= ile && pole !== 'wG' }); }))]; };
-  const imie = el('input', { type: 'text', maxlength: '40', autocomplete: 'off' }); imie.value = e.imie; imie.addEventListener('input', () => (e.imie = imie.value));
+  const umiej = (tytul, klucze, pole, ile) => { const ma = ileWzietych(pole); return [tyt(tytul, `${ma} z ${ile}`), el('div', { class: 'rz um' }, klucze.map((k) => { const u = e.umiejetnosci[k] || {}, n = u.ranga || 0; return guzik([UMIEJ[k].nazwa, n ? el('i', { 'aria-label': `ranga ${n}` }, '●'.repeat(n)) : null], u[pole], zmien(() => { const q = (e.umiejetnosci[k] ||= {}); if (q[pole]) delete q[pole]; else { if (pole === 'wG') for (const x of Object.values(e.umiejetnosci)) delete x.wG; q[pole] = true; } przelicz(); }), { disabled: !u[pole] && (n >= RANGA_MAKS || (ma >= ile && pole !== 'wG')), title: !u[pole] && n >= RANGA_MAKS ? `Na start najwyżej ranga ${RANGA_MAKS}` : undefined }); }))]; };
+  const imie = el('input', { type: 'text', maxlength: '40', autocomplete: 'off' }); imie.value = e.imie; imie.disabled = konto.imieStale; imie.addEventListener('input', () => { e.imie = imie.value; widok.wlasneImie = !!imie.value.trim(); szkicuj(); });
   const maT = (n) => e.talenty.find((t) => t.nazwa === n);
   return [
-    el('div', { class: 'imie' }, el('label', { class: 'pole' }, el('span', {}, 'Imię i nazwisko'), imie), guzik('Losuj', false, zmien(() => (e.imie = losujImie(e.gatunek === 'bith' ? 'czlowiek' : e.gatunek))))),
+    el('div', { class: 'imie' }, el('label', { class: 'pole' }, el('span', {}, 'Imię i nazwisko'), imie), konto.imieStale ? null : guzik('Losuj', false, zmien(() => { e.imie = losujImie(e.gatunek); widok.wlasneImie = false; }))),
+    el('p', { class: 'opis' }, konto.imieStale ? 'Imię postaci zmienia już tylko MG.' : 'Pod tym imieniem zobaczą Cię inni gracze.'),
     el('div', { class: 'dwa' }, wybor('Kariera', KAR.map((k) => [k, KARIERY[k].nazwa]), e.kariera, ustawKariere), wybor('Specjalizacja', KARIERY[e.kariera].specjalizacje.map((k) => [k, SPECJALIZACJE[k].nazwa]), e.specjalizacje[0], (k) => { e.specjalizacje = [k]; przelicz(); })),
     tyt('Cechy', '+1 kosztuje 10 PD × nowa wartość'),
-    el('div', { class: 'cechy' }, CECHY.map(([k, n]) => { const v = e.cechy[k], kosz = kosztCechy(v + 1); return el('div', { class: 'cecha' }, el('span', {}, n), guzik('−', false, zmien(() => e.cechy[k]--), { disabled: v <= baza[k], 'aria-label': `${n}: mniej` }), el('b', {}, String(v)), guzik('+', false, zmien(() => e.cechy[k]++), { disabled: v >= 5 || kosz > r.zostalo, 'aria-label': `${n}: więcej`, title: v < 5 ? `${kosz} PD` : 'najwyżej 5' })); })),
+    el('div', { class: 'cechy' }, CECHY.map(([k, n]) => { const v = e.cechy[k], kosz = kosztCechy(v + 1); return el('div', { class: 'cecha' }, el('span', {}, n, el('small', {}, OPIS_CECHY[k])), guzik('−', false, zmien(() => e.cechy[k]--), { disabled: v <= baza[k], 'aria-label': `${n}: mniej` }), el('b', {}, String(v)), guzik('+', false, zmien(() => e.cechy[k]++), { disabled: v >= 5 || kosz > r.zostalo, 'aria-label': `${n}: więcej`, title: v < 5 ? `${kosz} PD` : 'najwyżej 5' })); })),
     el('div', { class: 'liczby' }, [['Próg ran', poch.rany], ['Próg wysiłku', poch.wysilek], ['Pancerz', poch.pancerz]].map(([n, v]) => el('span', {}, n, ' ', el('b', {}, String(v))))),
+    el('p', { class: 'opis' }, 'Próg ran mówi, ile obrażeń wytrzymasz, próg wysiłku, na ile starczy Ci sił. Pancerz odejmuje się od każdego trafienia.'),
     umiej('Umiejętności z kariery', kar, 'wK', lim.kariera), umiej('Umiejętności ze specjalizacji', spec, 'wS', lim.specjalizacja),
     lim.dowolne ? umiej('Dowolne spoza zawodu', UMIEJETNOSCI.map(([k]) => k).filter((k) => !kar.includes(k) && !spec.includes(k)), 'wD', lim.dowolne) : null, g.wybor ? umiej('Dar gatunku', g.wybor, 'wG', 1) : null,
     g.umiejetnosc ? el('p', { class: 'opis' }, `Ranga od gatunku: ${UMIEJ[g.umiejetnosc].nazwa}.`) : null, el('p', { class: 'opis' }, 'Kolejne rangi przyjdą z praktyki, nie za PD.'),
     tyt('Talenty', '5 PD każdy'),
-    el('div', { class: 'rz um' }, TALENTY.filter(([, p]) => p === 1).map(([n, p, , o]) => { const t = maT(n); return guzik(n, t, zmien(() => { if (t) e.talenty = e.talenty.filter((q) => q !== t); else e.talenty.push({ nazwa: n, poziom: p, ranga: 1 }); }), { disabled: !!t?.gatunku || (!t && r.zostalo < 5), title: t?.gatunku ? `${o} Dar gatunku.` : o }); })),
-    e.talenty.length ? el('p', { class: 'opis' }, e.talenty.map((t) => `${t.nazwa}: ${TALENT[t.nazwa]?.opis || ''}`).join(' ')) : null,
+    el('div', { class: 'talenty' }, TALENTY.filter(([, p]) => p === 1).map(([n, p, , o]) => { const t = maT(n); return guzik([el('b', {}, n), el('span', {}, t?.gatunku ? `${o} Dar gatunku.` : o)], t, zmien(() => { if (t) e.talenty = e.talenty.filter((q) => q !== t); else e.talenty.push({ nazwa: n, poziom: p, ranga: 1 }); }), { disabled: !!t?.gatunku || (!t && r.zostalo < 5) }); })),
     tyt('Dlaczego przyjmuje tę robotę?'),
     el('div', { class: 'dwa', style: 'margin:0 0 20px' }, wybor('Zobowiązanie', ZOBOWIAZANIA.map((z) => [z, z]), e.zobowiazanie.typ, (z) => (e.zobowiazanie.typ = z)), wybor('Motywacja', Object.entries(MOTYWACJE).flatMap(([t, l]) => l.map((s) => [`${t}|${s}`, `${t}: ${s}`])), `${e.motywacja.typ}|${e.motywacja.szczegol}`, (z) => { [e.motywacja.typ, e.motywacja.szczegol] = z.split('|'); })),
-    el('div', { id: 'stopka', class: r.zostalo < 0 ? 'zle' : '' }, el('div', {}, el('b', {}, String(r.zostalo)), ` z ${r.start} PD`), el('button', { type: 'button', klik: zapisz }, 'Zapisz postać')),
+    konto.zamkniete ? null : el('p', {}, guzik('Zacznij od nowa', false, odNowa)),
+    el('div', { id: 'stopka', class: r.zostalo < 0 ? 'zle' : '' }, el('div', {}, el('b', {}, String(r.zostalo)), ` z ${r.start} PD`), konto.zamkniete ? el('span', { class: 'opis' }, 'Postać zatwierdzona. Zmiany wprowadza MG.') : el('button', { type: 'button', klik: zapisz }, 'Zatwierdź postać')),
   ];
 }
 function pokaz() {
+  szkicuj();
   czekaja = []; wszystkie = []; for (const [id, f] of [['wyglad', panelWygladu], ['karta', panelKarty]]) {
     const p = $(id), y = p.scrollTop, akt = p.contains(document.activeElement) ? [...p.querySelectorAll('button,input,select')].indexOf(document.activeElement) : -1;
     p.replaceChildren(...f().flat(2).filter(Boolean)); p.scrollTop = y; if (akt >= 0) p.querySelectorAll('button,input,select')[akt]?.focus({ preventScroll: true });
@@ -148,17 +160,63 @@ function pokaz() {
   const um = plynny.umie(stroj()); $('plynny').disabled = !um || model(stroj()); $('plynny').setAttribute('aria-pressed', String(um && (widok.plynny || model(stroj())))); $('plynny').title = um ? 'Ruch liczony na bieżąco zamiast rysowanych klatek' : 'Ten strój ma tylko rysowane klatki';
   $('pozy').replaceChildren(...POZY.map(([k, n]) => guzik(n, widok.poza === k, zmien(() => { widok.poza = k; widok.t0 = performance.now(); }), { disabled: !maP(k), title: maP(k) ? undefined : 'Ten strój nie ma takiej pozy' })));
 }
-function wiesc(t) { const x = $('wiesc'); x.textContent = t; x.hidden = false; clearTimeout(wiesc.t); wiesc.t = setTimeout(() => (x.hidden = true), 4000); }
+function wiesc(t, ms = 4000) { const x = $('wiesc'); x.textContent = t; x.hidden = false; clearTimeout(wiesc.t); wiesc.t = setTimeout(() => (x.hidden = true), ms); }
 function braki() {
   const lim = limityDarmowych(e), b = []; if (!e.imie.trim()) b.push('imię');
   const n = lim.kariera - ileWzietych('wK') + lim.specjalizacja - ileWzietych('wS') + lim.dowolne - ileWzietych('wD') + (GATUNKI[e.gatunek].wybor && !ileWzietych('wG') ? 1 : 0); if (n > 0) b.push(`umiejętności do wybrania: ${n}`); return b;
 }
-function zapisz() {
-  const b = braki(); if (b.length) { wiesc(`Jeszcze brakuje: ${b.join(', ')}.`); return; } e.imie = e.imie.trim(); e.wyglad.plec = w.plec === 'k' ? 'kobieta' : 'mężczyzna';
-  try { localStorage.setItem(KLUCZ, JSON.stringify({ wersja: 1, karta: e, wyglad: w })); wiesc(`${e.imie}: postać zapisana w tej przeglądarce.`); } catch { wiesc('Przeglądarka nie pozwala zapisywać. Postać zniknie po zamknięciu strony.'); }
+// Okno z pytaniem: tak → true. Zwykły <dialog>, więc Esc i klawiatura działają same.
+function pytanie(tytul, tresc, tak, nie) {
+  return new Promise((gotowe) => {
+    const d = el('dialog', { 'aria-label': tytul }, el('h1', {}, tytul), tresc, el('div', { class: 'rz koniec' }, nie ? el('button', { type: 'button', klik: () => d.close('') }, nie) : null, el('button', { type: 'button', class: 'glowny', klik: () => d.close('tak') }, tak)));
+    d.addEventListener('close', () => { d.remove(); gotowe(d.returnValue === 'tak'); }); document.body.append(d); d.showModal();
+  });
 }
-function wczytaj() {
-  try { const z = JSON.parse(localStorage.getItem(KLUCZ)); if (z?.wersja !== 1 || !GATUNKI[z.karta.gatunek] || !KARIERY[z.karta.kariera]) return false; if (![z.wyglad.glowa.split(':')[0], z.wyglad.gora, z.wyglad.dol].every((n) => S[n]) || (z.wyglad.caly && !S[z.wyglad.caly])) return false; e = z.karta; w = z.wyglad; przelicz(); return true; } catch { return false; }
+async function odNowa() {
+  if (!(await pytanie('Zacząć od nowa?', [el('p', {}, 'Wygląd, cechy, umiejętności i talenty tego szkicu znikną.')], 'Zacznij od nowa', 'Zostaw'))) return;
+  const imie = e.imie; for (const k in pamiecGat) delete pamiecGat[k]; nowy(); if (konto.imieStale) e.imie = imie; pokaz();
+}
+function podsumowanie() {
+  const r = rachunekPD(e), poch = pochodne(e), wiersz = (n, v) => [el('dt', {}, n), el('dd', {}, v)];
+  return [
+    el('dl', {}, wiersz('Kim jest', `${GATUNKI[e.gatunek].nazwa}, ${karieraPostaci(e).nazwa}, ${SPECJALIZACJE[e.specjalizacje[0]].nazwa}`), wiersz('Cechy', CECHY.map(([k, n]) => `${n} ${e.cechy[k]}`).join(', ')), wiersz('Progi', `rany ${poch.rany}, wysiłek ${poch.wysilek}, pancerz ${poch.pancerz}`),
+      wiersz('Umiejętności', UMIEJETNOSCI.filter(([k]) => e.umiejetnosci[k]?.ranga).map(([k, n]) => `${n} ${e.umiejetnosci[k].ranga}`).join(', ')), wiersz('Talenty', e.talenty.map((t) => t.nazwa).join(', ') || 'brak'), wiersz('Dlaczego leci', `${e.zobowiazanie.typ}, ${e.motywacja.szczegol}`)),
+    r.zostalo >= 5 ? el('p', { class: 'uwaga' }, `Masz jeszcze ${r.zostalo} PD. Cechy podniesiesz tylko teraz, później PD kupują już same talenty.`) : null,
+    el('p', { class: 'opis' }, 'Po zatwierdzeniu zmiany wprowadza MG.'),
+  ].filter(Boolean);
+}
+let wysyla = false;
+async function zapisz() {
+  if (wysyla) return; const b = braki(); if (b.length) { wiesc(`Jeszcze brakuje: ${b.join(', ')}.`); return; } e.imie = e.imie.trim().replace(/\s+/g, ' ');
+  if (!(await pytanie(e.imie, podsumowanie(), 'Zatwierdź postać', 'Jeszcze zmieniam'))) return;
+  wysyla = true; const o = await serwer('kreator_zapisz', { karta: e, wyglad: w }); wysyla = false;
+  if (!o.ok) { wiesc(`${o.powod} Szkic czeka w tej przeglądarce.`, 8000); return; }
+  try { localStorage.removeItem(klucz()); } catch { /* bez pamięci */ } konto.zamkniete = true; pokaz();
+  await pytanie(`${e.imie} jest w grze`, [el('p', {}, 'Kartę i wygląd znajdziesz w aplikacji „Karta postaci”.'), o.d.wyprawa ? el('p', { class: 'uwaga' }, o.d.wyprawa) : null].filter(Boolean), 'Wejdź do gry');
+  if (parent !== window) parent.postMessage({ zrodlo: 'kreator', typ: 'gotowa' }, location.origin); else location.href = '../';
+}
+
+// ---------- Konto i szkic ----------
+// Szkic zapisuje się sam po każdej zmianie, osobno dla każdego konta. Po zatwierdzeniu postać jest już na serwerze.
+const konto = { uid: '', zamkniete: false, imieStale: false, gotowe: false }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '');
+function szkicuj() { if (konto.gotowe && !konto.zamkniete) try { localStorage.setItem(klucz(), JSON.stringify({ wersja: 1, karta: e, wyglad: w })); } catch { /* bez pamięci szkicu nie będzie */ } }
+async function serwer(akcja, dane) {
+  try {
+    const o = await fetch(new URL(`../api/?a=${akcja}`, import.meta.url), { method: dane ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: dane && JSON.stringify(dane) }), d = await o.json().catch(() => null);
+    return o.ok && d ? { ok: true, d } : { ok: false, powod: o.status === 401 ? 'Zaloguj się w HOLOLINK, żeby zatwierdzić postać.' : d?.blad || 'Serwer gry nie odpowiada.' };
+  } catch { return { ok: false, powod: 'Brak łącza z serwerem gry.' }; }
+}
+function przyjmij(z) {
+  if (z?.wersja !== 1 || !GATUNKI[z.karta?.gatunek] || !KAR.includes(z.karta.kariera) || !z.wyglad) return false; if (!z.wyglad.caly && ![z.wyglad.glowa?.split(':')[0], z.wyglad.gora, z.wyglad.dol].every((n) => S[n]) || (z.wyglad.caly && !S[z.wyglad.caly])) return false;
+  e = { ...nowaKarta('gracz'), ...z.karta, cechy: { ...z.karta.cechy }, umiejetnosci: { ...z.karta.umiejetnosci } }; w = z.wyglad; widok.chce = w.plec; widok.wlasneImie = !!e.imie; przelicz(); return true;
+}
+function wczytaj(k) { try { return przyjmij(JSON.parse(localStorage.getItem(k))); } catch { return false; } }
+async function postac() {
+  const { d } = await serwer('kreator_stan'), zKonta = () => !!d?.wyglad && przyjmij({ wersja: 1, karta: d.karta, wyglad: d.wyglad }); let jest;
+  if (d) { konto.uid = d.konto; konto.zamkniete = !d.moze; konto.imieStale = d.imie_stale; }
+  if (konto.zamkniete) jest = zKonta(); else jest = wczytaj(klucz()) || zKonta() || (konto.uid && wczytaj(KLUCZ));
+  if (!jest) { nowy(); if (d?.imie) { e.imie = d.imie; widok.wlasneImie = true; } } if (konto.imieStale) e.imie = d.karta?.imie || d.imie;
+  konto.gotowe = true;
 }
 
 // ---------- Podest ----------
@@ -197,7 +255,7 @@ cv.addEventListener('pointermove', (z) => { if (!chwyt) return; widok.kat -= (z.
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (chwyt = null));
 addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.key === 'ArrowLeft') obroc(-1); if (z.key === 'ArrowRight') obroc(1); });
 
-if (!wczytaj()) nowy(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
+await postac(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
   if (!jest) { for (const n of Object.keys(S)) if (S[n].model) delete S[n]; if (!S[w.gora] || !S[w.dol]) losujUbranie(); }
   pokaz();
 });

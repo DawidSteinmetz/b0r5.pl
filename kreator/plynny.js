@@ -12,6 +12,8 @@ export async function start(gotowe) {                    // gotowe(): wołane, g
   } catch (b) { S = null; console.warn('Płynne postacie niedostępne, zostają malowane:', b.message); }
   return !!S;
 }
+// Koniec rysowania (awatar w karcie postaci, js/rdzen/awatar.js): zwalnia wątek i WebGL, następny start() zaczyna od nowa.
+export function zamknij() { watek?.terminate(); cv?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); watek = S = cv = null; zamowione.clear(); }
 const para = (stroj) => { const [a, b] = stroj.split('+'); return b && M?.STROJE[rdzen(a)] && M.STROJE[rdzen(b)] ? [rdzen(a), rdzen(b)] : null; };
 export const umie = (stroj) => !!(S && para(stroj));
 // Czy strój można już narysować; brakujące siatki zamawia w wątku.

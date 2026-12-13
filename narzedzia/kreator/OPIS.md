@@ -1,7 +1,20 @@
 # Kreator postaci
 
-Osobna strona `kreator/index.html` (bez serwera i bez kodu wypraw): wygląd ze sprajtów, karta EotE, bohater na podeście.
-Docelowo dołączy do wypraw (`../misje/PROJEKT.md`, etap 2). Podgląd: `pliki-misje`, adres `/kreator/index.html`.
+Nowy gracz tworzy tu wygląd i kartę EotE. Strona `kreator/index.html` działa w grze jako aplikacja „Kreator postaci” (`js/aplikacje/kreator.js`, ramka).
+
+Kto może tworzyć postać (`api/kreator.php`, `kreator_stan` → `zrodlo`):
+
+| źródło | kto to | kreator |
+|---|---|---|
+| `brak` | konto bez karty EotE, czyli nowy gracz; po kodzie zaproszenia kreator otwiera się sam | otwarty |
+| `kreator` | postać zatwierdzona przez gracza, ma awatar | zamknięty, zmiany wprowadza MG |
+| `mg` | karta wpisana przez MG w generatorze, bez awatara (zostaje litera albo zarys) | zamknięty |
+| `otwarta` | karta, którą MG oddał do kreatora (panel MG, Konta) albo której postać zginęła na wyprawie | otwarty, imię i sprzęt zostają |
+
+- Postać to zwykła karta EotE konta (`eote_cv_*`) z polami `awatar` i `kreator`, więc nie ma nowych tabel. Zasady liczy od nowa serwer.
+  Tabele w `api/kreator.php` muszą zgadzać się z `js/rdzen/eote.js`.
+- Awatar rysuje `js/rdzen/awatar.js` (karta postaci, generator MG).
+- Próba bez PHP: `.claude/launch.json` → `kreator`, czyli `serwer.ps1` z udawanym kontem (opis na początku pliku). Zasad po stronie serwera nie sprawdza.
 
 - `kreator.js`: spis części bierze się sam z `assets/postacie/spis.js`. Nowa głowa albo strój nie wymaga zmian w kodzie,
   polską nazwę stroju dopisuje się w `OGONKI`.
@@ -9,8 +22,8 @@ Docelowo dołączy do wypraw (`../misje/PROJEKT.md`, etap 2). Podgląd: `pliki-m
   nie poprawiać go ręcznie), głowa jest malowana, z plansz. Siatki liczy osobny wątek; zanim będą, rysują plansze. Nowy strój: wpis
   w `STROJE` w `narzedzia/postacie/plynne.js` (krój i barwy, nazwa jak w spisie). Strój bez wpisu, cały strój albo brak WebGL 2: zostają plansze.
 - `ostrosc.js`: wyostrza ciało (96 px na planszy) przy dużym powiększeniu. Głowy mają własną rozdzielczość i zostają bez zmian.
-- Rangi na start są tylko darmowe (kariera, specjalizacja, gatunek). PD kupuje cechy i talenty pierwszego rzędu.
-- Zapis: `localStorage`, klucz `b0r5-kreator`, `{ wersja, karta, wyglad }`. Karta ma format `nowaKarta()` z `js/rdzen/eote.js`.
+- Rangi na start są tylko darmowe (kariera, specjalizacja, gatunek), najwyżej 2. PD kupuje cechy i talenty pierwszego rzędu.
+- Szkic: `localStorage`, klucz `b0r5-kreator` albo `b0r5-kreator:<konto>`, `{ wersja, karta, wyglad }`, zapisuje się sam i znika po zatwierdzeniu.
 - Bith: cechy z migracji 148, 110 PD to propozycja do zatwierdzenia.
 - Brakuje głów: Bothanka, Twi'lek mężczyzna; droid, Gand i Wookiee nie mają żadnej, więc nie ma ich do wyboru.
 

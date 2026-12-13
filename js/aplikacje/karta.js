@@ -4,6 +4,7 @@ import { h, wyczysc, czasGry } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 import { TYPY_PLANET } from '../rdzen/scena.js';
 import { rysujCV } from '../rdzen/eote.js';
+import { wstawAwatar } from '../rdzen/awatar.js';
 
 const ROLE = { wlasciciel: 'właściciel', menedzer: 'menedżer', pracownik: 'pracownik' };
 const STATUS = {
@@ -68,19 +69,29 @@ export default {
 
     const wiersz = (k, v) => (v === '' || v === null || v === undefined ? null : h('tr', h('th', k), h('td', v)));
 
-    // ---------- CV (karta EotE od MG) ----------
+    // ---------- CV (karta EotE z kreatora albo od MG) ----------
     function cv() {
-      return h('div.panel', d.karta.eote ? rysujCV(h, d.karta.eote)
-        : h('div.slaby', 'MG nie przygotował jeszcze twojej karty postaci (CV). Zajrzyj tu później.'));
+      if (!d.karta.eote) {
+        return h('div.panel', ctx.kreator
+          ? [h('p', 'Nie masz jeszcze postaci. Stwórz ją w kreatorze: wygląd, karierę i punkty ustalasz sam.'), h('button.przycisk', { onclick: () => ctx.otworzApp('kreator') }, 'Stwórz postać')]
+          : h('div.slaby', 'MG nie przygotował jeszcze twojej karty postaci (CV). Zajrzyj tu później.'));
+      }
+      const panel = h('div.panel',
+        ctx.kreator ? h('p', 'MG oddał Ci kartę do kreatora. ', h('button.przycisk.maly', { onclick: () => ctx.otworzApp('kreator') }, 'Popraw postać')) : null,
+        rysujCV(h, d.karta.eote));
+      wstawAwatar(panel.querySelector('.cv-portret'), d.karta.eote.awatar);
+      return panel;
     }
 
     // ---------- tożsamość ----------
     function tozsamosc() {
       const k = d.karta;
       const [stanOpis, stanKlasa] = STATUS[k.status.stan] || STATUS.czysty;
+      const portret = h('div.karta-portret', { 'aria-hidden': 'true' }, h('div.karta-glowa'), h('div.karta-tulow'));
+      wstawAwatar(portret, k.eote?.awatar);      // bez awatara zostaje zarys
       return h('div',
         h('div.panel.karta-id',
-          h('div.karta-portret', { 'aria-hidden': 'true' }, h('div.karta-glowa'), h('div.karta-tulow')),
+          portret,
           h('div.rozpycha',
             h('div.karta-imie', u.postac),
             h('div.slaby.maly-tekst', `ID ${numerId(u.id)}`),

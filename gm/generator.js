@@ -6,6 +6,7 @@
 import { h, wyczysc } from '../js/rdzen/narzedzia.js';
 import { api } from '../js/rdzen/api.js';
 import * as E from '../js/rdzen/eote.js';
+import { wstawAwatar } from '../js/rdzen/awatar.js';
 
 const msg = (t, rodzaj = 'blad') => h('div.msg.' + rodzaj, t);
 const btn = (tekst, fn, klasa = '') => h('button.btn' + klasa, { type: 'button', onclick: fn }, tekst);
@@ -43,6 +44,7 @@ export async function panelGeneratora(kontener) {
   function odswiez() {
     odswiezPD();
     wyczysc(podglad).append(h('div.slaby', 'Podgląd CV (tak zobaczy je gracz)'), E.rysujCV(h, e, { mg: true }));
+    wstawAwatar(podglad.querySelector('.cv-portret'), e.awatar);      // gracz z kreatora; pozostali mają literę
     wyczysc(rachunek);
     if (e.tryb !== 'gracz') return;
     const r = E.rachunekPD(e);

@@ -202,6 +202,19 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     g.putImageData(d, 0, 0); if (przebarwione.size > 600) przebarwione.clear(); przebarwione.set(kl, { img, cv }); return cv;
   }
 
+  // Miejsce głowy: wielkość jest jedna na całą planszę (mediana zmierzonych kul, w pojedynczych klatkach pomiar się waha i głowa pulsowała),
+  // a środek idzie w górę wzdłuż szyi, bo broda sięga niżej niż kula i zachodziła na kołnierz.
+  const SZYJA = 2.7, rowne = new WeakMap();
+  function wielkoscGlowy(g) {
+    let r = rowne.get(g); if (!r) { const l = g.filter((v, i) => i % 3 === 2 && v).sort((a, b) => a - b); rowne.set(g, r = (l[l.length >> 1] || KULA) * 1.05); }
+    return r;
+  }
+  function wGore(plansza, pole) {                        // [x, y] przesunięcia w polu: głowa pochylona i leżąca odsuwa się od tułowia, nie od ziemi
+    const t = GLOWY_POZ[plansza] || []; let n = 0; while (n < t.length && t[n] !== pole) n += 4;
+    const D = Math.PI / 180, c = SZYJA * Math.cos((n < t.length ? t[n + 2] : 25) * D) / Math.cos(25 * D), r = (n < t.length ? t[n + 3] : 0) * D;
+    return [c * Math.sin(r), -c * Math.cos(r)];
+  }
+
   function cien(g, w) { g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(0, 0, w, w * 0.38, 0, 0, 7); g.fill(); }
   // Rysuje postać. (x, y): stopy na ekranie, h: wysokość stojącego człowieka w px ekranu. o: { poza, kat, faza, t, ziarno,
   // klatka, glowa (nazwa planszy głów), wariant (wiersz głów), skora (barwa "#rrggbb" dla głowy do przebarwiania), mowi,
@@ -212,7 +225,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     const poza = o.dokladnie ? (maPoze(nazwa, o.poza) ? o.poza : null) : dobierz(nazwa, o.poza); if (!poza) return false;
     const z = gdziePoza(nazwa, poza), pl = z.p, obr = cz.map((n) => obraz(n, pl)).reverse(); if (obr.includes(null)) return false;      // od dołu: spodnie, potem góra
     const [kol, rz, odb, k5] = pole(z, o.kat ?? Math.PI / 2, o), P = 128, s = h * (w.wys || 1) / WYS;
-    const gl = !w.glowa && w.plansze[pl].g, n = (rz * 12 + kol) * 3;
+    const gl = !w.glowa && w.plansze[pl].g, n = (rz * 12 + kol) * 3, gq = gl && wielkoscGlowy(gl) / GLOWA, [gx, gy] = gl ? wGore(pl, n / 3) : [0, 0];
     g.save(); g.translate(x, y); if (!o.bezCienia) cien(g, h * 0.2);
     if (odb) g.scale(-1, 1);
     g.scale(s, s);
@@ -220,8 +233,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     const mowi = o.mowi && Math.sin((o.t || 0) * 11 + (o.ziarno || 0)) > 0, mruga = !mowi && ((o.t || 0) + (o.ziarno || 0) * 3) % 4.3 < 0.13;
     const osoba = (bezSzyi) => {                         // plansza „Głowa”: szyja chowa się pod kołnierz, sama głowa leży na stroju
       const v = pl === 'podstawowa' ? n / 3 + 1 : GLOWA_POLA[pl]?.[n / 3]; if (!v || !gl[n + 2]) return;
-      let i = Math.abs(v) - 1; const q = gl[n + 2] / GLOWA; i = (mowi ? MOWI[i] : CICHO[i]) ?? i;
-      g.save(); g.translate(gl[n] - SRODEK, gl[n + 1] - STOPY); g.scale(v < 0 ? -q : q, q);
+      let i = Math.abs(v) - 1; const q = gq; i = (mowi ? MOWI[i] : CICHO[i]) ?? i;
+      g.save(); g.translate(gl[n] + gx - SRODEK, gl[n + 1] + gy - STOPY); g.scale(v < 0 ? -q : q, q);
       const sx = (i % 12) * P, sy = (Math.floor(i / 12) + (bezSzyi ? PLANSZE.glowa.rz : 0)) * P, wz = spis[gn].skora;
       if (wz && o.skora) g.drawImage(przebarw(gj, gn, sx, sy, P, wz, o.skora), -64, -60); else g.drawImage(gj, sx, sy, P, P, -64, -60, P, P);
       g.restore();
@@ -229,12 +242,18 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     const glowa = () => {                                // plansza „Głowy”: osiem osób, jeden rząd to jedna
       if (!gl || !gl[n + 2]) return;
       const gi = obraz(gn, 'glowy'); if (!gi) return;
-      const q = gl[n + 2] / GLOWA, u = ulozenie(pl, n / 3), i = u ? u[0] : k5;
-      g.save(); g.translate(gl[n] - SRODEK, gl[n + 1] - STOPY); g.scale(q, q);
+      const q = gq, u = ulozenie(pl, n / 3), i = u ? u[0] : k5;
+      g.save(); g.translate(gl[n] + gx - SRODEK, gl[n + 1] + gy - STOPY); g.scale(q, q);
       if (u) { g.rotate(u[1]); if (u[2]) g.scale(-1, 1); }                 // leży, klęczy, pada: obrócona wokół środka czaszki
       g.drawImage(gi, (mowi && !u ? i + 5 : mruga && i === 0 ? 10 : i) * P, ((o.wariant || 0) % 8) * P, P, P, -64, -60, P, P);
       g.restore();
     };
+    if (gl && gl[n + 2]) {                               // po zielonej kuli w stroju zostaje dziura: wnętrze kołnierza to ten sam strój przysunięty do głowy i przyciemniony
+      const r = gl[n + 2] + 1.5, d = Math.hypot(gx, gy) || 1, X = gl[n] - SRODEK, Y = gl[n + 1] - STOPY, ux = gx / d, uy = gy / d;
+      g.save(); g.beginPath(); g.arc(X, Y, r, 0, 7); g.clip(); g.beginPath(); g.arc(X - ux * r, Y - uy * r, r * 1.02, 0, 7); g.clip();
+      for (const img of obr) g.drawImage(img, kol * P, rz * P, P, P, ux * r * 0.95 - SRODEK, uy * r * 0.95 - STOPY, P, P);
+      g.globalCompositeOperation = 'multiply'; for (const img of obr) g.drawImage(img, kol * P, rz * P, P, P, ux * r * 0.95 - SRODEK, uy * r * 0.95 - STOPY, P, P); g.restore();
+    }
     if (gj) osoba(false); else if (k5 >= 3) glowa();     // tyłem: kołnierz i kaptur zasłaniają kark
     for (const img of obr) g.drawImage(img, kol * P, rz * P, P, P, -SRODEK, -STOPY, P, P);
     if (gj) osoba(true); else if (k5 < 3) glowa();
@@ -272,6 +291,6 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const calosci = (dla, plec) => Object.keys(spis).filter((n) => { const s = spis[n]; return !s.warstwa && s.dla === dla && (s.plec || plec) === plec; }).sort();
   // Osoby: głowy z planszą „Głowa” (cała plansza to jedna osoba), w stałej kolejności. dla: '' ludzie albo kod obcego gatunku ("rodianin").
   const osoby = (plec, dla = '') => Object.keys(spis).filter((n) => spis[n].plansze.glowa && (spis[n].dla || '') === dla && (spis[n].plec || plec) === plec).sort();
-  return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zajecie, zestaw, calosci,
+  return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zajecie, ZAWODOWE, zestaw, calosci,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

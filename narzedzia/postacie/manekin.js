@@ -117,7 +117,7 @@ export function bryly(z, skora, glowa = 'pelna') {
 }
 
 // Rekwizyty należą do póz, więc wyglądają tak samo na każdej planszy.
-function rekwizyty(z, L, R) {
+export function rekwizyty(z, L, R) {
   const B = [];
   if (z.bron) {
     const { p: q, d } = z.bron, u = prost([0, 0, 1], d), r = krz(u, d), o = [d, r, u], w = (a, b, c) => add(add(add(q, d, a), r, b), u, c);

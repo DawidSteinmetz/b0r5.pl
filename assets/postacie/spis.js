@@ -114,6 +114,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_warkoczyki/glowa.webp","v":1},
     },
   },
+  "glowa_wasacz": {
+    wys: 1, glowa: true, plec: "m",
+    plansze: {
+      glowa: {"plik":"glowa_wasacz/glowa.webp","v":1},
+    },
+  },
   "glowy_ludzie": {
     wys: 1, glowa: true,
     plansze: {

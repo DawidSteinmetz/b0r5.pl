@@ -39,11 +39,15 @@ while ($l.IsListening) {
     elseif ($a -in 'zaloguj', 'zaproszenie_aktywuj', 'konto_zaloz') { $s.zalogowany = $true; if ($a -eq 'konto_zaloz') { $s.karta = $null; $s.imie = $w.login; $s.login = $w.login }; $o = @{ uzytkownik = (Get-Konto); nowe_konto = ($a -ne 'zaloguj') } }
     elseif ($a -eq 'wyloguj') { $s.zalogowany = $false; $o = @{ ok = $true } }
     elseif (-not $s.zalogowany) { $kod = 401; $o = @{ blad = 'Wymagane logowanie.' } }
-    elseif ($a -eq 'kreator_stan') { $z = Get-Zrodlo; $o = @{ konto = 'u1'; imie = $(if ($s.imie -eq $s.login) { '' } else { $s.imie }); zrodlo = $z; stroje = @($s.stroje | Where-Object { $_ }); moze = (-not $s.mg -and $z -in 'brak', 'otwarta'); imie_stale = [bool]$s.karta; karta = $s.karta; wyglad = $s.karta.awatar; czysc = [bool]$s.czysc; otwarto = "$($s.otwarto)" } }
+    elseif ($a -eq 'kreator_stan') { $z = Get-Zrodlo; $o = @{ konto = 'u1'; imie = $(if ($s.imie -eq $s.login) { '' } else { $s.imie }); zrodlo = $z; plec = 'm'; garderoba = (-not $s.mg -and $z -in 'kreator', 'mg' -and [bool]$s.stroje); stroje = @($s.stroje | Where-Object { $_ }); moze = (-not $s.mg -and $z -in 'brak', 'otwarta'); imie_stale = [bool]$s.karta; karta = $s.karta; wyglad = $s.karta.awatar; czysc = [bool]$s.czysc; otwarto = "$($s.otwarto)" } }
     elseif ($a -eq 'kreator_zapisz') {
       $s.ostatni = $w | ConvertTo-Json -Depth 12 -Compress
       if ((Get-Zrodlo) -notin 'brak', 'otwarta') { $kod = 409; $o = @{ blad = 'Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.' } }
       else { $k = $w.karta; $k | Add-Member awatar $w.wyglad -Force; $s.karta = $k; $s.otwarty = $false; $s.imie = $k.imie; $o = @{ ok = $true; imie = $k.imie; wyprawa = $null } }
+    }
+    elseif ($a -eq 'kreator_przebierz') {
+      if ((Get-Zrodlo) -notin 'kreator', 'mg' -or -not $s.stroje) { $kod = 403; $o = @{ blad = 'Garderoba jest dla graczy ze strojem premium i zatwierdzoną postacią.' } }
+      else { $s.ostatni = $w | ConvertTo-Json -Depth 12 -Compress; $s.karta | Add-Member awatar $w.wyglad -Force; $o = @{ ok = $true } }
     }
     elseif ($a -eq 'mg_stroj_ustaw') { if ($w.stroj -eq 'pancerz_zlocony') { $s.stroje = $(if ($w.ma) { @('pancerz_zlocony') } else { @() }) }; $o = @{ ok = $true } }
     elseif ($a -eq 'mg_kreator_otworz') {

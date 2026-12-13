@@ -31,11 +31,11 @@ import zaplecze from './aplikacje/zaplecze.js';
 import desant from './aplikacje/desant.js';
 import ladowanie from './aplikacje/ladowanie.js';
 import kokpit from './aplikacje/kokpit.js';
-import kreator from './aplikacje/kreator.js';
+import kreator, { garderoba } from './aplikacje/kreator.js';
 import wyprawa from './aplikacje/wyprawa.js';
 import reaktor from './aplikacje/reaktor.js';
 
-const APLIKACJE = [kreator, karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, wyprawa, reaktor, ustawienia];
+const APLIKACJE = [kreator, karta, garderoba, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, wyprawa, reaktor, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1425,10 +1425,12 @@ function ekranPulpitu() {
   }).catch(() => {});
   // Kreator postaci: konto bez karty EotE (nowy gracz) albo karta, którą MG oddał do kreatora (api/kreator.php).
   const nowyGracz = stan.nowyGracz; stan.nowyGracz = false;
-  if (u.rola === 'mg') stan.kreator = false;
+  if (u.rola === 'mg') stan.kreator = stan.garderoba = false;
   else api('kreator_stan').then((d) => {
     const jest = !!d?.moze;
     if (jest !== !!stan.kreator) { stan.kreator = jest; if (siatka.isConnected) { rysujIkony(siatka); if (document.querySelector('.przewodnik')) pokazPrzewodnik(true); } }
+    // Garderoba: gracz ze strojem premium i zatwierdzoną kartą sam zmienia wygląd.
+    if (!!d?.garderoba !== !!stan.garderoba) { stan.garderoba = !!d?.garderoba; if (siatka.isConnected) rysujIkony(siatka); }
     if (jest && nowyGracz && siatka.isConnected) otworz('kreator');
   }).catch(() => {});
   // Aplikacja „Wyprawa”: gdy jakaś wyprawa trwa, a u MG zawsze (api/wyprawy.php).
@@ -1505,6 +1507,7 @@ function otworz(id, parametr = null) {
     get ladowanie() { return !!stan.ladowanie; },
     otworzApp: (app, param) => otworz(app, param),
     get kreator() { return !!stan.kreator; },
+    get garderoba() { return !!stan.garderoba; },
     // Postać zatwierdzona w kreatorze: konto mogło dostać nowe imię, a kreator znika z pulpitu.
     postacGotowa: async () => {
       stan.kreator = false;

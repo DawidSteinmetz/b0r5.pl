@@ -16,8 +16,8 @@ const POZY = [['stoi', 'Stoi'], ['chod', 'Idzie'], ['celuje', 'Celuje'], ['kuca'
 
 // ---------- Spis części ----------
 const OGONKI = { barman: 'Strój barmana', kombinezon_mechanika: 'Kombinezon mechanika', koszula_kremowa: 'Koszula kremowa', kurtka_bordowa: 'Kurtka bordowa', kurtka_granatowa: 'Kurtka granatowa', kurtka_oliwkowa: 'Kurtka oliwkowa',
-  kurtka_pomaranczowa: 'Kurtka pomarańczowa', kurtka_rdzawa: 'Kurtka rdzawa', kurtka_rozpieta: 'Kurtka rozpięta', kurtka_technika: 'Kurtka technika', mundur_ochrony: 'Mundur ochrony', tunika_biala: 'Tunika biała', blekitna: 'Błękitny strój (szkic)',
-  ciemna: 'Ciemny strój (szkic)', jasna: 'Jasny strój (szkic)', liberia: 'Liberia (szkic)', recepcja: 'Strój recepcji (szkic)', robocza: 'Strój roboczy (szkic)', cywil: 'Cywil', oficer: 'Oficer desantu', oficer_floty: 'Oficer floty',
+  kurtka_pomaranczowa: 'Kurtka pomarańczowa', kurtka_rdzawa: 'Kurtka rdzawa', kurtka_rozpieta: 'Kurtka rozpięta', kurtka_technika: 'Kurtka technika', mundur_ochrony: 'Mundur ochrony', tunika_biala: 'Tunika biała', blekitna: 'Błękitny strój',
+  ciemna: 'Ciemny strój', jasna: 'Jasny strój', liberia: 'Liberia', recepcja: 'Strój recepcji', robocza: 'Strój roboczy', cywil: 'Cywil', oficer: 'Oficer desantu', oficer_floty: 'Oficer floty',
   przemytnik_kamizelka: 'Przemytnik w kamizelce', przemytnik_kurtka: 'Przemytnik w kurtce', szturmowiec: 'Szturmowiec' };
 const rdzen = (n) => n.replace(/_(gora|dol)$/, ''), nazwa = (n) => OGONKI[rdzen(n)] || rdzen(n).replace(/_/g, ' ').replace(/^./, (z) => z.toUpperCase());
 const S = P.spis, szkic = (n) => (S[n].szkic ? 1 : 0), stojace = (n) => P.dobierz(n, 'stoi');
@@ -32,6 +32,7 @@ const glowy = (gat, plec) => [...P.osoby(plec, gat === 'czlowiek' ? '' : gat), .
 // ---------- Stan ----------
 let e = null, w = null;                                  // karta EotE i wygląd
 const widok = { kier: 0, poza: 'stoi', zakladka: 'gora', obcyKroj: false, t0: performance.now(), plynny: true, kat: Math.PI / 2 };
+const GESTY = 'barman_gora+barman_dol';                  // płynny strój bez własnej planszy bezczynności bierze gesty z tego wpisu spisu
 const naPlynnie = (n) => widok.plynny && plynny.gotowy(n);
 function nowy() {
   e = nowaKarta('gracz'); w = { plec: los(['k', 'm']), glowa: '', gora: '', dol: '', caly: '', skora: SKORY[1] };
@@ -137,7 +138,8 @@ function pokaz() {
     const p = $(id), y = p.scrollTop, akt = p.contains(document.activeElement) ? [...p.querySelectorAll('button,input,select')].indexOf(document.activeElement) : -1;
     p.replaceChildren(...f().flat(2).filter(Boolean)); p.scrollTop = y; if (akt >= 0) p.querySelectorAll('button,input,select')[akt]?.focus({ preventScroll: true });
   }
-  const maP = (z) => P.dobierz(stroj(), z) === z; if (!maP(widok.poza)) widok.poza = 'stoi';
+  const maP = (z) => (widok.plynny && plynny.umie(stroj())) || P.dobierz(stroj(), z) === z;      // model ma wszystkie pozy, plansze szkiców tylko część
+  if (!maP(widok.poza)) widok.poza = 'stoi';
   const um = plynny.umie(stroj()); $('plynny').disabled = !um; $('plynny').setAttribute('aria-pressed', String(um && widok.plynny)); $('plynny').title = um ? 'Ruch liczony na bieżąco zamiast rysowanych klatek' : 'Ten strój ma tylko rysowane klatki';
   $('pozy').replaceChildren(...POZY.map(([k, n]) => guzik(n, widok.poza === k, zmien(() => { widok.poza = k; widok.t0 = performance.now(); }), { disabled: !maP(k), title: maP(k) ? undefined : 'Ten strój nie ma takiej pozy' })));
 }
@@ -161,7 +163,7 @@ function klatka(t) {
   const s = Math.max(W / TLO.w, H / TLO.h), ox = W / 2 - TLO.x * s, oy = Math.min(0, Math.max(H - TLO.h * s, H * 0.72 - TLO.y * s));
   ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; if (tlo.complete && tlo.naturalWidth) ctx.drawImage(tlo, ox, oy, TLO.w * s, TLO.h * s);
   const n = stroj(), o = glowaO(), x = ox + TLO.x * s, y = oy + TLO.y * s, h = TLO.wzrost * s, kat = Math.PI / 2 + widok.kier * Math.PI / 4, dt = Math.min(0.1, (t - (widok.t || t)) / 1000); widok.t = t; let poza = widok.poza, czas = (t - widok.t0) / 1000;
-  if (poza === 'stoi') { const z = P.zajecie(n, false, czas, 1); if (z) { poza = z.poza; czas = z.t; } }
+  if (poza === 'stoi') { const z = P.zajecie(naPlynnie(n) && !P.ma(n, 'bezczynnosc') ? GESTY : n, false, czas, 1); if (z) { poza = z.poza; czas = z.t; } }
   if (!chwyt) widok.kat += ((widok.cel ?? widok.kat) - widok.kat) * (1 - Math.exp(-dt * 11));
   if (wczytana(n, o) && naPlynnie(n)) {
     const z = plynny.ruchPozy(ruch, poza, czas, t / 1000); cienBohatera(x, y, h); plynny.rysuj(ctx, x, y, h, n, { ...o, z, kat: widok.kat, t: t / 1000, widokGlowy });

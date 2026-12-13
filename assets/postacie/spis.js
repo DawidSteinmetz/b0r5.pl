@@ -66,6 +66,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_azjatka/glowa.webp","v":1},
     },
   },
+  "glowa_blondynka": {
+    wys: 1, glowa: true, plec: "k",
+    plansze: {
+      glowa: {"plik":"glowa_blondynka/glowa.webp","v":1},
+    },
+  },
   "glowa_brodacz": {
     wys: 1, glowa: true, plec: "m",
     plansze: {

@@ -67,9 +67,12 @@ The attached image has 12 columns and 9 rows, 108 heads. Check before you finish
 - Row 1: all 12 heads seen from the front.
 - Row 2: all 12 heads turned three-quarter to the left.
 - Row 3: all 12 heads in left profile.
-- Row 4: all 12 heads seen from behind, turned slightly left.
+- Row 4: all 12 heads seen from behind, turned slightly left: mostly hair, only the edge of the cheek, no eyes, nose or mouth.
 - Row 5: all 12 heads seen straight from behind.
 - Rows 6, 7, 8, 9: mixed views, copy each one from the attached image.
+- Seen from behind, no face at all: row 6 columns 5, 6, 11, 12; row 7 columns 5, 6, 11, 12; row 8 column 3; row 9 columns 9, 10.
+- Seen from the front: row 8 columns 1, 4, 5, 6.
+- Mouth clearly open: row 6 columns 2, 4; row 7 columns 2, 4; row 8 column 5.
 The view changes from row to row, not from column to column. Neighbouring heads that look almost the same are intended: keep them almost the same. Do not invent other views, do not reorder, do not drop a row.
 
 Same person, hair, skin and light everywhere. No shoulders, clothes, hat or helmet.

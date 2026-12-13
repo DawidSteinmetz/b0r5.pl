@@ -314,24 +314,51 @@ function wyprawa_przejmij(array $u, int $id, int $kompan): never
     wyprawa_odpowiedz_wejscia($u, $id);
 }
 
-function wyprawa_postac_zapisz(array $u, array $we): never
+// Czemu konto nie może teraz wystawić nowej postaci. Null: może. $p: jego żywa postać albo null.
+function wyprawa_odmowa_postaci(PDO $db, string $login, ?array $p): ?string
+{
+    if ($p) return $p['wyprawa_id'] === null ? null : $p['imie'] . ' jest już na wyprawie. Jedno konto prowadzi jedną postać.';
+    $q = $db->prepare("SELECT 1 FROM wyprawy_postacie p JOIN wyprawy w ON w.id=p.wyprawa_id WHERE p.login=? AND p.stan<>'zywa' AND w.stan='otwarta' LIMIT 1");
+    $q->execute([$login]);
+    return $q->fetchColumn() ? 'Na tej wyprawie przejmujesz kompana. Nową postać stworzysz, gdy się skończy.' : null;
+}
+
+// Wystawia postać konta na wyprawy (albo podmienia tę, która jeszcze nie wyleciała). Null: zapisane, tekst: powód odmowy.
+// Nie kończy żądania; woła ją też kreator (api/kreator.php). Ma własną transakcję, więc nie wołać jej wewnątrz innej.
+function wyprawa_postac_wstaw(array $u, array $karta, array $wyglad): ?string
 {
     $login = (string) $u['login'];
-    $k = wyprawa_karta($we['karta'] ?? null);
-    if (!$k) blad('Ta karta nie zgadza się z zasadami tworzenia postaci. Otwórz ją w kreatorze i popraw.');
-    $g = json_encode(wyprawa_wyglad($we['wyglad'] ?? []));
-    wyprawa_transakcja(function (PDO $db) use ($login, $k, $g) {
+    $k = wyprawa_karta($karta);
+    if (!$k) return 'Ta karta nie zgadza się z zasadami tworzenia postaci. Otwórz ją w kreatorze i popraw.';
+    $g = json_encode(wyprawa_wyglad($wyglad));
+    return wyprawa_transakcja(function (PDO $db) use ($login, $k, $g): ?string {
         $p = wyprawa_moja($login, true);
-        if ($p && $p['wyprawa_id'] !== null) blad($p['imie'] . ' jest już na wyprawie. Jedno konto prowadzi jedną postać.', 409);
-        $q = $db->prepare("SELECT 1 FROM wyprawy_postacie p JOIN wyprawy w ON w.id=p.wyprawa_id WHERE p.login=? AND p.stan<>'zywa' AND w.stan='otwarta' LIMIT 1");
-        $q->execute([$login]);
-        if (!$p && $q->fetchColumn()) blad('Na tej wyprawie przejmujesz kompana. Nową postać stworzysz, gdy się skończy.', 409);
+        $odmowa = wyprawa_odmowa_postaci($db, $login, $p);
+        if ($odmowa !== null) return $odmowa;
         $j = json_encode($k, JSON_UNESCAPED_UNICODE);
         if ($p) $db->prepare('UPDATE wyprawy_postacie SET imie=?, karta=?, wyglad=?, zapisano_utc=UTC_TIMESTAMP() WHERE id=?')->execute([$k['imie'], $j, $g, $p['id']]);
         else $db->prepare('INSERT INTO wyprawy_postacie (login, imie, karta, wyglad, plecak, utworzono_utc, zapisano_utc) VALUES (?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())')
             ->execute([$login, $k['imie'], $j, $g, json_encode(WYPRAWY_PLECAK)]);
+        return null;
     });
-    odpowiedz(['ok' => true, 'imie' => $k['imie']]);
+}
+
+function wyprawa_postac_zapisz(array $u, array $we): never
+{
+    $karta = is_array($we['karta'] ?? null) ? $we['karta'] : [];
+    $odmowa = wyprawa_postac_wstaw($u, $karta, is_array($we['wyglad'] ?? null) ? $we['wyglad'] : []);
+    if ($odmowa !== null) blad($odmowa, 409);
+    odpowiedz(['ok' => true, 'imie' => trim((string) ($karta['imie'] ?? ''))]);
+}
+
+// Koniec wyprawy: konta, którym zginęła postać, mogą stworzyć nową (kreator_otworz z api/kreator.php, jeśli jest wgrany).
+function wyprawa_otworz_kreator(PDO $db, int $id): void
+{
+    if (!function_exists('kreator_otworz')) return;
+    $q = $db->prepare("SELECT DISTINCT login FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NOT NULL AND stan<>'zywa'");
+    $q->execute([$id]);
+    $loginy = array_filter($q->fetchAll(PDO::FETCH_COLUMN), fn($l) => !wyprawa_moja((string) $l) && wyprawa_odmowa_postaci($db, (string) $l, null) === null);
+    foreach (uzytkownicy() as $k) if (in_array((string) $k['login'], $loginy, true)) kreator_otworz((string) $k['id']);
 }
 
 // Kompani na wolne miejsca, do dwunastu żywych osób.
@@ -684,6 +711,7 @@ function obsluz_wyprawy(string $akcja, bool $post): void
         if (!in_array($we['stan'], ['otwarta', 'zamknieta'], true)) blad('Zły stan wyprawy.');
         if ($w['ziarno'] === null) blad('Najpierw wybierz planetę.', 409);
         $db->prepare('UPDATE wyprawy SET stan=? WHERE id=?')->execute([$we['stan'], $id]);
+        if ($we['stan'] === 'zamknieta') wyprawa_otworz_kreator($db, $id);
     }
     if (isset($we['jedzenie'])) $db->prepare('UPDATE wyprawy SET jedzenie=?, zmiana=zmiana+1 WHERE id=?')->execute([max(0, min(9999, (int) $we['jedzenie'])), $id]);
     odpowiedz(['ok' => true]);

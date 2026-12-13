@@ -23,7 +23,7 @@ export default {
   ikona: IKONA,
   dostep: (stan) => !zegarSwiata().instancja && !!stan.wyprawy,
 
-  uruchom(w) {
+  uruchom(w, ctx) {
     let d = null, zywy = true;
     const tresc = h('div'), komunikat = h('div', { role: 'status' });
     w.append(tresc, komunikat);
@@ -36,9 +36,11 @@ export default {
     const guzik = (tekst, fn, kl = '.drugi.maly') => h(`button.przycisk${kl}`, { type: 'button', onclick: fn }, tekst);
     const wejscie = (x, tekst) => h('a.przycisk', { style: 'text-decoration:none', href: `narzedzia/planety/prototyp/index.html?wyprawa=${x.id}`, target: '_blank', rel: 'noopener' }, tekst);
 
+    // Kreator jest aplikacją w grze; gdy jej tu nie ma, odnośnik otwiera samą stronę kreatora.
+    const kreator = (tekst) => h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener', onclick: (e) => { ctx?.otworzApp?.('kreator'); if (!w.isConnected) e.preventDefault(); } }, tekst);
     function mojaPostac() {
-      if (d.moja) return h('p', h('b', d.moja.imie), `, ${kim(d.moja.karta)}. `, d.moja.wyprawa ? 'Jest na wyprawie, więc karty nie da się już zmienić. ' : 'Czeka na wylot. ', d.moja.wyprawa ? null : h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener' }, 'Zmień w kreatorze'));
-      return h('p', 'Nie masz jeszcze postaci. ', h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener' }, 'Stwórz ją w kreatorze'), ' i kliknij „Zapisz postać”, potem wróć tutaj.');
+      if (d.moja) return h('p', h('b', d.moja.imie), `, ${kim(d.moja.karta)}. `, d.moja.wyprawa ? 'Jest na wyprawie, więc karty nie da się już zmienić. ' : 'Czeka na wylot. ', d.moja.wyprawa ? null : kreator('Zmień w kreatorze'));
+      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zapisz postać”, potem wróć tutaj.');
     }
     function wyprawa(x) {
       const zywi = x.zaloga.filter((o) => o.stan === 'zywa'), moja = zywi.find((o) => o.moja), bylem = x.zaloga.some((o) => o.moja), kompani = zywi.filter((o) => o.kompan).length, gdzieIndziej = d.moja?.wyprawa && d.moja.wyprawa !== x.id;

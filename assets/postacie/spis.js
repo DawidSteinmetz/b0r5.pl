@@ -81,14 +81,20 @@ POSTACIE.dodaj({
       pojazd: {"plik":"oficer/pojazd.webp","v":1},
     },
   },
+  "oficer_floty": {
+    wys: 1, glowa: true, plec: "m", dla: "przechodzien",
+    plansze: {
+      podstawowa: {"plik":"oficer_floty/podstawowa.webp","v":1},
+    },
+  },
   "przemytnik_kamizelka": {
-    wys: 1, glowa: true,
+    wys: 1, glowa: true, plec: "m", dla: "przechodzien",
     plansze: {
       podstawowa: {"plik":"przemytnik_kamizelka/podstawowa.webp","v":1},
     },
   },
   "przemytnik_kurtka": {
-    wys: 1, glowa: true,
+    wys: 1, glowa: true, plec: "m", dla: "przechodzien",
     plansze: {
       podstawowa: {"plik":"przemytnik_kurtka/podstawowa.webp","v":1},
     },

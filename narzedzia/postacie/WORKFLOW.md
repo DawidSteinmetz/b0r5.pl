@@ -122,6 +122,8 @@ Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Mas
 - `js/rdzen/postacie.js`: siatka plansz, słownik póz `POZY`, pozy zastępcze, rysowanie (`POSTACIE.rysuj`, `rysujPojazd`).
   Używają go Desant (`narzedzia/planety/prototyp/index.html`) i Śledztwa (`js/aplikacje/sledztwa_scena.js`).
 - `assets/postacie/spis.js`: spis postaci, zapisuje go narzędzie.
+- Przechodnie w Śledztwach: postać z własną głową zapisana z rolą „przechodzień” (`dla: "przechodzien"`) trafia do losowania sama.
+  Przy dwóch takich postaciach nosi je co trzeci przechodzień tej płci, z każdą następną częściej (`przechodzien` w `sledztwa_scena.js`).
 - Śledztwa wybierają strój w `arkuszKontaktu`. Postać ze spisu o tej samej nazwie (np. `barman`) zastępuje stary arkusz z
   `assets/sledztwa` we wszystkich pozach, które ma na planszach.
 - Desant: na śmigaczach jeździ `zwiadowca`. Gdy dostanie planszę „Ruch”, będzie też chodził we własnej zbroi (`planszaRoli`).

@@ -21,7 +21,7 @@ canvas{max-width:100%;display:block}#wynik{background:repeating-conic-gradient(#
     <label>Głowa<select id="glowa"><option value="0">zielona kula, głowa z osobnej planszy</option><option value="1">własna (hełm, droid, postać jedyna)</option></select></label>
     <label>Strój<select id="stroj"><option value="dwa">osobno góra i dół, do mieszania</option><option value="caly">cały (płaszcz, suknia, zbroja)</option></select></label>
     <label>Płeć<select id="plec"><option value="m">mężczyzna</option><option value="k">kobieta</option><option value="">dowolna</option></select></label>
-    <label>Kto nosi<select id="dla"><option value="">zwykły gość</option><option value="obsluga">obsługa</option><option value="sprzatacz">sprzątacz</option></select></label>
+    <label>Kto nosi<select id="dla"><option value="">zwykły gość</option><option value="obsluga">obsługa</option><option value="sprzatacz">sprzątacz</option><option value="przechodzien">przechodzień (tylko cały strój)</option></select></label>
     <label>Wzrost (człowiek = 1)<input id="wys" type="number" min="0.4" max="1.6" step="0.05" value="1"></label>
   </div>
   <label id="zrzut" style="margin-top:14px"><input type="file" id="plik" accept="image/*" multiple>Upuść tu plansze albo kliknij, żeby wybrać pliki. Kilka naraz: nazwą stroju będzie nazwa pliku.</label>
@@ -50,7 +50,7 @@ function spisPokaz() {
   $('spis').replaceChildren(t); $('nazwy').replaceChildren(...Object.keys(PO.spis).filter((n) => !n.startsWith(TEST)).map((n) => new Option(n)));
   const g = $('czyjaGlowa'), b = g.value; g.replaceChildren(...Object.keys(PO.spis).filter((n) => PO.spis[n].plansze.glowy).map((n) => new Option(n === TEST ? 'wgrywana' : n, n))); if (b) g.value = b;
 }
-$('nazwa').addEventListener('change', () => { const s = PO.spis[nazwaOk()] || PO.spis[nazwaOk() + '_gora']; if (s) { $('stroj').value = s.warstwa ? 'dwa' : 'caly';  $('glowa').value = s.glowa === false ? '0' : '1'; $('wys').value = s.wys ?? 1; if (s.warstwa) { $('plec').value = s.plec || ''; $('dla').value = s.dla || ''; } } if (biezaca()) { biezaca().n = nazwaOk(); seriaPokaz(); } });
+$('nazwa').addEventListener('change', () => { const s = PO.spis[nazwaOk()] || PO.spis[nazwaOk() + '_gora']; if (s) { $('stroj').value = s.warstwa ? 'dwa' : 'caly';  $('glowa').value = s.glowa === false ? '0' : '1'; $('wys').value = s.wys ?? 1; if (s.warstwa || s.dla) { $('plec').value = s.plec || ''; $('dla').value = s.dla || ''; } } if (biezaca()) { biezaca().n = nazwaOk(); seriaPokaz(); } });
 const biezaca = () => seria.find((q) => q.zrodlo === zrodlo);
 async function wczytajWiele(lista) {
   const l = [...lista].filter((f) => f.type.startsWith('image/')); if (l.length < 2) { seria = []; seriaPokaz(); wczytaj(l[0]); return; }
@@ -128,7 +128,8 @@ async function pliki() {
   for (const [kto, c, warstwa] of w.czesci ? [[n + '_gora', w.czesci.gora, 'gora'], [n + '_dol', w.czesci.dol, 'dol']] : [[n, w.plansza, '']]) {
     const b = await webp(c); if (!b || b.type !== 'image/webp') { $('zapisano').textContent = 'Ta przeglądarka nie zapisuje WebP. Użyj Chrome albo Edge.'; return null; }
     const s = PO.spis[kto] || { plansze: {} }, plik = `${kto}/${w.rodzaj}.webp`, st = s.plansze[w.rodzaj]; s.wys = Number($('wys').value) || 1; if (w.rodzaj !== 'glowy' && w.rodzaj !== 'pojazd') s.glowa = warstwa === 'dol' ? false : w.pelna;
-    if (warstwa) { s.warstwa = warstwa; for (const k of ['plec', 'dla']) if ($(k).value) s[k] = $(k).value; else delete s[k]; if (s.szkic && w.rodzaj === 'podstawowa') { for (const k of s.szkic) delete s.plansze[k]; delete s.szkic; } if (s.szkic) { s.szkic = s.szkic.filter((k) => k !== w.rodzaj); if (!s.szkic.length) delete s.szkic; } }       // prawdziwy rysunek zastępuje szkic, plansza po planszy
+    if (warstwa || $('dla').value) for (const k of ['plec', 'dla']) if ($(k).value) s[k] = $(k).value; else delete s[k];
+    if (warstwa) { s.warstwa = warstwa; if (s.szkic && w.rodzaj === 'podstawowa') { for (const k of s.szkic) delete s.plansze[k]; delete s.szkic; } if (s.szkic) { s.szkic = s.szkic.filter((k) => k !== w.rodzaj); if (!s.szkic.length) delete s.szkic; } }       // prawdziwy rysunek zastępuje szkic, plansza po planszy
     s.plansze[w.rodzaj] = { plik, v: (st?.v || 0) + 1, ...(w.g && warstwa !== 'dol' ? { g: w.g } : {}) }; PO.dodaj({ [kto]: s }); l.push({ n: kto, plik, b, rodzaj: w.rodzaj });
   } }
   return { l, js: new Blob([IMPORT.spisJs(Object.fromEntries(Object.entries(PO.spis).filter(([k]) => !k.startsWith(TEST))))], { type: 'text/javascript' }) };

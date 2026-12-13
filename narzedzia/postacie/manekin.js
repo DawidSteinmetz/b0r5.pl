@@ -255,14 +255,27 @@ function obroc([F, R, U], [o, s, p]) {                   // osie głowy po obroc
   const w = (a, b, st) => { const c = Math.cos(st * Math.PI / 180), q = Math.sin(st * Math.PI / 180); return [add(a.map((v) => v * c), b, q), add(b.map((v) => v * c), a, -q)]; };
   [F, R] = w(F, R, o); [U, F] = w(U, F, s); [R, U] = w(R, U, p); return [F, R, U];
 }
+// Obce gatunki we wzorze „Głowa”: manekin ma od razu pysk, oczy i czułki gatunku, bo z ludzkiego manekina generator gubi pochylenie głowy.
+// Nowy gatunek: kolor szyi i funkcja zwracająca bryły w tych samych jednostkach co brylyGlowy (przód, prawo, góra).
+const OBCY = {
+  rodianin: { szyja: [84, 122, 70, 0.1], bryly(g, H, Q, mowi) {
+    const s = [84, 122, 70, 0.12], c = [48, 80, 48, 0.1], j = [142, 152, 96, 0.12], oko = [24, 38, 104, 1];
+    const B = [e(g(0, 0, 1), OS, H(7.4, 6.3, 7.2), s), k(g(2.2, 0, -2.4), g(8.2, 0, -4.8), 4.7 * Q, 2.5 * Q, j)];
+    B.push(mowi ? e(g(10.2, 0, -5.3), OS, H(1, 1.8, 1.5), [96, 26, 28, 0.1]) : e(g(10.3, 0, -5.4), OS, H(0.8, 2, 0.4), c));
+    for (const r of [-1, 1]) B.push(kula(g(4.6, r * 3.5, 0.9), 2.8 * Q, oko), k(g(0.8, r * 2.6, 6.6), g(1.7, r * 3.8, 8.3), 0.8 * Q, 0.7 * Q, s), e(g(2.1, r * 4, 8.8), OS, H(1.1, 1.6, 1.5), c), k(g(-0.6, r * 5.8, -0.6), g(-2.6, r * 8.8, 2), 1.5 * Q, 0.35 * Q, c));
+    for (let i = 0; i < 9; i++) { const a = (92 + i * 14) * Math.PI / 180, x = Math.cos(a), y = Math.sin(a); B.push(k(g(x * 7, 0, 1 + y * 6.8), g(x * 9, 0, 1 + y * 8.8), 0.6 * Q, 0.25 * Q, c)); }
+    return B;
+  } },
+};
 // Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
-function glowaZPozy([rodzaj, pole, mina], SK = 1) {
+function glowaZPozy([rodzaj, pole, mina], SK = 1, gatunek = '') {
   const { s, kat } = ukladGlowy(rodzaj, pole), Q = 4.45 * SK, [F, R, U] = obroc(osieGlowy(s, KARK), ruchGlowy(pole)), [f, , u] = osieGlowy(s), kr = jed(s.kreg);
   const ob = (v) => add(add(F.map((q) => q * v[0]), R, v[1]), U, v[2]), pt = (v) => ob([v[0], v[1], v[2] - WYS_GLOWY]).map((q) => q * SK), m = (v) => v.map((q) => q * Q);
-  const nas = add(u.map((q) => q * -7.6), f, -1), B = brylyGlowy(['#e9dccd', '#2b2d33', 0], mina === 'mowi' ? 5 : mina ? 10 : 0, false).filter((b, i) => i !== 2 && b.t !== 'p')
+  const nas = add(u.map((q) => q * -7.6), f, -1), obcy = OBCY[gatunek], kolSzyi = obcy?.szyja || SZYJA, B = (obcy ? obcy.bryly((f1, r1, u1) => [f1 * 4.45, r1 * 4.45, WYS_GLOWY + u1 * 4.45], (...a) => a.map((v) => v * 4.45), 4.45, mina === 'mowi')
+    : brylyGlowy(['#e9dccd', '#2b2d33', 0], mina === 'mowi' ? 5 : mina ? 10 : 0, false).filter((b, i) => i !== 2 && b.t !== 'p'))
     .map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b), ra: b.ra * SK, rb: b.rb * SK } : { ...b, c: pt(b.c), o: b.o.map(ob), h: b.h.map((q) => q * SK), r: (b.r || 0) * SK }));
   for (const b of B) b.w = 1;
-  const szyja = [k(m(ob([-1.6, 0, -4])), m(nas), 3.1 * Q, 3 * Q, SZYJA), k(m(nas), m(add(nas, kr, -1.4)), 3 * Q, 3.2 * Q, SZYJA)]; for (const b of szyja) b.w = 2;
+  const szyja = [k(m(ob([-1.6, 0, -4])), m(nas), 3.1 * Q, 3 * Q, kolSzyi), k(m(nas), m(add(nas, kr, -1.4)), 3 * Q, 3.2 * Q, kolSzyi)]; for (const b of szyja) b.w = 2;
   return [B.concat(szyja), kat];
 }
 // Która głowa pasuje do którego pola pozostałych plansz: GLOWA_POLA i MOWI do js/rdzen/postacie.js. Na „Podstawowej” numer głowy to numer pola.
@@ -345,10 +358,10 @@ export function fullHD(cv, rodzaj) {
   return naTle(w);
 }
 
-// Wzór planszy „Głowa” do rysowania: jedna osoba, 108 głów (WZOR) na obrazie 1920 × 1440 (4 : 3), 12 × 9 pól po 160 px.
-export function wzorGlowy(jakosc = 3) {
+// Wzór planszy „Głowa” do rysowania: jedna osoba, 108 głów (WZOR) na obrazie 1920 × 1440 (4 : 3), 12 × 9 pól po 160 px. gatunek: klucz z OBCY albo nic (człowiek).
+export function wzorGlowy(jakosc = 3, gatunek = '') {
   const w = document.createElement('canvas'), SK = 160 / 128; w.width = 1920; w.height = 1440; const g = w.getContext('2d');
-  WZOR.forEach((v, n) => g.drawImage(rysujBryly(...glowaZPozy(v, SK), 160, 160, 80, 60 * SK, jakosc), (n % 12) * 160, Math.floor(n / 12) * 160));
+  WZOR.forEach((v, n) => g.drawImage(rysujBryly(...glowaZPozy(v, SK, gatunek), 160, 160, 80, 60 * SK, jakosc), (n % 12) * 160, Math.floor(n / 12) * 160));
   return naTle(w);
 }
 

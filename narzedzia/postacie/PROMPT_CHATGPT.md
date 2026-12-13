@@ -49,19 +49,22 @@ STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired, natural skin, 
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 ```
 
-## Głowy do póz (leżenie, klękanie, padanie)
+## Głowy do póz (pochylone, uniesione, leżące)
 
-Te same osoby widziane z góry i od dołu. Dołącz **dwa obrazy w tej kolejności**: `assets/postacie/szablony/glowy-pozy.png` (ustawienie głów)
-i `assets/postacie/szablony/glowy-osoby.png` (kto jest kim). Obraz poziomy 3:2. W narzędziu plansza „Głowy do póz”, nazwa `glowy_ludzie`.
-Obrotu głowy nie rysuje się: gra sama obraca ją do ciała. Bez tej planszy gra obraca zwykłe głowy.
+Plansza to 4 osoby po 24 ustawienia głowy, dwa rzędy na osobę. Osiem osób to dwie plansze, każda w nowym czacie, obraz poziomy 3:2.
+Dołącz **dwa obrazy w tej kolejności**: `assets/postacie/szablony/glowy-pozy.png` (ustawienie głów) i `glowy-osoby-1.png` (osoby 1–4) albo
+`glowy-osoby-2.png` (osoby 5–8). W narzędziu plansza „Głowy do póz, osoby 1–4” albo „5–8”, nazwa `glowy_ludzie`.
+Przechyłu na bok się nie rysuje: gra sama obraca głowę do ciała. Bez tych plansz gra obraca zwykłe głowy.
 
 ```text
-Two images are attached. IMAGE 1 is a pose template: grey mannequin heads seen from unusual camera angles. IMAGE 2 shows 8 people, one per row.
-Redraw IMAGE 1 with the people from IMAGE 2: row 1 of IMAGE 1 is the person in row 1 of IMAGE 2, and so on for all 8 rows. Same faces, hair, beards, skin and colours as in IMAGE 2.
+Two images are attached. IMAGE 1 is a pose template: grey mannequin heads, 12 columns × 8 rows, seen from 24 different camera angles. IMAGE 2 shows 4 people, one per row.
+Redraw IMAGE 1 with the 4 people from IMAGE 2. Each person fills TWO rows of IMAGE 1: rows 1–2 = person in row 1 of IMAGE 2, rows 3–4 = person in row 2, rows 5–6 = person in row 3, rows 7–8 = person in row 4. Same faces, hair, beards and skin as in IMAGE 2.
 
-Use IMAGE 1 only for angle, size and position. Columns 1–5, camera HIGH ABOVE the head, crown of the hair clearly visible: front, front three-quarter left, left profile, back three-quarter left, back. Columns 6–10, camera BELOW the head, underside of the chin or the nape visible: the same five directions. Column 11: almost straight down on the top of the head, only hair, tip of the nose at the bottom. Column 12: same as column 3, eyes closed.
+IMAGE 1 decides only angle, size and position.
+ODD rows, head bowed, looking down, seen from above. Columns 1–5: bowed, hair on top clearly visible, face foreshortened below it: front, front three-quarter left, left profile, back three-quarter left, back. Columns 6–10: the same five directions, bowed much more, mostly the top of the hair, only brows and nose visible at the bottom. Column 11: straight down on the crown, only hair. Column 12: left profile from above, eyes closed.
+EVEN rows, head raised, looking up, seen from below. Columns 1–5: slightly raised, underside of the chin visible: the same five directions. Columns 6–10: raised much more, underside of the jaw and nostrils visible. Column 11: front, straight from under the chin. Column 12: left profile from below, eyes closed.
 
-Do not turn the heads back to a normal eye-level view. Do not tilt them sideways. Eyes open except column 12, mouths closed.
+Do not turn the heads back to a normal eye-level view. Do not tilt them sideways. Mouths closed, eyes open except column 12.
 
 KEEP EXACTLY: 3:2 canvas, 12 columns × 8 rows, 96 heads, and the position, size and camera angle of every head from IMAGE 1. Keep the short neck. No shoulders, collar, hat or helmet.
 STYLE: exactly like IMAGE 2, realistic pre-rendered 3D game sprite, soft light from above, crisp edges.

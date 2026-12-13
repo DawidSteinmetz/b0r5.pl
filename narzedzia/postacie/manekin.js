@@ -213,7 +213,8 @@ export function glowaZ(w, [az, el, oczy], manekin) {
   const D = Math.PI / 180, kat = Math.PI / 2 + az * D, d = (el - 25) * D, cx = Math.sin(kat), cy = Math.cos(kat), C = Math.cos(d), S = Math.sin(d);
   const ob = ([x, y, z]) => { const a = x * cx + y * cy, b = a * C + z * S - a; return [x + cx * b, y + cy * b, z * C - a * S]; };
   const pt = (v) => add(ob([v[0], v[1], v[2] - WYS_GLOWY]), [0, 0, WYS_GLOWY]);
-  return [brylyGlowy(w, oczy ? 10 : 0, manekin).map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b) } : { ...b, c: pt(b.c), o: b.o.map(ob) })), kat];
+  const jas = manekin && w % 2 ? 0.72 : 1;               // szablon: co druga osoba ciemniejsza, widać pary rzędów
+  return [brylyGlowy(w, oczy ? 10 : 0, manekin).map((b) => ({ ...b, kol: b.kol.map((v, i) => (i < 3 ? v * jas : v)) })).map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b) } : { ...b, c: pt(b.c), o: b.o.map(ob) })), kat];
 }
 // Ułożenie głowy w każdym polu planszy do POSTACIE.GLOWY_POZ: [pole, azymut, wysokość kamery, przechył] w stopniach, tylko tam,
 // gdzie zwykły widok głowy nie pasuje. Wynik wkleja się do js/rdzen/postacie.js (funkcja ulozenia w szablony.html).
@@ -240,7 +241,7 @@ export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora ===
   cv.width = 1536; cv.height = pl.rz * pl.pole; cv.klasy = new Uint8Array(1536 * cv.height); const g = cv.getContext('2d');
   if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
   else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
-  else if (rodzaj === 'glowy_poz') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(...glowaZ(w, PO.WIDOKI[i + 5], skora === 'manekin'), 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
+  else if (rodzaj.startsWith('glowy_poz')) for (let w = 0; w < 4; w++) for (let i = 0; i < 24; i++) zad.push([i % 12, w * 2 + Math.floor(i / 12), () => rysujBryly(...glowaZ(w + (rodzaj === 'glowy_poz2' ? 4 : 0), PO.WIDOKI[i + 5], skora === 'manekin'), 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
   else for (const [n, z] of PO.uklad(rodzaj)) {
     for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
       const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;                                              // jeden widok: śmierć skosem, reszta przodem
@@ -281,7 +282,7 @@ export function opisana(cv, rodzaj) {
     const kat = ['0° = do kamery', '90° = profil w lewo', '180° = od kamery'];
     rzad(0, 'Jazda 0–112,5°', kat); rzad(1, 'Jazda 135–180°, pusty 0–45°', kat); rzad(2, 'Pusty 67,5–180°', kat); rzad(3, 'Zsiada i wybuch', ['profil, po 3 klatki']);
   } else if (GL) {
-    for (let y = 0; y < 8; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, rodzaj === 'glowy_poz' ? (x < 10 ? (x < 5 ? 'z góry, ' : 'od dołu, ') + K5[x % 5].replace('skos ', 'sk. ') : x === 10 ? 'czubek głowy' : 'z góry, nie żyje') : x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
+    for (let y = 0; y < 8; y++) { if (rodzaj === 'glowy') rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); else rzad(y, `Osoba ${(y >> 1) + (rodzaj === 'glowy_poz2' ? 5 : 1)}`, [y % 2 ? 'głowa uniesiona' : 'głowa pochylona', 'dwa rzędy na osobę']); for (let x = 0; x < 12; x++) et(x, y, rodzaj !== 'glowy' ? (x < 10 ? K5[x % 5].replace('skos ', 'sk. ') + (x < 5 ? ' ' : ' 2×') + (y % 2 ? '↑' : '↓') : x === 10 ? (y % 2 ? 'broda od spodu' : 'czubek głowy') : y % 2 ? 'martwy, od spodu' : 'martwy, z góry') : x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
   } else {
     const op = Array.from({ length: pl.rz }, () => new Set());
     for (const [n, z] of PO.uklad(rodzaj)) {

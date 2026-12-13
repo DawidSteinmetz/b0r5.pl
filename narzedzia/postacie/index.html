@@ -75,7 +75,7 @@ async function wczytaj(plik) {
 }
 let zrodlo = null;
 const ustawienia = () => ['rodzaj', 'glowa', 'stroj'].map((i) => $(i).value).join();
-const samaGlowa = (rodzaj) => rodzaj.startsWith('glowy'), dzielony = (rodzaj) => $('stroj').value === 'dwa' && !samaGlowa(rodzaj) && rodzaj !== 'pojazd';
+const samaGlowa = (rodzaj) => rodzaj.startsWith('glowy'), doPoz = (rodzaj) => rodzaj.startsWith('glowy_poz'), dzielony = (rodzaj) => $('stroj').value === 'dwa' && !samaGlowa(rodzaj) && rodzaj !== 'pojazd';
 function ktory() {                                       // nazwa do rysowania w podglądzie
   if (!w.czesci) return TEST; const p = $('para').value, s = PO.spis[p]; return s ? (s.warstwa === 'gora' ? p + '+' + TEST + 'd' : TEST + 'g+' + p) : TEST + 'g+' + TEST + 'd';
 }
@@ -95,8 +95,8 @@ function przelicz() {
   if (w.g) { g.strokeStyle = '#00ff66'; g.lineWidth = 1.5; for (let n = 0; n < w.g.length / 3; n++) if (w.g[n * 3 + 2]) { g.beginPath(); g.arc((n % pl.kol) * pl.pole + w.g[n * 3], Math.floor(n / pl.kol) * pl.pole + w.g[n * 3 + 1], w.g[n * 3 + 2], 0, 7); g.stroke(); } }
   $('stan').textContent = `${pl.nazwa}: ${w.pola} z ${w.razem} pól`; $('stan').className = w.uwagi.length ? 'zle' : 'ok';
   $('uwagi').replaceChildren(...w.uwagi.map(([, t]) => Object.assign(document.createElement('li'), { textContent: t })));
-  PO.spis[TEST] = { wys: 1, glowa: pelna, plansze: { ...(rodzaj === 'glowy_poz' ? { glowy: (PO.spis[nazwaOk()] || PO.spis.glowy_ludzie)?.plansze.glowy } : {}), [rodzaj]: { img: w.plansza, g: w.g } } };
-  const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : rodzaj === 'glowy_poz' ? ['lezy', 'czolga', 'kuca', 'siedzi_stol', 'blat', 'ginie'].map((n) => new Option(PO.POZY[n].opis, n)) : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
+  PO.spis[TEST] = { wys: 1, glowa: pelna, plansze: { ...(doPoz(rodzaj) ? { glowy: (PO.spis[nazwaOk()] || PO.spis.glowy_ludzie)?.plansze.glowy } : {}), [rodzaj]: { img: w.plansza, g: w.g } } };
+  const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : doPoz(rodzaj) ? ['lezy', 'czolga', 'kuca', 'siedzi_stol', 'blat', 'ginie'].map((n) => new Option(PO.POZY[n].opis, n)) : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
   $('lZ').hidden = !w.czesci;
   delete PO.spis[TEST + 'g']; delete PO.spis[TEST + 'd'];
   if (w.czesci) {                                        // podgląd: wgrywany strój składa się z części, każdą można zamienić na inną ze spisu
@@ -113,7 +113,7 @@ function klatka(t) {
   const raz = PO.POZY[poza]?.raz, o = { poza, faza: t * 6.5, t: raz ? t % 2.2 : t, glowa: gl, wariant: wr, mowi: poza === 'rozmawia' };
   const jeden = (x, y, h, k) => {
     if (w.rodzaj === 'pojazd') PO.rysujPojazd(g, x, y, h, TEST, { kat: k, jezdziec: poza === 'jazda', stan: poza, klatka: (t * 3) % 3 });
-    else if (w.rodzaj === 'glowy') PO.rysuj(g, x, y, h, 'cywil', { ...o, poza: 'rozmawia', glowa: TEST, mowi: true, kat: k }); else if (w.rodzaj === 'glowy_poz') PO.rysuj(g, x, y, h, PO.zestaw(0, 'm'), { ...o, glowa: TEST, kat: k }); else PO.rysuj(g, x, y, h, ktory(), { ...o, kat: k });
+    else if (w.rodzaj === 'glowy') PO.rysuj(g, x, y, h, 'cywil', { ...o, poza: 'rozmawia', glowa: TEST, mowi: true, kat: k }); else if (doPoz(w.rodzaj)) PO.rysuj(g, x, y, h, PO.zestaw(0, 'm'), { ...o, glowa: TEST, wariant: wr % 4 + (w.rodzaj === 'glowy_poz2' ? 4 : 0), kat: k }); else PO.rysuj(g, x, y, h, ktory(), { ...o, kat: k });
   };
   const K = Math.PI / 4, poj = w.rodzaj === 'pojazd'; for (let i = 0; i < 8; i++) jeden(95 + (i % 4) * 176, 180 + Math.floor(i / 4) * 200, poj ? 70 : 144, Math.PI / 2 + i * K);
   for (let i = 0; i < 8; i++) jeden(60 + i * 86, 500, 36, Math.PI / 2 + i * K + (poj ? t * 0.5 : 0));

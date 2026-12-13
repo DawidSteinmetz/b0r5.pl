@@ -5,6 +5,9 @@ Docelowo dołączy do wypraw (`../misje/PROJEKT.md`, etap 2). Podgląd: `pliki-m
 
 - `kreator.js`: spis części bierze się sam z `assets/postacie/spis.js`. Nowa głowa albo strój nie wymaga zmian w kodzie,
   polską nazwę stroju dopisuje się w `OGONKI`.
+- `plynny.js`: płynny bohater. Ciało to model z części (`js/rdzen/plynne.js`, składany przez `narzedzia/postacie/zbuduj_plynne.sh`,
+  nie poprawiać go ręcznie), głowa jest malowana, z plansz. Siatki liczy osobny wątek; zanim będą, rysują plansze. Nowy strój: wpis
+  w `STROJE` w `narzedzia/postacie/plynne.js` (krój i barwy, nazwa jak w spisie). Strój bez wpisu, cały strój albo brak WebGL 2: zostają plansze.
 - `ostrosc.js`: wyostrza ciało (96 px na planszy) przy dużym powiększeniu. Głowy mają własną rozdzielczość i zostają bez zmian.
 - Rangi na start są tylko darmowe (kariera, specjalizacja, gatunek). PD kupuje cechy i talenty pierwszego rzędu.
 - Zapis: `localStorage`, klucz `b0r5-kreator`, `{ wersja, karta, wyglad }`. Karta ma format `nowaKarta()` z `js/rdzen/eote.js`.

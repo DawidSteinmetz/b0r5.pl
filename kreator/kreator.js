@@ -1,7 +1,8 @@
 // Kreator postaci do wypraw: osobna strona, bez serwera. Wygląd składa z plansz (js/rdzen/postacie.js), karta i rachunek PD
-// pochodzą z js/rdzen/eote.js. Nowa głowa albo strój w assets/postacie/spis.js pojawia się tu sam. Opis: narzedzia/kreator/OPIS.md.
+// pochodzą z js/rdzen/eote.js. Bohater rusza się płynnie (plynny.js), a stroje bez modelu rysują się z plansz. Nowa głowa albo strój w assets/postacie/spis.js pojawia się tu sam. Opis: narzedzia/kreator/OPIS.md.
 import { CECHY, GATUNKI, KARIERY, SPECJALIZACJE, TALENTY, TALENT, UMIEJ, UMIEJETNOSCI, ZOBOWIAZANIA, MOTYWACJE, nowaKarta, cechyGatunku, limityDarmowych, darmoweRangi, pochodne, rachunekPD, karieraPostaci, kosztCechy, losujImie } from '../js/rdzen/eote.js';
 import { ostra } from './ostrosc.js';
+import * as plynny from './plynny.js';
 
 // Bith nie ma jeszcze wpisu w eote.js. Cechy i progi jak w api/migracje/148_gatunek_bith.sql; PD do zatwierdzenia.
 GATUNKI.bith ||= { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 11, pd: 110, opis: 'Wrażliwy wzrok i słuch, bystry umysł, kruche ciało.' };
@@ -30,7 +31,8 @@ const glowy = (gat, plec) => [...P.osoby(plec, gat === 'czlowiek' ? '' : gat), .
 
 // ---------- Stan ----------
 let e = null, w = null;                                  // karta EotE i wygląd
-const widok = { kier: 0, poza: 'stoi', zakladka: 'gora', obcyKroj: false, t0: performance.now() };
+const widok = { kier: 0, poza: 'stoi', zakladka: 'gora', obcyKroj: false, t0: performance.now(), plynny: true, kat: Math.PI / 2 };
+const naPlynnie = (n) => widok.plynny && plynny.gotowy(n);
 function nowy() {
   e = nowaKarta('gracz'); w = { plec: los(['k', 'm']), glowa: '', gora: '', dol: '', caly: '', skora: SKORY[1] };
   ustawGatunek('czlowiek'); ustawKariere('odkrywca'); losujUbranie(); e.imie = losujImie(e.gatunek);
@@ -65,16 +67,18 @@ function przelicz() {
 const ileWzietych = (f) => Object.values(e.umiejetnosci).filter((u) => u[f]).length;
 
 // ---------- Miniatury: rysuje je ten sam kod co bohatera, gdy wczyta się plansza ----------
-let czekaja = [];
-function miniatura(c, co, o) { czekaja.push({ c, co, o }); }
+let czekaja = [], wszystkie = [];
+function miniatura(c, co, o) { const m = { c, co, o }; czekaja.push(m); wszystkie.push(m); }
+function gotowaCzesc() { for (const m of wszystkie) if (!m.plynna && !czekaja.includes(m) && plynny.umie(m.co)) czekaja.push(m); if (!widok.maPlynne) { widok.maPlynne = true; pokaz(); } }      // doszła siatka: miniatury stroju rysują się od nowa
 function wczytana(n, o) { const g = o.glowa; return S[n.split('+')[0]].glowa || !!(P.obraz(g, 'glowa') || P.obraz(g, 'glowy')); }
 function rysujMiniatury() {
   const t0 = performance.now(); czekaja = czekaja.filter((m) => {
     if (!m.c.isConnected) return false; if (performance.now() - t0 > 12) return true;
     const r = m.c.getBoundingClientRect(); if (!r.width || r.bottom < -200 || r.top > innerHeight + 200) return true;
     const d = Math.min(2, devicePixelRatio || 1), W = Math.round(r.width * d), H = Math.round(r.height * d); if (m.c.width !== W || m.c.height !== H) { m.c.width = W; m.c.height = H; }
-    const g = m.c.getContext('2d'); g.clearRect(0, 0, W, H); g.imageSmoothingQuality = 'high'; if (!wczytana(m.co, m.o)) return true;
+    if (!wczytana(m.co, m.o)) return true; const g = m.c.getContext('2d'); g.clearRect(0, 0, W, H); g.imageSmoothingQuality = 'high';
     const h = m.o.zblizenie ? H * 2.9 : H * 0.84, y = m.o.zblizenie ? H * 0.45 + h * 0.85 : H * 0.95;
+    if (naPlynnie(m.co)) { plynny.rysuj(g, W / 2, y, h, m.co, { ...m.o, z: plynny.ruchPozy({}, 'stoi', 0, 0), kat: Math.PI * 0.72, t: 1 }); m.plynna = true; return false; }
     return !P.rysuj(g, W / 2, y, h, m.co, { poza: 'stoi', kat: Math.PI * 0.75, t: 1, klatka: 0, bezCienia: true, ...m.o });
   });
 }
@@ -129,11 +133,12 @@ function panelKarty() {
   ];
 }
 function pokaz() {
-  czekaja = []; for (const [id, f] of [['wyglad', panelWygladu], ['karta', panelKarty]]) {
+  czekaja = []; wszystkie = []; for (const [id, f] of [['wyglad', panelWygladu], ['karta', panelKarty]]) {
     const p = $(id), y = p.scrollTop, akt = p.contains(document.activeElement) ? [...p.querySelectorAll('button,input,select')].indexOf(document.activeElement) : -1;
     p.replaceChildren(...f().flat(2).filter(Boolean)); p.scrollTop = y; if (akt >= 0) p.querySelectorAll('button,input,select')[akt]?.focus({ preventScroll: true });
   }
   const maP = (z) => P.dobierz(stroj(), z) === z; if (!maP(widok.poza)) widok.poza = 'stoi';
+  const um = plynny.umie(stroj()); $('plynny').disabled = !um; $('plynny').setAttribute('aria-pressed', String(um && widok.plynny)); $('plynny').title = um ? 'Ruch liczony na bieżąco zamiast rysowanych klatek' : 'Ten strój ma tylko rysowane klatki';
   $('pozy').replaceChildren(...POZY.map(([k, n]) => guzik(n, widok.poza === k, zmien(() => { widok.poza = k; widok.t0 = performance.now(); }), { disabled: !maP(k), title: maP(k) ? undefined : 'Ten strój nie ma takiej pozy' })));
 }
 function wiesc(t) { const x = $('wiesc'); x.textContent = t; x.hidden = false; clearTimeout(wiesc.t); wiesc.t = setTimeout(() => (x.hidden = true), 4000); }
@@ -155,26 +160,34 @@ function klatka(t) {
   requestAnimationFrame(klatka); const d = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d); if (!W || !H) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const s = Math.max(W / TLO.w, H / TLO.h), ox = W / 2 - TLO.x * s, oy = Math.min(0, Math.max(H - TLO.h * s, H * 0.72 - TLO.y * s));
   ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; if (tlo.complete && tlo.naturalWidth) ctx.drawImage(tlo, ox, oy, TLO.w * s, TLO.h * s);
-  const n = stroj(), o = glowaO(), x = ox + TLO.x * s, y = oy + TLO.y * s, h = TLO.wzrost * s, kat = Math.PI / 2 + widok.kier * Math.PI / 4; let poza = widok.poza, czas = (t - widok.t0) / 1000;
+  const n = stroj(), o = glowaO(), x = ox + TLO.x * s, y = oy + TLO.y * s, h = TLO.wzrost * s, kat = Math.PI / 2 + widok.kier * Math.PI / 4, dt = Math.min(0.1, (t - (widok.t || t)) / 1000); widok.t = t; let poza = widok.poza, czas = (t - widok.t0) / 1000;
   if (poza === 'stoi') { const z = P.zajecie(n, false, czas, 1); if (z) { poza = z.poza; czas = z.t; } }
-  if (wczytana(n, o)) bohater(n, { ...o, poza, kat, t: czas, faza: widok.poza === 'chod' ? czas * 6.2 : undefined }, x, y, h);
+  if (!chwyt) widok.kat += ((widok.cel ?? widok.kat) - widok.kat) * (1 - Math.exp(-dt * 11));
+  if (wczytana(n, o) && naPlynnie(n)) {
+    const z = plynny.ruchPozy(ruch, poza, czas, t / 1000); cienBohatera(x, y, h); plynny.rysuj(ctx, x, y, h, n, { ...o, z, kat: widok.kat, t: t / 1000, widokGlowy });
+  } else if (wczytana(n, o)) bohater(n, { ...o, poza, kat, t: czas, faza: widok.poza === 'chod' ? czas * 6.2 : undefined }, x, y, h);
   rysujMiniatury();
 }
+const ruch = {}, widokGlowy = {};                       // pamięć bohatera: ostatnia poza i widok głowy, do płynnych przejść
+function cienBohatera(x, y, h) { ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.4); const g = ctx.createRadialGradient(h * 0.03, 0, 0, h * 0.03, 0, h * 0.24); g.addColorStop(0, 'rgba(10,7,4,.62)'); g.addColorStop(0.5, 'rgba(10,7,4,.34)'); g.addColorStop(1, 'rgba(10,7,4,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h * 0.03, 0, h * 0.24, 0, 7); ctx.fill(); ctx.restore(); }
 // Klatka pozy zmienia się kilka razy na sekundę, więc wyostrzony obrazek z pamięci starcza na wiele klatek ekranu.
 function bohater(n, o, x, y, h) {
   const z = P.POZY[o.poza], tempo = z.marsz ? 12 : (z.tempo || 1), ost = ostra(n, { ...o, t: Math.floor(o.t * tempo + 0.001) / tempo + 0.001, faza: o.faza === undefined ? undefined : Math.floor(o.faza / Math.PI * 4) * Math.PI / 4 + 0.01 }, Math.min(560, h), kluczKlatki(n, o, tempo));
-  ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.4); const g = ctx.createRadialGradient(h * 0.03, 0, 0, h * 0.03, 0, h * 0.24); g.addColorStop(0, 'rgba(10,7,4,.62)'); g.addColorStop(0.5, 'rgba(10,7,4,.34)'); g.addColorStop(1, 'rgba(10,7,4,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h * 0.03, 0, h * 0.24, 0, 7); ctx.fill(); ctx.restore();
+  cienBohatera(x, y, h);
   if (ost) { const s = h / Math.min(560, Math.round(h)); ctx.drawImage(ost.cv, x - ost.x * s, y - ost.y * s, ost.cv.width * s, ost.cv.height * s); }
 }
 function kluczKlatki(n, o, tempo) {
   const z = P.POZY[o.poza], mod = z.kolej ? z.kolej.length : z.n, nr = o.faza === undefined ? Math.floor(o.t * tempo + 0.001) % mod : Math.floor(o.faza / Math.PI * 4) % 8;
   return [o.poza, o.kat.toFixed(2), nr, o.glowa, o.wariant, o.skora].join();
 }
-const obroc = (v) => { widok.kier = (widok.kier + v + 8) % 8; };
+// widok.kier: jeden z 8 kierunków plansz, widok.kat: dowolny kąt płynnego bohatera, widok.cel: kąt, do którego się obraca.
+const obroc = (v) => { widok.cel = (Math.round((widok.cel ?? widok.kat) / (Math.PI / 4)) + v) * Math.PI / 4; kierZKata(widok.cel); };
+const kierZKata = (k) => { widok.kier = ((Math.round((k - Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8; };
+$('plynny').addEventListener('click', () => { widok.plynny = !widok.plynny; pokaz(); });
 document.querySelectorAll('[data-a="obrot"]').forEach((b) => b.addEventListener('click', () => obroc(Number(b.dataset.v))));
-let chwyt = null; cv.addEventListener('pointerdown', (z) => { chwyt = z.clientX; cv.setPointerCapture(z.pointerId); });
-cv.addEventListener('pointermove', (z) => { if (chwyt === null) return; const d = z.clientX - chwyt; if (Math.abs(d) > 38) { obroc(d > 0 ? -1 : 1); chwyt = z.clientX; } });
+let chwyt = null; cv.addEventListener('pointerdown', (z) => { chwyt = { x: z.clientX }; cv.setPointerCapture(z.pointerId); });
+cv.addEventListener('pointermove', (z) => { if (!chwyt) return; widok.kat -= (z.clientX - chwyt.x) * 0.011; chwyt.x = z.clientX; widok.cel = widok.kat; kierZKata(widok.kat); });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (chwyt = null));
 addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.key === 'ArrowLeft') obroc(-1); if (z.key === 'ArrowRight') obroc(1); });
 
-if (!wczytaj()) nowy(); pokaz(); requestAnimationFrame(klatka);
+if (!wczytaj()) nowy(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then(() => pokaz());

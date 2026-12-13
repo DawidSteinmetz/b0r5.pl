@@ -87,6 +87,7 @@ require __DIR__ . '/desant.php';
 require __DIR__ . '/lot_nad.php';
 require __DIR__ . '/ladowanie.php';
 require __DIR__ . '/kokpit.php';
+require __DIR__ . '/kreator.php';
 require __DIR__ . '/ciala_wyglad.php';
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
@@ -223,7 +224,8 @@ function gotowosc_gracza(array $u): array
 {
     $z = $u['zaproszenie'] ?? null;
     $konto = $z ? (time() > (int) $z['wazne_do'] ? 'wygaslo' : 'zaproszenie') : 'aktywne';
-    $poz = karta((string) $u['id'])['pozycja'] ?? [];
+    $karta = karta((string) $u['id']);
+    $poz = $karta['pozycja'] ?? [];
     $przewodnik = null;
     if (function_exists('tabela_sql_dostepna') && tabela_sql_dostepna('ustawienia_kont')) {
         $q = polaczenie_bazy()->prepare('SELECT wartosc FROM ustawienia_kont WHERE konto_login=? AND klucz=?');
@@ -233,6 +235,8 @@ function gotowosc_gracza(array $u): array
     }
     return ['konto' => $konto, 'zaproszenie_do' => $z ? (int) $z['wazne_do'] : null,
         'pozycja' => ($poz['planeta'] ?? '') !== '' || ($poz['lokacja'] ?? '') !== '',
+        'postac' => function_exists('kreator_zrodlo') ? kreator_zrodlo($karta['eote'] ?? null) : null,     // api/kreator.php
+        'awatar' => !empty($karta['eote']['awatar']),
         'przewodnik' => !empty($przewodnik['ukonczony']) ? 'ukonczony' : (!empty($przewodnik['pominiety']) ? 'pominiety' : 'nie')];
 }
 
@@ -367,6 +371,7 @@ if (instancja_kod() === null) {
     obsluz_lot_nad($akcja, $post);
     obsluz_ladowanie($akcja, $post);
     obsluz_kokpit($akcja, $post);
+    obsluz_kreator($akcja, $post);
     obsluz_ciala_wyglad($akcja, $post);
 }
 

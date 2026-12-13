@@ -468,10 +468,10 @@ export function scena(cv) {
   };
   const miedN = (dol) => (STROJE[dol].damski ? 'miedD' : 'mied'), daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
   const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
-  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz], czesci, rozsuniecie }
+  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
     const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), L = kosci(o.z, STROJE[o.gora].damski ? 8.6 : BARK, STROJE[o.dol].damski ? 4.9 : BIODRO), pal = paleta(o.gora, o.dol, o.glowa, o.skora), Y = cv.height - y - h;
-    g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
+    g.useProgram(pr); g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
     g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform1f(u.uR, 1 / 260); const C = [], D = [], wi = (p) => [0, 1, 2].map((i) => p[0] * V[0][i] + p[1] * V[1][i] + p[2] * V[2][i]), rs = o.rozsuniecie || 0;
     for (const [a, b, r, c] of L.kap) { C.push(...wi(a), r); D.push(...wi(b), rs || o.czesci ? -1 : c); } g.uniform4fv(u.uC, C); g.uniform4fv(u.uD, D);
     const gdzie = (dx, dy) => g.uniform4f(u.uE, 2 * s / w, 2 * s / h, 2 * (o.stopy[0] + dx * rs * s) / w - 1, 1 - 2 * (o.stopy[1] + dy * rs * s) / h);

@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8"><title>Ładownia: podgląd z załogą</title>
+<!-- Składa ładownię z części i sadza dwunastkę, żeby sprawdzić skalę. Obrazy gotowe podaje się w adresie:
+     ?tlo=../../../assets/misje/ladownia.webp&czesci=../../../assets/misje/ladownia-czesci.webp; &palak=gora: pałąki uniesione, ludzie wstają. -->
+<style>html,body{margin:0;background:#07090c}canvas{display:block}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="../../../js/rdzen/postacie.js"></script>
+<script src="../../../assets/postacie/spis.js"></script>
+<script type="module">
+import { SALA as L, CZESCI, SKALA, naObraz } from './uklad.js';
+const A = new URLSearchParams(location.search), P = globalThis.POSTACIE, g = document.getElementById('c').getContext('2d'), wolne = A.get('palak') === 'gora', CZL = 192;
+const wczytaj = (src) => new Promise((ok, zle) => { const i = new Image(); i.onload = () => ok(bezRozu(i)); i.onerror = zle; i.src = src; });
+function bezRozu(i) { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const k = c.getContext('2d'); k.drawImage(i, 0, 0); const d = k.getImageData(0, 0, c.width, c.height), p = d.data; for (let n = 0; n < p.length; n += 4) if (p[n] - p[n + 1] > 90 && p[n + 2] - p[n + 1] > 90) p[n + 3] = 0; k.putImageData(d, 0, 0); return c; }
+const [tlo, cz] = await Promise.all([wczytaj(A.get('tlo') || '../../../assets/misje/szablony/ladownia.png'), wczytaj(A.get('czesci') || '../../../assets/misje/szablony/ladownia-czesci.png')]);
+const q = cz.width / 1536, C = Object.fromEntries(CZESCI.map((c) => [c.n, c]));
+const czesc = (n, x, y, h = 0, pxm = C[n].S) => { const c = C[n], s = pxm / c.S, W = (c.sz || 1) * 256, H = (c.wy || 1) * 256, [a, b] = naObraz(x, y, h); g.drawImage(cz, c.kol * 256 * q, c.rz * 256 * q, W * q, H * q, a - c.sx * s, b - c.sy * s, W * s, H * s); };
+const S = P.spis, stroje = ['gora', 'dol'].map((w) => Object.keys(S).filter((n) => S[n].warstwa === w && !S[n].szkic && S[n].plansze.podstawowa).sort());
+const kat = (dx, dy) => Math.atan2((dx + dy) / 2, dx - dy), ludzie = Array.from({ length: 12 }, (_, i) => { const plec = i % 3 === 1 ? 'k' : 'm', w = stroje.map((l) => l.filter((n) => (S[n].plec || plec) === plec)), o = P.osoby(plec, ''); return { co: w[0][(i * 5) % w[0].length] + '+' + w[1][(i * 3) % w[1].length], glowa: o[i % o.length], i }; });
+const osoba = (l, x, y, poza, k, h = 0) => { const [a, b] = naObraz(x, y, h); return P.rysuj(g, a, b, CZL, l.co, { poza, kat: k, t: 1, klatka: 0, glowa: l.glowa, ziarno: l.i }); };
+function klatka() {
+  let ok = true; g.fillStyle = '#1b2733'; g.fillRect(0, 0, 1920, 1080); if (wolne) czesc('rampa', L.dl, L.rampa); g.drawImage(tlo, 0, 0, 1920, 1080);
+  const bron = ['karabin_blastech', 'pistolet_blastech', 'wibronoz', 'pistolet_sorosuub', 'lornetka', 'karabin_blastech', 'skaner', 'wydobywak', 'ladowarka_sloneczna', 'medpakiet'];
+  L.szafki.forEach((x, s) => [1.98, 1.53, 1.08].forEach((h, r) => { const n = bron[(s * 3 + r) % bron.length], szer = /karabin/.test(n) ? [0] : [-0.36, 0.36]; szer.forEach((d) => czesc(n, x + d, 0.2, h + 0.06, SKALA * 1.15)); }));
+  czesc('skrzynia', 0.75, 4.75 - 1.9 + 0.2, 0.2, SKALA); czesc('plecak', 10.4, 0.6, 0.27, SKALA); czesc('plecak', 9.9, 0.5, 0.27, SKALA);
+  const stoja = wolne ? [[2.2, 3.4, 1, 0], [4.3, 1.1, 0, -1], [6.9, 1.2, 0, -1], [5.2, 3.9, 1, 0], [7.4, 3.9, -1, 0], [9.3, 3.8, 1, 0]] : [], postaw = (tyl) => stoja.forEach(([x, y, a, b], i) => { if ((y < L.rzedy[0]) === tyl) ok = osoba(ludzie[i], x, y, 'stoi', kat(a, b)) && ok; });
+  postaw(true);
+  for (let i = 0; i < 6; i++) { const x = L.fotele.x0 + i * L.fotele.co, y = L.rzedy[0]; czesc('fotel_przod', x, y); if (!wolne) ok = osoba(ludzie[i], x, y + 0.2, 'siedzi', kat(0, 1), 0.06) && ok; czesc(wolne ? 'palak_gora' : 'palak_dol', x, y); }
+  postaw(false);
+  for (let i = 0; i < 6; i++) { const x = L.fotele.x0 + i * L.fotele.co, y = L.rzedy[1]; if (!wolne) ok = osoba(ludzie[6 + i], x, y - 0.12, 'siedzi', kat(0, -1), 0.1) && ok; czesc(wolne ? 'fotel_tyl_palak_gora' : 'fotel_tyl_palak_dol', x, y); }
+  return ok;
+}
+let n = 0; const z = setInterval(() => { if ((klatka() && n > 25) || ++n > 60) { clearInterval(z); document.title = n > 60 ? 'brak obrazów postaci' : 'gotowe'; } }, 200);
+</script>

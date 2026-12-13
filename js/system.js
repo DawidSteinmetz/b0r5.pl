@@ -31,9 +31,10 @@ import zaplecze from './aplikacje/zaplecze.js';
 import desant from './aplikacje/desant.js';
 import ladowanie from './aplikacje/ladowanie.js';
 import kokpit from './aplikacje/kokpit.js';
+import kreator from './aplikacje/kreator.js';
 import reaktor from './aplikacje/reaktor.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, reaktor, ustawienia];
+const APLIKACJE = [kreator, karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, reaktor, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1127,6 +1128,7 @@ function formularzZaproszenia(wroc) {
       try {
         const odp = await api('zaproszenie_aktywuj', { login: login.value, kod: kod.value, klucz: klucz.value, klucz2: klucz2.value });
         stan.uzytkownik = odp.uzytkownik;
+        stan.nowyGracz = !!odp.nowe_konto;      // pulpit od razu otworzy kreator, gdy konto nie ma jeszcze karty
         stan.gosc = false;
         rysujPrzyciskIkonPulpitu();
         ukryte = null;
@@ -1168,7 +1170,7 @@ function pokazPrzewodnik(wymus = false) {
   if (!przewodnik || !stan.uzytkownik || stan.uzytkownik.rola === 'mg') return;
   if (!wymus && (przewodnik.ukonczony || przewodnik.pominiety)) return;
   const i = Math.max(0, Math.min(KROKI_PRZEWODNIKA.length - 1, przewodnik.krok || 0));
-  const [tytul, opis, app] = KROKI_PRZEWODNIKA[i];
+  const [tytul, opis, app] = i === 0 && stan.kreator ? ['Stwórz swoją postać', 'W kreatorze wybierasz gatunek, wygląd i karierę, a potem rozdajesz punkty doświadczenia.', 'kreator'] : KROKI_PRZEWODNIKA[i];
   const zamknij = (zmiany) => { Object.assign(przewodnik, zmiany); zapiszPrzewodnik(); el.remove(); };
   const el = h('div.przewodnik', { role: 'dialog', 'aria-label': 'Przewodnik' },
     h('div.slaby.maly-tekst', `Przewodnik · ${i + 1} z ${KROKI_PRZEWODNIKA.length}`),
@@ -1414,6 +1416,14 @@ function ekranPulpitu() {
     const jest = !!d?.statek;
     if (jest !== !!stan.kokpit) { stan.kokpit = jest; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
+  // Kreator postaci: konto bez karty EotE (nowy gracz) albo karta, którą MG oddał do kreatora (api/kreator.php).
+  const nowyGracz = stan.nowyGracz; stan.nowyGracz = false;
+  if (zegarSwiata().instancja || u.rola === 'mg') stan.kreator = false;
+  else api('kreator_stan').then((d) => {
+    const jest = !!d?.moze;
+    if (jest !== !!stan.kreator) { stan.kreator = jest; if (siatka.isConnected) { rysujIkony(siatka); if (document.querySelector('.przewodnik')) pokazPrzewodnik(true); } }
+    if (jest && nowyGracz && siatka.isConnected) otworz('kreator');
+  }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;
     const poprzednioSymulacje = stan.symulacje;
@@ -1482,6 +1492,13 @@ function otworz(id, parametr = null) {
     get mostki() { return stan.mostki; },
     get ladowanie() { return !!stan.ladowanie; },
     otworzApp: (app, param) => otworz(app, param),
+    get kreator() { return !!stan.kreator; },
+    // Postać zatwierdzona w kreatorze: konto mogło dostać nowe imię, a kreator znika z pulpitu.
+    postacGotowa: async () => {
+      stan.kreator = false;
+      try { stan.uzytkownik = (await api('stan')).uzytkownik || stan.uzytkownik; } catch { /* nowe imię przyjdzie po odświeżeniu */ }
+      otworz('karta');
+    },
     zablokuj: () => wyloguj(),
     zaloguj: () => ekranBlokady(),
     pulpit: () => stan.gosc ? ekranPubliczny() : ekranPulpitu(),

@@ -152,10 +152,12 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
 // Gra: strona z serwera gry z adresem #z<ziarno> (otwarta z mapy). Planeta, żeton wraku i ziarno powierzchni pochodzą
 // z serwera, parametry w adresie są pomijane, nie ma losowania ani presetów, a etapy odkrycia zapisują się w bazie.
 // Demo: plik z dysku albo strona bez ziarna. Są wszystkie narzędzia, nic się nie zapisuje i nie ma łączności z grą.
-const TRYB_GRY = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '') && !/&e=1\b/.test(location.hash);   // e=1: próba prawdziwej skali, tylko demo
+// Wyprawa (narzedzia/misje/PROJEKT.md): ?misja=1 to demo mini misji, bez serwera. Kod w js/rdzen/misje/, ładowany tylko wtedy.
+const TRYB_MISJI = new URLSearchParams(location.search).get('misja') === '1';
+const TRYB_GRY = !TRYB_MISJI && /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#z\d+/.test(location.hash || '') && !/&e=1\b/.test(location.hash);   // e=1: próba prawdziwej skali, tylko demo
 // Edytor MG: strona z serwera z adresem #mg<id planety>, otwarta z konsoli MG (zakładka „Planety”). Ustawia wygląd
 // planety i zapisuje go w bazie. Bez łączności z wyprawą i bez wraku; uprawnienia MG sprawdza serwer.
-const TRYB_MG = /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#mg\d+$/.test(location.hash || '');
+const TRYB_MG = !TRYB_MISJI && /^https?:$/.test(location.protocol) && location.pathname.includes('/narzedzia/planety/') && /^#mg\d+$/.test(location.hash || '');
 // Konsola „Desant” na okręcie (js/aplikacje/desant.js) otwiera tę stronę w ramce z ?konsola=1. Zostaje sama kula: bez
 // paneli, wyprawy i lądowania. Wskazane lądowisko trafia do konsoli, a Sentinela wysyła serwer (api/desant.php).
 const KONSOLA = TRYB_GRY && window.parent !== window && new URLSearchParams(location.search).get('konsola') === '1';
@@ -211,7 +213,7 @@ function skanWynik() {
   for (let i = 0; i < N; i++) {
     const lat = Math.asin(2 * los(S + 990, i, 1) - 1), x = (los(S + 990, i, 0) - 0.5) * OBW_M, y = latNaY(lat), h = wysokosc(x, y);
     if (lodNa(lat, x)) lod++; else if (h < 0) morze++;
-    else { lad++; const b = biom(h, wilgotnosc(x, y), x, y); if (b === 'las' || b === 'bagno') las++; if (h > 24) gory++; }
+    else { lad++; const b = biom(h, wilgotnosc(x, y), x, y); if (b === 'las' || b === 'bagno') las++; if (P.piaski ? b === 'skaly' : P.pelna ? gorySila(x, y, 1000) > 0.4 : h > 24) gory++; }
   }
   const pr = (a, b) => (b ? Math.round(a / b * 100) : 0);
   return { lad: pr(lad, N), morze: pr(morze, N), lod: pr(lod, N), las: pr(las, lad), gory: pr(gory, lad) };
@@ -389,13 +391,13 @@ function barwaKomorki(cx, cy, ch, dx, dy) {
     const f = (0.55 + cien * 0.62) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.06);
     return [k.map((c) => c * f), bm, m];
   }
-  let k = P.pelna ? barwaPelna(polaPelne(cx, cy, 250)) : barwaGruntu(bm, m);
+  let k = P.piaski ? barwaPelna(polaPelne(cx, cy, 250)) : barwaGruntu(bm, m);
   if (bm === 'laka' || bm === 'las') {
     // Ścieżki i plamy gołej ziemi (jak wydeptane trakty), plus jaśniejsza trawa na słońcu.
     const p = fbm(SP + 51, cx / 26, cy / 26, 3), sciezka = 1 - Math.abs(fbm(SP + 52, cx / 90, cy / 90, 3)) * 14;
     const ziemia = Math.max(0, Math.min(1, (p - 0.22) * 4), Math.min(1, sciezka) * (bm === 'laka' ? 0.9 : 0.5));
-    k = mieszaj(k, [150, 122, 82], ziemia * (P.pelna ? 0.3 : 0.85));
-    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(SP + 53, cx / 12, cy / 12, 2)) * (P.pelna ? 0.15 : 0.5));
+    k = mieszaj(k, [150, 122, 82], ziemia * (P.piaski ? 0.3 : 0.85));
+    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(SP + 53, cx / 12, cy / 12, 2)) * (P.piaski ? 0.15 : 0.5));
   }
   if (ch < 2.2 && ch >= 1.3) k = mieszaj(k, [196, 180, 132], (2.2 - ch) / 0.9 * 0.7);
   const n = Math.hypot(dx, dy, 1);
@@ -983,8 +985,7 @@ function chmuryKrok() {
         if (h < 0) woda++; else if (biom(h, wilgotnosc(x + ox, y + oy), x + ox, y + oy) === 'las') las++;
       }
       hs = wzgledna(hs, x, y);
-      const [wx, wy] = zawin(x, y);
-      const rz = !P.woda && woda < 2 && hs > 0.5 && hs < 40 && rzeka(wx, wy) < 0.07;   // blok, przez który może iść rzeka
+      const rz = !P.woda && woda < 2 && hs > 0.5 && hs < 40 && nurt(x, y) < 5.8;   // blok, przez który może iść rzeka
       let kol;
       if (woda >= 3) kol = mieszaj([22, 70, 110], [8, 26, 52], Math.min(1, -hs / 12));
       else if (hs > 42) kol = mieszaj([150, 140, 125], [225, 230, 235], Math.min(1, (hs - 42) / 22));
@@ -1007,13 +1008,12 @@ function chmuryKrok() {
         for (let v = 0; v < BLOK; v += 2) for (let u = 0; u < BLOK; u += 2) {
           const k = (v0 + v) * KR + u0 + u; if (t.znane[k] !== 1) continue;
           const px = (gi + u + 1) * MK, py = (gj + v + 1) * MK;
-          const [qx, qy] = zawin(px, py);
-          if (rzeka(qx, qy) < RZ_SZER * 1.6) t.g.fillRect(u0 + u, v0 + v, 2, 2);
+          if (nurt(px, py) < 1.6) t.g.fillRect(u0 + u, v0 + v, 2, 2);
         }
       }
     }
   }
-  if (mapa.chmuryKrok >= n) { mapa.chmuryKrok = -1; if (!desant.aktywny) komunikat('Skan spod chmur gotowy: rzeki, morza, lasy i góry na holomapie (M).'); }
+  if (mapa.chmuryKrok >= n) { mapa.chmuryKrok = -1; if (!desant.aktywny && !TRYB_MISJI) komunikat('Skan spod chmur gotowy: rzeki, morza, lasy i góry na holomapie (M).'); }
 }
 function wBezruchu() {
   if (gracz.jazda) return Math.hypot(smig.vx, smig.vy) < 0.6;
@@ -1087,6 +1087,7 @@ function rysujMapeW() {
   ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
   for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
   znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
+  if (TRYB_MISJI) MISJA.naMapie(znacznik);
   if (wrak && wrak.sygnal) znacznik(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK JEDI' : 'SYGNAŁ METALU', 'romb');
   if (wrak) for (const [od, cel, r, nTrop, nJest, widz] of [[2, wrak.oboz, 150, 'TROP: OBÓZ?', 'OBÓZ', wrak.obozWidziany], [4, wrak.jaskinia, 250, 'TROP: JASKINIA?', 'JASKINIA', wrak.jaskiniaWidziana]]) {
     if (sled.etap < od) continue;
@@ -2658,8 +2659,8 @@ function miejsceUkladu(uklad, x, y) {
 // grunt schodzi łagodnie do terenu na SKARPA_M; pod promem i wrakiem zostaje, jak był. wysokosc() z teren.js jest tu podmieniona.
 const R_PLACU_OBOZU = 26, SKARPA_M = 30, wysokoscT = wysokosc;
 let PLACE = [], placeKlucz = '';
-wysokosc = function (x, y) {
-  let h = wysokoscT(x, y);
+wysokosc = function (x, y, mp) {
+  let h = wysokoscT(x, y, mp);
   for (const q of PLACE) {
     const d = Math.hypot(x - q.x, y - q.y); if (d >= q.r + SKARPA_M) continue;
     let w = 0.96 * (1 - ss(q.r, q.r + SKARPA_M, d));
@@ -3243,16 +3244,16 @@ function przygotuj(z) {
   if (zegar.cykl) { zegar.przes = gra.przes; P.doba = zegar.cykl.doba_h; }
   const wz = WZORY[P.wzor];
   // Księżyce w skali 1:1: promień i odległość od środka planety w jej promieniach. Bez danych z gry liczone jak
-  // w api/astro.php (15–60 promieni, średnica 3000 km). lon: długość geograficzna z serwera albo null (z czasu planety).
+  // w api/astro.php (40–150 promieni, średnica do 0,12 planety). lon: długość geograficzna z serwera albo null (z czasu planety).
   P.ks = Array.from({ length: P.ksiezyce }, (_, i) => ({
-    r: 3000 / P.srednica, D: 15 + i * 9 + hash(S + 95, i, 1) % 6, f: los(S + 95, i, 3) * 6.283, lon: null,
+    r: Math.min(0.12, 1000 / P.srednica), D: 40 + i * 20 + hash(S + 95, i, 1) % 10, f: los(S + 95, i, 3) * 6.283, lon: null,
     nazwa: wz?.ksiezyce[i] || 'księżyc ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i],
     kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
   }));
   for (const k of P.ks) k.T = Math.max(0.2, 27.32 * (k.D * P.srednica / 2 / 384400) ** 1.5 * (12742 / P.srednica) ** 1.5) * 1440;   // obieg: doba planety trwa P.doba minut
   // W grze także obieg księżyca (okres, faza), więc widać go tam, gdzie w oknie mostka.
   (zegar.cykl?.ksiezyce || []).forEach((q, i) => {
-    if (P.ks[i]) Object.assign(P.ks[i], { nazwa: q.nazwa, D: q.promien_km / (P.srednica / 2), r: (q.srednica_km || 3000) / P.srednica, okres: q.okres_dni, faza: q.faza });
+    if (P.ks[i]) Object.assign(P.ks[i], { nazwa: q.nazwa, D: q.promien_km / (P.srednica / 2), r: (q.srednica_km || Math.min(0.12 * P.srednica, 1000)) / P.srednica, okres: q.okres_dni, faza: q.faza });
   });
   kawalki.clear(); satKafle.clear(); SPRITE = new Map(); FAKTURA = null; ladownik = null;
   wrakUstaw();
@@ -3447,9 +3448,9 @@ function ruch(dt) {
     if (wysokosc(smig.x, smig.y) < 0) smig.woda -= dt; else smig.woda = Math.min(WODA_S, smig.woda + dt * 30);
     if (smig.woda <= 0) { utonal(); return; }
     gracz.x = smig.x; gracz.y = smig.y;
-  } else if (dx || dy) {
+  } else if ((dx || dy) && !(TRYB_MISJI && !MISJA.predkosc())) {
     const h0 = wysokosc(gracz.x, gracz.y), b = biom(h0, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
-    const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * dt;
+    const v = (klawisze.has('shift') ? 9 : 4.5) * (b === 'bagno' || h0 < 0 ? 0.55 : 1) * (TRYB_MISJI ? MISJA.predkosc() : 1) * dt;
     // Głęboka woda, urwisko, drzewo, inny szturmowiec: najpierw próbujemy obejść (coraz szerszym łukiem, najpierw
     // w stronę, w którą obchodziliśmy ostatnio), dopiero gdy się nie da, stajemy.
     const wolne = (x, y) => { const h1 = wysokosc(x, y); return h1 >= -0.8 && (h1 - h0) / v <= 1.6 && !zajete(x, y) && !postacNa(x, y, 0.45, gracz.x, gracz.y); };
@@ -3519,6 +3520,7 @@ function rysuj() {
     for (const o of c.obiekty) if (!wykarczowane(o)) lista.push(o);
   }
   lista.push(ladownik);
+  if (TRYB_MISJI) MISJA.doListy(lista);
   if (wrak && Math.hypot(wrak.x - kamera.x, wrak.y - kamera.y) < 260) lista.push({ t: 'wrak', x: wrak.x, y: wrak.y, h: wrak.h });
   if (wrak && Math.hypot(wrak.oboz.x - kamera.x, wrak.oboz.y - kamera.y) < 200) lista.push({ t: 'oboz', x: wrak.oboz.x, y: wrak.oboz.y, h: wrak.oboz.h });
   if (wrak && Math.hypot(wrak.jaskinia.x - kamera.x, wrak.jaskinia.y - kamera.y) < 200) lista.push({ t: 'jaskinia', x: wrak.jaskinia.x, y: wrak.jaskinia.y, h: wrak.jaskinia.h });
@@ -3529,7 +3531,7 @@ function rysuj() {
     if (!z.jazda || !z.sm) lista.push({ t: 'npc', x: z.x, y: z.y, h: wysokosc(z.x, z.y), z });
     if (z.eweb === 1) { const ex = z.x + Math.cos(z.ewebKat) * 1.1, ey = z.y + Math.sin(z.ewebKat) * 1.1; lista.push({ t: 'eweb', x: ex, y: ey, h: wysokosc(ex, ey), kat: z.ewebKat }); }
   }
-  if (!gracz.jazda && !desant.aktywny && !dowodzenie) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
+  if (!gracz.jazda && !desant.aktywny && !dowodzenie && !TRYB_MISJI) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   for (const e of obozy().el) lista.push(e);
   for (const w of workiOkopow()) lista.push(w);
   for (const o of lista) o.k = o.x + o.y;
@@ -3565,9 +3567,12 @@ function rysuj() {
     const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h));
     const x = sx - kx + W / 2, y = sy - ky + H / 2;
     if (x < -150 || x > W + 150 || y < -50 || y > H + 200) continue;
+    if (o.m) { o.m(ctx, x, y, o); continue; }                                  // wyprawa rysuje swoje sama
+    if (TRYB_MISJI) ctx.globalAlpha = MISJA.alfa(o, x, y);
     if (o.t === 'npc') { if (o.z.prog > 0) ctx.globalAlpha = 1 - ss(0.55, 1, o.z.prog); rysujPiechura(ctx, x, y + (o.h < 0 ? 3 : 0), o.z); ctx.globalAlpha = 1; if (o.z.zdalny) etykiety.push([o.x, o.y, Math.max(0, o.h) + 2.4, o.z.nick]); continue; }
     if (o.t === 'gracz' && POSTACIE.rysuj(ctx, x, y + (o.h < 0 ? 3 : 0), WZROST_PX, planszaRoli(PALETY[rola], false, gracz.maSmig), { poza: gracz.amp >= 0.3 ? 'chod' : mapa.skanuje ? 'skanuje' : 'stoi', kat: katPostaci(gracz.kier, gracz.pion || 0), faza: gracz.krok, t: performance.now() / 1000 })) continue;
     if (o.t === 'gracz') { ctx.save(); ctx.translate(x, y + (o.h < 0 ? 3 : 0)); ctx.scale(1.15, 1.15); rysujPostac(ctx, 0, 0, gracz.krok, gracz.kier, 'chod', gracz.amp, PALETY[rola], 0, gracz.amp > 0.3 ? gracz.pion || 0 : 0); ctx.restore(); } else rysujObiekt(ctx, o, x, y);
+    if (TRYB_MISJI) ctx.globalAlpha = 1;
   }
   if (promStan.lot > 2) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }
   pyl(kx, ky);
@@ -3586,6 +3591,7 @@ function rysuj() {
   const [gx, gy] = iso(wz.x, wz.y, Math.max(0, wysokosc(wz.x, wz.y)));
   const ciemno = noc(gracz.x);
   if (ciemno > 0) nocNaEkranie(kx, ky, ciemno);
+  if (TRYB_MISJI) { MISJA.mgla(ctx, kx, ky); return; }
   const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (dowodzenie ? 60 + od.rozrzut : gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
   gr.addColorStop(0, 'rgba(5,7,10,0)'); gr.addColorStop(1, dowodzenie ? 'rgba(5,7,10,.5)' : 'rgba(5,7,10,1)');
@@ -3834,10 +3840,14 @@ function wrakUstaw() {
   if (wrakDemo) { WRAK_T = 1; while (hash(S, WRAK_T, 77) % 7 !== 0) WRAK_T++; }
   if (!WRAK_T || hash(S, WRAK_T, 77) % 7 !== 0) return;
   const kat0 = los(WRAK_T, S, 1) * 6.283, r0 = 2000 + los(WRAK_T, S, 2) * 5500;
-  const bx = Math.cos(kat0) * r0, by = Math.sin(kat0) * r0;
+  let bx = Math.cos(kat0) * r0, by = Math.sin(kat0) * r0;
+  if (P.pelna && !P.piaski) for (let k = 0; k < 6000; k++) {   // prawdziwa skala: morze może mieć tysiące km, więc najpierw najbliższy ląd bez lodu
+    const kat = k * 2.4, r = k * 900, x = bx + Math.cos(kat) * r, y = by + Math.sin(kat) * r;
+    if (Math.abs(y) < OBW_M / 5 && !lodNa(yNaLat(y), x) && wysokosc(x, y, 250) > 4 && gorySila(x, y, 1000) < 0.2) { bx = zawinX(x); by = y; break; }
+  }
   for (let k = 0; k < 3000; k++) {
     const kat = k * 2.4, r = Math.sqrt(k) * 50, x = bx + Math.cos(kat) * r, y = by + Math.sin(kat) * r, h = wysokosc(x, y);
-    if (h < 2 || h > 30 || Math.abs(wysokosc(x + 10, y) - h) > 2 || Math.abs(wysokosc(x, y + 10) - h) > 2) continue;
+    if (wzgledna(h, x, y) < 2 || wzgledna(h, x, y) > 30 || Math.abs(wysokosc(x + 10, y) - h) > 2 || Math.abs(wysokosc(x, y + 10) - h) > 2) continue;
     const a = los(WRAK_T, S, 4) * 6.283, d = 200 + los(WRAK_T, S, 5) * 700;
     wrak = { x, y, h, kat: los(WRAK_T, S, 3) * 6.283, ax: x + Math.cos(a) * d, ay: y + Math.sin(a) * d, sygnal: false, znaleziony: false };
     sledztwoUstaw();
@@ -3933,15 +3943,16 @@ function sledztwoUstaw() {
   };
   const plasko = (x, y, h) => Math.abs(wysokosc(x + 6, y) - h) < 1.2 && Math.abs(wysokosc(x, y + 6) - h) < 1.2;
   const a = los(WRAK_T, S, 11) * 6.283, d = 450 + los(WRAK_T, S, 12) * 400;
-  const ob = szukaj(wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d, (x, y, h) => h > 0.8 && h < 14 && plasko(x, y, h) && odWraku(x, y) > 200, 20)
+  const ob = szukaj(wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d, (x, y, h) => h > 0.8 && wzgledna(h, x, y) < 14 && plasko(x, y, h) && odWraku(x, y) > 200, 20)
     || [wrak.x + Math.cos(a) * d, wrak.y + Math.sin(a) * d];
   wrak.oboz = { x: ob[0], y: ob[1], h: wysokosc(ob[0], ob[1]), tx: ob[0] + (los(WRAK_T, S, 13) - 0.5) * 220, ty: ob[1] + (los(WRAK_T, S, 14) - 0.5) * 220 };
   // Jaskinia: najwyższe miejsce (wzgórze, skały) w promieniu ok. 2,5 km od obozu, ale nie dalej niż do 60 m n.p.m.
   let naj = null;
   for (let k = 0; k < 900; k++) {
     const kat = k * 2.4, r = 300 + Math.sqrt(k) * 75, x = ob[0] + Math.cos(kat) * r, y = ob[1] + Math.sin(kat) * r, h = wysokosc(x, y);
-    if (h > 0 && h < 60 && (!naj || h > naj[2])) naj = [x, y, h];
+    if (h > 0 && wzgledna(h, x, y) < 60 && (!naj || h > naj[2])) naj = [x, y, h];
   }
+  naj ||= [ob[0] + 300, ob[1], wysokosc(ob[0] + 300, ob[1])];
   wrak.jaskinia = { x: naj[0], y: naj[1], h: naj[2], tx: naj[0] + (los(WRAK_T, S, 15) - 0.5) * 400, ty: naj[1] + (los(WRAK_T, S, 16) - 0.5) * 400 };
   const N = ['Cichy Wędrowiec', 'Lazurowy Szept', 'Biała Czapla', 'Pieśń Ciszy', 'Świt nad Jeziorem', 'Ostatni Brzask'];
   wrak.statek = N[hash(S + 901, WRAK_T, 0) % N.length];
@@ -4130,7 +4141,7 @@ function satBarwa(x, y, h, mp) {
   if (P.rodzaj) return barwaTerenu(x, y, yNaLat(y), mp)[0];
   if (lodNa(yNaLat(y), x) && (P.lody || !(P.miasto && zabudowa(x, y) >= 0.5))) return [222, 232, 240];
   if (h < 0) return mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25));
-  const m = wilgotnosc(x, y), b = biom(h, m, x, y);
+  const m = wilgotnosc(x, y, mp), b = biom(h, m, x, y);
   if (b === 'miasto') return DZIELNICE[rejon(x, y)].kol.map((c) => c * (0.6 + los(S + 92, Math.floor(x / 8), Math.floor(y / 8)) * 0.35));
   return b === 'las' ? mieszaj(P.g.rosliny, [10, 40, 20], 0.5) : barwaGruntu(b, m);
 }
@@ -4441,6 +4452,7 @@ function rysujTaktyke() {
 
 // ----- Jedna klatka obrazu niezależnie od przybliżenia -----
 function rysujWidok() {
+  if (TRYB_MISJI && MISJA.lornetkaObraz(ctx)) return;
   const p = progi(), q = widok.q, zmiesz = (a, b) => ss(Math.log(a), Math.log(b), Math.log(q));
   if (q < p.c) klatka++;
   if (q < p.b) {
@@ -4455,8 +4467,9 @@ function rysujWidok() {
     if (q < p.d) rysujSat(q > p.c ? 1 - zmiesz(p.c, p.d) : 1);
   }
   if (!orbita.aktywna && ladownik && !desant.aktywny && (q < p.c || Math.hypot(od.sx - kamera.x, od.sy - kamera.y) > 120)) kawalkiWokol(od.sx, od.sy, 2);
-  rysujTaktyke();
+  if (!TRYB_MISJI) rysujTaktyke();
   if (!orbita.aktywna) nakladki();
+  if (TRYB_MISJI) MISJA.nakladki();
 }
 
 // ---------- Orbita: krok 2, planeta jako kula przed lądowaniem ----------
@@ -4581,11 +4594,13 @@ function rysujOrbite() {
   }
   if (P.nazwane?.size && orbita.wiersz >= TEX_H) {                    // nazwy dzielnic wzoru
     ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
-    const juz = new Set();
+    const juz = new Set(), napisane = [];
     for (const [kl, n] of P.nazwane) {
       if (juz.has(n.nazwa)) continue; juz.add(n.nazwa);
       const [iw, j] = kl.split(',').map(Number), [x, y] = srodekRejonu(iw, j), [a, b, wid] = orbitaNaEkran(x, y);
       if (!wid) continue;
+      if (napisane.some(([p, q]) => Math.hypot(p - a, (q - b) * 5) < 90)) continue;      // prawdziwy obwód: z daleka dzielnice leżą w jednym punkcie
+      napisane.push([a, b]);
       ctx.fillStyle = 'rgba(4,18,26,.6)'; const w2 = ctx.measureText(n.nazwa).width + 8; ctx.fillRect(a - w2 / 2, b - 11, w2, 15);
       ctx.fillStyle = '#ffe7a8'; ctx.fillText(n.nazwa, a, b);
     }
@@ -5045,7 +5060,7 @@ function generatorUI() {
     + `<label><span>Księżyce</span><select data-p="m">${opc(P.ksiezyce, [0, 1, 2, 3, 4, 5, 6].map((n) => [n, n === 0 ? 'brak' : String(n)]))}</select></label>`
     + `<label id="genWoda" style="display:${P.miasto ? 'none' : 'grid'}"><span>Woda i ląd</span><select data-p="v">${opc(P.woda, [[0, 'zwykła: lądy i morza'], [1, '100% lądu (bez mórz, rzek i lodu)'], [2, '100% oceanu (bez lądu i lodu, bez lądowania)']])}</select></label>`
     + `<label id="genRodzaj" style="display:${P.miasto ? 'none' : 'grid'}"><span>Rodzaj planety</span><select data-p="y">${opc(P.rodzaj, RODZAJE.map((r, i) => [i, r ? r.nazwa : 'umiarkowana']))}</select></label>`
-    + `<label><span>Obwód planety (prawdziwy: tylko pustynna, 100% lądu)</span><select data-p="e">${opc(P.pelna ? 1 : 0, [[1, 'prawdziwy, ze średnicy'], [0, 'pomniejszony']])}</select></label>`
+    + `<label><span>Obwód planety</span><select data-p="e">${opc(P.pelna ? 1 : 0, [[1, 'prawdziwy, ze średnicy'], [0, 'pomniejszony']])}</select></label>`
     + `<label><span>Typ</span><select data-p="c">${opc(P.miasto ? 1 : 0, [[0, 'planeta dzika'], [1, 'planeta-miasto']])}</select></label>`
     + `<div id="genMiasto" style="display:${P.miasto ? 'grid' : 'none'};gap:8px">`
     + `<label><span>Zabudowa: <b id="genU">${P.zabudowa}</b>% powierzchni</span><input type="range" data-p="u" min="5" max="100" step="5" value="${P.zabudowa}"></label>`
@@ -5068,9 +5083,8 @@ function generatorUI() {
   });
   // Rodzaj podpowiada wodę, las i góry (MG może je potem zmienić): to samo co api/planety_mg.php przy wyglądzie z typu planety.
   g.querySelector('[data-p="y"]').addEventListener('change', (e) => {
-    const ust = { 1: { v: 1, las: 1, e: 1 }, 2: { las: 2 }, 3: { gory: 10 }, 5: { las: 10, gory: 2 }, 6: { v: 1, las: 1 } }[e.target.value] || {};
+    const ust = { 1: { v: 1, las: 1 }, 2: { las: 2 }, 3: { gory: 10 }, 5: { las: 10, gory: 2 }, 6: { v: 1, las: 1 } }[e.target.value] || {};
     if (ust.v !== undefined) g.querySelector('[data-p="v"]').value = ust.v;
-    g.querySelector('[data-p="e"]').value = ust.e || 0;
     for (const k of ['las', 'gory']) if (ust[k]) g.querySelector(`select[data-k="${k}"]`).value = ust[k];
     const ch = CHMURY[e.target.value].ile; g.querySelector('[data-p="h"]').value = Math.round((ch[0] + ch[1]) / 2);
     const bu = CHMURY[e.target.value].burze || [0, 0]; g.querySelector('[data-p="j"]').value = Math.round((bu[0] + bu[1]) / 2); chmuryNaKule();
@@ -5142,6 +5156,7 @@ function petla(t) {
     if (dt > 0) stat.fps = stat.fps * 0.95 + (1 / dt) * 0.05;
     orbitaSkan();
     if (orbita.aktywna) { if (!KONSOLA && !zegar.cykl) zegar.przes += dt * (ORB_PRZYSP - 1); siec.krok(dt); } else ruch(dt);
+    if (TRYB_MISJI) MISJA.krok(dt);
     niebKrok();
     if (ODDZIAL && konsola.desant && !ladownik) lotKrok();
     widokKrok(dt); rysujWidok();
@@ -5150,7 +5165,14 @@ function petla(t) {
   }
 }
 function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
-if (TRYB_GRY) graStart();
+async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
+  const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
+  for (const n of ['walka', 'stworzenia', 'wzrok', 'horyzont', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj();
+}
+if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); komunikat(e.message); });
+else if (TRYB_GRY) graStart();
 else if (TRYB_MG) mgStart();
 else {
   const zHash = /^#z(\d+)/.exec(location.hash || ''), wH = /[#&]w=(\d+)/.exec(location.hash || '');

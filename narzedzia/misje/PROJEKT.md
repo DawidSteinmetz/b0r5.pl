@@ -1,0 +1,321 @@
+# Mini misje na nieznanej planecie: projekt
+
+Stan na 13|12|16: ustalenia autora z rozmów i propozycje mechaniki. Etap 1 i osobny kreator postaci są gotowe. Silnik planet: `../planety/MECHANIKA.md`,
+karta i reguły EotE: `js/rdzen/eote.js`. Oznaczenia: **[A]** ustalił autor, **[P]** propozycja do zatwierdzenia.
+
+## 1. Kim są i dlaczego tu są
+
+- **[A] Jedno konto, jedna postać.** Na wyprawy gracz zakłada nowe konto i tworzy postać w kreatorze (`../kreator/OPIS.md`).
+- **[A] Początek.** Postać zdobyła datapad B0R5-HOLOLINK i znalazła w nim kontakt do łowcy talentów. To kurier, postać MG.
+- **[A] Więź Mocy** odczuwa tylko gracz, który ma dwie postaci. To sprawa graczy i MG: w kodzie nie ma jej wcale, konta nie są łączone.
+- **[A]** Niezależni poszukiwacze, postacie początkujące według EotE, z podstawowym ekwipunkiem.
+- **[A]** Na planecie jest dużo energetycznych kryształów widocznych na skanerach. Planety nie ma na żadnej oficjalnej mapie, kurier mówi,
+  że sam ją znalazł.
+- **[P]** Każdy ma własny powód: zobowiązanie z karty EotE (dług, nagroda za głowę, rodzina…). Wyprawa jest sposobem, żeby je spłacić.
+- EotE nie ma poziomów. Świeża karta: PD na start z gatunku, kariera, jedna specjalizacja.
+
+## 2. Pętla
+
+1. **Skan z orbity.** Sygnatury w dużych skupiskach, kolor niepewny. Wybór lądowiska.
+2. **Lądowanie.** Statek jest bazą: warsztaty, ładownia, koje, medyk pokładowy. Pierwsza sygnatura 400–900 m dalej.
+3. **Rozpoznanie.** Horyzont, lornetka, skaner. Po drodze co najmniej jedno zagrożenie.
+4. **Walka i zbieranie:** kryształy, skóry, fragmenty pancerza, części z wraków i posterunków.
+5. **Powrót na statek.** Osadzanie kryształów, naprawy, wzmocnienia, odpoczynek.
+6. **Dalej:** przelot w inny rejon planety albo lot na cywilizowaną planetę po sprzęt. Potem od nowa, w trudniejszym rejonie.
+
+Krótka wyprawa trwa 20–40 minut i zawsze coś daje. Świat i postęp zostają między sesjami.
+
+## 3. Planeta
+
+- Zwykła planeta z ziarna, w prawdziwej skali, zapisana jak planeta questa (MECHANIKA 25). **Ziarno i nazwa tylko w bazie**:
+  repo jest publiczne, więc gracze mogliby obejrzeć planetę przed lądowaniem.
+- **[P] Rejony.** Komórki ok. 40 km mają z ziarna główny kolor kryształów i zagrożenie 1–5. Wokół pierwszego lądowiska jest 1.
+  Dalej od niego zagrożenie rośnie skokami, a wraz z nim jakość łupu. Dlatego warto przelatywać, a nie tylko iść dalej pieszo.
+- Złoża, gniazda i wraki są z ziarna. W bazie są tylko zmiany: zebrane, wybite, splądrowane, z datą.
+- Gniazda odradzają się po 3 dobach gry. Reguły odrostu złóż zna tylko serwer.
+
+## 4. Zasięg wzroku
+
+**[A]** Realistyczny: góry widać niemal po horyzont, las zasłania, lornetka pokazuje więcej.
+
+Widok z góry mieści ok. 60–80 m, a horyzont leży 4–5 km od oczu, szczyty zaś widać dużo dalej. Dlatego **[P]** są dwa obrazy:
+
+- **Izometria** (walka i chodzenie). Koniec stałego koła 60 m: widać to, co widzi postać. W polu po krawędź ekranu, w gęstym
+  lesie 15–30 m, za wzniesieniem i skałą nic. Drzewa między kamerą a postacią stają się przezroczyste. Wrogowie poza wzrokiem
+  nie są rysowani, zostaje po nich ślad w miejscu, gdzie byli ostatnio.
+- **Horyzont**: panorama z oczu postaci, pas u góry ekranu. Liczona z prawdziwego terenu, z krzywizną planety, zamgleniem,
+  porą dnia i kierunkami świata. Kliknięcie szczytu stawia znacznik na holomapie. Pośrodku lasu panoramę zasłaniają drzewa,
+  więc trzeba wyjść na polanę albo wejść na wzgórze.
+- **Lornetka** (przytrzymany klawisz): panorama na cały ekran z powiększeniem ×8. Widać stada, dym, błysk wraku, poświatę
+  odsłoniętych kryształów i lądowiska innych. Postać wtedy stoi i nie widzi, co się dzieje obok.
+
+**Pomiar 13|12|16** (dwie planety z ziarna, 720 kierunków, 109 tys. próbek terenu): pełne 360° w 155–173 ms. Można to
+rozłożyć na klatki i liczyć od nowa co kilkadziesiąt metrów marszu. Góry były widoczne z 70 i 111 km, szczyty miały
+1,4–2,5° wysokości. Gołym okiem to wąska grań, dopiero w lornetce widać kształt, więc lornetka ma sens.
+
+## 5. Walka: EotE w czasie rzeczywistym
+
+Klik na wroga atakuje, klik na ziemię prowadzi, WSAD też działa. Kości rzucają się same przy każdym ataku.
+
+| EotE | W grze |
+|---|---|
+| pula: cecha i umiejętność | z karty, te same wzory co `pula()` w `js/rdzen/eote.js` |
+| trudność z zasięgu | wręcz 2; krótki do 15 m: 1; średni do 40 m: 2; daleki do 90 m: 3; ekstremalny do 200 m: 4 |
+| sukces | trafienie: obrażenia broni + sukcesy − pancerz celu. Bez sukcesu bolt widocznie mija cel |
+| przewagi ≥ kryt broni | trafienie krytyczne: krwawienie, ogłuszenie, okulawienie |
+| osłona, sylwetka, ciemność | dodatkowe kości przeszkody; lornetka i celownik je zdejmują |
+| rany | pasek życia; 0 = nieprzytomny |
+| wysiłek | zapas na bieg, unik, mierzony strzał i zdolności; wraca w spokoju |
+| talenty | stałe premie albo zdolność pod klawiszem 1–4 |
+
+Tempo: pistolet ok. 1 strzał na 1,2 s, karabin 1,6 s, ciężki karabin 2,2 s, wręcz 1 s. Postać ma ok. 12 ran, pistolet
+zadaje 6 + sukcesy, więc małe zwierzę pada od 1–2 trafień, duże od 5–8. Walka z grupą trwa 10–30 s.
+
+**[A] PD tylko na talenty, a rangi wyłącznie z praktyki** (rozdz. 13). Na start PD kupuje też cechy. W grze PD są za odkrycie, nowy gatunek,
+oczyszczone gniazdo i cel wyprawy, nie za każde zabicie.
+
+**[A] Śmierć jest trwała i bez wyjątków.** Gracz przejmuje jednego z kompanów razem z jego rozwojem (rozdz. 12). Ciało ze wszystkim zostaje
+w terenie, więc ktoś musi po nie pójść. Co dalej z ekwipunkiem (podział albo następca), to umowa między graczami.
+
+**[P] Upadek.** Przy zerze ran pada rzut k100 na ranę krytyczną. Wynik do 80: postać jest nieprzytomna kilka sekund i wstaje z raną
+krytyczną. Powyżej 80: ginie. Każda nieleczona rana krytyczna dodaje 25 do rzutu, medpakiet odejmuje 20. Rany krytyczne leczy dopiero
+pobyt na statku, więc ranny powinien się wycofać, a nie ryzykować.
+
+## 6. Stworzenia
+
+**[A]** Dużo stworzeń, drapieżników dużo, ale nie za dużo. **[P]** Liczby startowe:
+
+- Roślinożercy: stado co ok. 300–500 m, uciekają. Drapieżnik albo wataha: średnio co 1–1,5 km marszu, ok. 4–6 minut.
+- Każda sygnatura o jakości od 2 wzwyż ma strażnika: gniazdo, terytorium albo starą automatykę.
+- Nic nie pojawia się z powietrza. Zwierzęta widać z daleka, słychać i mają ślady, więc grupę można obejść albo zaskoczyć.
+
+| Rola | Zachowanie | Łup |
+|---|---|---|
+| roślinożerca | stado, ucieka, zapędzony taranuje | skóra, mięso |
+| wataha | 3–6 małych, okrąża, atakuje odłączonych | skóra, kły |
+| pancerny | wolny, szarża po prostej, odsłonięty tył | płyty pancerza |
+| zasadzka | leży w trawie lub piasku, skacze z 8 m | gruczoł, skóra maskująca |
+| kryształożerca | przy złożach, uderza ładunkiem | kryształ, który zjadł |
+| władca rejonu | jeden na rejon, każdy ma jedną sztuczkę | rdzeń, trofeum, materiał najwyższej jakości |
+
+Gatunki tej planety powstają z ziarna (wielkość, barwa, imię od odkrywcy) na kilku rysunkach bazowych. Wszystko własne.
+
+## 7. Łup, sloty, kryształy
+
+**[A]** Skóry, fragmenty pancerza i łup z zabitych służą do ulepszeń. Broń ma sloty na kryształy, pancerz na wzmocnienia.
+**[A]** Kryształ należy do tego, kto go wydobył, chyba że gracze umówią się inaczej.
+
+Materiał ma jakość 1–5 równą zagrożeniu rejonu (±1). Ładownia statku jest wspólna, plecak ma limity (rozdz. 14).
+
+| Przedmiot | Obrażenia / pancerz | Zasięg | Sloty |
+|---|---|---|---|
+| pistolet blasterowy | 6, kryt 3 | średni | 2 |
+| karabin blasterowy | 9, kryt 3 | daleki | 3 |
+| wibronóż | 1 + Krzepa, kryt 2 | wręcz | 1 |
+| ciężkie ubranie | 1 | — | 1 |
+| lornetka, skaner ręczny | ×8; 300 m | — | 1 |
+
+Lepsze modele ze sklepu mają więcej slotów i wyższą podstawę. Kryształ można wyjąć bez straty, więc nikt nie boi się go użyć.
+
+**Kolor zawsze znaczy to samo, a sprzęt decyduje, jak to się objawia.** Trzy liczby to okruch, kryształ i rdzeń (do testów).
+
+| Kolor | Znaczenie | Blaster | Wibronóż |
+|---|---|---|---|
+| czerwony | żar | obrażenia +1 / +2 / +3 | to samo |
+| niebieski | wyładowanie | ogłusza 25 / 35 / 45%, mocniej droidy | ogłusza przy każdym krycie |
+| zielony | życie | łatwiejszy kryt, krwawienie | dłuższe krwawienie |
+| żółty | tempo | strzał szybszy o 15 / 25 / 35% | szybsze ciosy |
+| fioletowy | przenikanie | omija 1 / 2 / 3 pancerza | to samo |
+| biały | wzmocnienie | sąsiedni kryształ o stopień lepszy | kość premii (jedno gniazdo) |
+
+| Kolor | Lornetka | Skaner | Narzędzie do wydobycia | Medpakiet |
+|---|---|---|---|---|
+| czerwony | widzi ciepło | wykrywa duże stworzenia | szybciej, głośniej | zasklepia krwawienie |
+| niebieski | noktowizja | wykrywa metal i maszyny | ciszej | budzi nieprzytomnego |
+| zielony | ranni i tropy | wykrywa gniazda | bez przeszkody przy skórowaniu | leczy więcej |
+| żółty | odległość | szybszy skan | krótsza praca | krótszy opatrunek |
+| fioletowy | kryształy przez las | większy zasięg | −1 trudność dla rdzeni | mniejszy rzut na ranę krytyczną |
+| biały | większe powiększenie | jakość złoża | szansa na dodatkowy okruch | jedno użycie więcej |
+
+- **Pary w broni** (dwa różne kolory, odkrywane przez próbowanie): czerwony + żółty: po trzech trafieniach z rzędu cel płonie; czerwony + fioletowy:
+  strzał przechodzi do drugiego celu; niebieski + żółty: wyładowanie przeskakuje na sąsiada; niebieski + zielony: ogłuszony mocniej krwawi;
+  zielony + fioletowy: kryt omija pancerz.
+- **Natura** (ukryta, odkrywa ją analiza na statku): drapieżna: lepszy kryt; płochliwa: cichszy strzał; twarda: mniejsze zużycie energii;
+  czujna: wcześniejsze ostrzeżenie.
+- **Cena mocy [A]:** kryształy szybciej zużywają magazynek (rozdz. 14).
+- **Jakość:** okruch, kryształ, rdzeń. Trzy takie same łączą się w warsztacie w jeden wyższy.
+- **Wydobycie [A]:** warto mieć w zespole specjalistę z narzędziami, który wydobywa szybko i bez uszkodzeń. **[P]** Bez narzędzi trwa to dłużej,
+  hałasuje, a nieudany rzut obniża jakość o stopień. Specjalista rzuca na Intelekt. Rdzeń w całości tylko narzędziami.
+- **Wzmocnienia pancerza** powstają z łupu: płyta (+ pancerz), skóra (+ rany, cisza), błona (odporność na żywioł rejonu),
+  łuska (+ obrona z dystansu).
+- Nazwa „kryształy energetyczne” jest celowa: nie są to kryształy do mieczy świetlnych.
+
+## 8. Statek, kurier i lot po sprzęt
+
+**[A]** Statek kuriera na orbicie to bezpieczne miejsce i zapis stanu. **Zapasy jedzenia się kończą**: zużywa je każda osoba na każdą
+dobę, a kurier (MG) będzie regularnie narzekał i poganiał po kryształy. Kryształy są więc i ulepszeniem, i walutą na jedzenie i paliwo.
+
+**[A] Statek: G9 Rigger** (typ statku *Twilight*, https://starwars.fandom.com/wiki/Twilight): stary frachtowiec przemytniczy, 34,1 m,
+hipernapęd klasy 3, ładownia 70 t (warsztaty i hamaki), izba medyczna. Wybrany z kategorii wskazanej przez autora: siada na dzikiej
+planecie, stać na niego kuriera, a wolny hipernapęd daje czas na pracę przy stołach. Fabrycznie mieści 8 osób, więc przy 12 jest tłok
+i racje znikają szybciej. Grafika: obraz autora (`GRAFIKI.md`).
+
+Kurier to postać MG. Może latać albo zostawić statek na powierzchni i zbierać razem z graczami. Obłowieni gracze płacą
+mu za lot na najbliższą cywilizowaną planetę. Czas lotu jak w całej grze. W locie pracują przy stołach warsztatowych.
+
+- Odległość i czas liczy istniejący silnik lotów (`api/floty.php`: odległość, klasa i stan hipernapędu, manewry, orbity).
+  Klasa 3 jest wolna, więc lot trwa dłużej niż pierwszy szacunek (0,5–1,5 h do 100 pc). Dokładnie poda go plan skoku.
+- **[P]** Opłata: paliwo + stawka kuriera, dzielona po równo między lecących. Kurier widzi prośbę i przyjmuje ją albo nie.
+- **[A]** Sam statek to baza, a lot na cywilizowaną planetę to **punkt kontrolny**: tam kurier uzupełnia załogę na miejsca zmarłych, sprzedaje się łup
+  i kupuje sprzęt oraz zapasy. Do tego czasu miejsca zmarłych są puste. **[P]** Gdy zginie cała dwunastka, kurier wraca z nową załogą,
+  a ciała i sprzęt poprzedniej zostają na planecie.
+- Na miejscu: istniejące sklepy i targi. Skóry, płyty i kryształy to zwykłe towary, więc ich cena wynika z rynku gry.
+- **Praca w locie** trwa w czasie gry i idzie dalej po zamknięciu przeglądarki:
+
+| Stół | Praca | Czas | Umiejętność |
+|---|---|---|---|
+| analiza | poznanie ukrytej cechy kryształu lub znaleziska | 10–30 min | wiedza, komputery |
+| rusznikarski | osadzanie, dodatkowy slot (raz na broń) | 15–60 min | mechanika |
+| pancerny | wzmocnienia, naprawa, przeszycie | 15–60 min | mechanika, przetrwanie |
+| laboratorium | medpakiety, odtrutki, przynęty | 10–20 min | medycyna |
+
+Wynik to rzut z karty. Porażka wydłuża pracę, nie niszczy przedmiotu. Na postoju stoły też działają, ale statek stoi na
+planecie i gracze mają wtedy ciekawsze zajęcia.
+
+## 9. Dwunastu graczy, mniej i więcej
+
+- **[P] Skalowanie z liczby osób w okolicy** (200 m), nie na całej planecie. Grupa wrogów ma „budżet”: jedna osoba 1, każda
+  następna +0,7. Rośnie liczba i rodzaje stworzeń, nie ich życie. Skład ustala się przy przebudzeniu grupy.
+- Łup: skóry i złoża zbiera jedna osoba; z władców i wraków każdy uczestnik ma własny przydział, więc nie ma wyścigu.
+- **[A]** Na razie najwyżej 12 osób, razem z kompanami. Większa grupa to przyszła aktualizacja, na przykład drugi kurier.
+
+**Łącze.** Serwer gry przyjmuje 15–35 zapytań PHP na sekundę dla całej gry, a zwykły gracz ma 90 na minutę (`api/limity.php`). Obecna
+wyprawa pyta 4 razy na sekundę, więc do walki się nie nadaje. **[A]** Gdy serwer nie nadąża, postacie walczą półautomatycznie: są
+opóźnienia, a po obliczeniach gracz ogląda, jak potoczyła się walka. Dlatego:
+
+- Gracz wydaje **zamiar** (cel, ruch, unik, odwrót), a postać sama go wykonuje: podchodzi, celuje, strzela. Tak działa już etap 1.
+- W grupie serwer zbiera zamiary i liczy walkę **wymianami** po ok. 3 s (do 10 s pod obciążeniem), raz dla wszystkich. Przeglądarki
+  odtwarzają gotowy wynik. 12 osób to ok. 4 zapytania na sekundę.
+- Kto się spóźni z zamiarem, walczy dalej według ostatniego. Samotny gracz liczy walkę u siebie, bez opóźnień.
+- Reguły (`js/rdzen/misje/walka.js`) nie znają ekranu ani myszy, żeby dało się je przepisać na PHP.
+
+**Uczciwość.** Łup losuje serwer z ziarna, nie przeglądarka. Złoże i gniazdo można rozliczyć raz. Serwer sprawdza drogę, czas
+i kolejność oraz dzienny limit. Da się oszukać samą walkę, ale nie wartość łupu.
+
+## 10. Etapy
+
+1. **Pierwsze wyjście** (demo, jedna osoba, bez serwera): **gotowe 13|12|16**, adres: strona planety z `?misja=1`. Tymczasowe: rysunek
+   stworzeń z kodu. Kryształy, śmierć i broń działają tam jeszcze po staremu, bez ustaleń z rozdz. 12–15.
+2. **Postać i statek:**
+   - kreator postaci: **gotowy 13|12|16** jako osobna strona, zapis tylko w przeglądarce;
+   - zapis w SQL: karta, plecak, magazynki, kryształy w gniazdach, zebrane złoża; wejście z gry;
+   - wnętrze statku: szablon, obraz autora, scena otwarcia (rozdz. 15);
+   - praktyka, rangi, strzelnica; pierwsze 12 sztuczek, pary i natury kryształów.
+3. **Ekosystem:** pozostałe role stworzeń, rejony, gniazda, władcy, rany i upadek.
+4. **Statek:** stoły warsztatowe, ładownia, lot kuriera, sprzedaż i zakupy, werbunek.
+5. **Razem:** wymiany ognia liczone na serwerze, skalowanie, kompani, ratowanie rannych, postać MG na ziemi.
+6. **Cała planeta:** przeloty między rejonami, wraki, jaskinie z wnętrzem.
+
+Kod: osobne moduły `js/rdzen/misje/`, dołączane do sceny planety tylko w trybie misji, żeby nie zmienić Desantu.
+
+## 11. Rozstrzygnięcia autora (13|12|16)
+
+1. Jedno konto, jedna postać do wypraw. Więź Mocy jest poza kodem (rozdz. 1). Zastępuje to wcześniejszą „podpostać”.
+2. Bezpieczne miejsce to statek kuriera na orbicie, jedzenie się kończy (rozdz. 8).
+3. Przy opóźnieniach półautomatyczna walka z obejrzeniem wyniku, bez połączeń bezpośrednich (rozdz. 9).
+4. Śmierć jest trwała, gracz przejmuje kompana, a ekwipunek dzielą gracze (rozdz. 5 i 12).
+5. Załoga 12 osób z kompanami, uzupełniana tylko na cywilizowanej planecie (rozdz. 8 i 12).
+6. Rangi z praktyki, od 1 do 5 rok pracy. Sztuczki działają na kości, talenty i PD zostają (rozdz. 13).
+7. Plecak jak prawdziwy, magazynki liczone i ładowane, osobne dla producentów i klas (rozdz. 14).
+8. Scena otwarcia w fotelach, w rzucie izometrycznym (rozdz. 15).
+
+Tajemnica planety jest ustalona, ale nie zapisujemy jej w repo, bo gracze mogą je czytać.
+
+## 12. Załoga i kompani
+
+- **[A]** Na pokładzie jest 12 osób. Miejsca bez gracza zajmują kompani. Gracz bierze kompana pod opiekę i decyduje o rozwoju jego umiejętności.
+- **[A]** W terenie jeden kompan na gracza. Samotny gracz może zabrać dwóch. Reszta pilnuje statku i pracuje w warsztacie.
+- **[A] Wyjście w trakcie wyprawy:** postać od razu staje się kompanem i może zginąć. Gdy znikną wszyscy gracze, grupa wraca na statek.
+- **[A] Nieobecność na wyprawie:** gracz wybiera, czy ufa towarzyszom i wysyła postać w teren jako kompana, czy zostawia ją na statku, gdzie
+  bezpiecznie ćwiczy obróbkę łupu. Bez jego zgody nikt jej nie zabierze. **[P]** Gdy nic nie wybrał: na statku.
+
+## 13. Rozwój: praktyka, sztuczki, talenty
+
+**Trzy źródła bez dublowania [A]:** rangi z praktyki mówią, jakie kości masz, sztuczki zmieniają sposób rzutu, talenty za PD mówią, kim jesteś.
+
+**Praktyka.** **[A]** Z rangi 1 na 5 potrzeba 2000 godzin warsztatu albo strzelnicy, w prawdziwym roku. Godziny rozkładają się jak koszty EotE:
+
+| Ranga | Na tę rangę | Razem | Dni po 8 h |
+|---|---|---|---|
+| 2 | 286 | 286 | 36 |
+| 3 | 429 | 715 | 89 |
+| 4 | 571 | 1286 | 161 |
+| 5 | 714 | 2000 | 250 |
+
+- Praca trwa do 8 h na dobę gry, także przy zamkniętej przeglądarce. Umiejętność spoza zawodu: ok. 2570 h.
+- 1 punkt wprawy = 1 godzina. Teren i warsztat się sumują, każda czynność uczy swojej umiejętności.
+- **[A] W terenie** uczy zabicie stworzenia, zależnie od trudności trafienia. Liczby do testów: ruch celu w chwili trafienia (stoi 1, biegnie 2,
+  skacze lub atakuje z zasadzki 3) × odległość (krótka 1, średnia 1,5, daleka 2). Typowy drapieżnik: 3 punkty, ranga 5 po ok. 670 sztukach.
+- **[A]** Pudła nic nie dają, przynajmniej w pierwszej wersji. **[P]** Punkty dzielą się według zadanych obrażeń. Od rangi 3 stojące zwierzę z bliska daje 0.
+- **[A]** Chodzenie też uczy (atletyka, przetrwanie). **[P]** 4 km = 1 punkt, z ładunkiem albo w górach × 2, bez kręcenia się przy statku.
+- Wydobycie, skórowanie i leczenie w terenie: punkty za udaną czynność razy jej trudność.
+
+**Sztuczki [A].** Realne premie, których gracze uczą się podczas gry. Ma ich być mrowie, tylko niektóre można zdobyć pod nieobecność. Upraszczają EotE,
+bo działają wprost na kości. Możliwe działania: rzuć dwa razy i weź lepszy wynik (sukcesy, przy remisie przewagi); usuń kość przeszkody; dodaj kość
+premii; trudność −1; zamień kość zdolności na biegłość; zmień koszt (kryt, czas, wysiłek).
+
+Stopnie: nieznana → odkryta (po spełnieniu ukrytego warunku, z wadą) → opanowana (100 udanych użyć) → odruch (400, działa sam).
+
+| Sztuczka | Odkryta | Odruch | Warunek |
+|---|---|---|---|
+| przycelowany strzał | dwa rzuty; celuje 2× dłużej | celuje o połowę dłużej | 20 trafień z bezruchu |
+| szybki strzał | 2× szybciej, +2 przeszkody | +1 przeszkoda | 15 trafień poniżej 5 m |
+| mocny strzał | +3 obrażenia, +1 trudność | bez kary | 10 trafień krytycznych |
+| strzał w ruchu | usuwa przeszkodę za marsz | także w biegu | 25 trafień w marszu |
+| daleki strzał | −1 trudność daleko, z bezruchu | także w marszu | do ustalenia |
+| w słaby punkt | kryt łatwiejszy o 1, +1 trudność | bez kary | 10 zabitych opancerzonych |
+| nocne oko | usuwa przeszkodę za ciemność | usuwa dwie | do ustalenia |
+| czytanie skoku | odskok tuż przed atakiem | do ustalenia | 10 uników w ostatniej chwili |
+| cichy krok | zwierzęta słyszą później | do ustalenia | 5 podejść do stada na 15 m |
+| czyste cięcie | dwa rzuty, skórowanie 2× dłuższe | bez wydłużenia | 20 udanych skórowań |
+| rytm kryształu | −1 trudność wydobycia, 2× dłużej | bez wydłużenia | 15 nieuszkodzonych kryształów |
+| szybkie przeładowanie | 1,5 s, magazynek zostaje w ręce | do ustalenia | do ustalenia |
+| oszczędny strzał | co czwarty strzał za darmo, −2 obrażenia | do ustalenia | do ustalenia |
+| liczę strzały | widać dokładny stan magazynka | do ustalenia | do ustalenia |
+
+- **[P] Hamulec na jeden rzut:** najwyżej jedno „rzuć dwa razy”, trudność −1 i dwie usunięte przeszkody. Trudność nigdy poniżej jednej kości.
+- **[P]** Jedna sztuczka domyślna pod atakiem, trzy pod klawiszami. Pod nieobecność najwyżej stopień „opanowana”. Kto ma odruch, uczy innych na statku.
+- Sztuczka to wpis w spisie (warunek, działanie, koszt), bez osobnego kodu.
+
+## 14. Plecak i magazynki
+
+- **[A]** W plecaku mieści się tyle, ile w prawdziwym. **[P]** Ok. 60 l; do ok. 15 kg bez skutków, dalej wolniej i głośniej, granica ok. 35 kg
+  (zależnie od Krzepy). Plecak można zrzucić przed walką.
+- **[A]** Magazynki trzeba liczyć, odzyskiwać i pamiętać o ich ładowaniu. Każdy to osobny przedmiot z własnym stanem.
+- **[A]** Pasują tylko w obrębie producenta i klasy broni. **[P]** Producenci na start: BlasTech (równy), SoroSuub (tani, 3–5 strzałów mniej),
+  Merr-Sonn (pojemny, ciężki). Mechanik może przerobić obudowę w obrębie klasy.
+
+| Klasa (liczby do testów) | Strzałów | Waga | Ładowanie na statku |
+|---|---|---|---|
+| pistolet | 20 (z czerwonym rdzeniem 10) | 0,2 kg | 1 h |
+| karabin | 30 | 0,5 kg | 2 h |
+| broń snajperska | 6 | 0,6 kg | 3 h |
+| ciężka | 60 | 2 kg | 5 h |
+
+- **[A]** Ładowarka pasuje do wszystkich, oprócz broni takiej jak dezintegrator: ta ma pojedyncze ładunki, których się nie ładuje.
+- **[A]** Skaner, lornetka z kryształem i narzędzie do wydobycia też biorą magazynki. **[P]** Pistoletowe, dowolnego producenta. Wibronóż nie potrzebuje zasilania.
+- **[P]** Wymiana szybka 1,5 s: magazynek spada na ziemię i tam zostaje. Spokojna 3 s: wraca do plecaka z resztką energii.
+- **[P]** Na statku stojak na 6 sztuk, trzeba je włożyć samemu. W terenie ładowarka słoneczna (2 kg, jeden na ok. 4 h dnia, nie w lesie).
+- **[P]** Broń pokazuje pasek w czterech stopniach, bez liczby. Gra nie ostrzega o pustych magazynkach przed wyjściem.
+
+## 15. Scena otwarcia i wnętrze statku
+
+- **[A]** Gracze zaczynają w ładowni, przypięci pałąkami bezpieczeństwa. Kurier zwalnia je dopiero po wejściu w atmosferę i ustabilizowaniu lotu.
+- **[A]** Broń to zbieranina, ułożona na szafkach na wewnętrznych ścianach statku.
+- **[A]** Rzut izometryczny, jak na mapie: te same postacie i skala.
+- **[P] Przebieg** (3–4 min): ciemność i głos kuriera → drgania i blask w iluminatorach → stabilny lot, widok planety → pałąki w górę, wszyscy do szafek →
+  lądowanie i rampa. Gdy MG nie ma, gra zwalnia pałąki sama. W wersji dla jednej osoby pozostałe fotele zajmują kompani.
+- **[P] Na ścianach:** 6 pistoletów BlasTech i 6 SoroSuub (po 3 magazynki), 2 karabiny BlasTech (po 2), 12 wibronoży, 4 lornetki, 3 skanery,
+  2 narzędzia do wydobycia, ładowarka słoneczna, 12 medpakietów. Szafki to prawdziwy schowek: co odłożysz, to tam wisi.
+- **[P] Wnętrze:** bez dachu i dwóch bliższych ścian, dwa rzędy po sześć foteli, rampa na końcu, stoły i stojak do ładowania przy ścianach. Osobne
+  rysunki: fotel z pałąkiem w dół i w górę, każda broń, rampa zamknięta i otwarta. Najpierw szablon, potem obraz autora.

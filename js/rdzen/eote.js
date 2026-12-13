@@ -49,6 +49,8 @@ export const GATUNKI = {
     opis: 'Gadzi łowcy: ranga w Percepcji, regeneracja ran, pazury w Bijatyce.' },
   twilek: { nazwa: "Twi'lek", cechy: [1, 2, 2, 2, 2, 3], rany: 10, wysilek: 11, pd: 100, wybor: ['urok', 'oszustwo'],
     opis: 'Charyzmatyczni mieszkańcy Ryloth: ranga w Uroku albo Oszustwie, odporni na suche, gorące światy.' },
+  bith: { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 11, pd: 110,
+    opis: 'Wrażliwy wzrok i słuch, bystry umysł, kruche ciało.' },
   wookiee: { nazwa: 'Wookiee', cechy: [3, 2, 2, 2, 1, 2], rany: 14, wysilek: 8, pd: 90, umiejetnosc: 'bijatyka',
     opis: 'Potężni wojownicy z Kashyyyk: ranga w Bijatyce, wściekłość dodaje obrażeń, gdy są ranni.' },
 };

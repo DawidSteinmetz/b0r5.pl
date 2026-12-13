@@ -1,16 +1,17 @@
 // Głowa 3D z malowanej planszy „Głowa”. Bryłę dają obrysy pięciu malowanych widoków (przód, skos, bok, tył skosem, tył) i trzech odbitych:
 // każdy widok to walec o kształcie obrysu, a głowa to ich wspólna część. Głębokość twarzy poprawia gliniany wzór (manekin.js), dosunięty do
 // malowanego profilu tej osoby. Na bryłę rzutowane są te same malunki: z kierunku planszy głowa wygląda dokładnie jak namalowana,
-// a między kierunkami dwa sąsiednie widoki przechodzą jeden w drugi. Nowa głowa w spis.js nie wymaga tu żadnej zmiany.
+// a między kierunkami dwa sąsiednie widoki przechodzą jeden w drugi, nasunięte na siebie (dopasowanie: oczy na oczy, nos na nos). Nowa głowa w spis.js nie wymaga tu żadnej zmiany.
 import { doWidoku } from './bryly.js';
 import { OBCY } from './manekin.js';
 export const POLE = 128, WIDOKI = 5;                     // obraz widoków: pięć pól 128 × 128 jedno pod drugim
-const R = POLE, CX = 64, CY = 60, J = 4.45, { hypot, min, max, abs } = Math;                  // środek czaszki w polu i px na jednostkę wzoru
+const R = POLE, CX = 64, CY = 60, J = 4.45, { hypot, min, max, abs, floor } = Math;                  // środek czaszki w polu i px na jednostkę wzoru
 const OSIE = [[0.9992009587217893,0,-0.039968038348871575],[0,0.9999999999999997,0],[0.039968038348871575,0,0.9992009587217893]];      // ustawienie głowy na planszy w postawie „stoi”: osieGlowy(ukladGlowy('podstawowa', 8).s, KARK) z manekin.js
 export const katWidoku = (k) => Math.PI / 2 + k * Math.PI / 4;
 const rzut = (p, kat) => doWidoku([0, 1, 2].map((i) => OSIE[0][i] * p[0] + OSIE[1][i] * p[1] + OSIE[2][i] * p[2]), kat, J);
 const JED = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], RZUTY = [...Array(8)].map((_, k) => JED.map((v) => rzut(v, katWidoku(k))));
 export const MACIERZE = RZUTY.flat(2), KIERUNKI = RZUTY.map((m) => Math.atan2(m[1][2], m[0][2]));      // macierze ośmiu widoków i skąd patrzą, w osiach głowy
+const POLOWY = [...Array(8)].map((_, k) => JED.flatMap((v) => rzut(v, katWidoku(k + 0.5)))), ZWROT = Math.sign(Math.sin(KIERUNKI[1] - KIERUNKI[0]));      // widoki z połowy drogi między malowanymi
 const st = (a, b, v) => { v = max(0, min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
 
 function odleglosci(a) {                                 // odległość od obrysu w px, ujemna w środku; a: przezroczystość pola (0–255)
@@ -80,36 +81,71 @@ export function siatkaGlowy(A, gatunek = '') {
   return { V: new Float32Array(V), I: new Uint32Array(I) };
 }
 
+// Generator maluje tę samą twarz w każdym widoku trochę inaczej obróconą. Dla pary sąsiednich widoków, oglądanych z połowy drogi (A i B: piksele
+// 128 × 128), szuka na siatce 16 × 16, o ile px rysy z A są przesunięte w B. Wynik: bajty RG na węzeł, 128 to zero, 8 na px.
+const WEZLY = 16;
+function przesuniecia(A, B) {
+  const n = R * R, cechy = (p) => {                      // barwa bez średniej z otoczenia: rysy zostają, różnice światła znikają
+    const F = new Float32Array(n * 3), w = new Uint8Array(n); for (let i = 0; i < n; i++) w[i] = p[i * 4 + 3] > 200 ? 1 : 0;
+    for (let c = 0; c < 3; c++) {
+      const S = new Float64Array((R + 1) * (R + 1)), N = new Int32Array((R + 1) * (R + 1)); for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) { const i = y * R + x, q = (y + 1) * (R + 1) + x + 1; S[q] = S[q - 1] + S[q - R - 1] - S[q - R - 2] + (w[i] ? p[i * 4 + c] : 0); N[q] = N[q - 1] + N[q - R - 1] - N[q - R - 2] + w[i]; }
+      for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) if (w[y * R + x]) { const a = max(0, x - 8), b = min(R, x + 9), e = max(0, y - 8) * (R + 1), f = min(R, y + 9) * (R + 1), s = (T) => T[f + b] - T[f + a] - T[e + b] + T[e + a]; F[(y * R + x) * 3 + c] = p[(y * R + x) * 4 + c] - s(S) / s(N); }
+    }
+    return { F, w };
+  }, a = cechy(A), b = cechy(B);
+  const blad = (cx, cy, r, dx, dy) => { let s = 0, l = 0; for (let y = max(0, cy - r); y < min(R, cy + r + 1); y += 2) for (let x = max(0, cx - r); x < min(R, cx + r + 1); x += 2) { const X = x + dx, Y = y + dy, i = y * R + x, j = Y * R + X; if (X < 0 || Y < 0 || X >= R || Y >= R || !a.w[i] || !b.w[j]) continue; l++; for (let c = 0; c < 3; c++) s += min(2500, (a.F[i * 3 + c] - b.F[j * 3 + c]) ** 2); } return l > 12 ? s / l : null; };
+  const naj = (cx, cy, r, mx, my, zx, zy, kara) => { let w = [mx, my, 0], m = 1e9, zero = 0; for (let dy = -zy; dy <= zy; dy++) for (let dx = -zx; dx <= zx; dx++) { const e = blad(cx, cy, r, mx + dx, my + dy); if (e === null) continue; const q = e + kara * (dx * dx + dy * dy); if (!dx && !dy) zero = q; if (q < m) { m = q; w = [mx + dx, my + dy, 0]; } } w[2] = max(0.02, (zero - m) / (zero + 60)); return w; };
+  const [gx, gy] = naj(64, 64, 44, 0, 0, 15, 5, 1), D = []; for (let j = 0; j < WEZLY; j++) for (let i = 0; i < WEZLY; i++) D.push(blad(i * 8 + 4, j * 8 + 4, 9, 0, 0) === null ? [gx, gy, 0.001] : naj(i * 8 + 4, j * 8 + 4, 9, gx, gy, 5, 3, 4));
+  let P = D.map((v) => v.slice()); for (let s = 0; s < 4; s++) P = P.map((v, n0) => { const x = n0 % WEZLY, y = (n0 / WEZLY) | 0, o = [0, 0, 0]; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= WEZLY || Y >= WEZLY) continue; const q = P[Y * WEZLY + X], w = q[2] * (i || j ? 0.5 : 1); o[0] += q[0] * w; o[1] += q[1] * w; o[2] += w; } return [o[0] / o[2], o[1] / o[2], v[2] * 0.6 + o[2] * 0.08]; });
+  return P.flatMap(([x, y]) => [x, y].map((v) => max(0, min(255, Math.round(128 + v * 8)))));
+}
+
 // ---------- WebGL ----------
 const SKALA_GLOWY = 0.742;                               // jednostka wzoru w jednostkach ciała: czaszka 7,9 px przy wzroście 96
 const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform vec3 uO; uniform mat3 uA, uV; uniform vec4 uE; uniform float uR; out vec3 vP, vN;
 void main(){ vP=p; vN=n; vec3 q=uV*(uO+uA*p); gl_Position=vec4(q.x*uE.x+uE.z, q.y*uE.y+uE.w, -q.z*uR, 1); }`;
 const FS = `#version 300 es
-precision highp float; in vec3 vP, vN; uniform mat3 uW[8]; uniform float uB[8]; uniform sampler2D uT; out vec4 o;
-void main(){ vec3 N=normalize(vN); vec4 s=vec4(0);
- for(int k=0;k<8;k++){ vec3 q=uW[k]*vP; int r=k>4?8-k:k; vec2 t=vec2(64.+(k>4?-q.x:q.x),60.+q.y), c=clamp(t,vec2(1.5),vec2(126.5)); vec4 b=texture(uT,vec2(c.x/128.,(c.y+float(r)*128.)/640.));
-  if(c!=t) b*=.001; float w=(uB[k]+.0015)*smoothstep(-.05,.5,(uW[k]*N).z/4.45)*smoothstep(.5,.95,b.a)+1e-6*b.a; s+=vec4(b.rgb/max(b.a,.0005),1.)*w; }
- if(s.a<1e-9) discard; o=vec4(min(s.rgb/s.a,1.),1); }`;
+precision highp float; in vec3 vP, vN; uniform mat3 uW[8]; uniform float uB[8]; uniform sampler2D uT, uF; uniform mat3 uH; uniform float uS, uL, uMi; uniform int uA1, uB1; out vec4 o;
+void main(){ vec3 N=normalize(vN); vec4 s=vec4(0); vec2 f=vec2(0);
+ if(uS>=0.){ vec3 h=uH*vP; vec2 q=clamp(vec2(64.+uMi*h.x,60.+h.y)/128.,vec2(.03125),vec2(.96875)); f=(texture(uF,vec2(q.x,(q.y+uL)*.25)).rg*255.-128.)/8.; }
+ for(int k=0;k<8;k++){ vec3 q=uW[k]*vP; int r=k>4?8-k:k; vec2 t=vec2(64.+(k>4?-q.x:q.x),60.+q.y); if(uS>=0.){ vec2 e=f*vec2(k==0||k==4?uMi:1.,1.); if(k==uA1) t-=e*uS; if(k==uB1) t+=e*(1.-uS); } vec2 c=clamp(t,vec2(1.5),vec2(126.5)); vec4 b=texture(uT,vec2(c.x/128.,(c.y+float(r)*128.)/640.));
+  if(c!=t) b*=.001; float w=(uB[k]+(uS<0.?0.:.0015))*smoothstep(-.05,.5,(uW[k]*N).z/4.45)*smoothstep(.5,.95,b.a)+1e-6*b.a; s+=vec4(b.rgb/max(b.a,.0005),1.)*w; }
+ if(s.a<(uS<0.?.3:1e-9)) discard; o=vec4(min(s.rgb/s.a,1.),1); }`;
 // Rysownik głów w scenie plynne.js: ta sama głębokość co ciało, więc kołnierz, kaptur i dłonie zasłaniają głowę same.
 export function rysownikGlow(g) {
   const pr = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, FS]]) { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); g.attachShader(pr, x); }
-  g.linkProgram(pr); const u = new Proxy({}, { get: (o, n) => (o[n] ??= g.getUniformLocation(pr, n)) }), siatki = {}, obrazy = {}; g.useProgram(pr); g.uniformMatrix3fv(u.uW, false, MACIERZE);
+  g.linkProgram(pr); const u = new Proxy({}, { get: (o, n) => (o[n] ??= g.getUniformLocation(pr, n)) }), siatki = {}, obrazy = {}, pary = {}; g.useProgram(pr); g.uniform1i(u.uT, 0); g.uniform1i(u.uF, 1); g.uniformMatrix3fv(u.uW, false, MACIERZE);
+  const ustaw = (t, v) => { for (const [k, w] of [[g.TEXTURE_MIN_FILTER, v], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, w); return t; };
+  // Dopasowanie czterech par widoków, raz na głowę: każdy widok pary sam na bryle, oglądany z połowy drogi.
+  function dopasuj(n) {
+    g.useProgram(pr); const bajty = [], sam = (k, m) => {
+      const p = new Uint8Array(R * R * 4), o = new Uint8Array(R * R * 4); g.viewport(0, 0, R, R); g.scissor(0, 0, R, R); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+      g.uniform3fv(u.uO, [0, 0, 0]); g.uniformMatrix3fv(u.uA, false, JED.flat()); g.uniformMatrix3fv(u.uV, false, m.map((v, i) => (i % 3 === 1 ? -v : v))); g.uniform4fv(u.uE, [2 / R, 2 / R, 0, 1 - 2 * CY / R]); g.uniform1f(u.uR, 1 / 260); g.uniform1f(u.uS, -1); g.uniform1fv(u.uB, KIERUNKI.map((_, i) => +(i === k)));
+      g.drawElements(g.TRIANGLES, siatki[n].n, g.UNSIGNED_INT, 0); g.readPixels(0, 0, R, R, g.RGBA, g.UNSIGNED_BYTE, p); for (let y = 0; y < R; y++) o.set(p.subarray((R - 1 - y) * R * 4, (R - y) * R * 4), y * R * 4); return o;
+    };
+    for (let k = 0; k < 4; k++) { const m = POLOWY[k]; bajty.push(...przesuniecia(sam(k, m), sam(k + 1, m))); }
+    const t = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RG8, WEZLY, WEZLY * 4, 0, g.RG, g.UNSIGNED_BYTE, new Uint8Array(bajty)); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); ustaw(t, g.LINEAR); g.activeTexture(g.TEXTURE0); return t;
+  }
   return {
     ma: (n) => !!siatki[n], maObraz: (n) => !!obrazy[n],
+    // Wołać przed rysowaniem klatki: dopasowanie maluje po płótnie. Zwraca, czy głowę można już rysować.
+    gotowa(n, obr) { if (!siatki[n] || !obrazy[obr]) return false; if (!pary[n]) { g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); pary[n] = dopasuj(n); } return true; },
     wstaw(n, m) {
       const a = g.createVertexArray(); g.bindVertexArray(a); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW);
       for (const l of [0, 1]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 3, g.FLOAT, false, 24, l * 12); } siatki[n] = { a, n: m.I.length };
     },
     obraz(n, cv) {
       const t = obrazy[n] = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, cv); g.generateMipmap(g.TEXTURE_2D);
-      for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+      ustaw(t, g.LINEAR_MIPMAP_LINEAR);
     },
-    // srodek i osie czaszki w świecie, V: kamera (jak w plynne.js), uE i uR: to samo położenie na płótnie co ciało
-    rysuj(n, obr, [srodek, osie], V, uE, uR) {
+    // pod: o ile wyżej siedzi głowa (w jednostkach ciała), srodek i osie czaszki w świecie, V: kamera (jak w plynne.js), uE i uR: to samo położenie na płótnie co ciało
+    rysuj(n, obr, pod, [srodek, osie], V, uE, uR) {
       const kam = osie.map((o) => o[0] * V[0][2] + o[1] * V[1][2] + o[2] * V[2][2]), az = Math.atan2(kam[1], kam[0]);      // skąd patrzy kamera, w osiach głowy
-      const B = KIERUNKI.map((k) => st(0.18, 0.82, 1 - abs(Math.atan2(Math.sin(az - k), Math.cos(az - k))) / (Math.PI / 4)));
-      g.useProgram(pr); g.uniform3fv(u.uO, srodek); g.uniformMatrix3fv(u.uA, false, osie.flat().map((v) => v * SKALA_GLOWY)); g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform4fv(u.uE, uE); g.uniform1f(u.uR, uR); g.uniform1fv(u.uB, B);
+      const l = ((az - KIERUNKI[0]) * ZWROT / (Math.PI / 4) + 16) % 8, a = floor(l) % 8, b = (a + 1) % 8, q = l - floor(l), odb = a > 3, B = KIERUNKI.map((_, k) => (k === a ? 1 - st(0.2, 0.8, q) : k === b ? st(0.2, 0.8, q) : 0));      // między widokiem a i b
+      g.useProgram(pr); g.uniform3fv(u.uO, srodek.map((v, i) => v + osie[2][i] * pod)); g.uniformMatrix3fv(u.uA, false, osie.flat().map((v) => v * SKALA_GLOWY)); g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform4fv(u.uE, uE); g.uniform1f(u.uR, uR); g.uniform1fv(u.uB, B);
+      g.uniform1f(u.uS, odb ? 1 - q : q); g.uniform1f(u.uL, odb ? 7 - a : a); g.uniform1f(u.uMi, odb ? -1 : 1); g.uniform1i(u.uA1, odb ? b : a); g.uniform1i(u.uB1, odb ? a : b); g.uniformMatrix3fv(u.uH, false, POLOWY[a]);
+      g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, pary[n]); g.activeTexture(g.TEXTURE0);
       g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); g.drawElements(g.TRIANGLES, siatki[n].n, g.UNSIGNED_INT, 0);
     },
   };

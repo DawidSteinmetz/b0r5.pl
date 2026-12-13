@@ -130,13 +130,7 @@ function kalibruj() {
   P.c0 = kwantyl(c, P.woda ? 0.5 : 1 - LAD_UDZIAL[k - 1]);               // sam ląd albo ocean: środek zamiast brzegu
   if (P.miasto && P.oceany === 0) P.c0 = kwantyl(c, 0) - 0.09;          // planeta-miasto bez mórz: dawne dna to niziny
   if (P.miasto) {
-    P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
-    P.nazwane = new Map(); P.umate = null;
-    const wz = WZORY[P.wzor];
-    if (wz) {
-      for (const [di, dj, typ, nazwa] of wz.dzielnice) P.nazwane.set((((di % P.dzN) + P.dzN) % P.dzN) + ',' + dj, { typ, nazwa });
-      const [ux, uy] = srodekRejonu(0, 0); P.umate = { x: Math.round(ux / 16) * 16 + 10, y: Math.round(uy / 16) * 16 + 10 };
-    }
+    siatkaRejonow();
     P.zprog = P.zabudowa >= 100 ? -9 : kwantyl(zb, 1 - P.zabudowa / 100);
   }
   // Las i góry liczone jako udział lądu (próbki nad poziomem morza z pominięciem plaży).
@@ -147,6 +141,16 @@ function kalibruj() {
   P.wilg = 0.02 - kwantyl(ml, 1 - Math.min(0.995, LAS_UDZIAL[pr.las - 1] + bagno));
   P.bagno = pr.las <= 2 && !bagna ? 9 : kwantyl(ml, 1 - bagno) + P.wilg;
   P.m0 = GORY_UDZIAL[pr.gory - 1] > 0 ? kwantyl(gl, 1 - GORY_UDZIAL[pr.gory - 1]) : 9;
+}
+
+// Siatka rejonów planety-miasta na bieżący obwód (po przejściu na prawdziwy obwód liczona od nowa: rejony mają te same rozmiary w m).
+function siatkaRejonow() {
+  P.dzS = ROZMIAR_REJONU[P.rejony - 1]; P.dzN = Math.max(3, Math.round(OBW_M / P.dzS));
+  P.nazwane = new Map(); P.umate = null;
+  const wz = WZORY[P.wzor];
+  if (!wz) return;
+  for (const [di, dj, typ, nazwa] of wz.dzielnice) P.nazwane.set((((di % P.dzN) + P.dzN) % P.dzN) + ',' + dj, { typ, nazwa });
+  const [ux, uy] = srodekRejonu(0, 0); P.umate = { x: Math.round(ux / 16) * 16 + 10, y: Math.round(uy / 16) * 16 + 10 };
 }
 
 let P, S;
@@ -277,6 +281,11 @@ const WZORY = {
 const zabudowaR = (x, y) => fbm(S + 80, x / 1600, y / 1600, 3);
 function zabudowa(x, y) {                                // 0 … 1; od 0,5 zabudowane
   if (!P.miasto) return 0;
+  if (P.pelna) {
+    let v = naMalej(zabudowaR, x, y);
+    if (Math.abs(v - P.zprog) < 0.15) v += fbmO(S + 86, x, y, 300000, 11) * 0.04;      // postrzępiony brzeg zabudowy
+    return Math.max(0, Math.min(1, (v - P.zprog) / 0.06 + 0.5));
+  }
   x = zawinX(x);
   let v = zabudowaR(x, y);
   if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); v = v * (1 - u) + zabudowaR(x - OBW_M, y) * u; }
@@ -291,8 +300,8 @@ function miastoH(x, y, h) {
 
 // Mapa świata zawija się w długości (oś x co OBW_M): szum płaski zszywany jest na pasie SZEW_M przy brzegu mapy.
 const SZEW_M = 2500;
-function wysokosc(x, y) {
-  if (P.pelna) return wysokoscPelna(x, y);
+function wysokosc(x, y, mp = 1) {                         // mp: metrów na piksel, tylko prawdziwa skala (drobniejsze formy pomija)
+  if (P.pelna) return wysokoscPelna(x, y, mp);
   if (P.rodzaj) {                                         // rodzaje: gaz bez powierzchni, skalista z kraterami
     if (P.rodzaj === 4) return -60;
     const h = wysokoscN(x, y);
@@ -318,6 +327,7 @@ function kratery(x, y) {
   return w;
 }
 function wysokoscN(x, y) {                                // teren naturalny (bez zabudowy)
+  if (P.pelna) return P.piaski ? wysokoscPelna(x, y) : wysokoscWielkaN(x, y, 250);
   x = ((x + OBW_M / 2) % OBW_M + OBW_M) % OBW_M - OBW_M / 2;
   if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); return wysokoscP(x, y) * (1 - u) + wysokoscP(x - OBW_M, y) * u; }
   return wysokoscP(x, y);
@@ -350,15 +360,22 @@ function wysokoscP(x, y) {
 }
 const RZ_SZER = 0.012, RZ_DOLINA = 0.05;
 function rzeka(wx, wy) { return Math.abs(fbm(S + 21, wx / 700, wy / 700, 3)); }
-function wilgotnosc(x, y) { return fbm(S + 5, x / 260, y / 260, 3) + P.wilg; }
+function wilgotnosc(x, y, mp = 1) {
+  if (P.pelna && !P.piaski) return naMalej((a, b) => fbm(S + 5, a / 260, b / 260, 3), x, y) + fbmO(S + 290, x, y, 40000, oktaw(40000, mp, 9)) * 0.16 + P.wilg;
+  return fbm(S + 5, x / 260, y / 260, 3) + P.wilg;
+}
 const wulkaniczny = (x, y) => { const v = wulkan(x, y); return v !== null && v < 0.55; };
 function biom(h, m, x, y) {
-  if (P.pelna) return x !== undefined && polaPelne(x, y, 1000).g > 0.5 ? 'skaly' : 'laka';
+  if (P.piaski) return x !== undefined && polaPelne(x, y, 1000).g > 0.5 ? 'skaly' : 'laka';
   if (h < 0) return 'woda';
   if (P.miasto && x !== undefined && zabudowa(x, y) >= 0.5) return 'miasto';
   if (h < 1.3) return 'plaza';
-  if (h > 62) return 'snieg';
-  if (h > 42) return 'skaly';
+  if (P.pelna) {                                          // góry mają kilometry: skały od 450 m, śnieg tym niżej, im bliżej bieguna
+    if (rodzaj()?.kratery) { if (x !== undefined && gorySila(x, y, 1000) > 0.5) return 'skaly'; }
+    else if (h > 2800 - 2500 * Math.min(1, Math.abs(yNaLat(y ?? 0)) / 1.2) ** 1.5) return 'snieg';
+    else if (h > 450) return 'skaly';
+  } else if (h > 62) return 'snieg';
+  else if (h > 42) return 'skaly';
   if (m > P.bagno && h < 7) return 'bagno';
   if (m > 0.02) return 'las';
   return 'laka';
@@ -370,6 +387,7 @@ const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
 const xNaLon = (x) => x / OBW_M * 2 * Math.PI, yNaLat = (y) => -y / OBW_M * 2 * Math.PI;
 const lonNaX = (lon) => ((lon / (2 * Math.PI) + 0.5) % 1 + 1) % 1 * OBW_M - OBW_M / 2, latNaY = (lat) => -lat / (2 * Math.PI) * OBW_M;
 function lodNa(lat, x) {                                                                    // czapy lodowe przy biegunach
+  if (P.pelna) x /= OBW_M / OBW_MALY;                     // ten sam brzeg czapy co na pomniejszonej kuli
   if (P.rodzaj) { const l = rodzaj().lod; return !P.woda && l > 0 && Math.abs(lat) > (l === 2 ? 0.8 : 1.22) + fbm(S + 70, x / 3000, lat * 3, 2) * (l === 2 ? 0.2 : 0.12); }
   return !P.woda &&Math.abs(lat) > 1.22 + fbm(S + 70, x / 3000, lat * 3, 2) * 0.12; }           // czapy lodowe przy biegunach
 
@@ -428,8 +446,12 @@ function ustawPlanete(z, o, adres) {
   if (o?.nazwa !== undefined) P.nazwa = o.nazwa;
   OBW_M = OBW_MALY = Math.round(64000 * P.srednica / 12742);
   kalibruj();
-  P.pelna = par('e') === 1 && P.rodzaj === 1 && P.woda === 1;      // prawdziwa skala: kształt lądów skalibrowany jak zwykle, potem pełny obwód
-  if (P.pelna) OBW_M = Math.round(Math.PI * 1000 * P.srednica);
+  P.pelna = par('e') !== 0;                               // prawdziwy obwód ma każda planeta, chyba że MG wybrał pomniejszony (e = 0)
+  P.piaski = P.pelna && P.rodzaj === 1 && P.woda === 1;    // pustynna bez mórz ma własne wzory (polaPelne), reszta: wysokoscWielka
+  if (P.pelna) {                                          // kształt lądów skalibrowany na małej kuli, dopiero potem pełny obwód
+    OBW_M = Math.round(Math.PI * 1000 * P.srednica);
+    if (P.miasto) siatkaRejonow();
+  }
 }
 
 // Jeden wiersz v mapy planety szer × wys (rzut walcowy): barwy do d (RGBA), światła miast do sw.
@@ -438,7 +460,7 @@ function wierszTekstury(d, sw, szer, wys, v) {
   const ladK = mieszaj(P.g.rosliny, [196, 172, 120], 0.2 + (12 - P.preset.las) / 11 * 0.65);
   const y = (v + 0.5) / wys * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
   for (let u = 0; u < szer; u++) {
-    const x = (u + 0.5) / szer * OBW_M - OBW_M / 2, h = wysokosc(x, y);
+    const x = (u + 0.5) / szer * OBW_M - OBW_M / 2, h = wysokosc(x, y, OBW_M / szer);
     let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK, s = 0;
     if (P.miasto && h >= 0 && zabudowa(x, y) >= 0.5) {                 // zabudowa w barwie rejonu, nocą światła
       const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
@@ -455,10 +477,11 @@ const barwaBiomu = (b) => (P.rodzaj && !rodzaj().gaz ? rodzaj()[b] || null : nul
 const barwaWody = (t) => (P.rodzaj && !rodzaj().gaz ? mieszaj(rodzaj().woda[0], rodzaj().woda[1], t) : null);
 function barwaTerenu(x, y, lat, mp = OBW_M / 768) {       // [rgb, światło nocą 0…1]; mp: metrów na piksel (tylko prawdziwa skala)
   const R = rodzaj();
-  if (P.pelna) return [barwaPelna(polaPelne(x, y, mp)), 0];
+  if (P.piaski) return [barwaPelna(polaPelne(x, y, mp)), 0];
+  const D = P.pelna ? (s, L, w) => fbmO(S + s, x, y, L, oktaw(L, mp, 12)) * w : () => 0;      // drobniejsze szczegóły prawdziwej skali
   if (R.gaz) return [barwaGazu(x, lat), 0];
   if (lodNa(lat, x)) return [mieszaj([226, 236, 244], R.snieg, 0.3), 0];
-  const h = wysokosc(x, y), ost = (v) => Math.max(0, Math.min(1, v));
+  const h = wysokosc(x, y, mp), ost = (v) => Math.max(0, Math.min(1, v));
   // Bez biom() piksel po pikselu: szum wilgotności i grani jest drobniejszy niż piksel tekstury i dałby „pieprz i sól”.
   // Las, bagna, skały i śnieg z łagodnych pól: szum po kole długości (bez szwu) i maska pasm górskich z wysokoscP.
   const lon = xNaLon(x), c = Math.cos(lon) * 2.5, s = Math.sin(lon) * 2.5;
@@ -466,26 +489,27 @@ function barwaTerenu(x, y, lat, mp = OBW_M / 768) {       // [rgb, światło noc
     const t = Math.min(1, -h / 25);
     if (!R.lawa) return [barwaWody(t), 0];
     // Lawa: świeci przy brzegu i w pęknięciach skorupy, głębiej stygnie.
-    const pek = ost((1 - Math.abs(fbm(S + 207, c * 3, s * 3 + lat * 7.5, 3)) - 0.9) / 0.06);
+    const pek = ost((1 - Math.abs(fbm(S + 207, c * 3, s * 3 + lat * 7.5, 3) + D(213, 400000, 0.12)) - 0.9) / 0.06);
     return [mieszaj(barwaWody(Math.min(1, t * 4)), R.woda[0], pek), Math.max(0.55 - t * 3, pek * 0.5, 0)];
   }
   let k = R.laka;
-  const las = LAS_UDZIAL[P.preset.las - 1], wil = fbm(S + 205, c, s + lat * 3, 3);
+  const las = LAS_UDZIAL[P.preset.las - 1], wil = fbm(S + 205, c, s + lat * 3, 3) + D(214, 400000, 0.12);
   k = mieszaj(k, R.las, ost((wil - (0.3 - las * 0.6)) / 0.12) * Math.min(1, las * 3 + 0.15));
   if (R.wydmy) {                                          // morza rdzawych wydm, jasne równiny solne i smugi grzbietów
     k = mieszaj(k, [186, 128, 74], ost((fbm(S + 208, c * 1.2, s * 1.2 + lat * 3.6, 4) + 0.02) / 0.22) * 0.75);
     k = mieszaj(k, [238, 218, 178], ost((fbm(S + 209, c * 1.6, s * 1.6 + lat * 5, 4) - 0.16) / 0.16) * 0.75);
     const gr = Math.sin(lat * 70 + fbm(S + 210, c * 2, s * 2 + lat * 6, 4) * 22) * 0.02 + fbm(S + 211, c * 8, s * 8 + lat * 24, 3) * 0.12; k = k.map((v) => v * (1 + gr));
   }
-  if (h < 7 && R.bagna) k = mieszaj(k, R.bagno, ost((fbm(S + 206, c * 2, s * 2 + lat * 6, 3) + 0.1) / 0.2) * ost((7 - h) / 3));
+  const nisko = P.pelna ? 25 : 7;
+  if (h < nisko && R.bagna) k = mieszaj(k, R.bagno, ost((fbm(S + 206, c * 2, s * 2 + lat * 6, 3) + D(215, 400000, 0.12) + 0.1) / 0.2) * ost((nisko - h) / 3));
   if (h < 2.2 && P.woda !== 1) k = mieszaj(k, R.plaza, ost((2.2 - h) / 0.9) * 0.7);
-  const g = maskaGor(x, y);
+  const g = P.pelna ? gorySila(x, y, mp) * 0.1 : maskaGor(x, y);
   k = mieszaj(k, R.skaly, ost(g / 0.05) * 0.85);
   if (R.lod) k = mieszaj(k, R.snieg, ost((g - 0.07) / 0.05) * 0.8);            // śnieg na szczytach tylko tam, gdzie są czapy lodowe
-  const f = R.kratery ? 0.72 + ost((h - 1.4) / 30) * 0.5 : 0.9 + ost(g / 0.08) * 0.15;
+  const f = R.kratery ? 0.72 + ost(P.pelna ? 0.3 + krateryWielkie(x, y, mp)[1] / 30 : (h - 1.4) / 30) * 0.5 : 0.9 + ost(g / 0.08) * 0.15;
   return [k.map((v) => Math.min(255, v * f)), 0];
 }
-// ---------- Prawdziwa skala (MECHANIKA.md 37, próba): parametr e, tylko pustynna bez mórz ----------
+// ---------- Prawdziwa skala (MECHANIKA.md 37): każda planeta bez e = 0; wzory pustynnej bez mórz, reszta niżej (wysokoscWielka) ----------
 // Obwód z prawdziwej średnicy zamiast 64 km na 12 742 km. Największe formy to te same szumy co na pomniejszonej kuli (z orbity wygląda
 // tak samo), niżej dochodzą kolejne oktawy aż do setek metrów, a przy gruncie zwykłe pagórki. mp: metrów na piksel, drobniejsze
 // oktawy pomija. Siatki oktaw mieszczą się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
@@ -543,6 +567,7 @@ function tloPelne(x, y, mp = 250, p = polaPelne(x, y, mp)) {
   return Math.max(20, 1200 + fbmO(S + 260, x, y, 4000000, 3) * 350 + fbmO(S + 270, x, y, 120000, k, 0.52) * 170 + gr);
 }
 function wysokoscPelna(x, y, mp = 1) {
+  if (!P.piaski) return wysokoscWielka(x, y, mp);
   x = zawinX(x);
   const p = polaPelne(x, y, Math.max(mp, 250)), h = tloPelne(x, y, Math.max(mp, 250), p); if (mp > 60) return h;
   const blisko = (xx) => fbm(S + 2, xx / 140, y / 140, 4) * (1.5 + P.preset.gory * 0.55) + fbm(S + 4, xx / 14, y / 14, 2) * 0.5 + (p.g > 0 ? (1 - Math.abs(fbm(S + 3, xx / 420, y / 420, 3))) ** 2 * 45 * p.g : 0);
@@ -550,7 +575,90 @@ function wysokoscPelna(x, y, mp = 1) {
   return h + b;
 }
 // Wysokość do progów i odcieni map (dobranych do małej planety): nad okolicą, a nie nad poziomem zerowym.
-const wzgledna = (h, x, y) => (P.pelna ? h - tloPelne(x, y) + 6 : h);
+// Planety z morzami: niziny leżą przy poziomie morza, więc zostają bez zmian, a góry są ściśnięte (12 m i 1/12 reszty).
+function wzgledna(h, x, y) {
+  if (!P.pelna) return h;
+  if (P.piaski) return h - tloPelne(x, y) + 6;
+  if (rodzaj()?.kratery && h > 0) return h - wysokoscWielkaN(x, y, 250) + 6;
+  return h < 12 ? h : 12 + (h - 12) / 12;
+}
+
+// ---------- Prawdziwa skala planet z morzami, rzekami, lasami, miastami, lawą i kraterami ----------
+// Największe formy (lądy, pasma gór, lasy, zabudowa) liczą te same wzory co na pomniejszonej kuli, w jej metrach (naMalej), więc z
+// orbity planeta wygląda tak samo i ma te same udziały. Niżej dochodzą okresowe oktawy (fbmO) aż do gruntu. Niziny leżą 0–100 m nad
+// morzem, bo od zera liczy się woda (h < 0), brzegi i rzeki; góry mają do ok. 3 km.
+function naMalej(f, x, y) {
+  const o = OBW_M, sk = OBW_M / OBW_MALY; x = zawinX(x) / sk; y /= sk;
+  OBW_M = OBW_MALY;
+  let w = f(x, y);
+  if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); w = w * (1 - u) + f(x - OBW_M, y) * u; }
+  OBW_M = o;
+  return w;
+}
+const kontMaly = (x, y) => { const [wx, wy] = zawin(x, y); return kontynent(wx, wy, x, y) - P.c0; };
+const wulkanMaly = (x, y) => wulkan(x, y) ?? 1;
+const goryMale = (x, y) => { const [wx, wy] = zawin(x, y); return fbm(S + 33, wx / 2400, wy / 2400, 3) - P.m0; };
+function ladWielki(x, y, mp) {                          // > 0 ląd, < 0 morze; przy brzegu dochodzą zatoki od 12 km do ok. 50 m
+  const c = naMalej(kontMaly, x, y);
+  return Math.abs(c) > 0.06 || P.woda ? c : c + fbmO(S + 300, x, y, 12000, oktaw(12000, mp, 8)) * (0.003 + 0.009 * naMalej(poszarpanie, x, y));
+}
+function gorySila(x, y, mp) {                           // 0–1: jak mocno wyrasta tu pasmo górskie
+  if (P.m0 >= 9) return 0;
+  const m = naMalej(goryMale, x, y); if (m < -0.12) return 0;
+  const g = Math.max(0, Math.min(1, (m + fbmO(S + 220, x, y, PELNA_L0, oktaw(PELNA_L0, Math.max(mp, 250), 10)) * 0.07) / 0.12));
+  return g * g * (3 - 2 * g);
+}
+// Kratery od wielkości mórz księżycowych po 60-metrowe: [siatka m, część komórek, głębokość m, ziarno, waga w barwie].
+const KRATERY_WIELKIE = [[60000, 0.3, 60, 62, 5], [12000, 0.3, 30, 66, 4], [2500, 0.3, 12, 70, 3], [300, 0.3, 3.5, 58, 2]];
+function krateryWielkie(x, y, mp) {                     // [wysokość m, odcień w skali małej kuli]
+  const sk = OBW_M / OBW_MALY; let w = 0, b = 0; x = zawinX(x);
+  for (const [L, ile, gl, s, wb] of [[7000 * sk, 0.35, 700, 50, 30], [1800 * sk, 0.3, 300, 54, 12], [300 * sk, 0.3, 150, 58, 6], ...KRATERY_WIELKIE]) {
+    if (L * 0.25 < mp * 2) continue;
+    const n = Math.max(3, Math.round(OBW_M / L)), cw = OBW_M / n, ci = Math.floor(x / cw), cj = Math.floor(y / L);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const i = ci + di, j = cj + dj, iw = ((i % n) + n) % n;
+      if (los(S + s, iw, j) > ile) continue;
+      const kx = (i + 0.2 + los(S + s + 1, iw, j) * 0.6) * cw, ky = (j + 0.2 + los(S + s + 2, iw, j) * 0.6) * L;
+      const r = L * (0.12 + los(S + s + 3, iw, j) * 0.22), d = Math.hypot(x - kx, y - ky) / r;
+      if (d < 1.8) { const p = (d < 1 ? (d * d - 1) * 0.9 : 0) + 0.3 * Math.exp(-(((d - 1) / 0.2) ** 2)); w += p * gl; b += p * wb; }
+    }
+  }
+  return [w, b];
+}
+// Nurt: 0 środek rzeki, 1 brzeg koryta. Duże rzeki (koryto ok. 80 m) co setki kilometrów, strumienie (ok. 12 m) co kilka.
+const RZEKI = [[21, 250000, 11, 0.42, 6e-4, 12], [23, 9000, 6, 0.45, 2.4e-3, 10]];
+const nurtWielki = (r, x, y, mp) => Math.abs(fbmO(S + r[0], x, y, r[1], oktaw(r[1], mp, r[2]), r[3])) / r[4];
+function nurt(x, y) {                                   // do zarysu rzek na holomapie, w obu skalach
+  if (P.pelna) return Math.min(...RZEKI.map((r) => nurtWielki(r, x, y, 4)));
+  const [wx, wy] = zawin(x, y); return rzeka(wx, wy) / RZ_SZER;
+}
+function koryto(h, n, dolina) {                         // dolina i koryto jak w wysokoscP; ku wyżynom zanikają
+  if (n >= dolina || h <= 0.3 || h > 40) return h;
+  const zanik = Math.min(1, (40 - h) / 16), d = 1 - n / dolina, hd = h - (h - 1.2) * d * d * 0.55 * zanik;
+  return hd + (-0.6 - hd) * Math.min(1, Math.max(0, 1 - n) * 2.2) * zanik;
+}
+function wysokoscWielkaN(x, y, mp = 1) {                // teren bez zabudowy
+  if (P.rodzaj === 4) return -60;
+  x = zawinX(x);
+  const ost = (v) => Math.max(0, Math.min(1, v)), gory = P.preset.gory, c = ladWielki(x, y, mp), fale = () => fbmO(S + 270, x, y, 60000, oktaw(60000, mp, 9));
+  if (P.woda === 2) { const h = -14 + c * 8 + fale() * 4; return h > -4 ? -1.6 - 2.4 * Math.exp(-(h + 4) / 2.4) : h; }
+  if (c < 0 && !P.woda) return c * 34 - 3 * (1 - Math.exp(c / 0.0004));                // dno: od razu po kolana, dalej coraz głębiej
+  const kr = rodzaj()?.kratery, lad = P.woda ? 1 : ost(c / 0.02), g = gorySila(x, y, mp) * (P.woda ? 1 : ost(c / 0.03));
+  let h = P.woda ? 9 + Math.max(0, c) * 8 : c * 34 + 5 * (1 - Math.exp(-c / 0.0004));
+  h += Math.max(0, fale() + 0.5) * (4 + gory * 3) * lad;                              // niziny i wyżyny
+  if (g > 0) h += (grzbiety(S + 280, x, y, 240000, oktaw(240000, mp, 9)) * 3200 + 80) * g;
+  if (P.preset.kont >= 11) { const v = naMalej(wulkanMaly, x, y); if (v < 1) h += (1 - v) ** 1.6 * 2400 - (v < 0.16 ? (0.16 - v) / 0.16 * 700 : 0); }
+  if (kr) h += krateryWielkie(x, y, mp)[0] + (P.woda ? 1300 : 0);
+  if (P.woda === 1 && h < 4) h = 1.6 + 2.4 * Math.exp((h - 4) / 2.4);
+  if (mp <= 60) {                                       // pagórki przy gruncie; przy brzegu i w dolinach słabną, więc nie robią kałuż
+    const blisko = (xx) => fbm(S + 2, xx / 140, y / 140, 4) * (1.5 + gory * 0.55) + fbm(S + 4, xx / 14, y / 14, 2) * 0.5 + (g > 0 ? (1 - Math.abs(fbm(S + 3, xx / 420, y / 420, 3))) ** 2 * 45 * g : 0);
+    let b = blisko(x); if (x > OBW_M / 2 - SZEW_M) { const t = (x - (OBW_M / 2 - SZEW_M)) / SZEW_M, u = t * t * (3 - 2 * t); b = b * (1 - u) + blisko(x - OBW_M) * u; }
+    if (h > 0) h = Math.max(Math.min(h, 1.5), h + b * ost((h - 1) / 6));
+  }
+  if (!P.woda && h > 0.3 && h <= 40 && mp <= 400) for (const r of RZEKI) if (mp * 12 < r[1] / 20) h = koryto(h, nurtWielki(r, x, y, mp), r[5]);
+  return h;
+}
+function wysokoscWielka(x, y, mp = 1) { const h = wysokoscWielkaN(x, y, mp); return P.miasto ? miastoH(x, y, h) : h; }
 
 // Maska pasm górskich jak w wysokoscP (> 0: góry), zszyta na szwie mapy.
 function maskaGor(x, y) {

@@ -745,19 +745,23 @@ kuli jego planety (serwer dołącza wtedy `widok` tej planety). Powrót promem n
 - Bazę rozstawia się tylko na płaskim, suchym terenie (`plaskieMiejsce`): w kole 18 m różnica wysokości najwyżej 2,5 m,
   bez uskoku ponad 0,5 m na 3 m. Na stoku dowódca odmawia i podaje odległość do najbliższego płaskiego miejsca
   (`najblizszePlaskie`, do 400 m). Sprawdza przeglądarka, bo teren zna tylko scena.
-- Szturmowcy (pancerz z hełmem: zwiadowcy, gracz i NPC) są klatkami z arkusza `assets/desant/szturmowcy.webp`
-  (źródło `assets/desant/szturmowcy_arkusz.png`, tablica `SZT_KL`, `rysujSzturmowca`): 5 kierunków marszu po 12 klatek
-  (przodem, skos przodem, profil, skos tyłem, tyłem; w prawo odbicie lustrzane, razem 8 kierunków, `pionZ` daje ±1, ±0,5
-  albo 0), 2 animacje śmierci (jeszcze nieużywane) i celowanie po 3 klatki na kierunek (postawa stojąca i klęcząca).
-  Bez naramienników. Dowódca oddziału i naukowiec (gracz w tej roli też) to oficer z arkusza `assets/desant/oficer.webp`
-  (źródło `oficer_arkusz.png`, `OFI_KL`, ten sam układ rzędów; `ARKUSZE`). Jeździec na śmigaczu jest nadal rysowany kodem
-  (`rysujPostac`), tak samo piechota, póki arkusze się wczytują.
+- Ludzie w terenie to klatki z plansz `assets/postacie` (`js/rdzen/postacie.js`, zasady w `narzedzia/postacie/WORKFLOW.md`): `szturmowiec`
+  albo `oficer` (dowódca oddziału i naukowiec, gracz w tej roli też). 8 kierunków, `pionZ` daje ±1, ±0,5 albo 0. Pozę wybiera
+  `pozaPiechura`: marsz, postój, klęczenie przy E-Webie, klęczenie i leżenie w ukryciu, kopanie przy okopach i bazie, skaner przy
+  skanie. Śmigacz z jeźdźcem ma 16 kierunków (`rysujPojazd`). Bez naramienników. Póki plansze się wczytują, rysuje kod (`rysujPostac`).
 
 **Okop.** Rozkaz „okop” (bez celu, w miejscu postoju) to obrona okrężna z 10 minutami kopania (`ODDZIAL_ZADANIE_S`), potem
 grupa trzyma pozycje jak przy obronie (`ODDZIAL_TRZYMA`). Okopy liczy `oddzial_budowy($d, $t, 'okop')` jak bazę: rozkazy
 „okop” do 25 m od siebie to jedno miejsce, przerwane kopanie zachowuje postęp, a okopy zostają w terenie, gdy grupa
 odejdzie. Grupa, która wraca do okopów (do 25 m), obsadza je od razu, a do niedokończonych dokopuje tylko brakujący czas.
 Na ziemi okopy to pierścień worków z piaskiem wokół miejsca (`workiOkopow`), który rośnie z postępem.
+
+**Ochrona bazy i promu.** Rozkaz „oslona” (bez celu) każe grupie pilnować obu miejsc naraz i trzymać pozycje do nowego rozkazu.
+Grupa z daleka najpierw idzie do bazy. Baza musi być gotowa (albo właśnie stawiana przez inną grupę) i stać do 400 m od promu
+(`ODDZIAL_OSLONA_M`, `OSLONA_MAX`). Do 100 m (`OSLONA_RAZEM`) oddział staje jednym kręgiem wokół obu (`obrysDwoch`), więc droga
+między nimi też jest osłonięta. Dalej są dwa kręgi: połowa drużyn przy bazie, połowa przy promie, a jedna drużyna dzieli się na pół.
+Dowodzenie jest w bazie. Dla serwera miejscem grupy jest baza, więc przed powrotem na okręt potrzebny jest rozkaz „Powrót pod prom”,
+jeśli baza stoi dalej niż 60 m od promu.
 
 **Grupy (migracja 135).** Oddział Sentinela dzieli się na grupy z całych drużyn: najmniejsza grupa to drużyna
 (12 szturmowców), dowodzenie (3 osoby) zostaje w grupie 0. `desanty_grupy` trzyma maskę drużyn każdej grupy, a
@@ -810,7 +814,7 @@ najwolniejszej grupy). Wybór otwiera holomapę wyśrodkowaną na oddziale, w sk
 **Doświadczenie drużyn (migracja 136, `api/desant_xp.php`).** XP zdobywa drużyna Sentinela (okręt, numer, drużyna 0–5) i
 zachowuje je między desantami (`oddzialy_xp`, suma wpisów).
 - Ukończony rozkaz w terenie daje drużynom grupy stałą kwotę (`ODDZIAL_XP_ROZKAZ`: marsz 5, przeczesanie 15, skan 10,
-  baza 30, okop 15, kordon/obrona/krycie 5, powrót 3). Przerwany nie daje nic. Rozlicza `xp_rozlicz` w `desant_domknij`
+  baza 30, okop 15, kordon/obrona/krycie/ochrona bazy i promu 5, powrót 3). Przerwany nie daje nic. Rozlicza `xp_rozlicz` w `desant_domknij`
   (`desanty_rozkazy.xp_utc`).
 - Quest: grupa, której szturmowiec podejdzie na 40 m do wraku Jedi, melduje go z widoku oddziału (`desant_quest`); serwer
   sprawdza żeton wraku i planetę, daje 100 XP raz na drużynę i zapisuje znalazcę wraku. Inne questy: premia MG w konsoli
@@ -1068,18 +1072,25 @@ Rysuje je tylko WebGL (`kula_gl.js`); kula liczona procesorem jest bez chmur.
   świata, rośnie i rozwiewa się, potem wstaje gdzie indziej. Suną na wschód (obieg 12 h). Miejsce wynika z układu `n` i czasu świata.
 - Planeta pustynna (`y` 1) na powierzchni: zmarszczki piasku zamiast trawy, głazy i rzadkie suche krzaki, bez drzew i kwiatów.
 
-## 37. Prawdziwa skala (próba, tylko demo)
+## 37. Prawdziwa skala (wszystkie planety)
 
-Zwykła planeta ma obwód pomniejszony: 64 km przy średnicy 12 742 km. Parametr `e=1` w adresie włącza prawdziwy obwód
-(`π · średnica`; Tatooine 32 877 km). Działa tylko na pustynnej bez mórz (`y` 1, `v` 1) i nie ma go na serwerze, więc planety w grze
-się nie zmieniają. Adres z `&e=1` zawsze otwiera demo, bez pytania serwera:
-`narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3&e=1`. Wybór jest też w presetach planety („Skala”).
+Pomniejszona planeta miała obwód 64 km przy średnicy 12 742 km. Od 13|12|16 każda planeta ma prawdziwy obwód (`π · średnica`;
+Tatooine 32 877 km): z map, z gwiazd szumu i wzór, bez wpisu w bazie. Pomniejszony zostaje tylko tam, gdzie MG wybrał go w polu
+„Obwód planety” (zapisane `e` = 0). Warunek jest ten sam w `powierzchnia_prawdziwa_skala` (`api/planety_mg.php`) i `P.pelna`
+(`js/rdzen/planety/teren.js`), obwód na serwerze liczy jedna funkcja `powierzchnia_obwod`. SQL 071 przenosi istniejące lądowiska i
+oddziały na to samo miejsce większej kuli (× π · 12742 / 64). Rozkazy dalej sięgają 12 km (`ODDZIAL_TRASA_M`), dalej tylko powrót i
+nowe lądowanie. Adres demo: `narzedzia/planety/prototyp/index.html#z1749320877&y=1&v=1&l=1&d=10465&t=23&m=3`.
 
-- Największe formy (plamy piasku, sól, góry) to te same szumy co na małej planecie, więc kula wygląda podobnie. Niżej dochodzą
-  kolejne oktawy szumu (`polaPelne`, `tloPelne` w `teren.js`) od 600 km do kilkuset metrów, a przy gruncie zwykłe pagórki.
-  Siatka każdej oktawy mieści się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
-- Góry: `grzbiety`, do ok. 4 km nad okolicą, na ok. 2–4% lądu. Równiny falują o setki metrów na dziesiątkach kilometrów.
-- Zdjęcie z orbity ma 15 poziomów zamiast 7; daleki poziom liczy tylko oktawy, które na nim widać. Kółko przybliża szybciej.
-- Progi wysokości (lądowisko, kolory holomapy, skan spod chmur) liczą się od wysokości okolicy (`wzgledna`), nie od zera.
-- Poza próbą: loty i dojazdy, wyniki skanu planety, anomalie wraku (koło 1,2 km; na kuli rysowane większe, żeby było je widać),
-  planety z morzami i rzekami, serwer (`api/desant.php`, `api/planety_odkrycia.php` liczą obwód pomniejszony).
+- Kształt lądów kalibruje się na małej kuli, dopiero potem `OBW_M` rośnie do pełnego. Planeta z orbity wygląda więc tak samo.
+- Pustynna bez mórz (`P.piaski`) ma własne wzory: `polaPelne`, `tloPelne`, `barwaPelna`. Plamy piasku, sól i góry, kolejne oktawy
+  szumu od 600 km do kilkuset metrów, przy gruncie zwykłe pagórki. Góry (`grzbiety`) do ok. 4 km, na ok. 2–4% lądu.
+- Pozostałe planety liczy `wysokoscWielka`: lądy, pasma gór, lasy, zabudowa i czapy to wzory małej kuli w jej metrach (`naMalej`).
+  Niżej dochodzą oktawy: zatoki od 12 km do 50 m, wyżyny, góry do ok. 3 km, postrzępione brzegi lasów i zabudowy. Niziny leżą
+  0–100 m nad morzem, bo woda, plaże i rzeki liczą się od zera. Skały zaczynają się od 450 m, śnieg od 2800 m, niżej ku biegunom.
+- Rzeki (`RZEKI`): duże z korytem ok. 80 m i strumienie ok. 12 m. Kratery (`krateryWielkie`): od setek km do 60 m.
+- Siatka każdej oktawy mieści się w obwodzie całkowitą liczbę razy, więc na południku 180° nie ma szwu.
+- Zdjęcie z orbity ma 15 poziomów zamiast 7. Daleki poziom (`mp`, metry na piksel) liczy tylko formy, które na nim widać. Kółko
+  przybliża szybciej.
+- Progi wysokości (lądowisko, holomapa, skan spod chmur) biorą `wzgledna`: wysokość nad okolicą, a na planetach z morzami góry ściśnięte.
+- Wrak leży na najbliższym lądzie od miejsca z ziarna, które w prawdziwej skali może wypaść na oceanie.
+- Poza próbą: loty i dojazdy, anomalie wraku (koło 1,2 km; na kuli rysowane większe, żeby było je widać).

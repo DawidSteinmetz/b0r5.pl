@@ -43,7 +43,7 @@ zmieniają: hełmy, droidy, Gand, postacie jedyne.
 | Walka | `walka-bez-glowy.png` | `walka-z-glowa.png` | `walka-opis.png` |
 | Śmigacz | | `pojazd.png` | `pojazd-opis.png` |
 | Głowy | | `glowy.png` | `glowy-opis.png` |
-| Głowa, jedna osoba | | `glowa-wzor.png` (Full HD, 8 × 6) | |
+| Głowa, jedna osoba | | `glowa-wzor.png` (12 × 9, pole w pole jak „Podstawowa”) | |
 
 Generatorowi najlepiej dać czystą planszę: wynik jest większy i ma ostrzejszy brzeg. Plansza przerysowana z wersji `*-opis.png` też
 przejdzie, narzędzie samo odetnie tytuł, podpisy, linię stóp i szare tło (wyjątek: „Głowy”, tam podpis zasłania szyję).

@@ -208,29 +208,35 @@ export function brylyGlowy(w, kol, manekin) {
   return B;
 }
 
-// Wzór „Głowa”: 48 głów jednej osoby do wszystkich póz, 8 × 6. [plansza, pole, mina]: pole, z którego pozy głowa bierze kąt i szyję.
-// Każde inne pole plansz postaci jest do którejś podobne (do 8° na „Podstawowej”, do 17° na pozostałych).
-const PP = 'podstawowa', WC = 'czynnosci', WW = 'walka';
-const WZOR = [
-  [PP, 0], [PP, 12], [PP, 24], [PP, 36], [PP, 48], [PP, 0, 'oczy'], [PP, 12, 'oczy'], [PP, 24, 'oczy'],
-  [PP, 0, 'mowi'], [PP, 12, 'mowi'], [PP, 24, 'mowi'], [PP, 72, 'mowi'], [PP, 74, 'mowi'], [PP, 72], [PP, 74], [PP, 76],
-  [PP, 11], [PP, 23], [PP, 35], [PP, 47], [PP, 59], [PP, 66], [PP, 68], [PP, 70],
-  [PP, 96], [PP, 98], [PP, 99], [PP, 100], [PP, 101], [PP, 102], [PP, 103], [PP, 104],
-  [PP, 91], [PP, 92], [PP, 93], [PP, 94, 'martwy'], [PP, 95, 'martwy'], [PP, 89], [PP, 106], [WC, 38],
-  [WC, 42], [WC, 46], [WC, 89], [WC, 93], [WW, 86], [WW, 89], [WW, 92], [WW, 94, 'martwy']];
+// Wzór „Głowa”: jedna osoba, 12 × 9 głów, pole w pole jak na „Podstawowej”: głowa z pola n należy do ciała z pola n.
+// [plansza, pole, mina]. Otwarte usta ma druga klatka rozmowy, siedzenia przy stole i machania, zamknięte oczy martwy.
+const PP = 'podstawowa', MINY = { 61: 'mowi', 63: 'mowi', 73: 'mowi', 75: 'mowi', 88: 'mowi', 94: 'martwy', 95: 'martwy' };
+const WZOR = Array.from({ length: 108 }, (_, n) => [PP, n, MINY[n]]);
 const KARK = 0.85, SZYJA = [120, 150, 205, 0.05];        // KARK: ile głowa prostuje się względem kręgosłupa; szyja we wzorze niebieska
 function ukladyGlow(rodzaj) {                            // wszystkie pola planszy: { pole, kat, s: szkielet }
   const PO = globalThis.POSTACIE, l = [];
   for (const [n, z] of PO.uklad(rodzaj)) for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
     const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;
-    l.push({ pole: (z.rz + (z.rzedami ? q : 0)) * 12 + (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i, kat: Math.PI / 2 + kier * Math.PI / 4, s: poza(n, ...(z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n]), false) });
+    l.push({ n, pole: (z.rz + (z.rzedami ? q : 0)) * 12 + (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i, kat: Math.PI / 2 + kier * Math.PI / 4, s: poza(n, ...(z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n]), false) });
   }
   return l;
 }
 const ukladGlowy = (rodzaj, pole) => ukladyGlow(rodzaj).find((u) => u.pole === pole);
+// Delikatny ruch głowy między klatkami tej samej pozy [obrót, skłon, przechył] w stopniach, dokładany do ustawienia z ciała: w marszu zamknięty
+// cykl (obrót na krok, skinienie na każdą stopę), w pozach dwuklatkowych małe wahnięcie. Postój, celowanie i czołganie zostają bez zmian.
+function ruchGlowy(pole) {
+  const y = Math.floor(pole / 12), x = pole % 12, f = x * Math.PI / 4;
+  if (y < 5) return x < 8 ? [6 * Math.sin(f), 3.5 * Math.cos(2 * f), 2.5 * Math.cos(f)] : [0, 0, 0];
+  if (y === 5 || y === 6 || pole === 87 || pole === 88) { const z = (pole === 87 || pole === 88 ? x - 3 : x) % 2 ? 1 : -1; return [4 * z, 2.5 * z, -1.5 * z]; }
+  return [0, 0, 0];
+}
+function obroc([F, R, U], [o, s, p]) {                   // osie głowy po obrocie wokół jej góry, boku i przodu
+  const w = (a, b, st) => { const c = Math.cos(st * Math.PI / 180), q = Math.sin(st * Math.PI / 180); return [add(a.map((v) => v * c), b, q), add(b.map((v) => v * c), a, -q)]; };
+  [F, R] = w(F, R, o); [U, F] = w(U, F, s); [R, U] = w(R, U, p); return [F, R, U];
+}
 // Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
 function glowaZPozy([rodzaj, pole, mina], SK = 1) {
-  const { s, kat } = ukladGlowy(rodzaj, pole), Q = 4.45 * SK, [F, R, U] = osieGlowy(s, KARK), [f, , u] = osieGlowy(s), kr = jed(s.kreg);
+  const { s, kat } = ukladGlowy(rodzaj, pole), Q = 4.45 * SK, [F, R, U] = obroc(osieGlowy(s, KARK), ruchGlowy(pole)), [f, , u] = osieGlowy(s), kr = jed(s.kreg);
   const ob = (v) => add(add(F.map((q) => q * v[0]), R, v[1]), U, v[2]), pt = (v) => ob([v[0], v[1], v[2] - WYS_GLOWY]).map((q) => q * SK), m = (v) => v.map((q) => q * Q);
   const nas = add(u.map((q) => q * -7.6), f, -1), B = brylyGlowy(['#e9dccd', '#2b2d33', 0], mina === 'mowi' ? 5 : mina ? 10 : 0, false).filter((b, i) => i !== 2 && b.t !== 'p')
     .map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b), ra: b.ra * SK, rb: b.rb * SK } : { ...b, c: pt(b.c), o: b.o.map(ob), h: b.h.map((q) => q * SK), r: (b.r || 0) * SK }));
@@ -238,21 +244,25 @@ function glowaZPozy([rodzaj, pole, mina], SK = 1) {
   const szyja = [k(m(ob([-1.6, 0, -4])), m(nas), 3.1 * Q, 3 * Q, SZYJA), k(m(nas), m(add(nas, kr, -1.4)), 3 * Q, 3.2 * Q, SZYJA)]; for (const b of szyja) b.w = 2;
   return [B.concat(szyja), kat];
 }
-// Która głowa pasuje do którego pola: wiersze GLOWA_POLA do js/rdzen/postacie.js.
+// Która głowa pasuje do którego pola pozostałych plansz: GLOWA_POLA i MOWI do js/rdzen/postacie.js. Na „Podstawowej” numer głowy to numer pola.
+const wid = ({ s, kat }) => ({ O: osieGlowy(s, KARK).map((v) => doWidoku(v, kat, 1)), k: doWidoku(jed(s.kreg), kat, 1) }), ac = (x) => Math.acos(Math.max(-1, Math.min(1, x)));
+const odl = (a, b) => Math.max(ac((a.O.reduce((q, v, i) => q + dot(v, b.O[i]), 0) - 1) / 2), ac(dot(a.k, b.k)) * 0.6);      // różnica ustawień w radianach
 export function tabelaGlow() {
-  const wid = ({ s, kat }) => ({ O: osieGlowy(s, KARK).map((v) => doWidoku(v, kat, 1)), k: doWidoku(jed(s.kreg), kat, 1) }), ac = (x) => Math.acos(Math.max(-1, Math.min(1, x)));
-  const lustro = ({ O: [F, R, U], k: w }) => ({ O: [[-F[0], F[1], F[2]], [R[0], -R[1], -R[2]], [-U[0], U[1], U[2]]], k: [-w[0], w[1], w[2]] });
-  const odl = (a, b) => Math.max(ac((a.O.reduce((q, v, i) => q + dot(v, b.O[i]), 0) - 1) / 2), ac(dot(a.k, b.k)) * 0.6);
-  const W = WZOR.map(([r, p, mina]) => (mina && mina !== 'martwy' ? null : wid(ukladGlowy(r, p))));
-  return ['podstawowa', 'ruch', 'czynnosci', 'walka'].map((r) => {
+  const lustro = ({ O: [F, R, U], k: w }) => ({ O: [[-F[0], F[1], F[2]], [R[0], -R[1], -R[2]], [-U[0], U[1], U[2]]], k: [-w[0], w[1], w[2]] }), W = WZOR.map(([r, p]) => wid(ukladGlowy(r, p)));
+  const pola = ['ruch', 'czynnosci', 'walka'].map((r) => {
     const t = new Array(globalThis.POSTACIE.PLANSZE[r].rz * 12).fill(0);
-    for (const u of ukladyGlow(r)) { const c = wid(u); let m = 9; W.forEach((w, i) => { if (w) for (const z of [1, -1]) { const o = odl(c, z > 0 ? w : lustro(w)); if (o < m - 1e-6) { m = o; t[u.pole] = z * (i + 1); } } }); }
+    for (const u of ukladyGlow(r)) {
+      const c = wid(u), ginie = u.n.startsWith('ginie'); let m = 9;
+      W.forEach((w, i) => { if (MINY[i] && !(ginie && MINY[i] === 'martwy')) return; for (const z of [1, -1]) { const o = odl(c, z > 0 ? w : lustro(w)); if (o < m - 1e-6) { m = o; t[u.pole] = z * (i + 1); } } });
+    }
     return `    ${r}: [${t.join(',')}],`;
-  }).join('\n');
+  });
+  const mowi = {}; W.forEach((w, i) => { if (MINY[i]) return; let m = 0.14; W.forEach((v, j) => { const o = MINY[j] === 'mowi' ? odl(w, v) : 9; if (o < m - 1e-6) { m = o; mowi[i] = j; } }); });      // ta sama głowa do 8° obok
+  return pola.join('\n') + '\nMOWI ' + JSON.stringify(mowi);
 }
 // Maska do import.js (MASKI.glowa): czerwona głowa, niebieska szyja.
 export function maskaGlowy() {
-  const c = document.createElement('canvas'); c.width = 1536; c.height = 512; const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 1536; c.height = 1152; const g = c.getContext('2d');
   WZOR.forEach((v, n) => {
     const b = rysujBryly(...glowaZPozy(v), 128, 128, 64, 60, 2), d = g.createImageData(128, 128);
     b.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, (n % 12) * 128, Math.floor(n / 12) * 128);
@@ -314,10 +324,10 @@ export function fullHD(cv, rodzaj) {
   return naTle(w);
 }
 
-// Wzór planszy „Głowa” do rysowania: jedna osoba, 48 głów (WZOR) na obrazie 1920 × 1080, 8 × 6 pól po 240 × 180.
+// Wzór planszy „Głowa” do rysowania: jedna osoba, 108 głów (WZOR) na obrazie 1920 × 1440 (4 : 3), 12 × 9 pól po 160 px.
 export function wzorGlowy(jakosc = 3) {
-  const w = document.createElement('canvas'), SK = 180 / 128; w.width = 1920; w.height = 1080; const g = w.getContext('2d');
-  WZOR.forEach((v, n) => g.drawImage(rysujBryly(...glowaZPozy(v, SK), 240, 180, 120, 60 * SK, jakosc), (n % 8) * 240, Math.floor(n / 8) * 180));
+  const w = document.createElement('canvas'), SK = 160 / 128; w.width = 1920; w.height = 1440; const g = w.getContext('2d');
+  WZOR.forEach((v, n) => g.drawImage(rysujBryly(...glowaZPozy(v, SK), 160, 160, 80, 60 * SK, jakosc), (n % 12) * 160, Math.floor(n / 12) * 160));
   return naTle(w);
 }
 
@@ -339,9 +349,10 @@ export function opisana(cv, rodzaj) {
     for (let i = 0; i < 24; i++) et(i % 6, Math.floor(i / 6), i < 18 ? `${i < 9 ? 'jazda' : 'pusty'} ${String((i % 9) * 22.5).replace('.', ',')}°` : i < 21 ? `zsiada ${i - 17}` : `wybuch ${i - 20}`);
     const kat = ['0° = do kamery', '90° = profil w lewo', '180° = od kamery'];
     rzad(0, 'Jazda 0–112,5°', kat); rzad(1, 'Jazda 135–180°, pusty 0–45°', kat); rzad(2, 'Pusty 67,5–180°', kat); rzad(3, 'Zsiada i wybuch', ['profil, po 3 klatki']);
-  } else if (GL) {
-    for (let y = 0; y < pl.rz; y++) { if (rodzaj === 'glowy') rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, rodzaj === 'glowa' ? WZOR[y * 12 + x].join(' ') : x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
+  } else if (rodzaj === 'glowy') {
+    for (let y = 0; y < pl.rz; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
   } else {
+    if (rodzaj === 'glowa') rodzaj = PP;                 // głowy leżą w tych samych polach co ciała
     const op = Array.from({ length: pl.rz }, () => new Set());
     for (const [n, z] of PO.uklad(rodzaj)) {
       const krotko = z.opis.split(/, | \(/)[0].replace('osuwa się i ', '');

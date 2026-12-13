@@ -16,7 +16,7 @@ const $ = (i) => document.getElementById(i);
 for (const [n, z] of Object.entries(ZESTAWY)) $("skora").add(new Option(z.nazwa, n));
 for (const [w, d] of Object.entries(POSTACIE.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, w));
 window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) => {
-  if (rodzaj === 'glowa' && tlo !== 'opis') return wzorGlowy(jakosc);      // wzór do rysowania, Full HD
+  if (rodzaj === 'glowa' && tlo !== 'opis') return wzorGlowy(jakosc);      // wzór do rysowania, 1920 × 1440
   const c = await plansza(rodzaj, skora, { glowa, jakosc, postep: (q) => { $('zapis').textContent = Math.round(q * 100) + '%'; } });
   return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : tlo === 'hd' ? fullHD(c, rodzaj) : c;
 };

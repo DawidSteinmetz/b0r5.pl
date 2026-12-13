@@ -6,7 +6,7 @@
 // narzedzia/postacie/index.html. Nowa postać nie wymaga żadnej zmiany w kodzie: wystarczą plansze i wpis w spisie.
 //
 // Plansza to 1536 × 1024 px („Podstawowa” 1536 × 1152). Siatka wynika z rodzaju planszy, więc kod nie zna współrzędnych klatek:
-//   ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; podstawowa: 12 × 9; pojazd: 6 × 4 pola po 256 px; glowa: 12 × 4 (wzór 8 × 6), pod spodem to samo bez szyi.
+//   ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; podstawowa: 12 × 9; pojazd: 6 × 4 pola po 256 px; glowa: 12 × 9 jak podstawowa, pod spodem to samo bez szyi.
 // Stojąca postać ma 96 px wysokości, stopy na y = 104 pola, środek ciała na x = 64. Skosy i profil patrzą w LEWO
 // (w prawo: odbicie). Postać bez własnej głowy ma w polu zieloną kulę; narzędzie wycina ją i zapisuje miejsce głowy.
 globalThis.POSTACIE = globalThis.POSTACIE || (() => {
@@ -14,7 +14,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     podstawowa: { nazwa: 'Podstawowa', kol: 12, rz: 9, pole: 128 },
     ruch: { nazwa: 'Ruch', kol: 12, rz: 8, pole: 128 }, czynnosci: { nazwa: 'Czynności', kol: 12, rz: 8, pole: 128 },
     walka: { nazwa: 'Walka', kol: 12, rz: 8, pole: 128 }, pojazd: { nazwa: 'Śmigacz', kol: 6, rz: 4, pole: 256 },
-    glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 }, glowa: { nazwa: 'Głowa, jedna osoba', kol: 12, rz: 4, pole: 128, wzor: [8, 6] },
+    glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 }, glowa: { nazwa: 'Głowa, jedna osoba', kol: 12, rz: 9, pole: 128 },
   };
   const WYS = 96, STOPY = 104, SRODEK = 64;              // px pola 128: wysokość stojącego, linia stóp, oś ciała
   const KULA = 8, GLOWA = 41;                            // promień zielonej kuli w polu postaci i czaszki w polu głowy
@@ -63,15 +63,15 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const SMIGACZ = { jazda: 0, pusty: 9, zsiada: 18, wybuch: 21 };
   const KIER3 = [0, 0, 1, 2, 2];                          // 5 kierunków → 3 (skosy do przodu i tyłu)
 
-  // Plansza „Głowa”: jedna osoba, 48 głów narysowanych wprost do póz ciała, każda z szyją biegnącą do barków. Dla każdego pola
-  // planszy postaci numer głowy + 1, ujemny: odbita, 0: pole puste. Liczy to tabelaGlow() z narzedzia/postacie/manekin.js.
+  // Plansza „Głowa”: jedna osoba, 108 głów, pole w pole jak „Podstawowa”: każda poza ma swoją, z szyją biegnącą do barków. Dla osobnych
+  // plansz numer najbliższej głowy + 1, ujemny: odbita, 0: pole puste. Liczy to tabelaGlow() z narzedzia/postacie/manekin.js.
   const GLOWA_POLA = {
-    podstawowa: [1,1,1,1,1,1,1,1,1,1,1,17,2,2,2,2,2,2,2,2,2,2,2,18,3,3,3,3,3,3,3,3,3,3,3,19,4,4,4,4,4,4,4,4,4,4,4,20,5,5,5,5,5,5,5,5,5,5,5,21,1,1,3,3,5,5,22,22,23,23,24,24,14,14,15,15,16,16,14,14,15,15,16,16,1,3,5,1,1,38,2,33,34,35,36,37,25,-25,26,27,28,29,30,31,32,-32,39,1],
-    ruch: [1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5,5,1,1,2,2,3,3,4,4,5,5,39,1,1,1,2,2,3,3,4,4,5,5,1,1,2,2,33,33,34,34,35,35,36,36,27,37],
-    czynnosci: [22,22,22,22,23,23,23,23,24,24,24,24,1,-38,1,38,3,3,3,43,5,-44,5,44,14,14,14,14,15,15,15,15,16,16,16,16,1,1,40,1,3,3,41,3,5,5,42,5,14,14,14,14,15,15,15,15,16,16,16,16,1,1,1,1,3,3,3,3,5,5,5,5,1,1,1,1,3,3,3,3,5,5,5,5,38,38,38,38,43,43,43,3,44,44,44,5],
-    walka: [1,1,2,2,3,3,4,4,5,5,25,-25,1,1,2,2,3,3,4,4,5,5,28,29,17,17,18,18,19,19,20,20,21,21,32,-32,22,22,22,22,23,23,23,23,24,24,24,24,14,14,14,14,15,15,15,15,16,16,16,16,1,1,1,1,3,3,3,3,5,5,5,5,1,1,1,39,3,3,3,3,5,5,5,5,2,45,45,45,46,46,46,47,47,47,48,48],
+    ruch: [1,1,1,1,1,1,1,1,1,1,1,1,13,13,13,13,13,13,13,13,13,13,13,13,25,25,25,25,25,25,25,25,25,25,25,25,37,37,37,37,37,37,37,37,37,37,37,37,49,49,49,49,49,49,49,49,49,49,49,49,9,9,21,21,33,33,45,45,57,57,107,9,61,-61,21,22,63,34,45,46,65,66,9,9,21,22,92,92,93,93,94,94,95,95,100,96],
+    czynnosci: [67,67,67,67,69,69,69,69,71,71,71,71,85,-90,85,90,86,35,86,63,87,66,87,-66,73,73,73,73,75,75,75,75,77,77,77,77,10,61,61,61,34,63,63,63,58,65,65,65,79,79,79,79,81,81,81,81,83,83,83,83,10,10,10,10,34,34,34,34,58,58,58,58,9,9,9,9,33,33,33,33,57,57,57,57,90,90,90,90,63,22,63,63,-66,-66,-66,-66],
+    walka: [10,10,22,22,34,34,46,46,58,58,97,-97,11,11,23,23,35,35,47,47,59,59,101,102,12,12,24,24,36,36,48,48,60,60,105,-105,79,67,67,67,81,69,69,69,83,71,71,71,73,73,73,73,75,75,75,75,77,77,77,77,9,9,9,9,33,33,33,33,57,57,57,57,9,9,11,107,33,33,35,35,57,57,59,59,21,21,21,21,21,21,21,21,21,21,21,63],
   };
-  const MOWI = { 0: 8, 1: 9, 2: 10, 13: 11, 14: 12 }, MRUGA = { 0: 5, 1: 6, 2: 7 };      // ta sama głowa z otwartymi ustami, z zamkniętymi oczami
+  const MOWI = { 0: 88, 1: 88, 2: 88, 3: 88, 4: 88, 5: 88, 6: 88, 7: 88, 8: 88, 9: 88, 10: 88, 24: 63, 25: 63, 26: 63, 27: 63, 28: 63, 29: 63, 30: 63, 31: 63, 32: 63, 33: 63, 34: 63, 60: 88, 72: 73, 74: 75, 78: 73, 79: 73, 80: 75, 81: 75, 84: 88, 85: 63, 87: 88, 107: 88 };
+  const CICHO = { 61: 60, 63: 62, 73: 72, 75: 74 };      // MOWI: to samo ustawienie głowy z otwartymi ustami, CICHO: z zamkniętymi
 
   // Plansza „Głowy” (osiem osób, pięć kierunków): pola, w których głowa nie jest prosto i trzeba ją obrócić: [pole, azymut, wysokość, przechył]. Liczy je ulozenia() z narzedzia/postacie/manekin.js.
   const GLOWY_POZ = {
@@ -162,10 +162,10 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     const gn = o.glowa || 'glowy_ludzie', gj = gl && obraz(gn, 'glowa');
     const mowi = o.mowi && Math.sin((o.t || 0) * 11 + (o.ziarno || 0)) > 0, mruga = !mowi && ((o.t || 0) + (o.ziarno || 0) * 3) % 4.3 < 0.13;
     const osoba = (bezSzyi) => {                         // plansza „Głowa”: szyja chowa się pod kołnierz, sama głowa leży na stroju
-      const v = GLOWA_POLA[pl]?.[n / 3]; if (!v || !gl[n + 2]) return;
-      let i = Math.abs(v) - 1; const q = gl[n + 2] / GLOWA; i = (mowi && MOWI[i]) || (mruga && MRUGA[i]) || i;
+      const v = pl === 'podstawowa' ? n / 3 + 1 : GLOWA_POLA[pl]?.[n / 3]; if (!v || !gl[n + 2]) return;
+      let i = Math.abs(v) - 1; const q = gl[n + 2] / GLOWA; i = (mowi ? MOWI[i] : CICHO[i]) ?? i;
       g.save(); g.translate(gl[n] - SRODEK, gl[n + 1] - STOPY); g.scale(v < 0 ? -q : q, q);
-      g.drawImage(gj, (i % 12) * P, (Math.floor(i / 12) + (bezSzyi ? 4 : 0)) * P, P, P, -64, -60, P, P); g.restore();
+      g.drawImage(gj, (i % 12) * P, (Math.floor(i / 12) + (bezSzyi ? PLANSZE.glowa.rz : 0)) * P, P, P, -64, -60, P, P); g.restore();
     };
     const glowa = () => {                                // plansza „Głowy”: osiem osób, jeden rząd to jedna
       if (!gl || !gl[n + 2]) return;

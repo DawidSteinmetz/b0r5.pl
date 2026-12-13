@@ -96,7 +96,7 @@ function przelicz() {
   $('stan').textContent = `${pl.nazwa}: ${w.pola} z ${w.razem} pól`; $('stan').className = w.uwagi.length ? 'zle' : 'ok';
   $('uwagi').replaceChildren(...w.uwagi.map(([, t]) => Object.assign(document.createElement('li'), { textContent: t })));
   PO.spis[TEST] = { wys: 1, glowa: pelna, plansze: { [rodzaj]: { img: w.plansza, g: w.g } } };
-  const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : doPoz(rodzaj) ? ['rozmawia', 'kuca', 'lezy', 'czolga', 'siedzi_stol', 'blat', 'ginie'].map((n) => new Option(PO.POZY[n].opis, n)) : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
+  const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : doPoz(rodzaj) ? PO.uklad('podstawowa').map(([n, z]) => new Option(z.opis, n)) : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
   $('lZ').hidden = !w.czesci;
   delete PO.spis[TEST + 'g']; delete PO.spis[TEST + 'd'];
   if (w.czesci) {                                        // podgląd: wgrywany strój składa się z części, każdą można zamienić na inną ze spisu

@@ -143,20 +143,20 @@ globalThis.IMPORT = (() => {
     return c;
   }
 
-  // Plansza Full HD (16 : 9): pola szersze niż wyższe. Każde pole osobno, bez rozciągania. Wzór „Głowa” ma inną siatkę niż plansza w grze.
+  // Plansza Full HD (16 : 9): pola szersze niż wyższe. Każde pole osobno, bez rozciągania.
   function zHD(obraz, pl, w0, h0) {
-    const R = pl.pole, c = plotno(SZER, wysPl(pl)), g = c.getContext('2d'), [wk, wr] = pl.wzor || [pl.kol, pl.rz], pw = w0 / wk, ph = h0 / wr, sw = Math.min(pw, ph); g.imageSmoothingQuality = 'high';
-    for (let n = 0; n < wk * wr; n++) g.drawImage(obraz, (n % wk) * pw + (pw - sw) / 2, Math.floor(n / wk) * ph + (ph - sw) / 2, sw, sw, (n % pl.kol) * R, Math.floor(n / pl.kol) * R, R, R);
+    const R = pl.pole, c = plotno(SZER, wysPl(pl)), g = c.getContext('2d'), pw = w0 / pl.kol, ph = h0 / pl.rz, sw = Math.min(pw, ph); g.imageSmoothingQuality = 'high';
+    for (let n = 0; n < pl.kol * pl.rz; n++) g.drawImage(obraz, (n % pl.kol) * pw + (pw - sw) / 2, Math.floor(n / pl.kol) * ph + (ph - sw) / 2, sw, sw, (n % pl.kol) * R, Math.floor(n / pl.kol) * R, R, R);
     return c;
   }
 
   // obraz: Image albo canvas. rodzaj: plansza z POSTACIE.PLANSZE. pelna: postać ma własną głowę.
   function plansza(obraz, rodzaj, pelna = true) {
-    const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), wz = globalThis.MIARY[rodzaj], uwagi = [];
+    const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, WYS = wysPl(pl), wz = globalThis.MIARY[rodzaj], uwagi = [], osoba = rodzaj === 'glowa'; if (osoba) pelna = true;
     let w0 = obraz.naturalWidth || obraz.width, h0 = obraz.naturalHeight || obraz.height;
-    const czysta = !pl.wzor && zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
+    const czysta = !osoba && zOpisowej(obraz, pl, w0, h0); if (czysta) { obraz = czysta; w0 = SZER; h0 = WYS; }
     if (!czysta && rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1) < 0.04) { obraz = zKwadratu(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; uwagi.push(['format', 'Kwadratowa plansza, 12 × 10: pominięty drugi rząd profilu, trzy kroki profilu i blat złożone z sąsiednich klatek.']); }
-    if (pl.wzor || !czysta && Math.abs(w0 / h0 / (16 / 9) - 1) < 0.04) { obraz = zHD(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; }
+    if (osoba || !czysta && Math.abs(w0 / h0 / (16 / 9) - 1) < 0.04) { obraz = zHD(obraz, pl, w0, h0); w0 = SZER; h0 = WYS; }
     // Pierwsza wersja „Podstawowej” miała 8 rzędów (3 : 2): trafia na górę, a pozy z dziewiątego rzędu dostają najbliższe zastępcze.
     const stara = rodzaj === 'podstawowa' && Math.abs(w0 / h0 - 1.5) < 0.06, DOL = stara ? 1024 : WYS;
     if (stara) uwagi.push(['format', 'Starsza plansza, 12 × 8: bez czołgania i podskoku. Zamiast nich będzie leżenie i postój.']);
@@ -194,7 +194,7 @@ globalThis.IMPORT = (() => {
     for (const [n, q] of pola.entries()) if (ma(q) && wz[n] && !zlane.has(n)) kand.push((wz[n][3] - wz[n][1]) / Math.max(1, q.y1 - q.y0));
     const skala = kand.length ? mediana(kand) : 1; if (skala < 0.6 || skala > 1.7) uwagi.push(['skala', `Postacie mają wysokość ${Math.round(100 / skala)}% wzorca. Przeskalowane, ale mogą być nieostre albo przycięte.`]);
 
-    const ksztalt = rodzaj === 'glowa' ? maski.glowa : null, wynik = plotno(SZER, WYS), o = wynik.getContext('2d'), glowy = new Array(pola.length * 3).fill(0), gotowe = new Set(); o.imageSmoothingQuality = 'high';
+    const ksztalt = osoba ? maski.glowa : null, wynik = plotno(SZER, WYS), o = wynik.getContext('2d'), glowy = new Array(pola.length * 3).fill(0), gotowe = new Set(); o.imageSmoothingQuality = 'high';
     for (const [n, q] of pola.entries()) {
       const m = wz[n], kx = (n % pl.kol) * R, ky = Math.floor(n / pl.kol) * R;
       if (!ma(q)) { if (m && ky < DOL) uwagi.push(['brak', `${opis(n)}: brak postaci.`, n]); continue; }
@@ -332,6 +332,7 @@ globalThis.IMPORT = (() => {
 
   // Która poza, kierunek i klatka leży w polu n.
   function gdzie(rodzaj, n) {
+    if (rodzaj === 'glowa') rodzaj = 'podstawowa';         // głowa leży w polu swojej pozy
     const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], x = n % pl.kol, y = Math.floor(n / pl.kol);
     for (const [nazwa, z] of PO.uklad(rodzaj)) {
       for (let q = 0; q < z.kier; q++) { const x0 = (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)), y0 = z.rz + (z.rzedami ? q : 0); if (y === y0 && x >= x0 && x < x0 + z.n) return { nazwa, z, q, i: x - x0, x0 }; }

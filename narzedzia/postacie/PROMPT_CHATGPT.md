@@ -49,24 +49,26 @@ STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired, natural skin, 
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 ```
 
-## Głowa: jedna osoba, wszystkie pozy
+## Głowa: jedna osoba, 12 × 9, każda poza ma swoją
 
-Wzór `assets/postacie/szablony/glowa-wzor.png`, Full HD 1920 × 1080 (16:9): 48 głów jednej osoby, 8 × 6, każda wyliczona z pozy ciała
-(kąt, przechył i szyja biegnąca do barków). W narzędziu plansza „Głowa, jedna osoba”, nazwa np. `glowa_pilot`. Zmieniaj tylko PERSON.
+Wzór `assets/postacie/szablony/glowa-wzor.png`, 1920 × 1440 (4:3): 108 głów jednej osoby. Układ ten sam co na planszy „Podstawowa”: głowa
+z rzędu 3, kolumny 5 należy do ciała z rzędu 3, kolumny 5 i ma jego kąt, przechył i szyję biegnącą do barków. Jedna taka plansza pasuje
+do każdego stroju. W narzędziu plansza „Głowa, jedna osoba”, nazwa np. `glowa_pilot`, płeć. Zmieniaj tylko PERSON.
 
 ```text
-Redraw the attached template. It shows ONE head with its neck 48 times, 8 columns × 6 rows, each time in a different position. Replace every mannequin head with the same single person.
+Redraw the attached template. It shows ONE head with its neck 108 times, 12 columns × 9 rows, each time in the position of a different body pose. Replace every mannequin head with the same single person.
 
 PERSON: [man, 35, short dark brown hair, light stubble]
 
 HOW TO READ THE TEMPLATE: black cap = hair, exactly where the hair is. Light area = face skin: nose, brows, eyes, ears and mouth mark where they must be. Blue stub = neck: paint it as bare skin.
-The neck shows where the body is. Many heads belong to people who are lying, crawling, crouching or falling, so they are tilted and the neck comes out sideways or behind. This is intended. Copy the tilt of every head and the direction, length and end point of every neck exactly.
+Rows 1–5 are five views: front, front three-quarter left, left profile, back three-quarter left, back. Inside a row, columns 1–8 are a walk cycle: the head turns, nods and tilts by a few degrees from frame to frame. Copy these small differences exactly, do not repeat one head, but keep face, hair and light the same so it does not flicker. Column 12 is a person lying down.
+Rows 6–9 are people talking, crouching, sitting, falling and crawling, so heads are tilted and the neck comes out sideways or behind. This is intended. Neighbouring heads that look alike still differ by a small nod or turn: keep it. Copy the tilt of every head and the direction, length and end point of every neck exactly.
 
 Do not straighten any head. Do not turn any head to face the viewer. Where the template shows only hair, paint only hair. Where the neck is hidden, leave it hidden.
-Expressions: columns 6–8 of row 1, columns 4–5 of row 5 and column 8 of row 6 have closed eyes. Columns 1–5 of row 2 have an open mouth. All others: eyes open, mouth closed, calm.
+Expressions: open mouth in row 6 columns 2 and 4, row 7 columns 2 and 4, row 8 column 5. Closed eyes in row 8 columns 11 and 12. All others: eyes open, mouth closed, calm.
 
-Same person, same hair, same colours, same head size in all 48. Do not add, remove, move or mirror anything.
-KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, position, size, angle and tilt of every head. No shoulders, collar, hat or helmet.
+Same person, same hair, same colours, same head size in all 108. Do not add, remove, move or mirror anything.
+KEEP EXACTLY: 4:3 landscape canvas, 12 columns × 9 rows, and the position, size, angle and tilt of every head. Heads never touch each other. No shoulders, collar, hat or helmet.
 STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired used-future, natural skin and real hair, soft light from above, crisp edges.
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid, text or logo.
 ```

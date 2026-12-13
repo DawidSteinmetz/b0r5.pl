@@ -140,6 +140,19 @@ function rekwizyty(z, L, R) {
   if (z.butelka !== undefined) { const a = z.butelka, d = [Math.sin(a) * 0.35, -Math.sin(a), Math.cos(a)], o = add(R, [1.8, 0, 0]); B.push(k(add(o, d, -4), add(o, d, 5), 2.5, 2.4, BURSZTYN), k(add(o, d, 6), add(o, d, 11), 1.2, 1.1, BURSZTYN)); }
   if (z.shaker) { const d = jed(roz(R, L)); B.push(k(add(L, d, -1.5), add(R, d, -1), 3.8, 3.4, MOSIADZ), k(add(R, d, -0.5), add(R, d, 4.5), 2.8, 1.5, MOSIADZ)); }
   if (z.taca) { const q = add(R, [1, 0, 3]); B.push(e(q, OS, [9.5, 9.5, 1.1], STAL)); for (const [a, b] of [[-3, -3], [3.5, 0], [-2.5, 4]]) B.push(k(add(q, [a, b, 1.5]), add(q, [a, b, 7]), 1.7, 2.1, SZKLO)); }
+  // Warsztat, straż, stół do gry. Drążek: od dłoni w stronę d, długość w px.
+  const CZERW = [186, 48, 36, 0.3], KARTA = [255, 252, 238, 0.35], NIEB = [58, 96, 168, 0.3], SWIATLO = [255, 240, 170, 0], drazek = (q, d, a, b, r, c) => k(add(q, d, a), add(q, d, b), r, r, c);
+  if (z.klucz) { const d = jed(z.klucz); B.push(drazek(R, d, -3, 12, 1.5, STAL), p(add(R, d, 14), OS, [3.2, 3.2, 2.6], 0.6, STAL)); }
+  if (z.mlotek) { const d = jed(z.mlotek), n = prost([1, 0, -0.3], d); B.push(drazek(R, d, -2, 10, 1, BURSZTYN), k(add(add(R, d, 10.5), n, -3), add(add(R, d, 10.5), n, 4), 2.1, 2.1, STAL)); }
+  if (z.palnik !== undefined) { const d = jed([1, 0, -0.55]); B.push(drazek(R, d, -2, 9, 1.3, MOSIADZ)); if (z.palnik) B.push(e(add(R, d, 12), OS, [2.2, 2.2, 2.2].map((v) => v * z.palnik), [255, 252, 225, 0], 1), e(add(R, d, 12.5), OS, [3.6, 3.6, 2.6].map((v) => v * z.palnik), [255, 190, 70, 0], 1)); }
+  if (z.latarka) { const d = jed(z.latarka); B.push(drazek(R, d, -2, 6, 1.6, CZARNY), e(add(R, d, 7.5), OS, [1.9, 1.9, 1.9], SWIATLO, 1)); }
+  if (z.wiertarka) { const d = [1, 0, 0]; B.push(k(add(R, [-1, -1, 2]), add(R, [8, -1, 2]), 2.8, 2.4, MOSIADZ), k(add(R, [8, -1, 2]), add(R, [15, -1, 2]), 0.9, 0.7, STAL)); }
+  if (z.skrzynka) { const q = z.skrzynka; B.push(p(add(q, [0, 0, -6]), OS, [8, 3.6, 4], 0.8, CZERW), k(add(q, [-4, 0, -1]), add(q, [4, 0, -1]), 0.9, 0.9, STAL)); }
+  if (z.karta) { const q = wD(z.karta); B.push(p(add(q, [2, 0, 3]), [[1, 0, 0.3], [0, 1, 0], [-0.3, 0, 1]], [0.6, 3.2, 4.3], 0.3, KARTA)); }
+  if (z.palka) { const d = jed(z.palka); B.push(drazek(R, d, -3, 3, 1.5, CZARNY), drazek(R, d, 4, 15, 1.8, MOSIADZ)); }
+  if (z.talia) B.push(p(add(L, [1.5, 1.5, 2]), OS, [2.8, 3.8, 2.2], 0.3, KARTA));
+  if (z.wachlarz) for (let i = -2; i <= 2; i++) { const a = i * 0.32 * z.wachlarz; B.push(p(add(add(L, [2.5 + i * 0.12, 0, 1]), [0, Math.sin(a), Math.cos(a)], 4.5), [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]], [0.4, 2.5, 5], 0.2, i % 2 ? [206, 70, 58, 0.1] : KARTA)); }
+  for (const [q, n] of z.zetony || []) for (let i = 0; i < n; i++) B.push(e(add(q, [0, 0, i * 1.9]), OS, [3.4, 3.4, 1.2], [CZERW, KARTA, NIEB][i % 3]));
   if (z.granat) B.push(kula(add(R, [1.5, 0, 2.6]), 2.8, METAL));
   if (z.lopata) {
     const [a, b] = z.lopata, d = jed(roz(b, a)), kon = add(b, d, 13), n = prost([1, 0, 0.4], d);
@@ -257,7 +270,7 @@ const wid = ({ s, kat }) => ({ O: osieGlowy(s, KARK).map((v) => doWidoku(v, kat,
 const odl = (a, b) => Math.max(ac((a.O.reduce((q, v, i) => q + dot(v, b.O[i]), 0) - 1) / 2), ac(dot(a.k, b.k)) * 0.6);      // różnica ustawień w radianach
 export function tabelaGlow() {
   const lustro = ({ O: [F, R, U], k: w }) => ({ O: [[-F[0], F[1], F[2]], [R[0], -R[1], -R[2]], [-U[0], U[1], U[2]]], k: [-w[0], w[1], w[2]] }), W = WZOR.map(([r, p]) => wid(ukladGlowy(r, p)));
-  const pola = ['ruch', 'czynnosci', 'walka', 'bezczynnosc', 'praca_barman'].map((r) => {
+  const pola = ['ruch', 'czynnosci', 'walka', ...Object.keys(globalThis.POSTACIE.PLANSZE).filter((p) => p === 'bezczynnosc' || p.startsWith('praca_'))].map((r) => {
     const t = new Array(globalThis.POSTACIE.PLANSZE[r].rz * 12).fill(0);
     for (const u of ukladyGlow(r)) {
       const c = wid(u), ginie = u.n.startsWith('ginie'); let m = 9;

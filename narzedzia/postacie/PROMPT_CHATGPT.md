@@ -97,7 +97,7 @@ Opisy póz (leży, kuca, klatki marszu) celowo pominięte: ChatGPT układał z n
 ## Zawód: trzy plansze w jednym czacie
 
 1. Strój na wzorze `podstawowa-mezczyzna.png`, jak każdy inny.
-2. Praca: załącz `praca-barman.png` i gotową planszę z punktu 1.
+2. Praca: załącz `praca-barman.png` (albo `praca-mechanik.png`, `praca-ochrona.png`, `praca-krupier.png`) i gotową planszę z punktu 1.
 3. Bezczynność: załącz `bezczynnosc.png` i gotową planszę z punktu 1.
 
 > Image 1 is a pose template, image 2 is the finished outfit. Repaint image 1 so that every figure wears exactly the outfit from image 2:

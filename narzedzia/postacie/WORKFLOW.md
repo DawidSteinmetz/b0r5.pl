@@ -130,7 +130,7 @@ Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Mas
   obu płci. Rozpoznaje je `ZAWODY` w `sledztwa_scena.js` po opisie postaci; zawód bez stroju wygląda po staremu.
 - Plansze zawodu: obok „Podstawowej” strój może mieć „Bezczynność” (wspólny wzór dla wszystkich zawodów) i własną „Praca: …”.
   Każda to 9 czynności w rzędach, 4 klatki × 3 kierunki; kolejność klatek i tempo podaje `ZAWODOWE` w `postacie.js`. Grę klatek wybiera
-  `POSTACIE.zajecie`: przy ladzie albo stole głównie praca, poza nimi bezczynność, pomiędzy zwykła poza. Strój bez tych plansz stoi jak dotąd.
+  `POSTACIE.zajecie`: przy ladzie albo stole głównie praca (mechanik i ochrona wszędzie, `WSZEDZIE`), poza nimi bezczynność, pomiędzy zwykła poza. Strój bez tych plansz stoi jak dotąd.
 - Nowy zawód: wiersz w `PLANSZE` i `ZAWODOWE` (`praca_<zawód>`), 9 póz w `pozy.js`, rekwizyty w `manekin.js` (`rekwizyty`), nazwa planszy w
   `tabelaGlow`, a potem ze strony `szablony.html` nowe wzory, miary, maska i tabele głów (`GLOWA_POLA`, `GLOWY_POZ`).
 - Śledztwa wybierają strój w `arkuszKontaktu`. Postać ze spisu o tej samej nazwie (np. `barman`) zastępuje stary arkusz z

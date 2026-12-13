@@ -66,6 +66,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_brunet/glowa.webp","v":1},
     },
   },
+  "glowa_lysy_siwy": {
+    wys: 1, glowa: true, plec: "m",
+    plansze: {
+      glowa: {"plik":"glowa_lysy_siwy/glowa.webp","v":1},
+    },
+  },
   "glowa_ruda": {
     wys: 1, glowa: true, plec: "k",
     plansze: {

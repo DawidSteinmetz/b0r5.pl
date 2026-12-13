@@ -48,3 +48,22 @@ KEEP EXACTLY: 3:2 canvas, 12 columns × 8 rows, 96 heads, and the position, size
 STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired, natural skin, soft light from above, crisp edges.
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 ```
+
+## Głowy do póz (leżenie, klękanie, padanie)
+
+Te same osoby widziane z góry i od dołu. Dołącz **dwa obrazy w tej kolejności**: `assets/postacie/szablony/glowy-pozy.png` (ustawienie głów)
+i `assets/postacie/szablony/glowy-osoby.png` (kto jest kim). Obraz poziomy 3:2. W narzędziu plansza „Głowy do póz”, nazwa `glowy_ludzie`.
+Obrotu głowy nie rysuje się: gra sama obraca ją do ciała. Bez tej planszy gra obraca zwykłe głowy.
+
+```text
+Two images are attached. IMAGE 1 is a pose template: grey mannequin heads seen from unusual camera angles. IMAGE 2 shows 8 people, one per row.
+Redraw IMAGE 1 with the people from IMAGE 2: row 1 of IMAGE 1 is the person in row 1 of IMAGE 2, and so on for all 8 rows. Same faces, hair, beards, skin and colours as in IMAGE 2.
+
+Use IMAGE 1 only for angle, size and position. Columns 1–5, camera HIGH ABOVE the head, crown of the hair clearly visible: front, front three-quarter left, left profile, back three-quarter left, back. Columns 6–10, camera BELOW the head, underside of the chin or the nape visible: the same five directions. Column 11: almost straight down on the top of the head, only hair, tip of the nose at the bottom. Column 12: same as column 3, eyes closed.
+
+Do not turn the heads back to a normal eye-level view. Do not tilt them sideways. Eyes open except column 12, mouths closed.
+
+KEEP EXACTLY: 3:2 canvas, 12 columns × 8 rows, 96 heads, and the position, size and camera angle of every head from IMAGE 1. Keep the short neck. No shoulders, collar, hat or helmet.
+STYLE: exactly like IMAGE 2, realistic pre-rendered 3D game sprite, soft light from above, crisp edges.
+BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
+```

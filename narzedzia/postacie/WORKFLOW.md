@@ -43,6 +43,7 @@ zmieniają: hełmy, droidy, Gand, postacie jedyne.
 | Walka | `walka-bez-glowy.png` | `walka-z-glowa.png` | `walka-opis.png` |
 | Śmigacz | | `pojazd.png` | `pojazd-opis.png` |
 | Głowy | | `glowy.png` | `glowy-opis.png` |
+| Głowy do póz | | `glowy-pozy.png` | `glowy-pozy-opis.png` |
 
 Generatorowi najlepiej dać czystą planszę: wynik jest większy i ma ostrzejszy brzeg. Plansza przerysowana z wersji `*-opis.png` też
 przejdzie, narzędzie samo odetnie tytuł, podpisy, linię stóp i szare tło (wyjątek: „Głowy”, tam podpis zasłania szyję).
@@ -132,7 +133,7 @@ Nowy zestaw: wpis w `zestawy.js`, a potem szablon ze strony `szablony.html`. Mas
 - Pola „Podstawowej” opisuje `PODSTAWOWA` w `postacie.js`. `POSTACIE.uklad(plansza)` daje pozy leżące na planszy.
 
 **Nowa poza w całej grze:** wiersz w `POZY`, ustawienie szkieletu w `narzedzia/postacie/pozy.js`, potem szablony od nowa
-(`szablony.html`) i miary w `miary.js` (funkcja `miary` na tej samej stronie).
+(`szablony.html`), miary w `miary.js` (funkcja `miary` na tej samej stronie) i tabela `GLOWY_POZ` w `postacie.js` (funkcja `ulozenia`).
 Marsz i czołganie (`marsz: true`) biorą klatkę z przebytej drogi, reszta z czasu. Czołganie leży na „Walce” w rzędach 1–3,
 kolumny 11–12, więc wolnych pól już tam nie ma. W Desancie czołga się ten, kto będzie leżał za osłoną (`czolgaSie`).
 

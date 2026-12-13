@@ -1,7 +1,7 @@
 // Manekin 3D: rysuje całe plansze postaci (każda poza z POSTACIE.POZY w każdym kierunku). Z niego są szablony dla grafika
 // i generatora obrazów (assets/postacie/szablony) oraz gotowe postacie domyślne (assets/postacie/szturmowiec, cywil).
 // Pozy: pozy.js. Rysowanie brył: bryly.js. Stroje: PAL i bryly() poniżej.
-import { add, roz, dot, krz, dlug, jed, mix, prost, k, kula, p, e, rysujBryly, CE, SKALA } from './bryly.js';
+import { add, roz, dot, krz, dlug, jed, mix, prost, k, kula, p, e, rysujBryly, doWidoku, CE, SKALA } from './bryly.js';
 import { poza, JEZDZIEC, ZSIADA } from './pozy.js';
 import { ZESTAWY } from './zestawy.js';
 
@@ -27,6 +27,8 @@ const PAL = {
 const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 0, 0];
 const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
+// Osie głowy [przód, prawo, góra]: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
+export function osieGlowy(z) { const kr = jed(z.kreg), tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * 0.75)), gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
 // skora: manekin | cywil | oficer | szturmowiec | nazwa z zestawy.js. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
 export function bryly(z, skora, glowa = 'pelna') {
   const B = [], P = PAL[skora], kr = jed(z.kreg);
@@ -34,8 +36,7 @@ export function bryly(z, skora, glowa = 'pelna') {
   const O = [pr, bR, kr], Oh = [hp, hR, kr], T = (f, r, u) => add(add(add(z.mied, pr, f), bR, r), kr, u);
   const noga = [0, 1].map((i) => { const b = add(z.mied, hR, i ? BIODRO : -BIODRO); return [b, ...staw(b, z.st[i], UDO, GOLEN, z.kol[i])]; });
   const reka = [0, 1].map((i) => { const b = T(0, i ? BARK : -BARK, TULOW - 3); return [b, ...staw(b, z.dlon[i], RAMIE, PRZEDR, z.lok[i])]; });
-  // Głowa: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
-  const tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * 0.75)), gF = prost(tw, gU), gR = krz(gU, gF), Og = [gF, gR, gU];
+  const Og = osieGlowy(z), [gF, gR, gU] = Og;
   const szyja = T(0.5, 0, TULOW + 1.5), G = add(add(szyja, gU, 7.6), gF, 1), g3 = (f, r, u) => add(add(add(G, gF, f), gR, r), gU, u);
   const odc = (a, b, x, y) => [mix(a, b, x), mix(a, b, y)];
   if (skora === 'manekin') {
@@ -207,6 +208,28 @@ export function brylyGlowy(w, kol, manekin) {
   return B;
 }
 
+// Głowa widziana z azymutu az i wysokości el (POSTACIE.WIDOKI): pochylona ku kamerze wokół środka czaszki. Zwraca [bryły, kąt].
+export function glowaZ(w, [az, el, oczy], manekin) {
+  const D = Math.PI / 180, kat = Math.PI / 2 + az * D, d = (el - 25) * D, cx = Math.sin(kat), cy = Math.cos(kat), C = Math.cos(d), S = Math.sin(d);
+  const ob = ([x, y, z]) => { const a = x * cx + y * cy, b = a * C + z * S - a; return [x + cx * b, y + cy * b, z * C - a * S]; };
+  const pt = (v) => add(ob([v[0], v[1], v[2] - WYS_GLOWY]), [0, 0, WYS_GLOWY]);
+  return [brylyGlowy(w, oczy ? 10 : 0, manekin).map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b) } : { ...b, c: pt(b.c), o: b.o.map(ob) })), kat];
+}
+// Ułożenie głowy w każdym polu planszy do POSTACIE.GLOWY_POZ: [pole, azymut, wysokość kamery, przechył] w stopniach, tylko tam,
+// gdzie zwykły widok głowy nie pasuje. Wynik wkleja się do js/rdzen/postacie.js (funkcja ulozenia w szablony.html).
+export function ulozenia(rodzaj) {
+  const PO = globalThis.POSTACIE, D = 180 / Math.PI, l = [];
+  for (const [n, z] of PO.uklad(rodzaj)) for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
+    const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0, f = z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n];
+    const [F, R, U] = osieGlowy(poza(n, ...f, false)).map((v) => doWidoku(v, Math.PI / 2 + kier * Math.PI / 4, 1));
+    const w = [Math.atan2(-R[2], F[2]) * D, Math.asin(U[2]) * D, Math.atan2(U[0], -U[1]) * D].map(Math.round);
+    const pole = (z.rz + (z.rzedami ? q : 0)) * 12 + (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i;
+    const k5 = z.kier === 1 ? 0 : kier, az = Math.abs((w[0] - k5 * 45 + 540) % 360 - 180);
+    if (az > 22 || Math.abs(w[1] - 25) > 12 || Math.abs(w[2]) > 8) l.push(pole, ...w);
+  }
+  return l;
+}
+
 // ---------- Plansze ----------
 // Śmigacz na środku pola: dziób i rufa równo od brzegów.
 const PRZESUN = -21, przesun = (B) => B.map((b) => (b.t === 'k' ? { ...b, a: add(b.a, [PRZESUN, 0, 0]), b: add(b.b, [PRZESUN, 0, 0]) } : { ...b, c: add(b.c, [PRZESUN, 0, 0]) }));
@@ -217,6 +240,7 @@ export async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora ===
   cv.width = 1536; cv.height = pl.rz * pl.pole; cv.klasy = new Uint8Array(1536 * cv.height); const g = cv.getContext('2d');
   if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
   else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
+  else if (rodzaj === 'glowy_poz') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(...glowaZ(w, PO.WIDOKI[i + 5], skora === 'manekin'), 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
   else for (const [n, z] of PO.uklad(rodzaj)) {
     for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
       const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;                                              // jeden widok: śmierć skosem, reszta przodem
@@ -241,14 +265,14 @@ export function naTle(cv, tlo = [255, 0, 255]) {
 // Wersja opisana dla człowieka: siatka, linia stóp, nazwy póz i kierunków.
 const K5 = ['przodem', 'skos przodem', 'profil', 'skos tyłem', 'tyłem'], K3 = ['przodem', 'profil', 'tyłem'], PISMO = 'system-ui, sans-serif';
 export function opisana(cv, rodzaj) {
-  const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, LEW = 270, GORA = 64, w = document.createElement('canvas');
+  const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, GL = rodzaj.startsWith('glowy'), LEW = 270, GORA = 64, w = document.createElement('canvas');
   w.width = 1536 + LEW; w.height = cv.height + GORA; const g = w.getContext('2d');
   g.fillStyle = '#1b2027'; g.fillRect(0, 0, w.width, w.height); g.fillStyle = '#fff'; g.font = `700 24px ${PISMO}`; const tyt = `Plansza „${pl.nazwa}”`, OPX = Math.max(LEW, 32 + g.measureText(tyt).width); g.fillText(tyt, 16, 40);
   g.font = `15px ${PISMO}`; g.fillStyle = '#b8c4d0';
-  g.fillText(`1536 × ${cv.height} px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${rodzaj === 'glowy' ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (rodzaj === 'glowy' ? '' : ' · żółta linia: stopy na ziemi'), OPX, 40);
+  g.fillText(`1536 × ${cv.height} px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${GL ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (GL ? '' : ' · żółta linia: stopy na ziemi'), OPX, 40);
   g.save(); g.translate(LEW, GORA);
   for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) { g.fillStyle = (x + y) % 2 ? '#39424d' : '#313944'; g.fillRect(x * R, y * R, R, R); }
-  if (rodzaj !== 'glowy') { g.fillStyle = 'rgba(255,210,80,.45)'; for (let y = 0; y < pl.rz; y++) g.fillRect(0, y * R + (rodzaj === 'pojazd' ? PO.POJAZD.stopy : PO.STOPY), 1536, 1); }
+  if (!GL) { g.fillStyle = 'rgba(255,210,80,.45)'; for (let y = 0; y < pl.rz; y++) g.fillRect(0, y * R + (rodzaj === 'pojazd' ? PO.POJAZD.stopy : PO.STOPY), 1536, 1); }
   g.drawImage(cv, 0, 0);
   const et = (x, y, t) => { g.font = `12px ${PISMO}`; const s = g.measureText(t).width + 8; g.fillStyle = 'rgba(10,14,18,.8)'; g.fillRect(x * R + 2, (y + 1) * R - 19, s, 17); g.fillStyle = '#ffd250'; g.fillText(t, x * R + 6, (y + 1) * R - 6); };
   const rzad = (y, t, op) => { const s = y * R + R / 2 - 8; g.fillStyle = '#fff'; g.font = `700 16px ${PISMO}`; g.fillText(t, 16 - LEW, s); g.fillStyle = '#9fb0c0'; g.font = `13px ${PISMO}`; op.forEach((q, i) => g.fillText(q, 16 - LEW, s + 20 + i * 17)); };
@@ -256,8 +280,8 @@ export function opisana(cv, rodzaj) {
     for (let i = 0; i < 24; i++) et(i % 6, Math.floor(i / 6), i < 18 ? `${i < 9 ? 'jazda' : 'pusty'} ${String((i % 9) * 22.5).replace('.', ',')}°` : i < 21 ? `zsiada ${i - 17}` : `wybuch ${i - 20}`);
     const kat = ['0° = do kamery', '90° = profil w lewo', '180° = od kamery'];
     rzad(0, 'Jazda 0–112,5°', kat); rzad(1, 'Jazda 135–180°, pusty 0–45°', kat); rzad(2, 'Pusty 67,5–180°', kat); rzad(3, 'Zsiada i wybuch', ['profil, po 3 klatki']);
-  } else if (rodzaj === 'glowy') {
-    for (let y = 0; y < 8; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
+  } else if (GL) {
+    for (let y = 0; y < 8; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, rodzaj === 'glowy_poz' ? (x < 10 ? (x < 5 ? 'z góry, ' : 'od dołu, ') + K5[x % 5].replace('skos ', 'sk. ') : x === 10 ? 'czubek głowy' : 'z góry, nie żyje') : x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
   } else {
     const op = Array.from({ length: pl.rz }, () => new Set());
     for (const [n, z] of PO.uklad(rodzaj)) {

@@ -75,7 +75,7 @@ async function wczytaj(plik) {
 }
 let zrodlo = null;
 const ustawienia = () => ['rodzaj', 'glowa', 'stroj'].map((i) => $(i).value).join();
-const dzielony = (rodzaj) => $('stroj').value === 'dwa' && rodzaj !== 'glowy' && rodzaj !== 'pojazd';
+const samaGlowa = (rodzaj) => rodzaj.startsWith('glowy'), dzielony = (rodzaj) => $('stroj').value === 'dwa' && !samaGlowa(rodzaj) && rodzaj !== 'pojazd';
 function ktory() {                                       // nazwa do rysowania w podglądzie
   if (!w.czesci) return TEST; const p = $('para').value, s = PO.spis[p]; return s ? (s.warstwa === 'gora' ? p + '+' + TEST + 'd' : TEST + 'g+' + p) : TEST + 'g+' + TEST + 'd';
 }
@@ -95,8 +95,8 @@ function przelicz() {
   if (w.g) { g.strokeStyle = '#00ff66'; g.lineWidth = 1.5; for (let n = 0; n < w.g.length / 3; n++) if (w.g[n * 3 + 2]) { g.beginPath(); g.arc((n % pl.kol) * pl.pole + w.g[n * 3], Math.floor(n / pl.kol) * pl.pole + w.g[n * 3 + 1], w.g[n * 3 + 2], 0, 7); g.stroke(); } }
   $('stan').textContent = `${pl.nazwa}: ${w.pola} z ${w.razem} pól`; $('stan').className = w.uwagi.length ? 'zle' : 'ok';
   $('uwagi').replaceChildren(...w.uwagi.map(([, t]) => Object.assign(document.createElement('li'), { textContent: t })));
-  PO.spis[TEST] = { wys: 1, glowa: pelna, plansze: { [rodzaj]: { img: w.plansza, g: w.g } } };
-  const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
+  PO.spis[TEST] = { wys: 1, glowa: pelna, plansze: { ...(rodzaj === 'glowy_poz' ? { glowy: (PO.spis[nazwaOk()] || PO.spis.glowy_ludzie)?.plansze.glowy } : {}), [rodzaj]: { img: w.plansza, g: w.g } } };
+  const pz = $('poza'), b = pz.value; pz.replaceChildren(...(rodzaj === 'pojazd' ? [new Option('jazda', 'jazda'), new Option('pusty', 'pusty'), new Option('zsiada', 'zsiada'), new Option('wybuch', 'wybuch')] : rodzaj === 'glowy' ? [new Option('mówi', 'mowi')] : rodzaj === 'glowy_poz' ? ['lezy', 'czolga', 'kuca', 'siedzi_stol', 'blat', 'ginie'].map((n) => new Option(PO.POZY[n].opis, n)) : [...w.pozy.keys()].map((n) => new Option(PO.POZY[n].opis, n))));
   $('lZ').hidden = !w.czesci;
   delete PO.spis[TEST + 'g']; delete PO.spis[TEST + 'd'];
   if (w.czesci) {                                        // podgląd: wgrywany strój składa się z części, każdą można zamienić na inną ze spisu
@@ -105,7 +105,7 @@ function przelicz() {
     pr.replaceChildren(new Option('własne', ''), ...l.map(([n, s]) => new Option(`${s.warstwa === 'gora' ? 'góra' : 'dół'}: ${n}`, n))); if ([...pr.options].some((q) => q.value === st)) pr.value = st;
   }
   if ([...pz.options].some((q) => q.value === b)) pz.value = b;
-  spisPokaz(); if (rodzaj === 'glowy') $('czyjaGlowa').value = TEST; $('po').hidden = false; $('zapisano').textContent = '';
+  spisPokaz(); if (samaGlowa(rodzaj)) $('czyjaGlowa').value = TEST; $('po').hidden = false; $('zapisano').textContent = '';
 }
 function klatka(t) {
   requestAnimationFrame(klatka); if (!w || $('po').hidden) return; t /= 1000;
@@ -113,7 +113,7 @@ function klatka(t) {
   const raz = PO.POZY[poza]?.raz, o = { poza, faza: t * 6.5, t: raz ? t % 2.2 : t, glowa: gl, wariant: wr, mowi: poza === 'rozmawia' };
   const jeden = (x, y, h, k) => {
     if (w.rodzaj === 'pojazd') PO.rysujPojazd(g, x, y, h, TEST, { kat: k, jezdziec: poza === 'jazda', stan: poza, klatka: (t * 3) % 3 });
-    else if (w.rodzaj === 'glowy') PO.rysuj(g, x, y, h, 'cywil', { ...o, poza: 'rozmawia', glowa: TEST, mowi: true, kat: k }); else PO.rysuj(g, x, y, h, ktory(), { ...o, kat: k });
+    else if (w.rodzaj === 'glowy') PO.rysuj(g, x, y, h, 'cywil', { ...o, poza: 'rozmawia', glowa: TEST, mowi: true, kat: k }); else if (w.rodzaj === 'glowy_poz') PO.rysuj(g, x, y, h, PO.zestaw(0, 'm'), { ...o, glowa: TEST, kat: k }); else PO.rysuj(g, x, y, h, ktory(), { ...o, kat: k });
   };
   const K = Math.PI / 4, poj = w.rodzaj === 'pojazd'; for (let i = 0; i < 8; i++) jeden(95 + (i % 4) * 176, 180 + Math.floor(i / 4) * 200, poj ? 70 : 144, Math.PI / 2 + i * K);
   for (let i = 0; i < 8; i++) jeden(60 + i * 86, 500, 36, Math.PI / 2 + i * K + (poj ? t * 0.5 : 0));
@@ -127,7 +127,7 @@ async function pliki() {
   const n = n0.replace(/_(gora|dol)$/, ''); if (!n) { $('zapisano').textContent = 'Wpisz nazwę postaci.'; $('nazwa').focus(); return null; }
   for (const [kto, c, warstwa] of w.czesci ? [[n + '_gora', w.czesci.gora, 'gora'], [n + '_dol', w.czesci.dol, 'dol']] : [[n, w.plansza, '']]) {
     const b = await webp(c); if (!b || b.type !== 'image/webp') { $('zapisano').textContent = 'Ta przeglądarka nie zapisuje WebP. Użyj Chrome albo Edge.'; return null; }
-    const s = PO.spis[kto] || { plansze: {} }, plik = `${kto}/${w.rodzaj}.webp`, st = s.plansze[w.rodzaj]; s.wys = Number($('wys').value) || 1; if (w.rodzaj !== 'glowy' && w.rodzaj !== 'pojazd') s.glowa = warstwa === 'dol' ? false : w.pelna;
+    const s = PO.spis[kto] || { plansze: {} }, plik = `${kto}/${w.rodzaj}.webp`, st = s.plansze[w.rodzaj]; s.wys = Number($('wys').value) || 1; if (!samaGlowa(w.rodzaj) && w.rodzaj !== 'pojazd') s.glowa = warstwa === 'dol' ? false : w.pelna;
     if (warstwa || $('dla').value) for (const k of ['plec', 'dla']) if ($(k).value) s[k] = $(k).value; else delete s[k];
     if (warstwa) { s.warstwa = warstwa; if (s.szkic && w.rodzaj === 'podstawowa') { for (const k of s.szkic) delete s.plansze[k]; delete s.szkic; } if (s.szkic) { s.szkic = s.szkic.filter((k) => k !== w.rodzaj); if (!s.szkic.length) delete s.szkic; } }       // prawdziwy rysunek zastępuje szkic, plansza po planszy
     s.plansze[w.rodzaj] = { plik, v: (st?.v || 0) + 1, ...(w.g && warstwa !== 'dol' ? { g: w.g } : {}) }; PO.dodaj({ [kto]: s }); l.push({ n: kto, plik, b, rodzaj: w.rodzaj });

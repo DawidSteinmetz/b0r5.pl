@@ -22,7 +22,7 @@ export const kula = (a, r, kol, sw) => k(a, a, r, r, kol, sw);
 export const p = (c, o, h, r, kol, sw) => ({ t: 'p', c, o, h, r, kol, sw });
 export const e = (c, o, h, kol, sw) => ({ t: 'e', c, o, h, kol, sw });
 
-function doWidoku(v, kat, skala) {                       // → [x w prawo, y w dół, z do kamery]
+export function doWidoku(v, kat, skala) {                       // → [x w prawo, y w dół, z do kamery]
   const c = Math.cos(kat), s = Math.sin(kat), X = (v[0] * c - v[1] * s) * skala, Y = (v[0] * s + v[1] * c) * skala, Z = v[2] * skala;
   return [X, Y * SE - Z * CE, Y * CE + Z * SE];
 }

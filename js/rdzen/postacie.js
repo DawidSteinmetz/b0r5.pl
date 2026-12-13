@@ -6,7 +6,7 @@
 // narzedzia/postacie/index.html. Nowa postać nie wymaga żadnej zmiany w kodzie: wystarczą plansze i wpis w spisie.
 //
 // Plansza to 1536 × 1024 px („Podstawowa” 1536 × 1152). Siatka wynika z rodzaju planszy, więc kod nie zna współrzędnych klatek:
-//   ruch, czynnosci, walka, glowy: 12 × 8 pól po 128 px; podstawowa: 12 × 9; pojazd: 6 × 4 pola po 256 px.
+//   ruch, czynnosci, walka, glowy, glowy_poz: 12 × 8 pól po 128 px; podstawowa: 12 × 9; pojazd: 6 × 4 pola po 256 px.
 // Stojąca postać ma 96 px wysokości, stopy na y = 104 pola, środek ciała na x = 64. Skosy i profil patrzą w LEWO
 // (w prawo: odbicie). Postać bez własnej głowy ma w polu zieloną kulę; narzędzie wycina ją i zapisuje miejsce głowy.
 globalThis.POSTACIE = globalThis.POSTACIE || (() => {
@@ -14,7 +14,7 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     podstawowa: { nazwa: 'Podstawowa', kol: 12, rz: 9, pole: 128 },
     ruch: { nazwa: 'Ruch', kol: 12, rz: 8, pole: 128 }, czynnosci: { nazwa: 'Czynności', kol: 12, rz: 8, pole: 128 },
     walka: { nazwa: 'Walka', kol: 12, rz: 8, pole: 128 }, pojazd: { nazwa: 'Śmigacz', kol: 6, rz: 4, pole: 256 },
-    glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 },
+    glowy: { nazwa: 'Głowy', kol: 12, rz: 8, pole: 128 }, glowy_poz: { nazwa: 'Głowy do póz', kol: 12, rz: 8, pole: 128 },
   };
   const WYS = 96, STOPY = 104, SRODEK = 64;              // px pola 128: wysokość stojącego, linia stóp, oś ciała
   const KULA = 8, GLOWA = 41;                            // promień zielonej kuli w polu postaci i czaszki w polu głowy
@@ -62,6 +62,36 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   // Śmigacz: 9 kierunków co 22,5° od „do kamery” przez lewo do „od kamery”; druga strona to odbicie, razem 16.
   const SMIGACZ = { jazda: 0, pusty: 9, zsiada: 18, wybuch: 21 };
   const KIER3 = [0, 0, 1, 2, 2];                          // 5 kierunków → 3 (skosy do przodu i tyłu)
+
+  // Widoki głowy [azymut, wysokość kamery nad głową] w stopniach: 0–4 plansza „Głowy”, od 5 kolumny planszy „Głowy do póz” (ta sama
+  // osoba w tym samym wierszu): pięć kierunków z góry, pięć od dołu, czubek głowy i profil z góry z zamkniętymi oczami.
+  const WIDOKI = [25, 50, -20].flatMap((el) => [0, 45, 90, 135, 180].map((az) => [az, el])).concat([[0, 80], [90, 50, true]]);
+  // Pola, w których głowa nie jest prosto: [pole, azymut, wysokość, przechył]. Liczy je ulozenia() z narzedzia/postacie/manekin.js.
+  const GLOWY_POZ = {
+    podstawowa: [11,0,66,0,23,72,48,-43,35,107,19,-44,47,140,-6,-28,59,180,-16,0,66,11,55,-1,67,11,55,-1,68,113,21,-32,69,113,21,-32,70,-170,-5,1,71,-170,-5,1,72,0,42,0,73,0,42,0,74,98,24,-19,75,98,24,-19,76,180,8,0,77,180,8,0,78,0,44,0,79,0,44,0,80,99,24,-21,81,99,24,-21,82,180,6,0,83,180,6,0,90,46,27,-2,91,57,35,-22,92,65,39,-33,93,77,41,-45,94,99,48,-56,95,-161,62,-119,96,46,75,-78,97,-46,75,78,98,63,35,-73,99,130,64,-79,100,80,-2,-58,101,146,25,-70,102,111,-31,-30,103,165,-11,-53,104,159,-35,18,105,-159,-35,-18],
+    ruch: [84,46,27,-2,85,50,31,-11,86,56,34,-20,87,61,37,-28,88,64,38,-32,89,67,40,-36,90,72,40,-41,91,80,41,-48,92,89,43,-54,93,103,50,-56,94,138,63,-73,95,-161,62,-119],
+    czynnosci: [0,0,55,0,1,11,55,-1,2,0,55,0,3,11,55,-1,4,103,22,-32,5,113,21,-32,6,103,22,-32,7,113,21,-32,8,180,-5,0,9,-170,-5,1,10,180,-5,0,11,-170,-5,1,24,0,42,0,25,0,42,0,26,0,42,0,27,0,42,0,28,98,24,-19,29,98,24,-19,30,98,24,-19,31,98,24,-19,32,180,8,0,33,180,8,0,34,180,8,0,35,180,8,0,38,0,12,0,42,84,24,14,46,180,38,0,48,0,44,0,49,0,44,0,50,0,44,0,51,0,44,0,52,99,24,-21,53,99,24,-21,54,99,24,-21,55,99,24,-21,56,180,6,0,57,180,6,0,58,180,6,0,59,180,6,0,85,-24,32,0,93,156,18,0],
+    walka: [24,0,66,0,25,0,66,0,26,72,48,-43,27,72,48,-43,28,107,19,-44,29,107,19,-44,30,140,-6,-28,31,140,-6,-28,32,180,-16,0,33,180,-16,0,10,46,75,-78,11,-46,75,78,22,80,-2,-58,23,146,25,-70,34,159,-35,18,35,-159,-35,-18,36,0,52,0,37,0,55,0,38,0,58,0,39,0,56,0,40,102,22,-30,41,103,22,-32,42,104,21,-36,43,103,21,-34,44,180,-2,0,45,180,-5,0,46,180,-8,0,47,180,-6,0,48,0,41,0,49,0,41,0,50,0,41,0,51,0,41,0,52,97,24,-17,53,97,24,-17,54,97,24,-17,55,97,24,-17,56,180,9,0,57,180,9,0,58,180,9,0,59,180,9,0,79,94,25,-9,84,46,27,-2,85,43,19,6,86,41,11,14,87,40,4,19,88,40,-2,25,89,40,-8,29,90,41,-12,33,91,42,-17,38,92,44,-23,43,93,53,-28,47,94,64,-34,51,95,76,-40,56],
+  };
+  function osieWidoku(az, el) {                          // przód, prawo i góra głowy w układzie ekranu [x, y w dół, do kamery]
+    const D = Math.PI / 180, a = Math.sin(az * D), b = Math.cos(az * D), s = Math.sin(el * D), c = Math.cos(el * D);
+    return [[-a, b * s, b * c], [-b, -a * s, -a * c], [0, -c, s]];
+  }
+  const ulozenia = new Map();
+  // Najbliższy widok dla pola: [numer w WIDOKI, obrót, odbicie] albo null (głowa prosto). Bez planszy „Głowy do póz” tylko z pierwszych pięciu.
+  function ulozenie(plansza, pole, poz) {
+    const kl = plansza + pole + poz; if (ulozenia.has(kl)) return ulozenia.get(kl);
+    const t = GLOWY_POZ[plansza] || []; let n = 0, naj = null; while (n < t.length && t[n] !== pole) n += 4;
+    if (n < t.length) {
+      const r = t[n + 3] * Math.PI / 180, cr = Math.cos(r), sr = Math.sin(r), T = osieWidoku(t[n + 1], t[n + 2]).map(([x, y, z]) => [x * cr - y * sr, x * sr + y * cr, z]); let m = -9;
+      for (let i = 0; i < (poz ? 16 : 5); i++) for (const odb of [false, true]) {
+        const C = osieWidoku(odb ? -WIDOKI[i][0] : WIDOKI[i][0], WIDOKI[i][1]); let a = 0, b = 0, c = 0;
+        for (let k = 0; k < 3; k++) { a += T[k][0] * C[k][0] + T[k][1] * C[k][1]; b += T[k][1] * C[k][0] - T[k][0] * C[k][1]; c += T[k][2] * C[k][2]; }
+        if (Math.hypot(a, b) + c > m + 1e-6) { m = Math.hypot(a, b) + c; naj = [i, Math.atan2(b, a), odb]; }
+      }
+    }
+    ulozenia.set(kl, naj); return naj;
+  }
 
   const spis = {};                                       // nazwa → { wys, glowa, plansze: { ruch: { plik, g: [x, y, r, …] } } }
   const baza = (() => { const s = typeof document !== 'undefined' && document.currentScript?.src; return s ? new URL('../../assets/postacie/', s).href : null; })();
@@ -124,7 +154,13 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     const glowa = () => {
       if (!gl || !gl[n + 2]) return;
       const gi = obraz(o.glowa || 'glowy_ludzie', 'glowy'); if (!gi) return;
-      const q = gl[n + 2] / GLOWA, kg = k5 + (o.mowi && Math.sin((o.t || 0) * 11 + (o.ziarno || 0)) > 0 ? 5 : 0);
+      const q = gl[n + 2] / GLOWA, gp = obraz(o.glowa || 'glowy_ludzie', 'glowy_poz'), u = ulozenie(pl, rz * 12 + kol, !!gp);
+      if (u) {                                           // leży, klęczy, pada: widok z góry albo od dołu, obrócony wokół środka czaszki
+        const trup = /^ginie/.test(poza) && u[0] === 7, i = trup ? 16 : u[0];
+        g.save(); g.translate(gl[n] - SRODEK, gl[n + 1] - STOPY); g.rotate(u[1]); g.scale(u[2] ? -q : q, q);
+        g.drawImage(i < 5 ? gi : gp, (i < 5 ? i : i - 5) * P, ((o.wariant || 0) % 8) * P, P, P, -64, -60, P, P); g.restore(); return;
+      }
+      const kg = k5 + (o.mowi && Math.sin((o.t || 0) * 11 + (o.ziarno || 0)) > 0 ? 5 : 0);
       const mruga = k5 === 0 && kg === 0 && ((o.t || 0) + (o.ziarno || 0) * 3) % 4.3 < 0.13;
       g.drawImage(gi, (mruga ? 10 : kg) * P, ((o.wariant || 0) % 8) * P, P, P, gl[n] - SRODEK - 64 * q, gl[n + 1] - STOPY - 60 * q, P * q, P * q);
     };
@@ -163,6 +199,6 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   }
   // Postacie w jednym kawałku (własna głowa, cały strój) dla danej roli i płci, w stałej kolejności.
   const calosci = (dla, plec) => Object.keys(spis).filter((n) => { const s = spis[n]; return !s.warstwa && s.dla === dla && (s.plec || plec) === plec; }).sort();
-  return { PLANSZE, POZY, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw, calosci,
+  return { PLANSZE, POZY, WIDOKI, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zestaw, calosci,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

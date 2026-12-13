@@ -208,7 +208,7 @@ globalThis.IMPORT = (() => {
       // Głowy: czubek na czubku wzorca, bo generator ucina szyję na różnej wysokości.
       // Stopy na linii wzorca; w poziomie środek ciężkości na środek ciężkości wzorca. Śmigacz wisi w powietrzu: środek na środek,
       // żeby maszyna innej długości niż wzorzec nie skakała przy skręcie.
-      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj === 'glowy' ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
+      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj.startsWith('glowy') ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
       o.save(); o.beginPath(); o.rect(kx, ky, R, R); o.clip(); o.drawImage(t, dx, dy, w * skala, h * skala); o.restore(); gotowe.add(n);
       if (dx + 3 < kx || dy + 3 < ky || dx + w * skala > kx + R + 3) uwagi.push(['przycięte', `${opis(n)}: wystaje poza pole, brzeg przycięty.`, n]);
       const wys = (rodzaj === 'pojazd' ? Math.max(q.y1 - q.y0, q.x1 - q.x0) : q.y1 - q.y0) * skala / Math.max(1, m[3] - m[1], rodzaj === 'pojazd' ? m[2] - m[0] : 0); if (!zlane.has(n) && (wys < (rodzaj === 'pojazd' ? 0.55 : 0.72) || wys > 1.35)) uwagi.push(['poza', `${opis(n)}: wielkość ${Math.round(wys * 100)}% wzorca, sprawdź pozę.`, n]);
@@ -224,7 +224,7 @@ globalThis.IMPORT = (() => {
       for (let i = 0; i < 3; i++) glowy[n * 3 + i] = glowy[z * 3 + i];
     }
     const pozy = new Map(); for (const [n, m] of wz.entries()) if (m) { const z = opisPozy(rodzaj, n); if (z) { const s = pozy.get(z) || [0, 0]; s[1]++; if (gotowe.has(n)) s[0]++; pozy.set(z, s); } }
-    return { plansza: wynik, g: !pelna && rodzaj !== 'glowy' && rodzaj !== 'pojazd' ? glowy.map((v) => Math.round(v * 10) / 10) : null, uwagi, pozy, skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
+    return { plansza: wynik, g: !pelna && !rodzaj.startsWith('glowy') && rodzaj !== 'pojazd' ? glowy.map((v) => Math.round(v * 10) / 10) : null, uwagi, pozy, skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
   }
 
   // ---------- Strój → góra i dół ----------

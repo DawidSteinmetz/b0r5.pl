@@ -4,9 +4,9 @@
 //   k(a, b, ra, rb, kolor) kapsuła, kula(a, r, kolor), p(środek, osie, połowy, zaokrąglenie, kolor) pudełko, e(środek, osie, promienie, kolor).
 // Kolor: [r, g, b, połysk]. Ostatni argument (sw) większy od 0: bryła świeci i nie ma cieni.
 // Pole w bryły: 1 góra stroju, 2 dół (manekin.js). Wynik ma w klasy numer warstwy każdego piksela; do cięcia ubrań.
-const ELEW = 25 * Math.PI / 180;                         // kamera 25° nad horyzontem
-const SE = Math.sin(ELEW);
-export const CE = Math.cos(ELEW), SKALA = 1.155;         // SKALA: stojący ma po rzucie 96 px
+let SE = Math.sin(25 * Math.PI / 180);                  // kamera 25° nad horyzontem
+export let CE = Math.cos(25 * Math.PI / 180);
+export const SKALA = 1.155;         // SKALA: stojący ma po rzucie 96 px
 
 export const add = (a, b, t = 1) => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
 export const roz = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -21,6 +21,10 @@ export const k = (a, b, ra, rb, kol, sw) => ({ t: 'k', a, b, ra, rb, kol, sw });
 export const kula = (a, r, kol, sw) => k(a, a, r, r, kol, sw);
 export const p = (c, o, h, r, kol, sw) => ({ t: 'p', c, o, h, r, kol, sw });
 export const e = (c, o, h, kol, sw) => ({ t: 'e', c, o, h, kol, sw });
+
+export const walec = (c, o, h, r, kol, sw) => ({ t: 'w', c, o, h, r, kol, sw });      // oś: o[2], promień h[0], połowa wysokości h[2]
+// Meble (narzedzia/wnetrza) biorą 30°, dokładny rzut 2:1 z Desantu; postacie zostają przy 25°.
+export function kamera(stopnie) { SE = Math.sin(stopnie * Math.PI / 180); CE = Math.cos(stopnie * Math.PI / 180); }
 
 export function doWidoku(v, kat, skala) {                       // → [x w prawo, y w dół, z do kamery]
   const c = Math.cos(kat), s = Math.sin(kat), X = (v[0] * c - v[1] * s) * skala, Y = (v[0] * s + v[1] * c) * skala, Z = v[2] * skala;
@@ -54,6 +58,7 @@ function odl(w, x, y, z) {                               // odległość punktu 
     const k0 = Math.hypot(a / h[0], b / h[1], c / h[2]), k1 = Math.hypot(a / (h[0] * h[0]), b / (h[1] * h[1]), c / (h[2] * h[2]));
     return k1 < 1e-9 ? -Math.min(h[0], h[1], h[2]) : k0 * (k0 - 1) / k1;
   }
+  if (w.t === 'w') { const q = Math.hypot(a, b) - h[0] + w.r, u = c - h[2] + w.r; return Math.hypot(Math.max(q, 0), Math.max(u, 0)) + Math.min(0, Math.max(q, u)) - w.r; }
   const qa = a - h[0] + w.r, qb = b - h[1] + w.r, qc = c - h[2] + w.r;
   return Math.hypot(Math.max(qa, 0), Math.max(qb, 0), Math.max(qc, 0)) + Math.min(0, Math.max(qa, qb, qc)) - w.r;
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><title>Szablony wnętrz</title>
+<style>body{margin:0;background:#14181d;color:#dfe6ee;font:15px system-ui,sans-serif;padding:16px}canvas{max-width:100%;display:block;margin:12px 0}button,select{font:inherit;padding:6px 10px}a{color:#8cd0ff}</style></head>
+<body><h1>Szablony wnętrz</h1>
+<p>Meble z brył w rzucie Desantu i w skali postaci. Gotowe szablony leżą w assets/wnetrza/szablony; strona jest potrzebna po zmianie brył (meble.js).</p>
+<p><select id="nazwa"></select> <select id="tlo"><option value="opis">opisana</option><option value="magenta">czysta, tło magenta</option><option value="brak">czysta, przezroczysta</option></select>
+<button id="rysuj">Rysuj</button> <a id="zapis"></a></p><div id="wynik"></div>
+<script src="../../js/rdzen/postacie.js"></script>
+<script type="module">
+import * as W from './meble.js';
+const $ = (i) => document.getElementById(i); window.WNETRZA = W;
+for (const [n, p] of Object.entries(W.PLANSZE)) $('nazwa').add(new Option(p.nazwa, n));
+window.zrob = async (nazwa, tlo, jakosc = 3) => { const c = await W.plansza(nazwa, jakosc); return tlo === 'opis' ? W.opisana(c, nazwa) : tlo === 'magenta' ? W.szablon(c) : c; };
+$('rysuj').onclick = async () => {
+  $('rysuj').disabled = true; const c = await zrob($('nazwa').value, $('tlo').value); $('wynik').replaceChildren(c);
+  const b = await new Promise((q) => c.toBlob(q)); $('zapis').textContent = 'Zapisz PNG'; $('zapis').href = URL.createObjectURL(b); $('zapis').download = `${$('nazwa').value}-${$('tlo').value}.png`; $('rysuj').disabled = false;
+};
+</script></body></html>

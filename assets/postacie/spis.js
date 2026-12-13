@@ -114,6 +114,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_siwa/glowa.webp","v":1},
     },
   },
+  "glowa_trandoshanin": {
+    wys: 1, glowa: true, dla: "trandoshanin",
+    plansze: {
+      glowa: {"plik":"glowa_trandoshanin/glowa.webp","v":1},
+    },
+  },
   "glowa_warkoczyki": {
     wys: 1, glowa: true, plec: "k",
     plansze: {

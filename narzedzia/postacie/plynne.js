@@ -71,6 +71,17 @@ function nogaDamska(x, y, z) {
 function miednicaDamska(x, y, z) {
   W.d = 1e9; wez(sm(el(x + 0.5, y, z + 1, 5.9, 8.3, 5.8), rura(x, y, z - 1.4, 5, 6.9, 2.4, 1.5), 2.4), abs(y) < 0.25 && x > 0 && z < 0 ? CIEMNE : SPODNIE);
 }
+// Bryczesy: szerokie na udzie, wąskie pod kolanem, wysokie oficerki. y rośnie na zewnątrz.
+function nogaOficera(x, y, z) {
+  W.d = 1e9;
+  const fa = 0.26 * sin(z * 1.5 + x * 0.6 + y * 0.5) * dzwon(z + 21, 3.6) + 0.2 * sin(z * 0.8 - x * 0.9 + y * 0.8) * dzwon(z + 5, 6);
+  const udo = sm(kap(x, y, z, [0, 0, 0], [0.4, 0, -UDO], 4.6, 4.2), kap(x, y, z, [0.2, 0, -UDO], [0, 0, -30], 4, 3.7), 2);
+  wez(max(sm(udo, el(x, y - 2.4, z + 15.4, 5, 5.6, 6.4), 3), -27 - z) + fa, SPODNIE);
+  const but = sm(sm(kap(x, y, z, [0.1, 0, -25.5], [-0.5, 0, -32], 4.45, 4.35), kap(x, y, z, [-0.5, 0, -32], [0, 0, -44], 4.35, 3.2), 1.5), sm(sm(kap(x, y, z, [-2.2, 0, -45.5], [6.5, 0.5, -46.1], 3.1, 2.5), kap(x, y, z, [0, 0, -40], [0.2, 0, -45], 3.3, 3.3), 2), el(x - 5.6, y - 0.4, z + 46, 3.9, 3, 2.5), 1.2), 1.4);
+  wez(max(sx(but, -(z + 47.7), 0.3), z + 24.4) + 0.14 * sin(z * 1.9 + x * 0.8) * dzwon(z + 41, 3), BUTY);
+  wez(pud(hypot(x - 0.05, y) - 4.5, 0, z + 24.8, 0.32, 1, 0.5, 0.25), BUTY); wez(pud(x - 1.5, y - 0.2, z + 42.2, 3.1, 3.5, 0.65, 0.4), BUTY);
+  wez(min(rura(x - 4.4, y - 0.4, z + 47.6, 5, 3, 0.9, 0.3), rura(x + 1.6, y, z + 47.4, 3.5, 2.9, 1.1, 0.3)), PODESZWA);
+}
 function miednica(x, y, z) {
   W.d = 1e9;
   wez(sm(el(x + 0.4, y, z + 0.6, 5.7, 7.5, 5.6), rura(x, y, z - 1, 5.2, 7.2, 2.6, 1.5), 2) + 0.16 * sin(y * 1.3 + z * 1.1) * dzwon(z + 4, 3), abs(y) < 0.25 && x > 0 && z < 0 ? CIEMNE : SPODNIE);
@@ -87,6 +98,20 @@ const guzik = (x, y, z, f, r, u, q, m) => wez(hypot((x - f) * 1.5, y - r, z - u)
 const rabek = (x, y, z, dol, a, b) => rura(x, y, z - (dol + 3) / 2, a + 0.75 - z * 0.06, b + 1.3 - z * 0.08, (3 - dol) / 2 + 1, 0.8);
 
 const korpusD = (x, y, z, l) => sm(sm(sm(el(x - 0.2, y, z - 20.5, 5.1 + l, 7.9 + l, 7.6 + l), el(x, y, z - 9, 4.3 + l, 6 + l, 10 + l), 4), kap(x, y, z, [-0.4, -6.3, 26], [-0.4, 6.3, 26], 3.3 + l, 3.3 + l), 3), kap(x, y, z, [-0.6, 0, 25], [0.1, 0, 30.5], 4.2 + l, 2.8 + l), 3);
+// Dystynkcja na lewej piersi: trzy czerwone pola nad trzema niebieskimi.
+function dystynkcja(x, y, z) {
+  wez(pud(x - 6, y - LEWA * 3.9, z - 22.4, 0.95, 1.95, 1.75, 0.2), METAL);
+  for (const i of [-1, 0, 1]) { wez(pud(x - 6.45, y - LEWA * 3.9 - i * 1.22, z - 23.25, 0.85, 0.5, 0.75, 0.15), AKCENT); wez(pud(x - 6.45, y - LEWA * 3.9 - i * 1.22, z - 21.5, 0.85, 0.5, 0.75, 0.15), KOSZULA); }
+}
+const LEWA = -1;                                         // strona lewej piersi (y prawo)
+function plaszczOficera(x, y, z) {                       // długi biały płaszcz mundurowy: zapięcie z boku, szeroki pas z klamrą, stójka
+  const a = abs(y), szew = 0.3 * dzwon(a - 4.6 + max(0, z - 12) * 0.05, 0.36) * (x > 0 ? 1 : 0.5) + (x > 0 && z < 7 ? 0.3 * dzwon(y - LEWA * 2.6, 0.36) : 0);
+  wez(max(sm(korpus(x, y, z, 0.55) + faldy(x, y, z) * 0.45, rura(x, y, z + 1, 7.5 - z * 0.17, 9.9 - z * 0.22, 7.6, 1), 3), -7 - z) + szew * 0.8, KURTKA);
+  wez(pud(hypot((x - 0.3) / 1.05, y) - 4.1 - (z - 28.6) * 0.04, 0, z - 30.8 - x * 0.1, 0.6, 1, 2.3, 0.45) + (x > 0 ? 0.3 * dzwon(y, 0.35) : 0), KURTKA);
+  wez(rura(x, y, z - 8.2, 6.35, 8.6, 1.5, 0.4), PAS); wez(pud(x - 6.2, y, z - 8.2, 0.75, 3, 1.45, 0.3), METAL); wez(hypot((x - 6.9) * 1.4, y, z - 8.2) - 0.85, KLAPA);
+  for (const r of [-1, 1]) { wez(pud(x - 2.9, y - r * 7.7, z - 8.2, 1.9, 1.6, 1.8, 0.4), METAL); for (const u of [5.9, 7]) wez(kap(x, y, z, [4.2 - (u - 5.9) * 0.6, r * u, 23.2], [3.4 - (u - 5.9) * 0.6, r * u, 25.6], 0.42, 0.42), CIEMNE); }
+  dystynkcja(x, y, z);
+}
 const TULOWIE = {
   pancerzD(x, y, z) {                                    // napierśnik i pas pod nim ze złoconą krawędzią, bluza na zamek, pas z ładownicami
     const a = abs(y), k0 = korpusD(x, y, z, 0), b = korpusD(x, y, z, 0.35) + faldy(x, y, z) * 0.7, zam = x > 0 && a < 0.35 && z < 13.5, boki = sm(k0 - 1.3, el(x - 2.9, a - 3.1, z - 20.2, 4.1, 3.9, 3.9), 1.8);
@@ -139,6 +164,21 @@ const TULOWIE = {
     const v = x > 0 ? (z - 22.5) * 0.42 - abs(y - 0.3) : -9; wez(korpus(x, y, z, 0.1), KOSZULA); wez(sx(b, v, 0.5), KURTKA);
     if (x > 0) { wez(sx(max(korpus(x, y, z, 1.05), abs(sk + 0.4) - 0.8), max(z - 24, 5 - z), 0.4), KLAPA); for (const r of [-1, 1]) wez(sx(max(korpus(x, y, z, 1.05), abs(abs(y - 0.3) - (z - 22.5) * 0.42 - 0.6) - 0.75), max(23 - z, y * r < 0 ? 9 : z - 30.5), 0.4), KLAPA); }
     wez(rura(x, y, z - 4, 7.2, 9.4, 2.1, 0.8) + 0.14 * sin(z * 3.2), PAS); wez(pud(x - 7, y + 0.2, z - 4, 0.8, 1.6, 1.5, 0.4), METAL); wez(kap(x, y, z, [7.1, 3, 3], [7.4, 3.6, -6], 1, 0.7), PAS);
+  },
+  oficer(x, y, z) { plaszczOficera(x, y, z); },
+  pancerzO(x, y, z) {                                    // na płaszczu kamizelka: płyta piersiowa z rowkami, z tyłu skrzynka
+    plaszczOficera(x, y, z); const a = abs(y), k0 = korpus(x, y, z, 0.5), pacha = a - 6.1 - max(0, 21.5 - z) * 1.1;
+    const rys = (d) => 0.5 * dzwon(d, 0.34);
+    if (x > 0) {
+      const piers = 18.4 + (a < 2.6 ? (2.6 - a) * 0.75 : (2.6 - a) * 0.3), r = z > piers ? rys(a) * 0.6 : rys(a - 3 - max(0, z - 15) * 0.5);
+      wez(sx(k0 - 1.7 - 0.35 * st(0, 0.8, z - piers) + rys(z - piers) + r, max(12.8 - z, pacha, z - 26.2 - max(0, a - 2.4) * 0.8), 0.7), KLAPA);
+    } else {
+      wez(sx(k0 - 1.5, max(12.8 - z, pacha, z - 27.2), 0.7), KLAPA);
+      const t = -x - 7.3 + abs(z - 20) * 0.04; wez(pud(t, y, z - 20.4, 1.1, 4.7, 4.1, 0.4), KLAPA); wez(max(pud(t - 1.1, y, z - 20.4, 0.45, 4.3, 3.7, 0.3), -pud(t - 1.3, y, z - 20.4, 0.9, 3.6, 3, 0.3)), CIEMNE);
+      wez(abs(hypot(y + 1.6, z - 20.4) - 1.1) - 0.3 + max(0, abs(t - 1.1) - 0.4), CIEMNE); for (const u of [0.9, 2.4]) wez(pud(t - 1.1, y - u, z - 20.4, 0.45, 0.45, 1.7, 0.2), CIEMNE);
+    }
+    wez(sx(k0 - 1.75 + 0.2 * sin(z * 4 + x * 4), max(abs(a - 5.2) - 1.2, 25.2 - z), 0.3), CIEMNE);                         // szelki na barkach
+    for (const u of [14.4, 17]) wez(sx(k0 - 2, max(abs(z - u) - 0.65, abs(x) - 2.6, 5 - a), 0.25), CIEMNE); dystynkcja(x - 0.9, y, z);
   },
   pancerz(x, y, z) {                                     // bluza bojowa, płyta na piersi i brzuchu, taśmy z klamrami, pas z ładownicami
     const k0 = korpus(x, y, z, 0), b = korpus(x, y, z, 0.4) + faldy(x, y, z), a = abs(y), rowki = (u) => abs(z - u) < 0.62 && a < 4.3 && abs(a % 1.75 - 0.87) < 0.72 ? 0.24 : 0;
@@ -197,6 +237,15 @@ function rekaPancerna() {
     const bark = el(x, y + 0.4, z + 0.4, 5.2, 5.1, 5.6); wez(sx(sx(bark, -1.2 - y - z * 0.25, 0.6), max(-3.6 - z, abs(x) - 4.4), 0.7), KLAPA); wez(sx(sx(os - 1.6, 0.6 - y, 0.5), max(abs(z + 5.6) - 2.9, abs(x) - 3.7), 0.6), KLAPA);
     wez(pud(x, y - 4.9, z + 5.4, 1.1, 0.8, 0.9, 0.3), CIEMNE); for (const u of [-10.4, -19.4, -25.2]) wez(sx(os - 0.65, abs(z - u) - 0.7, 0.2), CIEMNE);
     wez(sx(sx(os - 1.05, x + 0.7, 0.5), max(abs(z + 15.6) - 2.7, abs(y) - 2.6), 0.6), KLAPA); wez(sx(sx(os - 1.25, 0.2 - y, 0.5), max(abs(z + 22.6) - 4.6, abs(x) - 2.9 + abs(z + 22.6) * 0.1), 0.6), KLAPA);
+  };
+}
+function rekaOficera() {                                  // naramiennik z dwóch łusek, taśma i karwasz dookoła przedramienia
+  const zwykla = reka(1.1, 0);
+  return (x, y, z) => {
+    zwykla(x, y, z); if (W.m === KLAPA) W.m = DLONIE; const os = min(kap(x, y, z, [0, -0.3, 0], [-0.2, 0, -RAMIE], 4, 3.3), kap(x, y, z, [-0.2, 0, -RAMIE], [0, 0, -28.4], 3.3, 2.75));
+    wez(sx(sx(el(x, y + 0.2, z + 0.6, 5.7, 5.6, 6.2), -1.6 - y - z * 0.3, 0.5), max(-4.6 - z - max(0, 2.5 - abs(x)) * 0.35, abs(x) - 5), 0.6) + 0.3 * dzwon(x, 0.4), KLAPA);
+    wez(sx(os - 1.7 - 0.25 * st(1.5, 3, y), max(-0.6 - y, -10.6 - z + abs(x) * 0.55, z + 3.4, abs(x) - 4.6), 0.5), KLAPA); wez(sx(os - 0.6, abs(z + 11.4) - 0.8, 0.2), CIEMNE);
+    wez(sx(os - 0.85 - 0.4 * st(0.8, 1.5, y) * st(2.1, 1.5, abs(x)), max(-27.6 - z, z + 17.2 + max(0, -y) * 0.3), 0.5) + (y < 0 ? 0.35 * dzwon(x, 0.4) : 0), KLAPA);
   };
 }
 function rekaDamska() {                                   // dwie łuski i karwasz ze złoconą krawędzią, złoty łokietnik
@@ -288,6 +337,8 @@ export const STROJE = {
   kurtka_rdzawa: { nazwa: 'Rdzawa kurtka', kroj: 'rozpieta', buty: 1, gora: K(146, 66, 40, 0.16), klapa: K(102, 44, 28, 0.16), koszula: K(62, 54, 50), dol: K(178, 152, 112), but: K(30, 29, 32, 0.45), pas: K(48, 38, 34, 0.35), dlon: REKAWICE },
   pancerz_peleryna: { nazwa: 'Pancerz z peleryną', kroj: 'pancerz', buty: 2, gora: K(190, 138, 152), klapa: K(214, 166, 179, 0.28), dol: K(186, 136, 149), but: K(184, 136, 148, 0.2), podeszwa: K(62, 60, 60, 0.2), pas: K(70, 70, 72, 0.3), dlon: K(48, 48, 51, 0.3), metal: K(92, 92, 95, 0.45), ciemne: K(72, 72, 74, 0.2), peleryna: K(226, 168, 186, 0.05) },
   pancerz_zlocony: { nazwa: 'Pancerz złocony', kroj: 'pancerzD', damski: 1, buty: 3, gora: K(206, 134, 152), klapa: K(226, 158, 176, 0.45), dol: K(206, 136, 152), but: K(204, 134, 150, 0.3), podeszwa: K(62, 58, 56, 0.2), pas: K(66, 64, 60, 0.3), dlon: K(48, 48, 51, 0.3), metal: K(204, 160, 78, 0.75), ciemne: K(72, 68, 66, 0.2), peleryna: K(232, 164, 184, 0.12), lamowka: K(206, 164, 88, 0.5), ksztalt: [64.5, 3.5] },
+  mundur_bialy: { nazwa: 'Biały mundur', kroj: 'oficer', buty: 4, gora: K(226, 226, 222), klapa: K(30, 30, 33, 0.4), ciemne: K(62, 63, 66, 0.3), dol: K(34, 34, 38, 0.12), but: K(26, 26, 29, 0.6), podeszwa: K(18, 18, 20, 0.2), pas: K(30, 30, 33, 0.4), dlon: K(28, 28, 31, 0.4), akcent: K(196, 44, 40, 0.5), koszula: K(58, 112, 186, 0.5), metal: K(132, 134, 138, 0.5) },
+  mundur_bialy_pancerz: { nazwa: 'Biały mundur z pancerzem', kroj: 'pancerzO', buty: 4, gora: K(226, 226, 222), klapa: K(82, 85, 89, 0.45), ciemne: K(48, 49, 52, 0.3), dol: K(34, 34, 38, 0.12), but: K(26, 26, 29, 0.6), podeszwa: K(18, 18, 20, 0.2), pas: K(30, 30, 33, 0.4), dlon: K(28, 28, 31, 0.4), akcent: K(196, 44, 40, 0.5), koszula: K(58, 112, 186, 0.5), metal: K(132, 134, 138, 0.5) },
   blekitna: { nazwa: 'Błękitny strój', kroj: 'koszula', buty: 1, gora: K(112, 160, 190), klapa: K(84, 130, 162), dol: K(206, 200, 188), but: K(66, 48, 40, 0.4), pas: K(96, 66, 44, 0.3), dlon: K(205, 160, 128), gole: 1, akcent: K(222, 232, 238, 0.4) },
   ciemna: { nazwa: 'Ciemny strój', kroj: 'rozpieta', buty: 1, gora: K(46, 52, 68, 0.2), klapa: K(33, 38, 50, 0.25), koszula: K(138, 144, 152), dol: K(198, 182, 148), but: K(92, 62, 40, 0.4), pas: K(72, 48, 32, 0.35), dlon: K(205, 160, 128), gole: 1 },
   jasna: { nazwa: 'Jasny strój', kroj: 'koszula', buty: 0, gora: K(222, 214, 196), klapa: K(200, 190, 168), dol: K(50, 54, 62), but: K(28, 28, 32, 0.55), pas: K(112, 74, 44, 0.35), dlon: K(205, 160, 128), gole: 1, akcent: K(132, 112, 84, 0.3) },
@@ -431,10 +482,11 @@ export function czescModelu(nazwa) {
   if (co === 'noga0' || co === 'noga1') return siatka(noga(Number(co[4])), [-7, 11, -7, 7, -50, 8], 0.4, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga2') return siatka(nogaPancerna, [-7, 11, -7, 7.5, -50, 8], 0.36, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga3') return siatka(nogaDamska, [-7, 11, -7, 7, -50, 8], 0.34, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
+  if (co === 'noga4') return siatka(nogaOficera, [-7, 11, -7, 9, -50, 8], 0.34, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'miedD') return siatka(miednicaDamska, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'tul') return siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]);
-  if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);
+  if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : a === 'pancerzO' ? rekaOficera() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);
   if (co === 'reka') return siatka(reka(Number(a), Number(b)), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]);
   return siatka(glowa(GLOWY[a].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]);
 }
@@ -485,7 +537,7 @@ export function scena(cv) {
     }
     if (!rs && !o.czesci) { gdzie(0, 0); for (const b of rekwizyty(o.z, L.dl[0], L.dl[1])) { reku = wgraj(bryla(b), reku); rysuj(reku, [[[0, 0, 0], JED]], [0], 9, Array(16).fill([b.kol[0] / 290, b.kol[1] / 290, b.kol[2] / 290, b.sw ? 0 : b.kol[3] || 0.2])); } }
   }
-  const przygotuj = () => ['mied', 'noga1', 'noga0', 'noga2', 'noga3', 'miedD', 'reka_pancerz', 'reka_pancerzD', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
+  const przygotuj = () => ['mied', 'noga1', 'noga0', 'noga2', 'noga3', 'noga4', 'miedD', 'reka_pancerz', 'reka_pancerzD', 'reka_pancerzO', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
   const czesci = (gora, dol) => [miedN(dol), `noga${STROJE[dol].buty}`, ...goraCzesci(gora)];      // siatki potrzebne do stroju (bez głowy)
   return { postac, przygotuj, czesci, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
 }

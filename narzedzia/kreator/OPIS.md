@@ -13,6 +13,8 @@ Kto może tworzyć postać (`api/kreator.php`, `kreator_stan` → `zrodlo`):
 
 - Postać to zwykła karta EotE konta (`eote_cv_*`) z polami `awatar` i `kreator`, więc nie ma nowych tabel. Zasady liczy od nowa serwer.
   Tabele w `api/kreator.php` muszą zgadzać się z `js/rdzen/eote.js`.
+- Konto: „Nowa postać” na ekranie logowania (`konto_zaloz` w `api/index.php`) albo kod zaproszenia od MG. Konto założone samemu nie ma frakcji,
+  przydziela ją MG. Wyłącznik i dobowy limit: `REJESTRACJA_OTWARTA`, `REJESTRACJA_NA_DOBE`.
 - Awatar rysuje `js/rdzen/awatar.js` (karta postaci, generator MG).
 - Próba bez PHP: `.claude/launch.json` → `kreator`, czyli `serwer.ps1` z udawanym kontem (opis na początku pliku). Zasad po stronie serwera nie sprawdza.
 

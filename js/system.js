@@ -1103,31 +1103,36 @@ function ekranBlokady(komunikat = '') {
     h('button.przelacznik', { type: 'button', onclick: () => alfabet.przelacz() },
       h('span.lat', 'Aa'), h('span.aur', 'Aa')),
     przelacznikDialektu()));
-  // Nowy gracz: kod zaproszenia od MG i własne hasło (pierwsze wejście).
+  // Nowy gracz: zakłada konto sam i trafia do kreatora (tylko gra właściwa) albo ma kod zaproszenia od MG.
+  const zakladanie = formularzZaproszenia(() => { zakladanie.hidden = true; formularz.hidden = false; }, true);
+  zakladanie.hidden = true;
+  if (!zegarSwiata().instancja) formularz.querySelector('.panel').append(h('button.przycisk.drugi', { type: 'button', style: 'width:100%;margin-top:10px',
+    onclick: () => { formularz.hidden = true; zakladanie.hidden = false; } }, 'Nowa postać'));
   const aktywacja = formularzZaproszenia(() => { aktywacja.hidden = true; formularz.hidden = false; });
   aktywacja.hidden = true;
   formularz.querySelector('.panel').append(h('button.przycisk.drugi', { type: 'button', style: 'width:100%;margin-top:10px',
     onclick: () => { formularz.hidden = true; aktywacja.hidden = false; } }, 'Mam kod zaproszenia'));
-  pulpit.querySelector('.blokada').append(aktywacja, h('button.przycisk.drugi.blokada-wroc', { type:'button', style:'position:absolute;bottom:18px;left:50%;transform:translateX(-50%)', onclick: ekranPubliczny }, 'Wróć do portalu publicznego'));
+  pulpit.querySelector('.blokada').append(zakladanie, aktywacja, h('button.przycisk.drugi.blokada-wroc', { type:'button', style:'position:absolute;bottom:18px;left:50%;transform:translateX(-50%)', onclick: ekranPubliczny }, 'Wróć do portalu publicznego'));
   // Klawiatura telefonu zmniejsza widok — pole, w które się pisze, przewija się na środek.
   pulpit.querySelector('.blokada').addEventListener('focusin', (e) => {
     if (e.target.matches('input')) setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
   });
 }
 
-function formularzZaproszenia(wroc) {
+// nowe = false: kod zaproszenia od MG; nowe = true: konto zakładane samemu, potem od razu kreator postaci.
+function formularzZaproszenia(wroc, nowe = false) {
   const bladEl = h('div');
   const login = h('input', { autocomplete: 'username', autocapitalize: 'off', spellcheck: false, required: true });
-  const kod = h('input', { autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: false, required: true, placeholder: 'XXXX-XXXX' });
+  const kod = h('input', { autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: false, required: !nowe, placeholder: 'XXXX-XXXX' });
   const klucz = h('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: 6 });
   const klucz2 = h('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: 6 });
-  const przycisk = h('button.przycisk', { type: 'submit', style: 'width:100%' }, 'Aktywuj i wejdź');
+  const przycisk = h('button.przycisk', { type: 'submit', style: 'width:100%' }, nowe ? 'Załóż konto i stwórz postać' : 'Aktywuj i wejdź');
   return h('form.blokada-karta', {
     onsubmit: async (e) => {
       e.preventDefault();
       przycisk.disabled = true;
       try {
-        const odp = await api('zaproszenie_aktywuj', { login: login.value, kod: kod.value, klucz: klucz.value, klucz2: klucz2.value });
+        const odp = await api(nowe ? 'konto_zaloz' : 'zaproszenie_aktywuj', { login: login.value, klucz: klucz.value, klucz2: klucz2.value, ...(nowe ? {} : { kod: kod.value }) });
         stan.uzytkownik = odp.uzytkownik;
         stan.nowyGracz = !!odp.nowe_konto;      // pulpit od razu otworzy kreator, gdy konto nie ma jeszcze karty
         stan.gosc = false;
@@ -1142,10 +1147,11 @@ function formularzZaproszenia(wroc) {
     },
   },
   h('div.panel',
-    h('h2', { style: 'margin-top:0' }, 'Pierwsze wejście'),
-    h('p.slaby.maly-tekst', 'Wpisz identyfikator i kod zaproszenia od MG, potem wybierz własny klucz dostępu (co najmniej 6 znaków).'),
+    h('h2', { style: 'margin-top:0' }, nowe ? 'Nowa postać' : 'Pierwsze wejście'),
+    h('p.slaby.maly-tekst', nowe ? 'Wymyśl identyfikator do logowania i klucz dostępu (co najmniej 6 znaków). Imię, wygląd i umiejętności postaci wybierzesz zaraz potem w kreatorze.'
+      : 'Wpisz identyfikator i kod zaproszenia od MG, potem wybierz własny klucz dostępu (co najmniej 6 znaków).'),
     h('div.pole', h('label', 'Identyfikator'), login),
-    h('div.pole', h('label', 'Kod zaproszenia'), kod),
+    nowe ? null : h('div.pole', h('label', 'Kod zaproszenia'), kod),
     h('div.pole', h('label', 'Nowy klucz dostępu'), klucz),
     h('div.pole', h('label', 'Powtórz klucz'), klucz2),
     bladEl, przycisk,

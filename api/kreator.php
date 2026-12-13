@@ -178,7 +178,7 @@ function obsluz_kreator(string $akcja, bool $post): void
             $mg = ($u['rola'] ?? '') === 'mg';
             odpowiedz([
                 'konto' => (string) $u['id'],
-                'imie' => (string) ($u['postac'] ?? ''),
+                'imie' => ($u['postac'] ?? '') === ($u['login'] ?? '') ? '' : (string) ($u['postac'] ?? ''),      // konto założone samemu: imienia jeszcze nie ma
                 'zrodlo' => $zrodlo,
                 'moze' => !$mg && in_array($zrodlo, ['brak', 'otwarta'], true),
                 // Imię jest częścią innych zapisów (giełda, śledztwa), więc po pierwszym zatwierdzeniu zmienia je tylko MG.

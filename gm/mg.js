@@ -472,7 +472,7 @@ async function konta(edytowany = null) {
     login: h('input', { value: e.login || '', autocomplete: 'off' }),
     klucz: h('input', { type: 'password', autocomplete: 'new-password', placeholder: e.id ? 'zostaw puste = bez zmian' : 'wymagane bez zaproszenia' }),
     postac: h('input', { value: e.postac || '' }),
-    frakcja: h('select', FRAKCJE.map((x) => h('option', { selected: e.frakcja === x }, x))),
+    frakcja: h('select', h('option', { value: '', selected: !!e.id && !e.frakcja }, '— bez frakcji —'), FRAKCJE.map((x, i) => h('option', { selected: e.id ? e.frakcja === x : i === 0 }, x))),
     oddzial: h('input', { value: e.oddzial || '' }),
     ranga: h('input', { value: e.ranga || '' }),
     poziom: h('input', { type: 'number', min: 1, max: 9, value: e.poziom || 1 }),
@@ -496,6 +496,7 @@ async function konta(edytowany = null) {
     const g = x.gotowosc;
     if (!g) return h('td.slaby', '—');
     const kroki = [[g.konto === 'aktywne', `konto ${GOTOWOSC[g.konto]}${g.zaproszenie_do && g.konto === 'zaproszenie' ? ` (do ${dataKrotka(new Date(g.zaproszenie_do * 1000))})` : ''}`],
+      ...(g.samo ? [[!!x.frakcja, x.frakcja ? 'konto założone samemu' : 'konto założone samemu, bez frakcji']] : []),
       [g.pozycja, g.pozycja ? 'pozycja ustawiona' : 'brak pozycji'],
       ...(g.postac ? [[g.postac === 'kreator' || g.postac === 'mg', POSTAC[g.postac] + (g.awatar ? ' z awatarem' : '')]] : []),
       [g.przewodnik !== 'nie', { ukonczony: 'przewodnik przejrzany', pominiety: 'przewodnik pominięty', nie: 'przewodnik nieotwarty' }[g.przewodnik]]];

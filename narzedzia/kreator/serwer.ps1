@@ -29,10 +29,10 @@ while ($l.IsListening) {
     $a = $c.Request.QueryString['a']; $w = $null
     if ($c.Request.HttpMethod -eq 'POST') { $r = New-Object IO.StreamReader($c.Request.InputStream, [Text.Encoding]::UTF8); $w = $r.ReadToEnd() | ConvertFrom-Json }
     if ($a -eq 'stan') { $o = @{ uzytkownik = $(if ($s.zalogowany) { Get-Konto } else { $null }); mgIstnieje = $true; instancja = $null } }
-    elseif ($a -in 'zaloguj', 'zaproszenie_aktywuj') { $s.zalogowany = $true; $o = @{ uzytkownik = (Get-Konto); nowe_konto = ($a -eq 'zaproszenie_aktywuj') } }
+    elseif ($a -in 'zaloguj', 'zaproszenie_aktywuj', 'konto_zaloz') { $s.zalogowany = $true; if ($a -eq 'konto_zaloz') { $s.karta = $null; $s.imie = $w.login; $s.login = $w.login }; $o = @{ uzytkownik = (Get-Konto); nowe_konto = ($a -ne 'zaloguj') } }
     elseif ($a -eq 'wyloguj') { $s.zalogowany = $false; $o = @{ ok = $true } }
     elseif (-not $s.zalogowany) { $kod = 401; $o = @{ blad = 'Wymagane logowanie.' } }
-    elseif ($a -eq 'kreator_stan') { $z = Get-Zrodlo; $o = @{ konto = 'u1'; imie = $s.imie; zrodlo = $z; moze = (-not $s.mg -and $z -in 'brak', 'otwarta'); imie_stale = [bool]$s.karta; karta = $s.karta; wyglad = $s.karta.awatar } }
+    elseif ($a -eq 'kreator_stan') { $z = Get-Zrodlo; $o = @{ konto = 'u1'; imie = $(if ($s.imie -eq $s.login) { '' } else { $s.imie }); zrodlo = $z; moze = (-not $s.mg -and $z -in 'brak', 'otwarta'); imie_stale = [bool]$s.karta; karta = $s.karta; wyglad = $s.karta.awatar } }
     elseif ($a -eq 'kreator_zapisz') {
       $s.ostatni = $w | ConvertTo-Json -Depth 12 -Compress
       if ((Get-Zrodlo) -notin 'brak', 'otwarta') { $kod = 409; $o = @{ blad = 'Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.' } }

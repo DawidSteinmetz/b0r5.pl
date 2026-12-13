@@ -8,7 +8,7 @@ import * as plynny from './plynny.js';
 // Tło: obraz 1920 × 1080. Stopy bohatera stoją w punkcie (x, y), a wzrost to liczba px obrazu. Podmiana tła: zmień plik.
 const TLO = { plik: '../assets/kreator/podest-wzor.png', w: 1920, h: 1080, x: 960, y: 772, wzrost: 400 };
 // Stroje, które są tylko modelem (js/rdzen/plynne.js), bez plansz: [nazwa, krój]. Bez WebGL 2 znikają z listy.
-const TYLKO_MODEL = { pancerz_peleryna: ['Pancerz z peleryną', 'm'], pancerz_zlocony: ['Pancerz złocony', 'k'] };
+const TYLKO_MODEL = { mundur_bialy: ['Biały mundur', 'm'], mundur_bialy_pancerz: ['Biały mundur z pancerzem', 'm'], pancerz_peleryna: ['Pancerz z peleryną', 'm'], pancerz_zlocony: ['Pancerz złocony', 'k'] };
 for (const [n, [, plec]] of Object.entries(TYLKO_MODEL)) for (const warstwa of ['gora', 'dol']) globalThis.POSTACIE.spis[`${n}_${warstwa}`] = { wys: 1, glowa: false, warstwa, plec, plansze: {}, model: true };
 const P = globalThis.POSTACIE, $ = (id) => document.getElementById(id), los = (l) => l[Math.floor(Math.random() * l.length)];
 const KLUCZ = 'b0r5-kreator', GAT = ['czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek'], KAR = Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy);

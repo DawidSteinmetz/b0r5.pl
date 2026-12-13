@@ -208,6 +208,9 @@ function bez_hasla(array $u): array
 // Zaproszenie nowego gracza: jednorazowy kod (w danych tylko jego hash), ważny ZAPROSZENIE_DNI dni.
 // Gracz podaje login, kod i sam ustawia hasło; do tego czasu konto ma losowe hasło, którego nikt nie zna.
 const ZAPROSZENIE_DNI = 7;
+// Konta zakładane samemu na ekranie logowania (konto_zaloz). False: tylko zaproszenia od MG.
+const REJESTRACJA_OTWARTA = true;
+const REJESTRACJA_NA_DOBE = 30;
 function zaproszenie_kod(): string
 {
     $znaki = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -234,7 +237,7 @@ function gotowosc_gracza(array $u): array
         $v = $q->fetchColumn();
         $przewodnik = $v === false ? null : json_decode((string) $v, true);
     }
-    return ['konto' => $konto, 'zaproszenie_do' => $z ? (int) $z['wazne_do'] : null,
+    return ['samo' => (int) ($u['zalozone'] ?? 0), 'konto' => $konto, 'zaproszenie_do' => $z ? (int) $z['wazne_do'] : null,
         'pozycja' => ($poz['planeta'] ?? '') !== '' || ($poz['lokacja'] ?? '') !== '',
         'postac' => function_exists('kreator_zrodlo') ? kreator_zrodlo($karta['eote'] ?? null) : null,     // api/kreator.php
         'awatar' => !empty($karta['eote']['awatar']),
@@ -553,6 +556,40 @@ switch ($akcja) {
         $_SESSION['proby'] = 0;
         odpowiedz(['uzytkownik' => bez_hasla($wynik), 'nowe_konto' => true]);
 
+    case 'konto_zaloz':
+        // Nowy gracz z ekranu logowania: sam login i hasło, potem od razu kreator postaci (api/kreator.php).
+        // Konto nie ma frakcji, oddziału ani rangi (więc i ich dokumentów), przydziela je MG w zakładce Konta.
+        if (!$post) blad('Zła metoda.', 405);
+        if (!REJESTRACJA_OTWARTA) blad('Nowe konta zakłada teraz tylko MG. Poproś o kod zaproszenia.', 403);
+        if (instancja_kod() !== null) blad('Nową postać zakłada się w grze właściwej. Zmień świat i spróbuj ponownie.', 409);
+        $w = wejscie();
+        $login = pole('login', 64);
+        $klucz = (string) ($w['klucz'] ?? '');
+        if (!preg_match('/^[\p{L}\d][\p{L}\d._-]{2,23}$/u', $login)) blad('Identyfikator: od 3 do 24 znaków, litery, cyfry, kropka, myślnik albo podkreślenie.');
+        if (mb_strlen($klucz) < 6) blad('Hasło musi mieć co najmniej 6 znaków.');
+        if ($klucz !== (string) ($w['klucz2'] ?? '')) blad('Hasła się różnią.');
+        // Z jednego adresu: 3 konta od ręki, potem jedno na 20 minut.
+        if (function_exists('lacze_zeton') && lacze_zeton('konto:' . lacze_adres(), ['minuta' => 0.05, 'seria' => 3]) > 0) blad('Z tego łącza założono już kilka kont. Spróbuj później albo poproś MG o zaproszenie.', 429);
+        $nowe = ['id' => id(), 'hash' => password_hash($klucz, PASSWORD_DEFAULT), 'login' => $login, 'postac' => $login, 'frakcja' => '', 'oddzial' => '',
+            'ranga' => '', 'poziom' => 1, 'rola' => 'gracz', 'premium' => false, 'zalozone' => time()];
+        $wynik = zmien('uzytkownicy', function (&$us) use ($nowe) {
+            $dzis = 0;
+            foreach ($us as $x) {
+                if (in_array(mb_strtolower($nowe['login']), [mb_strtolower((string) $x['login']), mb_strtolower((string) ($x['postac'] ?? ''))], true)) return 'zajety';
+                if ((int) ($x['zalozone'] ?? 0) > time() - 86400) $dzis++;
+            }
+            if (!$us) return 'pusto';                       // pierwsze konto w grze to MG (zaloz_mg)
+            if ($dzis >= REJESTRACJA_NA_DOBE) return 'limit';
+            $us[] = $nowe;
+            return 'ok';
+        });
+        if ($wynik === 'zajety') blad('Ten identyfikator jest już zajęty. Wybierz inny.', 409);
+        if ($wynik !== 'ok') blad('Dziś nie przyjmujemy już nowych kont. Spróbuj jutro albo poproś MG o zaproszenie.', 429);
+        session_regenerate_id(true);
+        $_SESSION['uid'] = $nowe['id'];
+        $_SESSION['proby'] = 0;
+        odpowiedz(['uzytkownik' => bez_hasla($nowe), 'nowe_konto' => true]);
+
     case 'wyloguj':
         if (!$post) blad('Zła metoda.', 405);
         $_SESSION = [];
@@ -762,7 +799,7 @@ switch ($akcja) {
         wymagaj_mg();
         $w = wejscie();
         $frakcja = (string) ($w['frakcja'] ?? '');
-        if (!in_array($frakcja, FRAKCJE, true)) blad('Nieznana frakcja.');
+        if ($frakcja !== '' && !in_array($frakcja, FRAKCJE, true)) blad('Nieznana frakcja.');
         $dane = [
             'login' => pole('login', 64),
             'postac' => pole('postac', 80),

@@ -884,6 +884,19 @@ const TULOWIE = {
     if (x > 0) { wez(sx(max(korpus(x, y, z, 1.05), abs(sk + 0.4) - 0.8), max(z - 24, 5 - z), 0.4), KLAPA); for (const r of [-1, 1]) wez(sx(max(korpus(x, y, z, 1.05), abs(abs(y - 0.3) - (z - 22.5) * 0.42 - 0.6) - 0.75), max(23 - z, y * r < 0 ? 9 : z - 30.5), 0.4), KLAPA); }
     wez(rura(x, y, z - 4, 7.2, 9.4, 2.1, 0.8) + 0.14 * sin(z * 3.2), PAS); wez(pud(x - 7, y + 0.2, z - 4, 0.8, 1.6, 1.5, 0.4), METAL); wez(kap(x, y, z, [7.1, 3, 3], [7.4, 3.6, -6], 1, 0.7), PAS);
   },
+  liberia(x, y, z) {                                     // dwurzędowa, z lamówką: dół, kołnierz i krawędź zapięcia
+    const b = max(sm(korpus(x, y, z, 0.5) + faldy(x, y, z) * 0.6, rabek(x, y, z, -2.8, 6.4, 8.6), 2.2), -3 - z), lam = x > 0 && z > 4.5 && abs(y - 4.6 - max(0, z - 12) * 0.06) < 0.34;
+    wez(b - (lam ? 0.2 : 0), lam ? KLAPA : KURTKA); wez(rura(x, y, z + 2.2, 7.5, 10.2, 0.75, 0.4), KLAPA); kolnierz(x, y, z, 4, 28.6, 32.4, KURTKA); wez(pud(hypot((x - 0.3) / 1.05, y) - 4.35, 0, z - 32.3 - x * 0.1, 0.6, 1, 0.4, 0.3), KLAPA);
+    wez(rura(x, y, z - 3, 7.1, 9.4, 1.05, 0.4), PAS); wez(pud(x - 7, y, z - 3, 0.6, 1.4, 1.2, 0.3), METAL);
+    for (const r of [-2.6, 2.6]) for (const u of [8, 12.5, 17, 21.5]) { const f = u < 10 ? 5.75 : u > 20 ? 6.1 : 6.35; wez(hypot((x - f) * 1.3, y - r, z - u) - 0.72, KLAPA); }
+    for (const r of [-1, 1]) wez(pud(x + 0.4, y - r * 7.2, z - 30 + abs(y) * 0.06, 2, 2.5, 0.6, 0.4), KLAPA);
+  },
+  robocza(x, y, z) {                                     // kamizelka ostrzegawcza na koszuli: dwa pasy w koło i szelki
+    const k = korpus(x, y, z, 0.9) + faldy(x, y, z) * 0.6, pas = (u) => abs(z - u) < 1.15, szel = abs(abs(y) - 4.4) < 0.95 && z > 13, wyc = x > 0 ? (z - 23) * 0.5 - abs(y) : (z - 28) * 1.2 - abs(y), od = pas(6) || pas(12) || szel;
+    wez(korpus(x, y, z, 0.1) + faldy(x, y, z) * 0.6, KOSZULA); kolnierz(x, y, z, 3.75, 28.6, 31.6, KOSZULA);
+    wez(sx(sx(max(sm(k, rabek(x, y, z, -2.4, 6.5, 8.7), 2.2), -2.6 - z) - (od ? 0.14 : 0), wyc, 0.4), abs(y) - 8.2 + max(0, z - 18) * 0.06, 0.5), x > 0 && abs(y) < 0.3 ? CIEMNE : od ? KLAPA : KURTKA);
+    wez(pud(x - 5.9, y + 4.2, z - 17.4, 0.9, 0.9, 1.6, 0.3), CIEMNE);
+  },
   kamizelka(x, y, z) {
     const v = x > 0 ? (z - 15.5) * 0.3 - abs(y) : -9; wez(korpus(x, y, z, 0.1) + faldy(x, y, z) * 0.6, KOSZULA);
     wez(sx(sx(max(sm(korpus(x, y, z, 0.75) + faldy(x, y, z) * 0.5, rabek(x, y, z, -2, 6.4, 8.6), 2), -2.2 - z + (x > 0 ? abs(abs(y) - 2.6) * 0.5 - 1 : 0)), v, 0.4), abs(y) - 8 + max(0, z - 18) * 0.06, 0.5), KURTKA);
@@ -985,6 +998,12 @@ const STROJE = {
   kurtka_pomaranczowa: { nazwa: 'Pomarańczowa kurtka', kroj: 'kurtka', buty: 1, gora: K(222, 104, 34), klapa: K(168, 72, 24), dol: K(70, 80, 112), but: K(32, 32, 37, 0.45), pas: K(50, 44, 42, 0.35), dlon: REKAWICE },
   kurtka_rozpieta: { nazwa: 'Rozpięta kurtka', kroj: 'rozpieta', buty: 1, gora: K(150, 78, 46, 0.2), klapa: K(112, 54, 32, 0.2), koszula: K(202, 196, 180), dol: K(96, 78, 60), but: K(52, 38, 30, 0.45), pas: K(64, 44, 32, 0.35), dlon: REKAWICE },
   kurtka_rdzawa: { nazwa: 'Rdzawa kurtka', kroj: 'rozpieta', buty: 1, gora: K(146, 66, 40, 0.16), klapa: K(102, 44, 28, 0.16), koszula: K(62, 54, 50), dol: K(178, 152, 112), but: K(30, 29, 32, 0.45), pas: K(48, 38, 34, 0.35), dlon: REKAWICE },
+  blekitna: { nazwa: 'Błękitny strój', kroj: 'koszula', buty: 1, gora: K(112, 160, 190), klapa: K(84, 130, 162), dol: K(206, 200, 188), but: K(66, 48, 40, 0.4), pas: K(96, 66, 44, 0.3), dlon: K(205, 160, 128), gole: 1, akcent: K(222, 232, 238, 0.4) },
+  ciemna: { nazwa: 'Ciemny strój', kroj: 'rozpieta', buty: 1, gora: K(46, 52, 68, 0.2), klapa: K(33, 38, 50, 0.25), koszula: K(138, 144, 152), dol: K(198, 182, 148), but: K(92, 62, 40, 0.4), pas: K(72, 48, 32, 0.35), dlon: K(205, 160, 128), gole: 1 },
+  jasna: { nazwa: 'Jasny strój', kroj: 'koszula', buty: 0, gora: K(222, 214, 196), klapa: K(200, 190, 168), dol: K(50, 54, 62), but: K(28, 28, 32, 0.55), pas: K(112, 74, 44, 0.35), dlon: K(205, 160, 128), gole: 1, akcent: K(132, 112, 84, 0.3) },
+  liberia: { nazwa: 'Liberia', kroj: 'liberia', buty: 0, gora: K(132, 32, 38, 0.16), klapa: K(210, 168, 82, 0.6), dol: K(122, 126, 134), but: K(24, 22, 24, 0.65), pas: K(40, 34, 34, 0.4), dlon: K(205, 160, 128), gole: 1 },
+  recepcja: { nazwa: 'Strój recepcji', kroj: 'liberia', buty: 0, gora: K(38, 58, 98, 0.16), klapa: K(206, 210, 216, 0.65), dol: K(54, 58, 70), but: K(22, 22, 26, 0.65), pas: K(168, 172, 180, 0.5), dlon: K(205, 160, 128), gole: 1 },
+  robocza: { nazwa: 'Strój roboczy', kroj: 'robocza', buty: 1, gora: K(222, 110, 32), klapa: K(228, 222, 184, 0.4), koszula: K(146, 150, 155), rekaw: 'koszula', dol: K(58, 88, 128), but: K(56, 52, 50, 0.3), pas: K(46, 44, 46, 0.3), dlon: K(205, 160, 128), gole: 1 },
 };
 const GLOWY = {
   brunet: { nazwa: 'Brunet', skora: K(206, 158, 126, 0.14), wlosy: K(50, 38, 30, 0.25), w: {} },
@@ -1000,6 +1019,7 @@ function paleta(gora, dol, gl, skora) {
     const s = cz === 'nogi' ? d : g, P = [];
     P[KURTKA] = s.gora; P[KLAPA] = s.klapa; P[KOSZULA] = s.koszula || s.klapa; P[SPODNIE] = d.dol; P[BUTY] = d.but; P[PAS] = s.pas; P[METAL] = z; P[DLONIE] = s.gole && skora ? skora : s.dlon; P[SKORA] = sk; P[WLOSY] = h.wlosy;
     P[OKO] = K(206, 202, 194, 0.6); P[CIEMNE] = K(34, 30, 30, 0.5); P[USTA] = h.usta || sk.map((v, i) => (i < 3 ? v * [0.82, 0.62, 0.6][i] : 0.2)); P[AKCENT] = s.akcent || z; P[PODESZWA] = d.but.map((v, i) => (i < 3 ? v * 0.6 : 0.1)); P[REKAW] = s.rekaw ? s[s.rekaw] : s.gora;
+    if (cz === 'rece' && s.kroj === 'robocza') P[KLAPA] = s.koszula;
     return P;
   };
 }

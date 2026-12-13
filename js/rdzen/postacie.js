@@ -260,6 +260,18 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     g.restore();
     return true;
   }
+  // Sama malowana głowa (stojąca), dla ciała z modelu (js/rdzen/plynne.js). (x, y): środek czaszki, r: jej promień w px, o: { kat: kierunek twarzy, obrot,
+  // wariant, skora, mowi, t, bezSzyi }. Najpierw z szyją, pod strojem, potem bez szyi, na wierzch.
+  function rysujGlowe(g, x, y, r, nazwa, o) {
+    const jedna = obraz(nazwa, 'glowa'), img = jedna || obraz(nazwa, 'glowy'); if (!img) return false;
+    const P = 128, [kol, rz, odb, k5] = pole(PODSTAWOWA.stoi, o.kat, { klatka: 0 }), q = r / GLOWA, mowi = o.mowi && Math.sin((o.t || 0) * 11) > 0, mruga = !mowi && (o.t || 0) % 4.3 < 0.13; if (!jedna && k5 >= 3 === !!o.bezSzyi) return true;
+    g.save(); g.translate(x, y); g.rotate(o.obrot || 0); g.scale(odb ? -q : q, q);
+    if (jedna) {
+      let i = rz * 12 + kol; i = (mowi ? MOWI[i] : CICHO[i]) ?? i; const sx = (i % 12) * P, sy = (Math.floor(i / 12) + (o.bezSzyi ? PLANSZE.glowa.rz : 0)) * P, wz = spis[nazwa].skora;
+      if (wz && o.skora) g.drawImage(przebarw(img, nazwa, sx, sy, P, wz, o.skora), -64, -60); else g.drawImage(img, sx, sy, P, P, -64, -60, P, P);
+    } else g.drawImage(img, (mowi ? k5 + 5 : mruga && k5 === 0 ? 10 : k5) * P, ((o.wariant || 0) % 8) * P, P, P, -64, -60, P, P);
+    g.restore(); return true;
+  }
   // Śmigacz: (x, y) punkt na ziemi pod maszyną, h: wysokość stojącego człowieka w px, unos: wysokość lotu w px ekranu.
   function rysujPojazd(g, x, y, h, nazwa, o) {
     const img = obraz(nazwa, 'pojazd'); if (!img) return false;
@@ -291,6 +303,6 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   const calosci = (dla, plec) => Object.keys(spis).filter((n) => { const s = spis[n]; return !s.warstwa && s.dla === dla && (s.plec || plec) === plec; }).sort();
   // Osoby: głowy z planszą „Głowa” (cała plansza to jedna osoba), w stałej kolejności. dla: '' ludzie albo kod obcego gatunku ("rodianin").
   const osoby = (plec, dla = '') => Object.keys(spis).filter((n) => spis[n].plansze.glowa && (spis[n].dla || '') === dla && (spis[n].plec || plec) === plec).sort();
-  return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zajecie, ZAWODOWE, zestaw, calosci,
+  return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujGlowe, rysujPojazd, zajecie, ZAWODOWE, zestaw, calosci,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

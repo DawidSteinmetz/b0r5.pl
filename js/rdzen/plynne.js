@@ -1,0 +1,1145 @@
+// PLIK SKŁADANY: nie poprawiać tutaj, tylko w narzedzia/postacie/ i uruchomić narzedzia/postacie/zbuduj_plynne.sh.
+// Płynna postać: ciało z części (nogi, tułów, ręce) poruszane szkieletem, w WebGL 2. Ten sam plik działa jako wątek liczący siatki.
+const M_bryly = (() => {
+// Rysowanie brył 3D na canvasie: promienie liczone na CPU, bez bibliotek i bez WebGL. Używa go manekin.js.
+//
+// Bryły w układzie postaci [przód, prawo, góra] w px planszy, stopy na 0:
+//   k(a, b, ra, rb, kolor) kapsuła, kula(a, r, kolor), p(środek, osie, połowy, zaokrąglenie, kolor) pudełko, e(środek, osie, promienie, kolor).
+// Kolor: [r, g, b, połysk]. Ostatni argument (sw) większy od 0: bryła świeci i nie ma cieni.
+// Pole w bryły: 1 góra stroju, 2 dół (manekin.js). Wynik ma w klasy numer warstwy każdego piksela; do cięcia ubrań.
+let SE = Math.sin(25 * Math.PI / 180);                  // kamera 25° nad horyzontem
+let CE = Math.cos(25 * Math.PI / 180);
+const SKALA = 1.155;         // SKALA: stojący ma po rzucie 96 px
+
+const add = (a, b, t = 1) => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
+const roz = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const krz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dlug = (a) => Math.hypot(a[0], a[1], a[2]);
+const jed = (a) => { const l = dlug(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const prost = (a, n) => jed(add(a, n, -dot(a, n)));   // część a prostopadła do n
+
+const k = (a, b, ra, rb, kol, sw) => ({ t: 'k', a, b, ra, rb, kol, sw });
+const kula = (a, r, kol, sw) => k(a, a, r, r, kol, sw);
+const p = (c, o, h, r, kol, sw) => ({ t: 'p', c, o, h, r, kol, sw });
+const e = (c, o, h, kol, sw) => ({ t: 'e', c, o, h, kol, sw });
+
+const walec = (c, o, h, r, kol, sw) => ({ t: 'w', c, o, h, r, kol, sw });      // oś: o[2], promień h[0], połowa wysokości h[2]
+// Meble (narzedzia/wnetrza) biorą 30°, dokładny rzut 2:1 z Desantu; postacie zostają przy 25°.
+function kamera(stopnie) { SE = Math.sin(stopnie * Math.PI / 180); CE = Math.cos(stopnie * Math.PI / 180); }
+
+function doWidoku(v, kat, skala) {                       // → [x w prawo, y w dół, z do kamery]
+  const c = Math.cos(kat), s = Math.sin(kat), X = (v[0] * c - v[1] * s) * skala, Y = (v[0] * s + v[1] * c) * skala, Z = v[2] * skala;
+  return [X, Y * SE - Z * CE, Y * CE + Z * SE];
+}
+function przygotuj(bryly, kat) {
+  return bryly.map((b) => {
+    const w = { t: b.t, kol: b.kol, w: b.w || 0, sw: b.sw || 0, r: (b.r || 0) * SKALA };
+    if (b.t === 'k') {
+      w.a = doWidoku(b.a, kat, SKALA); const z = doWidoku(b.b, kat, SKALA);
+      w.ra = b.ra * SKALA; w.rb = (b.rb ?? b.ra) * SKALA; w.ba = roz(z, w.a); w.bb = dot(w.ba, w.ba) || 1e-6;
+      w.s = mix(w.a, z, 0.5); w.R = Math.sqrt(w.bb) / 2 + Math.max(w.ra, w.rb);
+    } else {
+      w.s = doWidoku(b.c, kat, SKALA); w.o = b.o.map((v) => doWidoku(jed(v), kat, 1)); w.h = b.h.map((v) => v * SKALA);
+      w.R = b.t === 'e' ? Math.max(...w.h) : Math.hypot(...w.h) + w.r;
+    }
+    return w;
+  });
+}
+function odl(w, x, y, z) {                               // odległość punktu od powierzchni bryły
+  if (w.t === 'k') {
+    const a = w.a, ba = w.ba, px = x - a[0], py = y - a[1], pz = z - a[2];
+    const q = Math.max(0, Math.min(1, (px * ba[0] + py * ba[1] + pz * ba[2]) / w.bb));
+    return Math.hypot(px - ba[0] * q, py - ba[1] * q, pz - ba[2] * q) - (w.ra + (w.rb - w.ra) * q);
+  }
+  const dx = x - w.s[0], dy = y - w.s[1], dz = z - w.s[2], o = w.o, h = w.h;
+  const a = Math.abs(dx * o[0][0] + dy * o[0][1] + dz * o[0][2]);
+  const b = Math.abs(dx * o[1][0] + dy * o[1][1] + dz * o[1][2]);
+  const c = Math.abs(dx * o[2][0] + dy * o[2][1] + dz * o[2][2]);
+  if (w.t === 'e') {
+    const k0 = Math.hypot(a / h[0], b / h[1], c / h[2]), k1 = Math.hypot(a / (h[0] * h[0]), b / (h[1] * h[1]), c / (h[2] * h[2]));
+    return k1 < 1e-9 ? -Math.min(h[0], h[1], h[2]) : k0 * (k0 - 1) / k1;
+  }
+  if (w.t === 'w') { const q = Math.hypot(a, b) - h[0] + w.r, u = c - h[2] + w.r; return Math.hypot(Math.max(q, 0), Math.max(u, 0)) + Math.min(0, Math.max(q, u)) - w.r; }
+  const qa = a - h[0] + w.r, qb = b - h[1] + w.r, qc = c - h[2] + w.r;
+  return Math.hypot(Math.max(qa, 0), Math.max(qb, 0), Math.max(qc, 0)) + Math.min(0, Math.max(qa, qb, qc)) - w.r;
+}
+
+const SWIATLO = jed([-0.3, -0.75, 0.6]);                 // z góry i z przodu, lekko z lewej: odbicie postaci nie razi
+const POLYSK = jed([SWIATLO[0], SWIATLO[1], SWIATLO[2] + 1]);
+// Rysuje bryły w polu w×h; (cx, cy): punkt na ziemi pod postacią. N: próbek na bok piksela. Zwraca canvas z przezroczystym tłem.
+function rysujBryly(bryly, kat, w, h, cx, cy, N = 3) {
+  const W = w * N, H = h * N, L = przygotuj(bryly, kat), kol = new Float32Array(W * H * 3), gl = new Float32Array(W * H).fill(-1e9), wa = new Uint8Array(W * H), klasy = new Uint8Array(w * h), T = 12;
+  let bliski = null;
+  const mapa = (l, x, y, z) => { let m = 1e9; for (let i = 0; i < l.length; i++) { const d = odl(l[i], x, y, z); if (d < m) { m = d; bliski = l[i]; } } return m; };
+  for (let ty = 0; ty < H; ty += T) for (let tx = 0; tx < W; tx += T) {
+    const sx = (tx + T / 2) / N - cx, sy = (ty + T / 2) / N - cy, pr = T / N * 0.71;
+    const blisko = (zapas) => L.filter((b) => Math.hypot(b.s[0] - sx, b.s[1] - sy) < b.R + pr + zapas);
+    const l = blisko(0.3); if (!l.length) continue;
+    const la = blisko(6), zMax = Math.max(...l.map((b) => b.s[2] + b.R)), zMin = Math.min(...l.map((b) => b.s[2] - b.R));
+    for (let j = ty; j < Math.min(H, ty + T); j++) for (let i = tx; i < Math.min(W, tx + T); i++) {
+      const x = (i + 0.5) / N - cx, y = (j + 0.5) / N - cy; let z = zMax, traf = false;
+      for (let q = 0; q < 90 && z > zMin; q++) { const d = mapa(l, x, y, z); if (d < 0.04) { traf = true; break; } z -= d * 0.9; }
+      if (!traf) continue;
+      const b = bliski, E = 0.12, P = j * W + i;
+      const n = jed([mapa(l, x + E, y, z) - mapa(l, x - E, y, z), mapa(l, x, y + E, z) - mapa(l, x, y - E, z), mapa(l, x, y, z + E) - mapa(l, x, y, z - E)]);
+      let cien = 1; for (const q of [1.5, 3.5, 6]) cien -= Math.max(0, q - mapa(la, x + n[0] * q, y + n[1] * q, z + n[2] * q)) / q * 0.2;
+      const bl = b.sw ? 0 : Math.pow(Math.max(0, dot(n, POLYSK)), 28) * (b.kol[3] ?? 0.25) * 190;
+      const jas = b.sw || (0.42 + 0.74 * Math.max(0, dot(n, SWIATLO)) + 0.1 * Math.max(0, -n[1])) * Math.max(0.35, cien);
+      for (let c = 0; c < 3; c++) kol[P * 3 + c] = Math.min(255, b.kol[c] * jas + bl);
+      gl[P] = z; wa[P] = b.w;
+    }
+  }
+  // Obrys: brzeg sylwetki i uskoki głębi ciemniej, żeby ręka przed tułowiem była czytelna przy 36 px na ekranie.
+  const out = new ImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, ile = 0; const gl12 = [0, 0, 0];
+    for (let a = 0; a < N; a++) for (let c = 0; c < N; c++) {
+      const X = x * N + c, Y = y * N + a, P = Y * W + X; if (gl[P] < -1e8) continue;
+      let m = 1;
+      for (let s = 0; s < 4; s++) {
+        const X2 = X + (s === 0 ? 2 : s === 1 ? -2 : 0), Y2 = Y + (s === 2 ? 2 : s === 3 ? -2 : 0);
+        const q = X2 < 0 || Y2 < 0 || X2 >= W || Y2 >= H ? -1e9 : gl[Y2 * W + X2];
+        if (q < -1e8) m = Math.min(m, 0.38); else if (q - gl[P] > 2.5) m = Math.min(m, 0.5);
+      }
+      r += kol[P * 3] * m; g += kol[P * 3 + 1] * m; b += kol[P * 3 + 2] * m; ile++; gl12[wa[P]]++;
+    }
+    if (!ile) continue;
+    klasy[y * w + x] = gl12[1] >= gl12[2] && gl12[1] >= gl12[0] ? 1 : gl12[2] >= gl12[0] ? 2 : 0;
+    const P = (y * w + x) * 4; out.data[P] = r / ile; out.data[P + 1] = g / ile; out.data[P + 2] = b / ile; out.data[P + 3] = 255 * ile / (N * N);
+  }
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').putImageData(out, 0, 0); cv.klasy = klasy; return cv;
+}
+
+return { CE, SKALA, add, dlug, doWidoku, dot, e, jed, k, kamera, krz, kula, mix, p, prost, roz, rysujBryly, walec };
+})();
+const M_pozy = (() => {
+// Pozy manekina: co robi szkielet w każdej pozie z POSTACIE.POZY (js/rdzen/postacie.js).
+//
+// Poza podaje miednicę, kierunek kręgosłupa, stopy (kostki) i dłonie w układzie [przód, prawo, góra] w px planszy; kolana
+// i łokcie wylicza kinematyka odwrotna (manekin.js). Nowa poza to kilka punktów tutaj i wiersz w POSTACIE.POZY.
+const { add, jed, mix } = M_bryly;
+
+// Pary [lewa, prawa]. palce: kierunek stóp, kol i lok: w którą stronę zginają się kolana i łokcie, gl: kierunek twarzy.
+const PODST = {
+  mied: [0, 0, 47], kreg: [0.04, 0, 1], bark: [0, 1, 0], bio: [0, 1, 0], gl: [1, 0, -0.04],
+  st: [[0, -6, 4], [1, 6, 4]], palce: [[1, -0.2, -0.08], [1, 0.2, -0.08]], kol: [[1, -0.15, 0.1], [1, 0.15, 0.1]],
+  dlon: [[3, -14.5, 45], [3, 14.5, 45]], lok: [[-1, -0.5, -0.2], [-1, 0.5, -0.2]],
+};
+const ust = (z) => ({ ...PODST, ...z });
+// Broń w obu dłoniach: chwyt q, kierunek lufy d. Prawa dłoń na chwycie, lewa pod lufą.
+const zBronia = (z, q, d) => {
+  const w = jed(d);
+  return ust({ ...z, bron: { p: q, d: w }, dlon: [add(add(q, w, 10), [0, -1, -1.2]), q], lok: z.lok || [[-0.2, -0.7, -1], [-0.6, 0.7, -0.8]] });
+};
+const GOTOWA = [[9, 5, 60], [0.82, -0.62, 0.02]];        // broń przed piersią
+
+// Krok: f to faza 0–2π. Stopa od pięty do palców, potem przeniesienie; ręce na przemian z nogami.
+function krok(f, uzbr) {
+  const S = 16, st = [], palce = [], kol = [[1, -0.1, 0], [1, 0.1, 0]];
+  for (let i = 0; i < 2; i++) {
+    const x = ((f / (2 * Math.PI) + i * 0.5) % 1 + 1) % 1, r = i ? 4 : -4, b = i ? 0.1 : -0.1;
+    if (x < 0.56) {
+      const q = x / 0.56, pd = Math.max(0, q - 0.68) / 0.32;
+      st.push([S * (1 - 2 * q) + pd * 3, r, 4 + pd * 5.5]); palce.push([1, b, q < 0.12 ? 0.35 * (1 - q / 0.12) : -0.08 - pd * 0.75]);
+    } else {
+      const q = (x - 0.56) / 0.44, t = q * q * (3 - 2 * q);
+      st.push([-S + 3 + (2 * S - 3) * t, r, 4 + 9.5 * (1 - q) * (0.58 + q) + 2.2 * Math.sin(q * Math.PI)]); palce.push([1, b, -0.83 * (1 - t) + 0.35 * t]);
+    }
+  }
+  const w = Math.cos(f), u = 46.3 - 1.2 * Math.cos(2 * f);
+  const z = { mied: [0, 0, u], kreg: [0.07, 0, 1], bark: [0.16 * w, 1, 0], bio: [-0.12 * w, 1, 0], st, palce, kol, gl: [1, 0, -0.06] };
+  if (uzbr) return zBronia({ ...z, bark: [0.22, 1, 0] }, [9 + w, 5, u + 14], GOTOWA[1]);
+  return ust({ ...z, dlon: [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]] });
+}
+const SIAD = {
+  mied: [-1, 0, 29], kreg: [0.06, 0, 1], st: [[20, -8, 4], [21, 8, 4]], kol: [[1, -0.2, 1], [1, 0.2, 1]],
+  dlon: [[17, -7, 34.5], [17, 8, 34.5]], lok: [[-0.7, -0.8, -0.5], [-0.7, 0.8, -0.5]], stolek: true,
+};
+const KLEK = { mied: [-3, 0, 25], kreg: [0.14, 0, 1], st: [[15, -7, 4], [-20, 7, 5]], palce: [[1, -0.1, -0.05], [0.35, 0.1, -1]], kol: [[1, -0.2, 0.8], [1, 0.1, -0.7]] };
+const LEZY = {
+  mied: [-8, 0, 7], kreg: [0.95, 0, 0.3], st: [[-41, -16, 3.5], [-40, 17, 3.5]], palce: [[-0.5, -0.8, -0.3], [-0.5, 0.8, -0.3]],
+  kol: [[0, -1, -0.3], [0, 1, -0.3]], gl: [1, 0, 0.05], lok: [[0.2, -0.5, -1], [0, 0.6, -1]],
+};
+
+// Śmierć: kilka ustawień, klatki pośrednie z mieszania.
+function mieszaj(a, b, t) {
+  const w = {};
+  for (const n of Object.keys(PODST)) w[n] = Array.isArray(a[n][0]) ? a[n].map((v, i) => mix(v, b[n][i], t)) : mix(a[n], b[n], t);
+  return w;
+}
+const klatki = (kl, i, n) => { const x = i / (n - 1) * (kl.length - 1), q = Math.min(kl.length - 2, Math.floor(x)); return mieszaj(kl[q], kl[q + 1], x - q); };
+const ROZ = [[-0.3, -1, -0.5], [-0.3, 1, -0.5]];         // łokcie na boki
+const GINIE = [
+  ust({ dlon: [[6, -9, 60], [7, 8, 58]] }),
+  ust({ mied: [-3, 0, 40], kreg: [0.35, 0.1, 1], gl: [1, 0, -0.5], dlon: [[9, -4, 58], [9, 5, 54]], st: [[6, -8, 4], [-8, 8, 4]] }),
+  ust({ mied: [-5, 0, 25], kreg: [0.4, 0.1, 1], gl: [1, 0, -0.8], dlon: [[10, -8, 34], [8, 9, 30]], st: [[-20, -7, 5], [-24, 7, 5]], palce: [[0.2, 0, -1], [0.2, 0, -1]], kol: [[1, -0.1, -0.6], [1, 0.1, -0.6]] }),
+  ust({ mied: [-6, 0, 18], kreg: [1, 0.15, 0.55], gl: [0.8, 0.2, -0.8], dlon: [[25, -16, 8], [22, 18, 8]], st: [[-36, -9, 4], [-38, 9, 4]], palce: [[-0.6, 0, -0.8], [-0.6, 0, -0.8]], kol: [[0.4, -0.3, -1], [0.4, 0.3, -1]], lok: [[-0.3, -1, 0.5], [-0.3, 1, 0.5]] }),
+  ust({ mied: [-8, 0, 7], kreg: [1, 0.06, 0.02], gl: [0.6, 0.9, -0.3], dlon: [[36, -18, 3], [2, 22, 3]], st: [[-50, -11, 4], [-46, 14, 4]], palce: [[-0.8, -0.6, -0.2], [-0.8, 0.6, -0.2]], kol: [[0, -1, -0.2], [0, 1, -0.2]], lok: [[0, -1, 0.2], [0.3, 1, 0.2]] }),
+];
+const ODRZUT = [
+  ust({ dlon: [[10, -8, 60], [9, 8, 60]] }),
+  ust({ mied: [-4, 0, 46], kreg: [-0.45, 0, 1], gl: [1, 0, 0.5], dlon: [[4, -24, 78], [0, 26, 82]], lok: ROZ, st: [[10, -7, 5], [6, 8, 6]] }),
+  ust({ mied: [-10, 0, 38], kreg: [-1, 0, 0.8], gl: [0.9, 0, 0.9], dlon: [[-2, -28, 72], [-6, 28, 74]], lok: ROZ, st: [[22, -8, 22], [18, 9, 12]], palce: [[0.7, -0.2, 0.8], [0.8, 0.2, 0.6]], kol: [[0.5, 0, 1], [0.5, 0, 1]] }),
+  ust({ mied: [-8, 0, 14], kreg: [-1, 0, 0.35], gl: [0.5, 0, 1], dlon: [[-20, -30, 26], [-22, 30, 28]], lok: [[0, -1, 0], [0, 1, 0]], st: [[30, -10, 20], [32, 10, 10]], palce: [[0.4, -0.3, 1], [0.5, 0.3, 1]], kol: [[0, 0, 1], [0, 0, 1]] }),
+  ust({ mied: [2, 0, 6], kreg: [-1, 0.05, 0.02], gl: [0.2, 0.5, 1], dlon: [[-20, -33, 3], [-46, 25, 3]], lok: [[0, -1, 0], [0.4, 1, 0]], st: [[43, -12, 4], [38, 13, 4]], palce: [[0.3, -0.8, 0.7], [0.3, 0.8, 0.7]], kol: [[0, -0.3, 1], [0, 0.5, 1]] }),
+];
+const BOKI = [[-1, -0.5, -0.2], [-0.2, 0.7, -1]];
+const ROZKROK = [[2, -9, 4], [0, 9, 4]];
+
+// Poza z POSTACIE.POZY, klatka i z n. uzbr: postać nosi broń także w marszu i na postoju.
+function poza(nazwa, i, n, uzbr) {
+  const s = Math.sin(2 * Math.PI * i / n), od = i % 2, q = i % 4;
+  switch (nazwa) {
+    case 'chod': return krok(2 * Math.PI * i / n, uzbr);
+    case 'stoi':
+      return uzbr ? zBronia({ bark: [0.22, 1, 0], mied: [0, 0, 46.6 - od * 0.6], st: [[4, -8, 4], [-3, 7, 4]] }, [9, 5, 58 - od * 0.8], [0.75, -0.6, -0.25])
+        : ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -14.5, 45 - od], [2, 14.5, 45 - od]] });
+    case 'skok':
+      return od ? ust({ mied: [0, 0, 51], st: [[-9, -6, 15], [3, 6, 11]], palce: [[1, 0, -1], [1, 0, -0.9]], dlon: [[8, -19, 86], [8, 19, 86]], lok: [[0, -1, -0.4], [0, 1, -0.4]] })
+        : ust({ mied: [-7, 0, 33], kreg: [0.5, 0, 1], st: [[0, -7, 4], [0, 7, 4]], dlon: [[-17, -13, 40], [-17, 13, 40]], lok: [[-1, -0.5, 0.6], [-1, 0.5, 0.6]] });
+    case 'rozmawia': return ust({ mied: [0, 0, 46.8], gl: [1, od ? 0.1 : -0.06, od ? -0.1 : 0], dlon: od ? [[17, -12, 62], [16, 13, 66]] : [[4, -14, 45], [18, 9, 60]], lok: [[-0.6, -0.5, -1], [-0.6, 0.6, -1]] });
+    case 'wola': return ust({ dlon: [[4, -14, 45], od ? [5, 22, 88] : [7, 11, 92]], lok: [[-1, -0.5, -0.2], [0, 1, -0.3]] });
+    case 'ginie': return klatki(GINIE, i, n);
+    case 'ginie_odrzut': return klatki(ODRZUT, i, n);
+    case 'kuca': return ust({ ...KLEK, kreg: [0.5, 0, 1], gl: [1, od ? 0.2 : 0, -0.6], dlon: [[22 + s * 3, -6, 17 + Math.max(0, s) * 4], [22 - s * 3, 7, 16 + Math.max(0, -s) * 5]], lok: [[-0.6, -1, 0.2], [-0.6, 1, 0.2]] });
+    case 'siedzi': return ust({ ...SIAD, kreg: [0.05 + s * 0.02, 0, 1], gl: [1, [0, 0.3, 0, -0.3][q], -0.05] });
+    case 'siedzi_stol': return ust({ ...SIAD, kreg: [0.2, 0, 1], gl: [1, 0, -0.35], dlon: [[22, q === 1 ? -9 : -7, q === 1 ? 47 : 44], [q === 3 ? 25 : 22, 7, q === 3 ? 47 : 44]] });
+    case 'siedzi_pije': {
+      const t = [0, 0.5, 1, 0.5][q];
+      return ust({ ...SIAD, kreg: [0.1 - t * 0.12, 0, 1], gl: [1, 0, -0.1 + t * 0.4], dlon: [[17, -8, 35], mix([21, 8, 42], [13, 2.5, 64], t)], lok: [[-0.7, -0.8, -0.5], [-0.2, 1, -0.6]], kubek: t });
+    }
+    case 'blat': return ust({ kreg: [0.2, 0, 1], gl: [1, 0, -0.4], mied: [-3, 0, 46.8], dlon: [[19 + s * 2, -8 - s * 3, 53], [19 - s * 2, 8 - s * 3, q === 1 ? 57 : 53]], lok: [[-0.6, -0.8, -0.6], [-0.6, 0.8, -0.6]] });
+    case 'siega': { const t = [0.3, 0.8, 1, 0.8][q]; return ust({ kreg: [0.08 + 0.1 * t, 0, 1], gl: [1, 0, -0.1], dlon: [[4, -14, 46], mix([13, 10, 60], [27, 6, 73], t)], lok: BOKI, st: [[5, -6, 4], [-5, 7, 4]], mied: [0, 0, 46] }); }
+    case 'skrzyzowane': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[9, 7, 64 - od * 0.6], [11, -6, 62 - od * 0.6]], lok: [[0.2, -1, -0.6], [0.2, 1, -0.6]], st: ROZKROK });
+    case 'biodra': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -8.5, 50], [2, 8.5, 50]], lok: [[-0.5, -1, 0.1], [-0.5, 1, 0.1]], st: ROZKROK });
+    case 'nasluch': return ust({ gl: [1, [-0.3, -0.45, -0.3, -0.15][q], -0.12], kreg: [0.12, 0, 1], dlon: [[4, -14, 46], [4, 10.5, 87]], lok: [[-1, -0.5, -0.2], [0.5, 1, -0.2]] });
+    case 'celuje': return zBronia({ mied: [-2, 0, 44], kreg: [0.13, 0, 1], bark: [0.3, 1, 0], st: [[11, -8, 4], [-11, 7, 4]], gl: [1, 0, -0.06], blysk: od }, [9 - od * 1.6, 4.5, 72 + od * 0.5], [1, -0.06, 0]);
+    case 'celuje_kleczac': return zBronia({ ...KLEK, bark: [0.3, 1, 0], blysk: od }, [6 - od * 1.5, 4.5, 51 + od * 0.4], [1, -0.05, 0]);
+    case 'lezy': return zBronia({ ...LEZY, blysk: od }, [26 - od * 1.4, 4, 14.5], [1, -0.05, 0.02]);
+    case 'czolga': {                                     // na przemian: jedna ręka wyciągnięta i przeciwne kolano podciągnięte pod bok
+      const t = od ? 1 : 0, P = { dl: 42, sk: 15, kr: -17, pr: -43 };
+      return ust({ ...LEZY, mied: [-8, t ? -1 : 1, 8], kreg: [0.97, t ? -0.07 : 0.07, 0.2], bark: [t ? 0.3 : -0.3, 1, 0], gl: [1, 0, 0.1],
+        dlon: t ? [[P.dl, -13, 4], [P.sk, 15, 4]] : [[P.sk, -15, 4], [P.dl, 13, 4]], lok: [[-0.1, -1, 0.15], [-0.1, 1, 0.15]],
+        st: t ? [[P.pr, -11, 3.5], [P.kr - 8, 22, 4]] : [[P.kr - 8, -22, 4], [P.pr, 11, 3.5]], kol: [[0.6, -1, 0], [0.6, 1, 0]], ...(uzbr ? { bron: { p: [(t ? P.sk : P.dl) + 1, t ? 15 : 13, 5], d: jed([1, -0.25, 0.05]) } } : {}) });
+    }
+    case 'kopie': {
+      const t = [0, 0.4, 1, 0.6][q], a = mix([9, 8, 60], [13, 8, 46], t), b = mix([19, -7, 42], [25, -5, 24], t);
+      return ust({ mied: [-6, 0, 43 - t * 4], kreg: mix([0.3, 0, 1], [0.8, 0, 1], t), bark: [0.2, 1, 0], gl: [1, 0, -0.6], st: [[11, -8, 4], [-10, 8, 4]], dlon: [b, a], lok: [[-0.5, -1, 0], [-0.8, 0.8, 0.5]], lopata: [a, b] });
+    }
+    case 'skanuje': return ust({ gl: [1, 0, -0.35], kreg: [0.08, 0, 1], dlon: [[18, -3, 62 + s], q === 2 ? [19, 3, 65] : [16, 10, 56]], lok: [[-0.4, -0.8, -1], [-0.4, 0.8, -1]], skaner: true });
+    case 'niesie': {
+      const z = krok(2 * Math.PI * i / n, false);
+      return { ...z, mied: add(z.mied, [-2, 0, 0]), bark: [0, 1, 0], kreg: [-0.08, 0, 1], dlon: [[16, -11, 52], [16, 11, 52]], lok: [[-0.6, -0.6, -1], [-0.6, 0.6, -1]], skrzynia: true };
+    }
+    case 'rzuca': return [
+      () => ust({ mied: [-2, 0, 45], bark: [0.4, 1, 0], st: [[9, -7, 4], [-10, 7, 4]], dlon: [[16, -10, 62], [6, 10, 60]], granat: true }),
+      () => ust({ mied: [-5, 0, 44], kreg: [-0.2, 0, 1], bark: [1, 0.9, 0], st: [[10, -7, 4], [-12, 7, 4]], dlon: [[20, -10, 74], [-20, 12, 84]], lok: [[0, -1, -0.4], [-0.6, 0.5, -0.8]], granat: true }),
+      () => ust({ mied: [0, 0, 44], kreg: [0.2, 0, 1], bark: [0.1, 1, 0], st: [[12, -7, 4], [-12, 7, 5]], dlon: [[10, -16, 56], [15, 11, 89]], lok: [[-0.6, -1, 0], [-0.4, 1, 0.2]], granat: true }),
+      () => ust({ mied: [4, 0, 43], kreg: [0.45, 0, 1], bark: [-0.6, 1, 0], st: [[13, -7, 4], [-14, 7, 7]], palce: [[1, -0.2, -0.08], [1, 0, -0.9]], dlon: [[-2, -16, 50], [31, 2, 62]], lok: [[-0.8, -1, 0], [0, 1, 0]] }),
+    ][q]();
+    // ---------- Plansza „Bezczynność” ----------
+    case 'ciezar': { const b = [-3, 0, 3, 0][q], u = [46, 47, 46, 47][q]; return ust({ mied: [0, b, u], kreg: [0.03, -b * 0.03, 1], bio: [0, 1, b * 0.05], gl: [1, b * 0.05, -0.04], st: [[b > 0 ? 4 : 0, -7, 4], [b < 0 ? 4 : 0, 7, 4]], dlon: [[3, -14.5 + b * 0.6, 45 + b * 0.3], [3, 14.5 + b * 0.6, 45 - b * 0.3]] }); }
+    case 'oglada': { const b = [-0.35, -0.95, 0.35, 0.95][q]; return ust({ gl: [1, b, 0.02], bark: [-b * 0.22, 1, 0], mied: [0, b * 1.2, 46.8], dlon: [[4 + b * 2, -14.5, 45], [4 - b * 2, 14.5, 45]] }); }
+    case 'przeciaga': return ust([
+      { dlon: [[9, -10, 52], [9, 10, 52]], lok: ROZ },
+      { dlon: [[6, -20, 74], [6, 20, 74]], lok: [[-0.4, -1, -0.8], [-0.4, 1, -0.8]], gl: [1, 0, 0.1] },
+      { mied: [1, 0, 48], kreg: [-0.06, 0, 1], dlon: [[4, -24, 84], [4, 24, 84]], lok: [[-0.3, -1, -0.3], [-0.3, 1, -0.3]], gl: [1, 0, 0.25] },
+      { mied: [3, 0, 48], kreg: [-0.2, 0, 1], dlon: [[-4, -29, 83], [-4, 29, 83]], lok: [[-0.3, -1, -0.3], [-0.3, 1, -0.3]], gl: [1, 0, 0.45] }][q]);
+    case 'ziewa': { const t = [0, 0.55, 1, 1][q]; return ust({ kreg: [0.04 - t * 0.1, 0, 1], gl: [1, 0, q === 3 ? 0.38 : t * 0.18], dlon: [[3, -14.5, 45], mix([6, 14, 48], [8.5, 2, q === 3 ? 79 : 77], t)], lok: [[-1, -0.5, -0.2], [-0.1, 1, -0.6]] }); }
+    case 'kark': { const t = [0, 0.6, 1, 1][q]; return ust({ kreg: [0.04 + t * 0.04, 0, 1], gl: [1, q === 3 ? -0.3 : 0, -t * 0.4], dlon: [[3, -14.5, 45], t < 1 ? [4, 20, 45 + t * 45] : [-4.5, 5, q === 3 ? 80 : 83]], lok: [[-1, -0.5, -0.2], [0.5, 1, 0.3]] }); }
+    case 'nadgarstek': { const t = [0, 0.6, 1, 1][q]; return ust({ gl: [1, -0.12 * t, -0.5 * t], dlon: [mix([4, -14, 46], [15, 2, 62], t), q === 3 ? [15, 3, 65.5] : mix([4, 14, 46], [12, 11, 60], t)], lok: [[0, -1, -0.5], [-0.3, 1, -0.6]] }); }
+    case 'zalozone': return ust({ mied: [0, [0, 0, 1.5, 1.5][q], 47 - od * 0.5], gl: [1, [0, 0.12, 0.6, 0.4][q], q === 3 ? -0.2 : 0], dlon: [[9, 7, 64 - od * 0.6], [11, -6, 62 - od * 0.6]], lok: [[0.2, -1, -0.6], [0.2, 1, -0.6]], st: q === 3 ? [[7, -9, 4], [0, 9, 4]] : ROZKROK, palce: q === 3 ? [[1, -0.2, 0.35], PODST.palce[1]] : PODST.palce });
+    case 'podparty': { const t = [0, 0.3, 0.7, 1][q]; return ust({ mied: [t * 4, 0, 47 - t * 0.5], kreg: [0.04 - t * 0.3, 0, 1], gl: [1, 0, t * 0.35], dlon: [[2 + t * 2, -8.5, 50], [2 + t * 2, 8.5, 50]], lok: [[-0.5, -1, 0.1], [-0.5, 1, 0.1]], st: ROZKROK }); }
+    case 'otrzepuje': return ust({ gl: [1, -0.35, -0.42], dlon: [[[6, -13, 48], [14, -8, 55], [16, -7, 56], [16, -7, 56]][q], [[4, 14, 46], [11, 2, 62], [5, -10, 66], [14, -5, 59]][q]], lok: [[-0.6, -1, -0.5], [0.3, 1, -0.2]] });
+    // ---------- Plansza „Praca: barman”: lada przed postacią, blat na wysokości dłoni (52) ----------
+    case 'wyciera': { const a = q * Math.PI / 2; return ust({ mied: [-3, 0, 46.5], kreg: [0.28, 0, 1], bark: [-0.1 * Math.sin(a), 1, 0], gl: [1, 0.15 * Math.sin(a), -0.5], dlon: [[17, -11, 52], [21 + 4 * Math.cos(a), 4 + 8 * Math.sin(a), 52]], lok: [[-0.6, -0.8, -0.2], [-0.6, 0.9, -0.2]], szmatka: 'R' }); }
+    case 'poleruje': { const gora = q > 1; return ust({ gl: [1, gora ? -0.1 : 0, gora ? 0.12 : -0.4], dlon: gora ? [[16, -4, 74], od ? [15, 3, 79] : [16, 1, 73]] : [[14, -4, 60], od ? [14, 3, 65] : [15, 2, 60]], lok: [[-0.4, -1, -0.8], [-0.4, 1, -0.7]], szklanka: 'L', szmatka: 'R' }); }
+    case 'nalewa': { const t = [0, 0.5, 1, 1][q]; return ust({ kreg: [0.12, 0, 1], gl: [1, 0, -0.42], dlon: [[19, -6, 54 + (q === 3 ? 1.5 : 0)], [[15, 12, 56], [16, 10, 65], [17, 6, 71], [17, 6, 73]][q]], lok: [[-0.5, -1, -0.6], [-0.1, 1, 0]], szklanka: 'L', butelka: t * 1.95 }); }
+    case 'miesza': { const g = [0, 5, 9, 4][q], x = [0, 3, 1, -2][q]; return ust({ bark: [0.25, 1, 0], gl: [1, 0.25, -0.05], mied: [0, 0, 46.6 - od * 0.5], dlon: [[19 + x, 5, 57 + g], [18 + x, 10, 67 + g]], lok: [[-0.2, -1, -1], [-0.4, 1, -0.6]], shaker: true }); }
+    case 'podaje': { const t = [0, 0.45, 0.85, 1][q]; return ust({ mied: [-2 + t * 2, 0, 46.6], kreg: [0.1 + t * 0.25, 0, 1], bark: [-0.35 * t, 1, 0], gl: [1, 0, -0.25 + t * 0.15], dlon: [[14, -11, 52], mix([13, 8, 58], [32, 4, 56], t)], lok: [[-0.6, -0.9, -0.3], [-0.5, 1, -0.6]], szklanka: 'R' }); }
+    case 'kran': { const t = [0, 0.4, 0.9, 1][q]; return ust({ mied: [-2, 0, 46.6], kreg: [0.12, 0, 1], gl: [1, 0, -0.38], dlon: [[20, -3, 54 + (q === 3 ? 1 : 0)], mix([19, 9, 80], [23, 8, 68], t)], lok: [[-0.5, -1, -0.5], [-0.3, 1, -0.3]], kufel: 'L' }); }
+    case 'oparty': return ust({ mied: [-7, [0, 0, 1.5, 1.5][q], 45.5 - od * 0.4], kreg: [0.36, 0, 1], gl: [1, [0, 0.1, 0.55, 0.45][q], 0], dlon: [[15, -15, 52], [15, 15, 52]], lok: [[-0.7, -0.9, 0.1], [-0.7, 0.9, 0.1]], st: [[-4, -8, 4], [2, 8, 4]] });
+    case 'schyla': return ust([
+      { kreg: [0.15, 0, 1], gl: [1, 0, -0.45], dlon: [[15, -11, 52], [8, 13, 50]] },
+      { mied: [-6, 0, 39], kreg: [0.6, 0, 1], gl: [1, 0, -0.6], dlon: [[16, -11, 50], [17, 9, 34]] },
+      { mied: [-9, 0, 31], kreg: [0.85, 0, 1], gl: [1, 0, -0.6], dlon: [[18, -11, 46], [23, 7, 20]], butelka: 0 },
+      { mied: [-5, 0, 41], kreg: [0.45, 0, 1], gl: [1, 0, -0.4], dlon: [[16, -11, 51], [19, 8, 46]], butelka: 0 }][q]);
+    case 'taca': return ust({ mied: [0, [0, 0.8, 0, -0.8][q], 47 - od * 0.4], gl: [1, [0, 0.3, 0, -0.3][q], -0.06], dlon: [[3, -14.5, 45], [15, 12, 66 + [0, 0.6, 1, 0.6][q]]], lok: [[-1, -0.5, -0.2], [-0.5, 0.8, -1]], taca: true });
+    // ---------- Plansza „Praca: mechanik” ----------
+    case 'm_klucz': { const a = [-0.5, 0, 0.5, 0.9][q], d = [0.35, -Math.cos(a), Math.sin(-a)]; return ust({ kreg: [0.18, 0, 1], gl: [1, -0.1, -0.2], mied: [-2, 0, 46.4], st: [[6, -7, 4], [-5, 7, 4]], dlon: [[19, -11, 64], [17, 7, 60 + a * 10]], lok: [[-0.4, -1, -0.7], [-0.4, 1, -0.4]], klucz: d }); }
+    case 'm_spawa': return ust({ ...KLEK, kreg: [0.42, 0, 1], gl: [1, 0, -0.5], dlon: [[21, -7, 24], [18 + od * 0.8, 6, 29 - od * 0.6]], lok: [[-0.4, -1, 0], [-0.5, 1, -0.2]], palnik: [0.5, 1, 1.45, 0.8][q] });
+    case 'm_mlotek': return ust({ ...KLEK, kreg: [0.36, 0, 1], gl: [1, 0, -0.5], dlon: [[21, -7, 20], [[13, 10, 44], [10, 11, 58], [15, 9, 46], [18, 8, 30]][q]], lok: [[-0.4, -1, 0], [-0.8, 0.8, 0.1]], mlotek: [[0.6, -0.3, 0.8], [-0.1, -0.2, 1], [0.8, -0.3, 0.6], [1, -0.4, 0.1]][q] });
+    case 'm_latarka': { const t = [0, 0.5, 1, 1][q]; return ust({ ...KLEK, kreg: [0.5 + t * 0.4, 0, 1], gl: [1, q === 3 ? -0.3 : 0, -0.35], dlon: [[17, -11, 22], [15 + t * 5, 9, 40 - t * 10]], lok: [[-0.4, -1, 0], [-0.6, 1, 0]], latarka: [1, q === 3 ? -0.5 : 0, -0.35] }); }
+    case 'm_wierci': { const x = [0, 0.8, 0.3, 1.2][q]; return ust({ mied: [-3, 0, 45.5], kreg: [0.24, 0, 1], bark: [0.2, 1, 0], gl: [1, 0, -0.2], st: [[10, -8, 4], [-9, 7, 4]], dlon: [[19 + x, -1, 63], [12 + x, 5, 61 + od * 0.5]], lok: [[-0.3, -1, -0.8], [-0.6, 1, -0.5]], wiertarka: true }); }
+    case 'm_schemat': return ust({ gl: [1, q === 3 ? 0.35 : 0, [-0.42, -0.42, 0.05, 0.1][q]], kreg: [0.08, 0, 1], dlon: [[17, -4, 61], od ? [19, 2, 64] : [15, 11, 54]], lok: [[-0.4, -0.8, -1], [-0.4, 0.8, -1]], skaner: true });
+    case 'm_szmata': { const a = q * Math.PI / 2; return ust({ gl: [1, 0, -0.4], kreg: [0.1, 0, 1], dlon: [[14 - 1.5 * Math.cos(a), -4 - 2 * Math.sin(a), 55], [15 + 1.5 * Math.cos(a), 3 + 2.5 * Math.sin(a), 57]], lok: [[-0.4, -1, -0.5], [-0.4, 1, -0.5]], szmatka: 'R' }); }
+    case 'm_pot': { const t = [0, 0.6, 1, 1][q]; return ust({ kreg: [0.04 - t * 0.06, 0, 1], gl: [1, 0, t * 0.1], dlon: [[2, -8.5, 50], t < 1 ? [10, 16, 45 + t * 38] : [9, q === 3 ? -3 : 6, 88]], lok: [[-0.5, -1, 0.1], [0.2, 1, 0.1]] }); }
+    case 'm_skrzynka': return ust([
+      { dlon: [[3, -14.5, 45], [4, 15, 44]] },
+      { mied: [-6, 0, 36], kreg: [0.55, 0, 1], gl: [1, 0.2, -0.6], dlon: [[12, -10, 36], [12, 14, 26]], skrzynka: [14, 15, 12] },
+      { mied: [-8, 0, 27], kreg: [0.75, 0, 1], gl: [1, 0.2, -0.6], dlon: [[14, -10, 28], [14, 15, 12]], skrzynka: [14, 15, 12] },
+      { kreg: [0.02, -0.1, 1], mied: [0, -1.5, 47], dlon: [[4, -17, 47], [4, 16, 43]], lok: [[-0.6, -1, -0.2], [-1, 0.4, 0]], skrzynka: [4, 16, 43] }][q]);
+    // ---------- Plansza „Praca: ochrona” ----------
+    case 'o_lustruje': { const b = [-0.3, -0.9, 0.3, 0.9][q]; return ust({ gl: [1, b, 0.02], bark: [-b * 0.15, 1, 0], st: ROZKROK, dlon: [[3, -15, 46], [2, 11, 49]], lok: [[-1, -0.5, -0.2], [-0.8, 1, 0]] }); }
+    case 'o_sluchawka': { const t = [0, 0.6, 1, 1][q]; return ust({ gl: [1, q === 3 ? -0.55 : -0.2 * t, -0.15 * t], st: ROZKROK, dlon: [[3, -14.5, 45], mix([4, 15, 46], [4, 10.5, 86], t)], lok: [[-1, -0.5, -0.2], [0.5, 1, -0.2]] }); }
+    case 'o_melduje': { const t = [0, 0.55, 1, 1][q]; return ust({ gl: [1, q === 3 ? -0.35 : -0.1, -0.15 * t], st: ROZKROK, dlon: [mix([3, -14.5, 45], [14, -3, 73], t), [2, 11, 49]], lok: [[0, -1, -0.8], [-0.8, 1, 0]] }); }
+    case 'o_stop': { const t = [0, 0.5, 1, 0.92][q]; return ust({ bark: [-0.3 * t, 1, 0], gl: [1, 0, 0], st: [[5 * t, -8, 4], [0, 8, 4]], dlon: [[3, -14.5, 46], mix([4, 15, 47], [31, 8, 73], t)], lok: [[-1, -0.5, -0.2], [-0.3, 1, -0.7]] }); }
+    case 'o_legitymuje': return ust({ gl: [1, q === 3 ? -0.15 : 0, [-0.45, -0.4, 0.05, 0.08][q]], st: ROZKROK, dlon: [q > 1 ? [19, -5, 70] : [16, -4, 60 + od], [[14, 9, 55], [16, 2, 62], [5, 14, 48], [5, 14, 48]][q]], lok: [[-0.4, -1, -0.8], [-0.4, 1, -0.6]], karta: 'L' });
+    case 'o_skaner': { const u = [76, 62, 48, 34][q]; return ust({ mied: [-3, 0, 46 - q * 1.6], kreg: [0.1 + q * 0.1, 0, 1], gl: [1, 0, -0.1 - q * 0.15], st: [[7, -8, 4], [-4, 8, 4]], dlon: [[8, -14, 50], [23 - q, 7, u]], lok: [[-0.7, -1, -0.2], [-0.4, 1, -0.4]], palka: [0.5, -1, 0.1] }); }
+    case 'o_salutuje': { const t = [0, 0.6, 1, 1][q]; return ust({ mied: [0, 0, 47 + t * 0.5], kreg: [0, 0, 1], gl: [1, 0, 0.04], st: [[0, -4, 4], [0, 4, 4]], dlon: [[0, -13.5, 44], t < 1 ? (q ? [10, 18, 70] : [0, 13.5, 44]) : [9, 7.5, q === 3 ? 89 : 88]], lok: [[-1, -0.3, -0.2], [-0.1, 1, -0.2]] }); }
+    case 'o_tyl': return ust({ mied: [[0, 1.2, 0, -1.2][q], 0, 47 + [0, 0.8, 0, 0][q]], kreg: [0, 0, 1], gl: [1, [0, 0.25, 0, -0.25][q], 0.02], st: ROZKROK, dlon: [[-9, -2, 49], [-9.5, 3, 51]], lok: [[-0.4, -1, 0], [-0.4, 1, 0]] });
+    case 'o_wskazuje': { const t = [0, 0.5, 1, 0.95][q]; return ust({ bark: [0.25 * t, 1, 0], gl: [1, 0.6 * t, 0], st: ROZKROK, dlon: [[2, -8.5, 50], mix([4, 15, 46], [13, 37, q === 3 ? 74 : 71], t)], lok: [[-0.5, -1, 0.1], [0.2, 0.6, -1]] }); }
+    // ---------- Plansza „Praca: krupier”: stół przed postacią, blat na wysokości dłoni (50) ----------
+    case 'k_tasuje': { const g = [0, 5, 2, 7][q]; return ust({ gl: [1, 0, -0.35], kreg: [0.1, 0, 1], dlon: [[16, -4, 56], [16, 3, 59 + g]], lok: [[-0.4, -1, -0.5], [-0.4, 1, -0.4]], talia: true, karta: 'R' }); }
+    case 'k_rozdaje': return ust({ mied: [-2, 0, 46.5], kreg: [0.2, 0, 1], bark: [[0, 0.25, -0.1, -0.35][q], 1, 0], gl: [1, [0, -0.4, 0, 0.4][q], -0.35], dlon: [[14, -7, 56], [[14, 1, 58], [24, -12, 53], [29, 4, 53], [23, 20, 53]][q]], lok: [[-0.5, -1, -0.4], [-0.4, 1, -0.4]], talia: true, ...(q ? { karta: 'R' } : {}) });
+    case 'k_wachlarz': { const t = [0.15, 0.5, 1, 1][q]; return ust({ gl: [1, 0, q === 3 ? 0.05 : -0.3 + t * 0.15], kreg: [0.08, 0, 1], dlon: [[16, -5, 57 + t * 8], mix([15, 4, 58], q === 3 ? [8, 14, 52] : [14, 10, 62], t)], lok: [[-0.4, -1, -0.8], [-0.4, 1, -0.6]], wachlarz: t }); }
+    case 'k_odkrywa': return ust({ mied: [-3, 0, 46.4], kreg: [0.28, 0, 1], gl: [1, 0, q === 3 ? -0.05 : -0.45], dlon: [[15, -13, 50], [[22, 4, 51], [22, 4, 57], [21, 7, 60], [22, 9, 52]][q]], lok: [[-0.6, -0.9, -0.1], [-0.5, 1, -0.2]], ...(q < 3 ? { karta: 'R' } : {}) });
+    case 'k_zgarnia': { const t = [0, 0.4, 0.8, 1][q], b = 19 - t * 13, x = 24 - t * 7; return ust({ mied: [-3, 0, 46], kreg: [0.36 - t * 0.14, 0, 1], gl: [1, 0, -0.45], dlon: [[x, -b, 51], [x, b, 51]], lok: [[-0.4, -1, 0], [-0.4, 1, 0]], zetony: [[[x + 2, -b + 5, 50], 2], [[x + 2, b - 5, 50], 2], ...(t > 0.7 ? [[[x + 4, 0, 50], 4]] : [])] }); }
+    case 'k_stos': return ust({ mied: [-2, 0, 46.5], kreg: [0.2, 0, 1], gl: [1, 0.1, -0.45], dlon: [[18, -8, 51], [[19, 14, 52], [20, 6, 64], [21, 3, 61], [19, 9, 57]][q]], lok: [[-0.5, -1, -0.2], [-0.5, 1, -0.2]], zetony: [[[22, 1, 50], [3, 3, 4, 4][q]], ...(q < 2 ? [[[q ? 22 : 21, q ? 5 : 13, q ? 62 : 50], 1]] : [])] });
+    case 'k_wygrana': { const t = [0, 0.4, 0.8, 1][q], x = 16 + t * 14; return ust({ mied: [-3 + t * 3, 0, 46.4], kreg: [0.14 + t * 0.34, 0, 1], gl: [1, 0, -0.4 + t * 0.25], dlon: [[x, -6, 52], [x, 6, 52]], lok: [[-0.5, -1, -0.2], [-0.5, 1, -0.2]], zetony: [[[x + 4, -2.5, 50], 4], [[x + 4, 3, 50], 3]] }); }
+    case 'k_zaprasza': { const t = [0, 0.4, 0.85, 1][q]; return ust({ kreg: [0.06 + t * 0.06, 0, 1], gl: [1, 0, 0.06], dlon: [mix([8, -11, 54], [17, -25, 60], t), mix([8, 11, 54], [17, 25, 60], t)], lok: [[-0.7, -0.6, -1], [-0.7, 0.6, -1]] }); }
+    case 'k_zeton': { const u = [2, 12, 20, 11][q]; return ust({ gl: [1, 0.2, [-0.25, 0, 0.2, 0][q]], dlon: [[2, -8.5, 50], [17, 9, [56, 60, 58, 57][q]]], lok: [[-0.5, -1, 0.1], [-0.5, 0.8, -1]], zetony: [[[18, 9, 57 + u], 1]] }); }
+    default: throw new Error(`Manekin nie zna pozy „${nazwa}”: dopisz ją w narzedzia/postacie/pozy.js.`);
+  }
+}
+
+// Śmigacz: środek maszyny na [0, 0], ziemia na 0. Jeździec w siodle i trzy klatki zsiadania na prawą stronę.
+const JEZDZIEC = {
+  ...PODST, mied: [-34, 0, 46], kreg: [0.62, 0, 1], gl: [1, 0, -0.02], st: [[-42, -11.5, 25], [-42, 11.5, 25]], palce: [[1, -0.1, 0], [1, 0.1, 0]],
+  kol: [[1, -0.55, 0.7], [1, 0.55, 0.7]], dlon: [[-3, -12, 47], [-3, 12, 47]], lok: [[-0.4, -1, -0.5], [-0.4, 1, -0.5]],
+};
+const ZSIADA = [
+  { ...JEZDZIEC, mied: [-30, 0, 54], kreg: [0.35, 0, 1], st: [[-40, -11.5, 25], [-34, 12, 24]] },
+  { ...JEZDZIEC, mied: [-26, 8, 60], kreg: [0.3, 0.15, 1], bark: [0.2, 1, 0], st: [[-58, 2, 46], [-30, 13, 24]], dlon: [[-2, -10, 48], [-14, 22, 66]], kol: [[0.2, -0.5, 1], [1, 0.4, 0.3]], palce: [[0.6, 0, -0.6], [1, 0.1, 0]] },
+  { ...PODST, mied: [-24, 26, 45], kreg: [0.1, 0, 1], st: [[-32, 21, 4], [-16, 32, 4]], dlon: [[-8, 14, 48], [-22, 41, 47]], gl: [1, 0.2, 0] },
+];
+
+return { JEZDZIEC, PODST, ZSIADA, poza, ust };
+})();
+const M_zestawy = (() => {
+// Zestawy ubrań do mieszania: każdy daje górę (<nazwa>_gora) i dół (<nazwa>_dol), a gra łączy dowolną górę z dowolnym dołem.
+// Z tych opisów manekin rysuje szablony dla generatora (assets/postacie/szablony/zestawy) i tymczasowe ubrania w grze.
+// kroj: kurtka (rozpięta, koszula pod spodem) | koszula | kamizelka (rękawy koszuli) | liberia (zapięta, guziki, poły).
+// buty: wysokie | niskie. plec k: węższe barki i talia, szersze biodra. dla: kto to nosi (puste: zwykły gość).
+// Kolor: [r, g, b, połysk]. Bez różu i fioletu (tło) i bez jaskrawej zieleni (kula głowy). en: opis do polecenia.
+const SKORA = [198, 156, 120, 0.1];
+const ZESTAWY = {
+  ciemna: { nazwa: 'Ciemna kurtka, jasne spodnie', plec: 'm', kroj: 'kurtka', buty: 'wysokie', kurtka: [44, 50, 64, 0.12], klapa: [34, 39, 51, 0.12], koszula: [132, 138, 146, 0.05], spodnie: [206, 190, 156, 0.05], obuwie: [92, 62, 40, 0.3], pas: [72, 48, 32, 0.25], skora: SKORA,
+    en: 'an adult man, short dark navy jacket worn open over a grey shirt, light sand-beige trousers, brown leather belt, tall brown boots' },
+  jasna: { nazwa: 'Jasna koszula, ciemne spodnie', plec: 'm', kroj: 'koszula', buty: 'niskie', kurtka: [224, 216, 198, 0.05], klapa: [204, 194, 172, 0.05], koszula: [224, 216, 198, 0.05], spodnie: [50, 54, 62, 0.05], obuwie: [28, 28, 32, 0.45], pas: [112, 74, 44, 0.25], skora: SKORA,
+    en: 'an adult man, cream long-sleeved shirt with a small stand-up collar, tan leather belt, dark charcoal trousers, black low shoes' },
+  liberia: { nazwa: 'Liberia obsługi, szare spodnie', plec: 'm', dla: 'obsluga', kroj: 'liberia', buty: 'niskie', kurtka: [132, 32, 38, 0.1], klapa: [210, 168, 82, 0.35], koszula: [226, 222, 212, 0.05], spodnie: [128, 132, 140, 0.05], lampas: [210, 168, 82, 0.2], obuwie: [24, 22, 24, 0.6], pas: [40, 34, 34, 0.35], skora: SKORA,
+    en: 'a male hotel bellhop, buttoned burgundy red livery jacket with gold trim and two rows of gold buttons, light grey trousers with a thin gold side stripe, polished black shoes' },
+  robocza: { nazwa: 'Pomarańczowa kamizelka, niebieskie spodnie', plec: 'm', dla: 'sprzatacz', kroj: 'kamizelka', buty: 'wysokie', kurtka: [222, 116, 34, 0.08], klapa: [232, 224, 180, 0.3], koszula: [150, 154, 158, 0.05], spodnie: [58, 88, 128, 0.05], obuwie: [62, 58, 56, 0.2], pas: [46, 44, 46, 0.2], skora: SKORA,
+    en: 'a male cleaner, orange work vest with pale reflective stripes over a grey long-sleeved shirt, blue work trousers, dark belt, heavy dark grey boots' },
+  blekitna: { nazwa: 'Błękitna bluzka, jasne spodnie', plec: 'k', kroj: 'koszula', buty: 'wysokie', kurtka: [112, 160, 190, 0.06], klapa: [88, 134, 164, 0.06], koszula: [112, 160, 190, 0.06], spodnie: [212, 206, 194, 0.05], obuwie: [66, 48, 40, 0.35], pas: [96, 66, 44, 0.25], skora: SKORA,
+    en: 'an adult woman, light blue long-sleeved blouse with a small collar, brown leather belt, off-white trousers, tall dark brown boots' },
+  recepcja: { nazwa: 'Granatowy mundur obsługi, kobieta', plec: 'k', dla: 'obsluga', kroj: 'liberia', buty: 'niskie', kurtka: [38, 58, 98, 0.1], klapa: [206, 210, 216, 0.45], koszula: [236, 234, 228, 0.05], spodnie: [54, 58, 70, 0.05], obuwie: [22, 22, 26, 0.6], pas: [176, 180, 188, 0.4], skora: SKORA,
+    en: 'a female hotel receptionist, buttoned navy blue uniform jacket with silver trim and two rows of silver buttons, narrow silver belt, dark grey trousers, polished black shoes' },
+};
+
+return { ZESTAWY };
+})();
+const M_manekin = (() => {
+// Manekin 3D: rysuje całe plansze postaci (każda poza z POSTACIE.POZY w każdym kierunku). Z niego są szablony dla grafika
+// i generatora obrazów (assets/postacie/szablony) oraz gotowe postacie domyślne (assets/postacie/szturmowiec, cywil).
+// Pozy: pozy.js. Rysowanie brył: bryly.js. Stroje: PAL i bryly() poniżej.
+const { add, roz, dot, krz, dlug, jed, mix, prost, k, kula, p, e, rysujBryly, doWidoku, CE, SKALA } = M_bryly;
+const { poza, JEZDZIEC, ZSIADA } = M_pozy;
+const { ZESTAWY } = M_zestawy;
+
+// ---------- Szkielet ----------
+const UDO = 22.5, GOLEN = 22, RAMIE = 16, PRZEDR = 15.5, TULOW = 29, BARK = 9.8, BIODRO = 4.6;   // px planszy, jak wzrost 96
+function staw(a, b, l1, l2, biegun) {                    // kinematyka odwrotna dwóch kości: [zgięcie, koniec]
+  let v = roz(b, a), d = dlug(v); const mx = l1 + l2 - 0.05;
+  if (d > mx) { b = add(a, v, mx / d); v = roz(b, a); d = mx; }
+  const u = jed(v), x = (d * d + l1 * l1 - l2 * l2) / (2 * d || 1), y = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  return [add(add(a, u, x), prost(biegun, u), y), b];
+}
+
+// ---------- Stroje: szkielet → bryły ----------
+const PAL = {
+  manekin: { cialo: [176, 180, 186, 0.15], lewa: [120, 128, 140, 0.15], staw: [86, 92, 102, 0.1] },
+  cywil: { kurtka: [108, 84, 62, 0.06], klapa: [84, 64, 46, 0.06], koszula: [172, 164, 146, 0.05], spodnie: [62, 66, 76, 0.05], buty: [40, 33, 29, 0.3], pas: [54, 42, 33, 0.2], skora: [198, 156, 120, 0.1] },
+  oficer: { kurtka: [84, 92, 62, 0.06], klapa: [74, 81, 54, 0.06], koszula: [74, 81, 54, 0.06], spodnie: [76, 84, 58, 0.05], buty: [24, 24, 26, 0.5], pas: [26, 26, 28, 0.4], skora: [198, 156, 120, 0.1], czapka: [74, 81, 54, 0.06] },
+  szturmowiec: { plyta: [232, 236, 240, 0.55], spod: [30, 32, 37, 0.2], ciemne: [16, 17, 20, 0.6], szary: [128, 136, 146, 0.2] },
+  // Szare wzory „Podstawowej”: jasna góra, ciemny dół, wyraźny pas. Kobieta ma węższe barki i talię.
+  ...Object.fromEntries(['m', 'k'].map((plec) => ['wzor_' + plec, { plec, kroj: 'koszula', kurtka: [196, 200, 206, 0.1], klapa: [170, 175, 182, 0.1], koszula: [196, 200, 206, 0.1], spodnie: [92, 102, 118, 0.08], buty: [40, 42, 48, 0.3], pas: [58, 62, 70, 0.3], skora: [150, 150, 152, 0.1] }])),
+  ...Object.fromEntries(Object.entries(ZESTAWY).map(([n, z]) => [n, { ...z, buty: z.obuwie, niskie: z.buty === 'niskie' }])),
+};
+const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 0, 0];
+const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+// Osie głowy [przód, prawo, góra]: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
+function osieGlowy(z, kark = 0.75) { const kr = jed(z.kreg), tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * kark)), gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
+// skora: manekin | cywil | oficer | szturmowiec | nazwa z zestawy.js. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
+function bryly(z, skora, glowa = 'pelna') {
+  const B = [], P = PAL[skora], kr = jed(z.kreg);
+  const bR = prost(z.bark, kr), pr = jed(krz(bR, kr)), hR = prost(z.bio, kr), hp = jed(krz(hR, kr));     // prawo × góra = przód
+  const O = [pr, bR, kr], Oh = [hp, hR, kr], T = (f, r, u) => add(add(add(z.mied, pr, f), bR, r), kr, u);
+  const noga = [0, 1].map((i) => { const b = add(z.mied, hR, i ? BIODRO : -BIODRO); return [b, ...staw(b, z.st[i], UDO, GOLEN, z.kol[i])]; });
+  const reka = [0, 1].map((i) => { const b = T(0, i ? BARK : -BARK, TULOW - 3); return [b, ...staw(b, z.dlon[i], RAMIE, PRZEDR, z.lok[i])]; });
+  const Og = osieGlowy(z), [gF, gR, gU] = Og;
+  const szyja = T(0.5, 0, TULOW + 1.5), G = add(add(szyja, gU, 7.6), gF, 1), g3 = (f, r, u) => add(add(add(G, gF, f), gR, r), gU, u);
+  const odc = (a, b, x, y) => [mix(a, b, x), mix(a, b, y)];
+  if (skora === 'manekin') {
+    B.push(e(T(0, 0, TULOW * 0.7), O, [5.6, 9.2, 10.5], P.cialo), e(T(0, 0, 9), O, [4.8, 6.4, 8], P.cialo), e(z.mied, Oh, [5.4, 7.6, 6], P.staw), k(T(0, 0, TULOW - 1), szyja, 3, 2.7, P.staw));
+    for (const i of [0, 1]) {
+      const kc = i ? P.cialo : P.lewa, [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]);
+      B.push(k(...odc(a, b, 0.08, 0.92), 5, 3.9, kc), kula(b, 3.9, P.staw), k(...odc(b, c, 0.1, 0.95), 3.9, 2.8, kc), k(add(c, pal, -2), add(c, pal, 7), 2.6, 2.1, kc));
+      B.push(kula(d, 3.7, P.staw), k(...odc(d, f, 0.12, 0.92), 3.2, 2.7, kc), kula(f, 2.9, P.staw), k(...odc(f, h, 0.1, 0.9), 2.8, 2.1, kc), kula(h, 2.6, kc));
+    }
+    if (glowa === 'pelna') B.push(e(G, Og, [7.2, 6, 8], P.cialo), e(g3(6.6, 0, -0.6), Og, [2, 1.1, 2], P.staw), p(g3(5.8, 0, 2), Og, [1, 4.2, 0.7], 0.4, P.staw));
+  } else if (P.kroj) zestaw();
+  else if (skora !== 'szturmowiec') {
+    B.push(e(T(0, 0, TULOW * 0.68), O, [5.9, 9.4, 11], P.kurtka), p(T(0, 0, 8), O, [4.9, 7.4, 9], 3.5, P.kurtka), p(add(z.mied, kr, -1), Oh, [5, 7.2, 4], 3, P.spodnie));
+    B.push(p(T(0, 0, 1.2), O, [5.5, 7.9, 1.3], 0.8, P.pas), p(T(5.2, 0, 1.2), O, [0.8, 1.7, 1.4], 0.4, METAL), p(T(4.6, 0, 18), O, [1.6, 1.7, 9], 1, P.koszula));
+    for (const r of [-3.6, 3.6]) B.push(p(T(3.9, r, 20), O, [2, 1.5, 8.4], 1, P.klapa));
+    if (P.czapka) B.push(p(T(5.8, -4.2, 22), O, [0.5, 2, 1], 0.3, [170, 60, 48, 0.2]), p(add(z.mied, kr, -2.5), Oh, [5.9, 8, 4.5], 2.6, P.kurtka));   // odznaka, poły munduru
+    B.push(k(T(0, 0, TULOW - 2), add(szyja, gU, 1), 4.3, 3.6, P.kurtka), k(szyja, add(szyja, gU, 3), 2.9, 2.8, P.skora));
+    for (const i of [0, 1]) {
+      const [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]);
+      B.push(k(a, b, 5.2, 4.1, P.spodnie), k(...odc(b, c, 0, 0.6), 4.1, 3.6, P.spodnie), k(...odc(b, c, 0.45, 1), 3.9, 3.2, P.buty), k(add(c, pal, -2.2), add(c, pal, 7.2), 3, 2.4, P.buty));
+      B.push(k(d, f, 4.1, 3.3, P.kurtka), k(...odc(f, h, 0, 0.82), 3.3, 2.7, P.kurtka), k(...odc(f, h, 0.8, 0.88), 2.9, 2.9, P.koszula), kula(h, 2.6, P.skora), k(h, add(h, roz(h, f), 0.14), 2, 1.5, P.skora));
+    }
+    if (glowa === 'pelna') {
+      const s = P.skora, ciem = [46, 36, 30, 0.1];
+      B.push(e(G, Og, [6.4, 5.5, 7.4], s), e(g3(6, 0, -1), Og, [1.6, 0.9, 1.5], s), e(g3(-1.4, 0, 0.4), Og, [5.9, 5.8, 5.6], ciem));
+      for (const r of [-2.2, 2.2]) B.push(kula(g3(5.6, r, 0.6), 0.8, ciem));
+      if (P.czapka) B.push(p(g3(-0.2, 0, 4.6), Og, [6.8, 6.3, 2.6], 1.8, P.czapka), p(g3(6.6, 0, 2.6), Og, [2.4, 4.4, 0.6], 0.5, P.buty));
+      else B.push(e(g3(-0.8, 0, 3), Og, [6.4, 5.9, 5], ciem));
+    }
+  } else {
+    const W = P.plyta, S = P.spod, C = P.ciemne;
+    B.push(p(T(0, 0, 13), O, [4.6, 7.2, 13], 3, S), p(T(1, 0, 21.5), O, [5.4, 9, 6.4], 3.4, W), p(T(-4.6, 0, 20), O, [2.6, 7.2, 7], 1.6, W), p(T(-6.6, 0, 14.5), O, [1.6, 4, 1.8], 1.2, P.szary));
+    B.push(p(T(0.8, 0, 9.5), O, [4.9, 7, 4.6], 2.4, W), p(T(5.5, 2.6, 10), O, [0.5, 1.6, 1.4], 0.3, P.szary), p(T(0, 0, 2.6), O, [5.7, 8, 2], 1, W), p(T(5.4, 0, 2.6), O, [0.9, 2.2, 1.5], 0.4, P.szary));
+    for (const r of [-5, 5]) B.push(p(T(5.2, r, 2.4), O, [1, 1.4, 1.9], 0.4, W));
+    B.push(p(add(z.mied, kr, -2.2), Oh, [4.7, 6, 4], 2.4, W), k(T(0, 0, TULOW - 2), add(szyja, gU, 2), 4, 3.8, S), k(T(-6.2, -4, 0.6), T(-6.2, 4, 0.6), 1.8, 1.8, W));
+    for (const i of [0, 1]) {
+      const [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]), g = jed(roz(c, b)), prz = prost(z.kol[i], g);
+      B.push(k(a, b, 4, 3.2, S), k(...odc(a, b, 0.2, 0.8), 5.3, 4.5, W), k(b, c, 3.2, 2.8, S), k(...odc(b, c, 0.2, 0.84), 4.4, 3.7, W), p(add(b, prz, 2.2), [prz, krz(prz, g), g], [2, 3, 3.2], 1.4, W));
+      B.push(k(add(c, pal, -2.2), add(c, pal, 7.4), 3, 2.5, W), kula(add(c, [0, 0, 1]), 3.1, W));
+      B.push(k(d, f, 3, 2.7, S), e(add(d, bR, i ? 1 : -1), O, [4.6, 4, 4.8], W), k(...odc(d, f, 0.35, 0.82), 3.8, 3.4, W), k(f, h, 2.7, 2.3, S), k(...odc(f, h, 0.18, 0.8), 3.6, 3, W), kula(h, 2.6, S), k(h, add(h, roz(h, f), 0.14), 2, 1.5, S));
+    }
+    if (glowa === 'pelna') {
+      B.push(e(g3(0, 0, 1.4), Og, [7.8, 7.2, 7], W), p(g3(0.4, 0, -3.6), Og, [7.4, 7.2, 3.6], 2.6, W), p(g3(1.2, 0, 3), Og, [7, 7, 0.6], 0.5, C), p(g3(7.4, 0, -1.4), Og, [1.2, 1, 1.8], 0.6, W), p(g3(7.3, 0, -3.9), Og, [1, 2.7, 0.6], 0.4, C), p(g3(7.2, 0, -5.8), Og, [1.2, 1.5, 1], 0.5, P.szary));
+      for (const s of [-1, 1]) B.push(p(g3(6.9, s * 3.2, 0.2), Og, [1.3, 2.1, 1.35], 0.6, C), kula(g3(6.8, s * 3.6, -5.6), 1.1, C), p(g3(-0.5, s * 7, -2), Og, [2.2, 0.8, 2.6], 0.5, P.szary));
+    }
+  }
+  // Warstwa każdej bryły: pas i wszystko pod nim to dół, reszta góra. Według niej tnie się ubrania (maski.js).
+  const DOL = new Set([P.spodnie, P.buty, P.pas, P.lampas, METAL]); for (const b of B) b.w = DOL.has(b.kol) ? 2 : 1;
+  if (glowa === 'kula') B.push(kula(G, 8, ZIEL, 1));
+  return B.concat(rekwizyty(z, reka[0][2], reka[1][2]));
+
+  // Zestaw ubrań do mieszania (zestawy.js): te same miejsca styku góry i dołu w każdym kroju.
+  function zestaw() {
+    const kob = P.plec === 'k', sz = kob ? 0.87 : 1, bd = kob ? 1.06 : 1, rk = kob ? 0.88 : 1, rek = P.kroj === 'kamizelka' ? P.koszula : P.kurtka;
+    B.push(e(T(0, 0, TULOW * 0.68), O, [5.9, 9.4 * sz, 11], P.kurtka), p(T(0, 0, 8), O, [4.9, 7.4 * (kob ? 0.88 : 1), 9], 3.5, P.kurtka), p(add(z.mied, kr, -1), Oh, [5, 7.2 * bd, 4], 3, P.spodnie));
+    if (kob) B.push(e(T(3.4, 0, 19), O, [4, 6.6, 4], P.kurtka));
+    B.push(p(T(0, 0, 1.2), O, [5.5, 7.9 * (kob ? 0.97 : 1), 1.3], 0.8, P.pas), p(T(5.2, 0, 1.2), O, [0.8, 1.7, 1.4], 0.4, METAL));
+    const przod = kob ? 1.4 : 0;
+    if (P.kroj === 'kurtka') { B.push(p(T(4.6, 0, 15), O, [1.6, 2.2, 12], 1, P.koszula)); for (const r of [-4, 4]) B.push(p(T(3.9, r, 17), O, [2, 1.6, 11.4], 1, P.klapa)); }
+    if (P.kroj === 'koszula') B.push(p(T(4.9 + przod, 0, 14.5), O, [1.2, 0.8, 11.5], 0.5, P.klapa), p(T(5.6, kob ? -3.6 : -4.4, 20), O, [0.6 + przod, 1.7, 1.6], 0.4, P.klapa));
+    if (P.kroj === 'kamizelka') { for (const u of [8.5, 14]) B.push(p(T(0, 0, u), O, [6.4, 8.6 * sz, 1], 0.6, P.klapa)); B.push(p(T(5.2, 0, 23), O, [1.2, 1.9, 4], 0.8, P.koszula)); }
+    if (P.kroj === 'liberia') {
+      for (const r of [-2.8, 2.8]) for (const u of [7, 11.5, 16, 20.5]) B.push(kula(T(5.7 + (u > 14 ? przod : 0), r, u), 0.85, P.klapa));
+      for (const i of [0, 1]) B.push(p(T(0, (i ? 1 : -1) * 7.4 * sz, 25.4), O, [3.2, 2.6, 0.8], 0.5, P.klapa));
+      B.push(p(T(0, 0, 3.4), O, [5.7, 8 * sz, 0.6], 0.4, P.klapa));
+    }
+    B.push(k(T(0, 0, TULOW - 2), add(szyja, gU, 1), 4.3 * rk, 3.6 * rk, P.kroj === 'liberia' ? P.klapa : P.kroj === 'kamizelka' ? P.koszula : P.kurtka), k(szyja, add(szyja, gU, 3), 2.9 * rk, 2.8 * rk, P.skora));
+    for (const i of [0, 1]) {
+      const [a, b, c] = noga[i], [d, f, h] = reka[i], pal = jed(z.palce[i]), bok = i ? 1 : -1;
+      B.push(k(a, b, 5.2, 4.1, P.spodnie));
+      if (P.niskie) B.push(k(...odc(b, c, 0, 0.94), 4.1, 3.5, P.spodnie)); else B.push(k(...odc(b, c, 0, 0.6), 4.1, 3.6, P.spodnie), k(...odc(b, c, 0.45, 1), 3.9, 3.2, P.buty));
+      if (P.lampas) B.push(k(add(a, hR, bok * 4.5), add(b, hR, bok * 3.5), 0.9, 0.9, P.lampas), k(add(b, hR, bok * 3.5), add(mix(b, c, 0.9), hR, bok * 2.9), 0.9, 0.9, P.lampas));
+      B.push(k(add(c, pal, -2.2), add(c, pal, 7.2), 3, 2.4, P.buty));
+      B.push(k(d, f, 4.1 * rk, 3.3 * rk, rek), k(...odc(f, h, 0, 0.82), 3.3 * rk, 2.7 * rk, rek), k(...odc(f, h, 0.78, 0.88), 2.9 * rk, 2.9 * rk, P.kroj === 'kurtka' ? P.koszula : P.klapa), kula(h, 2.6 * rk, P.skora), k(h, add(h, roz(h, f), 0.14), 2, 1.5, P.skora));
+    }
+    if (glowa === 'pelna') { const s = P.skora; B.push(e(G, Og, [6.4, 5.5, 7.4], s), e(g3(6, 0, -1), Og, [1.6, 0.9, 1.5], s), e(g3(-0.8, 0, 2.4), Og, [6.4, 5.9, 5.4], [46, 36, 30, 0.1])); }
+  }
+}
+
+// Rekwizyty należą do póz, więc wyglądają tak samo na każdej planszy.
+function rekwizyty(z, L, R) {
+  const B = [];
+  if (z.bron) {
+    const { p: q, d } = z.bron, u = prost([0, 0, 1], d), r = krz(u, d), o = [d, r, u], w = (a, b, c) => add(add(add(q, d, a), r, b), u, c);
+    B.push(p(w(5, 0, 2.6), o, [8, 1.4, 1.9], 0.6, CZARNY), k(w(12, 0, 2.9), w(23, 0, 2.9), 1.15, 1.15, METAL), k(w(1, 0, 6), w(9, 0, 6), 1.2, 1.2, CZARNY));
+    B.push(p(w(6.5, -2.6, 2.4), o, [1.6, 2.6, 1], 0.4, METAL), k(q, w(-1.2, 0, -2.6), 1.4, 1.4, CZARNY), k(w(-3, 0, 2.4), w(-9, 0, 1.6), 1, 1.3, CZARNY));
+    if (z.blysk) B.push(e(w(26.5, 0, 2.9), o, [4.5, 2.6, 2.4], [255, 92, 48, 0], 1), e(w(26, 0, 2.9), o, [3, 2.8, 1.5], [255, 236, 190, 0], 1));
+  }
+  if (z.stolek) {
+    const [a, b] = z.mied;
+    B.push(e([a, b, 21.8], OS, [10.5, 10.5, 2.8], [92, 66, 58, 0.15]), k([a, b, 3], [a, b, 20], 2, 2, METAL), e([a, b, 1.2], OS, [7.5, 7.5, 1.5], METAL)); for (const b of B.slice(-3)) b.w = 2;                                               // stołek: warstwa dołu
+  }
+  if (z.kubek !== undefined) B.push(k(add(R, [2.5, -1, 0]), add(R, [2.5 - z.kubek * 2.2, -1, 4.5 - z.kubek]), 2, 2.3, [120, 150, 168, 0.5]));
+  if (z.skaner) { const o = [[1, 0, 0.5], [0, 1, 0], [-0.5, 0, 1]]; B.push(p(add(L, [2, 4, 2]), o, [1.6, 5, 3.4], 0.8, CZARNY), p(add(L, [0.7, 4, 2.7]), o, [0.8, 3.8, 2.4], 0.3, [96, 220, 190, 0], 1)); }
+  if (z.skrzynia) B.push(p([20, 0, 55], OS, [8, 10.5, 7], 1, [98, 104, 92, 0.2]), p([20, 0, 55], OS, [8.4, 10.9, 1], 0.4, CZARNY));
+  // Za barem: szkło stoi pionowo nad dłonią, butelka przechyla się o podany kąt (0: pionowo).
+  const SZKLO = [150, 196, 214, 0.7], PIWO = [206, 150, 52, 0.4], BURSZTYN = [168, 84, 30, 0.5], SCIERKA = [228, 200, 104, 0.05], STAL = [196, 204, 214, 0.7], MOSIADZ = [222, 168, 62, 0.6], BIEL = [226, 226, 220, 0.05], wD = (s) => (s === 'L' ? L : R);
+  if (z.szklanka) { const q = wD(z.szklanka); B.push(k(add(q, [2.2, 0, -1]), add(q, [2.2, 0, 5.5]), 2, 2.6, SZKLO)); }
+  if (z.kufel) { const q = wD(z.kufel); B.push(k(add(q, [2.6, 0, -2]), add(q, [2.6, 0, 4.5]), 3, 3, PIWO), k(add(q, [2.6, 0, 4.8]), add(q, [2.6, 0, 6]), 3.1, 3, BIEL)); }
+  if (z.szmatka) { const q = wD(z.szmatka); B.push(p(add(q, [1.5, 0, -1.6]), OS, [4.2, 4.4, 1.3], 1, SCIERKA), p(add(q, [2, 2.5, -2.4]), OS, [2, 2, 2], 1, SCIERKA)); }
+  if (z.butelka !== undefined) { const a = z.butelka, d = [Math.sin(a) * 0.35, -Math.sin(a), Math.cos(a)], o = add(R, [1.8, 0, 0]); B.push(k(add(o, d, -4), add(o, d, 5), 2.5, 2.4, BURSZTYN), k(add(o, d, 6), add(o, d, 11), 1.2, 1.1, BURSZTYN)); }
+  if (z.shaker) { const d = jed(roz(R, L)); B.push(k(add(L, d, -1.5), add(R, d, -1), 3.8, 3.4, MOSIADZ), k(add(R, d, -0.5), add(R, d, 4.5), 2.8, 1.5, MOSIADZ)); }
+  if (z.taca) { const q = add(R, [1, 0, 3]); B.push(e(q, OS, [9.5, 9.5, 1.1], STAL)); for (const [a, b] of [[-3, -3], [3.5, 0], [-2.5, 4]]) B.push(k(add(q, [a, b, 1.5]), add(q, [a, b, 7]), 1.7, 2.1, SZKLO)); }
+  // Warsztat, straż, stół do gry. Drążek: od dłoni w stronę d, długość w px.
+  const CZERW = [186, 48, 36, 0.3], KARTA = [255, 252, 238, 0.35], NIEB = [58, 96, 168, 0.3], SWIATLO = [255, 240, 170, 0], drazek = (q, d, a, b, r, c) => k(add(q, d, a), add(q, d, b), r, r, c);
+  if (z.klucz) { const d = jed(z.klucz); B.push(drazek(R, d, -3, 12, 1.5, STAL), p(add(R, d, 14), OS, [3.2, 3.2, 2.6], 0.6, STAL)); }
+  if (z.mlotek) { const d = jed(z.mlotek), n = prost([1, 0, -0.3], d); B.push(drazek(R, d, -2, 10, 1, BURSZTYN), k(add(add(R, d, 10.5), n, -3), add(add(R, d, 10.5), n, 4), 2.1, 2.1, STAL)); }
+  if (z.palnik !== undefined) { const d = jed([1, 0, -0.55]); B.push(drazek(R, d, -2, 9, 1.3, MOSIADZ)); if (z.palnik) B.push(e(add(R, d, 12), OS, [2.2, 2.2, 2.2].map((v) => v * z.palnik), [255, 252, 225, 0], 1), e(add(R, d, 12.5), OS, [3.6, 3.6, 2.6].map((v) => v * z.palnik), [255, 190, 70, 0], 1)); }
+  if (z.latarka) { const d = jed(z.latarka); B.push(drazek(R, d, -2, 6, 1.6, CZARNY), e(add(R, d, 7.5), OS, [1.9, 1.9, 1.9], SWIATLO, 1)); }
+  if (z.wiertarka) { const d = [1, 0, 0]; B.push(k(add(R, [-1, -1, 2]), add(R, [8, -1, 2]), 2.8, 2.4, MOSIADZ), k(add(R, [8, -1, 2]), add(R, [15, -1, 2]), 0.9, 0.7, STAL)); }
+  if (z.skrzynka) { const q = z.skrzynka; B.push(p(add(q, [0, 0, -6]), OS, [8, 3.6, 4], 0.8, CZERW), k(add(q, [-4, 0, -1]), add(q, [4, 0, -1]), 0.9, 0.9, STAL)); }
+  if (z.karta) { const q = wD(z.karta); B.push(p(add(q, [2, 0, 3]), [[1, 0, 0.3], [0, 1, 0], [-0.3, 0, 1]], [0.6, 3.2, 4.3], 0.3, KARTA)); }
+  if (z.palka) { const d = jed(z.palka); B.push(drazek(R, d, -3, 3, 1.5, CZARNY), drazek(R, d, 4, 15, 1.8, MOSIADZ)); }
+  if (z.talia) B.push(p(add(L, [1.5, 1.5, 2]), OS, [2.8, 3.8, 2.2], 0.3, KARTA));
+  if (z.wachlarz) for (let i = -2; i <= 2; i++) { const a = i * 0.32 * z.wachlarz; B.push(p(add(add(L, [2.5 + i * 0.12, 0, 1]), [0, Math.sin(a), Math.cos(a)], 4.5), [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]], [0.4, 2.5, 5], 0.2, i % 2 ? [206, 70, 58, 0.1] : KARTA)); }
+  for (const [q, n] of z.zetony || []) for (let i = 0; i < n; i++) B.push(e(add(q, [0, 0, i * 1.9]), OS, [3.4, 3.4, 1.2], [CZERW, KARTA, NIEB][i % 3]));
+  if (z.granat) B.push(kula(add(R, [1.5, 0, 2.6]), 2.8, METAL));
+  if (z.lopata) {
+    const [a, b] = z.lopata, d = jed(roz(b, a)), kon = add(b, d, 13), n = prost([1, 0, 0.4], d);
+    B.push(k(add(a, d, -5), kon, 1, 1, METAL), p(add(kon, d, 5), [n, krz(n, d), d], [0.7, 4.4, 5.6], 0.4, [128, 132, 136, 0.5]));
+  }
+  for (const b of B) b.w ||= 1;
+  return B;
+}
+
+// ---------- Śmigacz 74-Z ----------
+const BRAZ = [112, 92, 72, 0.2], CIEMNY = [58, 54, 52, 0.25], JASNY = [150, 138, 118, 0.25];
+const OGIEN = [[255, 226, 140, 0], [255, 150, 44, 0], [206, 66, 22, 0], [70, 62, 58, 0]];
+function brylySmigacza() {
+  const B = [
+    p([-34, 0, 30], OS, [30, 7.5, 7.5], 3, BRAZ), p([-58, 0, 34], OS, [19, 9, 6.5], 3, CIEMNY), p([-38, 0, 39], OS, [20, 5.5, 3], 2.6, CIEMNY),            // kadłub, silnik, siodło
+    p([2, 0, 31], OS, [16, 5.6, 6], 3, BRAZ), p([8, 0, 37], [[1, 0, -0.35], [0, 1, 0], [0.35, 0, 1]], [10, 4.6, 2.4], 1.6, JASNY),                       // przód, pulpit
+    k([-70, 0, 34], [-80, 0, 34], 5.5, 4.5, METAL), e([-84, 0, 34], OS, [2.2, 3.4, 3.4], [255, 170, 92, 0], 1),                                          // dysza
+    p([-64, 0, 43.5], [[1, 0, 0.25], [0, 1, 0], [-0.25, 0, 1]], [10, 0.9, 4], 0.6, BRAZ), k([-14, 0, 20], [22, 0, 20], 2.4, 1.7, CZARNY), k([22, 0, 20], [36, 0, 20], 1.1, 1.1, METAL),   // statecznik, działko
+  ];
+  for (const s of [-1, 1]) {
+    B.push(k([8, s * 4.6, 31], [64, s * 7, 27], 1.9, 1.6, CIEMNY), k([64, s * 7, 27], [112, s * 9.5, 26], 1.6, 1.5, METAL), k([10, s * 3, 27], [58, s * 6, 24], 1.2, 1.2, CZARNY));   // wysięgniki
+    B.push(p([118, s * 10, 27], [[1, 0, 0.12], [0, 1, 0], [-0.12, 0, 1]], [11, 0.8, 6.5], 0.6, BRAZ), p([113, s * 13.5, 24], OS, [6, 3.5, 0.7], 0.5, JASNY));                          // łopatki
+    B.push(k([4, 0, 39], [0, s * 10.5, 45], 1.2, 1.1, METAL), k([0, s * 10.5, 45], [-4, s * 13, 45], 1.5, 1.5, CZARNY));                                                                // kierownica
+    B.push(k([-40, s * 6, 24], [-42, s * 12.5, 22], 1.4, 1.2, METAL), p([-42, s * 12, 21], OS, [4.5, 2.6, 0.8], 0.5, CZARNY), p([-60, s * 9.6, 33], OS, [13, 1, 4], 0.7, JASNY));       // podnóżki, osłony
+  }
+  return B;
+}
+const losuj = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function wybuch(f) {                                     // f 0–2: błysk, kula ognia, dym
+  const S = brylySmigacza(), B = [];
+  if (f === 0) B.push(...S);
+  if (f === 1) for (const [i, b] of S.entries()) {
+    if (losuj(i) < 0.5) continue;
+    const d = [(losuj(i + 9) - 0.5) * 60, (losuj(i + 19) - 0.5) * 40, losuj(i + 29) * 38];
+    B.push(b.t === 'k' ? { ...b, a: add(b.a, d), b: add(b.b, d) } : { ...b, c: add(b.c, d) });
+  }
+  const ile = [16, 60, 110][f], rr = [18, 46, 58][f], w = (i) => losuj(i + f * 50);
+  for (let i = 0; i < ile; i++) {
+    const a = w(i) * 7, q = Math.sqrt(w(i + 100)), r = rr * q, pr = [9, 12, 9][f] * (1.15 - q * 0.6), u = 30 + (w(i + 200) - 0.35) * rr * [0.9, 1, 1.5][f];
+    const nr = f === 2 ? (losuj(i + 300) < 0.7 ? 3 : 2) : Math.min(3, Math.floor(q * 3 + losuj(i + 300) * 0.9));
+    B.push(kula([(f < 2 ? -30 : -10) + Math.cos(a) * r, Math.sin(a) * r * 0.7, Math.max(pr * 0.6, u)], pr, OGIEN[nr], nr < 3 ? 1 : 0));
+  }
+  return B;
+}
+// Pole planszy „pojazd”: 0–8 jazda, 9–17 pusty (co 22,5° od „do kamery” w lewo), 18–20 zsiada, 21–23 wybuch. Zwraca [bryły, kąt].
+function polePojazdu(nr, skora, glowa) {
+  if (nr < 9) return [[...brylySmigacza(), ...bryly(JEZDZIEC, skora, glowa)], Math.PI / 2 + nr * Math.PI / 8];
+  if (nr < 18) return [brylySmigacza(), Math.PI / 2 + (nr - 9) * Math.PI / 8];
+  return [nr < 21 ? [...brylySmigacza(), ...bryly(ZSIADA[nr - 18], skora, glowa)] : wybuch(nr - 21), Math.PI];
+}
+
+// ---------- Głowy ----------
+// Rząd to odmiana (skóra, włosy, 0 krótkie 1 siwa broda 2 długie 3 broda); kolumny 0–4 pięć kierunków, 5–9 te same
+// z otwartymi ustami, 10 mrugnięcie, 11 ranny.
+const TWARZE = [['#c69c78', '#3a2a1e', 0], ['#e0b894', '#8a6a3a', 0], ['#8a5a3c', '#1c1512', 0], ['#d2a988', '#8e8e8e', 1], ['#d8ae8c', '#5a2f1c', 2], ['#a87450', '#16110e', 2], ['#e6c2a2', '#c0a060', 2], ['#b98a68', '#6c6c6c', 3]];
+const hex = (t, s) => [1, 3, 5].map((i) => parseInt(t.slice(i, i + 2), 16)).concat(s);
+const WYS_GLOWY = 62;                                    // wysokość środka głowy nad „ziemią” pola (px układu postaci)
+function brylyGlowy(w, kol, manekin) {
+  const [sk, wl, kr] = Array.isArray(w) ? w : TWARZE[w % 8], s = manekin ? PAL.manekin.cialo : hex(sk, 0.1), h = manekin ? PAL.manekin.lewa : hex(wl, 0.12);
+  const mowi = kol >= 5 && kol < 10, ciemne = s.map((v, i) => (i < 3 ? v * 0.72 : v)), Q = 4.45;         // Q: ile razy większa niż na postaci
+  const g = (f, r, u) => [f * Q, r * Q, WYS_GLOWY + u * Q], H = (...a) => a.map((v) => v * Q);
+  const B = [e(g(0, 0, 1), OS, H(7.6, 6.4, 7.2), s), e(g(1.5, 0, -3.4), OS, H(5.6, 4.9, mowi ? 5.4 : 4.8), s), k(g(-1, 0, -6), g(-1.4, 0, -11), 3.1 * Q, 3.4 * Q, s), e(g(7, 0, -0.9), OS, H(1.7, 1.1, 1.7), s)];
+  for (const r of [-1, 1]) {
+    B.push(e(g(-0.4, r * 6.3, -0.6), OS, H(1.3, 0.8, 1.9), ciemne), k(g(6.6, r * 1.2, 2.5), g(6.2, r * 3.8, 2.5), 0.42 * Q, 0.42 * Q, h));
+    if (kol >= 10) B.push(k(g(6.4, r * 1.5, 0.7), g(6, r * 3.5, 0.7), 0.4 * Q, 0.4 * Q, ciemne));
+    else B.push(e(g(6.1, r * 2.5, 0.8), OS, H(0.9, 1.35, 0.85), [236, 234, 228, 0.3]), e(g(6.75, r * 2.5, 0.8), OS, H(0.6, 0.7, 0.75), [26, 22, 22, 0.4]));
+  }
+  B.push(e(g(6.1, 0, mowi ? -4.4 : -3.9), OS, H(1, mowi ? 1.7 : 1.9, mowi ? 1.15 : 0.4), mowi ? [72, 24, 26, 0.1] : ciemne));
+  if (manekin) return B;
+  B.push(e(g(-1.2, 0, 2.6), OS, H(7.5, 6.9, 6.7), h), p(g(3.4, 0, 5.8), [[1, 0, -0.5], [0, 1, 0], [0.5, 0, 1]], H(3.2, 5, 1.5), 1.4 * Q, h));
+  if (kr === 2) { B.push(e(g(-3.4, 0, -2.2), OS, H(5.2, 6.6, 7.6), h)); for (const r of [-1, 1]) B.push(k(g(-1, r * 6.2, 1), g(-1.6, r * 6, -7), 1.7 * Q, 1.4 * Q, h)); }
+  if (kr === 1 || kr === 3) B.push(e(g(3.6, 0, -5.6), OS, H(4, 4.4, 3.2), h), p(g(6.6, 0, -2.8), OS, H(0.8, 2.3, 0.5), 0.4 * Q, h));
+  if (kol === 11) B.push(e(g(6, 2.4, 3.6), OS, H(1, 0.9, 1.6), [150, 22, 20, 0.2]));
+  return B;
+}
+
+// Wzór „Głowa”: jedna osoba, 12 × 9 głów, pole w pole jak na „Podstawowej”: głowa z pola n należy do ciała z pola n.
+// [plansza, pole, mina]. Otwarte usta ma druga klatka rozmowy, siedzenia przy stole i machania, zamknięte oczy martwy.
+const PP = 'podstawowa', MINY = { 61: 'mowi', 63: 'mowi', 73: 'mowi', 75: 'mowi', 88: 'mowi', 94: 'martwy', 95: 'martwy' };
+const WZOR = Array.from({ length: 108 }, (_, n) => [PP, n, MINY[n]]);
+const KARK = 0.85, SZYJA = [120, 150, 205, 0.05];        // KARK: ile głowa prostuje się względem kręgosłupa; szyja we wzorze niebieska
+function ukladyGlow(rodzaj) {                            // wszystkie pola planszy: { pole, kat, s: szkielet }
+  const PO = globalThis.POSTACIE, l = [];
+  for (const [n, z] of PO.uklad(rodzaj)) for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
+    const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;
+    l.push({ n, pole: (z.rz + (z.rzedami ? q : 0)) * 12 + (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i, kat: Math.PI / 2 + kier * Math.PI / 4, s: poza(n, ...(z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n]), false) });
+  }
+  return l;
+}
+const ukladGlowy = (rodzaj, pole) => ukladyGlow(rodzaj).find((u) => u.pole === pole);
+// Delikatny ruch głowy między klatkami tej samej pozy [obrót, skłon, przechył] w stopniach, dokładany do ustawienia z ciała: w marszu zamknięty
+// cykl (obrót na krok, skinienie na każdą stopę), w pozach dwuklatkowych małe wahnięcie. Postój, celowanie i czołganie zostają bez zmian.
+function ruchGlowy(pole) {
+  const y = Math.floor(pole / 12), x = pole % 12, f = x * Math.PI / 4;
+  if (y < 5) return x < 8 ? [6 * Math.sin(f), 3.5 * Math.cos(2 * f), 2.5 * Math.cos(f)] : [0, 0, 0];
+  if (y === 5 || y === 6 || pole === 87 || pole === 88) { const z = (pole === 87 || pole === 88 ? x - 3 : x) % 2 ? 1 : -1; return [4 * z, 2.5 * z, -1.5 * z]; }
+  return [0, 0, 0];
+}
+function obroc([F, R, U], [o, s, p]) {                   // osie głowy po obrocie wokół jej góry, boku i przodu
+  const w = (a, b, st) => { const c = Math.cos(st * Math.PI / 180), q = Math.sin(st * Math.PI / 180); return [add(a.map((v) => v * c), b, q), add(b.map((v) => v * c), a, -q)]; };
+  [F, R] = w(F, R, o); [U, F] = w(U, F, s); [R, U] = w(R, U, p); return [F, R, U];
+}
+// Obce gatunki we wzorze „Głowa”: manekin ma od razu pysk, oczy i czułki gatunku, bo z ludzkiego manekina generator gubi pochylenie głowy.
+// Nowy gatunek: kolor szyi i funkcja zwracająca bryły w tych samych jednostkach co brylyGlowy (przód, prawo, góra).
+const OBCY = {
+  rodianin: { szyja: [84, 122, 70, 0.1], bryly(g, H, Q, mowi) {
+    const s = [84, 122, 70, 0.12], c = [48, 80, 48, 0.1], j = [142, 152, 96, 0.12], oko = [24, 38, 104, 1];
+    const B = [e(g(0, 0, 1), OS, H(7.4, 6.3, 7.2), s), k(g(2.2, 0, -2.4), g(8.2, 0, -4.8), 4.7 * Q, 2.5 * Q, j)];
+    B.push(mowi ? e(g(10.2, 0, -5.3), OS, H(1, 1.8, 1.5), [96, 26, 28, 0.1]) : e(g(10.3, 0, -5.4), OS, H(0.8, 2, 0.4), c));
+    for (const r of [-1, 1]) B.push(kula(g(4.6, r * 3.5, 0.9), 2.8 * Q, oko), k(g(0.8, r * 2.6, 6.6), g(1.7, r * 3.8, 8.3), 0.8 * Q, 0.7 * Q, s), e(g(2.1, r * 4, 8.8), OS, H(1.1, 1.6, 1.5), c), k(g(-0.6, r * 5.8, -0.6), g(-2.6, r * 8.8, 2), 1.5 * Q, 0.35 * Q, c));
+    for (let i = 0; i < 9; i++) { const a = (92 + i * 14) * Math.PI / 180, x = Math.cos(a), y = Math.sin(a); B.push(k(g(x * 7, 0, 1 + y * 6.8), g(x * 9, 0, 1 + y * 8.8), 0.6 * Q, 0.25 * Q, c)); }
+    return B;
+  } },
+  trandoshanin: { szyja: [150, 146, 136, 0.04], bryly(g, H, Q, mowi) {   // szara glina i gładkie przejścia: zielone wałki i koraliki generator przerysowywał dosłownie
+    const s = [150, 146, 136, 0.05], c = [128, 124, 114, 0.05], j = [184, 178, 164, 0.05], zr = [30, 26, 22, 0.2], zab = [232, 226, 206, 0.2], d = mowi ? 2 : 0, C = 0.95, S = 0.31;
+    const B = [e(g(-1.8, 0, 0.9), OS, H(6.4, 6.5, 5.9), s), k(g(-0.8, 0, 0.9), g(6.4, 0, -0.7), 5.8 * Q, 3 * Q, s), e(g(5.4, 0, -1.3), OS, H(4.7, 4.4, 2.4), s), e(g(3.4, 0, -3.3 - d), OS, H(5.8, 4.3, 2), j), e(g(5, 0, -2.9 - d * 0.5), OS, H(4.9, 4.35, 0.3 + d * 0.8), mowi ? [96, 26, 28, 0.1] : zr)];
+    for (const r of [-1, 1]) {
+      B.push(e(g(0, r * 3.1, -1.9), OS, H(5.2, 3.2, 3.2), s), kula(g(3.9, r * 3.8, 2.1), 1.6 * Q, [206, 98, 24, 0.8]), e(g(5.35, r * 4.15, 2.1), OS, H(0.5, 0.4, 1), zr), e(g(3, r * 3.5, 3.3), [[1, 0, 0], [0, r * C, S], [0, -r * S, C]], H(2.7, 2.2, 1.05), s));
+      B.push(e(g(9.5, r * 1.5, -0.1), OS, H(0.5, 0.45, 0.35), zr), e(g(-3, r * 6.1, 0.4), OS, H(0.8, 0.5, 1.1), zr));
+      for (const [f, q] of [[9, 1.6], [7.4, 3.2], [5.2, 4]]) B.push(k(g(f, r * q, -2.5), g(f, r * q, -3.3), 0.32 * Q, 0.1 * Q, zab));
+    }
+    for (let i = 0; i < 9; i++) { const a = (62 + i * 16) * Math.PI / 180, x = Math.cos(a), y = Math.sin(a); B.push(k(g(x * 6 - 1.8, 0, 0.9 + y * 5.5), g(x * 6.9 - 2.3, 0, 0.9 + y * 6.4), 0.75 * Q, 0.25 * Q, c)); }
+    return B;
+  } },
+  bothanin: { szyja: [150, 146, 136, 0.04], bryly(g, H, Q, mowi) {   // mężczyzna: pysk lwa, spiczaste uszy, grzywa i kozia bródka (ciemniejsza glina = włosy)
+    const s = [156, 151, 140, 0.05], c = [104, 100, 92, 0.05], zr = [30, 26, 22, 0.2], d = mowi ? 2 : 0, C = 0.95, S = 0.31;
+    const B = [e(g(-0.4, 0, 1), OS, H(7, 6, 6.6), s), k(g(3.4, 0, -1), g(7, 0, -2.2), 3.9 * Q, 2.5 * Q, s), k(g(5, 0, 2.2), g(8.3, 0, -0.9), 1.6 * Q, 1.2 * Q, s), e(g(9.2, 0, -1.4), OS, H(0.8, 1.2, 0.7), zr), e(g(4.6, 0, -4.4 - d), OS, H(4, 3, 1.9), s), e(g(6.2, 0, -3.8 - d * 0.5), OS, H(3.5, 2.7, 0.3 + d * 0.7), mowi ? [96, 26, 28, 0.1] : zr)];
+    B.push(k(g(6.2, 0, -5.6 - d), g(5.8, 0, -8.6 - d), 1.3 * Q, 0.4 * Q, c), e(g(-2, 0, 2.2), OS, H(6.7, 6.5, 6.5), c), k(g(-2.4, 0, 1.6), g(-3.4, 0, -4.2), 6.2 * Q, 4.2 * Q, c));
+    for (const r of [-1, 1]) {
+      B.push(k(g(-1.4, r * 3.2, 0), g(1.6, r * 3, -4.8), 3.3 * Q, 1.5 * Q, c), e(g(5.7, r * 2.7, 1.3), OS, H(1, 1.2, 0.75), [196, 132, 40, 0.8]), e(g(6.55, r * 2.65, 1.3), OS, H(0.35, 0.42, 0.6), zr));
+      B.push(e(g(5, r * 2.8, 2.7), [[1, 0, 0], [0, r * C, S], [0, -r * S, C]], H(1.9, 2.3, 0.8), s), k(g(-0.6, r * 5.2, 1.4), g(-2, r * 8.9, 6.6), 2 * Q, 0.3 * Q, s), k(g(0.5, r * 5.8, 2), g(-0.6, r * 8, 5), 1.1 * Q, 0.3 * Q, c));
+    }
+    return B;
+  } },
+  bith: { szyja: [156, 151, 140, 0.04], bryly(g, H, Q, mowi) {   // wielka łysa czaszka, ogromne czarne oczy, brak nosa, pulchne fałdy nad małymi ustami
+    const s = [156, 151, 140, 0.05], c = [138, 133, 122, 0.05], zr = [30, 26, 22, 0.2], oko = [16, 16, 20, 1], d = mowi ? 1 : 0;
+    const B = [e(g(-1.2, 0, 2.2), OS, H(7.3, 6.5, 6.6), s), k(g(0.8, 0, -0.6), g(2.6, 0, -3.8), 5.3 * Q, 3.8 * Q, s), e(g(4.4, 0, -5.6 - d * 0.5), OS, H(2.6, 2.4, 1.4), s), e(g(6.3, 0, -4.9 - d * 0.3), OS, H(1, 1.5, 0.3 + d * 0.8), mowi ? [96, 26, 28, 0.1] : zr)];
+    for (const r of [-1, 1]) B.push(e(g(4.5, r * 3, 0.3), [[0.87, r * 0.5, 0], [-r * 0.5, 0.87, 0], [0, 0, 1]], H(2, 2.5, 2.2), oko), e(g(4.8, r * 1.9, -3.3), OS, H(2, 1.9, 1.3), s), e(g(-1.2, r * 6, -1), OS, H(1.2, 0.6, 1.5), c));
+    return B;
+  } },
+  twilek: { szyja: [156, 151, 140, 0.04], bryly(g, H, Q, mowi) {   // kobieta; dwa głowoogony z tyłu czaszki z rzemykami opadają za ramionami (w masce to głowa, nie szyja)
+    const s = [160, 155, 144, 0.05], c = [142, 137, 127, 0.05], zr = [44, 36, 30, 0.2], d = mowi ? 0.9 : 0;
+    const B = [e(g(-0.3, 0, 1.2), OS, H(6.8, 5.9, 6.4), s), e(g(1.8, 0, -3), OS, H(4.8, 4.4, 4.7 + d * 0.5), s), k(g(6.3, 0, 0.6), g(7, 0, -1.6), 0.5 * Q, 0.85 * Q, s), e(g(6.05, 0, -4.2 - d * 0.4), OS, H(0.8, 1.5 - d * 0.3, 0.45 + d * 0.75), mowi ? [96, 26, 28, 0.1] : [128, 92, 84, 0.1])];
+    for (const r of [-1, 1]) {
+      B.push(e(g(6, r * 2.4, 0.3), OS, H(0.7, 1.25, 0.65), [226, 222, 212, 0.4]), e(g(6.5, r * 2.35, 0.3), OS, H(0.4, 0.6, 0.6), zr), k(g(6.4, r * 1.3, 1.6), g(5.4, r * 3.9, 2), 0.3 * Q, 0.25 * Q, c), k(g(-0.3, r * 5.2, -0.6), g(-0.9, r * 7.2, 0), 1.2 * Q, 0.6 * Q, s));
+      const P = [[-0.6, 2.3, 3.9, 2.8], [-3.5, 3.7, 3.6, 2.6], [-5, 5, 1, 2.25], [-4.9, 5.9, -2.6, 1.85], [-4.1, 6.2, -6.2, 1.4], [-3.2, 5.9, -9.8, 0.6]]; for (let i = 0; i < 5; i++) { const [a, b] = [P[i], P[i + 1]]; B.push(k(g(a[0], r * a[1], a[2]), g(b[0], r * b[1], b[2]), a[3] * Q, b[3] * Q, c)); }
+      for (const [i, w] of [[2, 2.35], [3, 1.95], [4, 1.5]]) { const a = P[i]; B.push(e(g(a[0], r * a[1], a[2]), OS, H(w, w, 0.45), zr)); }
+    }
+    return B;
+  } },
+};
+// Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
+function glowaZPozy([rodzaj, pole, mina], SK = 1, gatunek = '') {
+  const { s, kat } = ukladGlowy(rodzaj, pole), Q = 4.45 * SK, [F, R, U] = obroc(osieGlowy(s, KARK), ruchGlowy(pole)), [f, , u] = osieGlowy(s), kr = jed(s.kreg);
+  const ob = (v) => add(add(F.map((q) => q * v[0]), R, v[1]), U, v[2]), pt = (v) => ob([v[0], v[1], v[2] - WYS_GLOWY]).map((q) => q * SK), m = (v) => v.map((q) => q * Q);
+  const nas = add(u.map((q) => q * -7.6), f, -1), obcy = OBCY[gatunek], kolSzyi = obcy?.szyja || SZYJA, B = (obcy ? obcy.bryly((f1, r1, u1) => [f1 * 4.45, r1 * 4.45, WYS_GLOWY + u1 * 4.45], (...a) => a.map((v) => v * 4.45), 4.45, mina === 'mowi')
+    : brylyGlowy(['#e9dccd', '#2b2d33', 0], mina === 'mowi' ? 5 : mina ? 10 : 0, false).filter((b, i) => i !== 2 && b.t !== 'p'))
+    .map((b) => (b.t === 'k' ? { ...b, a: pt(b.a), b: pt(b.b), ra: b.ra * SK, rb: b.rb * SK } : { ...b, c: pt(b.c), o: b.o.map(ob), h: b.h.map((q) => q * SK), r: (b.r || 0) * SK }));
+  for (const b of B) b.w = 1;
+  const szyja = [k(m(ob([-1.6, 0, -4])), m(nas), 3.1 * Q, 3 * Q, kolSzyi), k(m(nas), m(add(nas, kr, -1.4)), 3 * Q, 3.2 * Q, kolSzyi)]; for (const b of szyja) b.w = 2;
+  return [B.concat(szyja), kat];
+}
+// Która głowa pasuje do którego pola pozostałych plansz: GLOWA_POLA i MOWI do js/rdzen/postacie.js. Na „Podstawowej” numer głowy to numer pola.
+const wid = ({ s, kat }) => ({ O: osieGlowy(s, KARK).map((v) => doWidoku(v, kat, 1)), k: doWidoku(jed(s.kreg), kat, 1) }), ac = (x) => Math.acos(Math.max(-1, Math.min(1, x)));
+const odl = (a, b) => Math.max(ac((a.O.reduce((q, v, i) => q + dot(v, b.O[i]), 0) - 1) / 2), ac(dot(a.k, b.k)) * 0.6);      // różnica ustawień w radianach
+function tabelaGlow() {
+  const lustro = ({ O: [F, R, U], k: w }) => ({ O: [[-F[0], F[1], F[2]], [R[0], -R[1], -R[2]], [-U[0], U[1], U[2]]], k: [-w[0], w[1], w[2]] }), W = WZOR.map(([r, p]) => wid(ukladGlowy(r, p)));
+  const pola = ['ruch', 'czynnosci', 'walka', ...Object.keys(globalThis.POSTACIE.PLANSZE).filter((p) => p === 'bezczynnosc' || p.startsWith('praca_'))].map((r) => {
+    const t = new Array(globalThis.POSTACIE.PLANSZE[r].rz * 12).fill(0);
+    for (const u of ukladyGlow(r)) {
+      const c = wid(u), ginie = u.n.startsWith('ginie'); let m = 9;
+      W.forEach((w, i) => { if (MINY[i] && !(ginie && MINY[i] === 'martwy')) return; for (const z of [1, -1]) { const o = odl(c, z > 0 ? w : lustro(w)); if (o < m - 1e-6) { m = o; t[u.pole] = z * (i + 1); } } });
+    }
+    return `    ${r}: [${t.join(',')}],`;
+  });
+  const mowi = {}; W.forEach((w, i) => { if (MINY[i]) return; let m = 0.14; W.forEach((v, j) => { const o = MINY[j] === 'mowi' ? odl(w, v) : 9; if (o < m - 1e-6) { m = o; mowi[i] = j; } }); });      // ta sama głowa do 8° obok
+  return pola.join('\n') + '\nMOWI ' + JSON.stringify(mowi);
+}
+// Maska do import.js (MASKI.glowa): czerwona głowa, niebieska szyja. gatunek: gdy coś wystaje poza ludzką głowę (głowoogony).
+function maskaGlowy(gatunek = '') {
+  const c = document.createElement('canvas'); c.width = 1536; c.height = 1152; const g = c.getContext('2d');
+  WZOR.forEach((v, n) => {
+    const b = rysujBryly(...glowaZPozy(v, 1, gatunek), 128, 128, 64, 60, 2), d = g.createImageData(128, 128);
+    b.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, (n % 12) * 128, Math.floor(n / 12) * 128);
+  });
+  return c.toDataURL();
+}
+// Ułożenie głowy w każdym polu planszy do POSTACIE.GLOWY_POZ: [pole, azymut, wysokość kamery, przechył] w stopniach, tylko tam,
+// gdzie zwykły widok głowy nie pasuje. Kark 0,92: leżący patrzy przed siebie, nie w ziemię. Wynik wkleja się do js/rdzen/postacie.js (funkcja ulozenia w szablony.html).
+function ulozenia(rodzaj) {
+  const PO = globalThis.POSTACIE, D = 180 / Math.PI, l = [];
+  for (const [n, z] of PO.uklad(rodzaj)) for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
+    const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0, f = z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n];
+    const [F, R, U] = osieGlowy(poza(n, ...f, false), 0.92).map((v) => doWidoku(v, Math.PI / 2 + kier * Math.PI / 4, 1));
+    const w = [Math.atan2(-R[2], F[2]) * D, Math.asin(U[2]) * D, Math.atan2(U[0], -U[1]) * D].map(Math.round);
+    const pole = (z.rz + (z.rzedami ? q : 0)) * 12 + (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i;
+    const k5 = z.kier === 1 ? 0 : kier, az = Math.abs((w[0] - k5 * 45 + 540) % 360 - 180);
+    if (az > 22 || Math.abs(w[1] - 25) > 12 || Math.abs(w[2]) > 8) l.push(pole, ...w);
+  }
+  return l;
+}
+
+// ---------- Plansze ----------
+// Śmigacz na środku pola: dziób i rufa równo od brzegów.
+const PRZESUN = -21, przesun = (B) => B.map((b) => (b.t === 'k' ? { ...b, a: add(b.a, [PRZESUN, 0, 0]), b: add(b.b, [PRZESUN, 0, 0]) } : { ...b, c: add(b.c, [PRZESUN, 0, 0]) }));
+const czekaj = () => new Promise((r) => { const m = new MessageChannel(); m.port1.onmessage = () => { m.port1.close(); r(); }; m.port2.postMessage(0); });   // setTimeout w schowanej karcie czeka po sekundzie
+// Zwraca canvas planszy (1536×1024, „Podstawowa” 1536×1152) z przezroczystym tłem. uzbr: broń także w marszu i na postoju; jakosc: próbek na bok piksela.
+async function plansza(rodzaj, skora, { glowa = 'pelna', uzbr = skora === 'szturmowiec' || skora === 'oficer', jakosc = 3, postep = () => {} } = {}) {
+  const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], cv = document.createElement('canvas'), zad = [], K = Math.PI / 4;
+  cv.width = 1536; cv.height = pl.rz * pl.pole; cv.klasy = new Uint8Array(1536 * cv.height); const g = cv.getContext('2d');
+  if (rodzaj === 'pojazd') for (let nr = 0; nr < 24; nr++) zad.push([nr % 6, Math.floor(nr / 6), () => { const [b, kat] = polePojazdu(nr, skora, glowa); return rysujBryly(przesun(b), kat, 256, 256, PO.POJAZD.srodek, PO.POJAZD.stopy, jakosc); }]);
+  else if (rodzaj === 'glowy') for (let w = 0; w < 8; w++) for (let i = 0; i < 12; i++) zad.push([i, w, () => rysujBryly(brylyGlowy(w, i, skora === 'manekin'), Math.PI / 2 + (i < 10 ? i % 5 : 0) * K, 128, 128, 64, 60 + WYS_GLOWY * CE * SKALA, jakosc)]);
+  else if (rodzaj === 'glowa') WZOR.forEach((v, n) => zad.push([n % 12, Math.floor(n / 12), () => rysujBryly(...glowaZPozy(v), 128, 128, 64, 60, jakosc)]));
+  else for (const [n, z] of PO.uklad(rodzaj)) {
+    for (let q = 0; q < z.kier; q++) for (let i = 0; i < z.n; i++) {
+      const kier = z.kier === 5 ? q : z.kier === 3 ? q * 2 : z.raz ? 1 : 0;                                              // jeden widok: śmierć skosem, reszta przodem
+      const f = z.kl ? [z.kl[i], PO.POZY[n].n] : [i, z.n];
+      zad.push([(z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)) + i, z.rz + (z.rzedami ? q : 0), () => rysujBryly(bryly(poza(n, ...f, uzbr), skora, glowa), Math.PI / 2 + kier * K, 128, 128, PO.SRODEK, PO.STOPY, jakosc)]);
+    }
+  }
+  let t = performance.now();
+  for (const [i, [x, y, f]] of zad.entries()) {
+    const c = f(); g.drawImage(c, x * pl.pole, y * pl.pole); for (let w = 0; w < c.height; w++) cv.klasy.set(c.klasy.subarray(w * c.width, (w + 1) * c.width), (y * pl.pole + w) * 1536 + x * pl.pole);
+    if (performance.now() - t > 60) { postep((i + 1) / zad.length); await czekaj(); t = performance.now(); } }
+  return cv;
+}
+// Tło dla generatora obrazów: jednolita magenta bez półprzezroczystych brzegów, żeby nie barwiła postaci.
+function naTle(cv, tlo = [255, 0, 255]) {
+  const w = document.createElement('canvas'); w.width = cv.width; w.height = cv.height; const g = w.getContext('2d'); g.drawImage(cv, 0, 0);
+  const d = g.getImageData(0, 0, w.width, w.height);
+  for (let i = 0; i < d.data.length; i += 4) { if (d.data[i + 3] < 128) [d.data[i], d.data[i + 1], d.data[i + 2]] = tlo; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0); return w;
+}
+
+// Szablon Full HD: te same pola na obrazie 1920 × 1080, szersze odstępy, tło magenta. Przyjmuje go zHD w import.js.
+function fullHD(cv, rodzaj) {
+  const pl = globalThis.POSTACIE.PLANSZE[rodzaj], R = pl.pole, w = document.createElement('canvas'), pw = 1920 / pl.kol, ph = 1080 / pl.rz; w.width = 1920; w.height = 1080;
+  const g = w.getContext('2d'); g.imageSmoothingQuality = 'high';
+  for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) g.drawImage(cv, x * R, y * R, R, R, x * pw + (pw - ph) / 2, y * ph, ph, ph);
+  return naTle(w);
+}
+
+// Wzór planszy „Głowa” do rysowania: jedna osoba, 108 głów (WZOR) na obrazie 1920 × 1440 (4 : 3), 12 × 9 pól po 160 px. gatunek: klucz z OBCY albo nic (człowiek).
+function wzorGlowy(jakosc = 3, gatunek = '') {
+  const w = document.createElement('canvas'), SK = 160 / 128; w.width = 1920; w.height = 1440; const g = w.getContext('2d');
+  WZOR.forEach((v, n) => g.drawImage(rysujBryly(...glowaZPozy(v, SK, gatunek), 160, 160, 80, 60 * SK, jakosc), (n % 12) * 160, Math.floor(n / 12) * 160));
+  return naTle(w);
+}
+
+// Wersja opisana dla człowieka: siatka, linia stóp, nazwy póz i kierunków.
+const K5 = ['przodem', 'skos przodem', 'profil', 'skos tyłem', 'tyłem'], K3 = ['przodem', 'profil', 'tyłem'], PISMO = 'system-ui, sans-serif';
+function opisana(cv, rodzaj) {
+  const PO = globalThis.POSTACIE, pl = PO.PLANSZE[rodzaj], R = pl.pole, GL = rodzaj.startsWith('glow'), LEW = 270, GORA = 64, w = document.createElement('canvas');
+  w.width = 1536 + LEW; w.height = cv.height + GORA; const g = w.getContext('2d');
+  g.fillStyle = '#1b2027'; g.fillRect(0, 0, w.width, w.height); g.fillStyle = '#fff'; g.font = `700 24px ${PISMO}`; const tyt = `Plansza „${pl.nazwa}”`, OPX = Math.max(LEW, 32 + g.measureText(tyt).width); g.fillText(tyt, 16, 40);
+  g.font = `15px ${PISMO}`; g.fillStyle = '#b8c4d0';
+  g.fillText(`1536 × ${cv.height} px · ${pl.kol} × ${pl.rz} pól po ${R} px · ${GL ? 'głowy' : 'postacie'} patrzą w lewo, w prawo robi odbicie` + (GL ? '' : ' · żółta linia: stopy na ziemi'), OPX, 40);
+  g.save(); g.translate(LEW, GORA);
+  for (let y = 0; y < pl.rz; y++) for (let x = 0; x < pl.kol; x++) { g.fillStyle = (x + y) % 2 ? '#39424d' : '#313944'; g.fillRect(x * R, y * R, R, R); }
+  if (!GL) { g.fillStyle = 'rgba(255,210,80,.45)'; for (let y = 0; y < pl.rz; y++) g.fillRect(0, y * R + (rodzaj === 'pojazd' ? PO.POJAZD.stopy : PO.STOPY), 1536, 1); }
+  g.drawImage(cv, 0, 0);
+  const et = (x, y, t) => { g.font = `12px ${PISMO}`; const s = g.measureText(t).width + 8; g.fillStyle = 'rgba(10,14,18,.8)'; g.fillRect(x * R + 2, (y + 1) * R - 19, s, 17); g.fillStyle = '#ffd250'; g.fillText(t, x * R + 6, (y + 1) * R - 6); };
+  const rzad = (y, t, op) => { const s = y * R + R / 2 - 8; g.fillStyle = '#fff'; g.font = `700 16px ${PISMO}`; g.fillText(t, 16 - LEW, s); g.fillStyle = '#9fb0c0'; g.font = `13px ${PISMO}`; op.forEach((q, i) => g.fillText(q, 16 - LEW, s + 20 + i * 17)); };
+  if (rodzaj === 'pojazd') {
+    for (let i = 0; i < 24; i++) et(i % 6, Math.floor(i / 6), i < 18 ? `${i < 9 ? 'jazda' : 'pusty'} ${String((i % 9) * 22.5).replace('.', ',')}°` : i < 21 ? `zsiada ${i - 17}` : `wybuch ${i - 20}`);
+    const kat = ['0° = do kamery', '90° = profil w lewo', '180° = od kamery'];
+    rzad(0, 'Jazda 0–112,5°', kat); rzad(1, 'Jazda 135–180°, pusty 0–45°', kat); rzad(2, 'Pusty 67,5–180°', kat); rzad(3, 'Zsiada i wybuch', ['profil, po 3 klatki']);
+  } else if (rodzaj === 'glowy') {
+    for (let y = 0; y < pl.rz; y++) { rzad(y, `Odmiana ${y + 1}`, ['inna twarz i włosy', 'albo barwa gatunku']); for (let x = 0; x < 12; x++) et(x, y, x < 10 ? K5[x % 5] + (x > 4 ? ', mówi' : '') : x === 10 ? 'mruga' : 'ranny'); }
+  } else {
+    if (rodzaj === 'glowa') rodzaj = PP;                 // głowy leżą w tych samych polach co ciała
+    const op = Array.from({ length: pl.rz }, () => new Set());
+    for (const [n, z] of PO.uklad(rodzaj)) {
+      const krotko = z.opis.split(/, | \(/)[0].replace('osuwa się i ', '');
+      for (let q = 0; q < z.kier; q++) { const x = (z.kol || 0) + (z.rzedami ? 0 : q * (z.krok || z.n)), y = z.rz + (z.rzedami ? q : 0);
+        if (rodzaj === 'podstawowa') { et(x, y, z.rzedami || z.kier === 1 ? krotko : krotko + (z.n === 1 ? ', ' : ' · ') + (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.rzedami ? K5[q] : krotko); continue; }
+        et(x, y, rodzaj === 'walka' && n === 'czolga' ? krotko + ' · ' + K3[q] : z.kier === 1 ? (z.kol ? z.opis : 'skos przodem') : (z.kier === 5 ? K5 : K3)[q]); op[y].add(z.opis); }
+    }
+    op.forEach((s, y) => { const l = [...s], [t, ...r] = l[0].split(/, | \(/); rzad(y, t, [...r.map((q) => q.replace(')', '')), ...l.slice(1).map((q) => 'oraz ' + q)]); });
+  }
+  g.restore(); return w;
+}
+
+return { bryly, brylyGlowy, brylySmigacza, fullHD, maskaGlowy, naTle, opisana, osieGlowy, plansza, polePojazdu, rekwizyty, tabelaGlow, ulozenia, wzorGlowy };
+})();
+const M_plynne = (() => {
+// Płynna postać: model 3D z osobnych części (nogi z miednicą, tułów, ręce, głowa), poruszany szkieletem z pozy.js. Używa jej kreator postaci (js/rdzen/plynne.js, składa zbuduj_plynne.sh);
+// w kreatorze głowa jest malowana, z plansz. Klatek jest tyle, ile się chce: klucze póz są łączone krzywą, marsz jest liczony z fazy kroku.
+// Część: siatka z pola odległości (SDF) w pozycji spoczynkowej, gięta w stawach. Strój to krój i paleta, bez osobnych obrazów.
+const { add, roz, dot, krz, dlug, jed, mix, prost, doWidoku, SKALA } = M_bryly;
+const { poza, PODST } = M_pozy;
+const { osieGlowy, rekwizyty } = M_manekin;
+
+const UDO = 22.5, GOLEN = 22, RAMIE = 16, PRZEDR = 15.5, TULOW = 29, BARK = 9.8, BIODRO = 4.6;      // jak w manekin.js
+// Numery materiałów w palecie
+const KURTKA = 0, KLAPA = 1, KOSZULA = 2, SPODNIE = 3, BUTY = 4, PAS = 5, METAL = 6, DLONIE = 7, SKORA = 8, WLOSY = 9, OKO = 10, CIEMNE = 11, USTA = 12, AKCENT = 13, PODESZWA = 14, REKAW = 15;
+
+// ---------- Pole odległości ----------
+const { hypot, abs, max, min, sin, cos, exp, sqrt } = Math;
+const el = (x, y, z, a, b, c) => { const k0 = hypot(x / a, y / b, z / c), k1 = hypot(x / (a * a), y / (b * b), z / (c * c)); return k1 < 1e-9 ? -min(a, b, c) : k0 * (k0 - 1) / k1; };
+const kap = (x, y, z, A, B, ra, rb) => { const bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2], px = x - A[0], py = y - A[1], pz = z - A[2], q = max(0, min(1, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz))); return hypot(px - bx * q, py - by * q, pz - bz * q) - ra - (rb - ra) * q; };
+const pud = (x, y, z, a, b, c, r) => { const qx = abs(x) - a + r, qy = abs(y) - b + r, qz = abs(z) - c + r; return hypot(max(qx, 0), max(qy, 0), max(qz, 0)) + min(0, max(qx, qy, qz)) - r; };
+const rura = (x, y, z, a, b, c, r) => { const q = (hypot(x / a, y / b) - 1) * min(a, b) + r, w = abs(z) - c + r; return hypot(max(q, 0), max(w, 0)) + min(0, max(q, w)) - r; };   // walec o przekroju elipsy
+const sm = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k / 4; };
+const sx = (a, b, k) => -sm(-a, -b, k);
+const st = (a, b, x) => { const q = max(0, min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+const dzwon = (x, s) => exp(-x * x / (s * s));
+
+// Każda część: (x przód, y prawo, z góra) → wpisuje do W odległość i materiał.
+const W = { d: 0, m: 0 };
+const wez = (d, m) => { if (d < W.d) { W.d = d; W.m = m; } };
+
+function noga(buty) {
+  return (x, y, z) => {
+    W.d = 1e9;
+    const fa = 0.3 * sin(z * 1.7 + x * 0.7 + y * 0.5) * (dzwon(z + 23, 5) + 0.55 * dzwon(z + (buty ? 31 : 41), 4)) + 0.22 * sin(z * 0.9 - x * 0.9 + y * 0.8) * dzwon(z + 4, 7);
+    let s = sm(kap(x, y, z, [0, 0, 0], [0.4, 0, -UDO], 4.85, 4), kap(x, y, z, [0.2, 0, -UDO], [0, 0, buty ? -38 : -42.5], 4.1, buty ? 3.3 : 3.7), 2);
+    s = sm(s, el(x + 1, y, z + 28, buty ? 3.6 : 3.9, 3.7, buty ? 6 : 8), 2); if (buty) s = max(s, -33 - z);
+    wez(s + fa - 0.1, SPODNIE);
+    const stopa = sm(sm(kap(x, y, z, [-2.2, 0, -45.6], [6.6, 0.5, -46.4], 3, 2.3), kap(x, y, z, [0, 0, -40], [0.3, 0, -45], 3.2, 3.1), 2), el(x - 5.6, y - 0.4, z + 46.2, 3.8, 3, 2.3), 1.2);
+    const but = sx(stopa, -(z + 48.2), 0.3);
+    if (buty) {
+      wez(max(sm(but, kap(x, y, z, [-0.5, 0, -31.5], [0, 0, -44], 4.6, 3.4), 1.6), z + 30.6) + 0.12 * sin(z * 2.1 + x) * dzwon(z + 41, 4), BUTY);
+      wez(pud(hypot(x + 0.5, y) - 4.6, 0, z + 31.2, 0.45, 1, 0.8, 0.35), PAS);
+      wez(pud(hypot(x + 0.15, y) - 3.85, 0, z + 40.4, 0.4, 1, 0.55, 0.2), PAS);
+    } else wez(but, BUTY);
+    wez(min(rura(x - 4.4, y - 0.4, z + 47.8, 4.9, 2.9, 0.75, 0.3), rura(x + 1.6, y, z + 47.6, 3.4, 2.7, 0.95, 0.3)), PODESZWA);
+  };
+}
+function miednica(x, y, z) {
+  W.d = 1e9;
+  wez(sm(el(x + 0.4, y, z + 0.6, 5.7, 7.5, 5.6), rura(x, y, z - 1, 5.2, 7.2, 2.6, 1.5), 2) + 0.16 * sin(y * 1.3 + z * 1.1) * dzwon(z + 4, 3), abs(y) < 0.25 && x > 0 && z < 0 ? CIEMNE : SPODNIE);
+  wez(rura(x, y, z - 2.2, 5.75, 7.85, 1.35, 0.5), PAS);
+  wez(pud(x - 5.8, y, z - 2.2, 0.6, 1.9, 1.55, 0.35), METAL);
+  wez(pud(x - 6.1, y, z - 2.2, 0.55, 1, 0.7, 0.2), PAS);
+  for (const b of [-5, 5]) wez(pud(x - 4.3, y - b, z - 2.2, 0.9, 0.5, 1.7, 0.3), SPODNIE);
+}
+// Tułów bez ubrania w danym luzie: wspólny dla wszystkich krojów, więc każda góra pasuje do każdych nóg i rąk.
+const korpus = (x, y, z, l) => sm(sm(sm(el(x - 0.2, y, z - 20.5, 5.7 + l, 8.9 + l, 9 + l), el(x, y, z - 9, 4.8 + l, 7.2 + l, 10 + l), 4), kap(x, y, z, [-0.4, -7.2, 26], [-0.4, 7.2, 26], 3.7 + l, 3.7 + l), 3), kap(x, y, z, [-0.6, 0, 25], [0.1, 0, 30.5], 4.6 + l, 3 + l), 3);
+const faldy = (x, y, z) => 0.2 * sin(z * 1.25 + abs(y) * 0.8 - x * 0.4) * dzwon(z - 6, 5) + 0.17 * sin(z * 0.7 - abs(y) * 1.5) * dzwon(abs(y) - 7, 2.6) * dzwon(z - 20, 6);
+const kolnierz = (x, y, z, r, d, g, m) => { const q = hypot((x - 0.3) / 1.05, y) - r - (z - d) * 0.06; wez(sx(pud(q, 0, z - (d + g) / 2 - x * 0.1, 0.55, 1, (g - d) / 2, 0.4), 1.3 - abs(y) - max(0, -x) * 9, 0.4), m); };
+const guzik = (x, y, z, f, r, u, q, m) => wez(hypot((x - f) * 1.5, y - r, z - u) - q, m);
+const rabek = (x, y, z, dol, a, b) => rura(x, y, z - (dol + 3) / 2, a + 0.75 - z * 0.06, b + 1.3 - z * 0.08, (3 - dol) / 2 + 1, 0.8);
+
+const TULOWIE = {
+  koszula(x, y, z) {
+    const b = korpus(x, y, z, 0.15) + faldy(x, y, z) * 1.3, li = x > 0 ? 0.22 * (1 - st(0.9, 1.2, abs(y))) : 0;
+    wez(max(sm(b, rura(x, y, z - 2.6, 5.6, 7.8, 1.6, 1.2), 2), 0.6 - z) - li, li > 0.02 ? KLAPA : KURTKA); kolnierz(x, y, z, 3.75, 28.6, 31.8, KLAPA);
+    for (const u of [7, 11.5, 16, 20.5, 25]) guzik(x, y, z, u < 10 ? 5.6 : u > 24 ? 5 : 6.35, 0, u, 0.5, AKCENT);
+    wez(pud(x - 5.5, y + 4.2, z - 19, 0.75, 1.9, 2, 0.4), KLAPA);
+  },
+  kurtka(x, y, z) {
+    const b = sm(korpus(x, y, z, 0.55) + faldy(x, y, z), rabek(x, y, z, -2.6, 6.5, 8.7), 2.2), zam = x > 0 ? dzwon(abs(y) - 0.75, 0.35) * 0.2 : 0;
+    wez(max(b, -2.8 - z) - zam, x > 0 && abs(y) < 0.42 ? METAL : z > 23.4 && z < 24.1 ? KLAPA : KURTKA);
+    wez(rura(x, y, z + 1.7, 7.5, 10.2, 1.35, 0.6) + 0.12 * sin(Math.atan2(y, x) * 40), KLAPA); kolnierz(x, y, z, 4, 28.8, 32.6, KLAPA);
+    for (const r of [-4.4, 4.4]) { wez(pud(x - 5.3, y - r, z - 18.8, 1.1, 2, 2.3, 0.5), KURTKA); wez(pud(x - 5.5, y - r, z - 20.6, 1.2, 2.25, 0.75, 0.35), KLAPA); }
+  },
+  rozpieta(x, y, z) {
+    const szer = 2.3 + max(0, 22 - z) * 0.035, wyc = x > 0 ? szer - abs(y) : -9;
+    wez(korpus(x, y, z, 0.1) + faldy(x, y, z) * 0.7, KOSZULA); wez(max(pud(x - 5.4, y, z - 14, 0.75, 0.6, 12, 0.3), z - 27), KOSZULA);
+    for (const u of [8, 13, 18, 23]) guzik(x, y, z, u > 22 ? 5.6 : u < 10 ? 5.5 : 6.1, 0, u, 0.42, METAL);
+    wez(sx(max(sm(korpus(x, y, z, 0.9) + faldy(x, y, z), rabek(x, y, z, -3, 6.6, 8.8), 2.2), -3.4 - z), wyc, 0.6), KURTKA);
+    if (x > 0) for (const r of [-1, 1]) { const q = y * r - szer - 0.9 - max(0, z - 14) * 0.05; wez(sx(max(korpus(x, y, z, 1.35), abs(q) - 1 - max(0, z - 19) * 0.12), max(z - 28.5, 9 - z), 0.5), KLAPA); }
+    wez(sx(rura(x, y, z + 2.3, 7.6, 10.3, 1, 0.5), wyc, 0.4), KLAPA); kolnierz(x, y, z, 4.1, 28.4, 31.6, KLAPA);
+  },
+  mundur(x, y, z) {
+    wez(max(sm(korpus(x, y, z, 0.5) + faldy(x, y, z) * 0.8, rabek(x, y, z, -5, 6.7, 8.9), 2.4), -5 - z) - (x > 0 ? 0.18 * st(0.2, 0.5, 0.9 - abs(y - 1.2)) : 0), KURTKA);
+    wez(rura(x, y, z - 3.4, 7.1, 9.4, 1.45, 0.5), PAS); wez(pud(x - 7, y, z - 3.4, 0.7, 1.7, 1.5, 0.3), METAL); kolnierz(x, y, z, 4, 28.6, 32.8, KLAPA);
+    wez(pud(x - 6, y - 4.2, z - 20.5, 0.8, 1.25, 1.6, 0.5), AKCENT); guzik(x, y, z, 6.8, 4.2, 20.6, 0.75, METAL);
+    wez(pud(x - 5.6, y + 4.4, z - 20.8, 0.9, 2.1, 0.55, 0.3), KLAPA);
+    for (const r of [-1, 1]) wez(pud(x + 0.4, y - r * 7, z - 30 + abs(y) * 0.06, 2.1, 2.7, 0.6, 0.4), KLAPA);
+    for (const u of [8.5, 13, 17.5, 22]) guzik(x, y, z, u < 10 ? 6 : 6.7, 1.2, u, 0.5, METAL);
+  },
+  technik(x, y, z) {
+    const b = max(sm(korpus(x, y, z, 0.45) + faldy(x, y, z) * 0.8, rabek(x, y, z, -4, 6.5, 8.7), 2.4), -4 - z), g = 22.2 + (x > 0 ? abs(y) * 0.12 : 0.6);
+    wez(b - (z > g ? 0.3 : 0), z > g ? KLAPA : z > g - 0.7 || (x > 5 && abs(y) < 0.3) ? CIEMNE : KURTKA);
+    wez(rura(x, y, z - 2.8, 7, 9.4, 1.2, 0.4), PAS); wez(pud(x - 6.9, y, z - 2.8, 0.6, 1.5, 1.3, 0.3), METAL); kolnierz(x, y, z, 3.9, 28.8, 32, KLAPA);
+    wez(pud(x - 5.9, y - 4.2, z - 17.6, 0.8, 1.7, 1.4, 0.3), CIEMNE); wez(pud(x - 6.5, y - 4.2, z - 18, 0.4, 1.1, 0.4, 0.15), AKCENT);
+    for (const r of [-6.4, 6.4]) wez(pud(x - 4, y - r * 1.06, z - 2.2, 2.1, 1.3, 2, 0.6), PAS);
+  },
+  tunika(x, y, z) {
+    const sk = y + (z - 8) * 0.22, b = max(sm(korpus(x, y, z, 0.55) + faldy(x, y, z) * 1.5, rabek(x, y, z, -6, 6.9, 9.1) + 0.3 * sin(Math.atan2(y, x) * 11) * st(2, -5, z), 2.6), -6 - z);
+    const v = x > 0 ? (z - 22.5) * 0.42 - abs(y - 0.3) : -9; wez(korpus(x, y, z, 0.1), KOSZULA); wez(sx(b, v, 0.5), KURTKA);
+    if (x > 0) { wez(sx(max(korpus(x, y, z, 1.05), abs(sk + 0.4) - 0.8), max(z - 24, 5 - z), 0.4), KLAPA); for (const r of [-1, 1]) wez(sx(max(korpus(x, y, z, 1.05), abs(abs(y - 0.3) - (z - 22.5) * 0.42 - 0.6) - 0.75), max(23 - z, y * r < 0 ? 9 : z - 30.5), 0.4), KLAPA); }
+    wez(rura(x, y, z - 4, 7.2, 9.4, 2.1, 0.8) + 0.14 * sin(z * 3.2), PAS); wez(pud(x - 7, y + 0.2, z - 4, 0.8, 1.6, 1.5, 0.4), METAL); wez(kap(x, y, z, [7.1, 3, 3], [7.4, 3.6, -6], 1, 0.7), PAS);
+  },
+  kamizelka(x, y, z) {
+    const v = x > 0 ? (z - 15.5) * 0.3 - abs(y) : -9; wez(korpus(x, y, z, 0.1) + faldy(x, y, z) * 0.6, KOSZULA);
+    wez(sx(sx(max(sm(korpus(x, y, z, 0.75) + faldy(x, y, z) * 0.5, rabek(x, y, z, -2, 6.4, 8.6), 2), -2.2 - z + (x > 0 ? abs(abs(y) - 2.6) * 0.5 - 1 : 0)), v, 0.4), abs(y) - 8 + max(0, z - 18) * 0.06, 0.5), KURTKA);
+    if (x > 0) for (const r of [-1, 1]) wez(sx(max(korpus(x, y, z, 1.15), abs(y * r - (z - 15.5) * 0.3 - 0.7) - 0.8), max(16 - z, z - 29), 0.4), KLAPA);
+    for (const u of [2.5, 6, 9.5, 13]) guzik(x, y, z, u < 4 ? 7.1 : u < 8 ? 6.5 : 6.3 + (u - 8) * 0.07, 0, u, 0.5, METAL); kolnierz(x, y, z, 3.7, 28.6, 31.6, KOSZULA);
+    wez(el(x - 4.6, y, z - 28.1, 0.9, 0.9, 0.8), AKCENT); for (const r of [-1, 1]) wez(el(x - 4.5, y - r * 1.8, z - 28.1, 0.6, 1.5, 1.1), AKCENT);
+    for (const r of [-1, 1]) wez(pud(x - 5.6, y - r * 4, z - 8.5, 0.75, 1.7, 0.35, 0.2), KLAPA);
+  },
+};
+function reka(mankiet, naramiennik) {
+  return (x, y, z) => {
+    W.d = 1e9;
+    const fa = 0.28 * sin(z * 1.8 + x * 0.8 + y * 0.6) * (dzwon(z + 16, 4) + 0.7 * dzwon(z + 26, 3)) + 0.16 * sin(z * 1.1 - y * 1.2) * dzwon(z + 5, 5);
+    const s = sm(sm(kap(x, y, z, [0, -0.3, 0], [-0.2, 0, -RAMIE], 4, 3.3), kap(x, y, z, [-0.2, 0, -RAMIE], [0, 0, -28.4], 3.3, 2.75), 1.6), el(x, y + 1, z + 0.3, 4.3, 3.9, 4.4), 2);
+    wez(max(s, -29.2 - z) + fa, REKAW);
+    wez(pud(hypot(x, y) - 2.75, 0, z + 28.2, 0.55, 1, mankiet, 0.35), KLAPA);
+    if (naramiennik) wez(pud(y - 4, x, z + 5.5, 0.6, 1.7, 1.7, 0.4), AKCENT);
+    // dłoń luźno zgięta, środek chwytu na -31,5
+    let d = sm(el(x - 0.3, y, z + 31.8, 2.35, 1.5, 2.6), kap(x, y, z, [0, 0, -28], [0, 0, -31], 1.9, 1.7), 1);
+    for (let i = 0; i < 4; i++) { const f = -1.5 + i * 1.05, r = 0.72 - abs(i - 1.4) * 0.05; d = sm(d, min(kap(x, y, z, [f, 0.2, -33.4], [f + 0.25, 0.1, -35.8], r, r), kap(x, y, z, [f + 0.25, 0.1, -35.8], [f + 0.3, -1.3, -37], r, r * 0.85)), 0.45); }
+    d = sm(d, kap(x, y, z, [1.6, -0.4, -31.6], [2.9, -1, -34.6], 0.95, 0.75), 0.6); wez(d, DLONIE);
+  };
+}
+// Głowa: środek czaszki w zerze, szyja schodzi w kołnierz.
+function glowa({ wlosy = 'krotkie', broda = 0, kobieta: kb = 0 }) {
+  return (x, y, z) => {
+    W.d = 1e9; const a = abs(y);
+    let s = sm(el(x + 0.9, y, z - 2, 6.7, 5.5, 6), el(x - 1.3, y, z + 2, 4.8, 4.5 - kb * 0.35, 6.1), 2);
+    s = sm(s, el(x - 3.5, y, z + 6.1, 2.2 - kb * 0.3, 2.2 - kb * 0.5, 1.7), 1.8); s = sm(s, kap(x, a, z, [3.6, 2.9, -1.1], [1.6, 4, -0.4], 1.2, 1), 1.4);
+    s = sm(s, kap(x, a, z, [5.3, 0.6, 2], [4.5, 3.1, 1.9], 0.75 - kb * 0.2, 0.6), 1); s = sx(s, 1.35 - hypot((x - 6.5) * 0.9, (a - 2.2) * 0.8, z - 0.45), 0.9);
+    s = sm(s, kap(x, a, z, [5.7, 0, 1.2], [7.1 - kb * 0.3, 0, -1.5], 0.45, 0.72), 0.7); s = sm(s, hypot(x - 6.2, a - 0.75, z + 1.85) - 0.5, 0.5);
+    s = sm(s, sx(el(x + 0.5, a - 5.5, z + 0.3, 1.4, 0.75, 2), 0.55 - hypot(x - 0.1, a - 6.2, z + 0.2), 0.4), 0.5);
+    s = sm(s, kap(x, y, z, [-1.6, 0, -5], [-2, 0, -12], 3.1 - kb * 0.4, 3.3 - kb * 0.3), 2);
+    const brew = x > 3.6 && a > 0.9 && a < 3.7 && abs(z - 2.35 + (a - 2.4) * (a - 2.4) * 0.13) < 0.42 - kb * 0.14; wez(brew ? s - 0.1 : s, brew ? WLOSY : SKORA);
+    wez(hypot(x - 4.15, a - 2.15, z - 0.5) - 1.5, hypot(a - 2.15, z - 0.45) < 0.62 ? CIEMNE : OKO);
+    wez(sx(hypot(x - 4.15, a - 2.15, z - 0.5) - 1.66, 0.95 - (a - 2.2) * (a - 2.2) * 0.16 - z, 0.12), kb ? CIEMNE : SKORA);
+    wez(sm(el(x - 5.55, y, z + 3.95, 0.75, 1.65, 0.36), el(x - 5.5, y, z + 4.6, 0.75, 1.3, 0.45), 0.18), USTA);
+    const zm = 0.16 * sin(y * 4.2 + sin(x * 1.1) * 1.6 + z * 0.8) + 0.12 * sin(x * 2.3 + z * 1.7);
+    if (wlosy !== 'lysy') {
+      const gr = wlosy === 'krotkie' ? 0 : 0.35, linia = 5.3 + (x - 6) * 0.9 - (a > 4 ? (a - 4) * 0.8 : 0) + (wlosy === 'krotkie' ? 0.35 * sin(y * 1.1 + 0.6) : 0);
+      wez(sx(el(x + 1.3, y, z - 2.6, 7.2 + gr, 6 + gr, 6.5 + gr) + zm, (linia - z) * 0.74, 0.5), WLOSY);
+      if (wlosy === 'krotkie') wez(el(x - 3.1, y + 0.8, z - 6.6, 3, 3.8, 1.8) + zm, WLOSY);
+      if (wlosy === 'dlugie') { wez(sx(sm(el(x + 3.2, y, z + 1.5, 4.6, 6.6, 8.4), el(x + 4, y, z + 8, 3.1, 5.6, 5.4), 2) + zm, x - 1.2, 0.8), WLOSY); wez(kap(x, a, z, [3.2, 4.4, 5], [1.6, 5.9, -5.5], 1.5, 0.9) + zm, WLOSY); }
+      if (wlosy === 'kok') wez(hypot(x + 8, y, z - 3.4) - 2.9 + zm, WLOSY);
+    } else wez(sx(sx(el(x + 1, y, z - 1.4, 6.95, 5.85, 5.4) + zm * 0.5, z - 2.4, 0.4), x - (z < -1 ? -0.8 : 1.2), 0.4), WLOSY);
+    if (broda) wez(sx(sx(sm(el(x - 2.6, y, z + 5.6, 4.1, 4.5, 3.8 + broda * 0.5), kap(x, a, z, [5.9, 0.3, -2.95], [4.6, 2.6, -4.2], 0.6, 0.55), 0.7) + zm, 0.95 - hypot(x - 6, y * 0.5, z + 4.3), 0.3), z + 2.4 - (a > 3.4 ? 2.4 : 0), 0.4), WLOSY);
+  };
+}
+
+// ---------- Siatka z pola (surface nets) ----------
+// wagi(z) → [kość a, kość b, waga b]. Wierzchołek: pozycja, normalna, zacienienie, materiał, kości.
+function siatka(pole, [x0, x1, y0, y1, z0, z1], h, wagi) {
+  const nx = Math.ceil((x1 - x0) / h) + 1, ny = Math.ceil((y1 - y0) / h) + 1, nz = Math.ceil((z1 - z0) / h) + 1, D = new Float32Array(nx * ny * nz), id = (i, j, k) => i + nx * (j + ny * k);
+  const F = (x, y, z) => { W.d = 1e9; pole(x, y, z); return W.d; };
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const d = F(x0 + i * h, y0 + j * h, z0 + k * h); D[id(i, j, k)] = d;
+    for (let sk = Math.floor(abs(d) / h * 0.45) - 1; sk > 0 && i + 1 < nx; sk--) { i++; D[id(i, j, k)] = d > 0 ? 1 : -1; }      // daleko od powierzchni wystarczy znak
+  }
+  const V = [], I = [], nr = new Int32Array(nx * ny * nz).fill(-1);
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    let m = 0; for (let c = 0; c < 8; c++) if (D[id(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))] < 0) m |= 1 << c;
+    if (!m || m === 255) continue;
+    let ax = 0, ay = 0, az = 0, n = 0;
+    for (let c = 0; c < 8; c++) for (const o of [1, 2, 4]) if (!(c & o) && (m >> c & 1) !== (m >> (c | o) & 1)) {
+      const a = D[id(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))], q = c | o, b = D[id(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))], t = a / (a - b);
+      ax += (c & 1) + (o === 1 ? t : 0); ay += (c >> 1 & 1) + (o === 2 ? t : 0); az += (c >> 2) + (o === 4 ? t : 0); n++;
+    }
+    let p = [x0 + (i + ax / n) * h, y0 + (j + ay / n) * h, z0 + (k + az / n) * h]; const E = h * 0.35;
+    const N = jed([F(p[0] + E, p[1], p[2]) - F(p[0] - E, p[1], p[2]), F(p[0], p[1] + E, p[2]) - F(p[0], p[1] - E, p[2]), F(p[0], p[1], p[2] + E) - F(p[0], p[1], p[2] - E)]);
+    p = add(p, N, -max(-h * 0.5, min(h * 0.5, F(...p)))); F(...p); const mat = W.m;
+    let ao = 1; for (const q of [0.8, 2, 4]) ao -= max(0, q - F(...add(p, N, q))) / q * 0.24;
+    nr[id(i, j, k)] = V.length / 11; V.push(...p, ...N, ao, mat, ...wagi(p[2]));
+  }
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const a = D[id(i, j, k)] < 0;
+    for (const [di, dj, dk, u, v] of [[1, 0, 0, [0, 1, 0], [0, 0, 1]], [0, 1, 0, [0, 0, 1], [1, 0, 0]], [0, 0, 1, [1, 0, 0], [0, 1, 0]]]) {
+      if (a === D[id(i + di, j + dj, k + dk)] < 0) continue;
+      const q = (s, t) => nr[id(i - u[0] * s - v[0] * t, j - u[1] * s - v[1] * t, k - u[2] * s - v[2] * t)], c = [q(0, 0), q(1, 0), q(1, 1), q(0, 1)]; if (min(...c) < 0) continue;
+      I.push(c[0], c[1], c[2], c[0], c[2], c[3]);
+    }
+  }
+  return { V: new Float32Array(V), I: new Uint32Array(I) };
+}
+
+// ---------- Stroje z 13|12|16 ----------
+const K = (r, g, b, s = 0.08) => [r / 255, g / 255, b / 255, s];
+const REKAWICE = K(52, 46, 42, 0.25);
+const STROJE = {
+  mundur_ochrony: { nazwa: 'Mundur ochrony', kroj: 'mundur', buty: 1, gora: K(92, 96, 105), klapa: K(64, 67, 76), dol: K(38, 39, 45), but: K(26, 26, 30, 0.5), pas: K(24, 24, 28, 0.45), dlon: K(34, 34, 39, 0.3), akcent: K(214, 220, 228, 0.7) },
+  kombinezon_mechanika: { nazwa: 'Mechanik', kroj: 'kurtka', buty: 1, gora: K(112, 120, 70), klapa: K(84, 90, 50), dol: K(76, 82, 98), but: K(42, 38, 38, 0.35), pas: K(110, 72, 42, 0.3), dlon: K(118, 80, 48, 0.2) },
+  barman: { nazwa: 'Barman', kroj: 'kamizelka', buty: 0, gora: K(46, 47, 54, 0.12), klapa: K(30, 31, 36, 0.3), koszula: K(232, 232, 228), rekaw: 'koszula', dol: K(36, 37, 43), but: K(22, 22, 26, 0.6), pas: K(22, 22, 26, 0.4), dlon: K(205, 160, 128), gole: 1, akcent: K(30, 30, 34, 0.3) },
+  krupier: { nazwa: 'Krupier', kroj: 'kamizelka', buty: 0, gora: K(206, 156, 52, 0.4), klapa: K(168, 120, 34, 0.45), koszula: K(46, 47, 53), rekaw: 'koszula', dol: K(36, 37, 43), but: K(22, 22, 26, 0.6), pas: K(22, 22, 26, 0.4), dlon: K(234, 232, 226), akcent: K(206, 156, 52, 0.4) },
+  kurtka_technika: { nazwa: 'Technik', kroj: 'technik', buty: 1, gora: K(176, 180, 186), klapa: K(228, 172, 44), dol: K(48, 62, 112), but: K(30, 30, 35, 0.4), pas: K(38, 40, 48, 0.35), dlon: REKAWICE, akcent: K(90, 220, 190, 0.6), naramiennik: 1 },
+  koszula_kremowa: { nazwa: 'Kremowa koszula', kroj: 'koszula', buty: 1, gora: K(226, 216, 186), klapa: K(206, 194, 162), dol: K(78, 56, 42), but: K(72, 46, 32, 0.4), pas: K(92, 58, 36, 0.35), dlon: REKAWICE, akcent: K(120, 96, 66, 0.3) },
+  tunika_biala: { nazwa: 'Biała tunika', kroj: 'tunika', buty: 1, gora: K(226, 218, 196), klapa: K(204, 192, 164), koszula: K(170, 156, 130), dol: K(92, 70, 52), but: K(78, 54, 38, 0.35), pas: K(96, 64, 42, 0.3), dlon: K(76, 54, 40, 0.25) },
+  kurtka_granatowa: { nazwa: 'Granatowa kurtka', kroj: 'rozpieta', buty: 1, gora: K(52, 88, 148), klapa: K(38, 64, 112), koszula: K(188, 182, 166), dol: K(172, 144, 102), but: K(88, 56, 36, 0.4), pas: K(82, 52, 34, 0.35), dlon: REKAWICE },
+  kurtka_bordowa: { nazwa: 'Bordowa kurtka', kroj: 'kurtka', buty: 1, gora: K(138, 38, 42, 0.18), klapa: K(98, 26, 32, 0.18), dol: K(142, 146, 154), but: K(28, 28, 32, 0.5), pas: K(34, 32, 34, 0.4), dlon: REKAWICE },
+  kurtka_oliwkowa: { nazwa: 'Oliwkowa kurtka', kroj: 'kurtka', buty: 1, gora: K(94, 102, 62), klapa: K(70, 76, 44), dol: K(86, 90, 106), but: K(84, 52, 36, 0.4), pas: K(70, 46, 32, 0.35), dlon: REKAWICE },
+  kurtka_pomaranczowa: { nazwa: 'Pomarańczowa kurtka', kroj: 'kurtka', buty: 1, gora: K(222, 104, 34), klapa: K(168, 72, 24), dol: K(70, 80, 112), but: K(32, 32, 37, 0.45), pas: K(50, 44, 42, 0.35), dlon: REKAWICE },
+  kurtka_rozpieta: { nazwa: 'Rozpięta kurtka', kroj: 'rozpieta', buty: 1, gora: K(150, 78, 46, 0.2), klapa: K(112, 54, 32, 0.2), koszula: K(202, 196, 180), dol: K(96, 78, 60), but: K(52, 38, 30, 0.45), pas: K(64, 44, 32, 0.35), dlon: REKAWICE },
+  kurtka_rdzawa: { nazwa: 'Rdzawa kurtka', kroj: 'rozpieta', buty: 1, gora: K(146, 66, 40, 0.16), klapa: K(102, 44, 28, 0.16), koszula: K(62, 54, 50), dol: K(178, 152, 112), but: K(30, 29, 32, 0.45), pas: K(48, 38, 34, 0.35), dlon: REKAWICE },
+};
+const GLOWY = {
+  brunet: { nazwa: 'Brunet', skora: K(206, 158, 126, 0.14), wlosy: K(50, 38, 30, 0.25), w: {} },
+  brodacz: { nazwa: 'Brodacz', skora: K(190, 138, 104, 0.14), wlosy: K(96, 58, 34, 0.2), w: { broda: 1 } },
+  siwy: { nazwa: 'Łysy, siwy', skora: K(212, 168, 140, 0.2), wlosy: K(164, 164, 164, 0.15), w: { wlosy: 'lysy', broda: 2 } },
+  blondynka: { nazwa: 'Blondynka', skora: K(226, 182, 152, 0.14), wlosy: K(206, 166, 96, 0.3), w: { wlosy: 'dlugie', kobieta: 1 }, usta: K(182, 92, 84, 0.3) },
+  ruda: { nazwa: 'Ruda, kok', skora: K(230, 188, 162, 0.14), wlosy: K(150, 66, 34, 0.3), w: { wlosy: 'kok', kobieta: 1 }, usta: K(176, 82, 76, 0.3) },
+  ciemna: { nazwa: 'Ciemna skóra', skora: K(118, 76, 54, 0.22), wlosy: K(28, 23, 22, 0.2), w: {} },
+};
+function paleta(gora, dol, gl, skora) {
+  const g = STROJE[gora], d = STROJE[dol], h = GLOWY[gl] || GLOWY.brunet, z = K(150, 154, 160, 0.8), sk = h.skora;
+  return (cz) => {
+    const s = cz === 'nogi' ? d : g, P = [];
+    P[KURTKA] = s.gora; P[KLAPA] = s.klapa; P[KOSZULA] = s.koszula || s.klapa; P[SPODNIE] = d.dol; P[BUTY] = d.but; P[PAS] = s.pas; P[METAL] = z; P[DLONIE] = s.gole && skora ? skora : s.dlon; P[SKORA] = sk; P[WLOSY] = h.wlosy;
+    P[OKO] = K(206, 202, 194, 0.6); P[CIEMNE] = K(34, 30, 30, 0.5); P[USTA] = h.usta || sk.map((v, i) => (i < 3 ? v * [0.82, 0.62, 0.6][i] : 0.2)); P[AKCENT] = s.akcent || z; P[PODESZWA] = d.but.map((v, i) => (i < 3 ? v * 0.6 : 0.1)); P[REKAW] = s.rekaw ? s[s.rekaw] : s.gora;
+    return P;
+  };
+}
+
+// ---------- Ruch: klucze póz → dowolna chwila ----------
+const liczby = (a) => typeof a === 'number' || (Array.isArray(a) && a.every(liczby)), ksztalt = (a, b) => (typeof a === 'number' ? typeof b === 'number' : Array.isArray(b) && a.length === b.length && a.every((v, i) => ksztalt(v, b[i])));
+const zloz4 = (l, w) => (typeof l[0] === 'number' ? l[0] * w[0] + l[1] * w[1] + l[2] * w[2] + l[3] * w[3] : l[0].map((_, i) => zloz4(l.map((v) => v[i]), w)));
+function krzywa(P, t) {                                  // Catmull-Rom po wszystkich liczbach pozy; reszta (rekwizyty tak/nie) z bliższego klucza
+  const u = t * t, v = u * t, w = [-0.5 * v + u - 0.5 * t, 1.5 * v - 2.5 * u + 1, -1.5 * v + 2 * u + 0.5 * t, 0.5 * v - 0.5 * u], bl = P[t < 0.5 ? 1 : 2], o = {};
+  for (const n of new Set([...Object.keys(PODST), ...Object.keys(bl)])) { const l = P.map((p) => p[n]); o[n] = l.every((x) => x !== undefined && liczby(x) && ksztalt(l[0], x)) ? zloz4(l, w) : bl[n]; }
+  return o;
+}
+const przejscie = (a, b, t) => krzywa([a, a, b, b], t);
+const CZYNNOSCI = {};
+const dod = (gr, n, opis, tempo, kolej) => { CZYNNOSCI[n] = { gr, opis, tempo, kolej }; };
+dod('Podstawowe', 'chod', 'Marsz'); dod('Podstawowe', 'stoi', 'Stoi, oddycha', 0.55, [0, 1]); dod('Podstawowe', 'rozmawia', 'Rozmawia', 0.9, [0, 1, 1, 0, 1, 0]); dod('Podstawowe', 'wola', 'Macha ręką', 3.2, [0, 1]);
+dod('Podstawowe', 'celuje', 'Celuje', 0.5, [0, 1]); dod('Podstawowe', 'kuca', 'Kuca', 0.5, [0, 1]); dod('Podstawowe', 'niesie', 'Niesie skrzynię'); dod('Podstawowe', 'siedzi_pije', 'Siedzi i pije', 1.5, [0, 0, 1, 2, 2, 3, 0]); dod('Podstawowe', 'kopie', 'Kopie łopatą', 2, [0, 1, 2, 3]); dod('Podstawowe', 'ginie', 'Pada');
+function wczytajCzynnosci(zaw) {                  // ZAWODOWE z js/rdzen/postacie.js: te same czynności, kolejność i tempo co w grze
+  const gr = { bezczynnosc: 'Bezczynność', praca_barman: 'Barman', praca_mechanik: 'Mechanik', praca_ochrona: 'Ochrona', praca_krupier: 'Krupier' };
+  for (const p in zaw) for (const [n, o, t, k] of zaw[p]) dod(gr[p] || p, n, o[0].toUpperCase() + o.slice(1), t, k);
+}
+const KL = {}, klucz = (n, i) => (KL[n + i] ||= poza(n, i, n === 'stoi' || n === 'rozmawia' || n === 'wola' ? 2 : 4));
+const KROK_S = 0.92;                              // pełnych kroków (lewa i prawa) na sekundę
+function pozaW(n, t) {
+  if (n === 'chod' || n === 'niesie') return poza(n, t * KROK_S * (n === 'niesie' ? 0.8 : 1) * 12, 12);
+  if (n === 'ginie') return poza(n, 5 * st(0, 1, min(1, max(0, t % 3.4 - 0.5) / 1.05)), 6);
+  const c = CZYNNOSCI[n], L = c.kolej.length, x = t * c.tempo * 0.9, i = Math.floor(x), k = (j) => klucz(n, c.kolej[((i + j) % L + L) % L]);
+  return krzywa([k(-1), k(0), k(1), k(2)], x - i);
+}
+// Poza na chwilę t: nogi z jednej czynności, góra z drugiej, do tego oddech i drobne ruchy głowy.
+function ruch(dol, gora, t) {
+  let z = pozaW(gora, t);
+  if (dol !== gora) { const d = pozaW(dol, t), r = roz(d.mied, z.mied); z = { ...z, mied: d.mied, st: d.st, palce: d.palce, kol: d.kol, bio: d.bio, stolek: d.stolek, kreg: add(z.kreg, d.kreg, 0.4), dlon: z.dlon.map((v) => add(v, r)) }; }
+  if (gora === 'ginie') return z;
+  const o = sin(t * 1.75), gl = [0, 0.05 * sin(t * 0.83) + 0.03 * sin(t * 1.9), 0.03 * sin(t * 1.1 + 1)];
+  return { ...z, oddech: o, gl: add(z.gl, gl), kreg: add(z.kreg, [0.012 * o, 0.012 * sin(t * 0.7), 0]), dlon: z.dlon.map((v) => add(v, [0, 0, 0.35 * o])) };
+}
+
+function staw(a, b, l1, l2, biegun) {
+  let v = roz(b, a), d = dlug(v); const mx = (l1 + l2) * 0.9985; if (d > mx) { b = add(a, v, mx / d); v = roz(b, a); d = mx; }
+  const u = jed(v), x = (d * d + l1 * l1 - l2 * l2) / (2 * d || 1), y = sqrt(max(0, l1 * l1 - x * x)); return [add(add(a, u, x), prost(biegun, u), y), b];
+}
+// Szkielet: kości części jako [początek, osie [przód, prawo, góra]].
+function kosci(z) {
+  const kr = jed(z.kreg), bR = prost(z.bark, kr), pr = jed(krz(bR, kr)), kM = jed(mix([0, 0, 1], kr, 0.55)), hR = prost(z.bio, kM), hp = jed(krz(hR, kM)), od = (z.oddech || 0) * 0.28;
+  const T = (f, r, u) => add(add(add(z.mied, pr, f), bR, r), kr, u), L = { nogi: [], rece: [], kap: [], dl: [] };
+  const kosc = (os) => (p, q) => { const U = jed(roz(p, q)); return [jed(krz(os, U)), os, U]; };
+  for (const i of [0, 1]) {
+    const s = i ? 1 : -1, a = add(z.mied, hR, s * BIODRO), [k, c] = staw(a, z.st[i], UDO, GOLEN, z.kol[i]), kn = kosc(jed(krz(jed(roz(a, c)), z.kol[i]))), g = kn(k, c), F = jed(z.palce[i]), R = jed(krz(prost(g[2], F), F));
+    L.nogi.push([[a, kn(a, k)], [k, g], [c, [F, R, jed(krz(F, R))]]]); L.kap.push([a, k, 5, 2], [k, c, 3.8, 2]);
+    const d = T(0, s * BARK, TULOW - 3 + od), [f, h] = staw(d, z.dlon[i], RAMIE, PRZEDR, z.lok[i]), kr2 = kosc(jed(krz(jed(roz(h, d)), z.lok[i])));
+    L.rece.push([[d, kr2(d, f)], [f, kr2(f, h)]]); L.kap.push([d, f, 3.7, 4 + i], [f, h, 3, 4 + i]); L.dl.push(h);
+  }
+  const G = osieGlowy(z), sz = T(0.5, 0, TULOW + 1.5 + od); L.glowa = [add(add(sz, G[2], 8.2), G[0], 1), G]; L.tulow = [[z.mied, [hp, hR, kM]], [z.mied, [pr, bR, kr]]];
+  L.kap.push([T(0, -2, 7), T(0, -2, 21), 6, 3], [T(0, 2, 7), T(0, 2, 21), 6, 3], [L.glowa[0], add(L.glowa[0], G[2], 2), 6, 1]); return L;
+}
+
+// ---------- WebGL ----------
+const VS = `#version 300 es
+layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 am; layout(location=3) in vec3 kb;
+uniform vec3 uO[3]; uniform float uQ[3]; uniform mat3 uA[3]; uniform mat3 uV; uniform vec4 uE; uniform float uM, uG; uniform vec4 uP[16]; uniform float uR;
+out vec3 vP, vN, vS; out vec4 vK; out float vAo;
+void main(){ vec3 q=vec3(p.x,p.y*uM,p.z), m=vec3(n.x,n.y*uM,n.z); int a=int(kb.x), b=int(kb.y);
+ q.xy*=1.+uG; vec3 w=mix(uO[a]+uA[a]*(q-vec3(0,0,uQ[a])), uO[b]+uA[b]*(q-vec3(0,0,uQ[b])), kb.z);
+ vN=uV*normalize(mix(uA[a]*m,uA[b]*m,kb.z)); vP=uV*w; vS=p; vAo=am.x; vK=uP[int(am.y+.5)];
+ gl_Position=vec4(vP.x*uE.x+uE.z, vP.y*uE.y+uE.w, -vP.z*uR, 1); }`;
+const FS = `#version 300 es
+precision highp float; in vec3 vP, vN, vS; in vec4 vK; in float vAo; uniform vec4 uC[11], uD[11]; uniform float uCz, uZ; out vec4 o;
+float h(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float sz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+void main(){ if(vP.z<uZ) discard; vec3 N=normalize(vN), L=normalize(vec3(-.42,.74,.55)); float ao=vAo, ci=1.;
+ for(int i=0;i<11;i++){ float c=uD[i].w; if(c<0.||c==uCz) continue; vec3 A=uC[i].xyz, B=uD[i].xyz; float r=uC[i].w; vec3 ab=B-A, ap=vP-A; float bb=dot(ab,ab);
+  float t=clamp(dot(ap,ab)/bb,0.,1.); vec3 v=A+ab*t-vP; float d=length(v); ao-=.42*max(0.,dot(N,v/d)+.15)*clamp(r*r/(d*d),0.,1.);
+  float bl=dot(ab,L), pb=dot(ap,ab), pl=dot(ap,L), dn=max(bb-bl*bl,1e-3); float s=max(0.,(bl*pb-bb*pl)/dn); t=clamp((pb+s*bl)/bb,0.,1.); s=max(0.,dot(A+ab*t-vP,L)); float e=length(vP+L*s-A-ab*t);
+  if(s>1.) ci=min(ci,smoothstep(r*.72,r*1.25+s*.1,e)); }
+ ao=clamp(ao,.28,1.); ci=mix(.3,1.,ci); float nl=dot(N,L), df=max(0.,nl*.88+.12);
+ float tk=(sz(vS*vec3(5.5,5.5,9.))-.5)*.11+(sz(vS*1.1)-.5)*.1; vec3 k0=pow(vK.rgb,vec3(2.2)); vec3 k=mix(vec3(dot(k0,vec3(.3,.59,.11))),k0,.8)*.8*(1.+tk*(1.-vK.a*.6));
+ vec3 sw=df*ci*vec3(1.75,1.68,1.55)+ao*(mix(vec3(.2,.19,.18),vec3(.42,.46,.54),N.y*.5+.5))+pow(max(0.,dot(N,normalize(vec3(.85,.25,-.25)))),2.)*ao*vec3(.3,.34,.42);
+ vec3 H=normalize(L+vec3(0,0,1)); float bp=pow(max(0.,dot(N,H)),mix(10.,60.,vK.a)); vec3 c=k*sw+bp*ci*vK.a*vK.a*vec3(1.1)+bp*ci*.02; float f=1.-max(0.,N.z); c*=1.-.45*f*f*f*f;
+ c=c/(c*.16+.94); o=vec4(pow(c,vec3(.4545)),1); }`;
+// Części modelu: każda to osobna siatka. Liczenie jednej trwa do sekundy, więc gra robi to w osobnym wątku (koniec pliku js/rdzen/plynne.js).
+const goraCzesci = (n) => { const s = STROJE[n]; return [`tul_${s.kroj}`, `reka_${s.kroj === 'koszula' || s.kroj === 'kamizelka' ? 1.5 : 1.1}_${s.naramiennik || 0}`]; };
+function czescModelu(nazwa) {
+  const [co, a, b] = nazwa.split('_');
+  if (co === 'noga0' || co === 'noga1') return siatka(noga(Number(co[4])), [-7, 11, -7, 7, -50, 8], 0.4, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
+  if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
+  if (co === 'tul') return siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]);
+  if (co === 'reka') return siatka(reka(Number(a), Number(b)), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]);
+  return siatka(glowa(GLOWY[a].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]);
+}
+// Miejsce głowy na ekranie względem stóp, dla malowanej głowy na ciele z modelu: środek czaszki [x, y w dół] w px, głębokość, kierunek twarzy (jak kat) i przechył.
+function miejsceGlowy(z, kat, skala) {
+  const [p, [F, , U]] = kosci(z).glowa, s = skala * SKALA, q = doWidoku(p, kat, 1), f = doWidoku([F[0], F[1], 0], kat, 1), u = doWidoku(U, kat, 1);
+  return { x: q[0] * s, y: q[1] * s, z: q[2], kat: Math.atan2(f[2] / 0.906, f[0]), przechyl: Math.atan2(u[0], -u[1]) };
+}
+
+const JED = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+function bryla(b) {                                      // rekwizyt jako siatka: kapsuła, elipsoida albo zaokrąglone pudełko
+  const V = [], I = [], S = 14, D = 20, os = b.t === 'k' ? (() => { const w = roz(b.b, b.a), U = dlug(w) > 1e-3 ? jed(w) : [0, 0, 1], F = prost(abs(U[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0], U); return [F, krz(U, F), U]; })() : b.o.map(jed), m = (c) => [0, 1, 2].map((i) => os[0][i] * c[0] + os[1][i] * c[1] + os[2][i] * c[2]);
+  for (let i = 0; i <= S; i++) for (let j = 0; j <= D; j++) {
+    const a = i / S * Math.PI, q = j / D * 2 * Math.PI; let n = [sin(a) * cos(q), sin(a) * sin(q), cos(a)], p, nn = n;
+    if (b.t === 'k') p = add(n[2] >= 0 ? b.b : b.a, m(n), n[2] >= 0 ? b.rb ?? b.ra : b.ra);
+    else if (b.t === 'e') { p = add(b.c, m(n.map((v, l) => v * b.h[l]))); nn = jed(n.map((v, l) => v / b.h[l])); }
+    else { const w = (v) => Math.sign(v) * abs(v) ** 0.16; n = [w(sin(a)) * w(cos(q)), w(sin(a)) * w(sin(q)), w(cos(a))]; p = add(b.c, m(n.map((v, l) => v * b.h[l]))); nn = jed(n.map((v) => Math.sign(v) * abs(v) ** 9)); }
+    V.push(...p, ...jed(m(nn)), 1, 0, 0, 0, 0); if (i < S && j < D) { const x = i * (D + 1) + j, y = x + D + 1; I.push(x, y, x + 1, x + 1, y, y + 1); }
+  }
+  return { V: new Float32Array(V), I: new Uint32Array(I) };
+}
+function scena(cv) {
+  const g = cv.getContext('webgl2', { antialias: true, alpha: true, preserveDrawingBuffer: true }); if (!g) throw new Error('Ta przeglądarka nie włączyła WebGL 2.');
+  const pr = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, FS]]) { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); g.attachShader(pr, x); }
+  g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr)); g.useProgram(pr); g.enable(g.DEPTH_TEST); g.enable(g.SCISSOR_TEST);
+  const u = new Proxy({}, { get: (o, n) => (o[n] ??= g.getUniformLocation(pr, n)) }), siatki = {}; let reku = {};
+  const wgraj = (m, B) => {
+    B.a ||= g.createVertexArray(); g.bindVertexArray(B.a); B.v ||= g.createBuffer(); B.i ||= g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, B.v); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, B.i); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW);
+    for (const [l, n, o] of [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, n, g.FLOAT, false, 44, o); } B.n = m.I.length; return B;
+  };
+  const daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
+  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, czesci, rozsuniecie }
+  function postac([x, y, w, h], o, czysc = true) {
+    const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), L = kosci(o.z), pal = paleta(o.gora, o.dol, o.glowa, o.skora), Y = cv.height - y - h;
+    g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
+    g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform1f(u.uR, 1 / 260); const C = [], D = [], wi = (p) => [0, 1, 2].map((i) => p[0] * V[0][i] + p[1] * V[1][i] + p[2] * V[2][i]), rs = o.rozsuniecie || 0;
+    for (const [a, b, r, c] of L.kap) { C.push(...wi(a), r); D.push(...wi(b), rs || o.czesci ? -1 : c); } g.uniform4fv(u.uC, C); g.uniform4fv(u.uD, D);
+    const gdzie = (dx, dy) => g.uniform4f(u.uE, 2 * s / w, 2 * s / h, 2 * (o.stopy[0] + dx * rs * s) / w - 1, 1 - 2 * (o.stopy[1] + dy * rs * s) / h);
+    const rysuj = (B, ko, q, cz, P, m = 1, gr = 0) => { g.bindVertexArray(B.a); while (ko.length < 3) ko = [...ko, ko[0]]; g.uniform3fv(u.uO, ko.flatMap((k) => k[0])); g.uniform1fv(u.uQ, [...q, 0, 0, 0].slice(0, 3)); g.uniformMatrix3fv(u.uA, false, ko.flatMap((k) => k[1].flat())); g.uniform1f(u.uM, m); g.uniform1f(u.uG, gr); g.uniform1f(u.uCz, cz); g.uniform4fv(u.uP, P.flat()); g.drawElements(g.TRIANGLES, B.n, g.UNSIGNED_INT, 0); };
+    przed = o.przed !== undefined, ma = (n) => (przed ? n.startsWith('reka') : n !== 'glowa' || !o.bezGlowy) && (!o.czesci || o.czesci.includes(n)), strona = Math.sin(o.kat) > -0.2 ? -1 : 1, [tulN, rekaN] = goraCzesci(o.gora);
+    g.uniform1f(u.uZ, przed ? o.przed : -1e9);      // przed: tylko ręce i rekwizyty bliżej kamery niż ta głębokość, na malowaną głowę
+    if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(daj('mied'), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(daj(`noga${STROJE[o.dol].buty}`), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
+    if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
+    for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
+    if (ma('glowa')) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
+    if (!rs && !o.czesci) { gdzie(0, 0); for (const b of rekwizyty(o.z, L.dl[0], L.dl[1])) { reku = wgraj(bryla(b), reku); rysuj(reku, [[[0, 0, 0], JED]], [0], 9, Array(16).fill([b.kol[0] / 290, b.kol[1] / 290, b.kol[2] / 290, b.sw ? 0 : b.kol[3] || 0.2])); } }
+  }
+  const przygotuj = () => ['mied', 'noga1', 'noga0', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
+  const czesci = (gora, dol) => ['mied', `noga${STROJE[dol].buty}`, ...goraCzesci(gora)];      // siatki potrzebne do stroju (bez głowy)
+  return { postac, przygotuj, czesci, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
+}
+
+return { CZYNNOSCI, GLOWY, KROK_S, STROJE, czescModelu, miejsceGlowy, pozaW, przejscie, ruch, scena, wczytajCzynnosci };
+})();
+export const { STROJE, CZYNNOSCI, wczytajCzynnosci, KROK_S, pozaW, ruch, przejscie, miejsceGlowy, czescModelu, scena } = M_plynne;
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = (e) => { for (const n of e.data) { const m = czescModelu(n); self.postMessage({ n, m }, [m.V.buffer, m.I.buffer]); } };

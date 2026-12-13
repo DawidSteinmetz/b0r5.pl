@@ -1,5 +1,5 @@
-// Płynna postać: model 3D z osobnych części (nogi z miednicą, tułów, ręce, głowa), poruszany szkieletem z pozy.js. Próba,
-// nie jest używana w grze. Klatek jest tyle, ile się chce: klucze póz są łączone krzywą, marsz jest liczony z fazy kroku.
+// Płynna postać: model 3D z osobnych części (nogi z miednicą, tułów, ręce, głowa), poruszany szkieletem z pozy.js. Używa jej kreator postaci (js/rdzen/plynne.js, składa zbuduj_plynne.sh);
+// w kreatorze głowa jest malowana, z plansz. Klatek jest tyle, ile się chce: klucze póz są łączone krzywą, marsz jest liczony z fazy kroku.
 // Część: siatka z pola odległości (SDF) w pozycji spoczynkowej, gięta w stawach. Strój to krój i paleta, bez osobnych obrazów.
 import { add, roz, dot, krz, dlug, jed, mix, prost, doWidoku, SKALA } from './bryly.js';
 import { poza, PODST } from './pozy.js';
@@ -188,7 +188,7 @@ const REKAWICE = K(52, 46, 42, 0.25);
 export const STROJE = {
   mundur_ochrony: { nazwa: 'Mundur ochrony', kroj: 'mundur', buty: 1, gora: K(92, 96, 105), klapa: K(64, 67, 76), dol: K(38, 39, 45), but: K(26, 26, 30, 0.5), pas: K(24, 24, 28, 0.45), dlon: K(34, 34, 39, 0.3), akcent: K(214, 220, 228, 0.7) },
   kombinezon_mechanika: { nazwa: 'Mechanik', kroj: 'kurtka', buty: 1, gora: K(112, 120, 70), klapa: K(84, 90, 50), dol: K(76, 82, 98), but: K(42, 38, 38, 0.35), pas: K(110, 72, 42, 0.3), dlon: K(118, 80, 48, 0.2) },
-  barman: { nazwa: 'Barman', kroj: 'kamizelka', buty: 0, gora: K(46, 47, 54, 0.12), klapa: K(30, 31, 36, 0.3), koszula: K(232, 232, 228), rekaw: 'koszula', dol: K(36, 37, 43), but: K(22, 22, 26, 0.6), pas: K(22, 22, 26, 0.4), dlon: K(205, 160, 128), akcent: K(30, 30, 34, 0.3) },
+  barman: { nazwa: 'Barman', kroj: 'kamizelka', buty: 0, gora: K(46, 47, 54, 0.12), klapa: K(30, 31, 36, 0.3), koszula: K(232, 232, 228), rekaw: 'koszula', dol: K(36, 37, 43), but: K(22, 22, 26, 0.6), pas: K(22, 22, 26, 0.4), dlon: K(205, 160, 128), gole: 1, akcent: K(30, 30, 34, 0.3) },
   krupier: { nazwa: 'Krupier', kroj: 'kamizelka', buty: 0, gora: K(206, 156, 52, 0.4), klapa: K(168, 120, 34, 0.45), koszula: K(46, 47, 53), rekaw: 'koszula', dol: K(36, 37, 43), but: K(22, 22, 26, 0.6), pas: K(22, 22, 26, 0.4), dlon: K(234, 232, 226), akcent: K(206, 156, 52, 0.4) },
   kurtka_technika: { nazwa: 'Technik', kroj: 'technik', buty: 1, gora: K(176, 180, 186), klapa: K(228, 172, 44), dol: K(48, 62, 112), but: K(30, 30, 35, 0.4), pas: K(38, 40, 48, 0.35), dlon: REKAWICE, akcent: K(90, 220, 190, 0.6), naramiennik: 1 },
   koszula_kremowa: { nazwa: 'Kremowa koszula', kroj: 'koszula', buty: 1, gora: K(226, 216, 186), klapa: K(206, 194, 162), dol: K(78, 56, 42), but: K(72, 46, 32, 0.4), pas: K(92, 58, 36, 0.35), dlon: REKAWICE, akcent: K(120, 96, 66, 0.3) },
@@ -197,6 +197,7 @@ export const STROJE = {
   kurtka_bordowa: { nazwa: 'Bordowa kurtka', kroj: 'kurtka', buty: 1, gora: K(138, 38, 42, 0.18), klapa: K(98, 26, 32, 0.18), dol: K(142, 146, 154), but: K(28, 28, 32, 0.5), pas: K(34, 32, 34, 0.4), dlon: REKAWICE },
   kurtka_oliwkowa: { nazwa: 'Oliwkowa kurtka', kroj: 'kurtka', buty: 1, gora: K(94, 102, 62), klapa: K(70, 76, 44), dol: K(86, 90, 106), but: K(84, 52, 36, 0.4), pas: K(70, 46, 32, 0.35), dlon: REKAWICE },
   kurtka_pomaranczowa: { nazwa: 'Pomarańczowa kurtka', kroj: 'kurtka', buty: 1, gora: K(222, 104, 34), klapa: K(168, 72, 24), dol: K(70, 80, 112), but: K(32, 32, 37, 0.45), pas: K(50, 44, 42, 0.35), dlon: REKAWICE },
+  kurtka_rozpieta: { nazwa: 'Rozpięta kurtka', kroj: 'rozpieta', buty: 1, gora: K(150, 78, 46, 0.2), klapa: K(112, 54, 32, 0.2), koszula: K(202, 196, 180), dol: K(96, 78, 60), but: K(52, 38, 30, 0.45), pas: K(64, 44, 32, 0.35), dlon: REKAWICE },
   kurtka_rdzawa: { nazwa: 'Rdzawa kurtka', kroj: 'rozpieta', buty: 1, gora: K(146, 66, 40, 0.16), klapa: K(102, 44, 28, 0.16), koszula: K(62, 54, 50), dol: K(178, 152, 112), but: K(30, 29, 32, 0.45), pas: K(48, 38, 34, 0.35), dlon: REKAWICE },
 };
 export const GLOWY = {
@@ -207,11 +208,11 @@ export const GLOWY = {
   ruda: { nazwa: 'Ruda, kok', skora: K(230, 188, 162, 0.14), wlosy: K(150, 66, 34, 0.3), w: { wlosy: 'kok', kobieta: 1 }, usta: K(176, 82, 76, 0.3) },
   ciemna: { nazwa: 'Ciemna skóra', skora: K(118, 76, 54, 0.22), wlosy: K(28, 23, 22, 0.2), w: {} },
 };
-function paleta(gora, dol, gl) {
-  const g = STROJE[gora], d = STROJE[dol], h = GLOWY[gl], z = K(150, 154, 160, 0.8), sk = h.skora;
+function paleta(gora, dol, gl, skora) {
+  const g = STROJE[gora], d = STROJE[dol], h = GLOWY[gl] || GLOWY.brunet, z = K(150, 154, 160, 0.8), sk = h.skora;
   return (cz) => {
     const s = cz === 'nogi' ? d : g, P = [];
-    P[KURTKA] = s.gora; P[KLAPA] = s.klapa; P[KOSZULA] = s.koszula || s.klapa; P[SPODNIE] = d.dol; P[BUTY] = d.but; P[PAS] = s.pas; P[METAL] = z; P[DLONIE] = s.dlon; P[SKORA] = sk; P[WLOSY] = h.wlosy;
+    P[KURTKA] = s.gora; P[KLAPA] = s.klapa; P[KOSZULA] = s.koszula || s.klapa; P[SPODNIE] = d.dol; P[BUTY] = d.but; P[PAS] = s.pas; P[METAL] = z; P[DLONIE] = s.gole && skora ? skora : s.dlon; P[SKORA] = sk; P[WLOSY] = h.wlosy;
     P[OKO] = K(206, 202, 194, 0.6); P[CIEMNE] = K(34, 30, 30, 0.5); P[USTA] = h.usta || sk.map((v, i) => (i < 3 ? v * [0.82, 0.62, 0.6][i] : 0.2)); P[AKCENT] = s.akcent || z; P[PODESZWA] = d.but.map((v, i) => (i < 3 ? v * 0.6 : 0.1)); P[REKAW] = s.rekaw ? s[s.rekaw] : s.gora;
     return P;
   };
@@ -229,7 +230,7 @@ export const przejscie = (a, b, t) => krzywa([a, a, b, b], t);
 export const CZYNNOSCI = {};
 const dod = (gr, n, opis, tempo, kolej) => { CZYNNOSCI[n] = { gr, opis, tempo, kolej }; };
 dod('Podstawowe', 'chod', 'Marsz'); dod('Podstawowe', 'stoi', 'Stoi, oddycha', 0.55, [0, 1]); dod('Podstawowe', 'rozmawia', 'Rozmawia', 0.9, [0, 1, 1, 0, 1, 0]); dod('Podstawowe', 'wola', 'Macha ręką', 3.2, [0, 1]);
-dod('Podstawowe', 'niesie', 'Niesie skrzynię'); dod('Podstawowe', 'siedzi_pije', 'Siedzi i pije', 1.5, [0, 0, 1, 2, 2, 3, 0]); dod('Podstawowe', 'kopie', 'Kopie łopatą', 2, [0, 1, 2, 3]); dod('Podstawowe', 'ginie', 'Pada');
+dod('Podstawowe', 'celuje', 'Celuje', 0.5, [0, 1]); dod('Podstawowe', 'kuca', 'Kuca', 0.5, [0, 1]); dod('Podstawowe', 'niesie', 'Niesie skrzynię'); dod('Podstawowe', 'siedzi_pije', 'Siedzi i pije', 1.5, [0, 0, 1, 2, 2, 3, 0]); dod('Podstawowe', 'kopie', 'Kopie łopatą', 2, [0, 1, 2, 3]); dod('Podstawowe', 'ginie', 'Pada');
 export function wczytajCzynnosci(zaw) {                  // ZAWODOWE z js/rdzen/postacie.js: te same czynności, kolejność i tempo co w grze
   const gr = { bezczynnosc: 'Bezczynność', praca_barman: 'Barman', praca_mechanik: 'Mechanik', praca_ochrona: 'Ochrona', praca_krupier: 'Krupier' };
   for (const p in zaw) for (const [n, o, t, k] of zaw[p]) dod(gr[p] || p, n, o[0].toUpperCase() + o.slice(1), t, k);
@@ -280,10 +281,10 @@ void main(){ vec3 q=vec3(p.x,p.y*uM,p.z), m=vec3(n.x,n.y*uM,n.z); int a=int(kb.x
  vN=uV*normalize(mix(uA[a]*m,uA[b]*m,kb.z)); vP=uV*w; vS=p; vAo=am.x; vK=uP[int(am.y+.5)];
  gl_Position=vec4(vP.x*uE.x+uE.z, vP.y*uE.y+uE.w, -vP.z*uR, 1); }`;
 const FS = `#version 300 es
-precision highp float; in vec3 vP, vN, vS; in vec4 vK; in float vAo; uniform vec4 uC[11], uD[11]; uniform float uCz; out vec4 o;
+precision highp float; in vec3 vP, vN, vS; in vec4 vK; in float vAo; uniform vec4 uC[11], uD[11]; uniform float uCz, uZ; out vec4 o;
 float h(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float sz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
-void main(){ vec3 N=normalize(vN), L=normalize(vec3(-.42,.74,.55)); float ao=vAo, ci=1.;
+void main(){ if(vP.z<uZ) discard; vec3 N=normalize(vN), L=normalize(vec3(-.42,.74,.55)); float ao=vAo, ci=1.;
  for(int i=0;i<11;i++){ float c=uD[i].w; if(c<0.||c==uCz) continue; vec3 A=uC[i].xyz, B=uD[i].xyz; float r=uC[i].w; vec3 ab=B-A, ap=vP-A; float bb=dot(ab,ab);
   float t=clamp(dot(ap,ab)/bb,0.,1.); vec3 v=A+ab*t-vP; float d=length(v); ao-=.42*max(0.,dot(N,v/d)+.15)*clamp(r*r/(d*d),0.,1.);
   float bl=dot(ab,L), pb=dot(ap,ab), pl=dot(ap,L), dn=max(bb-bl*bl,1e-3); float s=max(0.,(bl*pb-bb*pl)/dn); t=clamp((pb+s*bl)/bb,0.,1.); s=max(0.,dot(A+ab*t-vP,L)); float e=length(vP+L*s-A-ab*t);
@@ -293,6 +294,22 @@ void main(){ vec3 N=normalize(vN), L=normalize(vec3(-.42,.74,.55)); float ao=vAo
  vec3 sw=df*ci*vec3(1.75,1.68,1.55)+ao*(mix(vec3(.2,.19,.18),vec3(.42,.46,.54),N.y*.5+.5))+pow(max(0.,dot(N,normalize(vec3(.85,.25,-.25)))),2.)*ao*vec3(.3,.34,.42);
  vec3 H=normalize(L+vec3(0,0,1)); float bp=pow(max(0.,dot(N,H)),mix(10.,60.,vK.a)); vec3 c=k*sw+bp*ci*vK.a*vK.a*vec3(1.1)+bp*ci*.02; float f=1.-max(0.,N.z); c*=1.-.45*f*f*f*f;
  c=c/(c*.16+.94); o=vec4(pow(c,vec3(.4545)),1); }`;
+// Części modelu: każda to osobna siatka. Liczenie jednej trwa do sekundy, więc gra robi to w osobnym wątku (koniec pliku js/rdzen/plynne.js).
+const goraCzesci = (n) => { const s = STROJE[n]; return [`tul_${s.kroj}`, `reka_${s.kroj === 'koszula' || s.kroj === 'kamizelka' ? 1.5 : 1.1}_${s.naramiennik || 0}`]; };
+export function czescModelu(nazwa) {
+  const [co, a, b] = nazwa.split('_');
+  if (co === 'noga0' || co === 'noga1') return siatka(noga(Number(co[4])), [-7, 11, -7, 7, -50, 8], 0.4, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
+  if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
+  if (co === 'tul') return siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]);
+  if (co === 'reka') return siatka(reka(Number(a), Number(b)), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]);
+  return siatka(glowa(GLOWY[a].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]);
+}
+// Miejsce głowy na ekranie względem stóp, dla malowanej głowy na ciele z modelu: środek czaszki [x, y w dół] w px, głębokość, kierunek twarzy (jak kat) i przechył.
+export function miejsceGlowy(z, kat, skala) {
+  const [p, [F, , U]] = kosci(z).glowa, s = skala * SKALA, q = doWidoku(p, kat, 1), f = doWidoku([F[0], F[1], 0], kat, 1), u = doWidoku(U, kat, 1);
+  return { x: q[0] * s, y: q[1] * s, z: q[2], kat: Math.atan2(f[2] / 0.906, f[0]), przechyl: Math.atan2(u[0], -u[1]) };
+}
+
 const JED = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 function bryla(b) {                                      // rekwizyt jako siatka: kapsuła, elipsoida albo zaokrąglone pudełko
   const V = [], I = [], S = 14, D = 20, os = b.t === 'k' ? (() => { const w = roz(b.b, b.a), U = dlug(w) > 1e-3 ? jed(w) : [0, 0, 1], F = prost(abs(U[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0], U); return [F, krz(U, F), U]; })() : b.o.map(jed), m = (c) => [0, 1, 2].map((i) => os[0][i] * c[0] + os[1][i] * c[1] + os[2][i] * c[2]);
@@ -314,25 +331,24 @@ export function scena(cv) {
     B.a ||= g.createVertexArray(); g.bindVertexArray(B.a); B.v ||= g.createBuffer(); B.i ||= g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, B.v); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, B.i); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW);
     for (const [l, n, o] of [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, n, g.FLOAT, false, 44, o); } B.n = m.I.length; return B;
   };
-  const daj = (n, f) => (siatki[n] ||= wgraj(f(), {}));
-  const mNogi = (b) => daj('noga' + b, () => siatka(noga(b), [-7, 11, -7, 7, -50, 8], 0.4, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]))), mMied = () => daj('mied', () => siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]));
-  const mTul = (k) => daj('tul' + k, () => siatka(TULOWIE[k], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)])), mReka = (m, n) => daj('reka' + m + n, () => siatka(reka(m, n), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]));
-  const mGl = (n) => daj('gl' + n, () => siatka(glowa(GLOWY[n].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]));
+  const daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
   // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
-    const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), L = kosci(o.z), pal = paleta(o.gora, o.dol, o.glowa), Y = cv.height - y - h;
+    const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), L = kosci(o.z), pal = paleta(o.gora, o.dol, o.glowa, o.skora), Y = cv.height - y - h;
     g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
     g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform1f(u.uR, 1 / 260); const C = [], D = [], wi = (p) => [0, 1, 2].map((i) => p[0] * V[0][i] + p[1] * V[1][i] + p[2] * V[2][i]), rs = o.rozsuniecie || 0;
     for (const [a, b, r, c] of L.kap) { C.push(...wi(a), r); D.push(...wi(b), rs || o.czesci ? -1 : c); } g.uniform4fv(u.uC, C); g.uniform4fv(u.uD, D);
     const gdzie = (dx, dy) => g.uniform4f(u.uE, 2 * s / w, 2 * s / h, 2 * (o.stopy[0] + dx * rs * s) / w - 1, 1 - 2 * (o.stopy[1] + dy * rs * s) / h);
     const rysuj = (B, ko, q, cz, P, m = 1, gr = 0) => { g.bindVertexArray(B.a); while (ko.length < 3) ko = [...ko, ko[0]]; g.uniform3fv(u.uO, ko.flatMap((k) => k[0])); g.uniform1fv(u.uQ, [...q, 0, 0, 0].slice(0, 3)); g.uniformMatrix3fv(u.uA, false, ko.flatMap((k) => k[1].flat())); g.uniform1f(u.uM, m); g.uniform1f(u.uG, gr); g.uniform1f(u.uCz, cz); g.uniform4fv(u.uP, P.flat()); g.drawElements(g.TRIANGLES, B.n, g.UNSIGNED_INT, 0); };
-    const ma = (n) => !o.czesci || o.czesci.includes(n), G = STROJE[o.gora], strona = Math.sin(o.kat) > -0.2 ? -1 : 1;
-    if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(mMied(), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(mNogi(STROJE[o.dol].buty), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
-    if (ma('tulow')) { gdzie(0, 0); rysuj(mTul(G.kroj), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
-    for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(mReka(G.kroj === 'koszula' || G.kroj === 'kamizelka' ? 1.5 : 1.1, G.naramiennik || 0), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
-    if (ma('glowa')) { gdzie(0, -13); rysuj(mGl(o.glowa), [L.glowa], [0], 1, pal('glowa')); }
+    przed = o.przed !== undefined, ma = (n) => (przed ? n.startsWith('reka') : n !== 'glowa' || !o.bezGlowy) && (!o.czesci || o.czesci.includes(n)), strona = Math.sin(o.kat) > -0.2 ? -1 : 1, [tulN, rekaN] = goraCzesci(o.gora);
+    g.uniform1f(u.uZ, przed ? o.przed : -1e9);      // przed: tylko ręce i rekwizyty bliżej kamery niż ta głębokość, na malowaną głowę
+    if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(daj('mied'), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(daj(`noga${STROJE[o.dol].buty}`), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
+    if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
+    for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
+    if (ma('glowa')) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
     if (!rs && !o.czesci) { gdzie(0, 0); for (const b of rekwizyty(o.z, L.dl[0], L.dl[1])) { reku = wgraj(bryla(b), reku); rysuj(reku, [[[0, 0, 0], JED]], [0], 9, Array(16).fill([b.kol[0] / 290, b.kol[1] / 290, b.kol[2] / 290, b.sw ? 0 : b.kol[3] || 0.2])); } }
   }
-  const przygotuj = () => [() => mMied(), () => mNogi(1), () => mNogi(0), () => mReka(1.5, 0), () => mReka(1.1, 0), () => mReka(1.1, 1), ...Object.keys(TULOWIE).map((k) => () => mTul(k)), ...Object.keys(GLOWY).map((k) => () => mGl(k))];
-  return { postac, przygotuj, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
+  const przygotuj = () => ['mied', 'noga1', 'noga0', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
+  const czesci = (gora, dol) => ['mied', `noga${STROJE[dol].buty}`, ...goraCzesci(gora)];      // siatki potrzebne do stroju (bez głowy)
+  return { postac, przygotuj, czesci, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
 }

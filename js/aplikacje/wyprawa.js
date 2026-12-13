@@ -40,7 +40,7 @@ export default {
     const kreator = (tekst) => h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener', onclick: (e) => { ctx?.otworzApp?.('kreator'); if (!w.isConnected) e.preventDefault(); } }, tekst);
     function mojaPostac() {
       if (d.moja) return h('p', h('b', d.moja.imie), `, ${kim(d.moja.karta)}. `, d.moja.wyprawa ? 'Jest na wyprawie, więc karty nie da się już zmienić. ' : 'Czeka na wylot. ', d.moja.wyprawa ? null : kreator('Zmień w kreatorze'));
-      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zapisz postać”, potem wróć tutaj.');
+      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zatwierdź postać”, potem wróć tutaj. Jeśli masz już kartę od MG, najpierw poproś o oddanie jej do kreatora.');
     }
     function wyprawa(x) {
       const zywi = x.zaloga.filter((o) => o.stan === 'zywa'), moja = zywi.find((o) => o.moja), bylem = x.zaloga.some((o) => o.moja), kompani = zywi.filter((o) => o.kompan).length, gdzieIndziej = d.moja?.wyprawa && d.moja.wyprawa !== x.id;

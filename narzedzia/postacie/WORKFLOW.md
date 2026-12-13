@@ -29,7 +29,7 @@ Kwadratowa plansza z Gemini (12 × 10, profil dwa razy) też przejdzie: narzędz
 | Gość, obsługa, urzędnik | Ruch, Czynności |
 | Strażnik, bandyta | Ruch, Czynności, Walka |
 | Żołnierz w terenie | Ruch, Walka, Śmigacz (gdy jeździ) |
-| Nowy gatunek | tylko Głowy |
+| Nowy gatunek | tylko „Głowa, jedna osoba” z rolą (`dla`) = kod gatunku, np. `rodianin`; stroje bierze od ludzi |
 
 **Głowy osobno.** Strój cywilny powstaje bez głowy: w jej miejscu jest zielona kula, a gra wstawia głowę z planszy „Głowy”.
 Dzięki temu 10 strojów i 8 gatunków to 10 + 8 plansz zamiast 80. Z własną głową rysujemy tylko postacie, które jej nie
@@ -44,7 +44,7 @@ zmieniają: hełmy, droidy, Gand, postacie jedyne.
 | Śmigacz | | `pojazd.png` | `pojazd-opis.png` |
 | Głowy | | `glowy.png` | `glowy-opis.png` |
 | Głowa, jedna osoba | | `glowa-wzor.png` (12 × 9, pole w pole jak „Podstawowa”) | |
-| Głowa, obcy gatunek | | `glowa-wzor-rodianin.png`: manekin w kształcie gatunku (`OBCY` i `wzorGlowy(3, gatunek)` w `manekin.js`) | |
+| Głowa, obcy gatunek | | `glowa-wzor-rodianin.png`, `glowa-wzor-trandoshanin.png`: manekin w kształcie gatunku (`OBCY` i `wzorGlowy(3, gatunek)` w `manekin.js`) | |
 
 Generatorowi najlepiej dać czystą planszę: wynik jest większy i ma ostrzejszy brzeg. Plansza przerysowana z wersji `*-opis.png` też
 przejdzie, narzędzie samo odetnie tytuł, podpisy, linię stóp i szare tło (wyjątek: „Głowy”, tam podpis zasłania szyję).

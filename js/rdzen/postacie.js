@@ -250,8 +250,8 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
   }
   // Postacie w jednym kawałku (własna głowa, cały strój) dla danej roli i płci, w stałej kolejności.
   const calosci = (dla, plec) => Object.keys(spis).filter((n) => { const s = spis[n]; return !s.warstwa && s.dla === dla && (s.plec || plec) === plec; }).sort();
-  // Osoby: głowy z planszą „Głowa” (cała plansza to jeden człowiek), w stałej kolejności.
-  const osoby = (plec) => Object.keys(spis).filter((n) => spis[n].plansze.glowa && !spis[n].dla && (spis[n].plec || plec) === plec).sort();
+  // Osoby: głowy z planszą „Głowa” (cała plansza to jedna osoba), w stałej kolejności. dla: '' ludzie albo kod obcego gatunku ("rodianin").
+  const osoby = (plec, dla = '') => Object.keys(spis).filter((n) => spis[n].plansze.glowa && (spis[n].dla || '') === dla && (spis[n].plec || plec) === plec).sort();
   return { PLANSZE, POZY, osoby, uklad, SMIGACZ, WYS, STOPY, SRODEK, KULA, GLOWA, POJAZD, spis, dodaj, ma, maPoze, dobierz, kierunek, pole, obraz, rysuj, rysujPojazd, zajecie, zestaw, calosci,
     ustawAdres: (a) => { adres = a; }, adres: () => adres };
 })();

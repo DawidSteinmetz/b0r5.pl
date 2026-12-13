@@ -96,6 +96,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_mlody/glowa.webp","v":1},
     },
   },
+  "glowa_rodianin": {
+    wys: 1, glowa: true, dla: "rodianin",
+    plansze: {
+      glowa: {"plik":"glowa_rodianin/glowa.webp","v":1},
+    },
+  },
   "glowa_ruda": {
     wys: 1, glowa: true, plec: "k",
     plansze: {

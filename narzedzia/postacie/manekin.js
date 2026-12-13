@@ -266,6 +266,16 @@ const OBCY = {
     for (let i = 0; i < 9; i++) { const a = (92 + i * 14) * Math.PI / 180, x = Math.cos(a), y = Math.sin(a); B.push(k(g(x * 7, 0, 1 + y * 6.8), g(x * 9, 0, 1 + y * 8.8), 0.6 * Q, 0.25 * Q, c)); }
     return B;
   } },
+  trandoshanin: { szyja: [118, 116, 62, 0.1], bryly(g, H, Q, mowi) {
+    const s = [118, 116, 62, 0.12], c = [74, 72, 40, 0.1], j = [176, 162, 108, 0.12], zr = [22, 18, 16, 0.6], zab = [232, 226, 200, 0.4], d = mowi ? 1.9 : 0;
+    const B = [e(g(-0.8, 0, 1.4), OS, H(7.4, 6.8, 6.7), s), e(g(4.6, 0, -0.8), OS, H(5.6, 4.9, 3.4), s), e(g(3.6, 0, -4.1 - d), OS, H(5.6, 4.5, 2.2), j), e(g(4.6, 0, -2.9 - d * 0.5), OS, H(5.5, 4.75, 0.55 + d * 0.8), mowi ? [96, 26, 28, 0.1] : zr)];
+    for (const r of [-1, 1]) {
+      B.push(kula(g(4.6, r * 4.2, 3.1), 1.6 * Q, [214, 104, 26, 0.9]), e(g(5.7, r * 4.8, 3.1), OS, H(0.7, 0.6, 1.1), zr), k(g(6, r * 2.2, 4.9), g(1.4, r * 5.9, 5), 1.1 * Q, 0.9 * Q, c), kula(g(9.6, r * 1.5, 0.5), 0.6 * Q, zr), e(g(-1.6, r * 6.5, 0.4), OS, H(1.3, 0.5, 1.5), zr));
+      for (const [f, q] of [[9.2, 1.4], [8, 3.1], [6, 4.3]]) B.push(k(g(f, r * q, -2.4), g(f + 0.1, r * q, -3.7), 0.5 * Q, 0.15 * Q, zab));
+    }
+    for (let i = 0; i < 8; i++) { const a = (70 + i * 18) * Math.PI / 180, x = Math.cos(a), y = Math.sin(a); B.push(k(g(x * 6.8 - 0.8, 0, 1.4 + y * 6.4), g(x * 7.9 - 1, 0, 1.4 + y * 7.4), 1 * Q, 0.5 * Q, c)); }
+    return B;
+  } },
 };
 // Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
 function glowaZPozy([rodzaj, pole, mina], SK = 1, gatunek = '') {

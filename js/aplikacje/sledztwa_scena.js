@@ -350,7 +350,9 @@ const BOGACZ = /bogat|zamożn|bogacz|właściciel|dyrektor|kierownik|menedżer|b
 const ZAWODY = [[OCHRONA, 'ochrona'], [BARMAN, 'barman'], ...ROBOCZY, [/łowc/i, 'lowca'], [/handlarz|sprzedawc|kupiec/i, 'handlarz'], [/kurier|posłan/i, 'kurier'], [/slicer/i, 'slicer'], [/informator/i, 'informator'], [BOGACZ, 'bogacz']];
 const strojZawodowy = (k) => { const z = ZAWODY.find(([w]) => w.test(k.wyglad || '')); return z ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, z[1], false) : null; };
 const glowaKontaktu = (k) => (GLOWY[GATUNEK_KOD(k.gatunek)] ? GATUNEK_KOD(k.gatunek) : null);
-const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) ? przechodzien(k) || strojZawodowy(k) || (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
+// Obcy z własną planszą „Głowa” (w spisie dla: kod gatunku): ta sama głowa dla tej samej postaci i stroje jak u ludzi. Bez planszy: stary arkusz.
+const glowaObca = (k) => { if (k.plec !== 'm' && k.plec !== 'k') return null; const l = POSTACIE.osoby(k.plec, GATUNEK_KOD(k.gatunek)); return l.length ? l[hash('twarz' + (k.token || k.kod || '')) % l.length] : null; };
+const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) || glowaObca(k) ? czlowiek(k) && przechodzien(k) || strojZawodowy(k) || (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
 // Ubrania z części (góra + dół ze spisu postaci): ludzie bez własnego arkusza, czyli obsługa, sprzątacze i kobiety przy pracy.
 // Zwykli goście dostaną je zamiast jednego wspólnego stroju, gdy w spisie będą ubrania narysowane, a nie szkice z manekina.
 const czlowiek = (k) => GATUNEK_KOD(k.gatunek) === 'czlowiek' && (k.plec === 'm' || k.plec === 'k');
@@ -411,11 +413,12 @@ function twarz(st) {
   return n < os.length ? { glowa: os[n] } : { wariant: tw[n - os.length] };
 }
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
+  const obca = st.glowaObca; if (obca) glowa = obca;
   const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w) return false;
   if (glowa && (w.glowa || !PO.ma(glowa, 'glowy') && !PO.ma(glowa, 'glowa'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
   const idzie = st.amp > 0.3, t = performance.now() / 1000, zwykla = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
   // Strój z planszami zawodu: stojący pracuje (bar, stół krupiera) albo z nudów ziewa, przeciąga się, rozgląda (POSTACIE.zajecie).
-  const zaj = !idzie && !st.siad && !glowa && ZAJETY_AKT.has(st.akt || 'stoi') ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
+  const zaj = !idzie && !st.siad && (!glowa || obca) && ZAJETY_AKT.has(st.akt || 'stoi') ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
   // 29, nie 32: na planszach postać ma z głową 100 px na 96, a stare arkusze rysują człowieka na 30 jednostek. Obok siebie mają być równi.
   return PO.rysuj(g, x, y, s * 29, nazwa, { poza: zaj ? zaj.poza : zwykla, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: zaj ? zaj.t : t, ziarno: zaj ? 0 : st.ziarno || 0,
     ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
@@ -793,7 +796,7 @@ export function utworzScene(z) {
         continue;
       }
       const r = los(hash(kt.token));
-      const st2 = { k: kt, pal: paletaKontaktu(kt), arkusz: arkuszKontaktu(kt), glowa: glowaKontaktu(kt), wariant: GATUNEK_KOD(kt.gatunek) === 'bothanin' ? (kt.plec === 'k' ? 3 : [0, 1, 2, 4][hash(kt.token || kt.kod || '') % 4]) : hash(kt.token || kt.kod || '') % 5, x: kt.x, y, bx: kt.x, by: y, tx: kt.x, ty: y, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0,
+      const st2 = { k: kt, pal: paletaKontaktu(kt), arkusz: arkuszKontaktu(kt), glowa: glowaKontaktu(kt), glowaObca: glowaObca(kt), wariant: GATUNEK_KOD(kt.gatunek) === 'bothanin' ? (kt.plec === 'k' ? 3 : [0, 1, 2, 4][hash(kt.token || kt.kod || '') % 4]) : hash(kt.token || kt.kod || '') % 5, x: kt.x, y, bx: kt.x, by: y, tx: kt.x, ty: y, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0,
         akt: 'stoi', siad: 0, krzeslo: null, ziarno: r() * 100, czeka: performance.now() + 1500 + r() * 5000, r, miejsce: null, gest: null, gestDo: 0, poza: null };
       npc.set(kt.token, st2);
       przydzielMiejsce(st2);

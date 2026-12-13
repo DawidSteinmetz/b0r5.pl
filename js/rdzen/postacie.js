@@ -185,9 +185,27 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
     return z.rzedami ? [(z.kol || 0) + i, z.rz + k, odb, k5] : [(z.kol || 0) + k * (z.krok || z.n) + i, z.rz, odb, z.kier === 3 ? [0, 2, 4][k] : k5];
   }
 
+  // Przebarwianie skóry: głowa ze spisu z cechą skora ("#rrggbb", średnia barwa skóry na planszy) może dostać każdy inny kolor.
+  // Zmieniają się tylko piksele o odcieniu skóry; oczy, usta w środku i rzemyki zostają. Liczone raz na pole, gdy jest potrzebne.
+  const przebarwione = new Map(), rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), jasnosc = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  function przebarw(img, klucz, sx, sy, R, wzor, barwa) {
+    const kl = `${klucz}|${sx}|${sy}|${barwa}`, byl = przebarwione.get(kl); if (byl && byl.img === img) return byl.cv;
+    const cv = document.createElement('canvas'); cv.width = cv.height = R;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, sx, sy, R, R, 0, 0, R, R);
+    const d = g.getImageData(0, 0, R, R), p = d.data, W = rgb(wzor), B = rgb(barwa), mw = jasnosc(W), o = W.map((v) => v / mw - 1), dl = Math.hypot(...o);
+    for (let i = 0; i < p.length; i += 4) {
+      if (!p[i + 3]) continue;
+      const m = jasnosc([p[i], p[i + 1], p[i + 2]]) || 1, z = ((p[i] / m - 1) * o[0] + (p[i + 1] / m - 1) * o[1] + (p[i + 2] / m - 1) * o[2]) / dl / dl;      // 1: odcień jak skóra, 0: szary, ujemne: ciepły
+      const k = Math.max(0, Math.min(1, (z - 0.12) / 0.25)), j = m / mw * 0.9; if (!k) continue;
+      for (let c = 0; c < 3; c++) { const v = j <= 1 ? B[c] * j : B[c] + (255 - B[c]) * Math.min(1, (j - 1) * 0.55); p[i + c] += (v - p[i + c]) * k; }
+    }
+    g.putImageData(d, 0, 0); if (przebarwione.size > 600) przebarwione.clear(); przebarwione.set(kl, { img, cv }); return cv;
+  }
+
   function cien(g, w) { g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(0, 0, w, w * 0.38, 0, 0, 7); g.fill(); }
   // Rysuje postać. (x, y): stopy na ekranie, h: wysokość stojącego człowieka w px ekranu. o: { poza, kat, faza, t, ziarno,
-  // klatka, glowa (nazwa planszy głów), wariant (wiersz głów), mowi, dokladnie (bez póz zastępczych), bezCienia }.
+  // klatka, glowa (nazwa planszy głów), wariant (wiersz głów), skora (barwa "#rrggbb" dla głowy do przebarwiania), mowi,
+  // dokladnie (bez póz zastępczych), bezCienia }.
   // Zwraca false, gdy postaci albo pozy nie ma lub obraz się jeszcze wczytuje: wołający rysuje wtedy po swojemu.
   function rysuj(g, x, y, h, nazwa, o) {
     const cz = czesci(nazwa), w = spis[cz[0]]; if (!w) return false;
@@ -204,7 +222,9 @@ globalThis.POSTACIE = globalThis.POSTACIE || (() => {
       const v = pl === 'podstawowa' ? n / 3 + 1 : GLOWA_POLA[pl]?.[n / 3]; if (!v || !gl[n + 2]) return;
       let i = Math.abs(v) - 1; const q = gl[n + 2] / GLOWA; i = (mowi ? MOWI[i] : CICHO[i]) ?? i;
       g.save(); g.translate(gl[n] - SRODEK, gl[n + 1] - STOPY); g.scale(v < 0 ? -q : q, q);
-      g.drawImage(gj, (i % 12) * P, (Math.floor(i / 12) + (bezSzyi ? PLANSZE.glowa.rz : 0)) * P, P, P, -64, -60, P, P); g.restore();
+      const sx = (i % 12) * P, sy = (Math.floor(i / 12) + (bezSzyi ? PLANSZE.glowa.rz : 0)) * P, wz = spis[gn].skora;
+      if (wz && o.skora) g.drawImage(przebarw(gj, gn, sx, sy, P, wz, o.skora), -64, -60); else g.drawImage(gj, sx, sy, P, P, -64, -60, P, P);
+      g.restore();
     };
     const glowa = () => {                                // plansza „Głowy”: osiem osób, jeden rząd to jedna
       if (!gl || !gl[n + 2]) return;

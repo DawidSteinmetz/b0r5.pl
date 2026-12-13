@@ -132,6 +132,12 @@ POSTACIE.dodaj({
       glowa: {"plik":"glowa_trandoshanin/glowa.webp","v":1},
     },
   },
+  "glowa_twilek": {
+    wys: 1, glowa: true, plec: "k", dla: "twilek", skora: "#4f949c",
+    plansze: {
+      glowa: {"plik":"glowa_twilek/glowa.webp","v":1},
+    },
+  },
   "glowa_warkoczyki": {
     wys: 1, glowa: true, plec: "k",
     plansze: {

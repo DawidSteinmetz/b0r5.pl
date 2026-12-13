@@ -421,7 +421,7 @@ function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
   const zaj = !idzie && !st.siad && (!glowa || obca) && ZAJETY_AKT.has(st.akt || 'stoi') ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
   // 29, nie 32: na planszach postać ma z głową 100 px na 96, a stare arkusze rysują człowieka na 30 jednostek. Obok siebie mają być równi.
   return PO.rysuj(g, x, y, s * 29, nazwa, { poza: zaj ? zaj.poza : zwykla, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: zaj ? zaj.t : t, ziarno: zaj ? 0 : st.ziarno || 0,
-    ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
+    ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), skora: st.pal?.skora, mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
 }
 function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
   if (rysujZPlanszy(g, x, y, s, st, nazwa, glowa)) return true;

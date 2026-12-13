@@ -277,6 +277,16 @@ const OBCY = {
     for (let i = 0; i < 9; i++) { const a = (62 + i * 16) * Math.PI / 180, x = Math.cos(a), y = Math.sin(a); B.push(k(g(x * 6 - 1.8, 0, 0.9 + y * 5.5), g(x * 6.9 - 2.3, 0, 0.9 + y * 6.4), 0.75 * Q, 0.25 * Q, c)); }
     return B;
   } },
+  bothanin: { szyja: [150, 146, 136, 0.04], bryly(g, H, Q, mowi) {   // mężczyzna: pysk lwa, spiczaste uszy, grzywa i kozia bródka (ciemniejsza glina = włosy)
+    const s = [156, 151, 140, 0.05], c = [104, 100, 92, 0.05], zr = [30, 26, 22, 0.2], d = mowi ? 2 : 0, C = 0.95, S = 0.31;
+    const B = [e(g(-0.4, 0, 1), OS, H(7, 6, 6.6), s), k(g(3.4, 0, -1), g(7, 0, -2.2), 3.9 * Q, 2.5 * Q, s), k(g(5, 0, 2.2), g(8.3, 0, -0.9), 1.6 * Q, 1.2 * Q, s), e(g(9.2, 0, -1.4), OS, H(0.8, 1.2, 0.7), zr), e(g(4.6, 0, -4.4 - d), OS, H(4, 3, 1.9), s), e(g(6.2, 0, -3.8 - d * 0.5), OS, H(3.5, 2.7, 0.3 + d * 0.7), mowi ? [96, 26, 28, 0.1] : zr)];
+    B.push(k(g(6.2, 0, -5.6 - d), g(5.8, 0, -8.6 - d), 1.3 * Q, 0.4 * Q, c), e(g(-2, 0, 2.2), OS, H(6.7, 6.5, 6.5), c), k(g(-2.4, 0, 1.6), g(-3.4, 0, -4.2), 6.2 * Q, 4.2 * Q, c));
+    for (const r of [-1, 1]) {
+      B.push(k(g(-1.4, r * 3.2, 0), g(1.6, r * 3, -4.8), 3.3 * Q, 1.5 * Q, c), e(g(5.7, r * 2.7, 1.3), OS, H(1, 1.2, 0.75), [196, 132, 40, 0.8]), e(g(6.55, r * 2.65, 1.3), OS, H(0.35, 0.42, 0.6), zr));
+      B.push(e(g(5, r * 2.8, 2.7), [[1, 0, 0], [0, r * C, S], [0, -r * S, C]], H(1.9, 2.3, 0.8), s), k(g(-0.6, r * 5.2, 1.4), g(-2, r * 8.9, 6.6), 2 * Q, 0.3 * Q, s), k(g(0.5, r * 5.8, 2), g(-0.6, r * 8, 5), 1.1 * Q, 0.3 * Q, c));
+    }
+    return B;
+  } },
 };
 // Głowa w ustawieniu z pozy: środek czaszki w zerze, szyja od podstawy czaszki do nasady karku między barkami. Zwraca [bryły, kąt].
 function glowaZPozy([rodzaj, pole, mina], SK = 1, gatunek = '') {

@@ -44,7 +44,7 @@ zmieniają: hełmy, droidy, Gand, postacie jedyne.
 | Śmigacz | | `pojazd.png` | `pojazd-opis.png` |
 | Głowy | | `glowy.png` | `glowy-opis.png` |
 | Głowa, jedna osoba | | `glowa-wzor.png` (12 × 9, pole w pole jak „Podstawowa”) | |
-| Głowa, obcy gatunek | | `glowa-wzor-rodianin.png`, `glowa-wzor-trandoshanin.png`: manekin w kształcie gatunku (`OBCY` i `wzorGlowy(3, gatunek)` w `manekin.js`) | |
+| Głowa, obcy gatunek | | `glowa-wzor-rodianin.png`, `glowa-wzor-trandoshanin.png`, `glowa-wzor-bothanin.png`: manekin w kształcie gatunku, nowe z szarej gliny (`OBCY` i `wzorGlowy(3, gatunek)` w `manekin.js`) | |
 
 Generatorowi najlepiej dać czystą planszę: wynik jest większy i ma ostrzejszy brzeg. Plansza przerysowana z wersji `*-opis.png` też
 przejdzie, narzędzie samo odetnie tytuł, podpisy, linię stóp i szare tło (wyjątek: „Głowy”, tam podpis zasłania szyję).

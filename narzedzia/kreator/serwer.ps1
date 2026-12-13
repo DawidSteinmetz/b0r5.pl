@@ -1,6 +1,6 @@
 ﻿# Próba kreatora bez PHP: pliki gry i udawane api/ (tylko tyle, ile trzeba do wejścia nowego gracza, kreatora i karty postaci).
 # Uruchomienie: .claude/launch.json → "kreator" (port 8796), adres http://localhost:8796/index.html, login: nowy, kod: AAAA-AAAA, hasło dowolne.
-# Stan (konto i karta) żyje w pamięci serwera. Adresy do ustawiania: /proba/nowy (konto bez karty), /proba/mg (karta od MG bez awatara), /proba/otwarta, /proba/premium (przydział pancerza złoconego: jest, nie ma), /proba/wyloguj, /proba/swiat (gra właściwa ↔ „Od proklamacji”).
+# Stan (konto i karta) żyje w pamięci serwera. Adresy do ustawiania: /proba/nowy (konto bez karty), /proba/mg (karta od MG bez awatara), /proba/otwarta, /proba/panel (wejście jako MG), /proba/gracz (powrót na konto gracza), /proba/premium (przydział pancerza złoconego: jest, nie ma), /proba/wyloguj, /proba/swiat (gra właściwa ↔ „Od proklamacji”).
 # Zasad EotE tu nie ma: sprawdza je dopiero api/kreator.php na prawdziwym serwerze.
 param([int]$Port = 8796, [string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path)
 $l = New-Object System.Net.HttpListener
@@ -20,6 +20,7 @@ while ($l.IsListening) {
     switch ($sciezka.Substring(6)) {
       'nowy' { $s.karta = $null; $s.otwarty = $false; $s.imie = 'Nowy Gracz'; $s.mg = $false }
       'mg' { $s.karta = $kartaMg | ConvertFrom-Json; $s.otwarty = $false; $s.imie = 'Tara Vos'; $s.mg = $false }
+      'gracz' { $s.mg = $false }
       'otwarta' { $s.otwarty = $true }
       'premium' { $s.stroje = $(if ($s.stroje) { @() } else { @('pancerz_zlocony') }) }
       'panel' { $s.mg = $true; $s.zalogowany = $true }
@@ -38,14 +39,25 @@ while ($l.IsListening) {
     elseif ($a -in 'zaloguj', 'zaproszenie_aktywuj', 'konto_zaloz') { $s.zalogowany = $true; if ($a -eq 'konto_zaloz') { $s.karta = $null; $s.imie = $w.login; $s.login = $w.login }; $o = @{ uzytkownik = (Get-Konto); nowe_konto = ($a -ne 'zaloguj') } }
     elseif ($a -eq 'wyloguj') { $s.zalogowany = $false; $o = @{ ok = $true } }
     elseif (-not $s.zalogowany) { $kod = 401; $o = @{ blad = 'Wymagane logowanie.' } }
-    elseif ($a -eq 'kreator_stan') { $z = Get-Zrodlo; $o = @{ konto = 'u1'; imie = $(if ($s.imie -eq $s.login) { '' } else { $s.imie }); zrodlo = $z; stroje = @($s.stroje | Where-Object { $_ }); moze = (-not $s.mg -and $z -in 'brak', 'otwarta'); imie_stale = [bool]$s.karta; karta = $s.karta; wyglad = $s.karta.awatar } }
+    elseif ($a -eq 'kreator_stan') { $z = Get-Zrodlo; $o = @{ konto = 'u1'; imie = $(if ($s.imie -eq $s.login) { '' } else { $s.imie }); zrodlo = $z; stroje = @($s.stroje | Where-Object { $_ }); moze = (-not $s.mg -and $z -in 'brak', 'otwarta'); imie_stale = [bool]$s.karta; karta = $s.karta; wyglad = $s.karta.awatar; czysc = [bool]$s.czysc; otwarto = "$($s.otwarto)" } }
     elseif ($a -eq 'kreator_zapisz') {
       $s.ostatni = $w | ConvertTo-Json -Depth 12 -Compress
       if ((Get-Zrodlo) -notin 'brak', 'otwarta') { $kod = 409; $o = @{ blad = 'Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.' } }
       else { $k = $w.karta; $k | Add-Member awatar $w.wyglad -Force; $s.karta = $k; $s.otwarty = $false; $s.imie = $k.imie; $o = @{ ok = $true; imie = $k.imie; wyprawa = $null } }
     }
     elseif ($a -eq 'mg_stroj_ustaw') { if ($w.stroj -eq 'pancerz_zlocony') { $s.stroje = $(if ($w.ma) { @('pancerz_zlocony') } else { @() }) }; $o = @{ ok = $true } }
-    elseif ($a -eq 'mg_kreator_otworz') { $s.otwarty = [bool]$w.otwarty; $o = @{ ok = $true } }
+    elseif ($a -eq 'mg_kreator_otworz') {
+      $s.otwarty = [bool]$w.otwarty; $s.ostatni = $w | ConvertTo-Json -Compress; $o = @{ ok = $true }
+      if ($null -ne $w.pd) {
+        if (-not $s.karta) { $s.karta = $kartaMg | ConvertFrom-Json }
+        $s.karta.pd.zdobyte = $w.pd; $s.czysc = [bool]$w.czysc; $s.otwarto = [string][DateTime]::UtcNow.Ticks
+        if ($null -ne $w.stopien) { $s.karta.kariera = 'kadet'; $s.karta | Add-Member poziom_kariery $w.stopien -Force }
+      }
+    }
+    elseif ($a -eq 'mg_eote_zapisz') {
+      $s.ostatni = $w | ConvertTo-Json -Depth 12 -Compress
+      if ($w.uid) { $s.karta = $w.eote; $o = @{ ok = $true; uid = 'u1' } } else { $o = @{ ok = $true; osoba_id = 7; nowy = $true } }
+    }
     elseif ($a -eq 'mg_uzytkownicy') { $o = @{ uzytkownicy = @(@{ id = 'u1'; login = 'nowy'; rola = 'gracz'; postac = $s.imie; frakcja = 'Niezrzeszeni'; poziom = 1; gotowosc = @{ konto = 'aktywne'; pozycja = $true; przewodnik = 'nie'; postac = (Get-Zrodlo); awatar = [bool]$s.karta.awatar; stroje = @(@{ kod = 'mundur_bialy'; nazwa = 'Biały mundur'; ma = $false }, @{ kod = 'pancerz_zlocony'; nazwa = 'Pancerz złocony'; ma = [bool]$s.stroje }) } }) } }
     elseif ($a -eq 'mg_karty') { $o = @{ postacie = @(@{ uid = 'u1'; postac = $s.imie; karta = @{} }); npc = @(); budynki = @(); lokacje = @(); planety = @(); floty = @() } }
     elseif ($a -eq 'mg_eote') { $o = @{ eote = $s.karta } }

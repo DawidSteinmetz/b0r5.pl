@@ -30,7 +30,8 @@ h2 small.zle { color: var(--zly); }
 .barwy button { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--b); } .barwy button[aria-pressed="true"] { background: var(--b); box-shadow: 0 0 0 2px var(--tlo), 0 0 0 4px var(--akcent); }
 label.zn { display: flex; gap: 8px; align-items: center; margin-top: 9px; color: var(--slaby); font-size: 13px; } input[type=checkbox] { accent-color: var(--akcent); width: 16px; height: 16px; }
 .pole { display: grid; gap: 4px; min-width: 0; } .pole span { font-size: 13px; color: var(--slaby); }
-input[type=text], select { width: 100%; background: var(--pole); border: 1px solid var(--linia); border-radius: 4px; padding: 7px 9px; min-width: 0; }
+.cechy.dlugie { gap: 4px; } .pole.dol { align-content: end; } #stopka button.cichy { background: var(--pole); border-color: var(--linia); color: var(--tekst); font-weight: 400; } ul.opis { padding-left: 18px; }
+input[type=text], input[type=number], select { width: 100%; background: var(--pole); border: 1px solid var(--linia); border-radius: 4px; padding: 7px 9px; min-width: 0; }
 .dwa { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .imie { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: end; }
 .cechy { display: grid; gap: 7px; } .cecha { display: grid; grid-template-columns: minmax(0, 1fr) 32px 26px 32px; align-items: center; text-align: center; }
 .cecha span { text-align: left; line-height: 1.25; } .cecha small { display: block; color: var(--slaby); font-size: 13px; } .cecha b { font-variant-numeric: tabular-nums; font-size: 18px; } .cecha button { width: 32px; height: 32px; padding: 0; }
@@ -41,7 +42,7 @@ dialog dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 
 .koniec { justify-content: flex-end; margin-top: 18px; } button.glowny { background: var(--akcent); border-color: var(--akcent); color: #17120a; font-weight: 600; } .koniec button { padding: 9px 16px; }
 .liczby { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; color: var(--slaby); } .liczby b { color: var(--tekst); font-variant-numeric: tabular-nums; }
 #stopka { position: sticky; bottom: 0; margin: auto -20px 0; padding: 13px 20px; background: #14181d; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-#stopka b { font-size: 22px; font-variant-numeric: tabular-nums; } #stopka button { background: var(--akcent); border-color: var(--akcent); color: #17120a; font-weight: 600; padding: 9px 18px; } #stopka div { line-height: 1.2; }
+#stopka div { white-space: nowrap; } #stopka b { font-size: 22px; font-variant-numeric: tabular-nums; } #stopka button { background: var(--akcent); border-color: var(--akcent); color: #17120a; font-weight: 600; padding: 9px 18px; } #stopka div { line-height: 1.2; }
 #stopka.zle b { color: var(--zly); }
 #wiesc { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); background: #14181d; border: 1px solid var(--akcent); border-radius: 4px; padding: 9px 16px; z-index: 5; max-width: calc(100vw - 32px); }
 @media (max-width: 1500px) { .panel { padding-left: 15px; padding-right: 15px; } #stopka { margin: auto -15px 0; padding: 12px 15px; } }

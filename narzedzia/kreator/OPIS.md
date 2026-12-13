@@ -9,7 +9,7 @@ Kto może tworzyć postać (`api/kreator.php`, `kreator_stan` → `zrodlo`):
 | `brak` | konto bez karty EotE, czyli nowy gracz; po kodzie zaproszenia kreator otwiera się sam | otwarty |
 | `kreator` | postać zatwierdzona przez gracza, ma awatar | zamknięty, zmiany wprowadza MG |
 | `mg` | karta wpisana przez MG w generatorze, bez awatara (zostaje litera albo zarys) | zamknięty |
-| `otwarta` | karta, którą MG oddał do kreatora (panel MG, Konta) albo której postać zginęła na wyprawie | otwarty, imię i sprzęt zostają |
+| `otwarta` | karta, którą MG oddał do kreatora (panel MG, Konta, „Reset postaci”) albo której postać zginęła na wyprawie | otwarty, imię i sprzęt zostają |
 
 - Postać to zwykła karta EotE konta (`eote_cv_*`) z polami `awatar` i `kreator`, więc nie ma nowych tabel. Zasady liczy od nowa serwer.
   Tabele w `api/kreator.php` muszą zgadzać się z `js/rdzen/eote.js`.
@@ -53,6 +53,22 @@ No people, no text, no logos, no frame. 16:9, 1920 x 1080.
 
 Strój bez plansz (sam model): wpis w `STROJE` w `plynne.js` i w `TYLKO_MODEL` na początku `kreator.js`. Peleryna to pole `peleryna` (barwa)
 w `STROJE`, opcjonalnie `lamowka` i `ksztalt` [długość, o ile krótsza na rogach]; `damski: 1` daje węższe barki i szersze biodra.
+
+## Konsola MG
+
+Ten sam kreator działa w panelu MG: Generator postaci, „Otwórz kreator” (wybrana karta gracza albo NPC) i „Nowy NPC w kreatorze”. Otwiera się
+`kreator/index.html?mg=1` w ramce; `gm/generator.js` przekazuje kartę przez `postMessage` i zapisuje wynik zwykłym `mg_eote_zapisz`. Broń, sprzęt,
+historia i notatki zostają w formularzu. Gracz ma tam PD zdobyte i stopień we Flocie, a zasady tylko podpowiadają. NPC (sługus, rywal, nemezis)
+nie ma rachunku PD, ma za to szablony i losowanie. Droid, Gand i Wookiee nie mają głów, więc zostają w formularzu.
+
+**Reset postaci** (Konta): MG podaje PD zdobyte i stopień, gracz dostaje kreator i sam rozdaje punkty oraz wybiera awatar. Do zatwierdzenia działa dawna karta.
+
+## Postać doświadczona
+
+Karta z PD zdobytymi w grze (`pd.zdobyte` > 0) ma w kreatorze całą pulę: startowe z gatunku + zobowiązanie + zdobyte. Kupuje rangi do 5
+(5 × ranga, spoza zawodu +5), talenty wszystkich poziomów (5 × poziom za rangę) i do pięciu specjalizacji. Cechy podnosi tylko PD startowe,
+„Poświęcenie” wpisuje MG. Karierę Floty ma tylko karta, w której już jest, ze stopniem od MG. Serwer bierze PD i stopień ze swojej karty, nie z przeglądarki.
+Takiej postaci nie wystawiamy na wyprawy, bo kurier zabiera tylko świeże. Tabele: `api/kreator.php`, muszą zgadzać się z `js/rdzen/eote.js`.
 
 ## Stroje premium
 

@@ -53,6 +53,30 @@ export async function panelGeneratora(kontener) {
     r.uwagi.length ? h('ul.gen-uwagi', r.uwagi.map((u) => h('li', u))) : h('div.slaby', 'Zgodnie z zasadami tworzenia postaci.'));
   }
 
+  // Ten sam kreator, którego używają gracze (kreator/index.html?mg=1): wygląd na podeście, cechy, umiejętności i talenty.
+  // Dostaje bieżącą kartę, a po „Zapisz” oddaje ją tutaj. Broń, sprzęt, historia i notatki zostają w formularzu.
+  const BEZ_GLOW = ['droid', 'gand', 'wookiee'];           // gatunki bez namalowanych głów
+  function otworzKreator() {
+    wyczysc(info);
+    if (BEZ_GLOW.includes(e.gatunek)) { info.append(msg(`${E.GATUNKI[e.gatunek].nazwa}: kreator nie ma jeszcze głów tego gatunku. Tę kartę uzupełnij w formularzu poniżej.`)); return; }
+    const ramka = h('iframe', { title: 'Kreator postaci', src: new URL('../kreator/index.html?mg=1', import.meta.url).href,
+      style: 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1000;background:#0b0d10' });
+    const zamknij = () => { removeEventListener('message', sluchaj); ramka.remove(); };
+    const sluchaj = async (z) => {
+      if (z.source !== ramka.contentWindow || z.origin !== location.origin || z.data?.zrodlo !== 'kreator') return;
+      if (z.data.typ === 'gotowy') ramka.contentWindow.postMessage({ typ: 'karta', karta: kopia(e), gracz: cel.startsWith('u:') }, location.origin);
+      if (z.data.typ === 'zamknij') zamknij();
+      if (z.data.typ !== 'zapisz') return;
+      const { karta, wyglad } = z.data;
+      for (const u of Object.values(karta.umiejetnosci || {})) delete u.kup;      // pomocnicza liczba kreatora
+      e = { ...e, ...karta, awatar: wyglad, wyglad: { ...e.wyglad, plec: wyglad.plec === 'k' ? 'kobieta' : 'mężczyzna' } };
+      if (e.kariera !== 'kadet') delete e.poziom_kariery;
+      zamknij(); przebuduj(); await zapisz(false);
+    };
+    addEventListener('message', sluchaj);
+    document.body.append(ramka);
+  }
+
   // Pola powiązane z kartą: zmiana zapisuje wartość; „przebuduj” — gdy zmienia się układ formularza.
   const wiaz = (el, get, set, { liczba = false, przebudowa = false } = {}) => {
     if (el.type === 'checkbox') el.checked = !!get(); else el.value = get() ?? '';
@@ -328,9 +352,12 @@ export async function panelGeneratora(kontener) {
     h('div.karta', h('h2', 'Generator postaci (Edge of the Empire)'),
       h('div.rzad',
         h('div', { style: 'flex:2;min-width:240px' }, pole('Karta', wyborCelu)),
-        btn('Zapisz', () => zapisz(false), '.glowny'),
+        btn('Otwórz kreator', otworzKreator, '.glowny'),
+        btn('Nowy NPC w kreatorze', () => { wyborCelu.value = cel = ''; e = E.nowaKarta('rywal'); e.imie = E.losujImie(e.gatunek); przebuduj(); otworzKreator(); }),
+        btn('Zapisz', () => zapisz(false)),
         btn('Zapisz jako nowy NPC', () => zapisz(true)),
         btn('Wyczyść', () => { e = E.nowaKarta(cel.startsWith('u:') ? 'gracz' : 'rywal'); przebuduj(); })),
+      h('p.slaby', 'Kreator to ten sam podest, na którym gracze tworzą postacie: wygląd, cechy, umiejętności i talenty, a dla gracza także PD i stopień. Broń, sprzęt i historię wpiszesz w formularzu poniżej.'),
       h('p.slaby', 'Gracz widzi swoje CV w Karcie postaci (bez notatek MG). CV graczy i NPC zapisują się w SQL; przed pierwszym zapisem zaimportuj api/migracje/042_karty_eote_sql.sql.'),
       importEksport(),
       panelPD(),

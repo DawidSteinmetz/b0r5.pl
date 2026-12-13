@@ -4,12 +4,15 @@
 //   GET  api/?a=kreator_stan                          czy gracz może tworzyć postać, skąd jest obecna karta i jej wygląd
 //   POST api/?a=kreator_zapisz {karta, wyglad}        zatwierdzenie postaci: karta EotE konta i awatar
 //   POST api/?a=mg_stroj_ustaw {id, stroj, ma}        (MG) daje albo odbiera graczowi strój premium
-//   POST api/?a=mg_kreator_otworz {id, otwarty}       (MG) oddaje istniejącą kartę do kreatora albo cofa tę zgodę
+//   POST api/?a=mg_kreator_otworz {id, otwarty, pd?, stopien?, czysc?}   (MG) oddaje kartę do kreatora albo cofa tę zgodę. pd: PD zdobyte,
+//                                                     stopien: 0–5 we Flocie (null: poza Flotą), czysc: gracz rozdaje punkty od zera
 //
 // Postać to zwykła karta EotE konta (eote_cv_*, ta sama, którą MG widzi w generatorze) z dwoma dodatkowymi polami:
 //   awatar:  { plec, glowa, gora, dol, caly, skora } — nazwy ze spisu assets/postacie/spis.js
-//   kreator: { zapisano, otwarty } — jest tylko w karcie, która przeszła przez kreator albo którą MG do niego oddał
+//   kreator: { zapisano, otwarty, otwarto, czysc } — jest tylko w karcie, która przeszła przez kreator albo którą MG do niego oddał
 // Konto bez karty to nowy gracz: może stworzyć postać raz. Karta od MG zostaje kartą od MG, bez awatara, dopóki MG jej nie odda.
+// Postać doświadczona (PD zdobyte > 0) kupuje w kreatorze także rangi do 5, talenty wszystkich poziomów i dodatkowe specjalizacje.
+// Cechy podnosi tylko PD startowe, jak w zasadach EotE. Karierę Floty ma tylko karta, w której już jest, ze stopniem od MG.
 // Liczby są te same co w js/rdzen/eote.js. Przeglądarce nie wierzymy: rangi, koszty i limity liczymy tu od nowa.
 
 declare(strict_types=1);
@@ -47,20 +50,57 @@ const KREATOR_SPECJALIZACJE = [
     'zlodziej' => ['komputery', 'kretactwo', 'skradanie', 'czujnosc'], 'mechanik' => ['bijatyka', 'mechanika', 'pilotaz_kosm', 'kretactwo'],
     'technik_wyjety' => ['w_edukacja', 'w_polswiatek', 'mechanika', 'ulica'], 'haker' => ['komputery', 'w_edukacja', 'w_polswiatek', 'skradanie'],
 ];
+// Kariera Floty (kadet w js/rdzen/eote.js): podstawa i to, co dokłada każdy stopień, od Kadeta do Kapitana.
+const KREATOR_FLOTA = ['przywodztwo', 'dyscyplina', 'opanowanie', 'negocjacje', 'w_jadro', 'w_edukacja', 'astronawigacja', 'czujnosc'];
+const KREATOR_FLOTA_STOPNIE = [[[], ['mowca']], [['komputery'], []], [['artyleria'], ['oficer_pokladowy']], [['percepcja'], []], [['zastraszanie'], []], [['w_rubieze'], ['dowodca']]];
+const KREATOR_FLOTA_SPECJALIZACJE = [
+    'mowca' => ['urok', 'zastraszanie', 'percepcja', 'komputery'], 'oficer_pokladowy' => ['artyleria', 'komputery', 'pilotaz_kosm', 'mechanika'],
+    'dowodca' => ['przywodztwo', 'zastraszanie', 'opanowanie', 'w_rubieze'],
+];
+const KREATOR_RANGA_DOSWIADCZONA = 5;  // umiejętności i talenty postaci z PD zdobytymi w grze
+const KREATOR_SPECJALIZACJI_MAKS = 5;
+const KREATOR_PD_MAKS = 5000;
 const KREATOR_Z_KARIERY = 4;           // darmowe rangi z ośmiu umiejętności kariery
 const KREATOR_ZE_SPECJALIZACJI = 2;    // i z czterech umiejętności specjalizacji
 const KREATOR_RANGA_MAKS = 2;          // przy tworzeniu postaci; wyższe rangi przychodzą dopiero w grze
 const KREATOR_TALENTY = ['Zahartowany', 'Hart', 'Błyskawiczna reakcja', 'Szybkie dobycie', 'Przekonujący', 'Tropiciel', 'Kartograf galaktyki',
     'Człowiek z ulicy', 'Twardy w negocjacjach', 'Solidne naprawy', 'Chirurg', 'Mocne ciosy', 'Drugi oddech', 'Zręczny pilot', 'Łamacz szyfrów',
     'Natchniona przemowa', 'Głos dowodzenia', 'Autorytet'];    // pierwszy rząd, 5 PD każdy
+const KREATOR_TALENTY_DALSZE = ['Gadżeciarz z warsztatu' => 2, 'Unik' => 2, 'Z bliska' => 2, 'Kontakty czarnego rynku' => 2, 'Zawsze gotów' => 2, 'Postawa obronna' => 2,
+    'Nieugięty' => 2, 'Oficer pokładowy' => 2, 'Dowódca polowy' => 2, 'Przewidujący' => 3, 'Precyzyjny strzał' => 3, 'Zgrana załoga' => 3, 'Wytrzymały' => 4,
+    'Zabójcza celność' => 4, 'Mistrz pancerza' => 4, 'Taktyk floty' => 4, 'Mistrz retoryki' => 5];      // poziom; tylko postać doświadczona. „Poświęcenie” wpisuje MG.
+const KREATOR_TALENTY_RAZ = ['Szybkie dobycie', 'Natchniona przemowa', 'Zawsze gotów', 'Dowódca polowy', 'Zabójcza celność', 'Mistrz pancerza', 'Taktyk floty', 'Mistrz retoryki'];
 const KREATOR_ZOBOWIAZANIA = ['Uzależnienie', 'Zdrada', 'Szantaż', 'Nagroda za głowę', 'Przestępstwo', 'Dług', 'Służba', 'Rodzina', 'Przysługa', 'Przysięga', 'Obsesja', 'Odpowiedzialność'];
 const KREATOR_MOTYWACJE = ['Ambicja' => ['Bogactwo', 'Sława', 'Wolność', 'Wiedza', 'Władza', 'Status'],
     'Sprawa' => ['Wolność od Imperium', 'Ochrona słabych', 'Zemsta', 'Sprawiedliwość', 'Wiara', 'Ład i porządek'],
     'Więź' => ['Rodzina', 'Przyjaciel', 'Ukochana osoba', 'Mentor', 'Załoga', 'Rywal']];
 
-// Karta z kreatora po sprawdzeniu zasad. Zwraca samą część, którą ustala gracz; błąd zasad kończy żądanie wyjaśnieniem.
-function kreator_karta($k): array
+function kreator_pd_zdobyte(?array $karta): int
 {
+    return max(0, (int) ($karta['pd']['zdobyte'] ?? 0));
+}
+
+// Stopień we Flocie zapisany w karcie: 0 (Kadet) do 5 (Kapitan), null poza Flotą. Dawne klucze karier jak w KARIERY_ZASTEPCZE (eote.js).
+function kreator_stopien(?array $karta): ?int
+{
+    $dawne = ['kadet' => 0, 'mlodszy_oficer' => 2, 'oficer' => 5][$karta['kariera'] ?? ''] ?? null;
+    return $dawne === null ? null : max(0, min(5, (int) ($karta['poziom_kariery'] ?? $dawne)));
+}
+
+// Pola świeżej karty, których gracz nie ustala: jak nowaKarta() w js/rdzen/eote.js.
+function kreator_podstawa(): array
+{
+    return ['grupa' => 3, 'pd' => ['zdobyte' => 0], 'kredyty' => 500, 'bronie' => [],
+        'pancerz' => ['nazwa' => 'Ciężkie ubranie', 'pancerz' => 1, 'obrona' => 0], 'ekwipunek' => '', 'planeta' => '',
+        'historia' => ['pochodzenie' => '', 'historia' => '', 'charakter' => '', 'cele' => '', 'kontakty' => ''], 'notatki_mg' => ''];
+}
+
+// Karta z kreatora po sprawdzeniu zasad. Zwraca samą część, którą ustala gracz; błąd zasad kończy żądanie wyjaśnieniem.
+// $stara: karta oddana do kreatora. Z niej (nigdy z przeglądarki) pochodzą PD zdobyte, PD za zobowiązanie i stopień we Flocie.
+function kreator_karta($k, ?array $stara = null): array
+{
+    $zdobyte = kreator_pd_zdobyte($stara);
+    $stopien = kreator_stopien($stara);
     if (!is_array($k)) blad('Brak karty postaci.');
     $klucz = static fn($v): string => is_string($v) ? $v : '';
     $tab = static fn($v): array => is_array($v) ? $v : [];
@@ -70,26 +110,48 @@ function kreator_karta($k): array
     $g = KREATOR_GATUNKI[$gatunek] ?? null;
     if (!$g) blad('Tego gatunku nie ma w kreatorze.');
     $kariera = $klucz($k['kariera'] ?? '');
-    if (!isset(KREATOR_KARIERY[$kariera])) blad('Nieznana kariera.');
-    [$zKariery, $specjalizacje] = KREATOR_KARIERY[$kariera];
-    $spec = $klucz($tab($k['specjalizacje'] ?? null)[0] ?? '');
+    $flota = $kariera === 'kadet' && $stopien !== null;
+    if (!$flota && !isset(KREATOR_KARIERY[$kariera])) blad('Nieznana kariera.');
+    if ($flota) {
+        $zKariery = KREATOR_FLOTA;
+        $specjalizacje = [];
+        foreach (array_slice(KREATOR_FLOTA_STOPNIE, 0, $stopien + 1) as [$u, $s]) {
+            $zKariery = array_merge($zKariery, $u);
+            $specjalizacje = array_merge($specjalizacje, $s);
+        }
+    } else [$zKariery, $specjalizacje] = KREATOR_KARIERY[$kariera];
+    $wszystkieSpec = KREATOR_SPECJALIZACJE + ($flota ? array_intersect_key(KREATOR_FLOTA_SPECJALIZACJE, array_flip($specjalizacje)) : []);
+    $specy = array_values(array_unique(array_filter(array_map($klucz, array_values($tab($k['specjalizacje'] ?? null))))));
+    if (!$zdobyte) $specy = array_slice($specy, 0, 1);
+    $spec = $specy[0] ?? '';
     if (!in_array($spec, $specjalizacje, true)) blad('Ta specjalizacja nie należy do wybranej kariery.');
-    $zeSpec = KREATOR_SPECJALIZACJE[$spec];
-
+    if (count($specy) > KREATOR_SPECJALIZACJI_MAKS) blad('Najwyżej ' . KREATOR_SPECJALIZACJI_MAKS . ' specjalizacji.');
     $wydane = 0;
+    $zawodowe = $zKariery;                  // umiejętności zawodu: tańsze rangi
+    foreach ($specy as $i => $s) {
+        if (!isset($wszystkieSpec[$s])) blad('Nieznana specjalizacja.');
+        $zawodowe = array_merge($zawodowe, $wszystkieSpec[$s]);
+        if ($i) $wydane += 10 * ($i + 1) + (in_array($s, $specjalizacje, true) ? 0 : 10);
+    }
+    $zeSpec = $wszystkieSpec[$spec];
+
+    $start = $g['pd'] + max(0, (int) ($stara['zobowiazanie']['dodatki']['pd'] ?? 0));
+    $wydaneCechy = 0;
     $cechy = [];
     foreach (KREATOR_CECHY as $i => $c) {
         $v = (int) ($tab($k['cechy'] ?? null)[$c] ?? 0);
         if ($v < $g['cechy'][$i] || $v > 5) blad('Cechy: od wartości startowej gatunku do 5.');
-        for ($n = $g['cechy'][$i] + 1; $n <= $v; $n++) $wydane += 10 * $n;
+        for ($n = $g['cechy'][$i] + 1; $n <= $v; $n++) $wydaneCechy += 10 * $n;
         $cechy[$c] = $v;
     }
+    if ($wydaneCechy > $start) blad("Cechy podnosi tylko {$start} PD startowych, a wydano na nie {$wydaneCechy}.");
+    $wydane += $wydaneCechy;
 
     $um = [];
     $ile = ['wK' => 0, 'wS' => 0, 'wD' => 0, 'wG' => 0];
     foreach (KREATOR_UMIEJETNOSCI as $n) {
         $z = $tab($tab($k['umiejetnosci'] ?? null)[$n] ?? null);
-        $wolno = ['wK' => in_array($n, $zKariery, true), 'wS' => in_array($n, $zeSpec, true), 'wD' => !in_array($n, $zKariery, true) && !in_array($n, $zeSpec, true), 'wG' => in_array($n, $g['wybor'], true)];
+        $wolno = ['wK' => in_array($n, $zKariery, true), 'wS' => in_array($n, $zeSpec, true), 'wD' => !in_array($n, $zawodowe, true), 'wG' => in_array($n, $g['wybor'], true)];
         $u = [];
         $ranga = $g['stala'] === $n ? 1 : 0;
         foreach ($wolno as $f => $moze) {
@@ -100,6 +162,11 @@ function kreator_karta($k): array
             $ranga++;
         }
         if ($ranga > KREATOR_RANGA_MAKS) blad('Na start umiejętność może mieć najwyżej rangę ' . KREATOR_RANGA_MAKS . '.');
+        if ($zdobyte) {                     // rangi kupione ponad darmowe
+            $cel = max($ranga, (int) ($z['ranga'] ?? 0));
+            if ($cel > KREATOR_RANGA_DOSWIADCZONA) blad('Umiejętność może mieć najwyżej rangę ' . KREATOR_RANGA_DOSWIADCZONA . '.');
+            while ($ranga < $cel) $wydane += 5 * ++$ranga + (in_array($n, $zawodowe, true) ? 0 : 5);
+        }
         if ($ranga) $um[$n] = ['ranga' => $ranga] + $u;
     }
     if ($ile['wK'] !== KREATOR_Z_KARIERY || $ile['wS'] !== KREATOR_ZE_SPECJALIZACJI || $ile['wD'] !== $g['dowolne'] || $ile['wG'] !== ($g['wybor'] ? 1 : 0)) {
@@ -110,12 +177,18 @@ function kreator_karta($k): array
     if ($g['talent'] !== '') $talenty[$g['talent']] = ['nazwa' => $g['talent'], 'poziom' => 1, 'ranga' => 1, 'gatunku' => true];
     foreach ($tab($k['talenty'] ?? null) as $t) {
         $n = $klucz($tab($t)['nazwa'] ?? '');
-        if (isset($talenty[$n])) continue;
-        if (!in_array($n, KREATOR_TALENTY, true)) blad('Tego talentu nie można wziąć na start.');
-        $talenty[$n] = ['nazwa' => $n, 'poziom' => 1, 'ranga' => 1];
-        $wydane += 5;
+        $r = $zdobyte ? max(1, (int) ($t['ranga'] ?? 1)) : 1;
+        if ($r > (in_array($n, KREATOR_TALENTY_RAZ, true) ? 1 : KREATOR_RANGA_DOSWIADCZONA)) blad("Za dużo rang talentu {$n}.");
+        $zGatunku = !empty($talenty[$n]['gatunku']);
+        if (isset($talenty[$n]) && !$zGatunku) continue;
+        $poziom = in_array($n, KREATOR_TALENTY, true) ? 1 : ($zdobyte ? (KREATOR_TALENTY_DALSZE[$n] ?? 0) : 0);
+        if (!$poziom) blad('Tego talentu nie można wziąć na start.');
+        if ($zGatunku && $r <= $talenty[$n]['ranga']) continue;
+        $wydane += 5 * $poziom * ($r - ($zGatunku ? 1 : 0));
+        $talenty[$n] = ['nazwa' => $n, 'poziom' => $poziom, 'ranga' => $r] + ($zGatunku ? ['gatunku' => true] : []);
     }
-    if ($wydane > $g['pd']) blad("Wydano {$wydane} PD, a ta postać ma na start {$g['pd']}.");
+    $pula = $start + $zdobyte;
+    if ($wydane > $pula) blad("Wydano {$wydane} PD, a ta postać ma {$pula}.");
 
     $zob = $klucz($tab($k['zobowiazanie'] ?? null)['typ'] ?? '');
     if (!in_array($zob, KREATOR_ZOBOWIAZANIA, true)) blad('Wybierz zobowiązanie.');
@@ -123,8 +196,8 @@ function kreator_karta($k): array
     $szczegol = $klucz($tab($k['motywacja'] ?? null)['szczegol'] ?? '');
     if (!in_array($szczegol, KREATOR_MOTYWACJE[$typ] ?? [], true)) blad('Wybierz motywację.');
 
-    return ['imie' => $imie, 'gatunek' => $gatunek, 'kariera' => $kariera, 'specjalizacje' => [$spec], 'cechy' => $cechy, 'umiejetnosci' => $um,
-        'talenty' => array_values($talenty), 'zobowiazanie' => ['typ' => $zob], 'motywacja' => ['typ' => $typ, 'szczegol' => $szczegol]];
+    return ['imie' => $imie, 'gatunek' => $gatunek, 'kariera' => $kariera, 'specjalizacje' => $specy, 'cechy' => $cechy, 'umiejetnosci' => $um,
+        'talenty' => array_values($talenty), 'zobowiazanie' => ['typ' => $zob], 'motywacja' => ['typ' => $typ, 'szczegol' => $szczegol]] + ($flota ? ['poziom_kariery' => $stopien] : []);
 }
 
 // Stroje premium: nosi je tylko gracz, któremu je przydzielono. Kod to nazwa z STROJE w js/rdzen/plynne.js, w kreator.js ma cechę premium.
@@ -203,12 +276,34 @@ function kreator_zrodlo_konta(string $uid, ?array $karta): string
 }
 
 // Oddaje kartę konta do kreatora. Woła to MG, a także wyprawy, gdy po śmierci postaci gracz ma stworzyć nową.
-function kreator_otworz(string $uid, bool $otwarty = true): bool
+// $reset (tylko MG): pd: PD zdobyte, stopien: 0–5 we Flocie albo null, czysc: kreator zaczyna od nierozdanych punktów. Bez karty powstaje nowa.
+function kreator_otworz(string $uid, bool $otwarty = true, ?array $reset = null, string $imie = ''): bool
 {
     $k = eote_gracz_odczytaj($uid);
-    if ($k === null) return false;             // bez karty kreator i tak jest otwarty
+    if ($k === null && $reset === null) return false;             // bez karty kreator i tak jest otwarty
+    $k ??= ['wersja' => 1, 'tryb' => 'gracz', 'imie' => $imie, 'gatunek' => 'czlowiek', 'kariera' => 'przemytnik', 'specjalizacje' => ['pilot'],
+        'cechy' => array_fill_keys(KREATOR_CECHY, 2), 'umiejetnosci' => [], 'talenty' => [],
+        'zobowiazanie' => ['typ' => 'Dług', 'wartosc' => 10, 'opis' => '', 'dodatki' => ['pd' => 0, 'kr' => 0]],
+        'motywacja' => ['typ' => 'Ambicja', 'szczegol' => 'Wolność', 'opis' => ''], 'wyglad' => ['wiek' => '', 'plec' => '', 'wzrost' => '', 'opis' => ''],
+        'pochodne' => ['rany' => null, 'wysilek' => null, 'pancerz' => null, 'obrona_w' => null, 'obrona_d' => null]] + kreator_podstawa();
     $z = is_array($k['kreator'] ?? null) ? $k['kreator'] : ['zapisano' => ''];
     $z['otwarty'] = $otwarty;
+    if ($otwarty) {
+        $z['otwarto'] = date('c', czas_teraz());      // nowy klucz szkicu: dawny szkic z przeglądarki nie wraca
+        $z['czysc'] = !empty($reset['czysc']);
+    }
+    if ($reset !== null) {
+        $k['pd'] = ['zdobyte' => $reset['pd']] + (array) ($k['pd'] ?? []);
+        if ($reset['stopien'] !== null) {
+            if (kreator_stopien($k) === null) $k['specjalizacje'] = ['mowca'];
+            $k['kariera'] = 'kadet';
+            $k['poziom_kariery'] = $reset['stopien'];
+        } elseif (kreator_stopien($k) !== null) {
+            $k['kariera'] = 'przemytnik';
+            $k['specjalizacje'] = ['pilot'];
+            unset($k['poziom_kariery']);
+        }
+    }
     $k['kreator'] = $z;
     eote_sql_zapisz('legacy_uid', $uid, $k);
     return true;
@@ -240,7 +335,9 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'moze' => !$mg && in_array($zrodlo, ['brak', 'otwarta'], true),
                 // Imię jest częścią innych zapisów (giełda, śledztwa), więc po pierwszym zatwierdzeniu zmienia je tylko MG.
                 'imie_stale' => $wzor !== null || !empty($u['postac_stala']),
-                'karta' => $wzor === null ? null : array_intersect_key($wzor, array_flip(['imie', 'gatunek', 'kariera', 'specjalizacje', 'cechy', 'umiejetnosci', 'talenty', 'zobowiazanie', 'motywacja'])),
+                'karta' => $wzor === null ? null : array_intersect_key($wzor, array_flip(['imie', 'gatunek', 'kariera', 'specjalizacje', 'cechy', 'umiejetnosci', 'talenty', 'zobowiazanie', 'motywacja', 'pd', 'poziom_kariery'])),
+                'czysc' => !empty($k['kreator']['czysc']),
+                'otwarto' => $zrodlo === 'otwarta' ? (string) ($k['kreator']['otwarto'] ?? '') : '',
                 'wyglad' => $wzor['awatar'] ?? null,
             ]);
 
@@ -252,16 +349,14 @@ function obsluz_kreator(string $akcja, bool $post): void
             $w = wejscie();
             $stara = eote_gracz_odczytaj($uid);
             if (!in_array(kreator_zrodlo_konta($uid, $stara), ['brak', 'otwarta'], true)) blad('Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.', 409);
-            $nowa = kreator_karta($w['karta'] ?? null);
+            $nowa = kreator_karta($w['karta'] ?? null, $stara);
             $awatar = kreator_awatar($w['wyglad'] ?? null);
             if (($odmowa = stroj_premium_odmowa($u, $awatar)) !== null) blad($odmowa, 403);
             if ($stara !== null) $nowa['imie'] = (string) ($stara['imie'] ?? '') ?: (string) $u['postac'];
             elseif (!empty($u['postac_stala']) || kreator_karta_glowna($uid) !== null) $nowa['imie'] = (string) $u['postac'];
             elseif (kreator_zajete_imie($nowa['imie'], $uid)) blad('Ktoś już nosi to imię. Wybierz inne.', 409);
             // Reszta karty: jak nowaKarta() w js/rdzen/eote.js. Przy karcie oddanej przez MG broń, sprzęt, kredyty, historia i notatki zostają.
-            $podstawa = $stara ?? ['grupa' => 3, 'pd' => ['zdobyte' => 0], 'kredyty' => 500, 'bronie' => [],
-                'pancerz' => ['nazwa' => 'Ciężkie ubranie', 'pancerz' => 1, 'obrona' => 0], 'ekwipunek' => '', 'planeta' => '',
-                'historia' => ['pochodzenie' => '', 'historia' => '', 'charakter' => '', 'cele' => '', 'kontakty' => ''], 'notatki_mg' => ''];
+            $podstawa = $stara ?? kreator_podstawa();
             $nowa['zobowiazanie'] += (array) ($stara['zobowiazanie'] ?? []) + ['wartosc' => 10, 'opis' => '', 'dodatki' => ['pd' => 0, 'kr' => 0]];
             $nowa['motywacja'] += ['opis' => ''];
             $karta = $nowa + [
@@ -269,7 +364,7 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'pochodne' => ['rany' => null, 'wysilek' => null, 'pancerz' => null, 'obrona_w' => null, 'obrona_d' => null],
                 'wyglad' => ['plec' => $awatar['plec'] === 'k' ? 'kobieta' : 'mężczyzna'] + (array) ($stara['wyglad'] ?? []) + ['wiek' => '', 'wzrost' => '', 'opis' => ''],
             ] + $podstawa;
-            unset($karta['poziom_kariery']);
+            if (!isset($nowa['poziom_kariery'])) unset($karta['poziom_kariery']);
             eote_sql_zapisz('legacy_uid', $uid, $karta);
             if ($stara === null && empty($u['postac_stala'])) {      // pierwsza postać nadaje kontu imię, wspólne dla wszystkich światów
                 $imie = $nowa['imie'];
@@ -281,8 +376,9 @@ function obsluz_kreator(string $akcja, bool $post): void
                 });
             }
             // Wyprawy (api/wyprawy.php) trzymają własną kopię postaci z ranami i plecakiem. Ich odmowa nie cofa karty.
+            // Kurier zabiera tylko świeże postacie, więc doświadczonej tam nie wystawiamy.
             $wyprawa = null;
-            if (instancja_kod() === null && function_exists('wyprawa_postac_wstaw') && wyprawy_dostepne()) {
+            if (!kreator_pd_zdobyte($stara) && instancja_kod() === null && function_exists('wyprawa_postac_wstaw') && wyprawy_dostepne()) {
                 try { $wyprawa = wyprawa_postac_wstaw($u, $karta, $awatar); }
                 catch (Throwable $ex) { $wyprawa = 'Wyprawy nie przyjęły jeszcze tej postaci. Daj znać MG.'; }
             }
@@ -311,8 +407,19 @@ function obsluz_kreator(string $akcja, bool $post): void
             if (!$post) blad('Zła metoda.', 405);
             wymagaj_mg();
             $uid = pole('id', 64);
-            if (!in_array($uid, array_column(uzytkownicy(), 'id'), true)) blad('Nie ma takiego gracza.', 404);
-            if (!kreator_otworz($uid, !empty(wejscie()['otwarty']))) blad('To konto nie ma jeszcze karty w tym świecie. Kartę od MG oddaj do kreatora w grze właściwej.');
+            $konto = null;
+            foreach (uzytkownicy() as $x) if ((string) $x['id'] === $uid) $konto = $x;
+            if ($konto === null || ($konto['rola'] ?? '') === 'mg') blad('Nie ma takiego gracza.', 404);
+            $w = wejscie();
+            $reset = null;
+            if (!empty($w['otwarty']) && array_key_exists('pd', $w)) {
+                $pd = filter_var($w['pd'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => KREATOR_PD_MAKS]]);
+                if ($pd === false) blad('PD zdobyte: liczba od 0 do ' . KREATOR_PD_MAKS . '.');
+                $stopien = $w['stopien'] ?? null;
+                if ($stopien !== null && !in_array($stopien, [0, 1, 2, 3, 4, 5], true)) blad('Nie ma takiego stopnia we Flocie.');
+                $reset = ['pd' => $pd, 'stopien' => $stopien, 'czysc' => !empty($w['czysc'])];
+            }
+            if (!kreator_otworz($uid, !empty($w['otwarty']), $reset, (string) ($konto['postac'] ?? ''))) blad('To konto nie ma jeszcze karty w tym świecie. Kartę od MG oddaj do kreatora w grze właściwej.');
             odpowiedz(['ok' => true]);
     }
 }

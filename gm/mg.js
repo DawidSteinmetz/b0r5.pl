@@ -9,6 +9,7 @@ import { panelArchiwumCen } from './archiwum.js';
 import { panelWyczynow } from './wyczyny.js';
 import { panelWidocznosci } from './widocznosc.js';
 import { panelGeneratora } from './generator.js';
+import { KARIERY, karieraPostaci, normalizujKarte, rachunekPD } from '../js/rdzen/eote.js';
 import { panelGrafik } from './grafiki.js';
 import { panelPlanet } from './planety.js';
 import { panelStatkow } from './statki.js';
@@ -505,6 +506,28 @@ async function konta(edytowany = null) {
       h('div.slaby', kroki.map(([ok, t]) => `${ok ? '✓' : '○'} ${t}`).join(' · ')));
   };
 
+  // Reset postaci: MG ustawia pulę PD i stopień, a gracz sam rozdaje punkty i wybiera awatar (api/kreator.php → mg_kreator_otworz).
+  async function resetPostaci(x) {
+    const { eote } = await api('mg_eote', undefined, { uid: x.id });
+    const k = eote ? normalizujKarte(eote) : null;
+    let pd = Number(k?.pd?.zdobyte || 0);
+    try { const r = k && rachunekPD(k); if (r) pd = Math.max(pd, r.wydane - r.start - r.dodatkowe); } catch { /* uszkodzona karta: zostaje zapisana liczba */ }
+    const ile = h('input', { type: 'number', min: 0, max: 5000, value: String(pd) });
+    const stopien = h('select', h('option', { value: '' }, 'poza Flotą'),
+      KARIERY.kadet.poziomy.map((p, i) => h('option', { value: String(i), selected: k?.kariera === 'kadet' && karieraPostaci(k).poziom === i }, p.nazwa)));
+    const czysc = h('input', { type: 'checkbox', checked: true, style: 'width:auto' });
+    const okno = h('div.karta.reset-postaci', h('h2', `Reset postaci: ${x.postac} (${x.login})`),
+      h('p.slaby', 'Gracz dostanie kreator: rozda punkty od nowa i wybierze wygląd. Imię, broń, sprzęt, kredyty i historia zostaną. Do zatwierdzenia działa dotychczasowa karta.'),
+      h('div.siatka', pole('PD zdobyte w grze (startowe dolicza gatunek)', ile), pole('Stopień we Flocie', stopien), h('label', h('span', czysc, ' Zacznij od nierozdanych punktów'))),
+      h('div.rzad', btn('Oddaj do kreatora', bezpiecznie(async () => {
+        await api('mg_kreator_otworz', { id: x.id, otwarty: true, pd: Math.trunc(Number(ile.value) || 0), stopien: stopien.value === '' ? null : Number(stopien.value), czysc: czysc.checked });
+        wyczysc(glowna); await konta();
+        glowna.prepend(msg(`${x.postac} może teraz ułożyć postać w aplikacji „Kreator postaci”.`, 'ok'));
+      }), '.glowny'), btn('Anuluj', () => okno.remove())));
+    glowna.querySelector('.reset-postaci')?.remove();
+    glowna.prepend(okno); okno.scrollIntoView({ block: 'nearest' }); ile.focus();
+  }
+
   glowna.append(
     h('div.karta', h('h2', e.id ? `Edycja: ${e.login}` : 'Nowe konto gracza'),
       nowe ? h('p.slaby', 'Dodaj gracza: login, postać i frakcja wystarczą. Z zaproszeniem dostaniesz jednorazowy kod — gracz wpisze go przy pierwszym wejściu, sam ustawi hasło i stworzy postać w kreatorze. Jeśli chcesz przygotować postać sam, zapisz mu kartę w Generatorze postaci, zanim wejdzie.') : null,
@@ -539,10 +562,9 @@ async function konta(edytowany = null) {
               wyczysc(glowna); await konta();
               glowna.prepend(kartaZaproszenia(x.login, r.kod, r.wazne_do));
             })) : null,
-            ['mg', 'kreator', 'otwarta'].includes(x.gotowosc?.postac) ? btn(x.gotowosc.postac === 'otwarta' ? 'Zamknij kreator' : 'Oddaj do kreatora', bezpiecznie(async () => {
-              const otwarty = x.gotowosc.postac !== 'otwarta';
-              if (otwarty && !confirm(`Pozwolić graczowi ${x.login} stworzyć postać od nowa w kreatorze? Po zatwierdzeniu zmienią się gatunek, kariera, cechy, umiejętności, talenty i wygląd. Imię, broń, sprzęt i historia zostaną.`)) return;
-              await api('mg_kreator_otworz', { id: x.id, otwarty });
+            x.gotowosc?.postac ? btn('Reset postaci', bezpiecznie(() => resetPostaci(x))) : null,
+            x.gotowosc?.postac === 'otwarta' ? btn('Zamknij kreator', bezpiecznie(async () => {
+              await api('mg_kreator_otworz', { id: x.id, otwarty: false });
               wyczysc(glowna); await konta();
             })) : null,
             x.gotowosc?.stroje ? h('details', h('summary', `Stroje premium (${x.gotowosc.stroje.filter((s) => s.ma).length})`),

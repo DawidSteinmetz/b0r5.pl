@@ -19,7 +19,7 @@ async function narysuj(a) {
   try {
     for (const koniec = performance.now() + 15000; performance.now() < koniec; await czekaj(80)) {      // plansze i siatki dochodzą z sieci i z wątku
       const maGlowe = P.spis[a.caly]?.glowa || P.obraz(glowa, 'glowa') || P.obraz(glowa, 'glowy'); if (!maGlowe) continue;
-      if (model) { if (!plynny.gotowy(stroj)) continue; plynny.rysuj(g, W / 2, STOPY, WZROST, stroj, { ...o, z: plynny.ruchPozy({}, 'stoi', 0, 0), kat: Math.PI * 0.6, t: 1 }); return cv; }
+      if (model) { if (!plynny.gotowy(stroj) || !plynny.glowaGotowa(o)) continue; plynny.rysuj(g, W / 2, STOPY, WZROST, stroj, { ...o, z: plynny.ruchPozy({}, 'stoi', 0, 0), kat: Math.PI * 0.75, t: 1 }); return cv; }
       if (!stroj.split('+').every((n) => P.spis[n])) return null;                                        // strój tylko z modelu, a WebGL 2 nie ma
       if (P.rysuj(g, W / 2, STOPY, WZROST, stroj, { ...o, poza: 'stoi', kat: Math.PI * 0.5, t: 1, klatka: 0, bezCienia: true })) { cv.kadr = 400; return cv; }      // plansze mają mało pikseli, więc portret bierze szerszy kadr
     }

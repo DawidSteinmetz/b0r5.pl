@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nowa postać</title>
+<link rel="stylesheet" href="kreator.css">
+</head>
+<body>
+<main id="kreator">
+  <section id="scena" aria-label="Podgląd postaci">
+    <canvas id="plotno"></canvas>
+    <div id="ster">
+      <div class="rzad">
+        <button type="button" data-a="obrot" data-v="-1" aria-label="Obróć w lewo" title="Obróć w lewo (strzałka)"><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+        <div id="pozy" role="group" aria-label="Poza"></div>
+        <button type="button" data-a="obrot" data-v="1" aria-label="Obróć w prawo" title="Obróć w prawo (strzałka)"><svg viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <section id="wyglad" class="panel" aria-label="Wygląd"></section>
+  <section id="karta" class="panel" aria-label="Karta postaci"></section>
+</main>
+<div id="wiesc" role="status" aria-live="polite" hidden></div>
+<script src="../js/rdzen/postacie.js"></script>
+<script src="../assets/postacie/spis.js"></script>
+<script type="module" src="kreator.js"></script>
+</body>
+</html>

@@ -398,7 +398,7 @@ function rysujKucajacego(g, x, y, s, st, nazwa, glowa) {
 // arkusz we wszystkich pozach, które ma na planszach. Reszta idzie po staremu, więc stroje można przenosić po jednym.
 const POZA_AKT = { skrzyzowane: 'skrzyzowane', biodra: 'biodra', kuca: 'kuca', nasluch: 'nasluch', skok: 'skok', rozmawia: 'rozmawia', gra: 'siedzi_stol', pisze: 'siedzi_stol', pije: 'siedzi_pije', rozdaje: 'blat', barman: 'blat', automat: 'siega' };
 const POZA_SIAD = { gra: 'siedzi_stol', pisze: 'siedzi_stol', automat: 'siedzi_stol', rozdaje: 'siedzi_stol', pije: 'siedzi_pije' };
-const TWARZE_PLCI = { m: [1, 2, 3, 7], k: [4, 5, 6] };           // wiersze planszy glowy_ludzie: 4–6 to długie włosy
+const TWARZE_PLCI = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };        // wiersze planszy glowy_ludzie: 4–6 to długie włosy
 // Twarz człowieka: wiersz tej planszy albo osoba z własną planszą „Głowa” (POSTACIE.osoby), wybrane stałym numerem postaci.
 function twarz(st) {
   const tw = TWARZE_PLCI[st.k?.plec]; if (!tw) return { wariant: st.wariant || 0 };

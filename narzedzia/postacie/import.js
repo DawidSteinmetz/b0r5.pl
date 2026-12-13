@@ -194,7 +194,7 @@ globalThis.IMPORT = (() => {
     for (const [n, q] of pola.entries()) if (ma(q) && wz[n] && !zlane.has(n)) kand.push((wz[n][3] - wz[n][1]) / Math.max(1, q.y1 - q.y0));
     const skala = kand.length ? mediana(kand) : 1; if (skala < 0.6 || skala > 1.7) uwagi.push(['skala', `Postacie mają wysokość ${Math.round(100 / skala)}% wzorca. Przeskalowane, ale mogą być nieostre albo przycięte.`]);
 
-    const wynik = plotno(SZER, WYS), o = wynik.getContext('2d'), glowy = new Array(pola.length * 3).fill(0), gotowe = new Set(); o.imageSmoothingQuality = 'high';
+    const ksztalt = rodzaj === 'glowa' ? maski.glowa : null, wynik = plotno(SZER, WYS), o = wynik.getContext('2d'), glowy = new Array(pola.length * 3).fill(0), gotowe = new Set(); o.imageSmoothingQuality = 'high';
     for (const [n, q] of pola.entries()) {
       const m = wz[n], kx = (n % pl.kol) * R, ky = Math.floor(n / pl.kol) * R;
       if (!ma(q)) { if (m && ky < DOL) uwagi.push(['brak', `${opis(n)}: brak postaci.`, n]); continue; }
@@ -216,8 +216,9 @@ globalThis.IMPORT = (() => {
       // Głowy: czubek na czubku wzorca, bo generator ucina szyję na różnej wysokości.
       // Stopy na linii wzorca; w poziomie środek ciężkości na środek ciężkości wzorca. Śmigacz wisi w powietrzu: środek na środek,
       // żeby maszyna innej długości niż wzorzec nie skakała przy skręcie.
-      const dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj.startsWith('glow') ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
-      o.save(); o.beginPath(); o.rect(kx, ky, R, R); o.clip(); o.drawImage(t, dx, dy, w * skala, h * skala); o.restore(); gotowe.add(n);
+      let dx = kx + m[4] - (q.sx / q.ile - q.x0 + 1.5) * skala, dy = rodzaj === 'pojazd' ? ky + (m[1] + m[3]) / 2 - h * skala / 2 : rodzaj.startsWith('glow') ? ky + m[1] - skala : ky + m[3] + 1 - (h - 1) * skala;
+      if (ksztalt) { const [sx, sy] = doKsztaltu(ksztalt, p, czyje, n, kx, ky, R); dx = q.x0 - 1 + sx; dy = q.y0 - 1 + sy; }      // głowa do pozy: skala i miejsce z wzoru
+      const sk = ksztalt ? 1 : skala; o.save(); o.beginPath(); o.rect(kx, ky, R, R); o.clip(); o.drawImage(t, dx, dy, w * sk, h * sk); o.restore(); gotowe.add(n);
       if (dx + 3 < kx || dy + 3 < ky || dx + w * skala > kx + R + 3) uwagi.push(['przycięte', `${opis(n)}: wystaje poza pole, brzeg przycięty.`, n]);
       const wys = (rodzaj === 'pojazd' ? Math.max(q.y1 - q.y0, q.x1 - q.x0) : q.y1 - q.y0) * skala / Math.max(1, m[3] - m[1], rodzaj === 'pojazd' ? m[2] - m[0] : 0); if (!zlane.has(n) && (wys < (rodzaj === 'pojazd' ? 0.55 : 0.72) || wys > 1.35)) uwagi.push(['poza', `${opis(n)}: wielkość ${Math.round(wys * 100)}% wzorca, sprawdź pozę.`, n]);
       if (!pelna) {
@@ -232,7 +233,47 @@ globalThis.IMPORT = (() => {
       for (let i = 0; i < 3; i++) glowy[n * 3 + i] = glowy[z * 3 + i];
     }
     const pozy = new Map(); for (const [n, m] of wz.entries()) if (m) { const z = opisPozy(rodzaj, n); if (z) { const s = pozy.get(z) || [0, 0]; s[1]++; if (gotowe.has(n)) s[0]++; pozy.set(z, s); } }
+    if (!pelna && !rodzaj.startsWith('glow') && rodzaj !== 'pojazd') bezObwodki(wynik, glowy, pl);
+    if (ksztalt) return { plansza: zBezSzyi(wynik, ksztalt, pl), g: null, uwagi, pozy: new Map(), skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
     return { plansza: wynik, g: !pelna && !rodzaj.startsWith('glow') && rodzaj !== 'pojazd' ? glowy.map((v) => Math.round(v * 10) / 10) : null, uwagi, pozy, skala, pola: gotowe.size, razem: wz.filter(Boolean).length };
+  }
+
+  // Cienkie kreski po obwódce wyciętej kuli: przy jej brzegu znika wszystko, co ma najwyżej dwa piksele grubości.
+  function bezObwodki(c, g, pl) {
+    const R = pl.pole, o = c.getContext('2d', { willReadFrequently: true });
+    for (let n = 0; n * 3 < g.length; n++) {
+      const r = g[n * 3 + 2]; if (!r) continue;
+      const X0 = (n % pl.kol) * R, Y0 = Math.floor(n / pl.kol) * R, d = o.getImageData(X0, Y0, R, R), p = d.data, a = new Uint8Array(R * R); for (let i = 0; i < a.length; i++) a[i] = p[i * 4 + 3];
+      for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) {
+        const od = Math.hypot(x - g[n * 3], y - g[n * 3 + 1]) - r; if (!a[y * R + x] || od < -4 || od > 7) continue;
+        let ile = 0; for (let b = -2; b <= 2; b++) for (let q = -2; q <= 2; q++) if (x + q >= 0 && x + q < R && y + b >= 0 && y + b < R && a[(y + b) * R + x + q] > 60) ile++;
+        if (ile < 11) p[(y * R + x) * 4 + 3] = 0;
+      }
+      o.putImageData(d, X0, Y0);
+    }
+  }
+
+  // ---------- Głowa jednej osoby ----------
+  // Przesunięcie, przy którym narysowana głowa najlepiej pokrywa się z wzorem (maska: 1 głowa, 2 szyja).
+  function doKsztaltu(ks, p, czyje, n, kx, ky, R) {
+    let naj = [0, 0], m = -1e9;
+    for (let sy = -10; sy <= 10; sy++) for (let sx = -10; sx <= 10; sx++) {
+      let s = -(sx * sx + sy * sy) * 0.15;
+      for (let y = 0; y < R; y += 3) for (let x = 0; x < R; x += 3) {
+        const X = x - sx, Y = y - sy, i = (ky + Y) * SZER + kx + X, jest = X >= 0 && Y >= 0 && X < R && Y < R && czyje[i] === n && p[i * 4 + 3] > 128;
+        if (jest === ks[(ky + y) * SZER + kx + x] > 0) s++;
+      }
+      if (s > m) { m = s; naj = [sx, sy]; }
+    }
+    return naj;
+  }
+  // Dokleja pod planszą te same głowy bez szyi. Piksel jest szyją, gdy bliżej mu do szyi wzoru niż do głowy; granica miękka.
+  function zBezSzyi(c, ks, pl) {
+    const R = pl.pole, H = wysPl(pl), w = plotno(SZER, H * 2), g = w.getContext('2d'); g.drawImage(c, 0, 0);
+    const d = c.getContext('2d').getImageData(0, 0, SZER, H), p = d.data, kl = new Uint8Array(ks); let l = []; for (let i = 0; i < kl.length; i++) if (kl[i]) l.push(i);
+    while (l.length) { const dal = []; for (const i of l) { const x = i % SZER, y = (i / SZER) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b, j = Y * SZER + X; if (X < 0 || Y < 0 || X >= SZER || Y >= H || kl[j] || ((X / R) | 0) !== ((x / R) | 0) || ((Y / R) | 0) !== ((y / R) | 0)) continue; kl[j] = kl[i]; dal.push(j); } } l = dal; }
+    for (let i = 0; i < kl.length; i++) { if (!p[i * 4 + 3]) continue; const x = i % SZER, y = (i / SZER) | 0; let s = 0, ile = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= SZER || Y >= H) continue; ile++; if (kl[Y * SZER + X] !== 2) s++; } p[i * 4 + 3] *= s / ile; }
+    const t = plotno(SZER, H); t.getContext('2d').putImageData(d, 0, 0); g.drawImage(t, 0, H); return w;
   }
 
   // ---------- Strój → góra i dół ----------
@@ -322,5 +363,5 @@ globalThis.IMPORT = (() => {
     });
     return `// Spis postaci z plansz. Zapisuje go narzędzie narzedzia/postacie/index.html, nie trzeba go zmieniać ręcznie.\n// wys: wzrost względem człowieka, glowa: false = głowa z osobnej planszy, g: miejsca głów (x, y, promień na pole).\n// warstwa: gora albo dol (samo ubranie, gra łączy je w "góra+dół"), plec i dla: kto to nosi, szkic: te plansze są z manekina, do podmiany.\nPOSTACIE.dodaj({\n${l.join('\n')}\n});\n`;
   }
-  return { plansza, gdzie, opisPola, spisJs, plamy, zOpisowej, podziel, gotowe };
+  return { plansza, bezObwodki, gdzie, opisPola, spisJs, plamy, zOpisowej, podziel, gotowe };
 })();

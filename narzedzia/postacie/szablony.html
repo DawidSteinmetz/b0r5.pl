@@ -10,13 +10,13 @@
 <button id="rysuj">Rysuj</button> <a id="zapis"></a></p><div id="wynik"></div>
 <script src="../../js/rdzen/postacie.js"></script>
 <script type="module">
-import { plansza, naTle, opisana, ulozenia, fullHD, wzorGlowy } from "./manekin.js";
+import { plansza, naTle, opisana, ulozenia, fullHD, wzorGlowy, tabelaGlow, maskaGlowy } from "./manekin.js";
 import { ZESTAWY } from "./zestawy.js";
 const $ = (i) => document.getElementById(i);
 for (const [n, z] of Object.entries(ZESTAWY)) $("skora").add(new Option(z.nazwa, n));
 for (const [w, d] of Object.entries(POSTACIE.PLANSZE)) $('rodzaj').add(new Option(d.nazwa, w));
 window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) => {
-  if (rodzaj === 'glowa' && tlo !== 'opis' && skora === 'manekin') return wzorGlowy(jakosc);      // wzór do rysowania, Full HD
+  if (rodzaj === 'glowa' && tlo !== 'opis') return wzorGlowy(jakosc);      // wzór do rysowania, Full HD
   const c = await plansza(rodzaj, skora, { glowa, jakosc, postep: (q) => { $('zapis').textContent = Math.round(q * 100) + '%'; } });
   return tlo === 'opis' ? opisana(c, rodzaj) : tlo === 'magenta' ? naTle(c) : tlo === 'hd' ? fullHD(c, rodzaj) : c;
 };
@@ -24,6 +24,7 @@ window.zrob = async (skora, rodzaj, glowa = 'pelna', tlo = 'opis', jakosc = 3) =
 window.zestaw = async (nazwa, rodzaj) => { const c = await plansza(rodzaj, nazwa, { glowa: "kula" }); return { c, magenta: naTle(c) }; };
 window.maska = async (rodzaj) => { const c = await plansza(rodzaj, "wzor_m", { glowa: "kula" }), w = document.createElement("canvas"); w.width = 1536; w.height = c.height; const g = w.getContext("2d"), d = g.createImageData(1536, c.height); c.klasy.forEach((q, i) => { if (q) { d.data[i * 4 + (q === 1 ? 0 : 2)] = 255; d.data[i * 4 + 3] = 255; } }); g.putImageData(d, 0, 0); return w.toDataURL(); };
 // Miary pól do miary.js: ramka manekina i środek ciężkości, null: pole puste.
+window.tabelaGlow = tabelaGlow; window.maskaGlowy = maskaGlowy;      // GLOWA_POLA do postacie.js, MASKI.glowa do maski.js
 window.ulozenia = ulozenia;                              // tabela GLOWY_POZ do js/rdzen/postacie.js
 window.miary = async (rodzaj) => {
   const c = await plansza(rodzaj, 'manekin'), R = POSTACIE.PLANSZE[rodzaj].pole, d = c.getContext('2d').getImageData(0, 0, 1536, c.height).data, l = [];

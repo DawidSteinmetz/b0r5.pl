@@ -51,24 +51,22 @@ BACKGROUND: flat pure magenta #FF00FF. No shadows, grid or text.
 
 ## Głowa: jedna osoba, wszystkie pozy
 
-Wzór `assets/postacie/szablony/glowa-wzor.png`, Full HD 1920 × 1080 (16:9): 36 ustawień jednej głowy, 6 × 6. Wystarcza do każdej pozy ciała,
-przechył na bok robi gra. W narzędziu plansza „Głowa, jedna osoba”, nazwa np. `glowa_pilot`. Zmieniaj tylko PERSON.
+Wzór `assets/postacie/szablony/glowa-wzor.png`, Full HD 1920 × 1080 (16:9): 48 głów jednej osoby, 8 × 6, każda wyliczona z pozy ciała
+(kąt, przechył i szyja biegnąca do barków). W narzędziu plansza „Głowa, jedna osoba”, nazwa np. `glowa_pilot`. Zmieniaj tylko PERSON.
 
 ```text
-Redraw the attached template. It shows ONE head 36 times, 6 columns × 6 rows, each time from a different camera angle. Replace every grey mannequin head with the same single person.
+Redraw the attached template. It shows ONE head with its neck 48 times, 8 columns × 6 rows, each time in a different position. Replace every mannequin head with the same single person.
 
 PERSON: [man, 35, short dark brown hair, light stubble]
 
-The template decides the angle, size and position of every head. Columns 1–5 in rows 1, 3, 4, 5 and 6: front, front three-quarter left, left profile, back three-quarter left, back.
-Row 1: head straight. Last one: front, eyes closed.
-Row 2: 1 front, mouth open. 2 front three-quarter left, mouth open. 3 left profile, mouth open. 4 front, head slightly bowed, mouth open. 5 front, head slightly bowed, eyes closed. 6 left profile, eyes closed.
-Row 3: head bowed, seen from above: hair on top clearly visible, the face still visible below it. Last one: left profile, eyes closed.
-Row 4: head bowed much more: mostly the top of the hair, only brows and nose at the bottom edge. Last one: straight down on the crown.
-Row 5: head slightly raised, seen from slightly below. Last one: straight from under the chin.
-Row 6: head raised much more: underside of the jaw and nostrils visible. Last one: left profile from below, eyes closed.
+HOW TO READ THE TEMPLATE: black cap = hair, exactly where the hair is. Light area = face skin: nose, brows, eyes, ears and mouth mark where they must be. Blue stub = neck: paint it as bare skin.
+The neck shows where the body is. Many heads belong to people who are lying, crawling, crouching or falling, so they are tilted and the neck comes out sideways or behind. This is intended. Copy the tilt of every head and the direction, length and end point of every neck exactly.
 
-Same person, same hair, same colours in all 36. Do not turn heads back to a normal eye-level view, do not tilt them sideways, do not add or remove heads.
-KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, position, size and angle of every head. Keep the short neck. No shoulders, collar, hat or helmet.
-STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired used-future, natural skin, soft light from above, crisp edges.
+Do not straighten any head. Do not turn any head to face the viewer. Where the template shows only hair, paint only hair. Where the neck is hidden, leave it hidden.
+Expressions: columns 6–8 of row 1, columns 4–5 of row 5 and column 8 of row 6 have closed eyes. Columns 1–5 of row 2 have an open mouth. All others: eyes open, mouth closed, calm.
+
+Same person, same hair, same colours, same head size in all 48. Do not add, remove, move or mirror anything.
+KEEP EXACTLY: 16:9 landscape canvas, 1920×1080, position, size, angle and tilt of every head. No shoulders, collar, hat or helmet.
+STYLE: realistic pre-rendered 3D game sprite, Star Wars inspired used-future, natural skin and real hair, soft light from above, crisp edges.
 BACKGROUND: flat pure magenta #FF00FF. No shadows, grid, text or logo.
 ```

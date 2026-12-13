@@ -31,9 +31,10 @@ import zaplecze from './aplikacje/zaplecze.js';
 import desant from './aplikacje/desant.js';
 import ladowanie from './aplikacje/ladowanie.js';
 import kokpit from './aplikacje/kokpit.js';
+import wyprawa from './aplikacje/wyprawa.js';
 import reaktor from './aplikacje/reaktor.js';
 
-const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, reaktor, ustawienia];
+const APLIKACJE = [karta, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, wyprawa, reaktor, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -1413,6 +1414,11 @@ function ekranPulpitu() {
   if (!zegarSwiata().instancja) api('kokpit_stan').then((d) => {
     const jest = !!d?.statek;
     if (jest !== !!stan.kokpit) { stan.kokpit = jest; if (siatka.isConnected) rysujIkony(siatka); }
+  }).catch(() => {});
+  // Aplikacja „Wyprawa”: gdy jakaś wyprawa trwa, a u MG zawsze (api/wyprawy.php).
+  if (!zegarSwiata().instancja) api('wyprawy').then((d) => {
+    const jest = !!(d?.mg || d?.brak_bazy || d?.wyprawy?.length);
+    if (jest !== !!stan.wyprawy) { stan.wyprawy = jest; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;

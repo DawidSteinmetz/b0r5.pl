@@ -1,0 +1,76 @@
+// Wyprawa: wejście na nieznaną planetę (narzedzia/misje/PROJEKT.md, api/wyprawy.php). Gracz widzi tu swoją postać i załogę,
+// a sama wyprawa otwiera się w osobnej karcie (narzedzia/planety/prototyp z ?wyprawa=<id>). MG zakłada wyprawę, pilnuje racji i werbuje.
+
+import { h, wyczysc, dwaKroki, dataKrotka, zegarSwiata } from '../rdzen/narzedzia.js';
+import { api } from '../rdzen/api.js';
+import { GATUNKI, KARIERY } from '../rdzen/eote.js';
+
+const IKONA = '<path d="M24 5l9 12-9 26-9-26z"/><path d="M15 17h18M24 5v38"/><path d="M8 30l4 5-4 8-4-8zM40 30l4 5-4 8-4-8z"/>';
+const STANY = { przygotowanie: 'przygotowanie', otwarta: 'trwa', zamknieta: 'zakończona' };
+const kim = (o) => [GATUNKI[o.gatunek]?.nazwa || (o.gatunek === 'bith' ? 'Bith' : ''), (KARIERY[o.kariera]?.nazwa || '').toLowerCase()].filter(Boolean).join(', ');
+const zdrowie = (o) => (o.stan !== 'zywa' ? `nie żyje (${[o.przyczyna, dataKrotka(o.czas, { rok: true, godz: true })].filter(Boolean).join(', ')})`
+  : [o.rany ? `rany ${o.rany} z ${o.prog}` : 'bez ran', o.krytyczne ? `rany krytyczne: ${o.krytyczne}` : ''].filter(Boolean).join(', '));
+
+// Losowe osoby do załogi: te same co w wyprawie. Spis plansz wczytuje się dopiero, gdy MG werbuje.
+async function zaloga(ile) {
+  for (const plik of ['../rdzen/postacie.js', '../../assets/postacie/spis.js']) await import(plik);
+  return (await import('../rdzen/misje/zaloga.js')).losowaZaloga(ile);
+}
+
+export default {
+  id: 'wyprawa',
+  nazwa: 'Wyprawa',
+  ikona: IKONA,
+  dostep: (stan) => !zegarSwiata().instancja && !!stan.wyprawy,
+
+  uruchom(w) {
+    let d = null, zywy = true;
+    const tresc = h('div'), komunikat = h('div', { role: 'status' });
+    w.append(tresc, komunikat);
+    const pokaz = (t, rodzaj = 'blad') => { wyczysc(komunikat); if (t) komunikat.append(h(`div.komunikat.${rodzaj}`, t)); };
+    async function wczytaj() { try { d = await api('wyprawy'); if (zywy) rysuj(); } catch (e) { pokaz(e.message); } }
+    const rozkaz = (akcja, dane, tekst) => async (e) => {
+      const b = e?.currentTarget; if (b) b.disabled = true; pokaz('');
+      try { await api(akcja, typeof dane === 'function' ? await dane() : dane); await wczytaj(); if (tekst) pokaz(tekst, 'ok'); } catch (x) { pokaz(x.message); if (b) b.disabled = false; }
+    };
+    const guzik = (tekst, fn, kl = '.drugi.maly') => h(`button.przycisk${kl}`, { type: 'button', onclick: fn }, tekst);
+    const wejscie = (x, tekst) => h('a.przycisk', { style: 'text-decoration:none', href: `narzedzia/planety/prototyp/index.html?wyprawa=${x.id}`, target: '_blank', rel: 'noopener' }, tekst);
+
+    function mojaPostac() {
+      if (d.moja) return h('p', h('b', d.moja.imie), `, ${kim(d.moja.karta)}. `, d.moja.wyprawa ? 'Jest na wyprawie, więc karty nie da się już zmienić. ' : 'Czeka na wylot. ', d.moja.wyprawa ? null : h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener' }, 'Zmień w kreatorze'));
+      return h('p', 'Nie masz jeszcze postaci. ', h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener' }, 'Stwórz ją w kreatorze'), ' i kliknij „Zapisz postać”, potem wróć tutaj.');
+    }
+    function wyprawa(x) {
+      const zywi = x.zaloga.filter((o) => o.stan === 'zywa'), moja = zywi.find((o) => o.moja), bylem = x.zaloga.some((o) => o.moja), kompani = zywi.filter((o) => o.kompan).length, gdzieIndziej = d.moja?.wyprawa && d.moja.wyprawa !== x.id;
+      let wejdz = null;
+      if (x.stan === 'zamknieta') wejdz = h('p.maly-tekst', 'Wyprawa zakończona.');
+      else if (!x.ma_planete) wejdz = d.mg ? [wejscie(x, 'Znajdź planetę i wyląduj'), h('p.maly-tekst', 'Planeta i dwunastoosobowa załoga wylosują się przy pierwszym wejściu. Dopiero potem zobaczą ją gracze.')] : null;
+      else if (gdzieIndziej) wejdz = h('p.maly-tekst', 'Twoja postać jest na innej wyprawie.');
+      else if (moja) wejdz = wejscie(x, 'Wróć na planetę');
+      else if (bylem) wejdz = wejscie(x, 'Przejmij kompana');
+      else if (d.moja) wejdz = kompani ? wejscie(x, 'Dołącz do wyprawy') : h('p.maly-tekst', 'Na statku nie ma wolnych miejsc.');
+      const osoba = (o) => h('tr', h('td', o.moja ? h('b', o.imie) : o.imie, h('div.maly-tekst', kim(o))), h('td', o.kompan ? 'kompan' : o.moja ? 'ty' : o.gracz ? `gracz (${o.gracz})` : 'gracz'), h('td', zdrowie(o)));
+      const racje = h('input', { type: 'number', min: 0, max: 9999, value: String(x.jedzenie), 'aria-label': 'Racje', style: 'width:80px' }), brak = 12 - zywi.length;
+      return h('section', { style: 'margin:18px 0' }, h('h3', x.tytul), h('p.maly-tekst', [STANY[x.stan] || x.stan, x.swiat, x.ma_planete ? `racje: ${x.jedzenie}, medpakiety na statku: ${x.medpakiety}` : ''].filter(Boolean).join(' · ')),
+        h('div.rzad', wejdz),
+        x.zaloga.length ? h('table.tabela', h('thead', h('tr', h('th', 'Załoga'), h('th', 'Kto prowadzi'), h('th', 'Stan'))), h('tbody', x.zaloga.map(osoba))) : null,
+        d.mg && x.ma_planete ? h('div.rzad', { style: 'margin-top:10px' }, racje, guzik('Ustaw racje', rozkaz('wyprawa_mg', () => ({ id: x.id, jedzenie: Number(racje.value) || 0 }), 'Racje zmienione.')),
+          brak > 0 ? guzik(`Zwerbuj ${brak} ${brak === 1 ? 'osobę' : brak < 5 ? 'osoby' : 'osób'}`, rozkaz('wyprawa_werbunek', async () => ({ id: x.id, zaloga: await zaloga(brak) }), 'Nowi są na pokładzie.')) : null,
+          x.stan === 'zamknieta' ? guzik('Wznów wyprawę', rozkaz('wyprawa_mg', { id: x.id, stan: 'otwarta' })) : guzik('Zakończ wyprawę', dwaKroki('Zakończyć?', rozkaz('wyprawa_mg', { id: x.id, stan: 'zamknieta' })))) : null);
+    }
+    function rysuj() {
+      wyczysc(tresc);
+      if (d.brak_bazy) { tresc.append(h('div.pusto', 'Wyprawy ruszą po wykonaniu SQL/hololink/072_wyprawy.sql.')); return; }
+      tresc.append(h('p', 'Kurier zabiera niezależnych poszukiwaczy na planety, których nie ma na mapach. Statek jest bezpieczny, reszta nie. Kto zginie, zostaje na planecie razem ze sprzętem.'), h('h3', 'Twoja postać'), mojaPostac());
+      if (d.mg) {
+        const nazwa = h('input', { maxlength: '80', placeholder: 'np. Trzecia wyprawa', id: 'nazwa-wyprawy' });
+        tresc.append(h('form.rzad', { onsubmit: (e) => { e.preventDefault(); rozkaz('wyprawa_nowa', { nazwa: nazwa.value.trim() }, 'Wyprawa założona. Teraz znajdź jej planetę.')(); } }, h('div.pole', { style: 'margin:0;flex:1;min-width:200px' }, h('label', { for: 'nazwa-wyprawy' }, 'Nowa wyprawa'), nazwa), h('button.przycisk.drugi', { type: 'submit' }, 'Załóż')));
+      }
+      tresc.append(...(d.wyprawy.length ? d.wyprawy.map(wyprawa) : [h('div.pusto', 'Żadna wyprawa teraz nie rusza.')]));
+    }
+    const powrot = () => { if (!document.hidden) wczytaj(); };      // po powrocie z kreatora albo z planety
+    document.addEventListener('visibilitychange', powrot);
+    wczytaj();
+    return () => { zywy = false; document.removeEventListener('visibilitychange', powrot); };
+  },
+};

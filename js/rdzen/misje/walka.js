@@ -24,32 +24,35 @@ globalThis.WALKA = (() => {
   const ZASIEGI = [[3, 'przylegający', 2], [15, 'krótki', 1], [40, 'średni', 2], [90, 'daleki', 3], [200, 'ekstremalny', 4]];
   const zasieg = (odl, wrecz) => (wrecz ? ZASIEGI[0] : ZASIEGI.slice(1).find((z) => odl <= z[0]) || null);
 
-  // tempo: sekundy między atakami, zasieg: metry, sloty: miejsca na kryształy.
+  // Broń według typu rzeczy (sprzet.js). tempo: sekundy między atakami, zasieg: metry.
   const BRONIE = {
-    pistolet: { nazwa: 'Pistolet blasterowy', um: 'bron_lekka', cecha: 'zwinnosc', obr: 6, kryt: 3, zasieg: 40, tempo: 1.2, sloty: 2, barwa: '#ff5a3c' },
-    noz: { nazwa: 'Wibronóż', um: 'walka_wrecz', cecha: 'krzepa', obr: 1, zKrzepy: true, kryt: 2, zasieg: 2.4, tempo: 1, sloty: 1, wrecz: true, przebicie: 2 },
+    pistolet_blastech: { um: 'bron_lekka', cecha: 'zwinnosc', obr: 6, kryt: 3, zasieg: 40, tempo: 1.2, barwa: '#ff5a3c' },
+    pistolet_sorosuub: { um: 'bron_lekka', cecha: 'zwinnosc', obr: 6, kryt: 3, zasieg: 40, tempo: 1.2, barwa: '#ff7a3c' },
+    karabin_blastech: { um: 'bron_ciezka', cecha: 'zwinnosc', obr: 9, kryt: 3, zasieg: 90, tempo: 1.6, barwa: '#ff5a3c' },
+    wibronoz: { um: 'walka_wrecz', cecha: 'krzepa', obr: 1, zKrzepy: true, kryt: 2, zasieg: 2.4, tempo: 1, wrecz: true, przebicie: 2 },
+    piesci: { um: 'bijatyka', cecha: 'krzepa', obr: 0, zKrzepy: true, kryt: 5, zasieg: 2, tempo: 1, wrecz: true },
   };
   const KOLORY = {
     czerwony: { nazwa: 'czerwony', kol: [232, 58, 46] }, niebieski: { nazwa: 'niebieski', kol: [70, 140, 255] }, zielony: { nazwa: 'zielony', kol: [70, 214, 110] },
     zolty: { nazwa: 'żółty', kol: [250, 206, 60] }, fioletowy: { nazwa: 'fioletowy', kol: [176, 92, 246] }, bialy: { nazwa: 'biały', kol: [232, 240, 250] },
   };
   const JAKOSC = ['', 'okruch', 'kryształ', 'rdzeń'];
-  // Co daje kryształ: [w broni, w lornetce, w skanerze]. null: ten kolor nic tam nie zmienia.
+  // Co daje kryształ: [w broni, w lornetce, w skanerze, w narzędziu do wydobycia]. null: ten kolor nic tam nie zmienia.
   const DZIALANIE = {
-    czerwony: [(j) => `obrażenia +${j}`, () => 'widać ciepło stworzeń', null],
-    niebieski: [(j) => `ogłusza: ${15 + j * 10}%`, () => 'widzi w nocy', null],
-    zielony: [(j) => `kryt ${j > 2 ? '−2' : '−1'}, trafienie krytyczne krwawi`, null, null],
-    zolty: [(j) => `strzał szybszy o ${j * 10 + 5}%`, () => 'odległość do celu', (j) => `skan szybszy o ${j * 20}%`],
-    fioletowy: [(j) => `przebija pancerz ${j}`, () => 'widać sygnatury kryształów', (j) => `zasięg skanu +${j * 150} m`],
-    bialy: [() => 'sąsiedni kryształ działa jak o stopień lepszy', (j) => `powiększenie ×${8 + j * 2}`, null],
+    czerwony: [(j) => `obrażenia +${j}`, () => 'widać ciepło stworzeń', null, (j) => `praca krótsza o ${j * 10}%, głośniejsza`],
+    niebieski: [(j) => `ogłusza: ${15 + j * 10}%`, () => 'widzi w nocy', null, () => 'cicha praca'],
+    zielony: [(j) => `kryt ${j > 2 ? '−2' : '−1'}, trafienie krytyczne krwawi`, null, null, () => 'łatwiejsze skórowanie'],
+    zolty: [(j) => `strzał szybszy o ${j * 10 + 5}%`, () => 'odległość do celu', (j) => `skan szybszy o ${j * 20}%`, (j) => `praca krótsza o ${j * 15}%`],
+    fioletowy: [(j) => `przebija pancerz ${j}`, () => 'widać sygnatury kryształów', (j) => `zasięg skanu +${j * 150} m`, () => 'rdzeń wydobywa się łatwiej'],
+    bialy: [() => 'sąsiedni kryształ działa jak o stopień lepszy', (j) => `powiększenie ×${8 + j * 2}`, null, null],
   };
-  const GDZIE = { bron: 0, lornetka: 1, skaner: 2 };
+  const GDZIE = { bron: 0, lornetka: 1, skaner: 2, wydobywak: 3 };
   const dziala = (kr, gdzie) => { const f = DZIALANIE[kr.kolor]?.[GDZIE[gdzie]]; return f ? f(kr.j) : null; };
 
-  // Broń z kryształami: gotowe liczby do rzutu.
+  // Broń z kryształami: gotowe liczby do rzutu. null: gołe ręce.
   function uzbrojona(b) {
-    const w = { ...BRONIE[b.typ], ogluszenie: 0, krwawienie: false }; w.przebicie ||= 0;
-    const k = (b.krysztaly || []).filter(Boolean);
+    const w = { ...BRONIE[b?.t || 'piesci'], ogluszenie: 0, krwawienie: false }; w.przebicie ||= 0;
+    const k = (b?.k || []).filter(Boolean);
     k.forEach((q, i) => {
       const j = q.kolor === 'bialy' ? 0 : Math.min(4, q.j + (k.some((r, n) => n !== i && r.kolor === 'bialy') ? 1 : 0));
       if (q.kolor === 'czerwony') w.obr += j;

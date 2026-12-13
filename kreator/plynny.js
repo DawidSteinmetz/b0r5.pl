@@ -6,7 +6,7 @@ let M = null, S = null, cv = null, watek = null; const zamowione = new Set(), sk
 
 export async function start(gotowe) {                    // gotowe(): wołane, gdy dojdzie nowa siatka
   try {
-    M = await import('../js/rdzen/plynne.js'); M.wczytajCzynnosci(P.ZAWODOWE); cv = document.createElement('canvas'); cv.width = 900; cv.height = 900; S = M.scena(cv);
+    M = await import('../js/rdzen/plynne.js'); M.wczytajCzynnosci(P.ZAWODOWE); M.CZYNNOSCI.skok ||= { tempo: 2.8, kolej: [0, 1] }; M.CZYNNOSCI.skanuje ||= { tempo: 1, kolej: [0, 1, 2, 3] }; cv = document.createElement('canvas'); cv.width = 900; cv.height = 900; S = M.scena(cv);
     cv.addEventListener('webglcontextlost', () => { S = null; gotowe(); });
     watek = new Worker(new URL('../js/rdzen/plynne.js', import.meta.url), { type: 'module' }); watek.onmessage = ({ data }) => { S?.wstaw(data.n, data.m); gotowe(); };
   } catch (b) { S = null; console.warn('Płynne postacie niedostępne, zostają malowane:', b.message); }

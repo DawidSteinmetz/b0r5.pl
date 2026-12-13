@@ -11,6 +11,7 @@ Docelowo dołączy do wypraw (`../misje/PROJEKT.md`, etap 2). Podgląd: `pliki-m
 - `ostrosc.js`: wyostrza ciało (96 px na planszy) przy dużym powiększeniu. Głowy mają własną rozdzielczość i zostają bez zmian.
 - Rangi na start są tylko darmowe (kariera, specjalizacja, gatunek). PD kupuje cechy i talenty pierwszego rzędu.
 - Zapis: `localStorage`, klucz `b0r5-kreator`, `{ wersja, karta, wyglad }`. Karta ma format `nowaKarta()` z `js/rdzen/eote.js`.
+  Zalogowanemu graczowi zapisuje ją też serwer (`wyprawa_postac` w `api/wyprawy.php`), dopóki postać nie ruszy na wyprawę.
 - Bith: cechy z migracji 148, 110 PD to propozycja do zatwierdzenia.
 - Brakuje głów: Bothanka, Twi'lek mężczyzna; droid, Gand i Wookiee nie mają żadnej, więc nie ma ich do wyboru.
 

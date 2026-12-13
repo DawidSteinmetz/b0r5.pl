@@ -153,9 +153,23 @@ function braki() {
   const lim = limityDarmowych(e), b = []; if (!e.imie.trim()) b.push('imię');
   const n = lim.kariera - ileWzietych('wK') + lim.specjalizacja - ileWzietych('wS') + lim.dowolne - ileWzietych('wD') + (GATUNKI[e.gatunek].wybor && !ileWzietych('wG') ? 1 : 0); if (n > 0) b.push(`umiejętności do wybrania: ${n}`); return b;
 }
-function zapisz() {
+async function zapisz() {
   const b = braki(); if (b.length) { wiesc(`Jeszcze brakuje: ${b.join(', ')}.`); return; } e.imie = e.imie.trim(); e.wyglad.plec = w.plec === 'k' ? 'kobieta' : 'mężczyzna';
-  try { localStorage.setItem(KLUCZ, JSON.stringify({ wersja: 1, karta: e, wyglad: w })); wiesc(`${e.imie}: postać zapisana w tej przeglądarce.`); } catch { wiesc('Przeglądarka nie pozwala zapisywać. Postać zniknie po zamknięciu strony.'); }
+  try { localStorage.setItem(KLUCZ, JSON.stringify({ wersja: 1, karta: e, wyglad: w })); } catch { wiesc('Przeglądarka nie pozwala zapisywać. Postać zniknie po zamknięciu strony.'); }
+  const o = await serwer('wyprawa_postac', { karta: e, wyglad: w });
+  wiesc(o.ok ? `${e.imie}: postać zapisana i gotowa na wyprawę.` : `${e.imie}: postać zapisana tylko w tej przeglądarce. ${o.powod}`);
+}
+// Konto w grze: z tej postaci korzystają wyprawy (api/wyprawy.php). Bez serwera albo bez zalogowania kreator działa dalej.
+async function serwer(akcja, dane) {
+  try {
+    const o = await fetch(new URL(`../api/?a=${akcja}`, import.meta.url), { method: dane ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: dane && JSON.stringify(dane) }), d = await o.json().catch(() => null);
+    return o.ok && d ? { ok: true, d } : { ok: false, powod: o.status === 401 ? 'Zaloguj się w HOLOLINK, żeby zabrać ją na wyprawę.' : d?.blad || 'Serwer gry nie odpowiada.' };
+  } catch { return { ok: false, powod: 'Brak łącza z serwerem gry.' }; }
+}
+async function zKonta() {                                  // inna przeglądarka: postać z konta, gdy tutaj nic jeszcze nie ma
+  const o = await serwer('wyprawy'), m = o.d?.moja; if (!m || localStorage.getItem(KLUCZ)) return;
+  try { localStorage.setItem(KLUCZ, JSON.stringify({ wersja: 1, karta: m.karta, wyglad: m.wyglad })); } catch { return; }
+  if (wczytaj()) { pokaz(); wiesc(`${e.imie}: postać wczytana z konta.`); }
 }
 function wczytaj() {
   try { const z = JSON.parse(localStorage.getItem(KLUCZ)); if (z?.wersja !== 1 || !GATUNKI[z.karta.gatunek] || !KARIERY[z.karta.kariera]) return false; if (![z.wyglad.glowa.split(':')[0], z.wyglad.gora, z.wyglad.dol].every((n) => S[n]) || (z.wyglad.caly && !S[z.wyglad.caly])) return false; e = z.karta; w = z.wyglad; przelicz(); return true; } catch { return false; }
@@ -197,7 +211,7 @@ cv.addEventListener('pointermove', (z) => { if (!chwyt) return; widok.kat -= (z.
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (chwyt = null));
 addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.key === 'ArrowLeft') obroc(-1); if (z.key === 'ArrowRight') obroc(1); });
 
-if (!wczytaj()) nowy(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
+if (!wczytaj()) { nowy(); zKonta(); } pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
   if (!jest) { for (const n of Object.keys(S)) if (S[n].model) delete S[n]; if (!S[w.gora] || !S[w.dol]) losujUbranie(); }
   pokaz();
 });

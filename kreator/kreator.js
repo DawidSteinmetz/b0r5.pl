@@ -7,9 +7,10 @@ import * as plynny from './plynny.js';
 
 // Tło: obraz 1920 × 1080. Stopy bohatera stoją w punkcie (x, y), a wzrost to liczba px obrazu. Podmiana tła: zmień plik.
 const TLO = { plik: '../assets/kreator/podest-wzor.png', w: 1920, h: 1080, x: 960, y: 772, wzrost: 400 };
-// Stroje, które są tylko modelem (js/rdzen/plynne.js), bez plansz: [nazwa, krój]. Bez WebGL 2 znikają z listy.
-const TYLKO_MODEL = { mundur_bialy: ['Biały mundur', 'm'], mundur_bialy_pancerz: ['Biały mundur z pancerzem', 'm'], pancerz_peleryna: ['Pancerz z peleryną', 'm'], pancerz_zlocony: ['Pancerz złocony', 'k'] };
-for (const [n, [, plec]] of Object.entries(TYLKO_MODEL)) for (const warstwa of ['gora', 'dol']) globalThis.POSTACIE.spis[`${n}_${warstwa}`] = { wys: 1, glowa: false, warstwa, plec, plansze: {}, model: true };
+// Stroje, które są tylko modelem (js/rdzen/plynne.js), bez plansz: [nazwa, krój, premium]. Bez WebGL 2 znikają z listy.
+// Premium widzi tylko gracz z przydziałem (STROJE_PREMIUM w api/kreator.php, tam też jest właściwa blokada).
+const TYLKO_MODEL = { mundur_bialy: ['Biały mundur', 'm', true], mundur_bialy_pancerz: ['Biały mundur z pancerzem', 'm', true], pancerz_peleryna: ['Pancerz z peleryną', 'm', true], pancerz_zlocony: ['Pancerz złocony', 'k', true] };
+for (const [n, [, plec, premium]] of Object.entries(TYLKO_MODEL)) for (const warstwa of ['gora', 'dol']) globalThis.POSTACIE.spis[`${n}_${warstwa}`] = { wys: 1, glowa: false, warstwa, plec, plansze: {}, model: true, premium };
 const P = globalThis.POSTACIE, $ = (id) => document.getElementById(id), los = (l) => l[Math.floor(Math.random() * l.length)];
 const KLUCZ = 'b0r5-kreator', GAT = ['czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek'], KAR = Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy);
 const SKORY = ['#4f94b8', '#4f949c', '#5f9a58', '#8a6fb0', '#b5577a', '#c0503f', '#d08a3c', '#c9b26a', '#8d8f96'];
@@ -63,7 +64,7 @@ function losujUbranie() {
   const g = warstwa('gora').filter((n) => wKroju(n, w.plec) && !szkic(n) && !S[n].model); ustawGore(los(g)); const d = warstwa('dol').filter((n) => wKroju(n, w.plec) && !szkic(n) && !S[n].model && pasuja(w.gora, n)); if (Math.random() < 0.5) w.dol = los(d);
 }
 function ustawGore(n) {                                  // dół musi mieć te same pozy: gdy nie pasuje, wchodzi dół z tego samego kompletu
-  w.caly = ''; w.gora = n; if (S[n].model) { w.dol = `${rdzen(n)}_dol`; return; } if (w.dol && S[w.dol].model) w.dol = '';
+  w.caly = ''; w.gora = n; if (S[n].model) { w.dol = `${rdzen(n)}_dol`; return; } if (!S[w.dol] || S[w.dol].model) w.dol = '';
   if (w.dol && pasuja(n, w.dol) && wKroju(w.dol, w.plec) && szkic(w.dol) === szkic(n)) return;
   const para = `${rdzen(n)}_dol`, l = warstwa('dol').filter((d) => pasuja(n, d)); w.dol = l.includes(para) ? para : l.find((d) => wKroju(d, w.plec)) || l[0];
 }
@@ -108,7 +109,8 @@ const zmien = (f) => () => { f(); pokaz(); };
 
 function panelWygladu() {
   const g = GATUNKI[e.gatunek], cialo = w.caly && !S[w.caly].glowa ? w.caly : `${w.gora}+${w.dol}`, plcie = ['k', 'm'].filter((p) => glowy(e.gatunek, p).length), kroj = (n) => widok.obcyKroj || wKroju(n, w.plec) || n === w.gora || n === w.dol;
-  const ub = (l, wybr, f, skl) => el('div', { class: 'siatka ub' }, l.map((n) => kafel(nazwa(n), n === wybr, zmien(() => f(n)), skl(n), glowaO())));
+  const polka = (l, kl, wybr, f, skl) => el('div', { class: 'siatka ub' + kl }, l.map((n) => kafel(nazwa(n), n === wybr, zmien(() => f(n)), skl(n), glowaO())));
+  const ub = (l, ...r) => { const pr = l.filter((n) => S[n].premium); return [pr.length ? [tyt('Ubranie premium', 'tylko dla ciebie'), polka(pr, ' premium', ...r), tyt('Pozostałe')] : null, polka(l.filter((n) => !S[n].premium), '', ...r)].flat(); };
   const para = (n) => { const d = `${rdzen(n)}_dol`; return `${n}+${S[d] ? d : warstwa('dol').find((q) => pasuja(n, q) && wKroju(q, S[n].plec || w.plec))}`; };
   const premium = glowyPremium(e.gatunek, w.plec), polkaGlow = (l, opis, kl = '') => el('div', { class: 'siatka' + kl }, l.map((n, i) => kafel(`${opis} ${i + 1}`, n === w.glowa && !wlasnaGlowa(), zmien(() => { w.glowa = n; if (wlasnaGlowa()) { w.caly = ''; if (!w.gora) losujUbranie(); } }), cialo, { ...glowaO(n), zblizenie: true })));
   return [
@@ -210,12 +212,14 @@ async function serwer(akcja, dane) {
   } catch { return { ok: false, powod: 'Brak łącza z serwerem gry.' }; }
 }
 function przyjmij(z) {
-  if (z?.wersja !== 1 || !GATUNKI[z.karta?.gatunek] || !KAR.includes(z.karta.kariera) || !z.wyglad) return false; if (!z.wyglad.caly && ![z.wyglad.glowa?.split(':')[0], z.wyglad.gora, z.wyglad.dol].every((n) => S[n]) || (z.wyglad.caly && !S[z.wyglad.caly])) return false;
-  e = { ...nowaKarta('gracz'), ...z.karta, cechy: { ...z.karta.cechy }, umiejetnosci: { ...z.karta.umiejetnosci } }; w = z.wyglad; widok.chce = w.plec; widok.wlasneImie = !!e.imie; przelicz(); return true;
+  if (z?.wersja !== 1 || !GATUNKI[z.karta?.gatunek] || !KAR.includes(z.karta.kariera) || !z.wyglad) return false; if (z.wyglad.caly ? !S[z.wyglad.caly] : !S[z.wyglad.glowa?.split(':')[0]]) return false;
+  e = { ...nowaKarta('gracz'), ...z.karta, cechy: { ...z.karta.cechy }, umiejetnosci: { ...z.karta.umiejetnosci } }; w = z.wyglad; widok.chce = w.plec; widok.wlasneImie = !!e.imie; przelicz(); if (!w.caly && !(S[w.gora] && S[w.dol])) losujUbranie(); return true;      // strój, którego już nie wolno nosić, nie kasuje szkicu
 }
 function wczytaj(k) { try { return przyjmij(JSON.parse(localStorage.getItem(k))); } catch { return false; } }
 async function postac() {
   const { d } = await serwer('kreator_stan'), zKonta = () => !!d?.wyglad && przyjmij({ wersja: 1, karta: d.karta, wyglad: d.wyglad }); let jest;
+  const lokalnie = !d && ['localhost', '127.0.0.1'].includes(location.hostname);      // podgląd z plików, bez serwera gry
+  for (const n of Object.keys(S)) if (S[n].model && S[n].premium && !lokalnie && !d?.stroje?.includes(rdzen(n))) delete S[n];
   if (d) { konto.uid = d.konto; konto.zamkniete = !d.moze; konto.imieStale = d.imie_stale; }
   if (konto.zamkniete) jest = zKonta(); else jest = wczytaj(klucz()) || zKonta() || (konto.uid && wczytaj(KLUCZ));
   if (!jest) { nowy(); if (d?.imie) { e.imie = d.imie; widok.wlasneImie = true; } } if (konto.imieStale) e.imie = d.karta?.imie || d.imie;

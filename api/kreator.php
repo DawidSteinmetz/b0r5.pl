@@ -3,6 +3,7 @@
 //
 //   GET  api/?a=kreator_stan                          czy gracz może tworzyć postać, skąd jest obecna karta i jej wygląd
 //   POST api/?a=kreator_zapisz {karta, wyglad}        zatwierdzenie postaci: karta EotE konta i awatar
+//   POST api/?a=mg_stroj_ustaw {id, stroj, ma}        (MG) daje albo odbiera graczowi strój premium
 //   POST api/?a=mg_kreator_otworz {id, otwarty}       (MG) oddaje istniejącą kartę do kreatora albo cofa tę zgodę
 //
 // Postać to zwykła karta EotE konta (eote_cv_*, ta sama, którą MG widzi w generatorze) z dwoma dodatkowymi polami:
@@ -126,6 +127,42 @@ function kreator_karta($k): array
         'talenty' => array_values($talenty), 'zobowiazanie' => ['typ' => $zob], 'motywacja' => ['typ' => $typ, 'szczegol' => $szczegol]];
 }
 
+// Stroje premium: nosi je tylko gracz, któremu je przydzielono. Kod to nazwa z STROJE w js/rdzen/plynne.js, w kreator.js ma cechę premium.
+// 'konta': loginy albo imiona postaci z przydziałem od razu. Gdy MG zmieni przydział w panelu (Konta), liczy się już tylko pole `stroje` konta.
+const STROJE_PREMIUM = [
+    'mundur_bialy' => ['nazwa' => 'Biały mundur', 'konta' => ['ISB-2137']],
+    'mundur_bialy_pancerz' => ['nazwa' => 'Biały mundur z pancerzem', 'konta' => ['ISB-2137']],
+    'pancerz_zlocony' => ['nazwa' => 'Pancerz złocony', 'konta' => ['Mia']],
+    'pancerz_peleryna' => ['nazwa' => 'Pancerz z peleryną', 'konta' => []],
+];
+
+// Kody strojów premium, które wolno nosić temu kontu. MG widzi wszystkie.
+function stroje_premium_konta(array $u): array
+{
+    if (($u['rola'] ?? '') === 'mg') return array_keys(STROJE_PREMIUM);
+    if (is_string($u['stroje'] ?? null)) return array_values(array_intersect(array_keys(STROJE_PREMIUM), explode(',', $u['stroje'])));
+    $ja = [mb_strtolower((string) ($u['login'] ?? '')), mb_strtolower(trim((string) ($u['postac'] ?? '')))];
+    return array_keys(array_filter(STROJE_PREMIUM, fn(array $s): bool => (bool) array_intersect(array_map('mb_strtolower', $s['konta']), $ja)));
+}
+
+// To samo do panelu MG: [{kod, nazwa, ma}].
+function stroje_premium_lista(array $u): array
+{
+    $moje = stroje_premium_konta($u);
+    return array_map(fn(string $k): array => ['kod' => $k, 'nazwa' => STROJE_PREMIUM[$k]['nazwa'], 'ma' => in_array($k, $moje, true)], array_keys(STROJE_PREMIUM));
+}
+
+// Null: wolno, tekst: powód odmowy. Sprawdza każdą część ubrania, także zapis z pominięciem kreatora (api/wyprawy.php).
+function stroj_premium_odmowa(array $u, array $wyglad): ?string
+{
+    $moje = stroje_premium_konta($u);
+    foreach (['gora', 'dol', 'caly'] as $k) {
+        $s = preg_replace('/(_gora|_dol)?(:\d)?$/', '', is_string($wyglad[$k] ?? null) ? $wyglad[$k] : '', 1);
+        if (isset(STROJE_PREMIUM[$s]) && !in_array($s, $moje, true)) return 'Strój „' . STROJE_PREMIUM[$s]['nazwa'] . '” jest premium i nie ma przydziału dla Twojego konta. Wybierz inne ubranie.';
+    }
+    return null;
+}
+
 // Wygląd: same nazwy ze spisu plansz. Przeglądarka rysuje tylko to, co zna, więc wystarczy pilnować kształtu.
 function kreator_awatar($w): array
 {
@@ -199,6 +236,7 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'konto' => (string) $u['id'],
                 'imie' => ($u['postac'] ?? '') === ($u['login'] ?? '') ? '' : (string) ($u['postac'] ?? ''),      // konto założone samemu: imienia jeszcze nie ma
                 'zrodlo' => $zrodlo,
+                'stroje' => stroje_premium_konta($u),
                 'moze' => !$mg && in_array($zrodlo, ['brak', 'otwarta'], true),
                 // Imię jest częścią innych zapisów (giełda, śledztwa), więc po pierwszym zatwierdzeniu zmienia je tylko MG.
                 'imie_stale' => $wzor !== null || !empty($u['postac_stala']),
@@ -216,6 +254,7 @@ function obsluz_kreator(string $akcja, bool $post): void
             if (!in_array(kreator_zrodlo_konta($uid, $stara), ['brak', 'otwarta'], true)) blad('Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.', 409);
             $nowa = kreator_karta($w['karta'] ?? null);
             $awatar = kreator_awatar($w['wyglad'] ?? null);
+            if (($odmowa = stroj_premium_odmowa($u, $awatar)) !== null) blad($odmowa, 403);
             if ($stara !== null) $nowa['imie'] = (string) ($stara['imie'] ?? '') ?: (string) $u['postac'];
             elseif (!empty($u['postac_stala']) || kreator_karta_glowna($uid) !== null) $nowa['imie'] = (string) $u['postac'];
             elseif (kreator_zajete_imie($nowa['imie'], $uid)) blad('Ktoś już nosi to imię. Wybierz inne.', 409);
@@ -248,6 +287,25 @@ function obsluz_kreator(string $akcja, bool $post): void
                 catch (Throwable $ex) { $wyprawa = 'Wyprawy nie przyjęły jeszcze tej postaci. Daj znać MG.'; }
             }
             odpowiedz(['ok' => true, 'imie' => $nowa['imie'], 'wyprawa' => $wyprawa]);
+
+        case 'mg_stroj_ustaw':
+            if (!$post) blad('Zła metoda.', 405);
+            wymagaj_mg();
+            $uid = pole('id', 64);
+            $stroj = pole('stroj', 60);
+            $ma = !empty(wejscie()['ma']);
+            if (!isset(STROJE_PREMIUM[$stroj])) blad('Nie ma takiego stroju premium.');
+            $ok = zmien('uzytkownicy', function (&$us) use ($uid, $stroj, $ma) {
+                foreach ($us as &$x) if ((string) $x['id'] === $uid && ($x['rola'] ?? '') !== 'mg') {
+                    $l = array_diff(stroje_premium_konta($x), [$stroj]);
+                    if ($ma) $l[] = $stroj;
+                    $x['stroje'] = implode(',', $l);
+                    return true;
+                }
+                return false;
+            });
+            if (!$ok) blad('Nie ma takiego konta gracza.', 404);
+            odpowiedz(['ok' => true]);
 
         case 'mg_kreator_otworz':
             if (!$post) blad('Zła metoda.', 405);

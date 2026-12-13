@@ -330,6 +330,7 @@ function wyprawa_postac_wstaw(array $u, array $karta, array $wyglad): ?string
     $login = (string) $u['login'];
     $k = wyprawa_karta($karta);
     if (!$k) return 'Ta karta nie zgadza się z zasadami tworzenia postaci. Otwórz ją w kreatorze i popraw.';
+    if (($premium = stroj_premium_odmowa($u, $wyglad)) !== null) return $premium;      // api/kreator.php
     $g = json_encode(wyprawa_wyglad($wyglad));
     return wyprawa_transakcja(function (PDO $db) use ($login, $k, $g): ?string {
         $p = wyprawa_moja($login, true);

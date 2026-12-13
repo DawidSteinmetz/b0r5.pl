@@ -239,6 +239,7 @@ function gotowosc_gracza(array $u): array
     }
     return ['samo' => (int) ($u['zalozone'] ?? 0), 'konto' => $konto, 'zaproszenie_do' => $z ? (int) $z['wazne_do'] : null,
         'pozycja' => ($poz['planeta'] ?? '') !== '' || ($poz['lokacja'] ?? '') !== '',
+        'stroje' => function_exists('stroje_premium_lista') ? stroje_premium_lista($u) : null,     // api/kreator.php
         'postac' => function_exists('kreator_zrodlo_konta') ? kreator_zrodlo_konta((string) $u['id'], $karta['eote'] ?? null) : null,     // api/kreator.php
         'awatar' => !empty($karta['eote']['awatar']),
         'przewodnik' => !empty($przewodnik['ukonczony']) ? 'ukonczony' : (!empty($przewodnik['pominiety']) ? 'pominiety' : 'nie')];

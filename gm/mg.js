@@ -545,6 +545,15 @@ async function konta(edytowany = null) {
               await api('mg_kreator_otworz', { id: x.id, otwarty });
               wyczysc(glowna); await konta();
             })) : null,
+            x.gotowosc?.stroje ? h('details', h('summary', `Stroje premium (${x.gotowosc.stroje.filter((s) => s.ma).length})`),
+              x.gotowosc.stroje.map((s) => h('label', { style: 'display:block' }, h('input', {
+                type: 'checkbox', checked: s.ma, style: 'width:auto',
+                onchange: bezpiecznie(async (z) => {
+                  const pole = z.target;
+                  try { await api('mg_stroj_ustaw', { id: x.id, stroj: s.kod, ma: pole.checked }); } catch (blad) { pole.checked = !pole.checked; throw blad; }
+                  const d = pole.closest('details'); d.firstChild.textContent = `Stroje premium (${d.querySelectorAll('input:checked').length})`;
+                }),
+              }), ` ${s.nazwa}`))) : null,
             detektywi ? (() => {
               const d = detektywi.get(x.login.toLowerCase());
               return btn(d ? 'Odbierz detektywa' : 'Nadaj detektywa', bezpiecznie(async () => {

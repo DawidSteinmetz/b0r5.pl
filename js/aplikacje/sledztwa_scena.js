@@ -404,10 +404,10 @@ const POZA_AKT = { skrzyzowane: 'skrzyzowane', biodra: 'biodra', kuca: 'kuca', n
 const POZA_SIAD = { gra: 'siedzi_stol', pisze: 'siedzi_stol', automat: 'siedzi_stol', rozdaje: 'siedzi_stol', pije: 'siedzi_pije' };
 const PRACA_AKT = new Set(['barman', 'rozdaje', 'pisze', 'kuca']), ZAJETY_AKT = new Set([...PRACA_AKT, 'stoi', 'rozglada', 'skrzyzowane', 'biodra']);
 const TWARZE_PLCI = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };        // wiersze planszy glowy_ludzie: 4–6 to długie włosy
-// Twarz człowieka: wiersz tej planszy albo osoba z własną planszą „Głowa” (POSTACIE.osoby), wybrane stałym numerem postaci.
+// Twarz człowieka: wiersz tej planszy albo osoba z własną planszą „Głowa” (POSTACIE.osoby), losowane równo z całej puli, zawsze tak samo dla tej samej postaci.
 function twarz(st) {
   const tw = TWARZE_PLCI[st.k?.plec]; if (!tw) return { wariant: st.wariant || 0 };
-  const os = globalThis.POSTACIE.osoby(st.k.plec), n = (st.wariant || 0) % (tw.length + os.length);
+  const os = globalThis.POSTACIE.osoby(st.k.plec), n = Math.floor((st.losTwarzy ??= los(hash('twarz' + (st.k.token || st.k.kod || '')))()) * (tw.length + os.length));
   return n < os.length ? { glowa: os[n] } : { wariant: tw[n - os.length] };
 }
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {

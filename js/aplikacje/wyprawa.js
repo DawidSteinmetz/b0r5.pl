@@ -30,7 +30,7 @@ export default {
     const probny = h('div', { style: 'margin-top:18px' }, h('h3', 'Lot próbny'), h('p', 'Losowa planeta, żeby poznać sterowanie. Nic się nie zapisuje, a postaci nic nie grozi.'),
       h('a.przycisk.drugi', { style: 'text-decoration:none', href: 'narzedzia/planety/prototyp/index.html?misja=1', target: '_blank', rel: 'noopener' }, 'Leć na próbę'));
     w.append(tresc, komunikat, probny);
-    const pokaz = (t, rodzaj = 'blad') => { wyczysc(komunikat); if (t) komunikat.append(h(`div.komunikat.${rodzaj}`, t)); };
+    const pokaz = (t, rodzaj = 'blad') => { wyczysc(komunikat); if (t) { komunikat.append(h(`div.komunikat.${rodzaj}`, t)); komunikat.scrollIntoView({ block: 'nearest' }); } };
     async function wczytaj() { try { d = await api('wyprawy'); if (zywy) rysuj(); } catch (e) { pokaz(e.message); } }
     const rozkaz = (akcja, dane, tekst) => async (e) => {
       const b = e?.currentTarget; if (b) b.disabled = true; pokaz('');
@@ -68,7 +68,9 @@ export default {
         x.zaloga.length ? h('table.tabela', h('thead', h('tr', h('th', 'Załoga'), h('th', 'Kto prowadzi'), h('th', 'Stan'))), h('tbody', x.zaloga.map(osoba))) : null,
         d.mg && x.ma_planete ? h('div.rzad', { style: 'margin-top:10px' }, racje, guzik('Ustaw racje', rozkaz('wyprawa_mg', () => ({ id: x.id, jedzenie: Number(racje.value) || 0 }), 'Racje zmienione.')),
           brak > 0 ? guzik(`Zwerbuj ${brak} ${brak === 1 ? 'osobę' : brak < 5 ? 'osoby' : 'osób'}`, rozkaz('wyprawa_werbunek', async () => ({ id: x.id, zaloga: await zaloga(brak) }), 'Nowi są na pokładzie.')) : null,
-          x.stan === 'zamknieta' ? guzik('Wznów wyprawę', rozkaz('wyprawa_mg', { id: x.id, stan: 'otwarta' })) : guzik('Zakończ wyprawę', dwaKroki('Zakończyć?', rozkaz('wyprawa_mg', { id: x.id, stan: 'zamknieta' })))) : null);
+          x.stan === 'zamknieta' ? guzik('Wznów wyprawę', rozkaz('wyprawa_mg', { id: x.id, stan: 'otwarta' })) : guzik('Zakończ wyprawę', dwaKroki('Zakończyć?', rozkaz('wyprawa_mg', { id: x.id, stan: 'zamknieta' })))) : null,
+        d.mg ? h('div', { style: 'margin-top:10px' }, guzik('Skasuj wyprawę', dwaKroki('Skasować na zawsze?', rozkaz('wyprawa_usun', { id: x.id }, 'Wyprawa skasowana.')), '.zly.maly'),
+          x.ma_planete ? h('p.maly-tekst', 'Znikną planeta, kompani, ciała i sprzęt. Żywe postacie graczy zostają, razem z plecakami, i mogą lecieć na następną wyprawę.') : null) : null);
     }
     function rysuj() {
       wyczysc(tresc);

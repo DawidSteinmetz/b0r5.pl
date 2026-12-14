@@ -8,6 +8,7 @@
 //   POST api/?a=wyprawa_zapis {postac, zeton, w, x, y, rany, pelny?, zdarzenia: [[nr, typ, dane], …]}
 //   POST api/?a=wyprawa_nowa {nazwa}                                (MG) nowa wyprawa
 //   POST api/?a=wyprawa_mg {id, stan?, jedzenie?}                   (MG) otwarcie, zamknięcie, racje
+//   POST api/?a=wyprawa_usun {id}                                 (MG) kasuje wyprawę na zawsze; żywe postacie graczy wracają przed wylot
 //   POST api/?a=wyprawa_zapros {id, login, zabierz: 1|0}            (MG) kto leci; bierze kartę konta taką, jaka jest, z całym doświadczeniem
 //   POST api/?a=wyprawa_ladowisko {id, ziarno, x, y, nazwa, przes, zaloga}  (MG) planeta, lądowisko i załoga, tylko raz
 //   POST api/?a=wyprawa_werbunek {id, zaloga}                       (MG) punkt kontrolny: kompani na puste miejsca
@@ -62,6 +63,17 @@ function wyprawy_dostepne(): bool
     return $jest;
 }
 
+// Osobne sprawdzenie: tabela_sql_dostepna() z api/index.php zna tylko tabele ze swojej listy, dla innych zawsze mówi „nie ma”.
+function wyprawy_sklad_dostepny(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT login FROM wyprawy_zaproszeni LIMIT 0'); $jest = true; }
+        catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
 // Transakcja, którą odmowa (blad) wycofuje, zamiast zostawić otwartą.
 function wyprawa_transakcja(callable $f)
 {
@@ -87,8 +99,9 @@ function wyprawa_karta($k, bool $mg = false): ?array
     if (!is_array($k)) return null;
     $g = WYPRAWY_GATUNKI[$k['gatunek'] ?? ''] ?? null;
     $imie = trim(preg_replace('/\s+/u', ' ', (string) ($k['imie'] ?? '')) ?? '');
+    if ($mg) $imie = mb_substr(trim(preg_replace("/[^\p{L}\p{M}\p{N}' .-]+/u", '', $imie) ?? ''), 0, 40);      // karta od MG: bez cudzysłowów, ale z cyframi
     $klucz = fn($v): string => is_string($v) && preg_match('/^[a-z_]{2,30}$/', $v) ? $v : '';
-    if (!$g || !preg_match("/^\p{L}[\p{L}\p{M}' .-]{1,39}$/u", $imie) || $klucz($k['kariera'] ?? '') === '') return null;
+    if (!$g || !($mg ? $imie !== '' : preg_match("/^\p{L}[\p{L}\p{M}' .-]{1,39}$/u", $imie)) || $klucz($k['kariera'] ?? '') === '') return null;
     [$baza, , $pd, $wolne, $dar] = $g;
     $cechy = $um = $talenty = [];
     foreach (WYPRAWY_CECHY as $i => $c) {
@@ -284,7 +297,7 @@ function wyprawa_zaloba(string $login, int $id): bool
 
 function wyprawa_zaproszeni(array $ids): array                // [wyprawa => [loginy]]
 {
-    if (!$ids || !tabela_sql_dostepna('wyprawy_zaproszeni')) return [];
+    if (!$ids || !wyprawy_sklad_dostepny()) return [];
     $l = [];
     foreach (polaczenie_bazy()->query('SELECT wyprawa_id, login FROM wyprawy_zaproszeni WHERE wyprawa_id IN (' . implode(',', array_map('intval', $ids)) . ') ORDER BY login')->fetchAll(PDO::FETCH_NUM) as [$w, $login]) $l[(int) $w][] = (string) $login;
     return $l;
@@ -294,7 +307,7 @@ function wyprawa_zaproszeni(array $ids): array                // [wyprawa => [lo
 // Bez karty: zostaje na liście i samo tworzy postać w kreatorze.
 function wyprawa_zapros(array $u, array $we, int $id): never
 {
-    if (!tabela_sql_dostepna('wyprawy_zaproszeni')) blad('Wybór załogi ruszy po wykonaniu SQL 074.', 503);
+    if (!wyprawy_sklad_dostepny()) blad('Wybór załogi ruszy po wykonaniu SQL 074.', 503);
     $konto = null;
     foreach (uzytkownicy() as $k) if ((string) $k['login'] === (string) ($we['login'] ?? '')) { $konto = $k; break; }
     if (!$konto) blad('Nie ma takiego konta.', 404);
@@ -306,12 +319,19 @@ function wyprawa_zapros(array $u, array $we, int $id): never
         odpowiedz(['ok' => true]);
     }
     $karta = eote_gracz_odczytaj((string) $konto['id']);
+    if ($karta !== null && trim((string) ($karta['imie'] ?? '')) === '') $karta['imie'] = trim((string) ($konto['postac'] ?? '')) ?: $login;
     $k = $karta === null ? null : wyprawa_karta($karta, true);
-    if ($karta !== null && !$k) blad('Karty tej postaci nie da się zabrać: brakuje w niej gatunku, kariery albo umiejętności. Uzupełnij ją w konsoli MG.', 409);
+    if ($karta !== null && !$k) blad(isset(WYPRAWY_GATUNKI[$karta['gatunek'] ?? '']) ? 'Karty tej postaci nie da się zabrać: brakuje w niej kariery albo umiejętności. Uzupełnij ją w konsoli MG.'
+        : 'Na wyprawy latają na razie ludzie, Bithowie, Bothanie, Rodianie, Trandoshanie i Twi\'lekowie. Gatunek tej postaci nie ma jeszcze wyglądu na planecie.', 409);
     $odp = wyprawa_transakcja(function (PDO $db) use ($u, $id, $login, $k, $karta): array {
         wyprawa_wiersz($id, $u, true);
         $p = wyprawa_moja($login, true);
-        if ($p && $p['wyprawa_id'] !== null && (int) $p['wyprawa_id'] !== $id) blad($p['imie'] . ' jest na innej wyprawie.', 409);
+        if ($p && $p['wyprawa_id'] !== null && (int) $p['wyprawa_id'] !== $id) {
+            $q = $db->prepare('SELECT nazwa, stan FROM wyprawy WHERE id=?');
+            $q->execute([$p['wyprawa_id']]);
+            $inna = $q->fetch(PDO::FETCH_ASSOC);
+            blad($p['imie'] . ' jest na wyprawie „' . $inna['nazwa'] . '”' . ($inna['stan'] === 'zamknieta' ? ', już zakończonej. Skasuj ją, a postać będzie wolna.' : '.'), 409);
+        }
         if ($k && (!$p || $p['wyprawa_id'] === null) && !(!$p && wyprawa_zaloba($login, $id))) {
             $j = json_encode($k, JSON_UNESCAPED_UNICODE);
             $g = json_encode(wyprawa_wyglad(is_array($karta['awatar'] ?? null) ? $karta['awatar'] : []));
@@ -323,6 +343,25 @@ function wyprawa_zapros(array $u, array $we, int $id): never
         return ['ok' => true, 'bez_karty' => !$k && !$p];
     });
     odpowiedz($odp);
+}
+
+// Kasuje wyprawę z planetą, kompanami, ciałami i sprzętem. Żywe postacie graczy zostają: wracają przed wylot, zdrowe i z plecakiem.
+function wyprawa_usun(array $u, int $id): never
+{
+    $db = polaczenie_bazy();
+    if (wyprawa_wiersz($id, $u)['stan'] === 'otwarta') {             // jak przy zakończeniu: kto stracił postać, może stworzyć nową
+        $db->prepare("UPDATE wyprawy SET stan='zamknieta' WHERE id=?")->execute([$id]);
+        wyprawa_otworz_kreator($db, $id);
+    }
+    $wolne = wyprawa_transakcja(function (PDO $db) use ($u, $id): int {
+        wyprawa_wiersz($id, $u, true);
+        $q = $db->prepare("UPDATE wyprawy_postacie SET wyprawa_id=NULL, x=NULL, y=NULL, rany=0, krytyczne=0, zeton=NULL, zapisano_utc=UTC_TIMESTAMP() WHERE wyprawa_id=? AND login IS NOT NULL AND stan='zywa'");
+        $q->execute([$id]);
+        $ile = $q->rowCount();
+        $db->prepare('DELETE FROM wyprawy WHERE id=?')->execute([$id]);      // resztę zabiera baza (ON DELETE CASCADE)
+        return $ile;
+    });
+    odpowiedz(['ok' => true, 'wolne' => $wolne]);
 }
 
 function wyprawa_wejscie(array $u, int $id): never
@@ -740,7 +779,7 @@ function wyprawy_lista(array $u): never
 
 function obsluz_wyprawy(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['wyprawy', 'wyprawa_postac', 'wyprawa_wejscie', 'wyprawa_przejmij', 'wyprawa_zapis', 'wyprawa_nowa', 'wyprawa_mg', 'wyprawa_ladowisko', 'wyprawa_werbunek', 'wyprawa_zapros'], true)) return;
+    if (!in_array($akcja, ['wyprawy', 'wyprawa_postac', 'wyprawa_wejscie', 'wyprawa_przejmij', 'wyprawa_zapis', 'wyprawa_nowa', 'wyprawa_mg', 'wyprawa_ladowisko', 'wyprawa_werbunek', 'wyprawa_zapros', 'wyprawa_usun'], true)) return;
     $u = wymagaj_logowania();
     if (!wyprawy_dostepne()) {
         if ($akcja === 'wyprawy') odpowiedz(['wyprawy' => [], 'mg' => false, 'brak_bazy' => ($u['rola'] ?? '') === 'mg']);
@@ -764,6 +803,7 @@ function obsluz_wyprawy(string $akcja, bool $post): void
         odpowiedz(['id' => (int) $db->lastInsertId()]);
     }
     if ($akcja === 'wyprawa_zapros') wyprawa_zapros($u, $we, $id);
+    if ($akcja === 'wyprawa_usun') wyprawa_usun($u, $id);
     if ($akcja === 'wyprawa_ladowisko') {
         $z = $we['ziarno'] ?? null; $x = $we['x'] ?? null; $y = $we['y'] ?? null; $przes = $we['przes'] ?? 0;
         if (!is_int($z) || $z < 0 || $z > 4294967295) blad('Złe ziarno planety.');

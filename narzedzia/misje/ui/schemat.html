@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>Schemat UI wypraw</title>
+<style>body{margin:0;background:#05090b}svg.sch{display:block;width:100vw;height:auto}</style></head><body>
+<!-- Schemat okna ekwipunku i pulpitu, 1920 × 1080. Sam układ, bez grafiki. ?pusty=1: bez napisów i ikon, pod malowanie. Zapis: await zapisz(8797) przy włączonym odbiorniku. -->
+<script>
+const PUSTY = /pusty=1/.test(location.search), C = 880, L = '#6fe6f4', Z = '#f7b733', S = '#7fb3bd', TLO = '#06151b';
+const IK = {
+  glowa: 'M5 13a7 8 0 0 1 14 0v7h-4v-4H9v4H5zM7 12h10v4H7z', gora: 'M8 3l4 2 4-2 4 3-2 5v10H6V11L4 6zM6 14h12M12 5v16', pas: 'M1 9h22v6H1zM9 7h6v10H9zM11 12h3', spodnie: 'M7 3h10l2 18h-5l-2-11-2 11H5zM7 6h10',
+  barki: 'M2 15c0-6 3-9 8-10v6l-4 5zM22 15c0-6-3-9-8-10v6l4 5z', ramiona: 'M8 3l8 2-1 15-8-2zM8 8l8 2M7 14l8 2', przedramie: 'M9 2l7 2-2 18-5-1zM9 7l7 2M9 16l6 2', uda: 'M5 4h14l1 7-3 9h-4l-1-8-1 8H7l-3-9zM5 7h14', kolana: 'M6 4h12l1 7-3 9H8l-3-9zM8 9a5 5 0 0 1 8 0v5H8z', golenie: 'M8 2h8l1 8-2 12H9L7 10zM12 4v16M8 9l4 3 4-3', buty: 'M8 2h7v11l5 4v4H7v-6z M8 6h7',
+  pistolet: 'M2 8h15l1-2h4v5h-3v1h-7l-1 2H9l-2 6H3l2-8H2zM10 8v4', karabin: 'M1 10h5l2-2h9v2h6v2h-6v1h-5l-1 4H9l1-4H8l-5 3H1zM9 8V6h6v2', noz: 'M3 21l5-5M7 13l4 4M9 14L20 3l1 1c0 6-4 10-9 13', skan: 'M5 3h14v18H5zM8 6h8v7H8zM8 17h2M12 17h1M15 17h1', lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', plecak: 'M6 9a6 6 0 0 1 12 0v12H6zM9 4V2h6v2M6 14h12M9 14v3h6v-3', magazynek: 'M8 2h8v17l-2 3h-4l-2-3zM8 6h8M10 9v8M14 9v8',
+};
+let o = '';
+const t = (x, y, s, r = 20, kol = L, kot = 'middle', w = 400) => { if (!PUSTY) o += `<text x="${x}" y="${y}" font-size="${r}" fill="${kol}" text-anchor="${kot}" font-weight="${w}">${s}</text>`; };
+const p = (x, y, w, h, kol = L, gr = 2, r = 8, wyp = TLO) => { o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${wyp}" stroke="${kol}" stroke-width="${gr}"/>`; };
+const ik = (n, cx, cy, s, kol = '#b9f3fa') => { if (!PUSTY) o += `<g transform="translate(${cx - s / 2} ${cy - s / 2}) scale(${s / 24})"><path d="${IK[n]}" fill="none" stroke="${kol}" stroke-width="${30 / s + 0.4}" stroke-linejoin="round" stroke-linecap="round"/></g>`; };
+
+// ---- okno ----
+p(30, 22, 1860, 834, L, 3, 18, '#030c10');
+// karta rzeczy
+p(50, 42, 390, 794, '#2f7f90', 2, 12); t(72, 80, 'Imię postaci', 26, L, 'start', 600); p(70, 100, 350, 240, '#2f7f90', 2, 8, '#0a222a'); t(245, 228, 'OBRAZ RZECZY', 20, S);
+t(72, 384, 'Nazwa rzeczy', 25, L, 'start', 600); [['Obrona', '0'], ['Waga', '0 kg'], ['Co daje', '–']].forEach(([a, b], i) => { t(72, 424 + i * 34, a, 20, S, 'start'); t(418, 424 + i * 34, b, 20, '#b9f3fa', 'end'); });
+o += `<path d="M70 516H420" stroke="#2f7f90" stroke-width="2"/>`; t(72, 552, 'Gniazda, kryształy, magazynek', 20, S, 'start'); for (let i = 0; i < 3; i++) p(72 + i * 62, 572, 48, 48, '#2f7f90');
+p(70, 760, 168, 56, Z); t(154, 795, 'Załóż', 22, Z); p(252, 760, 168, 56); t(336, 795, 'Zostaw', 22);
+// sylwetka: prawa połowa odbita na lewą
+p(460, 42, 840, 794, '#2f7f90', 2, 12, '#05181f');
+const pol = 'M0 146 C24 146 35 164 34 190 C33 212 24 228 17 236 L18 254 C40 264 78 266 98 284 C114 299 118 326 122 356 C128 384 142 412 148 452 C156 468 160 486 154 504 C150 516 138 514 134 500 C130 486 130 474 130 460 C116 430 104 404 98 372 L90 340 C86 372 78 396 78 424 C80 450 90 476 92 512 C94 552 84 590 82 620 C86 660 78 704 72 752 C80 766 98 778 96 790 C80 796 50 796 40 788 C36 772 40 760 38 744 C32 706 32 664 36 628 C34 592 18 548 8 506 L0 500';
+for (const z of [1, -1]) o += `<path transform="translate(${C} 0) scale(${z} 1)" d="${pol}" fill="#0c3540" stroke="${L}" stroke-width="2.500" stroke-linejoin="round"/>`;
+o += `<ellipse cx="${C}" cy="796" rx="250" ry="26" fill="none" stroke="#2f7f90" stroke-width="2"/><ellipse cx="${C}" cy="796" rx="180" ry="17" fill="none" stroke="#2f7f90" stroke-width="2"/>`;
+// miejsca: nazwa, dopisek, ikona, odsunięcie od środka, środek y, punkt na ciele
+const W = 148, H = 88, BOKI = [['Barki', 'naramienniki', 'barki', 215, 204, 88, 282], ['Ramiona', 'naręczaki', 'ramiona', 268, 302, 108, 342], ['Przedramiona', 'zarękawia', 'przedramie', 316, 400, 138, 432], ['Uda', 'nabiodrki', 'uda', 246, 502, 88, 536], ['Kolana', 'nakolanniki', 'kolana', 232, 597, 80, 626], ['Golenie', 'nagolenniki', 'golenie', 222, 692, 80, 696], ['Buty', '', 'buty', 216, 786, 92, 786]];
+for (const z of [-1, 1]) for (const [a, b, i, dx, y, bx, by] of BOKI) {
+  o += `<path d="M${C + z * (dx - W / 2)} ${y}L${C + z * bx} ${by}" stroke="${S}" stroke-width="1.500" stroke-dasharray="4 5"/><circle cx="${C + z * bx}" cy="${by}" r="4" fill="${L}"/>`;
+  p(C + z * dx - W / 2, y - H / 2, W, H); ik(i, C + z * dx, y - 18, 40); t(C + z * dx, y + (b ? 18 : 26), a, 17, L, 'middle', 600); if (b) t(C + z * dx, y + 36, b, 14, S);
+}
+for (const [a, i, y, w, h] of [['Głowa', 'glowa', 92, 148, 84], ['Ubranie góra', 'gora', 326, 156, 104], ['Pas', 'pas', 426, 130, 72], ['Spodnie', 'spodnie', 518, 130, 88]]) { const k = i === 'pas' ? Z : L; p(C - w / 2, y - h / 2, w, h, k); ik(i, C, y - 11, h > 100 ? 54 : h > 80 ? 46 : 34, k); t(C, y + h / 2 - 9, a, 17, k, 'middle', 600); }
+// plecak
+p(1320, 42, 550, 794, '#2f7f90', 2, 12); [['Plecak', Z], ['Szafki statku', L], ['Stojak', L]].forEach(([a, k], i) => { p(1340 + i * 162, 62, 152, 52, k); t(1416 + i * 162, 95, a, 20, k); }); o += `<path d="M1833 76l24 24m0-24l-24 24" stroke="${L}" stroke-width="4"/>`;
+t(1340, 150, '0 / 38 kg', 20, Z, 'start'); p(1340, 162, 510, 18, '#2f7f90', 2, 3, '#010608'); o += `<rect x="1343" y="165" width="160" height="12" fill="${L}"/>`;
+for (let r = 0; r < 6; r++) for (let k = 0; k < 5; k++) p(1340 + k * 104, 200 + r * 105, 94, 94, '#2f7f90'); [['magazynek', ''], ['lecz', '1'], ['noz', '']].forEach(([n, l], i) => { ik(n, 1387 + i * 104, 247, 56); t(1426 + i * 104, 286, l, 18); });
+// ---- pulpit ----
+p(30, 876, 1860, 182, L, 3, 18, '#030c10'); p(50, 894, 146, 146, L, 2, 8, '#0a222a'); t(123, 974, 'TWARZ', 20, S);
+t(216, 922, 'Imię', 24, L, 'start', 600); t(560, 922, 'poziom 1', 18, S, 'end'); t(216, 968, 'Zdrowie', 19, S, 'start'); t(216, 1014, 'Oddech', 19, S, 'start');
+[['#e2473a', 952, 130], [L, 998, 190]].forEach(([k, y, w]) => { p(300, y, 190, 20, '#2f7f90', 2, 3, '#010608'); o += `<rect x="303" y="${y + 3}" width="${w - 6}" height="14" fill="${k}"/>`; }); t(560, 968, '0 / 0', 19, '#b9f3fa', 'end');
+[['pistolet', '1'], ['karabin', '2'], ['noz', '3'], ['skan', 'R'], ['lornetka', 'B'], ['lecz', 'H'], ['mapa', 'M'], ['plecak', 'I']].forEach(([n, k], i) => { const x = 590 + i * 112 + (i > 2 ? 22 : 0); p(x, 918, 100, 100, i ? L : Z); ik(n, x + 50, 964, 58, i ? '#b9f3fa' : Z); t(x + 12, 1010, k, 17, S); });
+p(1526, 894, 236, 146, '#2f7f90'); t(1644, 922, 'Broń w ręku', 19); ik('pistolet', 1644, 968, 76); for (let i = 0; i < 3; i++) o += `<rect x="${1606 + i * 30}" y="1008" width="15" height="15" transform="rotate(45 ${1613.500 + i * 30} 1015.500)" fill="none" stroke="${L}" stroke-width="2"/>`;
+p(1776, 894, 96, 146, '#2f7f90'); t(1824, 916, 'Magazynek', 15, S); for (let i = 0; i < 4; i++) o += `<rect x="1796" y="${1010 - i * 26}" width="56" height="20" fill="${i < 3 ? Z : '#2b2412'}"/>`;
+
+const kod = `<svg class="sch" xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Segoe UI, Noto Sans, sans-serif"><rect width="1920" height="1080" fill="#05090b"/>${o}</svg>`;
+document.body.insertAdjacentHTML('beforeend', kod);
+async function zapisz(port) {
+  const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(kod); await i.decode(); const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; c.getContext('2d').drawImage(i, 0, 0);
+  const b = await new Promise((r) => c.toBlob(r, 'image/png')); return (await fetch(`http://localhost:${port}/ui_schemat${PUSTY ? '_pusty' : ''}.png`, { method: 'POST', body: new Blob([b]) })).status;
+}
+</script></body></html>

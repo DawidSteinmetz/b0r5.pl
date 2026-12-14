@@ -361,3 +361,16 @@ Przyspieszony zegar (godzina w minutę) został tylko w demo Desantu i edytorze.
 „Leć do mnie” (klawisz L): kurier przylatuje i ląduje jak najbliżej gracza. Funkcję premium zaznacza MG przy koncie (tabela `wyprawy_premium`, SQL 077),
 serwer sprawdza ją przy zdarzeniu `przylec`. Przejmowanie ładunku (`ladunek.js`): na wyprawie z eskortą szturmowców gracz jest ich przełożonym, więc
 w ekwipunku ma „Przejmijcie mój ładunek” i zakładkę „Eskorta”. Szturmowiec musi stać obok i ma własny udźwig.
+
+## 21. Ubiór, magazynki i szafka na łupy
+
+Ciało ma jedenaście miejsc, na każde jest część ubioru z jednego z trzech zestawów (`js/rdzen/misje/ubior.js`): Zwiadowca (lekki, komplet: marsz o 8% szybszy),
+Piechur (ciężki, komplet: trudniej trafić) i Łowca (skóry i kość, komplet: zwierzęta zauważają później). Części można mieszać, a pochłanianie obrażeń liczy się
+z udziału miejsc. Część to zwykła rzecz o typie `zestaw_miejsce`, `plecak.stroj` mówi, co jest założone. Noszona waży połowę. Te same liczby ma serwer
+(`WYPRAWY_UBIOR`, `WYPRAWY_CIALO`), zdarzenia `ubierz`, `zdejmij`, `wlasny`. Wygląd: siatki w `narzedzia/postacie/zbroja.js`, składane do `js/rdzen/plynne.js`.
+„Pokazuj mój własny strój” zostawia na wierzchu np. strój premium, a liczby zestawu działają dalej.
+
+Nowy zestaw: wpis w `ZESTAWY` (ubior.js), w `ZESTAWY` i `C` (zbroja.js), w `WYPRAWY_UBIOR` (PHP) i migracja dokładająca go trwającym wyprawom.
+
+Magazynek wymienia jeden przycisk na karcie broni: na statku stary ląduje na stojaku, w terenie w ładowarce słonecznej. „Naładuj magazynki” robi to ze wszystkim naraz.
+Skóry, płyty i kryształy odkłada się do szafki statku (`wyprawy.schowek`, zdarzenie `schowek`, SQL 078), wspólnej dla załogi. Stół z pancerzem bierze z niej materiał sam.

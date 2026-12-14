@@ -55,12 +55,16 @@ function wzor(gatunek, obrys) {
 }
 
 // Siatka głowy. A: przezroczystość pięciu widoków (128 × 640 bajtów). Wierzchołek: pozycja i normalna w osiach głowy, w jednostkach wzoru.
-export function siatkaGlowy(A, gatunek = '') {
+export function siatkaGlowy(A, gatunek = '', punkty = null) {
+  if (punkty) return glowaZeZdjec(A, punkty);
   const W = [...Array(WIDOKI)].map((_, k) => odleglosci(A.subarray(k * R * R, (k + 1) * R * R))), obrys = obrysy(W), gl = wzor(gatunek, obrys), h = 0.3, [x0, y0, z0] = [-14, -13, -15], nx = 88, ny = 88, nz = 91, id = (i, j, k) => i + nx * (j + ny * k);
   let D = new Float32Array(nx * ny * nz);
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * h, y = y0 + j * h, z = z0 + k * h, d = obrys(x, y, z) - 0.05; D[id(i, j, k)] = d > 2 ? d : wspolna(d, gl(x, y, z)); }
-  for (let s = 0; s < 2; s++) for (const o of [1, nx, nx * ny]) { const E = new Float32Array(D); for (let i = o; i < D.length - o; i++) E[i] = (D[i - o] + 2 * D[i] + D[i + o]) / 4; D = E; }
-  const V = [], I = [], nr = new Int32Array(D.length).fill(-1), w = (v, n) => max(1, min(n - 2, v));
+  for (let s = 0; s < 2; s++) D = wygladz(D, nx, ny); return powierzchnia(D, nx, ny, nz, h, [x0, y0, z0]);
+}
+const wygladz = (D, nx, ny) => { for (const o of [1, nx, nx * ny]) { const E = new Float32Array(D); for (let i = o; i < D.length - o; i++) E[i] = (D[i - o] + 2 * D[i] + D[i + o]) / 4; D = E; } return D; };
+function powierzchnia(D, nx, ny, nz, h, [x0, y0, z0]) {    // siatka trójkątów powierzchni pola D
+  const id = (i, j, k) => i + nx * (j + ny * k), V = [], I = [], nr = new Int32Array(D.length).fill(-1), w = (v, n) => max(1, min(n - 2, v));
   const spad = (i, j, k) => { const a = id(w(i, nx), w(j, ny), w(k, nz)); return [D[a + 1] - D[a - 1], D[a + nx] - D[a - nx], D[a + nx * ny] - D[a - nx * ny]]; };
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const r = (c) => id(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2)); let m = 0; for (let c = 0; c < 8; c++) if (D[r(c)] < 0) m |= 1 << c; if (!m || m === 255) continue;
@@ -79,6 +83,36 @@ export function siatkaGlowy(A, gatunek = '') {
     }
   }
   return { V: new Float32Array(V), I: new Uint32Array(I) };
+}
+
+// ---------- Głowa ze zdjęć prawdziwej osoby (premium, w spis.js „punkty”) ----------
+// Zdjęcia z różnych stron nie pasują do siebie co do piksela: przecięcie ich obrysów ucinało nos, a widoki zmieniane z kamerą przeskakiwały. Tu bryła
+// jest jedna, wymodelowana, a zdjęcia są jej skórą: każde miejsce głowy ma zawsze ten sam kawałek zdjęcia, skądkolwiek patrzy kamera. Punkty twarzy
+// (oczy, nos, usta, broda, zawiasy okularów, uszy) zaznaczone na zdjęciach trafiają w te same miejsca modelu, obrys zdjęcia w obrys modelu.
+const gl = (a, b, k) => { const q = max(k - abs(a - b), 0) / k; return min(a, b) - q * q * k * 0.25; };
+const kl = (x, y, z, a, b, ra, rb = ra) => odBryly(['k', a, b, ra, rb], x, y, z), eli = (x, y, z, c, r) => odBryly(['e', c, r], x, y, z);
+function czaszka(x, y, z) {
+  const a = abs(y); let d = gl(eli(x, y, z, [-0.7, 0, 3.6], [7.3, 6, 7.3]), eli(x, y, z, [1.5, 0, -2.2], [5.1, 5.1, 6.6]), 2.4);
+  d = gl(d, eli(x, y, z, [2.6, 0, -6], [4.3, 4.6, 3.8]), 1.6); d = gl(d, kl(x, y, z, [-2.4, 0, -4], [-2.9, 0, -14], 4.5, 4.8), 1.6);      // szczęka i kark
+  d = gl(d, kl(x, a, z, [5.5, 0.6, 2.1], [4.6, 4.1, 1.9], 0.9), 1.1); d = gl(d, eli(x, a, z, [4, 3.4, -1.6], [2, 1.8, 1.8]), 1.4);      // łuk brwiowy i policzek
+  const oko = eli(x, a, z, [7.1, 3.1, 0.6], [1.6, 1.9, 1]), q = max(0.8 - abs(d + oko), 0) / 0.8; d = max(d, -oko) + q * q * 0.2;
+  d = gl(d, kl(x, y, z, [6, 0, 1.6], [7.7, 0, -1], 0.6, 0.85), 0.9); d = gl(d, eli(x, a, z, [6.8, 0.85, -1.6], [0.95, 0.7, 0.65]), 0.5);      // nos
+  d = gl(d, eli(x, y, z, [6.5, 0, -4.1], [0.85, 2, 0.5]), 0.5); d = gl(d, eli(x, y, z, [6.5, 0, -5.1], [0.8, 1.6, 0.5]), 0.4); d = gl(d, eli(x, y, z, [5.5, 0, -7.6], [1.5, 2.3, 1.6]), 1);      // wargi i broda
+  const u = -x - 1.8 + z * 0.1, e = a - 6.1 - u * 0.28, ucho = (hypot(u / 1.7, e / 0.55, (z + 0.3) / 2.8) - 1) * 0.55, misa = (hypot((u + 0.25) / 0.95, (e - 0.55) / 0.5, (z + 0.2) / 1.6) - 1) * 0.5; return gl(d, max(ucho, -misa), 0.35);
+}
+const MIEJSCA = { nos: [8.5, 0, -1.2], usta: [7.3, 0, -4.6], broda: [5, 0, -9.7], oko: [5.8, 3.1, 0.7], kat: [6.2, 2, -4.6], zawias: [4.8, 5.8, 2.2], ucho: [-1.8, 6.7, -0.2], uchoG: [-1.8, 6.6, 2.4], uchoD: [-1.6, 6.3, -3] };
+export function glowaZeZdjec(A, punkty) {
+  const h = 0.26, nx = 94, ny = 78, nz = 102, p0 = [-11, -10.1, -14.6]; let D = new Float32Array(nx * ny * nz);
+  for (let k = 0, n = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) D[n++] = czaszka(p0[0] + i * h, p0[1] + j * h, p0[2] + k * h);
+  const m = powierzchnia(wygladz(D, nx, ny), nx, ny, nz, h, p0), F = [], naPole = (k, [x, y, z]) => { const a = k * Math.PI / 4; return [CX - J * (x * Math.sin(a) - y * Math.cos(a)), CY - J * z]; };      // zdjęcia robiono na wysokości oczu; y w prawo na zdjęciu
+  for (let k = 0; k < WIDOKI; k++) {
+    const P = [], w0 = k ? 1 : -1;                         // na wprost „oko” to lewe na zdjęciu, „oko2” prawe
+    for (const [n, q] of Object.entries(punkty[k] || {})) { const b = n.replace('2', ''), [x, y, z] = MIEJSCA[b], t = naPole(k, [x, y * (b === n ? w0 : -w0), z]); P.push([...t, q[0] - t[0], q[1] - t[1], 1]); }
+    const M = [...Array(R)].map(() => [1e9, -1e9]); for (let i = 0; i < m.V.length; i += 6) { const [u, v] = naPole(k, [m.V[i], m.V[i + 1], m.V[i + 2]]), r = M[max(0, min(R - 1, Math.round(v)))]; r[0] = min(r[0], u); r[1] = max(r[1], u); }
+    for (let v = 14; v < 106; v += 5) { let a = 0, b = R - 1; const t = (x) => A[(k * R + v) * R + x] > 200; while (a < R && !t(a)) a++; while (b > a && !t(b)) b--; if (b - a > 20 && M[v][1] > M[v][0]) P.push([M[v][0], v, a + 2 - M[v][0], 0, 0.35], [M[v][1], v, b - 1.5 - M[v][1], 0, 0.35]); }
+    for (let j = 0; j < WEZLY; j++) for (let i = 0; i < WEZLY; i++) { let a = 0, b = 0, s = 1e-9; for (const [u, v, du, dv, w] of P) { const g = w / ((u - i * 8 - 4) ** 2 + (v - j * 8 - 4) ** 2 + 12) ** 1.6; a += du * g; b += dv * g; s += g; } F.push(...[a / s, b / s].map((q) => max(0, min(255, Math.round(128 + q * 8))))); }
+  }
+  return { ...m, F: new Uint8Array(F) };
 }
 
 // Generator maluje tę samą twarz w każdym widoku trochę inaczej obróconą. Dla pary sąsiednich widoków, oglądanych z połowy drogi (A i B: piksele
@@ -106,8 +140,12 @@ const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform vec3 uO; uniform mat3 uA, uV; uniform vec4 uE; uniform float uR; out vec3 vP, vN;
 void main(){ vP=p; vN=n; vec3 q=uV*(uO+uA*p); gl_Position=vec4(q.x*uE.x+uE.z, q.y*uE.y+uE.w, -q.z*uR, 1); }`;
 const FS = `#version 300 es
-precision highp float; in vec3 vP, vN; uniform mat3 uW[8]; uniform float uB[8]; uniform sampler2D uT, uF; uniform mat3 uH; uniform float uS, uL, uMi; uniform int uA1, uB1; out vec4 o;
-void main(){ vec3 N=normalize(vN); vec4 s=vec4(0); vec2 f=vec2(0);
+precision highp float; in vec3 vP, vN; uniform mat3 uW[8]; uniform float uB[8]; uniform sampler2D uT, uF; uniform mat3 uH; uniform float uS, uL, uMi; uniform int uA1, uB1; uniform float uM; out vec4 o;
+// Głowa ze zdjęć: o tym, które zdjęcie widać, decyduje miejsce na głowie, nie kamera.
+vec3 zdjecie(){ float a=abs(atan(vP.y,vP.x+1.))*57.2958; vec3 s=vec3(0); float c[6]=float[6](-1e3,46.,74.,118.,160.,1e3);
+ for(int k=0;k<5;k++){ float w=smoothstep(c[k]-6.,c[k]+6.,a)*(1.-smoothstep(c[k+1]-6.,c[k+1]+6.,a)); if(w<=0.) continue; float y=k>0&&k<4?abs(vP.y):vP.y*uM, e=float(k)*.785398; vec2 t=vec2(64.-4.45*(vP.x*sin(e)-y*cos(e)),60.-4.45*vP.z), g=clamp(t/128.,vec2(.03125),vec2(.96875)); t+=(texture(uF,vec2(g.x,(g.y+float(k))*.2)).rg*255.-128.)/8.;
+  t=clamp(t,vec2(3.),vec2(125.,105.)); vec4 b=texture(uT,vec2(t.x/128.,(t.y+float(k)*128.)/640.)); s+=b.rgb/max(b.a,.01)*w; } return mix(vec3(dot(s,vec3(.3,.59,.11))),s,.84)*.9; }      // barwy stonowane do malowanych głów
+void main(){ if(uM!=0.){ o=vec4(zdjecie(),1.); return; } vec3 N=normalize(vN); vec4 s=vec4(0); vec2 f=vec2(0);
  if(uS>=0.){ vec3 h=uH*vP; vec2 q=clamp(vec2(64.+uMi*h.x,60.+h.y)/128.,vec2(.03125),vec2(.96875)); f=(texture(uF,vec2(q.x,(q.y+uL)*.25)).rg*255.-128.)/8.; }
  for(int k=0;k<8;k++){ vec3 q=uW[k]*vP; int r=k>4?8-k:k; vec2 t=vec2(64.+(k>4?-q.x:q.x),60.+q.y); if(uS>=0.){ vec2 e=f*vec2(k==0||k==4?uMi:1.,1.); if(k==uA1) t-=e*uS; if(k==uB1) t+=e*(1.-uS); } vec2 c=clamp(t,vec2(1.5),vec2(126.5)); vec4 b=texture(uT,vec2(c.x/128.,(c.y+float(r)*128.)/640.));
   if(c!=t) b*=.001; float w=(uB[k]+(uS<0.?0.:.0015))*smoothstep(-.05,.5,(uW[k]*N).z/4.45)*smoothstep(.5,.95,b.a)+1e-6*b.a; s+=vec4(b.rgb/max(b.a,.0005),1.)*w; }
@@ -119,21 +157,22 @@ export function rysownikGlow(g) {
   const ustaw = (t, v) => { for (const [k, w] of [[g.TEXTURE_MIN_FILTER, v], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, w); return t; };
   // Dopasowanie czterech par widoków, raz na głowę: każdy widok pary sam na bryle, oglądany z połowy drogi.
   function dopasuj(n) {
-    g.useProgram(pr); const bajty = [], sam = (k, m) => {
+    g.useProgram(pr); g.uniform1f(u.uM, 0); const bajty = [], sam = (k, m) => {
       const p = new Uint8Array(R * R * 4), o = new Uint8Array(R * R * 4); g.viewport(0, 0, R, R); g.scissor(0, 0, R, R); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
       g.uniform3fv(u.uO, [0, 0, 0]); g.uniformMatrix3fv(u.uA, false, JED.flat()); g.uniformMatrix3fv(u.uV, false, m.map((v, i) => (i % 3 === 1 ? -v : v))); g.uniform4fv(u.uE, [2 / R, 2 / R, 0, 1 - 2 * CY / R]); g.uniform1f(u.uR, 1 / 260); g.uniform1f(u.uS, -1); g.uniform1fv(u.uB, KIERUNKI.map((_, i) => +(i === k)));
       g.drawElements(g.TRIANGLES, siatki[n].n, g.UNSIGNED_INT, 0); g.readPixels(0, 0, R, R, g.RGBA, g.UNSIGNED_BYTE, p); for (let y = 0; y < R; y++) o.set(p.subarray((R - 1 - y) * R * 4, (R - y) * R * 4), y * R * 4); return o;
     };
     for (let k = 0; k < 4; k++) { const m = POLOWY[k]; bajty.push(...przesuniecia(sam(k, m), sam(k + 1, m))); }
-    const t = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RG8, WEZLY, WEZLY * 4, 0, g.RG, g.UNSIGNED_BYTE, new Uint8Array(bajty)); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); ustaw(t, g.LINEAR); g.activeTexture(g.TEXTURE0); return t;
+    return siatkaPrzesuniec(new Uint8Array(bajty), 4);
   }
+  function siatkaPrzesuniec(b, ile) { const t = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RG8, WEZLY, WEZLY * ile, 0, g.RG, g.UNSIGNED_BYTE, b); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); ustaw(t, g.LINEAR); g.activeTexture(g.TEXTURE0); return t; }
   return {
     ma: (n) => !!siatki[n], maObraz: (n) => !!obrazy[n],
     // Wołać przed rysowaniem klatki: dopasowanie maluje po płótnie. Zwraca, czy głowę można już rysować.
-    gotowa(n, obr) { if (!siatki[n] || !obrazy[obr]) return false; if (!pary[n]) { g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); pary[n] = dopasuj(n); } return true; },
+    gotowa(n, obr) { if (!siatki[n] || !obrazy[obr]) return false; if (!pary[n]) { g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); pary[n] = dopasuj(n); } return true; },      // głowa ze zdjęć ma pary od razu z siatki
     wstaw(n, m) {
       const a = g.createVertexArray(); g.bindVertexArray(a); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW);
-      for (const l of [0, 1]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 3, g.FLOAT, false, 24, l * 12); } siatki[n] = { a, n: m.I.length };
+      for (const l of [0, 1]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 3, g.FLOAT, false, 24, l * 12); } siatki[n] = { a, n: m.I.length, zdjecia: !!m.F }; if (m.F) pary[n] = siatkaPrzesuniec(m.F, WIDOKI);
     },
     obraz(n, cv) {
       const t = obrazy[n] = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, cv); g.generateMipmap(g.TEXTURE_2D);
@@ -143,7 +182,7 @@ export function rysownikGlow(g) {
     rysuj(n, obr, pod, [srodek, osie], V, uE, uR) {
       const kam = osie.map((o) => o[0] * V[0][2] + o[1] * V[1][2] + o[2] * V[2][2]), az = Math.atan2(kam[1], kam[0]);      // skąd patrzy kamera, w osiach głowy
       const l = ((az - KIERUNKI[0]) * ZWROT / (Math.PI / 4) + 16) % 8, a = floor(l) % 8, b = (a + 1) % 8, q = l - floor(l), odb = a > 3, B = KIERUNKI.map((_, k) => (k === a ? 1 - st(0.2, 0.8, q) : k === b ? st(0.2, 0.8, q) : 0));      // między widokiem a i b
-      g.useProgram(pr); g.uniform3fv(u.uO, srodek.map((v, i) => v + osie[2][i] * pod)); g.uniformMatrix3fv(u.uA, false, osie.flat().map((v) => v * SKALA_GLOWY)); g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform4fv(u.uE, uE); g.uniform1f(u.uR, uR); g.uniform1fv(u.uB, B);
+      g.useProgram(pr); g.uniform1f(u.uM, siatki[n].zdjecia ? Math.sign(RZUTY[0][1][0]) : 0); g.uniform3fv(u.uO, srodek.map((v, i) => v + osie[2][i] * pod)); g.uniformMatrix3fv(u.uA, false, osie.flat().map((v) => v * SKALA_GLOWY)); g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform4fv(u.uE, uE); g.uniform1f(u.uR, uR); g.uniform1fv(u.uB, B);
       g.uniform1f(u.uS, odb ? 1 - q : q); g.uniform1f(u.uL, odb ? 7 - a : a); g.uniform1f(u.uMi, odb ? -1 : 1); g.uniform1i(u.uA1, odb ? b : a); g.uniform1i(u.uB1, odb ? a : b); g.uniformMatrix3fv(u.uH, false, POLOWY[a]);
       g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, pary[n]); g.activeTexture(g.TEXTURE0);
       g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); g.drawElements(g.TRIANGLES, siatki[n].n, g.UNSIGNED_INT, 0);

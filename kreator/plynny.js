@@ -20,13 +20,13 @@ export const umie = (stroj) => !!(S && para(stroj));
 // Strój z hełmem (szturmowiec): hełm jest częścią modelu, więc żadnej głowy nie trzeba.
 const zHelmem = (stroj) => { const p = para(stroj); return !!(p && M.STROJE[p[0]].helm); };
 // Czy strój można już narysować; brakujące siatki zamawia w wątku.
-export function gotowy(stroj) {
-  const p = S && para(stroj); if (!p) return false; const brak = S.czesci(...p).filter((n) => !S.gotowa(n)), nowe = brak.filter((n) => !zamowione.has(n));
+export function gotowy(stroj, ubior) {                   // ubior: części zestawów z wypraw, { miejsce: zestaw }
+  const p = S && para(stroj); if (!p) return false; const brak = S.czesci(...p, ubior).filter((n) => !S.gotowa(n)), nowe = brak.filter((n) => !zamowione.has(n));
   if (nowe.length) { nowe.forEach((n) => zamowione.add(n)); watek.postMessage(nowe); } return !brak.length;
 }
 // Plecak (wyprawy): 0 albo rozmiar 1–3. Dopóki wątek liczy siatkę, postać jest bez niego.
-function plecakGotowy(stroj, r) {
-  const n = M.nazwaPlecaka(r, para(stroj)[0]); if (S.gotowa(n)) return r; if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([n]); } return 0;
+function plecakGotowy(stroj, r, ubior) {
+  const n = M.nazwaPlecaka(r, para(stroj)[0], ubior); if (S.gotowa(n)) return r; if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([n]); } return 0;
 }
 // Barwa skóry z malowanej twarzy, dla strojów bez rękawic.
 function skoraGlowy(o) {
@@ -37,27 +37,42 @@ function skoraGlowy(o) {
   const w = n ? [...s.map((v) => v / n / 255), 0.14] : null; skory.set(kl, w); return w;
 }
 // Głowa 3D: [siatka, obraz, podniesienie] dla postac() albo null, gdy plansza się wczytuje lub siatkę liczy jeszcze wątek. Barwa skóry zmienia tylko obraz.
+// Usuwa ze zdjęć oprawkę okularów (linie: na każde pole łamane w px): barwa z sąsiedztwa rozlewa się na miejsce kresek. Okulary są potem osobną bryłą.
+function bezOkularow(g, linie) {
+  const R = M.POLE, t = document.createElement('canvas'), q = t.getContext('2d', { willReadFrequently: true }); t.width = t.height = R;
+  linie.forEach((l, k) => {
+    if (!l.length) return; q.clearRect(0, 0, R, R); q.lineWidth = 5.5; q.lineJoin = q.lineCap = 'round'; for (const p of l) { q.beginPath(); for (let i = 0; i < p.length; i += 2) q.lineTo(p[i], p[i + 1]); q.stroke(); }
+    const m = q.getImageData(0, 0, R, R).data, I = g.getImageData(0, k * R, R, R), d = I.data, F = Float32Array.from(d), L = []; for (let i = 0; i < R * R; i++) if (m[i * 4 + 3] > 90 && d[i * 4 + 3] > 40) L.push(i * 4);
+    const wolne = (i) => d[i + 3] > 200 && m[i + 3] <= 90; for (const i of L) { let s = [0, 0, 0], n = 0; for (let r = 1; r < 12 && !n; r++) for (const o of [4 * r, -4 * r, 4 * R * r, -4 * R * r]) if (wolne(i + o)) { n++; for (let c = 0; c < 3; c++) s[c] += d[i + o + c]; } if (n) for (let c = 0; c < 3; c++) F[i + c] = s[c] / n; }
+    for (let s = 0; s < 80; s++) for (const i of L) for (let c = 0; c < 3; c++) { let a = 0, n = 0; for (const o of [4, -4, 4 * R, -4 * R]) if (d[i + o + 3] > 200) { a += F[i + o + c]; n++; } if (n) F[i + c] = a / n; }
+    for (const i of L) for (let c = 0; c < 3; c++) d[i + c] = F[i + c]; g.putImageData(I, 0, k * R);
+  });
+}
 function glowa3d(o) {
   const n = `${o.glowa}:${o.wariant || 0}`, obr = `${n}|${o.skora || ''}`, w = P.spis[o.glowa]; if (!S || !w) return null;
   if (!S.glowy3d.maObraz(obr)) {
     const R = M.POLE, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = R; c.height = R * M.WIDOKI;
     for (let k = 0; k < M.WIDOKI; k++) if (!P.rysujGlowe(g, R / 2, R * k + 60, P.GLOWA, o.glowa, { kat: M.katWidoku(k), wariant: o.wariant, skora: o.skora, t: 1, bezSzyi: !w.plansze.glowa && k < 3 })) return null;
-    const ostre = !o.skora && w.plansze.widoki && P.obraz(o.glowa, 'widoki'); if (!ostre && !o.skora && w.plansze.widoki) return null;      // „widoki”: te same pięć pól w większej rozdzielczości (głowy premium)
-    S.glowy3d.obraz(obr, ostre || c); if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([{ glowa: n, gatunek: w.dla || '', widoki: g.getImageData(0, 0, R, c.height).data.filter((v, i) => i % 4 === 3) }]); }
+    const dane = g.getImageData(0, 0, R, c.height).data;
+    // Głowa ze zdjęć („punkty” w spis.js): ta sama rozdzielczość co malowane, a barwa z brzegu wylewa się na puste tło, żeby na bryle nie było dziur.
+    if (w.okulary) bezOkularow(g, w.okulary.linie);
+    if (w.punkty) { const t = document.createElement('canvas'), q = t.getContext('2d'); t.width = R; t.height = c.height; for (const d of [1, 2, 4, 8, 16]) { q.clearRect(0, 0, R, c.height); q.drawImage(c, 0, 0); g.globalCompositeOperation = 'destination-over'; for (let k = 0; k < M.WIDOKI; k++) { g.save(); g.beginPath(); g.rect(0, k * R, R, R); g.clip(); for (let i = 0; i < 8; i++) g.drawImage(t, 0, k * R, R, R, Math.round(Math.cos(i * Math.PI / 4) * d), k * R + Math.round(Math.sin(i * Math.PI / 4) * d), R, R); g.restore(); } } }
+    S.glowy3d.obraz(obr, c); if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([{ glowa: n, gatunek: w.dla || '', punkty: w.punkty || null, widoki: dane.filter((v, i) => i % 4 === 3) }]); }
   }
+  if (w.okulary && !S.gotowa('okulary')) { if (!zamowione.has('okulary')) { zamowione.add('okulary'); watek.postMessage(['okulary']); } return null; }
   return S.glowy3d.gotowa(n, obr) ? [n, obr, w.plansze.glowa ? 0 : 1.7] : null;      // ośmioro ludzi z pierwszej planszy malowano na wprost, bez pochylenia, więc siedzą wyżej
 }
 export const glowaGotowa = (o, stroj) => !!(stroj && zHelmem(stroj)) || !!glowa3d(o);
 // Rysuje postać: (x, y) stopy, h: wysokość stojącego w px. o: { z: poza z ruchPozy, kat, glowa, wariant, skora, t, widokGlowy,
 // gestosc: ile px ekranu ma jeden px rysunku (scena powiększona zoomem), żeby model był ostry, a nie rozciągnięty }.
 export function rysuj(g, x, y, h, stroj, o) {
-  const [gora, dol] = para(stroj), q0 = o.gestosc || 1, s = h / 96 * q0, w = Math.ceil(W * s), H = Math.ceil((GORA + DOL) * s), sy = Math.round(GORA * s), helm = zHelmem(stroj), tu = performance.now();
+  const [gora, dol] = para(stroj), q0 = o.gestosc || 1, s = h / 96 * q0, w = Math.ceil(W * s), H = Math.ceil((GORA + DOL) * s), sy = Math.round(GORA * s), helm = o.ubior?.glowa ? true : zHelmem(stroj), tu = performance.now();
   // Duże płótno (portret, postać w ekwipunku) kopiuje się w całości przy każdej postaci na scenie, więc po użyciu wraca do zwykłej wielkości.
   if (w > 900 || H > 900) duze = tu; else if (cv.width * cv.height > 820000 && tu - duze > 2000) { cv.width = cv.height = 900; }
   if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
-  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, plecak: o.plecak ? plecakGotowy(stroj, o.plecak) : 0, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
+  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, ubior: o.ubior, plecak: o.plecak ? plecakGotowy(stroj, o.plecak, o.ubior) : 0, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
   if (helm) { S.postac([0, 0, w, H], a); kopia(); return; }
-  if (gl3) { S.postac([0, 0, w, H], { ...a, glowa3d: gl3 }); kopia(); return; }
+  if (gl3) { S.postac([0, 0, w, H], { ...a, glowa3d: gl3, okulary: P.spis[o.glowa].okulary?.barwy }); kopia(); return; }
   const glowa = (bezSzyi) => {                           // zastępczo głowa malowana, ma 8 kierunków: przy obrocie nowy widok przenika się ze starym
     const v = o.widokGlowy || {}, zl = (k) => Math.atan2(Math.sin(k), Math.cos(k)), cel = Math.round(m.kat / (Math.PI / 4)) * Math.PI / 4;
     if (v.kat === undefined) v.kat = cel; else if (!bezSzyi && Math.abs(zl(m.kat - v.kat)) > 0.46) { v.byl = v.kat; v.od = o.t; v.kat = cel; }

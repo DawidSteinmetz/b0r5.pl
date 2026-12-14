@@ -21,7 +21,7 @@ Kto może tworzyć postać (`api/kreator.php`, `kreator_stan` → `zrodlo`):
 - `kreator.js`: spis części bierze się sam z `assets/postacie/spis.js`. Nowa głowa albo strój nie wymaga zmian w kodzie,
   polską nazwę stroju dopisuje się w `OGONKI`.
 - `plynny.js`: płynny bohater. Ciało to model z części (`js/rdzen/plynne.js`, składany przez `narzedzia/postacie/zbuduj_plynne.sh`,
-  nie poprawiać go ręcznie). Głowa 3D powstaje sama z malowanej planszy (`narzedzia/postacie/glowa3d.js`), też dla nowych osób i ras. Głowa z cechą `premium` w spisie ma w kreatorze osobną półkę i nie wchodzi do losowań ani do NPC, a jej plansza `widoki` (5 pól po 256 px) daje ostrzejszą głowę 3D. Siatki liczy osobny wątek; zanim będą, rysują plansze. Nowy strój: wpis
+  nie poprawiać go ręcznie). Głowa 3D powstaje sama z malowanej planszy (`narzedzia/postacie/glowa3d.js`), też dla nowych osób i ras. Głowa z cechą `premium` w spisie ma w kreatorze osobną półkę i nie wchodzi do losowań ani do NPC, a wpis `punkty` (rysy twarzy zaznaczone na pięciu zdjęciach) kładzie zdjęcia na jeden stały model głowy (`glowaZeZdjec` w glowa3d.js), bez przeskoków przy obrocie; `okulary` usuwa oprawkę ze zdjęć i daje ją jako bryłę. Siatki liczy osobny wątek; zanim będą, rysują plansze. Nowy strój: wpis
   w `STROJE` w `narzedzia/postacie/plynne.js` (krój i barwy, nazwa jak w spisie). Strój bez wpisu, cały strój albo brak WebGL 2: zostają plansze.
 - `ostrosc.js`: wyostrza ciało (96 px na planszy) przy dużym powiększeniu. Głowy mają własną rozdzielczość i zostają bez zmian.
 - Rangi na start są tylko darmowe (kariera, specjalizacja, gatunek), najwyżej 2. PD kupuje cechy i talenty pierwszego rzędu.

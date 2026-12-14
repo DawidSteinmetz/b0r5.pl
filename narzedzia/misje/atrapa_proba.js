@@ -1,10 +1,11 @@
 // Atrapa api/wyprawy.php do testu klienta: te same zasady zdarzeń, stan w localStorage.
 (() => {
   const K = 'atrapa-wypraw', R = SPRZET.RZECZY; let B = JSON.parse(localStorage.getItem(K) || 'null') || { w: { id: 1, zmiana: 1, jedzenie: 6, medpakiety: 12, zloza: {} }, p: [], r: [], mg: true };
-  window.BAZA = B; window.LOGA = []; window.awaria = 0; const zachowaj = () => localStorage.setItem(K, JSON.stringify(B)), kop = (x) => JSON.parse(JSON.stringify(x)), PUSTY = () => ({ medpakiety: 0, krysztaly: [], skoraD: 0, skoraR: 0, plyty: 0, pancerz: [0, 0] });
+  window.BAZA = B; window.LOGA = []; window.awaria = 0; const zachowaj = () => localStorage.setItem(K, JSON.stringify(B)), kop = (x) => JSON.parse(JSON.stringify(x)), PUSTY = () => ({ medpakiety: 0, krysztaly: [], skoraD: 0, skoraR: 0, plyty: 0, pancerz: [0, 0], stroj: [] });
   const odm = (t, k = 400) => { throw { t, k }; }, rz = (q) => ({ r: q.r, t: q.t, ...(q.e != null ? { e: q.e } : {}), ...(q.k ? { k: q.k } : {}), ...(q.m === 'stojak' ? { s: 1 } : {}), ...(q.m === 'ziemia' ? { mx: q.x, my: q.y } : {}), ...(B.r.find((m) => m.w === q.r) ? { mag: rz(B.r.find((m) => m.w === q.r)) } : {}) });
   const gdzie = (f) => B.r.filter((q) => !q.w && f(q)).map(rz), osoba = (p) => ({ id: p.id, imie: p.karta.imie, karta: p.karta, wyglad: p.wyglad, rany: p.rany, krytyczne: p.krytyczne, plecak: p.plecak, rzeczy: gdzie((q) => q.p === p.id), ...(p.x == null ? {} : { mx: p.x, my: p.y }) });
-  const swiat = () => ({ w: B.w.zmiana, orbita: !!B.w.orbita, sx: B.w.x, sy: B.w.y, przes: B.w.przes, jedzenie: B.w.jedzenie, medpakiety: B.w.medpakiety, zloza: Object.entries(B.w.zloza), ciala: B.p.filter((p) => p.stan === 'martwa').map(osoba), ekipa: B.p.filter((p) => p.stan === 'zywa').map((p) => ({ id: p.id, imie: p.karta.imie, kompan: !p.login, karta: p.karta, wyglad: p.wyglad, ...(!p.login && p.wyglad.gora === 'szturmowiec' ? { plecak: p.plecak, rzeczy: gdzie((q) => q.p === p.id) } : {}) })), szafki: gdzie((q) => q.m === 'szafka' || q.m === 'stojak'), ziemia: gdzie((q) => q.m === 'ziemia') });
+  const swiat = () => ({ schowek: B.w.schowek ||= { skoraD: 0, skoraR: 0, plyty: 0, krysztaly: [] }, w: B.w.zmiana, orbita: !!B.w.orbita, sx: B.w.x, sy: B.w.y, przes: B.w.przes, jedzenie: B.w.jedzenie, medpakiety: B.w.medpakiety, zloza: Object.entries(B.w.zloza), ciala: B.p.filter((p) => p.stan === 'martwa').map(osoba), ekipa: B.p.filter((p) => p.stan === 'zywa').map((p) => ({ id: p.id, imie: p.karta.imie, kompan: !p.login, karta: p.karta, wyglad: p.wyglad, ...(!p.login && p.wyglad.gora === 'szturmowiec' ? { plecak: p.plecak, rzeczy: gdzie((q) => q.p === p.id) } : {}) })), szafki: gdzie((q) => q.m === 'szafka' || q.m === 'stojak'), ziemia: gdzie((q) => q.m === 'ziemia') });
+  const naWage = (p) => SPRZET.waga({ ...p.plecak, stroj: { ...p.plecak.stroj }, rzeczy: gdzie((x) => x.p === p.id) }) <= 35 + 3 * (p.karta.cechy.krzepa - 2) + 0.01;
   const moja = () => B.p.find((p) => p.login && p.stan === 'zywa'), przenies = (q, m, p) => { for (const x of B.r) if (x === q || x.w === q.r) { x.m = m; x.p = p || 0; } };
   const wydaj = (p) => { const b = B.r.find((q) => q.m === 'szafka' && q.t.startsWith('pistolet')); for (const q of [b, B.r.find((q) => q.m === 'szafka' && !q.w && q.t === R[b.t].mag), B.r.find((q) => q.m === 'szafka' && q.t === 'wibronoz')]) if (q) przenies(q, 'postac', p.id); B.w.medpakiety--; p.plecak.medpakiety++; };
   const wejscie = () => { const p = moja(), o = { wyprawa: { id: 1, tytul: 'Próba', ziarno: B.w.ziarno, lx: B.w.x, ly: B.w.y, przes: B.w.przes }, mg: !window.GRACZ, przylot: !window.BEZ_PRZYLOTU, swiat: swiat() }; if (p) { p.zeton = String(Math.random()); Object.assign(o, { postac: osoba(p), zeton: p.zeton, ostatnie: p.ostatnie }); } return o; };
@@ -18,9 +19,12 @@
       case 'medpakiet': return s.medpakiety-- > 0;
       case 'magazynek': { if (!moj(q)) return false; const m = B.r.find((x) => x.r === d.m); if (d.m && (!moj(m) || m.w)) return false; for (const x of B.r) if (x.w === q.r) { x.w = 0; if (d.z) { przenies(x, 'ziemia'); x.x = p.x; x.y = p.y; B.w.zmiana++; } } if (m) m.w = q.r; return true; }
       case 'wez': { if (!q || q.w || moj(q) || q.zajete) return false; const c = q.m === 'postac' ? q.p : 0; przenies(q, 'postac', p.id); if (c) pusta(c); B.w.zmiana++; return true; }
-      case 'odloz': if (!moj(q) || (d.gdzie !== 'ziemia' && !st)) return false; przenies(q, d.gdzie); if (d.gdzie === 'ziemia') { q.x = p.x; q.y = p.y; } B.w.zmiana++; return true;
+      case 'odloz': if (!moj(q) || (d.gdzie !== 'ziemia' && !st)) return false; { const u = UBIOR.opis(q); if (u && s.stroj?.[u.miejsce] === q.r) delete s.stroj[u.miejsce]; } przenies(q, d.gdzie); if (d.gdzie === 'ziemia') { q.x = p.x; q.y = p.y; } B.w.zmiana++; return true;
       case 'osadz': if (!moj(q) || (d.kr && !zTorby(s, d.kr))) return false; if (q.k[d.i]) s.krysztaly.push(q.k[d.i]); q.k[d.i] = d.kr || 0; return true;
-      case 'pancerz': s[d.k] -= MISJA.WZMOCNIENIA[d.k][2]; s.pancerz[d.i] = d.k; return st;
+      case 'ubierz': case 'zdejmij': { s.stroj = { ...s.stroj }; for (const co of d.l) { const x = B.r.find((w) => w.r === co), m = typ === 'ubierz' ? UBIOR.opis(x).miejsce : co, stara = B.r.find((w) => w.r === s.stroj[m]); if (typ === 'ubierz') { if (!moj(x) && !(st && x.m === 'szafka')) return false; przenies(x, 'postac', p.id); s.stroj[m] = co; } else delete s.stroj[m]; if (stara && stara !== x && st) przenies(stara, 'szafka'); } if (typ === 'ubierz') delete s.stroj.wlasny; B.w.zmiana++; return naWage(p); }
+      case 'wlasny': s.stroj = { ...s.stroj }; if (d.w) s.stroj.wlasny = 1; else delete s.stroj.wlasny; return true;
+      case 'schowek': { const h = B.w.schowek; if (!st) return false; B.w.zmiana++; if (d.k === 'krysztal') { if (!zTorby(d.n > 0 ? s : h, d.kr)) return false; (d.n > 0 ? h : s).krysztaly.push(d.kr); return naWage(p); } if (d.n > 0 ? s[d.k] < d.n : h[d.k] < -d.n) return false; s[d.k] -= d.n; h[d.k] += d.n; return naWage(p); }
+      case 'pancerz': { const ile = MISJA.WZMOCNIENIA[d.k][2], moje = Math.min(s[d.k], ile); if (s[d.k] + B.w.schowek[d.k] < ile) return false; s[d.k] -= moje; B.w.schowek[d.k] -= ile - moje; } s.pancerz[d.i] = d.k; return st;
       case 'statek': B.w.jedzenie--; p.rany = 0; p.krytyczne = 0; B.w.zmiana++; return st;
       case 'apteczka': B.w.medpakiety--; s.medpakiety++; B.w.zmiana++; return st;
       case 'racje': if (!zTorby(s, d.kr)) return false; B.w.jedzenie += 2 * d.kr.j; B.w.zmiana++; return true;
@@ -34,7 +38,7 @@
       }
       case 'upadek': p.krytyczne++; if (s.medpakiety) s.medpakiety--; return true;
       case 'smierc': p.stan = 'martwa'; B.w.zmiana++; return true;
-      case 'cialo': { const c = B.p.find((x) => x.id === d.id && x.stan === 'martwa'); if (!c) return false; s.krysztaly.push(...c.plecak.krysztaly); for (const k of ['skoraD', 'skoraR', 'plyty', 'medpakiety']) s[k] += c.plecak[k]; c.plecak = { ...PUSTY(), pancerz: c.plecak.pancerz }; pusta(c.id); B.w.zmiana++; return true; }
+      case 'cialo': { const c = B.p.find((x) => x.id === d.id && x.stan === 'martwa'); if (!c) return false; s.krysztaly.push(...c.plecak.krysztaly); for (const k of ['skoraD', 'skoraR', 'plyty', 'medpakiety']) s[k] += c.plecak[k]; c.plecak = { ...PUSTY(), pancerz: c.plecak.pancerz, stroj: c.plecak.stroj }; pusta(c.id); B.w.zmiana++; return true; }
     } return false;
   }
   const pusta = (id) => { const c = B.p.find((x) => x.id === id); if (!B.r.some((q) => q.p === id) && !c.plecak.krysztaly.length) c.stan = 'pusta'; };

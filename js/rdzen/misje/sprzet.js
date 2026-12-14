@@ -9,6 +9,7 @@ globalThis.SPRZET = (() => {
     lornetka: { nazwa: 'Lornetka', waga: 1, sloty: 1, mag: 'mag_pistolet', rodzaj: 'lornetka' }, skaner: { nazwa: 'Skaner', waga: 1, sloty: 1, mag: 'mag_pistolet', rodzaj: 'skaner' },
     wydobywak: { nazwa: 'Narzędzie do wydobycia', waga: 2.5, sloty: 1, mag: 'mag_pistolet', rodzaj: 'wydobywak' }, ladowarka_sloneczna: { nazwa: 'Ładowarka słoneczna', waga: 2, sloty: 0, mag: 'mag_', rodzaj: 'ladowarka' },
     mag_pistolet_blastech: { nazwa: 'Magazynek pistoletowy BlasTech', waga: 0.2, poj: 20, h: 1 }, mag_pistolet_sorosuub: { nazwa: 'Magazynek pistoletowy SoroSuub', waga: 0.2, poj: 16, h: 1 }, mag_karabin_blastech: { nazwa: 'Magazynek karabinowy BlasTech', waga: 0.5, poj: 30, h: 2 },
+    ...UBIOR.RZECZY,                                        // części ubioru: ubior.js
   };
   const SZAFKI = [['pistolet_blastech', 6, 3], ['pistolet_sorosuub', 6, 3], ['karabin_blastech', 2, 2], ['wibronoz', 12, 0], ['lornetka', 4, 0], ['skaner', 3, 0], ['wydobywak', 2, 0], ['ladowarka_sloneczna', 1, 0]];
   const WAGI = { krysztal: 0.3, skoraD: 1.5, skoraR: 1.5, plyty: 1, medpakiety: 0.5 }, STOJAK = 6, LEKKO = 15, SLONCE_H = 4;
@@ -19,8 +20,8 @@ globalThis.SPRZET = (() => {
   const bronie = (p) => p.rzeczy.filter((q) => opis(q).rodzaj === 'bron');
   const pasuje = (urz, m) => czyMag(m) && !!opis(urz).mag && m.t.startsWith(opis(urz).mag);
   const wagaRzeczy = (q) => opis(q).waga + (q.mag ? opis(q.mag).waga : 0);
-  const waga = (p) => p.rzeczy.reduce((s, q) => s + wagaRzeczy(q), 0) + p.krysztaly.length * WAGI.krysztal + ['skoraD', 'skoraR', 'plyty', 'medpakiety'].reduce((s, k) => s + p[k] * WAGI[k], 0);
-  const plecak = (p) => { const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)); return w < 6 ? 1 : w < 16 ? 2 : 3; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku
+  const waga = (p) => p.rzeczy.reduce((s, q) => s + wagaRzeczy(q) * (UBIOR.naSobie(p, q) ? 0.5 : 1), 0)      /* to, co na ciele, ciąży o połowę mniej */ + p.krysztaly.length * WAGI.krysztal + ['skoraD', 'skoraR', 'plyty', 'medpakiety'].reduce((s, k) => s + p[k] * WAGI[k], 0);
+  const plecak = (p) => { const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)) - p.rzeczy.reduce((s, q) => s + (UBIOR.naSobie(p, q) ? wagaRzeczy(q) * 0.5 : 0), 0); return w < 6 ? 1 : w < 16 ? 2 : 3; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku
   const udzwig = (p) => 35 + 3 * (p.cechy.krzepa - 2);
   const tempo = (p) => 1 - 0.45 * Math.max(0, Math.min(1, (waga(p) - LEKKO) / (udzwig(p) - LEKKO)));      // do 15 kg bez skutków
   const energia = (m) => (m.s ? Math.min(opis(m).poj, m.e + opis(m).poj * (Date.now() - m.od) / 3.6e6 / opis(m).h) : m.e);      // w stojaku rośnie
@@ -45,7 +46,7 @@ globalThis.SPRZET = (() => {
   function wez(p, q, skad) {                              // skad: lista, w której rzecz leży (szafki, ziemia, sprzęt zmarłej osoby)
     if (!zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); ZAPIS.zdarzenie('wez', { r: q.r, x: gracz.x, y: gracz.y }); return true;
   }
-  function odloz(p, q, gdzie) {                           // gdzie: szafka, stojak albo ziemia
+  function odloz(p, q, gdzie) { UBIOR.zdejmijZ(p, q);                           // gdzie: szafka, stojak albo ziemia
     const s = MISJA.stan; if (gdzie === 'stojak' && (!czyMag(q) || s.szafki.filter((m) => m.s).length >= STOJAK)) return false; if (!wyjmij(p.rzeczy, q)) return false;
     if (gdzie === 'ziemia') { Object.assign(q, { mx: gracz.x, my: gracz.y }); s.ziemia.push(q); } else { if (gdzie === 'stojak') Object.assign(q, { s: 1, od: Date.now() }); s.szafki.push(q); }
     ZAPIS.zdarzenie('odloz', { r: q.r, gdzie, x: gracz.x, y: gracz.y }); return true;
@@ -53,6 +54,34 @@ globalThis.SPRZET = (() => {
   function osadz(p, q, i, nr) {                           // nr: kryształ z torby albo −1 (samo wyjęcie). Stary wraca do torby
     const stary = q.k[i], k = nr >= 0 ? p.krysztaly.splice(nr, 1)[0] : 0; if (stary) p.krysztaly.push(stary); q.k[i] = k || 0; ZAPIS.zdarzenie('osadz', { r: q.r, i, kr: k ? { kolor: k.kolor, j: k.j } : 0 });
   }
+  // Wymiana magazynka jednym kliknięciem. Na statku bierze najpełniejszy z plecaka, szafek i stojaka, a stary kładzie na stojak; w terenie stary
+  // trafia do ładowarki słonecznej, jeśli jest przy postaci i ma wolne miejsce. Zwraca zdanie dla gracza.
+  const niepelny = (m) => energia(m) < opis(m).poj - 0.5, wolnyStojak = () => MISJA.stan.szafki.filter((m) => m.s).length < STOJAK;
+  function najlepszy(p, urz) {
+    const l = [...p.rzeczy, ...(MISJA.przyPromie() ? MISJA.stan.szafki : [])].filter((m) => pasuje(urz, m) && energia(m) >= 1).sort((a, b) => energia(b) - energia(a) || p.rzeczy.includes(b) - p.rzeczy.includes(a)); return l.length && (!urz.mag || energia(l[0]) > urz.mag.e + 0.5) ? l[0] : null;
+  }
+  function doLadowarki(p, m) { const q = rodzaj(p, 'ladowarka'); if (!q || q === m || !niepelny(m) || (q.mag && niepelny(q.mag))) return false; magazynek(p, q, m); return true; }
+  function odlozStary(p, m) {
+    if (!m || !niepelny(m)) return ''; if (MISJA.przyPromie()) return wolnyStojak() && odloz(p, m, 'stojak') ? 'Stary ładuje się na stojaku.' : 'Stojak jest pełny, stary wrócił do plecaka.'; return doLadowarki(p, m) ? 'Stary ładuje się w ładowarce słonecznej.' : 'Stary wrócił do plecaka.';
+  }
+  function wymien(p, urz) {
+    const m = najlepszy(p, urz), stary = urz.mag; if (!m) return ''; const obcy = !p.rzeczy.includes(m); if (obcy && !zmiesci(p, m)) return 'Nie uniesiesz więcej.'; if (obcy) wez(p, m, MISJA.stan.szafki); magazynek(p, urz, m); return `Pełniejszy magazynek w środku. ${odlozStary(p, stary)}`.trim();
+  }
+  // Wszystko naraz: urządzenia dostają najpełniejsze magazynki, a zużyte z plecaka zamieniają się na pełne z szafek.
+  function naladujWszystko(p) {
+    let n = 0; for (const q of p.rzeczy.filter((w) => opis(w).mag && opis(w).rodzaj !== 'ladowarka')) if ((!q.mag || niepelny(q.mag)) && najlepszy(p, q)) { wymien(p, q); n++; }
+    for (const m of p.rzeczy.filter((w) => czyMag(w) && niepelny(w))) { if (!wolnyStojak()) break; const nowy = MISJA.stan.szafki.find((w) => w.t === m.t && !niepelny(w)); if (!odloz(p, m, 'stojak')) break; if (nowy) wez(p, nowy, MISJA.stan.szafki); n++; } return n;
+  }
+  // Schowek statku na łupy: skóry, płyty i kryształy, wspólny dla całej wyprawy. ile > 0 odkłada, ile < 0 bierze; kr: { kolor, j }.
+  const taki = (a, b) => a.kolor === b.kolor && a.j === b.j;
+  function schowek(p, k, ile, kr) {
+    const s = MISJA.stan.schowek; if (!s || !MISJA.przyPromie() || !ile) return false;
+    if (k === 'krysztal') { const [z, d] = ile > 0 ? [p.krysztaly, s.krysztaly] : [s.krysztaly, p.krysztaly], i = z.findIndex((q) => taki(q, kr)); if (i < 0 || (ile < 0 && waga(p) + WAGI.krysztal > udzwig(p) + 0.001)) return false; d.push(...z.splice(i, 1)); ile = Math.sign(ile); }
+    else { if (ile > 0) ile = Math.min(ile, p[k]); else ile = -Math.min(-ile, s[k], Math.floor((udzwig(p) - waga(p) + 0.001) / WAGI[k])); if (!ile) return false; p[k] -= ile; s[k] += ile; }
+    ZAPIS.zdarzenie('schowek', { k, n: ile, ...(kr ? { kr: { kolor: kr.kolor, j: kr.j } } : {}), x: gracz.x, y: gracz.y }); return true;
+  }
+  const materialu = (p, k) => p[k] + (MISJA.przyPromie() && MISJA.stan.schowek ? MISJA.stan.schowek[k] : 0);      // na stole warsztatowym liczy się też schowek
+  function zuzyjMaterial(p, k, ile) { const moje = Math.min(p[k], ile); p[k] -= moje; if (ile > moje) MISJA.stan.schowek[k] -= ile - moje; }
   // Podstawowy zestaw dla osoby, która wchodzi do gry: jak wyprawa_wydaj() na serwerze, więc tylko w demo.
   function wydaj(p) {
     const s = MISJA.stan, daj = (f) => { const q = s.szafki.find((w) => !w.s && f(w)); if (q) { wyjmij(s.szafki, q); p.rzeczy.push(q); } return q; };
@@ -60,10 +89,10 @@ globalThis.SPRZET = (() => {
   }
   function szafkiDemo() {
     let r = 0; const nowa = (t) => ({ r: ++r, t, ...(opis({ t }).sloty ? { k: Array(opis({ t }).sloty).fill(0) } : {}), ...(opis({ t }).poj ? { e: opis({ t }).poj } : {}) }), w = [];
-    for (const [t, sztuk, mag] of SZAFKI) for (let i = 0; i < sztuk; i++) { const q = nowa(t); w.push(q); for (let m = 0; m < mag; m++) { const n = nowa(opis(q).mag); if (m) w.push(n); else q.mag = n; } } return w;
+    for (const [t, sztuk, mag] of SZAFKI) for (let i = 0; i < sztuk; i++) { const q = nowa(t); w.push(q); for (let m = 0; m < mag; m++) { const n = nowa(opis(q).mag); if (m) w.push(n); else q.mag = n; } } w.push(...UBIOR.szafki(nowa)); return w;
   }
   // Ładowarka słoneczna pracuje w dzień pod gołym niebem, z magazynkiem w środku.
   function ladujSloncem(p, dt, slonce) { const q = rodzaj(p, 'ladowarka'); if (!q?.mag || slonce <= 0) return; const m = q.mag, n = Math.min(opis(m).poj, m.e + opis(m).poj * slonce * dt / 3600 / SLONCE_H); if (Math.floor(n) !== Math.floor(m.e)) ZAPIS.energia(m); m.e = n; }
 
-  return { RZECZY, WAGI, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, plecak, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem };
+  return { RZECZY, WAGI, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, plecak, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem, najlepszy, doLadowarki, wymien, naladujWszystko, schowek, materialu, zuzyjMaterial };
 })();

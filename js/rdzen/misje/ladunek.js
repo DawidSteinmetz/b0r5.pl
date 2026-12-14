@@ -31,7 +31,7 @@ globalThis.LADUNEK = (() => {
   }
   function rzecz(r) {                                      // moja rzecz → pierwszy, który ją uniesie
     const p = stan().postac, i = p.rzeczy.findIndex((q) => q.r === r), q = p.rzeczy[i], z = q && obecni().find((w) => wolne(nosi(w)) >= SPRZET.wagaRzeczy(q)); if (!z) return false;
-    p.rzeczy.splice(i, 1); nosi(z).rzeczy.push(q); p.wReku = Math.max(0, Math.min(p.wReku || 0, SPRZET.bronie(p).length - 1)); ZAPIS.zdarzenie('przekaz', { k: z.id || 0, r, x: gracz.x, y: gracz.y }); odswiez(z); return true;
+    UBIOR.zdejmijZ(p, q); p.rzeczy.splice(i, 1); nosi(z).rzeczy.push(q); p.wReku = Math.max(0, Math.min(p.wReku || 0, SPRZET.bronie(p).length - 1)); ZAPIS.zdarzenie('przekaz', { k: z.id || 0, r, x: gracz.x, y: gracz.y }); odswiez(z); return true;
   }
   function wez(r) {
     const p = stan().postac, z = obecni().find((w) => nosi(w).rzeczy.some((q) => q.r === r)); if (!z) return false; const l = nosi(z).rzeczy, i = l.findIndex((q) => q.r === r); if (!SPRZET.zmiesci(p, l[i])) return false;

@@ -903,12 +903,16 @@ function wzor(gatunek, obrys) {
 }
 
 // Siatka głowy. A: przezroczystość pięciu widoków (128 × 640 bajtów). Wierzchołek: pozycja i normalna w osiach głowy, w jednostkach wzoru.
-function siatkaGlowy(A, gatunek = '') {
+function siatkaGlowy(A, gatunek = '', punkty = null) {
+  if (punkty) return glowaZeZdjec(A, punkty);
   const W = [...Array(WIDOKI)].map((_, k) => odleglosci(A.subarray(k * R * R, (k + 1) * R * R))), obrys = obrysy(W), gl = wzor(gatunek, obrys), h = 0.3, [x0, y0, z0] = [-14, -13, -15], nx = 88, ny = 88, nz = 91, id = (i, j, k) => i + nx * (j + ny * k);
   let D = new Float32Array(nx * ny * nz);
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * h, y = y0 + j * h, z = z0 + k * h, d = obrys(x, y, z) - 0.05; D[id(i, j, k)] = d > 2 ? d : wspolna(d, gl(x, y, z)); }
-  for (let s = 0; s < 2; s++) for (const o of [1, nx, nx * ny]) { const E = new Float32Array(D); for (let i = o; i < D.length - o; i++) E[i] = (D[i - o] + 2 * D[i] + D[i + o]) / 4; D = E; }
-  const V = [], I = [], nr = new Int32Array(D.length).fill(-1), w = (v, n) => max(1, min(n - 2, v));
+  for (let s = 0; s < 2; s++) D = wygladz(D, nx, ny); return powierzchnia(D, nx, ny, nz, h, [x0, y0, z0]);
+}
+const wygladz = (D, nx, ny) => { for (const o of [1, nx, nx * ny]) { const E = new Float32Array(D); for (let i = o; i < D.length - o; i++) E[i] = (D[i - o] + 2 * D[i] + D[i + o]) / 4; D = E; } return D; };
+function powierzchnia(D, nx, ny, nz, h, [x0, y0, z0]) {    // siatka trójkątów powierzchni pola D
+  const id = (i, j, k) => i + nx * (j + ny * k), V = [], I = [], nr = new Int32Array(D.length).fill(-1), w = (v, n) => max(1, min(n - 2, v));
   const spad = (i, j, k) => { const a = id(w(i, nx), w(j, ny), w(k, nz)); return [D[a + 1] - D[a - 1], D[a + nx] - D[a - nx], D[a + nx * ny] - D[a - nx * ny]]; };
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const r = (c) => id(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2)); let m = 0; for (let c = 0; c < 8; c++) if (D[r(c)] < 0) m |= 1 << c; if (!m || m === 255) continue;
@@ -927,6 +931,36 @@ function siatkaGlowy(A, gatunek = '') {
     }
   }
   return { V: new Float32Array(V), I: new Uint32Array(I) };
+}
+
+// ---------- Głowa ze zdjęć prawdziwej osoby (premium, w spis.js „punkty”) ----------
+// Zdjęcia z różnych stron nie pasują do siebie co do piksela: przecięcie ich obrysów ucinało nos, a widoki zmieniane z kamerą przeskakiwały. Tu bryła
+// jest jedna, wymodelowana, a zdjęcia są jej skórą: każde miejsce głowy ma zawsze ten sam kawałek zdjęcia, skądkolwiek patrzy kamera. Punkty twarzy
+// (oczy, nos, usta, broda, zawiasy okularów, uszy) zaznaczone na zdjęciach trafiają w te same miejsca modelu, obrys zdjęcia w obrys modelu.
+const gl = (a, b, k) => { const q = max(k - abs(a - b), 0) / k; return min(a, b) - q * q * k * 0.25; };
+const kl = (x, y, z, a, b, ra, rb = ra) => odBryly(['k', a, b, ra, rb], x, y, z), eli = (x, y, z, c, r) => odBryly(['e', c, r], x, y, z);
+function czaszka(x, y, z) {
+  const a = abs(y); let d = gl(eli(x, y, z, [-0.7, 0, 3.6], [7.3, 6, 7.3]), eli(x, y, z, [1.5, 0, -2.2], [5.1, 5.1, 6.6]), 2.4);
+  d = gl(d, eli(x, y, z, [2.6, 0, -6], [4.3, 4.6, 3.8]), 1.6); d = gl(d, kl(x, y, z, [-2.4, 0, -4], [-2.9, 0, -14], 4.5, 4.8), 1.6);      // szczęka i kark
+  d = gl(d, kl(x, a, z, [5.5, 0.6, 2.1], [4.6, 4.1, 1.9], 0.9), 1.1); d = gl(d, eli(x, a, z, [4, 3.4, -1.6], [2, 1.8, 1.8]), 1.4);      // łuk brwiowy i policzek
+  const oko = eli(x, a, z, [7.1, 3.1, 0.6], [1.6, 1.9, 1]), q = max(0.8 - abs(d + oko), 0) / 0.8; d = max(d, -oko) + q * q * 0.2;
+  d = gl(d, kl(x, y, z, [6, 0, 1.6], [7.7, 0, -1], 0.6, 0.85), 0.9); d = gl(d, eli(x, a, z, [6.8, 0.85, -1.6], [0.95, 0.7, 0.65]), 0.5);      // nos
+  d = gl(d, eli(x, y, z, [6.5, 0, -4.1], [0.85, 2, 0.5]), 0.5); d = gl(d, eli(x, y, z, [6.5, 0, -5.1], [0.8, 1.6, 0.5]), 0.4); d = gl(d, eli(x, y, z, [5.5, 0, -7.6], [1.5, 2.3, 1.6]), 1);      // wargi i broda
+  const u = -x - 1.8 + z * 0.1, e = a - 6.1 - u * 0.28, ucho = (hypot(u / 1.7, e / 0.55, (z + 0.3) / 2.8) - 1) * 0.55, misa = (hypot((u + 0.25) / 0.95, (e - 0.55) / 0.5, (z + 0.2) / 1.6) - 1) * 0.5; return gl(d, max(ucho, -misa), 0.35);
+}
+const MIEJSCA = { nos: [8.5, 0, -1.2], usta: [7.3, 0, -4.6], broda: [5, 0, -9.7], oko: [5.8, 3.1, 0.7], kat: [6.2, 2, -4.6], zawias: [4.8, 5.8, 2.2], ucho: [-1.8, 6.7, -0.2], uchoG: [-1.8, 6.6, 2.4], uchoD: [-1.6, 6.3, -3] };
+function glowaZeZdjec(A, punkty) {
+  const h = 0.26, nx = 94, ny = 78, nz = 102, p0 = [-11, -10.1, -14.6]; let D = new Float32Array(nx * ny * nz);
+  for (let k = 0, n = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) D[n++] = czaszka(p0[0] + i * h, p0[1] + j * h, p0[2] + k * h);
+  const m = powierzchnia(wygladz(D, nx, ny), nx, ny, nz, h, p0), F = [], naPole = (k, [x, y, z]) => { const a = k * Math.PI / 4; return [CX - J * (x * Math.sin(a) - y * Math.cos(a)), CY - J * z]; };      // zdjęcia robiono na wysokości oczu; y w prawo na zdjęciu
+  for (let k = 0; k < WIDOKI; k++) {
+    const P = [], w0 = k ? 1 : -1;                         // na wprost „oko” to lewe na zdjęciu, „oko2” prawe
+    for (const [n, q] of Object.entries(punkty[k] || {})) { const b = n.replace('2', ''), [x, y, z] = MIEJSCA[b], t = naPole(k, [x, y * (b === n ? w0 : -w0), z]); P.push([...t, q[0] - t[0], q[1] - t[1], 1]); }
+    const M = [...Array(R)].map(() => [1e9, -1e9]); for (let i = 0; i < m.V.length; i += 6) { const [u, v] = naPole(k, [m.V[i], m.V[i + 1], m.V[i + 2]]), r = M[max(0, min(R - 1, Math.round(v)))]; r[0] = min(r[0], u); r[1] = max(r[1], u); }
+    for (let v = 14; v < 106; v += 5) { let a = 0, b = R - 1; const t = (x) => A[(k * R + v) * R + x] > 200; while (a < R && !t(a)) a++; while (b > a && !t(b)) b--; if (b - a > 20 && M[v][1] > M[v][0]) P.push([M[v][0], v, a + 2 - M[v][0], 0, 0.35], [M[v][1], v, b - 1.5 - M[v][1], 0, 0.35]); }
+    for (let j = 0; j < WEZLY; j++) for (let i = 0; i < WEZLY; i++) { let a = 0, b = 0, s = 1e-9; for (const [u, v, du, dv, w] of P) { const g = w / ((u - i * 8 - 4) ** 2 + (v - j * 8 - 4) ** 2 + 12) ** 1.6; a += du * g; b += dv * g; s += g; } F.push(...[a / s, b / s].map((q) => max(0, min(255, Math.round(128 + q * 8))))); }
+  }
+  return { ...m, F: new Uint8Array(F) };
 }
 
 // Generator maluje tę samą twarz w każdym widoku trochę inaczej obróconą. Dla pary sąsiednich widoków, oglądanych z połowy drogi (A i B: piksele
@@ -954,8 +988,12 @@ const VS = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform vec3 uO; uniform mat3 uA, uV; uniform vec4 uE; uniform float uR; out vec3 vP, vN;
 void main(){ vP=p; vN=n; vec3 q=uV*(uO+uA*p); gl_Position=vec4(q.x*uE.x+uE.z, q.y*uE.y+uE.w, -q.z*uR, 1); }`;
 const FS = `#version 300 es
-precision highp float; in vec3 vP, vN; uniform mat3 uW[8]; uniform float uB[8]; uniform sampler2D uT, uF; uniform mat3 uH; uniform float uS, uL, uMi; uniform int uA1, uB1; out vec4 o;
-void main(){ vec3 N=normalize(vN); vec4 s=vec4(0); vec2 f=vec2(0);
+precision highp float; in vec3 vP, vN; uniform mat3 uW[8]; uniform float uB[8]; uniform sampler2D uT, uF; uniform mat3 uH; uniform float uS, uL, uMi; uniform int uA1, uB1; uniform float uM; out vec4 o;
+// Głowa ze zdjęć: o tym, które zdjęcie widać, decyduje miejsce na głowie, nie kamera.
+vec3 zdjecie(){ float a=abs(atan(vP.y,vP.x+1.))*57.2958; vec3 s=vec3(0); float c[6]=float[6](-1e3,46.,74.,118.,160.,1e3);
+ for(int k=0;k<5;k++){ float w=smoothstep(c[k]-6.,c[k]+6.,a)*(1.-smoothstep(c[k+1]-6.,c[k+1]+6.,a)); if(w<=0.) continue; float y=k>0&&k<4?abs(vP.y):vP.y*uM, e=float(k)*.785398; vec2 t=vec2(64.-4.45*(vP.x*sin(e)-y*cos(e)),60.-4.45*vP.z), g=clamp(t/128.,vec2(.03125),vec2(.96875)); t+=(texture(uF,vec2(g.x,(g.y+float(k))*.2)).rg*255.-128.)/8.;
+  t=clamp(t,vec2(3.),vec2(125.,105.)); vec4 b=texture(uT,vec2(t.x/128.,(t.y+float(k)*128.)/640.)); s+=b.rgb/max(b.a,.01)*w; } return mix(vec3(dot(s,vec3(.3,.59,.11))),s,.84)*.9; }      // barwy stonowane do malowanych głów
+void main(){ if(uM!=0.){ o=vec4(zdjecie(),1.); return; } vec3 N=normalize(vN); vec4 s=vec4(0); vec2 f=vec2(0);
  if(uS>=0.){ vec3 h=uH*vP; vec2 q=clamp(vec2(64.+uMi*h.x,60.+h.y)/128.,vec2(.03125),vec2(.96875)); f=(texture(uF,vec2(q.x,(q.y+uL)*.25)).rg*255.-128.)/8.; }
  for(int k=0;k<8;k++){ vec3 q=uW[k]*vP; int r=k>4?8-k:k; vec2 t=vec2(64.+(k>4?-q.x:q.x),60.+q.y); if(uS>=0.){ vec2 e=f*vec2(k==0||k==4?uMi:1.,1.); if(k==uA1) t-=e*uS; if(k==uB1) t+=e*(1.-uS); } vec2 c=clamp(t,vec2(1.5),vec2(126.5)); vec4 b=texture(uT,vec2(c.x/128.,(c.y+float(r)*128.)/640.));
   if(c!=t) b*=.001; float w=(uB[k]+(uS<0.?0.:.0015))*smoothstep(-.05,.5,(uW[k]*N).z/4.45)*smoothstep(.5,.95,b.a)+1e-6*b.a; s+=vec4(b.rgb/max(b.a,.0005),1.)*w; }
@@ -967,21 +1005,22 @@ function rysownikGlow(g) {
   const ustaw = (t, v) => { for (const [k, w] of [[g.TEXTURE_MIN_FILTER, v], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, w); return t; };
   // Dopasowanie czterech par widoków, raz na głowę: każdy widok pary sam na bryle, oglądany z połowy drogi.
   function dopasuj(n) {
-    g.useProgram(pr); const bajty = [], sam = (k, m) => {
+    g.useProgram(pr); g.uniform1f(u.uM, 0); const bajty = [], sam = (k, m) => {
       const p = new Uint8Array(R * R * 4), o = new Uint8Array(R * R * 4); g.viewport(0, 0, R, R); g.scissor(0, 0, R, R); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
       g.uniform3fv(u.uO, [0, 0, 0]); g.uniformMatrix3fv(u.uA, false, JED.flat()); g.uniformMatrix3fv(u.uV, false, m.map((v, i) => (i % 3 === 1 ? -v : v))); g.uniform4fv(u.uE, [2 / R, 2 / R, 0, 1 - 2 * CY / R]); g.uniform1f(u.uR, 1 / 260); g.uniform1f(u.uS, -1); g.uniform1fv(u.uB, KIERUNKI.map((_, i) => +(i === k)));
       g.drawElements(g.TRIANGLES, siatki[n].n, g.UNSIGNED_INT, 0); g.readPixels(0, 0, R, R, g.RGBA, g.UNSIGNED_BYTE, p); for (let y = 0; y < R; y++) o.set(p.subarray((R - 1 - y) * R * 4, (R - y) * R * 4), y * R * 4); return o;
     };
     for (let k = 0; k < 4; k++) { const m = POLOWY[k]; bajty.push(...przesuniecia(sam(k, m), sam(k + 1, m))); }
-    const t = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RG8, WEZLY, WEZLY * 4, 0, g.RG, g.UNSIGNED_BYTE, new Uint8Array(bajty)); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); ustaw(t, g.LINEAR); g.activeTexture(g.TEXTURE0); return t;
+    return siatkaPrzesuniec(new Uint8Array(bajty), 4);
   }
+  function siatkaPrzesuniec(b, ile) { const t = g.createTexture(); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.RG8, WEZLY, WEZLY * ile, 0, g.RG, g.UNSIGNED_BYTE, b); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); ustaw(t, g.LINEAR); g.activeTexture(g.TEXTURE0); return t; }
   return {
     ma: (n) => !!siatki[n], maObraz: (n) => !!obrazy[n],
     // Wołać przed rysowaniem klatki: dopasowanie maluje po płótnie. Zwraca, czy głowę można już rysować.
-    gotowa(n, obr) { if (!siatki[n] || !obrazy[obr]) return false; if (!pary[n]) { g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); pary[n] = dopasuj(n); } return true; },
+    gotowa(n, obr) { if (!siatki[n] || !obrazy[obr]) return false; if (!pary[n]) { g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); pary[n] = dopasuj(n); } return true; },      // głowa ze zdjęć ma pary od razu z siatki
     wstaw(n, m) {
       const a = g.createVertexArray(); g.bindVertexArray(a); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW);
-      for (const l of [0, 1]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 3, g.FLOAT, false, 24, l * 12); } siatki[n] = { a, n: m.I.length };
+      for (const l of [0, 1]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 3, g.FLOAT, false, 24, l * 12); } siatki[n] = { a, n: m.I.length, zdjecia: !!m.F }; if (m.F) pary[n] = siatkaPrzesuniec(m.F, WIDOKI);
     },
     obraz(n, cv) {
       const t = obrazy[n] = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, cv); g.generateMipmap(g.TEXTURE_2D);
@@ -991,7 +1030,7 @@ function rysownikGlow(g) {
     rysuj(n, obr, pod, [srodek, osie], V, uE, uR) {
       const kam = osie.map((o) => o[0] * V[0][2] + o[1] * V[1][2] + o[2] * V[2][2]), az = Math.atan2(kam[1], kam[0]);      // skąd patrzy kamera, w osiach głowy
       const l = ((az - KIERUNKI[0]) * ZWROT / (Math.PI / 4) + 16) % 8, a = floor(l) % 8, b = (a + 1) % 8, q = l - floor(l), odb = a > 3, B = KIERUNKI.map((_, k) => (k === a ? 1 - st(0.2, 0.8, q) : k === b ? st(0.2, 0.8, q) : 0));      // między widokiem a i b
-      g.useProgram(pr); g.uniform3fv(u.uO, srodek.map((v, i) => v + osie[2][i] * pod)); g.uniformMatrix3fv(u.uA, false, osie.flat().map((v) => v * SKALA_GLOWY)); g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform4fv(u.uE, uE); g.uniform1f(u.uR, uR); g.uniform1fv(u.uB, B);
+      g.useProgram(pr); g.uniform1f(u.uM, siatki[n].zdjecia ? Math.sign(RZUTY[0][1][0]) : 0); g.uniform3fv(u.uO, srodek.map((v, i) => v + osie[2][i] * pod)); g.uniformMatrix3fv(u.uA, false, osie.flat().map((v) => v * SKALA_GLOWY)); g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform4fv(u.uE, uE); g.uniform1f(u.uR, uR); g.uniform1fv(u.uB, B);
       g.uniform1f(u.uS, odb ? 1 - q : q); g.uniform1f(u.uL, odb ? 7 - a : a); g.uniform1f(u.uMi, odb ? -1 : 1); g.uniform1i(u.uA1, odb ? b : a); g.uniform1i(u.uB1, odb ? a : b); g.uniformMatrix3fv(u.uH, false, POLOWY[a]);
       g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, pary[n]); g.activeTexture(g.TEXTURE0);
       g.bindVertexArray(siatki[n].a); g.bindTexture(g.TEXTURE_2D, obrazy[obr]); g.drawElements(g.TRIANGLES, siatki[n].n, g.UNSIGNED_INT, 0);
@@ -999,7 +1038,113 @@ function rysownikGlow(g) {
   };
 }
 
-return { KIERUNKI, MACIERZE, POLE, WIDOKI, katWidoku, rysownikGlow, siatkaGlowy };
+return { KIERUNKI, MACIERZE, POLE, WIDOKI, glowaZeZdjec, katWidoku, rysownikGlow, siatkaGlowy };
+})();
+const M_zbroja = (() => {
+// Części ubioru z wypraw (narzedzia/misje/PROJEKT.md 21): jedenaście miejsc na ciele, trzy zestawy. Każda część to osobna siatka zakładana na zwykły
+// strój, w układzie tej samej kości co ręka, noga albo tułów. Pancerz góry wymienia tułów i rękawy, hełm zastępuje głowę, a spodnie i buty zmieniają
+// też barwę nogawek. Wzory pola i materiały daje plynne.js (h), żeby liczyły się w tym samym wątku.
+const MIEJSCA = ['glowa', 'gora', 'pas', 'spodnie', 'buty', 'kolana', 'barki', 'ramiona', 'przedramie', 'uda', 'golenie'];
+const K = (r, g, b, s = 0.08) => [r / 255, g / 255, b / 255, s];
+const ZESTAWY = {
+  zwiad: { tul: 'zwiad', tkanina: K(94, 97, 72), plyta: K(112, 74, 46, 0.3), dodatek: K(156, 138, 100), pas: K(56, 40, 29, 0.35), metal: K(152, 150, 142, 0.7), swiatlo: K(62, 150, 152, 0.9), dol: K(78, 72, 57), but: K(64, 46, 33, 0.35), dlon: K(66, 48, 35, 0.25) },
+  kompozyt: { tul: 'pancerz', tkanina: K(50, 54, 60, 0.2), plyta: K(126, 135, 142, 0.5), dodatek: K(82, 89, 96, 0.45), pas: K(30, 32, 36, 0.4), metal: K(176, 182, 188, 0.85), swiatlo: K(238, 152, 42, 0.95), dol: K(52, 56, 62), but: K(38, 40, 45, 0.5), dlon: K(34, 36, 40, 0.3) },
+  lowca: { tul: 'lowca', tkanina: K(104, 71, 49, 0.14), plyta: K(224, 212, 184, 0.35), dodatek: K(128, 104, 80), pas: K(58, 41, 30, 0.3), metal: K(146, 132, 108, 0.5), swiatlo: K(172, 54, 38, 0.3), dol: K(88, 64, 46), but: K(66, 49, 37, 0.25), dlon: K(72, 51, 38, 0.2) },
+};
+
+function zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, faldy, kolnierz, rabek, mat }) {
+  const { KURTKA, KLAPA, KOSZULA, PAS, METAL, CIEMNE, AKCENT } = mat, { hypot, abs, max, min, sin } = Math;
+  // Futro: kępki ułożone włosem w dół, z szumu o losowych węzłach, żeby nie było regularnych prążków.
+  const los = (i, j, k) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; };
+  const szum = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), g = (t) => t * t * (3 - 2 * t), u = g(x - i), v = g(y - j), w = g(z - k), l = (a, b, t) => a + (b - a) * t; return l(l(l(los(i, j, k), los(i + 1, j, k), u), l(los(i, j + 1, k), los(i + 1, j + 1, k), u), v), l(l(los(i, j, k + 1), los(i + 1, j, k + 1), u), l(los(i, j + 1, k + 1), los(i + 1, j + 1, k + 1), u), v), w); };
+  const futro = (x, y, z) => 0.95 * szum(x * 0.95, y * 0.95, z * 0.5) + 0.4 * szum(x * 2.1 + 9, y * 2.1, z * 0.9);
+  const reka = (x, y, z) => min(kap(x, y, z, [0, -0.3, 0], [-0.2, 0, -16], 4, 3.3), kap(x, y, z, [-0.2, 0, -16], [0, 0, -28.4], 3.3, 2.75));
+  const noga = (x, y, z) => sm(sm(kap(x, y, z, [0, 0, 0], [0.4, 0, -22.5], 4.85, 4), kap(x, y, z, [0.2, 0, -22.5], [0, 0, -42.5], 4.1, 3.7), 2), el(x + 1, y, z + 28, 3.9, 3.7, 8), 2);
+  const lydka = (x, y, z) => sm(noga(x, y, z), kap(x, y, z, [-0.5, 0, -31.5], [0, 0, -44], 4.6, 3.5), 1);
+  const stopa = (x, y, z) => sm(sm(kap(x, y, z, [-2.2, 0, -45.6], [6.6, 0.5, -46.4], 3, 2.3), kap(x, y, z, [0, 0, -40], [0.3, 0, -45], 3.4, 3.2), 2), el(x - 5.6, y - 0.4, z + 46.2, 3.8, 3, 2.4), 1.2);
+  const tasma = (d, z, u, s = 0.65, g = 0.75) => wez(sx(d - g, abs(z - u) - s, 0.2), PAS);      // taśma dookoła na wysokości u
+  const kaptur = (x, y, z) => sx(sm(el(x + 1.5, y, z - 1.5, 8.5, 7.7, 8), el(x + 2, y, z + 6.5, 6.6, 7.2, 5.6), 3), x - 4 + 0.05 * z * z * 0.4, 1.1);
+  const C = {
+    zwiad: {
+      glowa(x, y, z) {                                   // kaptur, skórzana maska z goglami i filtrem, chusta
+        const a = abs(y), m = el(x - 1, y, z + 0.6, 6.5, 5.7, 7.2);
+        wez(kaptur(x, y, z) + 0.2 * sin(z * 0.9 + a * 1.1 - x * 0.5) * st(3, 8, hypot(y, z)), KURTKA); wez(max(m, 1 - x), KLAPA);
+        wez(sx(m - 0.3, max(abs(z - 1.2) - 0.8, a < 1 ? 9 : 0.5 - x), 0.2), PAS);
+        wez(rura(a - 2.6, z - 1.2, x - 6.3, 2.25, 2.1, 1.5, 0.4), METAL); wez(el(x - 7.5, a - 2.6, z - 1.2, 0.95, 1.7, 1.6), AKCENT); wez(kap(x, y, z, [7.2, -0.8, 1.2], [7.2, 0.8, 1.2], 0.45, 0.45), METAL);
+        wez(kap(x, y, z, [5.4, 0, -3.8], [7.7, 0, -4.4], 2.3, 1.7), KOSZULA); wez(rura(y, z + 4.5, x - 9, 1.35, 1.35, 0.5, 0.2), CIEMNE); wez(kap(x, a, z, [5.2, 2.7, -4.4], [6.7, 4, -5], 1.35, 1.35), METAL); wez(kap(x, a, z, [6.7, 4, -5], [7.2, 4.4, -5.2], 1.05, 1.05), CIEMNE);
+        wez(rura(x + 0.3, y, z + 9.4, 6.3, 6.5, 2.4, 1.9) + 0.3 * sin(z * 2 + Math.atan2(y, x) * 3), KOSZULA);
+      },
+      barki(x, y, z) { const d = el(x, y + 0.3, z + 0.5, 5.3, 5.2, 5.9); wez(sx(d + 0.16 * dzwon(abs(x) - 3, 0.28) + 0.16 * dzwon(z + 2.6, 0.28), max(-1.5 - y - z * 0.25, -4.9 - z, abs(x) - 4.3), 1), KLAPA); tasma(reka(x, y, z), z, -6.6, 0.6); wez(pud(x - 3.9, y - 1.8, z + 6.6, 0.8, 0.9, 0.8, 0.2), METAL); },
+      ramiona(x, y, z) { const d = reka(x, y, z); wez(sx(d - 1 + 0.2 * dzwon((z + 10.6) % 1.7 + 0.85, 0.3), max(abs(z + 10.4) - 2.5, -0.6 - y), 0.6), KLAPA); tasma(d, z, -8.4, 0.45, 0.7); tasma(d, z, -12.2, 0.45, 0.7); },
+      przedramie(x, y, z) { const d = reka(x, y, z), q = abs(y); wez(sx(d - 0.85 - 0.25 * st(-24, -19, z), max(-27.6 - z, z + 18.2), 0.5), KLAPA); for (const u of [-19.8, -22.2, -24.6, -26.6]) { wez(sx(d - 1.25, max(abs(z - u + (x < 0 ? y * 0.35 : 0)) - 0.28, x < 0 ? q - 1.5 : 1), 0.1), PAS); } wez(sx(d - 1.2, abs(z + 18.8) - 0.5, 0.2), PAS); wez(sx(d - 1.1, abs(z + 27) - 0.5, 0.2), PAS); },
+      pas(x, y, z) { wez(rura(x, y, z - 3, 7.7, 9.9, 1.5, 0.5), PAS); wez(pud(x - 7.6, y, z - 3, 0.7, 1.6, 1.5, 0.3), METAL); for (const [f, u, g, w, c] of [[6.2, 5, 1.6, 1.7, 2.1], [2, 9.6, 2.2, 1.4, 2.7]]) { const q = abs(y) - u; wez(pud(x - f, q, z - 1.6, g, w, c, 0.6), KLAPA); wez(pud(x - f - 0.15, q - 0.1, z - 1.6 - c * 0.6, g + 0.2, w + 0.2, 0.9, 0.4), KOSZULA); } wez(kap(x, y, z, [-7.8, -3.4, 2.6], [-7.8, 3.4, 2.6], 1.7, 1.7), KOSZULA); },      // ładownice i zwinięty koc
+      spodnie(x, y, z) { const a = abs(y); wez(sx(el(x + 0.6, y, z + 1.6, 6.5, 8.3, 6.4), max(x + 1.4, a - 6.4, -7 - z, z - 1), 0.6) + 0.12 * dzwon(a, 0.4), KLAPA); },
+      uda(x, y, z) { const d = noga(x, y, z); wez(pud(x + 0.2, y - 5, z + 12.4, 2.6, 1.4, 3.8, 0.7), KLAPA); wez(pud(x + 0.2, y - 5.3, z + 9.4, 2.8, 1.5, 1.2, 0.5), KOSZULA); wez(pud(x + 0.2, y - 6.9, z + 10.2, 0.6, 0.3, 0.6, 0.15), METAL); for (const u of [-9.4, -15]) tasma(d, z, u, 0.6, 0.55); },
+      kolana(x, y, z) { const d = noga(x, y, z), p = sx(el(x - 1.4, y, z + 22.6, 4.3, 4.2, 4.5), 1 - x, 0.8); wez(p + 0.16 * dzwon(z + 21, 0.3) + 0.16 * dzwon(z + 24.2, 0.3), KLAPA); tasma(d, z, -19.6, 0.5, 0.5); tasma(d, z, -25.6, 0.5, 0.5); },
+      golenie(x, y, z) { const d = lydka(x, y, z), q = abs(y); wez(sx(d - 0.8, max(-40.5 - z, z + 27.2), 0.5), KLAPA); for (let u = -29.5; u > -40; u -= 2.4) wez(sx(d - 1.2, max(abs(z - u) - 0.4, y < 0 ? 2 : -x - 2.6), 0.15), PAS); for (let u = -29.5; u > -40; u -= 2.4) wez(pud(x - 1, y - hypot(4.3, 0) - 0.6, z - u, 0.7, 0.5, 0.6, 0.15), METAL); wez(sx(d - 1.05, abs(z + 27.6) - 0.5, 0.2), PAS); void q; },
+      buty(x, y, z) { const d = stopa(x, y, z); wez(sx(d - 0.45, max(abs(x - 3) - 0.8, z + 41.6), 0.25), PAS); wez(sx(d - 0.5, max(abs(z + 41.4) - 0.8, -50 - z), 0.25), PAS); wez(sx(d - 0.35, max(6.4 - x, -48 - z), 0.3), KLAPA); wez(pud(x - 1, y - 3.9, z + 41.4, 0.8, 0.5, 0.8, 0.2), METAL); },
+    },
+    kompozyt: {
+      glowa(x, y, z) {                                   // zamknięty hełm: szeroka szyba, osłona szczęki, grzebień, krążki łączności
+        const a = abs(y); let s = sm(sm(el(x + 0.7, y, z - 1.8, 8.3, 7.6, 7.7), el(x + 0.4, y, z + 3.2, 7.5, 7.2, 6.4), 2), el(x - 3.4, y, z + 4.8, 5, 4.6, 4.2), 1.2); s = sx(s, -7.7 + (x < 0 ? 0.1 * x : 0) - z, 0.8);
+        const szyba = max(abs(z - 0.9 + a * 0.08) - 2.1 + a * 0.07, 1.4 - x);
+        wez(s + 0.35 * dzwon(szyba, 0.4) + 0.2 * dzwon(z - 5.2 + a * 0.12, 0.28), KLAPA); wez(sx(s - 0.22, szyba + 0.35, 0.3), AKCENT);
+        wez(sx(s - 0.75, max(a - 1.1, 3.6 - z, -7.2 - x), 0.4), KOSZULA); wez(sx(rura(x + 0.8, z - 0.2, a - 7.5, 2.6, 2.6, 1.1, 0.4), -9, 0.2), KOSZULA); wez(rura(x + 0.8, z - 0.2, a - 8.5, 1.3, 1.3, 0.4, 0.2), METAL);
+        for (const u of [-3.9, -5, -6.1]) wez(sx(s - 0.2, max(abs(z - u) - 0.28, a - 2.4, 4 - x), 0.1), CIEMNE); wez(sx(s - 0.45, max(abs(a - 5 + z * 0.1) - 0.55, abs(z + 4.6) - 1.9, 1 - x), 0.25), KOSZULA);
+        wez(rura(x + 0.4, y, z + 8.9, 4.9, 4.8, 2.7, 0.8) + 0.16 * sin(z * 4), KURTKA);
+      },
+      barki(x, y, z) {
+        const a = abs(x), d = el(x, y + 0.2, z + 0.2, 6.2, 6.1, 6.5), e = el(x, y + 0.2, z + 1.7, 5.7, 5.7, 7); wez(sx(d, max(-1.4 - y - z * 0.25, -2.9 - z, a - 5.1), 0.6), KLAPA); wez(sx(d - 0.3, max(abs(z + 2.2) - 0.55, -0.6 - y, a - 5), 0.2), KOSZULA);
+        wez(sx(e, max(-1 - y, z + 3.1, -7.4 - z, a - 4.6), 0.5), KLAPA); wez(pud(x, y - 6.4, z - 1.4, 1.5, 0.45, 0.9, 0.2), AKCENT);
+      },
+      ramiona(x, y, z) { const d = reka(x, y, z), a = abs(x); wez(sx(d - 1.5, max(0.1 - y, abs(z + 10.8) - 3, a - 3.4), 0.5) + 0.3 * dzwon(a, 0.3), KLAPA); tasma(d, z, -9.2); tasma(d, z, -12.6); wez(sx(el(x + 2.4, y, z + 16, 2.2, 2.6, 2.9), x + 1.2, 0.4), KOSZULA); },      // z łokietnikiem
+      przedramie(x, y, z) { const d = reka(x, y, z), a = abs(x); wez(sx(d - 1.15 - 0.35 * st(-23, -19, z), max(-27.6 - z, z + 18.4), 0.5) + 0.3 * dzwon(a - 2.3, 0.25) * (y > 0 ? 1 : 0), KLAPA); wez(pud(x, y - 4.2, z + 22.6, 1.5, 0.75, 2.8, 0.3), KOSZULA); wez(pud(x, y - 4.75, z + 21.7, 1, 0.4, 1.3, 0.15), AKCENT); wez(pud(x, y - 4.75, z + 24.4, 0.9, 0.4, 0.5, 0.1), METAL); },
+      pas(x, y, z) { wez(rura(x, y, z - 3.2, 7.8, 10, 1.6, 0.4), PAS); wez(pud(x - 7.7, y, z - 3.2, 0.8, 2.1, 1.7, 0.3), KLAPA); wez(pud(x - 8.3, y, z - 3.2, 0.5, 0.9, 0.5, 0.15), AKCENT); for (const u of [4.2, 7.2]) wez(pud(x - 7 + (u - 4.2) * 0.75, abs(y) - u, z - 2.8, 1, 1.25, 2, 0.35), KOSZULA); wez(pud(x - 0.4, abs(y) - 10, z - 2.4, 2.2, 1.1, 2.5, 0.5), KOSZULA); wez(pud(x + 7.8, y, z - 2.8, 1.5, 3.6, 2.1, 0.5), KOSZULA); },
+      spodnie(x, y, z) { const a = abs(y), s = el(x + 0.4, y, z + 1, 6.9, 8.6, 6.5); wez(sx(s, x > 0 ? max(a - 1.8 - max(0, z + 7) * 0.5, -7 - z, z - 0.5) : max(a - 3 - max(0, z + 7) * 0.5, -6.6 - z, z - 0.5), 0.5), KLAPA); wez(sx(s - 0.2, max(6.4 - a, -5.6 - z, z - 1, abs(x) - 3.6), 0.5), KLAPA); },
+      uda(x, y, z) { const d = noga(x, y, z), k = z + 5.2 - max(-2, min(3, y)) * 0.5; wez(sx(d - 1.2 - 0.3 * st(-9, -4, z), max(-17.8 - z, k, -1.8 - x - max(0, y)), 0.6) + 0.3 * dzwon(y - 1.6, 0.35) * (x > 0 ? 1 : 0), KLAPA); tasma(d, z, -8.4, 0.6, 0.6); tasma(d, z, -15.6, 0.6, 0.6); },
+      kolana(x, y, z) { const d = noga(x, y, z), p = el(x - 1.7, y, z + 22.6, 4.5, 4.4, 4.3); wez(sx(p, 1.2 - x, 0.5), KLAPA); wez(pud(x - 6, y, z + 22.6, 0.6, 2.3, 1.9, 0.4), KOSZULA); tasma(d, z, -22.6, 1.2, 0.7); },
+      golenie(x, y, z) { const d = lydka(x, y, z), q = abs(y); wez(sx(d - 1.1 - 0.5 * st(1.3, 0, q) * st(1, 3, x), max(-40.6 - z, z + 27 - max(0, x) * 0.28, -2.6 - x), 0.5), KLAPA); wez(sx(d - 1.5, max(abs(z + 38.8) - 0.8, -2.2 - x), 0.25), KOSZULA); for (const u of [-30, -36]) tasma(d, z, u, 0.7, 0.6); wez(pud(x - 4.9, y, z + 30.4, 0.6, 0.45, 1.4, 0.15), AKCENT); },
+      buty(x, y, z) { const d = stopa(x, y, z); wez(sx(d - 0.65, max(4.8 - x, -48.4 - z), 0.35), KLAPA); wez(sx(d - 0.6, max(x + 1, -48.4 - z, z + 42.6), 0.35), KLAPA); wez(sx(d - 0.5, max(abs(x - 3.2) - 0.7, z + 42), 0.2), PAS); wez(sx(d - 0.75, abs(z + 41) - 0.8, 0.25), KOSZULA); },
+    },
+    lowca: {
+      glowa(x, y, z) {                                   // futrzany kaptur i maska z czaszki drapieżnika
+        const a = abs(y), m = sm(el(x - 0.8, y, z - 0.6, 7, 6.1, 7), el(x - 4, y, z + 5, 4, 3.6, 3.2), 1.6), oko = hypot((a - 2.6) / 1.9, (z - 0.9 - (a - 2.6) * 0.3) / 1.25) - 1;
+        wez(kaptur(x, y, z) + futro(x, y, z), KOSZULA); wez(rura(x + 0.3, y, z + 9, 7, 7.2, 2.6, 2) + futro(x, y, z) * 1.3, KOSZULA);
+        wez(sx(m, 1.6 - x, 0.5) + 0.22 * dzwon(y - 0.5 - 0.6 * sin(z * 1.4), 0.2) * st(3, 4, z) - 0.45 * dzwon(z - 2.9 - (a - 2.6) * 0.3, 0.6) * st(5.2, 4, a), KLAPA); if (x > 3) { wez(sx(m - 0.12, oko, 0.2), CIEMNE); wez(sx(m - 0.12, max(a * 1.4 + abs(z + 2.2) - 1.5, -3.6 - z), 0.1), CIEMNE); for (const u of [0, 1.1, 2.2]) wez(sx(m - 0.15, max(abs(a - u) - 0.16, abs(z + 6.2) - 1), 0.1), CIEMNE); }
+        wez(kap(x, a, z, [6.4, 2.6, -5.6], [9.2, 3.3, -3], 0.85, 0.2), KLAPA); wez(min(kap(x, a, z, [2.4, 4.6, 6], [1.2, 7, 8], 1.35, 0.95), kap(x, a, z, [1.2, 7, 8], [2.2, 7.8, 10.6], 0.95, 0.2)), KLAPA); wez(sx(m - 0.16, max(abs(a - 5) - 0.35, abs(z + 1.5) - 2.2, 2 - x), 0.1), AKCENT);
+      },
+      barki(x, y, z) { const d = el(x, y + 0.2, z + 0.2, 5.7, 5.6, 6.2); wez(sx(d + futro(x, y, z) * 1.2, max(-1.8 - y - z * 0.3, -5 - z, abs(x) - 4.8), 0.9), KOSZULA); wez(sx(el(x, y - 0.3, z - 0.7, 5.2, 5.6, 5.4), max(-y - z * 0.25, 0.2 - z * 0.4 - y * 0.2, abs(x) - 3.2), 0.5), KLAPA); for (const u of [-2, 0, 2]) wez(kap(x, y, z, [u, 4.2, 3], [u * 1.5, 6.9 - abs(u) * 0.4, 6.2 - abs(u) * 0.4], 1, 0.18), KLAPA); },
+      ramiona(x, y, z) { const d = reka(x, y, z); for (const u of [-8.2, -10.2, -12.2]) wez(sx(d - 0.75, abs(z - u + x * 0.18) - 0.75, 0.3), PAS); wez(sx(sx(d - 1.5, 0.6 - y, 0.4), max(abs(z + 10.2) - 2.9 + x * x * 0.18, abs(x) - 2.2), 0.5), KLAPA); },
+      przedramie(x, y, z) { const d = reka(x, y, z), t = Math.atan2(y, x) * 2.4; wez(sx(d - 0.7, max(-27.8 - z, z + 18), 0.4), PAS); wez(sx(d - 1.25 + 0.5 * dzwon(abs(((t % 1.9) + 1.9) % 1.9 - 0.95) - 0.95, 0.22), max(abs(z + 22.8) - 3.6, -1.4 - y), 0.4), KLAPA); for (const u of [-18.4, -27.4]) wez(sx(d - 1.2 + futro(x, y, z) * 0.6, abs(z - u) - 0.9, 0.4), KOSZULA); },
+      pas(x, y, z) { wez(rura(x, y, z - 3, 7.6, 9.8, 1.7, 0.7) + 0.12 * sin(z * 3 + y), PAS); wez(sx(el(x - 8, y, z - 3, 1.3, 2.6, 2.3), -9, 0.2), KLAPA); wez(hypot(abs(y) - 0.9, z - 3.5, x - 9) - 0.6, CIEMNE); for (const [f, u] of [[6.6, 4.6], [5.4, 6.8], [3.6, 8.6]]) wez(kap(x, abs(y), z, [f, u, 1.4], [f + 0.8, u + 0.4, -2.2 + (u - 4.6) * 0.3], 0.75, 0.2), KLAPA); wez(pud(x - 0.4, abs(y) - 10, z - 1.4, 2, 1.4, 2.7, 0.9), KOSZULA); },
+      spodnie(x, y, z) { const a = abs(y); wez(sx(el(x + 0.4, y, z + 3.4, 7.2, 8.6, 9), max(a - 3.4 + 0.5 * sin(z * 1.6), -11.4 - z - 0.5 * sin(y * 2.4), z - 0.5, 2.6 - abs(x)), 0.5) + 0.12 * sin(y * 1.2 + z * 0.4), KURTKA); wez(sx(el(x + 0.4, y, z + 3.4, 7.4, 8.7, 9.2) + futro(x, y, z) * 0.7, max(a - 3.6, abs(z + 10.8) - 1, 2.6 - abs(x)), 0.4), KOSZULA); },
+      uda(x, y, z) { const d = noga(x, y, z); wez(sx(d - 0.95 + 0.1 * sin(z * 1.3 + y), max(-17.6 - z - 0.6 * sin(y * 1.7), z + 5.4, -1.2 - x - max(0, y)), 0.5), KURTKA); wez(sx(d - 1.1 + futro(x, y, z) * 0.8, max(abs(z + 17.2) - 1.1, -1.6 - x - max(0, y)), 0.4), KOSZULA); for (const u of [-9, -13.4]) { wez(sx(d - 1.35, abs(z - u) - 0.5, 0.2), PAS); wez(sx(d - 1.75, max(abs(z - u) - 1.5 + abs(y - 2) * 0.28, 2 - x, abs(y - 2) - 2.6), 0.5), KLAPA); } },
+      kolana(x, y, z) { const d = noga(x, y, z), p = el(x - 1.8, y, z + 22.4, 4.3, 4, 4.6); wez(sx(p, max(1.4 - x, abs(y) - 3.6), 0.6) - 0.3 * dzwon(z + 22.4, 1), KLAPA); wez(kap(x, y, z, [5.6, 0, -21.6], [8.4, 0, -19.6], 1.1, 0.2), KLAPA); tasma(d, z, -20, 0.6, 0.6); tasma(d, z, -25, 0.6, 0.6); },
+      golenie(x, y, z) { const d = lydka(x, y, z), q = abs(y); wez(sx(d - 0.7 + futro(x, y, z) * 0.5, max(-40 - z, z + 28), 0.5), KOSZULA); for (const u of [0, 2.5]) wez(sx(d - 1.5 - (u ? 0 : 0.4), max(abs(q - u) - 0.95, -39.4 - z + u * 0.8, z + 28 + u * 0.5, 1 - x), 0.4), KLAPA); for (const u of [-30.4, -34.4, -38.2]) wez(sx(d - 1.25, abs(z - u + y * 0.15) - 0.5, 0.2), PAS); },
+      buty(x, y, z) { const d = stopa(x, y, z); wez(sx(d - 0.8 + futro(x, y, z) * 0.8, max(abs(z + 41.6) - 1.5, -60 - z), 0.5), KOSZULA); for (const u of [1.6, 4]) wez(sx(d - 0.4, max(abs(x - u + (z + 45) * 0.3) - 0.5, z + 42.4), 0.2), PAS); wez(sx(d - 0.4, max(6.8 - x, -48 - z), 0.3), KLAPA); },
+    },
+  };
+  const TULOWIE = {
+    zwiad(x, y, z) {                                     // kurtka polowa, skórzana kamizelka z kieszeniami, pas przez pierś, chusta
+      const a = abs(y), k0 = korpus(x, y, z, 0.2), f = faldy(x, y, z); wez(max(sm(korpus(x, y, z, 0.5) + f, rabek(x, y, z, -3.4, 6.6, 8.8), 2.2), -3.6 - z), KURTKA);
+      wez(sx(k0 - 1.2, max(5.4 - z, z - 26 + max(0, 3.6 - a) * (x > 0 ? 1 : 0.2), a - 7.4 + max(0, z - 19) * 0.28, x > 0 ? 0.3 - a : -9), 0.6) + f * 0.4, KLAPA);
+      if (x > 0) { wez(kap(x, y, z, [6.6, 0, 7], [6.7, 0, 21], 0.4, 0.4), METAL); for (const u of [11, 18]) { wez(pud(x - 6.6 + max(0, 12 - u) * 0.2, a - 4, z - u, 1.1, 1.9, 1.9, 0.5), KLAPA); wez(pud(x - 6.9 + max(0, 12 - u) * 0.2, a - 4, z - u - 1.3, 1.2, 2.1, 0.8, 0.35), KOSZULA); } }
+      wez(sx(k0 - 1.9, abs(y * 0.78 - (z - 16) * 0.56) - 0.95, 0.25), PAS); wez(rura(x - 0.2, y, z - 30, 5.6, 5.8, 2.1, 1.5) + 0.28 * sin(z * 2.1 + Math.atan2(y, x) * 3), KOSZULA);
+    },
+    lowca(x, y, z) {                                     // skórzany kaftan, futrzany kołnierz, żebra z kości na piersi i plecach
+      const a = abs(y), k0 = korpus(x, y, z, 0.2), f = faldy(x, y, z), u = ((z - 9) % 3.1 + 3.1) % 3.1 - 1.55; wez(max(sm(korpus(x, y, z, 0.55) + f * 0.8, rabek(x, y, z, -5.5, 6.8, 9), 2.4), -5.4 - z + 0.7 * sin(y * 1.7)) + (x > 0 ? 0.2 * dzwon(y - (z - 12) * 0.1, 0.35) : 0), KURTKA);
+      wez(max(sm(korpus(x, y, z, 0.7), rabek(x, y, z, -5.6, 7, 9.2), 2.4) + futro(x, y, z), abs(z + 4.6) - 1.3), KOSZULA);
+      wez(sx(k0 - 1.7 + 0.25 * u * u, max(abs(u + a * a * 0.02) - 1.05, 9 - z, z - 24.4, a - 6.3 + abs(z - 18) * 0.16, 1.2 - abs(x)), 0.4), KLAPA); wez(sx(k0 - 1.95, max(abs(a - 2.4) - 0.35, 8.6 - z, z - 24.4), 0.15), PAS);
+      wez(rura(x + 0.2, y, z - 28.6, 6.9, 8.4, 2.5, 1.9) + futro(x, y, z) * 1.5, KOSZULA); if (x > 0) wez(kap(x, a, z, [6, 1, 26], [7.4, 0.5, 23.4], 0.8, 0.2), KLAPA);
+    },
+  };
+  // Pole, prostopadłościan i dokładność siatki; kość podaje plynne.js
+  const R = (a, b) => [-8.5, 8, -7, 9.5, a, b], N = (a, b) => [-8, 11, -8, 8.5, a, b];
+  const P = { glowa: [[-12, 11.5, -11.5, 11.5, -13.5, 12], 0.22], pas: [[-12, 11.5, -14, 14, -4, 8], 0.32], spodnie: [[-10, 9.5, -12, 12, -14, 5], 0.36], barki: [R(-9, 8), 0.3], ramiona: [R(-20, -6), 0.3], przedramie: [R(-30, -16), 0.28], uda: [N(-20, 0), 0.32], kolana: [N(-29, -16), 0.3], golenie: [N(-42.5, -24), 0.3], buty: [N(-50, -38), 0.3] };
+  return { TULOWIE, czesc: (zestaw, miejsce) => [C[zestaw][miejsce], ...P[miejsce]] };
+}
+
+return { MIEJSCA, ZESTAWY, zbroja };
 })();
 const M_plynne = (() => {
 // Płynna postać: model 3D z osobnych części (nogi z miednicą, tułów, ręce, głowa), poruszany szkieletem z pozy.js. Używa jej kreator postaci (js/rdzen/plynne.js, składa zbuduj_plynne.sh);
@@ -1009,6 +1154,7 @@ const { add, roz, dot, krz, dlug, jed, mix, prost, doWidoku, SKALA } = M_bryly;
 const { poza, PODST } = M_pozy;
 const { osieGlowy, rekwizyty } = M_manekin;
 const { rysownikGlow } = M_glowa3d;
+const { zbroja, ZESTAWY, MIEJSCA } = M_zbroja;
 
 const UDO = 22.5, GOLEN = 22, RAMIE = 16, PRZEDR = 15.5, TULOW = 29, BARK = 9.8, BIODRO = 4.6;      // jak w manekin.js
 // Numery materiałów w palecie
@@ -1025,6 +1171,7 @@ const sx = (a, b, k) => -sm(-a, -b, k);
 const st = (a, b, x) => { const q = max(0, min(1, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
 const dzwon = (x, s) => exp(-x * x / (s * s));
 
+let Z = null;                                            // części ubioru z wypraw (zbroja.js), składane przy pierwszym użyciu
 // Każda część: (x przód, y prawo, z góra) → wpisuje do W odległość i materiał.
 const W = { d: 0, m: 0 };
 const wez = (d, m) => { if (d < W.d) { W.d = d; W.m = m; } };
@@ -1600,11 +1747,37 @@ const plecak = (r, damski, pancerz) => {
 };
 const PALETA_PLECAKA = (() => { const P = Array(16).fill(K(96, 88, 66, 0.1)); P[KLAPA] = K(78, 72, 54, 0.12); P[PAS] = K(52, 46, 36, 0.2); P[METAL] = K(122, 124, 122, 0.7); P[AKCENT] = K(92, 98, 108, 0.06); return P; })();
 const PALETA_WOJSKA = PALETA_PLECAKA.map((v, i) => (i === KLAPA ? K(52, 54, 60, 0.3) : i === PAS ? K(28, 29, 33, 0.25) : i === AKCENT ? K(120, 122, 126, 0.1) : i === METAL ? v : K(66, 68, 75, 0.25)));      // szturmowcy
-const nazwaPlecaka = (r, gora) => `plecak_${r}_${STROJE[gora].damski ? 1 : 0}${STROJE[gora].kroj.startsWith('pancerz') ? 1 : 0}`;
+// Części ubioru na wyprawie: u to { miejsce: zestaw }. Zwraca nazwy siatek, które zastępują tułów, rękawy i nogi stroju, oraz dodatki do dorysowania.
+const zb = () => (Z ||= (Z = zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, faldy, kolnierz, rabek, mat: { KURTKA, KLAPA, KOSZULA, PAS, METAL, CIEMNE, AKCENT } }), Object.assign(TULOWIE, Z.TULOWIE), Z));
+const PALETY_U = {};
+function paletaU(n) {
+  if (PALETY_U[n]) return PALETY_U[n]; const s = ZESTAWY[n], P = Array(16).fill(s.tkanina); P[KLAPA] = s.plyta; P[KOSZULA] = s.dodatek; P[SPODNIE] = s.dol; P[BUTY] = s.but; P[PAS] = s.pas; P[METAL] = s.metal; P[DLONIE] = s.dlon; P[CIEMNE] = K(26, 25, 25, 0.5); P[AKCENT] = s.swiatlo; P[PODESZWA] = s.but.map((v, i) => (i < 3 ? v * 0.6 : 0.1)); return (PALETY_U[n] = P);
+}
+const opancerzony = (n) => STROJE[n].kroj.startsWith('pancerz') || STROJE[n].kroj === 'oficer';
+function ubior(gora, dol, u) {
+  if (!u || !MIEJSCA.some((m) => u[m])) return null; const s = STROJE[gora], noga = ['spodnie', 'buty', 'kolana', 'uda', 'golenie'].some((m) => u[m]), reka = ['barki', 'ramiona', 'przedramie'].some((m) => u[m]);
+  const [t, r] = goraCzesci(gora), bark = STROJE[gora].damski && !u.gora ? 8.6 : BARK;
+  return { tul: u.gora ? `tul_${ZESTAWY[u.gora].tul}` : t, reka: u.gora || (reka && opancerzony(gora)) ? 'reka_1.1_0' : r, mied: noga && STROJE[dol].mied ? 'mied' : null, noga: noga && STROJE[dol].buty > 1 ? 'noga1' : null, bark, dodatki: MIEJSCA.filter((m) => u[m] && m !== 'gora').map((m) => [m, `zb_${u[m]}_${m}`, u[m]]), u, damski: s.damski && !u.gora };
+}
+const nazwaPlecaka = (r, gora, u) => u?.gora ? `plecak_${r}_01` : `plecak_${r}_${STROJE[gora].damski ? 1 : 0}${STROJE[gora].kroj.startsWith('pancerz') ? 1 : 0}`;
 
+// Barwy stroju pod częściami zestawu: góra barwi tułów i rękawy, spodnie i buty nogi, karwasze rękawice.
+function barwyU(P, cz, u) {
+  if (cz === 'nogi') { if (u.spodnie) P[SPODNIE] = ZESTAWY[u.spodnie].dol; if (u.buty) { P[BUTY] = ZESTAWY[u.buty].but; P[PODESZWA] = paletaU(u.buty)[PODESZWA]; } return P; }
+  if (u.gora && cz !== 'glowa') P = [...paletaU(u.gora)]; if (cz === 'rece' && u.przedramie) P[DLONIE] = ZESTAWY[u.przedramie].dlon; return P;
+}
 const goraCzesci = (n) => { const s = STROJE[n]; if (s.kroj.startsWith('pancerz')) return [`tul_${s.kroj}`, `reka_${s.kroj}`]; return [`tul_${s.kroj}`, `reka_${s.kroj === 'koszula' || s.kroj === 'kamizelka' ? 1.5 : 1.1}_${s.naramiennik || 0}`]; };
+// Oprawka okularów do głowy ze zdjęć (glowa3d.js, w spis.js „okulary”): szkieł nie ma, oczy są na zdjęciu. Wymiary w jednostkach głowy, skala jak SKALA_GLOWY.
+const okulary = () => (x, y, z) => {
+  x /= 0.742; y /= 0.742; z /= 0.742; const a = abs(y), k = x - 7.25 + a * a * 0.028, bx = abs(a - 3.2) - 1.05, bz = abs(z - 0.9 - (a - 3) * 0.1) - 0.4, s = hypot(max(bx, 0), max(bz, 0)) + min(0, max(bx, bz)) - 1.2, gr = 0.06 + 0.1 * st(1, 2.2, z);
+  wez(0.742 * (hypot(max(abs(s) - gr * 0.5, 0), max(abs(k) - 0.08, 0)) - 0.13), CIEMNE); wez(0.742 * kap(k, a, z, [0, 0, 1.7], [0, 1.2, 1.5], 0.17, 0.2), CIEMNE); wez(0.742 * kap(x, a, z, [6.65, 5.25, 1.9], [6, 6.05, 2.1], 0.26, 0.24), CIEMNE);
+  wez(0.742 * kap(x, a, z, [6, 6.1, 2.1], [-1.6, 6.45, 2.1], 0.23, 0.18), AKCENT); wez(0.742 * kap(x, a, z, [-1.6, 6.45, 2.1], [-3.6, 6.2, 0.4], 0.2, 0.22), CIEMNE);
+};
 function czescModelu(nazwa) {
+  if (nazwa === 'okulary') return siatka(okulary(), [-4, 7, -6, 6, -2, 3], 0.1, () => [0, 0, 0]);
   const [co, a, b] = nazwa.split('_');
+  if (co === 'zb') { const w = ['barki', 'ramiona', 'przedramie'].includes(b) ? (z) => [0, 1, 1 - st(-19, -13, z)] : ['uda', 'kolana', 'golenie', 'buty'].includes(b) ? (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]) : b === 'pas' ? (z) => [0, 1, st(1, 12, z)] : () => [0, 0, 0]; return siatka(...zb().czesc(a, b), w); }
+  if (co === 'tul') zb();
   if (co === 'noga0' || co === 'noga1') return siatka(noga(Number(co[4])), [-7, 11, -7, 7, -50, 8], 0.4, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga2') return siatka(nogaPancerna, [-7, 11, -7, 7.5, -50, 8], 0.36, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga3') return siatka(nogaDamska, [-7, 11, -7, 7, -50, 8], 0.34, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
@@ -1651,32 +1824,38 @@ function scena(cv) {
   const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
   // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], plecak 1–3, czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
-    const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), L = kosci(o.z, STROJE[o.gora].damski ? 8.6 : BARK, STROJE[o.dol].damski ? 4.9 : BIODRO), pal = paleta(o.gora, o.dol, o.glowa, o.skora), Y = cv.height - y - h;
+    const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), U = ubior(o.gora, o.dol, o.ubior), L = kosci(o.z, U ? U.bark : STROJE[o.gora].damski ? 8.6 : BARK, STROJE[o.dol].damski ? 4.9 : BIODRO), pal0 = paleta(o.gora, o.dol, o.glowa, o.skora), pal = U ? (cz) => barwyU(pal0(cz), cz, U.u) : pal0, Y = cv.height - y - h;
     g.useProgram(pr); g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
     g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform1f(u.uR, 1 / 260); const C = [], D = [], wi = (p) => [0, 1, 2].map((i) => p[0] * V[0][i] + p[1] * V[1][i] + p[2] * V[2][i]), rs = o.rozsuniecie || 0;
     for (const [a, b, r, c] of L.kap) { C.push(...wi(a), r); D.push(...wi(b), rs || o.czesci ? -1 : c); } g.uniform4fv(u.uC, C); g.uniform4fv(u.uD, D);
     const gdzie = (dx, dy) => g.uniform4f(u.uE, 2 * s / w, 2 * s / h, 2 * (o.stopy[0] + dx * rs * s) / w - 1, 1 - 2 * (o.stopy[1] + dy * rs * s) / h);
     const rysuj = (B, ko, q, cz, P, m = 1, gr = 0) => { g.bindVertexArray(B.a); while (ko.length < 3) ko = [...ko, ko[0]]; g.uniform3fv(u.uO, ko.flatMap((k) => k[0])); g.uniform1fv(u.uQ, [...q, 0, 0, 0].slice(0, 3)); g.uniformMatrix3fv(u.uA, false, ko.flatMap((k) => k[1].flat())); g.uniform1f(u.uM, m); g.uniform1f(u.uG, gr); g.uniform1f(u.uCz, cz); g.uniform4fv(u.uP, P.flat()); g.drawElements(g.TRIANGLES, B.n, g.UNSIGNED_INT, 0); };
-    const przed = o.przed !== undefined, ma = (n) => (przed ? n.startsWith('reka') : n !== 'glowa' || !o.bezGlowy) && (!o.czesci || o.czesci.includes(n)), strona = Math.sin(o.kat) > -0.2 ? -1 : 1, [tulN, rekaN] = goraCzesci(o.gora);
+    const przed = o.przed !== undefined, ma = (n) => (przed ? n.startsWith('reka') : n !== 'glowa' || !o.bezGlowy) && (!o.czesci || o.czesci.includes(n)), strona = Math.sin(o.kat) > -0.2 ? -1 : 1, [tulN, rekaN] = U ? [U.tul, U.reka] : goraCzesci(o.gora), helmU = U?.u.glowa;
     g.uniform1f(u.uZ, przed ? o.przed : -1e9);      // przed: tylko ręce i rekwizyty bliżej kamery niż ta głębokość, na malowaną głowę
-    if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(daj(miedN(o.dol)), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(daj(`noga${STROJE[o.dol].buty}`), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
+    if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(daj(U?.mied || miedN(o.dol)), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(daj(U?.noga || `noga${STROJE[o.dol].buty}`), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
     if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
-    if (o.plecak && siatki[nazwaPlecaka(o.plecak, o.gora)] && !przed && !rs && !o.czesci) { gdzie(0, 0); rysuj(daj(nazwaPlecaka(o.plecak, o.gora)), L.tulow, [0, 0], 3, STROJE[o.gora].helm ? PALETA_WOJSKA : PALETA_PLECAKA); }
+    if (o.plecak && siatki[nazwaPlecaka(o.plecak, o.gora, o.ubior)] && !przed && !rs && !o.czesci) { gdzie(0, 0); rysuj(daj(nazwaPlecaka(o.plecak, o.gora, o.ubior)), L.tulow, [0, 0], 3, STROJE[o.gora].helm ? PALETA_WOJSKA : PALETA_PLECAKA); }
     for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
-    if (o.glowa3d) { glowy3d.rysuj(...o.glowa3d, L.glowa, V, [2 * s / w, 2 * s / h, 2 * o.stopy[0] / w - 1, 1 - 2 * o.stopy[1] / h], 1 / 260); g.useProgram(pr); }
-    if (STROJE[o.gora].helm) { if (!przed && (!o.czesci || o.czesci.includes('glowa'))) { gdzie(0, -13); rysuj(daj('helm'), [L.glowa], [0], 1, pal('tulow')); } } else if (ma('glowa') && !o.glowa3d) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
-    if (STROJE[o.gora].peleryna && !rs && !przed && (!o.czesci || o.czesci.includes('tulow'))) {      // materiał ma dwie strony i nie bierze cieni od kapsuł, bo na nich leży
+    if (U && !rs && !o.czesci) for (const [m, n, zest] of U.dodatki) {
+      const P = paletaU(zest), rk = ['barki', 'ramiona', 'przedramie'].includes(m), ng = ['uda', 'kolana', 'golenie', 'buty'].includes(m); if (przed && !rk) continue; gdzie(0, 0);
+      if (rk) for (const i of [0, 1]) rysuj(daj(n), L.rece[i], [0, -RAMIE], 4 + i, P, i ? 1 : -1); else if (ng) for (const i of [0, 1]) rysuj(daj(n), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1);
+      else if (m === 'pas') rysuj(daj(n), L.tulow, [0, 0], 3, P); else if (m === 'spodnie') rysuj(daj(n), [L.tulow[0]], [0], 3, P); else rysuj(daj(n), [L.glowa], [0], 1, P);
+    }
+    if (o.okulary && !helmU && !przed && o.glowa3d) { const P = Array(16).fill([...o.okulary[0], 0.5]); P[AKCENT] = [...o.okulary[1], 0.5]; gdzie(0, 0); rysuj(daj('okulary'), [L.glowa], [0], 1, P); }
+    if (helmU) { /* hełm zestawu zastępuje głowę */ } else if (o.glowa3d) { glowy3d.rysuj(...o.glowa3d, L.glowa, V, [2 * s / w, 2 * s / h, 2 * o.stopy[0] / w - 1, 1 - 2 * o.stopy[1] / h], 1 / 260); g.useProgram(pr); }
+    if (helmU) { /* narysowany wyżej */ } else if (STROJE[o.gora].helm) { if (!przed && (!o.czesci || o.czesci.includes('glowa'))) { gdzie(0, -13); rysuj(daj('helm'), [L.glowa], [0], 1, pal('tulow')); } } else if (ma('glowa') && !o.glowa3d) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
+    if (STROJE[o.gora].peleryna && !U?.u.gora && !rs && !przed && (!o.czesci || o.czesci.includes('tulow'))) {      // materiał ma dwie strony i nie bierze cieni od kapsuł, bo na nich leży
       gdzie(0, 0); g.uniform1f(u.uW, 1); g.uniform4fv(u.uD, D.map((v, i) => (i % 4 === 3 ? -1 : v))); plotnoP = wgraj(peleryna(L, o.z.czas || 0, STROJE[o.gora]), plotnoP); rysuj(plotnoP, [[[0, 0, 0], JED]], [0], 9, Array.from({ length: 16 }, (_, i) => (i === METAL && STROJE[o.gora].lamowka) || STROJE[o.gora].peleryna)); g.uniform1f(u.uW, 0); g.uniform4fv(u.uD, D);
     }
     if (!rs && !o.czesci) { gdzie(0, 0); for (const b of rekwizyty(o.z, L.dl[0], L.dl[1])) { reku = wgraj(bryla(b), reku); rysuj(reku, [[[0, 0, 0], JED]], [0], 9, Array(16).fill([b.kol[0] / 290, b.kol[1] / 290, b.kol[2] / 290, b.sw ? 0 : b.kol[3] || 0.2])); } }
   }
   const przygotuj = () => ['mied', 'noga1', 'noga0', 'noga2', 'noga3', 'noga4', 'miedD', 'reka_pancerz', 'reka_pancerzD', 'reka_pancerzO', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
-  const czesci = (gora, dol) => [miedN(dol), `noga${STROJE[dol].buty}`, ...goraCzesci(gora), ...(STROJE[gora].helm ? ['helm'] : [])];      // siatki potrzebne do stroju (bez głowy)
+  const czesci = (gora, dol, u) => { const U = ubior(gora, dol, u); return U ? [U.mied || miedN(dol), U.noga || `noga${STROJE[dol].buty}`, U.tul, U.reka, ...U.dodatki.map((d) => d[1]), ...(STROJE[gora].helm && !u.glowa ? ['helm'] : [])] : czesciStroju(gora, dol); }, czesciStroju = (gora, dol) => [miedN(dol), `noga${STROJE[dol].buty}`, ...goraCzesci(gora), ...(STROJE[gora].helm ? ['helm'] : [])];      // siatki potrzebne do stroju (bez głowy)
   return { postac, przygotuj, czesci, glowy3d, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
 }
 
-return { CZYNNOSCI, GLOWY, KROK_S, STROJE, czescModelu, miejsceGlowy, nazwaPlecaka, pozaW, przejscie, ruch, scena, wczytajCzynnosci };
+return { CZYNNOSCI, GLOWY, KROK_S, STROJE, czescModelu, miejsceGlowy, nazwaPlecaka, pozaW, przejscie, ruch, scena, ubior, wczytajCzynnosci };
 })();
-export const { STROJE, CZYNNOSCI, wczytajCzynnosci, KROK_S, pozaW, ruch, przejscie, miejsceGlowy, czescModelu, nazwaPlecaka, scena } = M_plynne;
+export const { STROJE, CZYNNOSCI, wczytajCzynnosci, KROK_S, pozaW, ruch, przejscie, miejsceGlowy, czescModelu, nazwaPlecaka, ubior, scena } = M_plynne;
 export const { siatkaGlowy, katWidoku, POLE, WIDOKI } = M_glowa3d;
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = (e) => { for (const n of e.data) { const gl = typeof n === 'object', m = gl ? siatkaGlowy(n.widoki, n.gatunek) : czescModelu(n); self.postMessage({ n: gl ? n.glowa : n, gl, m }, [m.V.buffer, m.I.buffer]); } };
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = (e) => { for (const n of e.data) { const gl = typeof n === 'object', m = gl ? siatkaGlowy(n.widoki, n.gatunek, n.punkty) : czescModelu(n); self.postMessage({ n: gl ? n.glowa : n, gl, m }, [m.V.buffer, m.I.buffer]); } };

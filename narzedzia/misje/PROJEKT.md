@@ -323,3 +323,12 @@ Stopnie: nieznana → odkryta (po spełnieniu ukrytego warunku, z wadą) → opa
   2 narzędzia do wydobycia, ładowarka słoneczna, 12 medpakietów. Szafki to prawdziwy schowek: co odłożysz, to tam wisi.
 - **[P] Wnętrze:** bez dachu i dwóch bliższych ścian, dwa rzędy po sześć foteli, rampa na końcu, stoły i stojak do ładowania przy ścianach. Osobne
   rysunki: fotel z pałąkiem w dół i w górę, każda broń, rampa zamknięta i otwarta. Najpierw szablon, potem obraz autora.
+
+## 16. Szkielet do grania (`misje/`)
+
+`misje/index.html` (14|12|16): orbita, lądowanie i przeloty, marsz, skaner, wydobycie, strzelanie na kościach EotE, trzy zachowania zwierząt, upadek i śmierć,
+kompan po śmierci, ciało w terenie, ładownia, gniazda broni, łączenie kryształów. `swiat.js`: świat z ziarna i zasady, `misja.js`: pętla i obraz.
+Postać i awatar z `kreator_stan`, reszta zapisuje się w przeglądarce. Ziarno próbne: `?ziarno=`.
+
+Zastępcze: płaski teren z szumu zamiast silnika planet, sylwetki zwierząt, kryształy rysowane kodem, orbita jako okno, gotowi kompani.
+Brakuje: zapisu na serwerze, wspólnej gry, horyzontu i lornetki, praktyki i sztuczek, cichego chodzenia, ulepszeń ze skór i płyt, sterowania na telefonie.

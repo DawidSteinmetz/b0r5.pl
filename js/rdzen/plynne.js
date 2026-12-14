@@ -126,6 +126,7 @@ const PODST = {
   mied: [0, 0, 47], kreg: [0.04, 0, 1], bark: [0, 1, 0], bio: [0, 1, 0], gl: [1, 0, -0.04],
   st: [[0, -6, 4], [1, 6, 4]], palce: [[1, -0.2, -0.08], [1, 0.2, -0.08]], kol: [[1, -0.15, 0.1], [1, 0.15, 0.1]],
   dlon: [[3, -14.5, 45], [3, 14.5, 45]], lok: [[-1, -0.5, -0.2], [-1, 0.5, -0.2]],
+  prz: [0, 0],                                             // głowa przechylona [w prawo, w przód], np. policzkiem do kolby
 };
 const ust = (z) => ({ ...PODST, ...z });
 // Broń w obu dłoniach: chwyt q, kierunek lufy d. Prawa dłoń na chwycie, lewa pod lufą.
@@ -133,7 +134,39 @@ const zBronia = (z, q, d) => {
   const w = jed(d);
   return ust({ ...z, bron: { p: q, d: w }, dlon: [add(add(q, w, 10), [0, -1, -1.2]), q], lok: z.lok || [[-0.2, -0.7, -1], [-0.6, 0.7, -0.8]] });
 };
-const GOTOWA = [[9, 5, 60], [0.82, -0.62, 0.02]];        // broń przed piersią
+const GOTOWA = [[8, 6, 57], [0.78, -0.62, 0.16]];        // broń przed piersią, lufą w górę i w lewo
+
+// Strzelec praworęczny: lewy bark i lewa noga z przodu. od (0–1): odrzut. Miejsca liczone od środka barków, więc ta sama
+// postawa działa stojąc, klęcząc i leżąc.
+//   karabin:  kolba w prawym barku, lewa ręka wygodnie wyciągnięta pod lufą, policzek przy kolbie, oko za celownikiem
+//   pistolet: obie ręce wyciągnięte, muszka na wysokości oka, głowa lekko pochylona
+//   z biodra: broń przy pasie, głowa prosto: szybko, ale mniej celnie
+const barki = (z) => add(z.mied, jed(z.kreg), 26);
+const zBlyskiem = (z, od) => (od > 0.8 ? { ...z, blysk: 1 } : z);
+function celuje(z, od, pistolet, lezy) {
+  const c = barki(z), d = jed([1, 0, 0.07 * od]);
+  if (pistolet) {
+    const q = add(c, [26 - od * 2.2, 1.2, (lezy ? 3.5 : 9.6) + od * 1.6]);
+    return zBlyskiem(ust({ bark: [0, 1, 0], prz: [0.05, lezy ? -0.1 : 0.2], gl: [1, 0, lezy ? -0.04 : -0.1], lok: [[-0.1, -0.7, -1], [-0.1, 0.8, -1]], ...z, bron: { p: q, d, typ: 'pistolet' }, dlon: [add(q, [-0.6, -2.4, -1.6]), q] }), od);
+  }
+  const q = add(c, [(lezy ? 12 : 10.5) - od * 1.7, 5.2, (lezy ? 3 : 3.4) + od * 0.7]);
+  return zBlyskiem(ust({ bark: [-0.42, 1, 0], prz: [0.5, lezy ? 0 : 0.3], gl: [1, -0.04, lezy ? -0.02 : -0.12], lok: [[-0.1, -0.35, -1], [-0.4, 0.9, -0.75]], ...z, bron: { p: q, d }, dlon: [add(add(q, d, 14.5), [0, -0.6, -0.4]), q] }), od);
+}
+function zBiodra(z, od, pistolet) {
+  const c = barki(z);
+  if (pistolet) { const q = add(c, [13 - od * 1.8, 11.5, -17 + od * 1.4]); return zBlyskiem(ust({ bark: [0.12, 1, 0], gl: [1, 0, -0.05], lok: [[-0.5, -1, -0.2], [-1, 0.35, -0.1]], ...z, bron: { p: q, d: jed([1, -0.1, 0.05 + 0.1 * od]), typ: 'pistolet' }, dlon: [add(c, [5, -17, -21]), q] }), od); }
+  const q = add(c, [3.5 - od * 2, 10, -17 + od * 0.8]), d = jed([1, -0.16, 0.05 + 0.06 * od]);
+  return zBlyskiem(ust({ bark: [-0.3, 1, 0], gl: [1, 0, -0.06], lok: [[-0.1, -0.8, -0.8], [-1, 0.3, 0.1]], ...z, bron: { p: q, d }, dlon: [add(add(q, d, 13), [0, -0.6, 0.8]), q] }), od);
+}
+const STRZELA = { mied: [-1, 0, 44.8], kreg: [0.2, 0, 1], bio: [-0.3, 1, 0], st: [[11, -7, 4], [-11, 8, 4]], palce: [[1, -0.05, -0.08], [0.8, 0.6, -0.08]], kol: [[1, -0.1, 0.1], [1, 0.35, 0.1]] };
+const STRZELA_P = { mied: [0, 0, 45], kreg: [0.16, 0, 1], st: [[6, -8.5, 4], [-5, 8.5, 4]] };
+const BIODRO_ = { mied: [-1, 0, 43.4], kreg: [0.12, 0, 1], bio: [-0.2, 1, 0], st: [[10, -8.5, 4], [-10, 9, 4]], palce: [[1, -0.05, -0.08], [0.8, 0.6, -0.08]], kol: [[1, -0.2, 0.1], [1, 0.4, 0.1]] };
+// Cięcie nożem: t 0–1, zamach znad prawego barku w lewo na skos, z wykrokiem.
+function tnie(t) {
+  const K = [[0, [4, 16, 72], [-0.2, 0.4, 1], -0.35, 0], [0.3, [-2, 19, 82], [-0.6, 0.3, 0.7], -0.55, -1], [0.52, [25, 4, 68], [0.9, -0.5, -0.1], 0.35, 5], [0.7, [17, -9, 52], [0.4, -0.9, -0.3], 0.55, 5], [1, [8, 13, 56], [0.8, 0.2, 0.5], 0, 1]];
+  let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], u = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))), s = u * u * (3 - 2 * u), m = (x, y) => x + (y - x) * s, q = mix(a[1], b[1], s);
+  return ust({ mied: [m(a[4], b[4]), 0, 44], kreg: [0.18, 0, 1], bark: [m(a[3], b[3]), 1, 0], gl: [1, 0, -0.1], st: [[12, -7, 4], [-10, 8, 4]], palce: [[1, -0.05, -0.08], [0.85, 0.5, -0.08]], dlon: [[12, -12, 62], q], lok: [[-0.4, -1, -0.5], [-0.5, 1, -0.4]], bron: { p: q, d: jed(mix(a[2], b[2], s)), typ: 'noz' } });
+}
 
 // Krok: f to faza 0–2π. Stopa od pięty do palców, potem przeniesienie; ręce na przemian z nogami.
 function krok(f, uzbr) {
@@ -150,8 +183,24 @@ function krok(f, uzbr) {
   }
   const w = Math.cos(f), u = 46.3 - 1.2 * Math.cos(2 * f);
   const z = { mied: [0, 0, u], kreg: [0.07, 0, 1], bark: [0.16 * w, 1, 0], bio: [-0.12 * w, 1, 0], st, palce, kol, gl: [1, 0, -0.06] };
-  if (uzbr) return zBronia({ ...z, bark: [0.22, 1, 0] }, [9 + w, 5, u + 14], GOTOWA[1]);
-  return ust({ ...z, dlon: [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]] });
+  const rece = [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]];
+  if (uzbr === 'pistolet' || uzbr === 'noz') {            // lekka broń w opuszczonej prawej dłoni, idzie razem z ręką
+    const q = add(mix(rece[1], [7, 14, 47], 0.55), [0, 0.5, 1]); return ust({ ...z, dlon: [rece[0], q], bron: { p: q, d: uzbr === 'noz' ? [0.85, 0, 0.5] : jed([0.75, -0.08, -0.62]), typ: uzbr } });
+  }
+  if (uzbr) return zBronia({ ...z, bark: [-0.12 + 0.06 * w, 1, 0] }, [GOTOWA[0][0] + w * 0.8, GOTOWA[0][1], u + 10.5 + 0.5 * Math.cos(2 * f)], GOTOWA[1]);
+  return ust({ ...z, dlon: rece });
+}
+// Bieg: stopa ląduje pod ciałem, pięta wraca wysoko z tyłu, łokcie zgięte, tułów pochylony. f: faza 0–2π.
+const BIEG = [[0, 14, 5, 0.1], [0.16, 2, 4, -0.08], [0.33, -17, 9, -0.95], [0.5, -25, 23, -1.5], [0.68, -5, 21, -0.9], [0.85, 15, 13, -0.1]];
+function bieg(f, uzbr) {
+  const st = [], palce = [], wez = (x) => { const n = BIEG.length; let i = n - 1; while (i > 0 && x < BIEG[i][0]) i--; const p = (k) => { const q = (i + k + n) % n, o = Math.floor((i + k) / n); return [BIEG[q][0] + o, ...BIEG[q].slice(1)]; }, [a, b, c, d] = [p(-1), p(0), p(1), p(2)], t = (x - b[0]) / (c[0] - b[0]), u = t * t, v = u * t; return [1, 2, 3].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * v)); };
+  for (let i = 0; i < 2; i++) { const [x, y, p] = wez(((f / (2 * Math.PI) + i * 0.5) % 1 + 1) % 1); st.push([x, i ? 3 : -3, Math.max(4, y)]); palce.push([Math.cos(p), i ? 0.06 : -0.06, Math.sin(p)]); }
+  const w = Math.cos(f - 0.3), u = 46 - 2 * Math.cos(2 * f - 2);
+  const z = { mied: [0, 0, u], kreg: [0.27, 0, 1], bark: [0.24 * w, 1, 0], bio: [-0.16 * w, 1, 0], st, palce, kol: [[1, -0.08, 0.2], [1, 0.08, 0.2]], gl: [1, 0, 0.02], lok: [[-1, -0.45, -0.35], [-1, 0.45, -0.35]] };
+  const rece = [-w, w].map((q, i) => [7 + 11 * q, (i ? 1 : -1) * (13 - 4 * Math.max(0, q)), u + 11 + 8 * q + 2 * q * q]);
+  if (uzbr === 'pistolet' || uzbr === 'noz') return ust({ ...z, dlon: rece, bron: { p: rece[1], d: jed(uzbr === 'noz' ? [0.7, 0, 0.7] : [0.8, -0.15, 0.4 + 0.3 * w]), typ: uzbr } });
+  if (uzbr) return zBronia({ ...z, bark: [-0.1 + 0.12 * w, 1, 0] }, [13 + w * 1.2, 5 + w, u + 11.5 + Math.cos(2 * f)], [0.7, -0.66, 0.3]);
+  return ust({ ...z, dlon: rece });
 }
 const SIAD = {
   mied: [-1, 0, 29], kreg: [0.06, 0, 1], st: [[20, -8, 4], [21, 8, 4]], kol: [[1, -0.2, 1], [1, 0.2, 1]],
@@ -193,9 +242,11 @@ function poza(nazwa, i, n, uzbr) {
   const s = Math.sin(2 * Math.PI * i / n), od = i % 2, q = i % 4;
   switch (nazwa) {
     case 'chod': return krok(2 * Math.PI * i / n, uzbr);
+    case 'bieg': return bieg(2 * Math.PI * i / n, uzbr);
     case 'stoi':
-      return uzbr ? zBronia({ bark: [0.22, 1, 0], mied: [0, 0, 46.6 - od * 0.6], st: [[4, -8, 4], [-3, 7, 4]] }, [9, 5, 58 - od * 0.8], [0.75, -0.6, -0.25])
-        : ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -14.5, 45 - od], [2, 14.5, 45 - od]] });
+      if (uzbr === 'pistolet' || uzbr === 'noz') { const q = [6, 14.5, 46.5 - od * 0.6]; return ust({ mied: [0, 0, 46.8 - od * 0.5], st: [[3, -7.5, 4], [-2, 7.5, 4]], dlon: [[2, -14.5, 45 - od], q], bron: { p: q, d: uzbr === 'noz' ? [0.85, 0, 0.5] : jed([0.7, -0.1, -0.7]), typ: uzbr } }); }
+      return uzbr ? zBronia({ bark: [-0.15, 1, 0], mied: [0, 0, 46.6 - od * 0.6], st: [[4, -8, 4], [-3, 8, 4]], palce: [[1, -0.2, -0.08], [1, 0.4, -0.08]] }, [8.5, 6, 54 - od * 0.6], [0.72, -0.62, -0.32])
+        : ust({ mied: [0, 1.3, 46.8 - od * 0.4], bio: [0.05, 1, 0.07], kreg: [0.03, -0.035, 1], bark: [0.04, 1, -0.03], st: [[4.5, -7.8, 4], [-0.5, 5.2, 4]], palce: [[1, -0.42, -0.08], [1, 0.16, -0.08]], dlon: [[5, -14.2, 46 - od * 0.8], [2.5, 14.8, 45 - od * 0.8]], lok: [[-1, -0.7, -0.2], [-1, 0.6, -0.2]] });      // ciężar na prawej nodze
     case 'skok':
       return od ? ust({ mied: [0, 0, 51], st: [[-9, -6, 15], [3, 6, 11]], palce: [[1, 0, -1], [1, 0, -0.9]], dlon: [[8, -19, 86], [8, 19, 86]], lok: [[0, -1, -0.4], [0, 1, -0.4]] })
         : ust({ mied: [-7, 0, 33], kreg: [0.5, 0, 1], st: [[0, -7, 4], [0, 7, 4]], dlon: [[-17, -13, 40], [-17, 13, 40]], lok: [[-1, -0.5, 0.6], [-1, 0.5, 0.6]] });
@@ -215,9 +266,14 @@ function poza(nazwa, i, n, uzbr) {
     case 'skrzyzowane': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[9, 7, 64 - od * 0.6], [11, -6, 62 - od * 0.6]], lok: [[0.2, -1, -0.6], [0.2, 1, -0.6]], st: ROZKROK });
     case 'biodra': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -8.5, 50], [2, 8.5, 50]], lok: [[-0.5, -1, 0.1], [-0.5, 1, 0.1]], st: ROZKROK });
     case 'nasluch': return ust({ gl: [1, [-0.3, -0.45, -0.3, -0.15][q], -0.12], kreg: [0.12, 0, 1], dlon: [[4, -14, 46], [4, 10.5, 87]], lok: [[-1, -0.5, -0.2], [0.5, 1, -0.2]] });
-    case 'celuje': return zBronia({ mied: [-2, 0, 44], kreg: [0.13, 0, 1], bark: [0.3, 1, 0], st: [[11, -8, 4], [-11, 7, 4]], gl: [1, 0, -0.06], blysk: od }, [9 - od * 1.6, 4.5, 72 + od * 0.5], [1, -0.06, 0]);
-    case 'celuje_kleczac': return zBronia({ ...KLEK, bark: [0.3, 1, 0], blysk: od }, [6 - od * 1.5, 4.5, 51 + od * 0.4], [1, -0.05, 0]);
-    case 'lezy': return zBronia({ ...LEZY, blysk: od }, [26 - od * 1.4, 4, 14.5], [1, -0.05, 0.02]);
+    // i: odrzut 0–1 (klatka 1 to strzał)
+    case 'celuje': return celuje(STRZELA, Math.min(1, i), uzbr === 'pistolet');
+    case 'celuje_pistolet': return celuje(STRZELA_P, Math.min(1, i), true);
+    case 'z_biodra': return zBiodra(BIODRO_, Math.min(1, i), uzbr === 'pistolet');
+    case 'z_biodra_pistolet': return zBiodra(BIODRO_, Math.min(1, i), true);
+    case 'tnie': return tnie(i);
+    case 'celuje_kleczac': return celuje({ ...KLEK, kreg: [0.2, 0, 1] }, Math.min(1, i), uzbr === 'pistolet');
+    case 'lezy': return celuje({ ...LEZY, kreg: [0.93, 0, 0.36], lok: [[0.1, -0.6, -1], [-0.1, 0.9, -0.8]] }, Math.min(1, i), uzbr === 'pistolet', true);
     case 'czolga': {                                     // na przemian: jedna ręka wyciągnięta i przeciwne kolano podciągnięte pod bok
       const t = od ? 1 : 0, P = { dl: 42, sk: 15, kr: -17, pr: -43 };
       return ust({ ...LEZY, mied: [-8, t ? -1 : 1, 8], kreg: [0.97, t ? -0.07 : 0.07, 0.2], bark: [t ? 0.3 : -0.3, 1, 0], gl: [1, 0, 0.1],
@@ -373,7 +429,7 @@ const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 
 const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // Osie głowy [przód, prawo, góra]: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
-function osieGlowy(z, kark = 0.75) { const kr = jed(z.kreg), tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * kark)), gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
+function osieGlowy(z, kark = 0.75) { const kr = jed(z.kreg), tw = jed(z.gl), g0 = jed(add(kr, tw, -dot(kr, tw) * kark)), [wp, wf] = z.prz || [0, 0], gU = wp || wf ? jed(add(add(g0, jed(krz(g0, tw)), wp), tw, wf)) : g0, gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
 // skora: manekin | cywil | oficer | szturmowiec | nazwa z zestawy.js. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
 function bryly(z, skora, glowa = 'pelna') {
   const B = [], P = PAL[skora], kr = jed(z.kreg);
@@ -466,9 +522,15 @@ function rekwizyty(z, L, R) {
   const B = [];
   if (z.bron) {
     const { p: q, d } = z.bron, u = prost([0, 0, 1], d), r = krz(u, d), o = [d, r, u], w = (a, b, c) => add(add(add(q, d, a), r, b), u, c);
+    if (z.bron.typ === 'pistolet') {
+      B.push(p(w(3.2, 0, 2.7), o, [5.2, 1.05, 1.35], 0.4, CZARNY), k(w(7, 0, 3), w(11, 0, 3), 0.8, 0.8, METAL), k(q, w(-1.3, 0, -2.6), 1.35, 1.35, CZARNY), p(w(7.4, 0, 4.4), o, [0.4, 0.3, 0.6], 0.1, METAL), p(w(-1, 0, 4.3), o, [0.5, 0.7, 0.5], 0.1, METAL));
+      if (z.blysk) B.push(e(w(14, 0, 3), o, [3.6, 2, 1.9], [255, 92, 48, 0], 1), e(w(13.6, 0, 3), o, [2.2, 2.2, 1.1], [255, 236, 190, 0], 1));
+    } else if (z.bron.typ === 'noz') B.push(k(w(-2.4, 0, 0), w(2.2, 0, 0), 1.1, 1.1, CZARNY), p(w(2.6, 0, 0), o, [0.5, 1.5, 1], 0.2, METAL), p(w(7.4, 0, 0.1), o, [4.8, 0.35, 1], 0.2, [198, 208, 218, 0.8]));
+    else {
     B.push(p(w(5, 0, 2.6), o, [8, 1.4, 1.9], 0.6, CZARNY), k(w(12, 0, 2.9), w(23, 0, 2.9), 1.15, 1.15, METAL), k(w(1, 0, 6), w(9, 0, 6), 1.2, 1.2, CZARNY));
     B.push(p(w(6.5, -2.6, 2.4), o, [1.6, 2.6, 1], 0.4, METAL), k(q, w(-1.2, 0, -2.6), 1.4, 1.4, CZARNY), k(w(-3, 0, 2.4), w(-9, 0, 1.6), 1, 1.3, CZARNY));
     if (z.blysk) B.push(e(w(26.5, 0, 2.9), o, [4.5, 2.6, 2.4], [255, 92, 48, 0], 1), e(w(26, 0, 2.9), o, [3, 2.8, 1.5], [255, 236, 190, 0], 1));
+    }
   }
   if (z.stolek) {
     const [a, b] = z.mied;
@@ -1056,6 +1118,7 @@ function plaszczOficera(x, y, z) {                       // długi biały płasz
   dystynkcja(x, y, z);
 }
 const TULOWIE = {
+  pancerzS(x, y, z) { tulowSzturmowca(x, y, z); },
   pancerzD(x, y, z) {                                    // napierśnik i pas pod nim ze złoconą krawędzią, bluza na zamek, pas z ładownicami
     const a = abs(y), k0 = korpusD(x, y, z, 0), b = korpusD(x, y, z, 0.35) + faldy(x, y, z) * 0.7, zam = x > 0 && a < 0.35 && z < 13.5, boki = sm(k0 - 1.3, el(x - 2.9, a - 3.1, z - 20.2, 4.1, 3.9, 3.9), 1.8);
     wez(max(sm(b, rura(x, y, z - 1.6, 5.2, 7.5, 1.8, 1.2), 3), 0 - z), zam ? METAL : KURTKA); kolnierz(x, y, z, 3.8, 28.2, 33, KURTKA);
@@ -1158,6 +1221,91 @@ const TULOWIE = {
     for (const r of [-1, 1]) wez(pud(x - 5.6, y - r * 4, z - 8.5, 0.75, 1.7, 0.35, 0.2), KLAPA);
   },
 };
+// SZTURMOWIEC>>
+// Szturmowiec: czarny kombinezon, białe płyty i hełm zamiast głowy. y rośnie na zewnątrz w ręce i nodze, w tułowiu i hełmie w prawo.
+function helmSzturmowca(x, y, z) {
+  W.d = 1e9; const a = abs(y);
+  // Czasza przechodzi w szeroki dół, przód maski zwęża się ku szczęce.
+  const czasza = el(x + 0.7, y, z - 1.8, 7.9, 7.2, 7.3), dol = el(x + 0.6, y, z + 3.4, 7.7, 7.5, 6.6), maska = el(x - 3.2, y, z + 4.2, 5.3, 5.2, 5.1);
+  let s = sm(sm(czasza, dol, 2.4), maska, 1.8);
+  const spod = -7.6 + (x > 2 ? -(x - 2) * 0.16 : (2 - x) * 0.12);
+  s = sx(s, spod - z, 0.9);
+  // Policzki: wgłębienie pod oczami, w którym siedzi kratka
+  s = sx(s, 1.5 - hypot((x - 8.6) * 0.7, a * 0.42, (z + 3.3) * 1.15), 0.7);
+  const szew = 0.16 * dzwon(z - 3.9 - max(0, -x) * 0.06, 0.3) * (x < 4.5 ? 1 : 0);
+  wez(s + szew, KLAPA);
+  // Czarny pas nad oczami, od skroni do skroni
+  if (x > -1.5) wez(sx(s - 0.42, abs(z - 3.5 + a * 0.1 + max(0, a - 5.4) * 0.35) - 0.5, 0.35), CIEMNE);
+  // Soczewki: opadają na zewnątrz
+  const oz = z - 0.9, oko = max(abs(a - 3.15) - 2.4, oz - 1.75 + (a - 1) * 0.27, -1.35 - oz - (a - 1) * 0.1, 1.5 - x) * 0.9;
+  wez(sx(s - 0.32, oko, 0.5), CIEMNE);
+  // Nos i kratka ust: ciemny łuk z białymi żebrami
+  if (x > 3) {
+    wez(sx(s - 0.3, max(abs(y) - 0.75 - max(0, 0.6 - z) * 0.22, z - 1.6, -2.1 - z), 0.3), KLAPA);
+    const luk = z + 3.2 + a * a * 0.115, us = max(abs(luk) - 1.1, a - 3.9); wez(sx(s - 0.3, us, 0.4), CIEMNE);
+    if (a < 3.6) wez(sx(s - 0.6, max(us + 0.25, abs((a + 0.45) % 0.9 - 0.45) - 0.17), 0.12), METAL);
+    wez(sx(s - 0.35, max(abs(luk + 1.85) - 0.5, a - 1.5), 0.2), KOSZULA);
+  }
+  // Filtry po bokach szczęki i środek między nimi
+  wez(kap(x, a, z, [4.8, 3.5, -5.9], [7.3, 2.75, -6.5], 1.15, 1.02), KLAPA); wez(kap(x, a, z, [7.4, 2.72, -6.52], [8.2, 2.5, -6.7], 0.82, 0.78), CIEMNE);
+  // Niebieskie paski na policzkach
+  if (x > 0.2) for (let i = 0; i < 4; i++) wez(sx(s - 0.28, max(abs(a * 0.5 - x * 0.5 - 0.15 + i * 0.62) - 0.2, abs(z + 4.1 - i * 0.12) - 1.35, a < 4.3 ? 1 : -1), 0.25), AKCENT);
+  // Uszy: obudowa z trzema szczelinami
+  wez(sx(rura(x + 1, z + 0.4, a - 6.8, 2.1, 3.3, 1.35, 0.5), -9, 0.2), KLAPA); for (const u of [-1.5, 0, 1.5]) wez(pud(x + 1, a - 8.05, z + 0.4 - u, 1.15, 0.25, 0.28, 0.12), CIEMNE);
+  // Szare trapezy na czole i z tyłu
+  wez(sx(s - 0.34, max(abs(a - 4.1) - 0.95, abs(z - 5.1) - 0.65, 1 - x), 0.35), KOSZULA); wez(sx(s - 0.34, max(abs(a - 3.6) - 1.3, abs(z + 1.6) - 0.7, x + 3), 0.35), KOSZULA);
+  wez(rura(x + 0.4, y, z + 8.6, 4.4, 4.2, 2.6, 0.8), KURTKA);
+}
+function tulowSzturmowca(x, y, z) {
+  const a = abs(y), k0 = korpus(x, y, z, 0), b = korpus(x, y, z, 0.1) + 0.12 * sin(z * 3.4) * dzwon(z - 12, 8);
+  wez(max(sm(b, rura(x, y, z - 1.8, 5.5, 7.6, 2, 1.2), 2), 0 - z), KURTKA); wez(rura(x - 0.2, y, z - 30.6, 4.2, 4.1, 2.6, 0.6) + 0.14 * sin(z * 4), KURTKA);
+  if (x > -1.2) {
+    const piers = sm(k0 - 1.5, el(x - 2.6, a - 3.7, z - 20.8, 4.9, 4.3, 5), 2.2) + 0.22 * dzwon(a, 0.5) * st(26, 22, z);
+    wez(sx(piers, max(14.9 + a * 0.06 - z, z - 27 + max(0, 4 - a) * 0.75, a - 7.5 + max(0, z - 21) * 0.28), 0.8), KLAPA);
+    // Płyta brzucha z listwą przycisków
+    wez(sx(k0 - 1.35, max(4.6 - z, z - 14.2 - a * 0.05, a - 6.6), 0.7), KLAPA);
+    wez(pud(x - 6.15, y, z - 9.4, 0.75, 1.15, 3.7, 0.3), KOSZULA); for (let i = 0; i < 4; i++) wez(pud(x - 6.75, y, z - 7 - i * 1.6, 0.4, 0.62, 0.45, 0.15), i % 3 ? CIEMNE : AKCENT);
+    wez(pud(x - 5.9, y + 3.4, z - 7.2, 0.8, 1.1, 1.1, 0.25), KOSZULA);
+  } else {
+    wez(sx(k0 - 1.6, max(13.6 - z, z - 27.4, a - 7.6 + max(0, z - 21) * 0.24), 0.8), KLAPA); wez(sx(k0 - 1.3, max(4.6 - z, z - 12.9, a - 6.6), 0.7), KLAPA);
+    wez(max(abs(hypot(y, z - 18.6) - 1.5) - 0.3, k0 - 1.8, -k0 + 0.6), CIEMNE); for (const r of [-1, 1]) wez(sx(k0 - 1.78, max(abs(a - 3.6) - 0.35, abs(z - 18.6) - 2), 0.1), CIEMNE);
+    wez(sx(k0 - 1.78, max(abs(z - 23.4) - 0.28, a - 4.6), 0.1), CIEMNE);
+  }
+  // Szelki na barkach, żebrowane
+  wez(sx(k0 - 2.05 + 0.16 * sin(x * 3.6 + z * 1.2), max(abs(a - 5.1) - 1.15, 24.4 - z, abs(x) - 4.8), 0.3), KLAPA);
+  // Pas: ładownice z przodu i po bokach, z tyłu detonator
+  wez(rura(x, y, z - 2.7, 6.15, 8.35, 1.5, 0.4), PAS); for (const u of [-6, -3.6, -1.2, 1.2, 3.6, 6]) if (x > 0) wez(pud(x - 6.35 + abs(u) * abs(u) * 0.045, y - u, z - 2.7, 0.85, 1.02, 1.35, 0.25), PAS);
+  wez(pud(x - 0.6, a - 8.3, z - 1.6, 1.7, 1, 2.3, 0.4), PAS);
+  wez(kap(x, y, z, [-7.6, -3, 2.9], [-7.6, 3, 2.9], 1.25, 1.25), KOSZULA); for (const r of [-1, 1]) wez(kap(x, y, z, [-7.6, r * 2.6, 2.9], [-7.6, r * 3.5, 2.9], 1.42, 1.42), CIEMNE);
+}
+function miednicaSzturmowca(x, y, z) {
+  W.d = 1e9; const a = abs(y), s = sm(el(x + 0.4, y, z + 0.6, 5.5, 7.4, 5.5), rura(x, y, z - 1, 5, 7, 2.6, 1.5), 2); wez(s, SPODNIE);
+  wez(sx(s - 0.95, x > 0 ? max(a - 1.6 - max(0, z + 6) * 0.62, -6.6 - z) : max(a - 2.6 - max(0, z + 6) * 0.55, -6.2 - z), 0.6), KLAPA);
+}
+function rekaSzturmowca() {
+  const zwykla = reka(0.9, 0, 0.35);
+  return (x, y, z) => {
+    zwykla(x, y, z); if (W.m === KLAPA || W.m === REKAW) W.m = KURTKA;
+    const os = min(kap(x, y, z, [0, -0.3, 0], [-0.2, 0, -RAMIE], 3.7, 3.1), kap(x, y, z, [-0.2, 0, -RAMIE], [0, 0, -28.4], 3.1, 2.6));
+    wez(sx(el(x, y - 0.1, z + 0.5, 4.8, 4.7, 5.5), max(-1.5 - y - z * 0.25, -4.9 - z, abs(x) - 4.9), 0.7), KLAPA);      // bark
+    wez(sx(os - 1.05, max(-11.9 - z - max(0, y) * 0.15, z + 5.6), 0.5), KLAPA);                                             // ramię
+    wez(sx(os - 1.1 - 0.35 * st(-23, -19.5, z), max(-27.6 - z, z + 19.4 - max(0, -x) * 0.35), 0.5), KLAPA); wez(sx(os - 1.3, abs(z + 27) - 0.55, 0.2), KLAPA);      // przedramię
+    wez(el(x + 2.7, y, z + 15.9, 1.6, 2.1, 2.1), KLAPA);                                                                // łokieć
+    wez(sx(el(x - 0.2, y - 0.5, z + 31.7, 2.2, 1.75, 2.4), 0.7 - y, 0.3), KLAPA);                                       // grzbiet dłoni
+  };
+}
+function nogaSzturmowca(x, y, z) {
+  W.d = 1e9; const udo = sm(kap(x, y, z, [0, 0, 0], [0.4, 0, -UDO], 4.7, 3.8), kap(x, y, z, [0.2, 0, -UDO], [0, 0, -42], 3.7, 3.2), 2);
+  wez(max(sm(udo, el(x + 1, y, z + 28, 3.5, 3.6, 8), 2), -41 - z), SPODNIE);
+  wez(sx(udo - 1.15 - 0.3 * st(-9, -4, z), max(-18.4 - z, z + 4.6 - max(-2, min(3, y)) * 0.55), 0.6), KLAPA); wez(sx(udo - 1.4, abs(z + 17.9) - 0.6, 0.2), KLAPA);      // udo
+  wez(sx(el(x - 1.9, y, z + 22.6, 3.7, 3.9, 3.4), 1.6 - x, 0.5), KLAPA); wez(pud(x - 5.2, y, z + 22.6, 0.6, 2.1, 1.7, 0.4), KLAPA);                                    // kolano
+  const lyd = sm(udo, el(x + 1, y, z + 29.5, 3.8, 3.8, 7), 2);
+  wez(sx(lyd - 1.05 - 0.35 * st(1.2, 0, abs(y)) * st(1, 3, x), max(-40.2 - z, z + 26.2 - max(0, -x) * 0.25), 0.6), KLAPA); wez(sx(lyd - 1.3, abs(z + 39.5) - 0.6, 0.2), KLAPA);      // goleń
+  const stopa = sm(sm(kap(x, y, z, [-2.2, 0, -45.4], [6.5, 0.5, -46], 3.1, 2.5), kap(x, y, z, [0, 0, -39], [0.2, 0, -45], 3.5, 3.4), 2.2), el(x - 5.5, y - 0.4, z + 45.9, 4, 3.1, 2.6), 1.2);
+  wez(max(sx(stopa, -(z + 47.6), 0.3), z + 40) + 0.16 * dzwon(x - 3.2, 0.35), BUTY);
+  wez(min(rura(x - 4.4, y - 0.4, z + 47.7, 5, 3.2, 0.85, 0.3), rura(x + 1.6, y, z + 47.5, 3.5, 3, 1.05, 0.3)), PODESZWA);
+}
+// <<SZTURMOWIEC
 function reka(mankiet, naramiennik, ch = 0) {
   return (x, y, z) => {
     W.d = 1e9;
@@ -1282,6 +1430,7 @@ const STROJE = {
   pancerz_zlocony: { nazwa: 'Pancerz złocony', kroj: 'pancerzD', damski: 1, buty: 3, gora: K(206, 134, 152), klapa: K(226, 158, 176, 0.45), dol: K(206, 136, 152), but: K(204, 134, 150, 0.3), podeszwa: K(62, 58, 56, 0.2), pas: K(66, 64, 60, 0.3), dlon: K(48, 48, 51, 0.3), metal: K(204, 160, 78, 0.75), ciemne: K(72, 68, 66, 0.2), peleryna: K(232, 164, 184, 0.12), lamowka: K(206, 164, 88, 0.5), ksztalt: [64.5, 3.5] },
   mundur_bialy: { nazwa: 'Biały mundur', kroj: 'oficer', buty: 4, gora: K(226, 226, 222), klapa: K(30, 30, 33, 0.4), ciemne: K(62, 63, 66, 0.3), dol: K(34, 34, 38, 0.12), but: K(26, 26, 29, 0.6), podeszwa: K(18, 18, 20, 0.2), pas: K(30, 30, 33, 0.4), dlon: K(28, 28, 31, 0.4), akcent: K(196, 44, 40, 0.5), koszula: K(58, 112, 186, 0.5), metal: K(132, 134, 138, 0.5) },
   mundur_bialy_pancerz: { nazwa: 'Biały mundur z pancerzem', kroj: 'pancerzO', buty: 4, gora: K(226, 226, 222), klapa: K(82, 85, 89, 0.45), ciemne: K(48, 49, 52, 0.3), dol: K(34, 34, 38, 0.12), but: K(26, 26, 29, 0.6), podeszwa: K(18, 18, 20, 0.2), pas: K(30, 30, 33, 0.4), dlon: K(28, 28, 31, 0.4), akcent: K(196, 44, 40, 0.5), koszula: K(58, 112, 186, 0.5), metal: K(132, 134, 138, 0.5) },
+  szturmowiec: { nazwa: 'Szturmowiec', kroj: 'pancerzS', helm: 1, mied: 'miedS', buty: 5, gora: K(30, 31, 34, 0.25), klapa: K(236, 237, 238, 0.6), koszula: K(120, 124, 130, 0.4), dol: K(30, 31, 34, 0.25), but: K(232, 233, 234, 0.5), podeszwa: K(58, 59, 62, 0.2), pas: K(228, 229, 230, 0.5), dlon: K(28, 28, 31, 0.35), metal: K(92, 96, 102, 0.5), ciemne: K(16, 17, 20, 0.85), akcent: K(52, 84, 128, 0.4) },
   blekitna: { nazwa: 'Błękitny strój', kroj: 'koszula', buty: 1, gora: K(112, 160, 190), klapa: K(84, 130, 162), dol: K(206, 200, 188), but: K(66, 48, 40, 0.4), pas: K(96, 66, 44, 0.3), dlon: K(205, 160, 128), gole: 1, akcent: K(222, 232, 238, 0.4) },
   ciemna: { nazwa: 'Ciemny strój', kroj: 'rozpieta', buty: 1, gora: K(46, 52, 68, 0.2), klapa: K(33, 38, 50, 0.25), koszula: K(138, 144, 152), dol: K(198, 182, 148), but: K(92, 62, 40, 0.4), pas: K(72, 48, 32, 0.35), dlon: K(205, 160, 128), gole: 1 },
   jasna: { nazwa: 'Jasny strój', kroj: 'koszula', buty: 0, gora: K(222, 214, 196), klapa: K(200, 190, 168), dol: K(50, 54, 62), but: K(28, 28, 32, 0.55), pas: K(112, 74, 44, 0.35), dlon: K(205, 160, 128), gole: 1, akcent: K(132, 112, 84, 0.3) },
@@ -1314,6 +1463,7 @@ const zloz4 = (l, w) => (typeof l[0] === 'number' ? l[0] * w[0] + l[1] * w[1] + 
 function krzywa(P, t) {                                  // Catmull-Rom po wszystkich liczbach pozy; reszta (rekwizyty tak/nie) z bliższego klucza
   const u = t * t, v = u * t, w = [-0.5 * v + u - 0.5 * t, 1.5 * v - 2.5 * u + 1, -1.5 * v + 2 * u + 0.5 * t, 0.5 * v - 0.5 * u], bl = P[t < 0.5 ? 1 : 2], o = {};
   for (const n of new Set([...Object.keys(PODST), ...Object.keys(bl)])) { const l = P.map((p) => p[n]); o[n] = l.every((x) => x !== undefined && liczby(x) && ksztalt(l[0], x)) ? zloz4(l, w) : bl[n]; }
+  if (P[1].bron && P[2].bron) { const od = roz(bl.bron.p, bl.dlon[1]); o.bron = { ...bl.bron, p: add(o.dlon[1], od), d: P.every((p) => p.bron) ? jed(zloz4(P.map((p) => p.bron.d), w)) : bl.bron.d }; } else if (bl.bron) o.bron = { ...bl.bron, p: add(o.dlon[1], roz(bl.bron.p, bl.dlon[1])) };      // broń nie wypada z dłoni w pół ruchu
   return o;
 }
 const przejscie = (a, b, t) => krzywa([a, a, b, b], t);
@@ -1321,25 +1471,38 @@ const CZYNNOSCI = {};
 const dod = (gr, n, opis, tempo, kolej) => { CZYNNOSCI[n] = { gr, opis, tempo, kolej }; };
 dod('Podstawowe', 'chod', 'Marsz'); dod('Podstawowe', 'stoi', 'Stoi, oddycha', 0.55, [0, 1]); dod('Podstawowe', 'rozmawia', 'Rozmawia', 0.9, [0, 1, 1, 0, 1, 0]); dod('Podstawowe', 'wola', 'Macha ręką', 3.2, [0, 1]);
 dod('Podstawowe', 'celuje', 'Celuje', 0.5, [0, 0]); dod('Podstawowe', 'kuca', 'Kuca', 0.5, [0, 1]); dod('Podstawowe', 'niesie', 'Niesie skrzynię'); dod('Podstawowe', 'siedzi_pije', 'Siedzi i pije', 1.5, [0, 0, 1, 2, 2, 3, 0]); dod('Podstawowe', 'kopie', 'Kopie łopatą', 2, [0, 1, 2, 3]); dod('Podstawowe', 'ginie', 'Pada');
+dod('Podstawowe', 'straz_chod', 'Marsz z bronią'); dod('Podstawowe', 'straz_stoi', 'Stoi z bronią', 0.55, [0, 1]);      // szturmowcy
+for (const [n, o] of [['pistolet', 'pistoletem'], ['noz', 'nożem']]) { dod('Z bronią', `stoi_${n}`, `Stoi z ${o}`, 0.55, [0, 1]); dod('Z bronią', `chod_${n}`, `Idzie z ${o}`); }
+dod('Podstawowe', 'bieg', 'Biegnie'); dod('Podstawowe', 'skrada', 'Skrada się'); dod('Z bronią', 'bieg_karabin', 'Biegnie z karabinem'); dod('Z bronią', 'bieg_pistolet', 'Biegnie z pistoletem'); dod('Z bronią', 'celuje_strzal', 'Strzela, karabin'); dod('Z bronią', 'celuje_pistolet', 'Strzela, pistolet'); dod('Z bronią', 'z_biodra', 'Z biodra, karabin'); dod('Z bronią', 'z_biodra_pistolet', 'Z biodra, pistolet'); dod('Z bronią', 'celuje_kleczac', 'Strzela klęcząc'); dod('Z bronią', 'lezy', 'Strzela leżąc'); dod('Z bronią', 'tnie', 'Tnie nożem');
 function wczytajCzynnosci(zaw) {                  // ZAWODOWE z js/rdzen/postacie.js: te same czynności, kolejność i tempo co w grze
   const gr = { bezczynnosc: 'Bezczynność', praca_barman: 'Barman', praca_mechanik: 'Mechanik', praca_ochrona: 'Ochrona', praca_krupier: 'Krupier' };
   for (const p in zaw) for (const [n, o, t, k] of zaw[p]) dod(gr[p] || p, n, o[0].toUpperCase() + o.slice(1), t, k);
 }
-const KL = {}, klucz = (n, i) => (KL[n + i] ||= poza(n, i, n === 'stoi' || n === 'rozmawia' || n === 'wola' ? 2 : 4));
+// Strzelanie: [poza, broń]. Nogi mogą iść osobno: ruch('chod', 'z_biodra', ...).
+const BRON = { celuje_strzal: ['celuje'], celuje_kleczac: ['celuje_kleczac'], lezy: ['lezy'], celuje_pistolet: ['celuje_pistolet', 'pistolet'], z_biodra: ['z_biodra'], z_biodra_pistolet: ['z_biodra_pistolet', 'pistolet'] };
+const KL = {}, klucz = (n, i) => (KL[n + i] ||= n === 'straz_stoi' ? poza('stoi', i, 2, true) : n === 'stoi_pistolet' || n === 'stoi_noz' ? poza('stoi', i, 2, n.slice(5)) : poza(n, i, n === 'stoi' || n === 'rozmawia' || n === 'wola' ? 2 : 4));
 const KROK_S = 0.92;                              // pełnych kroków (lewa i prawa) na sekundę
 function pozaW(n, t) {
+  if (n === 'straz_chod') return poza('chod', t * KROK_S * 12, 12, true);
   if (n === 'chod' || n === 'niesie') return poza(n, t * KROK_S * (n === 'niesie' ? 0.8 : 1) * 12, 12);
+  if (BRON[n]) { const [p, b] = BRON[n], od = t < 0.07 ? 1 : Math.exp(-(t - 0.07) * 8); return poza(p, od < 0.01 ? 0 : od, 2, b); }      // t: sekundy od strzału
+  if (n === 'tnie') return poza('tnie', min(1, max(0, t) / 0.75), 2);
+  if (n.startsWith('skrada')) { const z = pozaW('chod' + n.slice(6), t), r = [4.5, 0, -8]; return { ...z, mied: add(z.mied, [-1.5, 0, -7]), kreg: add(z.kreg, [0.3, 0, 0]), gl: [1, 0, 0.02], dlon: z.dlon.map((v) => add(v, r)), ...(z.bron ? { bron: { ...z.bron, p: add(z.bron.p, r) } } : {}) }; }
+  if (n === 'chod_karabin') return pozaW('straz_chod', t);
+  if (n === 'chod_pistolet' || n === 'chod_noz') return poza('chod', t * KROK_S * 12, 12, n.slice(5));
+  if (n === 'bieg' || n.startsWith('bieg_')) return poza('bieg', t * KROK_S * 12, 12, n === 'bieg_karabin' ? true : n.slice(5));
   if (n === 'ginie') return poza(n, 5 * st(0, 1, min(1, max(0, t % 3.4 - 0.5) / 1.05)), 6);
   const c = CZYNNOSCI[n], L = c.kolej.length, x = t * c.tempo * 0.9, i = Math.floor(x), k = (j) => klucz(n, c.kolej[((i + j) % L + L) % L]);
   return krzywa([k(-1), k(0), k(1), k(2)], x - i);
 }
 // Poza na chwilę t: nogi z jednej czynności, góra z drugiej, do tego oddech i drobne ruchy głowy.
-function ruch(dol, gora, t) {
+// td: osobny czas nóg, to: osobny czas oddechu (np. t liczy sekundy od strzału).
+function ruch(dol, gora, t, td = t, to = t) {
   let z = pozaW(gora, t);
-  if (dol !== gora) { const d = pozaW(dol, t), r = roz(d.mied, z.mied); z = { ...z, mied: d.mied, st: d.st, palce: d.palce, kol: d.kol, bio: d.bio, stolek: d.stolek, kreg: add(z.kreg, d.kreg, 0.4), dlon: z.dlon.map((v) => add(v, r)) }; }
+  if (dol !== gora) { const d = pozaW(dol, td), r = roz(d.mied, z.mied); z = { ...z, mied: d.mied, st: d.st, palce: d.palce, kol: d.kol, bio: d.bio, stolek: d.stolek, kreg: add(z.kreg, d.kreg, 0.4), dlon: z.dlon.map((v) => add(v, r)), ...(z.bron ? { kreg: z.kreg, bron: { ...z.bron, p: add(z.bron.p, r) } } : {}) }; }
   if (gora === 'ginie') return z;
-  const o = sin(t * 1.75), gl = [0, 0.05 * sin(t * 0.83) + 0.03 * sin(t * 1.9), 0.03 * sin(t * 1.1 + 1)];
-  return { ...z, czas: t, oddech: o, gl: add(z.gl, gl), kreg: add(z.kreg, [0.012 * o, 0.012 * sin(t * 0.7), 0]), dlon: z.dlon.map((v) => add(v, [0, 0, 0.35 * o])) };
+  const o = sin(to * 1.75), sp = z.prz?.[0] > 0.2 || BRON[gora] ? 0.15 : 1, gl = [0, sp * (0.05 * sin(to * 0.83) + 0.03 * sin(to * 1.9)), sp * 0.03 * sin(to * 1.1 + 1)];
+  return { ...z, czas: to, oddech: o, gl: add(z.gl, gl), kreg: add(z.kreg, [0.012 * o, 0.012 * sin(to * 0.7), 0]), dlon: z.dlon.map((v) => add(v, [0, 0, 0.35 * o])), ...(z.bron ? { bron: { ...z.bron, p: add(z.bron.p, [0, 0, 0.35 * o]) } } : {}) };
 }
 
 function staw(a, b, l1, l2, biegun) {
@@ -1426,10 +1589,13 @@ function czescModelu(nazwa) {
   if (co === 'noga2') return siatka(nogaPancerna, [-7, 11, -7, 7.5, -50, 8], 0.36, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga3') return siatka(nogaDamska, [-7, 11, -7, 7, -50, 8], 0.34, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga4') return siatka(nogaOficera, [-7, 11, -7, 9, -50, 8], 0.34, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
+  if (co === 'noga5') return siatka(nogaSzturmowca, [-7, 11, -7, 7.5, -50, 8], 0.32, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
+  if (co === 'miedS') return siatka(miednicaSzturmowca, [-9, 9, -11, 11, -9, 6], 0.32, () => [0, 0, 0]);
+  if (co === 'helm') return siatka(helmSzturmowca, [-10.5, 10.5, -10, 10, -11, 11], 0.16, () => [0, 0, 0]);
   if (co === 'miedD') return siatka(miednicaDamska, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'tul') return siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]);
-  if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : a === 'pancerzO' ? rekaOficera() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);
+  if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : a === 'pancerzO' ? rekaOficera() : a === 'pancerzS' ? rekaSzturmowca() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);
   if (co === 'reka') return siatka(reka(Number(a), Number(b)), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]);
   return siatka(glowa(GLOWY[a].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]);
 }
@@ -1460,7 +1626,7 @@ function scena(cv) {
     B.a ||= g.createVertexArray(); g.bindVertexArray(B.a); B.v ||= g.createBuffer(); B.i ||= g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, B.v); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, B.i); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW);
     for (const [l, n, o] of [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, n, g.FLOAT, false, 44, o); } B.n = m.I.length; return B;
   };
-  const miedN = (dol) => (STROJE[dol].damski ? 'miedD' : 'mied'), daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
+  const miedN = (dol) => STROJE[dol].mied || (STROJE[dol].damski ? 'miedD' : 'mied'), daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
   const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
   // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
@@ -1476,14 +1642,14 @@ function scena(cv) {
     if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
     for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
     if (o.glowa3d) { glowy3d.rysuj(...o.glowa3d, L.glowa, V, [2 * s / w, 2 * s / h, 2 * o.stopy[0] / w - 1, 1 - 2 * o.stopy[1] / h], 1 / 260); g.useProgram(pr); }
-    if (ma('glowa') && !o.glowa3d) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
+    if (STROJE[o.gora].helm) { if (!przed && (!o.czesci || o.czesci.includes('glowa'))) { gdzie(0, -13); rysuj(daj('helm'), [L.glowa], [0], 1, pal('tulow')); } } else if (ma('glowa') && !o.glowa3d) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
     if (STROJE[o.gora].peleryna && !rs && !przed && (!o.czesci || o.czesci.includes('tulow'))) {      // materiał ma dwie strony i nie bierze cieni od kapsuł, bo na nich leży
       gdzie(0, 0); g.uniform1f(u.uW, 1); g.uniform4fv(u.uD, D.map((v, i) => (i % 4 === 3 ? -1 : v))); plotnoP = wgraj(peleryna(L, o.z.czas || 0, STROJE[o.gora]), plotnoP); rysuj(plotnoP, [[[0, 0, 0], JED]], [0], 9, Array.from({ length: 16 }, (_, i) => (i === METAL && STROJE[o.gora].lamowka) || STROJE[o.gora].peleryna)); g.uniform1f(u.uW, 0); g.uniform4fv(u.uD, D);
     }
     if (!rs && !o.czesci) { gdzie(0, 0); for (const b of rekwizyty(o.z, L.dl[0], L.dl[1])) { reku = wgraj(bryla(b), reku); rysuj(reku, [[[0, 0, 0], JED]], [0], 9, Array(16).fill([b.kol[0] / 290, b.kol[1] / 290, b.kol[2] / 290, b.sw ? 0 : b.kol[3] || 0.2])); } }
   }
   const przygotuj = () => ['mied', 'noga1', 'noga0', 'noga2', 'noga3', 'noga4', 'miedD', 'reka_pancerz', 'reka_pancerzD', 'reka_pancerzO', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
-  const czesci = (gora, dol) => [miedN(dol), `noga${STROJE[dol].buty}`, ...goraCzesci(gora)];      // siatki potrzebne do stroju (bez głowy)
+  const czesci = (gora, dol) => [miedN(dol), `noga${STROJE[dol].buty}`, ...goraCzesci(gora), ...(STROJE[gora].helm ? ['helm'] : [])];      // siatki potrzebne do stroju (bez głowy)
   return { postac, przygotuj, czesci, glowy3d, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
 }
 

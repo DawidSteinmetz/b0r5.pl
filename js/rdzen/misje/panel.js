@@ -96,7 +96,7 @@ globalThis.PANEL = (() => {
     const z = st.zakl === 'plecak' ? plecak(p) : st.zakl === 'stojak' ? stojak(s) : szafki(s), ciezko = w > SPRZET.LEKKO;
     const cz = CIALO.map(([n, a, b], i) => guzik('karta', { t: 'cialo', v: n }, `${ik(n)}<span>${a}${b ? `<small>${b}</small>` : ''}</span>`, false, `cz${n === 'gora' ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, '', `--i:${i % 5};--s:${i < 5 ? 0 : 1}`)).join('');
     e.innerHTML = `<section class="karta"><h3>${p.imie}</h3><div class="obraz">${k.obraz}</div><div class="gora"><h4>${k.tytul}</h4>${k.gora}</div><div class="dol">${k.dol}</div><div class="akcje">${k.akcje}</div></section>
-      <section class="cialo"><img src="${UI}${sylwetka(p)}" alt="" draggable="false">${cz}</section>
+      <section class="cialo"><img src="${UI}${sylwetka(p)}" alt="" draggable="false"><canvas width="440" height="1014"></canvas>${cz}</section>
       <section class="torba"><div class="zakl">${[['plecak', 'Plecak'], ['szafki', 'Szafki statku'], ['stojak', 'Stojak']].map(([n, a]) => guzik('zakl', { z: n }, a, n !== 'plecak' && !stol, `guz${st.zakl === n ? ' zl' : ''}`)).join('')}</div>
       <p class="waga${ciezko ? ' ciezko' : ''}">${L(w)} / ${u} kg${ciezko ? ', idziesz wolniej' : ''}</p><div class="belka"><i style="width:${Math.min(100, w / u * 100)}%"></i><b style="left:${SPRZET.LEKKO / u * 100}%" title="Powyżej ${SPRZET.LEKKO} kg idziesz wolniej"></b></div>
       <div class="siatka${z.length > 25 ? ' dluga' : ''}">${z.join('')}${'<i class="pole"></i>'.repeat(Math.max(0, 25 - z.length))}</div></section><button type="button" class="zam" data-a="zamknij" aria-label="Zamknij"></button>`;

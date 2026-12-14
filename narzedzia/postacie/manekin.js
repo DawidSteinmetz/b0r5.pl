@@ -28,7 +28,7 @@ const CZARNY = [34, 36, 42, 0.5], METAL = [104, 110, 118, 0.5], ZIEL = [0, 255, 
 const OS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 // Osie głowy [przód, prawo, góra]: góra z kręgosłupa, odchylona tak, żeby twarz patrzyła w stronę z.gl (leżący zadziera głowę).
-export function osieGlowy(z, kark = 0.75) { const kr = jed(z.kreg), tw = jed(z.gl), gU = jed(add(kr, tw, -dot(kr, tw) * kark)), gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
+export function osieGlowy(z, kark = 0.75) { const kr = jed(z.kreg), tw = jed(z.gl), g0 = jed(add(kr, tw, -dot(kr, tw) * kark)), [wp, wf] = z.prz || [0, 0], gU = wp || wf ? jed(add(add(g0, jed(krz(g0, tw)), wp), tw, wf)) : g0, gF = prost(tw, gU); return [gF, krz(gU, gF), gU]; }
 // skora: manekin | cywil | oficer | szturmowiec | nazwa z zestawy.js. glowa: 'pelna' (postać z własną głową), 'kula' (zielona kula w miejscu głowy), 'brak'.
 export function bryly(z, skora, glowa = 'pelna') {
   const B = [], P = PAL[skora], kr = jed(z.kreg);
@@ -121,9 +121,15 @@ export function rekwizyty(z, L, R) {
   const B = [];
   if (z.bron) {
     const { p: q, d } = z.bron, u = prost([0, 0, 1], d), r = krz(u, d), o = [d, r, u], w = (a, b, c) => add(add(add(q, d, a), r, b), u, c);
+    if (z.bron.typ === 'pistolet') {
+      B.push(p(w(3.2, 0, 2.7), o, [5.2, 1.05, 1.35], 0.4, CZARNY), k(w(7, 0, 3), w(11, 0, 3), 0.8, 0.8, METAL), k(q, w(-1.3, 0, -2.6), 1.35, 1.35, CZARNY), p(w(7.4, 0, 4.4), o, [0.4, 0.3, 0.6], 0.1, METAL), p(w(-1, 0, 4.3), o, [0.5, 0.7, 0.5], 0.1, METAL));
+      if (z.blysk) B.push(e(w(14, 0, 3), o, [3.6, 2, 1.9], [255, 92, 48, 0], 1), e(w(13.6, 0, 3), o, [2.2, 2.2, 1.1], [255, 236, 190, 0], 1));
+    } else if (z.bron.typ === 'noz') B.push(k(w(-2.4, 0, 0), w(2.2, 0, 0), 1.1, 1.1, CZARNY), p(w(2.6, 0, 0), o, [0.5, 1.5, 1], 0.2, METAL), p(w(7.4, 0, 0.1), o, [4.8, 0.35, 1], 0.2, [198, 208, 218, 0.8]));
+    else {
     B.push(p(w(5, 0, 2.6), o, [8, 1.4, 1.9], 0.6, CZARNY), k(w(12, 0, 2.9), w(23, 0, 2.9), 1.15, 1.15, METAL), k(w(1, 0, 6), w(9, 0, 6), 1.2, 1.2, CZARNY));
     B.push(p(w(6.5, -2.6, 2.4), o, [1.6, 2.6, 1], 0.4, METAL), k(q, w(-1.2, 0, -2.6), 1.4, 1.4, CZARNY), k(w(-3, 0, 2.4), w(-9, 0, 1.6), 1, 1.3, CZARNY));
     if (z.blysk) B.push(e(w(26.5, 0, 2.9), o, [4.5, 2.6, 2.4], [255, 92, 48, 0], 1), e(w(26, 0, 2.9), o, [3, 2.8, 1.5], [255, 236, 190, 0], 1));
+    }
   }
   if (z.stolek) {
     const [a, b] = z.mied;

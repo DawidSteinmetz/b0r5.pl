@@ -77,6 +77,9 @@ globalThis.WALKA = (() => {
     return { trafil: true, obr, kryt: kryt || (obr && los() < (bron.ogluszenie || 0) ? 'ogluszony' : null), przewagi: w.p };
   }
 
+  // Postawa strzelca. Przymierzona broń (stoi): celniej, zwłaszcza po chwili bezruchu. Z biodra, także w ruchu: szybciej o dwie piąte, ale mniej celnie, tym mniej, im dalej.
+  const postawa = (biodro, wRuchu, stoiT, odl) => (biodro ? { tempo: 0.6, premie: 0, przeszkody: 1 + (wRuchu ? 1 : 0) + (odl > 20 ? 1 : 0) } : { tempo: 1, premie: stoiT > 0.9 ? 1 : 0, przeszkody: 0 });
+
   // Skutki trafień: postać i stworzenia trzymają je w polu skutki { krwawi, ogluszony, okulawiony }: sekundy do końca.
   const CZAS_SKUTKU = { krwawi: 6, ogluszony: 1.6, okulawiony: 7 };
   function naloz(x, skutek) { x.skutki ||= {}; x.skutki[skutek] = Math.max(x.skutki[skutek] || 0, CZAS_SKUTKU[skutek]); }
@@ -94,5 +97,5 @@ globalThis.WALKA = (() => {
   // Zero ran: k100 na ranę krytyczną. Nieleczone rany dodają 25, medpakiet odejmuje 20. Powyżej 80: śmierć.
   function upadek(krytyczne, medpakiet, los) { const k = 1 + Math.floor(los() * 100) + 25 * krytyczne - (medpakiet ? 20 : 0); return { rzut: k, zginal: k > 80 }; }
 
-  return { kosci, rzut, zasieg, ZASIEGI, BRONIE, KOLORY, JAKOSC, dziala, uzbrojona, atak, naloz, skutkiKrok, tempoRuchu, upadek };
+  return { kosci, rzut, zasieg, ZASIEGI, BRONIE, KOLORY, JAKOSC, dziala, uzbrojona, atak, naloz, skutkiKrok, tempoRuchu, postawa, upadek };
 })();

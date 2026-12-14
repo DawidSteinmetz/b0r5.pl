@@ -73,6 +73,17 @@ function wyprawy_sklad_dostepny(): bool
     return $jest;
 }
 
+// Eskorta szturmowców (premium, SQL 075): cecha wyprawy, którą ustawia MG.
+function wyprawy_eskorta_dostepna(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT eskorta FROM wyprawy LIMIT 0'); $jest = true; }
+        catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
 // Transakcja, którą odmowa (blad) wycofuje, zamiast zostawić otwartą.
 function wyprawa_transakcja(callable $f)
 {
@@ -367,7 +378,7 @@ function wyprawa_wejscie(array $u, int $id): never
 {
     $login = (string) $u['login'];
     $w = wyprawa_wiersz($id, $u);
-    if ($w['ziarno'] === null) odpowiedz(['wyprawa' => ['id' => $id, 'tytul' => $w['nazwa']], 'mg' => true, 'bez_planety' => true]);      // tu dochodzi tylko MG
+    if ($w['ziarno'] === null) odpowiedz(['wyprawa' => ['id' => $id, 'tytul' => $w['nazwa'], 'eskorta' => !empty($w['eskorta'])], 'mg' => true, 'bez_planety' => true]);      // tu dochodzi tylko MG
     wyprawa_transakcja(function (PDO $db) use ($u, $login, $id) {
         $w = wyprawa_wiersz($id, $u, true);
         $p = wyprawa_moja($login, true);
@@ -461,8 +472,12 @@ function wyprawa_dodaj_zaloge(PDO $db, int $id, $zaloga): int
     $q = $db->prepare('INSERT INTO wyprawy_postacie (wyprawa_id, imie, karta, wyglad, plecak, utworzono_utc, zapisano_utc) VALUES (?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())');
     foreach (array_slice(is_array($zaloga) ? $zaloga : [], 0, WYPRAWY_MIEJSC) as $z) {
         if ($ile >= $wolne) break;
+        // Szturmowiec ma zamiast nazwiska numer (TK-1234). Reszta karty przechodzi te same zasady co każda inna.
+        $numer = is_array($z['karta'] ?? null) && preg_match('/^TK-\d{4}$/', (string) ($z['karta']['imie'] ?? '')) ? $z['karta']['imie'] : '';
+        if ($numer !== '') $z['karta']['imie'] = 'Szturmowiec';
         $k = wyprawa_karta($z['karta'] ?? null);
         if (!$k) continue;
+        if ($numer !== '') $k['imie'] = $numer;
         $q->execute([$id, $k['imie'], json_encode($k, JSON_UNESCAPED_UNICODE), json_encode(wyprawa_wyglad($z['wyglad'] ?? [])), json_encode(WYPRAWY_PLECAK)]); $ile++;
     }
     return $ile;
@@ -755,7 +770,7 @@ function wyprawy_lista(array $u): never
     $q = $db->prepare('SELECT * FROM wyprawy' . ($mg ? '' : " WHERE stan='otwarta' AND ziarno IS NOT NULL") . ' ORDER BY id DESC LIMIT 30');
     $q->execute();
     $l = [];
-    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $w) $l[(int) $w['id']] = ['id' => (int) $w['id'], 'tytul' => $w['nazwa'], 'stan' => $w['stan'], 'swiat' => (string) $w['planeta_nazwa'], 'ma_planete' => $w['ziarno'] !== null,
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $w) $l[(int) $w['id']] = ['id' => (int) $w['id'], 'tytul' => $w['nazwa'], 'stan' => $w['stan'], 'swiat' => (string) $w['planeta_nazwa'], 'ma_planete' => $w['ziarno'] !== null, 'eskorta' => !empty($w['eskorta']),
         'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zaloga' => []];
     foreach (wyprawa_zaproszeni(array_keys($l)) as $wid => $loginy) {
         if (in_array($login, $loginy, true)) $l[$wid]['zaproszony'] = true;
@@ -770,6 +785,7 @@ function wyprawy_lista(array $u): never
         }
     }
     $o = ['wyprawy' => array_values($l), 'mg' => $mg];
+    if ($mg) $o['eskorta_baza'] = wyprawy_eskorta_dostepna();
     if ($mg) $o['konta'] = array_map(fn($k) => ['login' => (string) $k['login'], 'postac' => (string) ($k['postac'] ?? '')], array_values(uzytkownicy()));
     $p = wyprawa_moja($login);
     if ($p) $o['moja'] = ['imie' => $p['imie'], 'wyprawa' => (int) $p['wyprawa_id'], 'karta' => $p['karta'], 'wyglad' => $p['wyglad']];
@@ -798,8 +814,11 @@ function obsluz_wyprawy(string $akcja, bool $post): void
     if ($akcja === 'wyprawa_nowa') {
         $nazwa = mb_substr(trim((string) ($we['nazwa'] ?? '')), 0, 80);
         if ($nazwa === '') blad('Podaj nazwę wyprawy.');
+        if (!empty($we['eskorta']) && !wyprawy_eskorta_dostepna()) blad('Eskorta szturmowców ruszy po aktualizacji bazy (SQL 075).', 503);
         $db->prepare('INSERT INTO wyprawy (nazwa, utworzyl_login, utworzono_utc) VALUES (?,?,UTC_TIMESTAMP())')->execute([$nazwa, (string) $u['login']]);
-        odpowiedz(['id' => (int) $db->lastInsertId()]);
+        $nowa = (int) $db->lastInsertId();
+        if (!empty($we['eskorta'])) $db->prepare('UPDATE wyprawy SET eskorta=1 WHERE id=?')->execute([$nowa]);
+        odpowiedz(['id' => $nowa]);
     }
     if ($akcja === 'wyprawa_zapros') wyprawa_zapros($u, $we, $id);
     if ($akcja === 'wyprawa_usun') wyprawa_usun($u, $id);
@@ -833,6 +852,17 @@ function obsluz_wyprawy(string $akcja, bool $post): void
         if ($w['ziarno'] === null) blad('Najpierw wybierz planetę.', 409);
         $db->prepare('UPDATE wyprawy SET stan=? WHERE id=?')->execute([$we['stan'], $id]);
         if ($we['stan'] === 'zamknieta') wyprawa_otworz_kreator($db, $id);
+    }
+    if (isset($we['eskorta'])) {
+        if (!wyprawy_eskorta_dostepna()) blad('Eskorta szturmowców ruszy po aktualizacji bazy (SQL 075).', 503);
+        // Zmiana załogi: wolni kompani schodzą na ląd, a na ich miejsce wchodzą nowi z przeglądarki MG. Postacie graczy zostają.
+        wyprawa_transakcja(function (PDO $db) use ($u, $we, $id) {
+            $w = wyprawa_wiersz($id, $u, true);
+            $db->prepare('UPDATE wyprawy SET eskorta=?, zmiana=zmiana+1 WHERE id=?')->execute([!empty($we['eskorta']) ? 1 : 0, $id]);
+            if ($w['ziarno'] === null) return;
+            $db->prepare("DELETE FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NULL AND stan='zywa'")->execute([$id]);
+            if (!wyprawa_dodaj_zaloge($db, $id, $we['zaloga'] ?? null)) blad('Nie udało się dobrać załogi.');
+        });
     }
     if (isset($we['jedzenie'])) $db->prepare('UPDATE wyprawy SET jedzenie=?, zmiana=zmiana+1 WHERE id=?')->execute([max(0, min(9999, (int) $we['jedzenie'])), $id]);
     odpowiedz(['ok' => true]);

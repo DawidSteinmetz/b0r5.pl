@@ -29,6 +29,19 @@ export function losowaOsoba() {
 }
 export const losowaZaloga = (n = 12) => Array.from({ length: n }, losowaOsoba);
 
+// Załoga premium: szturmowcy w ochronie oficera. Poziom 1 jak u innych (110 PD), żołnierz z karabinem. Pancerz i hełm są modelem (js/rdzen/plynne.js, strój „szturmowiec”).
+export function szturmowiec(numer = 1000 + Math.floor(Math.random() * 9000)) {
+  const e = nowaKarta('gracz'), um = (k) => (e.umiejetnosci[k] ||= {}); e.gatunek = 'czlowiek'; e.cechy = cechyGatunku('czlowiek'); e.kariera = 'najemnik'; e.specjalizacje = ['zolnierz']; e.imie = `TK-${numer}`;
+  const kar = KARIERY.najemnik.umiejetnosci, spec = SPECJALIZACJE.zolnierz.umiejetnosci, lim = limityDarmowych(e), najpierw = (l, w) => [...w.filter((k) => l.includes(k)), ...l.filter((k) => !w.includes(k))];
+  for (const k of najpierw(kar, ['czujnosc', 'atletyka', 'odpornosc', 'bijatyka', 'walka_wrecz']).slice(0, lim.kariera)) um(k).wK = true; for (const k of najpierw(spec, ['bron_ciezka', 'dyscyplina']).slice(0, lim.specjalizacja)) um(k).wS = true;
+  for (const k of ['percepcja', 'medycyna', 'przetrwanie'].filter((u) => !kar.includes(u) && !spec.includes(u)).slice(0, lim.dowolne)) um(k).wD = true;
+  for (const [k] of UMIEJETNOSCI) if (e.umiejetnosci[k]) e.umiejetnosci[k].ranga = darmoweRangi(e, k);
+  for (const k of ['zwinnosc', 'krzepa', 'zwinnosc', 'spryt', 'wola']) { const n = e.cechy[k] + 1; if (n <= 4 && kosztCechy(n) <= rachunekPD(e).zostalo) e.cechy[k] = n; }
+  e.zobowiazanie.typ = los(ZOBOWIAZANIA); e.motywacja.typ = los(Object.keys(MOTYWACJE)); e.motywacja.szczegol = los(MOTYWACJE[e.motywacja.typ]);
+  return { karta: e, wyglad: { plec: 'm', glowa: los(P.osoby('m')) || 'glowa_brunet', gora: 'szturmowiec', dol: 'szturmowiec', caly: '', skora: '' } };
+}
+export const zalogaSzturmowcow = (n = 12) => { const nr = new Set(); while (nr.size < n) nr.add(1000 + Math.floor(Math.random() * 9000)); return [...nr].map(szturmowiec); };
+
 // Liczby z karty, których używa wyprawa: cechy, rangi i próg ran.
 export function naWyprawe(karta) {
   const e = { ...nowaKarta('gracz'), ...karta }; return { cechy: e.cechy, um: Object.fromEntries(Object.entries(e.umiejetnosci).map(([k, u]) => [k, Number(u.ranga || 0)])), progBazowy: pochodne(e).rany };

@@ -9,6 +9,7 @@ export const PODST = {
   mied: [0, 0, 47], kreg: [0.04, 0, 1], bark: [0, 1, 0], bio: [0, 1, 0], gl: [1, 0, -0.04],
   st: [[0, -6, 4], [1, 6, 4]], palce: [[1, -0.2, -0.08], [1, 0.2, -0.08]], kol: [[1, -0.15, 0.1], [1, 0.15, 0.1]],
   dlon: [[3, -14.5, 45], [3, 14.5, 45]], lok: [[-1, -0.5, -0.2], [-1, 0.5, -0.2]],
+  prz: [0, 0],                                             // głowa przechylona [w prawo, w przód], np. policzkiem do kolby
 };
 export const ust = (z) => ({ ...PODST, ...z });
 // Broń w obu dłoniach: chwyt q, kierunek lufy d. Prawa dłoń na chwycie, lewa pod lufą.
@@ -16,7 +17,39 @@ const zBronia = (z, q, d) => {
   const w = jed(d);
   return ust({ ...z, bron: { p: q, d: w }, dlon: [add(add(q, w, 10), [0, -1, -1.2]), q], lok: z.lok || [[-0.2, -0.7, -1], [-0.6, 0.7, -0.8]] });
 };
-const GOTOWA = [[9, 5, 60], [0.82, -0.62, 0.02]];        // broń przed piersią
+const GOTOWA = [[8, 6, 57], [0.78, -0.62, 0.16]];        // broń przed piersią, lufą w górę i w lewo
+
+// Strzelec praworęczny: lewy bark i lewa noga z przodu. od (0–1): odrzut. Miejsca liczone od środka barków, więc ta sama
+// postawa działa stojąc, klęcząc i leżąc.
+//   karabin:  kolba w prawym barku, lewa ręka wygodnie wyciągnięta pod lufą, policzek przy kolbie, oko za celownikiem
+//   pistolet: obie ręce wyciągnięte, muszka na wysokości oka, głowa lekko pochylona
+//   z biodra: broń przy pasie, głowa prosto: szybko, ale mniej celnie
+const barki = (z) => add(z.mied, jed(z.kreg), 26);
+const zBlyskiem = (z, od) => (od > 0.8 ? { ...z, blysk: 1 } : z);
+function celuje(z, od, pistolet, lezy) {
+  const c = barki(z), d = jed([1, 0, 0.07 * od]);
+  if (pistolet) {
+    const q = add(c, [26 - od * 2.2, 1.2, (lezy ? 3.5 : 9.6) + od * 1.6]);
+    return zBlyskiem(ust({ bark: [0, 1, 0], prz: [0.05, lezy ? -0.1 : 0.2], gl: [1, 0, lezy ? -0.04 : -0.1], lok: [[-0.1, -0.7, -1], [-0.1, 0.8, -1]], ...z, bron: { p: q, d, typ: 'pistolet' }, dlon: [add(q, [-0.6, -2.4, -1.6]), q] }), od);
+  }
+  const q = add(c, [(lezy ? 12 : 10.5) - od * 1.7, 5.2, (lezy ? 3 : 3.4) + od * 0.7]);
+  return zBlyskiem(ust({ bark: [-0.42, 1, 0], prz: [0.5, lezy ? 0 : 0.3], gl: [1, -0.04, lezy ? -0.02 : -0.12], lok: [[-0.1, -0.35, -1], [-0.4, 0.9, -0.75]], ...z, bron: { p: q, d }, dlon: [add(add(q, d, 14.5), [0, -0.6, -0.4]), q] }), od);
+}
+function zBiodra(z, od, pistolet) {
+  const c = barki(z);
+  if (pistolet) { const q = add(c, [13 - od * 1.8, 11.5, -17 + od * 1.4]); return zBlyskiem(ust({ bark: [0.12, 1, 0], gl: [1, 0, -0.05], lok: [[-0.5, -1, -0.2], [-1, 0.35, -0.1]], ...z, bron: { p: q, d: jed([1, -0.1, 0.05 + 0.1 * od]), typ: 'pistolet' }, dlon: [add(c, [5, -17, -21]), q] }), od); }
+  const q = add(c, [3.5 - od * 2, 10, -17 + od * 0.8]), d = jed([1, -0.16, 0.05 + 0.06 * od]);
+  return zBlyskiem(ust({ bark: [-0.3, 1, 0], gl: [1, 0, -0.06], lok: [[-0.1, -0.8, -0.8], [-1, 0.3, 0.1]], ...z, bron: { p: q, d }, dlon: [add(add(q, d, 13), [0, -0.6, 0.8]), q] }), od);
+}
+const STRZELA = { mied: [-1, 0, 44.8], kreg: [0.2, 0, 1], bio: [-0.3, 1, 0], st: [[11, -7, 4], [-11, 8, 4]], palce: [[1, -0.05, -0.08], [0.8, 0.6, -0.08]], kol: [[1, -0.1, 0.1], [1, 0.35, 0.1]] };
+const STRZELA_P = { mied: [0, 0, 45], kreg: [0.16, 0, 1], st: [[6, -8.5, 4], [-5, 8.5, 4]] };
+const BIODRO_ = { mied: [-1, 0, 43.4], kreg: [0.12, 0, 1], bio: [-0.2, 1, 0], st: [[10, -8.5, 4], [-10, 9, 4]], palce: [[1, -0.05, -0.08], [0.8, 0.6, -0.08]], kol: [[1, -0.2, 0.1], [1, 0.4, 0.1]] };
+// Cięcie nożem: t 0–1, zamach znad prawego barku w lewo na skos, z wykrokiem.
+function tnie(t) {
+  const K = [[0, [4, 16, 72], [-0.2, 0.4, 1], -0.35, 0], [0.3, [-2, 19, 82], [-0.6, 0.3, 0.7], -0.55, -1], [0.52, [25, 4, 68], [0.9, -0.5, -0.1], 0.35, 5], [0.7, [17, -9, 52], [0.4, -0.9, -0.3], 0.55, 5], [1, [8, 13, 56], [0.8, 0.2, 0.5], 0, 1]];
+  let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], u = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))), s = u * u * (3 - 2 * u), m = (x, y) => x + (y - x) * s, q = mix(a[1], b[1], s);
+  return ust({ mied: [m(a[4], b[4]), 0, 44], kreg: [0.18, 0, 1], bark: [m(a[3], b[3]), 1, 0], gl: [1, 0, -0.1], st: [[12, -7, 4], [-10, 8, 4]], palce: [[1, -0.05, -0.08], [0.85, 0.5, -0.08]], dlon: [[12, -12, 62], q], lok: [[-0.4, -1, -0.5], [-0.5, 1, -0.4]], bron: { p: q, d: jed(mix(a[2], b[2], s)), typ: 'noz' } });
+}
 
 // Krok: f to faza 0–2π. Stopa od pięty do palców, potem przeniesienie; ręce na przemian z nogami.
 function krok(f, uzbr) {
@@ -33,8 +66,24 @@ function krok(f, uzbr) {
   }
   const w = Math.cos(f), u = 46.3 - 1.2 * Math.cos(2 * f);
   const z = { mied: [0, 0, u], kreg: [0.07, 0, 1], bark: [0.16 * w, 1, 0], bio: [-0.12 * w, 1, 0], st, palce, kol, gl: [1, 0, -0.06] };
-  if (uzbr) return zBronia({ ...z, bark: [0.22, 1, 0] }, [9 + w, 5, u + 14], GOTOWA[1]);
-  return ust({ ...z, dlon: [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]] });
+  const rece = [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]];
+  if (uzbr === 'pistolet' || uzbr === 'noz') {            // lekka broń w opuszczonej prawej dłoni, idzie razem z ręką
+    const q = add(mix(rece[1], [7, 14, 47], 0.55), [0, 0.5, 1]); return ust({ ...z, dlon: [rece[0], q], bron: { p: q, d: uzbr === 'noz' ? [0.85, 0, 0.5] : jed([0.75, -0.08, -0.62]), typ: uzbr } });
+  }
+  if (uzbr) return zBronia({ ...z, bark: [-0.12 + 0.06 * w, 1, 0] }, [GOTOWA[0][0] + w * 0.8, GOTOWA[0][1], u + 10.5 + 0.5 * Math.cos(2 * f)], GOTOWA[1]);
+  return ust({ ...z, dlon: rece });
+}
+// Bieg: stopa ląduje pod ciałem, pięta wraca wysoko z tyłu, łokcie zgięte, tułów pochylony. f: faza 0–2π.
+const BIEG = [[0, 14, 5, 0.1], [0.16, 2, 4, -0.08], [0.33, -17, 9, -0.95], [0.5, -25, 23, -1.5], [0.68, -5, 21, -0.9], [0.85, 15, 13, -0.1]];
+function bieg(f, uzbr) {
+  const st = [], palce = [], wez = (x) => { const n = BIEG.length; let i = n - 1; while (i > 0 && x < BIEG[i][0]) i--; const p = (k) => { const q = (i + k + n) % n, o = Math.floor((i + k) / n); return [BIEG[q][0] + o, ...BIEG[q].slice(1)]; }, [a, b, c, d] = [p(-1), p(0), p(1), p(2)], t = (x - b[0]) / (c[0] - b[0]), u = t * t, v = u * t; return [1, 2, 3].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * v)); };
+  for (let i = 0; i < 2; i++) { const [x, y, p] = wez(((f / (2 * Math.PI) + i * 0.5) % 1 + 1) % 1); st.push([x, i ? 3 : -3, Math.max(4, y)]); palce.push([Math.cos(p), i ? 0.06 : -0.06, Math.sin(p)]); }
+  const w = Math.cos(f - 0.3), u = 46 - 2 * Math.cos(2 * f - 2);
+  const z = { mied: [0, 0, u], kreg: [0.27, 0, 1], bark: [0.24 * w, 1, 0], bio: [-0.16 * w, 1, 0], st, palce, kol: [[1, -0.08, 0.2], [1, 0.08, 0.2]], gl: [1, 0, 0.02], lok: [[-1, -0.45, -0.35], [-1, 0.45, -0.35]] };
+  const rece = [-w, w].map((q, i) => [7 + 11 * q, (i ? 1 : -1) * (13 - 4 * Math.max(0, q)), u + 11 + 8 * q + 2 * q * q]);
+  if (uzbr === 'pistolet' || uzbr === 'noz') return ust({ ...z, dlon: rece, bron: { p: rece[1], d: jed(uzbr === 'noz' ? [0.7, 0, 0.7] : [0.8, -0.15, 0.4 + 0.3 * w]), typ: uzbr } });
+  if (uzbr) return zBronia({ ...z, bark: [-0.1 + 0.12 * w, 1, 0] }, [13 + w * 1.2, 5 + w, u + 11.5 + Math.cos(2 * f)], [0.7, -0.66, 0.3]);
+  return ust({ ...z, dlon: rece });
 }
 const SIAD = {
   mied: [-1, 0, 29], kreg: [0.06, 0, 1], st: [[20, -8, 4], [21, 8, 4]], kol: [[1, -0.2, 1], [1, 0.2, 1]],
@@ -76,9 +125,11 @@ export function poza(nazwa, i, n, uzbr) {
   const s = Math.sin(2 * Math.PI * i / n), od = i % 2, q = i % 4;
   switch (nazwa) {
     case 'chod': return krok(2 * Math.PI * i / n, uzbr);
+    case 'bieg': return bieg(2 * Math.PI * i / n, uzbr);
     case 'stoi':
-      return uzbr ? zBronia({ bark: [0.22, 1, 0], mied: [0, 0, 46.6 - od * 0.6], st: [[4, -8, 4], [-3, 7, 4]] }, [9, 5, 58 - od * 0.8], [0.75, -0.6, -0.25])
-        : ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -14.5, 45 - od], [2, 14.5, 45 - od]] });
+      if (uzbr === 'pistolet' || uzbr === 'noz') { const q = [6, 14.5, 46.5 - od * 0.6]; return ust({ mied: [0, 0, 46.8 - od * 0.5], st: [[3, -7.5, 4], [-2, 7.5, 4]], dlon: [[2, -14.5, 45 - od], q], bron: { p: q, d: uzbr === 'noz' ? [0.85, 0, 0.5] : jed([0.7, -0.1, -0.7]), typ: uzbr } }); }
+      return uzbr ? zBronia({ bark: [-0.15, 1, 0], mied: [0, 0, 46.6 - od * 0.6], st: [[4, -8, 4], [-3, 8, 4]], palce: [[1, -0.2, -0.08], [1, 0.4, -0.08]] }, [8.5, 6, 54 - od * 0.6], [0.72, -0.62, -0.32])
+        : ust({ mied: [0, 1.3, 46.8 - od * 0.4], bio: [0.05, 1, 0.07], kreg: [0.03, -0.035, 1], bark: [0.04, 1, -0.03], st: [[4.5, -7.8, 4], [-0.5, 5.2, 4]], palce: [[1, -0.42, -0.08], [1, 0.16, -0.08]], dlon: [[5, -14.2, 46 - od * 0.8], [2.5, 14.8, 45 - od * 0.8]], lok: [[-1, -0.7, -0.2], [-1, 0.6, -0.2]] });      // ciężar na prawej nodze
     case 'skok':
       return od ? ust({ mied: [0, 0, 51], st: [[-9, -6, 15], [3, 6, 11]], palce: [[1, 0, -1], [1, 0, -0.9]], dlon: [[8, -19, 86], [8, 19, 86]], lok: [[0, -1, -0.4], [0, 1, -0.4]] })
         : ust({ mied: [-7, 0, 33], kreg: [0.5, 0, 1], st: [[0, -7, 4], [0, 7, 4]], dlon: [[-17, -13, 40], [-17, 13, 40]], lok: [[-1, -0.5, 0.6], [-1, 0.5, 0.6]] });
@@ -98,9 +149,14 @@ export function poza(nazwa, i, n, uzbr) {
     case 'skrzyzowane': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[9, 7, 64 - od * 0.6], [11, -6, 62 - od * 0.6]], lok: [[0.2, -1, -0.6], [0.2, 1, -0.6]], st: ROZKROK });
     case 'biodra': return ust({ mied: [0, 0, 47 - od * 0.5], dlon: [[2, -8.5, 50], [2, 8.5, 50]], lok: [[-0.5, -1, 0.1], [-0.5, 1, 0.1]], st: ROZKROK });
     case 'nasluch': return ust({ gl: [1, [-0.3, -0.45, -0.3, -0.15][q], -0.12], kreg: [0.12, 0, 1], dlon: [[4, -14, 46], [4, 10.5, 87]], lok: [[-1, -0.5, -0.2], [0.5, 1, -0.2]] });
-    case 'celuje': return zBronia({ mied: [-2, 0, 44], kreg: [0.13, 0, 1], bark: [0.3, 1, 0], st: [[11, -8, 4], [-11, 7, 4]], gl: [1, 0, -0.06], blysk: od }, [9 - od * 1.6, 4.5, 72 + od * 0.5], [1, -0.06, 0]);
-    case 'celuje_kleczac': return zBronia({ ...KLEK, bark: [0.3, 1, 0], blysk: od }, [6 - od * 1.5, 4.5, 51 + od * 0.4], [1, -0.05, 0]);
-    case 'lezy': return zBronia({ ...LEZY, blysk: od }, [26 - od * 1.4, 4, 14.5], [1, -0.05, 0.02]);
+    // i: odrzut 0–1 (klatka 1 to strzał)
+    case 'celuje': return celuje(STRZELA, Math.min(1, i), uzbr === 'pistolet');
+    case 'celuje_pistolet': return celuje(STRZELA_P, Math.min(1, i), true);
+    case 'z_biodra': return zBiodra(BIODRO_, Math.min(1, i), uzbr === 'pistolet');
+    case 'z_biodra_pistolet': return zBiodra(BIODRO_, Math.min(1, i), true);
+    case 'tnie': return tnie(i);
+    case 'celuje_kleczac': return celuje({ ...KLEK, kreg: [0.2, 0, 1] }, Math.min(1, i), uzbr === 'pistolet');
+    case 'lezy': return celuje({ ...LEZY, kreg: [0.93, 0, 0.36], lok: [[0.1, -0.6, -1], [-0.1, 0.9, -0.8]] }, Math.min(1, i), uzbr === 'pistolet', true);
     case 'czolga': {                                     // na przemian: jedna ręka wyciągnięta i przeciwne kolano podciągnięte pod bok
       const t = od ? 1 : 0, P = { dl: 42, sk: 15, kr: -17, pr: -43 };
       return ust({ ...LEZY, mied: [-8, t ? -1 : 1, 8], kreg: [0.97, t ? -0.07 : 0.07, 0.2], bark: [t ? 0.3 : -0.3, 1, 0], gl: [1, 0, 0.1],

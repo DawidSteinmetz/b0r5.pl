@@ -67,14 +67,31 @@ globalThis.HORYZONT = (() => {
     }
     return { im, d, az, el, w, h };
   }
+  // Kąt, pod którym w narysowanym terenie widać ziemię nie dalszą niż d: tu kończy się niebo przed kimś, kto tam stoi. Najniższy z kilku
+  // kierunków (az ± pol), żeby nic szerokiego nie wisiało na skarpie. Null: ziemi w tym miejscu obrazu nie widać.
+  function grunt(ob, az, d, pol = 0) {
+    let w = null; for (const r of pol ? [-1, -0.5, 0, 0.5, 1] : [0]) {
+      const a = norm(az + r * pol - ob.az0 - ob.kat / 2) + ob.kat / 2, u = Math.min(ob.w - 1, Math.floor(a / ob.kat * ob.w)); if (u < 0 || a > ob.kat) continue;
+      for (let v = 0; v < ob.h; v++) { const q = ob.dal[v * ob.w + u]; if (q && q <= d * 1.04 + 1) { const k = ob.el0 + (1 - v / ob.h) * (ob.el1 - ob.el0); if (v && (w === null || k < w)) w = k; break; } }
+    }
+    return w;
+  }
+  // Stawia rysunek na ziemi: y podstawy i linia, poniżej której zasłania go bliższy grunt (null: nic nie zasłania).
+  function osadz(ob, az, d, pol, y, naY) { const k = ob ? grunt(ob, az, d, pol) : null; if (k === null) return [y, null]; const yz = naY(k); return y <= yz + 1 ? [yz, null] : [y, yz]; }
   function drzewa(g, szer, wys, naX, skX, skY, naY, od, ob) {
     const s = statekNaHoryzoncie(ob), sk = Math.sqrt(skX * skY), naPas = od === 9;      // sk: jedna skala rysunku, żeby wąski ekran go nie rozciągał
     const ziemia = naPas && ob ? ob.ziemia : Math.max(0, wysokosc(WZROK.stan.x, WZROK.stan.y));      // ta sama wysokość oczu co w narysowanym terenie
     const n = noc(WZROK.stan.x); g.save(); if (n > 0.05) g.filter = `brightness(${1 - 0.82 * n})`;
     for (const [d, az, rozm, t, o] of [...WZROK.stan.drzewa, ...(s ? [[s.d, s.az, 1, 'statek', null]] : [])].sort((a, b) => b[0] - a[0])) {
-      if (t === 'statek') { let kw = s.w / d * sk, kh = s.h / d * sk, dol = naY(naPas && ob ? s.el + (Math.max(0, wysokosc(gracz.x, gracz.y)) - ziemia) / d : s.el); if (naPas) { const m = Math.min(1, wys * 0.8 / kh); kw *= m; kh *= m; dol = Math.min(dol, wys - 5); } if (kw > 2) { g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(s.im, naX(az) - kw * 0.5, dol - kh, kw, kh); } continue; }
+      if (t === 'statek') { let kw = s.w / d * sk, kh = s.h / d * sk, dol = naY(naPas && ob ? s.el + (Math.max(0, wysokosc(gracz.x, gracz.y)) - ziemia) / d : s.el); if (naPas) { const m = Math.min(1, wys * 0.8 / kh); kw *= m; kh *= m; dol = Math.min(dol, wys - 5); } dol = Math.max(dol, osadz(ob, s.az, s.d, 0, dol, naY)[0]); if (naPas) dol = Math.min(dol, wys - 5); if (kw > 2) { g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(s.im, naX(az) - kw * 0.5, dol - kh, kw, kh); } continue; }
       if (d < od) continue; const sp = roslina(o) || sprite(o.t, o.z % 6), hd = (t === 'swierk' ? 10 : t === 'palma' ? 7 : 8) * rozm, kh = hd / d * sk, kw = hd * sp.cv.width / sp.cv.height / d * sk, x = naX(az); if (x + kw < 0 || x - kw > szer) continue;
-      const dol = naY((Math.max(0, o.h) - ziemia - 1.7) / d); g.globalAlpha = Math.min(1, 0.55 + d / 60); g.drawImage(sp.cv, x - kw * sp.ax / sp.cv.width, dol - kh, kw, kh);
+      // Wysokość liczona tak samo jak w narysowanym terenie, a podstawa zawsze dosunięta do widocznej ziemi: drzewo nigdy nie wisi.
+      const zy = ob ? ob.ziemia : ziemia, hz = Math.max(0, wysokosc(o.x ?? WZROK.stan.x + Math.cos(az) * d, o.y ?? WZROK.stan.y + Math.sin(az) * d, Math.max(1, d * 0.015))), [dol, linia] = osadz(ob, az, d, kw * 0.14 / skX, naY((hz - zy - WZROK.OKO - d * d / (2 * promienPlanety())) / d), naY), wgl = kh * 0.022;
+      g.save(); if (linia !== null) { g.beginPath(); g.rect(0, -1e4, szer, 1e4 + linia + 1); g.clip(); }
+      g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; if (linia === null && dol < wys + kh) { g.fillStyle = 'rgba(10,16,6,.42)'; g.beginPath(); g.ellipse(x, dol + wgl * 0.4, Math.max(2, kw * 0.17), Math.max(1, kh * 0.018), 0, 0, 7); g.fill(); }
+      g.globalAlpha = Math.min(1, 0.55 + d / 60); g.drawImage(sp.cv, x - kw * (sp.ax ?? sp.cv.width / 2) / sp.cv.width, dol - kh * (sp.ay ?? sp.cv.height) / sp.cv.height + wgl, kw, kh);
+      if (linia === null && kh > 60 && dol < wys + kh) { const tr = P.g.rosliny, pol = kw * 0.2, zd = Math.min(kh * 0.035, 26); for (const [k, f] of [[mieszaj(tr, [12, 20, 8], 0.45), 1], [mieszaj(tr, [150, 160, 80], 0.25), 0.7]]) { g.fillStyle = `rgb(${k.map((v) => v | 0)})`; g.beginPath(); for (let i = 0; i < 26; i++) { const a = hash(S + 733, i + f * 50, o.z) / 4294967296, b = hash(S + 734, i + f * 50, o.z) / 4294967296, gx = x + (a * 2 - 1) * pol, gy = dol + wgl * (1.1 - Math.abs(a * 2 - 1) * 0.9) + b * 2; g.moveTo(gx - zd * 0.12, gy); g.lineTo(gx + (b - 0.5) * zd * 0.7, gy - zd * f * (0.5 + b)); g.lineTo(gx + zd * 0.12, gy); } g.fill(); } }      // trawa zakrywa styk korzeni z ziemią
+      g.restore();
     }
     g.restore();
   }
@@ -134,29 +151,60 @@ globalThis.HORYZONT = (() => {
     if (!d) return null; const a = b.srodek, x = b.x + Math.cos(a) * d, y = b.y + Math.sin(a) * d; return { d, x, y, h: Math.max(0, wysokosc(x, y, Math.max(1, d * 0.015))) };
   }
   function podpis(g, t, x, y) { g.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(t, x + 1, y + 1); g.fillStyle = '#e6e2d6'; g.fillText(t, x, y); }
+  // Elektrolornetka: szerokie okno z zaokrąglonymi rogami i wcięciami, z lewej zielona skala nachylenia, czerwone znaczniki, u dołu pasek azymutu.
   let maska = null;
+  function okno(szer, wys) {
+    const pul = document.getElementById('mPulpit')?.getBoundingClientRect(), k = wys / innerHeight, dno = pul && pul.height ? Math.min(wys, pul.top * k) : wys, u = Math.max(0.55, Math.min(1.5, szer / 1500)), gora = 44 * u, dol = Math.max(gora + 160, dno - 54 * u);
+    const h = Math.min(dol - gora, szer * 0.8 / 2.2), w = Math.min(szer * 0.8, h * 2.9), cy = (gora + dol) / 2; return { u, w, h, cx: szer / 2, cy, x: szer / 2 - w / 2, y: cy - h / 2 };
+  }
+  function obrysOkna(g, o) {
+    const { x, y, w, h, u } = o, r = h * 0.13, nw = w * 0.19, nh = h * 0.075, s = nh * 1.5, bw = w * 0.1, bh = h * 0.045; g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, o.cy - bh); g.lineTo(x + w - bw, o.cy - bh * 0.3); g.lineTo(x + w - bw, o.cy + bh * 0.3); g.lineTo(x + w, o.cy + bh); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(o.cx + nw + s, y + h); g.quadraticCurveTo(o.cx + nw + s * 0.5, y + h, o.cx + nw, y + h - nh); g.lineTo(o.cx - nw, y + h - nh); g.quadraticCurveTo(o.cx - nw - s * 0.5, y + h, o.cx - nw - s, y + h); g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, o.cy + bh); g.lineTo(x + bw, o.cy + bh * 0.3); g.lineTo(x + bw, o.cy - bh * 0.3); g.lineTo(x, o.cy - bh); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  const ZNAKI = [0b1111011, 0b1010111, 0b1101101, 0b0111110, 0b1110101, 0b1011110, 0b1101011, 0b0111101, 0b1011011, 0b1110110];      // własne pismo: siedem kresek w kwadracie
+  function pismo(g, t, x, y, a) { for (let i = 0; i < t.length; i++) { const z = ZNAKI[t.charCodeAt(i) % 10], X = x + i * a * 1.5; g.beginPath(); [[0, 0, 1, 0], [1, 0, 1, 0.5], [1, 0.5, 1, 1], [0, 1, 1, 1], [0, 0.5, 0, 1], [0, 0, 0, 0.5], [0.5, 0, 0.5, 1]].forEach(([p, q, r, s], k) => { if (z >> k & 1) { g.moveTo(X + p * a, y + q * a); g.lineTo(X + r * a, y + s * a); } }); g.stroke(); } }
+  function pulpitLornetki(g, o, opis) {
+    const { x, y, w, h, u, cx, cy } = o, ZIEL = '#39e07a', CZERW = '#ff3b34', t = performance.now(), cz = (n) => `600 ${Math.round(n * u)}px Bahnschrift, "Segoe UI", system-ui, sans-serif`; g.save();
+    g.save(); obrysOkna(g, o); g.clip(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(70,120,190,.5)'; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(60,96,150,.12)'; g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(6,12,24,.1)'; for (let v = y; v < y + h; v += 3) g.fillRect(x, v, w, 1); const gr = g.createRadialGradient(cx, cy, h * 0.35, cx, cy, w * 0.58); gr.addColorStop(0, 'rgba(4,8,20,0)'); gr.addColorStop(1, 'rgba(4,8,20,.5)'); g.fillStyle = gr; g.fillRect(x, y, w, h);
+    g.strokeStyle = 'rgba(210,232,255,.2)'; g.lineWidth = 1.5 * u; g.strokeRect(cx - w * 0.27, cy - h * 0.28, w * 0.54, h * 0.56); g.restore();
+    g.strokeStyle = 'rgba(120,170,225,.45)'; g.lineWidth = 1.5 * u; obrysOkna(g, o); g.stroke(); g.shadowBlur = 7 * u;
+    // Nachylenie w stopniach: skala i wskaźnik
+    const sx = x - 16 * u, gs = y + h * 0.18, ds = y + h * 0.82, st = lor.el / RAD, gd = 18, dd = -7; g.shadowColor = g.fillStyle = g.strokeStyle = ZIEL; g.lineWidth = 2 * u; g.beginPath(); for (let i = 0; i <= 10; i++) { const v = gs + (ds - gs) * i / 10; g.moveTo(sx, v); g.lineTo(sx - (i % 5 ? 7 : 14) * u, v); } g.stroke();
+    g.font = cz(15); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(`${gd}°`, sx - 19 * u, gs); g.fillText(`−${-dd}°`, sx - 19 * u, ds); const vs = ds - (Math.max(dd, Math.min(gd, st)) - dd) / (gd - dd) * (ds - gs); g.beginPath(); g.moveTo(sx - 17 * u, vs); g.lineTo(sx - 29 * u, vs - 7 * u); g.lineTo(sx - 29 * u, vs + 7 * u); g.closePath(); g.fill();
+    // Azymut w stopniach: pasek w dolnym wcięciu
+    const pw = w * 0.27, ph = 27 * u, py = y + h - h * 0.075 + 8 * u, az = ((norm(lor.az - POLNOC) / RAD) % 360 + 360) % 360; g.shadowBlur = 0; g.fillStyle = '#0f5a35'; g.beginPath(); g.roundRect(cx - pw / 2, py, pw, ph, 4 * u); g.fill(); g.strokeStyle = 'rgba(90,240,160,.6)'; g.lineWidth = 1; g.stroke();
+    g.save(); g.clip(); g.fillStyle = 'rgba(100,235,160,.45)'; g.fillRect(cx - 27 * u, py + 3 * u, 54 * u, ph - 6 * u); g.font = cz(19); g.textAlign = 'center'; const krok = 5, skok = pw / 3.1; for (let k = -2; k <= 2; k++) { const v = (Math.round(az / krok) + k) * krok, X = cx + (v - az) / krok * skok; g.fillStyle = '#d4ffe4'; g.fillText(String((v + 360) % 360).padStart(3, '0'), X, py + ph / 2 + 1); g.fillRect(X + skok / 2 - 2 * u, py + ph / 2 - 2 * u, 4 * u, 4 * u); } g.restore();
+    // Czerwone znaczniki: północ jeździ nad oknem, po bokach zapis własnym pismem, opis celu pod spodem
+    g.shadowBlur = 7 * u; g.shadowColor = g.fillStyle = g.strokeStyle = CZERW; const zn = cx + Math.max(-1, Math.min(1, norm(POLNOC - lor.az) / (90 * RAD))) * w * 0.4; g.beginPath(); g.moveTo(zn - 7 * u, y - 24 * u); g.lineTo(zn - 7 * u, y - 7 * u); g.lineTo(zn + 9 * u, y - 7 * u); g.closePath(); g.fill();
+    g.lineWidth = 1.8 * u; pismo(g, String(Math.floor(t / 700) % 900000 + 100000), x + w - 108 * u, y - 22 * u, 11 * u); pismo(g, String(Math.round(Math.abs(gracz.x)) % 90000 + 10000), x + w * 0.13, y + h + 12 * u, 11 * u); if (t % 1400 < 900) { g.beginPath(); g.arc(x + w * 0.065, y + h * 0.12, 5 * u, 0, 7); g.fill(); }
+    g.shadowColor = g.fillStyle = ZIEL; g.font = cz(16); g.textAlign = 'right'; g.fillText(opis.replace(/\s{2,}/g, '  ·  ').replace(/[ ·]+$/, ''), x + w - h * 0.06, y + h + 18 * u); g.restore();
+  }
   function rysujLornetke(g, punkty, opis) {                // punkty: [{ x, y, h, kol, r (m), n, przez: widać przez zasłony }]
     const szer = cv.width, wys = cv.height, b = lor.ob?.pokazany ? lor.ob : lor.ob?.stary, kat = poleLor(), R = promienPlanety();
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#05070a'; g.fillRect(0, 0, szer, wys);
     const naX = (az) => szer / 2 + norm(az - lor.az) / kat * szer, naY = (k) => wys / 2 - (k - lor.el) / kat * szer;
+    const o = okno(szer, wys); g.save(); g.translate(0, o.cy - wys / 2); if (o.cy < wys / 2) { g.fillStyle = '#3a4426'; }
     if (b) g.drawImage(b.cv, (norm(b.srodek - lor.az)) / kat * szer, (lor.el - b.el) / kat * szer, szer, wys);
     for (const p of punkty) {
       const dx = p.x - gracz.x, dy = p.y - gracz.y, d = Math.hypot(dx, dy), az = Math.atan2(dy, dx); if (d < 8 || Math.abs(norm(az - lor.az)) > kat * 0.55) continue;
       const u = b ? Math.floor((norm(az - b.srodek) / kat + 0.5) * b.w) : -1, elp = (Math.max(0, wysokosc(p.x, p.y)) + p.h - (Math.max(0, wysokosc(gracz.x, gracz.y)) + WZROK.OKO) - d * d / (2 * R)) / d, v = b ? Math.floor((0.5 - (elp - b.el) / (b.el1 - b.el0)) * b.h) : -1;
       const zasl = b && u >= 0 && u < b.w && v >= 0 && v < b.h && b.dal[v * b.w + u] && b.dal[v * b.w + u] < d * 0.9; if (zasl && !p.przez) continue;
       const x = naX(az), y = naY(elp), r = Math.max(2, Math.atan(p.r / d) / kat * szer), m1 = szer / kat / d;
-      if (p.rys && m1 > 1) { const y0 = naY(elp - p.h / d); g.save(); g.translate(x, y0); g.scale(m1, m1); p.rys(g); g.restore(); if (p.n) podpis(g, p.n, x, y0 - p.wys * m1 - 10); continue; }
+      if (p.rys && m1 > 1) { const [y0, linia] = osadz(b, az, d, 0, naY(elp - p.h / d), naY); g.save(); if (linia !== null) { g.beginPath(); g.rect(0, -1e4, szer, 1e4 + linia + 1); g.clip(); } g.translate(x, y0); g.scale(m1, m1); p.rys(g); g.restore(); if (p.n) podpis(g, p.n, x, y0 - p.wys * m1 - 10); continue; }
       g.globalAlpha = zasl ? 0.5 : 1; if (p.swieci) { const gr = g.createRadialGradient(x, y, 0, x, y, r * 5); gr.addColorStop(0, p.kol); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha *= 0.6; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 5, 0, 7); g.fill(); g.globalAlpha = zasl ? 0.5 : 1; }
       g.fillStyle = p.kol; g.beginPath(); g.ellipse(x, y, r * (p.szer || 1), r, 0, 0, 7); g.fill(); g.globalAlpha = 1;
       if (p.n) podpis(g, p.n, x, y - r * 2.2 - 6);
     }
-    drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20, b); const r = Math.min(szer * 0.36, wys * 0.56);      // bliższe drzewa odsuwa się głową
-    if (!maska || maska.width !== szer || maska.height !== wys) {      // dwa okulary o miękkim brzegu
-      maska = document.createElement('canvas'); maska.width = szer; maska.height = wys; const m = maska.getContext('2d'); m.fillStyle = '#020304'; m.fillRect(0, 0, szer, wys); m.globalCompositeOperation = 'destination-out'; m.filter = 'blur(7px)'; for (const s of [-0.52, 0.52]) { m.beginPath(); m.arc(szer / 2 + s * r, wys / 2, r, 0, 7); m.fill(); }
+    drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20, b); g.restore();      // bliższe drzewa odsuwa się głową
+    if (!maska || maska.width !== szer || maska.height !== wys || maska.okno !== `${o.x | 0},${o.y | 0}`) {
+      maska = document.createElement('canvas'); maska.width = szer; maska.height = wys; maska.okno = `${o.x | 0},${o.y | 0}`; const m = maska.getContext('2d'); m.fillStyle = '#02040a'; m.fillRect(0, 0, szer, wys); const s = m.createLinearGradient(0, o.y - 40 * o.u, 0, o.y + o.h + 40 * o.u); s.addColorStop(0, 'rgba(14,24,50,0)'); s.addColorStop(0.12, 'rgba(14,24,50,.75)'); s.addColorStop(0.88, 'rgba(14,24,50,.75)'); s.addColorStop(1, 'rgba(14,24,50,0)'); m.fillStyle = s; m.fillRect(0, o.y - 40 * o.u, szer, o.h + 80 * o.u);
+      m.globalCompositeOperation = 'destination-out'; m.filter = 'blur(1.2px)'; obrysOkna(m, o); m.fill();
     }
-    g.drawImage(maska, 0, 0);
-    g.strokeStyle = 'rgba(224,160,64,.8)'; g.lineWidth = 1; g.beginPath(); g.moveTo(szer / 2 - 26, wys / 2); g.lineTo(szer / 2 - 7, wys / 2); g.moveTo(szer / 2 + 7, wys / 2); g.lineTo(szer / 2 + 26, wys / 2); g.moveTo(szer / 2, wys / 2 - 18); g.lineTo(szer / 2, wys / 2 - 6); g.moveTo(szer / 2, wys / 2 + 6); g.lineTo(szer / 2, wys / 2 + 18); g.stroke();
-    g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = '#e0a040'; g.fillText(opis, szer / 2, wys / 2 + r * 0.82);
+    g.drawImage(maska, 0, 0); pulpitLornetki(g, o, opis);
+    g.strokeStyle = 'rgba(214,234,255,.55)'; g.lineWidth = 1.2; g.beginPath(); for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(o.cx + a * 7, o.cy + c * 7); g.lineTo(o.cx + a * 20, o.cy + c * 20); } g.stroke();
     g.restore();
   }
   return { STATEK, POLNOC, WYS_PASA, lor, krok, rysujPas, lornetka, lorKrok, rysujLornetke, cel, norm, get pas() { return pas; }, zeruj() { pas = nast = null; } };

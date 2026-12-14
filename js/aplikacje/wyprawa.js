@@ -12,9 +12,9 @@ const zdrowie = (o) => (o.stan !== 'zywa' ? `nie żyje (${[o.przyczyna, dataKrot
   : [o.rany ? `rany ${o.rany} z ${o.prog}` : 'bez ran', o.krytyczne ? `rany krytyczne: ${o.krytyczne}` : ''].filter(Boolean).join(', '));
 
 // Losowe osoby do załogi: te same co w wyprawie. Spis plansz wczytuje się dopiero, gdy MG werbuje.
-async function zaloga(ile) {
+async function zaloga(ile, eskorta = false) {
   for (const plik of ['../rdzen/postacie.js', '../../assets/postacie/spis.js']) await import(plik);
-  return (await import('../rdzen/misje/zaloga.js')).losowaZaloga(ile);
+  const m = await import('../rdzen/misje/zaloga.js'); return eskorta ? m.zalogaSzturmowcow(ile) : m.losowaZaloga(ile);
 }
 
 export default {
@@ -28,7 +28,7 @@ export default {
     const tresc = h('div'), komunikat = h('div', { role: 'status' });
     // Lot próbny: losowa planeta bez serwera, działa także wtedy, gdy żadna wyprawa nie rusza.
     const probny = h('div', { style: 'margin-top:18px' }, h('h3', 'Lot próbny'), h('p', 'Losowa planeta, żeby poznać sterowanie. Nic się nie zapisuje, a postaci nic nie grozi.'),
-      h('a.przycisk.drugi', { style: 'text-decoration:none', href: 'narzedzia/planety/prototyp/index.html?misja=1', target: '_blank', rel: 'noopener' }, 'Leć na próbę'));
+      h('a.przycisk.drugi', { style: 'text-decoration:none', href: 'narzedzia/planety/prototyp/index.html?misja=1', target: '_blank', rel: 'noopener' }, 'Leć na próbę'), ctx?.stan?.uzytkownik?.rola === 'mg' ? h('a.przycisk.drugi', { style: 'text-decoration:none;margin-left:8px', href: 'narzedzia/planety/prototyp/index.html?misja=1&eskorta=1', target: '_blank', rel: 'noopener' }, 'Próba z eskortą') : null);
     w.append(tresc, komunikat, probny);
     const pokaz = (t, rodzaj = 'blad') => { wyczysc(komunikat); if (t) { komunikat.append(h(`div.komunikat.${rodzaj}`, t)); komunikat.scrollIntoView({ block: 'nearest' }); } };
     async function wczytaj() { try { d = await api('wyprawy'); if (zywy) rysuj(); } catch (e) { pokaz(e.message); } }
@@ -63,12 +63,13 @@ export default {
         lista.length ? h('div.rzad', { style: 'margin:6px 0;flex-wrap:wrap' }, lista.map((l) => guzik(`${imie(l)} ✕`, rozkaz('wyprawa_zapros', { id: x.id, login: l, zabierz: 0 }, 'Skreślono z listy.')))) : h('p.maly-tekst', 'Nikogo jeszcze nie ma na liście. Gracze spoza listy nie wejdą na pokład.'),
         wolni.length ? h('div.rzad', kogo, guzik('Zabierz', rozkaz('wyprawa_zapros', () => ({ id: x.id, login: kogo.value, zabierz: 1 }), 'Na liście. Postać leci ze swoją kartą; kto jej nie ma, tworzy ją w kreatorze.'))) : null) : null;
       const racje = h('input', { type: 'number', min: 0, max: 9999, value: String(x.jedzenie), 'aria-label': 'Racje', style: 'width:80px' }), brak = 12 - zywi.length;
-      return h('section', { style: 'margin:18px 0' }, h('h3', x.tytul), h('p.maly-tekst', [STANY[x.stan] || x.stan, x.swiat, x.ma_planete ? `racje: ${x.jedzenie}, medpakiety na statku: ${x.medpakiety}` : ''].filter(Boolean).join(' · ')),
+      return h('section', { style: 'margin:18px 0' }, h('h3', x.tytul), h('p.maly-tekst', [STANY[x.stan] || x.stan, x.eskorta ? 'eskorta szturmowców' : '', x.swiat, x.ma_planete ? `racje: ${x.jedzenie}, medpakiety na statku: ${x.medpakiety}` : ''].filter(Boolean).join(' · ')),
         h('div.rzad', wejdz), sklad,
         x.zaloga.length ? h('table.tabela', h('thead', h('tr', h('th', 'Załoga'), h('th', 'Kto prowadzi'), h('th', 'Stan'))), h('tbody', x.zaloga.map(osoba))) : null,
         d.mg && x.ma_planete ? h('div.rzad', { style: 'margin-top:10px' }, racje, guzik('Ustaw racje', rozkaz('wyprawa_mg', () => ({ id: x.id, jedzenie: Number(racje.value) || 0 }), 'Racje zmienione.')),
-          brak > 0 ? guzik(`Zwerbuj ${brak} ${brak === 1 ? 'osobę' : brak < 5 ? 'osoby' : 'osób'}`, rozkaz('wyprawa_werbunek', async () => ({ id: x.id, zaloga: await zaloga(brak) }), 'Nowi są na pokładzie.')) : null,
+          brak > 0 ? guzik(`Zwerbuj ${brak} ${brak === 1 ? 'osobę' : brak < 5 ? 'osoby' : 'osób'}`, rozkaz('wyprawa_werbunek', async () => ({ id: x.id, zaloga: await zaloga(brak, x.eskorta) }), 'Nowi są na pokładzie.')) : null,
           x.stan === 'zamknieta' ? guzik('Wznów wyprawę', rozkaz('wyprawa_mg', { id: x.id, stan: 'otwarta' })) : guzik('Zakończ wyprawę', dwaKroki('Zakończyć?', rozkaz('wyprawa_mg', { id: x.id, stan: 'zamknieta' })))) : null,
+        d.mg && d.eskorta_baza && x.stan !== 'zamknieta' ? h('div.rzad', { style: 'margin-top:10px' }, guzik(x.eskorta ? 'Zamień szturmowców na poszukiwaczy' : 'Daj eskortę szturmowców (premium)', dwaKroki(x.ma_planete ? 'Wymienić wolnych kompanów?' : 'Zmienić załogę?', rozkaz('wyprawa_mg', async () => ({ id: x.id, eskorta: x.eskorta ? 0 : 1, zaloga: x.ma_planete ? await zaloga(12, !x.eskorta) : [] }), 'Załoga zmieniona.')))) : null,
         d.mg ? h('div', { style: 'margin-top:10px' }, guzik('Skasuj wyprawę', dwaKroki('Skasować na zawsze?', rozkaz('wyprawa_usun', { id: x.id }, 'Wyprawa skasowana.')), '.zly.maly'),
           x.ma_planete ? h('p.maly-tekst', 'Znikną planeta, kompani, ciała i sprzęt. Żywe postacie graczy zostają, razem z plecakami, i mogą lecieć na następną wyprawę.') : null) : null);
     }
@@ -77,8 +78,10 @@ export default {
       if (d.brak_bazy) { tresc.append(h('div.pusto', 'Wyprawy ruszą po wykonaniu SQL/hololink/072_wyprawy.sql.')); return; }
       tresc.append(h('p', 'Kurier zabiera niezależnych poszukiwaczy na planety, których nie ma na mapach. Statek jest bezpieczny, reszta nie. Kto zginie, zostaje na planecie razem ze sprzętem.'), h('h3', 'Twoja postać'), mojaPostac());
       if (d.mg) {
-        const nazwa = h('input', { maxlength: '80', placeholder: 'np. Trzecia wyprawa', id: 'nazwa-wyprawy' });
-        tresc.append(h('form.rzad', { onsubmit: (e) => { e.preventDefault(); rozkaz('wyprawa_nowa', { nazwa: nazwa.value.trim() }, 'Wyprawa założona. Teraz znajdź jej planetę.')(); } }, h('div.pole', { style: 'margin:0;flex:1;min-width:200px' }, h('label', { for: 'nazwa-wyprawy' }, 'Nowa wyprawa'), nazwa), h('button.przycisk.drugi', { type: 'submit' }, 'Załóż')));
+        const nazwa = h('input', { maxlength: '80', placeholder: 'np. Trzecia wyprawa', id: 'nazwa-wyprawy' }), eskorta = h('input', { type: 'checkbox', id: 'eskorta-wyprawy', disabled: !d.eskorta_baza });
+        tresc.append(h('form.rzad', { onsubmit: (e) => { e.preventDefault(); rozkaz('wyprawa_nowa', { nazwa: nazwa.value.trim(), eskorta: eskorta.checked ? 1 : 0 }, 'Wyprawa założona. Teraz znajdź jej planetę.')(); } }, h('div.pole', { style: 'margin:0;flex:1;min-width:200px' }, h('label', { for: 'nazwa-wyprawy' }, 'Nowa wyprawa'), nazwa), h('button.przycisk.drugi', { type: 'submit' }, 'Załóż')),
+          h('label', { for: 'eskorta-wyprawy', style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, eskorta, 'Eskorta szturmowców (premium): kompani ochraniają oficera Imperium i walczą u jego boku.'),
+          d.eskorta_baza ? null : h('p.maly-tekst', 'Eskorta ruszy po wykonaniu SQL/hololink/075_wyprawy_eskorta.sql.'));
       }
       tresc.append(...(d.wyprawy.length ? d.wyprawy.map(wyprawa) : [h('div.pusto', 'Żadna wyprawa teraz nie rusza.')]));
     }

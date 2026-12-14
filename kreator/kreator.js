@@ -335,6 +335,7 @@ function klatka(t) {
   ctx.fillStyle = '#0b0d10'; ctx.fillRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high'; if (tlo.complete && tlo.naturalWidth) ctx.drawImage(tlo, ox, oy, TLO.w * s, TLO.h * s);
   const n = stroj(), o = glowaO(), x = ox + TLO.x * s, y = oy + TLO.y * s, h = TLO.wzrost * s, kat = Math.PI / 2 + widok.kier * Math.PI / 4, dt = Math.min(0.1, (t - (widok.t || t)) / 1000); widok.t = t; let poza = widok.poza, czas = (t - widok.t0) / 1000;
   if (poza === 'stoi') { const z = P.zajecie(naPlynnie(n) && !P.ma(n, 'bezczynnosc') ? GESTY : n, false, czas, 1); if (z) { poza = z.poza; czas = z.t; } }
+  if (widok.obrot && naPlynnie(n)) { widok.cel = (widok.cel ?? widok.kat) + widok.obrot * dt * 2.6; kierZKata(widok.cel); }
   if (!chwyt) widok.kat += ((widok.cel ?? widok.kat) - widok.kat) * (1 - Math.exp(-dt * 11));
   if (wczytana(n, o) && naPlynnie(n)) {
     const z = plynny.ruchPozy(ruch, poza, czas, t / 1000); cienBohatera(x, y, h); plynny.rysuj(ctx, x, y, h, n, { ...o, z, kat: widok.kat, t: t / 1000, widokGlowy });
@@ -357,11 +358,18 @@ function kluczKlatki(n, o, tempo) {
 const obroc = (v) => { widok.cel = (Math.round((widok.cel ?? widok.kat) / (Math.PI / 4)) + v) * Math.PI / 4; kierZKata(widok.cel); };
 const kierZKata = (k) => { widok.kier = ((Math.round((k - Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8; };
 $('plynny').addEventListener('click', () => { widok.plynny = !widok.plynny; pokaz(); });
-document.querySelectorAll('[data-a="obrot"]').forEach((b) => b.addEventListener('click', () => obroc(Number(b.dataset.v))));
+// Model obraca się bez skoków: przycisk albo strzałka trzymane kręcą nim stale, krótkie kliknięcie to 15°. Rysowane klatki mają 8 kierunków.
+const obracaj = (v) => { if (!naPlynnie(stroj())) { obroc(v); return; } widok.obrot = v; widok.obrotT = performance.now(); };
+const stoj = () => { if (!widok.obrot) return; if (performance.now() - widok.obrotT < 160) { widok.cel = (widok.cel ?? widok.kat) + widok.obrot * Math.PI / 16; kierZKata(widok.cel); } widok.obrot = 0; };
+document.querySelectorAll('[data-a="obrot"]').forEach((b) => {
+  b.addEventListener('pointerdown', () => obracaj(Number(b.dataset.v))); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, stoj);
+  b.addEventListener('click', (z) => { if (!z.detail) { obracaj(Number(b.dataset.v)); stoj(); } });      // z klawiatury
+});
+addEventListener('keyup', (z) => { if (z.key === 'ArrowLeft' || z.key === 'ArrowRight') stoj(); }); addEventListener('blur', stoj);
 let chwyt = null; cv.addEventListener('pointerdown', (z) => { chwyt = { x: z.clientX }; cv.setPointerCapture(z.pointerId); });
 cv.addEventListener('pointermove', (z) => { if (!chwyt) return; widok.kat -= (z.clientX - chwyt.x) * 0.011; chwyt.x = z.clientX; widok.cel = widok.kat; kierZKata(widok.kat); });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (chwyt = null));
-addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.key === 'ArrowLeft') obroc(-1); if (z.key === 'ArrowRight') obroc(1); });
+addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.repeat) return; if (z.key === 'ArrowLeft') obracaj(-1); if (z.key === 'ArrowRight') obracaj(1); });
 
 await postac(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
   if (!jest) { for (const n of Object.keys(S)) if (S[n].model) delete S[n]; if (!S[w.gora] || !S[w.dol]) losujUbranie(); }

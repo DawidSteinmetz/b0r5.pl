@@ -17,6 +17,8 @@ export async function start(gotowe) {                    // gotowe(): wołane, g
 export function zamknij() { watek?.terminate(); cv?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); watek = S = cv = null; zamowione.clear(); }
 const para = (stroj) => { const [a, b] = stroj.split('+'); return b && M?.STROJE[rdzen(a)] && M.STROJE[rdzen(b)] ? [rdzen(a), rdzen(b)] : null; };
 export const umie = (stroj) => !!(S && para(stroj));
+// Strój z hełmem (szturmowiec): hełm jest częścią modelu, więc żadnej głowy nie trzeba.
+const zHelmem = (stroj) => { const p = para(stroj); return !!(p && M.STROJE[p[0]].helm); };
 // Czy strój można już narysować; brakujące siatki zamawia w wątku.
 export function gotowy(stroj) {
   const p = S && para(stroj); if (!p) return false; const brak = S.czesci(...p).filter((n) => !S.gotowa(n)), nowe = brak.filter((n) => !zamowione.has(n));
@@ -41,23 +43,26 @@ function glowa3d(o) {
   }
   return S.glowy3d.gotowa(n, obr) ? [n, obr, w.plansze.glowa ? 0 : 1.7] : null;      // ośmioro ludzi z pierwszej planszy malowano na wprost, bez pochylenia, więc siedzą wyżej
 }
-export const glowaGotowa = (o) => !!glowa3d(o);
-// Rysuje postać: (x, y) stopy, h: wysokość stojącego w px. o: { z: poza z ruchPozy, kat, glowa, wariant, skora, t, widokGlowy }.
+export const glowaGotowa = (o, stroj) => !!(stroj && zHelmem(stroj)) || !!glowa3d(o);
+// Rysuje postać: (x, y) stopy, h: wysokość stojącego w px. o: { z: poza z ruchPozy, kat, glowa, wariant, skora, t, widokGlowy,
+// gestosc: ile px ekranu ma jeden px rysunku (scena powiększona zoomem), żeby model był ostry, a nie rozciągnięty }.
 export function rysuj(g, x, y, h, stroj, o) {
-  const [gora, dol] = para(stroj), s = h / 96, w = Math.ceil(W * s), H = Math.ceil((GORA + DOL) * s), sy = Math.round(GORA * s); if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
-  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, skora: skoraGlowy(o) }, X = Math.round(x - w / 2), Y = Math.round(y - sy), kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w, H), gl3 = glowa3d(o);
+  const [gora, dol] = para(stroj), q0 = o.gestosc || 1, s = h / 96 * q0, w = Math.ceil(W * s), H = Math.ceil((GORA + DOL) * s), sy = Math.round(GORA * s), helm = zHelmem(stroj); if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
+  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
+  if (helm) { S.postac([0, 0, w, H], a); kopia(); return; }
   if (gl3) { S.postac([0, 0, w, H], { ...a, glowa3d: gl3 }); kopia(); return; }
   const glowa = (bezSzyi) => {                           // zastępczo głowa malowana, ma 8 kierunków: przy obrocie nowy widok przenika się ze starym
     const v = o.widokGlowy || {}, zl = (k) => Math.atan2(Math.sin(k), Math.cos(k)), cel = Math.round(m.kat / (Math.PI / 4)) * Math.PI / 4;
     if (v.kat === undefined) v.kat = cel; else if (!bezSzyi && Math.abs(zl(m.kat - v.kat)) > 0.46) { v.byl = v.kat; v.od = o.t; v.kat = cel; }
-    const q = v.byl === undefined ? 1 : Math.min(1, Math.max(0, (o.t - v.od) / 0.14)), je = (kat) => P.rysujGlowe(g, x + m.x, y + m.y, PROMIEN * s, o.glowa, { kat, obrot: m.przechyl, wariant: o.wariant, skora: o.skora, t: o.t, bezSzyi });
+    const q = v.byl === undefined ? 1 : Math.min(1, Math.max(0, (o.t - v.od) / 0.14)), je = (kat) => P.rysujGlowe(g, x + m.x / q0, y + m.y / q0, PROMIEN * s / q0, o.glowa, { kat, obrot: m.przechyl, wariant: o.wariant, skora: o.skora, t: o.t, bezSzyi });
     if (q < 1) je(v.byl); else v.byl = undefined; g.save(); g.globalAlpha *= q; je(v.kat); g.restore();
   };
   glowa(false); S.postac([0, 0, w, H], a); kopia(); glowa(true); S.postac([0, 0, w, H], { ...a, przed: m.z + 4 }); kopia();      // na końcu ręce i broń, które są przed twarzą
 }
 // Poza na chwilę t z płynnym przejściem, gdy zmienia się czynność. st: pamięć jednej postaci.
-export function ruchPozy(st, poza, czas, t) {
-  if (st.poza !== poza) { st.z0 = st.z; st.od = t; st.poza = poza; }
-  let z = M.ruch(poza, poza, czas); const q = (t - st.od) / 0.4; if (st.z0 && q < 1) z = M.przejscie(st.z0, z, q * q * (3 - 2 * q)); st.z = z; return z;
+// dol, czasDol: nogi z innej czynności (np. marsz), gdy ręce robią swoje. szybko: czas przejścia w s.
+export function ruchPozy(st, poza, czas, t, { dol = poza, czasDol = czas, szybko = 0.4, pusteRece = false } = {}) {
+  const n = `${poza}|${dol}`; if (st.poza !== n) { st.z0 = st.z; st.od = t; st.poza = n; }
+  let z = M.ruch(dol, poza, czas, czasDol, dol === poza ? czas : t); if (pusteRece) delete z.bron; const q = (t - st.od) / szybko; if (st.z0 && q < 1) z = M.przejscie(st.z0, z, q * q * (3 - 2 * q)); st.z = z; return z;
 }
 export const KROK_S = () => M.KROK_S;

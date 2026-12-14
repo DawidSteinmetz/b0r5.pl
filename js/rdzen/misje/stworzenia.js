@@ -79,7 +79,7 @@ globalThis.STWORZENIA = (() => {
   function krokGrupy(g, c, dt) {
     g.t -= dt; const naj = Math.min(...g.lista.map((m) => Math.hypot(m.x - c.x, m.y - c.y))), drap = g.gat.kl === 'drapieznik';
     if (g.stan === 'spokoj' && c.zywy && naj < (drap ? 30 : 34)) {
-      const czuje = g.lista.some((m) => { const d = Math.hypot(m.x - c.x, m.y - c.y); return d < c.halas || (d < (drap ? 28 : 34) && D.swiat.widac(m.x, m.y)); });
+      const czuje = g.lista.some((m) => { const d = Math.hypot(m.x - c.x, m.y - c.y); return d < c.halas || (d < (drap ? 28 : 34) * (c.widok ?? 1) && D.swiat.widac(m.x, m.y)); });
       if (czuje) { g.stan = 'czujna'; g.t = drap ? 1.4 : 0.6; D.swiat.warknal(g); }
     }
     if (g.stan === 'czujna' && g.t <= 0) { g.stan = drap ? 'walka' : 'ucieka'; g.t = drap ? 30 : 7; }

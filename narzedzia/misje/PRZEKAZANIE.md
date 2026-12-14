@@ -13,7 +13,7 @@ Niewypchnięta na GitHuba i niescalona z `main`. Projekt i ustalenia autora: `PR
 | Ma | postać, sprzęt, magazynki, złoża i kompan na serwerze | lot i lądowanie, skradanie, lornetka, trzy zachowania zwierząt, łączenie kryształów, ulepszenia z łupu, dotyk |
 | Sprawdzone | klient na atrapie `atrapa_proba.js`; PHP i SQL nieuruchomione | w przeglądarce, nie na telefonie |
 
-Zalecenie: zostawić etap 2 jako podstawę, przenieść do niego lot, skradanie, ulepszenia i dotyk z `misje/misja.js`, potem usunąć `misje/`.
+Zalecenie: zostawić etap 2 jako podstawę, przenieść do niego lot, ulepszenia i dotyk (skradanie już przeniesione, klawisz C) z `misje/misja.js`, potem usunąć `misje/`.
 Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 
 ## Zrobione i zamknięte
@@ -35,6 +35,6 @@ Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 ## Zasady pracy
 
 - Commit po każdej zmianie, push za zgodą. Każdą zmianę nałożyć też na `D:\b0rs.pl` (`git merge-file`, są tam cudze niezapisane zmiany: `gm/mg.js`, `js/system.js`, `sw.js`).
-- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-421`).
+- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-422`).
 - Ziarna, nazwy ani tajemnicy planety nie wpisywać do repozytorium, jest publiczne.
 - Próby: serwer „kreator” (port 8796) pokazuje pliki z `D:\b0rs.pl`, nie z worktree.

@@ -52,6 +52,7 @@ function statek() {
     Object.keys(z.lup).length ? el('p', { class: 'op' }, 'Z polowania: ' + Object.entries(z.lup).map(([n, i]) => `${n} × ${i}`).join(', ')) : null);
 }
 function upadek() {
+  if (ja.lezy) return;
   const k = Math.ceil(Math.random() * 100) + ja.krytyczne * 25;
   if (k <= 80) { ja.krytyczne++; ja.lezy = 4; ja.rany = 0; wiesc('Padasz nieprzytomny. Rana krytyczna: każda następna jest groźniejsza, wracaj na statek.', 8000); return; }
   ja.martwy = true; ja.lezy = 1e9; z.ciala.push({ x: ja.x, y: ja.y, imie: karta.imie || 'Poszukiwacz', plecak: ja.plecak.splice(0), lup: ja.lup.splice(0) }); zapisz();

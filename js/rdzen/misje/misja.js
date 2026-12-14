@@ -121,11 +121,12 @@ globalThis.MISJA = (() => {
     plansza(tytul, wstep, `<div id="mKompani">${stan.zaloga.map((z, i) => { const o = OSOBY.opisOsoby(z.karta); return `<button type="button" data-a="kompan" data-i="${i}"><b>${z.imie || z.karta.imie}</b><span>${o.kim}</span><small>${o.umie}</small></button>`; }).join('')}</div>`);
   }
   async function kompan(i) {
-    const z = stan.zaloga[i]; if (!z) return;
+    const z = stan.zaloga[i], pierwsza = !!EKRANY.st.wybor; if (!z) return;
     if (stan.wyprawa) {
-      try { await ZAPIS.oproznij(); const d = await ZAPIS.pytaj('wyprawa_przejmij', { id: stan.wyprawa, kompan: z.id }); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat); wejdz(osoba(d.postac)); }
+      try { await ZAPIS.oproznij(); const d = await ZAPIS.pytaj('wyprawa_przejmij', { id: stan.wyprawa, kompan: z.id }); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat, d.postac.id); wejdz(osoba(d.postac)); }
       catch (e) { plansza('Nie udało się', `<p>${e.message}</p>`, '<button type="button" data-a="odNowa">Wczytaj od nowa</button>'); return; }
     } else { stan.zaloga.splice(i, 1); const p = osoba(z); SPRZET.wydaj(p); wejdz(p); }
+    if (pierwsza) { EKRANY.st.wybor = false; prom(); mow(`${stan.postac.imie}, witaj na pokładzie. Weź z szafek, co trzeba, i po kryształy.`); return; }
     mow(`${stan.postac.imie}, teraz twoja kolej. Ciało jest zaznaczone na mapie, razem z całym sprzętem.`);
   }
 
@@ -509,9 +510,9 @@ globalThis.MISJA = (() => {
   }
   // ---------- Świat z serwera ----------
   const czystaRzecz = (l) => doRzeczy(l || []);
-  function przyjmijSwiat(s) {                              // złoża, ciała, szafki i załoga; moja postać idzie osobno
+  function przyjmijSwiat(s, ja = stan.postac?.id) {                              // złoża, ciała, szafki i załoga; moja postać idzie osobno
     if (s.sx !== undefined && stan.postac && Math.hypot(s.sx - ladownik.x, s.sy - ladownik.y) > 5) statekZmienil(s.sx, s.sy);
-    stan.jedzenie = s.jedzenie; stan.medpakiety = s.medpakiety; stan.wydobyte = Object.fromEntries(s.zloza); stan.szafki = czystaRzecz(s.szafki); stan.ziemia = czystaRzecz(s.ziemia); stan.zaloga = s.ekipa.filter((z) => z.kompan); stan.inni = s.ekipa.filter((z) => !z.kompan && z.id !== stan.postac?.id);
+    stan.jedzenie = s.jedzenie; stan.medpakiety = s.medpakiety; stan.wydobyte = Object.fromEntries(s.zloza); stan.szafki = czystaRzecz(s.szafki); stan.ziemia = czystaRzecz(s.ziemia); stan.zaloga = s.ekipa.filter((z) => z.kompan); stan.inni = s.ekipa.filter((z) => !z.kompan && z.id !== ja);
     stan.zmarli = s.ciala.filter((c) => c.mx !== undefined).map((c) => { const byl = stan.zmarli.find((q) => q.id === c.id); return { id: c.id, x: c.mx, y: c.my, t: byl?.t ?? -1e9, postac: osoba(c) }; });
     stan.zloza.clear(); if (pierwsze) pierwsze.ile = 3 - (stan.wydobyte.pierwsze || 0); for (const kl of [...stan.znane.keys()]) { const z = zlozePoKluczu(kl); if (z && z.ile > 0) stan.znane.set(kl, z); else stan.znane.delete(kl); } if (stan.panel) odswiez();
   }
@@ -548,8 +549,8 @@ globalThis.MISJA = (() => {
   async function wyprawa(id) {                             // wyprawa z gry: świat i postać z serwera
     stan.wyprawa = id; document.body.classList.add('misja'); await moduly(); let d = await ZAPIS.wejscie(id);
     if (d.bez_planety) { const m = szukajPlanety(); if (!m) throw new Error('Nie udało się znaleźć lądowiska. Odśwież stronę.'); const przes = zegar.przes + ((0.34 - fazaDnia(m[0])) % 1 + 1) % 1 * P.doba * 60; await ZAPIS.pytaj('wyprawa_ladowisko', { id, ziarno: S, x: m[0], y: m[1], nazwa: P.nazwa, przes, zaloga: d.wyprawa.eskorta ? OSOBY.zalogaSzturmowcow(12) : OSOBY.losowaZaloga(12) }); d = await ZAPIS.wejscie(id); }
-    przygotuj(d.wyprawa.ziarno >>> 0); ustawScene(d.wyprawa.lx, d.wyprawa.ly, d.wyprawa.przes); if (d.swiat.sx !== undefined) statekNa(d.swiat.sx, d.swiat.sy); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat); zNotatek(); ruszaj();
-    if (!d.postac) { stan.koniec = true; if (EKRANY.smierc(null)) { EKRANY.rusz(); return; } wybierzKompana('Twoja postać nie żyje', '<p>Dalej prowadzisz jednego z kompanów.</p>'); return; }
+    przygotuj(d.wyprawa.ziarno >>> 0); ustawScene(d.wyprawa.lx, d.wyprawa.ly, d.wyprawa.przes); if (d.swiat.sx !== undefined) statekNa(d.swiat.sx, d.swiat.sy); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat, d.postac?.id); zNotatek(); ruszaj();
+    if (!d.postac) { stan.koniec = true; if (EKRANY.smierc(null, !!d.wybor)) { EKRANY.rusz(); return; } wybierzKompana(d.wybor ? 'Kim lecisz?' : 'Twoja postać nie żyje', '<p>Dalej prowadzisz jednego z kompanów.</p>'); return; }
     const nowa = d.postac.mx === undefined; wejdz(osoba(d.postac), d.postac.mx, d.postac.my); if (stan.postac.rany >= prog()) stan.postac.rany = prog() - 1; if (Math.hypot(gracz.x - stan.baza[0], gracz.y - stan.baza[1]) > 1500) mapaReset(gracz.x, gracz.y); if (!nowa && (maOboz() ? daleko() : odl(ladownik, gracz) > 1500 && Math.hypot(ladownik.x - stan.baza[0], ladownik.y - stan.baza[1]) > 5)) rozbijOboz(); if (nowa) prom();
     mow(nowa ? `${stan.postac.imie}, witaj na pokładzie. Weź z szafek, co trzeba, i po kryształy.` : 'Wracamy do pracy. Wszystko jest tak, jak zostało.'); zapis(WSTEP);
   }

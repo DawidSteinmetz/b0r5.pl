@@ -4,7 +4,7 @@
 //   GET  api/?a=wyprawy                                             lista wypraw i moja postać (bez ziaren planet)
 //   POST api/?a=wyprawa_postac {karta, wyglad}                      postać z kreatora (kreator/kreator.js)
 //   POST api/?a=wyprawa_wejscie {id}                                wejście na pokład: świat wyprawy i moja postać
-//   POST api/?a=wyprawa_przejmij {id, kompan}                       po śmierci: kompan, którego prowadzę dalej
+//   POST api/?a=wyprawa_przejmij {id, kompan}                       po śmierci: kompan, którego prowadzę dalej; MG bez postaci także bez śmierci
 //   POST api/?a=wyprawa_zapis {postac, zeton, w, x, y, rany, pelny?, zdarzenia: [[nr, typ, dane], …]}
 //   POST api/?a=wyprawa_nowa {nazwa}                                (MG) nowa wyprawa
 //   POST api/?a=wyprawa_mg {id, stan?, jedzenie?}                   (MG) otwarcie, zamknięcie, racje
@@ -292,7 +292,8 @@ function wyprawa_odpowiedz_wejscia(array $u, int $id): never
         polaczenie_bazy()->prepare('UPDATE wyprawy_postacie SET zeton=? WHERE id=?')->execute([$zeton, $p['id']]);
         $o += ['postac' => wyprawa_postac_widok($p, $R), 'zeton' => $zeton, 'ostatnie' => (int) $p['ostatnie']];
     }
-    odpowiedz($o);                                         // bez pola postac: moja zginęła, pora przejąć kompana
+    else $o['wybor'] = !wyprawa_zaloba((string) $u['login'], $id);      // prawda: MG bez postaci wybiera, kim leci
+    odpowiedz($o);                                         // bez pola postac: moja zginęła albo jej nie było, pora wybrać kompana
 }
 
 // Czy to konto straciło postać na tej wyprawie: wtedy dalej gra się kompanem, a nie nową postacią.
@@ -313,6 +314,24 @@ function wyprawa_zaproszeni(array $ids): array                // [wyprawa => [lo
     return $l;
 }
 
+// Karta konta w formacie wypraw: [karta albo null, wygląd, czemu karty nie da się zabrać albo null].
+function wyprawa_karta_konta(array $konto): array
+{
+    $karta = eote_gracz_odczytaj((string) $konto['id']);
+    if ($karta === null) return [null, [], null];
+    if (trim((string) ($karta['imie'] ?? '')) === '') $karta['imie'] = trim((string) ($konto['postac'] ?? '')) ?: (string) $konto['login'];
+    $k = wyprawa_karta($karta, true);
+    $powod = $k ? null : (isset(WYPRAWY_GATUNKI[$karta['gatunek'] ?? '']) ? 'Karty tej postaci nie da się zabrać: brakuje w niej kariery albo umiejętności. Uzupełnij ją w konsoli MG.'
+        : 'Na wyprawy latają na razie ludzie, Bithowie, Bothanie, Rodianie, Trandoshanie i Twi\'lekowie. Gatunek tej postaci nie ma jeszcze wyglądu na planecie.');
+    return [$k, wyprawa_wyglad(is_array($karta['awatar'] ?? null) ? $karta['awatar'] : []), $powod];
+}
+
+function wyprawa_nowa_postac(PDO $db, string $login, array $k, array $wyglad): void
+{
+    $db->prepare('INSERT INTO wyprawy_postacie (login, imie, karta, wyglad, plecak, utworzono_utc, zapisano_utc) VALUES (?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())')
+        ->execute([$login, $k['imie'], json_encode($k, JSON_UNESCAPED_UNICODE), json_encode($wyglad), json_encode(WYPRAWY_PLECAK)]);
+}
+
 // MG wpisuje konto na listę albo je skreśla. Wpisane konto z kartą dostaje od razu postać na wyprawy, taką jak w karcie.
 // Bez karty: zostaje na liście i samo tworzy postać w kreatorze.
 function wyprawa_zapros(array $u, array $we, int $id): never
@@ -328,12 +347,9 @@ function wyprawa_zapros(array $u, array $we, int $id): never
         polaczenie_bazy()->prepare('DELETE FROM wyprawy_zaproszeni WHERE wyprawa_id=? AND login=?')->execute([$id, $login]);
         odpowiedz(['ok' => true]);
     }
-    $karta = eote_gracz_odczytaj((string) $konto['id']);
-    if ($karta !== null && trim((string) ($karta['imie'] ?? '')) === '') $karta['imie'] = trim((string) ($konto['postac'] ?? '')) ?: $login;
-    $k = $karta === null ? null : wyprawa_karta($karta, true);
-    if ($karta !== null && !$k) blad(isset(WYPRAWY_GATUNKI[$karta['gatunek'] ?? '']) ? 'Karty tej postaci nie da się zabrać: brakuje w niej kariery albo umiejętności. Uzupełnij ją w konsoli MG.'
-        : 'Na wyprawy latają na razie ludzie, Bithowie, Bothanie, Rodianie, Trandoshanie i Twi\'lekowie. Gatunek tej postaci nie ma jeszcze wyglądu na planecie.', 409);
-    $odp = wyprawa_transakcja(function (PDO $db) use ($u, $id, $login, $k, $karta): array {
+    [$k, $wyglad, $powod] = wyprawa_karta_konta($konto);
+    if ($powod !== null) blad($powod, 409);
+    $odp = wyprawa_transakcja(function (PDO $db) use ($u, $id, $login, $k, $wyglad): array {
         wyprawa_wiersz($id, $u, true);
         $p = wyprawa_moja($login, true);
         if ($p && $p['wyprawa_id'] !== null && (int) $p['wyprawa_id'] !== $id) {
@@ -343,11 +359,8 @@ function wyprawa_zapros(array $u, array $we, int $id): never
             blad($p['imie'] . ' jest na wyprawie „' . $inna['nazwa'] . '”' . ($inna['stan'] === 'zamknieta' ? ', już zakończonej. Skasuj ją, a postać będzie wolna.' : '.'), 409);
         }
         if ($k && (!$p || $p['wyprawa_id'] === null) && !(!$p && wyprawa_zaloba($login, $id))) {
-            $j = json_encode($k, JSON_UNESCAPED_UNICODE);
-            $g = json_encode(wyprawa_wyglad(is_array($karta['awatar'] ?? null) ? $karta['awatar'] : []));
-            if ($p) $db->prepare('UPDATE wyprawy_postacie SET imie=?, karta=?, wyglad=?, zapisano_utc=UTC_TIMESTAMP() WHERE id=?')->execute([$k['imie'], $j, $g, $p['id']]);
-            else $db->prepare('INSERT INTO wyprawy_postacie (login, imie, karta, wyglad, plecak, utworzono_utc, zapisano_utc) VALUES (?,?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP())')
-                ->execute([$login, $k['imie'], $j, $g, json_encode(WYPRAWY_PLECAK)]);
+            if ($p) $db->prepare('UPDATE wyprawy_postacie SET imie=?, karta=?, wyglad=?, zapisano_utc=UTC_TIMESTAMP() WHERE id=?')->execute([$k['imie'], json_encode($k, JSON_UNESCAPED_UNICODE), json_encode($wyglad), $p['id']]);
+            else wyprawa_nowa_postac($db, $login, $k, $wyglad);
         }
         $db->prepare('INSERT IGNORE INTO wyprawy_zaproszeni (wyprawa_id, login, dodano_utc) VALUES (?,?,UTC_TIMESTAMP())')->execute([$id, $login]);
         return ['ok' => true, 'bez_karty' => !$k && !$p];
@@ -379,13 +392,21 @@ function wyprawa_wejscie(array $u, int $id): never
     $login = (string) $u['login'];
     $w = wyprawa_wiersz($id, $u);
     if ($w['ziarno'] === null) odpowiedz(['wyprawa' => ['id' => $id, 'tytul' => $w['nazwa'], 'eskorta' => !empty($w['eskorta'])], 'mg' => true, 'bez_planety' => true]);      // tu dochodzi tylko MG
-    wyprawa_transakcja(function (PDO $db) use ($u, $login, $id) {
+    $mg = ($u['rola'] ?? '') === 'mg';
+    $naLiscie = in_array($login, wyprawa_zaproszeni([$id])[$id] ?? [], true);
+    [$k, $wyglad, $powod] = $naLiscie && !wyprawa_moja($login) ? wyprawa_karta_konta($u) : [null, [], null];      // karta powstała po wpisaniu na listę
+    wyprawa_transakcja(function (PDO $db) use ($u, $login, $id, $mg, $naLiscie, $k, $wyglad, $powod) {
         $w = wyprawa_wiersz($id, $u, true);
         $p = wyprawa_moja($login, true);
-        if (!$p) { if (wyprawa_zaloba($login, $id)) return; blad('Najpierw stwórz postać w kreatorze.', 409); }
+        if (!$p) {
+            if (wyprawa_zaloba($login, $id)) return;
+            if ($k) { wyprawa_nowa_postac($db, $login, $k, $wyglad); $p = wyprawa_moja($login, true); }
+            elseif ($mg) return;                           // MG bez własnej postaci wybiera kompana (wyprawa_przejmij)
+            else blad(!$naLiscie ? 'O składzie wyprawy decyduje MG. Nie ma cię na liście.' : ($powod ?? 'Najpierw stwórz postać w kreatorze.'), $naLiscie ? 409 : 403);
+        }
         if ((int) $p['wyprawa_id'] === $id) return;
         if ($p['wyprawa_id'] !== null) blad('Twoja postać jest na innej wyprawie.', 409);
-        if (($u['rola'] ?? '') !== 'mg' && !in_array($login, wyprawa_zaproszeni([$id])[$id] ?? [], true)) blad('O składzie wyprawy decyduje MG. Nie ma cię na liście.', 403);
+        if (!$mg && !$naLiscie) blad('O składzie wyprawy decyduje MG. Nie ma cię na liście.', 403);
         // Gracz zajmuje miejsce kompana. Miejsca po zmarłych zostają puste do punktu kontrolnego.
         $q = $db->prepare("SELECT id FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NULL AND stan='zywa' ORDER BY id DESC LIMIT 1");
         $q->execute([$id]);
@@ -405,7 +426,7 @@ function wyprawa_przejmij(array $u, int $id, int $kompan): never
     wyprawa_transakcja(function (PDO $db) use ($u, $login, $id, $kompan) {
         $w = wyprawa_wiersz($id, $u, true);
         if (wyprawa_moja($login)) blad('Masz już żywą postać.', 409);
-        if (!wyprawa_zaloba($login, $id)) blad('Najpierw stwórz postać w kreatorze.', 409);
+        if (($u['rola'] ?? '') !== 'mg' && !wyprawa_zaloba($login, $id)) blad('Najpierw stwórz postać w kreatorze.', 409);
         $q = $db->prepare("UPDATE wyprawy_postacie SET login=?, x=NULL, y=NULL, zapisano_utc=UTC_TIMESTAMP() WHERE id=? AND wyprawa_id=? AND login IS NULL AND stan='zywa'");
         $q->execute([$login, $kompan, $id]);
         if (!$q->rowCount()) blad('Tego kompana prowadzi już ktoś inny.', 409);

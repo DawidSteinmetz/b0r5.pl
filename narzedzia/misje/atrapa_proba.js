@@ -31,7 +31,7 @@
   }
   const pusta = (id) => { const c = B.p.find((x) => x.id === id); if (!B.r.some((q) => q.p === id) && !c.plecak.krysztaly.length) c.stan = 'pusta'; };
   function api(a, d) {
-    if (a === 'wyprawa_wejscie') { if (B.w.ziarno == null) return { wyprawa: { id: 1 }, mg: true, bez_planety: true }; if (!moja() && !B.p.some((p) => p.login)) { const k = B.p.findLast((p) => !p.login); B.p = B.p.filter((p) => p !== k); const p = { ...k, id: 100, login: 'ja' }; B.p.push(p); wydaj(p); } return wejscie(); }
+    if (a === 'wyprawa_wejscie') { if (B.w.ziarno == null) return { wyprawa: { id: 1 }, mg: true, bez_planety: true }; if (window.BEZ_POSTACI && !moja()) return { ...wejscie(), wybor: true }; if (!moja() && !B.p.some((p) => p.login)) { const k = B.p.findLast((p) => !p.login); B.p = B.p.filter((p) => p !== k); const p = { ...k, id: 100, login: 'ja' }; B.p.push(p); wydaj(p); } return wejscie(); }
     if (a === 'wyprawa_ladowisko') { Object.assign(B.w, { ziarno: d.ziarno, x: d.x, y: d.y, przes: d.przes }); d.zaloga.forEach((z, i) => B.p.push({ id: i + 1, login: '', karta: z.karta, wyglad: z.wyglad, stan: 'zywa', rany: 0, krytyczne: 0, plecak: PUSTY(), ostatnie: 0 })); for (const q of SPRZET.szafkiDemo()) { const { mag, ...x } = q; B.r.push({ ...x, m: 'szafka', p: 0, w: 0 }); if (mag) B.r.push({ ...mag, m: 'szafka', p: 0, w: q.r }); } return { ok: true }; }
     if (a === 'wyprawa_przejmij') { const p = B.p.find((x) => x.id === d.kompan); if (p.login) odm('Tego kompana prowadzi już ktoś inny.', 409); p.login = 'ja'; wydaj(p); return wejscie(); }
     const p = B.p.find((x) => x.id === d.postac); if (p.zeton !== d.zeton) odm('Ta postać jest otwarta w innej karcie. Tu nic się już nie zapisze.', 409); const odrz = [];

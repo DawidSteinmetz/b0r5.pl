@@ -55,6 +55,8 @@ export default {
       else if (bylem) wejdz = wejscie(x, 'Przejmij kompana');
       else if (!x.zaproszony && !d.mg) wejdz = h('p.maly-tekst', 'O składzie wyprawy decyduje MG. Nie ma cię na liście.');
       else if (d.moja) wejdz = kompani ? wejscie(x, 'Dołącz do wyprawy') : h('p.maly-tekst', 'Na statku nie ma wolnych miejsc.');
+      else if (x.zaproszony) wejdz = wejscie(x, 'Dołącz do wyprawy');      // bez karty serwer odeśle do kreatora
+      else if (d.mg && kompani) wejdz = [wejscie(x, 'Wejdź jako kompan'), h('p.maly-tekst', 'Nie masz własnej postaci na wyprawy, więc wybierzesz kogoś z załogi. Zabrani gracze wchodzą ze swoich kont.')];
       const osoba = (o) => h('tr', h('td', o.moja ? h('b', o.imie) : o.imie, h('div.maly-tekst', kim(o))), h('td', o.kompan ? 'kompan' : o.moja ? 'ty' : o.gracz ? `gracz (${o.gracz})` : 'gracz'), h('td', zdrowie(o)));
       // MG: kto leci. Bierze każde konto, także doświadczoną postać z własną kartą.
       const imie = (l) => { const k = (d.konta || []).find((q) => q.login === l); return k?.postac ? `${k.postac} (${l})` : l; }, lista = x.zaproszeni || [], wolni = (d.konta || []).filter((k) => !lista.includes(k.login));

@@ -28,7 +28,8 @@ globalThis.PANEL = (() => {
       <h5>Stojak do ładowania</h5><div class="torba dwie">${st.map((q) => guzik('wez', { r: q.r }, `${pasek(q)}<span>${krotko(q)}<small>${SPRZET.stopien(q) >= 4 && SPRZET.energia(q) >= SPRZET.opis(q).poj ? 'naładowany' : `jeszcze ${Math.ceil((1 - SPRZET.energia(q) / SPRZET.opis(q).poj) * SPRZET.opis(q).h * 60)} min`}</small></span>`)).join('')}
       ${st.length < SPRZET.STOJAK ? guzik('stojak', {}, `<span>${mag ? 'Włóż tu wybrany magazynek' : 'Wolne miejsce: wybierz magazynek z plecaka'}<small>wolnych miejsc: ${SPRZET.STOJAK - st.length}</small></span>`, !mag, mag ? 'moze' : '') : ''}</div>
       <h5>Kurier</h5><div class="torba dwie">${guzik('opatrz', {}, `<span>${s.jedzenie > 0 ? 'Opatrz rany' : 'Opatrz rany do połowy'}<small>${s.jedzenie > 0 ? `zużywa rację, zostało: ${s.jedzenie}` : 'racje się skończyły'}</small></span>`, !p.rany && !p.krytyczne)}
-      ${guzik('racje', {}, `<span>Oddaj wybrany kryształ za racje<small>${kr ? `${opisKr(kr)}: ${kr.j * 2} racje` : 'najpierw wybierz kryształ'}</small></span>`, !kr, kr ? 'moze' : '')}</div>`;
+      ${guzik('racje', {}, `<span>Oddaj wybrany kryształ za racje<small>${kr ? `${opisKr(kr)}: ${kr.j * 2} racje` : 'najpierw wybierz kryształ'}</small></span>`, !kr, kr ? 'moze' : '')}
+      ${s.wyprawa ? '' : guzik('odlec', {}, '<span>Leć w inne miejsce<small>statek startuje, lądowisko wybierasz z powietrza</small></span>')}</div>`;
   }
   function pokaz() {
     const s = M(), p = s.postac, e = el('mPlecak'); e.hidden = !s.panel || !p; if (e.hidden) return; const { kr, wz, mag } = wybrana(), stol = MISJA.przyPromie(), y = e.scrollTop, W = MISJA.WZMOCNIENIA, w = s.wybrany;

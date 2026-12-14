@@ -10,10 +10,12 @@ Niewypchnięta na GitHuba i niescalona z `main`. Projekt i ustalenia autora: `PR
 | Wejście | aplikacja „Wyprawa” (`js/aplikacje/wyprawa.js`), strona planety z `?misja=1` | `misje/index.html` |
 | Planeta | prawdziwy silnik planet | próbny teren z szumu |
 | Zapis | `api/wyprawy.php`, `SQL/hololink/072_wyprawy.sql` | tylko przeglądarka |
-| Ma | postać, sprzęt, magazynki, złoża i kompan na serwerze | lot i lądowanie, skradanie, lornetka, trzy zachowania zwierząt, łączenie kryształów, ulepszenia z łupu, dotyk |
+| Ma | postać, sprzęt, magazynki, złoża i kompan na serwerze | skradanie, lornetka, trzy zachowania zwierząt, łączenie kryształów, ulepszenia z łupu, dotyk |
 | Sprawdzone | klient na atrapie `atrapa_proba.js`; PHP i SQL nieuruchomione | w przeglądarce, nie na telefonie |
 
-Zalecenie: zostawić etap 2 jako podstawę, przenieść do niego lot, ulepszenia i dotyk (skradanie już przeniesione, klawisz C) z `misje/misja.js`, potem usunąć `misje/`.
+Zalecenie: zostawić etap 2 jako podstawę, przenieść do niego ulepszenia i dotyk (skradanie i lot już przeniesione) z `misje/misja.js`, potem usunąć `misje/`.
+
+Lot w etapie 2: `js/rdzen/misje/lot.js`, przycisk „Leć w inne miejsce” na statku. Tylko w demie. Na wspólną wyprawę trzeba jeszcze: zdarzenie `lot` w `api/wyprawy.php` (nowe `lad_x`, `lad_y`, z osobnym zapisem pierwszego lądowiska, bo od niego liczy się pierwsze złoże i puste pole 260 m: `stan.baza`), nowe miejsce statku w odpowiedzi dla reszty oraz decyzja autora, co z graczami, którzy zostali na ziemi.
 Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 
 ## Zrobione i zamknięte
@@ -35,6 +37,6 @@ Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 ## Zasady pracy
 
 - Commit po każdej zmianie, push za zgodą. Każdą zmianę nałożyć też na `D:\b0rs.pl` (`git merge-file`, są tam cudze niezapisane zmiany: `gm/mg.js`, `js/system.js`, `sw.js`).
-- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-424`).
+- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-425`).
 - Ziarna, nazwy ani tajemnicy planety nie wpisywać do repozytorium, jest publiczne.
 - Próby: serwer „kreator” (port 8796) pokazuje pliki z `D:\b0rs.pl`, nie z worktree.

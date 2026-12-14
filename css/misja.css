@@ -37,3 +37,6 @@ body.misja #komunikat { top: 168px; }
   #mPasek { left: auto; right: 10px; transform: none; display: grid; grid-template-columns: 1fr 1fr; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); } #mStan { left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: 190px; }
   #mLog { left: 10px; right: auto; bottom: 120px; text-align: left; width: 55vw; } #mUzyj { left: 10px; transform: none; bottom: 225px; } #mPlecak .kol { grid-template-columns: 1fr; gap: 6px; }
 }
+
+/* Lot statkiem: zostaje stan postaci, reszta przycisków znika do lądowania. */
+body.lot #mPasek, body.lot #mUzyj { display: none; }

@@ -1,6 +1,6 @@
 'use strict';
 // Horyzont wypraw (narzedzia/misje/PROJEKT.md 4): panorama z oczu postaci liczona z prawdziwego terenu, z krzywizną planety.
-// Pas u góry ekranu to obręcz wokół gracza: pokazuje stronę, w którą patrzy postać, w ośmiu pozycjach co 45°. Lornetka rysuje
+// Pas u góry ekranu to obręcz wokół gracza: pokazuje stronę, w którą patrzy postać, i obraca się za nią płynnie. Lornetka rysuje
 // wąski wycinek na cały ekran. Obraz powstaje kolumnami po kilka milisekund na klatkę.
 globalThis.HORYZONT = (() => {
   const RAD = Math.PI / 180, POLNOC = -135 * RAD;          // kierunek świata, który na ekranie wypada w górę
@@ -13,11 +13,11 @@ globalThis.HORYZONT = (() => {
   }
 
   // Jedna kolumna obrazu: idzie w dal i dokłada to, co wystaje ponad wszystko bliższe. Zwraca odległość do każdego wiersza.
-  function kolumna(ob, u) {
-    const { dane, w, h } = ob, a = ob.az0 + (u + 0.5) / w * ob.kat, ca = Math.cos(a), sa = Math.sin(a), R = promienPlanety();
+  function kolumna(ob, u, a = ob.az0 + (u + 0.5) / ob.w * ob.kat) {
+    const { dane, w, h } = ob, zak = ob.zakres || ob.el1 - ob.el0, ca = Math.cos(a), sa = Math.sin(a), R = promienPlanety();
     const wiersz = (k) => h - (k - ob.el0) / (ob.el1 - ob.el0) * h, gora = ob.barwy[0], hor = ob.barwy[1];
     let d = 22, dol = h, hp = ob.ziemia, szczyt = 0;
-    for (let v = 0; v < h; v++) { const k = ob.el0 + (1 - (v + 0.5) / h) * (ob.el1 - ob.el0), t = Math.max(0, Math.min(1, k / (0.16 + (ob.el1 - ob.el0) * 0.4))), i = (v * w + u) * 4; for (let c = 0; c < 3; c++) dane[i + c] = hor[c] + (gora[c] - hor[c]) * Math.sqrt(t); dane[i + 3] = 255; ob.dal[v * w + u] = 0; }
+    for (let v = 0; v < h; v++) { const k = ob.el0 + (1 - (v + 0.5) / h) * (ob.el1 - ob.el0), t = Math.max(0, Math.min(1, k / (0.16 + zak * 0.4))), i = (v * w + u) * 4; for (let c = 0; c < 3; c++) dane[i + c] = hor[c] + (gora[c] - hor[c]) * Math.sqrt(t); dane[i + 3] = 255; ob.dal[v * w + u] = 0; }
     while (d < DALEKO && dol > 0) {
       const x = ob.x + ca * d, y = ob.y + sa * d, mp = Math.max(1, d * 0.015), ht = Math.max(0, wysokosc(x, y, mp)); let wys = ht, las = false;
       if (d > 85 && d < 5000 && ht > 0.5) { las = biom(ht, wilgotnosc(x, y), x, y) === 'las'; if (las) wys += 7 + szum(S + 730, x / 14, y / 14) * 3; }
@@ -31,8 +31,8 @@ globalThis.HORYZONT = (() => {
     }
     ob.szczyt[u] = szczyt;
   }
-  function nowy(w, h, x, y, az0, kat, el0, el1, krok) {
-    const cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h; const g = cv2.getContext('2d'), img = g.createImageData(w, h), z = Math.max(0, wysokosc(x, y));
+  function nowy(w, h, x, y, az0, kat, el0, el1, krok, czytany = false) {
+    const cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h; const g = cv2.getContext('2d', { willReadFrequently: czytany }), img = g.createImageData(w, h), z = Math.max(0, wysokosc(x, y));
     return { cv: cv2, g, img, dane: img.data, w, h, x, y, ziemia: z, oko: z + WZROK.OKO, az0, kat, el0, el1, krok, dal: new Float32Array(w * h), szczyt: new Float32Array(w), barwy: niebo(x), noc: noc(x), slonce: 0.5, u: 0, gotowy: false, kolejnosc: null };
   }
   function licz(ob, ms) {                                  // dolicza kolumny przez ms milisekund
@@ -46,12 +46,11 @@ globalThis.HORYZONT = (() => {
     if (nast) { licz(nast, pas ? 3 : 25); if (nast.gotowy) { pas = nast; nast = null; pasT = performance.now(); } return; }
     if (!pas || Math.hypot(x - pas.x, y - pas.y) > 35 || Math.abs(Math.max(0, wysokosc(x, y)) - pas.ziemia) > 0.7 || performance.now() - pasT > 60000) nast = nowy(PAS_W, PAS_H, x, y, -Math.PI, 2 * Math.PI, EL[0], EL[1], 1.06);
   }
-  // Środek pasa: najbliższy z 8 kierunków. Zmienia się dopiero 8° za granicą sektora, żeby nie skakał, i dojeżdża płynnie krótszą stroną.
-  const SEKTOR = 45 * RAD; let sektor = 0, srodek = POLNOC, obrotT = 0;
+  // Środek pasa idzie za kierunkiem postaci dokładnie, bez stałych pozycji. Dwa kolejne wygładzenia: obrót miękko rusza i miękko staje.
+  let srodek = POLNOC, cel2 = POLNOC, obrotT = 0;
   function obroc(kat) {
     const t = performance.now(), dt = Math.min(0.1, (t - obrotT) / 1000); obrotT = t;
-    if (Number.isFinite(kat) && Math.abs(norm(kat - POLNOC - sektor * SEKTOR)) > SEKTOR / 2 + 8 * RAD) sektor = (Math.round(norm(kat - POLNOC) / SEKTOR) + 8) % 8;
-    const r = norm(POLNOC + sektor * SEKTOR - srodek); srodek = Math.abs(r) < 0.002 ? norm(POLNOC + sektor * SEKTOR) : norm(srodek + r * (1 - Math.exp(-dt * 6)));
+    if (Number.isFinite(kat)) cel2 = norm(cel2 + norm(kat - cel2) * (1 - Math.exp(-dt * 7))); srodek = norm(srodek + norm(cel2 - srodek) * (1 - Math.exp(-dt * 7)));
   }
   const naPasie = (az, szer) => szer / 2 + norm(az - srodek) / POLE * szer;      // kierunek → piksel pasa (poza [0, szer]: za plecami)
   // Drzewa obok to te same rysunki co w scenie, w wielkości kątowej: w lesie zasłaniają panoramę.
@@ -62,7 +61,7 @@ globalThis.HORYZONT = (() => {
     const dx = ladownik.x - gracz.x, dy = ladownik.y - gracz.y, d = Math.max(8, Math.hypot(dx, dy)), az = Math.atan2(dy, dx), w = STATEK.szer, h = w * im.naturalHeight / im.naturalWidth;
     const el = (Math.max(0, wysokosc(ladownik.x, ladownik.y)) - Math.max(0, wysokosc(gracz.x, gracz.y)) - WZROK.OKO - d * d / (2 * promienPlanety())) / d;
     if (ob && d > 40) {                                    // teren na wysokości 70% kadłuba jest bliżej niż statek: nie widać
-      const a = norm(az - ob.az0 - ob.kat / 2) + ob.kat / 2, u = Math.floor(a / ob.kat * ob.w), v = Math.floor((1 - (el + h * 0.7 / d - ob.el0) / (ob.el1 - ob.el0)) * ob.h), t = u >= 0 && u < ob.w && v >= 0 && v < ob.h ? ob.dal[v * ob.w + u] : 0;
+      const u = kol(ob, az), v = Math.floor((1 - (el + h * 0.7 / d - ob.el0) / (ob.el1 - ob.el0)) * ob.h), t = u >= 0 && u < ob.w && v >= 0 && v < ob.h ? ob.dal[v * ob.w + u] : 0;
       if (t && t < d * 0.9) return null;
     }
     return { im, d, az, el, w, h };
@@ -71,8 +70,8 @@ globalThis.HORYZONT = (() => {
   // kierunków (az ± pol), żeby nic szerokiego nie wisiało na skarpie. Null: ziemi w tym miejscu obrazu nie widać.
   function grunt(ob, az, d, pol = 0) {
     let w = null; for (const r of pol ? [-1, -0.5, 0, 0.5, 1] : [0]) {
-      const a = norm(az + r * pol - ob.az0 - ob.kat / 2) + ob.kat / 2, u = Math.min(ob.w - 1, Math.floor(a / ob.kat * ob.w)); if (u < 0 || a > ob.kat) continue;
-      for (let v = 0; v < ob.h; v++) { const q = ob.dal[v * ob.w + u]; if (q && q <= d * 1.04 + 1) { const k = ob.el0 + (1 - v / ob.h) * (ob.el1 - ob.el0); if (v && (w === null || k < w)) w = k; break; } }
+      const u = kol(ob, az + r * pol); if (u < 0) continue; const v = wierszZiemi(ob, u, d * 1.04 + 1);
+      if (v && v < ob.h) { const k = ob.el0 + (1 - v / ob.h) * (ob.el1 - ob.el0); if (w === null || k < w) w = k; }
     }
     return w;
   }
@@ -118,44 +117,84 @@ globalThis.HORYZONT = (() => {
     g.restore();
   }
 
-  // ---------- Lornetka: wycinek na cały ekran, od grubych kolumn do drobnych ----------
-  const lor = { wl: false, az: 0, el: 0.01, razy: 8, ob: null, cel: [0, 0], stary: null };
-  const poleLor = () => 64 * RAD / lor.razy;
-  function lornetka(wl, az, razy) { lor.wl = wl; if (wl) { lor.az = az; lor.el = 0.012; lor.razy = razy; lor.ob = null; } }
-  function lorKrok(x, y, dt, mx, my) {                     // mx, my: kursor −1…1; przy brzegu ekranu lornetka się obraca
-    const s = (v) => (Math.abs(v) < 0.35 ? 0 : (v - Math.sign(v) * 0.35) / 0.65), kat = poleLor();
-    lor.az = norm(lor.az + s(mx) * kat * 1.5 * dt); lor.el = Math.max(-0.12, Math.min(0.3, lor.el - s(my) * kat * 0.8 * dt));
-    const w = Math.min(880, Math.round(cv.width / 2)), h = Math.round(w * cv.height / cv.width), b = lor.ob, pol = kat * h / w / 2;
-    if (!b || Math.abs(norm(b.srodek - lor.az)) > kat * 0.004 || Math.abs(b.el - lor.el) > kat * 0.004 || b.w !== w || Math.hypot(b.x - x, b.y - y) > 1) {
-      if (b && !b.pokazany && b.u < b.w / 16) { licz2(b); if (!b.pokazany) return; }
-      const ob = nowy(w, h, x, y, lor.az - kat / 2, kat, lor.el - pol, lor.el + pol, 1.028); ob.srodek = lor.az; ob.el = lor.el; ob.kolejnosc = []; ob.grub = [];
-      for (let k = 16; k >= 1; k >>= 1) for (let u = 0; u < w; u += k) if (k === 16 || u % (k * 2)) { ob.kolejnosc.push(u); ob.grub.push(k); }
-      ob.stary = lor.ob?.pokazany ? lor.ob : lor.ob?.stary || null; if (ob.stary) ob.stary.stary = null; lor.ob = ob;
-    }
-    licz2(lor.ob);
+  // ---------- Lornetka: wycinek na cały ekran. Obraz ciągnie się ręką (myszą albo palcem), pas 360° nad oknem przenosi w dowolną stronę ----------
+  // Teren trzymamy w kolumnach o stałym kierunku (numer n → kierunek (n + ½) · krokK), w buforze zawiniętym w kółko: przy obrocie liczą się
+  // tylko nowe kolumny, od grubych do drobnych. Pod spodem leży rozciągnięty pas horyzontu, więc nigdzie nie ma dziury. lor.az nie jest zawijany.
+  const lor = { wl: false, az: 0, el: 0.01, razy: 4, celR: 4, max: 8, b: null, stary: null, vaz: 0, vel: 0, dokad: null, chwyt: null, zmianaR: 0, od: 0 }, RAZY_MIN = 2, EL_LOR = [-0.12, 0.3];
+  const poleLor = (r = lor.razy) => 64 * RAD / r, mod = (a, b) => ((a % b) + b) % b;
+  // Wysokość widnokręgu w danym kierunku (z pasa): tam patrzy lornetka po podniesieniu i po skoku, a nie w zbocze pod nogami.
+  function widnokrag(az) { if (!pas) return 0.012; const v = wierszZiemi(pas, kol(pas, az), Infinity); return v >= pas.h ? 0.012 : Math.max(EL_LOR[0], EL[0] + (1 - v / pas.h) * (EL[1] - EL[0])); }
+  function lornetka(wl, az, max) {
+    if (lor.wl && !wl) srodek = cel2 = norm(lor.az); lor.wl = wl; lor.chwyt = null; if (!wl) { lor.b = lor.stary = null; return; }
+    lor.max = max; lor.celR = Math.min(max, Math.max(RAZY_MIN, lor.celR)); Object.assign(lor, { az, el: widnokrag(az), razy: lor.celR * 0.6, b: null, stary: null, vaz: 0, vel: 0, dokad: null, zmianaR: 0, od: performance.now() });
   }
-  function licz2(ob) {
-    const t0 = performance.now();
-    while (ob.u < ob.w && performance.now() - t0 < 11) {
-      const u = ob.kolejnosc[ob.u], k = ob.grub[ob.u]; kolumna(ob, u);
-      for (let q = u + 1; q < Math.min(ob.w, u + k); q++) for (let v = 0; v < ob.h; v++) { const i = (v * ob.w + u) * 4, j = (v * ob.w + q) * 4; ob.dane[j] = ob.dane[i]; ob.dane[j + 1] = ob.dane[i + 1]; ob.dane[j + 2] = ob.dane[i + 2]; ob.dane[j + 3] = 255; ob.dal[v * ob.w + q] = ob.dal[v * ob.w + u]; }
-      ob.u++;
-    }
-    if (ob.u >= ob.w / 16) { ob.pokazany = true; ob.g.putImageData(ob.img, 0, 0); }
-    ob.gotowy = ob.u >= ob.w;
+  function nowyLor(x, y, o) {
+    const W = Math.min(880, Math.round(cv.width / 2)), kat = poleLor(lor.celR), krokK = kat / W, pol = kat / 2 * o.h / cv.width, dol = EL_LOR[0] - pol, gora = EL_LOR[1] + pol, BW = Math.ceil(W * o.w / cv.width * 1.5 / 16) * 16 + 32, BH = Math.ceil(Math.min(gora - dol, pol * 8) / krokK);
+    const el1 = Math.max(dol + BH * krokK, Math.min(gora, lor.el + BH * krokK / 2)), ob = nowy(BW, BH, x, y, 0, 0, el1 - BH * krokK, el1, 1.028, true);
+    return Object.assign(ob, { krokK, n0: Math.floor((lor.az / krokK - BW / 2) / 16) * 16, pix: new Uint32Array(ob.img.data.buffer), poz: new Uint8Array(BW), razy: lor.celR, pol, zakres: EL[1] - EL[0], kiedy: performance.now(), jest: false });      // poz: 0 pusta, 1 policzona, k powtórzona z grubszej
   }
+  // Kolumna bufora dla kierunku albo −1. Pas horyzontu ma stałe 360°, bufor lornetki jeździ za wzrokiem.
+  function kol(ob, az) {
+    if (ob.n0 === undefined) { const a = norm(az - ob.az0 - ob.kat / 2) + ob.kat / 2, u = Math.min(ob.w - 1, Math.floor(a / ob.kat * ob.w)); return u < 0 || a > ob.kat ? -1 : u; }
+    const n = Math.floor((lor.az + norm(az - lor.az)) / ob.krokK); if (n < ob.n0 || n >= ob.n0 + ob.w) return -1; const u = mod(n, ob.w); return ob.poz[u] ? u : -1;
+  }
+  // Pierwszy wiersz od góry z ziemią nie dalszą niż d (ob.h: nie ma). W dół kolumny jest coraz bliżej, więc wystarczy połowienie.
+  function wierszZiemi(ob, u, d) { let a = 0, b = ob.h; while (a < b) { const v = (a + b) >> 1, q = ob.dal[v * ob.w + u]; if (q && q <= d) b = v; else a = v + 1; } return a; }
+  function przesunBufor(ob) {
+    const n0 = Math.floor((lor.az / ob.krokK - ob.w / 2) / 16) * 16, ile = n0 - ob.n0; if (!ile) return; const od = Math.abs(ile) >= ob.w ? n0 : ile > 0 ? ob.n0 + ob.w : n0, po = Math.abs(ile) >= ob.w ? n0 + ob.w : ile > 0 ? n0 + ob.w : ob.n0; ob.n0 = n0;
+    for (let n = od; n < po; n += 16) { const u = mod(n, ob.w); for (let v = 0, i = u; v < ob.h; v++, i += ob.w) ob.pix.fill(0, i, i + 16); ob.poz.fill(0, u, u + 16); ob.g.clearRect(u, 0, 16, ob.h); }
+  }
+  function liczLor(ob, ms, pw) {                           // pw: połowa widocznego pola w kolumnach
+    const t0 = performance.now(), s = lor.az / ob.krokK, a = Math.max(ob.n0, Math.floor((s - pw) / 16) * 16), b = Math.min(ob.n0 + ob.w, Math.ceil(s + pw)), c = ob.n0, d = c + ob.w, brudne = [];
+    etapy: for (const [k, l, p] of [[16, a, b], [8, a, b], [4, a, b], [16, c, d], [2, a, b], [1, a, b], [4, c, d], [1, c, d]]) for (let n = l; n < p; n += k) {
+      const u = mod(n, ob.w); if (ob.poz[u] === 1) continue; if (performance.now() - t0 > ms) break etapy;
+      kolumna(ob, u, (n + 0.5) * ob.krokK); ob.poz[u] = 1; let q = 1; for (; q < k && u + q < ob.w && (!ob.poz[u + q] || ob.poz[u + q] > k); q++) ob.poz[u + q] = k;
+      if (q > 1) for (let v = 0, i = u; v < ob.h; v++, i += ob.w) { ob.pix.fill(ob.pix[i], i + 1, i + q); ob.dal.fill(ob.dal[i], i + 1, i + q); }
+      brudne.push([u, u + q]);
+    }
+    brudne.sort((p, q) => p[0] - q[0]); for (let i = 0; i < brudne.length;) { const l = brudne[i][0]; let p = brudne[i][1]; while (++i < brudne.length && brudne[i][0] <= p) p = Math.max(p, brudne[i][1]); ob.g.putImageData(ob.img, 0, 0, l, 0, p - l, ob.h); }
+    if (brudne.length) ob.jest = true;
+  }
+  function lorKrok(x, y, dt, kx, ky, szybko) {             // kx, ky: klawisze −1…1
+    const kat = poleLor(), o = okno(cv.width, cv.height), t = performance.now(), dk = Math.min(0.05, dt); lor.razy += (lor.celR - lor.razy) * (1 - Math.exp(-dk * 11)); if (Math.abs(lor.celR - lor.razy) < 0.004) lor.razy = lor.celR;
+    if (kx || ky) lor.dokad = null;
+    if (!lor.chwyt) {
+      const v = kat * (szybko ? 2.4 : 0.8), g = Math.exp(-dk * (kx || ky ? 7 : 4.5)); lor.vaz = kx * v + (lor.vaz - kx * v) * g; lor.vel = ky * v * 0.6 + (lor.vel - ky * v * 0.6) * g; lor.az += lor.vaz * dk; lor.el += lor.vel * dk;
+      if (lor.dokad) { const r = norm(lor.dokad[0] - lor.az), e = lor.dokad[1] - lor.el, q = 1 - Math.exp(-dk * 9); lor.az += r * q; lor.el += e * q; if (Math.abs(r) + Math.abs(e) < kat * 0.002) lor.dokad = null; }
+    } else if (t - lor.chwyt.t > 70) lor.vaz = lor.vel = 0;      // ręka stanęła: po puszczeniu obraz nie odjeżdża
+    lor.el = Math.max(EL_LOR[0], Math.min(EL_LOR[1], lor.el)); srodek = cel2 = norm(lor.az);
+    const b = lor.b, zle = !b || Math.hypot(b.x - x, b.y - y) > 1 || t - b.kiedy > 60000 || (b.razy !== lor.celR && t - lor.zmianaR > 130) || b.szer !== cv.width || b.wys !== cv.height || lor.el + b.pol > b.el1 + 1e-6 || lor.el - b.pol < b.el0 - 1e-6;
+    if (zle) { if (b?.jest) lor.stary = b; lor.b = Object.assign(nowyLor(x, y, o), { szer: cv.width, wys: cv.height }); } else przesunBufor(b);
+    const pw = poleLor() / 2 * o.w / cv.width / lor.b.krokK; liczLor(lor.b, lor.chwyt || lor.dokad || Math.abs(lor.vaz) + Math.abs(lor.vel) > kat * 0.02 ? 6 : 11, pw);      // w ruchu ważniejsza płynność niż ostrość
+    if (lor.stary && pelny(lor.b, pw)) lor.stary = null;
+  }
+  function pelny(ob, pw) { const s = lor.az / ob.krokK; for (let n = Math.max(ob.n0, Math.floor(s - pw)); n < Math.min(ob.n0 + ob.w, s + pw); n++) { const p = ob.poz[mod(n, ob.w)]; if (!p || p > 2) return false; } return true; }
+  // Ręka na obrazie: ciągnięcie przesuwa go 1:1, krótkie stuknięcie ustawia ten punkt na środku. Na pasie 360°: patrz w tę stronę.
+  const naPas360 = (x, y) => { const o = okno(cv.width, cv.height), z = 8 * o.u; return y > o.ps - z && y < o.ps + o.hs + z && x > o.x - 12 && x < o.x + o.w + 12; };
+  const patrzPasem = (x) => { const o = okno(cv.width, cv.height), r = Math.max(-0.5, Math.min(0.5, (x - o.cx) / o.w)); const az = POLNOC + r * 2 * Math.PI; lor.dokad = [az, widnokrag(az)]; lor.vaz = lor.vel = 0; };
+  function chwyc(x, y) { const pasek = naPas360(x, y); lor.chwyt = pasek ? null : { x, y, x0: x, y0: y, t: performance.now(), t0: performance.now() }; lor.naPasku = pasek; if (pasek) patrzPasem(x); else { lor.dokad = null; lor.vaz = lor.vel = 0; } }
+  function ciagnij(x, y) {
+    if (lor.naPasku) { patrzPasem(x); return; } const c = lor.chwyt; if (!c) return; const t = performance.now(), k = poleLor() / cv.width, da = -(x - c.x) * k, de = (y - c.y) * k, dt = Math.max(0.004, (t - c.t) / 1000), w = Math.min(1, dt * 18);
+    lor.az += da; lor.el += de; lor.vaz += (da / dt - lor.vaz) * w; lor.vel += (de / dt - lor.vel) * w; c.x = x; c.y = y; c.t = t;
+  }
+  function pusc(stuk) {
+    const c = lor.chwyt; lor.chwyt = null; lor.naPasku = false; if (!c) return; const m = poleLor() * 3; lor.vaz = Math.max(-m, Math.min(m, lor.vaz)); lor.vel = Math.max(-m, Math.min(m, lor.vel)); if (performance.now() - c.t > 70) lor.vaz = lor.vel = 0;
+    if (stuk && Math.hypot(c.x - c.x0, c.y - c.y0) < 7 && performance.now() - c.t0 < 350) { const o = okno(cv.width, cv.height), k = poleLor() / cv.width; lor.vaz = lor.vel = 0; lor.dokad = [lor.az + (c.x0 - o.cx) * k, Math.max(EL_LOR[0], Math.min(EL_LOR[1], lor.el - (c.y0 - o.cy) * k))]; }
+  }
+  function przybliz(r) { const n = Math.max(RAZY_MIN, Math.min(lor.max, lor.celR * r)); if (n !== lor.celR) { lor.celR = n; lor.zmianaR = performance.now(); } }
   // Punkt w środku lornetki: { d, x, y, h } albo null (niebo).
   function cel() {
-    const b = lor.ob?.pokazany ? lor.ob : null; if (!b) return null; const u = b.w >> 1; let v = b.h >> 1, d = b.dal[v * b.w + u];
-    if (!d) for (let q = v; q < Math.min(b.h, v + b.h * 0.06); q++) if (b.dal[q * b.w + u]) { d = b.dal[q * b.w + u]; break; }
-    if (!d) return null; const a = b.srodek, x = b.x + Math.cos(a) * d, y = b.y + Math.sin(a) * d; return { d, x, y, h: Math.max(0, wysokosc(x, y, Math.max(1, d * 0.015))) };
+    for (const b of [lor.b, lor.stary]) {
+      const u = b ? kol(b, lor.az) : -1; if (u < 0) continue; const v = Math.max(0, Math.min(b.h - 1, Math.floor((b.el1 - lor.el) / b.krokK))); let d = b.dal[v * b.w + u]; if (!d) { const q = wierszZiemi(b, u, Infinity); if (q < b.h && q - v < b.pol * 0.12 / b.krokK) d = b.dal[q * b.w + u]; }
+      if (!d) return null; const x = b.x + Math.cos(lor.az) * d, y = b.y + Math.sin(lor.az) * d; return { d, x, y, h: Math.max(0, wysokosc(x, y, Math.max(1, d * 0.015))) };
+    } return null;
   }
   function podpis(g, t, x, y) { g.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(t, x + 1, y + 1); g.fillStyle = '#e6e2d6'; g.fillText(t, x, y); }
   // Elektrolornetka: szerokie okno z zaokrąglonymi rogami i wcięciami, z lewej zielona skala nachylenia, czerwone znaczniki, u dołu pasek azymutu.
   let maska = null;
   function okno(szer, wys) {
-    const pul = (document.querySelector('#mLorn:not([hidden])') || document.getElementById('mPulpit'))?.getBoundingClientRect(), k = wys / innerHeight, dno = pul && pul.height ? Math.min(wys, pul.top * k) : wys, u = Math.max(0.55, Math.min(1.5, szer / 1500)), gora = 44 * u, dol = Math.max(gora + 160, dno - 54 * u);
-    const h = Math.min(dol - gora, szer * 0.8 / (szer < wys ? 1.15 : 2.2)), w = Math.min(szer * 0.8, h * 2.9), cy = (gora + dol) / 2; return { u, w, h, cx: szer / 2, cy, x: szer / 2 - w / 2, y: cy - h / 2 };
+    const pul = (document.querySelector('#mLorn:not([hidden])') || document.getElementById('mPulpit'))?.getBoundingClientRect(), k = wys / innerHeight, dno = pul && pul.height ? Math.min(wys, pul.top * k) : wys, u = Math.max(0.55, Math.min(1.5, szer / 1500)), hs = Math.max(34, 44 * u), gora = hs + 34 * u, dol = Math.max(gora + 160, dno - 54 * u);
+    const h = Math.min(dol - gora, szer * 0.8 / (szer < wys ? 1.15 : 2.2)), w = Math.min(szer * 0.8, h * 2.9), cy = (gora + dol) / 2; return { u, w, h, cx: szer / 2, cy, x: szer / 2 - w / 2, y: cy - h / 2, hs, ps: cy - h / 2 - hs - 16 * u };      // hs, ps: wysokość i góra pasa 360°
   }
   function obrysOkna(g, o) {
     const { x, y, w, h, u } = o, r = h * 0.13, nw = w * 0.19, nh = h * 0.075, s = nh * 1.5, bw = w * 0.1, bh = h * 0.045; g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
@@ -177,21 +216,37 @@ globalThis.HORYZONT = (() => {
     // Azymut w stopniach: pasek w dolnym wcięciu
     const pw = w * 0.27, ph = 27 * u, py = y + h - h * 0.075 + 8 * u, az = ((norm(lor.az - POLNOC) / RAD) % 360 + 360) % 360; g.shadowBlur = 0; g.fillStyle = '#0f5a35'; g.beginPath(); g.roundRect(cx - pw / 2, py, pw, ph, 4 * u); g.fill(); g.strokeStyle = 'rgba(90,240,160,.6)'; g.lineWidth = 1; g.stroke();
     g.save(); g.clip(); g.fillStyle = 'rgba(100,235,160,.45)'; g.fillRect(cx - 27 * u, py + 3 * u, 54 * u, ph - 6 * u); g.font = cz(19); g.textAlign = 'center'; const krok = 5, skok = pw / 3.1; for (let k = -2; k <= 2; k++) { const v = (Math.round(az / krok) + k) * krok, X = cx + (v - az) / krok * skok; g.fillStyle = '#d4ffe4'; g.fillText(String((v + 360) % 360).padStart(3, '0'), X, py + ph / 2 + 1); g.fillRect(X + skok / 2 - 2 * u, py + ph / 2 - 2 * u, 4 * u, 4 * u); } g.restore();
-    // Czerwone znaczniki: północ jeździ nad oknem, po bokach zapis własnym pismem, opis celu pod spodem
-    g.shadowBlur = 7 * u; g.shadowColor = g.fillStyle = g.strokeStyle = CZERW; const zn = cx + Math.max(-1, Math.min(1, norm(POLNOC - lor.az) / (90 * RAD))) * w * 0.4; g.beginPath(); g.moveTo(zn - 7 * u, y - 24 * u); g.lineTo(zn - 7 * u, y - 7 * u); g.lineTo(zn + 9 * u, y - 7 * u); g.closePath(); g.fill();
-    g.lineWidth = 1.8 * u; pismo(g, String(Math.floor(t / 700) % 900000 + 100000), x + w - 108 * u, y - 22 * u, 11 * u); pismo(g, String(Math.round(Math.abs(gracz.x)) % 90000 + 10000), x + w * 0.13, y + h + 12 * u, 11 * u); if (t % 1400 < 900) { g.beginPath(); g.arc(x + w * 0.065, y + h * 0.12, 5 * u, 0, 7); g.fill(); }
+    // Czerwone znaczniki: zapis własnym pismem i lampka, opis celu pod spodem
+    g.shadowBlur = 7 * u; g.shadowColor = g.fillStyle = g.strokeStyle = CZERW;
+    g.lineWidth = 1.8 * u; pismo(g, String(Math.round(Math.abs(gracz.x)) % 90000 + 10000), x + w * 0.13, y + h + 12 * u, 11 * u); if (t % 1400 < 900) { g.beginPath(); g.arc(x + w * 0.065, y + h * 0.12, 5 * u, 0, 7); g.fill(); }
     g.shadowColor = g.fillStyle = ZIEL; g.font = cz(16); g.textAlign = 'right'; g.fillText(opis.replace(/\s{2,}/g, '  ·  ').replace(/[ ·]+$/, ''), x + w - h * 0.06, y + h + 18 * u); g.restore();
   }
-  function rysujLornetke(g, punkty, opis) {                // punkty: [{ x, y, h, kol, r (m), n, przez: widać przez zasłony }]
-    const szer = cv.width, wys = cv.height, b = lor.ob?.pokazany ? lor.ob : lor.ob?.stary, kat = poleLor(), R = promienPlanety();
+  // Pas 360° nad oknem: cały widnokrąg, północ na środku, jasna ramka to wycinek w lornetce. Dotknięcie przenosi wzrok.
+  function pas360(g, o, znaki) {
+    const { x, w, ps: y, hs: h, u, cx } = o, naX = (az) => cx + norm(az - POLNOC) / (2 * Math.PI) * w; g.save(); g.beginPath(); g.roundRect(x, y, w, h, 5 * u); g.save(); g.clip(); g.fillStyle = '#0b1420'; g.fillRect(x, y, w, h);
+    if (pas) { const od = mod((POLNOC - Math.PI + Math.PI) / (2 * Math.PI) * PAS_W, PAS_W), a = PAS_W - od, p = w * a / PAS_W; g.drawImage(pas.cv, od, 0, a, PAS_H, x, y, p + 0.5, h); if (od) g.drawImage(pas.cv, 0, 0, od, PAS_H, x + p, y, w - p, h); }
+    const kat = poleLor() * o.w / cv.width, rw = Math.max(8, kat / (2 * Math.PI) * w), rx = naX(lor.az); g.fillStyle = 'rgba(4,10,20,.45)'; g.beginPath(); g.rect(x, y, w, h); for (const d of [-w, 0, w]) { g.moveTo(rx + d - rw / 2, y); g.lineTo(rx + d - rw / 2, y + h); g.lineTo(rx + d + rw / 2, y + h); g.lineTo(rx + d + rw / 2, y); g.closePath(); } g.fill('evenodd');
+    g.font = `600 ${Math.round(Math.max(10, 12 * u))}px Bahnschrift, "Segoe UI", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; for (const [k, n] of [[0, 'Północ'], [90, 'Wschód'], [-90, 'Zachód']]) { g.fillStyle = '#e6f4ff'; obrys(g, n, naX(POLNOC + k * RAD), y + h - 5); } g.textAlign = 'left'; obrys(g, 'Płd.', x + 6, y + h - 5); g.textAlign = 'right'; obrys(g, 'Płd.', x + w - 6, y + h - 5);
+    for (const z of znaki) znak(g, naX(Math.atan2(z.y - gracz.y, z.x - gracz.x)), y + 10, z.kol, ''); g.strokeStyle = '#d4ffe4'; g.lineWidth = Math.max(1.5, 2 * u); for (const d of [-w, 0, w]) g.strokeRect(rx + d - rw / 2, y + 1, rw, h - 2); g.restore();
+    g.strokeStyle = 'rgba(120,170,225,.55)'; g.lineWidth = 1.5 * u; g.beginPath(); g.roundRect(x, y, w, h, 5 * u); g.stroke(); g.restore();
+  }
+  function rysujBufor(g, b, szer, kat, naY) {              // bufor jest zawinięty: najwyżej dwa kawałki
+    const p = b.krokK / kat * szer, x0 = szer / 2 + (b.n0 * b.krokK - lor.az) / kat * szer, u0 = mod(b.n0, b.w), y0 = naY(b.el1), wy = naY(b.el0) - y0; g.drawImage(b.cv, u0, 0, b.w - u0, b.h, x0, y0, (b.w - u0) * p + 0.5, wy); if (u0) g.drawImage(b.cv, 0, 0, u0, b.h, x0 + (b.w - u0) * p, y0, u0 * p, wy);
+  }
+  function rysujTlo(g, szer, wys, kat, naY) {              // rozmyty teren z pasa horyzontu, zanim policzą się ostre kolumny
+    const nb = niebo(gracz.x); g.fillStyle = `rgb(${nb[1].map((v) => v | 0)})`; g.fillRect(0, -wys, szer, wys * 3); if (!pas) return;
+    const od = (norm(lor.az - kat / 2) + Math.PI) / (2 * Math.PI) * PAS_W, ile = kat / (2 * Math.PI) * PAS_W, a = Math.min(ile, PAS_W - od), y1 = naY(EL[1]), y0 = naY(EL[0]);
+    for (const [s, w, x] of [[od, a, 0], ...(a < ile ? [[0, ile - a, szer * a / ile]] : [])]) { const d = szer * w / ile + 0.5; g.drawImage(pas.cv, s, 0, w, 1, x, y1 - wys * 3, d, wys * 3 + 1); g.drawImage(pas.cv, s, PAS_H - 2, w, 1, x, y0 - 1, d, wys * 3); g.drawImage(pas.cv, s, 0, w, PAS_H, x, y1, d, y0 - y1); }
+  }
+  function rysujLornetke(g, punkty, opis, znaki = []) {                // punkty: [{ x, y, h, kol, r (m), n, przez: widać przez zasłony }]
+    const szer = cv.width, wys = cv.height, b = lor.b?.jest ? lor.b : lor.stary, kat = poleLor(), R = promienPlanety();
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#05070a'; g.fillRect(0, 0, szer, wys);
     const naX = (az) => szer / 2 + norm(az - lor.az) / kat * szer, naY = (k) => wys / 2 - (k - lor.el) / kat * szer;
-    const o = okno(szer, wys); g.save(); g.translate(0, o.cy - wys / 2); if (o.cy < wys / 2) { g.fillStyle = '#3a4426'; }
-    if (b) g.drawImage(b.cv, (norm(b.srodek - lor.az)) / kat * szer, (lor.el - b.el) / kat * szer, szer, wys);
+    const o = okno(szer, wys); g.save(); g.translate(0, o.cy - wys / 2); rysujTlo(g, szer, wys, kat, naY); if (lor.stary) rysujBufor(g, lor.stary, szer, kat, naY); if (lor.b?.jest) rysujBufor(g, lor.b, szer, kat, naY);
     for (const p of b ? punkty : []) {                       // bez policzonego terenu nie byłoby na czym ich postawić
       const dx = p.x - gracz.x, dy = p.y - gracz.y, d = Math.hypot(dx, dy), az = Math.atan2(dy, dx); if (d < 8 || Math.abs(norm(az - lor.az)) > kat * 0.55) continue;
-      const u = b ? Math.floor((norm(az - b.srodek) / kat + 0.5) * b.w) : -1, elp = (Math.max(0, wysokosc(p.x, p.y)) + p.h - (Math.max(0, wysokosc(gracz.x, gracz.y)) + WZROK.OKO) - d * d / (2 * R)) / d, v = b ? Math.floor((0.5 - (elp - b.el) / (b.el1 - b.el0)) * b.h) : -1;
-      const zasl = b && u >= 0 && u < b.w && v >= 0 && v < b.h && b.dal[v * b.w + u] && b.dal[v * b.w + u] < d * 0.9; if (zasl && !p.przez) continue;
+      const u = kol(b, az), elp = (Math.max(0, wysokosc(p.x, p.y)) + p.h - (Math.max(0, wysokosc(gracz.x, gracz.y)) + WZROK.OKO) - d * d / (2 * R)) / d, v = Math.floor((b.el1 - elp) / b.krokK);
+      const zasl = u >= 0 && v >= 0 && v < b.h && b.dal[v * b.w + u] && b.dal[v * b.w + u] < d * 0.9; if (zasl && !p.przez) continue;
       const x = naX(az), y = naY(elp), r = Math.max(2, Math.atan(p.r / d) / kat * szer), m1 = szer / kat / d;
       if (p.rys && m1 > 1) { const [y0, linia] = osadz(b, az, d, 0, naY(elp - p.h / d), naY); g.save(); if (linia !== null) { g.beginPath(); g.rect(0, -1e4, szer, 1e4 + linia + 1); g.clip(); } g.translate(x, y0); g.scale(m1, m1); p.rys(g); g.restore(); if (p.n) podpis(g, p.n, x, y0 - p.wys * m1 - 10); continue; }
       g.globalAlpha = zasl ? 0.5 : 1; if (p.swieci) { const gr = g.createRadialGradient(x, y, 0, x, y, r * 5); gr.addColorStop(0, p.kol); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha *= 0.6; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 5, 0, 7); g.fill(); g.globalAlpha = zasl ? 0.5 : 1; }
@@ -199,13 +254,14 @@ globalThis.HORYZONT = (() => {
       if (p.n) podpis(g, p.n, x, y - r * 2.2 - 6);
     }
     if (b) drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20, b); g.restore();      // bliższe drzewa odsuwa się głową
-    if (!maska || maska.width !== szer || maska.height !== wys || maska.okno !== `${o.x | 0},${o.y | 0}`) {
-      maska = document.createElement('canvas'); maska.width = szer; maska.height = wys; maska.okno = `${o.x | 0},${o.y | 0}`; const m = maska.getContext('2d'); m.fillStyle = '#02040a'; m.fillRect(0, 0, szer, wys); const s = m.createLinearGradient(0, o.y - 40 * o.u, 0, o.y + o.h + 40 * o.u); s.addColorStop(0, 'rgba(14,24,50,0)'); s.addColorStop(0.12, 'rgba(14,24,50,.75)'); s.addColorStop(0.88, 'rgba(14,24,50,.75)'); s.addColorStop(1, 'rgba(14,24,50,0)'); m.fillStyle = s; m.fillRect(0, o.y - 40 * o.u, szer, o.h + 80 * o.u);
+    if (!maska || maska.width !== szer || maska.height !== wys || maska.okno !== `${o.x | 0},${o.y | 0},${o.h | 0}`) {
+      maska = document.createElement('canvas'); maska.width = szer; maska.height = wys; maska.okno = `${o.x | 0},${o.y | 0},${o.h | 0}`; const m = maska.getContext('2d'); m.fillStyle = '#02040a'; m.fillRect(0, 0, szer, wys); const s = m.createLinearGradient(0, o.y - 40 * o.u, 0, o.y + o.h + 40 * o.u); s.addColorStop(0, 'rgba(14,24,50,0)'); s.addColorStop(0.12, 'rgba(14,24,50,.75)'); s.addColorStop(0.88, 'rgba(14,24,50,.75)'); s.addColorStop(1, 'rgba(14,24,50,0)'); m.fillStyle = s; m.fillRect(0, o.y - 40 * o.u, szer, o.h + 80 * o.u);
       m.globalCompositeOperation = 'destination-out'; m.filter = 'blur(1.2px)'; obrysOkna(m, o); m.fill();
     }
-    g.drawImage(maska, 0, 0); pulpitLornetki(g, o, opis);
+    g.drawImage(maska, 0, 0); pulpitLornetki(g, o, opis); pas360(g, o, znaki);
+    const tp = (performance.now() - lor.od) / 1000; if (tp < 9) { g.globalAlpha = Math.min(1, (9 - tp) / 1.5); g.textBaseline = 'alphabetic'; const l = document.body.classList.contains('dotyk') ? ['Przeciągnij palcem, żeby się rozejrzeć', 'Dwa palce: powiększenie. Pas u góry: inna strona świata'] : ['Przeciągnij obraz myszą albo użyj strzałek', 'Kółko: powiększenie. Pas u góry: inna strona świata']; g.fillStyle = 'rgba(4,12,22,.78)'; const sw = Math.min(o.w * 0.94, 430); g.beginPath(); g.roundRect(o.cx - sw / 2, o.y + 14 * o.u, sw, 48, 8); g.fill(); g.font = '600 14px Bahnschrift, "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#d4ffe4'; l.forEach((q, i) => g.fillText(q, o.cx, o.y + 14 * o.u + 20 + i * 18, sw - 16)); g.globalAlpha = 1; }
     g.strokeStyle = 'rgba(214,234,255,.55)'; g.lineWidth = 1.2; g.beginPath(); for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(o.cx + a * 7, o.cy + c * 7); g.lineTo(o.cx + a * 20, o.cy + c * 20); } g.stroke();
     g.restore();
   }
-  return { STATEK, POLNOC, WYS_PASA, lor, krok, rysujPas, lornetka, lorKrok, rysujLornetke, cel, norm, get pas() { return pas; }, zeruj() { pas = nast = null; } };
+  return { STATEK, POLNOC, WYS_PASA, lor, krok, rysujPas, lornetka, lorKrok, chwyc, ciagnij, pusc, przybliz, rysujLornetke, cel, norm, get pas() { return pas; }, get srodek() { return srodek; }, zeruj() { pas = nast = null; } };
 })();

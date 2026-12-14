@@ -251,7 +251,7 @@ globalThis.MISJA = (() => {
     for (const z of zlozaWokol(gracz.x, gracz.y, 60)) if (!stan.znane.has(z.kl) && WZROK.widac(z.x, z.y)) { stan.znane.set(z.kl, z); notuj(); zapis(`Widać kryształy: ${WALKA.KOLORY[z.kolor].nazwa}.`, 'dobre'); }
     for (const m of stan.padlina) m.padl += dt; for (const l of [stan.strzaly, stan.napisy]) { for (const q of l) q.t += dt; while (l.length && l[0].t > 1.6) l.shift(); }
     stan.uderzenie = Math.max(0, stan.uderzenie - dt * 2.5); if ((stan.marudziT -= dt) <= 0 && zywy()) { stan.marudziT = 150 + los() * 120; mow(MARUDZI[Math.floor(los() * MARUDZI.length)]); }
-    if (HORYZONT.lor.wl) { HORYZONT.lorKrok(gracz.x, gracz.y, dt, mysz ? mysz[2] / cv.width * 2 - 1 : 0, mysz ? mysz[3] / cv.height * 2 - 1 : 0); if ((stan.dalT -= dt) <= 0) { stan.dalT = 1.5; stan.dalekie = STWORZENIA.daleko(gracz.x, gracz.y, 1800); } }
+    if (HORYZONT.lor.wl) { const kl = (...l) => (l.some((k) => klawisze.has(k)) ? 1 : 0); HORYZONT.lorKrok(gracz.x, gracz.y, dt, kl('d', 'arrowright') - kl('a', 'arrowleft'), kl('w', 'arrowup') - kl('s', 'arrowdown'), klawisze.has('shift')); stan.kat = HORYZONT.norm(HORYZONT.lor.az); if ((stan.dalT -= dt) <= 0) { stan.dalT = 1.5; stan.dalekie = STWORZENIA.daleko(gracz.x, gracz.y, 1800); } }
     if ((stan.slonceT -= dt) <= 0) { stan.slonceT = 2; stan.slonce = noc(gracz.x) < 0.3 && biom(wysokosc(gracz.x, gracz.y), wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y) !== 'las' ? 1 : 0; } SPRZET.ladujSloncem(p, dt, stan.slonce);
     if (HORYZONT.lor.wl) { const q = SPRZET.rodzaj(p, 'lornetka'), n = q ? q.k.filter(Boolean).length : 0; if (!q) HORYZONT.lornetka(false); else if (n && SPRZET.zasilone(q)) SPRZET.zuzyj(q, dt * n / 30); }      // kryształ w lornetce: strzał na pół minuty
     uiKrok(dt);
@@ -368,7 +368,7 @@ globalThis.MISJA = (() => {
     for (const q of stan.dalekie) { const t = gat[q.kl]; for (let i = 0; i < q.ile; i++) { const a = i * 2.4; l.push({ x: q.x + Math.cos(a) * i * 2.2, y: q.y + Math.sin(a) * i * 2.2, h: t.wys * 0.7, wys: t.wys * 1.6, rys: cieplo ? null : (g) => { g.scale(1 / STWORZENIA.PX, 1 / STWORZENIA.PX); STWORZENIA.rysuj(g, 0, 0, { gat: t, kat: a + q.x, v: 0, krok: i, skala: 1, stan: i % 3 ? 'pasie' : 'stoi', nr: i, skutki: {} }, performance.now() / 1000); }, r: t.wys * 0.55, szer: 1.7, kol: cieplo ? '#ff6a30' : bar(mieszaj(t.kol, [20, 20, 20], noc(gracz.x) * 0.7)), przez: !!cieplo, swieci: !!cieplo, n: i ? '' : q.d < 900 || cieplo ? `${t.nazwa} ×${q.ile}` : '' }); } }
     for (const z of syg ? zlozaWokol(gracz.x, gracz.y, 1500 * syg.j) : [...stan.znane.values()]) l.push({ x: z.x, y: z.y, h: 1, r: 1.3, kol: bar(WALKA.KOLORY[z.kolor].kol), przez: !!syg, swieci: true, n: syg ? WALKA.KOLORY[z.kolor].nazwa : '' });
     l.push({ x: ladownik.x, y: ladownik.y, h: 2.6, wys: 10.5, r: 2.6, kol: '#a89c84', n: 'statek', rys: () => {} }); l.sort((a, b) => odl(b, gracz) - odl(a, gracz));
-    HORYZONT.rysujLornetke(g, l, document.body.classList.contains('waski') ? '' : `×${razy()}   ${c ? ok(c.d) : 'niebo'}   ${c ? kierunekSwiata(c.x - gracz.x, c.y - gracz.y) : ''}`); return true;
+    HORYZONT.rysujLornetke(g, l, document.body.classList.contains('waski') ? '' : `×${Math.round(HORYZONT.lor.celR * 10) / 10}   ${c ? ok(c.d) : 'niebo'}   ${c ? kierunekSwiata(c.x - gracz.x, c.y - gracz.y) : ''}`.replace('.', ','), znaki()); return true;
   }
   function nakladki() { if (mapa.otwarta) return; if (LOT.l.wl) { LOT.rysuj(ctx); return; } if (!HORYZONT.lor.wl) HORYZONT.rysujPas(ctx, znaki(), stan.kat); if (stan.uderzenie > 0) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.3, cv.width / 2, cv.height / 2, cv.width * 0.62); g.addColorStop(0, 'rgba(160,10,0,0)'); g.addColorStop(1, `rgba(160,10,0,${stan.uderzenie * 0.5})`); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); } }
 
@@ -403,7 +403,7 @@ globalThis.MISJA = (() => {
     bron(d) { if (!stan.postac || Number(d.n) >= SPRZET.bronie(stan.postac).length) return; stan.postac.wReku = Number(d.n); stan.strzalT = Math.max(stan.strzalT, 0.4); },
     lornetka() {
       if (!zywy() || mapa.otwarta) return; const wl = !HORYZONT.lor.wl; if (wl && !SPRZET.rodzaj(stan.postac, 'lornetka')) { komunikat('Nie masz lornetki. Cztery wiszą w szafkach na statku.'); return; }
-      let az = stan.kat; if (wl && mysz) { const m = naSwiatW(mysz[2], mysz[3]); if (m && Math.hypot(m[0] - gracz.x, m[1] - gracz.y) > 2) az = Math.atan2(m[1] - gracz.y, m[0] - gracz.x); } if (wl && !wBezruchu()) gracz.cel = null; stan.dalT = 0; HORYZONT.lornetka(wl, az, razy());
+      let az = stan.kat; if (wl && mysz && !document.body.classList.contains('dotyk')) { const m = naSwiatW(mysz[2], mysz[3]); if (m && Math.hypot(m[0] - gracz.x, m[1] - gracz.y) > 2) az = Math.atan2(m[1] - gracz.y, m[0] - gracz.x); } if (wl && !wBezruchu()) gracz.cel = null; stan.dalT = 0; HORYZONT.lornetka(wl, az, razy());
     },
   };
   // Twarz na pulpicie: popiersie z tego samego modelu, rysowane raz, gdy są siatki. Bez WebGL 2 głowa malowana.
@@ -441,7 +441,7 @@ globalThis.MISJA = (() => {
     for (let n = 0; n < 3; n++) { const g = el(`mBron${n}`), w = l[n], i = w ? PANEL.ikona(w) : ['pistolet', 'noz', 'karabin'][n], t = w ? `${SPRZET.opis(w).nazwa} (${n + 1})` : 'Wolne miejsce na broń'; g.classList.toggle('akt', !!w && w === b); znak(g, w); if (g.title !== t) { g.title = t; g.setAttribute('aria-label', t); g.querySelector('svg').outerHTML = PANEL.ik(i); } }
     znak(el('mB_skan'), SPRZET.rodzaj(p, 'skaner')); znak(el('mB_lornetka'), SPRZET.rodzaj(p, 'lornetka')); el('mB_lecz').classList.toggle('brak', !p.medpakiety); el('mB_plecak').classList.toggle('akt', stan.panel);
     u.hidden = !q || mapa.otwarta; if (q) u.textContent = `${document.body.classList.contains("dotyk") ? "" : "E: "}${q.n}`; el('mB_lornetka').classList.toggle('akt', HORYZONT.lor.wl); el('mB_lecz').querySelector('em').textContent = p.medpakiety || ''; el('misjaUI').classList.toggle('zmapa', mapa.otwarta);
-    stan.najechany = mysz && !HORYZONT.lor.wl && !mapa.otwarta ? podKursorem(mysz[0], mysz[1]) : null; cv.style.cursor = stan.najechany ? 'crosshair' : 'default';
+    stan.najechany = mysz && !HORYZONT.lor.wl && !mapa.otwarta ? podKursorem(mysz[0], mysz[1]) : null; cv.style.cursor = HORYZONT.lor.wl ? (HORYZONT.lor.chwyt ? 'grabbing' : 'grab') : stan.najechany ? 'crosshair' : 'default';
   }
 
   // ---------- Sterowanie: przejmuje klawisze i kliknięcia przed sceną ----------
@@ -469,27 +469,28 @@ globalThis.MISJA = (() => {
       if (k === 'escape') { stop(e); if (stan.panel) AKCJE.zamknij(); else if (HORYZONT.lor.wl) HORYZONT.lornetka(false); else if (mapa.otwarta) mapa.otwarta = false; else { stan.cel = null; gracz.cel = null; } return; }
       if (stan.koniec) { stop(e); return; }
       if (mapa.otwarta && k !== 'm' && k !== 'r') return;      // w holomapie działają jej klawisze
+      if (HORYZONT.lor.wl && k === 'e') { stop(e); if (!e.repeat) AKCJE.oznacz(); return; }
       if (KL[k]) { stop(e); if (!e.repeat) AKCJE[KL[k]]({}); return; }
       if (k === '1' || k === '2' || k === '3') { stop(e); AKCJE.bron({ n: Number(k) - 1 }); return; }
       if (k === ' ') { stop(e); if (!e.repeat) doskok(); return; }
       if (/^[zpt04-9]$/.test(k)) stop(e);                    // rozkazy oddziału, próbki i śmigacz nie należą do wyprawy
-      if (/^[+=-]$/.test(k)) { stop(e); (LOT.l.wl ? LOT.zoom : zoom)(k === '-' ? 1 / 1.2 : 1.2); }
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { stan.podchodzi = false; if (HORYZONT.lor.wl && !e.repeat) HORYZONT.lornetka(false); }
+      if (/^[+=-]$/.test(k)) { stop(e); (HORYZONT.lor.wl ? HORYZONT.przybliz : LOT.l.wl ? LOT.zoom : zoom)(k === '-' ? 1 / 1.2 : 1.2); }
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) stan.podchodzi = false;      // w lornetce te klawisze obracają wzrok
     }, true);
     const zoom = (r) => { widok.tempo = 6; widok.cel = ogran(widok.cel * r, Q0 * 0.85, Q_MAX); };
-    addEventListener('wheel', (e) => { if (mapa.otwarta || e.target !== cv) return; e.preventDefault(); stop(e); if (HORYZONT.lor.wl) return; if (LOT.l.wl) { LOT.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); return; } zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { capture: true, passive: false });
+    addEventListener('wheel', (e) => { if (mapa.otwarta || e.target !== cv) return; e.preventDefault(); stop(e); if (HORYZONT.lor.wl) { HORYZONT.przybliz(e.deltaY < 0 ? 1.2 : 1 / 1.2); return; } if (LOT.l.wl) { LOT.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); return; } zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { capture: true, passive: false });
     const palce = new Map(); let rozstaw = 0;                // dwa palce na ekranie: przybliżanie zamiast marszu
     addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch' && e.target === cv) { document.body.classList.add('dotyk'); palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2) { const [a, b] = [...palce.values()]; rozstaw = Math.hypot(a[0] - b[0], a[1] - b[1]); stan.trzyma = false; LOT.l.mysz = false; gracz.cel = null; stop(e); return; } }
+      if (e.pointerType === 'touch' && e.target === cv) { document.body.classList.add('dotyk'); palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2) { const [a, b] = [...palce.values()]; rozstaw = Math.hypot(a[0] - b[0], a[1] - b[1]); stan.trzyma = false; LOT.l.mysz = false; gracz.cel = null; if (HORYZONT.lor.wl) HORYZONT.pusc(false); stop(e); return; } }
       au ||= new AudioContext(); if (e.target !== cv || mapa.otwarta) return; mysz = [e.clientX / Z, e.clientY / Z, e.clientX, e.clientY]; stop(e); if (LOT.l.wl) { LOT.l.mysz = e.button === 0; return; } if (!zywy()) return;
       if (stan.panel) { AKCJE.zamknij(); return; }
-      if (HORYZONT.lor.wl) { const c = HORYZONT.cel(); if (c && e.button === 0) { stan.punkt = { x: c.x, y: c.y }; zapis('Cel zaznaczony na horyzoncie i holomapie.'); } return; }
+      if (HORYZONT.lor.wl) { try { cv.setPointerCapture(e.pointerId); } catch { /* bez przechwycenia działa tylko nad obrazem */ } HORYZONT.chwyc(e.clientX, e.clientY); return; }
       const m = podKursorem(mysz[0], mysz[1]); if (m) { stan.cel = m; stan.akcja = null; stan.podchodzi = false; gracz.cel = null; return; }
       if (e.button !== 0) return; const g = naGrunt(e); if (g) { stan.cel = null; stan.podchodzi = false; gracz.cel = g; stan.trzyma = true; }
     }, true);
-    addEventListener('pointermove', (e) => { if (palce.has(e.pointerId)) { palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2 && !mapa.otwarta && !HORYZONT.lor.wl) { const [a, b] = [...palce.values()], r = Math.hypot(a[0] - b[0], a[1] - b[1]); if (rozstaw > 20 && r > 20) (LOT.l.wl ? LOT.zoom : zoom)(r / rozstaw); rozstaw = r; return; } } if (stan.trzyma && e.target === cv) { const g = naGrunt(e); if (g) gracz.cel = g; } });
+    addEventListener('pointermove', (e) => { if (palce.has(e.pointerId)) { palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2 && !mapa.otwarta) { const [a, b] = [...palce.values()], r = Math.hypot(a[0] - b[0], a[1] - b[1]); if (rozstaw > 20 && r > 20) (HORYZONT.lor.wl ? HORYZONT.przybliz : LOT.l.wl ? LOT.zoom : zoom)(r / rozstaw); rozstaw = r; return; } } if (HORYZONT.lor.wl) { HORYZONT.ciagnij(e.clientX, e.clientY); return; } if (stan.trzyma && e.target === cv) { const g = naGrunt(e); if (g) gracz.cel = g; } });
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => palce.delete(e.pointerId));
-    addEventListener('pointerup', () => { stan.trzyma = false; LOT.l.mysz = false; }); addEventListener('pointercancel', () => { stan.trzyma = false; LOT.l.mysz = false; });
+    addEventListener('pointerup', () => { stan.trzyma = false; LOT.l.mysz = false; if (HORYZONT.lor.wl) HORYZONT.pusc(true); }); addEventListener('pointercancel', () => { stan.trzyma = false; LOT.l.mysz = false; if (HORYZONT.lor.wl) HORYZONT.pusc(false); });
     addEventListener('contextmenu', (e) => { if (e.target === cv) { e.preventDefault(); stop(e); } }, true);
   }
 

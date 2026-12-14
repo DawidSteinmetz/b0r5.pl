@@ -52,3 +52,16 @@ Nowy układ do oceny autora: `ui/schemat.html` i `ui/schemat_ekrany.js`, jedena�
 1. Co dają części pancerza i skąd się biorą.
 2. Kamera stała, pod obecnym kątem (zalecane). Obrót wymagałby namalowania statku, drzew i stworzeń z wielu stron.
 3. Bliższy widok na start, o około 35% (zalecane). Postać ma dziś 36 px i ginie w scenie.
+
+## Jedenaście ekranów w grze (14|12|16)
+
+Schematy autora (`ui/schematy/`) są w grze, na komputer i telefon (pion i poziom). Kod: `js/rdzen/misje/ekrany.js` (kurier, warsztat, załoga, rozwój,
+orbita, śmierć oraz panele terenu, holomapy, lornetki i lotu), `panel.js` (ekwipunek), `css/misja.css` (układ). `MISJA.stan.ekran` mówi, co pokazuje okno.
+
+- Komputer: okno 1440 × 683 i pulpit 1440 × 130, czyli połowa strefy wspólnej schematu, skalowane razem zmienną `--s`. Telefon: `body.waski`, jedna kolumna;
+  w poziomie osobny układ na końcu pliku CSS.
+- Skupiska widoczne z orbity liczą się z ziarna (`skupiska()`), więc po lądowaniu złoża naprawdę tam są. „Ląduj tutaj” używa tego samego zdarzenia `lot`.
+- Dorobek na ekranie śmierci (dni, zabite, kryształy, droga) trzyma przeglądarka, nie serwer.
+- Próba z eskortą: `?misja=1&eskorta=1`.
+- Nie ma jeszcze zasad, więc i przycisków: nauka z praktyki, sztuczki, prace warsztatowe na czas, części pancerza, uzupełnianie załogi u kuriera. Kursu na
+  cywilizowaną planetę też nie ma: tekst mówi tylko, że ustala go prowadzący.

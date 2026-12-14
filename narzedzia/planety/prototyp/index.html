@@ -1048,7 +1048,7 @@ function rysujMape() {
   try { rysujMapeW(); } finally { W = wW; H = wH; }
 }
 function rysujMapeW() {
-  const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2, cy = H / 2 + 20;
+  const t = performance.now() / 1000, s = 3 * mapa.zoom, cx = W / 2 - (TRYB_MISJI ? MISJA.brzegMapy() : 0), cy = H / 2 + 20 - (TRYB_MISJI ? MISJA.dolMapy() : 0);
   ctx.fillStyle = 'rgba(2,10,16,.9)'; ctx.fillRect(0, 0, W, H);
   const sx0 = gracz.x + (mapa.px || 0), sy0 = gracz.y + (mapa.py || 0);         // środek widoku: gracz + przesunięcie
   const gu = sx0 / MK, gv = sy0 / MK;                                              // komórki globalne
@@ -1088,7 +1088,7 @@ function rysujMapeW() {
   };
   ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
   for (const p of probki.lista) { const [a, b] = naEkran(p.x, p.y); ctx.beginPath(); ctx.moveTo(a - 4, b); ctx.lineTo(a + 4, b); ctx.moveTo(a, b - 4); ctx.lineTo(a, b + 4); ctx.stroke(); }
-  znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
+  if (!TRYB_MISJI || MISJA.naMapieStatek()) znacznik(ladownik.x, ladownik.y, '#ffd278', 'STATEK', 'romb');
   if (TRYB_MISJI) MISJA.naMapie(znacznik);
   if (wrak && wrak.sygnal) znacznik(wrak.x, wrak.y, '#ff9a5a', wrak.znaleziony ? 'WRAK JEDI' : 'SYGNAŁ METALU', 'romb');
   if (wrak) for (const [od, cel, r, nTrop, nJest, widz] of [[2, wrak.oboz, 150, 'TROP: OBÓZ?', 'OBÓZ', wrak.obozWidziany], [4, wrak.jaskinia, 250, 'TROP: JASKINIA?', 'JASKINIA', wrak.jaskiniaWidziana]]) {
@@ -1121,6 +1121,7 @@ function rysujMapeW() {
   znacznik(gracz.x, gracz.y, '#ffffff', dowodzenie ? 'ODDZIAŁ' : 'TY');
   // Linie skanowania hologramu.
   ctx.fillStyle = 'rgba(120,230,255,.035)'; for (let y = (t * 30) % 4; y < H; y += 4) ctx.fillRect(0, y, W, 1);
+  if (TRYB_MISJI) return;                                // wyprawa ma legendę w panelu obok (ekrany.js)
   // Nagłówek i legenda.
   const L = Math.max(16, W - 300), T = 16;
   ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 168);
@@ -3130,10 +3131,10 @@ function rysujDrogiAnalizy(r, naEk) {
 
 // Kliknięcie (bez przeciągania) na holomapie: cel rozkazu, który czeka na wskazanie miejsca.
 function mapaNaSwiat(ex, ey) {
-  const s = 3 * mapa.zoom, a = (ex - cv.width / 2) / s, b = (ey - cv.height / 2 - 20) * 2 / s;
+  const s = 3 * mapa.zoom, a = (ex - cv.width / 2 + (TRYB_MISJI ? MISJA.brzegMapy() : 0)) / s, b = (ey - cv.height / 2 - 20 + (TRYB_MISJI ? MISJA.dolMapy() : 0)) * 2 / s;
   return [gracz.x + (mapa.px || 0) + (a + b) / 2 * MK, gracz.y + (mapa.py || 0) + (b - a) / 2 * MK];
 }
-function mapaKlik(ex, ey) { if (od.tryb) wydajRozkaz(od.tryb, ...mapaNaSwiat(ex, ey)); }
+function mapaKlik(ex, ey) { if (TRYB_MISJI) MISJA.naMape(...mapaNaSwiat(ex, ey)); else if (od.tryb) wydajRozkaz(od.tryb, ...mapaNaSwiat(ex, ey)); }
 
 // Noc na powierzchni: ciemnoniebieska zasłona z dziurami w świetle latarek (hełm gracza i NPC, reflektor śmigacza,
 // światła lądownika); o zmierzchu i świcie pomarańczowa poświata.
@@ -5172,7 +5173,7 @@ function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
 async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
   const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
-  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'eskorta', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'eskorta', 'ekrany', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
   if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
 }
 if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); const k = document.getElementById('komunikat'); k.textContent = e.message; k.hidden = false; });

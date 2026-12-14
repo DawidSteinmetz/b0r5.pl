@@ -9,7 +9,9 @@ globalThis.ESKORTA = (() => {
   const start = (kontekst) => { K = kontekst; };
   const szturmowiec = (z) => z.wyglad?.gora === 'szturmowiec' || z.wyglad?.caly === 'szturmowiec';
   const klucz = (z) => z.id || z;
-  const sklad = () => K.stan.zaloga.filter(szturmowiec).slice(0, ILU);
+  const zostaja = new Set();                               // kto pilnuje statku (wybór w oknie załogi)
+  const sklad = () => K.stan.zaloga.filter((z) => szturmowiec(z) && !zostaja.has(klucz(z))).slice(0, ILU);
+  function rola(z, idzie) { if (!idzie) { zostaja.add(klucz(z)); for (const w of K.stan.zaloga.filter(szturmowiec)) if (w !== z && !ludzie.has(klucz(w))) zostaja.add(klucz(w)); return; } const l = sklad(); if (!l.includes(z)) { if (l.length >= ILU) zostaja.add(klucz(l[l.length - 1])); for (const w of K.stan.zaloga.filter(szturmowiec)) if (w !== z && !l.includes(w)) zostaja.add(klucz(w)); } zostaja.delete(klucz(z)); }
   const zywi = () => [...ludzie.values()].filter((q) => q.pada <= 0);
 
   function wstaw(q, i) {                                   // obok oficera, na wolnym miejscu
@@ -35,8 +37,8 @@ globalThis.ESKORTA = (() => {
     if (!K) return; const s = K.stan, l = sklad(), jest = new Set(l.map(klucz)); for (const k of ludzie.keys()) if (!jest.has(k)) ludzie.delete(k);
     if (!s.postac || LOT.l.wl) return; const idzieOficer = s.stoiT < 0.35, c = Math.cos(s.kat), sn = Math.sin(s.kat);
     l.forEach((z, i) => {
-      let q = ludzie.get(klucz(z)); if (!q) { const o = K.osoba(z); q = { nr: i, osoba: o, p: { wyglad: z.wyglad }, imie: o.imie, rany: 0, prog: o.progBazowy, kat: s.kat, krok: i * 2, v: 0, pada: 0, strzalT: 1 + i * 0.5, stoiT: 0, celujeT: 0, odStrzalu: -1e9, x: 0, y: 0 }; ludzie.set(klucz(z), q); wstaw(q, i); }
-      q.nr = i; const odl = Math.hypot(q.x - gracz.x, q.y - gracz.y); if (odl > 60) { wstaw(q, i); return; }      // lot, transport
+      let q = ludzie.get(klucz(z)); if (!q) { const o = K.osoba(z); q = { nr: i, zrodlo: z, osoba: o, p: { wyglad: z.wyglad }, imie: o.imie, rany: 0, prog: o.progBazowy, kat: s.kat, krok: i * 2, v: 0, pada: 0, strzalT: 1 + i * 0.5, stoiT: 0, celujeT: 0, odStrzalu: -1e9, x: 0, y: 0 }; ludzie.set(klucz(z), q); wstaw(q, i); }
+      q.nr = i; q.zrodlo = z; const odl = Math.hypot(q.x - gracz.x, q.y - gracz.y); if (odl > 60) { wstaw(q, i); return; }      // lot, transport
       if (q.pada > 0) { q.v = 0; q.pada -= dt; if (q.pada <= 0) { q.rany = Math.ceil(q.prog / 2); K.zapis(`${q.imie} wstaje i wraca do szyku.`); } return; }
       if (K.przyPromie() && q.rany) q.rany = 0;            // na statku opatruje się sam
       q.cel = wybierzCel(q); q.strzalT -= dt; q.celujeT = q.cel ? 0.6 : q.celujeT - dt;
@@ -62,5 +64,5 @@ globalThis.ESKORTA = (() => {
       if (q.rany > 0 && !lezy) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x - 13, y - 46, 26, 5); g.fillStyle = '#d8e2ea'; g.fillRect(x - 12, y - 45, 24 * Math.max(0, 1 - q.rany / q.prog), 3); }
     } });
   }
-  return { start, krok, doListy, zaslania, szturmowiec, get ludzie() { return [...ludzie.values()]; }, zeruj() { ludzie.clear(); } };
+  return { ILU, rola, start, krok, doListy, zaslania, szturmowiec, get ludzie() { return [...ludzie.values()]; }, zeruj() { ludzie.clear(); } };
 })();

@@ -11,12 +11,15 @@ const LOT = (() => {
   function podklad() {
     if (!orbita.tex) { orbita.tex = document.createElement('canvas'); orbita.tex.width = TEX_W; orbita.tex.height = TEX_H; orbita.gt = orbita.tex.getContext('2d'); }
     if (skan?.s !== S) { skan = { s: S, w: 0, sw: new Float32Array(TEX_W * TEX_H), img: orbita.gt.createImageData(TEX_W, TEX_H) }; for (let k = 3; k < skan.img.data.length; k += 4) { skan.img.data[k - 2] = 22; skan.img.data[k - 1] = 30; skan.img.data[k] = 255; } orbita.gt.putImageData(skan.img, 0, 0); }
-    if (skan.w >= TEX_H) return; const t0 = performance.now(), od0 = skan.w; while (skan.w < TEX_H && performance.now() - t0 < 4) wierszTekstury(skan.img.data, skan.sw, TEX_W, TEX_H, skan.w++);
-    orbita.gt.putImageData(skan.img, 0, 0, 0, od0, TEX_W, skan.w - od0);
+    // Najpierw co ósmy wiersz od równika, powielony w dół: cała planeta od razu widoczna, potem się wyostrza.
+    if (skan.w >= TEX_H) return; if (!skan.kol) { const q = Array.from({ length: TEX_H }, (_, i) => i).sort((a, b) => Math.abs(a - TEX_H / 2) - Math.abs(b - TEX_H / 2)); skan.kol = [...q.filter((v) => v % 8 === 0), ...q.filter((v) => v % 8 === 4), ...q.filter((v) => v % 4 === 2), ...q.filter((v) => v % 2)]; }
+    const t0 = performance.now(), d = skan.img.data; while (skan.w < TEX_H && performance.now() - t0 < 4) { const v = skan.kol[skan.w], ile = v % 8 === 0 ? 8 : v % 8 === 4 ? 4 : v % 4 === 2 ? 2 : 1; wierszTekstury(d, skan.sw, TEX_W, TEX_H, v); for (let k = 1; k < ile && v + k < TEX_H; k++) { d.copyWithin((v + k) * TEX_W * 4, v * TEX_W * 4, (v + 1) * TEX_W * 4); skan.sw.copyWithin((v + k) * TEX_W, v * TEX_W, (v + 1) * TEX_W); } skan.w++; orbita.gt.putImageData(skan.img, 0, 0, 0, v, TEX_W, ile); }
   }
-  function start() {
+  const postep = () => (skan?.s === S ? skan.w / TEX_H : 0);
+  // kurs: miejsce wybrane z orbity. Statek startuje i od razu podchodzi do lądowania.
+  function start(kurs = null) {
     if (l.wl || !ladownik) return; rysPrawdziwy = ladownik.m; ladownik.m = nic;
-    Object.assign(l, { wl: true, faza: 'start', t: 0, vx: 0, vy: 0, mysz: false, cel: null, dom: [gracz.x, gracz.y], x0: gracz.x, y0: gracz.y, sx: ladownik.x, sy: ladownik.y }); podklad(); gracz.cel = null; klawisze.clear(); HORYZONT.lornetka(false);
+    Object.assign(l, { wl: true, faza: 'start', t: 0, vx: 0, vy: 0, mysz: false, cel: null, kurs, dom: [gracz.x, gracz.y], x0: gracz.x, y0: gracz.y, sx: ladownik.x, sy: ladownik.y }); podklad(); gracz.cel = null; klawisze.clear(); HORYZONT.lornetka(false);
     document.body.classList.add('lot'); widok.sledz = true; widok.tempo = 1.5; widok.cel = Q_LOT;
   }
   // Równe, suche miejsce pod całym kadłubem, najbliżej punktu (x, y).
@@ -30,7 +33,7 @@ const LOT = (() => {
   const plynnie = (t) => t * t * (3 - 2 * t);
   function krok(dt) {                                      // zwraca true w klatce, w której statek usiadł
     l.t += dt; podklad();
-    if (l.faza === 'start') { const k = plynnie(Math.min(1, l.t / 0.8)); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k; if (l.t >= START_S) { l.faza = 'lot'; widok.tempo = 6; } }
+    if (l.faza === 'start') { const k = plynnie(Math.min(1, l.t / 0.8)); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k; if (l.t >= START_S) { l.faza = 'lot'; widok.tempo = 6; if (l.kurs) { gracz.x = l.kurs[0]; gracz.y = l.kurs[1]; l.kurs = null; laduj(); } } }
     else if (l.faza === 'siada') {
       const k = plynnie(Math.min(1, l.t / (LAD_S * 0.6))); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k;
       if (l.t >= LAD_S && widok.q > Q0) { l.wl = false; l.faza = ''; ladownik.m = rysPrawdziwy; document.body.classList.remove('lot'); kamera.x = gracz.x; kamera.y = gracz.y; return true; }
@@ -49,16 +52,11 @@ const LOT = (() => {
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; const zwrot = (px, py) => { g.setTransform(l.lewo ? 1 : -1, 0, 0, 1, px, py); };
     if (misjaCien()) { zwrot(x + unos * 0.45, y + 8 * z); g.globalAlpha = 0.5 - wys * 0.18; g.drawImage(misjaCien(), -w * 0.55, -h * 0.75, w, h); }
     zwrot(x, y); g.globalAlpha = 1; g.drawImage(im, -w * 0.55, -h * 0.8 - unos + kol, w, h); g.setTransform(1, 0, 0, 1, 0, 0);
-    const pas = (t, py, r, kolor) => { g.font = `${r}px ui-monospace, Menlo, Consolas, monospace`; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,10,13,.85)'; g.strokeText(t, cv.width / 2, py); g.fillStyle = kolor; g.fillText(t, cv.width / 2, py); };
     if (l.faza === 'lot') {
       const ok = rowno(gracz.x, gracz.y); g.beginPath(); g.ellipse(x, y, Math.max(16, 12 * widok.q), Math.max(9, 7 * widok.q), 0, 0, 7); g.lineWidth = 2; g.strokeStyle = ok ? 'rgba(130,220,130,.9)' : 'rgba(240,120,90,.9)'; g.stroke();
-      const t = wysokosc(gracz.x, gracz.y), b = t < 0 ? 'woda' : ({ laka: 'łąka', las: 'las', bagno: 'bagno', snieg: 'śnieg', pustynia: 'pustynia', skaly: 'skały', plaza: 'plaża' })[biom(t, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y)] || 'teren';
-      const dotyk = document.body.classList.contains('dotyk'), waski = cv.width < 620;
-      pas(`${Math.round(Math.hypot(l.vx, l.vy) * 3.6)} km/h, pod nami ${b}${t > 0 ? `, ${Math.round(t)} m n.p.m.` : ''}`, 30, waski ? 11 : 14, '#e8ddc8'); if (dotyk) pas(ok ? 'Równo, można siadać' : 'Tu nie usiądziemy', 52, 13, ok ? '#9fe09f' : '#f0b090'); else pas(ok ? 'E: ląduj' : 'E: ląduj w najbliższym równym miejscu', cv.height - 44, 15, ok ? '#9fe09f' : '#f0b090');
-      pas(dotyk ? 'Przytrzymaj palec tam, gdzie lecieć' : 'WSAD albo przytrzymana mysz: leć. Shift: szybciej. Kółko: wyżej i niżej.', dotyk ? 72 : cv.height - 22, waski ? 11 : 12, '#b8ad98');
-    } else pas(l.faza === 'start' ? 'Startujemy…' : 'Podchodzimy do lądowania…', 30, 14, '#e8ddc8');
+    }
     g.restore();
   }
   const misjaCien = () => MISJA.cienStatku();
-  return { l, miejsce, start, laduj, krok, zoom, rysuj, rowno };
+  return { l, podklad, postep, skan: () => (skan?.s === S ? skan : null), miejsce, start, laduj, krok, zoom, rysuj, rowno };
 })();

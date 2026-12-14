@@ -9,6 +9,7 @@ globalThis.PANEL = (() => {
     pistolet: 'M2 8h15l1-2h4v5h-3v1h-7l-1 2H9l-2 6H3l2-8H2zM10 8v4M18 8h4', karabin: 'M1 10h5l2-2h9v2h6v2h-6v1h-5l-1 4H9l1-4H8l-5 3H1zM9 8V6h6v2', noz: 'M3 21l5-5M7 13l4 4M9 14L20 3l1 1c0 6-4 10-9 13', skan: 'M5 3h14v18H5zM8 6h8v7H8zM12 13V9l3-2M8 17h2M12 17h1M15 17h1',
     lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7', plecak: 'M6 9a6 6 0 0 1 12 0v12H6zM9 4V2h6v2M6 14h12M9 14v3h6v-3',
     magazynek: 'M8 2h8v17l-2 3h-4l-2-3zM8 6h8M10 9v8M14 9v8', wydobywak: 'M4 20l9-9M10 5l9 9M8 7l4-4 9 9-4 4', ladowarka: 'M3 14h18l-2 7H5zM12 10V3M6 11L3 7M18 11l3-4M9 14v7M15 14v7', skora: 'M5 3l4 2h6l4-2 1 6-2 4 2 6-5 2-3-2-3 2-5-2 2-6-2-4z', plyta: 'M4 8l8-5 8 5-2 9-6 4-6-4zM4 8l8 4 8-4M12 12v9',
+    pas: 'M2 9h20v6H2zM9 8h6v8H9zM11 11h2v2h-2zM4 11v2M19 11v2',
     glowa: 'M5 13a7 8 0 0 1 14 0v7h-4v-4H9v4H5zM7 12h10v4H7z', gora: 'M8 3l4 2 4-2 4 3-2 5v10H6V11L4 6zM6 14h12M12 5v16', spodnie: 'M7 3h10l2 18h-5l-2-11-2 11H5zM7 6h10', buty: 'M5 3h5v10l1 4v3H3v-4l2-3zM14 3h5v10l2 3v4h-8v-3l1-4zM5 8h5M14 8h5', kolana: 'M6 4h12l1 7-3 9H8l-3-9zM8 9a5 5 0 0 1 8 0v5H8z',
     barki: 'M2 15c0-6 3-9 8-10v6l-4 5zM22 15c0-6-3-9-8-10v6l4 5zM5 13l4-4M19 13l-4-4', ramiona: 'M6 5c5-3 11 0 12 6l1 9h-6l-1-7-6-2zM12 13l6-2', przedramie: 'M13 2l6 3-7 17-6-3zM11 7l6 3M8 15l6 3', uda: 'M5 4h14l1 7-3 9h-4l-1-8-1 8H7l-3-9zM5 7h14', golenie: 'M8 2h8l1 8-2 12H9L7 10zM12 4v16M8 9l4 3 4-3',
   };
@@ -21,15 +22,14 @@ globalThis.PANEL = (() => {
   const guzik = (a, dane, tresc, wyl, kl = '', opis = '', styl = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${styl ? `style="${styl}"` : ''} ${opis ? `title="${opis}" aria-label="${opis}"` : ''} ${wyl ? 'disabled' : ''}>${tresc}</button>`;
   const wybrana = () => { const w = M().wybrany, p = M().postac; return { kr: w?.typ === 'kr' ? p.krysztaly[w.i] : null, wz: w?.typ === 'wz' ? w.k : null, mag: w?.typ === 'mag' ? p.rzeczy.find((q) => q.r === w.r) : null }; };
   // Miejsca na ciele: na razie tylko górę zajmuje ciężkie ubranie z dwoma wzmocnieniami, reszta czeka na części pancerza.
-  const CIALO = [['glowa', 'Głowa'], ['gora', 'Ubranie góra'], ['spodnie', 'Spodnie'], ['buty', 'Buty'], ['kolana', 'Kolana', 'nakolanniki'], ['barki', 'Barki', 'naramienniki'], ['ramiona', 'Ramiona', 'naręczaki'], ['przedramie', 'Przedramię', 'zarękawie'], ['uda', 'Uda', 'nabiodrki'], ['golenie', 'Golenie', 'nagolenniki']];
-  const SYLWETKI = { m: 'postac_m.webp' }, sylwetka = (p) => SYLWETKI[p.wyglad.plec] || SYLWETKI.m;      // k czeka na obraz (narzedzia/misje/GRAFIKI.md 4)
+  const CIALO = [['glowa', 'Głowa'], ['gora', 'Ubranie góra'], ['pas', 'Pas'], ['spodnie', 'Spodnie'], ['buty', 'Buty'], ['kolana', 'Kolana', 'nakolanniki'], ['barki', 'Barki', 'naramienniki'], ['ramiona', 'Ramiona', 'naręczaki'], ['przedramie', 'Przedramię', 'zarękawie'], ['uda', 'Uda', 'nabiodrki'], ['golenie', 'Golenie', 'nagolenniki']];
   const IKONA_WZ = { skoraD: 'skora', skoraR: 'skora', plyty: 'plyta' };
 
   // ---------- Karta: co pokazuje lewa strona okna ----------
-  function domyslna() { const p = M().postac, b = SPRZET.bronie(p)[p.wReku] || SPRZET.bronie(p)[0]; return MISJA.przyPromie() ? { t: 'kurier' } : b ? { t: 'rzecz', v: b.r } : { t: 'cialo', v: 'gora' }; }
+  function domyslna() { const p = M().postac, b = SPRZET.bronie(p)[p.wReku] || SPRZET.bronie(p)[0]; return b ? { t: 'rzecz', v: b.r } : { t: 'cialo', v: 'gora' }; }
   const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
   const wiersz = (obraz, t) => `<div class="wz">${obraz}<span>${t}</span></div>`;
-  const linia = (q) => { const { mag } = wybrana(), pas = mag && SPRZET.pasuje(q, mag); return guzik('mag', { r: q.r }, `${pasek(q.mag)}<span>${mag ? (pas ? 'Włóż wybrany magazynek' : 'Wybrany magazynek nie pasuje') : q.mag ? `${duza(ILE[SPRZET.stopien(q.mag)])}. Wyjmij` : 'Bez magazynka'}</span>`, mag ? !pas : !q.mag, pas ? 'moze' : ''); };
+  const linia = (q) => { const { mag } = wybrana(), pas = mag && SPRZET.pasuje(q, mag), t = mag ? (pas ? 'Włóż wybrany magazynek' : 'Wybrany magazynek nie pasuje') : q.mag ? `${duza(ILE[SPRZET.stopien(q.mag)])}. Wyjmij` : 'Bez magazynka'; return guzik('mag', { r: q.r }, `${pasek(q.mag)}<small>Magazynek</small>`, mag ? !pas : !q.mag, `pole${pas ? ' moze' : ''}`, t); };
   const KARTY = {
     rzecz(v) {
       const s = M(), p = s.postac, stol = MISJA.przyPromie(), q = p.rzeczy.find((w) => w.r === Number(v)); if (!q) return null;
@@ -41,8 +41,8 @@ globalThis.PANEL = (() => {
       }
       const { kr } = wybrana(), g = o.rodzaj, u = g === 'bron' ? WALKA.uzbrojona(q) : null, nr = SPRZET.bronie(p).indexOf(q);
       const dane = u ? [['Obrażenia', u.obr + (u.zKrzepy ? p.cechy.krzepa : 0)], ['Trafienie krytyczne', u.kryt], ['Zasięg', `${Math.round(u.zasieg)} m`], ['Strzał co', `${L(u.tempo)} s`]] : [{ lornetka: ['Powiększenie', `×${MISJA.razy()}`], skaner: ['Zasięg', '600 m'], wydobywak: ['Wydobycie', 'bez uszkodzeń'], ladowarka: ['Magazynek', '4 h słońca'] }[g], kg];
-      const gniazda = (q.k || []).map((w, i) => { const dz = kr && WALKA.dziala(kr, g); return guzik('gn', { r: q.r, i }, `${kropka(w)}<span>${kr ? (dz ? `Osadź: ${dz}` : 'Ten kolor nic tu nie daje') : w ? `${duza(WALKA.KOLORY[w.kolor].nazwa)}: ${WALKA.dziala(w, g) || 'bez działania'}` : 'Wolne gniazdo'}</span>`, kr ? !dz : !w, kr && dz ? 'moze' : ''); }).join('');
-      return { tytul: o.nazwa, obraz: ik(ikona(q)), gora: dl(dane), dol: (o.mag ? linia(q) : '') + gniazda, akcje: (nr >= 0 ? guzik('bron', { n: nr }, nr === p.wReku ? 'W ręku' : 'Weź do ręki', nr === p.wReku || nr > 2, 'guz zl') : '') + zostaw };
+      const gniazda = (q.k || []).map((w, i) => { const dz = kr && WALKA.dziala(kr, g); return guzik('gn', { r: q.r, i }, `${kropka(w)}<small>${w ? 'Kryształ' : 'Wolne'}</small>`, kr ? !dz : !w, `pole${kr && dz ? ' moze' : ''}`, kr ? (dz ? `Osadź: ${dz}` : 'Ten kolor nic tu nie daje') : w ? `${duza(WALKA.KOLORY[w.kolor].nazwa)}: ${WALKA.dziala(w, g) || 'bez działania'}` : 'Wolne gniazdo'); }).join(''), opisy = kr ? `<p>${WALKA.dziala(kr, g) ? `Wskaż gniazdo. Kryształ da: ${WALKA.dziala(kr, g)}.` : 'Ten kolor nic tu nie daje.'}</p>` : (q.k || []).filter(Boolean).map((w) => `<p>${kropka(w)} ${duza(WALKA.KOLORY[w.kolor].nazwa)}: ${WALKA.dziala(w, g) || 'bez działania'}</p>`).join('') || (q.k?.length ? '<p>Kliknij kryształ w plecaku, a potem wolne gniazdo.</p>' : '');
+      return { tytul: o.nazwa, obraz: ik(ikona(q)), gora: dl(dane), dol: `<div class="pola k4">${o.mag ? linia(q) : ''}${gniazda}</div>${opisy}`, akcje: (nr >= 0 ? guzik('bron', { n: nr }, nr === p.wReku ? 'W ręku' : 'Weź do ręki', nr === p.wReku || nr > 2, 'guz zl') : '') + zostaw };
     },
     kr(v) {
       const q = M().postac.krysztaly[v]; if (!q) return null; const gdzie = [['bron', 'Broń:'], ['lornetka', 'Lornetka:'], ['skaner', 'Skaner:'], ['wydobywak', 'Wydobycie:']].map(([g, n]) => [n, WALKA.dziala(q, g)]).filter((w) => w[1]);
@@ -63,10 +63,6 @@ globalThis.PANEL = (() => {
       return { tytul: o.nazwa, obraz: ik(ikona(q)), gora: dl([['Waga', `${L(SPRZET.wagaRzeczy(q))} kg`], ...laduje]), dol: (m ? wiersz(pasek(m), duza(ILE[SPRZET.stopien(m)])) : '') + (q.k || []).filter(Boolean).map((w) => wiersz(kropka(w), duza(opisKr(w)))).join('') + (miesci ? '' : '<p>Nie uniesiesz więcej.</p>'), akcje: guzik('wez', { r: q.r }, 'Weź', !miesci, 'guz zl') };
     },
     apteczka() { const s = M(), p = s.postac; return MISJA.przyPromie() ? { tytul: 'Medpakiety', obraz: ik('lecz'), gora: dl([['W szafce', s.medpakiety], ['Przy sobie', `${p.medpakiety} z 3`]]), dol: '', akcje: guzik('apteczka', {}, 'Weź', !s.medpakiety || p.medpakiety >= 3, 'guz zl') } : null; },
-    kurier() {
-      const s = M(), p = s.postac; if (!MISJA.przyPromie()) return null;
-      return { tytul: 'Kurier', obraz: `<img src="${UI}../statek_kuriera.webp" alt="">`, gora: dl([['Racje', s.jedzenie], ['Medpakiety w szafce', s.medpakiety], ['Twoje rany', p.rany]]), dol: guzik('odlec', {}, '<span>Leć w inne miejsce</span>', false, 'ramka') + guzik('zostaje', {}, '<span>Zostaję na dziko, odleć beze mnie</span>', false, 'ramka'), akcje: guzik('opatrz', {}, s.jedzenie > 0 ? 'Opatrz rany' : 'Do połowy', !p.rany && !p.krytyczne, 'guz zl') };
-    },
   };
   const karta = () => (st.karta ? KARTY[st.karta.t](st.karta.v) : null);      // null: rzeczy już nie ma
 
@@ -90,17 +86,25 @@ globalThis.PANEL = (() => {
     return [...l.map((g) => pole('szafka', g[0].r, ik(ikona(g[0])), SPRZET.opis(g[0]).nazwa, g.length)), ...(s.medpakiety ? [pole('apteczka', 0, ik('lecz'), 'Medpakiet', s.medpakiety)] : [])];
   }
 
+  // Miejsca na ciele: [klucz, odsunięcie od osi i y na komputerze w %, to samo na telefonie, punkt na ciele w głowach]. Boczne są parami.
+  const PARY = [['barki', 26.7, 15.5, 24, 13, 0.9, 1.6], ['ramiona', 32.5, 28.5, 30.8, 26.3, 1, 2.3], ['przedramie', 38.3, 41.5, 37.5, 39.7, 1.16, 3.4], ['uda', 29.2, 54.5, 27.9, 53, 0.6, 4.7], ['kolana', 25.8, 67.4, 25, 66.4, 0.49, 5.8], ['golenie', 25.8, 80.4, 25, 79.8, 0.47, 6.6], ['buty', 26.7, 93.3, 25, 92.8, 0.48, 7.85]];
+  const SRODEK = [['glowa', 7, 7.5], ['gora', 35.3, 36.2], ['pas', 48.3, 49.6], ['spodnie', 61.2, 62.9]];
+  function cialo(wz) {
+    const miejsce = (n, x, y, x2, y2) => { const c = CIALO.find((q) => q[0] === n); return guzik('karta', { t: 'cialo', v: n }, `${ik(n)}<span>${c[1]}</span>`, false, `cz${n === 'gora' ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, duza(c[2] || c[1]), `--x:${x}%;--y:${y}%;--x2:${x2}%;--y2:${y2}%`); };
+    const linie = (kl, sz, wy, yP, H, i) => `<svg class="linie ${kl}" viewBox="0 0 ${sz} ${wy}" preserveAspectRatio="none" aria-hidden="true">${PARY.map((q) => [-1, 1].map((z) => { const X = sz / 2 + z * q[5] * H, Y = yP + q[6] * H; return `<path d="M${sz / 2 + z * q[i] / 100 * sz} ${q[i + 1] / 100 * wy}L${X} ${Y}"/>`; }).join('')).join('')}</svg>`;
+    return linie('szer', 600, 663, 92, 68.5, 1) + linie('wask', 2080, 1990, 300, 204, 3) + PARY.map((q) => [-1, 1].map((z) => miejsce(q[0], 50 + z * q[1], q[2], 50 + z * q[3], q[4])).join('')).join('') + SRODEK.map(([n, y, y2]) => miejsce(n, 50, y, 50, y2)).join('');
+  }
   function pokaz() {
-    const s = M(), p = s.postac, e = el('mPlecak'); e.hidden = !s.panel || !p; el('misjaUI').classList.toggle('otwarte', !e.hidden); if (e.hidden) { st.karta = null; st.zakl = 'plecak'; return; }
+    const s = M(), p = s.postac, e = el('mPlecak'), otw = s.panel && p; e.hidden = !otw; el('misjaUI').classList.toggle('otwarte', !!otw); if (!otw) { st.karta = null; st.zakl = 'plecak'; e.dataset.ekran = ''; return; }
+    if (s.ekran !== 'ekwipunek' && EKRANY.pokaz(e)) return; e.dataset.ekran = 'ekwipunek';
     const stol = MISJA.przyPromie(), w = SPRZET.waga(p), u = SPRZET.udzwig(p), y = e.scrollTop, ys = e.querySelector('.siatka')?.scrollTop || 0, { wz } = wybrana(); if (!stol) st.zakl = 'plecak'; let k = karta(); if (!k) { st.karta = domyslna(); k = karta(); }
-    const z = st.zakl === 'plecak' ? plecak(p) : st.zakl === 'stojak' ? stojak(s) : szafki(s), ciezko = w > SPRZET.LEKKO;
-    const cz = CIALO.map(([n, a, b], i) => guzik('karta', { t: 'cialo', v: n }, `${ik(n)}<span>${a}${b ? `<small>${b}</small>` : ''}</span>`, false, `cz${n === 'gora' ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, '', `--i:${i % 5};--s:${i < 5 ? 0 : 1}`)).join('');
-    e.innerHTML = `<section class="karta"><h3>${p.imie}</h3><div class="obraz">${k.obraz}</div><div class="gora"><h4>${k.tytul}</h4>${k.gora}</div><div class="dol">${k.dol}</div><div class="akcje">${k.akcje}</div></section>
-      <section class="cialo"><img src="${UI}${sylwetka(p)}" alt="" draggable="false"><canvas width="440" height="1014"></canvas>${cz}</section>
-      <section class="torba"><div class="zakl">${[['plecak', 'Plecak'], ['szafki', 'Szafki statku'], ['stojak', 'Stojak']].map(([n, a]) => guzik('zakl', { z: n }, a, n !== 'plecak' && !stol, `guz${st.zakl === n ? ' zl' : ''}`)).join('')}</div>
-      <p class="waga${ciezko ? ' ciezko' : ''}">${L(w)} / ${u} kg${ciezko ? ', idziesz wolniej' : ''}</p><div class="belka"><i style="width:${Math.min(100, w / u * 100)}%"></i><b style="left:${SPRZET.LEKKO / u * 100}%" title="Powyżej ${SPRZET.LEKKO} kg idziesz wolniej"></b></div>
-      <div class="siatka${z.length > 25 ? ' dluga' : ''}">${z.join('')}${'<i class="pole"></i>'.repeat(Math.max(0, 25 - z.length))}</div></section><button type="button" class="zam" data-a="zamknij" aria-label="Zamknij"></button>`;
-    e.scrollTop = y; e.querySelector('.siatka').scrollTop = ys;
+    const z = st.zakl === 'plecak' ? plecak(p) : st.zakl === 'stojak' ? stojak(s) : szafki(s), ciezko = w > SPRZET.LEKKO, plotno = e.querySelector('.cialo canvas');
+    e.innerHTML = `<section class="sek karta" style="--x:10px;--y:10px;--w:400px;--h:663px"><header><h3>${p.imie}</h3>${stol ? guzik('ekran', { n: 'kurier' }, 'Na statek', false, 'guz maly') : ''}</header><div class="obraz">${k.obraz}</div><h4>${k.tytul}</h4><div class="gora">${k.gora}</div><hr><div class="dol">${k.dol}</div><div class="akcje">${k.akcje}</div></section>
+      <section class="sek cialo" style="--x:420px;--y:10px;--w:600px;--h:663px"><canvas aria-label="Postać, przeciągnij, żeby obrócić"></canvas>${cialo(wz)}</section>
+      <section class="sek torba" style="--x:1030px;--y:10px;--w:400px;--h:663px"><div class="zakl">${[['plecak', 'Plecak'], ['szafki', 'Szafki statku'], ['stojak', 'Stojak']].map(([n, a]) => guzik('zakl', { z: n }, a, n !== 'plecak' && !stol, `guz${st.zakl === n ? ' zl' : ''}`)).join('')}</div>
+      <p class="waga${ciezko ? ' ciezko' : ''}">${L(w)} / ${u} kg${ciezko ? ', idziesz wolniej' : ''}</p><div class="miara"><i style="width:${Math.min(100, w / u * 100)}%"></i><b style="left:${SPRZET.LEKKO / u * 100}%" title="Powyżej ${SPRZET.LEKKO} kg idziesz wolniej"></b></div>
+      <div class="siatka${z.length > 35 ? ' dluga' : ''}">${z.join('')}${'<i class="pole"></i>'.repeat(Math.max(0, 35 - z.length))}</div></section><button type="button" class="zam" data-a="zamknij" aria-label="Zamknij">×</button>`;
+    if (plotno) e.querySelector('.cialo canvas').replaceWith(plotno); e.scrollTop = y; e.querySelector('.siatka').scrollTop = ys;
   }
   const rzecz = (d) => M().postac.rzeczy.find((q) => q.r === Number(d.r)), koniec = () => { M().wybrany = null; pokaz(); };
   function wybierz(t, v) {                                 // karta rzeczy; kryształ, magazynek i wzmocnienie trafiają też „do ręki”, do wskazania miejsca
@@ -119,11 +123,11 @@ globalThis.PANEL = (() => {
     pa(d) { const s = M(), p = s.postac, { wz } = wybrana(), i = Number(d.i); if (!wz || i < 0 || p.pancerz[i] || !MISJA.przyPromie() || p[wz] < MISJA.WZMOCNIENIA[wz][2]) return; p[wz] -= MISJA.WZMOCNIENIA[wz][2]; p.pancerz[i] = wz; ZAPIS.zdarzenie('pancerz', { k: wz, i, x: gracz.x, y: gracz.y }); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
     racje() { const s = M(), { kr } = wybrana(); if (!kr || !MISJA.przyPromie()) return; s.postac.krysztaly.splice(s.wybrany.i, 1); s.jedzenie += kr.j * 2; ZAPIS.zdarzenie('racje', { kr: { kolor: kr.kolor, j: kr.j }, x: gracz.x, y: gracz.y }); MISJA.mow(`No, wreszcie. Racji jest teraz ${s.jedzenie}.`); st.karta = null; koniec(); },
   };
-  // Skala pulpitu i okna: układ w pikselach obrazów autora (1672 × 941). Na wąskim ekranie układ z css/misja.css.
+  // Skala pulpitu i okna: układ 1440 × 823 (połowa strefy wspólnej schematów), na cały ekran. Na wąskim ekranie układ z css/misja.css.
   function miara() {
-    const w = innerWidth, h = innerHeight, p = Math.min(1, (w - 16) / 1632 * 0.86, h / 941 * 0.95), r = document.documentElement.style; document.body.classList.toggle('waski', w < 820 || h < 480);
-    r.setProperty('--p', p.toFixed(4)); r.setProperty('--o', Math.min(1.15, (w - 16) / 1624, (h - 162 * p - 26) / 700).toFixed(4));
+    const w = innerWidth, h = innerHeight, s = Math.min(1.6, (w - 12) / 1440, (h - 12) / 823), r = document.documentElement.style; document.body.classList.toggle('waski', w < 820 || h < 480);
+    r.setProperty('--s', s.toFixed(4));
   }
   addEventListener('resize', miara); miara();
-  return { pokaz, wybierz, pasek, kropka, ik, ikona, AKCJE, karta: () => st.karta };
+  return { UI, opisKr, zakladka(z) { st.zakl = z; st.karta = null; }, pokaz, wybierz, pasek, kropka, ik, ikona, AKCJE, karta: () => st.karta };
 })();

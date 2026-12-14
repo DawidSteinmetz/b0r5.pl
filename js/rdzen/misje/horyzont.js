@@ -154,8 +154,8 @@ globalThis.HORYZONT = (() => {
   // Elektrolornetka: szerokie okno z zaokrąglonymi rogami i wcięciami, z lewej zielona skala nachylenia, czerwone znaczniki, u dołu pasek azymutu.
   let maska = null;
   function okno(szer, wys) {
-    const pul = document.getElementById('mPulpit')?.getBoundingClientRect(), k = wys / innerHeight, dno = pul && pul.height ? Math.min(wys, pul.top * k) : wys, u = Math.max(0.55, Math.min(1.5, szer / 1500)), gora = 44 * u, dol = Math.max(gora + 160, dno - 54 * u);
-    const h = Math.min(dol - gora, szer * 0.8 / 2.2), w = Math.min(szer * 0.8, h * 2.9), cy = (gora + dol) / 2; return { u, w, h, cx: szer / 2, cy, x: szer / 2 - w / 2, y: cy - h / 2 };
+    const pul = (document.querySelector('#mLorn:not([hidden])') || document.getElementById('mPulpit'))?.getBoundingClientRect(), k = wys / innerHeight, dno = pul && pul.height ? Math.min(wys, pul.top * k) : wys, u = Math.max(0.55, Math.min(1.5, szer / 1500)), gora = 44 * u, dol = Math.max(gora + 160, dno - 54 * u);
+    const h = Math.min(dol - gora, szer * 0.8 / (szer < wys ? 1.15 : 2.2)), w = Math.min(szer * 0.8, h * 2.9), cy = (gora + dol) / 2; return { u, w, h, cx: szer / 2, cy, x: szer / 2 - w / 2, y: cy - h / 2 };
   }
   function obrysOkna(g, o) {
     const { x, y, w, h, u } = o, r = h * 0.13, nw = w * 0.19, nh = h * 0.075, s = nh * 1.5, bw = w * 0.1, bh = h * 0.045; g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
@@ -188,7 +188,7 @@ globalThis.HORYZONT = (() => {
     const naX = (az) => szer / 2 + norm(az - lor.az) / kat * szer, naY = (k) => wys / 2 - (k - lor.el) / kat * szer;
     const o = okno(szer, wys); g.save(); g.translate(0, o.cy - wys / 2); if (o.cy < wys / 2) { g.fillStyle = '#3a4426'; }
     if (b) g.drawImage(b.cv, (norm(b.srodek - lor.az)) / kat * szer, (lor.el - b.el) / kat * szer, szer, wys);
-    for (const p of punkty) {
+    for (const p of b ? punkty : []) {                       // bez policzonego terenu nie byłoby na czym ich postawić
       const dx = p.x - gracz.x, dy = p.y - gracz.y, d = Math.hypot(dx, dy), az = Math.atan2(dy, dx); if (d < 8 || Math.abs(norm(az - lor.az)) > kat * 0.55) continue;
       const u = b ? Math.floor((norm(az - b.srodek) / kat + 0.5) * b.w) : -1, elp = (Math.max(0, wysokosc(p.x, p.y)) + p.h - (Math.max(0, wysokosc(gracz.x, gracz.y)) + WZROK.OKO) - d * d / (2 * R)) / d, v = b ? Math.floor((0.5 - (elp - b.el) / (b.el1 - b.el0)) * b.h) : -1;
       const zasl = b && u >= 0 && u < b.w && v >= 0 && v < b.h && b.dal[v * b.w + u] && b.dal[v * b.w + u] < d * 0.9; if (zasl && !p.przez) continue;
@@ -198,7 +198,7 @@ globalThis.HORYZONT = (() => {
       g.fillStyle = p.kol; g.beginPath(); g.ellipse(x, y, r * (p.szer || 1), r, 0, 0, 7); g.fill(); g.globalAlpha = 1;
       if (p.n) podpis(g, p.n, x, y - r * 2.2 - 6);
     }
-    drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20, b); g.restore();      // bliższe drzewa odsuwa się głową
+    if (b) drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20, b); g.restore();      // bliższe drzewa odsuwa się głową
     if (!maska || maska.width !== szer || maska.height !== wys || maska.okno !== `${o.x | 0},${o.y | 0}`) {
       maska = document.createElement('canvas'); maska.width = szer; maska.height = wys; maska.okno = `${o.x | 0},${o.y | 0}`; const m = maska.getContext('2d'); m.fillStyle = '#02040a'; m.fillRect(0, 0, szer, wys); const s = m.createLinearGradient(0, o.y - 40 * o.u, 0, o.y + o.h + 40 * o.u); s.addColorStop(0, 'rgba(14,24,50,0)'); s.addColorStop(0.12, 'rgba(14,24,50,.75)'); s.addColorStop(0.88, 'rgba(14,24,50,.75)'); s.addColorStop(1, 'rgba(14,24,50,0)'); m.fillStyle = s; m.fillRect(0, o.y - 40 * o.u, szer, o.h + 80 * o.u);
       m.globalCompositeOperation = 'destination-out'; m.filter = 'blur(1.2px)'; obrysOkna(m, o); m.fill();

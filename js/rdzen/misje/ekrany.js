@@ -1,0 +1,208 @@
+'use strict';
+// Ekrany wyprawy poza ekwipunkiem (panel.js), według schematów przyjętych przez autora (narzedzia/misje/ui/schematy): teren, holomapa, lornetka, lot,
+// orbita z wyborem lądowiska, statek (kurier, warsztat, załoga, rozwój) i śmierć. Pokazują tylko to, co gra naprawdę liczy. Zmiany w sprzęcie robi SPRZET.
+// Układ: css/misja.css. Na komputerze sekcje leżą w oknie 1440 × 683 (połowa schematu), na telefonie jedna pod drugą.
+globalThis.EKRANY = (() => {
+  const el = (id) => document.getElementById(id), M = () => MISJA.stan, RAD = Math.PI / 180, duza = (t) => t[0].toUpperCase() + t.slice(1), L = (v, n = 1) => v.toFixed(n).replace('.', ',');
+  const st = { zakl: 'kurier', mowa: '', kr: new Set(), stol: 'bron', urz: 0, gn: 0, kam: -1, mat: 'skoraD', osoba: 0, um: 'bron_lekka', lista: 'um', zgon: 0 };
+  const guzik = (a, dane, tresc, kl = 'guz', wyl = false, opis = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${opis ? `title="${opis}" aria-label="${opis}"` : ''} ${wyl ? 'disabled' : ''}>${tresc}</button>`;
+  const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`, pas = (ile, kl = '') => `<div class="miara ${kl}"><i style="width:${Math.max(0, Math.min(100, ile * 100))}%"></i></div>`;
+  const kropki = (n, z = 5) => `<span class="kropki" aria-label="${n} z ${z}">${Array.from({ length: z }, (_, i) => `<b${i < n ? ' class="p"' : ''}></b>`).join('')}</span>`;
+  const sek = (n, tresc, x, y, w, h) => `<section class="sek ${n}" style="--x:${x}px;--y:${y}px;--w:${w}px;--h:${h}px">${tresc}</section>`, ZAM = '<button type="button" class="zam" data-a="zamknij" aria-label="Zamknij">×</button>';
+  const twarz = (nr, kl = '') => `<canvas class="twarz ${kl}" data-osoba="${nr}" width="300" height="300"></canvas>`;
+
+  // ---------- Osoby: ja, inni gracze i kompani ----------
+  function osoby() { const s = M(), p = s.postac; return [...(p && !s.koniec ? [{ id: p.id, imie: p.imie, karta: p.karta, wyglad: p.wyglad, ja: true }] : []), ...(s.inni || []), ...s.zaloga]; }
+  const imie = (z) => z.imie || z.karta.imie, wTerenie = (z) => (z.ja ? true : ESKORTA.ludzie.some((q) => q.zrodlo === z));
+  function zdrowie(z) { if (z.ja) { const p = M().postac; return [Math.max(0, MISJA.prog() - p.rany), MISJA.prog()]; } const q = ESKORTA.ludzie.find((w) => w.zrodlo === z), n = MISJA.osoby().naWyprawe(z.karta).progBazowy; return [q ? Math.max(0, n - q.rany) : n, n]; }
+  const UMIE = ['bron_lekka', 'bron_ciezka', 'walka_wrecz', 'medycyna', 'mechanika', 'przetrwanie', 'skradanie', 'atletyka'];
+  const ranga = (k, u) => Number(k.umiejetnosci?.[u]?.ranga || 0), umiejki = (k, n) => `<div class="umie">${UMIE.slice(0, n).map((u) => `<span>${MISJA.osoby().UMIEJ[u].nazwa}</span>${kropki(ranga(k, u))}`).join('')}</div>`;
+
+  // ---------- Skupiska kryształów widoczne z orbity ----------
+  // Z ziarna planety: miejsca, w których w promieniu 1200 m jest najwięcej złóż. Zawsze te same, więc po wylądowaniu naprawdę tam są.
+  let skup = null;
+  function skupiska() {
+    if (skup?.s === S) return skup.l; const l = [], r = (n, i) => hash(SP + n, i, 3) / 4294967296;
+    for (let i = 0; i < 400 && l.length < 46; i++) { const x = (r(770, i) - 0.5) * OBW_M, y = latNaY((r(771, i) - 0.5) * 2); if (wysokosc(x, y) < 1.5) continue; const z = MISJA.zlozaWokol(x, y, 1200); if (!z.length) continue; const c = {}; for (const q of z) c[q.kolor] = (c[q.kolor] || 0) + q.j * q.ile; const [kolor] = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; l.push({ x, y, kolor, ile: z.length, moc: z.reduce((s, q) => s + q.j * q.ile, 0) }); }
+    const w = []; for (const q of l.sort((a, b) => b.moc - a.moc)) if (w.length < 6 && w.filter((z) => z.kolor === q.kolor).length < 3 && !w.some((z) => Math.hypot(zawinDx(z.x - q.x), z.y - q.y) < OBW_M / 14)) w.push(q); skup = { s: S, l: w }; return w;
+  }
+  const TEREN = { laka: 'łąka', las: 'las', bagno: 'bagno', snieg: 'śnieg', pustynia: 'pustynia', skaly: 'skały', plaza: 'plaża' };
+  const teren = (x, y) => { const h = wysokosc(x, y); return h < 0 ? 'woda' : TEREN[biom(h, wilgotnosc(x, y), x, y)] || 'teren'; };
+  const pora = (x) => { const f = fazaDnia(x); return f < 0.2 || f > 0.85 ? 'noc' : f < 0.3 ? 'świt' : f < 0.45 ? 'rano' : f < 0.58 ? 'południe' : f < 0.75 ? 'popołudnie' : 'zmierzch'; };
+  const dal = (d) => (d < 1000 ? `${Math.round(d)} m` : d < 1e5 ? `${L(d / 1000)} km` : `${Math.round(d / 1000)} km`);
+
+  // ---------- Statek ----------
+  const nagl = () => `<nav class="zakladki" role="tablist">${[['kurier', 'Kurier'], ['warsztat', 'Warsztat'], ['zaloga', 'Załoga'], ['rozwoj', 'Rozwój']].map(([n, t]) => guzik('ekran', { n }, t, `guz${M().ekran === n ? ' zl' : ''}`)).join('')}</nav>${ZAM}`;
+  const PYTANIA = [['Ile nam zostało?', () => { const s = M(); return `Racji ${s.jedzenie}, medpakietów w szafce ${s.medpakiety}. ${s.jedzenie < 3 ? 'Cienko. Bez kryształów będziemy jeść trawę.' : 'Na razie nikt nie głoduje.'}`; }],
+    ['Gdzie szukać kryształów?', () => { const l = [...skupiska()].sort((a, b) => odl(a) - odl(b)), q = l[0]; return q ? `Najbliższe duże skupisko jest ${dal(odl(q))} stąd, ${kierunekSwiata(zawinDx(q.x - gracz.x), q.y - gracz.y)}. Głównie ${WALKA.KOLORY[q.kolor].nazwa}. Mogę tam podrzucić.` : 'Skaner milczy. Trzeba chodzić i patrzeć pod nogi.'; }],
+    ['Co słychać?', () => MISJA.MARUDZI[Math.floor(Math.random() * MISJA.MARUDZI.length)]]];
+  const odl = (q) => Math.hypot(zawinDx(q.x - gracz.x), q.y - gracz.y);
+  const WIDOK = {
+    kurier() {
+      const s = M(), p = s.postac, pelne = [...s.szafki, ...s.szafki.map((q) => q.mag).filter(Boolean)].filter(SPRZET.czyMag), gotowe = pelne.filter((q) => SPRZET.stopien(q) === 4).length, wart = [...st.kr].reduce((n, i) => n + (p.krysztaly[i]?.j || 0) * 2, 0), wolne = 12 - osoby().length;
+      return nagl() + sek('rozmowa', `<div class="kadr"><img src="${PANEL.UI}../statek_kuriera.webp" alt="Statek kuriera"></div><p class="mowa"><b>Kurier</b> ${st.mowa || 'Słucham. Tylko krótko, silniki stygną.'}</p>${PYTANIA.map(([t], i) => guzik('pytanie', { i }, t)).join('')}`, 10, 65, 430, 608)
+        + sek('zapasy', `<h3>Zapasy na statku</h3><div class="stany"><span>Racje</span>${pas(s.jedzenie / 12, 'zl')}<b>${s.jedzenie}</b><span>Medpakiety</span>${pas(s.medpakiety / 12)}<b>${s.medpakiety}</b><span>Pełne magazynki</span>${pas(pelne.length ? gotowe / pelne.length : 0)}<b>${gotowe}</b></div>${guzik('szafki', {}, 'Szafki i stojak')}<hr>
+          <h3>Oddaj za racje</h3><div class="pola k5">${p.krysztaly.map((k, i) => guzik('zaznacz', { i }, PANEL.kropka(k), `pole${st.kr.has(i) ? ' wyb' : ''}`, false, duza(PANEL.opisKr(k)))).join('')}${'<i class="pole"></i>'.repeat(Math.max(0, 10 - p.krysztaly.length))}</div>${guzik('oddaj', {}, wart ? `Oddaj wybrane za ${wart} racji` : 'Wybierz kryształy', 'guz zl', !wart)}<div class="dwa">${guzik('opatrz', {}, s.jedzenie > 0 ? 'Opatrz rany' : 'Opatrz do połowy', 'guz', !p.rany && !p.krytyczne)}${guzik('zostaje', {}, 'Zostaję na dziko')}</div>`, 450, 65, 490, 608)
+        + sek('lot', `<h3>Lot</h3>${guzik('ekran', { n: 'orbita' }, 'W inne miejsce planety', 'guz zl')}${guzik('odlec', {}, 'Nisko nad terenem, ja prowadzę')}<p>Z orbity widać skupiska kryształów. Lecąc nisko, sam szukasz miejsca.</p><hr><h3>Po sprzęt i ludzi</h3><p>Kurs na cywilizowaną planetę ustala prowadzący. Tam kurier uzupełnia załogę i zapasy.</p>${dl([['Na pokładzie', `${osoby().length} z 12`], ['Wolne miejsca', Math.max(0, wolne)], ['Polegli', s.zmarli.length]])}`, 950, 65, 480, 608);
+    },
+    warsztat() {
+      const s = M(), p = s.postac, stoly = [['analiza', 'Analiza', 'skan'], ['bron', 'Broń', 'pistolet'], ['pancerz', 'Pancerz', 'gora'], ['lab', 'Laboratorium', 'lecz']], urz = p.rzeczy.filter((q) => q.k?.length), [lewo, srodek, prawo] = STOL[st.stol](p, urz);
+      const tok = s.szafki.filter((q) => q.s), wToku = tok.map((q) => { const o = SPRZET.opis(q), e = SPRZET.energia(q) / o.poj; return `<div class="tok">${PANEL.ik('magazynek')}<span>${o.nazwa}</span><em>${e >= 1 ? 'gotowy' : `${Math.ceil((1 - e) * o.h * 60)} min`}</em>${pas(e)}</div>`; }).join('') || '<p>Stojak jest pusty. Włóż magazynki, naładują się także wtedy, gdy cię nie ma.</p>';
+      return nagl() + sek('stol', `<h3>Stół</h3><div class="pola k4 stoly">${stoly.map(([n, t, i]) => guzik('stol', { n }, `${PANEL.ik(i)}<span>${t}</span>`, `pole${st.stol === n ? ' wyb' : ''}`)).join('')}</div><h3>Ładownia</h3>${lewo}`, 10, 65, 400, 608) + sek('rzecz', srodek, 420, 65, 600, 608) + sek('praca', `<h3>Praca</h3>${prawo}<hr><h3>Na stojaku <small>${tok.length} z ${SPRZET.STOJAK}</small></h3><div class="toki">${wToku}</div>${guzik('szafki', { z: 'stojak' }, 'Otwórz stojak')}`, 1030, 65, 400, 608);
+    },
+    zaloga() {
+      const l = osoby(), z = l[st.osoba] || l[0]; if (!z) return nagl(); const [r, n] = zdrowie(z), o = MISJA.osoby().opisOsoby(z.karta), szt = !z.ja && ESKORTA.szturmowiec(z), idzie = wTerenie(z);
+      return nagl() + sek('ludzie', Array.from({ length: 12 }, (_, i) => { const q = l[i]; if (!q) return '<i class="osoba pusta">wolne miejsce</i>'; const [a, b] = zdrowie(q); return guzik('osoba', { i }, `${twarz(i)}<i class="slup"><i style="height:${a / b * 100}%"></i></i><b>${q.ja ? 'Ty' : imie(q)}</b><small>${wTerenie(q) ? 'w terenie' : 'na statku'}</small>`, `osoba${q === z ? ' wyb' : ''}`); }).join(''), 10, 65, 890, 608)
+        + sek('wybrany', `<div class="kto">${twarz(l.indexOf(z))}<div><h3>${imie(z)}</h3><p>${o.kim}</p>${pas(r / n, 'kz')}<p>Zdrowie ${r} / ${n}${z.ja && M().postac.krytyczne ? `, rany krytyczne: ${M().postac.krytyczne}` : ''}</p></div></div><hr>${umiejki(z.karta, 6)}<hr><h3>Co robi</h3>${z.ja ? '<p>To ty.</p>' : szt ? `<div class="dwa">${guzik('rola', { i: l.indexOf(z), r: 1 }, 'Idzie ze mną', `guz${idzie ? ' zl' : ''}`)}${guzik('rola', { i: l.indexOf(z), r: 0 }, 'Pilnuje statku', `guz${idzie ? '' : ' zl'}`)}</div><p>W teren idzie najwyżej ${ESKORTA.ILU} szturmowców.</p>` : z.kompan === false ? '<p>Prowadzi ją inny gracz.</p>' : '<p>Pilnuje statku. Gdy zginiesz, możesz grać tą osobą.</p>'}${guzik(z.ja ? 'ekwipunek' : '', {}, z.ja ? 'Pokaż ekwipunek' : szt ? 'Ma karabin szturmowy' : 'Sprzęt weźmie z szafek', 'guz', !z.ja)}`, 910, 65, 520, 608);
+    },
+    rozwoj() {
+      const p = M().postac, O = MISJA.osoby(), k = { ...O.nowaKarta('gracz'), ...p.karta }, po = O.pochodne(k), o = O.opisOsoby(p.karta), um = [...new Set([...UMIE, ...O.UMIEJETNOSCI.map(([n]) => n).filter((n) => ranga(k, n))])], kosci = (n) => { const q = O.pula(k, n); return `<span class="kosci" title="Kości biegłości: ${q.bieglosc}, zdolności: ${q.zdolnosc}">${'<b class="b"></b>'.repeat(q.bieglosc)}${'<b></b>'.repeat(q.zdolnosc)}</span>`; };
+      const lista = st.lista === 'um' ? um.map((n) => guzik('um', { n }, `<span>${O.UMIEJ[n].nazwa}</span>${kropki(ranga(k, n))}${kosci(n)}`, `wiersz${st.um === n ? ' wyb' : ''}`)).join('') : (k.talenty || []).map((t) => `<div class="talent"><b>${t.nazwa}${t.ranga > 1 ? ` ${t.ranga}` : ''}</b><p>${O.TALENT[t.nazwa]?.opis || ''}</p></div>`).join('') || '<p>Nie masz jeszcze talentów.</p>';
+      const c = O.UMIEJ[st.um], bronie = SPRZET.bronie(p);
+      return nagl() + sek('karta1', `<div class="kto">${twarz(0)}<div><h3>${p.imie}</h3><p>${o.kim}</p><p class="pd">PD: ${O.rachunekPD(k).zostalo}</p></div></div><h3>Cechy</h3><div class="cechy">${O.CECHY.map(([n, t]) => `<div><b>${k.cechy[n]}</b><span>${t}</span></div>`).join('')}</div>${dl([['Zdrowie', `${MISJA.prog() - p.rany} / ${MISJA.prog()}`], ['Wysiłek', po.wysilek], ['Pochłania obrażeń', MISJA.wyparowanie()]])}`, 10, 65, 350, 608)
+        + sek('listy', `<div class="zakl dwa">${guzik('lista', { n: 'um' }, 'Umiejętności', `guz${st.lista === 'um' ? ' zl' : ''}`)}${guzik('lista', { n: 'tal' }, 'Talenty', `guz${st.lista === 'tal' ? ' zl' : ''}`)}</div><div class="przewija">${lista}</div>`, 370, 65, 580, 608)
+        + sek('wybrane', `<h3>${c.nazwa}</h3><div class="kadr tekst"><p>${DZIALA[st.um] || 'Na razie przydaje się poza wyprawą.'}</p></div>${dl([['Ranga', `${ranga(k, st.um)} z 5`], ['Cecha', O.CECHY.find((q) => q[0] === c.cecha)[1]], ['Kości w rzucie', kosci(st.um)]])}<p class="legenda"><b class="b"></b> biegłość <b></b> zdolność</p><hr><h3>Pod klawiszami</h3><div class="pola k3 klawisze">${[0, 1, 2].map((i) => { const q = bronie[i]; return `<div class="pole${q && i === p.wReku ? ' wyb' : ''}">${q ? PANEL.ik(PANEL.ikona(q)) : ''}<span>${i + 1}. ${q ? SPRZET.opis(q).nazwa : 'puste'}</span></div>`; }).join('')}</div>${guzik('ekwipunek', {}, 'Pokaż ekwipunek')}`, 960, 65, 470, 608);
+    },
+    orbita() {
+      const l = skupiska(), c = orb.cel, moge = MISJA.przyPromie() && !!c && c.ok, kr = c ? Math.min(...MISJA.zlozaWokol(c.x, c.y, 1500).map((z) => Math.hypot(z.x - c.x, z.y - c.y)), Infinity) : 0;
+      return ZAM + sek('sygn', `<h3>Sygnatury</h3><div class="skupy">${l.map((q, i) => guzik('skup', { i }, `<i class="pole">${PANEL.kropka({ kolor: q.kolor, j: 2 })}</i><span>${duza(WALKA.KOLORY[q.kolor].nazwa)}<small>${q.ile} złóż, ${dal(odl(q))} stąd</small></span>`, `skup${c?.nr === i ? ' wyb' : ''}`)).join('')}</div><p>Skan planety</p>${pas(LOT.postep())}`, 10, 10, 360, 663)
+        + sek('kula', `<canvas id="mKula" aria-label="Planeta. Przeciągnij, żeby obrócić, kliknij, żeby wybrać lądowisko."></canvas><p>Przeciągnij: obrót. Klik: lądowisko.</p><div class="zoomy">${guzik('orbBlizej', { r: 1.35 }, 'Przybliż')}${guzik('orbBlizej', { r: 0.74 }, 'Oddal')}</div>`, 380, 10, 680, 663)
+        + sek('ladow', `<h3>Lądowisko</h3><canvas id="mZdjecie" class="kadr" width="320" height="200"></canvas>${c ? `${dl([['Teren', c.teren], ['Pora dnia', pora(c.x)], ['Wysokość', `${Math.round(Math.max(0, c.h))} m`], ['Kryształy', Number.isFinite(kr) ? dal(kr) : 'brak w 1,5 km'], ['Zagrożenie', kropki(c.groza)]])}<p class="uwaga">${c.ok ? c.groza > 3 ? 'Kurier: „Dużo zębów na dole. Nie wysiadam.”' : 'Kurier: „Usiądę. Płacicie za lakier.”' : 'Kurier: „Tu nie usiądę. Woda albo za stromo.”'}</p>` : '<p class="uwaga">Wybierz skupisko albo kliknij planetę.</p>'}<div class="dol">${guzik('ostatnie', {}, 'Ostatnie miejsce', 'guz', !M().poprzednie)}${guzik('ladujTu', {}, MISJA.przyPromie() ? 'Ląduj tutaj' : 'Najpierw wróć na statek', 'guz zl', !moge)}</div>`, 1070, 10, 360, 663);
+    },
+  };
+  const DZIALA = { bron_lekka: 'Strzały z pistoletów. Każda ranga zamienia zwykłą kość na kość biegłości, więc częściej trafiasz i łatwiej o ranę krytyczną.', bron_ciezka: 'Strzały z karabinów. Ranga działa jak przy broni lekkiej.', walka_wrecz: 'Ciosy wibronożem.', bijatyka: 'Walka gołymi rękami.', medycyna: 'Medpakiet leczy o jedną ranę więcej za każdą rangę.', mechanika: 'Wydobycie kryształów narzędziem. Udany rzut zachowuje ich jakość.', przetrwanie: 'Zdejmowanie skór i płyt z upolowanych zwierząt.', skradanie: 'Zwierzęta widzą cię z mniejszej odległości, gdy się skradasz.', atletyka: 'Wydobycie kryształów gołymi rękami, gdy nie masz narzędzia.' };
+
+  // ---------- Stoły warsztatu: [ładownia, rzecz na środku, praca] ----------
+  const pola = (l, min = 15) => `<div class="pola k5 lad">${l.join('')}${'<i class="pole"></i>'.repeat(Math.max(0, min - l.length))}</div>`;
+  const krysztaly = (p) => p.krysztaly.map((k, i) => guzik('kam', { i }, PANEL.kropka(k), `pole${st.kam === i ? ' wyb' : ''}`, false, duza(PANEL.opisKr(k))));
+  const zmiana = (l) => `<h4>Przed → po</h4><dl class="zmiana">${l.map(([n, a, b]) => `<dt>${n}</dt><dd>${a} → <b class="${a === b ? '' : 'inne'}">${b}</b></dd>`).join('')}</dl>`;
+  const gdzie = (k) => [['bron', 'Broń'], ['lornetka', 'Lornetka'], ['skaner', 'Skaner'], ['wydobywak', 'Wydobycie']].map(([g, n]) => [n, WALKA.dziala(k, g) || 'bez działania']);
+  const STOL = {
+    analiza(p) {
+      const k = p.krysztaly[st.kam]; return [pola(krysztaly(p)), k ? `<h3 class="sr">${duza(PANEL.opisKr(k))}</h3><div class="kadr duzy"><span class="wielki">${PANEL.kropka(k)}</span></div><h4>Co zrobi w sprzęcie</h4>${dl(gdzie(k))}` : '<h3 class="sr">Analiza kryształów</h3><div class="kadr duzy"></div><p class="sr">Wybierz kryształ z ładowni, a zobaczysz, co zrobi w każdym urządzeniu.</p>',
+        `${dl([['Kto', p.imie], ['Kryształów', p.krysztaly.length]])}${guzik('stol', { n: 'bron' }, 'Osadź go w sprzęcie', 'guz zl', !k)}`];
+    },
+    bron(p, urz) {
+      const q = urz.find((w) => w.r === st.urz) || urz[0], k = p.krysztaly[st.kam]; if (!q) return [pola(krysztaly(p)), '<h3 class="sr">Nie masz sprzętu z gniazdami</h3><div class="kadr duzy"></div><p class="sr">Broń, lornetka, skaner i narzędzie leżą w szafkach.</p>', guzik('szafki', {}, 'Otwórz szafki', 'guz zl')];
+      st.urz = q.r; st.gn = Math.min(st.gn, q.k.length - 1); const g = SPRZET.opis(q).rodzaj, stary = q.k[st.gn], po = { ...q, k: q.k.map((w, i) => (i === st.gn ? k || (st.kam === -2 ? 0 : w) : w)) }, dziala = k && WALKA.dziala(k, g), opis = (w) => (w.k.map((z) => z && WALKA.dziala(z, g)).filter(Boolean).join(', ') || 'nic');
+      const cyfry = (w) => { const u = WALKA.uzbrojona(w); return [u.obr + (u.zKrzepy ? p.cechy.krzepa : 0), u.kryt, `${L(u.tempo)} s`, `${Math.round(u.zasieg)} m`]; }, a = g === 'bron' ? cyfry(q) : [], b = g === 'bron' ? cyfry(po) : [];
+      const lista = [...(g === 'bron' ? ['Obrażenia', 'Rana krytyczna od', 'Strzał co', 'Zasięg'].map((n, i) => [n, a[i], b[i]]) : [['Daje', opis(q), opis(po)]]), ['Zużycie energii', `×${L(SPRZET.zuzycie(q))}`, `×${L(SPRZET.zuzycie(po))}`]];
+      return [pola([...urz.map((w) => guzik('urz', { r: w.r }, PANEL.ik(PANEL.ikona(w)), `pole${w === q ? ' wyb' : ''}`, false, SPRZET.opis(w).nazwa)), ...krysztaly(p)]),
+        `<h3 class="sr">${SPRZET.opis(q).nazwa}</h3><div class="stanowisko n${q.k.length}"><div class="kadr duzy">${PANEL.ik(PANEL.ikona(q))}</div>${q.k.map((w, i) => guzik('gniazdo', { i }, `${PANEL.kropka(i === st.gn && k ? k : w)}<small>Gniazdo ${i + 1}</small>`, `pole g${i}${i === st.gn ? ' wyb' : ''}`)).join('')}</div>${zmiana(lista)}`,
+        `${dl([['Kto', p.imie], ['Gniazdo', st.gn + 1], ['Teraz w nim', stary ? PANEL.opisKr(stary) : 'puste'], ['Czas', 'od ręki']])}${k ? guzik('osadzTu', { i: st.kam }, dziala ? 'Osadź kryształ' : 'Ten kolor nic tu nie daje', 'guz zl', !dziala) : guzik('osadzTu', { i: -1 }, stary ? 'Wyjmij kryształ' : 'Wybierz kryształ', 'guz zl', !stary)}<p>Kryształ można wyjąć bez straty.</p>`];
+    },
+    pancerz(p) {
+      const W = MISJA.WZMOCNIENIA, IK = { skoraD: 'skora', skoraR: 'skora', plyty: 'plyta' }, w = st.mat, [n, d, ile] = W[w], wolne = p.pancerz.findIndex((q) => !q), moge = wolne >= 0 && p[w] >= ile, plus = (k) => (wolne >= 0 && w === k ? 1 : 0), obr = p.pancerz.filter((q) => q === 'plyty').length;
+      return [pola(Object.keys(W).map((k) => guzik('mat', { k }, `${PANEL.ik(IK[k])}<em>${p[k]}</em>`, `pole${w === k ? ' wyb' : ''}`, false, duza(W[k][0])))),
+        `<h3 class="sr">Ciężkie ubranie</h3><div class="stanowisko n2"><div class="kadr duzy">${PANEL.ik('gora')}</div>${p.pancerz.map((q, i) => `<div class="pole g${i}${i === wolne ? ' wyb' : ''}">${q ? PANEL.ik(IK[q]) : '<i class="kr pusty"></i>'}<small>${q ? W[q][0] : 'wolne'}</small></div>`).join('')}</div>${zmiana([['Pochłania obrażeń', MISJA.wyparowanie(), MISJA.wyparowanie() + plus('skoraD')], ['Zdrowie', MISJA.prog(), MISJA.prog() + 2 * plus('skoraR')], ['Utrudnia trafienie', obr, obr + plus('plyty')]])}<p class="sr potrzeba">Potrzebne materiały: ${p[w]} / ${ile}</p>`,
+        `${dl([['Kto', p.imie], ['Materiał', n], ['Daje', d], ['Czas', 'od ręki']])}${guzik('wzmocnij', {}, wolne < 0 ? 'Oba miejsca zajęte' : moge ? 'Wzmocnij' : 'Za mało materiału', 'guz zl', !moge)}<p>Wzmocnienia nie da się zdjąć.</p>`];
+    },
+    lab(p) {
+      const s = M(); return [pola([...(p.medpakiety ? [`<div class="pole wyb" title="Medpakiety przy sobie">${PANEL.ik('lecz')}<em>${p.medpakiety}</em></div>`] : [])]), `<h3 class="sr">Medpakiety</h3><div class="kadr duzy">${PANEL.ik('lecz')}</div>${dl([['W szafce', s.medpakiety], ['Przy sobie', `${p.medpakiety} z 3`], ['Leczy ran', 5 + (p.um.medycyna || 0)], ['Twoje rany', p.rany]])}`,
+        `${dl([['Kto', p.imie], ['Umiejętność', `Medycyna ${p.um.medycyna || 0}`]])}${guzik('wezMed', {}, 'Weź medpakiet', 'guz zl', !s.medpakiety || p.medpakiety >= 3)}${guzik('opatrz', {}, 'Opatrz rany za rację', 'guz', !p.rany && !p.krytyczne)}`];
+    },
+  };
+
+  // ---------- Orbita: kula z tekstury planety, obrót i wybór miejsca ----------
+  const orb = { lon: 0, lat: 0.3, zoom: 1, cel: null, rys: 0, c: null, ile: 0 };
+  function wybierzMiejsce(x, y, nr = -1) {
+    const h = wysokosc(x, y), m = h > 0 && LOT.miejsce(x, y), [mx, my] = m || [x, y], groza = STWORZENIA.daleko(mx, my, 900).filter((q) => q.kl === 'drapieznik').length; orb.cel = { x: mx, y: my, h, ok: !!m, teren: teren(mx, my), groza: Math.min(5, groza), nr };
+    if (nr >= 0) { orb.lon = xNaLon(x); orb.lat = Math.max(-1.2, Math.min(1.2, yNaLat(y))); } orb.rys = 0; odswiez();
+  }
+  function zdjecie() {                                     // 640 m terenu z góry
+    const c = el('mZdjecie'), q = orb.cel; if (!c || !q || c.dataset.m === `${q.x},${q.y}`) return; c.dataset.m = `${q.x},${q.y}`; const g = c.getContext('2d'), w = 160, h = 100, im = g.createImageData(w, h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = q.x + (i - w / 2) * 4, y = q.y + (j - h / 2) * 4, z = wysokosc(x, y, 4), k = satBarwa(x, y, z, 4), s = z > 0 ? Math.max(0.6, Math.min(1.35, 1 + (z - wysokosc(x - 4, y - 4, 4)) * 0.12)) : 1, n = (j * w + i) * 4; for (let a = 0; a < 3; a++) im.data[n + a] = k[a] * s; im.data[n + 3] = 255; }
+    const t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').putImageData(im, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, c.width, c.height); for (const z of MISJA.zlozaWokol(q.x, q.y, 340)) { g.fillStyle = MISJA.bar(WALKA.KOLORY[z.kolor].kol); g.beginPath(); g.arc(160 + (z.x - q.x) / 2, 100 + (z.y - q.y) / 2, 4, 0, 7); g.fill(); }
+    g.strokeStyle = '#f7b733'; g.lineWidth = 2; g.beginPath(); g.arc(160, 100, 11, 0, 7); g.stroke();
+  }
+  const naKuli = (x, y, R, cx, cy) => { const la = yNaLat(y), dlg = xNaLon(x) - orb.lon, X = Math.cos(la) * Math.sin(dlg), Y = Math.sin(la), Zw = Math.cos(la) * Math.cos(dlg), c = Math.cos(orb.lat), s = Math.sin(orb.lat); return Zw * c + Y * s < 0 ? null : [cx + X * R, cy - (Y * c - Zw * s) * R]; };
+  function kula() {
+    const c = el('mKula'); if (!c) return; LOT.podklad();   // światło zawsze od strony widza: noc na mapie ukryłaby pół planety, porę dnia podaje opis miejsca
+    const t = performance.now(), sk = LOT.skan(); if (t < orb.rys || !sk) return;
+    const w = Math.round(c.clientWidth), h = Math.round(c.clientHeight); if (!w) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const g = c.getContext('2d'), R = Math.min(w, h) * 0.46 * orb.zoom, cx = w / 2, cy = h / 2;
+    if (!orb.im || orb.im.width !== w || orb.im.height !== h) orb.im = g.createImageData(w, h); orb.im.data.fill(0); kulaPiksele(orb.im.data, w, h, cx, cy, R, orb.lon, orb.lat, orb.lon - 0.2, { d: sk.img.data, sw: sk.sw, szer: TEX_W, wys: TEX_H }); g.putImageData(orb.im, 0, 0);
+    g.strokeStyle = 'rgba(111,230,244,.65)'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke(); g.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    skupiska().forEach((q, i) => { const m = naKuli(q.x, q.y, R, cx, cy); if (!m) return; g.fillStyle = MISJA.bar(WALKA.KOLORY[q.kolor].kol); g.save(); g.translate(...m); g.rotate(0.785); g.shadowBlur = 12; g.shadowColor = g.fillStyle; g.fillRect(-5, -5, 10, 10); g.restore(); if (orb.cel?.nr === i) { g.strokeStyle = '#f7b733'; g.lineWidth = 2; g.beginPath(); g.arc(...m, 15, 0, 7); g.stroke(); } });
+    for (const [q, n, k] of [[ladownik, 'statek', '#fff'], ...(orb.cel ? [[orb.cel, 'lądowisko', '#f7b733']] : [])]) { const m = naKuli(q.x, q.y, R, cx, cy); if (!m) continue; g.strokeStyle = g.fillStyle = k; g.lineWidth = 2; g.beginPath(); g.arc(...m, 7, 0, 7); g.stroke(); g.lineWidth = 3; const tx = m[0] + 12, ty = m[1] + (n === 'statek' ? 16 : -8); g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(n, tx, ty); g.fillText(n, tx, ty); }
+    orb.rys = LOT.postep() < 1 ? t + 350 : 1e12; const p = document.querySelector('.sygn .miara i'); if (p) p.style.width = `${LOT.postep() * 100}%`;
+  }
+  function kulaKlik(e, c) {
+    const b = c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * c.width, y = (e.clientY - b.top) / b.height * c.height, R = Math.min(c.width, c.height) * 0.46 * orb.zoom, cx = c.width / 2, cy = c.height / 2;
+    const bl = skupiska().findIndex((q) => { const m = naKuli(q.x, q.y, R, cx, cy); return m && Math.hypot(m[0] - x, m[1] - y) < 16; }); if (bl >= 0) { const q = skupiska()[bl]; wybierzMiejsce(q.x, q.y, bl); return; }
+    const X = (x - cx) / R, Y = -(y - cy) / R, rr = X * X + Y * Y; if (rr > 1) return; const Zc = Math.sqrt(1 - rr), co = Math.cos(orb.lat), s = Math.sin(orb.lat), Y1 = Y * co + Zc * s, Z1 = Zc * co - Y * s; wybierzMiejsce(lonNaX(orb.lon + Math.atan2(X, Z1)), latNaY(Math.max(-1.15, Math.min(1.15, Math.asin(Math.max(-1, Math.min(1, Y1)))))));
+  }
+  addEventListener('pointerdown', (e) => { if (e.target.id === 'mKula') { orb.c = { x: e.clientX, y: e.clientY, d: 0 }; e.target.setPointerCapture?.(e.pointerId); } });
+  addEventListener('pointermove', (e) => { const c = el('mKula'); if (!orb.c || !c) return; const dx = e.clientX - orb.c.x, dy = e.clientY - orb.c.y, R = c.getBoundingClientRect().height * 0.46 * orb.zoom; orb.c.d += Math.hypot(dx, dy); orb.c.x = e.clientX; orb.c.y = e.clientY; if (orb.c.d < 5) return; orb.lon -= dx / R; orb.lat = Math.max(-1.3, Math.min(1.3, orb.lat + dy / R)); orb.rys = 0; });
+  addEventListener('pointerup', (e) => { const c = orb.c; orb.c = null; if (c && c.d < 5 && e.target.id === 'mKula') kulaKlik(e, e.target); });
+  addEventListener('wheel', (e) => { if (e.target.id === 'mKula') { e.preventDefault(); orb.zoom = Math.max(0.8, Math.min(6, orb.zoom * (e.deltaY < 0 ? 1.15 : 0.87))); orb.rys = 0; } }, { passive: false });
+
+  // ---------- Śmierć i przejęcie kompana ----------
+  function smierc(dane) {                                  // dane: { p: poległa postać, przyczyna } albo null po wczytaniu
+    const s = M(), z = s.zaloga[st.zgon] || s.zaloga[0], k = el('mKoniec'); st.smierc = dane; if (!z) return false; const i = s.zaloga.indexOf(z), o = MISJA.osoby().opisOsoby(z.karta), n = MISJA.osoby().naWyprawe(z.karta), p = dane?.p, li = p?.licz || {}, szt = ESKORTA.szturmowiec(z);
+    const d = new Date(), dz = (v) => String(v).padStart(2, '0'), data = `${dz(d.getDate())}|${dz(d.getMonth() + 1)}|${dz((d.getFullYear() - 2010) % 100)} ${dz(d.getHours())}:${dz(d.getMinutes())}`, c = s.zmarli.find((q) => q.postac === p || q.id === p?.id);
+    k.className = 'smierc'; k.innerHTML = `<div class="okno"><header><h2>${p ? `${p.imie} ginie` : 'Twoja postać nie żyje'}</h2><p>${p ? `${dane.przyczyna}, ${data}` : 'Dalej prowadzisz jednego z kompanów.'}</p></header>`
+      + sek('polegly', `${p ? twarz('zmarly', 'duza') : '<div class="kadr"></div>'}${dl([['Przeżyte dni', li.od ? Math.floor((Date.now() - li.od) / 864e5) + 1 : '–'], ['Zabite stworzenia', li.zabite ?? '–'], ['Wydobyte kryształy', li.krysztaly ?? '–'], ['Przebyta droga', li.m === undefined ? '–' : `${L(li.m / 1000)} km`]])}<div class="kadr tekst"><p>${c ? `Ciało leży ${dal(Math.hypot(zawinDx(c.x - ladownik.x), c.y - ladownik.y))} od statku, ${kierunekSwiata(c.x - ladownik.x, c.y - ladownik.y)}. Zostało przy nim: ${c.postac.rzeczy.map((r) => SPRZET.opis(r).nazwa.toLowerCase()).slice(0, 5).join(', ') || 'nic'}.` : 'Ciało jest zaznaczone na holomapie razem ze sprzętem.'}</p></div>`, 10, 102, 350, 711)
+      + sek('kim', `<h3>Kim grasz dalej?</h3><div class="ludzie">${s.zaloga.map((q, j) => guzik('zgon', { i: j }, `${twarz(`k${j}`)}<b>${imie(q)}</b><small>${MISJA.osoby().opisOsoby(q.karta).kim}</small>`, `osoba${j === i ? ' wyb' : ''}`)).join('')}</div>`, 370, 102, 590, 711)
+      + sek('nowy', `<div class="kto">${twarz(`k${i}`)}<div><h3>${imie(z)}</h3><p>${o.kim}</p><p>Zdrowie ${n.progBazowy}</p></div></div>${umiejki(z.karta, 7)}<div class="kadr tekst"><p>${szt ? 'Pancerz szturmowca. ' : ''}Na początek dostanie z szafek pistolet, wibronóż i medpakiet, jeśli jeszcze są.</p></div>${guzik('kompan', { i }, 'Graj tą postacią', 'guz zl')}`, 970, 102, 460, 711) + '</div>'; k.hidden = false; return true;
+  }
+
+  // ---------- Pokaz i pętla: twarze, kula, zdjęcie ----------
+  const ostre = new Map();                                 // osoba → gotowe popiersie, żeby nie rysować modelu po każdym odświeżeniu
+  function twarze() {
+    const l = osoby(), w = document.querySelectorAll('canvas.twarz:not([data-ok])'); if (!w.length) return; let raz = 0;
+    for (const c of w) { const n = c.dataset.osoba, z = n === 'zmarly' ? st.smierc?.p : n[0] === 'k' ? M().zaloga[Number(n.slice(1))] : l[Number(n)]; if (!z) continue; const k = JSON.stringify(z.wyglad); let o = ostre.get(k); if (!o) { if (raz++ > 1) return; o = document.createElement('canvas'); o.width = o.height = 300; if (!MISJA.popiersie(o, z.wyglad)) continue; ostre.set(k, o); } c.getContext('2d').drawImage(o, 0, 0); c.dataset.ok = 1; }
+  }
+  let chodzi = false, ostT = 0;
+  function petla(t) { const s = M(); if (!(s.panel && s.ekran !== 'ekwipunek') && el('mKoniec').hidden) { chodzi = false; return; } requestAnimationFrame(petla); if (t - ostT > 120) { ostT = t; twarze(); } if (s.ekran === 'orbita' && s.panel) { kula(); zdjecie(); } }
+  const rusz = () => { if (!chodzi) { chodzi = true; orb.rys = 0; requestAnimationFrame(petla); } };
+  function pokaz(e) {                                      // e: #mPlecak
+    const s = M(), byl = e.dataset.ekran === s.ekran, y = e.scrollTop, gdziePrz = [...e.querySelectorAll('.przewija')].map((q) => q.scrollTop); if (s.ekran !== 'orbita' && !MISJA.przyPromie()) { s.ekran = 'ekwipunek'; return false; }
+    const kl = el('mKula'), zd = el('mZdjecie'); e.innerHTML = WIDOK[s.ekran](); e.dataset.ekran = s.ekran; if (kl && el('mKula')) el('mKula').replaceWith(kl); if (zd && el('mZdjecie') && orb.cel) el('mZdjecie').replaceWith(zd); if (byl) { e.scrollTop = y; e.querySelectorAll('.przewija').forEach((q, i) => (q.scrollTop = gdziePrz[i] || 0)); } else e.scrollTop = 0; rusz(); return true;
+  }
+  const odswiez = () => MISJA.odswiez();
+  const AKCJE = {
+    ekran(d) { const s = M(); s.ekran = d.n; s.wybrany = null; st.kr.clear(); st.kam = -1; if (d.n === 'orbita') { orb.lon = xNaLon(gracz.x); orb.lat = Math.max(-1.2, Math.min(1.2, yNaLat(gracz.y))); } odswiez(); },
+    ekwipunek() { M().ekran = 'ekwipunek'; odswiez(); }, szafki(d) { M().ekran = 'ekwipunek'; PANEL.zakladka(d.z || 'szafki'); odswiez(); },
+    pytanie(d) { st.mowa = PYTANIA[Number(d.i)][1](); odswiez(); }, zaznacz(d) { const i = Number(d.i); if (!st.kr.delete(i)) st.kr.add(i); odswiez(); },
+    oddaj() { const s = M(), p = s.postac; if (!MISJA.przyPromie()) return; let n = 0; for (const i of [...st.kr].sort((a, b) => b - a)) { const [k] = p.krysztaly.splice(i, 1); if (!k) continue; n += k.j * 2; ZAPIS.zdarzenie('racje', { kr: { kolor: k.kolor, j: k.j }, x: gracz.x, y: gracz.y }); } s.jedzenie += n; st.kr.clear(); st.mowa = `No, wreszcie. Racji jest teraz ${s.jedzenie}.`; odswiez(); },
+    stol(d) { st.stol = d.n; odswiez(); }, urz(d) { st.urz = Number(d.r); st.gn = 0; odswiez(); }, gniazdo(d) { st.gn = Number(d.i); odswiez(); }, kam(d) { const i = Number(d.i); st.kam = st.kam === i ? -1 : i; odswiez(); }, mat(d) { st.mat = d.k; odswiez(); },
+    osadzTu(d) { const p = M().postac, q = p.rzeczy.find((w) => w.r === st.urz), i = Number(d.i); if (!q || (i >= 0 && !p.krysztaly[i])) return; SPRZET.osadz(p, q, st.gn, i); MISJA.dzwiek(i >= 0 ? 'krysztal' : 'tep'); st.kam = -1; odswiez(); },
+    wzmocnij() { const s = M(); s.wybrany = { typ: 'wz', k: st.mat }; PANEL.AKCJE.pa({ i: s.postac.pancerz.findIndex((q) => !q) }); }, wezMed() { PANEL.AKCJE.apteczka(); },
+    osoba(d) { st.osoba = Number(d.i); odswiez(); }, rola(d) { const z = osoby()[Number(d.i)]; if (z) ESKORTA.rola(z, d.r === '1'); setTimeout(odswiez, 60); odswiez(); }, um(d) { st.um = d.n; odswiez(); }, lista(d) { st.lista = d.n; odswiez(); },
+    skup(d) { const q = skupiska()[Number(d.i)]; if (q) wybierzMiejsce(q.x, q.y, Number(d.i)); }, orbBlizej(d) { orb.zoom = Math.max(0.8, Math.min(6, orb.zoom * Number(d.r))); orb.rys = 0; },
+    ostatnie() { const q = M().poprzednie; if (q) { wybierzMiejsce(q[0], q[1]); orb.lon = xNaLon(q[0]); orb.lat = yNaLat(q[1]); orb.rys = 0; } },
+    ladujTu() { const c = orb.cel; if (!c?.ok || !MISJA.przyPromie() || !MISJA.zywy()) return; orb.cel = null; MISJA.lecDo(c.x, c.y); },
+    zgon(d) { st.zgon = Number(d.i); smierc(st.smierc); rusz(); },
+  };
+
+  // ---------- Teren, holomapa, lornetka i lot: stałe elementy wokół sceny ----------
+  const WARSTWY = [['kr', 'Kryształy', '#6fe6f4'], ['statek', 'Statek', '#ffd278'], ['ciala', 'Ciała poległych', '#ff8a70'], ['kompani', 'Kompani', '#b6efb4'], ['groza', 'Niebezpiecznie', '#e2473a'], ['cel', 'Cel marszu', '#ffffff']], warstwy = Object.fromEntries(WARSTWY.map(([k]) => [k, true]));
+  const HTML = `<div id="mEskorta"></div><div id="mSkutkiP"></div><div id="mPraca" hidden><span></span><div class="miara zl"><i></i></div></div>
+    <aside id="mMapa" hidden><header><h3>Holomapa</h3>${guzik('mapa', {}, '×', 'zam', false, 'Zamknij holomapę')}</header><div class="warstwy">${WARSTWY.map(([k, n, kol]) => `<button type="button" data-a="warstwa" data-k="${k}" aria-pressed="true" style="--k:${kol}"><i></i>${n}</button>`).join('')}</div><hr><div id="mMapaDane"></div><div class="dol">${guzik('zOrbity', {}, 'Zobacz z orbity')}${guzik('skanMapy', {}, 'Skanuj')}${guzik('idzDoCelu', {}, 'Idź do celu', 'guz zl')}</div></aside>
+    <div id="mMapaZoom" hidden>${guzik('mapaZoom', { r: 1.3 }, 'Przybliż')}${guzik('mapaZoom', { r: 0.77 }, 'Oddal')}${guzik('mapaJa', {}, 'Do mnie')}</div>
+    <div id="mLorn" hidden><dl><dt>Powiększenie</dt><dd id="mLornX"></dd><dt>Kierunek</dt><dd id="mLornK"></dd></dl><div id="mLornG"></div><b id="mLornC"></b>${guzik('oznacz', {}, 'Oznacz na mapie', 'guz zl')}${guzik('idzTam', {}, 'Idź tam')}${guzik('lornetka', {}, 'Opuść lornetkę')}</div>
+    <div id="mLotW" class="wskaznik" hidden><b></b><i><i></i></i><span>Wysokość</span></div><div id="mLotV" class="wskaznik" hidden><b></b><i><i></i></i><span>Prędkość</span></div><canvas id="mLotM" width="240" height="240" hidden></canvas><div id="mLotO" hidden></div>`;
+  const ust = (id, t) => { const e = el(id); if (e.ust !== t) { e.ust = t; e.innerHTML = t; } };
+  function krok() {                                        // co 0,1 s z misja.js
+    const s = M(), p = s.postac, m = mapa.otwarta, lor = HORYZONT.lor.wl, lot = LOT.l.wl, pole = !m && !lor && !lot && !s.panel;
+    const l = ESKORTA.ludzie; ust('mEskorta', pole || lot ? l.map((q) => `<div class="${q.pada > 0 ? 'lezy' : ''}" title="${q.imie}">${twarz(osoby().indexOf(q.zrodlo))}<span>${q.imie}</span>${pas(Math.round((1 - q.rany / q.prog) * 20) / 20, 'kz')}</div>`).join('') : ''); if (pole && l.length) twarze();
+    const sk = { krwawi: 'Krwawi', ogluszony: 'Ogłuszenie', okulawiony: 'Kuleje' }; ust('mSkutkiP', pole ? [...Object.keys(p.skutki).map((k) => sk[k]), ...(p.krytyczne ? [`Rany krytyczne: ${p.krytyczne}`] : []), ...(SPRZET.waga(p) > SPRZET.LEKKO ? ['Ciężki plecak'] : []), ...(s.cicho ? ['Skradasz się'] : [])].map((t) => `<b>${t}</b>`).join('') : '');
+    const a = pole && s.akcja; el('mPraca').hidden = !a; if (a) { ust2(el('mPraca').children[0], a.n); el('mPraca').querySelector('i').style.width = `${Math.min(100, a.t / a.czas * 100)}%`; }
+    el('mMapa').hidden = el('mMapaZoom').hidden = !m; if (m) { const km2 = mapa.odkryte * MK * MK / 1e6, c = s.punkt; ust('mMapaDane', dl([['Odkryto', `${L(km2, 2)} km²`], ['Do statku', dal(Math.hypot(ladownik.x - gracz.x, ladownik.y - gracz.y))], ['Do celu', c ? dal(Math.hypot(c.x - gracz.x, c.y - gracz.y)) : 'kliknij mapę'], ['Pora dnia', pora(gracz.x)]])); el('mMapa').querySelector('[data-a=idzDoCelu]').disabled = !c; }
+    el('mLorn').hidden = !lor; if (lor) { const c = HORYZONT.cel(), q = SPRZET.rodzaj(p, 'lornetka'); ust('mLornX', `×${MISJA.razy()}`); ust('mLornK', c ? kierunekSwiata(c.x - gracz.x, c.y - gracz.y) : 'niebo'); ust('mLornC', MISJA.opisCelu()); ust('mLornG', q ? `<i class="pole">${PANEL.kropka(q.k[0])}</i><i class="pole">${PANEL.pasek(q.mag)}</i>` : ''); for (const n of ['oznacz', 'idzTam']) el('mLorn').querySelector(`[data-a=${n}]`).disabled = !c; }
+    for (const n of ['mLotW', 'mLotV', 'mLotM', 'mLotO']) el(n).hidden = !lot; if (lot) lotKrok();
+  }
+  const ust2 = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  function lotKrok() {
+    const q = widok.q, u = Math.log(4 / Math.max(0.02, q)) / Math.log(200), v = Math.hypot(LOT.l.vx, LOT.l.vy) * 3.6, w = el('mLotW'), p = el('mLotV'), ok = LOT.l.faza === 'lot' && LOT.rowno(gracz.x, gracz.y), h = wysokosc(gracz.x, gracz.y), wys = Math.round(900 / q / 10) * 10;
+    ust2(w.children[0], wys < 1000 ? `${wys} m` : `${L(wys / 1000)} km`); w.querySelector('i i').style.height = `${Math.max(3, u * 100)}%`; ust2(p.children[0], `${Math.round(v / 10) * 10} km/h`); p.querySelector('i i').style.height = `${Math.min(100, Math.log1p(v / 100) / Math.log1p(700) * 100)}%`;
+    ust2(el('mLotO'), LOT.l.faza === 'start' ? 'Startujemy…' : LOT.l.faza === 'siada' ? 'Podchodzimy do lądowania…' : `Lądowisko: ${ok ? 'równe' : h < 0.8 ? 'woda' : 'za stromo'}. Pod nami ${teren(gracz.x, gracz.y)}.`); el('mLotO').className = ok ? 'ok' : '';
+    const c = el('mLotM'), g = c.getContext('2d'); if (orbita.tex) { const ile = TEX_W / 5, x = (gracz.x / OBW_M + 0.5) * TEX_W - ile / 2, y = Math.max(0, Math.min(TEX_H - ile, (gracz.y / (OBW_M / 2) + 0.5) * TEX_H - ile / 2)), k = 240 / ile, pkt = (z) => [(((z.x / OBW_M + 0.5) * TEX_W - x + TEX_W * 1.5) % TEX_W - TEX_W / 2) * k, ((z.y / (OBW_M / 2) + 0.5) * TEX_H - y) * k]; g.fillStyle = '#04161d'; g.fillRect(0, 0, 240, 240); for (const d of [-TEX_W, 0, TEX_W]) g.drawImage(orbita.tex, (d - x) * k, -y * k, TEX_W * k, TEX_H * k); for (const z of skupiska()) { const [a, b] = pkt(z); g.save(); g.translate(a, b); g.rotate(0.785); g.fillStyle = MISJA.bar(WALKA.KOLORY[z.kolor].kol); g.fillRect(-5, -5, 10, 10); g.restore(); } const [a, b] = pkt(gracz); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(a, b, 7, 0, 7); g.stroke(); }
+  }
+  Object.assign(AKCJE, {
+    warstwa(d) { warstwy[d.k] = !warstwy[d.k]; document.querySelector(`#mMapa [data-k="${d.k}"]`).setAttribute('aria-pressed', warstwy[d.k]); }, mapaZoom(d) { mapa.zoom = Math.max(0.3, Math.min(8, mapa.zoom * Number(d.r))); }, mapaJa() { mapa.px = mapa.py = 0; },
+    zOrbity() { mapa.otwarta = false; M().panel = true; AKCJE.ekran({ n: 'orbita' }); }, skanMapy() { MISJA.AKCJE.skan({}); }, idzDoCelu() { const c = M().punkt; if (!c) return; mapa.otwarta = false; M().cel = null; gracz.cel = [c.x, c.y]; },
+    oznacz() { const c = HORYZONT.cel(); if (c) { M().punkt = { x: c.x, y: c.y }; MISJA.zapis('Cel zaznaczony na horyzoncie i holomapie.'); } }, idzTam() { const c = HORYZONT.cel(); if (!c) return; M().punkt = { x: c.x, y: c.y }; HORYZONT.lornetka(false); M().cel = null; gracz.cel = [c.x, c.y]; },
+  });
+  return { AKCJE, HTML, warstwy, pokaz, krok, smierc, rusz, skupiska, orb, st, WIDOK };
+})();

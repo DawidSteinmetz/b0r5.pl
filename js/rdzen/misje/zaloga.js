@@ -1,6 +1,6 @@
 // Losowa osoba do załogi wyprawy: karta EotE jak z kreatora (kreator/kreator.js) i wygląd z plansz. Z tego samego korzysta
 // wyprawa (kompani, demo) i aplikacja „Wyprawa” (werbunek). Wymaga wczytanych js/rdzen/postacie.js i assets/postacie/spis.js.
-import { CECHY, GATUNKI, KARIERY, SPECJALIZACJE, TALENTY, TALENT, UMIEJ, UMIEJETNOSCI, ZOBOWIAZANIA, MOTYWACJE, nowaKarta, cechyGatunku, limityDarmowych, darmoweRangi, pochodne, rachunekPD, kosztCechy, losujImie } from '../eote.js';
+import { CECHY, GATUNKI, KARIERY, SPECJALIZACJE, TALENTY, TALENT, UMIEJ, UMIEJETNOSCI, ZOBOWIAZANIA, MOTYWACJE, nowaKarta, cechyGatunku, limityDarmowych, darmoweRangi, pochodne, pula, rachunekPD, kosztCechy, losujImie } from '../eote.js';
 
 GATUNKI.bith ||= { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 11, pd: 110, opis: 'Wrażliwy wzrok i słuch, bystry umysł, kruche ciało.' };      // jak w kreatorze
 const los = (l) => l[Math.floor(Math.random() * l.length)], P = globalThis.POSTACIE;
@@ -13,6 +13,7 @@ function losowyWyglad(gatunek) {
   const cz = (war) => Object.keys(S).filter((n) => S[n].warstwa === war && !S[n].szkic && !S[n].model && (S[n].plec || plec) === plec && P.dobierz(n, 'stoi')), pary = cz('gora').map((g) => [g, cz('dol').filter((d) => S[g].plansze.podstawowa && S[d].plansze.podstawowa)]).filter(([, d]) => d.length);
   const [g, d] = los(pary); w.gora = g; w.dol = d.includes(g.replace('_gora', '_dol')) && Math.random() < 0.6 ? g.replace('_gora', '_dol') : los(d); return w;
 }
+export { CECHY, UMIEJ, UMIEJETNOSCI, TALENT, nowaKarta, pochodne, pula, rachunekPD };
 export function losowaOsoba() {
   const e = nowaKarta('gracz'), gatunek = los(['czlowiek', 'czlowiek', 'czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek'].filter((g) => glowy(g, 'm').length || glowy(g, 'k').length)), g = GATUNKI[gatunek];
   e.gatunek = gatunek; e.cechy = cechyGatunku(gatunek); e.kariera = los(Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy)); e.specjalizacje = [los(KARIERY[e.kariera].specjalizacje)]; e.imie = losujImie(gatunek === 'bith' ? 'czlowiek' : gatunek);

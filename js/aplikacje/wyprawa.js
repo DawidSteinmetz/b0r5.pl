@@ -43,7 +43,7 @@ export default {
     const kreator = (tekst) => h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener', onclick: (e) => { ctx?.otworzApp?.('kreator'); if (!w.isConnected) e.preventDefault(); } }, tekst);
     function mojaPostac() {
       if (d.moja) return h('p', h('b', d.moja.imie), `, ${kim(d.moja.karta)}. `, d.moja.wyprawa ? 'Jest na wyprawie, więc karty nie da się już zmienić. ' : 'Czeka na wylot. ', d.moja.wyprawa ? null : kreator('Zmień w kreatorze'));
-      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zatwierdź postać”, potem wróć tutaj. Jeśli masz już kartę od MG, najpierw poproś o oddanie jej do kreatora.');
+      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zatwierdź postać”, potem wróć tutaj. Jeśli masz już kartę, MG zabierze ją na wyprawę razem z całym doświadczeniem.');
     }
     function wyprawa(x) {
       const zywi = x.zaloga.filter((o) => o.stan === 'zywa'), moja = zywi.find((o) => o.moja), bylem = x.zaloga.some((o) => o.moja), kompani = zywi.filter((o) => o.kompan).length, gdzieIndziej = d.moja?.wyprawa && d.moja.wyprawa !== x.id;
@@ -53,11 +53,18 @@ export default {
       else if (gdzieIndziej) wejdz = h('p.maly-tekst', 'Twoja postać jest na innej wyprawie.');
       else if (moja) wejdz = wejscie(x, 'Wróć na planetę');
       else if (bylem) wejdz = wejscie(x, 'Przejmij kompana');
+      else if (!x.zaproszony && !d.mg) wejdz = h('p.maly-tekst', 'O składzie wyprawy decyduje MG. Nie ma cię na liście.');
       else if (d.moja) wejdz = kompani ? wejscie(x, 'Dołącz do wyprawy') : h('p.maly-tekst', 'Na statku nie ma wolnych miejsc.');
       const osoba = (o) => h('tr', h('td', o.moja ? h('b', o.imie) : o.imie, h('div.maly-tekst', kim(o))), h('td', o.kompan ? 'kompan' : o.moja ? 'ty' : o.gracz ? `gracz (${o.gracz})` : 'gracz'), h('td', zdrowie(o)));
+      // MG: kto leci. Bierze każde konto, także doświadczoną postać z własną kartą.
+      const imie = (l) => { const k = (d.konta || []).find((q) => q.login === l); return k?.postac ? `${k.postac} (${l})` : l; }, lista = x.zaproszeni || [], wolni = (d.konta || []).filter((k) => !lista.includes(k.login));
+      const kogo = h('select', { 'aria-label': 'Kogo zabrać' }, wolni.map((k) => h('option', { value: k.login }, imie(k.login))));
+      const sklad = d.mg && x.stan !== 'zamknieta' ? h('div', { style: 'margin-top:12px' }, h('b', 'Kogo zabierasz'),
+        lista.length ? h('div.rzad', { style: 'margin:6px 0;flex-wrap:wrap' }, lista.map((l) => guzik(`${imie(l)} ✕`, rozkaz('wyprawa_zapros', { id: x.id, login: l, zabierz: 0 }, 'Skreślono z listy.')))) : h('p.maly-tekst', 'Nikogo jeszcze nie ma na liście. Gracze spoza listy nie wejdą na pokład.'),
+        wolni.length ? h('div.rzad', kogo, guzik('Zabierz', rozkaz('wyprawa_zapros', () => ({ id: x.id, login: kogo.value, zabierz: 1 }), 'Na liście. Postać leci ze swoją kartą; kto jej nie ma, tworzy ją w kreatorze.'))) : null) : null;
       const racje = h('input', { type: 'number', min: 0, max: 9999, value: String(x.jedzenie), 'aria-label': 'Racje', style: 'width:80px' }), brak = 12 - zywi.length;
       return h('section', { style: 'margin:18px 0' }, h('h3', x.tytul), h('p.maly-tekst', [STANY[x.stan] || x.stan, x.swiat, x.ma_planete ? `racje: ${x.jedzenie}, medpakiety na statku: ${x.medpakiety}` : ''].filter(Boolean).join(' · ')),
-        h('div.rzad', wejdz),
+        h('div.rzad', wejdz), sklad,
         x.zaloga.length ? h('table.tabela', h('thead', h('tr', h('th', 'Załoga'), h('th', 'Kto prowadzi'), h('th', 'Stan'))), h('tbody', x.zaloga.map(osoba))) : null,
         d.mg && x.ma_planete ? h('div.rzad', { style: 'margin-top:10px' }, racje, guzik('Ustaw racje', rozkaz('wyprawa_mg', () => ({ id: x.id, jedzenie: Number(racje.value) || 0 }), 'Racje zmienione.')),
           brak > 0 ? guzik(`Zwerbuj ${brak} ${brak === 1 ? 'osobę' : brak < 5 ? 'osoby' : 'osób'}`, rozkaz('wyprawa_werbunek', async () => ({ id: x.id, zaloga: await zaloga(brak) }), 'Nowi są na pokładzie.')) : null,

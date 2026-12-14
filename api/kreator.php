@@ -387,7 +387,7 @@ function obsluz_kreator(string $akcja, bool $post): void
                 });
             }
             // Wyprawy (api/wyprawy.php) trzymają własną kopię postaci z ranami i plecakiem. Ich odmowa nie cofa karty.
-            // Kurier zabiera tylko świeże postacie, więc doświadczonej tam nie wystawiamy.
+            // Sama wystawia się tylko świeża postać. Doświadczoną zabiera MG (wyprawa_zapros w api/wyprawy.php).
             $wyprawa = null;
             if (!kreator_pd_zdobyte($stara) && instancja_kod() === null && function_exists('wyprawa_postac_wstaw') && wyprawy_dostepne()) {
                 try { $wyprawa = wyprawa_postac_wstaw($u, $karta, $awatar); }

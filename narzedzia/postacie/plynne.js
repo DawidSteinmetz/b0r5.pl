@@ -566,10 +566,10 @@ void main(){ vec3 q=vec3(p.x,p.y*uM,p.z), m=vec3(n.x,n.y*uM,n.z); int a=int(kb.x
  vN=uV*normalize(mix(uA[a]*m,uA[b]*m,kb.z)); vP=uV*w; vS=p; vAo=am.x; vK=uP[int(am.y+.5)];
  gl_Position=vec4(vP.x*uE.x+uE.z, vP.y*uE.y+uE.w, -vP.z*uR, 1); }`;
 const FS = `#version 300 es
-precision highp float; in vec3 vP, vN, vS; in vec4 vK; in float vAo; uniform vec4 uC[11], uD[11]; uniform float uCz, uZ, uW; out vec4 o;
+precision highp float; in vec3 vP, vN, vS; in vec4 vK; in float vAo; uniform vec4 uC[11], uD[11]; uniform float uCz, uZ, uW; uniform vec2 uWy; out vec4 o;
 float h(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float sz(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
-void main(){ if(vP.z<uZ) discard; vec3 N=normalize(vN), L=normalize(vec3(-.42,.74,.55)); float ao=vAo, ci=1.; if(uW>.5&&N.z<0.){ N=-N; ao*=.55; ci=.6; }
+void main(){ if(vP.z<uZ||vS.z<uWy.x||vS.z>uWy.y) discard; vec3 N=normalize(vN), L=normalize(vec3(-.42,.74,.55)); float ao=vAo, ci=1.; if(uW>.5&&N.z<0.){ N=-N; ao*=.55; ci=.6; }
  for(int i=0;i<11;i++){ float c=uD[i].w; if(c<0.||c==uCz) continue; vec3 A=uC[i].xyz, B=uD[i].xyz; float r=uC[i].w; vec3 ab=B-A, ap=vP-A; float bb=dot(ab,ab);
   float t=clamp(dot(ap,ab)/bb,0.,1.); vec3 v=A+ab*t-vP; float d=length(v); ao-=.42*max(0.,dot(N,v/d)+.15)*clamp(r*r/(d*d),0.,1.);
   float bl=dot(ab,L), pb=dot(ap,ab), pl=dot(ap,L), dn=max(bb-bl*bl,1e-3); float s=max(0.,(bl*pb-bb*pl)/dn); t=clamp((pb+s*bl)/bb,0.,1.); s=max(0.,dot(A+ab*t-vP,L)); float e=length(vP+L*s-A-ab*t);
@@ -627,6 +627,30 @@ export function ubior(gora, dol, u) {
   return { tul: u.gora ? `tul_${ZESTAWY[u.gora].tul}` : t, reka: u.gora || (reka && opancerzony(gora)) ? 'reka_1.1_0' : r, mied: noga && !of && STROJE[dol].mied ? 'mied' : null, noga: noga && !of && STROJE[dol].buty > 1 ? 'noga1' : null, bark, dodatki: [...MIEJSCA.filter((m) => u[m] && m !== 'gora').map((m) => [m, `zb_${u[m]}_${m}${of && m === 'uda' ? '_o' : ''}`, u[m]]), ...(u.czapka && !u.glowa ? [['czapka', 'czapka', u.czapka]] : [])], u, damski: s.damski && !u.gora };
 }
 export const nazwaPlecaka = (r, gora, u) => u?.gora ? `plecak_${r}_01` : `plecak_${r}_${STROJE[gora].damski ? 1 : 0}${STROJE[gora].kroj.startsWith('pancerz') ? 1 : 0}`;
+
+// Obrazek jednej części ubioru do ekwipunku. co: typ rzeczy (zwiad_barki, isb_czapka), z dopiskiem :miejsce, gdy rzecz zajmuje kilka, albo wl:miejsce (własne ubranie postaci).
+// Zwraca { kat, rz: [[siatka, paleta, [od, do] w pionie siatki, strona, odsunięcie w bok, w górę]] }.
+export function ikona(co, gora, dol) {
+  const [t, m1] = co.split(':'), [zest, m2] = t.split('_'), CALE = [-1e3, 1e3], bok = { glowa: 0.95, barki: 1, ramiona: 1, przedramie: 1, uda: 1, kolana: 1.1, golenie: 1, buty: 0.75 };
+  const rece = (n, P, z, b) => [0, 1].map((i) => [n, P, z, i ? 1 : -1, (i ? 1 : -1) * b, TULOW - 3]), nogi = (n, P, z, b) => [0, 1].map((i) => [n, P, z, i ? 1 : -1, (i ? 1 : -1) * b, 0]);
+  if (t === 'isb_czapka') return { kat: 0.95, rz: [['czapka', PALETY_U.isb, CALE]] };
+  if (t === 'isb_napiersnik') {
+    const pal = paleta('mundur_bialy_pancerz', 'mundur_bialy', 'brunet'), r = 'reka_pancerzO', Z = { barki: [-6.5, 1e3], ramiona: [-15.5, -5], przedramie: [-30.5, -17] };
+    return Z[m1] ? { kat: 1, rz: [[r, pal('rece'), Z[m1]]] } : { kat: 1.2, rz: [['tul_pancerzO', pal('tulow'), [9, 1e3]], ...(m1 ? [] : rece(r, pal('rece'), [-15.5, 1e3], BARK))] };
+  }
+  if (t === 'wl') {
+    const pal = paleta(gora, dol, 'brunet'), [tul, reka] = goraCzesci(gora), s = STROJE[dol], bi = s.damski ? 4.9 : BIODRO, n = `noga${s.buty}`, mied = s.mied || (s.damski ? 'miedD' : 'mied'), but = s.buty === 4 ? -24.6 : s.buty ? -33 : -40;
+    if (m1 === 'gora') return { kat: 1.2, rz: [[tul, pal('tulow'), CALE], ...rece(reka, pal('rece'), [-29, 1e3], STROJE[gora].damski ? 8.6 : BARK)] };
+    if (m1 === 'pas') { const z = ['oficer', 'pancerzO'].includes(STROJE[gora].kroj) ? [6.4, 10] : [0.8, 5]; return { kat: 1.1, rz: [[mied, pal('nogi'), z], [tul, pal('tulow'), z]] }; }      // płaszcz ma pas wyżej
+    if (m1 === 'spodnie') return { kat: 1.2, rz: [[mied, pal('nogi'), [-1e3, 4]], ...nogi(n, pal('nogi'), [but, 1e3], bi)] };
+    return m1 === 'golenie' ? { kat: 1, rz: [[n, pal('nogi'), [-41, but + 0.6]]] } : { kat: 0.75, rz: nogi(n, pal('nogi'), [-1e3, but + 0.6], bi) };
+  }
+  const P = paletaU(zest);
+  if (m2 === 'gora') return { kat: 1.2, rz: [[`tul_${ZESTAWY[zest].tul}`, P, CALE], ...rece('reka_1.1_0', P, [-29, 1e3], BARK)] };
+  if (m2 === 'spodnie') return { kat: 1.2, rz: [['mied', P, CALE], ...nogi('noga1', P, [-33, 1e3], BIODRO), [`zb_${t}`, P, CALE]] };
+  if (m2 === 'buty') return { kat: 0.75, rz: [...nogi('noga1', P, [-1e3, -32], BIODRO), ...nogi(`zb_${t}`, P, CALE, BIODRO)] };
+  return { kat: bok[m2] ?? 1.1, rz: [[`zb_${t}`, P, CALE]] };
+}
 
 // Barwy stroju pod częściami zestawu: góra barwi tułów i rękawy, spodnie i buty nogi, karwasze rękawice.
 function barwyU(P, cz, u) {
@@ -698,7 +722,7 @@ export function scena(cv) {
     for (const [l, n, o] of [[0, 3, 0], [1, 3, 12], [2, 2, 24], [3, 3, 32]]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, n, g.FLOAT, false, 44, o); } B.n = m.I.length; return B;
   };
   const miedN = (dol) => STROJE[dol].mied || (STROJE[dol].damski ? 'miedD' : 'mied'), daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
-  const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
+  g.uniform2f(u.uWy, -1e3, 1e3); const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
   // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], plecak 1–3, rolki: skóry na plecaku, np. 'DDR', czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
     const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), U = ubior(o.gora, o.dol, o.ubior), L = kosci(o.z, U ? U.bark : STROJE[o.gora].damski ? 8.6 : BARK, STROJE[o.dol].damski ? 4.9 : BIODRO), pal0 = paleta(o.gora, o.dol, o.glowa, o.skora), pal = U ? (cz) => barwyU(pal0(cz), cz, U.u) : pal0, Y = cv.height - y - h;
@@ -729,6 +753,14 @@ export function scena(cv) {
     if (!rs && !o.czesci) { gdzie(0, 0); for (const b of rekwizyty(o.z, L.dl[0], L.dl[1])) { reku = wgraj(bryla(b), reku); rysuj(reku, [[[0, 0, 0], JED]], [0], 9, Array(16).fill([b.kol[0] / 290, b.kol[1] / 290, b.kol[2] / 290, b.sw ? 0 : b.kol[3] || 0.2])); } }
   }
   const przygotuj = () => ['mied', 'noga1', 'noga0', 'noga2', 'noga3', 'noga4', 'miedD', 'reka_pancerz', 'reka_pancerzD', 'reka_pancerzO', 'reka_1.5_0', 'reka_1.1_0', 'reka_1.1_1', ...Object.keys(TULOWIE).map((k) => `tul_${k}`), ...Object.keys(GLOWY).map((k) => `gl_${k}`)].map((n) => () => daj(n));
+  // Same siatki bez szkieletu, na kwadrat w × w w rogu płótna; środek rysunku w (px, py).
+  function rzeczy(w, { rz, kat }, skala, px, py) {
+    const s = skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, kat, 1); return [q[0], -q[1], q[2]]; }), Y = cv.height - w; g.useProgram(pr); g.viewport(0, Y, w, w); g.scissor(0, Y, w, w); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+    g.uniformMatrix3fv(u.uV, false, V.flat()); g.uniform1f(u.uR, 1 / 260); g.uniform4fv(u.uC, Array(44).fill(0)); g.uniform4fv(u.uD, Array.from({ length: 44 }, (_, i) => (i % 4 === 3 ? -1 : 0))); g.uniform1f(u.uZ, -1e9); g.uniform1f(u.uW, 0); g.uniform1f(u.uG, 0); g.uniform1f(u.uCz, 9);
+    g.uniform4f(u.uE, 2 * s / w, 2 * s / w, 2 * px / w - 1, 1 - 2 * py / w); g.uniform1fv(u.uQ, [0, 0, 0]); g.uniformMatrix3fv(u.uA, false, [JED, JED, JED].flat(2));
+    for (const [n, P, z, m = 1, y = 0, wy = 0] of rz) { const B = siatki[n]; g.bindVertexArray(B.a); g.uniform3fv(u.uO, [0, y, wy, 0, y, wy, 0, y, wy]); g.uniform1f(u.uM, m); g.uniform2fv(u.uWy, z); g.uniform4fv(u.uP, P.flat()); g.drawElements(g.TRIANGLES, B.n, g.UNSIGNED_INT, 0); }
+    g.uniform2f(u.uWy, -1e3, 1e3);
+  }
   const czesci = (gora, dol, u) => { const U = ubior(gora, dol, u); return U ? [U.mied || miedN(dol), U.noga || `noga${STROJE[dol].buty}`, U.tul, U.reka, ...U.dodatki.map((d) => d[1]), ...(STROJE[gora].helm && !u.glowa ? ['helm'] : [])] : czesciStroju(gora, dol); }, czesciStroju = (gora, dol) => [miedN(dol), `noga${STROJE[dol].buty}`, ...goraCzesci(gora), ...(STROJE[gora].helm ? ['helm'] : [])];      // siatki potrzebne do stroju (bez głowy)
-  return { postac, przygotuj, czesci, glowy3d, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
+  return { postac, rzeczy, przygotuj, czesci, glowy3d, gotowa: (n) => !!siatki[n], wstaw: (n, m) => { siatki[n] ||= wgraj(m, {}); }, trojkaty: () => Object.values(siatki).reduce((s, b) => s + b.n / 3, 0) };
 }

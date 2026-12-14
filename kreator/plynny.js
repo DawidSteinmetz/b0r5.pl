@@ -6,7 +6,7 @@ const rdzen = (n) => n.replace(/_(gora|dol)$/, '');
 let duze = 0, M = null, S = null, cv = null, watek = null; const zamowione = new Set(), skory = new Map();
 
 export async function start(gotowe) {                    // gotowe(): wołane, gdy dojdzie nowa siatka
-  zamowione.clear(); try {
+  zamowione.clear(); ikony.clear(); try {
     M = await import('../js/rdzen/plynne.js'); M.wczytajCzynnosci(P.ZAWODOWE); M.CZYNNOSCI.skok ||= { tempo: 2.8, kolej: [0, 1] }; M.CZYNNOSCI.skanuje ||= { tempo: 1, kolej: [0, 1, 2, 3] }; cv = document.createElement('canvas'); cv.width = 900; cv.height = 900; S = M.scena(cv);
     cv.addEventListener('webglcontextlost', () => { S = null; gotowe(); });
     watek = new Worker(new URL('../js/rdzen/plynne.js', import.meta.url), { type: 'module' }); watek.onmessage = ({ data }) => { (data.gl ? S?.glowy3d : S)?.wstaw(data.n, data.m); gotowe(); };
@@ -61,6 +61,17 @@ function glowa3d(o) {
   }
   if (w.okulary && !S.gotowa('okulary')) { if (!zamowione.has('okulary')) { zamowione.add('okulary'); watek.postMessage(['okulary']); } return null; }
   return S.glowy3d.gotowa(n, obr) ? [n, obr, w.plansze.glowa ? 0 : 1.7] : null;      // ośmioro ludzi z pierwszej planszy malowano na wprost, bez pochylenia, więc siedzą wyżej
+}
+// Obrazek części ubioru (wyprawy) jako adres danych. null: wątek liczy jeszcze siatki, undefined: nie da się. co: zob. ikona() w narzedzia/postacie/plynne.js.
+const ikony = new Map();
+export function ikona(co, stroj) {
+  const p = S && M.ikona && para(stroj); if (!p) return undefined; const kl = co.startsWith('wl:') ? `${co}|${stroj}` : co; if (ikony.has(kl)) return ikony.get(kl);
+  const I = M.ikona(co, ...p), brak = [...new Set(I.rz.map((r) => r[0]))].filter((n) => !S.gotowa(n)), nowe = brak.filter((n) => !zamowione.has(n)); if (nowe.length) { nowe.forEach((n) => zamowione.add(n)); watek.postMessage(nowe); } if (brak.length) return null;
+  const R = 400, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = R; const maluj = (s, x, y) => { S.rzeczy(R, I, s, x, y); g.clearRect(0, 0, R, R); g.drawImage(cv, 0, 0, R, R, 0, 0, R, R); return g.getImageData(0, 0, R, R).data; };
+  let d = maluj(3.4, R / 2, R * 0.55), x0 = R, y0 = R, x1 = 0, y1 = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) { const x = (i >> 2) % R, y = (i >> 2) / R | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 <= x0) return undefined; const k = Math.min(12, R * 0.9 / Math.max(x1 - x0, y1 - y0)); d = maluj(3.4 * k, R / 2 + (R / 2 - (x0 + x1) / 2) * k, R / 2 + (R * 0.55 - (y0 + y1) / 2) * k);
+  let sw = 0, ile = 0; for (let i = 0; i < d.length; i += 16) if (d[i + 3] > 200) { sw += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; ile++; } const jas = Math.min(2.6, Math.max(1.05, 100 / (sw / ile + 1)));      // czarne rzeczy rozjaśnione, bo tło kafla też jest ciemne
+  const w = document.createElement('canvas'), q = w.getContext('2d'); w.width = w.height = 200; q.imageSmoothingQuality = 'high'; q.filter = `brightness(${jas.toFixed(2)}) drop-shadow(0 0 3px rgba(111,230,244,.75))`; q.drawImage(c, 6, 6, 188, 188); const u = w.toDataURL('image/png'); ikony.set(kl, u); return u;
 }
 export const glowaGotowa = (o, stroj) => !!(stroj && zHelmem(stroj)) || !!glowa3d(o);
 // Rysuje postać: (x, y) stopy, h: wysokość stojącego w px. o: { z: poza z ruchPozy, kat, glowa, wariant, skora, t, widokGlowy,

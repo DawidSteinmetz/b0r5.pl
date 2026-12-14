@@ -387,3 +387,9 @@ Skóry, płyty i kryształy odkłada się do szafki statku (`wyprawy.schowek`, z
 
 - Worek na stelażu z klapą, kieszeniami i karimatą, od 48 do 66 cm wysokości. Rozmiar (`SPRZET.plecak`): mały, gdy prawie nic nie niesiesz; średni od 3 kg albo jednej skóry; duży od 10 kg albo trzech skór.
 - Każda niesiona skóra leży na plecaku jako zwinięta rolka, najwyżej sześć: ciemne drapieżnika, płowe roślinożercy (`SPRZET.rolki`, w modelu `rolka` i `ROLKI`). To samo u szturmowców, którzy przejęli ładunek. Plecak jest sztywny i trzyma się klatki piersiowej.
+
+### 21c. Obrazki ubrań w ekwipunku
+
+- Zajęte miejsce na ciele pokazuje obrazek rzeczy, która tam jest; puste ma rysunek kreskowy. Te same obrazki są na kartach, w plecaku i w zakładce Ubiór.
+- Obrazki powstają w przeglądarce z siatek modelu (`ikona` w `narzedzia/postacie/plynne.js` i w `kreator/plynny.js`), więc nowy zestaw dostaje je sam. Zanim wątek policzy siatkę, widać rysunek kreskowy.
+- Rzecz na kilka miejsc pokazuje w każdym swoją część: napierśnik ma naramiennik, opaskę i karwasz.

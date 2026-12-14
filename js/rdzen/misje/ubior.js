@@ -20,8 +20,9 @@ globalThis.UBIOR = (() => {
   const ISB = { nazwa: 'Mundur ISB', kolor: '#e9edf2', opis: 'Mundur galowy z rangą kapitana, zbroja taktyczna i czapka.' }, rod = (z) => ZESTAWY[z] || ISB;
   // Własne ubranie postaci, które ma nazwy na miejscach ciała: [nazwa, dopiski]. Leży pod spodem, nie da się go zdjąć ani zgubić.
   const MUNDUR = { gora: ['Mundur galowy ISB', [['Ranga', 'kapitan']]], pas: ['Pas taktyczny ISB', []] }, OFICERKI = ['Oficerki ISB', [['Zajmują', 'buty i golenie']]], DOL = { spodnie: ['Bryczesy galowe ISB', []], buty: OFICERKI, golenie: OFICERKI };
+  const SWOJE = { gora: ['Twoje ubranie', []], pas: ['Twój pas', []], spodnie: ['Twoje spodnie', []], buty: ['Twoje buty', []] };      // każdy inny strój z kreatora
   const bialy = (n) => /^mundur_bialy(_pancerz)?_(gora|dol)$/.test(n || ''), maIsb = (p) => bialy(p.wyglad?.gora) && !p.wyglad.caly;
-  const wlasne = (p) => (p.wyglad?.caly ? {} : { ...(bialy(p.wyglad?.gora) ? MUNDUR : {}), ...(bialy(p.wyglad?.dol) ? DOL : {}) });
+  const wlasne = (p) => ({ ...SWOJE, ...(p.wyglad?.caly ? {} : { ...(bialy(p.wyglad?.gora) ? MUNDUR : {}), ...(bialy(p.wyglad?.dol) ? DOL : {}) }) });
   const opis = (q) => RZECZY[q.t] || null;
   const nosi = (p, m) => { const r = p.stroj?.[m]; return (r && p.rzeczy.find((q) => q.r === r && opis(q)?.miejsca.includes(m))) || null; };
   const naSobie = (p, q) => { const o = opis(q); return !!o && p.stroj?.[o.miejsce] === q.r; };
@@ -32,7 +33,7 @@ globalThis.UBIOR = (() => {
   // Napierśnik jest w modelu osobną górą munduru, więc wybór stroju zależy od tego, co jest na sobie.
   const strojDla = (stroj, u) => { const [g, d] = stroj.split('+'); if (!d) return stroj; return `${u?.napiersnik && bialy(g) ? 'mundur_bialy_pancerz_gora' : g.replace('_bialy_pancerz_', '_bialy_')}+${d}`; };
   const ochrona = (p) => Math.floor(Object.entries(czesci(p)).reduce((s, [m, z]) => s + ZESTAWY[z].ochrona * MIEJSCA[m][1], 0) + 0.005) + osobne(p).reduce((s, q) => s + opis(q).ochrona, 0);
-  const ile = (p, z) => z === 'isb' ? new Set([...Object.keys(wlasne(p)), ...osobne(p).flatMap((q) => opis(q).miejsca)]).size : Object.values(czesci(p)).filter((q) => q === z).length;
+  const ile = (p, z) => z === 'isb' ? new Set([...Object.entries(wlasne(p)).filter(([, w]) => w[0].includes('ISB')).map((w) => w[0]), ...osobne(p).flatMap((q) => opis(q).miejsca)]).size : Object.values(czesci(p)).filter((q) => q === z).length;
   const komplet = (p) => Object.keys(ZESTAWY).find((z) => ile(p, z) === 11) || null;
   const zdejmijZ = (p, q) => { const o = opis(q); for (const m of o?.miejsca || []) if (p.stroj?.[m] === q.r) delete p.stroj[m]; };
   // Co da się teraz założyć w miejscu m: rzeczy z plecaka, a na statku także z szafek, po jednej z każdego zestawu.

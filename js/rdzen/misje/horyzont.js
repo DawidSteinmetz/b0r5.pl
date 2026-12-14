@@ -39,12 +39,12 @@ globalThis.HORYZONT = (() => {
     const t0 = performance.now(); while (!ob.gotowy && performance.now() - t0 < ms) { const u = ob.kolejnosc ? ob.kolejnosc[ob.u] : ob.u; kolumna(ob, u); if (++ob.u >= ob.w) { ob.gotowy = true; ob.g.putImageData(ob.img, 0, 0); } }
   }
 
-  // ---------- Pas horyzontu: całe 360°, liczone od nowa po przejściu 35 m albo co minutę ----------
+  // ---------- Pas horyzontu: całe 360°, liczone od nowa po przejściu 35 m, po zmianie wysokości o 0,7 m albo co minutę ----------
   const PAS_W = 1440, PAS_H = 96, EL = [-0.026, 0.085], POLE = 132 * RAD, WYS_PASA = 92;
   let pas = null, nast = null, pasT = 0;
   function krok(x, y) {
     if (nast) { licz(nast, pas ? 3 : 25); if (nast.gotowy) { pas = nast; nast = null; pasT = performance.now(); } return; }
-    if (!pas || Math.hypot(x - pas.x, y - pas.y) > 35 || performance.now() - pasT > 60000) nast = nowy(PAS_W, PAS_H, x, y, -Math.PI, 2 * Math.PI, EL[0], EL[1], 1.06);
+    if (!pas || Math.hypot(x - pas.x, y - pas.y) > 35 || Math.abs(Math.max(0, wysokosc(x, y)) - pas.ziemia) > 0.7 || performance.now() - pasT > 60000) nast = nowy(PAS_W, PAS_H, x, y, -Math.PI, 2 * Math.PI, EL[0], EL[1], 1.06);
   }
   // Środek pasa: najbliższy z 8 kierunków. Zmienia się dopiero 8° za granicą sektora, żeby nie skakał, i dojeżdża płynnie krótszą stroną.
   const SEKTOR = 45 * RAD; let sektor = 0, srodek = POLNOC, obrotT = 0;
@@ -68,12 +68,13 @@ globalThis.HORYZONT = (() => {
     return { im, d, az, el, w, h };
   }
   function drzewa(g, szer, wys, naX, skX, skY, naY, od, ob) {
-    const s = statekNaHoryzoncie(ob);
+    const s = statekNaHoryzoncie(ob), sk = Math.sqrt(skX * skY), naPas = od === 9;      // sk: jedna skala rysunku, żeby wąski ekran go nie rozciągał
+    const ziemia = naPas && ob ? ob.ziemia : Math.max(0, wysokosc(WZROK.stan.x, WZROK.stan.y));      // ta sama wysokość oczu co w narysowanym terenie
     const n = noc(WZROK.stan.x); g.save(); if (n > 0.05) g.filter = `brightness(${1 - 0.82 * n})`;
     for (const [d, az, rozm, t, o] of [...WZROK.stan.drzewa, ...(s ? [[s.d, s.az, 1, 'statek', null]] : [])].sort((a, b) => b[0] - a[0])) {
-      if (t === 'statek') { const kw = s.w / d * skX, kh = s.h / d * skY; if (kw > 2) { g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(s.im, naX(az) - kw * 0.5, naY(s.el) - kh, kw, kh); } continue; }
-      if (d < od) continue; const sp = roslina(o) || sprite(o.t, o.z % 6), hd = (t === 'swierk' ? 10 : t === 'palma' ? 7 : 8) * rozm, kh = hd / d * skY, kw = hd * sp.cv.width / sp.cv.height / d * skX, x = naX(az); if (x + kw < 0 || x - kw > szer) continue;
-      const dol = naY((Math.max(0, o.h) - Math.max(0, wysokosc(WZROK.stan.x, WZROK.stan.y)) - 1.7) / d); g.globalAlpha = Math.min(1, 0.55 + d / 60); g.drawImage(sp.cv, x - kw * sp.ax / sp.cv.width, dol - kh, kw, kh);
+      if (t === 'statek') { let kw = s.w / d * sk, kh = s.h / d * sk, dol = naY(naPas && ob ? s.el + (Math.max(0, wysokosc(gracz.x, gracz.y)) - ziemia) / d : s.el); if (naPas) { const m = Math.min(1, wys * 0.8 / kh); kw *= m; kh *= m; dol = Math.min(dol, wys - 5); } if (kw > 2) { g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(s.im, naX(az) - kw * 0.5, dol - kh, kw, kh); } continue; }
+      if (d < od) continue; const sp = roslina(o) || sprite(o.t, o.z % 6), hd = (t === 'swierk' ? 10 : t === 'palma' ? 7 : 8) * rozm, kh = hd / d * sk, kw = hd * sp.cv.width / sp.cv.height / d * sk, x = naX(az); if (x + kw < 0 || x - kw > szer) continue;
+      const dol = naY((Math.max(0, o.h) - ziemia - 1.7) / d); g.globalAlpha = Math.min(1, 0.55 + d / 60); g.drawImage(sp.cv, x - kw * sp.ax / sp.cv.width, dol - kh, kw, kh);
     }
     g.restore();
   }

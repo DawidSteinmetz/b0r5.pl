@@ -546,14 +546,23 @@ globalThis.MISJA = (() => {
     try { const z = JSON.parse(localStorage.getItem('b0r5-kreator')); if (z?.wersja === 1 && z.karta?.cechy) moja = z; } catch { /* bez pamięci przeglądarki: losowa osoba */ }
     const p = osoba(moja || OSOBY.losowaOsoba()); SPRZET.wydaj(p); wejdz(p); if (eskorta && !moja) Object.assign(p.wyglad, { plec: 'm', gora: 'mundur_bialy_gora', dol: 'mundur_bialy_dol', caly: '' }); prom(); EKRANY.st.mowa = `Jesteśmy na ${P.nazwa}. Weźcie z szafek, co trzeba, i po kryształy.`; odswiez(); mow(`Jesteśmy na ${P.nazwa}. Kryształy są wszędzie, tak mówi skaner. Weźcie z szafek, co trzeba, i ruszajcie, zanim zjem ostatnie racje.`); zapis(WSTEP);
   }
+  async function wybierzPlanete(id, eskorta) {             // dzika planeta, ranek na lądowisku i załoga; serwer przyjmuje to raz
+    const m = szukajPlanety(); if (!m) throw new Error('Nie udało się znaleźć lądowiska. Odśwież stronę.');
+    const przes = zegar.przes + ((0.34 - fazaDnia(m[0])) % 1 + 1) % 1 * P.doba * 60;
+    await ZAPIS.pytaj('wyprawa_ladowisko', { id, ziarno: S, x: m[0], y: m[1], nazwa: P.nazwa, przes, zaloga: eskorta ? OSOBY.zalogaSzturmowcow(12) : OSOBY.losowaZaloga(12) });
+  }
+  async function przygotujWyprawe(id) {                    // niewidoczna ramka w aplikacji „Wyprawa” (?wyprawa=<id>&przygotuj=1): sama planeta, bez wejścia na pokład
+    let blad = ''; try { OSOBY = await import(new URL('../../../js/rdzen/misje/zaloga.js', location.href).href); await wybierzPlanete(id, new URLSearchParams(location.search).get('eskorta') === '1'); } catch (e) { console.error(e); blad = e.message; }
+    parent.postMessage({ wyprawaGotowa: id, blad }, location.origin);
+  }
   async function wyprawa(id) {                             // wyprawa z gry: świat i postać z serwera
     stan.wyprawa = id; document.body.classList.add('misja'); await moduly(); let d = await ZAPIS.wejscie(id);
-    if (d.bez_planety) { const m = szukajPlanety(); if (!m) throw new Error('Nie udało się znaleźć lądowiska. Odśwież stronę.'); const przes = zegar.przes + ((0.34 - fazaDnia(m[0])) % 1 + 1) % 1 * P.doba * 60; await ZAPIS.pytaj('wyprawa_ladowisko', { id, ziarno: S, x: m[0], y: m[1], nazwa: P.nazwa, przes, zaloga: d.wyprawa.eskorta ? OSOBY.zalogaSzturmowcow(12) : OSOBY.losowaZaloga(12) }); d = await ZAPIS.wejscie(id); }
+    if (d.bez_planety) { await wybierzPlanete(id, d.wyprawa.eskorta); d = await ZAPIS.wejscie(id); }
     przygotuj(d.wyprawa.ziarno >>> 0); ustawScene(d.wyprawa.lx, d.wyprawa.ly, d.wyprawa.przes); if (d.swiat.sx !== undefined) statekNa(d.swiat.sx, d.swiat.sy); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat, d.postac?.id); zNotatek(); ruszaj();
     if (!d.postac) { stan.koniec = true; if (EKRANY.smierc(null, !!d.wybor)) { EKRANY.rusz(); return; } wybierzKompana(d.wybor ? 'Kim lecisz?' : 'Twoja postać nie żyje', '<p>Dalej prowadzisz jednego z kompanów.</p>'); return; }
     const nowa = d.postac.mx === undefined; wejdz(osoba(d.postac), d.postac.mx, d.postac.my); if (stan.postac.rany >= prog()) stan.postac.rany = prog() - 1; if (Math.hypot(gracz.x - stan.baza[0], gracz.y - stan.baza[1]) > 1500) mapaReset(gracz.x, gracz.y); if (!nowa && (maOboz() ? daleko() : odl(ladownik, gracz) > 1500 && Math.hypot(ladownik.x - stan.baza[0], ladownik.y - stan.baza[1]) > 5)) rozbijOboz(); if (nowa) prom();
     mow(nowa ? `${stan.postac.imie}, witaj na pokładzie. Weź z szafek, co trzeba, i po kryształy.` : 'Wracamy do pracy. Wszystko jest tak, jak zostało.'); zapis(WSTEP);
   }
   const jedenZ = (l) => l[hash(S + 762, 0, 0) % l.length];
-  return { stan, przenies, cienStatku: () => STATEK.cien, start, wyprawa, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, lecDo, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
+  return { stan, przenies, cienStatku: () => STATEK.cien, start, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, lecDo, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
 })();

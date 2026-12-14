@@ -2,7 +2,7 @@
 // a sama wyprawa otwiera się w osobnej karcie (narzedzia/planety/prototyp z ?wyprawa=<id>). MG zakłada wyprawę, pilnuje racji i werbuje.
 
 import { h, wyczysc, dwaKroki, dataKrotka, zegarSwiata } from '../rdzen/narzedzia.js';
-import { api } from '../rdzen/api.js';
+import { api, odstep } from '../rdzen/api.js';
 import { GATUNKI, KARIERY } from '../rdzen/eote.js';
 
 const IKONA = '<path d="M24 5l9 12-9 26-9-26z"/><path d="M15 17h18M24 5v38"/><path d="M8 30l4 5-4 8-4-8zM40 30l4 5-4 8-4-8z"/>';
@@ -17,6 +17,17 @@ async function zaloga(ile, eskorta = false) {
   const m = await import('../rdzen/misje/zaloga.js'); return eskorta ? m.zalogaSzturmowcow(ile) : m.losowaZaloga(ile);
 }
 
+// Planeta nowej wyprawy: znajduje ją strona planety w niewidocznej ramce i sama zapisuje na serwerze. Wynik: '' albo powód niepowodzenia.
+function znajdzPlanete(x) {
+  return new Promise((gotowe) => {
+    const ramka = h('iframe', { title: 'Wybór planety', 'aria-hidden': 'true', tabindex: '-1', style: 'position:fixed;left:-2000px;top:0;width:640px;height:400px;border:0;visibility:hidden', src: new URL(`../../narzedzia/planety/prototyp/index.html?wyprawa=${x.id}&przygotuj=1&eskorta=${x.eskorta ? 1 : 0}`, import.meta.url).href });
+    const koniec = (t) => { clearTimeout(limit); removeEventListener('message', odbior); ramka.remove(); gotowe(t); };
+    const odbior = (e) => { if (e.source === ramka.contentWindow && e.origin === location.origin && e.data?.wyprawaGotowa === x.id) koniec(e.data.blad || ''); };
+    const limit = setTimeout(() => koniec('Szukanie planety trwa za długo.'), 90000);
+    addEventListener('message', odbior); document.body.append(ramka);
+  });
+}
+
 export default {
   id: 'wyprawa',
   nazwa: 'Wyprawa',
@@ -24,14 +35,19 @@ export default {
   dostep: (stan) => !zegarSwiata().instancja && !!stan.uzytkownik && !stan.gosc,      // stała ikona na pulpicie każdego gracza
 
   uruchom(w, ctx) {
-    let d = null, zywy = true;
+    let d = null, zywy = true, szuka = 0; const probowane = new Set();
     const tresc = h('div'), komunikat = h('div', { role: 'status' });
     // Lot próbny: losowa planeta bez serwera, działa także wtedy, gdy żadna wyprawa nie rusza.
     const probny = h('div', { style: 'margin-top:18px' }, h('h3', 'Lot próbny'), h('p', 'Losowa planeta, żeby poznać sterowanie. Nic się nie zapisuje, a postaci nic nie grozi.'),
       h('a.przycisk.drugi', { style: 'text-decoration:none', href: 'narzedzia/planety/prototyp/index.html?misja=1', target: '_blank', rel: 'noopener' }, 'Leć na próbę'), ctx?.stan?.uzytkownik?.rola === 'mg' ? h('a.przycisk.drugi', { style: 'text-decoration:none;margin-left:8px', href: 'narzedzia/planety/prototyp/index.html?misja=1&eskorta=1', target: '_blank', rel: 'noopener' }, 'Próba z eskortą') : null);
     w.append(tresc, komunikat, probny);
     const pokaz = (t, rodzaj = 'blad') => { wyczysc(komunikat); if (t) { komunikat.append(h(`div.komunikat.${rodzaj}`, t)); komunikat.scrollIntoView({ block: 'nearest' }); } };
-    async function wczytaj() { try { d = await api('wyprawy'); if (zywy) rysuj(); } catch (e) { pokaz(e.message); } }
+    async function wczytaj() { try { d = await api('wyprawy'); if (zywy) { rysuj(); planety(); } } catch (e) { pokaz(e.message); } }
+    async function planety() {                             // MG: wyprawa bez planety dostaje ją od razu, żeby gracze mogli wejść
+      const x = d.mg && !szuka && d.wyprawy.find((q) => !q.ma_planete && q.stan !== 'zamknieta' && !probowane.has(q.id)); if (!x) return;
+      szuka = x.id; probowane.add(x.id); rysuj(); const powod = await znajdzPlanete(x); szuka = 0; if (!zywy) return;
+      await wczytaj(); if (zywy) pokaz(powod ? `Planeta dla wyprawy „${x.tytul}” się nie znalazła. ${powod}` : `Wyprawa „${x.tytul}” ma planetę. Zabrani gracze mogą już wejść.`, powod ? 'blad' : 'ok');
+    }
     const rozkaz = (akcja, dane, tekst) => async (e) => {
       const b = e?.currentTarget; if (b) b.disabled = true; pokaz('');
       try { await api(akcja, typeof dane === 'function' ? await dane() : dane); await wczytaj(); if (tekst) pokaz(tekst, 'ok'); } catch (x) { pokaz(x.message); if (b) b.disabled = false; }
@@ -49,7 +65,9 @@ export default {
       const zywi = x.zaloga.filter((o) => o.stan === 'zywa'), moja = zywi.find((o) => o.moja), bylem = x.zaloga.some((o) => o.moja), kompani = zywi.filter((o) => o.kompan).length, gdzieIndziej = d.moja?.wyprawa && d.moja.wyprawa !== x.id;
       let wejdz = null;
       if (x.stan === 'zamknieta') wejdz = h('p.maly-tekst', 'Wyprawa zakończona.');
-      else if (!x.ma_planete) wejdz = d.mg ? [wejscie(x, 'Znajdź planetę i wyląduj'), h('p.maly-tekst', 'Planeta i dwunastoosobowa załoga wylosują się przy pierwszym wejściu. Dopiero potem zobaczą ją gracze.')] : null;
+      else if (!x.ma_planete && d.mg) wejdz = szuka === x.id ? h('p.maly-tekst', 'Kurier szuka planety i zbiera załogę. To potrwa kilka, kilkanaście sekund, nie zamykaj tego okna.')
+        : [wejscie(x, 'Znajdź planetę i wyląduj'), h('p.maly-tekst', 'Wyprawa nie ma jeszcze planety, więc nikt nie może wejść na pokład.')];
+      else if (!x.ma_planete) wejdz = h('p.maly-tekst', `${x.zaproszony ? 'Jesteś na liście. ' : ''}Kurier szuka jeszcze planety. Gdy ją znajdzie, ${x.zaproszony ? 'pojawi się tu wejście na pokład' : 'wyprawa ruszy'}.`);
       else if (gdzieIndziej) wejdz = h('p.maly-tekst', 'Twoja postać jest na innej wyprawie.');
       else if (moja) wejdz = wejscie(x, 'Wróć na planetę');
       else if (bylem) wejdz = wejscie(x, 'Przejmij kompana');
@@ -71,7 +89,7 @@ export default {
         d.mg && x.ma_planete ? h('div.rzad', { style: 'margin-top:10px' }, racje, guzik('Ustaw racje', rozkaz('wyprawa_mg', () => ({ id: x.id, jedzenie: Number(racje.value) || 0 }), 'Racje zmienione.')),
           brak > 0 ? guzik(`Zwerbuj ${brak} ${brak === 1 ? 'osobę' : brak < 5 ? 'osoby' : 'osób'}`, rozkaz('wyprawa_werbunek', async () => ({ id: x.id, zaloga: await zaloga(brak, x.eskorta) }), 'Nowi są na pokładzie.')) : null,
           x.stan === 'zamknieta' ? guzik('Wznów wyprawę', rozkaz('wyprawa_mg', { id: x.id, stan: 'otwarta' })) : guzik('Zakończ wyprawę', dwaKroki('Zakończyć?', rozkaz('wyprawa_mg', { id: x.id, stan: 'zamknieta' })))) : null,
-        d.mg && d.eskorta_baza && x.stan !== 'zamknieta' ? h('div.rzad', { style: 'margin-top:10px' }, guzik(x.eskorta ? 'Zamień szturmowców na poszukiwaczy' : 'Daj eskortę szturmowców (premium)', dwaKroki(x.ma_planete ? 'Wymienić wolnych kompanów?' : 'Zmienić załogę?', rozkaz('wyprawa_mg', async () => ({ id: x.id, eskorta: x.eskorta ? 0 : 1, zaloga: x.ma_planete ? await zaloga(12, !x.eskorta) : [] }), 'Załoga zmieniona.')))) : null,
+        d.mg && d.eskorta_baza && x.stan !== 'zamknieta' && szuka !== x.id ? h('div.rzad', { style: 'margin-top:10px' }, guzik(x.eskorta ? 'Zamień szturmowców na poszukiwaczy' : 'Daj eskortę szturmowców (premium)', dwaKroki(x.ma_planete ? 'Wymienić wolnych kompanów?' : 'Zmienić załogę?', rozkaz('wyprawa_mg', async () => ({ id: x.id, eskorta: x.eskorta ? 0 : 1, zaloga: x.ma_planete ? await zaloga(12, !x.eskorta) : [] }), 'Załoga zmieniona.')))) : null,
         d.mg ? h('div', { style: 'margin-top:10px' }, guzik('Skasuj wyprawę', dwaKroki('Skasować na zawsze?', rozkaz('wyprawa_usun', { id: x.id }, 'Wyprawa skasowana.')), '.zly.maly'),
           x.ma_planete ? h('p.maly-tekst', 'Znikną planeta, kompani, ciała i sprzęt. Żywe postacie graczy zostają, razem z plecakami, i mogą lecieć na następną wyprawę.') : null) : null);
     }
@@ -81,7 +99,7 @@ export default {
       tresc.append(h('p', 'Kurier zabiera niezależnych poszukiwaczy na planety, których nie ma na mapach. Statek jest bezpieczny, reszta nie. Kto zginie, zostaje na planecie razem ze sprzętem.'), h('h3', 'Twoja postać'), mojaPostac());
       if (d.mg) {
         const nazwa = h('input', { maxlength: '80', placeholder: 'np. Trzecia wyprawa', id: 'nazwa-wyprawy' }), eskorta = h('input', { type: 'checkbox', id: 'eskorta-wyprawy', disabled: !d.eskorta_baza });
-        tresc.append(h('form.rzad', { onsubmit: (e) => { e.preventDefault(); rozkaz('wyprawa_nowa', { nazwa: nazwa.value.trim(), eskorta: eskorta.checked ? 1 : 0 }, 'Wyprawa założona. Teraz znajdź jej planetę.')(); } }, h('div.pole', { style: 'margin:0;flex:1;min-width:200px' }, h('label', { for: 'nazwa-wyprawy' }, 'Nowa wyprawa'), nazwa), h('button.przycisk.drugi', { type: 'submit' }, 'Załóż')),
+        tresc.append(h('form.rzad', { onsubmit: (e) => { e.preventDefault(); rozkaz('wyprawa_nowa', { nazwa: nazwa.value.trim(), eskorta: eskorta.checked ? 1 : 0 }, 'Wyprawa założona. Teraz wybierz, kogo zabierasz.')(); } }, h('div.pole', { style: 'margin:0;flex:1;min-width:200px' }, h('label', { for: 'nazwa-wyprawy' }, 'Nowa wyprawa'), nazwa), h('button.przycisk.drugi', { type: 'submit' }, 'Załóż')),
           h('label', { for: 'eskorta-wyprawy', style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, eskorta, 'Eskorta szturmowców (premium): kompani ochraniają oficera Imperium i walczą u jego boku.'),
           d.eskorta_baza ? null : h('p.maly-tekst', 'Eskorta ruszy po wykonaniu SQL/hololink/075_wyprawy_eskorta.sql.'));
       }
@@ -89,7 +107,8 @@ export default {
     }
     const powrot = () => { if (!document.hidden) wczytaj(); };      // po powrocie z kreatora albo z planety
     document.addEventListener('visibilitychange', powrot);
+    const odswiez = setInterval(() => { if (d && !d.mg) powrot(); }, odstep(15000));      // gracz czeka na ruch MG; MG ma tu pola do wypełnienia, więc u niego bez tego
     wczytaj();
-    return () => { zywy = false; document.removeEventListener('visibilitychange', powrot); };
+    return () => { zywy = false; clearInterval(odswiez); document.removeEventListener('visibilitychange', powrot); };
   },
 };

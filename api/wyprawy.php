@@ -788,9 +788,9 @@ function wyprawy_lista(array $u): never
 {
     $mg = ($u['rola'] ?? '') === 'mg'; $login = (string) $u['login'];
     $db = polaczenie_bazy();
-    $q = $db->prepare('SELECT * FROM wyprawy' . ($mg ? '' : " WHERE stan='otwarta' AND ziarno IS NOT NULL") . ' ORDER BY id DESC LIMIT 30');
+    $q = $db->prepare('SELECT * FROM wyprawy' . ($mg ? '' : " WHERE stan<>'zamknieta'") . ' ORDER BY id DESC LIMIT 30');
     $q->execute();
-    $l = [];
+    $l = [];                                               // gracz widzi też wyprawę, która nie ma jeszcze planety; wejść na nią nie może (wyprawa_wiersz)
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $w) $l[(int) $w['id']] = ['id' => (int) $w['id'], 'tytul' => $w['nazwa'], 'stan' => $w['stan'], 'swiat' => (string) $w['planeta_nazwa'], 'ma_planete' => $w['ziarno'] !== null, 'eskorta' => !empty($w['eskorta']),
         'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zaloga' => []];
     foreach (wyprawa_zaproszeni(array_keys($l)) as $wid => $loginy) {

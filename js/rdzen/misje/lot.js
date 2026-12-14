@@ -53,7 +53,9 @@ const LOT = (() => {
     if (l.faza === 'lot') {
       const ok = rowno(gracz.x, gracz.y); g.beginPath(); g.ellipse(x, y, Math.max(16, 12 * widok.q), Math.max(9, 7 * widok.q), 0, 0, 7); g.lineWidth = 2; g.strokeStyle = ok ? 'rgba(130,220,130,.9)' : 'rgba(240,120,90,.9)'; g.stroke();
       const t = wysokosc(gracz.x, gracz.y), b = t < 0 ? 'woda' : ({ laka: 'łąka', las: 'las', bagno: 'bagno', snieg: 'śnieg', pustynia: 'pustynia', skaly: 'skały', plaza: 'plaża' })[biom(t, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y)] || 'teren';
-      pas(`${Math.round(Math.hypot(l.vx, l.vy) * 3.6)} km/h, pod nami ${b}${t > 0 ? `, ${Math.round(t)} m n.p.m.` : ''}`, 30, 14, '#e8ddc8'); pas(ok ? 'E: ląduj' : 'E: ląduj w najbliższym równym miejscu', cv.height - 44, 15, ok ? '#9fe09f' : '#f0b090'); pas('WSAD albo przytrzymana mysz: leć. Shift: szybciej. Kółko: wyżej i niżej.', cv.height - 22, 12, '#b8ad98');
+      const dotyk = document.body.classList.contains('dotyk'), waski = cv.width < 620;
+      pas(`${Math.round(Math.hypot(l.vx, l.vy) * 3.6)} km/h, pod nami ${b}${t > 0 ? `, ${Math.round(t)} m n.p.m.` : ''}`, 30, waski ? 11 : 14, '#e8ddc8'); if (dotyk) pas(ok ? 'Równo, można siadać' : 'Tu nie usiądziemy', 52, 13, ok ? '#9fe09f' : '#f0b090'); else pas(ok ? 'E: ląduj' : 'E: ląduj w najbliższym równym miejscu', cv.height - 44, 15, ok ? '#9fe09f' : '#f0b090');
+      pas(dotyk ? 'Przytrzymaj palec tam, gdzie lecieć' : 'WSAD albo przytrzymana mysz: leć. Shift: szybciej. Kółko: wyżej i niżej.', dotyk ? 72 : cv.height - 22, waski ? 11 : 12, '#b8ad98');
     } else pas(l.faza === 'start' ? 'Startujemy…' : 'Podchodzimy do lądowania…', 30, 14, '#e8ddc8');
     g.restore();
   }

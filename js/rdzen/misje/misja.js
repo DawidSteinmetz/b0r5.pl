@@ -367,17 +367,20 @@ globalThis.MISJA = (() => {
     const d = document.createElement('div'); d.id = 'misjaUI'; const p = (a, n, k, ik, dane = '') => `<button type="button" data-a="${a}" ${dane} id="mB_${ik}" title="${n} (${k})" aria-label="${n}"><svg viewBox="0 0 24 24"><path d="${IKONY[ik]}"/></svg><i>${k}</i></button>`;
     d.innerHTML = `<div id="mStan"><div class="im"><b id="mImie"></b><span id="mSkutki"></span></div><div class="zy"><div id="mZycie"></div><span id="mZycieT"></span></div><div class="od"><div id="mOddech"></div></div><div id="mBron"></div></div>
       <div id="mPasek">${[0, 1, 2].map((n) => `<button type="button" data-a="bron" data-n="${n}" id="mBron${n}" hidden><svg viewBox="0 0 24 24"><path/></svg><i>${n + 1}</i></button>`).join('')}${p('przeladuj', 'Wymień magazynek', 'F', 'magazynek')}${p('skan', 'Skaner', 'R', 'skan')}${p('lornetka', 'Lornetka', 'B', 'lornetka')}${p('mapa', 'Holomapa', 'M', 'mapa')}${p('lecz', 'Medpakiet', 'H', 'lecz')}${p('plecak', 'Ekwipunek', 'I', 'plecak')}</div>
-      <button type="button" id="mUzyj" data-a="uzyj" hidden></button><div id="mLog" aria-live="polite"></div><div id="mKurier" hidden></div><div id="mPlecak" hidden></div><div id="mKoniec" hidden></div>`;
+      <button type="button" id="mUzyj" data-a="uzyj" hidden></button>
+      <div id="mDotyk"><button type="button" data-a="odskok">Odskok</button><button type="button" data-a="bieg" id="mBieg">Bieg</button><button type="button" data-a="cicho" id="mCicho">Cicho</button></div>
+      <div id="mLot"><button type="button" data-a="nizej">Niżej</button><button type="button" data-a="uzyj">Ląduj</button><button type="button" data-a="wyzej">Wyżej</button></div><div id="mLog" aria-live="polite"></div><div id="mKurier" hidden></div><div id="mPlecak" hidden></div><div id="mKoniec" hidden></div>`;
+    if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('dotyk');
     document.body.append(d); d.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { AKCJE[b.dataset.a]?.(b.dataset); b.blur(); } });
   }
   let uiT = 0;
   function uiKrok(dt) {
-    if ((uiT -= dt) > 0) return; uiT = 0.1; const p = stan.postac, pr = prog(), r = Math.min(pr, p.rany), b = wReku(), l = SPRZET.bronie(p), q = zywy() && !stan.akcja && !stan.panel && !HORYZONT.lor.wl && naWyciagniecie(), u = el('mUzyj');
+    if ((uiT -= dt) > 0) return; uiT = 0.1; el('mBieg').classList.toggle('akt', klawisze.has('shift')); el('mCicho').classList.toggle('akt', !!stan.cicho); const p = stan.postac, pr = prog(), r = Math.min(pr, p.rany), b = wReku(), l = SPRZET.bronie(p), q = zywy() && !stan.akcja && !stan.panel && !HORYZONT.lor.wl && naWyciagniecie(), u = el('mUzyj');
     el('mImie').textContent = p.imie + (stan.cicho ? ' (skrada się)' : ''); el('mSkutki').textContent = [...Object.keys(p.skutki).map((k) => SKUTKI[k]), p.krytyczne ? `rany krytyczne: ${p.krytyczne}` : '', stan.oboz ? 'dzikus' : ''].filter(Boolean).join(', ');
     el('mZycie').style.width = `${(1 - r / pr) * 100}%`; el('mZycieT').textContent = `rany ${r} / ${pr}`; el('mOddech').style.width = `${stan.oddech * 100}%`;
     const bt = b ? `${SPRZET.opis(b).nazwa} ${SPRZET.opis(b).mag ? PANEL.pasek(b.mag) : ''}${b.k.map(PANEL.kropka).join('')}` : 'Gołe ręce'; if (stan.bronT !== bt) { stan.bronT = bt; el('mBron').innerHTML = bt; }
     for (let n = 0; n < 3; n++) { const g = el(`mBron${n}`), w = l[n]; g.hidden = !w; if (!w) continue; g.classList.toggle('akt', w === b); if (g.dataset.t !== w.t) { g.dataset.t = w.t; g.title = `${SPRZET.opis(w).nazwa} (${n + 1})`; g.setAttribute('aria-label', SPRZET.opis(w).nazwa); g.querySelector('path').setAttribute('d', IKONY[ikonaBroni(w)]); } }
-    u.hidden = !q || mapa.otwarta; if (q) u.textContent = `E: ${q.n}`; el('mB_lornetka').classList.toggle('akt', HORYZONT.lor.wl); el('mB_lecz').querySelector('i').textContent = `H ${p.medpakiety}`; el('misjaUI').classList.toggle('zmapa', mapa.otwarta);
+    u.hidden = !q || mapa.otwarta; if (q) u.textContent = `${document.body.classList.contains("dotyk") ? "" : "E: "}${q.n}`; el('mB_lornetka').classList.toggle('akt', HORYZONT.lor.wl); el('mB_lecz').querySelector('i').textContent = `H ${p.medpakiety}`; el('misjaUI').classList.toggle('zmapa', mapa.otwarta);
     stan.najechany = mysz && !HORYZONT.lor.wl && !mapa.otwarta ? podKursorem(mysz[0], mysz[1]) : null; cv.style.cursor = stan.najechany ? 'crosshair' : 'default';
   }
 
@@ -387,6 +390,8 @@ globalThis.MISJA = (() => {
   function doskok() { if (!zywy() || stan.doskokT > 0 || stan.oddech < 0.25 || stan.postac.skutki.ogluszony) return; const [dx, dy] = kierunek(); const d = dx || dy ? [dx, dy] : [Math.cos(stan.kat), Math.sin(stan.kat)]; stan.doskok = { x: d[0], y: d[1], t: 0.28 }; stan.doskokT = 1.6; stan.oddech -= 0.25; stan.akcja = null; }
   // Skradanie: pół prędkości, kroki słychać z 4 m, a zwierzęta widzą postać z mniejszej odległości (ranga Skradania pomaga). Bieg je przerywa.
   const widocznosc = () => (stan.cicho ? Math.max(0.4, 0.65 - 0.05 * (stan.postac?.um?.skradanie || 0)) : 1);
+  AKCJE.odskok = () => doskok(); AKCJE.bieg = () => { if (klawisze.has('shift')) klawisze.delete('shift'); else if (zywy()) klawisze.add('shift'); };
+  AKCJE.nizej = () => LOT.zoom(1.6); AKCJE.wyzej = () => LOT.zoom(1 / 1.6);
   AKCJE.cicho = () => { if (!zywy()) return; stan.cicho = !stan.cicho; zapis(stan.cicho ? 'Skradasz się.' : 'Idziesz normalnie.'); };
   function sterowanie() {
     const stop = (e) => { e.stopImmediatePropagation(); }, KL = { i: 'plecak', b: 'lornetka', h: 'lecz', e: 'uzyj', r: 'skan', m: 'mapa', f: 'przeladuj', c: 'cicho' };
@@ -404,14 +409,17 @@ globalThis.MISJA = (() => {
     }, true);
     const zoom = (r) => { widok.tempo = 6; widok.cel = ogran(widok.cel * r, Q0 * 0.85, Q_MAX); };
     addEventListener('wheel', (e) => { if (mapa.otwarta || e.target !== cv) return; e.preventDefault(); stop(e); if (HORYZONT.lor.wl) return; if (LOT.l.wl) { LOT.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); return; } zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { capture: true, passive: false });
+    const palce = new Map(); let rozstaw = 0;                // dwa palce na ekranie: przybliżanie zamiast marszu
     addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' && e.target === cv) { document.body.classList.add('dotyk'); palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2) { const [a, b] = [...palce.values()]; rozstaw = Math.hypot(a[0] - b[0], a[1] - b[1]); stan.trzyma = false; LOT.l.mysz = false; gracz.cel = null; stop(e); return; } }
       au ||= new AudioContext(); if (e.target !== cv || mapa.otwarta) return; mysz = [e.clientX / Z, e.clientY / Z, e.clientX, e.clientY]; stop(e); if (LOT.l.wl) { LOT.l.mysz = e.button === 0; return; } if (!zywy()) return;
       if (stan.panel) { AKCJE.zamknij(); return; }
       if (HORYZONT.lor.wl) { const c = HORYZONT.cel(); if (c && e.button === 0) { stan.punkt = { x: c.x, y: c.y }; zapis('Cel zaznaczony na horyzoncie i holomapie.'); } return; }
       const m = podKursorem(mysz[0], mysz[1]); if (m) { stan.cel = m; stan.akcja = null; stan.podchodzi = false; gracz.cel = null; return; }
       if (e.button !== 0) return; const g = naGrunt(e); if (g) { stan.cel = null; stan.podchodzi = false; gracz.cel = g; stan.trzyma = true; }
     }, true);
-    addEventListener('pointermove', (e) => { if (stan.trzyma && e.target === cv) { const g = naGrunt(e); if (g) gracz.cel = g; } });
+    addEventListener('pointermove', (e) => { if (palce.has(e.pointerId)) { palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2 && !mapa.otwarta && !HORYZONT.lor.wl) { const [a, b] = [...palce.values()], r = Math.hypot(a[0] - b[0], a[1] - b[1]); if (rozstaw > 20 && r > 20) (LOT.l.wl ? LOT.zoom : zoom)(r / rozstaw); rozstaw = r; return; } } if (stan.trzyma && e.target === cv) { const g = naGrunt(e); if (g) gracz.cel = g; } });
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => palce.delete(e.pointerId));
     addEventListener('pointerup', () => { stan.trzyma = false; LOT.l.mysz = false; }); addEventListener('pointercancel', () => { stan.trzyma = false; LOT.l.mysz = false; });
     addEventListener('contextmenu', (e) => { if (e.target === cv) { e.preventDefault(); stop(e); } }, true);
   }
@@ -463,7 +471,7 @@ globalThis.MISJA = (() => {
     OSOBY = await import(new URL('../../../js/rdzen/misje/zaloga.js', location.href).href); let m = null;
     try { m = await import(new URL('../../../kreator/plynny.js', location.href).href); if (!await m.start(() => {})) m = null; } catch { m = null; } PLYN = m;      // bez WebGL 2 zostają rysowane klatki
   }
-  const WSTEP = 'Klik: idź, klik na stworzeniu: atakuj. Spacja: odskok. Shift: bieg, C: skradanie. E: użyj. F: magazynek.';
+  const WSTEP = matchMedia('(pointer: coarse)').matches ? 'Dotknij, żeby iść, przytrzymaj, żeby prowadzić, dotknij zwierzęcia, żeby atakować. Dwa palce: przybliżenie.' : 'Klik: idź, klik na stworzeniu: atakuj. Spacja: odskok. Shift: bieg, C: skradanie. E: użyj. F: magazynek.';
   async function start(ziarno) {                           // demo: postać z kreatora (jeśli jest w tej przeglądarce) i losowa załoga
     await moduly(); const m = szukajPlanety(ziarno); if (!m) return; stan.szafki = SPRZET.szafkiDemo(); ustawScene(...m); stan.zaloga = OSOBY.losowaZaloga(11); let moja = null;
     try { const z = JSON.parse(localStorage.getItem('b0r5-kreator')); if (z?.wersja === 1 && z.karta?.cechy) moja = z; } catch { /* bez pamięci przeglądarki: losowa osoba */ }

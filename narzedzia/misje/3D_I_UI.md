@@ -39,6 +39,7 @@ Połączenie z `misje/` (PRZEKAZANIE.md) warto zrobić po etapie 1, żeby nie pr
 ## UI: zrobione na obrazach autora (14|12|16)
 
 Wzór: obrazy autora w `zrodla/ui_*.webp`, części w `assets/misje/ui`, układ w `css/misja.css` i `panel.js`. Szkic `ui/szkic.html` zostaje jako pierwsza wersja układu.
+Nowy układ do oceny autora: `ui/schemat.html` i `ui/schemat_ekrany.js`, jedenaście ekranów na komputer (3840 × 2160, strefa pulpitów ISD) i telefon (2160 × 4680), podgląd w `ui/schematy/arkusz.png` i `arkusz_telefon.png`. Gra jeszcze go nie używa.
 
 - Pulpit: twarz, zdrowie, oddech, trzy bronie, skaner, lornetka, medpakiet, mapa, ekwipunek, broń w ręku i magazynek (kliknięcie go wymienia).
 - Przy otwartym oknie przyciski pulpitu pokazują kartę rzeczy. Wybrany kryształ albo magazynek podświetla miejsca, do których pasuje.

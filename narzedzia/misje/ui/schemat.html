@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8"><title>Schemat UI wypraw</title><style>body{margin:0;background:#05090b}svg{display:block;width:100vw;height:auto}</style></head><body>
 <!-- Schemat UI wypraw w formatach pulpitów ISD: ekran 3840 × 2160 (elementy tylko w strefie x 480…3360, y 257…1903, wspólnej dla kadrów 4:3…21:9)
-     i telefon 2160 × 4680. ?telefon=1, ?kadry=1 (próba przycięcia jak cover). Zapis: await zapisz(8797) przy włączonym odbiorniku. -->
+     i telefon 2160 × 4680. ?n=mapa wybiera ekran, &telefon=1 wersję na telefon, ?arkusz=1 wszystkie razem, ?kadry=1 próbę przycięcia jak cover.
+     Pozostałe ekrany: schemat_ekrany.js. Obrazy w schematy/: await zapisz(8797) przy włączonym odbiorniku. -->
 <script>
 const L = '#6fe6f4', Z = '#f7b733', S = '#7fb3bd', C = '#2f7f90', TLO = '#06151b';
 let o = '';
@@ -38,8 +39,9 @@ function ekran() {
   // plecak
   p(2540, 277, 800, 1326); ZAKL.forEach((n, i) => { p(2560 + i * 226, 297, 212, 84, i ? L : Z); t(2666 + i * 226, 349, n, 30, i ? L : Z); }); kreska('M3262 317l44 44m0-44l-44 44', L, 8); t(2560, 426, '0 / 38 kg', 32, Z, 'start'); pasek(2560, 442, 760, 30, 0.3, L);
   for (let w = 0; w < 7; w++) for (let k = 0; k < 5; k++) kw(2560 + k * 155, 500 + w * 155, 140, '', C);
-  // pulpit
-  p(480, 1643, 2880, 260, L, 6, 30, '#030c10'); kw(502, 1665, 216, 'Twarz', L, 30); t(750, 1708, 'Imię', 40, L, 'start', 600); t(1450, 1708, 'poziom 1', 30, S, 'end');
+}
+function pulpit() {
+  p(480, 1643, 2880, 260, L, 6, 30, '#030c10'); kw(502, 1665, 216, 'Twarz', L, 30); t(750, 1708, 'Imię', 40, L, 'start', 600); t(1450, 1708, 'PD 0', 30, S, 'end');
   [['Zdrowie', '#e2473a', 0.65], ['Oddech', L, 1]].forEach(([n, k, w], i) => { t(750, 1782 + i * 74, n, 32, S, 'start'); pasek(900, 1754 + i * 74, 430, 36, w, k); }); t(1450, 1782, '0 / 0', 32, L, 'end');
   PRZYC.forEach((n, i) => kw(1490 + i * 172 + (i > 2 ? 30 : 0), 1695, 156, n, i ? L : Z, 24)); kw(2916, 1665, 216, 'Broń|w ręku', C, 30); for (let i = 0; i < 3; i++) kw(3148, 1665 + i * 76, 64, '', C); p(3228, 1665, 110, 216); for (let i = 0; i < 4; i++) o += `<rect x="3244" y="${1825 - i * 48}" width="78" height="38" fill="${i < 3 ? Z : '#2b2412'}"/>`;
 }
@@ -49,19 +51,34 @@ function telefon() {
   p(40, 2054, 2080, 620, L, 6, 30, '#030c10'); kw(70, 2084, 560, 'obraz rzeczy', C, 46); t(670, 2150, 'Nazwa rzeczy', 60, L, 'start', 600); ['Obrona', 'Waga'].forEach((n, i) => { t(670, 2228 + i * 66, n, 46, S, 'start'); t(1280, 2228 + i * 66, '0', 46, L, 'end'); });
   for (let i = 0; i < 4; i++) kw(1340 + (i % 3) * 0 + i * 188, 2084, 170, i ? 'Kryształ' : 'Magazynek', C, 30); [['Załóż', Z], ['Zostaw', L]].forEach(([n, k], i) => { p(670 + i * 710, 2494, 690, 150, k); t(1015 + i * 710, 2586, n, 56, k); }); t(670, 2420, 'Co daje', 46, S, 'start');
   p(40, 2698, 2080, 1300, L, 6, 30, '#030c10'); ZAKL.forEach((n, i) => { p(70 + i * 680, 2728, 660, 140, i ? L : Z); t(400 + i * 680, 2814, n, 50, i ? L : Z); }); t(70, 2930, '0 / 38 kg', 46, Z, 'start'); pasek(400, 2896, 1690, 40, 0.3, L); for (let w = 0; w < 4; w++) for (let k = 0; k < 8; k++) kw(70 + k * 254.500, 2962 + w * 254.500, 238, '', C);
-  PRZYC.forEach((n, i) => kw(40 + i * 261.500, 4022, 249, n, i ? L : Z, 40)); p(40, 4294, 2080, 346, L, 6, 30, '#030c10'); kw(64, 4318, 298, 'Twarz', L, 46); t(400, 4392, 'Imię', 60, L, 'start', 600); t(1640, 4392, 'poziom 1', 46, S, 'end');
+}
+function pulpitTel() {
+  PRZYC.forEach((n, i) => kw(40 + i * 261.500, 4022, 249, n, i ? L : Z, 40)); p(40, 4294, 2080, 346, L, 6, 30, '#030c10'); kw(64, 4318, 298, 'Twarz', L, 46); t(400, 4392, 'Imię', 60, L, 'start', 600); t(1640, 4392, 'PD 0', 46, S, 'end');
   [['Zdrowie', '#e2473a', 0.65], ['Oddech', L, 1]].forEach(([n, k, w], i) => { t(400, 4494 + i * 96, n, 46, S, 'start'); pasek(620, 4456 + i * 96, 800, 50, w, k); }); t(1640, 4494, '0 / 0', 46, L, 'end'); kw(1680, 4318, 298, 'Broń|w ręku', C, 40); for (let i = 0; i < 4; i++) o += `<rect x="2000" y="${4548 - i * 77}" width="96" height="66" fill="${i < 3 ? Z : '#2b2412'}"/>`;
 }
 const svg = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="Segoe UI, Noto Sans, sans-serif"><rect width="${w}" height="${h}" fill="#0b1114"/>${o}</svg>`;
-const Q = new URLSearchParams(location.search), kod = { ekran() { o = ''; ekran(); t(1920, 150, 'tło gry: ta część może zostać ucięta', 40, '#49666e'); return svg(3840, 2160); }, telefon() { o = ''; telefon(); return svg(2160, 4680); } };
-// Cztery kadry ekranu obok siebie, przycięte jak w grze (cover).
-function kadry() {
-  const b = kod.ekran().replace(/<svg[^>]*>/, '').replace('</svg>', ''); let w = `<defs><g id="e">${b}</g></defs>`; [['21:9', 21 / 9], ['16:9', 16 / 9], ['16:10', 1.6], ['4:3', 4 / 3]].reduce((x, [n, r]) => { const h = 620, s = h * r, K = Math.max(s / 3840, h / 2160); w += `<svg x="${x}" y="70" width="${s}" height="${h}" viewBox="${1920 - s / K / 2} ${1080 - h / K / 2} ${s / K} ${h / K}"><use href="#e"/></svg><rect x="${x}" y="70" width="${s}" height="${h}" fill="none" stroke="#fff" stroke-width="3"/><text x="${x + s / 2}" y="46" font-size="36" fill="#fff" text-anchor="middle">${n}</text>`; return x + s + 30; }, 20);
+</script><script src="schemat_ekrany.js"></script><script>
+EKRANY.ekwipunek = ['Ekwipunek', ekran, telefon];
+const Q = new URLSearchParams(location.search), NAZWY = ['pole', 'ekwipunek', 'mapa', 'lornetka', 'lot', 'orbita', 'kurier', 'warsztat', 'zaloga', 'rozwoj', 'smierc'];
+function tresc(n, tel) { o = ''; const e = EKRANY[n]; e[tel ? 2 : 1](); if (e[3] !== false) (tel ? pulpitTel : pulpit)(); return o; }
+const kod = (n, tel) => { tresc(n, tel); if (!tel) t(1920, 150, 'tło gry: ta część może zostać ucięta', 40, '#49666e'); return tel ? svg(2160, 4680) : svg(3840, 2160); };
+// Wszystkie ekrany na jednym arkuszu, ekrany komputera przycięte do strefy wspólnej.
+function arkusz(tel) {
+  const [vb, w, h, kol] = tel ? ['0 0 2160 4680', 640, 1387, 6] : ['460 237 2920 1686', 1460, 843, 3]; let s = '';
+  NAZWY.forEach((n, i) => { const x = 30 + (i % kol) * (w + 30), y = 90 + Math.floor(i / kol) * (h + 110); s += `<text x="${x}" y="${y - 22}" font-size="42" fill="#fff">${i + 1}. ${EKRANY[n][0]}</text><svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${vb}">${tresc(n, tel)}</svg>`; });
+  o = s; return svg(30 + kol * (w + 30), 90 + Math.ceil(NAZWY.length / kol) * (h + 110));
+}
+// Próba przycięcia jak w grze (cover).
+function kadry(n = 'ekwipunek') {
+  let w = `<defs><g id="e">${tresc(n)}</g></defs>`; [['21:9', 21 / 9], ['16:9', 16 / 9], ['16:10', 1.6], ['4:3', 4 / 3]].reduce((x, [a, r]) => { const h = 620, s = h * r, K = Math.max(s / 3840, h / 2160); w += `<svg x="${x}" y="70" width="${s}" height="${h}" viewBox="${1920 - s / K / 2} ${1080 - h / K / 2} ${s / K} ${h / K}"><use href="#e"/></svg><rect x="${x}" y="70" width="${s}" height="${h}" fill="none" stroke="#fff" stroke-width="3"/><text x="${x + s / 2}" y="46" font-size="36" fill="#fff" text-anchor="middle">${a}</text>`; return x + s + 30; }, 20);
   o = w; return svg(4480, 720);
 }
-kod.kadry = kadry; const CO = Q.has('telefon') ? 'telefon' : Q.has('kadry') ? 'kadry' : 'ekran'; document.body.insertAdjacentHTML('beforeend', kod[CO]());
-async function zapisz(port, n = CO) {
-  const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(kod[n]()); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0);
-  const b = await new Promise((r) => c.toBlob(r, 'image/png')); return (await fetch(`http://localhost:${port}/ui_schemat${n === 'ekran' ? '' : `_${n}`}.png`, { method: 'POST', body: new Blob([b]) })).status;
+const tel = Q.has('telefon'); document.body.insertAdjacentHTML('beforeend', Q.has('kadry') ? kadry(Q.get('n') || undefined) : Q.has('arkusz') ? arkusz(tel) : kod(Q.get('n') || 'ekwipunek', tel));
+async function obraz(port, nazwa, kodSvg) {
+  const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(kodSvg); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0);
+  const b = await new Promise((r) => c.toBlob(r, 'image/png')); return (await fetch(`http://localhost:${port}/${nazwa}.png`, { method: 'POST', body: new Blob([b]) })).status;
+}
+async function zapisz(port, co = NAZWY) {                 // dwa obrazy na ekran i dwa arkusze
+  const w = []; for (const n of co) for (const T of [false, true]) w.push(await obraz(port, n + (T ? '_telefon' : ''), kod(n, T))); w.push(await obraz(port, 'arkusz', arkusz(false)), await obraz(port, 'arkusz_telefon', arkusz(true))); return w.filter((v) => v === 200).length;
 }
 </script></body></html>

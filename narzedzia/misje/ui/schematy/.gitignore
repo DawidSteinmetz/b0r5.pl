@@ -1,0 +1,4 @@
+# Pojedyncze schematy rysuje ../schemat.html (await zapisz(8797)); w repo tylko arkusze.
+*.png
+!arkusz*.png
+!proporcje.png

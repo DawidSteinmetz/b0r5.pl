@@ -27,7 +27,7 @@ globalThis.MISJA = (() => {
   const WZMOCNIENIA = { skoraD: ['skóra drapieżnika', 'pochłania 1 obrażenie więcej', 2], skoraR: ['skóra roślinożercy', 'próg ran +2', 2], plyty: ['płyta kostna', 'trudniej trafić postać', 1] };      // [nazwa, działanie, ile sztuk]
   const ileWzm = (k) => stan.postac.pancerz.filter((w) => w === k).length;
   const prog = () => stan.postac.progBazowy + 2 * ileWzm('skoraR');
-  const wyparowanie = () => stan.postac.cechy.krzepa + 1 + ileWzm('skoraD') + UBIOR.ochrona(UBIOR.czesci(stan.postac));
+  const wyparowanie = () => stan.postac.cechy.krzepa + 1 + ileWzm('skoraD') + UBIOR.ochrona(stan.postac);
   const obrona = () => ileWzm('plyty') + (UBIOR.komplet(stan.postac) === 'kompozyt' ? 1 : 0);
   const wReku = () => { const l = SPRZET.bronie(stan.postac); return l[Math.min(stan.postac.wReku, l.length - 1)] || null; };      // null: gołe ręce
   const bron = () => WALKA.uzbrojona(wReku());
@@ -299,7 +299,7 @@ globalThis.MISJA = (() => {
   const glowaOsoby = (w) => { const [glowa, wariant] = (w.glowa || 'glowa_brunet').split(':'); return { glowa, wariant: Number(wariant || 0), skora: POSTACIE.spis[glowa]?.skora ? w.skora || undefined : undefined }; };
   const modelGotowy = (w) => PLYN.umie(strojOsoby(w)) && PLYN.gotowy(strojOsoby(w)) && PLYN.glowaGotowa(glowaOsoby(w), strojOsoby(w));
   // Części ubioru do narysowania. Zanim wątek policzy siatki nowych, postać nosi to, co miała.
-  function ubiorDo(p, stroj, u) { if (PLYN.gotowy(stroj, u)) p.ubiorOk = u; return p.ubiorOk || null; }
+  function ubiorDo(p, stroj, u) { if (PLYN.gotowy(UBIOR.strojDla(stroj, u), u)) p.ubiorOk = u; return p.ubiorOk || null; }
   // o.model: { poza, strzal (s od strzału), dol (czynność nóg), stoi, pusteRece } z modelu; bez tego pola poza z plansz. Bieg ma dłuższy krok niż marsz.
   function pozaModelu(st, o) {
     const m = o.model || { poza: o.poza }, marsz = (n) => { const bieg = n.startsWith('bieg'), d = o.faza - (st.faza ?? o.faza); st.faza = o.faza; st.krok = (st.krok || 0) + (Math.abs(d) < 3 ? d : 0) / (2 * Math.PI) / PLYN.KROK_S() * (bieg ? 0.5 : 0.82); return st.krok; };
@@ -314,7 +314,7 @@ globalThis.MISJA = (() => {
     if (PLYN && !PLYN.umie(stroj)) stroj = ZASTEPCZY;
     if (PLYN?.umie(stroj)) {                               // dopóki wątek liczy siatki, stoi sam cień
       const cien = () => { p.ruch ||= {}; p.widokGlowy ||= {}; g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(x, y, WZROST_PX * 0.2, WZROST_PX * 0.076, 0, 0, 7); g.fill(); }; p.model ||= { od: performance.now() }; cien();
-      const ubior = ubiorDo(p, stroj, UBIOR.wyglad(p)); if (!PLYN.gotowy(stroj, ubior) || (!ubior?.glowa && !PLYN.glowaGotowa(c, stroj) && performance.now() - p.model.od < 8000)) return true;
+      const ubior = ubiorDo(p, stroj, UBIOR.wyglad(p)); if (p.rzeczy) stroj = UBIOR.strojDla(stroj, ubior); if (!PLYN.gotowy(stroj, ubior) || (!ubior?.glowa && !PLYN.glowaGotowa(c, stroj) && performance.now() - p.model.od < 8000)) return true;
       PLYN.rysuj(g, x, y, WZROST_PX, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1) }); return true;
     }
     stroj = w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZROST_PX, stroj, { ...o, ...c });
@@ -424,8 +424,8 @@ globalThis.MISJA = (() => {
   // Lot do miejsca wybranego z orbity: start i lądowanie jak przy locie ręcznym, bez drogi pośrodku.
   function lecDo(x, y) { if (!zywy() || !przyPromie()) return; AKCJE.zamknij(); stan.cel = null; stan.akcja = null; stan.cicho = false; LOT.start([x, y]); mow('Wychodzimy na orbitę i schodzimy prosto na miejsce. Trzymać kubki.'); }
   // Popiersie osoby z modelu na podanym płótnie. Zwraca false, dopóki wątek liczy siatki.
-  function popiersie(c, w) {
-    const g = c.getContext('2d'), s = c.width / 170; if (PLYN && PLYN.umie(strojOsoby(w))) { if (!modelGotowy(w)) return false; g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height / 2 + 478 * s, 560 * s, strojOsoby(w), { ...glowaOsoby(w), z: PLYN.ruchPozy({}, 'stoi', 0, 0), kat: Math.PI * 0.6, t: 1 }); return true; }
+  function popiersie(c, w, ubior = null) {
+    const g = c.getContext('2d'), s = c.width / 170; if (PLYN && PLYN.umie(strojOsoby(w))) { const str = ubior ? UBIOR.strojDla(strojOsoby(w), ubior) : strojOsoby(w); if (!modelGotowy(w) || !PLYN.gotowy(str, ubior)) return false; g.clearRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height / 2 + 478 * s, 560 * s, str, { ubior, ...glowaOsoby(w), z: PLYN.ruchPozy({}, 'stoi', 0, 0), kat: Math.PI * 0.6, t: 1 }); return true; }
     const o = glowaOsoby(w); return !!POSTACIE.rysujGlowe(g, c.width / 2, c.height * 0.54, 78 * s, o.glowa, { kat: Math.PI / 2, wariant: o.wariant, skora: o.skora, t: 1, bezSzyi: !POSTACIE.spis[o.glowa]?.plansze?.glowa });
   }
   const AKCJE = {
@@ -444,14 +444,15 @@ globalThis.MISJA = (() => {
   };
   // Twarz na pulpicie: popiersie z tego samego modelu, rysowane raz, gdy są siatki. Bez WebGL 2 głowa malowana.
   function twarz(p) {
-    if (stan.twarz === p) return; const c = el('mTwarz'); c.getContext('2d').clearRect(0, 0, c.width, c.height); if (popiersie(c, p.wyglad)) stan.twarz = p;
+    const u = { ...UBIOR.wyglad(p) }; delete u.glowa; const kl = `${p.imie}|${Object.values(p.wyglad).join()}|${Object.entries(u).join()}`;      // w hełmie na pulpicie nadal widać twarz
+    if (stan.twarz === kl) return; const c = el('mTwarz'); if (popiersie(c, p.wyglad, u)) stan.twarz = kl;
   }
   // Postać w oknie ekwipunku: ten sam model, obraca się powoli, przeciągnięcie obraca go ręcznie.
   const lalka = { kat: Math.PI * 0.62, ruch: {}, trzyma: 0 };
   function rysLalke() {
     if (!stan.panel) { lalka.rysuje = false; return; } requestAnimationFrame(rysLalke); const c = document.querySelector('#mPlecak .cialo canvas'), p = stan.postac; if (!c || !p) return; const t = performance.now() / 1000, dt = Math.min(0.1, t - (lalka.t || t)); lalka.t = t;
     const w = Math.round(c.clientWidth * 2), h = Math.round(c.clientHeight * 2); if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); if (!PLYN || !PLYN.umie(strojOsoby(p.wyglad)) || !modelGotowy(p.wyglad)) return; const podglad = PANEL.podglad(), ubior = ubiorDo(lalka, strojOsoby(p.wyglad), podglad === undefined ? UBIOR.wyglad(p) : podglad); c.classList.add('jest'); if (!lalka.trzyma) lalka.kat += dt * 0.35;
-    g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height * 0.93, c.height * 0.79, strojOsoby(p.wyglad), { ubior, ...glowaOsoby(p.wyglad), z: PLYN.ruchPozy(lalka.ruch, 'stoi', t, t), kat: lalka.kat, t, plecak: SPRZET.plecak(p) });
+    g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height * 0.93, c.height * 0.79, UBIOR.strojDla(strojOsoby(p.wyglad), ubior), { ubior, ...glowaOsoby(p.wyglad), z: PLYN.ruchPozy(lalka.ruch, 'stoi', t, t), kat: lalka.kat, t, plecak: SPRZET.plecak(p) });
   }
   addEventListener('pointerdown', (e) => { if (e.target.matches?.('#mPlecak .cialo canvas')) lalka.trzyma = e.clientX; }); addEventListener('pointerup', () => { lalka.trzyma = 0; });
   addEventListener('pointermove', (e) => { if (lalka.trzyma) { lalka.kat -= (e.clientX - lalka.trzyma) * 0.012; lalka.trzyma = e.clientX; } });
@@ -469,7 +470,8 @@ globalThis.MISJA = (() => {
   let uiT = 0;
   function uiKrok(dt) {
     if ((uiT -= dt) > 0) return; uiT = 0.1; document.body.classList.toggle('lornetka', HORYZONT.lor.wl); EKRANY.krok(); el('mBieg').classList.toggle('akt', klawisze.has('shift')); el('mCicho').classList.toggle('akt', !!stan.cicho); el('mBiodro').classList.toggle('akt', stan.biodro); const p = stan.postac, pr = prog(), r = Math.min(pr, p.rany), b = wReku(), l = SPRZET.bronie(p), q = zywy() && !stan.akcja && !POKLAD.zajety() && !stan.panel && !HORYZONT.lor.wl && naWyciagniecie(), u = el('mUzyj');
-    el('mImie').textContent = p.imie; if (p.pd === undefined) p.pd = OSOBY.rachunekPD({ ...OSOBY.nowaKarta('gracz'), ...p.karta }).zostalo; el('mPD').textContent = stan.oboz ? 'na dziko' : `PD ${p.pd}`;
+    el('mImie').textContent = p.imie; if (p.pd === undefined) p.pd = OSOBY.rachunekPD({ ...OSOBY.nowaKarta('gracz'), ...p.karta }).zostalo; if (p.pd < 0) p.pd = 0;      // karty od MG nie mają tu zdobytych PD
+    el('mPD').textContent = stan.oboz ? 'na dziko' : `PD ${p.pd}`;
     el('mZycie').style.width = `${(1 - r / pr) * 100}%`; el('mZycieT').textContent = `${pr - r} / ${pr}`;el('mOddech').style.width = `${stan.oddech * 100}%`;
     const bt = b ? `${PANEL.ik(PANEL.ikona(b))}<b>${SPRZET.opis(b).nazwa}</b>${bron().wrecz ? '' : `<small>${stan.biodro ? 'z biodra' : 'przymierzona'}</small>`}` : '<b>Gołe ręce</b>', gt = b ? b.k.map(PANEL.kropka).map((k) => `<i class="pole">${k}</i>`).join('') : '', mt = b && SPRZET.opis(b).mag ? PANEL.pasek(b.mag) : ''; if (stan.bronT !== bt + gt + mt) { stan.bronT = bt + gt + mt; el('mBron').innerHTML = bt; el('mGniazda').innerHTML = gt; el('mMag').innerHTML = mt; } twarz(p);
     const kt = stan.panel ? PANEL.karta() : null, wr = kt?.t === 'rzecz' ? Number(kt.v) : 0, w0 = stan.panel ? stan.wybrany : null, kw = w0?.typ === 'kr' ? p.krysztaly[w0.i] : null, mw = w0?.typ === 'mag' ? p.rzeczy.find((w) => w.r === w0.r) : null;
@@ -587,7 +589,7 @@ globalThis.MISJA = (() => {
   async function start(ziarno) {                           // demo: postać z kreatora (jeśli jest w tej przeglądarce) i losowa załoga
     stan.przylot = true; await moduly(); const m = szukajPlanety(ziarno); if (!m) return; stan.szafki = SPRZET.szafkiDemo(); ustawScene(...m); const eskorta = new URLSearchParams(location.search).get('eskorta') === '1'; stan.zaloga = eskorta ? OSOBY.zalogaSzturmowcow(11) : OSOBY.losowaZaloga(11); let moja = null;
     try { const z = JSON.parse(localStorage.getItem('b0r5-kreator')); if (z?.wersja === 1 && z.karta?.cechy) moja = z; } catch { /* bez pamięci przeglądarki: losowa osoba */ }
-    const p = osoba(moja || OSOBY.losowaOsoba()); SPRZET.wydaj(p); wejdz(p); if (eskorta && !moja) Object.assign(p.wyglad, { plec: 'm', gora: 'mundur_bialy_gora', dol: 'mundur_bialy_dol', caly: '' }); naOrbicie();
+    const p = osoba(moja || OSOBY.losowaOsoba()); SPRZET.wydaj(p); wejdz(p); if (eskorta && !moja) Object.assign(p.wyglad, { plec: 'm', gora: 'mundur_bialy_gora', dol: 'mundur_bialy_dol', caly: '' }); if (UBIOR.maIsb(p)) Object.keys(UBIOR.OSOBNE).forEach((t, i) => p.rzeczy.push({ r: 900001 + i, t })); naOrbicie();
   }
   async function wybierzPlanete(id, eskorta) {             // dzika planeta, ranek na lądowisku i załoga; serwer przyjmuje to raz
     const m = szukajPlanety(); if (!m) throw new Error('Nie udało się znaleźć lądowiska. Odśwież stronę.');

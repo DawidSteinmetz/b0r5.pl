@@ -9,12 +9,13 @@ globalThis.PANEL = (() => {
     pistolet: 'M2 8h15l1-2h4v5h-3v1h-7l-1 2H9l-2 6H3l2-8H2zM10 8v4M18 8h4', karabin: 'M1 10h5l2-2h9v2h6v2h-6v1h-5l-1 4H9l1-4H8l-5 3H1zM9 8V6h6v2', noz: 'M3 21l5-5M7 13l4 4M9 14L20 3l1 1c0 6-4 10-9 13', skan: 'M5 3h14v18H5zM8 6h8v7H8zM12 13V9l3-2M8 17h2M12 17h1M15 17h1',
     lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7', plecak: 'M6 9a6 6 0 0 1 12 0v12H6zM9 4V2h6v2M6 14h12M9 14v3h6v-3',
     magazynek: 'M8 2h8v17l-2 3h-4l-2-3zM8 6h8M10 9v8M14 9v8', wydobywak: 'M4 20l9-9M10 5l9 9M8 7l4-4 9 9-4 4', ladowarka: 'M3 14h18l-2 7H5zM12 10V3M6 11L3 7M18 11l3-4M9 14v7M15 14v7', skora: 'M5 3l4 2h6l4-2 1 6-2 4 2 6-5 2-3-2-3 2-5-2 2-6-2-4z', plyta: 'M4 8l8-5 8 5-2 9-6 4-6-4zM4 8l8 4 8-4M12 12v9',
+    napiersnik: 'M8 3l4 2 4-2 2 1 4 3-1 5-3-1v10H6V11l-3 1-1-5 4-3zM6 13l6 2 6-2M12 5v16', czapka: 'M4 14c0-6 3-9 9-9 5 0 8 3 8 9v2l-8-2zM4 14l9 0M4 14l-3 4c4 2 8 1 11-3M8 9.5a1.300 1.300 0 1 0 .1 0M12 5.500l9 8',
     pas: 'M2 9h20v6H2zM9 8h6v8H9zM11 11h2v2h-2zM4 11v2M19 11v2',
     glowa: 'M5 13a7 8 0 0 1 14 0v7h-4v-4H9v4H5zM7 12h10v4H7z', gora: 'M8 3l4 2 4-2 4 3-2 5v10H6V11L4 6zM6 14h12M12 5v16', spodnie: 'M7 3h10l2 18h-5l-2-11-2 11H5zM7 6h10', buty: 'M5 3h5v10l1 4v3H3v-4l2-3zM14 3h5v10l2 3v4h-8v-3l1-4zM5 8h5M14 8h5', kolana: 'M6 4h12l1 7-3 9H8l-3-9zM8 9a5 5 0 0 1 8 0v5H8z',
     barki: 'M2 15c0-6 3-9 8-10v6l-4 5zM22 15c0-6-3-9-8-10v6l4 5zM5 13l4-4M19 13l-4-4', ramiona: 'M6 5c5-3 11 0 12 6l1 9h-6l-1-7-6-2zM12 13l6-2', przedramie: 'M13 2l6 3-7 17-6-3zM11 7l6 3M8 15l6 3', uda: 'M5 4h14l1 7-3 9h-4l-1-8-1 8H7l-3-9zM5 7h14', golenie: 'M8 2h8l1 8-2 12H9L7 10zM12 4v16M8 9l4 3 4-3',
   };
   const ik = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IKONY[n]}"/></svg>`;
-  const ikona = (q) => UBIOR.opis(q)?.miejsce || ({ bron: q.t === 'wibronoz' ? 'noz' : q.t.startsWith('karabin') ? 'karabin' : 'pistolet', skaner: 'skan' }[SPRZET.opis(q).rodzaj] || SPRZET.opis(q).rodzaj || 'magazynek');
+  const ikona = (q) => UBIOR.opis(q)?.znak || UBIOR.opis(q)?.miejsce || ({ bron: q.t === 'wibronoz' ? 'noz' : q.t.startsWith('karabin') ? 'karabin' : 'pistolet', skaner: 'skan' }[SPRZET.opis(q).rodzaj] || SPRZET.opis(q).rodzaj || 'magazynek');
   const kropka = (k) => (k ? `<i class="kr j${k.j}" style="--k:${MISJA.bar(WALKA.KOLORY[k.kolor].kol)}"></i>` : '<i class="kr pusty"></i>');
   const opisKr = (k) => `${WALKA.KOLORY[k.kolor].nazwa} ${WALKA.JAKOSC[k.j]}`, duza = (t) => t[0].toUpperCase() + t.slice(1), ILE = ['pusty', 'resztka', 'połowa', 'ponad połowa', 'pełny'];
   // Pasek magazynka w czterech stopniach, bez liczby strzałów.
@@ -32,10 +33,17 @@ globalThis.PANEL = (() => {
   const linia = (q) => { const { mag } = wybrana(), pas = mag && SPRZET.pasuje(q, mag), t = mag ? (pas ? 'Włóż wybrany magazynek' : 'Wybrany magazynek nie pasuje') : q.mag ? `${duza(ILE[SPRZET.stopien(q.mag)])}. Wyjmij` : 'Bez magazynka'; return guzik('mag', { r: q.r }, `${pasek(q.mag)}<small>Magazynek</small>`, mag ? !pas : !q.mag, `pole${pas ? ' moze' : ''}`, t); };
   // Wymiana jednym kliknięciem: najpełniejszy pasujący magazynek, a stary od razu się ładuje (stojak na statku, w terenie ładowarka słoneczna).
   const wymiana = (q, stol) => { const m = SPRZET.najlepszy(M().postac, q); return `<div class="wymiana">${guzik('wymienMag', { r: q.r }, `${m ? pasek(m) : ''}<span>${m ? (stol ? 'Wymień, stary na stojak' : 'Wymień na pełniejszy') : 'Nie ma pełniejszego magazynka'}</span>`, !m, 'guz zl')}</div>`; };
+  const cechyOsobnej = (o) => [...(o.ochrona ? [['Pochłania', `+${o.ochrona}`]] : []), ['Zajmuje', o.miejsca.map((m) => CIALO.find((c) => c[0] === m)[1].toLowerCase()).join(', ')]];
+  // Mundur ISB jako zestaw: własne ubranie postaci i dwie rzeczy do założenia.
+  function kartaIsb() {
+    const p = M().postac, n = UBIOR.ile(p, 'isb'), l = UBIOR.doZalozenia(p, 'isb'), na = UBIOR.osobne(p), w = UBIOR.wlasne(p), O = UBIOR.OSOBNE, inne = Object.keys(UBIOR.czesci(p)).length;
+    return { tytul: UBIOR.ISB.nazwa, obraz: ik('napiersnik'), gora: dl([['Na sobie', `${n} z 11 miejsc`], ['Pochłania obrażeń', `+${O.isb_napiersnik.ochrona}`], ['Wolne', 'uda i kolana']]), dol: [...new Set(Object.values(w).map((q) => q[0]))].map((q) => wiersz(ik('gora'), q)).join('') + Object.entries(O).map(([t, o]) => wiersz(ik(o.znak), `${o.nazwa}${na.some((q) => q.t === t) ? '' : l.some((q) => q.t === t) ? ', nie założone' : ', nie ma pod ręką'}`)).join(''),
+      akcje: guzik('zalozIsb', {}, l.length ? 'Załóż cały' : inne ? 'Tylko mundur ISB' : 'Masz go na sobie', !l.length && !inne, 'guz zl') + guzik('zdejmijIsb', {}, 'Zdejmij zbroję', !na.length, 'guz') };
+  }
   const KARTY = {
     rzecz(v) {
       const s = M(), p = s.postac, stol = MISJA.przyPromie(), q = p.rzeczy.find((w) => w.r === Number(v)); if (!q) return null;
-      const o = SPRZET.opis(q); if (o.rodzaj === 'ubranie') return { tytul: o.nazwa, obraz: ik(o.miejsce), gora: dl([['Zestaw', UBIOR.ZESTAWY[o.zestaw].nazwa], ['Waga', `${L(o.waga)} kg`], ['Na tobie', `${L(o.waga / 2)} kg`]]), dol: '', akcje: guzik('ubierz', { r: q.r }, 'Załóż', false, 'guz zl') + guzik('odloz', { r: q.r }, stol ? 'Do szafki' : 'Zostaw', false, 'guz') };
+      const o = SPRZET.opis(q); if (o.rodzaj === 'ubranie') return { tytul: o.nazwa, obraz: ik(ikona(q)), gora: dl([...(o.osobna ? cechyOsobnej(o) : [['Zestaw', UBIOR.rod(o.zestaw).nazwa]]), ['Waga', `${L(o.waga)} kg`], ['Na tobie', `${L(o.waga / 2)} kg`]]), dol: o.osobna ? `<p>${o.opis}</p>` : '', akcje: guzik('ubierz', { r: q.r }, UBIOR.pasuje(p, q) ? 'Załóż' : 'Tylko na mundur', !UBIOR.pasuje(p, q), 'guz zl') + guzik('odloz', { r: q.r }, stol ? 'Do szafki' : 'Zostaw', false, 'guz') };
       const kg = ['Waga', `${L(SPRZET.wagaRzeczy(q))} kg`], zostaw = guzik('odloz', { r: q.r }, stol ? 'Do szafki' : 'Zostaw', false, 'guz') + (LADUNEK.mam() ? guzik('oddajRzecz', { r: q.r }, 'Daj eskorcie', !LADUNEK.obecni().length, 'guz') : '');
       if (SPRZET.czyMag(q)) {
         const b = p.rzeczy.filter((w) => SPRZET.pasuje(w, q)), gdzie = b[0] && { bron: ikona(b[0]) }[SPRZET.opis(b[0]).rodzaj];
@@ -65,16 +73,16 @@ globalThis.PANEL = (() => {
       return { tytul: duza(kr ? opisKr(kr) : MISJA.WZMOCNIENIA[v][0]), obraz: kr ? `<span class="wielki">${kropka(kr)}</span>` : ik(IKONA_WZ[v]), gora: dl([['W szafce', n], ['Waga sztuki', `${L(waga)} kg`]]), dol: kr ? '' : '<p>Stół warsztatowy sam bierze materiał z szafki.</p>', akcje: guzik('zeSchowka', { k: v, n: 1 }, 'Weź jedną', SPRZET.waga(M().postac) + waga > SPRZET.udzwig(M().postac), 'guz zl') + (kr ? '' : guzik('zeSchowka', { k: v, n }, 'Weź wszystkie', SPRZET.waga(M().postac) + waga > SPRZET.udzwig(M().postac), 'guz')) };
     },
     zestaw(v) {                                            // cały zestaw; postać obok pokazuje się od razu w nim
-      const p = M().postac, z = UBIOR.ZESTAWY[v], n = UBIOR.ile(p, v), l = UBIOR.doZalozenia(p, v), brak = 11 - n - l.length, C = UBIOR.MIEJSCA; if (!z) return null;
+      if (v === 'isb') return kartaIsb(); const p = M().postac, z = UBIOR.ZESTAWY[v], n = UBIOR.ile(p, v), l = UBIOR.doZalozenia(p, v), brak = 11 - n - l.length, C = UBIOR.MIEJSCA; if (!z) return null;
       return { tytul: z.nazwa, obraz: `<span style="color:${z.kolor}">${ik('gora')}</span>`, gora: `${dl([['Na sobie', `${n} z 11`], ['Pochłania obrażeń', `+${z.ochrona}`], ['Waga na tobie', `${L(z.kg / 2)} kg`]])}<p>Komplet: ${z.premia.toLowerCase()}.</p>`, dol: `<p>${z.opis}</p>${brak > 0 ? `<p>Brakuje: ${UBIOR.brakuje(p, v).filter((m) => !l.some((q) => UBIOR.opis(q).miejsce === m)).map((m) => C[m][0].toLowerCase()).join(', ')}.${MISJA.przyPromie() ? '' : ' Ubiór wisi w szafkach na statku.'}</p>` : ''}`,
         akcje: guzik('zalozZestaw', { z: v }, n === 11 ? 'Masz go na sobie' : brak > 0 && l.length ? `Załóż ${l.length} części` : 'Załóż cały', !l.length, 'guz zl') + guzik('zdejmijZestaw', { z: v }, 'Zdejmij', !n, 'guz') };
     },
     cialo(v) {
-      const p = M().postac, [n, nazwa, inna] = CIALO.find((c) => c[0] === v), q = UBIOR.nosi(p, n), o = q && UBIOR.opis(q), l = UBIOR.dostepne(p, n);
-      const wybor = l.length ? `<h5>Do założenia</h5><div class="pola k4">${l.map((w) => { const z = UBIOR.ZESTAWY[UBIOR.opis(w).zestaw]; return guzik('ubierz', { r: w.r }, `${ik(n)}<small>${z.nazwa}</small>`, false, 'pole', `Załóż: ${UBIOR.opis(w).nazwa}`, `color:${z.kolor}`); }).join('')}</div>` : `<p>${MISJA.przyPromie() ? 'W szafkach nie ma innej części na to miejsce.' : 'Inne części ubioru wiszą w szafkach na statku.'}</p>`;
-      const akcje = (q ? guzik('zdejmij', { m: n }, 'Zdejmij', false, 'guz zl') : '') + guzik('zakl', { z: 'stroje' }, 'Całe zestawy', false, 'guz'), czesc = q ? [['Zestaw', `${UBIOR.ZESTAWY[o.zestaw].nazwa}, ${UBIOR.ile(p, o.zestaw)} z 11`], ['Waga na tobie', `${L(o.waga / 2)} kg`]] : [];
-      if (n !== 'gora') return { tytul: q ? o.nazwa : inna ? duza(inna) : nazwa, obraz: q ? ik(n) : `<span class="cien">${ik(n)}</span>`, gora: q ? dl(czesc) : '<p>Nic tu nie nosisz.</p>', dol: wybor, akcje };
-      return { tytul: q ? o.nazwa : 'Ciężkie ubranie', obraz: ik('gora'), gora: dl([['Pochłania obrażeń', MISJA.wyparowanie()], ['Zdrowie', MISJA.prog()], ...czesc]), dol: wybor + p.pancerz.map((w) => (w ? wiersz(ik(IKONA_WZ[w]), `${duza(MISJA.WZMOCNIENIA[w][0])}: ${MISJA.WZMOCNIENIA[w][1]}`) : wiersz('<i class="kr pusty"></i>', 'Miejsce na wzmocnienie'))).join(''), akcje };
+      const p = M().postac, [n, nazwa, inna] = CIALO.find((c) => c[0] === v), q = UBIOR.nosi(p, n), o = q && UBIOR.opis(q), l = UBIOR.dostepne(p, n), wl = UBIOR.wlasne(p)[n];
+      const wybor = l.length ? `<h5>Do założenia</h5><div class="pola k4">${l.map((w) => { const z = UBIOR.rod(UBIOR.opis(w).zestaw); return guzik('ubierz', { r: w.r }, `${ik(UBIOR.opis(w).znak || n)}<small>${z.nazwa}</small>`, false, 'pole', `Załóż: ${UBIOR.opis(w).nazwa}`, `color:${z.kolor}`); }).join('')}</div>` : `<p>${MISJA.przyPromie() ? 'W szafkach nie ma innej części na to miejsce.' : 'Inne części ubioru wiszą w szafkach na statku.'}</p>`;
+      const akcje = (q ? guzik('zdejmij', { m: n }, 'Zdejmij', false, 'guz zl') : '') + guzik('zakl', { z: 'stroje' }, 'Całe zestawy', false, 'guz'), czesc = q ? [...(o.osobna ? cechyOsobnej(o) : [['Zestaw', `${UBIOR.ZESTAWY[o.zestaw].nazwa}, ${UBIOR.ile(p, o.zestaw)} z 11`]]), ['Waga na tobie', `${L(o.waga / 2)} kg`], ...(wl ? [['Pod spodem', wl[0]]] : [])] : wl ? [...wl[1], ['Twoje ubranie', 'zostaje pod spodem']] : [];
+      if (n !== 'gora') return { tytul: q ? o.nazwa : wl ? wl[0] : inna ? duza(inna) : nazwa, obraz: q || wl ? ik(o?.znak || n) : `<span class="cien">${ik(n)}</span>`, gora: q || wl ? dl(czesc) : '<p>Nic tu nie nosisz.</p>', dol: wybor, akcje };
+      return { tytul: q ? o.nazwa : wl ? wl[0] : 'Ciężkie ubranie', obraz: ik(o?.znak || 'gora'), gora: dl([['Razem pochłaniasz', MISJA.wyparowanie()], ['Zdrowie', MISJA.prog()], ...czesc]), dol: wybor + p.pancerz.map((w) => (w ? wiersz(ik(IKONA_WZ[w]), `${duza(MISJA.WZMOCNIENIA[w][0])}: ${MISJA.WZMOCNIENIA[w][1]}`) : wiersz('<i class="kr pusty"></i>', 'Miejsce na wzmocnienie'))).join(''), akcje };
     },
     szafka(v) {
       const s = M(), q = MISJA.przyPromie() && s.szafki.find((w) => w.r === Number(v)); if (!q) return null; const o = SPRZET.opis(q), miesci = SPRZET.zmiesci(s.postac, q), m = SPRZET.czyMag(q) ? q : q.mag;
@@ -104,7 +112,7 @@ globalThis.PANEL = (() => {
   }
   function szafki(s) {                                     // takie same rzeczy w jednym polu, z liczbą
     const grupy = new Map(), st2 = (q) => SPRZET.stopien(q.mag || q), kolej = Object.keys(SPRZET.RZECZY);
-    for (const q of s.szafki) if (!q.s && !UBIOR.opis(q)) { const kl = `${q.t}|${SPRZET.czyMag(q) ? SPRZET.stopien(q) : `${q.mag ? SPRZET.stopien(q.mag) : 'x'}|${(q.k || []).map((k) => (k ? k.kolor + k.j : 0)).join()}`}`; if (!grupy.has(kl)) grupy.set(kl, []); grupy.get(kl).push(q); }
+    for (const q of s.szafki) if (!q.s && (!UBIOR.opis(q) || UBIOR.opis(q).osobna)) { const kl = `${q.t}|${SPRZET.czyMag(q) ? SPRZET.stopien(q) : `${q.mag ? SPRZET.stopien(q.mag) : 'x'}|${(q.k || []).map((k) => (k ? k.kolor + k.j : 0)).join()}`}`; if (!grupy.has(kl)) grupy.set(kl, []); grupy.get(kl).push(q); }
     const l = [...grupy.values()].sort((a, b) => kolej.indexOf(a[0].t) - kolej.indexOf(b[0].t) || st2(b[0]) - st2(a[0]));
     const L2 = s.schowek, kr = new Map(); for (const k of L2?.krysztaly || []) kr.set(`${k.kolor}:${k.j}`, (kr.get(`${k.kolor}:${k.j}`) || 0) + 1);      // łupy odłożone przez całą wyprawę
     const lupy = L2 ? [...Object.keys(MISJA.WZMOCNIENIA).filter((k) => L2[k]).map((k) => pole('schowek', k, ik(IKONA_WZ[k]), duza(MISJA.WZMOCNIENIA[k][0]), L2[k])), ...[...kr].sort().map(([k, n]) => pole('schowek', k, kropka({ kolor: k.split(':')[0], j: Number(k.split(':')[1]) }), duza(opisKr({ kolor: k.split(':')[0], j: Number(k.split(':')[1]) })), n))] : [];
@@ -112,17 +120,17 @@ globalThis.PANEL = (() => {
   }
 
   function stroje(p) {                                     // zestawy ubioru: kliknięcie pokazuje postać w całym zestawie
-    const wl = !!p.stroj.wlasny, cos = Object.keys(UBIOR.czesci(p)).length;
-    return `<div class="stroje">${Object.entries(UBIOR.ZESTAWY).map(([z, o]) => { const n = UBIOR.ile(p, z), moge = UBIOR.doZalozenia(p, z).length; return guzik('karta', { t: 'zestaw', v: z }, `<i class="pole" style="color:${o.kolor}">${ik('gora')}</i><span><b>${o.nazwa}</b>${o.opis}<small>${n ? `Na sobie ${n} z 11` : moge ? `Do założenia ${moge} z 11` : 'Brak części pod ręką'}</small></span>`, false, `zest${st.karta?.t === 'zestaw' && st.karta.v === z ? ' wyb' : ''}`); }).join('')}
+    const wl = !!p.stroj.wlasny, cos = Object.keys(UBIOR.czesci(p)).length + UBIOR.osobne(p).length, isb = UBIOR.maIsb(p) || UBIOR.osobne(p).length;
+    const wiersz1 = isb ? guzik('karta', { t: 'zestaw', v: 'isb' }, `<i class="pole" style="color:${UBIOR.ISB.kolor}">${ik('napiersnik')}</i><span><b>${UBIOR.ISB.nazwa}</b>${UBIOR.ISB.opis}<small>Na sobie ${UBIOR.ile(p, 'isb')} z 11 miejsc</small></span>`, false, `zest${st.karta?.t === 'zestaw' && st.karta.v === 'isb' ? ' wyb' : ''}`) : '';
+    return `<div class="stroje">${wiersz1}${Object.entries(UBIOR.ZESTAWY).map(([z, o]) => { const n = UBIOR.ile(p, z), moge = UBIOR.doZalozenia(p, z).length; return guzik('karta', { t: 'zestaw', v: z }, `<i class="pole" style="color:${o.kolor}">${ik('gora')}</i><span><b>${o.nazwa}</b>${o.opis}<small>${n ? `Na sobie ${n} z 11` : moge ? `Do założenia ${moge} z 11` : 'Brak części pod ręką'}</small></span>`, false, `zest${st.karta?.t === 'zestaw' && st.karta.v === z ? ' wyb' : ''}`); }).join('')}
       <label class="wlasny"><input type="checkbox" data-wlasny ${wl ? 'checked' : ''} ${cos ? '' : 'disabled'}> Pokazuj mój własny strój zamiast części zestawów</label>${guzik('zdejmijWszystko', {}, 'Zdejmij wszystko', !cos, 'guz')}</div>`;
   }
-  // Miejsca na ciele: [klucz, odsunięcie od osi i y na komputerze w %, to samo na telefonie, punkt na ciele w głowach]. Boczne są parami.
-  const PARY = [['barki', 26.7, 15.5, 24, 13, 0.9, 1.6], ['ramiona', 32.5, 28.5, 30.8, 26.3, 1, 2.3], ['przedramie', 38.3, 41.5, 37.5, 39.7, 1.16, 3.4], ['uda', 29.2, 54.5, 27.9, 53, 0.6, 4.7], ['kolana', 25.8, 67.4, 25, 66.4, 0.49, 5.8], ['golenie', 25.8, 80.4, 25, 79.8, 0.47, 6.6], ['buty', 26.7, 93.3, 25, 92.8, 0.48, 7.85]];
+  // Miejsca na ciele: [klucz, odsunięcie od osi i y na komputerze w %, to samo na telefonie]. Boczne są parami.
+  const PARY = [['barki', 26.7, 15.5, 24, 13], ['ramiona', 32.5, 28.5, 30.8, 26.3], ['przedramie', 38.3, 41.5, 37.5, 39.7], ['uda', 29.2, 54.5, 27.9, 53], ['kolana', 25.8, 67.4, 25, 66.4], ['golenie', 25.8, 80.4, 25, 79.8], ['buty', 26.7, 93.3, 25, 92.8]];
   const SRODEK = [['glowa', 7, 7.5], ['gora', 35.3, 36.2], ['pas', 48.3, 49.6], ['spodnie', 61.2, 62.9]];
   function cialo(wz) {
-    const miejsce = (n, x, y, x2, y2) => { const c = CIALO.find((q) => q[0] === n); return guzik('karta', { t: 'cialo', v: n }, `${ik(n)}<span>${c[1]}</span>`, false, `cz${n === 'gora' || UBIOR.nosi(M().postac, n) ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, UBIOR.nosi(M().postac, n) ? UBIOR.opis(UBIOR.nosi(M().postac, n)).nazwa : duza(c[2] || c[1]), `--x:${x}%;--y:${y}%;--x2:${x2}%;--y2:${y2}%`); };
-    const linie = (kl, sz, wy, yP, H, i) => `<svg class="linie ${kl}" viewBox="0 0 ${sz} ${wy}" preserveAspectRatio="none" aria-hidden="true">${PARY.map((q) => [-1, 1].map((z) => { const X = sz / 2 + z * q[5] * H, Y = yP + q[6] * H; return `<path d="M${sz / 2 + z * q[i] / 100 * sz} ${q[i + 1] / 100 * wy}L${X} ${Y}"/>`; }).join('')).join('')}</svg>`;
-    return linie('szer', 600, 663, 92, 68.5, 1) + linie('wask', 2080, 1990, 300, 204, 3) + PARY.map((q) => [-1, 1].map((z) => miejsce(q[0], 50 + z * q[1], q[2], 50 + z * q[3], q[4])).join('')).join('') + SRODEK.map(([n, y, y2]) => miejsce(n, 50, y, 50, y2)).join('');
+    const miejsce = (n, x, y, x2, y2) => { const c = CIALO.find((q) => q[0] === n); return guzik('karta', { t: 'cialo', v: n }, `${ik(n)}<span>${c[1]}</span>`, false, `cz${n === 'gora' || UBIOR.nosi(M().postac, n) || UBIOR.wlasne(M().postac)[n] ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, UBIOR.nosi(M().postac, n) ? UBIOR.opis(UBIOR.nosi(M().postac, n)).nazwa : UBIOR.wlasne(M().postac)[n]?.[0] || duza(c[2] || c[1]), `--x:${x}%;--y:${y}%;--x2:${x2}%;--y2:${y2}%`); };
+    return PARY.map((q) => [-1, 1].map((z) => miejsce(q[0], 50 + z * q[1], q[2], 50 + z * q[3], q[4])).join('')).join('') + SRODEK.map(([n, y, y2]) => miejsce(n, 50, y, 50, y2)).join('');
   }
   function pokaz() {
     const s = M(), p = s.postac, e = el('mPlecak'), otw = s.panel && p; e.hidden = !otw; el('misjaUI').classList.toggle('otwarte', !!otw); if (!otw) { st.karta = null; st.zakl = 'plecak'; e.dataset.ekran = ''; return; }
@@ -151,7 +159,9 @@ globalThis.PANEL = (() => {
     zdejmij(d) { if (!UBIOR.zdejmij(M().postac, [d.m])) ciezko2(); koniec(); },
     zalozZestaw(d) { const p = M().postac; if (UBIOR.ubierz(p, UBIOR.doZalozenia(p, d.z))) { MISJA.dzwiek('tep'); MISJA.zapis(`${UBIOR.ZESTAWY[d.z].nazwa}: ${UBIOR.ile(p, d.z)} z 11 części na sobie.`, 'dobre'); } else ciezko2(); koniec(); },
     zdejmijZestaw(d) { const p = M().postac, c = UBIOR.czesci(p); if (!UBIOR.zdejmij(p, Object.keys(c).filter((m) => c[m] === d.z))) ciezko2(); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
-    zdejmijWszystko() { const p = M().postac; if (!UBIOR.zdejmij(p, Object.keys(UBIOR.czesci(p)))) ciezko2(); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
+    zalozIsb() { const p = M().postac, c = Object.keys(UBIOR.czesci(p)); if (UBIOR.zdejmij(p, c) && UBIOR.ubierz(p, UBIOR.doZalozenia(p, 'isb'))) MISJA.dzwiek('tep'); else ciezko2(); koniec(); },
+    zdejmijIsb() { const p = M().postac; if (!UBIOR.zdejmij(p, UBIOR.osobne(p).map((q) => UBIOR.opis(q).miejsce))) ciezko2(); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
+    zdejmijWszystko() { const p = M().postac; if (!UBIOR.zdejmij(p, Object.keys(UBIOR.MIEJSCA))) ciezko2(); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
     wymienMag(d) { const q = rzecz(d), t = q && SPRZET.wymien(M().postac, q); if (t) { MISJA.zapis(t, 'dobre'); MISJA.dzwiek('tep'); } koniec(); },
     doLadowarki(d) { const q = rzecz(d); if (q) MISJA.zapis(SPRZET.doLadowarki(M().postac, q) ? 'Magazynek ładuje się w ładowarce słonecznej.' : 'W ładowarce jest już zużyty magazynek.'); koniec(); },
     naladuj() { const n = SPRZET.naladujWszystko(M().postac); if (n) { MISJA.zapis('Broń i urządzenia mają najpełniejsze magazynki, zużyte ładują się na stojaku.', 'dobre'); MISJA.dzwiek('tep'); } else MISJA.zapis('Stojak jest pełny.', 'zle'); st.karta = null; koniec(); },

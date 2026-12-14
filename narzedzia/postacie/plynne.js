@@ -600,15 +600,16 @@ const PALETA_PLECAKA = (() => { const P = Array(16).fill(K(96, 88, 66, 0.1)); P[
 const PALETA_WOJSKA = PALETA_PLECAKA.map((v, i) => (i === KLAPA ? K(52, 54, 60, 0.3) : i === PAS ? K(28, 29, 33, 0.25) : i === AKCENT ? K(120, 122, 126, 0.1) : i === METAL ? v : K(66, 68, 75, 0.25)));      // szturmowcy
 // Części ubioru na wyprawie: u to { miejsce: zestaw }. Zwraca nazwy siatek, które zastępują tułów, rękawy i nogi stroju, oraz dodatki do dorysowania.
 const zb = () => (Z ||= (Z = zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, faldy, kolnierz, rabek, mat: { KURTKA, KLAPA, KOSZULA, PAS, METAL, CIEMNE, AKCENT } }), Object.assign(TULOWIE, Z.TULOWIE), Z));
-const PALETY_U = {};
+const PALETY_U = { isb: (() => { const P = Array(16).fill(K(27, 27, 30, 0.12)); P[KLAPA] = K(21, 21, 24, 0.12); P[METAL] = K(214, 218, 224, 0.95); return P; })() };
 function paletaU(n) {
   if (PALETY_U[n]) return PALETY_U[n]; const s = ZESTAWY[n], P = Array(16).fill(s.tkanina); P[KLAPA] = s.plyta; P[KOSZULA] = s.dodatek; P[SPODNIE] = s.dol; P[BUTY] = s.but; P[PAS] = s.pas; P[METAL] = s.metal; P[DLONIE] = s.dlon; P[CIEMNE] = K(26, 25, 25, 0.5); P[AKCENT] = s.swiatlo; P[PODESZWA] = s.but.map((v, i) => (i < 3 ? v * 0.6 : 0.1)); return (PALETY_U[n] = P);
 }
 const opancerzony = (n) => STROJE[n].kroj.startsWith('pancerz') || STROJE[n].kroj === 'oficer';
 export function ubior(gora, dol, u) {
-  if (!u || !MIEJSCA.some((m) => u[m])) return null; const s = STROJE[gora], noga = ['spodnie', 'buty', 'kolana', 'uda', 'golenie'].some((m) => u[m]), reka = ['barki', 'ramiona', 'przedramie'].some((m) => u[m]);
+  if (!u || !(u.czapka || MIEJSCA.some((m) => u[m]))) return null; const s = STROJE[gora], noga = ['spodnie', 'buty', 'kolana', 'uda', 'golenie'].some((m) => u[m]), reka = ['barki', 'ramiona', 'przedramie'].some((m) => u[m]);
   const [t, r] = goraCzesci(gora), bark = STROJE[gora].damski && !u.gora ? 8.6 : BARK;
-  return { tul: u.gora ? `tul_${ZESTAWY[u.gora].tul}` : t, reka: u.gora || (reka && opancerzony(gora)) ? 'reka_1.1_0' : r, mied: noga && STROJE[dol].mied ? 'mied' : null, noga: noga && STROJE[dol].buty > 1 ? 'noga1' : null, bark, dodatki: MIEJSCA.filter((m) => u[m] && m !== 'gora').map((m) => [m, `zb_${u[m]}_${m}`, u[m]]), u, damski: s.damski && !u.gora };
+  const of = STROJE[dol].buty === 4 && !u.spodnie;       // oficerki i bryczesy zostają, ochraniacze idą na wierzch
+  return { tul: u.gora ? `tul_${ZESTAWY[u.gora].tul}` : t, reka: u.gora || (reka && opancerzony(gora)) ? 'reka_1.1_0' : r, mied: noga && !of && STROJE[dol].mied ? 'mied' : null, noga: noga && !of && STROJE[dol].buty > 1 ? 'noga1' : null, bark, dodatki: [...MIEJSCA.filter((m) => u[m] && m !== 'gora').map((m) => [m, `zb_${u[m]}_${m}${of && m === 'uda' ? '_o' : ''}`, u[m]]), ...(u.czapka && !u.glowa ? [['czapka', 'czapka', u.czapka]] : [])], u, damski: s.damski && !u.gora };
 }
 export const nazwaPlecaka = (r, gora, u) => u?.gora ? `plecak_${r}_01` : `plecak_${r}_${STROJE[gora].damski ? 1 : 0}${STROJE[gora].kroj.startsWith('pancerz') ? 1 : 0}`;
 
@@ -624,10 +625,19 @@ const okulary = () => (x, y, z) => {
   wez(0.742 * (hypot(max(abs(s) - gr * 0.5, 0), max(abs(k) - 0.08, 0)) - 0.13), CIEMNE); wez(0.742 * kap(k, a, z, [0, 0, 1.7], [0, 1.2, 1.5], 0.17, 0.2), CIEMNE); wez(0.742 * kap(x, a, z, [6.65, 5.25, 1.9], [6, 6.05, 2.1], 0.26, 0.24), CIEMNE);
   wez(0.742 * kap(x, a, z, [6, 6.1, 2.1], [-1.6, 6.45, 2.1], 0.23, 0.18), AKCENT); wez(0.742 * kap(x, a, z, [-1.6, 6.45, 2.1], [-3.6, 6.2, 0.4], 0.2, 0.22), CIEMNE);
 };
+// Czarna czapka oficerska: prosty otok, klapy zachodzące skosem po bokach, krótki daszek i metalowy krążek z przodu. Wymiary w jednostkach głowy.
+const czapka = (x, y, z) => {
+  x /= 0.742; y /= 0.742; z /= 0.742; const poch = max(0, z - 5) * 0.24 * st(-1, 5, x), dol = 3.15 + x * 0.17, q = (hypot((x + poch + 0.7) / 7.8, y / 6.55) - 1) * 6.6 + 0.07 * (z - 4), gora = 10.7 - max(0, 2 - x) ** 2 * 0.031 - y * y * 0.012, d = sx(q, max(z - gora, dol - z), 0.6), w = (v, m) => wez(v * 0.742, m);
+  const f = 10.2 - max(0, 4.8 - x) * 0.56, k = 3.9 + max(0, 0.5 - x) * 0.34; w(d, KURTKA);
+  w(sx(d - 0.3, z - f, 0.15), KURTKA); w(sx(d - 0.46, abs(z - f) - 0.2, 0.18), KLAPA); w(sx(d - 0.52, max(z - k, x - 2), 0.15), KURTKA); w(sx(d - 0.68, max(abs(z - k) - 0.2, x - 2), 0.18), KLAPA);
+  const v = 4.35 - (x - 6) * 0.45 - y * y * 0.036; w(sx(max(abs(z - v) - 0.14, (hypot((x - 4) / 7.3, y / 6.1) - 1) * 5.6), 4 - x, 0.15) - 0.06, KLAPA);
+  const n = x + (z - 7.4) * 0.24; w(rura(y, z - 7.4, n - 6.8, 1.25, 1.25, 0.45, 0.12), METAL); w(rura(y, z - 7.4, n - 7.2, 0.68, 0.68, 0.3, 0.12), METAL); w(hypot(n - 7.47, y, z - 7.4) - 0.2, KLAPA);
+};
 export function czescModelu(nazwa) {
+  if (nazwa === 'czapka') return siatka(czapka, [-7.2, 9, -5.8, 5.8, 0.6, 9.4], 0.12, () => [0, 0, 0]);
   if (nazwa === 'okulary') return siatka(okulary(), [-4, 7, -6, 6, -2, 3], 0.1, () => [0, 0, 0]);
-  const [co, a, b] = nazwa.split('_');
-  if (co === 'zb') { const w = ['barki', 'ramiona', 'przedramie'].includes(b) ? (z) => [0, 1, 1 - st(-19, -13, z)] : ['uda', 'kolana', 'golenie', 'buty'].includes(b) ? (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]) : b === 'pas' ? (z) => [0, 1, st(1, 12, z)] : () => [0, 0, 0]; return siatka(...zb().czesc(a, b), w); }
+  const [co, a, b, of] = nazwa.split('_');
+  if (co === 'zb') { const w = ['barki', 'ramiona', 'przedramie'].includes(b) ? (z) => [0, 1, 1 - st(-19, -13, z)] : ['uda', 'kolana', 'golenie', 'buty'].includes(b) ? (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]) : b === 'pas' ? (z) => [0, 1, st(1, 12, z)] : () => [0, 0, 0]; return siatka(...zb().czesc(a, b, of), w); }
   if (co === 'tul') zb();
   if (co === 'noga0' || co === 'noga1') return siatka(noga(Number(co[4])), [-7, 11, -7, 7, -50, 8], 0.4, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
   if (co === 'noga2') return siatka(nogaPancerna, [-7, 11, -7, 7.5, -50, 8], 0.36, (z) => (z > -36 ? [0, 1, 1 - st(-26, -19, z)] : [1, 2, 1 - st(-46.5, -42, z)]));
@@ -687,13 +697,14 @@ export function scena(cv) {
     if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
     if (o.plecak && siatki[nazwaPlecaka(o.plecak, o.gora, o.ubior)] && !przed && !rs && !o.czesci) { gdzie(0, 0); rysuj(daj(nazwaPlecaka(o.plecak, o.gora, o.ubior)), L.tulow, [0, 0], 3, STROJE[o.gora].helm ? PALETA_WOJSKA : PALETA_PLECAKA); }
     for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
+    const rozmiar = o.glowa3d && glowy3d.zeZdjec(o.glowa3d[0]) ? 1 : 1.13;      // czapki: głowy z plansz są większe niż ta ze zdjęć
     if (U && !rs && !o.czesci) for (const [m, n, zest] of U.dodatki) {
       const P = paletaU(zest), rk = ['barki', 'ramiona', 'przedramie'].includes(m), ng = ['uda', 'kolana', 'golenie', 'buty'].includes(m); if (przed && !rk) continue; gdzie(0, 0);
       if (rk) for (const i of [0, 1]) rysuj(daj(n), L.rece[i], [0, -RAMIE], 4 + i, P, i ? 1 : -1); else if (ng) for (const i of [0, 1]) rysuj(daj(n), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1);
-      else if (m === 'pas') rysuj(daj(n), L.tulow, [0, 0], 3, P); else if (m === 'spodnie') rysuj(daj(n), [L.tulow[0]], [0], 3, P); else rysuj(daj(n), [L.glowa], [0], 1, P);
+      else if (m === 'pas') rysuj(daj(n), L.tulow, [0, 0], 3, P); else if (m === 'spodnie') rysuj(daj(n), [L.tulow[0]], [0], 3, P); else rysuj(daj(n), [m === 'czapka' ? [L.glowa[0], L.glowa[1].map((v) => v.map((q) => q * rozmiar))] : L.glowa], [0], 1, P);
     }
     if (o.okulary && !helmU && !przed && o.glowa3d) { const P = Array(16).fill([...o.okulary[0], 0.5]); P[AKCENT] = [...o.okulary[1], 0.5]; gdzie(0, 0); rysuj(daj('okulary'), [L.glowa], [0], 1, P); }
-    if (helmU) { /* hełm zestawu zastępuje głowę */ } else if (o.glowa3d) { glowy3d.rysuj(...o.glowa3d, L.glowa, V, [2 * s / w, 2 * s / h, 2 * o.stopy[0] / w - 1, 1 - 2 * o.stopy[1] / h], 1 / 260); g.useProgram(pr); }
+    if (helmU) { /* hełm zestawu zastępuje głowę */ } else if (o.glowa3d) { glowy3d.rysuj(...o.glowa3d, L.glowa, V, [2 * s / w, 2 * s / h, 2 * o.stopy[0] / w - 1, 1 - 2 * o.stopy[1] / h], 1 / 260, U?.u.czapka ? rozmiar : 0); g.useProgram(pr); }
     if (helmU) { /* narysowany wyżej */ } else if (STROJE[o.gora].helm) { if (!przed && (!o.czesci || o.czesci.includes('glowa'))) { gdzie(0, -13); rysuj(daj('helm'), [L.glowa], [0], 1, pal('tulow')); } } else if (ma('glowa') && !o.glowa3d) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }
     if (STROJE[o.gora].peleryna && !U?.u.gora && !rs && !przed && (!o.czesci || o.czesci.includes('tulow'))) {      // materiał ma dwie strony i nie bierze cieni od kapsuł, bo na nich leży
       gdzie(0, 0); g.uniform1f(u.uW, 1); g.uniform4fv(u.uD, D.map((v, i) => (i % 4 === 3 ? -1 : v))); plotnoP = wgraj(peleryna(L, o.z.czas || 0, STROJE[o.gora]), plotnoP); rysuj(plotnoP, [[[0, 0, 0], JED]], [0], 9, Array.from({ length: 16 }, (_, i) => (i === METAL && STROJE[o.gora].lamowka) || STROJE[o.gora].peleryna)); g.uniform1f(u.uW, 0); g.uniform4fv(u.uD, D);

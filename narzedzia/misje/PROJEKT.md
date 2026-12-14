@@ -374,3 +374,11 @@ Nowy zestaw: wpis w `ZESTAWY` (ubior.js), w `ZESTAWY` i `C` (zbroja.js), w `WYPR
 
 Magazynek wymienia jeden przycisk na karcie broni: na statku stary ląduje na stojaku, w terenie w ładowarce słonecznej. „Naładuj magazynki” robi to ze wszystkim naraz.
 Skóry, płyty i kryształy odkłada się do szafki statku (`wyprawy.schowek`, zdarzenie `schowek`, SQL 078), wspólnej dla załogi. Stół z pancerzem bierze z niej materiał sam.
+
+### 21a. Mundur ISB i rzeczy na kilka miejsc
+
+- Własne ubranie postaci ma nazwy na miejscach ciała, gdy jest to biały mundur: mundur galowy (z rangą), pas taktyczny, bryczesy i oficerki (buty i golenie). Leży pod spodem, więc nie ma go w plecaku i nie da się go zgubić; części zestawów zakłada się na wierzch. Tabela: `wlasne` w `js/rdzen/misje/ubior.js`.
+- `OSOBNE` to rzeczy spoza zestawów. **Napierśnik ISB** (5 kg, pochłania 2) zajmuje ubranie góra, barki, ramiona i przedramię tym samym numerem rzeczy. Zdjęcie jednego miejsca albo założenie tam innej części zdejmuje całość. Pasuje tylko na biały mundur, bo w modelu jest jego drugą górą (`mundur_bialy_pancerz_gora`, `strojDla`). **Czapka oficerska ISB** (0,2 kg) to głowa.
+- Czapka nie zastępuje głowy jak hełm: głowa pod nią jest przycinana w shaderze (`uK` w `glowa3d.js`), a głowy malowane dostają rozmiar 1,13.
+- Serwer (`wyprawa_przydzial`) wydaje obie rzeczy raz na wyprawę postaci w białym mundurze, przy wejściu, także na wyprawie, która już trwa. Znacznik: `plecak.przydzial` = numer wyprawy. Bez nowego SQL.
+- Miejsca na ciele nie mają linii do postaci: wystarcza położenie i ikona (decyzja autora).

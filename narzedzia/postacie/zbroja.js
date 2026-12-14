@@ -16,7 +16,9 @@ export function zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, fal
   const szum = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), g = (t) => t * t * (3 - 2 * t), u = g(x - i), v = g(y - j), w = g(z - k), l = (a, b, t) => a + (b - a) * t; return l(l(l(los(i, j, k), los(i + 1, j, k), u), l(los(i, j + 1, k), los(i + 1, j + 1, k), u), v), l(l(los(i, j, k + 1), los(i + 1, j, k + 1), u), l(los(i, j + 1, k + 1), los(i + 1, j + 1, k + 1), u), v), w); };
   const futro = (x, y, z) => 0.95 * szum(x * 0.95, y * 0.95, z * 0.5) + 0.4 * szum(x * 2.1 + 9, y * 2.1, z * 0.9);
   const reka = (x, y, z) => min(kap(x, y, z, [0, -0.3, 0], [-0.2, 0, -16], 4, 3.3), kap(x, y, z, [-0.2, 0, -16], [0, 0, -28.4], 3.3, 2.75));
-  const noga = (x, y, z) => sm(sm(kap(x, y, z, [0, 0, 0], [0.4, 0, -22.5], 4.85, 4), kap(x, y, z, [0.2, 0, -22.5], [0, 0, -42.5], 4.1, 3.7), 2), el(x + 1, y, z + 28, 3.9, 3.7, 8), 2);
+  let bryczesy = false;                                  // spodnie mundurowe są szerokie na udzie: część na udo musi objąć także je
+  const noga = (x, y, z) => { const d = nogaProsta(x, y, z); return bryczesy ? sm(d, el(x, y - 2.4, z + 15.4, 5.1, 5.7, 6.4), 3) : d; };
+  const nogaProsta = (x, y, z) => sm(sm(kap(x, y, z, [0, 0, 0], [0.4, 0, -22.5], 4.85, 4), kap(x, y, z, [0.2, 0, -22.5], [0, 0, -42.5], 4.1, 3.7), 2), el(x + 1, y, z + 28, 3.9, 3.7, 8), 2);
   const lydka = (x, y, z) => sm(noga(x, y, z), kap(x, y, z, [-0.5, 0, -31.5], [0, 0, -44], 4.6, 3.5), 1);
   const stopa = (x, y, z) => sm(sm(kap(x, y, z, [-2.2, 0, -45.6], [6.6, 0.5, -46.4], 3, 2.3), kap(x, y, z, [0, 0, -40], [0.3, 0, -45], 3.4, 3.2), 2), el(x - 5.6, y - 0.4, z + 46.2, 3.8, 3, 2.4), 1.2);
   const tasma = (d, z, u, s = 0.65, g = 0.75) => wez(sx(d - g, abs(z - u) - s, 0.2), PAS);      // taśma dookoła na wysokości u
@@ -98,5 +100,5 @@ export function zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, fal
   // Pole, prostopadłościan i dokładność siatki; kość podaje plynne.js
   const R = (a, b) => [-8.5, 8, -7, 9.5, a, b], N = (a, b) => [-8, 11, -8, 8.5, a, b];
   const P = { glowa: [[-12, 11.5, -11.5, 11.5, -13.5, 12], 0.22], pas: [[-12, 11.5, -14, 14, -4, 8], 0.32], spodnie: [[-10, 9.5, -12, 12, -14, 5], 0.36], barki: [R(-9, 8), 0.3], ramiona: [R(-20, -6), 0.3], przedramie: [R(-30, -16), 0.28], uda: [N(-20, 0), 0.32], kolana: [N(-29, -16), 0.3], golenie: [N(-42.5, -24), 0.3], buty: [N(-50, -38), 0.3] };
-  return { TULOWIE, czesc: (zestaw, miejsce) => [C[zestaw][miejsce], ...P[miejsce]] };
+  return { TULOWIE, czesc: (zestaw, miejsce, of) => { bryczesy = !!of && miejsce === 'uda'; return [C[zestaw][miejsce], ...(bryczesy ? [[-8, 11, -8, 11.5, -24, 0], 0.32] : P[miejsce])]; } };
 }

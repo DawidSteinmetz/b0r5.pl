@@ -51,6 +51,8 @@ const WYPRAWY_SLONCE_H = 4;                                                   //
 const WYPRAWY_WZMOCNIENIA = ['skoraD' => 2, 'skoraR' => 2, 'plyty' => 1];      // ile sztuk na jedno wzmocnienie pancerza
 const WYPRAWY_WAGI = ['krysztal' => 0.3, 'skoraD' => 1.5, 'skoraR' => 1.5, 'plyty' => 1.0, 'medpakiety' => 0.5];
 const WYPRAWY_STATEK_M = 30;                                                  // tak blisko statku działają szafki, stoły i medyk
+// Części munduru ISB: [waga, zajęte miejsca na ciele]. Postać w białym mundurze dostaje je raz na wyprawę (wyprawa_przydzial). Te same liczby co OSOBNE w js/rdzen/misje/ubior.js.
+const WYPRAWY_OSOBNE = ['isb_napiersnik' => [5.0, ['gora', 'barki', 'ramiona', 'przedramie']], 'isb_czapka' => [0.2, ['glowa']]];
 const WYPRAWY_PLECAK = ['medpakiety' => 0, 'krysztaly' => [], 'skoraD' => 0, 'skoraR' => 0, 'plyty' => 0, 'pancerz' => [null, null], 'stroj' => []];      // stroj: [miejsce na ciele => numer rzeczy, wlasny => 1]
 // Gatunki z js/rdzen/eote.js (Bith: migracja 148): cechy w kolejności WYPRAWY_CECHY, próg ran, PD na start, darmowe rangi, talent gatunku.
 const WYPRAWY_CECHY = ['krzepa', 'zwinnosc', 'intelekt', 'spryt', 'wola', 'prezencja'];
@@ -391,8 +393,35 @@ function wyprawa_wydaj(array &$w, int $postacId): void
     }
 }
 
+function wyprawa_mundur_isb(array $p): bool
+{
+    return ($p['wyglad']['caly'] ?? '') === '' && preg_match('/^mundur_bialy(_pancerz)?_gora$/', (string) ($p['wyglad']['gora'] ?? '')) === 1;
+}
+
+// Postać w białym mundurze dostaje raz na wyprawę napierśnik i czapkę, także wtedy, gdy wyprawa już trwa. Kto ma w wyglądzie mundur z pancerzem, ma napierśnik od razu na sobie.
+function wyprawa_przydzial(array $u, int $id): void
+{
+    $brak = fn(?array $p): bool => $p && (int) $p['wyprawa_id'] === $id && ($p['plecak']['przydzial'] ?? 0) !== $id && wyprawa_mundur_isb($p);
+    if (!$brak(wyprawa_moja((string) $u['login']))) return;
+    wyprawa_transakcja(function (PDO $db) use ($u, $id, $brak) {
+        wyprawa_wiersz($id, $u, true);
+        $p = wyprawa_moja((string) $u['login'], true);
+        if (!$brak($p)) return;
+        $s = $p['plecak']; $s['przydzial'] = $id;
+        $q = $db->prepare("INSERT INTO wyprawy_rzeczy (wyprawa_id, typ, miejsce, postac_id) VALUES (?,?,'postac',?)");
+        foreach (WYPRAWY_OSOBNE as $typ => [, $miejsca]) {
+            $q->execute([$id, $typ, $p['id']]);
+            $r = (int) $db->lastInsertId();
+            if ($typ === 'isb_napiersnik' && $p['wyglad']['gora'] === 'mundur_bialy_pancerz_gora' && !array_intersect_key($s['stroj'], array_flip($miejsca))) foreach ($miejsca as $m) $s['stroj'][$m] = $r;
+        }
+        $db->prepare('UPDATE wyprawy_postacie SET plecak=? WHERE id=?')->execute([json_encode($s), $p['id']]);
+        $db->prepare('UPDATE wyprawy SET zmiana=zmiana+1 WHERE id=?')->execute([$id]);
+    });
+}
+
 function wyprawa_odpowiedz_wejscia(array $u, int $id): never
 {
+    wyprawa_przydzial($u, $id);
     $w = wyprawa_wiersz($id, $u);
     $R = wyprawa_rzeczy($id);
     $o = ['wyprawa' => ['id' => $id, 'tytul' => $w['nazwa'], 'ziarno' => (int) $w['ziarno'], 'lx' => (float) $w['lad_x'], 'ly' => (float) $w['lad_y'], 'przes' => (float) $w['doba_przes']],
@@ -678,11 +707,12 @@ function wyprawa_zloze(array $w, string $kl, float $x, float $y): ?array
     return ['kolor' => WYPRAWY_KOLORY[$kolor], 'j' => $q < 0.68 ? 1 : ($q < 0.95 ? 2 : 3), 'ile' => 2 + proto_hash($S + 747, $i, $j) % 3];
 }
 
-// Część ubioru: [zestaw, miejsce na ciele, waga]. Null: to zwykły sprzęt.
+// Część ubioru: [zestaw, zajęte miejsca na ciele, waga]. Null: to zwykły sprzęt.
 function wyprawa_ubranie(string $typ): ?array
 {
+    if (isset(WYPRAWY_OSOBNE[$typ])) return ['isb', WYPRAWY_OSOBNE[$typ][1], WYPRAWY_OSOBNE[$typ][0]];
     [$z, $m] = explode('_', $typ, 2) + [1 => ''];
-    return isset(WYPRAWY_UBIOR[$z], WYPRAWY_CIALO[$m]) ? [$z, $m, floor(WYPRAWY_UBIOR[$z][0] * WYPRAWY_CIALO[$m] * 10 + 0.500001) / 10] : null;
+    return isset(WYPRAWY_UBIOR[$z], WYPRAWY_CIALO[$m]) ? [$z, [$m], floor(WYPRAWY_UBIOR[$z][0] * WYPRAWY_CIALO[$m] * 10 + 0.500001) / 10] : null;
 }
 
 // Łupy odłożone w szafce statku, wspólne dla załogi. Null: bez SQL 078 schowka nie ma.
@@ -697,7 +727,7 @@ function wyprawa_waga(array $p, array $R): float
     foreach (['skoraD', 'skoraR', 'plyty', 'medpakiety'] as $k) $w += $s[$k] * WYPRAWY_WAGI[$k];
     foreach ($R as $r) if ($r['postac_id'] === (int) $p['id']) {
         $u = wyprawa_ubranie($r['typ']);                  // to, co na ciele, ciąży o połowę mniej
-        $w += $u ? $u[2] * (($s['stroj'][$u[1]] ?? 0) === $r['id'] ? 0.5 : 1) : (WYPRAWY_RZECZY[$r['typ']]['waga'] ?? 0);
+        $w += $u ? $u[2] * (in_array($r['id'], $s['stroj'], true) ? 0.5 : 1) : (WYPRAWY_RZECZY[$r['typ']]['waga'] ?? 0);
     }
     return $w;
 }
@@ -719,7 +749,7 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
     // Przenosi rzecz razem z magazynkiem w środku.
     $przenies = function (int $id, string $miejsce, ?int $postac = null) use (&$R, &$z, &$s, $ja, $p): void {
         $u = wyprawa_ubranie($R[$id]['typ']);             // oddana część ubioru schodzi z ciała
-        if ($u && $postac !== $ja && ($s['stroj'][$u[1]] ?? 0) === $id) unset($s['stroj'][$u[1]]);
+        if ($u && $postac !== $ja) foreach ($u[1] as $m) if (($s['stroj'][$m] ?? 0) === $id) unset($s['stroj'][$m]);
         foreach ($R as $k => $r) if ($k === $id || $r['w_id'] === $id) {
             if ($r['od_utc'] !== null) { $R[$k]['energia'] = wyprawa_energia($r); $R[$k]['od_utc'] = null; }
             $R[$k]['miejsce'] = $miejsce; $R[$k]['postac_id'] = $postac;
@@ -832,11 +862,15 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
                 if ($typ === 'ubierz') {
                     $co = (int) $co; $u = isset($R[$co]) ? wyprawa_ubranie($R[$co]['typ']) : null;
                     if (!$u || (!$moja($co) && !($statek && $R[$co]['miejsce'] === 'szafka'))) { [$R, $s] = $kopia; return false; }
-                    $m = $u[1];
-                } else { $m = (string) $co; if (!isset(WYPRAWY_CIALO[$m])) continue; }
-                $stara = (int) ($s['stroj'][$m] ?? 0);
-                if ($typ === 'ubierz') { if (!$moja($co)) $przenies($co, 'postac', $ja); $s['stroj'][$m] = $co; } else unset($s['stroj'][$m]);
-                if ($stara && $moja($stara) && $statek && ($typ === 'zdejmij' || $stara !== $co)) $przenies($stara, 'szafka');
+                    if ($R[$co]['typ'] === 'isb_napiersnik' && !wyprawa_mundur_isb($p)) { [$R, $s] = $kopia; return false; }
+                    $miejsca = $u[1];
+                } else { if (!isset(WYPRAWY_CIALO[(string) $co])) continue; $miejsca = [(string) $co]; }
+                $stare = array_unique(array_filter(array_map(fn($m) => (int) ($s['stroj'][$m] ?? 0), $miejsca)));
+                foreach ($stare as $stara) {             // jedna rzecz może zajmować kilka miejsc: schodzi ze wszystkich
+                    foreach (array_keys(WYPRAWY_CIALO) as $m) if (($s['stroj'][$m] ?? 0) === $stara) unset($s['stroj'][$m]);
+                    if ($moja($stara) && $statek && ($typ === 'zdejmij' || $stara !== $co)) $przenies($stara, 'szafka');
+                }
+                if ($typ === 'ubierz') { if (!$moja($co)) $przenies($co, 'postac', $ja); foreach ($miejsca as $m) $s['stroj'][$m] = $co; }
             }
             if (wyprawa_waga($p, $R) > wyprawa_udzwig($p) + 0.01) { [$R, $s] = $kopia; return false; }
             if ($typ === 'ubierz') unset($s['stroj']['wlasny']);

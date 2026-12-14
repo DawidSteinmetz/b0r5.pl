@@ -15,7 +15,23 @@ globalThis.ESKORTA = (() => {
   const zywi = () => [...ludzie.values()].filter((q) => q.pada <= 0);
 
   function wstaw(q, i) {                                   // obok oficera, na wolnym miejscu
-    const { x, y } = gracz; for (let n = 0; n < 24; n++) { const a = K.stan.kat + Math.PI + (i - 1) * 0.9 + n * 0.7, d = 2.4 + n * 0.25, nx = x + Math.cos(a) * d, ny = y + Math.sin(a) * d; if (K.swiat.mozna(nx, ny, nx, ny)) { q.x = nx; q.y = ny; q.v = 0; q.idzie = false; return; } } q.x = x; q.y = y;
+    const { x, y } = gracz, w = K.warta(i); if (w) { q.x = w[0]; q.y = w[1]; q.v = 0; q.idzie = false; return; } for (let n = 0; n < 24; n++) { const a = K.stan.kat + Math.PI + (i - 1) * 0.9 + n * 0.7, d = 2.4 + n * 0.25, nx = x + Math.cos(a) * d, ny = y + Math.sin(a) * d; if (K.swiat.mozna(nx, ny, nx, ny)) { q.x = nx; q.y = ny; q.v = 0; q.idzie = false; return; } } q.x = x; q.y = y;
+  }
+  // Trap: eskorta wsiada za oficerem i wysiada przed nim, po kolei. q.trap: { faza: 'wchodzi' | 'srodek' | 'schodzi', f, b } w układzie statku.
+  const V_TRAP = 4, wejsciem = () => STATEK3D.gotowy(), wolnyTrap = (f, ja) => ![...ludzie.values()].some((w) => w !== ja && w.trap && w.trap.faza !== 'srodek' && Math.abs(w.trap.f - f) < 1.9);
+  function naPoklad() { if (wejsciem()) for (const q of ludzie.values()) { q.trap = { faza: 'srodek', f: STATEK3D.WNETRZE, b: 0 }; q.cel = null; q.v = 0; [q.x, q.y] = STATEK3D.naSwiat(STATEK3D.WNETRZE, 0); } }
+  const wyszli = () => ![...ludzie.values()].some((q) => q.trap && (q.trap.faza === 'srodek' || q.trap.f > -12));
+  function trap(q, dt) {                                   // zwraca true, gdy tą klatką rządzi trap
+    if (!wejsciem()) return false; const za = POKLAD.zaMna(), t = q.trap;
+    if (!t) {
+      if (!za) return false; q.cel = null; q.celujeT = 0; const d = STATEK3D.naSwiat(STATEK3D.STOPA, 0), odl = Math.hypot(d[0] - q.x, d[1] - q.y); if ((q.drT = (q.drT || 0) - dt) <= 0) { q.drT = 0.5; q.dr = STATEK3D.droga(q.x, q.y)[0] || d; }
+      if (odl < 1.2) { if (wolnyTrap(STATEK3D.STOPA, q)) q.trap = { faza: 'wchodzi', f: STATEK3D.STOPA, b: STATEK3D.naStatek(q.x, q.y)[1] }; else q.v = 0; return true; }
+      if (odl > 3.2 || wolnyTrap(STATEK3D.STOPA, q)) idz(q, ...(odl < 4 ? d : q.dr), 5.5, dt); else q.v = 0; return true;
+    }
+    if (t.faza === 'srodek') { q.v = 0; q.rany = 0; if (za || !wolnyTrap(STATEK3D.WNETRZE, q)) return true; t.faza = 'schodzi'; t.b = [-0.5, 0.5, 0][q.nr % 3]; }
+    if (t.faza === 'wchodzi' && !za && POKLAD.s.faza !== 'wchodzi') t.faza = 'schodzi';
+    const w = t.faza === 'wchodzi', kat = STATEK3D.kurs(ladownik.x, ladownik.y) + (w ? 0 : Math.PI); t.f += (w ? 1 : -1) * V_TRAP * dt / STATEK3D.SKALA; if (w) t.b *= Math.max(0, 1 - dt * 4); [q.x, q.y] = STATEK3D.naSwiat(t.f, t.b); q.v = V_TRAP; q.krok += V_TRAP * dt * 2.2; obroc(q, kat, dt * 12);
+    if (w && t.f >= STATEK3D.WNETRZE) t.faza = 'srodek'; else if (!w && t.f <= STATEK3D.STOPA - 0.5) q.trap = null; return true;
   }
   function idz(q, cx, cy, v, dt) {                         // krok z omijaniem przeszkód
     const d = Math.hypot(cx - q.x, cy - q.y); if (d < 0.02) { q.v = 0; return; } const s = Math.min(d, v * dt), k0 = Math.atan2(cy - q.y, cx - q.x);
@@ -37,18 +53,19 @@ globalThis.ESKORTA = (() => {
     if (!K) return; const s = K.stan, l = sklad(), jest = new Set(l.map(klucz)); for (const k of ludzie.keys()) if (!jest.has(k)) ludzie.delete(k);
     if (!s.postac || LOT.l.wl) return; const idzieOficer = s.stoiT < 0.35, c = Math.cos(s.kat), sn = Math.sin(s.kat);
     l.forEach((z, i) => {
-      let q = ludzie.get(klucz(z)); if (!q) { const o = K.osoba(z); q = { nr: i, zrodlo: z, osoba: o, p: { wyglad: z.wyglad }, imie: o.imie, rany: 0, prog: o.progBazowy, kat: s.kat, krok: i * 2, v: 0, pada: 0, strzalT: 1 + i * 0.5, stoiT: 0, celujeT: 0, odStrzalu: -1e9, x: 0, y: 0 }; ludzie.set(klucz(z), q); wstaw(q, i); }
-      q.nr = i; q.zrodlo = z; const odl = Math.hypot(q.x - gracz.x, q.y - gracz.y); if (odl > 60) { wstaw(q, i); return; }      // lot, transport
+      let q = ludzie.get(klucz(z)); if (!q) { const o = K.osoba(z); q = { nr: i, zrodlo: z, osoba: o, p: { wyglad: z.wyglad, plecak3d: LADUNEK.rozmiar(z) }, imie: o.imie, rany: 0, prog: o.progBazowy, kat: s.kat, krok: i * 2, v: 0, pada: 0, strzalT: 1 + i * 0.5, stoiT: 0, celujeT: 0, odStrzalu: -1e9, x: 0, y: 0 }; ludzie.set(klucz(z), q); wstaw(q, i); if (wejsciem() && (POKLAD.zaMna() || (K.bylo && Math.hypot(ladownik.x - gracz.x, ladownik.y - gracz.y) < 80))) q.trap = { faza: 'srodek', f: STATEK3D.WNETRZE, b: 0 }; }      // nowy w szyku wychodzi ze statku
+      q.nr = i; if (q.zrodlo !== z) { q.zrodlo = z; q.p.plecak3d = LADUNEK.rozmiar(z); } const odl = Math.hypot(q.x - gracz.x, q.y - gracz.y); if (odl > 110 || (odl > 60 && !q.trap && !POKLAD.zajety())) { q.trap = null; wstaw(q, i); return; }      // lot, transport
       if (q.pada > 0) { q.v = 0; q.pada -= dt; if (q.pada <= 0) { q.rany = Math.ceil(q.prog / 2); K.zapis(`${q.imie} wstaje i wraca do szyku.`); } return; }
+      if (trap(q, dt)) return;
       if (K.przyPromie() && q.rany) q.rany = 0;            // na statku opatruje się sam
       q.cel = wybierzCel(q); q.strzalT -= dt; q.celujeT = q.cel ? 0.6 : q.celujeT - dt;
-      const sz = idzieOficer || q.cel ? SZYK[i] : ZAPAS[i], px = gracz.x + c * sz[0] - sn * sz[1], py = gracz.y + sn * sz[0] + c * sz[1], d = Math.hypot(px - q.x, py - q.y);
+      const sz = idzieOficer || q.cel ? SZYK[i] : ZAPAS[i], wt = K.warta(i), px = wt ? wt[0] : gracz.x + c * sz[0] - sn * sz[1], py = wt ? wt[1] : gracz.y + sn * sz[0] + c * sz[1], d = Math.hypot(px - q.x, py - q.y);
       q.idzie = q.cel && odl < 11 ? false : q.idzie ? d > 0.35 : d > (idzieOficer ? 0.9 : 1.8);
       if (q.idzie) idz(q, px, py, Math.min(9.4, (s.cicho ? 1.6 : 2.4) + d * 1.5), dt); else q.v = 0; q.stoiT = q.v > 0.2 ? 0 : q.stoiT + dt; q.biodro = q.v > 0.2 || (q.cel && Math.hypot(q.cel.x - q.x, q.cel.y - q.y) < 7);      // z bliska nie ma czasu przymierzyć
       for (const w of ludzie.values()) if (w !== q) { const ex = q.x - w.x, ey = q.y - w.y, e = Math.hypot(ex, ey); if (e < 1.1 && e > 0.01) { const nx = q.x + ex / e * dt * 1.4, ny = q.y + ey / e * dt * 1.4; if (K.swiat.mozna(nx, ny, q.x, q.y)) { q.x = nx; q.y = ny; } } }
       if (q.cel) { obroc(q, Math.atan2(q.cel.y - q.y, q.cel.x - q.x), dt * 10); if (q.strzalT <= 0 && (q.stoiT > 0.4 || q.biodro)) strzel(q, q.cel); }
       else if (!q.idzie) obroc(q, s.kat + [-0.9, 0.9, Math.PI][i] * (q.stoiT > 2 ? 1 : 0), dt * 3);      // na postoju każdy pilnuje swojej strony
-    });
+    }); K.bylo = true;
   }
   // Stworzenie skacze na oficera: stojący najbliżej szturmowiec może przyjąć cios. Zwraca true, gdy przyjął.
   function zaslania(m) {
@@ -57,12 +74,12 @@ globalThis.ESKORTA = (() => {
     q.rany += w.obr; K.napis(q, `−${w.obr}`, [255, 150, 110]); K.dzwiek('tep'); if (q.rany >= q.prog) { q.pada = WSTAJE; q.padT = performance.now(); q.v = 0; q.cel = null; K.zapis(`${q.imie} zasłonił cię i padł. Dojdzie do siebie za chwilę.`, 'zle'); } return true;
   }
   function doListy(lista) {
-    if (!K || LOT.l.wl) return; for (const q of ludzie.values()) lista.push({ t: 'm', x: q.x, y: q.y, h: wysokosc(q.x, q.y), m: (g, x, y) => {
+    if (!K || LOT.l.wl) return; for (const q of ludzie.values()) if (q.trap?.faza !== 'srodek') lista.push({ t: 'm', x: q.x, y: q.y, h: q.trap ? STATEK3D.hTrapu(q.trap.f) : wysokosc(q.x, q.y), widac: q.trap ? 0 : undefined, m: (g, x, y) => {
       const t = performance.now() / 1000, lezy = q.pada > 0, walczy = !lezy && q.celujeT > 0, rusza = q.v > 0.3, marsz = q.v > 6 ? 'bieg_karabin' : K.stan.cicho ? 'skrada_karabin' : 'chod_karabin', od = (performance.now() - q.odStrzalu) / 1000;
       K.zaslon(x, y); const poza = lezy ? 'ginie' : walczy ? 'celuje' : rusza ? 'chod' : 'stoi', model = lezy ? { poza: 'ginie' } : { poza: walczy ? (q.biodro ? 'z_biodra' : 'celuje_strzal') : rusza ? marsz : 'straz_stoi', strzal: walczy ? od : undefined, dol: walczy && rusza ? marsz : undefined };
       K.rysOsobe(g, x, y, q.p, { poza, model, kat: K.katEkranu(q.kat), faza: q.krok, t: lezy ? (performance.now() - q.padT) / 1000 : t + q.nr * 1.7, zegar: t, ziarno: q.nr });
       if (q.rany > 0 && !lezy) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x - 13, y - 46, 26, 5); g.fillStyle = '#d8e2ea'; g.fillRect(x - 12, y - 45, 24 * Math.max(0, 1 - q.rany / q.prog), 3); }
     } });
   }
-  return { ILU, rola, start, krok, doListy, zaslania, szturmowiec, get ludzie() { return [...ludzie.values()]; }, zeruj() { ludzie.clear(); } };
+  return { ILU, naPoklad, wyszli, rola, start, krok, doListy, zaslania, szturmowiec, get ludzie() { return [...ludzie.values()]; }, zeruj() { ludzie.clear(); } };
 })();

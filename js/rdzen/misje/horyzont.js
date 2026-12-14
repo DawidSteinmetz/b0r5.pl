@@ -57,8 +57,7 @@ globalThis.HORYZONT = (() => {
   // Statek kuriera stoi między nimi: bliższe drzewa go zasłaniają, a wzgórze po drodze chowa.
   const STATEK = { szer: 18, obraz: null };                // m; obraz podaje misja.js
   function statekNaHoryzoncie(ob) {
-    const im = STATEK.obraz; if (!im?.naturalWidth || !ladownik) return null;
-    const dx = ladownik.x - gracz.x, dy = ladownik.y - gracz.y, d = Math.max(8, Math.hypot(dx, dy)), az = Math.atan2(dy, dx), w = STATEK.szer, h = w * im.naturalHeight / im.naturalWidth;
+    if (!ladownik) return null; const dx = ladownik.x - gracz.x, dy = ladownik.y - gracz.y, d = Math.max(8, Math.hypot(dx, dy)), az = Math.atan2(dy, dx), b = STATEK3D.zBoku(az), im = b ? b.im : STATEK.obraz; if (!b && !im?.naturalWidth) return null; const w = b ? b.w : STATEK.szer, h = b ? b.h : w * im.naturalHeight / im.naturalWidth;      // model 3D od strony patrzącego
     const el = (Math.max(0, wysokosc(ladownik.x, ladownik.y)) - Math.max(0, wysokosc(gracz.x, gracz.y)) - WZROK.OKO - d * d / (2 * promienPlanety())) / d;
     if (ob && d > 40) {                                    // teren na wysokości 70% kadłuba jest bliżej niż statek: nie widać
       const u = kol(ob, az), v = Math.floor((1 - (el + h * 0.7 / d - ob.el0) / (ob.el1 - ob.el0)) * ob.h), t = u >= 0 && u < ob.w && v >= 0 && v < ob.h ? ob.dal[v * ob.w + u] : 0;
@@ -96,8 +95,15 @@ globalThis.HORYZONT = (() => {
   }
   function znak(g, x, y, kol, tekst, dol) { g.fillStyle = kol; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 4, y - 7); g.lineTo(x + 4, y - 7); g.closePath(); g.fill(); if (tekst) { g.textAlign = 'center'; obrys(g, tekst, x, dol ? y + 11 : y - 10); } }
   function obrys(g, t, x, y) { g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,10,13,.85)'; g.strokeText(t, x, y); g.fillText(t, x, y); }
+  // Pas maluje się na własnym płótnie: przy obrocie co klatkę, a gdy kierunek stoi, siedem razy na sekundę (setki drzew w każdym rysowaniu).
+  const plotnoPasa = document.createElement('canvas'), odPasa = { s: NaN, t: 0 };
   function rysujPas(g, znaki, kat) {
-    obroc(kat);
+    obroc(kat); const t = performance.now(), c = plotnoPasa;
+    if (c.width !== cv.width || c.height !== WYS_PASA) { c.width = cv.width; c.height = WYS_PASA; odPasa.s = NaN; }
+    if (!(Math.abs(srodek - odPasa.s) < 2e-4 && t - odPasa.t < 140)) { odPasa.s = srodek; odPasa.t = t; malujPas(c.getContext('2d'), znaki); }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(c, 0, 0); g.restore();
+  }
+  function malujPas(g, znaki) {
     const szer = cv.width, wys = WYS_PASA; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(0, 0, szer, wys); g.clip();
     g.fillStyle = `rgb(${niebo(gracz.x)[1].map((v) => v | 0)})`; g.fillRect(0, 0, szer, wys);
     if (pas) {

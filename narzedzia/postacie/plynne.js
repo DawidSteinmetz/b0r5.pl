@@ -11,7 +11,7 @@ const UDO = 22.5, GOLEN = 22, RAMIE = 16, PRZEDR = 15.5, TULOW = 29, BARK = 9.8,
 const KURTKA = 0, KLAPA = 1, KOSZULA = 2, SPODNIE = 3, BUTY = 4, PAS = 5, METAL = 6, DLONIE = 7, SKORA = 8, WLOSY = 9, OKO = 10, CIEMNE = 11, USTA = 12, AKCENT = 13, PODESZWA = 14, REKAW = 15;
 
 // ---------- Pole odległości ----------
-const { hypot, abs, max, min, sin, cos, exp, sqrt } = Math;
+const { hypot, abs, max, min, sin, cos, exp, sqrt, atan2 } = Math;
 const el = (x, y, z, a, b, c) => { const k0 = hypot(x / a, y / b, z / c), k1 = hypot(x / (a * a), y / (b * b), z / (c * c)); return k1 < 1e-9 ? -min(a, b, c) : k0 * (k0 - 1) / k1; };
 const kap = (x, y, z, A, B, ra, rb) => { const bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2], px = x - A[0], py = y - A[1], pz = z - A[2], q = max(0, min(1, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz))); return hypot(px - bx * q, py - by * q, pz - bz * q) - ra - (rb - ra) * q; };
 const pud = (x, y, z, a, b, c, r) => { const qx = abs(x) - a + r, qy = abs(y) - b + r, qz = abs(z) - c + r; return hypot(max(qx, 0), max(qy, 0), max(qz, 0)) + min(0, max(qx, qy, qz)) - r; };
@@ -578,6 +578,26 @@ void main(){ if(vP.z<uZ) discard; vec3 N=normalize(vN), L=normalize(vec3(-.42,.7
  vec3 H=normalize(L+vec3(0,0,1)); float bp=pow(max(0.,dot(N,H)),mix(10.,60.,vK.a)); vec3 c=k*sw+bp*ci*vK.a*vK.a*vec3(1.1)+bp*ci*.02; float f=1.-max(0.,N.z); c*=1.-.45*f*f*f*f;
  c=c/(c*.16+.94); o=vec4(pow(c,vec3(.4545)),1); }`;
 // Części modelu: każda to osobna siatka. Liczenie jednej trwa do sekundy, więc gra robi to w osobnym wątku (koniec pliku js/rdzen/plynne.js).
+// Plecak na plecach, w układzie tułowia: worek z klapą, kieszenie po bokach, szelki przez barki. Rozmiar 1–3 zależy od ładunku; największy ma zwinięty koc.
+const PLECAKI = { 1: [3, 6, 7.2, 18.5], 2: [4.2, 7, 9.2, 17.5], 3: [5.4, 7.8, 11, 17.2] };
+const plecak = (r, damski, pancerz) => {
+  const [a, b, c, u] = PLECAKI[r], k = damski ? korpusD : korpus, od = pancerz ? 2.3 : 0.7, tyl = -(damski ? 5.3 : 5.9) - od, sr = tyl - a + 0.6;
+  return (x, y, z) => {
+    const q = abs(y), k0 = k(x, y, z, 0), g = u + c, zw = 0.14 * sin(z * 0.9 + q * 0.7) * st(0, 3, abs(x - sr));
+    wez(pud(x - sr, y, z - u, a, b, c, 2.2) + zw, KURTKA);                                       // worek
+    wez(sx(pud(x - sr + 0.3, y, z - g + 2.6, a + 0.55, b + 0.5, 3.4, 1.9), -(z - g + 4.6 + 0.02 * q * q), 0.5), KLAPA);      // klapa
+    wez(pud(x - sr + a + 0.7, y, z - u + c * 0.42, 1.5, b * 0.62, c * 0.36, 0.9), KLAPA);         // kieszeń z tyłu
+    for (const s of [b * 0.5]) { wez(pud(x - sr + a + 0.75, q - s, z - u - c * 0.28, 0.32, 0.6, c * 0.62, 0.2), PAS); wez(pud(x - sr + a + 1.05, q - s, z - u - c * 0.05, 0.4, 0.95, 0.75, 0.2), METAL); }      // paski z klamrami
+    if (r > 1) wez(pud(x - sr - 0.4, q - b - 0.9, z - u + c * 0.35, a * 0.62, 1.7, c * 0.5, 1.1), KLAPA);
+    if (r > 2) { wez(hypot(x - sr + 0.2, z - g - 2.6) - 2.7 + 0.18 * sin(atan2(z - g - 2.6, x - sr + 0.2) * 5 + hypot(x - sr, z - g - 2.6) * 2) + 40 * max(0, q - b - 1.6), AKCENT); wez(max(abs(q - b * 0.55) - 0.55, abs(hypot(x - sr + 0.2, z - g - 2.6) - 2.85) - 0.3), PAS); }
+    wez(sx(k0 - od - 1.1, max(-(k0 - od + 0.5), abs(q - 5 + 0.05 * (26 - z)) - 1.05, 11.5 - z, -9 - x), 0.25), PAS);      // szelki
+    wez(sx(k0 - od - 1.35, max(-(k0 - od), abs(q - 4.6) - 1.35, abs(z - 17) - 0.8, -x), 0.2), METAL);
+  };
+};
+const PALETA_PLECAKA = (() => { const P = Array(16).fill(K(96, 88, 66, 0.1)); P[KLAPA] = K(78, 72, 54, 0.12); P[PAS] = K(52, 46, 36, 0.2); P[METAL] = K(122, 124, 122, 0.7); P[AKCENT] = K(92, 98, 108, 0.06); return P; })();
+const PALETA_WOJSKA = PALETA_PLECAKA.map((v, i) => (i === KLAPA ? K(52, 54, 60, 0.3) : i === PAS ? K(28, 29, 33, 0.25) : i === AKCENT ? K(120, 122, 126, 0.1) : i === METAL ? v : K(66, 68, 75, 0.25)));      // szturmowcy
+export const nazwaPlecaka = (r, gora) => `plecak_${r}_${STROJE[gora].damski ? 1 : 0}${STROJE[gora].kroj.startsWith('pancerz') ? 1 : 0}`;
+
 const goraCzesci = (n) => { const s = STROJE[n]; if (s.kroj.startsWith('pancerz')) return [`tul_${s.kroj}`, `reka_${s.kroj}`]; return [`tul_${s.kroj}`, `reka_${s.kroj === 'koszula' || s.kroj === 'kamizelka' ? 1.5 : 1.1}_${s.naramiennik || 0}`]; };
 export function czescModelu(nazwa) {
   const [co, a, b] = nazwa.split('_');
@@ -591,6 +611,7 @@ export function czescModelu(nazwa) {
   if (co === 'miedD') return siatka(miednicaDamska, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'tul') return siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]);
+  if (co === 'plecak') return siatka(plecak(Number(a), b[0] === '1', b[1] === '1'), [-24, 11, -13, 13, 2, 36], 0.42, (z) => [0, 1, st(1, 12, z)]);
   if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : a === 'pancerzO' ? rekaOficera() : a === 'pancerzS' ? rekaSzturmowca() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);
   if (co === 'reka') return siatka(reka(Number(a), Number(b)), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]);
   return siatka(glowa(GLOWY[a].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]);
@@ -624,7 +645,7 @@ export function scena(cv) {
   };
   const miedN = (dol) => STROJE[dol].mied || (STROJE[dol].damski ? 'miedD' : 'mied'), daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
   const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
-  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], czesci, rozsuniecie }
+  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], plecak 1–3, czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
     const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), L = kosci(o.z, STROJE[o.gora].damski ? 8.6 : BARK, STROJE[o.dol].damski ? 4.9 : BIODRO), pal = paleta(o.gora, o.dol, o.glowa, o.skora), Y = cv.height - y - h;
     g.useProgram(pr); g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
@@ -636,6 +657,7 @@ export function scena(cv) {
     g.uniform1f(u.uZ, przed ? o.przed : -1e9);      // przed: tylko ręce i rekwizyty bliżej kamery niż ta głębokość, na malowaną głowę
     if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(daj(miedN(o.dol)), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(daj(`noga${STROJE[o.dol].buty}`), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
     if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
+    if (o.plecak && siatki[nazwaPlecaka(o.plecak, o.gora)] && !przed && !rs && !o.czesci) { gdzie(0, 0); rysuj(daj(nazwaPlecaka(o.plecak, o.gora)), L.tulow, [0, 0], 3, STROJE[o.gora].helm ? PALETA_WOJSKA : PALETA_PLECAKA); }
     for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
     if (o.glowa3d) { glowy3d.rysuj(...o.glowa3d, L.glowa, V, [2 * s / w, 2 * s / h, 2 * o.stopy[0] / w - 1, 1 - 2 * o.stopy[1] / h], 1 / 260); g.useProgram(pr); }
     if (STROJE[o.gora].helm) { if (!przed && (!o.czesci || o.czesci.includes('glowa'))) { gdzie(0, -13); rysuj(daj('helm'), [L.glowa], [0], 1, pal('tulow')); } } else if (ma('glowa') && !o.glowa3d) { gdzie(0, -13); rysuj(daj(`gl_${o.glowa}`), [L.glowa], [0], 1, pal('glowa')); }

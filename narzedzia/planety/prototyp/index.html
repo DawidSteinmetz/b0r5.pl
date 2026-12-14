@@ -293,16 +293,17 @@ async function mgZapisz() {
 
 // ---------- Doba planety: słońce wędruje wzdłuż osi x świata ----------
 // W grze obrót i światło wynikają z cyklu planety z serwera (zegar.cykl: api/astro.php, jak w oknie mostka), a czas płynie
-// normalnie. W demo, edytorze i podglądzie MG jedna doba planety (P.doba godzin) trwa P.doba minut, a na orbicie czas
+// normalnie. Na wyprawie (TRYB_MISJI) też: doba 24 h trwa 24 godziny. W demo Desantu, edytorze i podglądzie MG jedna doba planety (P.doba godzin) trwa P.doba minut, a na orbicie czas
 // płynie 40× szybciej, więc można poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba
 // różnicy czasu słonecznego. przes: zegar serwera − zegar przeglądarki (gra) albo własne przesunięcie (demo), w sekundach.
 const ORB_PRZYSP = 40;
 const zegar = { przes: 0, cykl: null };
+const dobaS = () => P.doba * (TRYB_MISJI ? 3600 : 60);      // ile sekund zegara trwa doba planety bez danych z serwera
 const czasPlanety = () => Date.now() / 1000 + zegar.przes;
 const dniCyklu = () => (czasPlanety() - zegar.cykl.epoka) / 86400;
 function obrotPlanety() {                               // w pełnych obrotach; 0 = północ na południku 0
   const c = zegar.cykl;
-  return c ? 0.5 + c.faza_obrotu / 360 + dniCyklu() * 24 / c.doba_h : czasPlanety() / (P.doba * 60) + los(S, 16, 0);
+  return c ? 0.5 + c.faza_obrotu / 360 + dniCyklu() * 24 / c.doba_h : czasPlanety() / dobaS() + los(S, 16, 0);
 }
 const lonSlonca = () => 2 * Math.PI * (0.5 - obrotPlanety());                     // długość, nad którą stoi słońce (rad)
 const dobaOpis = () => String(Math.round(P.doba * 10) / 10).replace('.', ',');
@@ -2705,7 +2706,7 @@ function obozy() {
     }
   }
   wyrownaj(rowne); for (const u of uklady) postaw(...u);        // najpierw grunt, potem wysokości obiektów
-  const bryly = el.map((e) => [e.x, e.y, promienBryly(e)]); if (ladownik) bryly.push([ladownik.x, ladownik.y, R_PROM]);
+  const bryly = el.map((e) => [e.x, e.y, promienBryly(e)]); if (ladownik && !TRYB_MISJI) bryly.push([ladownik.x, ladownik.y, R_PROM]);      // na wyprawie kolizje kadłuba liczy statek3d.js
   return Object.assign(OBOZY, { klatka, el, place, bryly });
 }
 const ROSLINY_I_GLAZY = new Set(['drzewo', 'swierk', 'palma', 'krzak', 'kwiaty', 'paproc', 'trzcina', 'kamien']);
@@ -3152,11 +3153,16 @@ function nocNaEkranie(kx, ky, n) {
   const swiatlo = (x, y, h, r, moc = 1) => {
     const [sx, sy] = iso(x, y, Math.max(0, h)), px = sx - kx + W / 2, py = sy - ky + H / 2, R = r * A;
     if (px < -R || px > W + R || py < -R || py > H + R) return;
+    if (TRYB_MISJI) {                                            // plama spłaszczona razem z gradientem, bez ostrego brzegu
+      const q = g.createRadialGradient(0, 0, 0, 0, 0, R); for (const [t, a] of [[0, 1], [0.3, 0.8], [0.6, 0.38], [0.85, 0.08], [1, 0]]) q.addColorStop(t, `rgba(0,0,0,${moc * a})`);
+      g.save(); g.translate(px, py); g.scale(1, 0.6); g.fillStyle = q; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.restore(); return;
+    }
     const gr = g.createRadialGradient(px, py, 0, px, py, R);
     gr.addColorStop(0, `rgba(0,0,0,${moc})`); gr.addColorStop(0.55, `rgba(0,0,0,${moc * 0.7})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, R, R / 2, 0, 0, 7); g.fill();
   };
   for (const o of widoczneL) swiatlo(o.x, o.y, o.h, 8, 0.8);         // latarnie: światło na ulicy, zasłaniane budynkami
+  if (TRYB_MISJI && !ladownik.wlocie) for (const [f, s, dh, r, m] of [[-13.5, 0, 0.6, 11, 0.7], [-10, 0, 3.4, 6, 0.9]]) swiatlo(...STATEK3D.naSwiat(f, s), ladownik.h + dh, r, m);      // otwarta ładownia statku kuriera
   for (const [o, x, y] of widoczneB) {                            // budynki po kolei: zasłaniają okna dalszych, własne świecą
     const G2 = budynekGeom(o);
     g.save(); g.translate(x, y);
@@ -3169,7 +3175,7 @@ function nocNaEkranie(kx, ky, n) {
     const v = Math.hypot(smig.vx, smig.vy), kx2 = v > 1 ? smig.vx / v : Math.cos(smig.kat), ky2 = v > 1 ? smig.vy / v : Math.sin(smig.kat);
     swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
   } else swiatlo(gracz.x, gracz.y, wysokosc(gracz.x, gracz.y), 11, 0.95);
-  if (ladownik) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
+  if (ladownik && !ladownik.wlocie) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
   { const bz = bazaTeraz(); if (bz) { swiatlo(bz.x, bz.y, wysokosc(bz.x, bz.y), 8 + 8 * bz.f, 0.9); for (const e of obozy().el) if (e.t === 'iglo') swiatlo(e.x + 3, e.y + 3, e.h, 8, 0.75); } }   // reflektory bazy
   for (const e of obozy().el) if (e.t === 'lampa') swiatlo(e.x, e.y, e.h, 16, 0.8);       // lampy obozów
   for (const z of zolnierze) if (z.widoczny && !z.lokalny && !z.wNamiocie) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }
@@ -3254,7 +3260,7 @@ function przygotuj(z) {
     nazwa: wz?.ksiezyce[i] || 'księżyc ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][i],
     kol: mieszaj([150, 146, 140], [[196, 170, 130], [130, 140, 156], [170, 120, 96], [210, 210, 214]][hash(S + 95, i, 5) % 4], 0.6),
   }));
-  for (const k of P.ks) k.T = Math.max(0.2, 27.32 * (k.D * P.srednica / 2 / 384400) ** 1.5 * (12742 / P.srednica) ** 1.5) * 1440;   // obieg: doba planety trwa P.doba minut
+  for (const k of P.ks) k.T = Math.max(0.2, 27.32 * (k.D * P.srednica / 2 / 384400) ** 1.5 * (12742 / P.srednica) ** 1.5) * (TRYB_MISJI ? 86400 : 1440);   // obieg w sekundach zegara, jak doba (dobaS)
   // W grze także obieg księżyca (okres, faza), więc widać go tam, gdzie w oknie mostka.
   (zegar.cykl?.ksiezyce || []).forEach((q, i) => {
     if (P.ks[i]) Object.assign(P.ks[i], { nazwa: q.nazwa, D: q.promien_km / (P.srednica / 2), r: (q.srednica_km || Math.min(0.12 * P.srednica, 1000)) / P.srednica, okres: q.okres_dni, faza: q.faza });
@@ -3315,7 +3321,7 @@ function zajete(x, y, r = 0.55) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
     if (c) for (const o of c.obiekty) if ((o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma' || o.t === 'kamien') && !wykarczowane(o) && Math.hypot(o.x - x, o.y - y) < r * o.rozm) return true;
   }
-  return Math.hypot(ladownik.x - x, ladownik.y - y) < R_PROM + r || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
+  return (TRYB_MISJI ? STATEK3D.wKadlubie(x, y, r) : Math.hypot(ladownik.x - x, ladownik.y - y) < R_PROM + r) || odWraku(x, y) < 3.8 || budynekNa(x, y, r) || (!!P.umate && Math.hypot(P.umate.x - x, P.umate.y - y) < 5.5);
 }
 // Budynki zatrzymują też śmigacz w turbo (drzewa i skały przelatuje górą).
 function budynekNa(x, y, r) {
@@ -3539,7 +3545,7 @@ function rysuj() {
   if (!gracz.jazda && !desant.aktywny && !dowodzenie && !TRYB_MISJI) lista.push({ t: 'gracz', x: gracz.x, y: gracz.y, h: wysokosc(gracz.x, gracz.y) });
   for (const e of obozy().el) lista.push(e);
   for (const w of workiOkopow()) lista.push(w);
-  for (const o of lista) o.k = o.x + o.y;
+  for (const o of lista) o.k = o.kk ?? o.x + o.y;                                // kk: kolejność podana wprost (wyprawa, postacie przy statku)
   if (P.miasto) for (const o of lista) {                // postacie i drobne obiekty przed / za budynkiem (prostopadłościan, nie punkt)
     if (!(o.t === 'gracz' || o.t === 'npc' || o.t === 'npcSmig' || o.t === 'smigacz')) continue;
     const ci = Math.floor(o.x / KAW), cj = Math.floor(o.y / KAW);
@@ -4657,7 +4663,7 @@ function kierunekWidoku(lon, lat = 0) {
 function lonKsiezyca(k) {
   const c = zegar.cykl;
   if (c && k.okres) return (k.faza - c.faza_orbity - 180 + 360 * dniCyklu() * (1 / Math.max(0.01, k.okres) - 1 / c.rok_dni)) * Math.PI / 180 + lonSlonca();
-  return k.lon ?? k.f + 2 * Math.PI * (czasPlanety() / k.T - czasPlanety() / (P.doba * 60));
+  return k.lon ?? k.f + 2 * Math.PI * (czasPlanety() / k.T - czasPlanety() / dobaS());
 }
 const ksiezycPoz = (k) => kierunekWidoku(lonKsiezyca(k));
 // Cień planety na księżycu (0–1), jak cienNaKsiezycu w js/rdzen/astro.js; jednostka: promień planety. Słońce widziane
@@ -5174,7 +5180,7 @@ function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
 async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
   const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
-  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'eskorta', 'ekrany', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'statek3d', 'poklad', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'eskorta', 'ladunek', 'ekrany', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
   if (WYPRAWA && new URLSearchParams(location.search).get('przygotuj') === '1') await MISJA.przygotujWyprawe(WYPRAWA); else if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
 }
 if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); const k = document.getElementById('komunikat'); k.textContent = e.message; k.hidden = false; });

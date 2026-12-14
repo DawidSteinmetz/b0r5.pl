@@ -3,7 +3,7 @@
 // Siatki liczy osobny wątek, najpierw dla wybranego stroju; dopóki ich nie ma (albo przeglądarka nie ma WebGL 2), kreator rysuje z plansz.
 const P = globalThis.POSTACIE, PROMIEN = 7.9, W = 168, GORA = 128, DOL = 34;      // promień czaszki i zapas płótna przy wzroście 96
 const rdzen = (n) => n.replace(/_(gora|dol)$/, '');
-let M = null, S = null, cv = null, watek = null; const zamowione = new Set(), skory = new Map();
+let duze = 0, M = null, S = null, cv = null, watek = null; const zamowione = new Set(), skory = new Map();
 
 export async function start(gotowe) {                    // gotowe(): wołane, gdy dojdzie nowa siatka
   zamowione.clear(); try {
@@ -23,6 +23,10 @@ const zHelmem = (stroj) => { const p = para(stroj); return !!(p && M.STROJE[p[0]
 export function gotowy(stroj) {
   const p = S && para(stroj); if (!p) return false; const brak = S.czesci(...p).filter((n) => !S.gotowa(n)), nowe = brak.filter((n) => !zamowione.has(n));
   if (nowe.length) { nowe.forEach((n) => zamowione.add(n)); watek.postMessage(nowe); } return !brak.length;
+}
+// Plecak (wyprawy): 0 albo rozmiar 1–3. Dopóki wątek liczy siatkę, postać jest bez niego.
+function plecakGotowy(stroj, r) {
+  const n = M.nazwaPlecaka(r, para(stroj)[0]); if (S.gotowa(n)) return r; if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([n]); } return 0;
 }
 // Barwa skóry z malowanej twarzy, dla strojów bez rękawic.
 function skoraGlowy(o) {
@@ -47,8 +51,11 @@ export const glowaGotowa = (o, stroj) => !!(stroj && zHelmem(stroj)) || !!glowa3
 // Rysuje postać: (x, y) stopy, h: wysokość stojącego w px. o: { z: poza z ruchPozy, kat, glowa, wariant, skora, t, widokGlowy,
 // gestosc: ile px ekranu ma jeden px rysunku (scena powiększona zoomem), żeby model był ostry, a nie rozciągnięty }.
 export function rysuj(g, x, y, h, stroj, o) {
-  const [gora, dol] = para(stroj), q0 = o.gestosc || 1, s = h / 96 * q0, w = Math.ceil(W * s), H = Math.ceil((GORA + DOL) * s), sy = Math.round(GORA * s), helm = zHelmem(stroj); if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
-  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
+  const [gora, dol] = para(stroj), q0 = o.gestosc || 1, s = h / 96 * q0, w = Math.ceil(W * s), H = Math.ceil((GORA + DOL) * s), sy = Math.round(GORA * s), helm = zHelmem(stroj), tu = performance.now();
+  // Duże płótno (portret, postać w ekwipunku) kopiuje się w całości przy każdej postaci na scenie, więc po użyciu wraca do zwykłej wielkości.
+  if (w > 900 || H > 900) duze = tu; else if (cv.width * cv.height > 820000 && tu - duze > 2000) { cv.width = cv.height = 900; }
+  if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
+  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, plecak: o.plecak ? plecakGotowy(stroj, o.plecak) : 0, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
   if (helm) { S.postac([0, 0, w, H], a); kopia(); return; }
   if (gl3) { S.postac([0, 0, w, H], { ...a, glowa3d: gl3 }); kopia(); return; }
   const glowa = (bezSzyi) => {                           // zastępczo głowa malowana, ma 8 kierunków: przy obrocie nowy widok przenika się ze starym

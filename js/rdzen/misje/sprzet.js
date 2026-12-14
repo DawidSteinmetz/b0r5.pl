@@ -20,6 +20,7 @@ globalThis.SPRZET = (() => {
   const pasuje = (urz, m) => czyMag(m) && !!opis(urz).mag && m.t.startsWith(opis(urz).mag);
   const wagaRzeczy = (q) => opis(q).waga + (q.mag ? opis(q.mag).waga : 0);
   const waga = (p) => p.rzeczy.reduce((s, q) => s + wagaRzeczy(q), 0) + p.krysztaly.length * WAGI.krysztal + ['skoraD', 'skoraR', 'plyty', 'medpakiety'].reduce((s, k) => s + p[k] * WAGI[k], 0);
+  const plecak = (p) => { const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)); return w < 6 ? 1 : w < 16 ? 2 : 3; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku
   const udzwig = (p) => 35 + 3 * (p.cechy.krzepa - 2);
   const tempo = (p) => 1 - 0.45 * Math.max(0, Math.min(1, (waga(p) - LEKKO) / (udzwig(p) - LEKKO)));      // do 15 kg bez skutków
   const energia = (m) => (m.s ? Math.min(opis(m).poj, m.e + opis(m).poj * (Date.now() - m.od) / 3.6e6 / opis(m).h) : m.e);      // w stojaku rośnie
@@ -64,5 +65,5 @@ globalThis.SPRZET = (() => {
   // Ładowarka słoneczna pracuje w dzień pod gołym niebem, z magazynkiem w środku.
   function ladujSloncem(p, dt, slonce) { const q = rodzaj(p, 'ladowarka'); if (!q?.mag || slonce <= 0) return; const m = q.mag, n = Math.min(opis(m).poj, m.e + opis(m).poj * slonce * dt / 3600 / SLONCE_H); if (Math.floor(n) !== Math.floor(m.e)) ZAPIS.energia(m); m.e = n; }
 
-  return { RZECZY, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem };
+  return { RZECZY, WAGI, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, plecak, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem };
 })();

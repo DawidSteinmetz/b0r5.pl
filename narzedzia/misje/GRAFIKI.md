@@ -4,6 +4,8 @@ Gotowy obraz trafia do `assets/misje/`, gra bierze go sama. Dopóki pliku nie ma
 
 ## 1. Statek kuriera: `assets/misje/statek_kuriera.webp`
 
+Na planecie statek jest teraz modelem 3D (`js/rdzen/misje/statek3d.js`); ten obraz zostaje w oknie kuriera.
+
 Typ: **G9 Rigger** (Corellian Engineering Corporation), ten sam co *Twilight* z Wojen Klonów:
 https://starwars.fandom.com/wiki/Twilight. 34,1 m długości, hipernapęd klasy 3, ładownia 70 t, mała izba medyczna, 2 osoby załogi
 i 6 pasażerów. Kurier ma własny egzemplarz, nie *Twilight*.

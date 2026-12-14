@@ -115,15 +115,15 @@ void main() {
   }
 
   // ---------- Obrazy ruchome: rysowane co klatkę na płótno PL ----------
-  const PL = document.createElement('canvas'); PL.width = 2048; PL.height = 1024; const gp = PL.getContext('2d'), plT = tekstura(2048, 1024, false), plB = gl.createBuffer(), plV = vaoObr(plB); let nPl = 0;
+  const PL = document.createElement('canvas'); PL.width = 2048; PL.height = 2048; const gp = PL.getContext('2d'), plT = tekstura(2048, 2048, false), plB = gl.createBuffer(), plV = vaoObr(plB); let nPl = 0;
   function ruchome(lista, kx, ky, zk) {
-    gp.setTransform(1, 0, 0, 1, 0, 0); gp.clearRect(0, 0, 2048, 1024); let x = 0, y = 0, hp = 0; const D = [];
+    gp.setTransform(1, 0, 0, 1, 0, 0); gp.clearRect(0, 0, 2048, 2048); let x = 0, y = 0, hp = 0; const D = [];
     for (const o of lista) {
-      if (!o.m) continue; const duzy = o === ladownik, pw = Math.ceil((duzy ? 620 : 190) * zk), ph = Math.ceil((duzy ? 470 : 190) * zk), ax = duzy ? 0.55 : 0.5, ay = duzy ? 0.8 : 0.74; if (x + pw > 2048) { x = 0; y += hp; hp = 0; } if (y + ph > 1024) break;
+      if (!o.m) continue; const duzy = o === ladownik, pw = Math.ceil((duzy ? 1140 : 190) * zk), ph = Math.ceil((duzy ? 740 : 190) * zk), ax = duzy ? 0.45 : 0.5, ay = duzy ? 0.58 : 0.74; if (x + pw > 2048) { x = 0; y += hp; hp = 0; } if (y + ph > 2048) break;
       const [a, b] = iso(o.x, o.y, Math.max(0, o.h)), sx = a - kx + W / 2, sy = b - ky + H / 2; if (sx < -360 || sx > W + 360 || sy < -140 || sy > H + 360) continue;
       gp.save(); gp.beginPath(); gp.rect(x, y, pw, ph); gp.clip(); gp.setTransform(zk, 0, 0, zk, x + pw * ax - sx * zk, y + ph * ay - sy * zk); if (!duzy) { gp.fillStyle = 'rgba(6,8,6,.3)'; for (const r of [13, 9, 5]) { gp.beginPath(); gp.ellipse(sx, sy, r, r * 0.45, 0, 0, 7); gp.fill(); } }      // styk z ziemią: nogi są cieńsze niż punkt mapy cieni
       o.m(gp, sx, sy, o); gp.restore();
-      D.push(o.x - kamera.x, o.y - kamera.y, Math.max(0, o.h), pw / zk, ph / zk, ax, ay, x / 2048, y / 1024, (x + pw) / 2048, (y + ph) / 1024, 1, 1, 1, 0); x += pw; hp = Math.max(hp, ph);
+      D.push(o.x - kamera.x, o.y - kamera.y, Math.max(0, o.h), pw / zk, ph / zk, ax, ay, x / 2048, y / 2048, (x + pw) / 2048, (y + ph) / 2048, 1, 1, 1, 0); x += pw; hp = Math.max(hp, ph);
     }
     nPl = D.length / 15; gl.bindTexture(gl.TEXTURE_2D, plT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, PL); gl.bindBuffer(gl.ARRAY_BUFFER, plB); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(D), gl.DYNAMIC_DRAW);
   }

@@ -343,3 +343,21 @@ Pełny skan sprawdza do 170 miejsc na lądzie i pokazuje do 10 skupisk kryształ
 
 Barwy terenu: `udzialyBiomow`, `barwaZUdzialow`, `biomZUdzialow` i `odcienTerenu` w `js/rdzen/planety/teren.js`. `biom()` zostaje twardą zasadą gry, a wygląd bierze
 miękkie udziały z postrzępionym brzegiem. Te same wzory mają teren, holomapa, zdjęcie z lotu i kula planety. Podgląd granic: `narzedzia/misje/probka_biomow.js`.
+
+## 18. Statek 3D, wchodzenie i wychodzenie
+
+`statek3d.js`: model kuriera z wypukłych brył, 33 m długości (12 osób i pilot), rysowany jako obraz pod bieżący kąt i światło. Kolizje liczy ten sam
+model: nie da się wejść w kadłub, a pod skrzydłem można przejść. `poklad.js`: do środka wchodzi się tylko od tyłu, po trapie, i dopiero wtedy otwiera
+się okno statku. Przy wychodzeniu najpierw schodzą szturmowcy, potem dowódca; przy wchodzeniu dowódca idzie przodem. Plecak na postaci ma trzy
+rozmiary zależne od wagi ładunku bez broni w ręku (`SPRZET.plecak`).
+
+## 19. Czas i wielkość planet
+
+Na wyprawie czas płynie 1:1 (`dobaS()` w prototypie planety): doba 24 h trwa 24 prawdziwe godziny, więc ranek nie przechodzi w południe w kilkanaście minut.
+Przyspieszony zegar (godzina w minutę) został tylko w demo Desantu i edytorze. Obwód planety wynika z jej średnicy (`P.pelna`), bez pomniejszania.
+
+## 20. „Leć do mnie” i przejmowanie ładunku
+
+„Leć do mnie” (klawisz L): kurier przylatuje i ląduje jak najbliżej gracza. Funkcję premium zaznacza MG przy koncie (tabela `wyprawy_premium`, SQL 077),
+serwer sprawdza ją przy zdarzeniu `przylec`. Przejmowanie ładunku (`ladunek.js`): na wyprawie z eskortą szturmowców gracz jest ich przełożonym, więc
+w ekwipunku ma „Przejmijcie mój ładunek” i zakładkę „Eskorta”. Szturmowiec musi stać obok i ma własny udźwig.

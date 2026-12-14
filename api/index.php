@@ -11,6 +11,44 @@ const FRAKCJE = ['Rebelia', 'Imperium', 'Syndykat'];
 const STRAZNIK = "<?php http_response_code(404); exit; ?>\n";
 const DZIENNIK_BLEDOW = __DIR__ . '/dane/bledy.log';
 
+// POMIAR (Server-Timing): ile trwa każdy etap zapytania i ile razy czytano dokumenty — widać w narzędziach
+// przeglądarki i w narzedzia/obciazenie/pomiar.sh. pomiar('etap') zapisuje czas od poprzedniego znacznika.
+function pomiar(string $etap): void
+{
+    $teraz = microtime(true);
+    $GLOBALS['pomiar_etapy'][$etap] = ($GLOBALS['pomiar_etapy'][$etap] ?? 0) + ($teraz - ($GLOBALS['pomiar_ostatni'] ?? (float) $_SERVER['REQUEST_TIME_FLOAT']));
+    $GLOBALS['pomiar_ostatni'] = $teraz;
+}
+function pomiar_licz(string $co): void
+{
+    $GLOBALS['pomiar_liczniki'][$co] = ($GLOBALS['pomiar_liczniki'][$co] ?? 0) + 1;
+}
+function pomiar_naglowek(): string
+{
+    $czesci = [];
+    foreach ($GLOBALS['pomiar_etapy'] ?? [] as $etap => $s) $czesci[] = $etap . ';dur=' . round($s * 1000, 1);
+    $czesci[] = 'razem;dur=' . round((microtime(true) - (float) $_SERVER['REQUEST_TIME_FLOAT']) * 1000, 1);
+    $l = $GLOBALS['pomiar_liczniki'] ?? [];
+    // OPcache: „wl+” = włączony i ten plik jest w pamięci, „wl-” = włączony, ale pliku brak, „wyl” = wyłączony,
+    // „brak” = rozszerzenie niezaładowane. Bez niego każde zapytanie kompiluje ~1,8 MB kodu API od nowa.
+    $oc = !extension_loaded('Zend OPcache') ? 'brak' : (!ini_get('opcache.enable') ? 'wyl'
+        : ((function_exists('opcache_is_script_cached') && @opcache_is_script_cached(__FILE__)) ? 'wl+' : 'wl-'));
+    // Diagnostyka 7|12|16 (PHP jako moduł Apache, OPcache „wl-”): czy pamięć OPcache jest pełna, czy status jest
+    // zablokowany przez hosting (restrict_api) i jak sprawdza zmiany plików. Do skrócenia po diagnozie.
+    $st = function_exists('opcache_get_status') ? @opcache_get_status(false) : null;
+    if (is_array($st)) {
+        $s = $st['opcache_statistics'] ?? [];
+        $oc .= ' skrypty=' . ($s['num_cached_scripts'] ?? '?') . ' pelna=' . (empty($st['cache_full']) ? 0 : 1)
+            . ' wolneMB=' . round(($st['memory_usage']['free_memory'] ?? 0) / 1048576) . ' traf%=' . round((float) ($s['opcache_hit_rate'] ?? -1));
+    } else $oc .= ' status=zablokowany';
+    foreach (['validate_timestamps' => 'ts', 'revalidate_freq' => 'freq', 'memory_consumption' => 'pamMB', 'max_accelerated_files' => 'plikow', 'file_cache_only' => 'tylko_plik'] as $k => $n) {
+        $oc .= ' ' . $n . '=' . preg_replace('/[^0-9a-z]/i', '', (string) ini_get('opcache.' . $k));
+    }
+    $czesci[] = 'opcache;desc="' . $oc . ' ' . PHP_SAPI . '"';
+    if ($l) $czesci[] = 'liczniki;desc="' . implode(' ', array_map(fn($k, $v) => preg_replace('/[^a-z0-9_]/i', '_', (string) $k) . '=' . $v, array_keys($l), $l)) . '"';
+    return implode(', ', $czesci);
+}
+
 // DZIENNIK BŁĘDÓW: ostrzeżenia i błędy PHP nie trafiają do odpowiedzi (psułyby JSON i tablet widziałby
 // „Węzeł holonetu nie odpowiada”), tylko do api/dane/bledy.log (katalog zablokowany dla przeglądarki).
 // MG widzi ostatnie wpisy w zakładce Czas. Gracz dostaje komunikat w języku świata.
@@ -49,47 +87,49 @@ require_once __DIR__ . '/polaczenie.php';
 require_once __DIR__ . '/dane_sql.php';
 
 date_default_timezone_set('Europe/Warsaw');
-require __DIR__ . '/widocznosc.php';
-require __DIR__ . '/bank.php';
-require __DIR__ . '/firmy.php';
-require __DIR__ . '/handel.php';
-require __DIR__ . '/komorka.php';
-require __DIR__ . '/agencja.php';
-require __DIR__ . '/kanaly.php';
-require __DIR__ . '/sceny.php';
-require __DIR__ . '/karty.php';
-require __DIR__ . '/ruch.php';
-require __DIR__ . '/floty.php';
-require __DIR__ . '/patrol.php';
-require __DIR__ . '/klucze.php';
-require __DIR__ . '/poklad.php';
-require __DIR__ . '/wydarzenia.php';
-require __DIR__ . '/gielda.php';
-require __DIR__ . '/archiwum_cen.php';
-require __DIR__ . '/czas.php';
-require __DIR__ . '/radar.php';
-require __DIR__ . '/doki.php';
-require __DIR__ . '/atmosfera.php';
-require __DIR__ . '/gospodarka.php';
-require __DIR__ . '/astro.php';
-require __DIR__ . '/gwiazdy.php';
-require __DIR__ . '/bitwa.php';
-require __DIR__ . '/ai.php';
-require __DIR__ . '/sledztwa.php';
-require __DIR__ . '/publiczne.php';
-require __DIR__ . '/instancje.php';
-require __DIR__ . '/ttd.php';
-require __DIR__ . '/wywiad.php';
-require __DIR__ . '/planety.php';
-require __DIR__ . '/nasluch.php';
-require __DIR__ . '/zaplecze.php';
-require __DIR__ . '/desant.php';
-require __DIR__ . '/lot_nad.php';
-require __DIR__ . '/ladowanie.php';
-require __DIR__ . '/kokpit.php';
-require __DIR__ . '/kreator.php';
-require __DIR__ . '/wyprawy.php';
-require __DIR__ . '/ciala_wyglad.php';
+require __DIR__ . '/widocznosc.php'; pomiar('m_widocznosc');
+require __DIR__ . '/bank.php'; pomiar('m_bank');
+require __DIR__ . '/firmy.php'; pomiar('m_firmy');
+require __DIR__ . '/handel.php'; pomiar('m_handel');
+require __DIR__ . '/komorka.php'; pomiar('m_komorka');
+require __DIR__ . '/agencja.php'; pomiar('m_agencja');
+require __DIR__ . '/kanaly.php'; pomiar('m_kanaly');
+require __DIR__ . '/sceny.php'; pomiar('m_sceny');
+require __DIR__ . '/karty.php'; pomiar('m_karty');
+require __DIR__ . '/ruch.php'; pomiar('m_ruch');
+require __DIR__ . '/floty.php'; pomiar('m_floty');
+require __DIR__ . '/patrol.php'; pomiar('m_patrol');
+require __DIR__ . '/klucze.php'; pomiar('m_klucze');
+require __DIR__ . '/poklad.php'; pomiar('m_poklad');
+require __DIR__ . '/wydarzenia.php'; pomiar('m_wydarzenia');
+require __DIR__ . '/gielda.php'; pomiar('m_gielda');
+require __DIR__ . '/archiwum_cen.php'; pomiar('m_archiwum_cen');
+require __DIR__ . '/czas.php'; pomiar('m_czas');
+require __DIR__ . '/radar.php'; pomiar('m_radar');
+require __DIR__ . '/doki.php'; pomiar('m_doki');
+require __DIR__ . '/atmosfera.php'; pomiar('m_atmosfera');
+require __DIR__ . '/gospodarka.php'; pomiar('m_gospodarka');
+require __DIR__ . '/astro.php'; pomiar('m_astro');
+require __DIR__ . '/gwiazdy.php'; pomiar('m_gwiazdy');
+require __DIR__ . '/bitwa.php'; pomiar('m_bitwa');
+require __DIR__ . '/ai.php'; pomiar('m_ai');
+require __DIR__ . '/sledztwa.php'; pomiar('m_sledztwa');
+require __DIR__ . '/publiczne.php'; pomiar('m_publiczne');
+require __DIR__ . '/limity.php'; pomiar('m_limity');
+require __DIR__ . '/instancje.php'; pomiar('m_instancje');
+require __DIR__ . '/ttd.php'; pomiar('m_ttd');
+require __DIR__ . '/wywiad.php'; pomiar('m_wywiad');
+require __DIR__ . '/planety.php'; pomiar('m_planety');
+require __DIR__ . '/nasluch.php'; pomiar('m_nasluch');
+require __DIR__ . '/zaplecze.php'; pomiar('m_zaplecze');
+require __DIR__ . '/desant.php'; pomiar('m_desant');
+require __DIR__ . '/lot_nad.php'; pomiar('m_lot_nad');
+require __DIR__ . '/ladowanie.php'; pomiar('m_ladowanie');
+require __DIR__ . '/kokpit.php'; pomiar('m_kokpit');
+require __DIR__ . '/kreator.php'; pomiar('m_kreator');
+require __DIR__ . '/wyprawy.php'; pomiar('m_wyprawy');
+require __DIR__ . '/ciala_wyglad.php'; pomiar('m_ciala_wyglad');
+pomiar('moduly');
 
 // api/cron.php wczytuje ten plik tylko po moduły i funkcje: bez sesji, nagłówków i obsługi akcji (zob. niżej).
 if (!defined('HOLOLINK_TRYB_CRON')) {
@@ -98,30 +138,97 @@ if (!defined('HOLOLINK_TRYB_CRON')) {
     session_start();
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
+    pomiar('sesja');
 }
 
 // ---------- narzędzia ----------
 
 function odpowiedz($dane, int $kod = 200): never
 {
-    if (function_exists('odpowiedz_bez_ukrytych_planet')) {
+    pomiar('akcja');
+    // Dane z odpowiedz_publiczna() są już przefiltrowane dla gościa — gościowi nie filtrujemy ich drugi raz.
+    $juzDlaGoscia = !empty($GLOBALS['przefiltrowane_dla_goscia']) && ja() === null;
+    if (!$juzDlaGoscia && function_exists('odpowiedz_bez_ukrytych_planet')) {
         $dane = odpowiedz_bez_ukrytych_planet($dane, ja());
     }
     if (function_exists('eote_odpowiedz_ksztaltuj')) $dane = eote_odpowiedz_ksztaltuj($dane);
+    pomiar('filtr');
     while (ob_get_level()) ob_end_clean(); // przypadkowe wyjście (ostrzeżenia) nie psuje JSON
     // Zegar świata dla przeglądarki (js/rdzen/narzedzia.js: ustawZegar): instancja;teraz_s;tempo (0 = pauza).
     try { $z = zegar_swiata(); } catch (Throwable $e) { $z = null; } // np. baza niedostępna — odpowiedź bez zegara
     // Świat, z którego jest ta odpowiedź: kod („gra” = gra właściwa) i nazwa (js/rdzen/api.js, ustawSwiat).
     if (!headers_sent()) header('X-Swiat: ' . (instancja_kod() ?? 'gra') . ';' . rawurlencode(instancja_opis(instancja_kod())['nazwa']));
     if (!headers_sent() && $z) header('X-Zegar: ' . instancja_kod() . ';' . $z['teraz'] . ';' . zegar_tempo($z));
+    pomiar('zegar');
     $json = json_encode($dane, JSON_UNESCAPED_UNICODE);
     if ($json === false) {   // np. NAN/INF albo zły UTF-8: bez tego przeglądarka dostaje pustą odpowiedź, a dziennik nic
         dziennik_bledow('json_encode: ' . json_last_error_msg());
         $json = json_encode($dane, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     }
+    pomiar('json');
+    if (!headers_sent()) header('Server-Timing: ' . pomiar_naglowek());
     http_response_code($kod);
     echo $json;
     exit;
+}
+
+// Wspólna pamięć ciężkich odpowiedzi publicznych (dla każdego gościa takich samych, np. mapa i panel publiczny).
+// Test obciążenia 6|12|16: publiczny_panel liczył się 7–8 s, a dwa naraz już kolejkowały się po 10–14 s, więc kilku
+// gości z otwartą mapą zajmowało wszystkie procesy PHP hostingu. Teraz wynik (już po filtrze ukrytych planet dla
+// gościa) leży w api/dane/pamiec/ przez $ttl sekund prawdziwego czasu. Liczy go jedno żądanie naraz: pozostałe
+// dostają w tym czasie poprzednią wersję, a gdy jej jeszcze nie ma — czekają na zamek zamiast liczyć to samo.
+// Po wygaśnięciu pierwszy pytający też dostaje poprzednią wersję, a nową liczy po wysłaniu odpowiedzi (PHP-FPM).
+// Zalogowany dostaje te same dane, ale odpowiedz() filtruje je jeszcze według jego widoczności.
+function odpowiedz_publiczna(string $klucz, int $ttl, callable $licz, array $doklej = []): never
+{
+    $kat = DANE . '/pamiec';
+    if (!is_dir($kat)) @mkdir($kat, 0775, true);
+    $plik = $kat . '/' . preg_replace('/[^a-z0-9_]/', '_', strtolower((instancja_kod() ?? 'gra') . '_' . $klucz)) . '.php';
+    $czytaj = function () use ($plik, $ttl): ?array {
+        $t = @file_get_contents($plik);
+        if ($t === false || !str_starts_with($t, STRAZNIK)) return null;
+        $v = json_decode(substr($t, strlen(STRAZNIK)), true);
+        if (!is_array($v) || !isset($v['t']) || !is_array($v['d'] ?? null)) return null;
+        $v['swieze'] = time() - (int) $v['t'] < $ttl;
+        return $v;
+    };
+    $policz = fn(): array => function_exists('odpowiedz_bez_ukrytych_planet') ? (array) odpowiedz_bez_ukrytych_planet($licz(), null) : $licz();
+    $zapisz = function (array $dane) use ($plik): void {
+        $json = json_encode(['t' => time(), 'd' => $dane], JSON_UNESCAPED_UNICODE);
+        $tmp = $plik . '.' . getmypid() . '.tmp';
+        if ($json !== false && @file_put_contents($tmp, STRAZNIK . $json) !== false) @rename($tmp, $plik);
+        else @unlink($tmp);
+    };
+    $GLOBALS['przefiltrowane_dla_goscia'] = true;
+    $wpis = $czytaj();
+    if ($wpis && $wpis['swieze']) { pomiar_licz('pamiec_trafiona'); odpowiedz($wpis['d'] + $doklej); }
+    $zamek = @fopen($plik . '.zamek', 'c');
+    if (!$zamek) odpowiedz($policz() + $doklej); // bez zapisu w api/dane — liczymy jak dawniej, bez pamięci
+    if (!flock($zamek, LOCK_EX | LOCK_NB)) {
+        // Ktoś właśnie liczy nową wersję: wystarczy poprzednia. Bez niej (pierwsze liczenie) czekamy na jego wynik.
+        if ($wpis) { fclose($zamek); pomiar_licz('pamiec_stara'); odpowiedz($wpis['d'] + $doklej); }
+        flock($zamek, LOCK_EX);
+    }
+    $swiezy = $czytaj(); // mógł go właśnie zapisać ten, na kogo czekaliśmy
+    if ($swiezy && $swiezy['swieze']) { flock($zamek, LOCK_UN); fclose($zamek); odpowiedz($swiezy['d'] + $doklej); }
+    if ($wpis && function_exists('fastcgi_finish_request')) {
+        // Wygasła, ale jest poprzednia wersja: gracz dostaje ją od razu, a nową liczymy już po wysłaniu odpowiedzi
+        // (nikt nie czeka 8 s na przeliczenie panelu). Sesję zamykamy, żeby nie blokowała jego kolejnych zapytań.
+        register_shutdown_function(function () use ($zamek, $policz, $zapisz): void {
+            ignore_user_abort(true);
+            if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+            fastcgi_finish_request();
+            try { $zapisz($policz()); }
+            catch (Throwable $e) { dziennik_bledow('pamięć publiczna: ' . get_class($e) . ': ' . $e->getMessage()); }
+            finally { flock($zamek, LOCK_UN); fclose($zamek); }
+        });
+        pomiar_licz('pamiec_w_tle');
+        odpowiedz($wpis['d'] + $doklej);
+    }
+    try { $dane = $policz(); $zapisz($dane); }
+    finally { flock($zamek, LOCK_UN); fclose($zamek); }
+    pomiar_licz('pamiec_policzona');
+    odpowiedz($dane + $doklej);
 }
 
 // Błąd gry rzucany zamiast odpowiedzi, gdy kod działa w tle (np. patrol wydaje rozkaz w cudzym żądaniu: patrol_jako).
@@ -196,7 +303,9 @@ function id(): string
 
 function uzytkownicy(): array
 {
-    return wczytaj('uzytkownicy');
+    // Raz na zapytanie: ja() woła to 3–5 razy (pomiar 7|12|16), a każde wczytanie to zapytanie SQL i dekodowanie
+    // całego dokumentu kont. zmien('uzytkownicy') czyści tę pamięć, więc zapis w tym samym zapytaniu jest widoczny.
+    return $GLOBALS['uzytkownicy_pamiec'] ??= wczytaj('uzytkownicy');
 }
 
 function bez_hasla(array $u): array
@@ -247,6 +356,7 @@ function gotowosc_gracza(array $u): array
 
 function ja(): ?array
 {
+    pomiar_licz('ja');
     // Działanie w imieniu innego konta (patrol w tle: rozkaz z uprawnieniami i widocznością kapitana).
     if (array_key_exists('ja_zastepcze', $GLOBALS) && is_array($GLOBALS['ja_zastepcze'])) return $GLOBALS['ja_zastepcze'];
     $uid = $_SESSION['uid'] ?? null;
@@ -341,6 +451,9 @@ $swiatStrony = (string) ($_SERVER['HTTP_X_SWIAT'] ?? '');
 if ($post && $swiatStrony !== '' && $swiatStrony !== (instancja_kod() ?? 'gra') && !in_array($akcja, ['instancja_wybierz', 'wyloguj'], true)) {
     blad('W innej karcie przeglądarki wybrano inny świat (teraz: ' . instancja_opis(instancja_kod())['nazwa'] . '). Nic nie zapisano. Odśwież stronę.', 409);
 }
+// Poziomy łącza (api/limity.php): gość i gracz mają limit zapytań na minutę, premium i MG — bez limitu.
+lacze_pilnuj($akcja);
+pomiar('lacze');
 obsluz_instancje($akcja, $post);
 obsluz_wydarzenia($akcja, $post);
 obsluz_bank($akcja, $post);
@@ -408,90 +521,101 @@ switch ($akcja) {
         if ($post) blad('Zła metoda.', 405);
         // Publiczny wycinek: jawne układy, imperialne ISD z prawdziwym transponderem,
         // notowania bez portfeli/sald oraz wyłącznie modelowe, regularne linie dostaw.
-        $db = polaczenie_bazy();
-        $znane = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
-        $ph = implode(',', array_fill(0, count($znane), '?'));
-        $regiony = ['Głębokie Jądro','Światy Jądra','Kolonie','Wewnętrzne Rubieże','Obszar Ekspansji','Środkowe Rubieże','Zewnętrzne Rubieże','Przestrzeń Huttów','Nieznane Regiony','Dzika Przestrzeń'];
-        $planety = [];
-        // Gość widzi tylko kategorie o trybie „wszyscy” (warunek bez parametrów).
-        [$jawnaP] = planety_sql_warunek('p', null);
-        [$jawnaDest] = planety_sql_warunek('dest', null);
-        [$jawnaProd] = planety_sql_warunek('prod', null);
-        try {
-            $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p
-                WHERE $jawnaP AND (p.nazwa IN ($ph) OR EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1))
-                ORDER BY EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1) DESC, p.nazwa LIMIT 32");
-            $q->execute($znane);
-            $planety = array_map(fn($p) => ['nazwa'=>$p['nazwa'],'region'=>$regiony[(int)$p['region']] ?? '', 'x'=>(float)$p['x'],'y'=>(float)$p['y']], $q->fetchAll(PDO::FETCH_ASSOC));
-        } catch (Throwable $e) {
-            // Giełda nie jest wymagana do rejestru planet; awaryjnie podajemy znane, niezajęte planety.
-            $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p WHERE $jawnaP AND p.nazwa IN ($ph) ORDER BY p.nazwa");
-            $q->execute($znane);
-            $planety = array_map(fn($p) => ['nazwa'=>$p['nazwa'],'region'=>$regiony[(int)$p['region']] ?? '', 'x'=>(float)$p['x'],'y'=>(float)$p['y']], $q->fetchAll(PDO::FETCH_ASSOC));
-        }
-        $isd = [];
-        try {
-            $q = $db->query("SELECT o.nazwa,o.klasa,p.nazwa AS planeta FROM mapa_obiekty o JOIN mapa_planety p ON p.id=o.planeta_id
-                WHERE $jawnaP AND o.aktywny=1 AND o.typ IN ('statek','jednostka') AND (o.frakcja='Imperium' OR o.wlasciciel='Imperium')
-                  AND (o.klasa LIKE '%ISD%' OR o.nazwa LIKE '%ISD%') AND o.transponder_nazwa IS NULL
-                ORDER BY p.nazwa,o.nazwa LIMIT 40");
-            $isd = array_map(fn($o) => ['nazwa'=>$o['nazwa'],'klasa'=>$o['klasa'],'planeta'=>$o['planeta']], $q->fetchAll(PDO::FETCH_ASSOC));
-        } catch (Throwable $e) { /* starsza baza: brak publicznego rejestru ISD */ }
-        $gieldy = $notowania = [];
-        try {
-            $g = gielda_dla_widza(gielda_definicje(), null);
-            $historia = gielda_dociagnij();
-            $gieldy = array_map(fn($x) => ['id'=>$x['id'],'nazwa'=>$x['nazwa'],'planeta'=>$x['planeta']], $g['gieldy']);
-            $rynek = array_column($gieldy, null, 'id');
-            $licznikiRynkow = [];
-            foreach ($g['instrumenty'] as $i) {
-                if (empty($i['notowana']) || !isset($rynek[$i['gielda']]) || ($licznikiRynkow[$i['gielda']] ?? 0) >= 5) continue;
-                $licznikiRynkow[$i['gielda']] = ($licznikiRynkow[$i['gielda']] ?? 0) + 1;
-                $c = $historia[$i['symbol']]['c'] ?? [(float)$i['cena']];
-                $akt = (float)end($c); $pop = (float)($c[count($c)-2] ?? $akt);
-                $notowania[] = ['symbol'=>$i['symbol'],'nazwa'=>$i['nazwa'],'rodzaj'=>$i['rodzaj'],'planeta'=>$rynek[$i['gielda']]['planeta'],
-                    'kurs'=>$akt,'zmiana'=>$pop > 0 ? ($akt-$pop)/$pop*100 : 0,'jednostka'=>$i['jednostka']];
+        // Liczy się kilka sekund (giełda z historią kursów), więc wynik bierzemy ze wspólnej pamięci (5 min).
+        odpowiedz_publiczna('publiczny_panel', LACZE_PAMIEC_PUBLICZNA_S, function (): array {
+            $db = polaczenie_bazy();
+            $znane = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
+            $ph = implode(',', array_fill(0, count($znane), '?'));
+            $regiony = ['Głębokie Jądro','Światy Jądra','Kolonie','Wewnętrzne Rubieże','Obszar Ekspansji','Środkowe Rubieże','Zewnętrzne Rubieże','Przestrzeń Huttów','Nieznane Regiony','Dzika Przestrzeń'];
+            $planety = [];
+            // Gość widzi tylko kategorie o trybie „wszyscy” (warunek bez parametrów).
+            [$jawnaP] = planety_sql_warunek('p', null);
+            [$jawnaDest] = planety_sql_warunek('dest', null);
+            [$jawnaProd] = planety_sql_warunek('prod', null);
+            try {
+                $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p
+                    WHERE $jawnaP AND (p.nazwa IN ($ph) OR EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1))
+                    ORDER BY EXISTS (SELECT 1 FROM gielde ge WHERE ge.planeta_id=p.id AND ge.aktywna=1) DESC, p.nazwa LIMIT 32");
+                $q->execute($znane);
+                $planety = array_map(fn($p) => ['nazwa'=>$p['nazwa'],'region'=>$regiony[(int)$p['region']] ?? '', 'x'=>(float)$p['x'],'y'=>(float)$p['y']], $q->fetchAll(PDO::FETCH_ASSOC));
+            } catch (Throwable $e) {
+                // Giełda nie jest wymagana do rejestru planet; awaryjnie podajemy znane, niezajęte planety.
+                $q = $db->prepare("SELECT p.nazwa,p.region,p.x,p.y FROM mapa_planety p WHERE $jawnaP AND p.nazwa IN ($ph) ORDER BY p.nazwa");
+                $q->execute($znane);
+                $planety = array_map(fn($p) => ['nazwa'=>$p['nazwa'],'region'=>$regiony[(int)$p['region']] ?? '', 'x'=>(float)$p['x'],'y'=>(float)$p['y']], $q->fetchAll(PDO::FETCH_ASSOC));
             }
-            usort($notowania, fn($a,$b) => strcasecmp($a['planeta'],$b['planeta']) ?: strcasecmp($a['nazwa'],$b['nazwa']));
-            $notowania = array_slice($notowania, 0, 36);
-        } catch (Throwable $e) { $gieldy = $notowania = []; }
-        $kontrakty = [];
-        $trasyPubliczne = [];
-        try {
-            $q = $db->query("SELECT dest.nazwa AS planeta,o.nazwa AS odbiorca,l.producent,t.nazwa AS towar,l.ladownosc_t,l.odstep_s,l.klasa,
-                    dest.x AS x1,dest.y AS y1,prod.x AS x2,prod.y AS y2
-                FROM gosp_linie l JOIN gosp_obiekty o ON o.id=l.obiekt_id JOIN gosp_towary t ON t.kod=l.towar
-                JOIN mapa_planety dest ON LOWER(dest.nazwa)=LOWER(o.planeta) JOIN gielde ge ON ge.planeta_id=dest.id AND ge.aktywna=1
-                JOIN mapa_planety prod ON LOWER(prod.nazwa)=LOWER(l.producent)
-                WHERE $jawnaDest AND $jawnaProd
-                ORDER BY dest.nazwa,l.t_doba DESC LIMIT 48");
-            $wiersze = $q->fetchAll(PDO::FETCH_ASSOC);
-            $kontrakty = array_map(fn($x) => ['planeta'=>$x['planeta'],'odbiorca'=>$x['odbiorca'],'producent'=>$x['producent'],'towar'=>$x['towar'],
-                'ladownosc_t'=>(int)$x['ladownosc_t'],'odstep_h'=>round((int)$x['odstep_s']/3600,1),'klasa'=>$x['klasa']], $wiersze);
-            $trasyPubliczne = array_map(fn($x) => ['planeta'=>$x['planeta'],'producent'=>$x['producent'],'towar'=>$x['towar'],
-                'odbiorca'=>$x['odbiorca'],'ladownosc_t'=>(float)$x['ladownosc_t'],'odstep_h'=>round((int)$x['odstep_s']/3600,1),'klasa'=>$x['klasa'],
-                'x1'=>(float)$x['x1'],'y1'=>(float)$x['y1'],'x2'=>(float)$x['x2'],'y2'=>(float)$x['y2']], $wiersze);
-        } catch (Throwable $e) { /* giełda bez uruchomionej gospodarki */ }
-        odpowiedz(['planety'=>$planety,'isd'=>$isd,'gieldy'=>$gieldy,'notowania'=>$notowania,'kontrakty'=>$kontrakty,'trasy'=>$trasyPubliczne,'czas'=>czas_teraz()]);
+            $isd = [];
+            try {
+                $q = $db->query("SELECT o.nazwa,o.klasa,p.nazwa AS planeta FROM mapa_obiekty o JOIN mapa_planety p ON p.id=o.planeta_id
+                    WHERE $jawnaP AND o.aktywny=1 AND o.typ IN ('statek','jednostka') AND (o.frakcja='Imperium' OR o.wlasciciel='Imperium')
+                      AND (o.klasa LIKE '%ISD%' OR o.nazwa LIKE '%ISD%') AND o.transponder_nazwa IS NULL
+                    ORDER BY p.nazwa,o.nazwa LIMIT 40");
+                $isd = array_map(fn($o) => ['nazwa'=>$o['nazwa'],'klasa'=>$o['klasa'],'planeta'=>$o['planeta']], $q->fetchAll(PDO::FETCH_ASSOC));
+            } catch (Throwable $e) { /* starsza baza: brak publicznego rejestru ISD */ }
+            $gieldy = $notowania = [];
+            try {
+                $g = gielda_dla_widza(gielda_definicje(), null);
+                $historia = gielda_dociagnij();
+                $gieldy = array_map(fn($x) => ['id'=>$x['id'],'nazwa'=>$x['nazwa'],'planeta'=>$x['planeta']], $g['gieldy']);
+                $rynek = array_column($gieldy, null, 'id');
+                $licznikiRynkow = [];
+                foreach ($g['instrumenty'] as $i) {
+                    if (empty($i['notowana']) || !isset($rynek[$i['gielda']]) || ($licznikiRynkow[$i['gielda']] ?? 0) >= 5) continue;
+                    $licznikiRynkow[$i['gielda']] = ($licznikiRynkow[$i['gielda']] ?? 0) + 1;
+                    $c = $historia[$i['symbol']]['c'] ?? [(float)$i['cena']];
+                    $akt = (float)end($c); $pop = (float)($c[count($c)-2] ?? $akt);
+                    $notowania[] = ['symbol'=>$i['symbol'],'nazwa'=>$i['nazwa'],'rodzaj'=>$i['rodzaj'],'planeta'=>$rynek[$i['gielda']]['planeta'],
+                        'kurs'=>$akt,'zmiana'=>$pop > 0 ? ($akt-$pop)/$pop*100 : 0,'jednostka'=>$i['jednostka']];
+                }
+                usort($notowania, fn($a,$b) => strcasecmp($a['planeta'],$b['planeta']) ?: strcasecmp($a['nazwa'],$b['nazwa']));
+                $notowania = array_slice($notowania, 0, 36);
+            } catch (Throwable $e) { $gieldy = $notowania = []; }
+            $kontrakty = [];
+            $trasyPubliczne = [];
+            try {
+                $q = $db->query("SELECT dest.nazwa AS planeta,o.nazwa AS odbiorca,l.producent,t.nazwa AS towar,l.ladownosc_t,l.odstep_s,l.klasa,
+                        dest.x AS x1,dest.y AS y1,prod.x AS x2,prod.y AS y2
+                    FROM gosp_linie l JOIN gosp_obiekty o ON o.id=l.obiekt_id JOIN gosp_towary t ON t.kod=l.towar
+                    JOIN mapa_planety dest ON LOWER(dest.nazwa)=LOWER(o.planeta) JOIN gielde ge ON ge.planeta_id=dest.id AND ge.aktywna=1
+                    JOIN mapa_planety prod ON LOWER(prod.nazwa)=LOWER(l.producent)
+                    WHERE $jawnaDest AND $jawnaProd
+                    ORDER BY dest.nazwa,l.t_doba DESC LIMIT 48");
+                $wiersze = $q->fetchAll(PDO::FETCH_ASSOC);
+                $kontrakty = array_map(fn($x) => ['planeta'=>$x['planeta'],'odbiorca'=>$x['odbiorca'],'producent'=>$x['producent'],'towar'=>$x['towar'],
+                    'ladownosc_t'=>(int)$x['ladownosc_t'],'odstep_h'=>round((int)$x['odstep_s']/3600,1),'klasa'=>$x['klasa']], $wiersze);
+                $trasyPubliczne = array_map(fn($x) => ['planeta'=>$x['planeta'],'producent'=>$x['producent'],'towar'=>$x['towar'],
+                    'odbiorca'=>$x['odbiorca'],'ladownosc_t'=>(float)$x['ladownosc_t'],'odstep_h'=>round((int)$x['odstep_s']/3600,1),'klasa'=>$x['klasa'],
+                    'x1'=>(float)$x['x1'],'y1'=>(float)$x['y1'],'x2'=>(float)$x['x2'],'y2'=>(float)$x['y2']], $wiersze);
+            } catch (Throwable $e) { /* giełda bez uruchomionej gospodarki */ }
+            return ['planety'=>$planety,'isd'=>$isd,'gieldy'=>$gieldy,'notowania'=>$notowania,'kontrakty'=>$kontrakty,'trasy'=>$trasyPubliczne];
+        }, ['czas' => czas_teraz()]);
 
     case 'mapa_dane':
         $trybPubliczny = ($_GET['publiczny'] ?? '') === '1';
         $u = $trybPubliczny ? null : ja();
         // Gość widzi tylko układy jawne. Galaktyczne, niepowiązane trasy mogą zdradzać
         // położenie tajnych światów; publiczne kontrakty pobiera osobny, filtrowany feed.
-        if (!$u && !tabela_sql_dostepna('planety_gry') && !widocznosc_kategorie_dostepne()) {
-            $jawne = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
-            $ph = implode(',', array_fill(0, count($jawne), '?'));
-            $q = polaczenie_bazy()->prepare("SELECT nazwa,region,x,y,grawitacja,slonca,ksiezyce,doba,rok,srednica,typ_ciala FROM mapa_planety WHERE nazwa IN ($ph) ORDER BY id");
-            $q->execute($jawne);
-            odpowiedz(['planety' => $q->fetchAll(PDO::FETCH_NUM), 'szlaki' => []]);
-        }
+        // Gość: ta sama lista dla wszystkich (~290 KB, filtr ukrytych planet idzie po każdym polu) — ze wspólnej pamięci (5 min).
+        // Odkrycia i zmiany widoczności gość zobaczy więc najpóźniej po 5 minutach.
+        if (!$u) odpowiedz_publiczna('mapa_dane_gosc', LACZE_PAMIEC_PUBLICZNA_S, function (): array {
+            if (!tabela_sql_dostepna('planety_gry') && !widocznosc_kategorie_dostepne()) {
+                $jawne = ['Alderaan','Bespin','Corellia','Coruscant','Dantooine','Endor','Eriadu','Fondor','Hoth','Kashyyyk','Kuat','Mandalore','Mattri','Mon Cala','Naboo','Ord Mantell','Ryloth','Tatooine','Yavin'];
+                $ph = implode(',', array_fill(0, count($jawne), '?'));
+                $q = polaczenie_bazy()->prepare("SELECT nazwa,region,x,y,grawitacja,slonca,ksiezyce,doba,rok,srednica,typ_ciala FROM mapa_planety WHERE nazwa IN ($ph) ORDER BY id");
+                $q->execute($jawne);
+                return ['planety' => $q->fetchAll(PDO::FETCH_NUM), 'szlaki' => []];
+            }
+            [$warunek, $parametry] = planety_sql_warunek('p', null);
+            $q = polaczenie_bazy()->prepare("SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
+                FROM mapa_planety p WHERE $warunek ORDER BY " . planety_sql_poboczna('p') . ", p.id");
+            $q->execute($parametry);
+            return ['planety' => $q->fetchAll(PDO::FETCH_NUM), 'szlaki' => []];
+        });
         [$warunek, $parametry] = planety_sql_warunek('p', $u);
         $q = polaczenie_bazy()->prepare("SELECT p.nazwa,p.region,p.x,p.y,p.grawitacja,p.slonca,p.ksiezyce,p.doba,p.rok,p.srednica,p.typ_ciala
             FROM mapa_planety p WHERE $warunek ORDER BY " . planety_sql_poboczna('p') . ", p.id");
         $q->execute($parametry);
         $planety = $q->fetchAll(PDO::FETCH_NUM);
-        if (!$u) odpowiedz(['planety' => $planety, 'szlaki' => []]);
         $szlaki = polaczenie_bazy()->query('SELECT nazwa,waznosc,dlugosc,sciezki FROM mapa_szlaki ORDER BY id')->fetchAll();
         $szlaki = array_map(fn($s) => ['n' => $s['nazwa'], 'z' => (int) $s['waznosc'], 'dl' => (float) $s['dlugosc'], 'p' => json_decode($s['sciezki'], true)], $szlaki);
         odpowiedz(['planety' => $planety, 'szlaki' => $szlaki]);
@@ -808,6 +932,8 @@ switch ($akcja) {
             'ranga' => pole('ranga', 60),
             'poziom' => max(1, min(9, (int) ($w['poziom'] ?? 1))),
             'rola' => ($w['rola'] ?? '') === 'mg' ? 'mg' : 'gracz',
+            // Pełna prędkość łącza bez limitu zapytań (api/limity.php) — nadaje MG.
+            'premium' => !empty($w['premium']) && (string) $w['premium'] !== '0',
         ];
         if ($dane['login'] === '' || $dane['postac'] === '') blad('Login i postać są wymagane.');
         $klucz = (string) ($w['klucz'] ?? '');

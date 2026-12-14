@@ -7,3 +7,7 @@ RedirectMatch 404 /api/dane/
 <FilesMatch "\.sql$">
   Require all denied
 </FilesMatch>
+# Ustawienia PHP katalogu (OPcache) nie są zasobem publicznym.
+<Files ".user.ini">
+  Require all denied
+</Files>

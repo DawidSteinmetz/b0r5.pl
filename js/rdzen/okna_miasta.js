@@ -17,15 +17,17 @@ function szum(...klucze) {
 }
 const zakres = (los, a, b) => a + (b - a) * los;
 
-// Barwy świateł (r, g, b): ciepłe mieszkania, białe biura, niebieskawe ekrany, z rzadka zielonkawe lampy.
-const CIEPLE = ['255,204,128', '255,214,150', '255,190,112', '255,232,190'];
-const EKRAN = '150,196,255', ZIELONE = '196,255,206', BIURO = '226,236,255';
+// Barwa świateł (r, g, b): jedna, ciepła, dla wszystkich okien (decyzja autora, 8.12 — bez kolorowych lampek);
+// okna różnią się tylko jasnością (`moc`). Stare nazwy zostają, żeby szablony okien działały bez zmian.
+const SWIATLO = '255,204,140';
+const CIEPLE = [SWIATLO];
+const EKRAN = SWIATLO, ZIELONE = SWIATLO, BIURO = SWIATLO;
 
 // Szablon okna: przedziały [od, do] w godzinach doby (do > 24 = po północy), jasność, `pomija` — szansa, że tej doby
 // okno się nie zapali, `rozrzut` — o ile godzin przesuwa się co dobę, `wDzien` — szansa, że tej doby ktoś jest
 // w domu za dnia (krótkie, losowe światło między 8:00 a 16:00). Każde okno losuje typ osobno, więc nie ma
 // zapalonych całych pięter ani sekcji.
-function szablonOkna(f, kol, wiersz) {
+export function szablonOkna(f, kol, wiersz) {
   const l = (n) => szum(f, kol, wiersz, n);
   const typ = l(1);
   const kolor = l(8) < 0.14 ? EKRAN : l(8) < 0.18 ? ZIELONE : CIEPLE[Math.floor(l(9) * CIEPLE.length)];

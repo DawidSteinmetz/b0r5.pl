@@ -247,8 +247,13 @@ html.mapa-telefon #dok-tempo { display: none; } /* dok mapy na telefonie: sztywn
 .kafel-stopien { font: normal 1em Arial, sans-serif; }
 .kafel-lotu small { font-size: 11px; line-height: 1; color: var(--tekst-slaby); }
 .kafel-lotu small:empty { display: none; }
-.ikony-dolne > .kafel-lotu[data-pulpit-kafel] { flex: 0 0 116px; min-width: 0; padding: 8px 4px; gap: 3px; }
-.ikony-dolne > .kafel-lotu svg { width: 34px; height: 34px; }
+/* na dole: kwadrat jak ikony aplikacji (.ikona-aplikacji — mocniejszy selektor niż ogólny dla kafelków na dole, 220 px) */
+.ikony-dolne > .ikona-aplikacji.kafel-lotu[data-pulpit-kafel] { flex: 0 0 min(116px, calc(25% - 10px)); min-width: 0; padding: 8px 2px; gap: 4px; }
+.ikony-dolne > .kafel-lotu svg { width: 30px; height: 30px; }
+.ikony-dolne .kafel-lotu-liczba { font-size: 17px; }
+.ikony-dolne .kafel-lotu-liczba.dwie { font-size: 13px; }
+.ikony-dolne > .kafel-lotu small { font-size: 10px; }
+@media (max-width: 480px) { .ikony-dolne .kafel-lotu-liczba { font-size: 13px; } .ikony-dolne .kafel-lotu-liczba.dwie { font-size: 10px; } }
 .kafel-odliczanie { justify-content: center; gap: 8px; cursor: default; }
 /* Naprawy w stoczni: kafelki w tej samej siatce co aplikacje (opakowanie nie tworzy własnego pola siatki). */
 .kafle-napraw { display: contents; }

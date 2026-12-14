@@ -24,6 +24,7 @@ import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import { OBRAZ_MIASTA, rysujOknaMiasta } from './okna_miasta.js';
+import { widokZOknami } from './okna_widoku.js';
 import './planety/lot_nad.js';           // ustawia globalThis.LotNad
 
 export const TYPY_PLANET = {
@@ -65,9 +66,11 @@ const POWIERZCHNIE = {
 // `horyzont` — linia horyzontu, `skalaNocy` — ile pikseli obrazu nocnego przypada na piksel dziennego.
 const WIDOKI_MIEJSC = {
   'nar-shaddaa-kwartal-obserwacyjny': {
-    dzien: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-dzien.webp',
-    noc: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-noc.webp',
-    szer: 1376, wys: 761, horyzont: 252, skalaNocy: 1.008,
+    // Obraz z czerwonym niebem (#ff0000) i świecącymi oknami (`okna: true`): niebo staje się przezroczyste,
+    // a okna gasną i zapalają się według harmonogramu (js/rdzen/okna_widoku.js).
+    dzien: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-2-dzien.webp',
+    noc: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-2-noc.webp',
+    szer: 1688, wys: 932, horyzont: 236, skalaNocy: 1, okna: true,
   },
 };
 const CZAS_STARTU = 300000; // 5 min chmur, potem przejście w kosmos
@@ -1660,8 +1663,10 @@ export function utworzScene(canvas) {
     const wysSlonca = zCyklu ? polozenieNaNiebie(cykl, sw.szer, sw.dl, null, ts).wysokosc : { dzien: 40, zmierzch: -3.4 }[poraTeraz()] ?? -30;
     // 0 = dzień, 1 = noc; w zmierzchu (te same progi co w astro.js) obrazy płynnie przechodzą jeden w drugi.
     const ciemno = gladko(0.833, 6, -wysSlonca);
-    const obrazDnia = ciemno < 1 ? obrazWidoku(widok.dzien) : null;
-    const obrazNocy = ciemno > 0 ? obrazWidoku(widok.noc) : null;
+    // Widok z oknami: złożony z warstw (zgaszone okna + zapalone według harmonogramu); za dnia okna słabsze.
+    const zOknami = (plik, nocny) => { const img = obrazGrafiki(plik); return img ? widokZOknami(img, godzinaMiasta(), 0.6 + 0.4 * ciemno, t, nocny) : null; };
+    const obrazDnia = ciemno < 1 ? (widok.okna ? zOknami(widok.dzien, false) : obrazWidoku(widok.dzien)) : null;
+    const obrazNocy = ciemno > 0 ? (widok.okna ? zOknami(widok.noc, true) : obrazWidoku(widok.noc)) : null;
     if (!obrazDnia && !obrazNocy) return false;
 
     const kadr = kadrWidoku();

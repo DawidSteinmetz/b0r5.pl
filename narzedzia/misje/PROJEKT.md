@@ -332,4 +332,5 @@ Postać i awatar z `kreator_stan`, reszta zapisuje się w przeglądarce. Ziarno 
 
 Zastępcze: płaski teren z szumu zamiast silnika planet, sylwetki zwierząt, kryształy rysowane kodem, orbita jako okno, gotowi kompani.
 Jest też skradanie (C), lornetka jako przesunięty widok z góry (F), płyty i wyściółka z łupu oraz sterowanie dotykiem (bez lornetki).
-Brakuje: zapisu na serwerze, wspólnej gry, panoramy horyzontu, praktyki i sztuczek, dźwięku.
+Zapis na serwerze ma osobna, wcześniejsza wersja (etap 2): połączenie obu opisuje `PRZEKAZANIE.md`.
+Brakuje: wspólnej gry, panoramy horyzontu, praktyki i sztuczek, dźwięku.

@@ -13,7 +13,7 @@ globalThis.ZAPIS = (() => {
   function energieDoKolejki() { if (!s.energie.size) return; s.kolejka.push([++s.nr, 'energia', { e: [...s.energie.values()].map((m) => [m.r, Math.round(m.e * 1000) / 1000]) }]); s.energie.clear(); }
   function energia(m) { if (wlaczony()) s.energie.set(m.r, m); }
   function zdarzenie(typ, dane = {}) { if (!wlaczony()) return; energieDoKolejki(); s.kolejka.push([++s.nr, typ, dane]); zaraz(ZARAZ_MS); }
-  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: gracz.x, y: gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, zdarzenia: s.kolejka.slice(0, 100) });
+  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, zdarzenia: s.kolejka.slice(0, 100) });
   const odcisk = () => `${Math.round(gracz.x / 3)},${Math.round(gracz.y / 3)},${MISJA.stan.postac?.rany}`;
   async function wyslij() {
     if (!wlaczony() || s.leci) return; s.leci = true; let za = CO_S * 1000;
@@ -21,8 +21,9 @@ globalThis.ZAPIS = (() => {
       const o = odcisk(), d = await pytaj('wyprawa_zapis', cialo()); s.ost = o; s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
       if (d.odrzucone) { s.pelny = true; console.warn('Serwer pominął zdarzenia:', d.odrzucone); }
       const czysto = !s.kolejka.length && !s.energie.size;      // w drodze nic nie zostało, więc stan z serwera jest najnowszy
+      if (d.miejsce && czysto && !LOT.l.wl) MISJA.przenies(...d.miejsce);
       if (d.postac && czysto) { MISJA.przyjmijPostac(d.postac); if (s.pelny) { s.pelny = false; MISJA.zapis('Ktoś był szybszy. Ekwipunek wczytany z serwera.', 'zle'); } }
-      if (d.swiat && czysto) { s.w = d.swiat.w; MISJA.przyjmijSwiat(d.swiat); }
+      if (d.swiat && czysto && !LOT.l.wl) { s.w = d.swiat.w; MISJA.przyjmijSwiat(d.swiat); }
       if (s.kolejka.length || s.pelny) za = ZARAZ_MS;
     } catch (e) {
       if ([401, 403, 404, 409, 503].includes(e.kod)) { s.stop = true; MISJA.plansza('Zapis przerwany', `<p>${e.message}</p>`, '<button type="button" data-a="odNowa">Wczytaj od nowa</button>'); }

@@ -15,7 +15,7 @@ Niewypchnięta na GitHuba i niescalona z `main`. Projekt i ustalenia autora: `PR
 
 Zalecenie: zostawić etap 2 jako podstawę, przenieść do niego ulepszenia i dotyk (skradanie i lot już przeniesione) z `misje/misja.js`, potem usunąć `misje/`.
 
-Lot w etapie 2: `js/rdzen/misje/lot.js`, przycisk „Leć w inne miejsce” na statku. Tylko w demie. Na wspólną wyprawę trzeba jeszcze: zdarzenie `lot` w `api/wyprawy.php` (nowe `lad_x`, `lad_y`, z osobnym zapisem pierwszego lądowiska, bo od niego liczy się pierwsze złoże i puste pole 260 m: `stan.baza`), nowe miejsce statku w odpowiedzi dla reszty oraz decyzja autora, co z graczami, którzy zostali na ziemi.
+Lot w etapie 2: `js/rdzen/misje/lot.js`, przycisk „Leć w inne miejsce” na statku. Na wspólnej wyprawie: zdarzenia `lot` i `wezwij` w `api/wyprawy.php`, kolumny `stat_x`, `stat_y` (SQL 073); pierwsze lądowisko (`lad_x`, `stan.baza`) zostaje, bo od niego liczą się złoża. Decyzja autora: pełna dowolność; kto stoi przy statku (16 m), leci, a kto został, rozbija obóz (namiot, w lesie szałas) i jest „dzikusem”. PHP i SQL nieuruchomione. Obóz rysuje kod (`rysOboz`) do czasu obrazu od autora.
 Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 
 ## Zrobione i zamknięte
@@ -37,6 +37,7 @@ Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 ## Zasady pracy
 
 - Commit po każdej zmianie, push za zgodą. Każdą zmianę nałożyć też na `D:\b0rs.pl` (`git merge-file`, są tam cudze niezapisane zmiany: `gm/mg.js`, `js/system.js`, `sw.js`).
-- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-425`).
+- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-426`).
 - Ziarna, nazwy ani tajemnicy planety nie wpisywać do repozytorium, jest publiczne.
 - Próby: serwer „kreator” (port 8796) pokazuje pliki z `D:\b0rs.pl`, nie z worktree.
+- `api/schema.sql` nie zawiera jeszcze migracji 153: `zbuduj.pl` zatrzymuje się na luce przed 134 (brak 133 w gałęzi).

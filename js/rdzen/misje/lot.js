@@ -1,6 +1,6 @@
 // Lot statkiem kuriera między lądowiskami: start, przelot nad zdjęciem planety, wybór miejsca i lądowanie.
 // Statek leci za klawiszami WSAD albo za przytrzymaną myszą; prędkość rośnie z wysokością (kółko oddala).
-// Na razie tylko w demie: na wspólnej wyprawie przestawienie statku musi najpierw zapisać serwer (PROJEKT.md).
+// Na wspólnej wyprawie serwer dostaje zdarzenie „lot” po lądowaniu; w czasie lotu zapisuje się miejsce startu (dom).
 const LOT = (() => {
   const Q_LOT = 1.1, Q_GORA = 0.02, Q_DOL = 4, START_S = 3.2, LAD_S = 3, SZUKAJ = 160;      // q: piksele na metr
   const l = { wl: false, faza: '', t: 0, vx: 0, vy: 0, lewo: true, mysz: false, cel: null, zPanelu: 0 };
@@ -16,7 +16,7 @@ const LOT = (() => {
   }
   function start() {
     if (l.wl || !ladownik) return; rysPrawdziwy = ladownik.m; ladownik.m = nic;
-    Object.assign(l, { wl: true, faza: 'start', t: 0, vx: 0, vy: 0, mysz: false, cel: null, x0: gracz.x, y0: gracz.y, sx: ladownik.x, sy: ladownik.y }); podklad(); gracz.cel = null; klawisze.clear(); HORYZONT.lornetka(false);
+    Object.assign(l, { wl: true, faza: 'start', t: 0, vx: 0, vy: 0, mysz: false, cel: null, dom: [gracz.x, gracz.y], x0: gracz.x, y0: gracz.y, sx: ladownik.x, sy: ladownik.y }); podklad(); gracz.cel = null; klawisze.clear(); HORYZONT.lornetka(false);
     document.body.classList.add('lot'); widok.sledz = true; widok.tempo = 1.5; widok.cel = Q_LOT;
   }
   // Równe, suche miejsce pod całym kadłubem, najbliżej punktu (x, y).
@@ -58,5 +58,5 @@ const LOT = (() => {
     g.restore();
   }
   const misjaCien = () => MISJA.cienStatku();
-  return { l, start, laduj, krok, zoom, rysuj, rowno };
+  return { l, miejsce, start, laduj, krok, zoom, rysuj, rowno };
 })();

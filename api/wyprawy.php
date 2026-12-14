@@ -208,6 +208,9 @@ function wyprawa_postac_widok(array $p, array $R): array
         + ($p['x'] === null ? [] : ['mx' => (float) $p['x'], 'my' => (float) $p['y']]);
 }
 
+// Gdzie stoi statek: po pierwszym locie inaczej niż pierwsze lądowisko (migracja 153).
+function wyprawa_statek(array $w): array { return [(float) ($w['stat_x'] ?? $w['lad_x']), (float) ($w['stat_y'] ?? $w['lad_y'])]; }
+
 // Wspólny świat: ubytki złóż, ciała, szafki statku i załoga. Wysyłany przy wejściu i gdy zmienił się od ostatniego zapisu.
 function wyprawa_swiat(array $w, array $R): array
 {
@@ -223,7 +226,8 @@ function wyprawa_swiat(array $w, array $R): array
         if ($p['stan'] === 'martwa') $ciala[] = wyprawa_postac_widok($p, $R);
         else $ekipa[] = ['id' => (int) $p['id'], 'imie' => $p['imie'], 'kompan' => $p['login'] === null, 'karta' => $p['karta'], 'wyglad' => $p['wyglad']];
     }
-    return ['w' => (int) $w['zmiana'], 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa,
+    [$sx, $sy] = wyprawa_statek($w);
+    return ['w' => (int) $w['zmiana'], 'sx' => $sx, 'sy' => $sy, 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa,
         'szafki' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'szafka' || $r['miejsce'] === 'stojak'), 'ziemia' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'ziemia')];
 }
 
@@ -444,7 +448,8 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
     foreach (['x', 'y'] as $o) if (isset($d[$o]) && !is_numeric($d[$o])) return false;
     // Miejsce zdarzenia. Droga od ostatniego zapisu nie może być dłuższa, niż da się przebiec.
     if (isset($d['x'], $d['y']) && !($p['x'] !== null && hypot((float) $d['x'] - $p['x'], (float) $d['y'] - $p['y']) > $z['droga'])) { $p['x'] = (float) $d['x']; $p['y'] = (float) $d['y']; }
-    $statek = $p['x'] === null || hypot($p['x'] - (float) $w['lad_x'], $p['y'] - (float) $w['lad_y']) <= WYPRAWY_STATEK_M;
+    [$sx, $sy] = wyprawa_statek($w);
+    $statek = $p['x'] === null || hypot($p['x'] - $sx, $p['y'] - $sy) <= WYPRAWY_STATEK_M;
     $moja = fn(int $id): bool => isset($R[$id]) && $R[$id]['postac_id'] === $ja;
     // Przenosi rzecz razem z magazynkiem w środku.
     $przenies = function (int $id, string $miejsce, ?int $postac = null) use (&$R, &$z, $p): void {
@@ -550,6 +555,26 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
             if (!$k || !$statek || !wyprawa_z_torby($s, $k)) return false;
             $w['jedzenie'] = min(9999, $w['jedzenie'] + 2 * $k['j']); $w['zmiana']++;
             return true;
+        case 'lot':                                        // sx, sy: nowe miejsce statku; zostaje: kurier leci sam. Kto stoi przy statku, leci z nim
+        case 'wezwij':                                     // kurier przylatuje do obozu, chyba że ktoś inny jest właśnie przy statku
+            if (!is_numeric($d['sx'] ?? null) || !is_numeric($d['sy'] ?? null) || abs((float) $d['sx']) > 1e9 || abs((float) $d['sy']) > 1e9) return false;
+            $nx = (float) $d['sx']; $ny = (float) $d['sy'];
+            $przy = "wyprawa_id=? AND stan='zywa' AND login IS NOT NULL AND id<>? AND x IS NOT NULL AND ABS(x - ?) <= 16 AND ABS(y - ?) <= 16";
+            if ($typ === 'wezwij') {
+                if ($p['x'] === null || hypot($nx - $p['x'], $ny - $p['y']) > 400) return false;
+                $q = $db->prepare("SELECT 1 FROM wyprawy_postacie WHERE $przy LIMIT 1");
+                $q->execute([$w['id'], $ja, $sx, $sy]);
+                if ($q->fetchColumn()) return false;
+            } else {
+                if (!$statek) return false;
+                if (empty($d['zostaje'])) {
+                    $p['x'] = $nx + 8; $p['y'] = $ny + 11;
+                    $db->prepare("UPDATE wyprawy_postacie SET x=?, y=? WHERE $przy")->execute([$p['x'], $p['y'], $w['id'], $ja, $sx, $sy]);
+                }
+            }
+            $w['stat_x'] = $nx; $w['stat_y'] = $ny; $w['zmiana']++;
+            $db->prepare('UPDATE wyprawy SET stat_x=?, stat_y=? WHERE id=?')->execute([$nx, $ny, $w['id']]);
+            return true;
         case 'upadek':
             $p['krytyczne'] = min(20, (int) $p['krytyczne'] + 1);
             if ($s['medpakiety'] > 0) $s['medpakiety']--;
@@ -615,6 +640,7 @@ function wyprawa_zapis(array $u, array $we): never
         if ($p['stan'] === 'zywa') {                       // stan po zdarzeniach z tej samej paczki
             $x = $we['x'] ?? null; $y = $we['y'] ?? null;
             if (is_numeric($x) && is_numeric($y) && abs((float) $x) < 1e9 && abs((float) $y) < 1e9 && ($p['x'] === null || hypot($x - $p['x'], $y - $p['y']) <= $z['droga'])) { $p['x'] = (float) $x; $p['y'] = (float) $y; }
+            elseif (is_numeric($x) && is_numeric($y) && hypot($x - $p['x'], $y - $p['y']) > 300) $miejsce = [$p['x'], $p['y']];      // statek odleciał z tą postacią
             if (isset($we['rany'])) $p['rany'] = max(0, min(wyprawa_prog($p['karta'], $p['plecak']), (int) $we['rany']));
         }
         $umarla = $bylo === 'zywa' && $p['stan'] === 'martwa';
@@ -624,6 +650,7 @@ function wyprawa_zapis(array $u, array $we): never
         foreach (array_keys($z['rz']) as $id) { $r = $R[$id]; $q->execute([$r['miejsce'], $r['postac_id'], $r['w_id'], $r['x'], $r['y'], $r['energia'], $r['krysztaly'] === null ? null : json_encode($r['krysztaly']), $r['od_utc'], $id]); }
         $db->prepare('UPDATE wyprawy SET jedzenie=?, medpakiety=?, zmiana=? WHERE id=?')->execute([$w['jedzenie'], $w['medpakiety'], $w['zmiana'], $w['id']]);
         $o = ['ostatnie' => (int) $p['ostatnie']];
+        if (isset($miejsce)) $o['miejsce'] = $miejsce;
         if ($odrzucone) $o['odrzucone'] = $odrzucone;
         $pelny = $odrzucone || !empty($we['pelny']);
         if ($pelny && $p['stan'] === 'zywa') $o['postac'] = wyprawa_postac_widok($p, $R);

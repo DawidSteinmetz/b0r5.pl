@@ -12,13 +12,15 @@ const nazwaK = (k) => `${NAZWY[k.kolor] || k.kolor} ${STOPNIE[k.stopien]}`, odl 
 
 // ---------- Stan ----------
 let karta = nowaKarta('gracz'), wyglad = { stroj: 'przemytnik_kurtka' }, etap = 'orbita', czas = 0, kolega = 0;
-const z = { zebrane: {}, zabite: {}, ladownia: [], lup: {}, osadzone: [null, null], ciala: [] };                   // zapis
+const z = { zebrane: {}, zabite: {}, ladownia: [], lup: {}, ulepszenia: { plyta: 0, skora: 0 }, osadzone: [null, null], ciala: [] };                   // zapis
 try { Object.assign(z, JSON.parse(localStorage.getItem(KLUCZ))); } catch { /* pierwsza wyprawa */ }
 const zapisz = () => { try { localStorage.setItem(KLUCZ, JSON.stringify(z)); } catch { /* bez zapisu */ } };
 const st = { x: 0, y: 0, vx: 0, vy: 0, wys: 0, lewo: false }, ja = { x: 0, y: 0, kat: Math.PI / 2, rany: 0, wysilek: 0, krytyczne: 0, plecak: [], lup: [], naboje: 0, zapas: 0 };
 let istoty = [], bolty = [], napisy = [], skan = null, praca = null, odrodzone = new Set(), P = {};
 const kl = new Set(), mysz = { x: 0, y: 0, wcisnieta: false };
-function nowaPostac(k) { karta = k; P = pochodne(k); Object.assign(ja, { rany: P.rany, wysilek: P.wysilek, krytyczne: 0, plecak: [], lup: [], naboje: bron.magazynek, zapas: MAGAZYNKI, lezy: 0, martwy: false }); }
+const ULEPSZENIA = { plyta: { nazwa: 'Płyta na ubraniu', z: 'płyta pancerza', ile: 2, maks: 2, opis: 'pancerz +1' }, skora: { nazwa: 'Skórzana wyściółka', z: 'skóra', ile: 4, maks: 3, opis: 'próg ran +2' } };
+function policz() { P = { ...pochodne(karta) }; P.pancerz = Number(P.pancerz || 0) + z.ulepszenia.plyta; P.rany += z.ulepszenia.skora * 2; }
+function nowaPostac(k) { karta = k; policz(); Object.assign(ja, { rany: P.rany, wysilek: P.wysilek, krytyczne: 0, plecak: [], lup: [], naboje: bron.magazynek, zapas: MAGAZYNKI, lezy: 0, martwy: false }); }
 
 // ---------- Okna i napisy ----------
 const el = (t, a = {}, ...d) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) k === 'klik' ? (e.onclick = v) : k === 'style' ? (e.style.cssText = v) : typeof v === 'boolean' ? (e[k] = v) : e.setAttribute(k, v); e.append(...d.flat(3).filter((x) => x != null)); return e; };
@@ -34,11 +36,11 @@ function orbita() {
   okno(el('h1', {}, 'Skan z orbity'), el('p', {}, `${karta.imie || 'Kurier'}, wybierz rejon. Dokładne miejsce lądowania znajdziesz z powietrza.`),
     miejsca.map((m, i) => el('p', { class: 'rz' }, guzik(`Rejon ${i + 1}`, () => { Object.assign(st, { x: m.x, y: m.y, vx: 0, vy: 0, wys: 260 }); lec('Shift obniża lot. Siadaj na równym, suchym gruncie.'); }, !i), el('span', {}, `skupiska w zasięgu: ${m.n}, zagrożenie ${m.zag} z 5`))),
     z.ladownia.length ? el('p', { class: 'op' }, `W ładowni: ${z.ladownia.length} kryształów.`) : null,
-    el('h2', {}, 'Sterowanie'), el('p', { class: 'op' }, 'Lot: WSAD kierunek, Shift w dół, spacja w górę. Ziemia: WSAD marsz, Shift bieg, mysz celuje i strzela, Q skaner, E wydobycie i wejście na statek, R magazynek.'));
+    el('h2', {}, 'Sterowanie'), el('p', { class: 'op' }, 'Lot: WSAD kierunek, Shift w dół, spacja w górę. Ziemia: WSAD marsz, Shift bieg, mysz celuje i strzela, C skradanie, F lornetka, Q skaner, E wydobycie i wejście na statek, R magazynek.'));
 }
 function lec(t) { etap = 'lot'; istoty = []; odrodzone.clear(); bolty = []; zamknij(); wiesc(t, 8000); }
 function mozeSiasc() { for (const [a, b] of [[0, 0], [9, 0], [-9, 0], [0, 7], [0, -7]]) if (!S.wolne(st.x + a, st.y + b)) return false; const w = [[10, 0], [-10, 0], [0, 10], [0, -10]].map(([a, b]) => S.wys(st.x + a, st.y + b)); return Math.max(...w) - Math.min(...w) < 0.075; }
-function usiadl() { etap = 'ziemia'; Object.assign(ja, { x: st.x, y: st.y + 9 }); wiesc('Statek stoi. Skaner pod Q pokaże najbliższe kryształy.', 7000); }
+function usiadl() { etap = 'ziemia'; Object.assign(ja, { x: st.x, y: st.y + 9 }); wiesc('Statek stoi. Skaner pokaże najbliższe kryształy.', 7000); }
 
 function statek() {
   for (const k of ja.plecak.splice(0)) z.ladownia.push(k); for (const l of ja.lup.splice(0)) z.lup[l] = (z.lup[l] || 0) + 1;
@@ -49,6 +51,7 @@ function statek() {
     el('div', { class: 'rz' }, guzik('Wyjdź', zamknij, true), guzik('Odpocznij i opatrz rany', () => { ja.rany = P.rany; ja.krytyczne = 0; statek(); }, false, ja.rany >= P.rany && !ja.krytyczne), guzik('Przeleć dalej', () => { st.wys = 8; st.vx = st.vy = 0; lec('Spacja w górę, WSAD kierunek, Shift w dół.'); }), guzik('Na orbitę', orbita)),
     el('h2', {}, `${bron.nazwa}: gniazda na kryształy`), z.osadzone.map((k, i) => el('p', { class: 'rz' }, k ? [el('span', { class: 'kr', style: `--k:${KOLORY[k.kolor].hex}` }, `${nazwaK(k)}, ${KOLORY[k.kolor].dziala}`), guzik('Wyjmij', () => { z.ladownia.push(k); z.osadzone[i] = null; statek(); })] : el('span', { class: 'op' }, 'puste gniazdo'))),
     el('h2', {}, 'Ładownia'), grupy.size ? [...grupy.values()].map((k) => el('p', { class: 'rz' }, el('span', { class: 'kr', style: `--k:${KOLORY[k.kolor].hex}` }, `${nazwaK(k)} × ${k.n}`), guzik('Osadź', () => { zabierz(k, 1); z.osadzone[wolny] = { kolor: k.kolor, stopien: k.stopien }; statek(); }, false, wolny < 0), k.stopien < 2 ? guzik(`Połącz 3 w ${STOPNIE[k.stopien + 1]}`, () => { zabierz(k, 3); z.ladownia.push({ kolor: k.kolor, stopien: k.stopien + 1 }); statek(); }, false, k.n < 3) : null)) : el('p', { class: 'op' }, 'Nie ma jeszcze kryształów.'),
+    el('h2', {}, 'Ulepszenia ubrania'), Object.entries(ULEPSZENIA).map(([k, u]) => { const n = z.ulepszenia[k], ma = z.lup[u.z] || 0; return el('p', { class: 'rz' }, el('span', {}, `${u.nazwa} ${n} z ${u.maks}, ${u.opis}`), n < u.maks ? guzik(`Zrób: ${u.z} ${ma} z ${u.ile}`, () => { z.lup[u.z] -= u.ile; if (!z.lup[u.z]) delete z.lup[u.z]; z.ulepszenia[k]++; policz(); if (k === 'skora') ja.rany += 2; statek(); }, false, ma < u.ile) : null); }),
     Object.keys(z.lup).length ? el('p', { class: 'op' }, 'Z polowania: ' + Object.entries(z.lup).map(([n, i]) => `${n} × ${i}`).join(', ')) : null);
 }
 function upadek() {
@@ -62,7 +65,7 @@ function upadek() {
 }
 
 // ---------- Ruch i walka ----------
-const kier = () => { let x = (kl.has('KeyD') || kl.has('ArrowRight')) - (kl.has('KeyA') || kl.has('ArrowLeft')), y = (kl.has('KeyS') || kl.has('ArrowDown')) - (kl.has('KeyW') || kl.has('ArrowUp')); const d = Math.hypot(x, y) || 1; return [x / d, y / d]; };
+const kier = () => { if (galka) { const d = Math.hypot(galka.dx, galka.dy); return d < 12 ? [0, 0] : [galka.dx / d, galka.dy / d]; } let x = (kl.has('KeyD') || kl.has('ArrowRight')) - (kl.has('KeyA') || kl.has('ArrowLeft')), y = (kl.has('KeyS') || kl.has('ArrowDown')) - (kl.has('KeyW') || kl.has('ArrowUp')); const d = Math.hypot(x, y) || 1; return [x / d, y / d]; };
 function przeszkoda(x, y, r) { if (!S.wolne(x, y)) return true; if (etap === 'ziemia' && Math.abs(x - st.x) < 7 + r && Math.abs(y - st.y) < 4.5 + r) return true; const i = Math.floor(x / 5), j = Math.floor(y / 5); for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const o = S.roslina(a, b); if (o && !o.krzew && !podStatkiem(o) && Math.hypot(o.x - x, o.y - y) < 0.45 + r) return true; } return false; }
 const podStatkiem = (o) => etap === 'ziemia' && Math.hypot(o.x - st.x, (o.y - st.y) * 1.2) < 15;
 function idz(o, dx, dy, r = 0.3) { const przed = o.x + o.y; if (!przeszkoda(o.x + dx, o.y, r)) o.x += dx; if (!przeszkoda(o.x, o.y + dy, r)) o.y += dy; return przed !== o.x + o.y; }
@@ -80,7 +83,7 @@ function stworz() {                                             // istoty przy z
 function dodaj(rodzaj, x, y, gniazdo) { const w = ISTOTY[rodzaj]; for (let n = 0; n < w.stado; n++) { const id = gniazdo + '#' + n; if (z.zabite[id]) continue; const a = n * 2.1; let p = { x: x + Math.cos(a) * 4, y: y + Math.sin(a) * 4 }; if (przeszkoda(p.x, p.y, 0.4)) p = { x, y }; if (S.wolne(p.x, p.y)) istoty.push({ ...p, id, gniazdo, rodzaj, w, rany: w.rany, stan: 'spokoj', kat: a, cel: 0, czeka: 0, krok: 0, dom: { x, y } }); } }
 function istota(q, dt) {
   const d = odl(q, ja), zyje = !ja.lezy; q.czeka -= dt; if (q.oglusz > 0) { q.oglusz -= dt; return; }
-  if (q.stan === 'spokoj' && zyje && d < q.w.wzrok * (ja.bieg ? 1.4 : 1)) for (const o of istoty) if (o.gniazdo === q.gniazdo) o.stan = q.w.zly ? 'goni' : 'ucieka';
+  if (q.stan === 'spokoj' && zyje && d < q.w.wzrok * (ja.bieg ? 1.4 : ja.cicho ? 0.45 : 1)) for (const o of istoty) if (o.gniazdo === q.gniazdo) o.stan = q.w.zly ? 'goni' : 'ucieka';
   if (q.stan === 'goni' && (!zyje || d > 75)) q.stan = 'spokoj'; if (q.stan === 'ucieka' && d > 60) q.stan = 'spokoj';
   let v = 0; if (q.stan === 'goni') { q.kat = Math.atan2(ja.y - q.y, ja.x - q.x); v = d > 1.5 ? q.w.v : 0; if (d < 1.8 && q.czeka <= 0) { q.czeka = 1.6; ugryz(q); } } else if (q.stan === 'ucieka') { q.kat = Math.atan2(q.y - ja.y, q.x - ja.x); v = q.w.v; } else { if ((q.cel -= dt) < 0) { q.cel = 2 + Math.random() * 4; q.idzie = Math.random() < 0.5; q.kat = odl(q, q.dom) > 12 ? Math.atan2(q.dom.y - q.y, q.dom.x - q.x) : Math.random() * 6.3; } v = q.idzie ? 0.8 : 0; }
   if (v) { const b = q.kat + (q.omija || 0); if (idz(q, Math.cos(b) * v * dt, Math.sin(b) * v * dt, 0.35)) { q.krok += v * dt; if (q.omija) q.omija *= 1 - dt; } else q.omija = (q.omija || (Math.random() < 0.5 ? -1 : 1)) * 1.25; if (Math.abs(q.omija) > 3) q.omija = 0; }
@@ -98,7 +101,8 @@ function zaslona(c) { const n = Math.floor(odl(c, ja) / 2); for (let i = 1; i < 
 function traf({ cel: q, t }) { q.rany -= t.obr; napis(q.x, q.y, (t.kryt ? 'kryt −' : '−') + t.obr, t.kryt ? '#ffd84a' : '#fff'); if (t.ogluszony) q.oglusz = 2; q.stan = q.w.zly ? 'goni' : 'ucieka'; if (q.rany > 0 || z.zabite[q.id]) return; z.zabite[q.id] = 1; istoty = istoty.filter((o) => o !== q); zapisz(); if (ja.plecak.length + ja.lup.length < PLECAK) { ja.lup.push(q.w.lup); napis(q.x, q.y + 1, q.w.lup, '#cfe3c8'); } }
 function laduj() { if (ja.laduje > 0 || ja.naboje === bron.magazynek) return; if (!ja.zapas) { wiesc('Nie masz już magazynków. Nowe są na statku.'); return; } ja.zapas--; ja.laduje = 1.6; }
 function skanuj() { if (skan && czas - skan.t < 6) return; skan = { t: czas, x: ja.x, y: ja.y }; const q = S.zlozaWokol(ja.x, ja.y, 600).filter((o) => (z.zebrane[o.id] || 0) < o.ile).sort((a, b) => odl(a, ja) - odl(b, ja)); skan.q = q; const s = ['wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód', 'północ', 'północny wschód']; wiesc(q[0] ? `Najbliższe skupisko: ${Math.round(odl(q[0], ja))} m, ${s[(Math.round(Math.atan2(q[0].y - ja.y, q[0].x - ja.x) / (Math.PI / 4)) + 8) % 8]}.` : 'W promieniu 600 m nic nie ma. Przeleć dalej.', 7000); }
-const przyStatku = () => Math.abs(ja.x - st.x) < 10 && Math.abs(ja.y - st.y) < 8, zlozeObok = () => S.zlozaWokol(ja.x, ja.y, 3.5).find((q) => (z.zebrane[q.id] || 0) < q.ile), cialoObok = () => z.ciala.find((c) => odl(c, ja) < 2.5);
+function skradaj() { ja.cicho = !ja.cicho; wiesc(ja.cicho ? 'Skradasz się: wolniej, ale zwierzęta zauważą cię dopiero z bliska.' : 'Idziesz normalnie.', 2500); }
+const przyStatku = () => Math.abs(ja.x - st.x) < 10 && Math.abs(ja.y - st.y) < 10, zlozeObok = () => S.zlozaWokol(ja.x, ja.y, 3.5).find((q) => (z.zebrane[q.id] || 0) < q.ile), cialoObok = () => z.ciala.find((c) => odl(c, ja) < 2.5);
 function uzyj() {
   if (ja.lezy) return; const c = cialoObok(), q = zlozeObok();
   if (c) { const miejsce = PLECAK - ja.plecak.length - ja.lup.length; ja.plecak.push(...c.plecak.splice(0, miejsce)); if (!c.plecak.length) { ja.lup.push(...c.lup.splice(0, Math.max(0, PLECAK - ja.plecak.length - ja.lup.length))); z.ciala = z.ciala.filter((o) => o !== c); } zapisz(); wiesc(c.plecak.length ? 'Zabierasz, ile się mieści.' : `Zabierasz rzeczy, które niósł(a) ${c.imie}.`); return; }
@@ -111,10 +115,10 @@ function wydobyl(q) {                                           // Mechanika na 
 }
 function ziemia(dt) {
   for (const k of ['czeka', 'laduje', 'strzela']) if (ja[k] > 0) { ja[k] -= dt; if (k === 'laduje' && ja[k] <= 0) ja.naboje = bron.magazynek; }
-  let [x, y] = kier(); ja.bieg = false; ja.idzie = false;
+  let [x, y] = kier(); ja.lornetka = kl.has('KeyF') && !ja.lezy && !praca; if (ja.lornetka) x = y = 0; ja.bieg = false; ja.idzie = false;
   if (ja.lezy) { ja.lezy -= dt; if (ja.lezy <= 0 && !ja.martwy) { ja.lezy = 0; ja.rany = Math.ceil(P.rany / 3); for (const q of istoty) if (q.stan === 'goni') { q.stan = 'spokoj'; const a = Math.atan2(q.y - ja.y, q.x - ja.x); idz(q, Math.cos(a) * 14, Math.sin(a) * 14); } } else x = y = 0; }
-  if ((x || y) && !ja.lezy) { praca = null; ja.bieg = (kl.has('ShiftLeft') || kl.has('ShiftRight')) && ja.wysilek > 0.2 && !(ja.strzela > 0); const v = ja.bieg ? 6.2 : 3.4; if (ja.bieg) ja.wysilek -= dt; ja.idzie = idz(ja, x * v * dt, y * v * dt); ja.droga = (ja.droga || 0) + v * dt; if (!(ja.strzela > 0)) ja.kat = Math.atan2(y, x); }
-  if (!ja.bieg) ja.wysilek = Math.min(P.wysilek, ja.wysilek + dt * 0.6); if (mysz.wcisnieta) ogien();
+  if ((x || y) && !ja.lezy) { praca = null; ja.bieg = (kl.has('ShiftLeft') || kl.has('ShiftRight')) && ja.wysilek > 0.2 && !(ja.strzela > 0); if (ja.bieg) ja.cicho = false; const v = ja.bieg ? 6.2 : ja.cicho ? 1.7 : 3.4; if (ja.bieg) ja.wysilek -= dt; ja.idzie = idz(ja, x * v * dt, y * v * dt); ja.droga = (ja.droga || 0) + v * dt; if (!(ja.strzela > 0)) ja.kat = Math.atan2(y, x); }
+  if (!ja.bieg) ja.wysilek = Math.min(P.wysilek, ja.wysilek + dt * 0.6); if (mysz.wcisnieta && !ja.lornetka) { if (dotyk) namierz(); ogien(); }
   if (praca) { praca.t += dt; if (praca.t > 3) { const q = praca.q; praca = null; wydobyl(q); if ((z.zebrane[q.id] || 0) < q.ile && ja.plecak.length + ja.lup.length < PLECAK) praca = { q, t: 0 }; } }
   if ((ja.sprawdz = (ja.sprawdz || 0) - dt) < 0) { ja.sprawdz = 0.7; stworz(); } for (const q of istoty) istota(q, dt);
   for (const b of bolty) { const v = 70 * dt; b.x += Math.cos(b.k) * v; b.y += Math.sin(b.k) * v; b.zasieg -= v; if (b.zasieg <= 0 && b.cel) traf(b); } bolty = bolty.filter((b) => b.zasieg > 0);
@@ -128,7 +132,7 @@ function kafel(i, j, n) {                                       // teren: kafel 
   const k = `${n}:${i},${j}`; let o = kafle.get(k); if (o) { kafle.delete(k); kafle.set(k, o); return o; } if (naKlatke++ > 3) return null;
   const R = 128, b = KAF * 2 ** n; o = document.createElement('canvas'); o.width = o.height = R; const q = o.getContext('2d'), d = q.createImageData(R, R);
   for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) { const X = (i + (x + 0.5) / R) * b, Y = (j + (y + 0.5) / R) * b, w = S.wys(X, Y), l = S.las(X, Y), c = (S.wys(X + 3, Y + 3) - w) * 900, s = (los(ZIARNO, 40, Math.floor(X * 2), Math.floor(Y * 2)) - 0.5) * 15; let r;
-    if (w < S.WODA) { const m = ogr((S.WODA - w) * 9, 0, 1); r = [62 - 30 * m, 92 - 34 * m, 98 - 24 * m]; } else if (w < S.WODA + 0.018) r = [142, 130, 98]; else if (w > S.SKALA) r = [112, 110, 104]; else { const m = ogr((l - 0.4) * 4, 0, 1), u = ogr((w - 0.52) * 5, 0, 1); r = [112 - 48 * m + 22 * u, 118 - 34 * m + 2 * u, 68 - 22 * m + 14 * u]; }
+    if (w < S.WODA) { const m = ogr((S.WODA - w) * 9, 0, 1), u = ogr((S.WODA - w) * 130, 0, 1); r = [142 + (62 - 30 * m - 142) * u, 130 + (92 - 34 * m - 130) * u, 98 + (98 - 24 * m - 98) * u]; } else if (w > S.SKALA) r = [112, 110, 104]; else { const m = ogr((l - 0.4) * 4, 0, 1), u = ogr((w - 0.52) * 5, 0, 1); r = [112 - 48 * m + 22 * u, 118 - 34 * m + 2 * u, 68 - 22 * m + 14 * u]; const b = ogr((S.WODA + 0.024 - w) * 90, 0, 1); r = [r[0] + (142 - r[0]) * b, r[1] + (130 - r[1]) * b, r[2] + (98 - r[2]) * b]; }
     const p = (y * R + x) * 4, f = w < S.WODA ? s * 0.2 : s - ogr(c, -26, 26); d.data[p] = r[0] + f; d.data[p + 1] = r[1] + f; d.data[p + 2] = r[2] + f; d.data[p + 3] = 255; }
   q.putImageData(d, 0, 0); kafle.set(k, o); if (kafle.size > 500) kafle.delete(kafle.keys().next().value); return o;
 }
@@ -144,10 +148,10 @@ function rysujIstote(q) {                                       // zastępcza sy
   if (q.rany < q.w.rany) { g.fillStyle = '#1a1f1b'; g.fillRect(x - 18, y - h * 1.2, 36, 4); g.fillStyle = '#d9593f'; g.fillRect(x - 18, y - h * 1.2, 36 * Math.max(0, q.rany / q.w.rany), 4); }
 }
 function rysujZloze(q) { const n = q.ile - (z.zebrane[q.id] || 0); if (n <= 0) return; const [x, y] = naEkran(q.x, q.y), s = skala * (0.7 + q.stopien * 0.3), b = KOLORY[q.kolor].hex; const gr = g.createRadialGradient(x, y, 0, x, y, s * 2.4); gr.addColorStop(0, b + '66'); gr.addColorStop(1, b + '00'); g.fillStyle = gr; g.fillRect(x - s * 3, y - s * 3, s * 6, s * 6); for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * 0.42, h = s * (1 + (i % 2) * 0.35), X = x + a * s * 1.3, l = s * 0.17; g.save(); g.translate(X, y); g.rotate(a * 0.7); g.fillStyle = b; g.beginPath(); g.moveTo(-l, 0); g.lineTo(-l, -h * 0.75); g.lineTo(0, -h); g.lineTo(l, -h * 0.75); g.lineTo(l, 0); g.fill(); g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, -h * 0.75, l, h * 0.75); g.restore(); } }
-function rysujJa() { const [x, y] = naEkran(ja.x, ja.y), poza = ja.lezy ? 'ginie' : praca ? 'kuca' : ja.strzela > 0 || mysz.wcisnieta ? 'celuje' : ja.idzie ? 'chod' : 'stoi', h = 1.85 * skala; const t = ja.lezy ? (ja.martwy ? 9 : 4 - ja.lezy) : czas; if (!POST.rysuj(g, x, y, h, wyglad.stroj, { ...wyglad, poza, kat: Math.atan2(Math.sin(ja.kat) * PION, Math.cos(ja.kat)), t, droga: ja.droga || 0, klatka: ja.lezy ? undefined : poza === 'chod' ? Math.floor((ja.droga || 0) * 7) % 12 : undefined })) { cien(x, y, h * 0.2); g.fillStyle = '#d8c9a8'; g.fillRect(x - h * 0.1, y - h, h * 0.2, h); } }
+function rysujJa() { const [x, y] = naEkran(ja.x, ja.y), poza = ja.lezy ? 'ginie' : praca ? 'kuca' : ja.lornetka ? 'oglada' : ja.strzela > 0 || mysz.wcisnieta ? 'celuje' : ja.idzie ? 'chod' : 'stoi', h = 1.85 * skala; const t = ja.lezy ? (ja.martwy ? 9 : 4 - ja.lezy) : czas; if (!POST.rysuj(g, x, y, h, wyglad.stroj, { ...wyglad, poza, kat: Math.atan2(Math.sin(ja.kat) * PION, Math.cos(ja.kat)), t, droga: ja.droga || 0, klatka: ja.lezy ? undefined : poza === 'chod' ? Math.floor((ja.droga || 0) * 7) % 12 : undefined })) { cien(x, y, h * 0.2); g.fillStyle = '#d8c9a8'; g.fillRect(x - h * 0.1, y - h, h * 0.2, h); } }
 function rysuj() {
   const d = Math.min(2, devicePixelRatio || 1); if (cv.width !== innerWidth * d | 0 || cv.height !== innerHeight * d | 0) { cv.width = innerWidth * d; cv.height = innerHeight * d; } W = innerWidth; H = innerHeight; g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = '#39422f'; g.fillRect(0, 0, W, H);
-  const lot = etap !== 'ziemia', cel = lot ? 30 / (1 + st.wys / 22) : 34; skala += (cel - skala) * 0.12; const o = lot ? st : ja; kam.x += (o.x - kam.x) * (lot ? 1 : 0.2); kam.y += (o.y - kam.y) * (lot ? 1 : 0.2); if (Math.hypot(o.x - kam.x, o.y - kam.y) > 60) { kam.x = o.x; kam.y = o.y; } teren();
+  const lot = etap !== 'ziemia', cel = lot ? 30 / (1 + st.wys / 22) : ja.lornetka ? 13 : W < 700 ? 24 : 34; skala += (cel - skala) * 0.12; const lk = !lot && ja.lornetka ? Math.atan2((mysz.y - H / 2) / PION, mysz.x - W / 2) : null, o = lot ? st : lk === null ? ja : { x: ja.x + Math.cos(lk) * 55, y: ja.y + Math.sin(lk) * 55 }; kam.x += (o.x - kam.x) * (lot ? 1 : 0.2); kam.y += (o.y - kam.y) * (lot ? 1 : 0.2); if (Math.hypot(o.x - kam.x, o.y - kam.y) > 120) { kam.x = o.x; kam.y = o.y; } teren();
   const [x0, y0] = naSwiat(-120, -60), [x1, y1] = naSwiat(W + 120, H + 340), rzeczy = [];
   if (skala > 2.6) for (let j = Math.floor(y0 / 5); j <= y1 / 5; j++) for (let i = Math.floor(x0 / 5); i <= x1 / 5; i++) { const r = S.roslina(i, j); if (r && !podStatkiem(r) && (skala > 6 || !r.krzew)) rzeczy.push([r.y, () => { const [x, y] = naEkran(r.x, r.y), [a, b, c, e] = (r.krzew ? KRZEWY : DRZEWA)[r.rodzaj], h = r.h * skala * 0.85, w = h * c / e; cien(x, y, w * 0.24, 0.28); const zaslania = !lot && !r.krzew && r.y > ja.y && Math.abs(r.x - ja.x) < w / skala / 2 && r.y - ja.y < r.h * 1.4; g.globalAlpha = zaslania ? 0.35 : 1; if (ROSL.naturalWidth) g.drawImage(ROSL, a, b, c, e, x - w / 2, y - h * 0.97, w, h); g.globalAlpha = 1; }]); }
   if (skala > 4) for (const q of S.zlozaWokol(kam.x, kam.y, W / skala)) rzeczy.push([q.y, () => rysujZloze(q)]); for (const q of istoty) rzeczy.push([q.y, () => rysujIstote(q)]);
@@ -156,24 +160,38 @@ function rysuj() {
   for (const b of bolty) { const [x, y] = naEkran(b.x, b.y, 1.2), c = Math.cos(b.k) * skala * 0.9, s = Math.sin(b.k) * skala * 0.9 * PION, k = z.osadzone.find(Boolean); g.lineCap = 'round'; for (const [q, f] of [[7, (KOLORY[k?.kolor]?.hex || '#ff5a3c') + '88'], [2.5, '#fff3e6']]) { g.lineWidth = q; g.strokeStyle = f; g.beginPath(); g.moveTo(x - c, y - s); g.lineTo(x, y); g.stroke(); } }
   g.textAlign = 'center'; g.font = '600 16px "Segoe UI",sans-serif'; for (const n of napisy) { const [x, y] = naEkran(n.x, n.y, 2.2 + (1.2 - n.c) * 1.2); g.globalAlpha = Math.min(1, n.c * 2); g.lineWidth = 3; g.strokeStyle = '#000a'; g.strokeText(n.t, x, y); g.fillStyle = n.b; g.fillText(n.t, x, y); } g.globalAlpha = 1;
   if (praca) { const [x, y] = naEkran(ja.x, ja.y, 2.3); g.fillStyle = '#0009'; g.fillRect(x - 30, y, 60, 6); g.fillStyle = KOLORY[praca.q.kolor].hex; g.fillRect(x - 30, y, 20 * praca.t, 6); }
+  if (!lot && ja.lornetka) { const r = Math.min(W, H) * 0.47, q = g.createRadialGradient(W / 2, H / 2, r * 0.92, W / 2, H / 2, r * 1.08); q.addColorStop(0, '#0000'); q.addColorStop(1, '#050706f2'); g.fillStyle = q; g.fillRect(0, 0, W, H); }
   if (ja.lezy && etap === 'ziemia') { g.fillStyle = 'rgba(40,0,0,.35)'; g.fillRect(0, 0, W, H); }
 }
 function pulpit() {
+  const E_ = dotyk ? 'Użyj: ' : 'E: ';
   const lot = etap === 'lot', o = lot ? st : ja, R = lot ? 1200 : 320; mg.clearRect(0, 0, 380, 380); mg.strokeStyle = '#4a5850'; mg.lineWidth = 2; for (const r of [60, 120, 186]) { mg.beginPath(); mg.arc(190, 190, r, 0, 7); mg.stroke(); }
   const kropka = (q, b, r) => { let x = (q.x - o.x) / R * 186, y = (q.y - o.y) / R * 186; const d = Math.hypot(x, y); if (d > 178) { x *= 178 / d; y *= 178 / d; r *= 0.7; } mg.fillStyle = b; mg.beginPath(); mg.arc(190 + x, 190 + y, r, 0, 7); mg.fill(); };
   for (const q of lot ? S.zlozaWokol(o.x, o.y, R) : skan?.q || []) if ((z.zebrane[q.id] || 0) < q.ile) kropka(q, KOLORY[q.kolor].hex, 6 + q.stopien * 2); if (!lot) { kropka(st, '#e8ece6', 8); for (const q of istoty) if (q.stan === 'goni') kropka(q, '#ff5a3c', 5); } for (const c of z.ciala) kropka(c, '#9a9a9a', 5); mg.fillStyle = '#e0a83a'; mg.beginPath(); mg.arc(190, 190, 6, 0, 7); mg.fill();
+  $('dotyk').hidden = !dotyk || etap === 'orbita' || !$('okno').hidden; for (const b of $('dotyk').children) b.hidden = b.dataset.gdy !== etap;
   if (etap === 'orbita') { $('stan').hidden = true; $('cel').textContent = ''; return; } $('stan').hidden = false;
   const pas = (n, v, m, b) => `${n} ${Math.max(0, Math.ceil(v))} z ${m}<div class="pas"><i style="width:${ogr(v / m, 0, 1) * 100}%;background:${b}"></i></div>`;
-  $('stan').innerHTML = lot ? pas('Wysokość w metrach:', st.wys, 400, '#7fb2d6') + `Prędkość ${Math.round(Math.hypot(st.vx, st.vy) * 3.6)} km/h, zagrożenie ${S.zagrozenie(st.x, st.y)} z 5` : pas('Rany', ja.rany, P.rany, '#c9523d') + pas('Wysiłek', ja.wysilek, P.wysilek, '#c9a13d') + `Pistolet: ${ja.laduje > 0 ? 'wymiana' : ja.naboje + ' strzałów'}, magazynki ${ja.zapas}<br>Plecak ${ja.plecak.length + ja.lup.length} z ${PLECAK}${ja.krytyczne ? `<br>Rany krytyczne: ${ja.krytyczne}` : ''}`;
-  $('cel').textContent = lot ? (st.wys < 45 ? (mozeSiasc() ? 'Teren nadaje się do lądowania. Shift: siadaj.' : 'Tu nie usiądziesz. Szukaj równego, suchego gruntu.') : 'Leć nad skupiska widoczne na skanerze i zejdź niżej (Shift).') : cialoObok() ? 'E: zabierz rzeczy' : zlozeObok() ? (praca ? 'Wydobywasz. Ruch przerywa pracę.' : 'E: wydobądź kryształ') : przyStatku() ? 'E: wejdź na statek' : 'Q: skaner';
+  $('stan').innerHTML = lot ? pas('Wysokość w metrach:', st.wys, 400, '#7fb2d6') + `Prędkość ${Math.round(Math.hypot(st.vx, st.vy) * 3.6)} km/h, zagrożenie ${S.zagrozenie(st.x, st.y)} z 5` : pas('Rany', ja.rany, P.rany, '#c9523d') + pas('Wysiłek', ja.wysilek, P.wysilek, '#c9a13d') + `Pistolet: ${ja.laduje > 0 ? 'wymiana' : ja.naboje + ' strzałów'}, magazynki ${ja.zapas}${ja.cicho ? '<br>Skradasz się' : ''}<br>Plecak ${ja.plecak.length + ja.lup.length} z ${PLECAK}${ja.krytyczne ? `<br>Rany krytyczne: ${ja.krytyczne}` : ''}`;
+  $('cel').textContent = lot ? (st.wys < 45 ? (mozeSiasc() ? 'Teren nadaje się do lądowania. Shift: siadaj.' : 'Tu nie usiądziesz. Szukaj równego, suchego gruntu.') : 'Leć nad skupiska widoczne na skanerze i zejdź niżej (Shift).') : cialoObok() ? E_ + 'zabierz rzeczy' : zlozeObok() ? (praca ? 'Wydobywasz. Ruch przerywa pracę.' : E_ + 'wydobądź kryształ') : przyStatku() ? E_ + 'wejdź na statek' : dotyk ? 'Skaner pokaże kryształy' : 'Q: skaner';
 }
 
 // ---------- Wejście i start ----------
-addEventListener('keydown', (e) => { if (!$('okno').hidden) { if (e.code === 'Escape' && etap === 'ziemia' && !ja.martwy) zamknij(); return; } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); kl.add(e.code); if (e.repeat || etap !== 'ziemia') return; if (e.code === 'KeyE') uzyj(); if (e.code === 'KeyQ') skanuj(); if (e.code === 'KeyR') laduj(); });
+addEventListener('keydown', (e) => { if (!$('okno').hidden) { if (e.code === 'Escape' && etap === 'ziemia' && !ja.martwy) zamknij(); return; } if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); kl.add(e.code); if (e.repeat || etap !== 'ziemia') return; if (e.code === 'KeyE') uzyj(); if (e.code === 'KeyQ') skanuj(); if (e.code === 'KeyR') laduj(); if (e.code === 'KeyC') skradaj(); });
 addEventListener('keyup', (e) => kl.delete(e.code)); addEventListener('blur', () => { kl.clear(); mysz.wcisnieta = false; });
 addEventListener('pointermove', (e) => { mysz.x = e.clientX; mysz.y = e.clientY; }); cv.addEventListener('pointerdown', (e) => { mysz.x = e.clientX; mysz.y = e.clientY; if (etap === 'ziemia') mysz.wcisnieta = true; }); addEventListener('pointerup', () => { mysz.wcisnieta = false; });
+// Dotyk: lewa połowa ekranu to gałka ruchu, po prawej przyciski. Strzał sam wybiera najbliższy cel.
+let dotyk = false, galka = null;
+function namierz() { const q = istoty.filter((o) => odl(o, ja) < 45).sort((a, b) => (b.stan === 'goni') - (a.stan === 'goni') || odl(a, ja) - odl(b, ja))[0]; [mysz.x, mysz.y] = q ? naEkran(q.x, q.y) : naEkran(ja.x + Math.cos(ja.kat) * 12, ja.y + Math.sin(ja.kat) * 12); }
+function przyciski() {
+  dotyk = true; const trzymaj = (t, kod, gdy) => { const b = guzik(t); b.dataset.gdy = gdy; b.onpointerdown = (e) => { e.preventDefault(); kod === 'ogien' ? (mysz.wcisnieta = true) : kl.add(kod); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { kod === 'ogien' ? (mysz.wcisnieta = false) : kl.delete(kod); }; return b; }, raz = (t, f) => { const b = guzik(t, f); b.dataset.gdy = 'ziemia'; return b; };
+  $('dotyk').replaceChildren(trzymaj('W górę', 'Space', 'lot'), trzymaj('W dół', 'ShiftLeft', 'lot'), raz('Skaner', skanuj), raz('Skradanie', skradaj), raz('Magazynek', laduj), trzymaj('Bieg', 'ShiftLeft', 'ziemia'), raz('Użyj', uzyj), trzymaj('Strzał', 'ogien', 'ziemia'));
+}
+cv.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; mysz.wcisnieta = false; if (!dotyk) przyciski(); if (e.clientX < innerWidth * 0.6) galka = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; });
+addEventListener('pointermove', (e) => { if (galka?.id === e.pointerId) { galka.dx = e.clientX - galka.x; galka.dy = e.clientY - galka.y; } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (galka?.id === e.pointerId) galka = null; });
 function krok(dt) { czas += dt; if (!$('okno').hidden) return; if (etap === 'lot') lot(dt); else if (etap === 'ziemia') ziemia(dt); for (const n of napisy) n.c -= dt; napisy = napisy.filter((n) => n.c > 0); }
 let ost = performance.now(), pt = 0; function klatka(t) { krok(Math.min(0.05, (t - ost) / 1000)); ost = t; rysuj(); if (t - pt > 120) { pt = t; pulpit(); } requestAnimationFrame(klatka); }
 try { const o = await fetch(new URL('../api/?a=kreator_stan', import.meta.url), { credentials: 'same-origin', headers: { 'X-Datapad': '1' } }), d = o.ok && await o.json(); if (d?.karta) { karta = normalizujKarte(d.karta); const a = d.wyglad || d.karta.awatar; if (a) { const [gl, w] = String(a.glowa || '').split(':'), s = a.caly || `${a.gora}+${a.dol}`; if (s.split('+').every((n) => POST.spis[n])) wyglad = { stroj: s, glowa: gl, wariant: Number(w || 0), skora: POST.spis[gl]?.skora ? a.skora : undefined }; } } } catch { /* bez serwera: postać próbna */ }
+if (matchMedia('(pointer:coarse)').matches) przyciski();
 nowaPostac(karta); orbita(); requestAnimationFrame(klatka);
-if (['localhost', '127.0.0.1'].includes(location.hostname)) globalThis.WYPRAWA = { S, z, st, ja, krok, kl, mysz, uzyj, skanuj, naEkran, dodaj, istoty: () => istoty, etap: () => etap };      // próby z konsoli
+if (['localhost', '127.0.0.1'].includes(location.hostname)) globalThis.WYPRAWA = { wyglad: () => wyglad, P: () => P, S, z, st, ja, krok, kl, mysz, uzyj, skanuj, naEkran, dodaj, istoty: () => istoty, etap: () => etap };      // próby z konsoli

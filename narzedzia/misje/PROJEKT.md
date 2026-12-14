@@ -331,4 +331,5 @@ kompan po śmierci, ciało w terenie, ładownia, gniazda broni, łączenie krysz
 Postać i awatar z `kreator_stan`, reszta zapisuje się w przeglądarce. Ziarno próbne: `?ziarno=`.
 
 Zastępcze: płaski teren z szumu zamiast silnika planet, sylwetki zwierząt, kryształy rysowane kodem, orbita jako okno, gotowi kompani.
-Brakuje: zapisu na serwerze, wspólnej gry, horyzontu i lornetki, praktyki i sztuczek, cichego chodzenia, ulepszeń ze skór i płyt, sterowania na telefonie.
+Jest też skradanie (C), lornetka jako przesunięty widok z góry (F), płyty i wyściółka z łupu oraz sterowanie dotykiem (bez lornetki).
+Brakuje: zapisu na serwerze, wspólnej gry, panoramy horyzontu, praktyki i sztuczek, dźwięku.

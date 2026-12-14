@@ -36,24 +36,18 @@ Koszt klatki na Radeonie 780M przy 1600 × 900: samo 3D 7,8 ms, cała klatka 12�
 
 Połączenie z `misje/` (PRZEKAZANIE.md) warto zrobić po etapie 1, żeby nie przenosić rysowania dwa razy.
 
-## UI: `narzedzia/misje/ui/szkic.html`
+## UI: zrobione na obrazach autora (14|12|16)
 
-Szkic układu na żywej scenie, z przykładowymi danymi. I otwiera ekwipunek, W pokazuje wymiary otworów. Grafiki w nim są zastępcze.
+Wzór: obrazy autora w `zrodla/ui_*.webp`, części w `assets/misje/ui`, układ w `css/misja.css` i `panel.js`. Szkic `ui/szkic.html` zostaje jako pierwsza wersja układu.
 
-- **Pulpit na dole**: twarz postaci, zdrowie i oddech w odcinkach, trzy bronie, pięć urządzeń, broń w ręku z magazynkiem i kryształami.
-- **Wizjer u góry**: strony świata i odległości do statku, obozu i kryształów. Zastąpi podpisy pasa horyzontu.
-- **Ekwipunek**: postać z ośmioma miejscami na sprzęt, plecak jako siatka, karta wybranej rzeczy. Szafki i stojak to zakładki tego samego okna.
-- **Telefon**: ten sam układ w jednej kolumnie, przyciski nad pulpitem.
-
-### Etapy UI
-
-1. Zgoda autora na układ.
-2. Szablony ramek (SVG i PNG z wymiarami): pulpit, wizjer, okno ekwipunku. Osobno plansza ikon: 4 bronie, 4 urządzenia, 3 magazynki, medpakiet, zdobycze i kryształy.
-3. Ramki i ikony maluje autor.
-4. Pulpit i okno pod gotowe grafiki, podłączone do `panel.js` i `sprzet.js`. Dochodzi przeciąganie rzeczy myszą.
+- Pulpit: twarz, zdrowie, oddech, trzy bronie, skaner, lornetka, medpakiet, mapa, ekwipunek, broń w ręku i magazynek (kliknięcie go wymienia).
+- Przy otwartym oknie przyciski pulpitu pokazują kartę rzeczy. Wybrany kryształ albo magazynek podświetla miejsca, do których pasuje.
+- Dziesięć miejsc na ubiór. Działa tylko „Ubranie góra” (ciężkie ubranie z dwoma wzmocnieniami). Reszta czeka na zasady części pancerza.
+- Czeka na obrazy: sylwetka kobiety, ikony rzeczy, części ubioru (GRAFIKI.md 4).
+- Pas horyzontu zostaje na razie w dawnym wyglądzie.
 
 ## Decyzje autora
 
-1. Układ UI ze szkicu: przyjąć albo wskazać zmiany.
+1. Co dają części pancerza i skąd się biorą.
 2. Kamera stała, pod obecnym kątem (zalecane). Obrót wymagałby namalowania statku, drzew i stworzeń z wielu stron.
 3. Bliższy widok na start, o około 35% (zalecane). Postać ma dziś 36 px i ginie w scenie.

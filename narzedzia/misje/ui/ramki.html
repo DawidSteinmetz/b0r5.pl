@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Ramki UI wypraw: z obrazów autora do gry</title>
+<style>body { margin: 16px; background: #5b4a2e linear-gradient(45deg, #6e7c3c, #4b3a63); color: #fff; font: 14px system-ui; } canvas { display: block; margin: 4px 0 18px; max-width: 100%; }</style></head><body>
+<p>Wycina namalowaną szachownicę, usuwa wpisane w obraz teksty i dzieli ramki na części. Wejście: narzedzia/misje/zrodla/ui_*.webp, wyjście: assets/misje/ui/. Zapis: <code>await zapisz()</code> w konsoli, gdy działa odbiornik plików na porcie 8797.</p>
+<script>
+const CZ = {};
+async function wczytaj(n) { const i = new Image(); i.src = `../zrodla/ui_${n}.webp`; await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return { w: c.width, h: c.height, im: g.getImageData(0, 0, c.width, c.height) }; }
+// Szachownica: jasne, szare piksele, i ich szara obwódka, aż do ciemnej albo barwnej ramki.
+function wytnij(o) {
+  const { w, h } = o, d = o.im.data, t = new Uint8Array(w * h), st = [], sz = (i, jas, bar) => { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], a = Math.min(r, g, b); return a > jas && Math.max(r, g, b) - a < bar; };
+  for (let i = 0; i < w * h; i++) if (sz(i, 178, 12)) { t[i] = 1; st.push(i); }
+  while (st.length) { const i = st.pop(), x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !t[j] && sz(j, 74, 34)) { t[j] = 1; st.push(j); } }
+  for (let i = 0; i < w * h; i++) { const x = i % w, y = (i / w) | 0; let s = 0, n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; n++; s += t[Y * w + X]; } d[i * 4 + 3] = t[i] ? 0 : Math.round(255 * Math.max(0, 1 - s / n * 1.5)); }
+}
+const pusto = (o, x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) o.im.data[(y * o.w + x) * 4 + 3] = 0; };
+// Zamalowanie: wnętrze prostokąta z barw jego brzegu (średnia z przejścia w poziomie i w pionie), lekko rozmyty brzeg i drobne ziarno.
+function zamaluj(o, x0, y0, x1, y1, os = 'xy') {
+  const d = o.im.data, p = (x, y, k) => d[(y * o.w + x) * 4 + k], sr = (x, y, dx, dy, k) => { let s = 0, n = 0; for (let q = -6; q <= 6; q++) { const X = x + dx * q, Y = y + dy * q; if (X < x0 || X > x1 || Y < y0 || Y > y1) continue; s += p(X, Y, k); n++; } return s / n; }, W = x1 - x0, H = y1 - y0, n = [];
+  const L = [], P = [], G = [], D = []; for (let y = 0; y <= H; y++) { L[y] = [0, 1, 2].map((k) => sr(x0, y0 + y, 0, 1, k)); P[y] = [0, 1, 2].map((k) => sr(x1, y0 + y, 0, 1, k)); } for (let x = 0; x <= W; x++) { G[x] = [0, 1, 2].map((k) => sr(x0 + x, y0, 1, 0, k)); D[x] = [0, 1, 2].map((k) => sr(x0 + x, y1, 1, 0, k)); }
+  const med = [0, 1, 2].map((k) => [...L, ...P, ...G, ...D].map((c) => c[k]).sort((a, b) => a - b)[W + H + 2]); for (const l of [L, P, G, D]) l.forEach((c, i) => { if (Math.hypot(...c.map((v, k) => v - med[k])) > 34 || c[0] > c[2]) l[i] = med; });      // poświaty przycisków i kryształów nie przechodzą do środka
+  for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) { const u = x / W, v = y / H, i = ((y0 + y) * o.w + x0 + x) * 4, z = (Math.random() - 0.5) * 3; for (let k = 0; k < 3; k++) { const a = L[y][k] * (1 - u) + P[y][k] * u, b = G[x][k] * (1 - v) + D[x][k] * v, wx = os === 'x' ? 1 : os === 'y' ? 0 : Math.min(v, 1 - v) / (Math.min(v, 1 - v) + Math.min(u, 1 - u) + 1e-6); d[i + k] = a * wx + b * (1 - wx) + z; } d[i + 3] = 255; }
+}
+function czesc(nazwa, o, x, y, w, h, po) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), t = document.createElement('canvas'); t.width = o.w; t.height = o.h; t.getContext('2d').putImageData(o.im, 0, 0); g.drawImage(t, -x, -y); po?.(g, w, h); CZ[nazwa] = c; document.body.append(`${nazwa} ${w} × ${h}`, c); }
+async function zrob() {
+  // 1. Okno ekwipunku (obraz 2) i z niego przyciski oraz gniazdo
+  const e = await wczytaj('ekwipunek_ramka'); wytnij(e);
+  czesc('guzik_zloty', e, 67, 641, 191, 66); czesc('guzik', e, 265, 641, 176, 66); czesc('gniazdo', e, 483, 79, 160, 116);
+  for (const [a, b] of [[64, 259], [262, 444]]) zamaluj(e, a, 637, b, 711, 'y'); zamaluj(e, 1113, 99, 1619, 169, 'y'); zamaluj(e, 1113, 201, 1619, 230, 'y'); pusto(e, 643, 59, 934, 734);
+  czesc('okno', e, 24, 44, 1624, 700);
+  // 2. Sylwetka na podstawie (obraz 1, bez szachownicy), z miękkim brzegiem
+  const s = await wczytaj('ekwipunek_wzor'); czesc('postac_m', s, 654, 96, 290, 640, (g, w, h) => { g.globalCompositeOperation = 'destination-in'; const q = g.createLinearGradient(0, 0, w, 0); for (const [a, b] of [[0, 0], [0.09, 1], [0.91, 1], [1, 0]]) q.addColorStop(a, `rgba(0,0,0,${b})`); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+  // 3. Pulpit (obraz 3): wnętrza bez wpisanych ikon i liczb
+  const p = await wczytaj('pulpit_ramka'); wytnij(p); czesc('dymek', p, 683, 701, 306, 54, (g, w, h) => { const i = { w, h, im: g.getImageData(0, 0, w, h) }; zamaluj(i, 16, 10, w - 18, h - 14); for (let y = 49; y < h; y++) for (let x = 0; x < w; x++) i.im.data[(y * w + x) * 4 + 3] = 0; g.putImageData(i.im, 0, 0); });
+  zamaluj(p, 680, 744, 990, 759, 'x'); for (let y = 744; y < 757; y++) for (let x = 600; x < 1235; x++) { const g = y < 750 + Math.min(6, Math.min(x - 600, 1235 - x) / 12); if (g) p.im.data[(y * p.w + x) * 4 + 3] = 0; }
+  zamaluj(p, 232, 786, 552, 886); for (const x of [634, 724, 816, 906, 997, 1088, 1179, 1269]) zamaluj(p, x - 29, 803, x + 29, 869); zamaluj(p, 1356, 786, 1532, 886); zamaluj(p, 1566, 806, 1626, 880);
+  czesc('pulpit', p, 20, 744, 1632, 162);
+  // 4. Telefon (obraz 4, prawdziwa przezroczystość)
+  const t = await wczytaj('telefon_ramka'); zamaluj(t, 452, 24, 846, 62); zamaluj(t, 458, 224, 838, 532); zamaluj(t, 528, 1074, 874, 1168);
+  czesc('telefon_pulpit', t, 401, 1053, 488, 140); zamaluj(t, 446, 66, 846, 222, 'x'); czesc('panel', t, 424, 4, 443, 545);
+}
+const gotowe = zrob();
+async function zapisz(port = 8797) { const l = []; for (const [n, c] of Object.entries(CZ)) { const b = await new Promise((r) => c.toBlob(r, 'image/webp', 0.9)); await fetch(`http://localhost:${port}/${n}.webp`, { method: 'POST', body: b, mode: 'no-cors' }); l.push([n, Math.round(b.size / 1024)]); } return l; }
+</script></body></html>

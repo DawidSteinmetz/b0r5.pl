@@ -117,7 +117,71 @@ no glow, no text, no letters, no logos, no grid lines, no people.
 Gdy generator zmieni układ, w tym samym czacie: „The layout changed. Paint directly over the template: every object in the same place, at the
 same size and angle.” Szablony i podglądy rysuje `wnetrze/zapisz.sh`; gotowe obrazy sprawdza się przez `wnetrze/podglad.html?tlo=…&czesci=…`.
 
-## 4. Następne w kolejce
+## 4. Okno ekwipunku i pulpit
+
+Przyjęte obrazy autora: `zrodla/ui_*.webp`. Na części dla gry dzieli je `ui/ramki.html` (wycina szachownicę i wpisane teksty). Ramek nie trzeba
+poprawiać: przezroczystość otworów ustawia `--tlo` w `css/misja.css`. Obraz 1 to projekt okna z kamizelką, 2 ramka z szachownicą, 3 sam pulpit, 4 telefon.
+
+### 4a. Sylwetka kobiety: `assets/misje/ui/postac_k.webp`, do obrazu 1
+
+```
+Use the attached inventory screen only as a style reference. Paint ONLY the central hologram panel with the standing figure, and replace the man
+with an adult woman.
+
+FIGURE: full body, front view, standing straight, arms slightly away from the body, open hands, feet apart exactly like the man in the reference.
+Natural athletic build, short or tied-back hair inside the head outline, plain smooth mannequin surface without clothes details, no face features,
+no anatomical details. Neutral and technical, like a medical scan.
+
+KEEP FROM THE REFERENCE: thin bright cyan outline with soft glow, very dark teal see-through body, faint horizontal scan lines, the round hologram
+platform with rings under the feet, the same dark teal background behind the figure. The head almost touches the top, the platform is at the bottom.
+
+CANVAS: portrait, proportions 290 x 640 (or 9:20), figure centred, at least 900 px high. The background fills the whole image to the edges.
+No frame, no item boxes, no icons, no text, no checkerboard, no transparency.
+```
+
+### 4b. Ikony rzeczy: `assets/misje/rzeczy.webp`, styl kamizelki z obrazu 1
+
+```
+Use the attached inventory screen only as a style reference: paint items as realistically as the armour vest in the upper left corner.
+Make a new item sheet: 4 columns x 4 rows, 16 equal square cells, one item per cell, centred, filling about 80% of its cell, nothing crossing
+into another cell.
+
+ROW 1: heavy dark blaster pistol with a small scope; compact light-grey blaster pistol with an olive grip; long blaster carbine with a scope and
+folding stock; vibroknife with a worn metal blade.
+ROW 2: electrobinoculars; hand scanner with a small screen and antenna; handheld crystal extractor, yellow body with three prongs; foldable solar
+charger with two open panels.
+ROW 3: power pack for the heavy pistol; smaller power pack for the compact pistol; long power pack for the carbine; white medical kit with an
+amber cross.
+ROW 4: rolled dark striped predator hide; folded light-brown grazing animal hide; pale curved bone plate; heavy canvas and leather jacket with
+padded chest.
+
+VIEW: side view for weapons, all muzzles pointing right; three-quarter front view for everything else.
+STYLE: Star Wars inspired used future, scratched metal, worn paint, leather, canvas, believable materials, crisp edges, must stay readable at
+56 pixels. Soft light from the upper left with a faint cool rim light. Own designs, no copies of film props.
+BACKGROUND: one flat pure magenta #FF00FF in every cell, also inside holes and between prongs. No pink or purple on the items. No shadows on the
+background, no glow, no checkerboard, no grid lines, no text, no numbers, no logos. Square canvas, 2048 x 2048.
+```
+
+### 4c. Części ubioru: `assets/misje/ubior.webp`, styl kamizelki z obrazu 1
+
+Miejsca w oknie już są. Części zaczną działać, gdy ustalimy, co dają.
+
+```
+Use the attached inventory screen only as a style reference: paint every piece as realistically as the armour vest in the upper left corner.
+Make a new sheet of wearable armour parts from one matching set: 5 columns x 2 rows, 10 equal square cells, one piece or one pair per cell,
+centred, filling about 80% of its cell, nothing crossing into another cell. Empty clothing, no person, no mannequin.
+
+ROW 1: helmet with a visor band; armour vest over a dark short-sleeve shirt; reinforced field trousers; pair of high boots; pair of knee pads.
+ROW 2: pair of shoulder pads; one upper-arm guard; one forearm guard; pair of thigh plates on a belt; pair of shin guards.
+
+VIEW: straight front view, left and right pieces of a pair side by side.
+STYLE: Star Wars inspired used future, sand-beige plates over dark blue-grey fabric, brown leather straps, scratches and dust, believable
+materials, crisp edges, must stay readable at 48 pixels. Soft light from the upper left. Own designs, no stormtrooper or Mandalorian shapes.
+BACKGROUND: one flat pure magenta #FF00FF in every cell, also inside openings. No pink or purple on the items. No shadows on the background,
+no glow, no checkerboard, no grid lines, no text, no logos. Canvas 5:2, at least 2560 x 1024.
+```
+
+## 5. Następne w kolejce
 
 - Stworzenia: dziś rysuje je kod. Plansza w stylu postaci (pięć kierunków: marsz, atak, śmierć).
 - Kryształy w sześciu kolorach: jeden rysunek skupiska, kolor nadaje kod.

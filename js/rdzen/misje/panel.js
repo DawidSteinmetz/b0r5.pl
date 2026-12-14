@@ -1,63 +1,129 @@
 'use strict';
-// Okno ekwipunku wyprawy (klawisz I), a przy statku także szafki, stojak do ładowania i stół (narzedzia/misje/PROJEKT.md 7, 8 i 14).
-// Wybiera się rzecz z plecaka (kryształ, magazynek, wzmocnienie), a potem miejsce dla niej. Zmiany robi SPRZET.
+// Okno ekwipunku wyprawy (klawisz I): karta wybranej rzeczy, sylwetka z miejscami na części ubioru i plecak w siatce. Przy statku dochodzą
+// szafki, stojak do ładowania i kurier (narzedzia/misje/PROJEKT.md 7, 8 i 14). Broń i urządzenia leżą na pulpicie u dołu: przy otwartym oknie
+// kliknięcie pokazuje ich kartę. Ramki: assets/misje/ui z obrazów autora (narzedzia/misje/ui/ramki.html). Zmiany w plecaku robi SPRZET.
 globalThis.PANEL = (() => {
-  const el = (id) => document.getElementById(id), M = () => MISJA.stan, L = (v) => v.toFixed(1).replace('.', ',');
-  const kropka = (k) => (k ? `<i class="kr" style="--k:${MISJA.bar(WALKA.KOLORY[k.kolor].kol)}"></i>` : '<i class="kr pusty"></i>');
-  const opisKr = (k) => `${WALKA.KOLORY[k.kolor].nazwa} ${WALKA.JAKOSC[k.j]}`;
+  const UI = new URL('assets/misje/ui/', document.currentScript.src.replace(/js\/rdzen\/.*$/, '')).href;
+  const el = (id) => document.getElementById(id), M = () => MISJA.stan, L = (v) => v.toFixed(1).replace('.', ','), st = { zakl: 'plecak', karta: null };
+  const IKONY = {
+    pistolet: 'M2 8h15l1-2h4v5h-3v1h-7l-1 2H9l-2 6H3l2-8H2zM10 8v4M18 8h4', karabin: 'M1 10h5l2-2h9v2h6v2h-6v1h-5l-1 4H9l1-4H8l-5 3H1zM9 8V6h6v2', noz: 'M3 21l5-5M7 13l4 4M9 14L20 3l1 1c0 6-4 10-9 13', skan: 'M5 3h14v18H5zM8 6h8v7H8zM12 13V9l3-2M8 17h2M12 17h1M15 17h1',
+    lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7', plecak: 'M6 9a6 6 0 0 1 12 0v12H6zM9 4V2h6v2M6 14h12M9 14v3h6v-3',
+    magazynek: 'M8 2h8v17l-2 3h-4l-2-3zM8 6h8M10 9v8M14 9v8', wydobywak: 'M4 20l9-9M10 5l9 9M8 7l4-4 9 9-4 4', ladowarka: 'M3 14h18l-2 7H5zM12 10V3M6 11L3 7M18 11l3-4M9 14v7M15 14v7', skora: 'M5 3l4 2h6l4-2 1 6-2 4 2 6-5 2-3-2-3 2-5-2 2-6-2-4z', plyta: 'M4 8l8-5 8 5-2 9-6 4-6-4zM4 8l8 4 8-4M12 12v9',
+    glowa: 'M5 13a7 8 0 0 1 14 0v7h-4v-4H9v4H5zM7 12h10v4H7z', gora: 'M8 3l4 2 4-2 4 3-2 5v10H6V11L4 6zM6 14h12M12 5v16', spodnie: 'M7 3h10l2 18h-5l-2-11-2 11H5zM7 6h10', buty: 'M5 3h5v10l1 4v3H3v-4l2-3zM14 3h5v10l2 3v4h-8v-3l1-4zM5 8h5M14 8h5', kolana: 'M6 4h12l1 7-3 9H8l-3-9zM8 9a5 5 0 0 1 8 0v5H8z',
+    barki: 'M2 15c0-6 3-9 8-10v6l-4 5zM22 15c0-6-3-9-8-10v6l4 5zM5 13l4-4M19 13l-4-4', ramiona: 'M6 5c5-3 11 0 12 6l1 9h-6l-1-7-6-2zM12 13l6-2', przedramie: 'M13 2l6 3-7 17-6-3zM11 7l6 3M8 15l6 3', uda: 'M5 4h14l1 7-3 9h-4l-1-8-1 8H7l-3-9zM5 7h14', golenie: 'M8 2h8l1 8-2 12H9L7 10zM12 4v16M8 9l4 3 4-3',
+  };
+  const ik = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IKONY[n]}"/></svg>`;
+  const ikona = (q) => ({ bron: q.t === 'wibronoz' ? 'noz' : q.t.startsWith('karabin') ? 'karabin' : 'pistolet', skaner: 'skan' }[SPRZET.opis(q).rodzaj] || SPRZET.opis(q).rodzaj || 'magazynek');
+  const kropka = (k) => (k ? `<i class="kr j${k.j}" style="--k:${MISJA.bar(WALKA.KOLORY[k.kolor].kol)}"></i>` : '<i class="kr pusty"></i>');
+  const opisKr = (k) => `${WALKA.KOLORY[k.kolor].nazwa} ${WALKA.JAKOSC[k.j]}`, duza = (t) => t[0].toUpperCase() + t.slice(1), ILE = ['pusty', 'resztka', 'połowa', 'ponad połowa', 'pełny'];
   // Pasek magazynka w czterech stopniach, bez liczby strzałów.
-  const pasek = (m) => { const n = SPRZET.stopien(m); return `<i class="mag${m ? '' : ' brak'}" title="${m ? ['pusty', 'resztka', 'połowa', 'ponad połowa', 'pełny'][n] : 'bez magazynka'}">${[1, 2, 3, 4].map((i) => `<b${i <= n ? ' class="p"' : ''}></b>`).join('')}</i>`; };
-  const krotko = (q) => SPRZET.opis(q).nazwa.replace('Magazynek pistoletowy ', '').replace('Magazynek karabinowy ', 'karabin ');
-  const guzik = (a, dane, tresc, wyl, kl = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${wyl ? 'disabled' : ''}>${tresc}</button>`;
+  const pasek = (m) => { const n = SPRZET.stopien(m); return `<i class="mag${m ? '' : ' brak'}" title="${m ? ILE[n] : 'bez magazynka'}">${[1, 2, 3, 4].map((i) => `<b${i <= n ? ' class="p"' : ''}></b>`).join('')}</i>`; };
+  const guzik = (a, dane, tresc, wyl, kl = '', opis = '', styl = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${styl ? `style="${styl}"` : ''} ${opis ? `title="${opis}" aria-label="${opis}"` : ''} ${wyl ? 'disabled' : ''}>${tresc}</button>`;
   const wybrana = () => { const w = M().wybrany, p = M().postac; return { kr: w?.typ === 'kr' ? p.krysztaly[w.i] : null, wz: w?.typ === 'wz' ? w.k : null, mag: w?.typ === 'mag' ? p.rzeczy.find((q) => q.r === w.r) : null }; };
+  // Miejsca na ciele: na razie tylko górę zajmuje ciężkie ubranie z dwoma wzmocnieniami, reszta czeka na części pancerza.
+  const CIALO = [['glowa', 'Głowa'], ['gora', 'Ubranie góra'], ['spodnie', 'Spodnie'], ['buty', 'Buty'], ['kolana', 'Kolana', 'nakolanniki'], ['barki', 'Barki', 'naramienniki'], ['ramiona', 'Ramiona', 'naręczaki'], ['przedramie', 'Przedramię', 'zarękawie'], ['uda', 'Uda', 'nabiodrki'], ['golenie', 'Golenie', 'nagolenniki']];
+  const SYLWETKI = { m: 'postac_m.webp' }, sylwetka = (p) => SYLWETKI[p.wyglad.plec] || SYLWETKI.m;      // k czeka na obraz (narzedzia/misje/GRAFIKI.md 4)
+  const IKONA_WZ = { skoraD: 'skora', skoraR: 'skora', plyty: 'plyta' };
 
-  function urzadzenie(q) {                                 // jedna rzecz: opis, magazynek, gniazda i odłożenie
-    const p = M().postac, o = SPRZET.opis(q), { kr, mag } = wybrana(), gdzie = o.rodzaj, u = gdzie === 'bron' ? WALKA.uzbrojona(q) : null, naStatku = MISJA.przyPromie();
-    const opis = u ? `obrażenia ${u.obr + (u.zKrzepy ? p.cechy.krzepa : 0)}, kryt ${u.kryt}, co ${L(u.tempo)} s, do ${Math.round(u.zasieg)} m` : { lornetka: `powiększenie ×${MISJA.razy()}`, skaner: 'zasięg 600 m', wydobywak: 'szybko i bez uszkodzeń', ladowarka: 'jeden magazynek na 4 h słońca, nie w lesie' }[gdzie];
-    const pasuje = mag && SPRZET.pasuje(q, mag), linia = o.mag ? guzik('mag', { r: q.r }, `${pasek(q.mag)}<span>${mag ? (pasuje ? 'Włóż wybrany magazynek' : 'nie pasuje') : q.mag ? `${krotko(q.mag)}: wyjmij` : 'bez magazynka'}</span>`, mag ? !pasuje : !q.mag || !!kr, `gn${pasuje ? ' moze' : ''}`) : '';
-    const gniazda = (q.k || []).map((k, i) => { const dz = kr && WALKA.dziala(kr, gdzie); return guzik('gn', { r: q.r, i }, `${kropka(k)}<span>${kr ? dz || 'bez działania' : k ? `${opisKr(k)}: ${WALKA.dziala(k, gdzie)}` : 'wolne gniazdo'}</span>`, kr ? !dz : !k || !!mag, `gn${kr && dz ? ' moze' : ''}`); }).join('');
-    return `<div class="sp"><h4>${o.nazwa}<small>${opis}</small>${guzik('odloz', { r: q.r }, naStatku ? 'Do szafki' : 'Zostaw', false, 'maly')}</h4>${linia}${gniazda}</div>`;
+  // ---------- Karta: co pokazuje lewa strona okna ----------
+  function domyslna() { const p = M().postac, b = SPRZET.bronie(p)[p.wReku] || SPRZET.bronie(p)[0]; return MISJA.przyPromie() ? { t: 'kurier' } : b ? { t: 'rzecz', v: b.r } : { t: 'cialo', v: 'gora' }; }
+  const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  const wiersz = (obraz, t) => `<div class="wz">${obraz}<span>${t}</span></div>`;
+  const linia = (q) => { const { mag } = wybrana(), pas = mag && SPRZET.pasuje(q, mag); return guzik('mag', { r: q.r }, `${pasek(q.mag)}<span>${mag ? (pas ? 'Włóż wybrany magazynek' : 'Wybrany magazynek nie pasuje') : q.mag ? `${duza(ILE[SPRZET.stopien(q.mag)])}. Wyjmij` : 'Bez magazynka'}</span>`, mag ? !pas : !q.mag, pas ? 'moze' : ''); };
+  const KARTY = {
+    rzecz(v) {
+      const s = M(), p = s.postac, stol = MISJA.przyPromie(), q = p.rzeczy.find((w) => w.r === Number(v)); if (!q) return null;
+      const o = SPRZET.opis(q), kg = ['Waga', `${L(SPRZET.wagaRzeczy(q))} kg`], zostaw = guzik('odloz', { r: q.r }, stol ? 'Do szafki' : 'Zostaw', false, 'guz');
+      if (SPRZET.czyMag(q)) {
+        const b = p.rzeczy.filter((w) => SPRZET.pasuje(w, q)), gdzie = b[0] && { bron: ikona(b[0]) }[SPRZET.opis(b[0]).rodzaj];
+        return { tytul: o.nazwa, obraz: ik('magazynek'), gora: dl([['Energia', ILE[SPRZET.stopien(q)]], ['Pojemność', `${o.poj} strzałów`], kg]), dol: `<p>${b.length ? 'Wskaż na pulpicie broń albo urządzenie, do którego go włożyć.' : 'Nie masz przy sobie niczego, do czego pasuje.'}</p>`,
+          akcje: (stol ? guzik('stojak', {}, 'Na stojak', s.szafki.filter((w) => w.s).length >= SPRZET.STOJAK, 'guz zl') : b[0] ? guzik('mag', { r: b[0].r }, gdzie ? `Włóż w ${gdzie}` : 'Włóż', false, 'guz zl') : '') + zostaw };
+      }
+      const { kr } = wybrana(), g = o.rodzaj, u = g === 'bron' ? WALKA.uzbrojona(q) : null, nr = SPRZET.bronie(p).indexOf(q);
+      const dane = u ? [['Obrażenia', u.obr + (u.zKrzepy ? p.cechy.krzepa : 0)], ['Trafienie krytyczne', u.kryt], ['Zasięg', `${Math.round(u.zasieg)} m`], ['Strzał co', `${L(u.tempo)} s`]] : [{ lornetka: ['Powiększenie', `×${MISJA.razy()}`], skaner: ['Zasięg', '600 m'], wydobywak: ['Wydobycie', 'bez uszkodzeń'], ladowarka: ['Magazynek', '4 h słońca'] }[g], kg];
+      const gniazda = (q.k || []).map((w, i) => { const dz = kr && WALKA.dziala(kr, g); return guzik('gn', { r: q.r, i }, `${kropka(w)}<span>${kr ? (dz ? `Osadź: ${dz}` : 'Ten kolor nic tu nie daje') : w ? `${duza(WALKA.KOLORY[w.kolor].nazwa)}: ${WALKA.dziala(w, g) || 'bez działania'}` : 'Wolne gniazdo'}</span>`, kr ? !dz : !w, kr && dz ? 'moze' : ''); }).join('');
+      return { tytul: o.nazwa, obraz: ik(ikona(q)), gora: dl(dane), dol: (o.mag ? linia(q) : '') + gniazda, akcje: (nr >= 0 ? guzik('bron', { n: nr }, nr === p.wReku ? 'W ręku' : 'Weź do ręki', nr === p.wReku || nr > 2, 'guz zl') : '') + zostaw };
+    },
+    kr(v) {
+      const q = M().postac.krysztaly[v]; if (!q) return null; const gdzie = [['bron', 'Broń:'], ['lornetka', 'Lornetka:'], ['skaner', 'Skaner:'], ['wydobywak', 'Wydobycie:']].map(([g, n]) => [n, WALKA.dziala(q, g)]).filter((w) => w[1]);
+      return { tytul: duza(opisKr(q)), obraz: `<span class="wielki">${kropka(q)}</span>`, gora: `<ul>${gdzie.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('')}</ul>`, dol: '<p>Wskaż na pulpicie broń albo urządzenie, a potem gniazdo.</p>', akcje: MISJA.przyPromie() ? guzik('racje', {}, `Oddaj za ${q.j * 2} racje`, false, 'guz') : '' };
+    },
+    wz(v) {
+      const p = M().postac, stol = MISJA.przyPromie(), [n, d, ile] = MISJA.WZMOCNIENIA[v], wolne = p.pancerz.findIndex((w) => !w); if (!p[v]) return null;
+      return { tytul: duza(n), obraz: ik(IKONA_WZ[v]), gora: `${dl([['Masz', p[v]], ['Na wzmocnienie', ile]])}<p>${duza(d)}.</p>`, dol: `<p>${stol ? (wolne < 0 ? 'Oba miejsca na ubraniu są już zajęte.' : 'Wzmocni ciężkie ubranie. Nie da się tego cofnąć.') : 'Ubranie wzmocnisz na statku, przy stole warsztatowym.'}</p>`, akcje: guzik('pa', { i: wolne }, 'Wzmocnij', !stol || wolne < 0 || p[v] < ile, 'guz zl') };
+    },
+    med() { const p = M().postac; return { tytul: 'Medpakiet', obraz: ik('lecz'), gora: dl([['Masz', p.medpakiety], ['Waga', '0,5 kg']]), dol: '<p>Opatruje rany, a gdy padniesz, ratuje życie.</p>', akcje: guzik('opatrzSie', {}, 'Opatrz się', !p.medpakiety || !p.rany, 'guz zl') }; },
+    cialo(v) {
+      const p = M().postac, [n, nazwa, inna] = CIALO.find((c) => c[0] === v); if (n !== 'gora') return { tytul: inna ? duza(inna) : nazwa, obraz: `<span class="cien">${ik(n)}</span>`, gora: '<p>Nic tu nie nosisz.</p>', dol: '', akcje: '' };
+      return { tytul: 'Ciężkie ubranie', obraz: ik('gora'), gora: dl([['Pochłania obrażeń', MISJA.wyparowanie()], ['Zdrowie', MISJA.prog()]]), dol: p.pancerz.map((w) => (w ? wiersz(ik(IKONA_WZ[w]), `${duza(MISJA.WZMOCNIENIA[w][0])}: ${MISJA.WZMOCNIENIA[w][1]}`) : wiersz('<i class="kr pusty"></i>', 'Miejsce na wzmocnienie'))).join(''), akcje: '' };
+    },
+    szafka(v) {
+      const s = M(), q = MISJA.przyPromie() && s.szafki.find((w) => w.r === Number(v)); if (!q) return null; const o = SPRZET.opis(q), miesci = SPRZET.zmiesci(s.postac, q), m = SPRZET.czyMag(q) ? q : q.mag;
+      const laduje = q.s ? [['Ładowanie', SPRZET.energia(q) >= o.poj ? 'gotowy' : `jeszcze ${Math.ceil((1 - SPRZET.energia(q) / o.poj) * o.h * 60)} min`]] : [];
+      return { tytul: o.nazwa, obraz: ik(ikona(q)), gora: dl([['Waga', `${L(SPRZET.wagaRzeczy(q))} kg`], ...laduje]), dol: (m ? wiersz(pasek(m), duza(ILE[SPRZET.stopien(m)])) : '') + (q.k || []).filter(Boolean).map((w) => wiersz(kropka(w), duza(opisKr(w)))).join('') + (miesci ? '' : '<p>Nie uniesiesz więcej.</p>'), akcje: guzik('wez', { r: q.r }, 'Weź', !miesci, 'guz zl') };
+    },
+    apteczka() { const s = M(), p = s.postac; return MISJA.przyPromie() ? { tytul: 'Medpakiety', obraz: ik('lecz'), gora: dl([['W szafce', s.medpakiety], ['Przy sobie', `${p.medpakiety} z 3`]]), dol: '', akcje: guzik('apteczka', {}, 'Weź', !s.medpakiety || p.medpakiety >= 3, 'guz zl') } : null; },
+    kurier() {
+      const s = M(), p = s.postac; if (!MISJA.przyPromie()) return null;
+      return { tytul: 'Kurier', obraz: `<img src="${UI}../statek_kuriera.webp" alt="">`, gora: dl([['Racje', s.jedzenie], ['Medpakiety w szafce', s.medpakiety], ['Twoje rany', p.rany]]), dol: guzik('odlec', {}, '<span>Leć w inne miejsce</span>', false, 'ramka') + guzik('zostaje', {}, '<span>Zostaję na dziko, odleć beze mnie</span>', false, 'ramka'), akcje: guzik('opatrz', {}, s.jedzenie > 0 ? 'Opatrz rany' : 'Do połowy', !p.rany && !p.krytyczne, 'guz zl') };
+    },
+  };
+  const karta = () => (st.karta ? KARTY[st.karta.t](st.karta.v) : null);      // null: rzeczy już nie ma
+
+  // ---------- Siatka: plecak, szafki albo stojak ----------
+  const pole = (t, v, obraz, opis, ile = '', dod = '') => guzik('karta', { t, v }, `${obraz}${dod}${ile !== '' ? `<em>${ile}</em>` : ''}`, false, `pole${st.karta?.t === t && String(st.karta.v) === String(v) ? ' wyb' : ''}`, opis);
+  function plecak(p) {
+    const bronie = SPRZET.bronie(p), naPulpicie = (q) => (bronie.includes(q) ? bronie.indexOf(q) < 3 : SPRZET.rodzaj(p, 'skaner') === q || SPRZET.rodzaj(p, 'lornetka') === q);
+    return [...p.rzeczy.filter((q) => !SPRZET.czyMag(q) && !naPulpicie(q)).map((q) => pole('rzecz', q.r, ik(ikona(q)), SPRZET.opis(q).nazwa)),
+      ...p.rzeczy.filter(SPRZET.czyMag).sort((a, b) => a.t.localeCompare(b.t) || b.e - a.e).map((q) => pole('rzecz', q.r, ik('magazynek'), `${SPRZET.opis(q).nazwa}, ${ILE[SPRZET.stopien(q)]}`, '', pasek(q))),
+      ...(p.medpakiety ? [pole('med', 0, ik('lecz'), 'Medpakiet', p.medpakiety)] : []), ...p.krysztaly.map((k, i) => pole('kr', i, kropka(k), duza(opisKr(k)))),
+      ...Object.keys(MISJA.WZMOCNIENIA).filter((k) => p[k]).map((k) => pole('wz', k, ik(IKONA_WZ[k]), duza(MISJA.WZMOCNIENIA[k][0]), p[k]))];
   }
-  function szafki() {                                      // statek: co wisi na ścianach, stojak, opatrunek i stół
-    const s = M(), p = s.postac, grupy = new Map(), { kr, mag } = wybrana();
+  function stojak(s) {
+    const l = s.szafki.filter((q) => q.s), { mag } = wybrana();
+    return [...l.map((q) => pole('szafka', q.r, ik('magazynek'), SPRZET.opis(q).nazwa, '', pasek(q))), ...Array(Math.max(0, SPRZET.STOJAK - l.length)).fill(guzik('stojak', {}, '+', !mag, `pole wolne${mag ? ' moze' : ''}`, 'Wolne miejsce na stojaku'))];
+  }
+  function szafki(s) {                                     // takie same rzeczy w jednym polu, z liczbą
+    const grupy = new Map(), st2 = (q) => SPRZET.stopien(q.mag || q), kolej = Object.keys(SPRZET.RZECZY);
     for (const q of s.szafki) if (!q.s) { const kl = `${q.t}|${SPRZET.czyMag(q) ? SPRZET.stopien(q) : `${q.mag ? SPRZET.stopien(q.mag) : 'x'}|${(q.k || []).map((k) => (k ? k.kolor + k.j : 0)).join()}`}`; if (!grupy.has(kl)) grupy.set(kl, []); grupy.get(kl).push(q); }
-    const kolej = Object.keys(SPRZET.RZECZY), l = [...grupy.values()].sort((a, b) => kolej.indexOf(a[0].t) - kolej.indexOf(b[0].t) || SPRZET.stopien(b[0].mag || b[0]) - SPRZET.stopien(a[0].mag || a[0]));
-    const st = s.szafki.filter((q) => q.s);
-    return `<h5>Szafki na statku</h5><div class="torba dwie">${l.map((g) => { const q = g[0], o = SPRZET.opis(q); return guzik('wez', { r: q.r }, `${o.poj ? pasek(q) : o.mag ? pasek(q.mag) : ''}<span>${o.nazwa} × ${g.length}<small>${L(SPRZET.wagaRzeczy(q))} kg</small></span>${(q.k || []).filter(Boolean).map(kropka).join('')}`, !SPRZET.zmiesci(p, q)); }).join('') || '<p class="op">Puste.</p>'}
-      ${guzik('apteczka', {}, `<span>Medpakiet × ${s.medpakiety}<small>${p.medpakiety >= 3 ? 'masz już trzy' : 'do trzech w plecaku'}</small></span>`, !s.medpakiety || p.medpakiety >= 3)}</div>
-      <h5>Stojak do ładowania</h5><div class="torba dwie">${st.map((q) => guzik('wez', { r: q.r }, `${pasek(q)}<span>${krotko(q)}<small>${SPRZET.stopien(q) >= 4 && SPRZET.energia(q) >= SPRZET.opis(q).poj ? 'naładowany' : `jeszcze ${Math.ceil((1 - SPRZET.energia(q) / SPRZET.opis(q).poj) * SPRZET.opis(q).h * 60)} min`}</small></span>`)).join('')}
-      ${st.length < SPRZET.STOJAK ? guzik('stojak', {}, `<span>${mag ? 'Włóż tu wybrany magazynek' : 'Wolne miejsce: wybierz magazynek z plecaka'}<small>wolnych miejsc: ${SPRZET.STOJAK - st.length}</small></span>`, !mag, mag ? 'moze' : '') : ''}</div>
-      <h5>Kurier</h5><div class="torba dwie">${guzik('opatrz', {}, `<span>${s.jedzenie > 0 ? 'Opatrz rany' : 'Opatrz rany do połowy'}<small>${s.jedzenie > 0 ? `zużywa rację, zostało: ${s.jedzenie}` : 'racje się skończyły'}</small></span>`, !p.rany && !p.krytyczne)}
-      ${guzik('racje', {}, `<span>Oddaj wybrany kryształ za racje<small>${kr ? `${opisKr(kr)}: ${kr.j * 2} racje` : 'najpierw wybierz kryształ'}</small></span>`, !kr, kr ? 'moze' : '')}
-      ${guzik('odlec', {}, '<span>Leć w inne miejsce<small>statek startuje, a kto przy nim stoi, leci z tobą</small></span>')}
-      ${guzik('zostaje', {}, '<span>Zostaję na dziko<small>kurier odlatuje, ty rozbijasz obóz</small></span>')}</div>`;
+    const l = [...grupy.values()].sort((a, b) => kolej.indexOf(a[0].t) - kolej.indexOf(b[0].t) || st2(b[0]) - st2(a[0]));
+    return [...l.map((g) => pole('szafka', g[0].r, ik(ikona(g[0])), SPRZET.opis(g[0]).nazwa, g.length)), ...(s.medpakiety ? [pole('apteczka', 0, ik('lecz'), 'Medpakiet', s.medpakiety)] : [])];
   }
+
   function pokaz() {
-    const s = M(), p = s.postac, e = el('mPlecak'); e.hidden = !s.panel || !p; if (e.hidden) return; const { kr, wz, mag } = wybrana(), stol = MISJA.przyPromie(), y = e.scrollTop, W = MISJA.WZMOCNIENIA, w = s.wybrany;
-    const mags = p.rzeczy.filter(SPRZET.czyMag), co = kr ? 'Wskaż gniazdo dla kryształu.' : mag ? `Wskaż urządzenie dla magazynka${stol ? ' albo stojak' : ''}.` : wz ? 'Wskaż miejsce na pancerzu.' : '';
-    e.innerHTML = `<div class="gl"><h3>${p.imie}</h3><button type="button" data-a="zamknij" aria-label="Zamknij">×</button></div>
-      <p class="op">Próg ran ${MISJA.prog()}, pancerz pochłania ${MISJA.wyparowanie()}. Plecak ${L(SPRZET.waga(p))} z ${SPRZET.udzwig(p)} kg${SPRZET.waga(p) > SPRZET.LEKKO ? ', spowalnia' : ''}. ${co ? `<b>${co}</b>` : ''}</p>
-      ${stol ? szafki() : ''}
-      <div class="kol"><div><h5>Magazynki w plecaku</h5><div class="torba">${mags.map((q) => `<div class="para">${guzik('wybmag', { r: q.r }, `${pasek(q)}<span>${krotko(q)}</span>`, false, mag === q ? 'wyb' : '')}${guzik('odloz', { r: q.r }, stol ? 'Do szafki' : 'Zostaw', false, 'maly')}</div>`).join('') || '<p class="op">Brak zapasowych.</p>'}</div>
-      <h5>Kryształy</h5><div class="torba">${p.krysztaly.map((k, i) => guzik('kr', { i }, `${kropka(k)}<span>${opisKr(k)}</span>`, false, w?.typ === 'kr' && w.i === i ? 'wyb' : '')).join('') || '<p class="op">Brak. Skanuj (R) i szukaj sygnatur.</p>'}</div>
-      <h5>Zdobycze</h5><div class="torba">${Object.entries(W).map(([k, [n, d, ile]]) => guzik('wz', { k }, `<span>${n} × ${p[k]}<small>${ile > 1 ? 'dwie sztuki: ' : ''}${d}</small></span>`, p[k] < ile || !stol, wz === k ? 'wyb' : '')).join('')}</div>${stol ? '' : '<p class="op">Pancerz wzmocnisz na statku, przy stole warsztatowym.</p>'}</div>
-      <div><h5>Sprzęt</h5>${p.rzeczy.filter((q) => !SPRZET.czyMag(q)).map(urzadzenie).join('') || '<p class="op">Nic. Weź broń z szafki na statku.</p>'}
-      <div class="sp"><h4>Ciężkie ubranie<small>dwa miejsca na wzmocnienia</small></h4>${p.pancerz.map((k, i) => guzik('pa', { i }, `<span>${k ? `${W[k][0]}: ${W[k][1]}` : 'wolne miejsce'}</span>`, !wz || !!k, `gn${wz && !k ? ' moze' : ''}`)).join('')}</div></div></div>`;
-    e.scrollTop = y;
+    const s = M(), p = s.postac, e = el('mPlecak'); e.hidden = !s.panel || !p; el('misjaUI').classList.toggle('otwarte', !e.hidden); if (e.hidden) { st.karta = null; st.zakl = 'plecak'; return; }
+    const stol = MISJA.przyPromie(), w = SPRZET.waga(p), u = SPRZET.udzwig(p), y = e.scrollTop, ys = e.querySelector('.siatka')?.scrollTop || 0, { wz } = wybrana(); if (!stol) st.zakl = 'plecak'; let k = karta(); if (!k) { st.karta = domyslna(); k = karta(); }
+    const z = st.zakl === 'plecak' ? plecak(p) : st.zakl === 'stojak' ? stojak(s) : szafki(s), ciezko = w > SPRZET.LEKKO;
+    const cz = CIALO.map(([n, a, b], i) => guzik('karta', { t: 'cialo', v: n }, `${ik(n)}<span>${a}${b ? `<small>${b}</small>` : ''}</span>`, false, `cz${n === 'gora' ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, '', `--i:${i % 5};--s:${i < 5 ? 0 : 1}`)).join('');
+    e.innerHTML = `<section class="karta"><h3>${p.imie}</h3><div class="obraz">${k.obraz}</div><div class="gora"><h4>${k.tytul}</h4>${k.gora}</div><div class="dol">${k.dol}</div><div class="akcje">${k.akcje}</div></section>
+      <section class="cialo"><img src="${UI}${sylwetka(p)}" alt="" draggable="false">${cz}</section>
+      <section class="torba"><div class="zakl">${[['plecak', 'Plecak'], ['szafki', 'Szafki statku'], ['stojak', 'Stojak']].map(([n, a]) => guzik('zakl', { z: n }, a, n !== 'plecak' && !stol, `guz${st.zakl === n ? ' zl' : ''}`)).join('')}</div>
+      <p class="waga${ciezko ? ' ciezko' : ''}">${L(w)} / ${u} kg${ciezko ? ', idziesz wolniej' : ''}</p><div class="belka"><i style="width:${Math.min(100, w / u * 100)}%"></i><b style="left:${SPRZET.LEKKO / u * 100}%" title="Powyżej ${SPRZET.LEKKO} kg idziesz wolniej"></b></div>
+      <div class="siatka${z.length > 25 ? ' dluga' : ''}">${z.join('')}${'<i class="pole"></i>'.repeat(Math.max(0, 25 - z.length))}</div></section><button type="button" class="zam" data-a="zamknij" aria-label="Zamknij"></button>`;
+    e.scrollTop = y; e.querySelector('.siatka').scrollTop = ys;
   }
-  const rzecz = (d) => M().postac.rzeczy.find((q) => q.r === Number(d.r)), koniec = () => { M().wybrany = null; pokaz(); }, wyb = (w, ten) => { M().wybrany = ten ? null : w; pokaz(); };
+  const rzecz = (d) => M().postac.rzeczy.find((q) => q.r === Number(d.r)), koniec = () => { M().wybrany = null; pokaz(); };
+  function wybierz(t, v) {                                 // karta rzeczy; kryształ, magazynek i wzmocnienie trafiają też „do ręki”, do wskazania miejsca
+    const s = M(), q = t === 'rzecz' && s.postac.rzeczy.find((w) => w.r === Number(v)); st.karta = { t, v };
+    if (t === 'kr') s.wybrany = { typ: 'kr', i: Number(v) }; else if (t === 'wz') s.wybrany = { typ: 'wz', k: v }; else if (q && SPRZET.czyMag(q)) s.wybrany = { typ: 'mag', r: q.r }; else if (t !== 'rzecz') s.wybrany = null; pokaz();
+  }
   const AKCJE = {
-    kr: (d) => wyb({ typ: 'kr', i: Number(d.i) }, M().wybrany?.typ === 'kr' && M().wybrany.i === Number(d.i)),
-    wz: (d) => wyb({ typ: 'wz', k: d.k }, M().wybrany?.k === d.k),
-    wybmag: (d) => wyb({ typ: 'mag', r: Number(d.r) }, M().wybrany?.r === Number(d.r)),
+    karta: (d) => wybierz(d.t, d.v), zakl(d) { st.zakl = d.z; st.karta = null; M().wybrany = null; pokaz(); },
     gn(d) { const q = rzecz(d), { kr } = wybrana(); if (!q || (kr && !WALKA.dziala(kr, SPRZET.opis(q).rodzaj))) return; SPRZET.osadz(M().postac, q, Number(d.i), kr ? M().wybrany.i : -1); if (kr) MISJA.dzwiek('krysztal'); koniec(); },
-    mag(d) { const q = rzecz(d), { mag } = wybrana(); if (!q || (mag && !SPRZET.pasuje(q, mag))) return; SPRZET.magazynek(M().postac, q, mag || null, false); MISJA.dzwiek('tep'); koniec(); },
-    wez(d) { const l = M().szafki, q = l.find((w) => w.r === Number(d.r)); if (q && MISJA.przyPromie()) SPRZET.wez(M().postac, q, l); koniec(); },
+    mag(d) { const q = rzecz(d), { mag } = wybrana(); if (!q || (mag && !SPRZET.pasuje(q, mag))) return; SPRZET.magazynek(M().postac, q, mag || null, false); st.karta = { t: 'rzecz', v: q.r }; MISJA.dzwiek('tep'); koniec(); },
+    wez(d) { const l = M().szafki, q = l.find((w) => w.r === Number(d.r)); if (q && MISJA.przyPromie()) { const naStojaku = q.s; if (SPRZET.wez(M().postac, q, l)) { const n = l.find((w) => w.t === q.t && !w.s === !naStojaku); st.karta = n ? { t: 'szafka', v: n.r } : { t: 'rzecz', v: q.r }; } } koniec(); },
     odloz(d) { const q = rzecz(d); if (q) SPRZET.odloz(M().postac, q, MISJA.przyPromie() ? 'szafka' : 'ziemia'); koniec(); },
     stojak() { const { mag } = wybrana(); if (mag && MISJA.przyPromie()) SPRZET.odloz(M().postac, mag, 'stojak'); koniec(); },
+    opatrzSie() { MISJA.AKCJE.zamknij({}); MISJA.AKCJE.lecz({}); },
     apteczka() { const s = M(); if (!MISJA.przyPromie() || !s.medpakiety || s.postac.medpakiety >= 3) return; s.medpakiety--; s.postac.medpakiety++; ZAPIS.zdarzenie('apteczka', { x: gracz.x, y: gracz.y }); pokaz(); },
-    pa(d) { const s = M(), p = s.postac, { wz } = wybrana(), i = Number(d.i); if (!wz || p.pancerz[i] || !MISJA.przyPromie() || p[wz] < MISJA.WZMOCNIENIA[wz][2]) return; p[wz] -= MISJA.WZMOCNIENIA[wz][2]; p.pancerz[i] = wz; ZAPIS.zdarzenie('pancerz', { k: wz, i, x: gracz.x, y: gracz.y }); koniec(); },
-    racje() { const s = M(), { kr } = wybrana(); if (!kr || !MISJA.przyPromie()) return; s.postac.krysztaly.splice(s.wybrany.i, 1); s.jedzenie += kr.j * 2; ZAPIS.zdarzenie('racje', { kr: { kolor: kr.kolor, j: kr.j }, x: gracz.x, y: gracz.y }); MISJA.mow(`No, wreszcie. Racji jest teraz ${s.jedzenie}.`); koniec(); },
+    pa(d) { const s = M(), p = s.postac, { wz } = wybrana(), i = Number(d.i); if (!wz || i < 0 || p.pancerz[i] || !MISJA.przyPromie() || p[wz] < MISJA.WZMOCNIENIA[wz][2]) return; p[wz] -= MISJA.WZMOCNIENIA[wz][2]; p.pancerz[i] = wz; ZAPIS.zdarzenie('pancerz', { k: wz, i, x: gracz.x, y: gracz.y }); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
+    racje() { const s = M(), { kr } = wybrana(); if (!kr || !MISJA.przyPromie()) return; s.postac.krysztaly.splice(s.wybrany.i, 1); s.jedzenie += kr.j * 2; ZAPIS.zdarzenie('racje', { kr: { kolor: kr.kolor, j: kr.j }, x: gracz.x, y: gracz.y }); MISJA.mow(`No, wreszcie. Racji jest teraz ${s.jedzenie}.`); st.karta = null; koniec(); },
   };
-  return { pokaz, pasek, kropka, AKCJE };
+  // Skala pulpitu i okna: układ w pikselach obrazów autora (1672 × 941). Na wąskim ekranie układ z css/misja.css.
+  function miara() {
+    const w = innerWidth, h = innerHeight, p = Math.min(1, (w - 16) / 1632 * 0.86, h / 941 * 0.95), r = document.documentElement.style; document.body.classList.toggle('waski', w < 820 || h < 480);
+    r.setProperty('--p', p.toFixed(4)); r.setProperty('--o', Math.min(1.15, (w - 16) / 1624, (h - 162 * p - 26) / 700).toFixed(4));
+  }
+  addEventListener('resize', miara); miara();
+  return { pokaz, wybierz, pasek, kropka, ik, ikona, AKCJE, karta: () => st.karta };
 })();

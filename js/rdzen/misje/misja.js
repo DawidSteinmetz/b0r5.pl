@@ -361,12 +361,16 @@ globalThis.MISJA = (() => {
       let az = stan.kat; if (wl && mysz) { const m = naSwiatW(mysz[2], mysz[3]); if (m && Math.hypot(m[0] - gracz.x, m[1] - gracz.y) > 2) az = Math.atan2(m[1] - gracz.y, m[0] - gracz.x); } if (wl && !wBezruchu()) gracz.cel = null; stan.dalT = 0; HORYZONT.lornetka(wl, az, razy());
     },
   };
-  const IKONY = { pistolet: 'M3 9h13l1-2h3v5h-8l-2 5H6l1-5H3z', karabin: 'M2 11h13V9h4v2h3v2h-9l-2 4H8l1-4H6l-3 3z', noz: 'M4 20l5-5M8 12l4 4L21 5c-5 0-9 3-13 7z', skan: 'M12 12l5-7M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5', lornetka: 'M4 17a3.5 3.5 0 1 0 6 0l-1-10H6zM14 17a3.5 3.5 0 1 0 6 0L18 7h-3zM10 12h4', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', lecz: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z', plecak: 'M6 9a6 6 0 0 1 12 0v11H6zM9 9h6M8 14h8v6H8z', magazynek: 'M8 3h8v15l-2 3h-4l-2-3zM8 8h8M8 13h8' };
-  const ikonaBroni = (q) => (q.t === 'wibronoz' ? 'noz' : q.t.startsWith('karabin') ? 'karabin' : 'pistolet');
+  // Twarz na pulpicie: malowana głowa postaci od przodu, rysowana raz, gdy plansza się wczyta.
+  function twarz(p) {
+    if (stan.twarz === p) return; const c = el('mTwarz'), g = c.getContext('2d'), [glowa, wariant] = (p.wyglad.glowa || '').split(':'); g.clearRect(0, 0, c.width, c.height);
+    if (POSTACIE.rysujGlowe(g, 85, 92, 72, glowa, { kat: Math.PI / 2, wariant: Number(wariant || 0), skora: POSTACIE.spis[glowa]?.skora ? p.wyglad.skora || undefined : undefined, t: 1, bezSzyi: !POSTACIE.spis[glowa]?.plansze?.glowa })) stan.twarz = p;
+  }
   function budujUI() {
-    const d = document.createElement('div'); d.id = 'misjaUI'; const p = (a, n, k, ik, dane = '') => `<button type="button" data-a="${a}" ${dane} id="mB_${ik}" title="${n} (${k})" aria-label="${n}"><svg viewBox="0 0 24 24"><path d="${IKONY[ik]}"/></svg><i>${k}</i></button>`;
-    d.innerHTML = `<div id="mStan"><div class="im"><b id="mImie"></b><span id="mSkutki"></span></div><div class="zy"><div id="mZycie"></div><span id="mZycieT"></span></div><div class="od"><div id="mOddech"></div></div><div id="mBron"></div></div>
-      <div id="mPasek">${[0, 1, 2].map((n) => `<button type="button" data-a="bron" data-n="${n}" id="mBron${n}" hidden><svg viewBox="0 0 24 24"><path/></svg><i>${n + 1}</i></button>`).join('')}${p('przeladuj', 'Wymień magazynek', 'F', 'magazynek')}${p('skan', 'Skaner', 'R', 'skan')}${p('lornetka', 'Lornetka', 'B', 'lornetka')}${p('mapa', 'Holomapa', 'M', 'mapa')}${p('lecz', 'Medpakiet', 'H', 'lecz')}${p('plecak', 'Ekwipunek', 'I', 'plecak')}</div>
+    const d = document.createElement('div'); d.id = 'misjaUI'; const X = [614, 704, 796, 886, 977, 1068, 1159, 1249], p = (i, a, n, k, ik, dane = '', id = `mB_${ik}`) => `<button type="button" data-a="${a}" ${dane} id="${id}" style="left:${X[i] - 33}px" title="${n} (${k})" aria-label="${n}">${PANEL.ik(ik)}<i>${k}</i><em></em></button>`;
+    d.innerHTML = `<div id="mPulpit"><canvas id="mTwarz" width="170" height="176"></canvas><div id="mStan"><div class="im"><b id="mImie"></b><span id="mSkutki"></span></div><span>Zdrowie</span><div class="pas"><i id="mZycie"></i></div><span id="mZycieT"></span><span>Oddech</span><div class="pas od"><i id="mOddech"></i></div><span></span></div>
+      <div id="mPasek">${[0, 1, 2].map((n) => p(n, 'bron', 'Broń', n + 1, ['pistolet', 'noz', 'karabin'][n], `data-n="${n}"`, `mBron${n}`)).join('')}${p(3, 'skan', 'Skaner', 'R', 'skan')}${p(4, 'lornetka', 'Lornetka', 'B', 'lornetka')}${p(5, 'lecz', 'Medpakiet', 'H', 'lecz')}${p(6, 'mapa', 'Holomapa', 'M', 'mapa')}${p(7, 'plecak', 'Ekwipunek', 'I', 'plecak')}</div>
+      <button type="button" id="mBron" data-a="przeladuj" title="Wymień magazynek (F)"></button><button type="button" id="mMag" data-a="przeladuj" title="Wymień magazynek (F)" aria-label="Wymień magazynek"></button></div>
       <button type="button" id="mUzyj" data-a="uzyj" hidden></button>
       <div id="mDotyk"><button type="button" data-a="odskok">Odskok</button><button type="button" data-a="bieg" id="mBieg">Bieg</button><button type="button" data-a="cicho" id="mCicho">Cicho</button></div>
       <div id="mLot"><button type="button" data-a="nizej">Niżej</button><button type="button" data-a="uzyj">Ląduj</button><button type="button" data-a="wyzej">Wyżej</button></div><div id="mLog" aria-live="polite"></div><div id="mKurier" hidden></div><div id="mPlecak" hidden></div><div id="mKoniec" hidden></div>`;
@@ -377,10 +381,13 @@ globalThis.MISJA = (() => {
   function uiKrok(dt) {
     if ((uiT -= dt) > 0) return; uiT = 0.1; el('mBieg').classList.toggle('akt', klawisze.has('shift')); el('mCicho').classList.toggle('akt', !!stan.cicho); const p = stan.postac, pr = prog(), r = Math.min(pr, p.rany), b = wReku(), l = SPRZET.bronie(p), q = zywy() && !stan.akcja && !stan.panel && !HORYZONT.lor.wl && naWyciagniecie(), u = el('mUzyj');
     el('mImie').textContent = p.imie + (stan.cicho ? ' (skrada się)' : ''); el('mSkutki').textContent = [...Object.keys(p.skutki).map((k) => SKUTKI[k]), p.krytyczne ? `rany krytyczne: ${p.krytyczne}` : '', stan.oboz ? 'dzikus' : ''].filter(Boolean).join(', ');
-    el('mZycie').style.width = `${(1 - r / pr) * 100}%`; el('mZycieT').textContent = `rany ${r} / ${pr}`; el('mOddech').style.width = `${stan.oddech * 100}%`;
-    const bt = b ? `${SPRZET.opis(b).nazwa} ${SPRZET.opis(b).mag ? PANEL.pasek(b.mag) : ''}${b.k.map(PANEL.kropka).join('')}` : 'Gołe ręce'; if (stan.bronT !== bt) { stan.bronT = bt; el('mBron').innerHTML = bt; }
-    for (let n = 0; n < 3; n++) { const g = el(`mBron${n}`), w = l[n]; g.hidden = !w; if (!w) continue; g.classList.toggle('akt', w === b); if (g.dataset.t !== w.t) { g.dataset.t = w.t; g.title = `${SPRZET.opis(w).nazwa} (${n + 1})`; g.setAttribute('aria-label', SPRZET.opis(w).nazwa); g.querySelector('path').setAttribute('d', IKONY[ikonaBroni(w)]); } }
-    u.hidden = !q || mapa.otwarta; if (q) u.textContent = `${document.body.classList.contains("dotyk") ? "" : "E: "}${q.n}`; el('mB_lornetka').classList.toggle('akt', HORYZONT.lor.wl); el('mB_lecz').querySelector('i').textContent = `H ${p.medpakiety}`; el('misjaUI').classList.toggle('zmapa', mapa.otwarta);
+    el('mZycie').style.width = `${(1 - r / pr) * 100}%`; el('mZycieT').textContent = `${pr - r} / ${pr}`;el('mOddech').style.width = `${stan.oddech * 100}%`;
+    const bt = b ? `<b>${SPRZET.opis(b).nazwa}</b>${PANEL.ik(PANEL.ikona(b))}<span>${b.k.map(PANEL.kropka).join('')}</span>` : '<b>Gołe ręce</b>', mt = b && SPRZET.opis(b).mag ? PANEL.pasek(b.mag) : ''; if (stan.bronT !== bt + mt) { stan.bronT = bt + mt; el('mBron').innerHTML = bt; el('mMag').innerHTML = mt; } twarz(p);
+    const kt = stan.panel ? PANEL.karta() : null, wr = kt?.t === 'rzecz' ? Number(kt.v) : 0, w0 = stan.panel ? stan.wybrany : null, kw = w0?.typ === 'kr' ? p.krysztaly[w0.i] : null, mw = w0?.typ === 'mag' ? p.rzeczy.find((w) => w.r === w0.r) : null;
+    const znak = (g, w) => { g.classList.toggle('brak', !w); g.classList.toggle('wyb', !!w && w.r === wr); g.classList.toggle('moze', !!w && !!(kw ? w.k?.length && WALKA.dziala(kw, SPRZET.opis(w).rodzaj) : mw && SPRZET.pasuje(w, mw))); };      // moze: tu pasuje wybrany kryształ albo magazynek
+    for (let n = 0; n < 3; n++) { const g = el(`mBron${n}`), w = l[n], i = w ? PANEL.ikona(w) : ['pistolet', 'noz', 'karabin'][n], t = w ? `${SPRZET.opis(w).nazwa} (${n + 1})` : 'Wolne miejsce na broń'; g.classList.toggle('akt', !!w && w === b); znak(g, w); if (g.title !== t) { g.title = t; g.setAttribute('aria-label', t); g.querySelector('svg').outerHTML = PANEL.ik(i); } }
+    znak(el('mB_skan'), SPRZET.rodzaj(p, 'skaner')); znak(el('mB_lornetka'), SPRZET.rodzaj(p, 'lornetka')); el('mB_lecz').classList.toggle('brak', !p.medpakiety); el('mB_plecak').classList.toggle('akt', stan.panel);
+    u.hidden = !q || mapa.otwarta; if (q) u.textContent = `${document.body.classList.contains("dotyk") ? "" : "E: "}${q.n}`; el('mB_lornetka').classList.toggle('akt', HORYZONT.lor.wl); el('mB_lecz').querySelector('em').textContent = p.medpakiety || ''; el('misjaUI').classList.toggle('zmapa', mapa.otwarta);
     stan.najechany = mysz && !HORYZONT.lor.wl && !mapa.otwarta ? podKursorem(mysz[0], mysz[1]) : null; cv.style.cursor = stan.najechany ? 'crosshair' : 'default';
   }
 
@@ -393,6 +400,13 @@ globalThis.MISJA = (() => {
   AKCJE.odskok = () => doskok(); AKCJE.bieg = () => { if (klawisze.has('shift')) klawisze.delete('shift'); else if (zywy()) klawisze.add('shift'); };
   AKCJE.nizej = () => LOT.zoom(1.6); AKCJE.wyzej = () => LOT.zoom(1 / 1.6);
   AKCJE.cicho = () => { if (!zywy()) return; stan.cicho = !stan.cicho; zapis(stan.cicho ? 'Skradasz się.' : 'Idziesz normalnie.'); };
+  // Przy otwartym ekwipunku przyciski pulpitu nie działają w świecie, tylko pokazują kartę rzeczy.
+  const gra = { ...AKCJE }, pokazKarte = (q, brak) => { if (q) PANEL.wybierz('rzecz', q.r); else if (brak) komunikat(brak); };
+  AKCJE.bron = (d) => { if (!stan.panel) { gra.bron(d); return; } const q = SPRZET.bronie(stan.postac)[Number(d.n)]; if (q && PANEL.karta()?.t === 'rzecz' && Number(PANEL.karta().v) === q.r && !stan.wybrany) gra.bron(d); pokazKarte(q); };      // drugie kliknięcie bierze broń do ręki
+  AKCJE.skan = (d) => (stan.panel ? pokazKarte(SPRZET.rodzaj(stan.postac, 'skaner'), 'Nie masz skanera. Trzy leżą w szafkach na statku.') : gra.skan(d));
+  AKCJE.lornetka = (d) => (stan.panel ? pokazKarte(SPRZET.rodzaj(stan.postac, 'lornetka'), 'Nie masz lornetki. Cztery wiszą w szafkach na statku.') : gra.lornetka(d));
+  AKCJE.lecz = (d) => { if (!stan.panel) gra.lecz(d); else if (stan.postac.medpakiety) PANEL.wybierz('med', 0); }; AKCJE.mapa = (d) => { if (stan.panel) AKCJE.zamknij(); gra.mapa(d); };
+  AKCJE.przeladuj = (d) => { gra.przeladuj(d); if (stan.panel) odswiez(); };
   function sterowanie() {
     const stop = (e) => { e.stopImmediatePropagation(); }, KL = { i: 'plecak', b: 'lornetka', h: 'lecz', e: 'uzyj', r: 'skan', m: 'mapa', f: 'przeladuj', c: 'cicho' };
     addEventListener('keydown', (e) => {

@@ -240,19 +240,10 @@ function blad(string $komunikat, int $kod = 400): never
     odpowiedz(['blad' => $komunikat], $kod);
 }
 
+// Czy tabela jest w bazie tego świata. Bez spisu nazw: pominięta nazwa po cichu wyłączała funkcję (wyprawy, wywiad, zaplecze).
 function tabela_sql_dostepna(string $nazwa): bool
 {
     static $cache = [];
-    $dozwolone = ['mapa_planety', 'lokalizacje', 'budynki', 'datapad_pozycje_legacy', 'mapa_obiekty', 'mapa_obiekty_dostep',
-        'mapa_floty', 'mapa_floty_jednostki', 'mapa_naped_jednostki', 'mapa_rozkazy_skokow', 'mapa_rozkazy_skokow_jednostki', 'mapa_teleporty_mg',
-        'planety_gry', 'planety_widocznosc_konta', 'resynchronizacje', 'mapa_wykrycia_skokow', 'planety_cykle', 'planety_ksiezyce', 'wskazniki_zgody', 'zdjecia_gwiazd', 'wyczyny_progi', 'ustawienia_kont',
-        'osoby_karta_eote', 'eote_cv_karty', 'eote_cv_wartosci', 'stocznia_naprawy',
-        'mapa_udostepnienia', 'radar_baza_sygnatur', 'radar_analizy', 'radar_identyfikacje', 'npc_trasy', 'stocznia_stanowiska', 'gosp_towary', 'gosp_produkcja', 'gosp_obiekty', 'gosp_zuzycie', 'gosp_linie',
-        'mapa_bitwy', 'mapa_bitwy_uczestnicy', 'osoby', 'podmioty', 'znane_lokacje',
-        'gosp_rynek', 'turystyka_linie', 'turystyka_przystanki', 'publiczne_kontrakty', 'publiczny_rynek',
-        'planety_kategorie', 'planety_wiedza', 'planety_wiedza_kategorie', 'kartridze', 'kartridze_planety', 'kartridze_kategorie', 'kartridze_egzemplarze',
-        'mapa_patrole', 'mapa_patrole_punkty', 'okrety_alarmy', 'powiadomienia'];
-    if (!in_array($nazwa, $dozwolone, true)) return false;
     if (!array_key_exists($nazwa, $cache)) {
         try {
             $q = polaczenie_bazy()->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?');

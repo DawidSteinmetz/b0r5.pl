@@ -63,7 +63,6 @@ function wyprawy_dostepne(): bool
     return $jest;
 }
 
-// Osobne sprawdzenie: tabela_sql_dostepna() z api/index.php zna tylko tabele ze swojej listy, dla innych zawsze mówi „nie ma”.
 function wyprawy_sklad_dostepny(): bool
 {
     static $jest = null;

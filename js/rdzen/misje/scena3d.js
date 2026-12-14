@@ -102,7 +102,7 @@ void main() {
     const V = new Float32Array(KR * KR * 9), zielen = new Uint8Array(KR * KR); let trojw = 0;
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const a = j * KR + i, q = w[a], h = (x, y) => H2[(j + y + 1) * (N + 3) + i + x + 1], dx = (h(1, 0) - h(-1, 0)) / (2 * G), dy = (h(0, 1) - h(0, -1)) / (2 * G), n = Math.hypot(dx, dy, 1);
-      let [k, bm] = barwaKomorki(q[0], q[1], q[2], 0, 0); if (bm === 'woda') { const g = Math.min(1, -q[2] / 7); k = mieszaj([188, 172, 126], [52, 74, 74], g); } zielen[a] = bm === 'laka' ? 2 : bm === 'las' || bm === 'bagno' ? 1 : 0;
+      let [k, bm, , ud] = barwaKomorki(q[0], q[1], q[2], 0, 0); const br = ud ? biomZUdzialow(ud, los(SP + 57, c.ci * N + i, c.cj * N + j)) : bm; if (bm === 'woda') { const g = Math.min(1, -q[2] / 7); k = mieszaj([188, 172, 126], [52, 74, 74], g); } zielen[a] = br === 'laka' ? 2 : br === 'las' || br === 'bagno' ? 1 : 0;
       V.set([q[0] - X0, q[1] - Y0, q[2], k[0] / 241, k[1] / 241, k[2] / 241, -dx / n, -dy / n, 1 / n], a * 9);
     }
     const R = []; for (const o of c.obiekty) { const ob = obrazRosliny(o); if (!ob) return null; const u = wAtlasie(ob[0].cv); if (!u) continue; const im = ob[0], k = ob[1], drz = o.t === 'drzewo' || o.t === 'swierk' || o.t === 'palma'; R.push(o.x - X0, o.y - Y0, Math.max(0, o.h), im.cv.width * k, im.cv.height * k, im.ax / im.cv.width, im.ay / im.cv.height, ...u, 1, 1, 1, o.t === 'kamien' ? 0 : drz ? 2.6 : 1.2); } const nR = R.length / 15;

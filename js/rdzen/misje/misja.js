@@ -126,6 +126,7 @@ globalThis.MISJA = (() => {
       try { await ZAPIS.oproznij(); const d = await ZAPIS.pytaj('wyprawa_przejmij', { id: stan.wyprawa, kompan: z.id }); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat, d.postac.id); wejdz(osoba(d.postac)); }
       catch (e) { plansza('Nie udało się', `<p>${e.message}</p>`, '<button type="button" data-a="odNowa">Wczytaj od nowa</button>'); return; }
     } else { stan.zaloga.splice(i, 1); const p = osoba(z); SPRZET.wydaj(p); wejdz(p); }
+    if (pierwsza && (stan.orbita || LOT.l.wl)) { EKRANY.st.wybor = false; if (stan.orbita) naOrbicie(); return; }
     if (pierwsza) { EKRANY.st.wybor = false; prom(); mow(`${stan.postac.imie}, witaj na pokładzie. Weź z szafek, co trzeba, i po kryształy.`); return; }
     mow(`${stan.postac.imie}, teraz twoja kolej. Ciało jest zaznaczone na mapie, razem z całym sprzętem.`);
   }
@@ -208,6 +209,15 @@ globalThis.MISJA = (() => {
   }
   const MARUDZI = ['Wracam w Taungsday. Albo w Zhellday. Zależy, co będzie w zbiorniku.', 'Znałem jednego, co został na dziko. Dziś ma szałas z widokiem i nie odbiera.', 'Spiżarnia świeci pustkami. Kryształy, ludzie, kryształy!', 'Na orbicie jem trzeci dzień te same racje. Macie coś na wymianę?', 'Paliwo kosztuje, jedzenie kosztuje. Wy na razie tylko kosztujecie.', 'Skaner pokazuje kryształy na całym kontynencie, a wy oglądacie kwiatki?', 'Jak jedzenie się skończy, wracam do cywilizacji. Z wami albo bez was.'];
   function prom() { stan.panel = true; stan.ekran = 'kurier'; gracz.cel = null; klawisze.clear(); stan.wybrany = null; stan.szafka = true; odswiez(); }      // na statku: szafki, stojak, opatrunek, stół do pancerza
+  // ---------- Orbita: początek wyprawy. Pod spodem nic nie widać, dostępne jest wnętrze statku i wybór lądowiska ----------
+  function naOrbicie() {
+    stan.orbita = true; document.body.classList.add('naorbicie'); stan.panel = true; stan.szafka = true; gracz.cel = null; klawisze.clear(); EKRANY.st.mowa = `Krążymy nad ${P.nazwa}. Skanujcie i mówcie, gdzie siadać. Po lądowaniu nie ma reklamacji.`; AKCJE.ekran({ n: 'orbita' }); zapis(WSTEP);
+  }
+  function zejdz(x, y, przes) {                            // lądowisko wybrane: świat przenosi się tam, a statek schodzi z góry
+    if (!stan.orbita) return; stan.orbita = false; document.body.classList.remove('naorbicie'); stan.panel = false; stan.wybrany = null; if (stan.postac) odswiez(); if (przes !== undefined) zegar.przes = przes;
+    pierwsze = null; stan.zloza.clear(); STWORZENIA.D.dodatkowe.length = 0; STWORZENIA.D.grupy.clear(); statekNa(x, y); stan.baza = [x, y]; gracz.x = px = kamera.x = x; gracz.y = py = kamera.y = y; mapaReset(x, y); pierwszeZloze(x, y);
+    for (const z of zlozaWokol(x, y, 1500)) stan.znane.set(z.kl, z); notuj(); LOT.zOrbity(x, y); if (stan.postac) mow('Trzymać się. Schodzimy.');
+  }
   function opatrz() {                                      // bezpieczne miejsce: leczenie kosztuje rację
     const p = stan.postac; if (!przyPromie()) return; if (stan.jedzenie > 0) { stan.jedzenie--; p.rany = 0; p.krytyczne = 0; p.skutki = {}; mow(`Rany opatrzone. Racji zostało: ${stan.jedzenie}.${stan.jedzenie < 3 ? ' Przynieście kryształy!' : ''}`); }
     else { p.rany = Math.min(p.rany, Math.ceil(prog() / 2)); mow('Koniec racji, więc i koniec leczenia. Daj mi kryształ, to załatwię jedzenie.'); }
@@ -233,7 +243,7 @@ globalThis.MISJA = (() => {
   let px = 0, py = 0;
   function krok(dt) {
     const p = stan.postac; if (!p) { px = gracz.x; py = gracz.y; return; }
-    if (LOT.l.wl) { if (LOT.l.faza === 'start') stan.poprzednie = [LOT.l.sx, LOT.l.sy]; const siadl = LOT.krok(dt); px = gracz.x; py = gracz.y; if (siadl) { const q = LOT.l; ZAPIS.zdarzenie('lot', { x: q.dom[0], y: q.dom[1], sx: ladownik.x, sy: ladownik.y }); stan.oboz = null; notujOboz(); gracz.x += 8; gracz.y += 11; px = gracz.x; py = gracz.y; stan.strzaly.length = stan.napisy.length = 0; STWORZENIA.wokol(gracz.x, gracz.y); mow(LADUJE[Math.floor(los() * LADUJE.length)]); zapis('Statek wylądował. Szafki i medpakiety masz pod ręką.', 'dobre'); } uiKrok(dt); return; }
+    if (LOT.l.wl) { if (LOT.l.faza === 'start') stan.poprzednie = [LOT.l.sx, LOT.l.sy]; const siadl = LOT.krok(dt); px = gracz.x; py = gracz.y; if (siadl) { const q = LOT.l, zGory = q.zGory; q.zGory = false; if (!zGory) ZAPIS.zdarzenie('lot', { x: q.dom[0], y: q.dom[1], sx: ladownik.x, sy: ladownik.y }); stan.oboz = null; notujOboz(); gracz.x += 8; gracz.y += 11; px = gracz.x; py = gracz.y; stan.strzaly.length = stan.napisy.length = 0; STWORZENIA.wokol(gracz.x, gracz.y); mow(LADUJE[Math.floor(los() * LADUJE.length)]); zapis('Statek wylądował. Szafki i medpakiety masz pod ręką.', 'dobre'); if (zGory && stan.postac) { zapis('Skaner statku zaznaczył złoża w promieniu 1,5 km.', 'dobre'); EKRANY.st.mowa = 'Stoimy. Weźcie z szafek, co trzeba, i po kryształy.'; prom(); } } uiKrok(dt); return; }
     const vx = gracz.x - px, vy = gracz.y - py, ruszyl = Math.hypot(vx, vy); px = gracz.x; py = gracz.y;
     if (ruszyl > 0.002 && ruszyl < 2 && stan.celujeT < 0.35) stan.kat = Math.atan2(vy, vx);
     if (ruszyl < 2) p.licz.m += ruszyl;
@@ -394,8 +404,8 @@ globalThis.MISJA = (() => {
   }
   const AKCJE = {
     ...PANEL.AKCJE, ...EKRANY.AKCJE,
-    plecak() { if (!zywy()) return; if (stan.panel && stan.ekran !== 'ekwipunek') { stan.ekran = 'ekwipunek'; odswiez(); return; } if (stan.panel) { AKCJE.zamknij(); return; } stan.panel = true; stan.ekran = 'ekwipunek'; stan.szafka = przyPromie(); stan.wybrany = null; gracz.cel = null; klawisze.clear(); odswiez(); },
-    zamknij() { stan.panel = false; stan.wybrany = null; odswiez(); },
+    plecak() { if (!zywy()) return; if (stan.panel && stan.ekran !== 'ekwipunek') { stan.ekran = 'ekwipunek'; stan.szafka = przyPromie(); odswiez(); return; } if (stan.panel) { AKCJE.zamknij(); return; } stan.panel = true; stan.ekran = 'ekwipunek'; stan.szafka = przyPromie(); stan.wybrany = null; gracz.cel = null; klawisze.clear(); odswiez(); },
+    zamknij() { if (stan.orbita) { if (stan.ekran !== 'orbita') AKCJE.ekran({ n: 'orbita' }); return; } stan.panel = false; stan.wybrany = null; odswiez(); },
     skan: skanuj, lecz, uzyj() { if (LOT.l.wl) LOT.laduj(); else uzyj(); }, zostaje() {
       if (!zywy() || !przyPromie()) return; let m = null; const a0 = los() * 6.283; for (let k = 0; k < 24 && !m; k++) { const a = a0 + k * 2.4, d = 2500 + k * 150; m = LOT.miejsce(gracz.x + Math.cos(a) * d, gracz.y + Math.sin(a) * d); } if (!m) { mow('Nie mam dokąd odlecieć. Zostajemy razem.'); return; }
       AKCJE.zamknij(); ZAPIS.zdarzenie('lot', { x: gracz.x, y: gracz.y, sx: m[0], sy: m[1], zostaje: 1 }); statekZmienil(...m);
@@ -428,7 +438,7 @@ globalThis.MISJA = (() => {
       <div id="mDotyk"><button type="button" data-a="odskok">Odskok</button><button type="button" data-a="bieg" id="mBieg">Bieg</button><button type="button" data-a="cicho" id="mCicho">Cicho</button><button type="button" data-a="biodro" id="mBiodro">Z biodra</button></div>
       <div id="mLot"><button type="button" data-a="nizej">Niżej</button><button type="button" data-a="uzyj">Ląduj</button><button type="button" data-a="wyzej">Wyżej</button></div>${EKRANY.HTML}<div id="mLog" aria-live="polite"></div><div id="mKurier" hidden></div><div id="mPlecak" hidden></div><div id="mKoniec" hidden></div>`;
     if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('dotyk');
-    document.body.append(d); d.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { AKCJE[b.dataset.a]?.(b.dataset); b.blur(); } });
+    document.body.append(d); d.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && !(stan.orbita && NA_ZIEMI.has(b.dataset.a))) { AKCJE[b.dataset.a]?.(b.dataset); b.blur(); } });
   }
   let uiT = 0;
   function uiKrok(dt) {
@@ -462,12 +472,14 @@ globalThis.MISJA = (() => {
   AKCJE.lecz = (d) => { if (!stan.panel) gra.lecz(d); else if (stan.postac.medpakiety) PANEL.wybierz('med', 0); }; for (const n of ['bron', 'skan', 'lornetka', 'lecz']) { const f = AKCJE[n]; AKCJE[n] = (d) => { if (stan.panel && stan.ekran !== 'ekwipunek') { stan.ekran = 'ekwipunek'; odswiez(); } f(d); }; }
   AKCJE.mapa = (d) => { if (stan.panel) AKCJE.zamknij(); gra.mapa(d); };
   AKCJE.przeladuj = (d) => { gra.przeladuj(d); if (stan.panel) odswiez(); };
+  const NA_ZIEMI = new Set(['mapa', 'uzyj', 'odlec', 'zostaje', 'idzTam']);      // na orbicie nie działają
   function sterowanie() {
     const stop = (e) => { e.stopImmediatePropagation(); }, KL = { i: 'plecak', b: 'lornetka', h: 'lecz', e: 'uzyj', r: 'skan', m: 'mapa', f: 'przeladuj', c: 'cicho', v: 'biodro' };
     addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase(); au ||= new AudioContext(); if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === ' ') e.preventDefault();
       if (k === 'escape') { stop(e); if (stan.panel) AKCJE.zamknij(); else if (HORYZONT.lor.wl) HORYZONT.lornetka(false); else if (mapa.otwarta) mapa.otwarta = false; else { stan.cel = null; gracz.cel = null; } return; }
       if (stan.koniec) { stop(e); return; }
+      if (stan.orbita) { stop(e); if (k === 'i' && !e.repeat) AKCJE.plecak({}); return; }
       if (mapa.otwarta && k !== 'm' && k !== 'r') return;      // w holomapie działają jej klawisze
       if (HORYZONT.lor.wl && k === 'e') { stop(e); if (!e.repeat) AKCJE.oznacz(); return; }
       if (KL[k]) { stop(e); if (!e.repeat) AKCJE[KL[k]]({}); return; }
@@ -511,7 +523,8 @@ globalThis.MISJA = (() => {
   }
   // ---------- Świat z serwera ----------
   const czystaRzecz = (l) => doRzeczy(l || []);
-  function przyjmijSwiat(s, ja = stan.postac?.id) {                              // złoża, ciała, szafki i załoga; moja postać idzie osobno
+  function przyjmijSwiat(s, ja = stan.postac?.id) {        // złoża, ciała, szafki i załoga; moja postać idzie osobno
+    if (stan.orbita && s.orbita === false) zejdz(s.sx, s.sy, s.przes);
     if (s.sx !== undefined && stan.postac && Math.hypot(s.sx - ladownik.x, s.sy - ladownik.y) > 5) statekZmienil(s.sx, s.sy);
     stan.jedzenie = s.jedzenie; stan.medpakiety = s.medpakiety; stan.wydobyte = Object.fromEntries(s.zloza); stan.szafki = czystaRzecz(s.szafki); stan.ziemia = czystaRzecz(s.ziemia); stan.zaloga = s.ekipa.filter((z) => z.kompan); stan.inni = s.ekipa.filter((z) => !z.kompan && z.id !== ja);
     stan.zmarli = s.ciala.filter((c) => c.mx !== undefined).map((c) => { const byl = stan.zmarli.find((q) => q.id === c.id); return { id: c.id, x: c.mx, y: c.my, t: byl?.t ?? -1e9, postac: osoba(c) }; });
@@ -529,9 +542,11 @@ globalThis.MISJA = (() => {
     Object.assign(gracz, { x: x + 8, y: y + 11, cel: null, jazda: false, maSmig: false }); Object.assign(smig, { x, y, vx: 0, vy: 0, zaplon: false }); zolnierze.length = 0; desant.aktywny = false; dowodzenie = false; odReset(); od.sx = x; od.sy = y; mapaReset(x, y);
     orbita.aktywna = false; orbita.wiersz = 1e9; orbitaUI(); Object.assign(widok, { q: Q0 * 1.15, cel: Q0 * 1.15, sledz: true, tempo: 6 });
     if (przes !== undefined) zegar.przes = przes; else if (!zegar.cykl) zegar.przes += ((0.34 - fazaDnia(x)) % 1 + 1) % 1 * P.doba * 60;      // pierwsze lądowanie rano
+    STWORZENIA.D.swiat = swiat; STWORZENIA.D.los = los; pierwszeZloze(x, y); HORYZONT.zeruj(); budujUI(); sterowanie();
+  }
+  function pierwszeZloze(x, y) {                           // pewne złoże blisko lądowiska i trójka, która go pilnuje
     const kier = hash(SP + 761, 0, 0) / 4294967296 * 6.283; for (let k = 0; k < 60 && !pierwsze; k++) { const a = kier + k * 2.4, d = 170 + (k * 37) % 90, zx = x + Math.cos(a) * d, zy = y + Math.sin(a) * d; if (suche(zx, zy) && suche((x + zx) / 2, (y + zy) / 2)) pierwsze = { kl: 'pierwsze', x: zx, y: zy, h: wysokosc(zx, zy), kolor: jedenZ(['czerwony', 'zielony', 'zolty', 'fioletowy']), j: 1, ile: 3 }; }
-    STWORZENIA.D.swiat = swiat; STWORZENIA.D.los = los; if (pierwsze) for (let k = 0; k < 24; k++) { const a = k * 2.4, d = 13 + k * 0.5, gx = pierwsze.x + Math.cos(a) * d, gy = pierwsze.y + Math.sin(a) * d; if (suche(gx, gy)) { STWORZENIA.D.dodatkowe.push({ klucz: 'straz', kl: 'drapieznik', x: gx, y: gy, ile: 3, straznik: true }); break; } }
-    HORYZONT.zeruj(); budujUI(); sterowanie();
+    if (pierwsze) for (let k = 0; k < 24; k++) { const a = k * 2.4, d = 13 + k * 0.5, gx = pierwsze.x + Math.cos(a) * d, gy = pierwsze.y + Math.sin(a) * d; if (suche(gx, gy)) { STWORZENIA.D.dodatkowe.push({ klucz: 'straz', kl: 'drapieznik', x: gx, y: gy, ile: 3, straznik: true }); break; } }
   }
   function szukajPlanety(ziarno) {                         // dzika planeta z lasami i górami, na której da się wylądować
     let m = null; for (let z = ziarno ?? (Math.random() * 4294967296) >>> 0, i = 0; i < 40 && !m; i++, z = (Math.random() * 4294967296) >>> 0) { przygotuj(z); if (ziarno === undefined && (P.miasto || P.rodzaj || P.preset.las < 4 || P.preset.gory < 3)) continue; m = ladowisko(); if (m && ziarno === undefined && ladowisko.ocena < 0.02 && i < 25) m = null; if (!m && ziarno !== undefined) { komunikat('Na tej planecie nie ma gdzie wylądować.'); ziarno = undefined; } }
@@ -545,7 +560,7 @@ globalThis.MISJA = (() => {
   async function start(ziarno) {                           // demo: postać z kreatora (jeśli jest w tej przeglądarce) i losowa załoga
     await moduly(); const m = szukajPlanety(ziarno); if (!m) return; stan.szafki = SPRZET.szafkiDemo(); ustawScene(...m); const eskorta = new URLSearchParams(location.search).get('eskorta') === '1'; stan.zaloga = eskorta ? OSOBY.zalogaSzturmowcow(11) : OSOBY.losowaZaloga(11); let moja = null;
     try { const z = JSON.parse(localStorage.getItem('b0r5-kreator')); if (z?.wersja === 1 && z.karta?.cechy) moja = z; } catch { /* bez pamięci przeglądarki: losowa osoba */ }
-    const p = osoba(moja || OSOBY.losowaOsoba()); SPRZET.wydaj(p); wejdz(p); if (eskorta && !moja) Object.assign(p.wyglad, { plec: 'm', gora: 'mundur_bialy_gora', dol: 'mundur_bialy_dol', caly: '' }); prom(); EKRANY.st.mowa = `Jesteśmy na ${P.nazwa}. Weźcie z szafek, co trzeba, i po kryształy.`; odswiez(); mow(`Jesteśmy na ${P.nazwa}. Kryształy są wszędzie, tak mówi skaner. Weźcie z szafek, co trzeba, i ruszajcie, zanim zjem ostatnie racje.`); zapis(WSTEP);
+    const p = osoba(moja || OSOBY.losowaOsoba()); SPRZET.wydaj(p); wejdz(p); if (eskorta && !moja) Object.assign(p.wyglad, { plec: 'm', gora: 'mundur_bialy_gora', dol: 'mundur_bialy_dol', caly: '' }); naOrbicie();
   }
   async function wybierzPlanete(id, eskorta) {             // dzika planeta, ranek na lądowisku i załoga; serwer przyjmuje to raz
     const m = szukajPlanety(); if (!m) throw new Error('Nie udało się znaleźć lądowiska. Odśwież stronę.');
@@ -558,12 +573,12 @@ globalThis.MISJA = (() => {
   }
   async function wyprawa(id) {                             // wyprawa z gry: świat i postać z serwera
     stan.wyprawa = id; document.body.classList.add('misja'); await moduly(); let d = await ZAPIS.wejscie(id);
-    if (d.bez_planety) { await wybierzPlanete(id, d.wyprawa.eskorta); d = await ZAPIS.wejscie(id); }
+    if (d.bez_planety) { await wybierzPlanete(id, d.wyprawa.eskorta); d = await ZAPIS.wejscie(id); } stan.mg = !!d.mg; stan.orbita = !!d.swiat.orbita; document.body.classList.toggle('naorbicie', stan.orbita);
     przygotuj(d.wyprawa.ziarno >>> 0); ustawScene(d.wyprawa.lx, d.wyprawa.ly, d.wyprawa.przes); if (d.swiat.sx !== undefined) statekNa(d.swiat.sx, d.swiat.sy); ZAPIS.przyjmij(d); przyjmijSwiat(d.swiat, d.postac?.id); zNotatek(); ruszaj();
     if (!d.postac) { stan.koniec = true; if (EKRANY.smierc(null, !!d.wybor)) { EKRANY.rusz(); return; } wybierzKompana(d.wybor ? 'Kim lecisz?' : 'Twoja postać nie żyje', '<p>Dalej prowadzisz jednego z kompanów.</p>'); return; }
-    const nowa = d.postac.mx === undefined; wejdz(osoba(d.postac), d.postac.mx, d.postac.my); if (stan.postac.rany >= prog()) stan.postac.rany = prog() - 1; if (Math.hypot(gracz.x - stan.baza[0], gracz.y - stan.baza[1]) > 1500) mapaReset(gracz.x, gracz.y); if (!nowa && (maOboz() ? daleko() : odl(ladownik, gracz) > 1500 && Math.hypot(ladownik.x - stan.baza[0], ladownik.y - stan.baza[1]) > 5)) rozbijOboz(); if (nowa) prom();
+    const nowa = d.postac.mx === undefined; wejdz(osoba(d.postac), d.postac.mx, d.postac.my); if (stan.orbita) { naOrbicie(); return; } if (stan.postac.rany >= prog()) stan.postac.rany = prog() - 1; if (Math.hypot(gracz.x - stan.baza[0], gracz.y - stan.baza[1]) > 1500) mapaReset(gracz.x, gracz.y); if (!nowa && (maOboz() ? daleko() : odl(ladownik, gracz) > 1500 && Math.hypot(ladownik.x - stan.baza[0], ladownik.y - stan.baza[1]) > 5)) rozbijOboz(); if (nowa) prom();
     mow(nowa ? `${stan.postac.imie}, witaj na pokładzie. Weź z szafek, co trzeba, i po kryształy.` : 'Wracamy do pracy. Wszystko jest tak, jak zostało.'); zapis(WSTEP);
   }
   const jedenZ = (l) => l[hash(S + 762, 0, 0) % l.length];
-  return { stan, przenies, cienStatku: () => STATEK.cien, start, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, lecDo, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
+  return { stan, przenies, cienStatku: () => STATEK.cien, start, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, lecDo, zejdz, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
 })();

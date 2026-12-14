@@ -13,7 +13,7 @@ globalThis.ZAPIS = (() => {
   function energieDoKolejki() { if (!s.energie.size) return; s.kolejka.push([++s.nr, 'energia', { e: [...s.energie.values()].map((m) => [m.r, Math.round(m.e * 1000) / 1000]) }]); s.energie.clear(); }
   function energia(m) { if (wlaczony()) s.energie.set(m.r, m); }
   function zdarzenie(typ, dane = {}) { if (!wlaczony()) return; energieDoKolejki(); s.kolejka.push([++s.nr, typ, dane]); zaraz(ZARAZ_MS); }
-  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, zdarzenia: s.kolejka.slice(0, 100) });
+  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, ...(MISJA.stan.orbita ? { orb: 1 } : {}), zdarzenia: s.kolejka.slice(0, 100) });
   const odcisk = () => `${Math.round(gracz.x / 3)},${Math.round(gracz.y / 3)},${MISJA.stan.postac?.rany}`;
   async function wyslij() {
     if (!wlaczony() || s.leci) return; s.leci = true; let za = CO_S * 1000;

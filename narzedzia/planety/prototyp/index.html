@@ -380,7 +380,8 @@ function barwaKomorki(cx, cy, ch, dx, dy) {
   const m = wilgotnosc(cx, cy), bm = biom(ch, m, cx, cy);
   if (bm === 'woda') {
     let k = barwaWody(Math.min(1, -ch / 8)) || mieszaj([64, 168, 178], [20, 64, 112], Math.min(1, -ch / 8));
-    if (ch > -0.45 && !rodzaj()?.lawa) k = mieszaj(k, [205, 228, 214], 0.55);        // piana i płycizna przy brzegu
+    if (ch > -2 && !rodzaj()?.lawa) { const n = fbm(SP + 59, cx / 18, cy / 18, 3); k = mieszaj(k, [205, 228, 214], 0.5 * gladko(1 + ch / 1.6 + n * 0.9)); }        // piana i płycizna przy brzegu, strzępiona
+    if (!rodzaj()?.lawa) k = odcienTerenu(k, cx, cy, 1, 0.4);
     if (P.typ === 'M') k = mieszaj(k, [50, 36, 60], 0.25);
     return [k, bm, m];
   }
@@ -392,19 +393,20 @@ function barwaKomorki(cx, cy, ch, dx, dy) {
     const f = (0.55 + cien * 0.62) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.06);
     return [k.map((c) => c * f), bm, m];
   }
-  let k = P.piaski ? barwaPelna(polaPelne(cx, cy, 250)) : barwaGruntu(bm, m);
-  if (bm === 'laka' || bm === 'las') {
+  const u = udzialyBiomow(ch, m, cx, cy), goly = 1 - (1 - u[2]) * (1 - u[3]) * (1 - u[4]);      // goly: piach, skała i śnieg
+  let k = P.piaski ? barwaPelna(polaPelne(cx, cy, 250)) : barwaZUdzialow(u, (b) => barwaGruntu(b, m));
+  if (goly < 1) {
     // Ścieżki i plamy gołej ziemi (jak wydeptane trakty), plus jaśniejsza trawa na słońcu.
     const p = fbm(SP + 51, cx / 26, cy / 26, 3), sciezka = 1 - Math.abs(fbm(SP + 52, cx / 90, cy / 90, 3)) * 14;
-    const ziemia = Math.max(0, Math.min(1, (p - 0.22) * 4), Math.min(1, sciezka) * (bm === 'laka' ? 0.9 : 0.5));
+    const ziemia = Math.max(0, Math.min(1, (p - 0.22) * 4), Math.min(1, sciezka) * (0.9 - 0.4 * u[0])) * (1 - goly) * (1 - u[1]);
     k = mieszaj(k, [150, 122, 82], ziemia * (P.piaski ? 0.3 : 0.85));
-    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(SP + 53, cx / 12, cy / 12, 2)) * (P.piaski ? 0.15 : 0.5));
+    k = mieszaj(k, mieszaj(P.g.rosliny, [230, 220, 120], 0.35), Math.max(0, fbm(SP + 53, cx / 12, cy / 12, 2)) * (P.piaski ? 0.15 : 0.5) * (1 - goly));
   }
-  if (ch < 2.2 && ch >= 1.3) k = mieszaj(k, [196, 180, 132], (2.2 - ch) / 0.9 * 0.7);
+  k = odcienTerenu(k, cx, cy, 1, 1 - u[4] * 0.55);
   const n = Math.hypot(dx, dy, 1);
   const cien = Math.max(0.3, (-dx * SWIATLO[0] - dy * SWIATLO[1] + SWIATLO[2]) / n);
   const f = (0.5 + cien * 0.72) * (1 + (los(S + 32, Math.floor(cx), Math.floor(cy)) - 0.5) * 0.05);
-  return [k.map((v) => v * f), bm, m];
+  return [k.map((v) => v * f), bm, m, u];
 }
 
 const kawalki = new Map();
@@ -435,7 +437,7 @@ function kawalek(ci, cj) {
     const a = w(i, j), b = w(i + 1, j), c2 = w(i + 1, j + 1), d = w(i, j + 1);
     const cx = (a[0] + b[0] + c2[0] + d[0]) / 4, cy = (a[1] + b[1] + c2[1] + d[1]) / 4, ch = (a[2] + b[2] + c2[2] + d[2]) / 4;
     const dx = (b[2] + c2[2] - a[2] - d[2]) / (2 * G), dy = (d[2] + c2[2] - a[2] - b[2]) / (2 * G);
-    const [kk, bm, m] = barwaKomorki(cx, cy, ch, dx, dy);
+    const [kk, bm, m, ud] = barwaKomorki(cx, cy, ch, dx, dy);
     const s = rgb(kk);
     const p = new Path2D();
     for (const v of [a, b, c2, d]) { const q = iso(v[0], v[1], v[3]); p.lineTo(q[0] - ox, q[1] - oy); }
@@ -451,21 +453,22 @@ function kawalek(ci, cj) {
       pp.moveTo(...tr[0]); pp.lineTo(...tr[1]); pp.lineTo(...tr[2]); pp.closePath();
     }
     (bm === 'woda' ? woda : bm === 'miasto' ? bruk : lad).addPath(pp);
+    const br = ud ? biomZUdzialow(ud, los(SP + 57, ci * N + i, cj * N + j)) : bm;      // w pasie przejścia rośliny obu biomów naraz
 
     // Obiekty z ziarna komórki.
-    const gi = ci * N + i, gj = cj * N + j, r = los(SP + 41, gi, gj), r2 = los(SP + 45, gi, gj);
+    const gi = ci * N + i, gj = cj * N + j, r = los(SP + 41, gi, gj) / (br === 'las' ? ogran(1 + fbm(SP + 58, cx / 70, cy / 70, 2) * 1.1, 0.45, 1.5) : 1), r2 = los(SP + 45, gi, gj);
     const px = cx + (los(SP + 42, gi, gj) - 0.5) * G * 0.6, py = cy + (los(SP + 43, gi, gj) - 0.5) * G * 0.6;
     const rozm = 0.75 + los(SP + 44, gi, gj) * 0.5, cieplo = P.cieplo + m * 0.3 - ch * 0.02;
     let t = null;
-    if (P.rodzaj === 1) t = bm === 'skaly' || bm === 'las' ? (r < 0.07 ? 'kamien' : r < 0.076 ? 'krzak' : null) : r < 0.014 ? 'kamien' : r < 0.018 ? 'krzak' : null;   // pustynna: piach, głazy i suche krzaki
-    else if (bm === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
-    else if (bm === 'laka' && P.preset.las <= 2) t = r < 0.004 * P.preset.las ? 'drzewo' : r < 0.03 ? 'krzak' : r < 0.06 ? 'kamien' : null;   // pustynia
-    else if (bm === 'laka') t = r < 0.022 ? (cieplo > 0.55 && r2 < 0.5 ? 'palma' : 'drzewo') : r < 0.06 ? 'krzak' : r < 0.075 ? 'kwiaty' : r < 0.085 ? 'kamien' : r < 0.1 ? 'paproc' : null;
-    else if (bm === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
-    else if (bm === 'skaly') t = r < 0.14 ? 'kamien' : null;
-    else if (bm === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
+    if (P.rodzaj === 1) t = br === 'skaly' || br === 'las' ? (r < 0.07 ? 'kamien' : r < 0.076 ? 'krzak' : null) : r < 0.014 ? 'kamien' : r < 0.018 ? 'krzak' : null;   // pustynna: piach, głazy i suche krzaki
+    else if (br === 'las') t = r < 0.3 ? (cieplo > 0.55 ? (r2 < 0.6 ? 'palma' : 'drzewo') : (r2 < 0.35 ? 'swierk' : 'drzewo')) : r < 0.5 ? 'paproc' : r < 0.56 ? 'krzak' : null;
+    else if (br === 'laka' && P.preset.las <= 2) t = r < 0.004 * P.preset.las ? 'drzewo' : r < 0.03 ? 'krzak' : r < 0.06 ? 'kamien' : null;   // pustynia
+    else if (br === 'laka') t = r < 0.022 ? (cieplo > 0.55 && r2 < 0.5 ? 'palma' : 'drzewo') : r < 0.06 ? 'krzak' : r < 0.075 ? 'kwiaty' : r < 0.085 ? 'kamien' : r < 0.1 ? 'paproc' : null;
+    else if (br === 'bagno') t = r < 0.07 ? 'drzewo' : r < 0.25 ? 'trzcina' : null;
+    else if (br === 'skaly') t = r < 0.14 ? 'kamien' : null;
+    else if (br === 'plaza') t = r < 0.03 ? 'kamien' : r < 0.05 && cieplo > 0.5 ? 'palma' : null;
     if (t && Math.hypot(px - ladownik.x, py - ladownik.y) > 34 && odWraku(px, py) > 9 && !przyTropie(px, py)) obiekty.push({ t, x: px, y: py, h: wysokosc(px, py), rozm, z: hash(SP + 46, gi, gj) });
-    if (bm === 'laka' || bm === 'las' || bm === 'bagno') for (let q = 0; q < (P.rodzaj === 1 ? 0 : 3); q++) {
+    if (br === 'laka' || br === 'las' || br === 'bagno') for (let q = 0; q < (P.rodzaj === 1 ? 0 : 3); q++) {
       const tx = cx + (los(SP + 47, gi * 3 + q, gj) - 0.5) * G, ty = cy + (los(SP + 48, gi * 3 + q, gj) - 0.5) * G;
       kepki.push([tx, ty, Math.max(0, ch), los(SP + 49, gi * 3 + q, gj)]);
     }
@@ -475,7 +478,7 @@ function kawalek(ci, cj) {
   const cv = document.createElement('canvas'); cv.width = sz[0]; cv.height = sz[1];
   const g = cv.getContext('2d');
   const obie = new Path2D(); obie.addPath(lad); obie.addPath(woda); obie.addPath(bruk);
-  g.save(); g.clip(obie); g.filter = 'blur(3px)'; g.drawImage(kol, 0, 0); g.filter = 'none'; g.restore();
+  g.save(); g.clip(obie); g.filter = 'blur(5px)'; g.drawImage(kol, 0, 0); g.filter = 'none'; g.restore();
   const przes = new DOMMatrix([1, 0, 0, 1, -(ox % 384), -(oy % 384)]);      // wzory powtarzają się co 384 px; daleko od (0, 0) pełne liczby gubiłyby dokładność
   FAKTURA.setTransform(przes); FALE.setTransform(przes);
   g.save(); g.clip(lad); g.fillStyle = FAKTURA; g.fillRect(0, 0, sz[0], sz[1]); g.restore();
@@ -931,13 +934,11 @@ function oznacz(i, j, poziom) {
   if (by === 1) mapa.chmury--;
   if (poziom === 3) {
     mapa.odkryte++; if (by === 2) mapa.skan--;
-    const b = biom(h, wilgotnosc(x, y), x, y);
+    const m = wilgotnosc(x, y), b = biom(h, m, x, y);
     if (b === 'woda') kol = barwaWody(Math.min(1, -h / 10)) || mieszaj([40, 120, 170], [12, 40, 90], Math.min(1, -h / 10));
-    else if (barwaBiomu(b)) kol = barwaBiomu(b);
-    else if (b === 'las') kol = mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6));   // las: ciemny, „nakrapiany” koronami
-    else if (b === 'laka') kol = mieszaj(P.g.rosliny, [215, 205, 120], 0.5);
-    else if (b === 'miasto') kol = DZIELNICE[rejon(x, y)].kol.map((c) => c * (((i ^ j) & 1) ? 0.85 : 0.68));
-    else kol = barwaGruntu(b, 0);
+    else if (b !== 'miasto') kol = odcienTerenu(barwaZUdzialow(udzialyBiomow(h, m, x, y), (q) => barwaBiomu(q) || (q === 'las' ? mieszaj(P.g.rosliny, [10, 70, 30], 0.35).map((c) => c * ((i * 7 + j * 13) % 3 ? 0.95 : 0.6))   // las: ciemny, „nakrapiany” koronami
+      : q === 'laka' ? mieszaj(P.g.rosliny, [215, 205, 120], 0.5) : barwaGruntu(q, 0))), x, y, MK);
+    else kol = DZIELNICE[rejon(x, y)].kol.map((c) => c * (((i ^ j) & 1) ? 0.85 : 0.68));
     // wysokość w odcieniu: nisko ciemniej, wysoko jaśniej, plus lekkie pasy co 8 m
     const jasn = (0.62 + Math.min(1, Math.max(0, wzgledna(h, x, y)) / 50) * 0.75) * (h >= 0 && Math.floor(h / 8) % 2 ? 0.92 : 1);
     kol = mieszaj(kol.map((c) => c * jasn), [110, 225, 255], 0.18);
@@ -4148,7 +4149,7 @@ function satBarwa(x, y, h, mp) {
   if (h < 0) return mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25));
   const m = wilgotnosc(x, y, mp), b = biom(h, m, x, y);
   if (b === 'miasto') return DZIELNICE[rejon(x, y)].kol.map((c) => c * (0.6 + los(S + 92, Math.floor(x / 8), Math.floor(y / 8)) * 0.35));
-  return b === 'las' ? mieszaj(P.g.rosliny, [10, 40, 20], 0.5) : barwaGruntu(b, m);
+  return odcienTerenu(barwaZUdzialow(udzialyBiomow(h, m, x, y, mp), (q) => (q === 'las' ? mieszaj(P.g.rosliny, [10, 40, 20], 0.5) : barwaGruntu(q, m))), x, y, mp);
 }
 function satLicz(t, koniec) {                          // dolicza wiersze kafelka do czasu `koniec`; true, gdy gotowy
   const mp = 2 ** t.l, stok = P.pelna ? 1.1 * (1 + mp / 4) ** 0.3 : 1.1, X = t.i * SAT_N * mp, Y = t.j * SAT_N * mp, d = t.img.data;

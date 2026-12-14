@@ -334,3 +334,12 @@ Zastępcze: płaski teren z szumu zamiast silnika planet, sylwetki zwierząt, kr
 Jest też skradanie (C), lornetka jako przesunięty widok z góry (F), płyty i wyściółka z łupu oraz sterowanie dotykiem (bez lornetki).
 Zapis na serwerze ma osobna, wcześniejsza wersja (etap 2): połączenie obu opisuje `PRZEKAZANIE.md`.
 Brakuje: wspólnej gry, panoramy horyzontu, praktyki i sztuczek, dźwięku.
+
+## 17. Początek na orbicie i łagodny teren
+
+Wyprawa zaczyna się na orbicie (`wyprawy.orbita`, SQL 076; bez tego SQL od razu na ziemi). Ekran orbity: każdy gracz proponuje miejsce albo popiera cudze
+(`wyprawa_orbita`, jedno na konto, odświeżanie co 5 s tylko na orbicie), a ląduje MG (`wyprawa_laduj`, raz). Wnętrze statku działa już na orbicie.
+Pełny skan sprawdza do 170 miejsc na lądzie i pokazuje do 10 skupisk kryształów i 8 skupisk stworzeń; wszystko z ziarna, więc naprawdę tam jest.
+
+Barwy terenu: `udzialyBiomow`, `barwaZUdzialow`, `biomZUdzialow` i `odcienTerenu` w `js/rdzen/planety/teren.js`. `biom()` zostaje twardą zasadą gry, a wygląd bierze
+miękkie udziały z postrzępionym brzegiem. Te same wzory mają teren, holomapa, zdjęcie z lotu i kula planety. Podgląd granic: `narzedzia/misje/probka_biomow.js`.

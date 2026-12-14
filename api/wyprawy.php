@@ -11,6 +11,8 @@
 //   POST api/?a=wyprawa_usun {id}                                 (MG) kasuje wyprawę na zawsze; żywe postacie graczy wracają przed wylot
 //   POST api/?a=wyprawa_zapros {id, login, zabierz: 1|0}            (MG) kto leci; bierze kartę konta taką, jaka jest, z całym doświadczeniem
 //   POST api/?a=wyprawa_ladowisko {id, ziarno, x, y, nazwa, przes, zaloga}  (MG) planeta, lądowisko i załoga, tylko raz
+//   POST api/?a=wyprawa_orbita {id, x?, y?}                       na orbicie: propozycje lądowiska; z x, y: moja propozycja
+//   POST api/?a=wyprawa_laduj {id, x, y}                          (MG) z orbity na wybrane miejsce, tylko raz
 //   POST api/?a=wyprawa_werbunek {id, zaloga}                       (MG) punkt kontrolny: kompani na puste miejsca
 //
 // Ekwipunek trzyma serwer. Przeglądarka nie przysyła jego stanu, tylko numerowane zdarzenia, więc powtórzone żądanie
@@ -68,6 +70,17 @@ function wyprawy_sklad_dostepny(): bool
     static $jest = null;
     if ($jest === null) {
         try { polaczenie_bazy()->query('SELECT login FROM wyprawy_zaproszeni LIMIT 0'); $jest = true; }
+        catch (Throwable $e) { $jest = false; }
+    }
+    return $jest;
+}
+
+// Początek na orbicie i propozycje lądowiska (SQL 076). Bez tego wyprawa zaczyna się od razu na ziemi.
+function wyprawy_orbita_dostepna(): bool
+{
+    static $jest = null;
+    if ($jest === null) {
+        try { polaczenie_bazy()->query('SELECT p.login, w.orbita FROM wyprawy w LEFT JOIN wyprawy_propozycje p ON p.wyprawa_id=w.id LIMIT 0'); $jest = true; }
         catch (Throwable $e) { $jest = false; }
     }
     return $jest;
@@ -252,8 +265,74 @@ function wyprawa_swiat(array $w, array $R): array
         else $ekipa[] = ['id' => (int) $p['id'], 'imie' => $p['imie'], 'kompan' => $p['login'] === null, 'karta' => $p['karta'], 'wyglad' => $p['wyglad']];
     }
     [$sx, $sy] = wyprawa_statek($w);
-    return ['w' => (int) $w['zmiana'], 'sx' => $sx, 'sy' => $sy, 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa,
+    return ['w' => (int) $w['zmiana'], 'orbita' => !empty($w['orbita']), 'przes' => (float) $w['doba_przes'], 'sx' => $sx, 'sy' => $sy, 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa,
         'szafki' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'szafka' || $r['miejsce'] === 'stojak'), 'ziemia' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'ziemia')];
+}
+
+// ---------- Orbita: gdzie wylądować ----------
+
+// Stan orbity dla ekranu wyboru. Gracz pyta o niego co kilka sekund, dopóki statek nie usiądzie.
+function wyprawa_orbita_stan(array $w, string $login): array
+{
+    [$x, $y] = wyprawa_statek($w);
+    $o = ['orbita' => !empty($w['orbita']), 'lx' => $x, 'ly' => $y, 'przes' => (float) $w['doba_przes'], 'propozycje' => [], 'ekipa' => []];
+    if (!$o['orbita']) return $o;
+    $db = polaczenie_bazy();
+    $q = $db->prepare("SELECT login, imie FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NOT NULL AND stan='zywa' ORDER BY id");
+    $q->execute([$w['id']]);
+    $imiona = [];
+    foreach ($q->fetchAll(PDO::FETCH_NUM) as [$l, $imie]) $imiona[(string) $l] = $imie;
+    $o['ekipa'] = array_values($imiona);
+    $q = $db->prepare('SELECT login, x, y FROM wyprawy_propozycje WHERE wyprawa_id=? ORDER BY zmieniono_utc, login');
+    $q->execute([$w['id']]);
+    $l = [];
+    foreach ($q->fetchAll(PDO::FETCH_NUM) as [$kto, $px, $py]) {
+        $kl = sprintf('%.2f,%.2f', $px, $py);
+        $l[$kl] ??= ['x' => round((float) $px, 2), 'y' => round((float) $py, 2), 'kto' => [], 'moja' => false];
+        $l[$kl]['kto'][] = $imiona[(string) $kto] ?? 'Kurier';      // MG bez postaci przemawia ustami kuriera
+        if ((string) $kto === $login) $l[$kl]['moja'] = true;
+    }
+    usort($l, fn($a, $b) => count($b['kto']) <=> count($a['kto']));
+    $o['propozycje'] = $l;
+    return $o;
+}
+
+function wyprawa_miejsce(array $we): array
+{
+    $x = $we['x'] ?? null; $y = $we['y'] ?? null;
+    foreach ([$x, $y] as $v) if (!is_numeric($v) || !is_finite((float) $v) || abs((float) $v) > 1e9) blad('Złe współrzędne lądowiska.');
+    return [round((float) $x, 2), round((float) $y, 2)];
+}
+
+// Odczyt, a z x i y także moja propozycja (jedna na konto, nowa zastępuje poprzednią).
+function wyprawa_orbita(array $u, array $we, int $id): never
+{
+    if (!wyprawy_orbita_dostepna()) blad('Orbita ruszy po aktualizacji bazy (SQL 076).', 503);
+    $login = (string) $u['login'];
+    $w = wyprawa_wiersz($id, $u);
+    $p = wyprawa_moja($login);
+    if (($u['rola'] ?? '') !== 'mg' && (!$p || (int) $p['wyprawa_id'] !== $id)) blad('Nie ma cię na pokładzie.', 403);
+    if (!empty($w['orbita']) && isset($we['x'])) {
+        [$x, $y] = wyprawa_miejsce($we);
+        polaczenie_bazy()->prepare('INSERT INTO wyprawy_propozycje (wyprawa_id, login, x, y, zmieniono_utc) VALUES (?,?,?,?,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE x=VALUES(x), y=VALUES(y), zmieniono_utc=VALUES(zmieniono_utc)')
+            ->execute([$id, $login, sprintf('%.2f', $x), sprintf('%.2f', $y)]);
+    }
+    odpowiedz(wyprawa_orbita_stan($w, $login));
+}
+
+// MG (kurier) sadza statek. Tylko raz: dalsze loty to zdarzenie „lot”. Kto był na pokładzie, wysiada przy statku.
+function wyprawa_laduj(array $u, array $we, int $id): never
+{
+    if (!wyprawy_orbita_dostepna()) blad('Orbita ruszy po aktualizacji bazy (SQL 076).', 503);
+    [$x, $y] = wyprawa_miejsce($we);
+    wyprawa_transakcja(function (PDO $db) use ($u, $id, $x, $y) {
+        $w = wyprawa_wiersz($id, $u, true);
+        if (empty($w['orbita'])) return;
+        $db->prepare('UPDATE wyprawy SET orbita=0, lad_x=?, lad_y=?, zmiana=zmiana+1' . (array_key_exists('stat_x', $w) ? ', stat_x=NULL, stat_y=NULL' : '') . ' WHERE id=?')->execute([sprintf('%.2f', $x), sprintf('%.2f', $y), $id]);
+        $db->prepare("UPDATE wyprawy_postacie SET x=NULL, y=NULL WHERE wyprawa_id=? AND stan='zywa'")->execute([$id]);
+        $db->prepare('DELETE FROM wyprawy_propozycje WHERE wyprawa_id=?')->execute([$id]);
+    });
+    odpowiedz(wyprawa_orbita_stan(wyprawa_wiersz($id, $u), (string) $u['login']));
 }
 
 // ---------- Wejście na pokład ----------
@@ -563,13 +642,13 @@ function wyprawa_waga(array $p, array $R): float
 // Wiersz wyprawy jest zablokowany, więc nikt inny nie zmienia teraz sprzętu. False: zdarzenie pominięte.
 function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $typ, array $d): bool
 {
-    if ($p['stan'] !== 'zywa') return false;
+    if ($p['stan'] !== 'zywa' || ($z['orbita'] && in_array($typ, ['wydobycie', 'skora', 'lot', 'wezwij', 'upadek', 'smierc', 'cialo'], true))) return false;      // na orbicie działa tylko wnętrze statku
     $db = polaczenie_bazy();
     $ja = (int) $p['id'];
     $s = &$p['plecak'];
     foreach (['x', 'y'] as $o) if (isset($d[$o]) && !is_numeric($d[$o])) return false;
     // Miejsce zdarzenia. Droga od ostatniego zapisu nie może być dłuższa, niż da się przebiec.
-    if (isset($d['x'], $d['y']) && !($p['x'] !== null && hypot((float) $d['x'] - $p['x'], (float) $d['y'] - $p['y']) > $z['droga'])) { $p['x'] = (float) $d['x']; $p['y'] = (float) $d['y']; }
+    if (!$z['orbita'] && isset($d['x'], $d['y']) && !($p['x'] !== null && hypot((float) $d['x'] - $p['x'], (float) $d['y'] - $p['y']) > $z['droga'])) { $p['x'] = (float) $d['x']; $p['y'] = (float) $d['y']; }
     [$sx, $sy] = wyprawa_statek($w);
     $statek = $p['x'] === null || hypot($p['x'] - $sx, $p['y'] - $sy) <= WYPRAWY_STATEK_M;
     $moja = fn(int $id): bool => isset($R[$id]) && $R[$id]['postac_id'] === $ja;
@@ -748,7 +827,8 @@ function wyprawa_zapis(array $u, array $we): never
         foreach (['x', 'y'] as $k) $p[$k] = $p[$k] === null ? null : (float) $p[$k];
         $R = wyprawa_rzeczy($wid);
         $sekund = max(0, time() - czas_z_utc($p['zapisano_utc']));
-        $z = ['rz' => [], 'sekund' => $sekund, 'droga' => 80 + 15 * $sekund];
+        // Przeglądarka, która nie wie jeszcze o lądowaniu (orb), nie może zapisać miejsca sprzed niego.
+        $z = ['orbita' => !empty($w['orbita']) || !empty($we['orb']), 'rz' => [], 'sekund' => $sekund, 'droga' => 80 + 15 * $sekund];
         $lupy = 6 + intdiv($sekund, 2);                    // łup nie szybciej, niż da się go zebrać, z zapasem na spóźnione żądania
         $bylo = $p['stan']; $odrzucone = [];
         foreach (array_slice(is_array($we['zdarzenia'] ?? null) ? $we['zdarzenia'] : [], 0, 100) as $e) {
@@ -761,7 +841,8 @@ function wyprawa_zapis(array $u, array $we): never
         }
         if ($p['stan'] === 'zywa') {                       // stan po zdarzeniach z tej samej paczki
             $x = $we['x'] ?? null; $y = $we['y'] ?? null;
-            if (is_numeric($x) && is_numeric($y) && abs((float) $x) < 1e9 && abs((float) $y) < 1e9 && ($p['x'] === null || hypot($x - $p['x'], $y - $p['y']) <= $z['droga'])) { $p['x'] = (float) $x; $p['y'] = (float) $y; }
+            if ($z['orbita']) { /* statek krąży, miejsca na ziemi nie ma */ }
+            elseif (is_numeric($x) && is_numeric($y) && abs((float) $x) < 1e9 && abs((float) $y) < 1e9 && ($p['x'] === null || hypot($x - $p['x'], $y - $p['y']) <= $z['droga'])) { $p['x'] = (float) $x; $p['y'] = (float) $y; }
             elseif (is_numeric($x) && is_numeric($y) && hypot($x - $p['x'], $y - $p['y']) > 300) $miejsce = [$p['x'], $p['y']];      // statek odleciał z tą postacią
             if (isset($we['rany'])) $p['rany'] = max(0, min(wyprawa_prog($p['karta'], $p['plecak']), (int) $we['rany']));
         }
@@ -791,7 +872,7 @@ function wyprawy_lista(array $u): never
     $q = $db->prepare('SELECT * FROM wyprawy' . ($mg ? '' : " WHERE stan<>'zamknieta'") . ' ORDER BY id DESC LIMIT 30');
     $q->execute();
     $l = [];                                               // gracz widzi też wyprawę, która nie ma jeszcze planety; wejść na nią nie może (wyprawa_wiersz)
-    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $w) $l[(int) $w['id']] = ['id' => (int) $w['id'], 'tytul' => $w['nazwa'], 'stan' => $w['stan'], 'swiat' => (string) $w['planeta_nazwa'], 'ma_planete' => $w['ziarno'] !== null, 'eskorta' => !empty($w['eskorta']),
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $w) $l[(int) $w['id']] = ['id' => (int) $w['id'], 'tytul' => $w['nazwa'], 'stan' => $w['stan'], 'swiat' => (string) $w['planeta_nazwa'], 'ma_planete' => $w['ziarno'] !== null, 'eskorta' => !empty($w['eskorta']), 'orbita' => !empty($w['orbita']),
         'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zaloga' => []];
     foreach (wyprawa_zaproszeni(array_keys($l)) as $wid => $loginy) {
         if (in_array($login, $loginy, true)) $l[$wid]['zaproszony'] = true;
@@ -815,7 +896,7 @@ function wyprawy_lista(array $u): never
 
 function obsluz_wyprawy(string $akcja, bool $post): void
 {
-    if (!in_array($akcja, ['wyprawy', 'wyprawa_postac', 'wyprawa_wejscie', 'wyprawa_przejmij', 'wyprawa_zapis', 'wyprawa_nowa', 'wyprawa_mg', 'wyprawa_ladowisko', 'wyprawa_werbunek', 'wyprawa_zapros', 'wyprawa_usun'], true)) return;
+    if (!in_array($akcja, ['wyprawy', 'wyprawa_postac', 'wyprawa_wejscie', 'wyprawa_przejmij', 'wyprawa_zapis', 'wyprawa_nowa', 'wyprawa_mg', 'wyprawa_ladowisko', 'wyprawa_orbita', 'wyprawa_laduj', 'wyprawa_werbunek', 'wyprawa_zapros', 'wyprawa_usun'], true)) return;
     $u = wymagaj_logowania();
     if (!wyprawy_dostepne()) {
         if ($akcja === 'wyprawy') odpowiedz(['wyprawy' => [], 'mg' => false, 'brak_bazy' => ($u['rola'] ?? '') === 'mg']);
@@ -829,6 +910,7 @@ function obsluz_wyprawy(string $akcja, bool $post): void
     if ($akcja === 'wyprawa_wejscie') wyprawa_wejscie($u, $id);
     if ($akcja === 'wyprawa_przejmij') wyprawa_przejmij($u, $id, (int) ($we['kompan'] ?? 0));
     if ($akcja === 'wyprawa_zapis') wyprawa_zapis($u, $we);
+    if ($akcja === 'wyprawa_orbita') wyprawa_orbita($u, $we, $id);
 
     wymagaj_mg();
     $db = polaczenie_bazy();
@@ -843,6 +925,7 @@ function obsluz_wyprawy(string $akcja, bool $post): void
     }
     if ($akcja === 'wyprawa_zapros') wyprawa_zapros($u, $we, $id);
     if ($akcja === 'wyprawa_usun') wyprawa_usun($u, $id);
+    if ($akcja === 'wyprawa_laduj') wyprawa_laduj($u, $we, $id);
     if ($akcja === 'wyprawa_ladowisko') {
         $z = $we['ziarno'] ?? null; $x = $we['x'] ?? null; $y = $we['y'] ?? null; $przes = $we['przes'] ?? 0;
         if (!is_int($z) || $z < 0 || $z > 4294967295) blad('Złe ziarno planety.');
@@ -852,6 +935,7 @@ function obsluz_wyprawy(string $akcja, bool $post): void
             if ($w['ziarno'] !== null) return;             // planety nie da się podmienić pod nogami ekipy
             $db->prepare("UPDATE wyprawy SET ziarno=?, lad_x=?, lad_y=?, doba_przes=?, planeta_nazwa=?, stan='otwarta' WHERE id=?")
                 ->execute([$z, (float) $x, (float) $y, (float) $przes, mb_substr((string) ($we['nazwa'] ?? ''), 0, 80), $id]);
+            if (wyprawy_orbita_dostepna()) $db->prepare('UPDATE wyprawy SET orbita=1 WHERE id=?')->execute([$id]);
             wyprawa_napelnij_szafki($db, $id);
             if (!wyprawa_dodaj_zaloge($db, $id, $we['zaloga'] ?? null)) blad('Nie udało się dobrać załogi.');
         });

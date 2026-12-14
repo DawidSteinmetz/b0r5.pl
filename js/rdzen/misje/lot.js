@@ -22,6 +22,10 @@ const LOT = (() => {
     Object.assign(l, { wl: true, faza: 'start', t: 0, vx: 0, vy: 0, mysz: false, cel: null, kurs, dom: [gracz.x, gracz.y], x0: gracz.x, y0: gracz.y, sx: ladownik.x, sy: ladownik.y }); podklad(); gracz.cel = null; klawisze.clear(); HORYZONT.lornetka(false);
     document.body.classList.add('lot'); widok.sledz = true; widok.tempo = 1.5; widok.cel = Q_LOT;
   }
+  function zOrbity(x, y) {                                 // pierwsze lądowanie wyprawy: samo zejście, bez startu
+    if (l.wl || !ladownik) return; rysPrawdziwy = ladownik.m; ladownik.m = nic; Object.assign(l, { wl: true, faza: 'siada', t: -1.2, vx: 0, vy: 0, mysz: false, cel: null, kurs: null, lewo: true, dom: [x, y], x0: x, y0: y, sx: x, sy: y, zGory: true });
+    podklad(); klawisze.clear(); document.body.classList.add('lot'); widok.sledz = true; widok.q = Q_GORA * 1.5; widok.tempo = 1.7; widok.cel = Q0 * 1.15;
+  }
   // Równe, suche miejsce pod całym kadłubem, najbliżej punktu (x, y).
   function rowno(x, y) { const h = wysokosc(x, y); if (h < 1.2) return false; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, g = wysokosc(x + Math.cos(a) * 11, y + Math.sin(a) * 11); if (g < 0.8 || Math.abs(g - h) > 2.4) return false; } return true; }
   function miejsce(x, y) { for (let k = 0; k < 260; k++) { const a = k * 2.4, r = Math.sqrt(k / 260) * SZUKAJ, mx = x + Math.cos(a) * r, my = y + Math.sin(a) * r; if (rowno(mx, my)) return [mx, my]; } return null; }
@@ -35,7 +39,7 @@ const LOT = (() => {
     l.t += dt; podklad();
     if (l.faza === 'start') { const k = plynnie(Math.min(1, l.t / 0.8)); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k; if (l.t >= START_S) { l.faza = 'lot'; widok.tempo = 6; if (l.kurs) { gracz.x = l.kurs[0]; gracz.y = l.kurs[1]; l.kurs = null; laduj(); } } }
     else if (l.faza === 'siada') {
-      const k = plynnie(Math.min(1, l.t / (LAD_S * 0.6))); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k;
+      const k = plynnie(Math.max(0, Math.min(1, l.t / (LAD_S * 0.6)))); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k;
       if (l.t >= LAD_S && widok.q > Q0) { l.wl = false; l.faza = ''; ladownik.m = rysPrawdziwy; document.body.classList.remove('lot'); kamera.x = gracz.x; kamera.y = gracz.y; return true; }
     } else {
       let [dx, dy] = kierunek(); if (l.mysz && mysz) { const c = naSwiatW(mysz[2], mysz[3]); if (c) { dx = zawinDx(c[0] - gracz.x); dy = c[1] - gracz.y; const d = Math.hypot(dx, dy), ile = Math.min(1, d * widok.q / 160); dx *= ile / (d || 1); dy *= ile / (d || 1); } }
@@ -48,7 +52,7 @@ const LOT = (() => {
   function zoom(r) { if (l.faza === 'lot') { widok.tempo = 5; widok.cel = ogran(widok.cel * r, Q_GORA, Q_DOL); } }
   function rysuj(g) {
     const im = STATEK(); if (!im?.naturalWidth) return; const z = widok.q / (Math.SQRT2 * A), w = Math.max(84, 480 * z), h = w * im.naturalHeight / im.naturalWidth, [x, y] = naEkranW(gracz.x, gracz.y);
-    const wys = l.faza === 'start' ? plynnie(Math.min(1, l.t / START_S)) : l.faza === 'siada' ? 1 - plynnie(Math.min(1, l.t / LAD_S)) : 1, unos = wys * (w * 0.35 + 26) + 16 * z, kol = wys * Math.sin(performance.now() / 600) * 2;
+    const wys = l.faza === 'start' ? plynnie(Math.min(1, l.t / START_S)) : l.faza === 'siada' ? 1 - plynnie(Math.max(0, Math.min(1, l.t / LAD_S))) : 1, unos = wys * (w * 0.35 + 26) + 16 * z, kol = wys * Math.sin(performance.now() / 600) * 2;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; const zwrot = (px, py) => { g.setTransform(l.lewo ? 1 : -1, 0, 0, 1, px, py); };
     if (misjaCien()) { zwrot(x + unos * 0.45, y + 8 * z); g.globalAlpha = 0.5 - wys * 0.18; g.drawImage(misjaCien(), -w * 0.55, -h * 0.75, w, h); }
     zwrot(x, y); g.globalAlpha = 1; g.drawImage(im, -w * 0.55, -h * 0.8 - unos + kol, w, h); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -58,5 +62,5 @@ const LOT = (() => {
     g.restore();
   }
   const misjaCien = () => MISJA.cienStatku();
-  return { l, podklad, postep, skan: () => (skan?.s === S ? skan : null), miejsce, start, laduj, krok, zoom, rysuj, rowno };
+  return { l, podklad, postep, skan: () => (skan?.s === S ? skan : null), miejsce, start, zOrbity, laduj, krok, zoom, rysuj, rowno };
 })();

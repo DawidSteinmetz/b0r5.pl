@@ -101,5 +101,7 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 072 | `072_wyprawy.sql` (migracja 152, wyprawy na nieznane planety: wyprawy, postacie, rzeczy i złoża; narzedzia/misje/PROJEKT.md) | ⬜ do wykonania | — |
 | 073 | `073_wyprawy_statek.sql` (migracja 153, wyprawy: statek kuriera zmienia lądowisko; po 072) | ⬜ do wykonania | — |
 | 074 | `074_wyprawy_zaproszeni.sql` (migracja 154, wyprawy: skład wybiera MG; po 073) | ⬜ do wykonania | — |
+| 075 | `075_wyprawy_eskorta.sql` (migracja 155, wyprawy: eskorta szturmowców; po 072) | ⬜ do wykonania | — |
+| 076 | `076_wyprawy_orbita.sql` (migracja 156, wyprawy: początek na orbicie i propozycje lądowiska; po 073) | ⬜ do wykonania | — |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

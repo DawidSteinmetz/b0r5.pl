@@ -380,6 +380,37 @@ function biom(h, m, x, y) {
   if (m > 0.02) return 'las';
   return 'laka';
 }
+// Łagodne przejścia: biom() mówi, czym miejsce jest według zasad gry, a tu jest, ile którego biomu widać (0–1). Brzeg strzępi szum, więc
+// las rzednie w łąkę, a trawa przechodzi w skałę i śnieg. Kolejno przykrywają łąkę: las, bagno, plaża, skały, śnieg.
+const BIOMY_WARSTWY = ['las', 'bagno', 'plaza', 'skaly', 'snieg'];
+const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+function udzialyBiomow(h, m, x, y, mp = 1) {
+  if (P.piaski) return [0, 0, 0, gladko((polaPelne(x, y, 1000).g - 0.3) / 0.4), 0];
+  const n = mp < 30 ? fbm(S + 297, x / 64, y / 64, 4) * 1.5 : 0, sz = P.pelna ? 0.006 : 0.08;      // szerokość przejścia w wilgotności: ok. 100 m
+  const bag = gladko((m - P.bagno) / sz + 0.5 + n) * gladko((7.8 - h) / 1.6 + n * 0.4);
+  const pl = P.woda === 1 ? 0 : gladko((2.5 - h) / 1.6 + n * 0.4);
+  let sk, sn = 0;
+  if (P.pelna && rodzaj()?.kratery) sk = gladko((gorySila(x, y, 1000) - 0.5) / 0.4 + 0.5 + n * 0.4);
+  else if (P.pelna) { sk = gladko((h - 450) / 260 + 0.5 + n * 0.6); sn = gladko((h - 2800 + 2500 * Math.min(1, Math.abs(yNaLat(y)) / 1.2) ** 1.5) / 340 + 0.5 + n * 0.8); }
+  else { sk = gladko((h - 42) / 14 + 0.5 + n * 0.6); sn = gladko((h - 62) / 12 + 0.5 + n * 0.6); }
+  return [gladko((m - 0.02) / sz + 0.5 + n), bag, pl, sk, sn];
+}
+function barwaZUdzialow(u, barwa) { let k = barwa('laka'); for (let i = 0; i < 5; i++) if (u[i] > 0.004) k = mieszaj(k, barwa(BIOMY_WARSTWY[i]), u[i]); return k; }
+function biomZUdzialow(u, r) {                           // jeden biom z losu r (0–1): w przejściu rośliny obu stron mieszają się ze sobą
+  for (let i = 4; i >= 0; i--) { if (r < u[i]) return BIOMY_WARSTWY[i]; r = (r - u[i]) / (1 - u[i]); }
+  return 'laka';
+}
+// Żaden obszar nie ma jednej barwy: plamy jaśniejsze i ciemniejsze, suchsze (cieplejsze) i wilgotniejsze (chłodniejsze), od kontynentu do
+// kilkunastu metrów. mp: metrów na piksel, drobniejsze plamy pomija. `sila` ścisza całość (śnieg, kula z daleka).
+function odcienTerenu(k, x, y, mp = 1, sila = 1) {
+  let j = 0, c = 0;
+  for (const [i, L, n, w] of [[0, OBW_M / 9, 4, 0.5], [1, 90000, 3, 0.4], [2, 6000, 4, 0.5], [3, 420, 5, 0.75]]) {
+    if (L > OBW_M / 8 || L < mp * 4) continue; const o = oktaw(L, mp, n);
+    j += fbmO(S + 1500 + i * 2000, x, y, L, o, 0.6) * w; c += fbmO(S + 2500 + i * 2000, x, y, L, Math.min(o, 2), 0.5) * w;
+  }
+  j *= 0.34 * sila; c *= 0.5 * sila; j = Math.max(-0.42, Math.min(0.42, j)); c = Math.max(-1, Math.min(1, c));
+  return [k[0] * (1 + j + c * 0.13), k[1] * (1 + j + c * 0.03), k[2] * (1 + j - c * 0.17)];
+}
 const NAZWY_BIOMOW = { woda: 'woda', plaza: 'plaża', snieg: 'śnieg', skaly: 'skały', bagno: 'bagno', las: 'las', laka: 'łąka / step', miasto: 'zabudowa' };
 
 const mieszaj = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -454,6 +485,14 @@ function ustawPlanete(z, o, adres) {
   }
 }
 
+// Ląd planety umiarkowanej z daleka: step, lasy, góry i śnieg z łagodnych pól (nie z biom(), bo ten jest drobniejszy niż piksel).
+function barwaLadu(k, x, y, h, mp) {
+  const las = LAS_UDZIAL[P.preset.las - 1], w = fbmO(S + 205, x, y, OBW_M / 7, oktaw(OBW_M / 7, mp, 6), 0.6), g = P.m0 >= 9 ? 0 : gladko(((P.pelna ? naMalej(goryMale, x, y) : maskaGor(x, y)) + w * 0.06 + 0.07) / 0.24);
+  k = mieszaj(k, mieszaj(P.g.rosliny, [12, 38, 20], 0.5), gladko((w - 0.35 + las * 0.7) / 0.35 + 0.5) * (0.25 + las * 0.6));
+  k = mieszaj(k, [118, 114, 108], g * 0.75); k = mieszaj(k, [226, 232, 238], gladko((g - 0.55) / 0.5) * (P.pelna ? gladko((h - 2600 + 2500 * Math.min(1, Math.abs(yNaLat(y)) / 1.2) ** 1.5) / 900) : 0.6));
+  return odcienTerenu(k, x, y, mp);
+}
+
 // Jeden wiersz v mapy planety szer × wys (rzut walcowy): barwy do d (RGBA), światła miast do sw.
 function wierszTekstury(d, sw, szer, wys, v) {
   if (P.rodzaj) { wierszRodzaju(d, sw, szer, wys, v); return; }
@@ -461,7 +500,7 @@ function wierszTekstury(d, sw, szer, wys, v) {
   const y = (v + 0.5) / wys * (OBW_M / 2) - OBW_M / 4, lat = yNaLat(y);
   for (let u = 0; u < szer; u++) {
     const x = (u + 0.5) / szer * OBW_M - OBW_M / 2, h = wysokosc(x, y, OBW_M / szer);
-    let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : ladK, s = 0;
+    let kol = h < 0 ? mieszaj([40, 92, 140], [10, 26, 60], Math.min(1, -h / 25)) : barwaLadu(ladK, x, y, h, OBW_M / szer), s = 0;
     if (P.miasto && h >= 0 && zabudowa(x, y) >= 0.5) {                 // zabudowa w barwie rejonu, nocą światła
       const dz = DZIELNICE[rejon(x, y)], r = los(S + 92, u, v);
       kol = dz.kol.map((c) => c * (0.62 + r * 0.3)); s = dz.swiatlo * (0.06 + 0.8 * los(S + 93, u, v) ** 4);
@@ -506,6 +545,7 @@ function barwaTerenu(x, y, lat, mp = OBW_M / 768) {       // [rgb, światło noc
   const g = P.pelna ? gorySila(x, y, mp) * 0.1 : maskaGor(x, y);
   k = mieszaj(k, R.skaly, ost(g / 0.05) * 0.85);
   if (R.lod) k = mieszaj(k, R.snieg, ost((g - 0.07) / 0.05) * 0.8);            // śnieg na szczytach tylko tam, gdzie są czapy lodowe
+  k = odcienTerenu(k, x, y, mp, 0.85);
   const f = R.kratery ? 0.72 + ost(P.pelna ? 0.3 + krateryWielkie(x, y, mp)[1] / 30 : (h - 1.4) / 30) * 0.5 : 0.9 + ost(g / 0.08) * 0.15;
   return [k.map((v) => Math.min(255, v * f)), 0];
 }

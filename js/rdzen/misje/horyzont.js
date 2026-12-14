@@ -1,6 +1,6 @@
 'use strict';
 // Horyzont wypraw (narzedzia/misje/PROJEKT.md 4): panorama z oczu postaci liczona z prawdziwego terenu, z krzywizną planety.
-// Pas u góry ekranu to widok w górę mapy (północ), więc góra z lewej strony pasa leży w lewo na ekranie. Lornetka rysuje
+// Pas u góry ekranu to obręcz wokół gracza: pokazuje stronę, w którą patrzy postać, w ośmiu pozycjach co 45°. Lornetka rysuje
 // wąski wycinek na cały ekran. Obraz powstaje kolumnami po kilka milisekund na klatkę.
 globalThis.HORYZONT = (() => {
   const RAD = Math.PI / 180, POLNOC = -135 * RAD;          // kierunek świata, który na ekranie wypada w górę
@@ -46,7 +46,14 @@ globalThis.HORYZONT = (() => {
     if (nast) { licz(nast, pas ? 3 : 25); if (nast.gotowy) { pas = nast; nast = null; pasT = performance.now(); } return; }
     if (!pas || Math.hypot(x - pas.x, y - pas.y) > 35 || performance.now() - pasT > 60000) nast = nowy(PAS_W, PAS_H, x, y, -Math.PI, 2 * Math.PI, EL[0], EL[1], 1.06);
   }
-  const naPasie = (az, szer) => szer / 2 + norm(az - POLNOC) / POLE * szer;      // kierunek → piksel pasa (poza [0, szer]: za plecami)
+  // Środek pasa: najbliższy z 8 kierunków. Zmienia się dopiero 8° za granicą sektora, żeby nie skakał, i dojeżdża płynnie krótszą stroną.
+  const SEKTOR = 45 * RAD; let sektor = 0, srodek = POLNOC, obrotT = 0;
+  function obroc(kat) {
+    const t = performance.now(), dt = Math.min(0.1, (t - obrotT) / 1000); obrotT = t;
+    if (Number.isFinite(kat) && Math.abs(norm(kat - POLNOC - sektor * SEKTOR)) > SEKTOR / 2 + 8 * RAD) sektor = (Math.round(norm(kat - POLNOC) / SEKTOR) + 8) % 8;
+    const r = norm(POLNOC + sektor * SEKTOR - srodek); srodek = Math.abs(r) < 0.002 ? norm(POLNOC + sektor * SEKTOR) : norm(srodek + r * (1 - Math.exp(-dt * 6)));
+  }
+  const naPasie = (az, szer) => szer / 2 + norm(az - srodek) / POLE * szer;      // kierunek → piksel pasa (poza [0, szer]: za plecami)
   // Drzewa obok to te same rysunki co w scenie, w wielkości kątowej: w lesie zasłaniają panoramę.
   function drzewa(g, szer, wys, naX, skX, skY, naY, od) {
     const n = noc(WZROK.stan.x); g.save(); if (n > 0.05) g.filter = `brightness(${1 - 0.82 * n})`;
@@ -57,17 +64,18 @@ globalThis.HORYZONT = (() => {
     g.restore();
   }
   function znak(g, x, y, kol, tekst, dol) { g.fillStyle = kol; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 4, y - 7); g.lineTo(x + 4, y - 7); g.closePath(); g.fill(); if (tekst) { g.textAlign = 'center'; g.fillText(tekst, x, dol ? y + 11 : y - 10); } }
-  function rysujPas(g, znaki) {
+  function rysujPas(g, znaki, kat) {
+    obroc(kat);
     const szer = cv.width, wys = WYS_PASA; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(0, 0, szer, wys); g.clip();
     g.fillStyle = `rgb(${niebo(gracz.x)[1].map((v) => v | 0)})`; g.fillRect(0, 0, szer, wys);
     if (pas) {
-      const od = (norm(POLNOC - POLE / 2) + Math.PI) / (2 * Math.PI) * PAS_W, ile = POLE / (2 * Math.PI) * PAS_W, a = Math.min(ile, PAS_W - od); g.imageSmoothingEnabled = true;
+      const od = (norm(srodek - POLE / 2) + Math.PI) / (2 * Math.PI) * PAS_W, ile = POLE / (2 * Math.PI) * PAS_W, a = Math.min(ile, PAS_W - od); g.imageSmoothingEnabled = true;
       g.drawImage(pas.cv, od, 0, a, PAS_H, 0, 0, szer * a / ile, wys); if (a < ile) g.drawImage(pas.cv, 0, 0, ile - a, PAS_H, szer * a / ile - 0.5, 0, szer * (1 - a / ile) + 0.5, wys);
     }
     drzewa(g, szer, wys, (az) => naPasie(az, szer), szer / POLE, wys / (EL[1] - EL[0]), (k) => wys - (k - EL[0]) / (EL[1] - EL[0]) * wys, 9);
     const gr = g.createLinearGradient(0, wys - 18, 0, wys); gr.addColorStop(0, 'rgba(8,10,13,0)'); gr.addColorStop(1, 'rgba(8,10,13,.85)'); g.fillStyle = gr; g.fillRect(0, wys - 18, szer, 18);
     g.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center';
-    for (const [k, n] of [[-90, 'ZACHÓD'], [-45, 'PN-ZACH.'], [0, 'PÓŁNOC'], [45, 'PN-WSCH.'], [90, 'WSCHÓD']]) { const x = szer / 2 + k * RAD / POLE * szer; if (x < 30 || x > szer - 30) continue; g.fillStyle = 'rgba(230,226,214,.75)'; g.fillText(n, x, wys - 5); }
+    for (const [k, n] of [[0, 'PÓŁNOC'], [45, 'PN-WSCH.'], [90, 'WSCHÓD'], [135, 'PD-WSCH.'], [180, 'POŁUDNIE'], [-135, 'PD-ZACH.'], [-90, 'ZACHÓD'], [-45, 'PN-ZACH.']]) { const x = naPasie(POLNOC + k * RAD, szer); if (x < 30 || x > szer - 30) continue; g.fillStyle = 'rgba(230,226,214,.75)'; g.fillText(n, x, wys - 5); }
     for (const z of znaki) {                               // za plecami: strzałka przy bliższym brzegu
       const az = Math.atan2(z.y - gracz.y, z.x - gracz.x), x = naPasie(az, szer), d = Math.hypot(z.x - gracz.x, z.y - gracz.y), t = `${z.n} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}`;
       if (x >= 24 && x <= szer - 24) { znak(g, x, 34, z.kol, t); continue; }

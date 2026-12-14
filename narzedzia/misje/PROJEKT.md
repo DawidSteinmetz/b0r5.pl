@@ -43,7 +43,7 @@ Widok z góry mieści ok. 60–80 m, a horyzont leży 4–5 km od oczu, szczyty 
 - **Izometria** (walka i chodzenie). Koniec stałego koła 60 m: widać to, co widzi postać. W polu po krawędź ekranu, w gęstym
   lesie 15–30 m, za wzniesieniem i skałą nic. Drzewa między kamerą a postacią stają się przezroczyste. Wrogowie poza wzrokiem
   nie są rysowani, zostaje po nich ślad w miejscu, gdzie byli ostatnio.
-- **Horyzont**: panorama z oczu postaci, pas u góry ekranu. Liczona z prawdziwego terenu, z krzywizną planety, zamgleniem,
+- **Horyzont**: panorama z oczu postaci, pas u góry ekranu. **[A]** Obręcz wokół gracza: pas obraca się z postacią, 8 pozycji co 45°. Liczona z prawdziwego terenu, z krzywizną planety, zamgleniem,
   porą dnia i kierunkami świata. Kliknięcie szczytu stawia znacznik na holomapie. Pośrodku lasu panoramę zasłaniają drzewa,
   więc trzeba wyjść na polanę albo wejść na wzgórze.
 - **Lornetka** (przytrzymany klawisz): panorama na cały ekran z powiększeniem ×8. Widać stada, dym, błysk wraku, poświatę

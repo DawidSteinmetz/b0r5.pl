@@ -35,6 +35,6 @@ Nie dopisywać drugiego zapisu na serwerze do szkieletu.
 ## Zasady pracy
 
 - Commit po każdej zmianie, push za zgodą. Każdą zmianę nałożyć też na `D:\b0rs.pl` (`git merge-file`, są tam cudze niezapisane zmiany: `gm/mg.js`, `js/system.js`, `sw.js`).
-- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-422`).
+- Zmiana plików strony: podbić `WERSJA` w `sw.js` (teraz `hololink-423`).
 - Ziarna, nazwy ani tajemnicy planety nie wpisywać do repozytorium, jest publiczne.
 - Próby: serwer „kreator” (port 8796) pokazuje pliki z `D:\b0rs.pl`, nie z worktree.

@@ -424,7 +424,7 @@ function kawalek(ci, cj) {
   const X0 = ci * KAW, Y0 = cj * KAW, pad = 40;
   const ox = (X0 - Y0 - KAW) * A - pad, oy = (X0 + Y0) * A / 2 - hMax * B - pad;
   const sz = [KAW * 2 * A + pad * 2, Math.ceil(KAW * A + (hMax - hMin) * B + pad * 2)];
-  const kol = document.createElement('canvas'); kol.width = sz[0]; kol.height = sz[1];
+  const w3 = globalThis.SCENA3D?.wl, kol = document.createElement('canvas'); if (w3) kol.width = kol.height = 1; else { kol.width = sz[0]; kol.height = sz[1]; }      // w 3D obraz kawałka niepotrzebny, tylko obiekty
   const gk = kol.getContext('2d'); gk.lineJoin = 'round'; gk.lineWidth = 1;
   const lad = new Path2D(), woda = new Path2D(), bruk = new Path2D(), obiekty = [], kepki = [];
   const kom = [];
@@ -470,6 +470,7 @@ function kawalek(ci, cj) {
       kepki.push([tx, ty, Math.max(0, ch), los(SP + 49, gi * 3 + q, gj)]);
     }
   }
+  if (w3) { c = { cv: { width: sz[0], height: sz[1] }, ox, oy, obiekty, ci, cj, uzyty: klatka }; kawalki.set(k, c); if (kawalki.size > 260) for (const [kk, v] of kawalki) if (klatka - v.uzyty > 120) kawalki.delete(kk); return c; }
   // Warstwa barw rozmyta (miękkie przejścia biomów), przycięta do własnych komórek; potem faktura i fale.
   const cv = document.createElement('canvas'); cv.width = sz[0]; cv.height = sz[1];
   const g = cv.getContext('2d');
@@ -3503,7 +3504,7 @@ function rysuj() {
   ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, W, H);
   const pci = Math.floor(kamera.x / KAW), pcj = Math.floor(kamera.y / KAW), R = 6;
   kawalkiWokol(kamera.x, kamera.y, R);
-  const lista = [];
+  const w3 = globalThis.SCENA3D?.wl, lista = [];
   stat.brak = 0;
   for (let s = -2 * R; s <= 2 * R; s++) for (let a = -R; a <= R; a++) {
     const b = s - a; if (b < -R || b > R) continue;
@@ -3517,6 +3518,7 @@ function rysuj() {
       if (P.miasto && y <= H + 700 && x <= W + 200 && x + c.cv.width >= -200 && y + c.cv.height >= 0) for (const o of c.obiekty) if (o.t === 'budynek') lista.push(o);
       continue;
     }
+    if (w3) continue;
     ctx.drawImage(c.cv, x, y);
     for (const o of c.obiekty) if (!wykarczowane(o)) lista.push(o);
   }
@@ -3550,7 +3552,8 @@ function rysuj() {
   widoczneB.length = 0; widoczneL.length = 0;
   let graczJuz = false;
   const [gpx, gpy] = (() => { const [a, b] = iso(gracz.x, gracz.y, Math.max(0, wysokosc(gracz.x, gracz.y))); return [a - kx + W / 2, b - ky + H / 2 - 18]; })();
-  for (const o of lista) {
+  if (w3) SCENA3D.rysuj(lista, kx, ky);                    // js/rdzen/misje/scena3d.js: teren, rośliny i wszystko z listy
+  else for (const o of lista) {
     if (o.t === 'gracz' || (o.t === 'smigacz' && gracz.jazda)) graczJuz = true;
     if (o.t === 'budynek') {
       const [sx, sy] = iso(o.x, o.y, Math.max(0, o.h)), x = sx - kx + W / 2, y = sy - ky + H / 2, r = budynekGeom(o).ramka;
@@ -3586,12 +3589,12 @@ function rysuj() {
   ctx.textAlign = 'left';
   pierscienSkanu(kx, ky);
   // Światło gwiazdy (barwa) i mgła = zasięg wzroku (wokół bohatera).
-  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = P.typ === 'M' ? 0.9 : 0.6; ctx.fillStyle = rgb(P.g.swiatlo); if (!w3) ctx.fillRect(0, 0, W, H);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   const wz = dowodzenie ? { x: od.sx, y: od.sy } : gracz;      // z mostka: wzrok całej grupy, dalej przygaszony obraz z orbity
   const [gx, gy] = iso(wz.x, wz.y, Math.max(0, wysokosc(wz.x, wz.y)));
   const ciemno = noc(gracz.x);
-  if (ciemno > 0) nocNaEkranie(kx, ky, ciemno);
+  if (ciemno > 0 && !w3) nocNaEkranie(kx, ky, ciemno);
   if (TRYB_MISJI) { MISJA.mgla(ctx, kx, ky); return; }
   const cx = gx - kx + W / 2, cy = gy - ky + H / 2, zasieg = (dowodzenie ? 60 + od.rozrzut : gracz.jazda ? 82 : 60) * A * (1 - 0.45 * ciemno);
   const gr = ctx.createRadialGradient(cx, cy, zasieg * 0.55, cx, cy, zasieg);
@@ -5169,7 +5172,7 @@ function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
 async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
   const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
-  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'horyzont', 'lot', 'zapis', 'panel', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  for (const n of ['walka', 'sprzet', 'stworzenia', 'wzrok', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
   if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
 }
 if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); const k = document.getElementById('komunikat'); k.textContent = e.message; k.hidden = false; });

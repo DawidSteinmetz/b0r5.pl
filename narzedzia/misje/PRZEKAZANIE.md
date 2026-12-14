@@ -3,6 +3,8 @@
 Gałąź `claude/misje-planetarne`, worktree `D:\b0rs-misje`. Zawiera też całe `claude/postacie-skala` (kreator, stroje premium, garderoba).
 Niewypchnięta na GitHuba i niescalona z `main`. Projekt i ustalenia autora: `PROJEKT.md` (rozdz. 11 rozstrzygnięcia, 16 szkielet), grafiki: `GRAFIKI.md`.
 
+Plan 3D i nowego UI oraz działająca próba: `narzedzia/misje/3D_I_UI.md`.
+
 ## Są dwie wersje wyprawy, trzeba je połączyć
 
 | | Etapy 1 i 2 | Szkielet `misje/` |

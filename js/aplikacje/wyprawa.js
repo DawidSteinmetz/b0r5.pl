@@ -21,12 +21,15 @@ export default {
   id: 'wyprawa',
   nazwa: 'Wyprawa',
   ikona: IKONA,
-  dostep: (stan) => !zegarSwiata().instancja && !!stan.wyprawy,
+  dostep: (stan) => !zegarSwiata().instancja && !!stan.uzytkownik && !stan.gosc,      // stała ikona na pulpicie każdego gracza
 
   uruchom(w, ctx) {
     let d = null, zywy = true;
     const tresc = h('div'), komunikat = h('div', { role: 'status' });
-    w.append(tresc, komunikat);
+    // Lot próbny: losowa planeta bez serwera, działa także wtedy, gdy żadna wyprawa nie rusza.
+    const probny = h('div', { style: 'margin-top:18px' }, h('h3', 'Lot próbny'), h('p', 'Losowa planeta, żeby poznać sterowanie. Nic się nie zapisuje, a postaci nic nie grozi.'),
+      h('a.przycisk.drugi', { style: 'text-decoration:none', href: 'narzedzia/planety/prototyp/index.html?misja=1', target: '_blank', rel: 'noopener' }, 'Leć na próbę'));
+    w.append(tresc, komunikat, probny);
     const pokaz = (t, rodzaj = 'blad') => { wyczysc(komunikat); if (t) komunikat.append(h(`div.komunikat.${rodzaj}`, t)); };
     async function wczytaj() { try { d = await api('wyprawy'); if (zywy) rysuj(); } catch (e) { pokaz(e.message); } }
     const rozkaz = (akcja, dane, tekst) => async (e) => {

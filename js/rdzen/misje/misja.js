@@ -315,7 +315,7 @@ globalThis.MISJA = (() => {
     if (PLYN?.umie(stroj)) {                               // dopóki wątek liczy siatki, stoi sam cień
       const cien = () => { p.ruch ||= {}; p.widokGlowy ||= {}; g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(x, y, WZROST_PX * 0.2, WZROST_PX * 0.076, 0, 0, 7); g.fill(); }; p.model ||= { od: performance.now() }; cien();
       const ubior = ubiorDo(p, stroj, UBIOR.wyglad(p)); if (p.rzeczy) stroj = UBIOR.strojDla(stroj, ubior); if (!PLYN.gotowy(stroj, ubior) || (!ubior?.glowa && !PLYN.glowaGotowa(c, stroj) && performance.now() - p.model.od < 8000)) return true;
-      PLYN.rysuj(g, x, y, WZROST_PX, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1) }); return true;
+      PLYN.rysuj(g, x, y, WZROST_PX, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1), rolki: p.rolki ?? (p.rzeczy ? SPRZET.rolki(p) : '') }); return true;
     }
     stroj = w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZROST_PX, stroj, { ...o, ...c });
   }
@@ -452,7 +452,7 @@ globalThis.MISJA = (() => {
   function rysLalke() {
     if (!stan.panel) { lalka.rysuje = false; return; } requestAnimationFrame(rysLalke); const c = document.querySelector('#mPlecak .cialo canvas'), p = stan.postac; if (!c || !p) return; const t = performance.now() / 1000, dt = Math.min(0.1, t - (lalka.t || t)); lalka.t = t;
     const w = Math.round(c.clientWidth * 2), h = Math.round(c.clientHeight * 2); if (w && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); if (!PLYN || !PLYN.umie(strojOsoby(p.wyglad)) || !modelGotowy(p.wyglad)) return; const podglad = PANEL.podglad(), ubior = ubiorDo(lalka, strojOsoby(p.wyglad), podglad === undefined ? UBIOR.wyglad(p) : podglad); c.classList.add('jest'); if (!lalka.trzyma) lalka.kat += dt * 0.35;
-    g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height * 0.93, c.height * 0.79, UBIOR.strojDla(strojOsoby(p.wyglad), ubior), { ubior, ...glowaOsoby(p.wyglad), z: PLYN.ruchPozy(lalka.ruch, 'stoi', t, t), kat: lalka.kat, t, plecak: SPRZET.plecak(p) });
+    g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height * 0.93, c.height * 0.79, UBIOR.strojDla(strojOsoby(p.wyglad), ubior), { ubior, ...glowaOsoby(p.wyglad), z: PLYN.ruchPozy(lalka.ruch, 'stoi', t, t), kat: lalka.kat, t, plecak: SPRZET.plecak(p), rolki: SPRZET.rolki(p) });
   }
   addEventListener('pointerdown', (e) => { if (e.target.matches?.('#mPlecak .cialo canvas')) lalka.trzyma = e.clientX; }); addEventListener('pointerup', () => { lalka.trzyma = 0; });
   addEventListener('pointermove', (e) => { if (lalka.trzyma) { lalka.kat -= (e.clientX - lalka.trzyma) * 0.012; lalka.trzyma = e.clientX; } });

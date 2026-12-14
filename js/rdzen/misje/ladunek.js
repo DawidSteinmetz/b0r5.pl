@@ -12,7 +12,7 @@ globalThis.LADUNEK = (() => {
   const torbaPusta = (p) => !p.krysztaly.length && !p.skoraD && !p.skoraR && !p.plyty;
   const pusty = (p) => torbaPusta(p) && !p.medpakiety && !p.rzeczy.length;
   const wolne = (p) => SPRZET.udzwig(p) - SPRZET.waga(p) + 0.01;
-  const odswiez = (z) => { const p = nosi(z); for (const q of ESKORTA.ludzie) if (q.zrodlo === z) q.p.plecak3d = rozmiar(z); return p; };
+  const odswiez = (z) => { const p = nosi(z); for (const q of ESKORTA.ludzie) if (q.zrodlo === z) { q.p.plecak3d = rozmiar(z); q.p.rolki = SPRZET.rolki(p); } return p; };
   const rozmiar = (z) => (z && SPRZET.waga(nosi(z)) > 6 ? 3 : 2);      // szturmowiec ma własny plecak polowy; z ładunkiem większy
   function oddaj() {                                       // cała torba, po kolei temu, kto ma jeszcze miejsce. Zwraca, ile sztuk poszło
     const p = stan().postac; let ile = 0; const { krysztal, skoraD, skoraR, plyty } = SPRZET.WAGI, W = { skoraD, skoraR, plyty };

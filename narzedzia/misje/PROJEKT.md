@@ -382,3 +382,8 @@ Skóry, płyty i kryształy odkłada się do szafki statku (`wyprawy.schowek`, z
 - Czapka nie zastępuje głowy jak hełm: głowa pod nią jest przycinana w shaderze (`uK` w `glowa3d.js`), a głowy malowane dostają rozmiar 1,13.
 - Serwer (`wyprawa_przydzial`) wydaje obie rzeczy raz na wyprawę postaci w białym mundurze, przy wejściu, także na wyprawie, która już trwa. Znacznik: `plecak.przydzial` = numer wyprawy. Bez nowego SQL.
 - Miejsca na ciele nie mają linii do postaci: wystarcza położenie i ikona (decyzja autora).
+
+### 21b. Plecaki traperskie
+
+- Worek na stelażu z klapą, kieszeniami i karimatą, od 48 do 66 cm wysokości. Rozmiar (`SPRZET.plecak`): mały, gdy prawie nic nie niesiesz; średni od 3 kg albo jednej skóry; duży od 10 kg albo trzech skór.
+- Każda niesiona skóra leży na plecaku jako zwinięta rolka, najwyżej sześć: ciemne drapieżnika, płowe roślinożercy (`SPRZET.rolki`, w modelu `rolka` i `ROLKI`). To samo u szturmowców, którzy przejęli ładunek. Plecak jest sztywny i trzyma się klatki piersiowej.

@@ -26,7 +26,7 @@ export function gotowy(stroj, ubior) {                   // ubior: części zest
 }
 // Plecak (wyprawy): 0 albo rozmiar 1–3. Dopóki wątek liczy siatkę, postać jest bez niego.
 function plecakGotowy(stroj, r, ubior) {
-  const n = M.nazwaPlecaka(r, para(stroj)[0], ubior); if (S.gotowa(n)) return r; if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([n]); } return 0;
+  if (!zamowione.has('rolka')) { zamowione.add('rolka'); watek.postMessage(['rolka']); } const n = M.nazwaPlecaka(r, para(stroj)[0], ubior); if (S.gotowa(n)) return r; if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([n]); } return 0;
 }
 // Barwa skóry z malowanej twarzy, dla strojów bez rękawic.
 function skoraGlowy(o) {
@@ -70,7 +70,7 @@ export function rysuj(g, x, y, h, stroj, o) {
   // Duże płótno (portret, postać w ekwipunku) kopiuje się w całości przy każdej postaci na scenie, więc po użyciu wraca do zwykłej wielkości.
   if (w > 900 || H > 900) duze = tu; else if (cv.width * cv.height > 820000 && tu - duze > 2000) { cv.width = cv.height = 900; }
   if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
-  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, ubior: o.ubior, plecak: o.plecak ? plecakGotowy(stroj, o.plecak, o.ubior) : 0, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
+  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, ubior: o.ubior, plecak: o.plecak ? plecakGotowy(stroj, o.plecak, o.ubior) : 0, rolki: o.rolki, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
   if (helm) { S.postac([0, 0, w, H], a); kopia(); return; }
   if (gl3) { S.postac([0, 0, w, H], { ...a, glowa3d: gl3, okulary: P.spis[o.glowa].okulary?.barwy }); kopia(); return; }
   const glowa = (bezSzyi) => {                           // zastępczo głowa malowana, ma 8 kierunków: przy obrocie nowy widok przenika się ze starym

@@ -100,5 +100,5 @@ export function zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, fal
   // Pole, prostopadłościan i dokładność siatki; kość podaje plynne.js
   const R = (a, b) => [-8.5, 8, -7, 9.5, a, b], N = (a, b) => [-8, 11, -8, 8.5, a, b];
   const P = { glowa: [[-12, 11.5, -11.5, 11.5, -13.5, 12], 0.22], pas: [[-12, 11.5, -14, 14, -4, 8], 0.32], spodnie: [[-10, 9.5, -12, 12, -14, 5], 0.36], barki: [R(-9, 8), 0.3], ramiona: [R(-20, -6), 0.3], przedramie: [R(-30, -16), 0.28], uda: [N(-20, 0), 0.32], kolana: [N(-29, -16), 0.3], golenie: [N(-42.5, -24), 0.3], buty: [N(-50, -38), 0.3] };
-  return { TULOWIE, czesc: (zestaw, miejsce, of) => { bryczesy = !!of && miejsce === 'uda'; return [C[zestaw][miejsce], ...(bryczesy ? [[-8, 11, -8, 11.5, -24, 0], 0.32] : P[miejsce])]; } };
+  return { futro, TULOWIE, czesc: (zestaw, miejsce, of) => { bryczesy = !!of && miejsce === 'uda'; return [C[zestaw][miejsce], ...(bryczesy ? [[-8, 11, -8, 11.5, -24, 0], 0.32] : P[miejsce])]; } };
 }

@@ -1144,7 +1144,7 @@ function zbroja({ el, kap, pud, rura, sm, sx, st, dzwon, wez, korpus, faldy, kol
   // Pole, prostopadłościan i dokładność siatki; kość podaje plynne.js
   const R = (a, b) => [-8.5, 8, -7, 9.5, a, b], N = (a, b) => [-8, 11, -8, 8.5, a, b];
   const P = { glowa: [[-12, 11.5, -11.5, 11.5, -13.5, 12], 0.22], pas: [[-12, 11.5, -14, 14, -4, 8], 0.32], spodnie: [[-10, 9.5, -12, 12, -14, 5], 0.36], barki: [R(-9, 8), 0.3], ramiona: [R(-20, -6), 0.3], przedramie: [R(-30, -16), 0.28], uda: [N(-20, 0), 0.32], kolana: [N(-29, -16), 0.3], golenie: [N(-42.5, -24), 0.3], buty: [N(-50, -38), 0.3] };
-  return { TULOWIE, czesc: (zestaw, miejsce, of) => { bryczesy = !!of && miejsce === 'uda'; return [C[zestaw][miejsce], ...(bryczesy ? [[-8, 11, -8, 11.5, -24, 0], 0.32] : P[miejsce])]; } };
+  return { futro, TULOWIE, czesc: (zestaw, miejsce, of) => { bryczesy = !!of && miejsce === 'uda'; return [C[zestaw][miejsce], ...(bryczesy ? [[-8, 11, -8, 11.5, -24, 0], 0.32] : P[miejsce])]; } };
 }
 
 return { MIEJSCA, ZESTAWY, zbroja };
@@ -1732,22 +1732,37 @@ void main(){ if(vP.z<uZ) discard; vec3 N=normalize(vN), L=normalize(vec3(-.42,.7
  vec3 H=normalize(L+vec3(0,0,1)); float bp=pow(max(0.,dot(N,H)),mix(10.,60.,vK.a)); vec3 c=k*sw+bp*ci*vK.a*vK.a*vec3(1.1)+bp*ci*.02; float f=1.-max(0.,N.z); c*=1.-.45*f*f*f*f;
  c=c/(c*.16+.94); o=vec4(pow(c,vec3(.4545)),1); }`;
 // Części modelu: każda to osobna siatka. Liczenie jednej trwa do sekundy, więc gra robi to w osobnym wątku (koniec pliku js/rdzen/plynne.js).
-// Plecak na plecach, w układzie tułowia: worek z klapą, kieszenie po bokach, szelki przez barki. Rozmiar 1–3 zależy od ładunku; największy ma zwinięty koc.
-const PLECAKI = { 1: [3, 6, 7.2, 18.5], 2: [4.2, 7, 9.2, 17.5], 3: [5.4, 7.8, 11, 17.2] };
+// Plecak na plecach, w układzie tułowia: traperski worek na stelażu, z klapą, kieszeniami i karimatą pod spodem, szelki przez barki.
+// Rozmiar 1–3 zależy od ładunku: [pół głębokości, pół szerokości, pół wysokości, środek w pionie], największy ma 34 × 36 × 66 cm. Skóry to osobne rolki (ROLKI).
+const PLECAKI = { 1: [5.6, 8, 12, 14.2], 2: [7, 8.8, 14.6, 15], 3: [8.6, 9.4, 17.2, 15.8] };
+const srodekPlecaka = (r, damski, pancerz) => -(damski ? 5.3 : 5.9) - (pancerz ? 2.3 : 0.7) - PLECAKI[r][0] - 0.5;
 const plecak = (r, damski, pancerz) => {
-  const [a, b, c, u] = PLECAKI[r], k = damski ? korpusD : korpus, od = pancerz ? 2.3 : 0.7, tyl = -(damski ? 5.3 : 5.9) - od, sr = tyl - a + 0.6;
+  const [a, b, c, u] = PLECAKI[r], k = damski ? korpusD : korpus, od = pancerz ? 2.3 : 0.7, sr = srodekPlecaka(r, damski, pancerz), dol = u - c;
   return (x, y, z) => {
-    const q = abs(y), k0 = k(x, y, z, 0), g = u + c, zw = 0.14 * sin(z * 0.9 + q * 0.7) * st(0, 3, abs(x - sr));
-    wez(pud(x - sr, y, z - u, a, b, c, 2.2) + zw, KURTKA);                                       // worek
-    wez(sx(pud(x - sr + 0.3, y, z - g + 2.6, a + 0.55, b + 0.5, 3.4, 1.9), -(z - g + 4.6 + 0.02 * q * q), 0.5), KLAPA);      // klapa
-    wez(pud(x - sr + a + 0.7, y, z - u + c * 0.42, 1.5, b * 0.62, c * 0.36, 0.9), KLAPA);         // kieszeń z tyłu
-    for (const s of [b * 0.5]) { wez(pud(x - sr + a + 0.75, q - s, z - u - c * 0.28, 0.32, 0.6, c * 0.62, 0.2), PAS); wez(pud(x - sr + a + 1.05, q - s, z - u - c * 0.05, 0.4, 0.95, 0.75, 0.2), METAL); }      // paski z klamrami
-    if (r > 1) wez(pud(x - sr - 0.4, q - b - 0.9, z - u + c * 0.35, a * 0.62, 1.7, c * 0.5, 1.1), KLAPA);
-    if (r > 2) { wez(hypot(x - sr + 0.2, z - g - 2.6) - 2.7 + 0.18 * sin(atan2(z - g - 2.6, x - sr + 0.2) * 5 + hypot(x - sr, z - g - 2.6) * 2) + 40 * max(0, q - b - 1.6), AKCENT); wez(max(abs(q - b * 0.55) - 0.55, abs(hypot(x - sr + 0.2, z - g - 2.6) - 2.85) - 0.3), PAS); }
+    const q = abs(y), k0 = k(x, y, z, 0), g = u + c, X = x - sr, t = X + a, zw = 0.22 * sin(z * 0.75 + q * 0.6 + 1) * st(1, 5, abs(X)) + 0.14 * sin(z * 1.7 - q * 0.5) * dzwon(z - g + 8, 5);
+    wez(pud(X, y, z - u, a - 0.35 * st(g - 9, g, z), b - 0.5 * st(g - 9, g, z), c, 3) + zw, KURTKA);      // worek
+    wez(sx(pud(X + 0.3, y, z - g + 3.4, a + 0.7, b + 0.55, 4.6, 2.6), -(z - g + 5.6 + 0.025 * q * q + 0.1 * X), 0.5) + zw * 0.5, KLAPA);      // klapa
+    wez(pud(t + 1, y, z - dol - c * 0.56, 2, b * 0.6, c * 0.4, 1.3) + 0.1 * sin(z * 1.3 + y), KLAPA); wez(sx(pud(t + 1.2, y, z - dol - c * 0.86, 2.2, b * 0.64, c * 0.17, 1.1), -(z - dol - c * 0.76), 0.3), KURTKA);      // kieszeń z tyłu z własną klapką
+    wez(pud(t + 3.3, y, z - dol - c * 0.76, 0.35, 0.8, 0.8, 0.2), METAL);
+    { const s = b * 0.76; wez(pud(t + 0.35, q - s, z - u, 0.4, 0.62, c - 1.6, 0.2), PAS); wez(pud(t + 0.75, q - s, z - u - c * 0.2, 0.45, 1.05, 0.85, 0.2), METAL); wez(pud(X, q - s, z - g - 1.35, a - 0.6, 0.62, 0.35, 0.2), PAS); }      // pasy przez klapę z klamrami
+    wez(pud(X + 0.4, q - b - 0.7, z - dol - c * 0.6, a * 0.6, 1.5, c * 0.46, 1.1) + 0.1 * sin(z * 1.2 + x), KLAPA); wez(pud(X + 0.4, q - b - 0.8, z - dol - c * 1.02, a * 0.64, 1.6, 1.3, 0.6), KURTKA);      // kieszenie boczne
+    wez(hypot(X - a - 0.1, q - b + 1.4) - 0.5 + 40 * max(0, abs(z - u + 0.6) - c - 1.2), METAL);      // stelaż i półka na karimatę
+    wez(kap(X, q, z, [a, b - 1.4, dol - 1.4], [-a * 0.9, b - 1.4, dol - 1.4], 0.45, 0.45), METAL);
+    { const mx = X - a * 0.44, mz = z - dol + 4.6, m = hypot(mx, mz); wez(m - 2.7 + 0.16 * sin(atan2(mz, mx) + m * 3.6) + 40 * max(0, q - b - 1), AKCENT); wez(max(abs(q - b * 0.55) - 0.55, abs(m - 2.9) - 0.3), PAS); }      // karimata
     wez(sx(k0 - od - 1.1, max(-(k0 - od + 0.5), abs(q - 5 + 0.05 * (26 - z)) - 1.05, 11.5 - z, -9 - x), 0.25), PAS);      // szelki
     wez(sx(k0 - od - 1.35, max(-(k0 - od), abs(q - 4.6) - 1.35, abs(z - 17) - 0.8, -x), 0.2), METAL);
   };
 };
+// Zrolowana skóra futrem na zewnątrz, związana dwoma rzemieniami. Jedna siatka w osi y, miejsca na plecaku w kolejności zakładania:
+// [w głąb, w pionie] od środka plecaka; dwie na klapie, jedna pod spodem, dwie na tylnej kieszeni, ostatnia na wierzchu tamtych dwóch.
+const ROLKA = 3.3, rolka = (x, y, z) => {
+  const q = abs(y), m = hypot(x, z), f = atan2(z, x), koniec = 10.2 + 0.6 * sin(f * 2 + (y > 0 ? 1 : 0)), wiaz = dzwon(q - 5.6, 1.1) * 0.55, kl = m > 1.6 ? 0.85 * zb().futro(y * 1.5, x * 1.1, z * 1.1) - 0.6 : 0;
+  const ob = m - ROLKA + wiaz + 0.35 * (f / 3.1416) * st(0, 1, m); wez(max(ob + kl, q - koniec), KURTKA);
+  wez(max(m - ROLKA + 0.75, q - koniec - 0.22 + 0.5 * st(-0.4, 0.5, sin(f + m * 4.2))), KLAPA);      // na końcach widać zwoje od strony skóry
+  wez(max(abs(q - 5.6) - 0.42, abs(ob + 0.05) - 0.34), PAS); wez(el(x - 1.2, q - 5.6, z - ROLKA + 0.1, 0.9, 0.7, 0.6), PAS);
+};
+const ROLKI = (r) => { const [a, , c, u] = PLECAKI[r], g = u + c + ROLKA + 1.3, t = -a - 2.9 - ROLKA; return [[a * 0.36, g], [a * 0.36 - 2 * ROLKA, g], [-a * 0.5, u - c - ROLKA - 1.5], [t, u - c * 0.62], [t, u - c * 0.62 + 2 * ROLKA], [a * 0.36 - ROLKA, g + ROLKA * 1.72]]; };
+const PALETY_SKOR = Object.fromEntries([['D', K(70, 62, 60, 0.12), K(158, 128, 108, 0.1)], ['R', K(150, 112, 72, 0.12), K(204, 176, 138, 0.1)]].map(([n, futro, spod]) => { const P = Array(16).fill(futro); P[KLAPA] = spod; P[PAS] = K(58, 42, 30, 0.25); return [n, P]; }));      // drapieżnik i roślinożerca
 const PALETA_PLECAKA = (() => { const P = Array(16).fill(K(96, 88, 66, 0.1)); P[KLAPA] = K(78, 72, 54, 0.12); P[PAS] = K(52, 46, 36, 0.2); P[METAL] = K(122, 124, 122, 0.7); P[AKCENT] = K(92, 98, 108, 0.06); return P; })();
 const PALETA_WOJSKA = PALETA_PLECAKA.map((v, i) => (i === KLAPA ? K(52, 54, 60, 0.3) : i === PAS ? K(28, 29, 33, 0.25) : i === AKCENT ? K(120, 122, 126, 0.1) : i === METAL ? v : K(66, 68, 75, 0.25)));      // szturmowcy
 // Części ubioru na wyprawie: u to { miejsce: zestaw }. Zwraca nazwy siatek, które zastępują tułów, rękawy i nogi stroju, oraz dodatki do dorysowania.
@@ -1801,7 +1816,8 @@ function czescModelu(nazwa) {
   if (co === 'miedD') return siatka(miednicaDamska, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'tul') return siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]);
-  if (co === 'plecak') return siatka(plecak(Number(a), b[0] === '1', b[1] === '1'), [-24, 11, -13, 13, 2, 36], 0.42, (z) => [0, 1, st(1, 12, z)]);
+  if (co === 'plecak') return siatka(plecak(Number(a), b[0] === '1', b[1] === '1'), [-31, 11, -13, 13, -10, 36], 0.46, () => [1, 1, 0]);      // sztywny, trzyma się klatki piersiowej
+  if (co === 'rolka') return siatka(rolka, [-4.4, 4.4, -11.6, 11.6, -4.4, 4.4], 0.3, () => [0, 0, 0]);
   if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : a === 'pancerzO' ? rekaOficera() : a === 'pancerzS' ? rekaSzturmowca() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);
   if (co === 'reka') return siatka(reka(Number(a), Number(b)), [-6, 6, -6.5, 6.5, -39.5, 6], 0.33, (z) => [0, 1, 1 - st(-19, -13, z)]);
   return siatka(glowa(GLOWY[a].w), [-12, 9.5, -9, 9, -14.5, 11], 0.29, () => [0, 0, 0]);
@@ -1835,7 +1851,7 @@ function scena(cv) {
   };
   const miedN = (dol) => STROJE[dol].mied || (STROJE[dol].damski ? 'miedD' : 'mied'), daj = (n) => (siatki[n] ||= wgraj(czescModelu(n), {}));
   const glowy3d = rysownikGlow(g); g.useProgram(pr);      // głowy z malowanych plansz
-  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], plecak 1–3, czesci, rozsuniecie }
+  // Rysuje postać w prostokącie [x, y, w, h] płótna (px od góry). o: { z poza, kat, skala, stopy [x, y], gora, dol, glowa, glowa3d: [siatka, obraz, podniesienie], plecak 1–3, rolki: skóry na plecaku, np. 'DDR', czesci, rozsuniecie }
   function postac([x, y, w, h], o, czysc = true) {
     const s = o.skala * SKALA, V = JED.map((v) => { const q = doWidoku(v, o.kat, 1); return [q[0], -q[1], q[2]]; }), U = ubior(o.gora, o.dol, o.ubior), L = kosci(o.z, U ? U.bark : STROJE[o.gora].damski ? 8.6 : BARK, STROJE[o.dol].damski ? 4.9 : BIODRO), pal0 = paleta(o.gora, o.dol, o.glowa, o.skora), pal = U ? (cz) => barwyU(pal0(cz), cz, U.u) : pal0, Y = cv.height - y - h;
     g.useProgram(pr); g.viewport(x, Y, w, h); g.scissor(x, Y, w, h); if (czysc) { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); }
@@ -1847,7 +1863,8 @@ function scena(cv) {
     g.uniform1f(u.uZ, przed ? o.przed : -1e9);      // przed: tylko ręce i rekwizyty bliżej kamery niż ta głębokość, na malowaną głowę
     if (ma('nogi')) { gdzie(0, 14); const P = pal('nogi'); rysuj(daj(U?.mied || miedN(o.dol)), [L.tulow[0]], [0], 3, P); for (const i of [0, 1]) rysuj(daj(U?.noga || `noga${STROJE[o.dol].buty}`), L.nogi[i], [0, -UDO, -UDO - GOLEN], 2, P, i ? 1 : -1); }
     if (ma('tulow')) { gdzie(0, 0); rysuj(daj(tulN), L.tulow, [0, 0], 3, pal('tulow'), 1, (o.z.oddech || 0) * 0.008); }
-    if (o.plecak && siatki[nazwaPlecaka(o.plecak, o.gora, o.ubior)] && !przed && !rs && !o.czesci) { gdzie(0, 0); rysuj(daj(nazwaPlecaka(o.plecak, o.gora, o.ubior)), L.tulow, [0, 0], 3, STROJE[o.gora].helm ? PALETA_WOJSKA : PALETA_PLECAKA); }
+    if (o.plecak && siatki[nazwaPlecaka(o.plecak, o.gora, o.ubior)] && !przed && !rs && !o.czesci) { gdzie(0, 0); rysuj(daj(nazwaPlecaka(o.plecak, o.gora, o.ubior)), L.tulow, [0, 0], 3, STROJE[o.gora].helm ? PALETA_WOJSKA : PALETA_PLECAKA);
+      const [O, A] = L.tulow[1], sr = srodekPlecaka(o.plecak, U ? U.damski : STROJE[o.gora].damski, nazwaPlecaka(o.plecak, o.gora, o.ubior).endsWith('1')), M6 = ROLKI(o.plecak); if (o.rolki && siatki.rolka) [...o.rolki].slice(0, 6).forEach((n, i) => rysuj(daj('rolka'), [[add(add(O, A[0], sr + M6[i][0]), A[2], M6[i][1]), A]], [0], 9, PALETY_SKOR[n])); }
     for (const i of [0, 1]) if (ma(i ? 'rekaP' : 'rekaL')) { gdzie((i ? 1 : -1) * strona * 13, 0); rysuj(daj(rekaN), L.rece[i], [0, -RAMIE], 4 + i, pal('rece'), i ? 1 : -1); }
     const rozmiar = o.glowa3d && glowy3d.zeZdjec(o.glowa3d[0]) ? 1 : 1.13;      // czapki: głowy z plansz są większe niż ta ze zdjęć
     if (U && !rs && !o.czesci) for (const [m, n, zest] of U.dodatki) {

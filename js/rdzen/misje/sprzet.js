@@ -21,7 +21,9 @@ globalThis.SPRZET = (() => {
   const pasuje = (urz, m) => czyMag(m) && !!opis(urz).mag && m.t.startsWith(opis(urz).mag);
   const wagaRzeczy = (q) => opis(q).waga + (q.mag ? opis(q.mag).waga : 0);
   const waga = (p) => p.rzeczy.reduce((s, q) => s + wagaRzeczy(q) * (UBIOR.naSobie(p, q) ? 0.5 : 1), 0)      /* to, co na ciele, ciąży o połowę mniej */ + p.krysztaly.length * WAGI.krysztal + ['skoraD', 'skoraR', 'plyty', 'medpakiety'].reduce((s, k) => s + p[k] * WAGI[k], 0);
-  const plecak = (p) => { const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)) - p.rzeczy.reduce((s, q) => s + (UBIOR.naSobie(p, q) ? wagaRzeczy(q) * 0.5 : 0), 0); return w < 6 ? 1 : w < 16 ? 2 : 3; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku
+  const plecak = (p) => { const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)) - p.rzeczy.reduce((s, q) => s + (UBIOR.naSobie(p, q) ? wagaRzeczy(q) * 0.5 : 0), 0), s = (p.skoraD || 0) + (p.skoraR || 0); return w > 10 || s > 2 ? 3 : w > 3 || s ? 2 : 1; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku i skóry, bo zajmują najwięcej miejsca
+  // Skóry widoczne na plecaku: najwyżej sześć rolek, na przemian drapieżnik i roślinożerca, póki są.
+  const rolki = (p) => { let d = p.skoraD || 0, r = p.skoraR || 0, s = ''; while (s.length < 6 && d + r > 0) s += d > 0 && (r <= 0 || s.length % 2 === 0) ? (d--, 'D') : (r--, 'R'); return s; };
   const udzwig = (p) => 35 + 3 * (p.cechy.krzepa - 2);
   const tempo = (p) => 1 - 0.45 * Math.max(0, Math.min(1, (waga(p) - LEKKO) / (udzwig(p) - LEKKO)));      // do 15 kg bez skutków
   const energia = (m) => (m.s ? Math.min(opis(m).poj, m.e + opis(m).poj * (Date.now() - m.od) / 3.6e6 / opis(m).h) : m.e);      // w stojaku rośnie
@@ -94,5 +96,5 @@ globalThis.SPRZET = (() => {
   // Ładowarka słoneczna pracuje w dzień pod gołym niebem, z magazynkiem w środku.
   function ladujSloncem(p, dt, slonce) { const q = rodzaj(p, 'ladowarka'); if (!q?.mag || slonce <= 0) return; const m = q.mag, n = Math.min(opis(m).poj, m.e + opis(m).poj * slonce * dt / 3600 / SLONCE_H); if (Math.floor(n) !== Math.floor(m.e)) ZAPIS.energia(m); m.e = n; }
 
-  return { RZECZY, WAGI, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, plecak, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem, najlepszy, doLadowarki, wymien, naladujWszystko, schowek, materialu, zuzyjMaterial };
+  return { RZECZY, WAGI, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, plecak, rolki, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem, najlepszy, doLadowarki, wymien, naladujWszystko, schowek, materialu, zuzyjMaterial };
 })();

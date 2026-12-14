@@ -249,6 +249,7 @@ globalThis.MISJA = (() => {
     const im = STATEK.obraz, c = document.createElement('canvas'); c.width = 300; c.height = Math.round(300 * im.naturalHeight / im.naturalWidth); const g = c.getContext('2d');
     g.filter = 'blur(5px)'; g.drawImage(im, 12, 8, c.width - 24, c.height - 16); g.filter = 'none'; g.globalCompositeOperation = 'source-in'; g.fillStyle = '#080a08'; g.fillRect(0, 0, c.width, c.height); STATEK.cien = c;
   };
+  HORYZONT.STATEK.obraz = STATEK.obraz;
   STATEK.obraz.src = new URL('../../../assets/misje/statek_kuriera.webp', location.href).href;
   function rysProm(g, x, y) {
     const im = STATEK.obraz; if (!STATEK.cien) return; const s = STATEK.szer, h = s * im.naturalHeight / im.naturalWidth, lx = x - s * STATEK.x, ly = y - h * STATEK.y;
@@ -291,7 +292,7 @@ globalThis.MISJA = (() => {
     if (!HORYZONT.lor.wl) return false; const cieplo = maKr('lornetka', 'czerwony'), syg = maKr('lornetka', 'fioletowy'), dal = maKr('lornetka', 'zolty'), l = [], c = HORYZONT.cel(), gat = STWORZENIA.gatunkiPlanety();
     for (const q of stan.dalekie) { const t = gat[q.kl]; for (let i = 0; i < q.ile; i++) { const a = i * 2.4; l.push({ x: q.x + Math.cos(a) * i * 2.2, y: q.y + Math.sin(a) * i * 2.2, h: t.wys * 0.7, wys: t.wys * 1.6, rys: cieplo ? null : (g) => { g.scale(1 / STWORZENIA.PX, 1 / STWORZENIA.PX); STWORZENIA.rysuj(g, 0, 0, { gat: t, kat: a + q.x, v: 0, krok: i, skala: 1, stan: i % 3 ? 'pasie' : 'stoi', nr: i, skutki: {} }, performance.now() / 1000); }, r: t.wys * 0.55, szer: 1.7, kol: cieplo ? '#ff6a30' : bar(mieszaj(t.kol, [20, 20, 20], noc(gracz.x) * 0.7)), przez: !!cieplo, swieci: !!cieplo, n: i ? '' : q.d < 900 || cieplo ? `${t.nazwa} ×${q.ile}` : '' }); } }
     for (const z of syg ? zlozaWokol(gracz.x, gracz.y, 1500 * syg.j) : [...stan.znane.values()]) l.push({ x: z.x, y: z.y, h: 1, r: 1.3, kol: bar(WALKA.KOLORY[z.kolor].kol), przez: !!syg, swieci: true, n: syg ? WALKA.KOLORY[z.kolor].nazwa : '' });
-    l.push({ x: ladownik.x, y: ladownik.y, h: 2.6, wys: 9, r: 2.6, kol: '#a89c84', n: 'statek', rys: (g) => { g.scale(1 / 12, 1 / 12); rysProm(g, 0, 0); } }); l.sort((a, b) => odl(b, gracz) - odl(a, gracz));
+    l.push({ x: ladownik.x, y: ladownik.y, h: 2.6, wys: 10.5, r: 2.6, kol: '#a89c84', n: 'statek', rys: () => {} }); l.sort((a, b) => odl(b, gracz) - odl(a, gracz));
     const ok = (d) => (dal ? `${d < 10000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}` : d < 300 ? 'blisko' : d < 2000 ? 'ok. ' + Math.round(d / 100) * 100 + ' m' : 'ok. ' + (d < 20000 ? Math.round(d / 1000) : Math.round(d / 10000) * 10) + ' km');
     HORYZONT.rysujLornetke(g, l, `×${razy()}   ${c ? ok(c.d) : 'niebo'}   ${c ? kierunekSwiata(c.x - gracz.x, c.y - gracz.y) : ''}`); return true;
   }

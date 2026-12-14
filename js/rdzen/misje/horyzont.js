@@ -55,15 +55,30 @@ globalThis.HORYZONT = (() => {
   }
   const naPasie = (az, szer) => szer / 2 + norm(az - srodek) / POLE * szer;      // kierunek → piksel pasa (poza [0, szer]: za plecami)
   // Drzewa obok to te same rysunki co w scenie, w wielkości kątowej: w lesie zasłaniają panoramę.
-  function drzewa(g, szer, wys, naX, skX, skY, naY, od) {
+  // Statek kuriera stoi między nimi: bliższe drzewa go zasłaniają, a wzgórze po drodze chowa.
+  const STATEK = { szer: 18, obraz: null };                // m; obraz podaje misja.js
+  function statekNaHoryzoncie(ob) {
+    const im = STATEK.obraz; if (!im?.naturalWidth || !ladownik) return null;
+    const dx = ladownik.x - gracz.x, dy = ladownik.y - gracz.y, d = Math.max(8, Math.hypot(dx, dy)), az = Math.atan2(dy, dx), w = STATEK.szer, h = w * im.naturalHeight / im.naturalWidth;
+    const el = (Math.max(0, wysokosc(ladownik.x, ladownik.y)) - Math.max(0, wysokosc(gracz.x, gracz.y)) - WZROK.OKO - d * d / (2 * promienPlanety())) / d;
+    if (ob && d > 40) {                                    // teren na wysokości 70% kadłuba jest bliżej niż statek: nie widać
+      const a = norm(az - ob.az0 - ob.kat / 2) + ob.kat / 2, u = Math.floor(a / ob.kat * ob.w), v = Math.floor((1 - (el + h * 0.7 / d - ob.el0) / (ob.el1 - ob.el0)) * ob.h), t = u >= 0 && u < ob.w && v >= 0 && v < ob.h ? ob.dal[v * ob.w + u] : 0;
+      if (t && t < d * 0.9) return null;
+    }
+    return { im, d, az, el, w, h };
+  }
+  function drzewa(g, szer, wys, naX, skX, skY, naY, od, ob) {
+    const s = statekNaHoryzoncie(ob);
     const n = noc(WZROK.stan.x); g.save(); if (n > 0.05) g.filter = `brightness(${1 - 0.82 * n})`;
-    for (const [d, az, rozm, t, o] of [...WZROK.stan.drzewa].sort((a, b) => b[0] - a[0])) {
+    for (const [d, az, rozm, t, o] of [...WZROK.stan.drzewa, ...(s ? [[s.d, s.az, 1, 'statek', null]] : [])].sort((a, b) => b[0] - a[0])) {
+      if (t === 'statek') { const kw = s.w / d * skX, kh = s.h / d * skY; if (kw > 2) { g.globalAlpha = 1; g.imageSmoothingQuality = 'high'; g.drawImage(s.im, naX(az) - kw * 0.5, naY(s.el) - kh, kw, kh); } continue; }
       if (d < od) continue; const sp = roslina(o) || sprite(o.t, o.z % 6), hd = (t === 'swierk' ? 10 : t === 'palma' ? 7 : 8) * rozm, kh = hd / d * skY, kw = hd * sp.cv.width / sp.cv.height / d * skX, x = naX(az); if (x + kw < 0 || x - kw > szer) continue;
       const dol = naY((Math.max(0, o.h) - Math.max(0, wysokosc(WZROK.stan.x, WZROK.stan.y)) - 1.7) / d); g.globalAlpha = Math.min(1, 0.55 + d / 60); g.drawImage(sp.cv, x - kw * sp.ax / sp.cv.width, dol - kh, kw, kh);
     }
     g.restore();
   }
-  function znak(g, x, y, kol, tekst, dol) { g.fillStyle = kol; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 4, y - 7); g.lineTo(x + 4, y - 7); g.closePath(); g.fill(); if (tekst) { g.textAlign = 'center'; g.fillText(tekst, x, dol ? y + 11 : y - 10); } }
+  function znak(g, x, y, kol, tekst, dol) { g.fillStyle = kol; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 4, y - 7); g.lineTo(x + 4, y - 7); g.closePath(); g.fill(); if (tekst) { g.textAlign = 'center'; obrys(g, tekst, x, dol ? y + 11 : y - 10); } }
+  function obrys(g, t, x, y) { g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,10,13,.85)'; g.strokeText(t, x, y); g.fillText(t, x, y); }
   function rysujPas(g, znaki, kat) {
     obroc(kat);
     const szer = cv.width, wys = WYS_PASA; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(0, 0, szer, wys); g.clip();
@@ -72,14 +87,15 @@ globalThis.HORYZONT = (() => {
       const od = (norm(srodek - POLE / 2) + Math.PI) / (2 * Math.PI) * PAS_W, ile = POLE / (2 * Math.PI) * PAS_W, a = Math.min(ile, PAS_W - od); g.imageSmoothingEnabled = true;
       g.drawImage(pas.cv, od, 0, a, PAS_H, 0, 0, szer * a / ile, wys); if (a < ile) g.drawImage(pas.cv, 0, 0, ile - a, PAS_H, szer * a / ile - 0.5, 0, szer * (1 - a / ile) + 0.5, wys);
     }
-    drzewa(g, szer, wys, (az) => naPasie(az, szer), szer / POLE, wys / (EL[1] - EL[0]), (k) => wys - (k - EL[0]) / (EL[1] - EL[0]) * wys, 9);
+    drzewa(g, szer, wys, (az) => naPasie(az, szer), szer / POLE, wys / (EL[1] - EL[0]), (k) => wys - (k - EL[0]) / (EL[1] - EL[0]) * wys, 9, pas);
     const gr = g.createLinearGradient(0, wys - 18, 0, wys); gr.addColorStop(0, 'rgba(8,10,13,0)'); gr.addColorStop(1, 'rgba(8,10,13,.85)'); g.fillStyle = gr; g.fillRect(0, wys - 18, szer, 18);
     g.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center';
     for (const [k, n] of [[0, 'PÓŁNOC'], [45, 'PN-WSCH.'], [90, 'WSCHÓD'], [135, 'PD-WSCH.'], [180, 'POŁUDNIE'], [-135, 'PD-ZACH.'], [-90, 'ZACHÓD'], [-45, 'PN-ZACH.']]) { const x = naPasie(POLNOC + k * RAD, szer); if (x < 30 || x > szer - 30) continue; g.fillStyle = 'rgba(230,226,214,.75)'; g.fillText(n, x, wys - 5); }
+    g.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
     for (const z of znaki) {                               // za plecami: strzałka przy bliższym brzegu
       const az = Math.atan2(z.y - gracz.y, z.x - gracz.x), x = naPasie(az, szer), d = Math.hypot(z.x - gracz.x, z.y - gracz.y), t = `${z.n} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}`;
       if (x >= 24 && x <= szer - 24) { znak(g, x, 34, z.kol, t); continue; }
-      g.fillStyle = z.kol; g.textAlign = x < 24 ? 'left' : 'right'; g.fillText(x < 24 ? '◂ ' + t : t + ' ▸', x < 24 ? 8 : szer - 8, 46 + (z.i || 0) * 13);
+      g.fillStyle = z.kol; g.textAlign = x < 24 ? 'left' : 'right'; obrys(g, x < 24 ? '◂ ' + t : t + ' ▸', x < 24 ? 8 : szer - 8, 46 + (z.i || 0) * 13);
     }
     g.restore();
   }
@@ -133,7 +149,7 @@ globalThis.HORYZONT = (() => {
       g.fillStyle = p.kol; g.beginPath(); g.ellipse(x, y, r * (p.szer || 1), r, 0, 0, 7); g.fill(); g.globalAlpha = 1;
       if (p.n) podpis(g, p.n, x, y - r * 2.2 - 6);
     }
-    drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20); const r = Math.min(szer * 0.36, wys * 0.56);      // bliższe drzewa odsuwa się głową
+    drzewa(g, szer, wys, naX, szer / kat, szer / kat, naY, 20, b); const r = Math.min(szer * 0.36, wys * 0.56);      // bliższe drzewa odsuwa się głową
     if (!maska || maska.width !== szer || maska.height !== wys) {      // dwa okulary o miękkim brzegu
       maska = document.createElement('canvas'); maska.width = szer; maska.height = wys; const m = maska.getContext('2d'); m.fillStyle = '#020304'; m.fillRect(0, 0, szer, wys); m.globalCompositeOperation = 'destination-out'; m.filter = 'blur(7px)'; for (const s of [-0.52, 0.52]) { m.beginPath(); m.arc(szer / 2 + s * r, wys / 2, r, 0, 7); m.fill(); }
     }
@@ -142,5 +158,5 @@ globalThis.HORYZONT = (() => {
     g.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = '#e0a040'; g.fillText(opis, szer / 2, wys / 2 + r * 0.82);
     g.restore();
   }
-  return { POLNOC, WYS_PASA, lor, krok, rysujPas, lornetka, lorKrok, rysujLornetke, cel, norm, get pas() { return pas; }, zeruj() { pas = nast = null; } };
+  return { STATEK, POLNOC, WYS_PASA, lor, krok, rysujPas, lornetka, lorKrok, rysujLornetke, cel, norm, get pas() { return pas; }, zeruj() { pas = nast = null; } };
 })();

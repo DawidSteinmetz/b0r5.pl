@@ -77,6 +77,10 @@ w `api/kreator.php`; w `kreator.js` strój ma trzecią wartość `true` w `TYLKO
 do pola `stroje` konta, bez migracji. Serwer odmawia zapisu cudzego stroju w kreatorze i w wyprawach. Odebranie nie przebiera postaci już zatwierdzonej.
 Strona otwarta z plików na localhost, bez serwera gry, pokazuje wszystkie.
 
+Garderoba (aplikacja na pulpicie i przycisk w Karcie postaci, `kreator/index.html?garderoba=1`): gracz ze strojem premium i zatwierdzoną kartą,
+także od MG, sam zmienia płeć, głowę i ubranie awatara. `kreator_przebierz` zapisuje tylko pole `awatar` karty (i wygląd tej samej osoby
+w wyprawach). Kto może: `kreator_garderoba()` w `api/kreator.php`; gatunek musi mieć głowy w kreatorze.
+
 ## Światy
 
 Konto jest wspólne dla wszystkich światów, karta EotE osobna w każdym. „Nowa postać” i kreator działają w grze właściwej i w instancji („Od proklamacji”). Postać trafia do świata wybranego przy otwarciu kreatora; w drugim świecie kreator podsuwa kartę z gry właściwej do zatwierdzenia, a imię zostaje to samo (`postac_stala` w koncie). Kogo MG prowadzi w grze właściwej, ten nie tworzy postaci sam także w instancji. Wyprawy dostają postać tylko z gry właściwej.

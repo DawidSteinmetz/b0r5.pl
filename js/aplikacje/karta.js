@@ -78,6 +78,7 @@ export default {
       }
       const panel = h('div.panel',
         ctx.kreator ? h('p', 'MG oddał Ci kartę do kreatora. ', h('button.przycisk.maly', { onclick: () => ctx.otworzApp('kreator') }, 'Popraw postać')) : null,
+        ctx.garderoba ? h('p', h('button.przycisk.maly', { onclick: () => ctx.otworzApp('garderoba') }, 'Garderoba')) : null,
         rysujCV(h, d.karta.eote));
       wstawAwatar(panel.querySelector('.cv-portret'), d.karta.eote.awatar);
       return panel;

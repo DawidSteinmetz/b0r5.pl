@@ -123,8 +123,8 @@ function panelWygladu() {
   const para = (n) => { const d = `${rdzen(n)}_dol`; return `${n}+${S[d] ? d : warstwa('dol').find((q) => pasuja(n, q) && wKroju(q, S[n].plec || w.plec))}`; };
   const premium = glowyPremium(e.gatunek, w.plec), polkaGlow = (l, opis, kl = '') => el('div', { class: 'siatka' + kl }, l.map((n, i) => kafel(`${opis} ${i + 1}`, n === w.glowa && !wlasnaGlowa(), zmien(() => { w.glowa = n; if (wlasnaGlowa()) { w.caly = ''; if (!w.gora) losujUbranie(); } }), cialo, { ...glowaO(n), zblizenie: true })));
   return [
-    el('h1', {}, konto.mg || zaPD() ? 'Wygląd postaci' : 'Kto leci z kurierem?'),
-    tyt('Gatunek'), el('div', { class: 'rz' }, GAT.map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); if (!widok.wlasneImie) e.imie = losujImie(k); })))), el('p', { class: 'opis' }, g.opis),
+    el('h1', {}, konto.garderoba ? 'Garderoba' : konto.mg || zaPD() ? 'Wygląd postaci' : 'Kto leci z kurierem?'),
+    ...konto.garderoba ? [] : [tyt('Gatunek'), el('div', { class: 'rz' }, GAT.map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); if (!widok.wlasneImie) e.imie = losujImie(k); })))), el('p', { class: 'opis' }, g.opis)],
     tyt('Płeć'), el('div', { class: 'rz' }, [['k', 'Kobieta'], ['m', 'Mężczyzna']].map(([p, n]) => guzik(n, p === w.plec, zmien(() => ustawPlec(p)), { disabled: !plcie.includes(p), title: plcie.includes(p) ? undefined : 'Nie ma jeszcze takiej głowy' }))),
     tyt('Głowa', wlasnaGlowa() ? 'ten strój ma własną głowę' : ''), polkaGlow(glowy(e.gatunek, w.plec), 'Głowa'), premium.length ? [tyt('Głowa premium'), polkaGlow(premium, 'Głowa premium', ' premium')] : null,
     glowaO().skora && !wlasnaGlowa() ? [tyt('Kolor skóry'), el('div', { class: 'rz barwy' }, SKORY.map((b, i) => guzik('', b === w.skora, zmien(() => (w.skora = b)), { style: `--b:${b}`, 'aria-label': `Odcień ${i + 1}` })))] : null,
@@ -174,7 +174,19 @@ function ustawieniaMG() {
   return [el('div', { class: 'dwa' }, wybor('Rodzaj NPC', Object.entries(TRYBY).filter(([k]) => k !== 'gracz'), e.tryb, (v) => { e.tryb = v; if (v === 'slugus') for (const u of Object.values(e.umiejetnosci)) u.ranga = 1; }), e.tryb === 'slugus' ? liczba('Liczebność grupy', e.grupa || 1, 12, (v) => (e.grupa = Math.max(1, v))) : el('label', { class: 'pole' }, el('span', {}, 'Rola'), rola)),
     el('div', { class: 'dwa' }, wybor('Szablon', [['', 'Wybierz szablon'], ...Object.entries(SZABLONY).map(([k, s]) => [k, s.nazwa])], e.szablon || '', (k) => k && zSzablonem(k, false)), el('div', { class: 'pole dol' }, guzik('Losuj NPC', false, zmien(() => { zSzablonem(los(Object.keys(SZABLONY)), true); losujUbranie(); }))))];
 }
+// Garderoba: karta jest zatwierdzona i tu się nie zmienia, więc obok wyglądu zostaje tylko nazwisko i zapis.
+function panelGarderoby() {
+  return [el('h1', {}, e.imie), el('p', { class: 'opis' }, [GATUNKI[e.gatunek].nazwa, karieraPostaci(e).nazwa].filter(Boolean).join(', ')),
+    el('p', { class: 'opis' }, 'Zmieniasz sam wygląd. Cechy, umiejętności, talenty i sprzęt zostają bez zmian. Nowy wygląd zobaczysz w Karcie postaci.'),
+    el('div', { id: 'stopka' }, el('div', { class: 'rz' }, el('button', { type: 'button', class: 'cichy', klik: wyjdz }, 'Wróć'), el('button', { type: 'button', klik: przebierz }, 'Załóż')))];
+}
+function wyjdz() { if (parent !== window) naPulpit('zamknij'); else location.href = '../'; }
+async function przebierz() {
+  if (wysyla) return; wysyla = true; const o = await serwer('kreator_przebierz', { wyglad: w }); wysyla = false;
+  if (!o.ok) { wiesc(o.powod, 8000); return; } if (parent !== window) naPulpit('gotowa'); else wiesc('Zapisane.');
+}
 function panelKarty() {
+  if (konto.garderoba) return panelGarderoby();
   const N = npc(), PD = zaPD(), g = GATUNKI[e.gatunek], baza = cechyGatunku(e.gatunek), r = N ? null : rachunekPD(e), poch = pochodne(e), pula = r && r.start + r.dodatkowe + r.zdobyte;
   const imie = el('input', { type: 'text', maxlength: '40', autocomplete: 'off' }); imie.value = e.imie; imie.disabled = konto.imieStale; imie.addEventListener('input', () => { e.imie = imie.value; widok.wlasneImie = !!imie.value.trim(); szkicuj(); });
   const umiej = (tytul, klucze, pole, ile) => { const ma = ileWzietych(pole); return [tyt(tytul, `${ma} z ${ile}`), el('div', { class: 'rz um' }, klucze.map((k) => { const u = e.umiejetnosci[k] || {}, wolne = darmoweRangi(e, k), n = u.ranga || 0; return guzik([UMIEJ[k].nazwa, n ? el('i', { 'aria-label': `ranga ${n}` }, '●'.repeat(n)) : null], u[pole], zmien(() => { const q = (e.umiejetnosci[k] ||= {}); if (q[pole]) delete q[pole]; else { if (pole === 'wG') for (const x of Object.values(e.umiejetnosci)) delete x.wG; q[pole] = true; } przelicz(); }), { disabled: !u[pole] && (wolne >= RANGA_MAKS || (ma >= ile && pole !== 'wG')), title: !u[pole] && wolne >= RANGA_MAKS ? `Darmowych rang najwyżej ${RANGA_MAKS}` : undefined }); }))]; };
@@ -258,7 +270,7 @@ async function zapisz() {
 
 // ---------- Konto i szkic ----------
 // Szkic zapisuje się sam po każdej zmianie, osobno dla każdego konta. Po zatwierdzeniu postać jest już na serwerze.
-const konto = { uid: '', swiat: 'gra', zamkniete: false, imieStale: false, gotowe: false, zdobyte: 0, dodatki: 0, stopien: null, otwarto: '', mg: new URLSearchParams(location.search).has('mg') && parent !== window }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '') + (konto.swiat === 'gra' ? '' : `:${konto.swiat}`) + (konto.otwarto ? `:${konto.otwarto}` : '');      // każde oddanie karty przez MG zaczyna nowy szkic
+const konto = { uid: '', swiat: 'gra', zamkniete: false, imieStale: false, gotowe: false, zdobyte: 0, dodatki: 0, stopien: null, otwarto: '', mg: new URLSearchParams(location.search).has('mg') && parent !== window, garderoba: new URLSearchParams(location.search).has('garderoba') }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '') + (konto.swiat === 'gra' ? '' : `:${konto.swiat}`) + (konto.otwarto ? `:${konto.otwarto}` : '');      // każde oddanie karty przez MG zaczyna nowy szkic
 function szkicuj() { if (konto.gotowe && !konto.zamkniete && !konto.mg) try { localStorage.setItem(klucz(), JSON.stringify({ wersja: 1, karta: e, wyglad: w })); } catch { /* bez pamięci szkicu nie będzie */ } }
 async function serwer(akcja, dane) {
   try {
@@ -291,6 +303,7 @@ function zKarty(karta, wyglad, czysc) {
   if (npc() || konto.mg || konto.zamkniete) return true; const baza = cechyGatunku(g), zle = zaDuzo() || CECHY.some(([k]) => e.cechy[k] < baza[k] || e.cechy[k] > 5);
   if (czysc || zle) { czystePunkty(); if (!czysc) wiesc('Dawna karta nie zgadzała się z zasadami, więc punkty wróciły do rozdania.', 8000); } return true;
 }
+// Garderoba (?garderoba=1): karta z konta jest zamknięta, zapisuje się sam wygląd (kreator_przebierz).
 // Konsola MG: karta przychodzi z gm/generator.js, a po „Zapisz” tam wraca. Zasady tylko podpowiadają.
 function odMG() {
   return new Promise((gotowe) => {
@@ -307,7 +320,9 @@ async function postac() {
   const lokalnie = !d && ['localhost', '127.0.0.1'].includes(location.hostname);      // podgląd z plików, bez serwera gry
   for (const n of Object.keys(S)) if (S[n].model && S[n].premium && !lokalnie && !d?.stroje?.includes(rdzen(n))) delete S[n];
   if (d) { konto.uid = d.konto; konto.zamkniete = !d.moze; konto.imieStale = d.imie_stale; konto.otwarto = d.otwarto || ''; if (d.zrodlo !== 'brak') ustawBaze(d.karta); }
-  if (konto.zamkniete) jest = zKonta(); else jest = wczytaj(klucz()) || zKonta() || (konto.uid && !konto.otwarto && wczytaj(KLUCZ));
+  if (konto.garderoba && !d?.garderoba) { konto.garderoba = false; wiesc(d ? 'Garderoba jest dla graczy ze strojem premium i zatwierdzoną postacią.' : 'Brak łącza z serwerem gry.', 9000); }
+  if (konto.garderoba) { document.title = 'Garderoba'; $('kreator').classList.add('garderoba'); }
+  if (konto.zamkniete) { jest = zKonta(); if (jest && !d.wyglad && d.plec) ustawPlec(d.plec); } else jest = wczytaj(klucz()) || zKonta() || (konto.uid && !konto.otwarto && wczytaj(KLUCZ));
   if (!jest) { nowy(); if (d?.imie) { e.imie = d.imie; widok.wlasneImie = true; } } if (konto.imieStale) e.imie = d.karta?.imie || d.imie;
   konto.gotowe = true;
 }

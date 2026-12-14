@@ -3,6 +3,7 @@
 //
 //   GET  api/?a=kreator_stan                          czy gracz może tworzyć postać, skąd jest obecna karta i jej wygląd
 //   POST api/?a=kreator_zapisz {karta, wyglad}        zatwierdzenie postaci: karta EotE konta i awatar
+//   POST api/?a=kreator_przebierz {wyglad}            garderoba: sam awatar zatwierdzonej karty, dla gracza ze strojem premium
 //   POST api/?a=mg_stroj_ustaw {id, stroj, ma}        (MG) daje albo odbiera graczowi strój premium
 //   POST api/?a=mg_kreator_otworz {id, otwarty, pd?, stopien?, czysc?}   (MG) oddaje kartę do kreatora albo cofa tę zgodę. pd: PD zdobyte,
 //                                                     stopien: 0–5 we Flocie (null: poza Flotą), czysc: gracz rozdaje punkty od zera
@@ -257,6 +258,14 @@ function kreator_zrodlo(?array $karta): string
     return !empty($karta['kreator']['zapisano']) ? 'kreator' : 'mg';
 }
 
+// Garderoba: gracz ze strojem premium sam zmienia wygląd zatwierdzonej postaci, także tej od MG. Karta musi być w tym świecie,
+// a jej gatunek mieć głowy w kreatorze (KREATOR_GATUNKI).
+function kreator_garderoba(array $u, ?array $karta): bool
+{
+    return ($u['rola'] ?? '') !== 'mg' && in_array(kreator_zrodlo($karta), ['kreator', 'mg'], true)
+        && isset(KREATOR_GATUNKI[$karta['gatunek'] ?? '']) && (bool) stroje_premium_konta($u);
+}
+
 // Karta konta w grze właściwej, gdy wybrany jest inny świat (konta są wspólne, karty osobne). W grze właściwej: null.
 function kreator_karta_glowna(string $uid): ?array
 {
@@ -332,6 +341,8 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'imie' => ($u['postac'] ?? '') === ($u['login'] ?? '') ? '' : (string) ($u['postac'] ?? ''),      // konto założone samemu: imienia jeszcze nie ma
                 'zrodlo' => $zrodlo,
                 'stroje' => stroje_premium_konta($u),
+                'garderoba' => kreator_garderoba($u, $k),
+                'plec' => ['kobieta' => 'k', 'mężczyzna' => 'm'][mb_strtolower(trim((string) ($wzor['wyglad']['plec'] ?? '')))] ?? '',      // karta od MG nie ma awatara
                 'moze' => !$mg && in_array($zrodlo, ['brak', 'otwarta'], true),
                 // Imię jest częścią innych zapisów (giełda, śledztwa), więc po pierwszym zatwierdzeniu zmienia je tylko MG.
                 'imie_stale' => $wzor !== null || !empty($u['postac_stala']),
@@ -383,6 +394,25 @@ function obsluz_kreator(string $akcja, bool $post): void
                 catch (Throwable $ex) { $wyprawa = 'Wyprawy nie przyjęły jeszcze tej postaci. Daj znać MG.'; }
             }
             odpowiedz(['ok' => true, 'imie' => $nowa['imie'], 'wyprawa' => $wyprawa]);
+
+        case 'kreator_przebierz':
+            if (!$post) blad('Zła metoda.', 405);
+            $u = wymagaj_logowania();
+            $uid = (string) $u['id'];
+            $karta = eote_gracz_odczytaj($uid);
+            if (!kreator_garderoba($u, $karta)) blad('Garderoba jest dla graczy ze strojem premium i zatwierdzoną postacią.', 403);
+            $awatar = kreator_awatar(wejscie()['wyglad'] ?? null);
+            if (($odmowa = stroj_premium_odmowa($u, $awatar)) !== null) blad($odmowa, 403);
+            $karta['awatar'] = $awatar;      // reszta karty zostaje, jak była
+            eote_sql_zapisz('legacy_uid', $uid, $karta);
+            // Kopia postaci na wyprawy: tylko ta sama osoba, bo gracz może tam prowadzić przejętego kompana.
+            if (instancja_kod() === null && function_exists('wyprawa_wyglad') && wyprawy_dostepne()) {
+                try {
+                    polaczenie_bazy()->prepare("UPDATE wyprawy_postacie SET wyglad=? WHERE login=? AND stan='zywa' AND imie=?")
+                        ->execute([json_encode(wyprawa_wyglad($awatar)), (string) $u['login'], (string) ($karta['imie'] ?? '')]);
+                } catch (Throwable $ex) { /* karta jest już zapisana */ }
+            }
+            odpowiedz(['ok' => true]);
 
         case 'mg_stroj_ustaw':
             if (!$post) blad('Zła metoda.', 405);

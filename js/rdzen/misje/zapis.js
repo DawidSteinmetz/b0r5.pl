@@ -2,23 +2,27 @@
 // Zapis wyprawy na serwerze (api/wyprawy.php). Przeglądarka nie wysyła stanu ekwipunku, tylko numerowane zdarzenia po kolei: po błędzie
 // łącza idą jeszcze raz, a serwer pomija te, które już przyjął. Pozycja i rany idą co 20 s. W demo (?misja=1) nic stąd nie wychodzi.
 globalThis.ZAPIS = (() => {
-  const CO_S = 20, ZARAZ_MS = 1200, API = new URL('../../../api/', location.href).href;
-  const s = { id: 0, postac: 0, zeton: '', w: 0, nr: 0, kolejka: [], energie: new Map(), leci: false, pelny: false, stop: false, blad: 0, termin: 0, ost: '' };
+  const CO_S = 20, BLISKO_S = 4, ZARAZ_MS = 1200, API = new URL('../../../api/', location.href).href;
+  const s = { probki: [], id: 0, postac: 0, zeton: '', w: 0, nr: 0, kolejka: [], energie: new Map(), leci: false, pelny: false, stop: false, blad: 0, termin: 0, ost: '' };
   async function pytaj(akcja, dane, zostan) {
     let o; try { o = await fetch(`${API}?a=${akcja}`, { method: 'POST', credentials: 'same-origin', keepalive: !!zostan, headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: JSON.stringify(dane) }); } catch { throw Object.assign(new Error('Brak połączenia z serwerem.'), { kod: 0 }); }
     const d = await o.json().catch(() => null); if (!o.ok || !d) throw Object.assign(new Error(d?.blad || `Serwer nie odpowiada (HTTP ${o.status}).`), { kod: o.status, ponow: d?.ponow_za }); return d;
   }
   const wlaczony = () => !!s.postac && !s.stop;
+  // Ścieżka ruchu: próbka co 250 ms, przy zapisie idzie jako [ile ms temu, x, y]. Inni gracze odtwarzają ją z opóźnieniem, więc widzą ruch płynnie.
+  setInterval(() => { if (!wlaczony() || LOT.l.wl || MISJA.stan.orbita) return; const o = s.probki.at(-1), t = performance.now(); if (o && Math.abs(o[1] - gracz.x) < 0.05 && Math.abs(o[2] - gracz.y) < 0.05 && t - o[0] < 1000) return; s.probki.push([t, gracz.x, gracz.y]); if (s.probki.length > 120) s.probki.shift(); }, 250);
+  const slad = (t) => s.probki.map(([a, x, y]) => [Math.round(t - a), Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  const coIle = () => (MISJA.graczBlisko() ? BLISKO_S : CO_S) * 1000;      // ktoś z innych graczy w pobliżu: zapis częściej, żeby widzieć się nawzajem
   const zaraz = (ms) => { if (!s.leci) { clearTimeout(s.termin); s.termin = setTimeout(wyslij, ms); } };
   function energieDoKolejki() { if (!s.energie.size) return; s.kolejka.push([++s.nr, 'energia', { e: [...s.energie.values()].map((m) => [m.r, Math.round(m.e * 1000) / 1000]) }]); s.energie.clear(); }
   function energia(m) { if (wlaczony()) s.energie.set(m.r, m); }
   function zdarzenie(typ, dane = {}) { if (!wlaczony()) return; energieDoKolejki(); s.kolejka.push([++s.nr, typ, dane]); zaraz(ZARAZ_MS); }
-  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, ...(MISJA.stan.orbita ? { orb: 1 } : {}), zdarzenia: s.kolejka.slice(0, 100) });
+  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, ...(MISJA.stan.orbita ? { orb: 1 } : {}), zdarzenia: s.kolejka.slice(0, 100), slad: slad(performance.now()) });
   const odcisk = () => `${Math.round(gracz.x / 3)},${Math.round(gracz.y / 3)},${MISJA.stan.postac?.rany}`;
   async function wyslij() {
-    if (!wlaczony() || s.leci) return; s.leci = true; let za = CO_S * 1000;
+    if (!wlaczony() || s.leci) return; s.leci = true; let za = coIle();
     try {
-      const o = odcisk(), d = await pytaj('wyprawa_zapis', cialo()); s.ost = o; s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
+      const o = odcisk(), wyslane = performance.now(), d = await pytaj('wyprawa_zapis', cialo()); s.ost = o; s.probki = s.probki.filter((p) => p[0] > wyslane - 1); if (d.gracze) MISJA.przyjmijGraczy(d.gracze, d.teraz); s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
       if (d.odrzucone) { s.pelny = true; console.warn('Serwer pominął zdarzenia:', d.odrzucone); }
       const czysto = !s.kolejka.length && !s.energie.size;      // w drodze nic nie zostało, więc stan z serwera jest najnowszy
       if (d.miejsce && czysto && !LOT.l.wl) MISJA.przenies(...d.miejsce);
@@ -29,7 +33,7 @@ globalThis.ZAPIS = (() => {
       if ([401, 403, 404, 409, 503].includes(e.kod)) { s.stop = true; MISJA.plansza('Zapis przerwany', `<p>${e.message}</p>`, '<button type="button" data-a="odNowa">Wczytaj od nowa</button>'); }
       else { if (!s.blad++) MISJA.zapis('Brak łącza. Zapis czeka, graj dalej.', 'zle'); za = (Number(e.ponow) || Math.min(60, 4 * s.blad)) * 1000; }
     }
-    s.leci = false; s.termin = setTimeout(() => { if (s.kolejka.length || s.energie.size || s.pelny || odcisk() !== s.ost) { energieDoKolejki(); wyslij(); } else zaraz(CO_S * 1000); }, za);
+    s.leci = false; s.termin = setTimeout(() => { if (s.kolejka.length || s.energie.size || s.pelny || odcisk() !== s.ost) { energieDoKolejki(); wyslij(); } else zaraz(coIle()); }, za);
   }
   async function oproznij() { for (let i = 0; i < 20 && wlaczony() && (s.kolejka.length || s.leci); i++) { if (!s.leci) await wyslij(); else await new Promise((ok) => setTimeout(ok, 150)); if (s.blad) throw new Error('Nie udało się zapisać. Sprawdź łącze i spróbuj ponownie.'); } }
   function przyjmij(d) {                                   // odpowiedź na wejście albo przejęcie kompana: od teraz zapisuje ta karta

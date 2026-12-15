@@ -300,6 +300,35 @@ function wyprawa_torba_pusta(array $s): bool { return !$s['krysztaly'] && !($s['
 function wyprawa_statek(array $w): array { return [(float) ($w['stat_x'] ?? $w['lad_x']), (float) ($w['stat_y'] ?? $w['lad_y'])]; }
 
 // Wspólny świat: ubytki złóż, ciała, szafki statku i załoga. Wysyłany przy wejściu i gdy zmienił się od ostatniego zapisu.
+// Inni gracze, którzy grali w ostatnich 2 minutach: imię, wygląd i ostatnie zapisane miejsce (przeglądarka dochodzi do niego płynnie).
+// Ścieżka ruchu gracza z ostatnich 15 s w pliku tymczasowym serwera: [czas serwera ms, x, y]. Nie trzeba jej trzymać w bazie, bo po 15 s jest nieważna.
+function wyprawa_slad_plik(int $wid, int $id): string { return sys_get_temp_dir() . "/hololink_slad_{$wid}_{$id}.json"; }
+function wyprawa_slad_czytaj(int $wid, int $id, int $teraz): array
+{
+    $l = ((string) (wyprawa_slad_plik($wid, $id)), true);
+    return is_array($l) ? array_values(array_filter($l, fn($p) => is_array($p) && count($p) === 3 && $p[0] > $teraz - 15000)) : [];
+}
+function wyprawa_slad_zapisz(int $wid, int $id, $we, float $x, float $y): void
+{
+    if (!is_array($we) || !$we) return;
+    $teraz = (int) round(microtime(true) * 1000); $l = wyprawa_slad_czytaj($wid, $id, $teraz); $ost = $l ? end($l)[0] : 0;
+    foreach (array_slice($we, -120) as $p) {
+        if (!is_array($p) || count($p) !== 3 || !is_numeric($p[0]) || !is_numeric($p[1]) || !is_numeric($p[2])) continue;
+        $t = $teraz - max(0, min(60000, (int) $p[0]));
+        if ($t <= $ost || hypot((float) $p[1] - $x, (float) $p[2] - $y) > 400) continue;      // tylko blisko zapisanego miejsca
+        $l[] = [$t, round((float) $p[1], 2), round((float) $p[2], 2)]; $ost = $t;
+    }
+    (wyprawa_slad_plik($wid, $id), json_encode(array_slice($l, -90)), LOCK_EX);
+}
+
+function wyprawa_gracze(int $wid, int $ja): array
+{
+    $teraz = (int) round(microtime(true) * 1000);
+    $q = polaczenie_bazy()->prepare("SELECT id, imie, x, y, wyglad FROM wyprawy_postacie WHERE wyprawa_id=? AND id<>? AND stan='zywa' AND login IS NOT NULL AND x IS NOT NULL AND zapisano_utc > UTC_TIMESTAMP() - INTERVAL 120 SECOND");
+    $q->execute([$wid, $ja]);
+    return array_map(fn($r) => ['id' => (int) $r['id'], 'imie' => $r['imie'], 'x' => round((float) $r['x'], 2), 'y' => round((float) $r['y'], 2), 'wyglad' => json_decode((string) $r['wyglad'], true), 'slad' => wyprawa_slad_czytaj($wid, (int) $r['id'], $teraz)], $q->fetchAll(PDO::FETCH_ASSOC));
+}
+
 function wyprawa_swiat(array $w, array $R): array
 {
     $db = polaczenie_bazy();
@@ -463,7 +492,7 @@ function wyprawa_odpowiedz_wejscia(array $u, int $id): never
     if ($p && (int) $p['wyprawa_id'] === $id) {
         $zeton = bin2hex(random_bytes(8));
         polaczenie_bazy()->prepare('UPDATE wyprawy_postacie SET zeton=? WHERE id=?')->execute([$zeton, $p['id']]);
-        $o += ['postac' => wyprawa_pd_konta(wyprawa_postac_widok($p, $R), $u), 'zeton' => $zeton, 'ostatnie' => (int) $p['ostatnie']];
+        $o += ['postac' => wyprawa_pd_konta(wyprawa_postac_widok($p, $R), $u), 'zeton' => $zeton, 'ostatnie' => (int) $p['ostatnie'], 'gracze' => wyprawa_gracze($id, (int) $p['id']), 'teraz' => (int) round(microtime(true) * 1000)];
     }
     else $o['wybor'] = !wyprawa_zaloba((string) $u['login'], $id);      // prawda: MG bez postaci wybiera, kim leci
     odpowiedz($o);                                         // bez pola postac: moja zginęła albo jej nie było, pora wybrać kompana
@@ -1091,7 +1120,8 @@ function wyprawa_zapis(array $u, array $we): never
         if (!empty($z['ul'])) { $q = $db->prepare('UPDATE wyprawy_rzeczy SET ulepszenia=? WHERE id=?'); foreach (array_keys($z['ul']) as $id) $q->execute([$R[$id]['ulepszenia'], $id]); }      // SQL 079
         $db->prepare('UPDATE wyprawy SET jedzenie=?, medpakiety=?, zmiana=? WHERE id=?')->execute([$w['jedzenie'], $w['medpakiety'], $w['zmiana'], $w['id']]);
         if (array_key_exists('schowek', $w)) $db->prepare('UPDATE wyprawy SET schowek=? WHERE id=?')->execute([$w['schowek'], $w['id']]);
-        $o = ['ostatnie' => (int) $p['ostatnie']];
+        if ($p['stan'] === 'zywa' && !$z['orbita'] && $p['x'] !== null) wyprawa_slad_zapisz((int) $w['id'], (int) $p['id'], $we['slad'] ?? null, $p['x'], $p['y']);
+        $o = ['ostatnie' => (int) $p['ostatnie'], 'gracze' => wyprawa_gracze((int) $w['id'], (int) $p['id']), 'teraz' => (int) round(microtime(true) * 1000)];
         if (isset($miejsce)) $o['miejsce'] = $miejsce;
         if ($odrzucone) $o['odrzucone'] = $odrzucone;
         $pelny = $odrzucone || !empty($we['pelny']);

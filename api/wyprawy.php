@@ -50,6 +50,7 @@ const WYPRAWY_STOJAK = 6;                                                     //
 const WYPRAWY_SLONCE_H = 4;                                                   // tyle godzin dnia ładuje jeden magazynek
 const WYPRAWY_WZMOCNIENIA = ['skoraD' => 2, 'skoraR' => 2, 'plyty' => 1];      // ile sztuk na jedno wzmocnienie pancerza
 const WYPRAWY_WAGI = ['krysztal' => 0.3, 'skoraD' => 1.5, 'skoraR' => 1.5, 'plyty' => 1.0, 'medpakiety' => 0.5];
+const WYPRAWY_KRATKI = 72;                                                    // szafka: siatka 6 × 12 kratek (SQL 083)
 const WYPRAWY_STATEK_M = 30;                                                  // tak blisko statku działają szafki, stoły i medyk
 // Części munduru ISB: [waga, zajęte miejsca na ciele]. Postać w białym mundurze dostaje je raz na wyprawę (wyprawa_przydzial). Te same liczby co OSOBNE w js/rdzen/misje/ubior.js.
 const WYPRAWY_OSOBNE = ['isb_napiersnik' => [5.0, ['gora', 'barki', 'ramiona', 'przedramie']], 'isb_czapka' => [0.2, ['glowa']]];
@@ -274,6 +275,7 @@ function wyprawa_rzecz_widok(array $r, array $R): array
     if (!empty($r['ulepszenia'])) $o['u'] = json_decode((string) $r['ulepszenia'], true);      // ulepszenia zbroi (SQL 079)
     if ($r['miejsce'] === 'stojak') $o['s'] = 1;
     if ($r['miejsce'] === 'ziemia') $o += ['mx' => (float) $r['x'], 'my' => (float) $r['y']];
+    if (($r['szafka'] ?? null) !== null) $o += ['sz' => (int) $r['szafka'], 'p' => (int) $r['poz'], 'o' => (int) $r['obr']];      // szafka i kratka (SQL 083)
     foreach ($R as $m) if ($m['w_id'] === $r['id']) $o['mag'] = wyprawa_rzecz_widok($m, []);
     return $o;
 }
@@ -350,7 +352,32 @@ function wyprawa_swiat(array $w, array $R): array
     [$sx, $sy] = wyprawa_statek($w);
     return ['w' => (int) $w['zmiana'], 'orbita' => !empty($w['orbita']), 'przes' => (float) $w['doba_przes'], 'sx' => $sx, 'sy' => $sy, 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa, 'dowodca' => isset($w['dowodca']) ? (int) $w['dowodca'] : null,
         'szafki' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'szafka' || $r['miejsce'] === 'stojak'), 'ziemia' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'ziemia')]
-        + (array_key_exists('schowek', $w) ? ['schowek' => wyprawa_schowek($w)] : []);
+        + (array_key_exists('schowek', $w) ? ['schowek' => wyprawa_schowek($w)] : [])
+        + (wyprawa_szafki($w) ? ['szafki_wl' => array_values(array_map(fn($s) => [$s['nr'], $s['postac_id'], $s['zamek']], wyprawa_szafki($w)))] : []);
+}
+
+// Szafki statku (SQL 083): [nr => wiersz]. Postaci bez szafki (gracze i kompani, w kolejności numerów) dostają pierwszą wolną. Pusta tablica: bez SQL 083.
+function wyprawa_szafki(array $w, bool $odnow = false): array
+{
+    static $pam = [];
+    $id = (int) $w['id'];
+    if (isset($pam[$id]) && !$odnow) return $pam[$id];
+    $db = polaczenie_bazy();
+    try { $q = $db->prepare('SELECT nr, postac_id, zamek, szyfr FROM wyprawy_szafki WHERE wyprawa_id=?'); $q->execute([$id]); } catch (PDOException $e) { return $pam[$id] = []; }
+    $S = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $s) $S[(int) $s['nr']] = ['nr' => (int) $s['nr'], 'postac_id' => $s['postac_id'] === null ? null : (int) $s['postac_id'], 'zamek' => $s['zamek'], 'szyfr' => $s['szyfr']];
+    $q = $db->prepare("SELECT id FROM wyprawy_postacie WHERE wyprawa_id=? AND stan<>'pusta' ORDER BY login IS NULL, id");
+    $q->execute([$id]);
+    $maja = array_column($S, 'postac_id');
+    foreach (array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN)) as $p) {
+        if (in_array($p, $maja, true)) continue;
+        for ($nr = 1; $nr <= 12 && isset($S[$nr]) && $S[$nr]['postac_id'] !== null; $nr++);
+        if ($nr > 12) break;
+        $db->prepare("INSERT INTO wyprawy_szafki (wyprawa_id, nr, postac_id) VALUES (?,?,?) ON DUPLICATE KEY UPDATE postac_id=VALUES(postac_id)")->execute([$id, $nr, $p]);
+        $S[$nr] = ['nr' => $nr, 'postac_id' => $p, 'zamek' => 'otwarta', 'szyfr' => null]; $maja[] = $p;
+    }
+    ksort($S);
+    return $pam[$id] = $S;
 }
 
 // ---------- Orbita: gdzie wylądować ----------
@@ -835,9 +862,17 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
         foreach ($R as $k => $r) if ($k === $id || $r['w_id'] === $id) {
             if ($r['od_utc'] !== null) { $R[$k]['energia'] = wyprawa_energia($r); $R[$k]['od_utc'] = null; }
             $R[$k]['miejsce'] = $miejsce; $R[$k]['postac_id'] = $postac;
+            if (array_key_exists('szafka', $r)) { $R[$k]['szafka'] = $R[$k]['poz'] = null; $R[$k]['obr'] = 0; }      // przeglądarka położy ją na kratce (zdarzenie „uklad”)
             [$R[$k]['x'], $R[$k]['y']] = $miejsce === 'ziemia' ? [$p['x'] ?? 0.0, $p['y'] ?? 0.0] : [null, null];
             $z['rz'][$k] = true;
         }
+    };
+    // Czy ta postać może otworzyć szafkę nr: właściciel, MG, otwarta albo podany szyfr (kod: { nr: szyfr }). Bez SQL 083 szafek nie ma.
+    $kody = is_array($d['kod'] ?? null) ? $d['kod'] : [];
+    $dostep = function ($nr) use ($db, $w, $z, $ja, $kody): bool {
+        if ($nr === null) return true;
+        $nr = (int) $nr; $s = wyprawa_szafki($w)[$nr] ?? null;
+        return !$s || $s['postac_id'] === $ja || ($z['u']['rola'] ?? '') === 'mg' || $s['zamek'] === 'otwarta' || ($s['zamek'] === 'szyfr' && (string) ($kody[$nr] ?? '') === $s['szyfr']);
     };
     $r = (int) ($d['r'] ?? 0);
     switch ($typ) {
@@ -893,7 +928,7 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
                 $c = $sp->fetch(PDO::FETCH_ASSOC);
                 if (!$c || hypot((float) $c['x'] - $p['x'], (float) $c['y'] - $p['y']) > 15) return false;
             } elseif ($q['miejsce'] === 'ziemia') { if (hypot((float) $q['x'] - $p['x'], (float) $q['y'] - $p['y']) > 15) return false; }
-            elseif (!$statek) return false;
+            elseif (!$statek || ($q['miejsce'] === 'szafka' && !$dostep($q['szafka'] ?? null))) return false;
             $przenies($r, 'postac', $ja);
             if (wyprawa_waga($p, $R) > wyprawa_udzwig($p) + 0.01) { $przenies($r, $q['miejsce'], $q['postac_id']); $R[$r]['x'] = $q['x']; $R[$r]['y'] = $q['y']; return false; }
             if ($q['miejsce'] === 'postac') wyprawa_oprozniona((int) $q['postac_id'], $R);
@@ -907,6 +942,26 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
             $przenies($r, $g);
             if ($g === 'stojak') $R[$r]['od_utc'] = gmdate('Y-m-d H:i:s');
             $w['zmiana']++;
+            return true;
+        case 'uklad':                                      // l: [[rzecz, szafka, kratka, obrót], …]: gdzie leżą rzeczy w szafkach (SQL 083)
+            if (!$statek || !is_array($d['l'] ?? null)) return false;
+            $byl = false;
+            foreach (array_slice($d['l'], 0, 120) as $e) {
+                if (!is_array($e) || count($e) < 3) continue;
+                $k = (int) $e[0]; $nr = (int) $e[1]; $poz = (int) $e[2];
+                if (!isset($R[$k]) || !array_key_exists('szafka', $R[$k]) || $R[$k]['miejsce'] !== 'szafka' || $R[$k]['w_id'] !== null || $nr < 1 || $nr > 12 || $poz < 0 || $poz >= WYPRAWY_KRATKI) continue;
+                if (!$dostep($R[$k]['szafka']) || !$dostep($nr)) continue;
+                $R[$k]['szafka'] = $nr; $R[$k]['poz'] = $poz; $R[$k]['obr'] = empty($e[3]) ? 0 : 1; $z['rz'][$k] = true; $byl = true;
+            }
+            if ($byl) $w['zmiana']++;
+            return $byl;
+        case 'zamek':                                      // nr: szafka, zamek: otwarta, klucz albo szyfr (4 cyfry). Tylko właściciel albo MG
+            $nr = (int) ($d['nr'] ?? 0); $s = wyprawa_szafki($w)[$nr] ?? null; $zm = (string) ($d['zamek'] ?? '');
+            if (!$s || ($s['postac_id'] !== $ja && ($z['u']['rola'] ?? '') !== 'mg') || !in_array($zm, ['otwarta', 'klucz', 'szyfr'], true)) return false;
+            $kod = $zm === 'szyfr' ? (string) ($d['szyfr'] ?? '') : null;
+            if ($zm === 'szyfr' && !preg_match('/^\d{4}$/', $kod)) return false;
+            $db->prepare('UPDATE wyprawy_szafki SET zamek=?, szyfr=? WHERE wyprawa_id=? AND nr=?')->execute([$zm, $kod, $w['id'], $nr]);
+            wyprawa_szafki($w, true); $w['zmiana']++;
             return true;
         case 'osadz':                                      // kr: kryształ z torby albo 0 (samo wyjęcie); stary wraca do torby
             $i = (int) ($d['i'] ?? -1);
@@ -1139,6 +1194,7 @@ function wyprawa_zapis(array $u, array $we): never
             ->execute([$p['stan'], $p['rany'], $p['krytyczne'], $p['x'], $p['y'], json_encode($p['plecak']), $p['ostatnie'], $p['przyczyna'], $p['id']]);
         $q = $db->prepare('UPDATE wyprawy_rzeczy SET miejsce=?, postac_id=?, w_id=?, x=?, y=?, energia=?, krysztaly=?, od_utc=? WHERE id=?');
         foreach (array_keys($z['rz']) as $id) { $r = $R[$id]; $q->execute([$r['miejsce'], $r['postac_id'], $r['w_id'], $r['x'], $r['y'], $r['energia'], $r['krysztaly'] === null ? null : json_encode($r['krysztaly']), $r['od_utc'], $id]); }
+        if ($z['rz'] && array_key_exists('szafka', $R[array_key_first($z['rz'])])) { $q = $db->prepare('UPDATE wyprawy_rzeczy SET szafka=?, poz=?, obr=? WHERE id=?'); foreach (array_keys($z['rz']) as $id) $q->execute([$R[$id]['szafka'], $R[$id]['poz'], $R[$id]['obr'], $id]); }      // SQL 083
         if (!empty($z['ul'])) { $q = $db->prepare('UPDATE wyprawy_rzeczy SET ulepszenia=? WHERE id=?'); foreach (array_keys($z['ul']) as $id) $q->execute([$R[$id]['ulepszenia'], $id]); }      // SQL 079
         $db->prepare('UPDATE wyprawy SET jedzenie=?, medpakiety=?, zmiana=? WHERE id=?')->execute([$w['jedzenie'], $w['medpakiety'], $w['zmiana'], $w['id']]);
         if (array_key_exists('schowek', $w)) $db->prepare('UPDATE wyprawy SET schowek=? WHERE id=?')->execute([$w['schowek'], $w['id']]);

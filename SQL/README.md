@@ -109,5 +109,6 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 080 | `080_ekwipunek_wspolny.sql` (migracja 160, wspólny ekwipunek Śledztw i Desantu: bazy, nosiciele, rzeczy jak na wyprawach) | ⬜ do wykonania | — |
 | 081 | `081_wyprawy_archiwum_postaci.sql` (migracja 161, wyprawy: postacie graczy, także polegle, zostają po skasowaniu wyprawy; klucz obcy ON DELETE SET NULL; po 080, **po wgraniu plików**) | ⬜ do wykonania | — |
 | 082 | `082_wyprawy_dowodca.sql` (migracja 162, wyprawy: dowódca i przydział eskorty, kolumny wyprawy.dowodca i wyprawy_postacie.przy; po 081, **po wgraniu plików**) | ⬜ do wykonania | — |
+| 083 | `083_wyprawy_szafki.sql` (migracja 163, wyprawy: 12 szafek z właścicielem i zamkiem, rzeczy na kratkach; tabela wyprawy_szafki, kolumny wyprawy_rzeczy.szafka, poz, obr; po 082, **po wgraniu plików**) | ⬜ do wykonania | — |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

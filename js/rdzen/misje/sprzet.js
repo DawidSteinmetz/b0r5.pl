@@ -75,10 +75,11 @@ globalThis.SPRZET = (() => {
   }
   const zmiesci = (p, q) => waga(p) + wagaRzeczy(q) <= udzwig(p) + 0.001 && zajete(p) + pola(q) <= POLA;
   function wez(p, q, skad) {                              // skad: lista, w której rzecz leży (szafki, ziemia, sprzęt zmarłej osoby)
-    if (p.zdjety || !zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); GOSPODARZ.zdarzenie('wez', { r: q.r, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); return true;
+    if (p.zdjety || !zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); delete q.sz; delete q.p; delete q.o; GOSPODARZ.zdarzenie('wez', { r: q.r, ...(globalThis.SZAFKI && Object.keys(SZAFKI.kody).length ? { kod: { ...SZAFKI.kody } } : {}), x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); return true;
   }
   function odloz(p, q, gdzie) { if (UBIOR.naSobie(p, q) && UBIOR.zbroja(q) && !GOSPODARZ.wBazie()) return false; UBIOR.zdejmijZ(p, q); if (wDloni(p, q)) chwyc(p, uchwyt(p).reka === q ? 'reka' : 'pas', null);                           // gdzie: szafka, stojak albo ziemia
     const s = GOSPODARZ.magazyn(); if (gdzie === 'stojak' && (!czyMag(q) || s.szafki.filter((m) => m.s).length >= STOJAK)) return false; if (!wyjmij(p.rzeczy, q)) return false;
+    if (gdzie === 'szafka') globalThis.SZAFKI?.odlozone(q);      // wyprawy: przeglądarka kładzie ją na kratce otwartej szafki
     if (gdzie === 'ziemia') { Object.assign(q, { mx: GOSPODARZ.gdzie()[0], my: GOSPODARZ.gdzie()[1] }); s.ziemia.push(q); } else { if (gdzie === 'stojak') Object.assign(q, { s: 1, od: Date.now() }); s.szafki.push(q); }
     GOSPODARZ.zdarzenie('odloz', { r: q.r, gdzie, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); return true;
   }
@@ -89,7 +90,7 @@ globalThis.SPRZET = (() => {
   // trafia do ładowarki słonecznej, jeśli jest przy postaci i ma wolne miejsce. Zwraca zdanie dla gracza.
   const niepelny = (m) => energia(m) < opis(m).poj - 0.5, wolnyStojak = () => GOSPODARZ.magazyn().szafki.filter((m) => m.s).length < STOJAK;
   function najlepszy(p, urz) {
-    const l = [...podReka(p), ...(GOSPODARZ.wBazie() ? GOSPODARZ.magazyn().szafki : [])].filter((m) => pasuje(urz, m) && energia(m) >= 1).sort((a, b) => energia(b) - energia(a) || p.rzeczy.includes(b) - p.rzeczy.includes(a)); return l.length && (!urz.mag || energia(l[0]) > urz.mag.e + 0.5) ? l[0] : null;
+    const l = [...podReka(p), ...(GOSPODARZ.wBazie() ? GOSPODARZ.magazyn().szafki.filter((q) => globalThis.SZAFKI?.dostepna(q) ?? true) : [])].filter((m) => pasuje(urz, m) && energia(m) >= 1).sort((a, b) => energia(b) - energia(a) || p.rzeczy.includes(b) - p.rzeczy.includes(a)); return l.length && (!urz.mag || energia(l[0]) > urz.mag.e + 0.5) ? l[0] : null;
   }
   function doLadowarki(p, m) { const q = rodzaj(p, 'ladowarka'); if (!q || q === m || !niepelny(m) || (q.mag && niepelny(q.mag))) return false; magazynek(p, q, m); return true; }
   function odlozStary(p, m) {
@@ -101,7 +102,7 @@ globalThis.SPRZET = (() => {
   // Wszystko naraz: urządzenia dostają najpełniejsze magazynki, a zużyte z plecaka zamieniają się na pełne z szafek.
   function naladujWszystko(p) {
     let n = 0; for (const q of p.rzeczy.filter((w) => opis(w).mag && opis(w).rodzaj !== 'ladowarka')) if ((!q.mag || niepelny(q.mag)) && najlepszy(p, q)) { wymien(p, q); n++; }
-    for (const m of p.rzeczy.filter((w) => czyMag(w) && niepelny(w))) { if (!wolnyStojak()) break; const nowy = GOSPODARZ.magazyn().szafki.find((w) => w.t === m.t && !niepelny(w)); if (!odloz(p, m, 'stojak')) break; if (nowy) wez(p, nowy, GOSPODARZ.magazyn().szafki); n++; } return n;
+    for (const m of p.rzeczy.filter((w) => czyMag(w) && niepelny(w))) { if (!wolnyStojak()) break; const nowy = GOSPODARZ.magazyn().szafki.find((w) => w.t === m.t && !niepelny(w) && (globalThis.SZAFKI?.dostepna(w) ?? true)); if (!odloz(p, m, 'stojak')) break; if (nowy) wez(p, nowy, GOSPODARZ.magazyn().szafki); n++; } return n;
   }
   // Schowek statku na łupy: skóry, płyty i kryształy, wspólny dla całej wyprawy. ile > 0 odkłada, ile < 0 bierze; kr: { kolor, j }.
   const taki = (a, b) => a.kolor === b.kolor && a.j === b.j;

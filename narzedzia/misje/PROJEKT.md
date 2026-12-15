@@ -463,7 +463,11 @@ Układ ekranów z rzeczami (szafka, ładowarka, sejf, stół, ekwipunek w tereni
 ### 24a. Szafki
 - 12 szafek z numerami; szafka *n* należy do *n*-tej osoby załogi (gracze i kompani, w kolejności wejścia na pokład).
 - Właściciel zamyka swoją na klucz (otwiera tylko on), na szyfr (4 cyfry; otwiera każdy, kto go zna) albo zostawia otwartą. MG otwiera każdą.
-- W środku siatka 5 × 6. Gracz kładzie rzecz na wybraną kratkę (kliknij rzecz, potem kratkę; przeciąganie też działa). R obraca rzecz dwukratkową.
+- W środku siatka 6 × 12 (szafy na dużym statku). Gracz kładzie rzecz na wybraną kratkę (kliknij rzecz, potem kratkę; przeciąganie też działa). „Obróć” na karcie stawia rzecz dwukratkową pionowo.
+- Nic się nie stakuje: jeden pistolet, jedna kratka. Stakują się tylko kryształy (sejf, sakwa).
+- Ubiór jednego zestawu leży w pakunku 2 × 2, ale jego karta pokazuje każdą część osobno, bo każdą część ulepsza się osobno.
+- Zapas statku sprzed szafek rozdaje po równo przeglądarka gracza z najniższym numerem postaci; osoba w mundurze ISB nie dostaje zestawów ubioru.
+- Skóry i płyty leżą w ładowni przy stole warsztatowym, medpakiety statku bierze się u kuriera (Zapasy).
 
 | Rzecz | Kratki |
 |---|---|

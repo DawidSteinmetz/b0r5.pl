@@ -50,7 +50,7 @@ globalThis.UBIOR = (() => {
   const zdejmijZ = (p, q) => { const o = opis(q); for (const m of o?.miejsca || []) if (p.stroj?.[m] === q.r) delete p.stroj[m]; };
   // Co da się teraz założyć w miejscu m: rzeczy z plecaka, a na statku także z szafek, po jednej z każdego zestawu.
   function dostepne(p, m) {
-    const l = [...(GOSPODARZ.wBazie() ? p.rzeczy : p.rzeczy.filter((q) => !zbroja(q))), ...(GOSPODARZ.wBazie() ? GOSPODARZ.magazyn().szafki : [])].filter((q) => opis(q)?.miejsca.includes(m) && !naSobie(p, q) && pasuje(p, q)), z = new Set([nosi(p, m)].filter(Boolean).map((q) => opis(q).zestaw)); return l.filter((q) => !z.has(opis(q).zestaw) && z.add(opis(q).zestaw));
+    const l = [...(GOSPODARZ.wBazie() ? p.rzeczy : p.rzeczy.filter((q) => !zbroja(q))), ...(GOSPODARZ.wBazie() ? GOSPODARZ.magazyn().szafki.filter((q) => globalThis.SZAFKI?.dostepna(q) ?? true) : [])].filter((q) => opis(q)?.miejsca.includes(m) && !naSobie(p, q) && pasuje(p, q)), z = new Set([nosi(p, m)].filter(Boolean).map((q) => opis(q).zestaw)); return l.filter((q) => !z.has(opis(q).zestaw) && z.add(opis(q).zestaw));
   }
   // Zakłada rzeczy z listy. Zdjęta część na statku wraca do szafki, w terenie do plecaka. True, 'statek': zbroja poza statkiem, false: za ciężko.
   function ubierz(p, l) {
@@ -71,7 +71,7 @@ globalThis.UBIOR = (() => {
     GOSPODARZ.zdarzenie('zdejmij', { l: miejsca, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); return true;
   }
   const brakuje = (p, z) => Object.keys(MIEJSCA).filter((m) => { const q = nosi(p, m); return !q || opis(q).zestaw !== z; });
-  const pod = (p) => [...p.rzeczy, ...(GOSPODARZ.wBazie() ? GOSPODARZ.magazyn().szafki : [])];
+  const pod = (p) => [...p.rzeczy, ...(GOSPODARZ.wBazie() ? GOSPODARZ.magazyn().szafki.filter((q) => globalThis.SZAFKI?.dostepna(q) ?? true) : [])];      // wyprawy: tylko szafki, które da się otworzyć
   const doZalozenia = (p, z) => z === 'isb' ? Object.keys(OSOBNE).filter((t) => !osobne(p).some((q) => q.t === t)).map((t) => pod(p).find((q) => q.t === t)).filter((q) => q && pasuje(p, q)) : brakuje(p, z).map((m) => dostepne(p, m).find((q) => opis(q).zestaw === z)).filter(Boolean);
   function wlasny(p, tak) { if (tak) p.stroj.wlasny = 1; else delete p.stroj.wlasny; GOSPODARZ.zdarzenie('wlasny', { w: tak ? 1 : 0 }); }
   function szafki(nowa) { const w = []; for (const [z, o] of Object.entries(ZESTAWY)) for (let i = 0; i < o.ile; i++) for (const m of Object.keys(MIEJSCA)) w.push(nowa(`${z}_${m}`)); return w; }      // demo; na serwerze wyprawa_napelnij_szafki()

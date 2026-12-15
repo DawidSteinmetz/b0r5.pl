@@ -434,4 +434,4 @@ Ustalenia z 15.12.2026:
 - Zapis na serwerze jak na wyprawach (nowe migracje, ekwipunek trwały między sesjami).
 - Desant: pełny ekwipunek, warsztat i strzelanie ma każdy żołnierz, a gracz zarządza ekwipunkiem całego oddziału.
 
-Kolejność: 1) gospodarz i rdzeń bez odwołań do wypraw (zrobione); 2) zapis na serwerze dla Śledztw i Desantu (SQL); 3) Śledztwa: agent 3D + droid, panel ekwipunku i warsztat w biurze; 4) Desant: rzeczy każdego żołnierza, panel oddziału, strzelanie z `walka.js`.
+Kolejność: 1) gospodarz i rdzeń bez odwołań do wypraw (zrobione); 2) zapis na serwerze dla Śledztw i Desantu: tabele ekwipunek_bazy, ekwipunek_nosiciele, ekwipunek_rzeczy (SQL 080, migracja 160) i odczyt `api/?a=ekwipunek` w `api/ekwipunek.php` (zrobione), zapis zdarzeń `ekwipunek_zapis` (do zrobienia, ta sama obsługa zdarzeń co na wyprawach); 3) Śledztwa: agent 3D + droid, panel ekwipunku i warsztat w biurze; 4) Desant: rzeczy każdego żołnierza, panel oddziału, strzelanie z `walka.js`.

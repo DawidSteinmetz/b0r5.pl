@@ -128,6 +128,7 @@ require __DIR__ . '/ladowanie.php'; pomiar('m_ladowanie');
 require __DIR__ . '/kokpit.php'; pomiar('m_kokpit');
 require __DIR__ . '/kreator.php'; pomiar('m_kreator');
 require __DIR__ . '/wyprawy.php'; pomiar('m_wyprawy');
+require __DIR__ . '/ekwipunek.php'; pomiar('m_ekwipunek');
 require __DIR__ . '/ciala_wyglad.php'; pomiar('m_ciala_wyglad');
 pomiar('moduly');
 
@@ -482,6 +483,7 @@ if (instancja_kod() === null) {
     obsluz_ladowanie($akcja, $post);
     obsluz_kokpit($akcja, $post);
     obsluz_wyprawy($akcja, $post);
+    obsluz_ekwipunek($akcja, $post);
     obsluz_ciala_wyglad($akcja, $post);
 }
 

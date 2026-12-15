@@ -562,7 +562,9 @@ function wyprawa_usun(array $u, int $id): never
         $q = $db->prepare("UPDATE wyprawy_postacie SET wyprawa_id=NULL, x=NULL, y=NULL, rany=0, krytyczne=0, zeton=NULL, zapisano_utc=UTC_TIMESTAMP() WHERE wyprawa_id=? AND login IS NOT NULL AND stan='zywa'");
         $q->execute([$id]);
         $ile = $q->rowCount();
-        $db->prepare('DELETE FROM wyprawy WHERE id=?')->execute([$id]);      // resztę zabiera baza (ON DELETE CASCADE)
+        // Polegli gracze zostają w archiwum postaci (stan bez zmian, bez wyprawy): śmierć ani skasowanie wyprawy nie usuwają postaci konta (SQL 081)
+        $db->prepare('UPDATE wyprawy_postacie SET wyprawa_id=NULL, zeton=NULL, zapisano_utc=UTC_TIMESTAMP() WHERE wyprawa_id=? AND login IS NOT NULL')->execute([$id]);
+        $db->prepare('DELETE FROM wyprawy WHERE id=?')->execute([$id]);      // resztę zabiera baza (ON DELETE CASCADE): kompani bez konta, rzeczy, złoża
         return $ile;
     });
     odpowiedz(['ok' => true, 'wolne' => $wolne]);

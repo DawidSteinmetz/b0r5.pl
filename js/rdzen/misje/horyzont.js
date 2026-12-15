@@ -101,7 +101,7 @@ globalThis.HORYZONT = (() => {
     obroc(kat); const t = performance.now(), c = plotnoPasa;
     if (c.width !== cv.width || c.height !== WYS_PASA) { c.width = cv.width; c.height = WYS_PASA; odPasa.s = NaN; } if (!c.width || !c.height) return;
     if (!(Math.abs(srodek - odPasa.s) < 2e-4 && t - odPasa.t < 140)) { odPasa.s = srodek; odPasa.t = t; malujPas(c.getContext('2d'), znaki); }
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(c, 0, 0); g.restore();
+    const al = g.globalAlpha; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = al; g.drawImage(c, 0, 0); g.restore();
   }
   function malujPas(g, znaki) {
     const szer = cv.width, wys = WYS_PASA; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(0, 0, szer, wys); g.clip();

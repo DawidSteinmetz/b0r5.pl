@@ -297,35 +297,9 @@ globalThis.MISJA = (() => {
   const predkosc = () => (!stan.postac ? 1 : !zywy() || stan.doskok || HORYZONT.lor.wl || stan.panel || POKLAD.naTrapie() || POKLAD.wewnatrz() ? 0 : WALKA.tempoRuchu(stan.postac) * SPRZET.tempo(stan.postac) * (UBIOR.komplet(stan.postac) === 'zwiad' ? 1.08 : 1) * (stan.cicho && !klawisze.has('shift') ? 0.5 : 1));
 
   // ---------- Rysunek w scenie ----------
-  const zaslaniane = []; let gpx0 = 0; const katEkranu = (k) => Math.atan2((Math.cos(k) + Math.sin(k)) / 2, Math.cos(k) - Math.sin(k));
-  // Wygląd z kreatora: płynny bohater, gdy strój ma model, inaczej plansze. Strój tylko z modelem dostaje zastępczy, zanim powstanie siatka.
-  const ZASTEPCZY = 'robocza_gora+robocza_dol';
-  // Stroje rysowane dawniej w jednym kawałku mają w misji swój model. Plansze 2D zostają tylko tam, gdzie nie ma WebGL 2.
-  const MODEL_CALEGO = { szturmowiec: 'szturmowiec', oficer: 'mundur_bialy', oficer_floty: 'mundur_bialy', zwiadowca: 'szturmowiec', cywil: 'kurtka_rdzawa', przemytnik_kamizelka: 'kurtka_rozpieta', przemytnik_kurtka: 'kurtka_bordowa' };
-  const strojOsoby = (w) => { const n = w.caly ? MODEL_CALEGO[w.caly] || 'robocza' : ''; return n ? `${n}_gora+${n}_dol` : `${w.gora}+${w.dol}`; };
-  const glowaOsoby = (w) => { const [glowa, wariant] = (w.glowa || 'glowa_brunet').split(':'); return { glowa, wariant: Number(wariant || 0), skora: POSTACIE.spis[glowa]?.skora ? w.skora || undefined : undefined }; };
-  const modelGotowy = (w) => PLYN.umie(strojOsoby(w)) && PLYN.gotowy(strojOsoby(w)) && PLYN.glowaGotowa(glowaOsoby(w), strojOsoby(w));
-  // Części ubioru do narysowania. Zanim wątek policzy siatki nowych, postać nosi to, co miała.
-  function ubiorDo(p, stroj, u) { if (PLYN.gotowy(UBIOR.strojDla(stroj, u), u)) p.ubiorOk = u; return p.ubiorOk || null; }
-  // o.model: { poza, strzal (s od strzału), dol (czynność nóg), stoi, pusteRece } z modelu; bez tego pola poza z plansz. Bieg ma dłuższy krok niż marsz.
-  function pozaModelu(st, o) {
-    const m = o.model || { poza: o.poza }, marsz = (n) => { const bieg = n.startsWith('bieg'), d = o.faza - (st.faza ?? o.faza); st.faza = o.faza; st.krok = (st.krok || 0) + (Math.abs(d) < 3 ? d : 0) / (2 * Math.PI) / PLYN.KROK_S() * (bieg ? 0.5 : 0.82); return st.krok; };
-    if (m.poza === 'ginie') return PLYN.ruchPozy(st, 'ginie', Math.min(3, o.t + 0.4), o.zegar);
-    const w = { szybko: m.strzal !== undefined ? 0.16 : 0.3, pusteRece: m.pusteRece };
-    if (m.dol) return PLYN.ruchPozy(st, m.poza, m.strzal ?? o.zegar, o.zegar, { ...w, dol: m.dol, czasDol: marsz(m.dol) });
-    if (m.stoi) return PLYN.ruchPozy(st, m.poza, 0.27, o.zegar, w);      // skrada się i stoi: nieruchomo na ugiętych nogach
-    return PLYN.ruchPozy(st, m.poza, m.strzal ?? (/^(chod|bieg|skrada|straz_chod)/.test(m.poza) ? marsz(m.poza) : o.t), o.zegar, w);
-  }
-  function rysOsobe(g, x, y, p, o) {
-    const w = p.wyglad, c = glowaOsoby(w); let stroj = strojOsoby(w);
-    if (PLYN && !PLYN.umie(stroj)) stroj = ZASTEPCZY;
-    if (PLYN?.umie(stroj)) {                               // dopóki wątek liczy siatki, stoi sam cień
-      const cien = () => { p.ruch ||= {}; p.widokGlowy ||= {}; g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(x, y, WZROST_PX * 0.2, WZROST_PX * 0.076, 0, 0, 7); g.fill(); }; p.model ||= { od: performance.now() }; cien();
-      const ubior = ubiorDo(p, stroj, UBIOR.wyglad(p)); if (p.rzeczy) stroj = UBIOR.strojDla(stroj, ubior); if (!PLYN.gotowy(stroj, ubior) || (!ubior?.glowa && !PLYN.glowaGotowa(c, stroj) && performance.now() - p.model.od < 8000)) return true;
-      PLYN.rysuj(g, x, y, WZROST_PX, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1), rolki: p.rolki ?? (p.rzeczy ? SPRZET.rolki(p) : '') }); return true;
-    }
-    stroj = w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZROST_PX, stroj, { ...o, ...c });
-  }
+  const zaslaniane = []; let gpx0 = 0; const { katEkranu, strojOsoby, glowaOsoby, modelGotowy } = OSOBY3D;
+  // Postacie: wspólny moduł osoby3d.js (płynny model z kreatora albo plansze), ten sam w Desancie.
+  const rysOsobe = (g, x, y, p, o) => OSOBY3D.rysuj(g, x, y, p, o);
   function rysPostac(g, x, y) {
     const p = stan.postac, lezy = !zywy(), t = performance.now() / 1000; zaslaniane.push([x, y, 1]); gpx0 = x;
     const b = bron(), q = wReku(), rodz = !q ? '' : b.wrecz ? '_noz' : q.t.startsWith('karabin') ? '_karabin' : '_pistolet', idzie = gracz.amp >= 0.3, bieg = idzie && klawisze.has('shift');
@@ -596,8 +570,8 @@ globalThis.MISJA = (() => {
     return m && ladowiskoPrzy(...m);
   }
   async function moduly() {
-    OSOBY = await import(new URL('../../../js/rdzen/misje/zaloga.js', location.href).href); let m = null;
-    try { m = await import(new URL('../../../kreator/plynny.js', location.href).href); if (!await m.start(() => {})) m = null; } catch { m = null; } PLYN = m; POKLAD.start({ stan, zywy, prom, zapis }); ESK();      // bez WebGL 2 zostają rysowane klatki
+    OSOBY = await import(new URL('../../../js/rdzen/misje/zaloga.js', location.href).href);
+    PLYN = await OSOBY3D.start(); POKLAD.start({ stan, zywy, prom, zapis }); ESK();      // bez WebGL 2 zostają rysowane klatki
   }
   const WSTEP = matchMedia('(pointer: coarse)').matches ? 'Dotknij, żeby iść, przytrzymaj, żeby prowadzić, dotknij zwierzęcia, żeby atakować. Dwa palce: przybliżenie.' : 'Klik: idź, klik na stworzeniu: atakuj. Spacja: odskok. Shift: bieg, C: skradanie, V: z biodra. E: użyj. F: magazynek.';
   async function start(ziarno) {                           // demo: postać z kreatora (jeśli jest w tej przeglądarce) i losowa załoga

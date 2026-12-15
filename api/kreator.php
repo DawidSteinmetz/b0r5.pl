@@ -206,6 +206,8 @@ function kreator_karta($k, ?array $stara = null): array
 const STROJE_PREMIUM = [
     'mundur_bialy' => ['nazwa' => 'Biały mundur', 'konta' => ['ISB-2137']],
     'mundur_bialy_pancerz' => ['nazwa' => 'Biały mundur z pancerzem', 'konta' => ['ISB-2137']],
+    'mundur_moffa' => ['nazwa' => 'Mundur galowy Moffa', 'konta' => []],
+    'pancerz_moffa' => ['nazwa' => 'Pancerz taktyczny Moffa', 'konta' => []],
     'pancerz_zlocony' => ['nazwa' => 'Pancerz złocony', 'konta' => ['Mia']],
     'pancerz_peleryna' => ['nazwa' => 'Pancerz z peleryną', 'konta' => []],
 ];

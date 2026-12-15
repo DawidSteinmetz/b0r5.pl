@@ -1253,12 +1253,17 @@ const guzik = (x, y, z, f, r, u, q, m) => wez(hypot((x - f) * 1.5, y - r, z - u)
 const rabek = (x, y, z, dol, a, b) => rura(x, y, z - (dol + 3) / 2, a + 0.75 - z * 0.06, b + 1.3 - z * 0.08, (3 - dol) / 2 + 1, 0.8);
 
 const korpusD = (x, y, z, l) => sm(sm(sm(el(x - 0.2, y, z - 20.5, 5.1 + l, 7.9 + l, 7.6 + l), el(x, y, z - 9, 4.3 + l, 6 + l, 10 + l), 4), kap(x, y, z, [-0.4, -6.3, 26], [-0.4, 6.3, 26], 3.3 + l, 3.3 + l), 3), kap(x, y, z, [-0.6, 0, 25], [0.1, 0, 30.5], 4.2 + l, 2.8 + l), 3);
-// Dystynkcja na lewej piersi: STOPIEN czerwonych pól nad tyloma niebieskimi (porucznik 2, kapitan 3, Moff 4). Stopień daje strój
-// (cecha stopien w STROJE), a część tułowia nazywa się wtedy tul_<krój>_<stopień>.
+// Dystynkcja na lewej piersi: STOPIEN czerwonych pól nad tyloma niebieskimi (porucznik 2, kapitan 3). Moff: pięć niebieskich nad trzema
+// czerwonymi i dwoma żółtymi (żółte w barwie PODESZWA tułowia, cecha zolte stroju). Stopień daje strój (cecha stopien w STROJE),
+// a część tułowia nazywa się wtedy tul_<krój>_<stopień>.
 let STOPIEN = 3;
 function dystynkcja(x, y, z) {
-  wez(pud(x - 6, y - LEWA * 3.9, z - 22.4, 0.95, 0.61 * STOPIEN + 0.12, 1.75, 0.2), METAL);
-  for (let i = (1 - STOPIEN) / 2; i <= (STOPIEN - 1) / 2; i++) { wez(pud(x - 6.45, y - LEWA * 3.9 - i * 1.22, z - 23.25, 0.85, 0.5, 0.75, 0.15), AKCENT); wez(pud(x - 6.45, y - LEWA * 3.9 - i * 1.22, z - 21.5, 0.85, 0.5, 0.75, 0.15), KOSZULA); }
+  const moff = STOPIEN === 'moff', n = moff ? 5 : STOPIEN, d = moff ? 1 : 1.22, sz = moff ? 0.4 : 0.5, c = LEWA * (moff ? 3.6 : 3.9);
+  wez(pud(x - 6, y - c, z - 22.4, 0.95, (n - 1) * d / 2 + sz + 0.23, 1.75, 0.2), METAL);
+  for (let k = 0; k < n; k++) {
+    const yy = y - c - (k - (n - 1) / 2) * d;
+    wez(pud(x - 6.45, yy, z - 23.25, 0.85, sz, 0.75, 0.15), moff ? KOSZULA : AKCENT); wez(pud(x - 6.45, yy, z - 21.5, 0.85, sz, 0.75, 0.15), moff ? (k < 3 ? AKCENT : PODESZWA) : KOSZULA);
+  }
 }
 const LEWA = -1;                                         // strona lewej piersi (y prawo)
 function plaszczOficera(x, y, z) {                       // długi biały płaszcz mundurowy: zapięcie z boku, szeroki pas z klamrą, stójka
@@ -1336,7 +1341,7 @@ const TULOWIE = {
       wez(abs(hypot(y + 1.6, z - 20.4) - 1.1) - 0.3 + max(0, abs(t - 1.1) - 0.4), CIEMNE); for (const u of [0.9, 2.4]) wez(pud(t - 1.1, y - u, z - 20.4, 0.45, 0.45, 1.7, 0.2), CIEMNE);
     }
     wez(sx(k0 - 1.75 + 0.2 * sin(z * 4 + x * 4), max(abs(a - 5.2) - 1.2, 25.2 - z), 0.3), CIEMNE);                         // szelki na barkach
-    for (const u of [14.4, 17]) wez(sx(k0 - 2, max(abs(z - u) - 0.65, abs(x) - 2.6, 5 - a), 0.25), CIEMNE); dystynkcja(x - 0.9, y, z);
+    for (const u of [14.4, 17]) wez(sx(k0 - 2, max(abs(z - u) - 0.65, abs(x) - 2.6, 5 - a), 0.25), CIEMNE); dystynkcja(x - 0.9 - (STOPIEN === 'moff' ? 0.45 : 0), y, z);      // szersza tabliczka Moffa wychodzi nad wypukłość płyty
   },
   pancerz(x, y, z) {                                     // bluza bojowa, płyta na piersi i brzuchu, taśmy z klamrami, pas z ładownicami
     const k0 = korpus(x, y, z, 0), b = korpus(x, y, z, 0.4) + faldy(x, y, z), a = abs(y), rowki = (u) => abs(z - u) < 0.62 && a < 4.3 && abs(a % 1.75 - 0.87) < 0.72 ? 0.24 : 0;
@@ -1582,8 +1587,8 @@ const STROJE = {
   pancerz_zlocony: { nazwa: 'Pancerz złocony', kroj: 'pancerzD', damski: 1, buty: 3, gora: K(206, 134, 152), klapa: K(226, 158, 176, 0.45), dol: K(206, 136, 152), but: K(204, 134, 150, 0.3), podeszwa: K(62, 58, 56, 0.2), pas: K(66, 64, 60, 0.3), dlon: K(48, 48, 51, 0.3), metal: K(204, 160, 78, 0.75), ciemne: K(72, 68, 66, 0.2), peleryna: K(232, 164, 184, 0.12), lamowka: K(206, 164, 88, 0.5), ksztalt: [64.5, 3.5] },
   mundur_bialy: { nazwa: 'Biały mundur', kroj: 'oficer', buty: 4, gora: K(226, 226, 222), klapa: K(30, 30, 33, 0.4), ciemne: K(62, 63, 66, 0.3), dol: K(34, 34, 38, 0.12), but: K(26, 26, 29, 0.6), podeszwa: K(18, 18, 20, 0.2), pas: K(30, 30, 33, 0.4), dlon: K(28, 28, 31, 0.4), akcent: K(196, 44, 40, 0.5), koszula: K(58, 112, 186, 0.5), metal: K(132, 134, 138, 0.5) },
   mundur_bialy_pancerz: { nazwa: 'Biały mundur z pancerzem', kroj: 'pancerzO', buty: 4, gora: K(226, 226, 222), klapa: K(82, 85, 89, 0.45), ciemne: K(48, 49, 52, 0.3), dol: K(34, 34, 38, 0.12), but: K(26, 26, 29, 0.6), podeszwa: K(18, 18, 20, 0.2), pas: K(30, 30, 33, 0.4), dlon: K(28, 28, 31, 0.4), akcent: K(196, 44, 40, 0.5), koszula: K(58, 112, 186, 0.5), metal: K(132, 134, 138, 0.5) },
-  mundur_moffa: { nazwa: 'Mundur galowy Moffa', kroj: 'oficer', stopien: 4, buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(38, 39, 40, 0.4), ciemne: K(150, 152, 156, 0.55), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
-  pancerz_moffa: { nazwa: 'Pancerz taktyczny Moffa', kroj: 'pancerzO', stopien: 4, buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(56, 58, 61, 0.5), ciemne: K(34, 35, 37, 0.35), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
+  mundur_moffa: { nazwa: 'Mundur galowy Moffa', kroj: 'oficer', stopien: 'moff', zolte: K(222, 178, 42, 0.5), buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(38, 39, 40, 0.4), ciemne: K(150, 152, 156, 0.55), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
+  pancerz_moffa: { nazwa: 'Pancerz taktyczny Moffa', kroj: 'pancerzO', stopien: 'moff', zolte: K(222, 178, 42, 0.5), buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(56, 58, 61, 0.5), ciemne: K(34, 35, 37, 0.35), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
   mundur_kapitana: { nazwa: 'Mundur galowy kapitana floty', kroj: 'oficer', buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(38, 39, 40, 0.4), ciemne: K(150, 152, 156, 0.55), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
   pancerz_kapitana: { nazwa: 'Pancerz taktyczny kapitana floty', kroj: 'pancerzO', buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(56, 58, 61, 0.5), ciemne: K(34, 35, 37, 0.35), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
   mundur_porucznika: { nazwa: 'Mundur galowy porucznika', kroj: 'oficer', stopien: 2, buty: 4, gora: K(86, 94, 72, 0.1), klapa: K(38, 39, 40, 0.4), ciemne: K(150, 152, 156, 0.55), dol: K(74, 81, 62, 0.1), but: K(22, 22, 24, 0.65), podeszwa: K(16, 16, 18, 0.2), pas: K(26, 26, 28, 0.45), dlon: K(26, 26, 28, 0.4), akcent: K(200, 46, 40, 0.5), koszula: K(52, 104, 188, 0.5), metal: K(112, 114, 118, 0.55) },
@@ -1611,6 +1616,7 @@ function paleta(gora, dol, gl, skora) {
     P[KURTKA] = s.gora; P[KLAPA] = s.klapa; P[KOSZULA] = s.koszula || s.klapa; P[SPODNIE] = d.dol; P[BUTY] = d.but; P[PAS] = s.pas; P[METAL] = s.metal || z; P[DLONIE] = s.gole && skora ? skora : s.dlon; P[SKORA] = sk; P[WLOSY] = h.wlosy;
     P[OKO] = K(206, 202, 194, 0.6); P[CIEMNE] = s.ciemne || K(34, 30, 30, 0.5); P[USTA] = h.usta || sk.map((v, i) => (i < 3 ? v * [0.82, 0.62, 0.6][i] : 0.2)); P[AKCENT] = s.akcent || z; P[PODESZWA] = d.podeszwa || d.but.map((v, i) => (i < 3 ? v * 0.6 : 0.1)); P[REKAW] = s.rekaw ? s[s.rekaw] : s.gora;
     if (cz === 'rece' && s.kroj === 'robocza') P[KLAPA] = s.koszula;
+    if (cz !== 'nogi' && s.zolte) P[PODESZWA] = s.zolte;          // żółte pola dystynkcji Moffa
     return P;
   };
 }
@@ -1847,7 +1853,7 @@ function czescModelu(nazwa) {
   if (co === 'helm') return siatka(helmSzturmowca, [-10.5, 10.5, -10, 10, -11, 11], 0.16, () => [0, 0, 0]);
   if (co === 'miedD') return siatka(miednicaDamska, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
   if (co === 'mied') return siatka(miednica, [-9, 9, -11, 11, -9, 6], 0.36, () => [0, 0, 0]);
-  if (co === 'tul') { STOPIEN = Number(b) || 3; const m = siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]); STOPIEN = 3; return m; }
+  if (co === 'tul') { STOPIEN = b === 'moff' ? b : Number(b) || 3; const m = siatka(TULOWIE[a], [-9.5, 10.5, -14, 14, -9, 35], 0.36, (z) => [0, 1, st(1, 12, z)]); STOPIEN = 3; return m; }
   if (co === 'plecak') return siatka(plecak(Number(a), b[0] === '1', b[1] === '1'), [-31, 11, -13, 13, -10, 36], 0.46, () => [1, 1, 0]);      // sztywny, trzyma się klatki piersiowej
   if (co === 'rolka') return siatka(rolka, [-4.4, 4.4, -11.6, 11.6, -4.4, 4.4], 0.3, () => [0, 0, 0]);
   if (co === 'reka' && a.startsWith('pancerz')) return siatka(a === 'pancerz' ? rekaPancerna() : a === 'pancerzO' ? rekaOficera() : a === 'pancerzS' ? rekaSzturmowca() : rekaDamska(), [-6, 6, -6.5, 6.5, -39.5, 7], 0.31, (z) => [0, 1, 1 - st(-19, -13, z)]);

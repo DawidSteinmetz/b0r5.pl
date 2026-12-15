@@ -458,8 +458,8 @@ globalThis.MISJA = (() => {
   let uiT = 0;
   function uiKrok(dt) {
     if ((uiT -= dt) > 0) return; uiT = 0.1; document.body.classList.toggle('lornetka', HORYZONT.lor.wl); EKRANY.krok(); el('mBieg').classList.toggle('akt', klawisze.has('shift')); el('mCicho').classList.toggle('akt', !!stan.cicho); el('mBiodro').classList.toggle('akt', stan.biodro); const p = stan.postac, pr = prog(), r = Math.min(pr, p.rany), b = wReku(), uch = SPRZET.uchwyt(p), l = [uch.reka, uch.pas], q = zywy() && !stan.akcja && !POKLAD.zajety() && !stan.panel && !HORYZONT.lor.wl && naWyciagniecie(), u = el('mUzyj');
-    el('mImie').textContent = p.imie; if (p.pd === undefined) p.pd = OSOBY.rachunekPD({ ...OSOBY.nowaKarta('gracz'), ...p.karta }).zostalo; if (p.pd < 0) p.pd = 0;      // karty od MG nie mają tu zdobytych PD
-    el('mPD').textContent = stan.oboz ? 'na dziko' : `PD ${p.pd}`;
+    el('mImie').textContent = p.imie; if (p.pd === undefined) { const r = OSOBY.rachunekPD({ ...OSOBY.nowaKarta('gracz'), ...p.karta }); p.pd = Math.max(0, r.zostalo); p.pdZdobyte = r.zdobyte; }      // zdobyte PD z karty w grze (api: wyprawa_pd_konta), te same co w konsoli MG
+    el('mPD').textContent = stan.oboz ? 'na dziko' : p.pdZdobyte ? `PD ${p.pdZdobyte} · wolne ${p.pd}` : `PD ${p.pd}`;
     el('mZycie').style.width = `${(1 - r / pr) * 100}%`; el('mZycieT').textContent = `${pr - r} / ${pr}`;el('mOddech').style.width = `${stan.oddech * 100}%`;
     const bt = b ? `${PANEL.ik(PANEL.ikona(b))}<b>${SPRZET.opis(b).nazwa}</b>${bron().wrecz ? '' : `<small>${stan.biodro ? 'z biodra' : 'przymierzona'}</small>`}` : '<b>Gołe ręce</b>', gt = b ? b.k.map(PANEL.kropka).map((k) => `<i class="pole">${k}</i>`).join('') : '', mt = b && SPRZET.opis(b).mag ? PANEL.pasek(b.mag) : ''; if (stan.bronT !== bt + gt + mt) { stan.bronT = bt + gt + mt; el('mBron').innerHTML = bt; el('mGniazda').innerHTML = gt; el('mMag').innerHTML = mt; } twarz(p);
     const kt = stan.panel ? PANEL.karta() : null, wr = kt?.t === 'rzecz' ? Number(kt.v) : 0, w0 = stan.panel ? stan.wybrany : null, kw = w0?.typ === 'kr' ? p.krysztaly[w0.i] : null, mw = w0?.typ === 'mag' ? p.rzeczy.find((w) => w.r === w0.r) : null;

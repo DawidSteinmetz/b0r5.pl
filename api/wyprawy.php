@@ -459,10 +459,22 @@ function wyprawa_odpowiedz_wejscia(array $u, int $id): never
     if ($p && (int) $p['wyprawa_id'] === $id) {
         $zeton = bin2hex(random_bytes(8));
         polaczenie_bazy()->prepare('UPDATE wyprawy_postacie SET zeton=? WHERE id=?')->execute([$zeton, $p['id']]);
-        $o += ['postac' => wyprawa_postac_widok($p, $R), 'zeton' => $zeton, 'ostatnie' => (int) $p['ostatnie']];
+        $o += ['postac' => wyprawa_pd_konta(wyprawa_postac_widok($p, $R), $u), 'zeton' => $zeton, 'ostatnie' => (int) $p['ostatnie']];
     }
     else $o['wybor'] = !wyprawa_zaloba((string) $u['login'], $id);      // prawda: MG bez postaci wybiera, kim leci
     odpowiedz($o);                                         // bez pola postac: moja zginęła albo jej nie było, pora wybrać kompana
+}
+
+// PD postaci gracza: zawsze z jego karty w grze (konsola MG, pole „PD zdobyte w grze”), tak jak dodatkowe PD za zobowiązanie.
+// Karta wyprawy (wyprawa_karta) trzyma tylko to, co liczy planeta, więc bez tego rachunek w grze odejmował wydane PD od samych PD startowych
+// i wychodził na minus. Wyprawy PD nie dają, więc nic się nie rozjeżdża: obie strony czytają tę samą liczbę.
+function wyprawa_pd_konta(array $widok, array $u): array
+{
+    $karta = function_exists('eote_gracz_odczytaj') ? eote_gracz_odczytaj((string) ($u['id'] ?? '')) : null;
+    if (!is_array($karta)) return $widok;
+    $widok['karta']['pd'] = ['zdobyte' => max(0, (int) ($karta['pd']['zdobyte'] ?? 0))];
+    $widok['karta']['zobowiazanie']['dodatki'] = ['pd' => (int) ($karta['zobowiazanie']['dodatki']['pd'] ?? 0)];
+    return $widok;
 }
 
 // Czy to konto straciło postać na tej wyprawie: wtedy dalej gra się kompanem, a nie nową postacią.

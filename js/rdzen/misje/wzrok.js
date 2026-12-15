@@ -42,7 +42,7 @@ globalThis.WZROK = (() => {
   // Poza wzrokiem obraz jest przygaszony: to pamięć terenu, bez stworzeń. Maska na małym płótnie, więc brzeg sam się rozmywa.
   let cv2 = null;
   function mgla(g, kx, ky) {
-    const K = 8, w = Math.ceil(W / K), h = Math.ceil(H / K); cv2 ||= document.createElement('canvas'); if (cv2.width !== w || cv2.height !== h) { cv2.width = w; cv2.height = h; }
+    const K = 8, w = Math.ceil(W / K), h = Math.ceil(H / K); if (!w || !h) return; cv2 ||= document.createElement('canvas'); if (cv2.width !== w || cv2.height !== h) { cv2.width = w; cv2.height = h; }
     const m = cv2.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.filter = 'none'; m.clearRect(0, 0, w, h); m.fillStyle = 'rgba(6,8,12,.7)'; m.fillRect(0, 0, w, h);
     m.globalCompositeOperation = 'destination-out'; m.filter = 'blur(1.6px)'; m.setTransform(1 / K, 0, 0, 1 / K, 0, 0); m.fillStyle = '#000'; m.beginPath();
     for (let i = 0; i < N; i++) { const a = i / N * 2 * Math.PI, d = W2.d[i] + 1.5, [sx, sy] = iso(W2.x + Math.cos(a) * d, W2.y + Math.sin(a) * d, W2.h[i]); m.lineTo(sx - kx + W / 2, sy - ky + H / 2); }

@@ -99,21 +99,26 @@ globalThis.HORYZONT = (() => {
   const plotnoPasa = document.createElement('canvas'), odPasa = { s: NaN, t: 0 };
   function rysujPas(g, znaki, kat) {
     obroc(kat); const t = performance.now(), c = plotnoPasa;
-    if (c.width !== cv.width || c.height !== WYS_PASA) { c.width = cv.width; c.height = WYS_PASA; odPasa.s = NaN; }
+    if (c.width !== cv.width || c.height !== WYS_PASA) { c.width = cv.width; c.height = WYS_PASA; odPasa.s = NaN; } if (!c.width || !c.height) return;
     if (!(Math.abs(srodek - odPasa.s) < 2e-4 && t - odPasa.t < 140)) { odPasa.s = srodek; odPasa.t = t; malujPas(c.getContext('2d'), znaki); }
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(c, 0, 0); g.restore();
   }
   function malujPas(g, znaki) {
     const szer = cv.width, wys = WYS_PASA; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(0, 0, szer, wys); g.clip();
-    g.fillStyle = `rgb(${niebo(gracz.x)[1].map((v) => v | 0)})`; g.fillRect(0, 0, szer, wys);
+    const mg = niebo(gracz.x)[1].map((v) => v | 0).join(','); g.fillStyle = `rgb(${mg})`; g.fillRect(0, 0, szer, wys);
     if (pas) {
       const od = (norm(srodek - POLE / 2) + Math.PI) / (2 * Math.PI) * PAS_W, ile = POLE / (2 * Math.PI) * PAS_W, a = Math.min(ile, PAS_W - od); g.imageSmoothingEnabled = true;
       g.drawImage(pas.cv, od, 0, a, PAS_H, 0, 0, szer * a / ile, wys); if (a < ile) g.drawImage(pas.cv, 0, 0, ile - a, PAS_H, szer * a / ile - 0.5, 0, szer * (1 - a / ile) + 0.5, wys);
     }
     drzewa(g, szer, wys, (az) => naPasie(az, szer), szer / POLE, wys / (EL[1] - EL[0]), (k) => wys - (k - EL[0]) / (EL[1] - EL[0]) * wys, 9, pas);
-    const gr = g.createLinearGradient(0, wys - 18, 0, wys); gr.addColorStop(0, 'rgba(8,10,13,0)'); gr.addColorStop(1, 'rgba(8,10,13,.85)'); g.fillStyle = gr; g.fillRect(0, wys - 18, szer, 18);
+    // Mgła: pas to daleki widok, więc teren rozpływa się w kolorze nieba. Najgęściej nisko, gdzie bliskie stoki malują się grubo i z ostrymi brzegami.
+    const hy = wys - (0 - EL[0]) / (EL[1] - EL[0]) * wys, mgla = g.createLinearGradient(0, 0, 0, wys);
+    mgla.addColorStop(0, `rgba(${mg},.12)`); mgla.addColorStop(Math.max(0.05, hy / wys - 0.12), `rgba(${mg},.3)`); mgla.addColorStop(Math.min(0.95, hy / wys + 0.1), `rgba(${mg},.62)`); mgla.addColorStop(1, `rgba(${mg},.82)`);
+    g.fillStyle = mgla; g.fillRect(0, 0, szer, wys);
+    const dol = g.createLinearGradient(0, wys - 26, 0, wys); dol.addColorStop(0, 'rgba(0,0,0,0)'); dol.addColorStop(1, 'rgba(0,0,0,1)');      // dolny brzeg znika w obrazie gry, bez twardej krawędzi
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = dol; g.fillRect(0, wys - 26, szer, 26); g.globalCompositeOperation = 'source-over';
     g.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center';
-    for (const [k, n] of [[0, 'PÓŁNOC'], [45, 'PN-WSCH.'], [90, 'WSCHÓD'], [135, 'PD-WSCH.'], [180, 'POŁUDNIE'], [-135, 'PD-ZACH.'], [-90, 'ZACHÓD'], [-45, 'PN-ZACH.']]) { const x = naPasie(POLNOC + k * RAD, szer); if (x < 30 || x > szer - 30) continue; g.fillStyle = 'rgba(230,226,214,.75)'; g.fillText(n, x, wys - 5); }
+    for (const [k, n] of [[0, 'PÓŁNOC'], [45, 'PN-WSCH.'], [90, 'WSCHÓD'], [135, 'PD-WSCH.'], [180, 'POŁUDNIE'], [-135, 'PD-ZACH.'], [-90, 'ZACHÓD'], [-45, 'PN-ZACH.']]) { const x = naPasie(POLNOC + k * RAD, szer); if (x < 30 || x > szer - 30) continue; g.fillStyle = 'rgba(230,226,214,.8)'; obrys(g, n, x, wys - 5); }
     g.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
     for (const z of znaki) {                               // za plecami: strzałka przy bliższym brzegu
       const az = Math.atan2(z.y - gracz.y, z.x - gracz.x), x = naPasie(az, szer), d = Math.hypot(z.x - gracz.x, z.y - gracz.y), t = `${z.n} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}`;

@@ -999,7 +999,8 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
             $przy = "wyprawa_id=? AND stan='zywa' AND login IS NOT NULL AND id<>? AND x IS NOT NULL AND ABS(x - ?) <= 16 AND ABS(y - ?) <= 16";
             if ($typ !== 'lot') {
                 if ($p['x'] === null || hypot($nx - $p['x'], $ny - $p['y']) > 400) return false;
-                $q = $db->prepare("SELECT 1 FROM wyprawy_postacie WHERE $przy LIMIT 1");
+                // Blokuje tylko ktoś, kto gra teraz (zapis co 20 s); postać zostawiona na pokładzie przez kogoś, kto wyszedł z gry, nie trzyma statku.
+                $q = $db->prepare("SELECT 1 FROM wyprawy_postacie WHERE $przy AND zapisano_utc > UTC_TIMESTAMP() - INTERVAL 60 SECOND LIMIT 1");
                 $q->execute([$w['id'], $ja, $sx, $sy]);
                 if ($q->fetchColumn()) return false;
             } else {

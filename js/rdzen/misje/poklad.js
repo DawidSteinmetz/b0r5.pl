@@ -19,8 +19,15 @@ globalThis.POKLAD = (() => {
   function zeruj() { s.faza = ''; s.droga = []; s.cel = null; }
   function przerwij() { if (s.faza === 'idzie') { zeruj(); gracz.cel = null; } }
   const RUCH = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+  // Kamera bliżej statku: podejście 1,35×, trap i ładownia 1,9×. Płynnie, a zoom gracza zostaje (mnożnik, nie nadpisanie).
+  let zb = 1;
+  const przyblizenie = () => zb;
+  function zblizaj(dt) {
+    const cel = !K.zywy() ? 1 : wewnatrz() || naTrapie() ? 1.9 : s.faza === 'idzie' || STATEK3D.doKadluba(gracz.x, gracz.y) < 5 ? 1.35 : 1, nz = zb + (cel - zb) * Math.min(1, dt * 1.6);
+    if (Math.abs(nz - zb) < 1e-4) return; widok.cel *= nz / zb; zb = nz;
+  }
   function krok(dt) {
-    const st = K.stan; if (wewnatrz() && !st.panel && !st.orbita && K.zywy() && RUCH.some((k) => klawisze.has(k))) zejdz();      // ruch w środku: wyjście po trapie
+    zblizaj(dt); const st = K.stan; if (wewnatrz() && !st.panel && !st.orbita && K.zywy() && RUCH.some((k) => klawisze.has(k))) zejdz();      // ruch w środku: wyjście po trapie
     if (!s.faza || wewnatrz()) return; if (!K.zywy()) { if (s.faza === 'idzie') zeruj(); return; }
     if (s.faza === 'idzie') {
       if (RUCH.some((k) => klawisze.has(k)) || st.doskok || (gracz.cel && s.cel && gracz.cel !== s.cel)) { zeruj(); return; }      // gracz zmienił zdanie
@@ -40,5 +47,5 @@ globalThis.POKLAD = (() => {
   const warta = (i) => (s.faza === 'schodzi' ? STATEK3D.naSwiat(...[[-18.6, -2.6], [-18.6, 2.6], [-21, 0]][i % 3]) : null);
   // Czy eskorta ma wchodzić za oficerem albo siedzieć w środku.
   const zaMna = () => wewnatrz() || (s.faza === 'wchodzi' && s.f > -11.5);
-  return { s, zaMna, start, wejdz, naPoklad, zejdz, zeruj, przerwij, krok, wys, warta, wewnatrz, naTrapie, zajety, bezpiecznie };
+  return { s, zaMna, start, wejdz, naPoklad, zejdz, zeruj, przerwij, krok, wys, warta, wewnatrz, naTrapie, zajety, bezpiecznie, przyblizenie };
 })();

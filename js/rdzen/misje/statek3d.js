@@ -250,7 +250,15 @@ globalThis.STATEK3D = ZROB_STATEK3D({
       pud(TYL, -4.2, -3.6, 3.4, 1.5, PODLOGA, CIEMNY, GLADKI); pud(TYL, -4.2, -3.6, -1.8, PODLOGA, 5); pud(TYL, -4.2, 1.8, 3.4, PODLOGA, 5);
       const wn = [-7, 0, 3.4], g = 0.02; sciana([[TYL + 0.1, -1.8 + g, PODLOGA], [-4.2, -1.8 + g, PODLOGA], [-4.2, -1.8 + g, 5], [TYL + 0.1, -1.8 + g, 5]], wn, [0.62, 0.44, 0.27], CIEPLE, 0, true); sciana([[TYL + 0.1, 1.8 - g, PODLOGA], [-4.2, 1.8 - g, PODLOGA], [-4.2, 1.8 - g, 5], [TYL + 0.1, 1.8 - g, 5]], wn, [0.62, 0.44, 0.27], CIEPLE, 0, true);
       sciana([[-4.2 - g, -1.8, PODLOGA], [-4.2 - g, 1.8, PODLOGA], [-4.2 - g, 1.8, 5], [-4.2 - g, -1.8, 5]], wn, [0.75, 0.55, 0.34], CIEPLE, 0, true); sciana([[TYL, -1.8, PODLOGA + g], [-4.2, -1.8, PODLOGA + g], [-4.2, 1.8, PODLOGA + g], [TYL, 1.8, PODLOGA + g]], [-7, 0, 9], [0.4, 0.31, 0.22], CIEPLE, 0, false);
-      pud(-5.6, -4.4, -1.6, -0.4, PODLOGA, 3.1, [0.45, 0.42, 0.28], CIEPLE); pud(-5.2, -4.4, 0.5, 1.6, PODLOGA, 2.7, [0.38, 0.4, 0.42], CIEPLE);
+      // Dwa rzędy po 6 foteli wzdłuż burt, przodem do przejścia; między nimi 1,9 m korytarza. Na końcu niska konsola.
+      for (const z of [-1, 1]) for (let i = 0; i < 6; i++) {
+        const f = -9.35 + i * 0.78, w = z * 1.8, o = z * 1.2;
+        pud(f - 0.3, f + 0.3, Math.min(w, o), Math.max(w, o), PODLOGA + 0.42, PODLOGA + 0.52, [0.24, 0.26, 0.3], CIEPLE);                         // siedzisko
+        pud(f - 0.3, f + 0.3, Math.min(w, w - z * 0.12), Math.max(w, w - z * 0.12), PODLOGA + 0.52, PODLOGA + 1.45, [0.34, 0.36, 0.4], CIEPLE);  // oparcie przy burcie
+        pud(f - 0.06, f + 0.06, Math.min(o + z * 0.1, o + z * 0.2), Math.max(o + z * 0.1, o + z * 0.2), PODLOGA, PODLOGA + 0.42, [0.2, 0.2, 0.22], CIEPLE);   // noga
+        pud(f - 0.28, f + 0.28, Math.min(w - z * 0.13, w - z * 0.17), Math.max(w - z * 0.13, w - z * 0.17), PODLOGA + 1.2, PODLOGA + 1.3, [0.75, 0.55, 0.2], CIEPLE);   // pałąk pasów
+      }
+      pud(-4.75, -4.3, -0.9, 0.9, PODLOGA, 2.95, [0.3, 0.32, 0.35], CIEPLE); pud(-4.8, -4.7, -0.7, 0.7, 2.7, 2.9, [0.3, 0.75, 1], BLEKIT);
       for (const s of [-1.98, 1.98]) pud(TYL - 0.16, TYL + 0.1, s - 0.2, s + 0.2, PODLOGA - 0.2, 5.1, JASNY, GLADKI); pud(TYL - 0.2, TYL + 0.1, -2.2, 2.2, 5, 5.35, JASNY, GLADKI); pud(TYL - 0.24, TYL - 0.16, -1.5, 1.5, 5.06, 5.2, [1, 0.72, 0.36], CIEPLE);
       for (const s of [-2.75, 2.65]) { pud(TYL - 0.12, TYL, s - 0.45, s + 0.45, 2.3, 4.3, CIEMNY, KRATA); pud(TYL - 0.2, TYL - 0.05, s - 0.3, s + 0.3, 4.5, 4.75, [1, 0.3, 0.12], BLEKIT); }
       // Wysoka część na stropie ładowni, skośny przód z okienkiem

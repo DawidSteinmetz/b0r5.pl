@@ -382,7 +382,12 @@ globalThis.MISJA = (() => {
   const znaki = () => [{ x: ladownik.x, y: ladownik.y, n: 'statek', kol: '#e0a040', i: 0 }, ...(stan.oboz ? [{ x: stan.oboz.x, y: stan.oboz.y, n: 'obóz', kol: '#ffb050', i: 0 }] : []), ...[...stan.znane.values()].sort((a, b) => odl(a, gracz) - odl(b, gracz)).slice(0, 5).map((z, i) => ({ x: z.x, y: z.y, n: WALKA.KOLORY[z.kolor].nazwa, kol: bar(WALKA.KOLORY[z.kolor].kol), i: i + 1 })), ...stan.zmarli.map((q) => ({ x: q.x, y: q.y, n: 'ciało', kol: '#ff8a70', i: 6 })), ...(stan.punkt ? [{ ...stan.punkt, n: 'cel', kol: '#ffffff', i: 7 }] : [])];
   // Holomapa: scena rysuje mapę, panel obok (ekrany.js) włącza warstwy, kliknięcie stawia cel marszu.
   const naBoku = () => !document.body.classList.contains('waski') || innerHeight < 480, brzegMapy = () => { const p = el('mMapa'); return p && !p.hidden && naBoku() ? p.getBoundingClientRect().width / 2 : 0; }, dolMapy = () => { const p = el('mMapa'); return p && !p.hidden && !naBoku() ? (innerHeight - p.getBoundingClientRect().top) / 2 : 0; }, naMapieStatek = () => EKRANY.warstwy.statek;
-  function naMape(x, y) { stan.punkt = { x, y }; }
+  // Klik na holomapie przyciąga się do najbliższego znanego złoża (albo statku, obozu) w promieniu ~26 px, żeby nie celować na oko
+  function naMape(x, y) {
+    const tol = 26 * MK / (3 * mapa.zoom); let best = null, bd = tol;
+    for (const z of [...stan.znane.values(), ...znaki()]) { const d = Math.hypot(zawinDx(z.x - x), z.y - y); if (d < bd) { bd = d; best = z; } }
+    stan.punkt = best ? { x: best.x, y: best.y } : { x, y };
+  }
   function naMapie(znacznik) { const w = EKRANY.warstwy; if (w.kompani) for (const q of ESKORTA.ludzie) znacznik(q.x, q.y, '#b6efb4', mapa.zoom > 3 ? q.imie : ''); if (w.groza) for (const q of [...STWORZENIA.D.grupy.values()]) if (q.gat.kl === 'drapieznik' && q.lista.some((m) => m.al > 0.3 || q.widziana)) { q.widziana = true; znacznik(q.lista[0].x, q.lista[0].y, '#e2473a', q.gat.nazwa.toUpperCase(), 'romb'); }
     if (w.kr) for (const z of stan.znane.values()) znacznik(z.x, z.y, bar(WALKA.KOLORY[z.kolor].kol), `${WALKA.KOLORY[z.kolor].nazwa} ×${z.ile}`.toUpperCase(), 'romb'); if (w.ciala) for (const q of stan.zmarli) znacznik(q.x, q.y, '#ff8a70', 'CIAŁO', 'romb'); if (w.cel && stan.punkt) znacznik(stan.punkt.x, stan.punkt.y, '#fff', 'CEL', 'romb'); }
   const ok = (d) => (maKr('lornetka', 'zolty') ? `${d < 10000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}` : d < 300 ? 'blisko' : d < 2000 ? 'ok. ' + Math.round(d / 100) * 100 + ' m' : 'ok. ' + (d < 20000 ? Math.round(d / 1000) : Math.round(d / 10000) * 10) + ' km');
@@ -506,7 +511,7 @@ globalThis.MISJA = (() => {
       if (/^[+=-]$/.test(k)) { stop(e); (HORYZONT.lor.wl ? HORYZONT.przybliz : LOT.l.wl ? LOT.zoom : zoom)(k === '-' ? 1 / 1.2 : 1.2); }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) stan.podchodzi = false;      // w lornetce te klawisze obracają wzrok
     }, true);
-    const zoom = (r) => { widok.tempo = 6; widok.cel = ogran(widok.cel * r, Q0 * 0.85, Q_MAX); };
+    const zoom = (r) => { widok.tempo = 6; widok.cel = ogran(widok.cel * r, Q0 * 0.85, qMaxTeraz()); };
     addEventListener('wheel', (e) => { if (mapa.otwarta || e.target !== cv) return; e.preventDefault(); stop(e); if (HORYZONT.lor.wl) { HORYZONT.przybliz(e.deltaY < 0 ? 1.2 : 1 / 1.2); return; } if (LOT.l.wl) { LOT.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); return; } zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { capture: true, passive: false });
     const palce = new Map(); let rozstaw = 0;                // dwa palce na ekranie: przybliżanie zamiast marszu
     addEventListener('pointerdown', (e) => {

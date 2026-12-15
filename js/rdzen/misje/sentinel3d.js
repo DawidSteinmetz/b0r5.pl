@@ -1,12 +1,12 @@
 // Prom desantowy klasy Sentinel w pełnym 3D (Desant, ?konsola=1): ten sam silnik co statek kuriera wypraw (ZROB_STATEK3D w statek3d.js),
-// więc ma ten sam shader, cień, kolizje kadłuba, drogę do rampy i wysokość stopy na rampie. Około 32 m długości: ładownia na 75 ludzi
+// więc ma ten sam shader, cień, kolizje kadłuba, drogę do rampy i wysokość stopy na rampie. Około 52 m długości (SKALA 1,6): ładownia 26 × 8 m, ławy na 76 miejsc dla 75 ludzi
 // (ławy pod burtami) i 6 śmigaczy (rzędem na środku), rampa z tyłu na szerokość dwóch szeregów, kabina z przodu, dwie gondole silników,
 // wysoka płetwa i dwa skrzydła dolne, które w locie są rozłożone w dół, a na postoju złożone do góry (część 6 i 7, zawias wzdłuż f).
 // Kurs stały jak w dotychczasowym Desancie (PROM_KAT): nos w lewo-dół ekranu, rampa ku kamerze z prawej.
 globalThis.SENTINEL3D = (() => {
   const TYL = -11, PODLOGA = 1.8, BIODRO = 2.0, PRZOD = 5, SC = 2.6, SZ = 3.6;      // SC: wewnętrzna ściana ładowni, SZ: burta
   return ZROB_STATEK3D({
-    SKALA: 1.25, PODLOGA, TYL, DRZWI: 4.1, TRAP: 6.2, WNETRZE: -4.5, STOPA: -16.9, BIODRO,
+    SKALA: 1.6, PODLOGA, TYL, DRZWI: 4.1, TRAP: 6.2, WNETRZE: -4.5, STOPA: -16.9, BIODRO,
     NOGI: [[10, -2.2], [10, 2.2], [-8.5, -3], [-8.5, 3]],
     OBRYS: [[TYL, 14.2, -3.8, 3.8], [-12.4, 4.5, -6.3, -3.2], [-12.4, 4.5, 3.2, 6.3], [-16.4, TYL, -2.6, 2.6]],
     NAROZNIKI: [[15.6, 4.6], [15.6, -4.6], [5.6, 7.5], [5.6, -7.5], [-13.6, 7.5], [-13.6, -7.5], [-17.6, 3.6], [-17.6, -3.6]],

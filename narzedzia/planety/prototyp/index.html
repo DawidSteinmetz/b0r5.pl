@@ -1251,7 +1251,7 @@ function rysujSentinel(g, sx, sy) {
   g.restore();
 }
 // Kadłub Sentinela jako koła dla szukania drogi (obozy().bryly): oś kadłuba, gondole i rampa.
-const brylyPromu = () => !sentinel3d() ? [[ladownik.x, ladownik.y, R_PROM]] : [...[-9.5, -5.5, -1.5, 2.5, 6.5, 10.5, 13].map((f) => [...SENTINEL3D.naSwiat(f, 0), 4.9]), ...[-10, -5.5, -1, 3.5].flatMap((f) => [-4.7, 4.7].map((s) => [...SENTINEL3D.naSwiat(f, s), 2.1])), [...SENTINEL3D.naSwiat(-14, 0), 3.2]];
+const brylyPromu = () => !sentinel3d() ? [[ladownik.x, ladownik.y, R_PROM]] : [...[-9.5, -5.5, -1.5, 2.5, 6.5, 10.5, 13].map((f) => [...SENTINEL3D.naSwiat(f, 0), 3.92 * SENTINEL3D.SKALA]), ...[-10, -5.5, -1, 3.5].flatMap((f) => [-4.7, 4.7].map((s) => [...SENTINEL3D.naSwiat(f, s), 1.68 * SENTINEL3D.SKALA])), [...SENTINEL3D.naSwiat(-14, 0), 2.56 * SENTINEL3D.SKALA]];
 function rysujProm(g, sx, sy) {
   if (sentinel3d()) { rysujSentinel(g, sx, sy); return; }
   const c = Math.cos(PROM_KAT_2D), s = Math.sin(PROM_KAT_2D), k = PROM_K;
@@ -1387,6 +1387,10 @@ function promNaSwiat(f, b) { const c = Math.cos(PROM_KAT), s = Math.sin(PROM_KAT
 // świata z prędkością na każdym odcinku i jednym postojem (czeka na swoją kolej przed rampą). Położenie wynika wprost z czasu,
 // więc konsola odtwarza wysiadkę i wsiadkę od dowolnej chwili czasu serwera.
 const V_RAMPA = 3.2, V_SZYK = 3.8, V_SKUTER_RAMPA = 4, V_SKUTER = 9, ODSTEP_RAMPA = 1.15, ODSTEP_SKUTER = 2.5, SZEREG_S = 0.9, GLAB = 3.5;
+// Ławy pod burtami ładowni (sentinel3d.js): od f = LAWA_F[0] do LAWA_F[1] w układzie promu, miejsce co MIEJSCE_LAWA m, po stronie ±LAWA_S.
+// Piechota siedzi na nich w locie: szereg lewy na lewej ławie, prawy na prawej; pierwszy w szeregu najbliżej rampy.
+const LAWA_F = [-9.8, 4.7], LAWA_S = 2.15, MIEJSCE_LAWA = 0.6;
+const miejsceNaLawie = (k, j, odPrzodu) => { const d = (k + 0.5) * MIEJSCE_LAWA / S3().SKALA; return [Math.max(LAWA_F[0] + 0.2, Math.min(LAWA_F[1] - 0.2, odPrzodu ? LAWA_F[1] - d : LAWA_F[0] + d)), (j ? 1 : -1) * LAWA_S]; };
 const S3 = () => SENTINEL3D;
 const naPromie = (f, s) => S3().naSwiat(f, s);
 function kolejka(pkt, v, s, stop) {                    // stop: { i, t } czeka w punkcie i do chwili t
@@ -1439,8 +1443,9 @@ function desantStart(zeSrodka) {
   const ostatni = sk.length ? koniecRampy(sk[sk.length - 1].kol, 1) : T0, pp = zolnierze.filter((z) => !z.sm).sort((a, b) => daleko(a) - daleko(b)), szereg = [[], []];
   for (let i = 0; i < pp.length; i += 2) { const para = pp.slice(i, i + 2).sort((a, b) => S.naStatek(...a.cel)[1] - S.naStatek(...b.cel)[1]); para.forEach((z, j) => szereg[para.length < 2 ? (szereg[0].length <= szereg[1].length ? 0 : 1) : j].push(z)); }
   szereg.forEach((l, j) => l.forEach((z, k) => {      // szeregi: każdy przesuwa się razem z poprzednikiem, w stałym odstępie
-    const s = (j ? 1 : -1) * SZEREG_S, f0 = S.TYL + (0.6 + k * ODSTEP_RAMPA) / S.SKALA, start = ostatni + Math.max(0, f0 - GLAB) * S.SKALA / V_RAMPA;
-    z.kol = kolejka([naPromie(Math.min(GLAB, f0), s), zawias(s), stopa(s), zaStopa(s), z.cel], [V_RAMPA, V_RAMPA, V_RAMPA, V_SZYK], start);
+    // z ławy: krok w bok do szeregu, wzdłuż ładowni do rampy; wyjście zgrane tak, żeby zawias mijali co ODSTEP_RAMPA
+    const s = (j ? 1 : -1) * SZEREG_S, [fl, sl] = miejsceNaLawie(k, j, false), droga = (Math.abs(sl - s) + fl - S.TYL) * S.SKALA, start = Math.max(T0 + k * ODSTEP_RAMPA / V_RAMPA, ostatni + (0.6 + k * ODSTEP_RAMPA - droga) / V_RAMPA);
+    z.kol = kolejka([naPromie(fl, sl), naPromie(fl, s), zawias(s), stopa(s), zaStopa(s), z.cel], [V_RAMPA, V_RAMPA, V_RAMPA, V_RAMPA, V_SZYK], start);
   }));
   T_KONIEC = Math.max(...zolnierze.map((z) => koniecKolejki(z.kol))) + 0.8;
   if (!zeSrodka) { const c = naPromie(-6, 0); kamera.x = c[0]; kamera.y = c[1]; }
@@ -1460,11 +1465,11 @@ function wsiadkaStart(odT) {
   // a wtedy wszyscy przed nim idą już z tą samą prędkością, więc odstęp się nie zmienia i nikt nie wchodzi na rampę z boku.
   const S = S3(), k0 = (z) => (z.sm && z.jazda ? [z.sm.x, z.sm.y] : [z.x, z.y]), miejsce = (k, s, odst) => [S.STOPA - (1.6 + k * odst) / S.SKALA, s];
   const doMiejsca = (z, m) => { const [x, y] = k0(z); return [[x, y], ...S.droga(x, y, m)]; }, czasDrogi = (p, v) => p.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]) / v, 0);
-  const wSzeregu = (lista, s, odst, v, vRampa, glab0, start) => {         // lista: [{ z, t }] po kolei; zwraca chwilę, w której ostatni mija stopę rampy
+  const wSzeregu = (lista, s, odst, v, vRampa, glab0, start, lawa) => {         // lista: [{ z, t }] po kolei; zwraca chwilę, w której ostatni mija stopę rampy; lawa: 0 lub 1, piechota siada na ławie po tej stronie (najpierw przy kabinie)
     let m = start, koniec = start;
     lista.forEach((q, k) => {
-      const d = doMiejsca(q.z, miejsce(k, s, odst)); m = Math.max(m, czasDrogi(d, v)); const f1 = Math.max(S.TYL + 0.6 / S.SKALA, glab0 - k * odst / S.SKALA);
-      q.z.kol = kolejka([...d, naPromie(S.STOPA, s), naPromie(S.TYL, s), naPromie(f1, s)], [...d.slice(1).map(() => v), vRampa, vRampa, vRampa], 0, { i: d.length - 1, t: m });
+      const d = doMiejsca(q.z, miejsce(k, s, odst)); m = Math.max(m, czasDrogi(d, v)); const ml = lawa === undefined ? null : miejsceNaLawie(k, lawa, true), f1 = ml ? ml[0] : Math.max(S.TYL + 0.6 / S.SKALA, glab0 - k * odst / S.SKALA);
+      q.z.kol = kolejka([...d, naPromie(S.STOPA, s), naPromie(S.TYL, s), naPromie(f1, s), ...(ml ? [naPromie(...ml)] : [])], [...d.slice(1).map(() => v), vRampa, vRampa, vRampa, ...(ml ? [vRampa] : [])], 0, { i: d.length - 1, t: m });
       koniec = m + (1.6 + k * odst) / vRampa;
     });
     return koniec;
@@ -1475,7 +1480,7 @@ function wsiadkaStart(odT) {
   const piesi = zolnierze.filter((z) => !(z.sm && z.jazda)), szereg = [[], []];
   const dz = piesi.map((z) => ({ z, s: S.naStatek(...k0(z))[1] < 0 ? 0 : 1, t: doRampy(z) })).sort((a, b) => a.t - b.t);
   for (const q of dz) { if (szereg[q.s].length > szereg[1 - q.s].length + 3) q.s = 1 - q.s; szereg[q.s].push(q); }
-  szereg.forEach((l, j) => wSzeregu(l, (j ? 1 : -1) * SZEREG_S, ODSTEP_RAMPA, V_SZYK, V_RAMPA, GLAB, wolna));
+  szereg.forEach((l, j) => wSzeregu(l, (j ? 1 : -1) * SZEREG_S, ODSTEP_RAMPA, V_SZYK, V_RAMPA, GLAB, wolna, j));
   T_KONIEC = Math.max(...zolnierze.map((z) => koniecKolejki(z.kol))) + 1;
   Object.assign(document.getElementById('pomin'), { hidden: false, textContent: 'Pomiń wsiadanie (spacja)' });
   komunikat(`Oddział wsiada do Sentinela: najpierw śmigacze, potem piechota dwoma szeregami.`);
@@ -1494,7 +1499,7 @@ function desantKrok(dt) {
   for (const o of zolnierze) {
     if (!o.kol) continue;
     const p = naKolejce(o.kol, t), f = (o.x = p.x, o.y = p.y, wPromie(o));
-    o.widoczny = f === null || f < (sentinel3d() ? GLAB - 0.2 : S3().TYL + 0.5);
+    o.widoczny = f === null || (sentinel3d() ? promStan.rampa > 0.6 && promStan.lot < 0.5 : f < S3().TYL + 0.5);      // przy otwartej rampie widać siedzących na ławach
     if (o.sm && o.jazda) {
       const sm = o.sm; sm.x = p.x; sm.y = p.y; sm.h = (o.hT ?? Math.max(0, wysokosc(p.x, p.y))) + 0.9;
       const cel = p.rusza || Math.hypot(p.dx, p.dy) > 0.1 ? Math.atan2(p.dy, p.dx) : PROM_KAT + Math.PI; let a = (p.rusza ? cel : wsiadka ? cel : PROM_KAT + Math.PI) - sm.kat; a = Math.atan2(Math.sin(a), Math.cos(a)); sm.kat += a * Math.min(1, dt * (p.rusza ? 6 : 3));
@@ -1751,7 +1756,9 @@ function planDane(p, pkt) {                            // dane do narady: długo
 }
 
 // ----- Wydanie rozkazu -----
-const przyRampie = () => promNaSwiat(-20, 0);
+// Punkt m metrów za stopą rampy (Sentinel 3D), a przy płaskim promie dawne miejsce f w jego układzie.
+const zaRampa = (m, f) => (sentinel3d() ? S3().naSwiat(S3().STOPA - m / S3().SKALA, 0) : promNaSwiat(f, 0));
+const przyRampie = () => zaRampa(7, -20);
 function punktZbiorki() {                              // środek grupy, a po kordonie wokół statku: rampa
   return wolnyPunkt(od.sx, od.sy);
 }
@@ -1941,7 +1948,7 @@ function koniecRozkazu(tekst, trzyma) {
 // Sektory są obrócone tak, żeby suma dróg była najmniejsza. Dowodzenie zostaje w środku (przy promie: koło rampy).
 function rozstaw(cx, cy, r) {
   ustawObrys(czlonkowie().filter((z) => z.dr < DRUZYN), koloObrys(cx, cy, r));
-  const [rx, ry] = r === R_KORDON && Math.hypot(cx - ladownik.x, cy - ladownik.y) < 1 ? promNaSwiat(-14, 0) : [cx, cy];
+  const [rx, ry] = r === R_KORDON && Math.hypot(cx - ladownik.x, cy - ladownik.y) < 1 ? zaRampa(1, -14) : [cx, cy];
   ustawDowodzenie(rx, ry, cx, cy);
 }
 function ustawDowodzenie(rx, ry, cx, cy) {             // 3 osoby w środku; (cx, cy): środek szyku
@@ -2502,7 +2509,7 @@ function oddzialKrok() {
       od.faza = 'trzyma'; if (s) meldunek(znakZ(s), r.rodzaj === 'analiza' ? (konsola.desant.oddzial?.baza?.gotowa ? 'Obszar przebadany. Wszyscy w bazie, pilnujemy nadajnika.' : 'Obszar przebadany. Wszyscy pod promem, trzymamy pozycje.') : `${n ? n.n : 'Pozycje'}: trzymamy.`, s);
     } else {
       oddzialRozstaw(e.x, e.y); od.faza = 'czeka';
-      konsola.oboz = obokPromu(e.x, e.y) ? promNaSwiat(-24, 0) : wolnyPunkt(e.x, e.y);
+      konsola.oboz = obokPromu(e.x, e.y) ? zaRampa(12, -24) : wolnyPunkt(e.x, e.y);
       const b = konsola.desant.oddzial?.baza;
       if (s) meldunek(znakZ(s), b?.gotowa && Math.hypot(b.x - e.x, b.y - e.y) < 60 ? 'Obóz przy bazie, nadajnik nadaje. Patrol w terenie, czekamy na rozkazy.' : 'Rozbijamy obóz. Patrol w terenie, czekamy na rozkazy.', s);
     }
@@ -3297,7 +3304,7 @@ function nocNaEkranie(kx, ky, n) {
     swiatlo(smig.x, smig.y, smig.h, 9, 0.9); swiatlo(smig.x + kx2 * 16, smig.y + ky2 * 16, wysokosc(smig.x + kx2 * 16, smig.y + ky2 * 16), 14, 0.85);
   } else swiatlo(gracz.x, gracz.y, wysokosc(gracz.x, gracz.y), 11, 0.95);
   if (ladownik && !ladownik.wlocie) swiatlo(ladownik.x, ladownik.y, ladownik.h, 24, 0.9);
-  if (sentinel3d() && promStan.rampa > 0.4 && promStan.lot < 1) for (const [f, s, dh, r, m] of [[-14.5, 0, 0.6, 12, 0.75], [-9, 0, 3, 7, 0.9]]) swiatlo(...SENTINEL3D.naSwiat(f, s), ladownik.h + dh, r, m);      // otwarta ładownia Sentinela
+  if (sentinel3d() && promStan.rampa > 0.4 && promStan.lot < 1) for (const [f, s, dh, r, m] of [[-14.5, 0, 0.6, 9.6, 0.75], [-9, 0, 2.4, 5.6, 0.9], [-1, 0, 2.4, 5.6, 0.8]]) swiatlo(...SENTINEL3D.naSwiat(f, s), ladownik.h + dh * SENTINEL3D.SKALA, r * SENTINEL3D.SKALA, m);      // otwarta ładownia Sentinela
   { const bz = bazaTeraz(); if (bz) { swiatlo(bz.x, bz.y, wysokosc(bz.x, bz.y), 8 + 8 * bz.f, 0.9); for (const e of obozy().el) if (e.t === 'iglo') swiatlo(e.x + 3, e.y + 3, e.h, 8, 0.75); } }   // reflektory bazy
   for (const e of obozy().el) if (e.t === 'lampa') swiatlo(e.x, e.y, e.h, 16, 0.8);       // lampy obozów
   for (const z of zolnierze) if (z.widoczny && !z.lokalny && !z.wNamiocie) { const [x, y] = pozycjaZ(z); swiatlo(x, y, wysokosc(x, y), z.jazda && z.sm ? 8 : 6, 0.75); }

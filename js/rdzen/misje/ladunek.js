@@ -24,6 +24,12 @@ globalThis.LADUNEK = (() => {
     }
     return ile;
   }
+  // Same łupy (skóry i płyty, bez kryształów), np. gdy oskórowane zwierzę, a nie masz plecaka. Zwraca, ile sztuk poszło.
+  function lupy() {
+    const p = stan().postac, W = { skoraD: SPRZET.WAGI.skoraD, skoraR: SPRZET.WAGI.skoraR, plyty: SPRZET.WAGI.plyty }; let ile = 0;
+    for (const z of obecni()) { const c = nosi(z); let w = wolne(c), n = 0; for (const k of Object.keys(W)) while (p[k] > 0 && w >= W[k]) { p[k]--; c[k]++; w -= W[k]; n++; } if (n) { ile += n; GOSPODARZ.zdarzenie('przekaz', { k: z.id || 0, r: 0, l: 1, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); } }
+    return ile;
+  }
   function odbierz() {
     const p = stan().postac; let ile = 0;
     for (const z of obecni()) { const c = nosi(z); if (torbaPusta(c) && !c.medpakiety) continue; ile += c.krysztaly.length; p.krysztaly.push(...c.krysztaly.splice(0)); for (const k of TORBA) { ile += c[k]; p[k] += c[k]; c[k] = 0; } GOSPODARZ.zdarzenie('odbierz', { k: z.id || 0, r: 0, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); }
@@ -37,5 +43,5 @@ globalThis.LADUNEK = (() => {
     const p = stan().postac, z = obecni().find((w) => nosi(w).rzeczy.some((q) => q.r === r)); if (!z) return false; const l = nosi(z).rzeczy, i = l.findIndex((q) => q.r === r); if (!SPRZET.zmiesci(p, l[i])) return false;
     p.rzeczy.push(...l.splice(i, 1)); GOSPODARZ.zdarzenie('odbierz', { k: z.id || 0, r, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); return true;
   }
-  return { nosi, obecni, mam, torbaPusta, pusty, rozmiar, oddaj, odbierz, rzecz, wez };
+  return { nosi, obecni, mam, torbaPusta, pusty, rozmiar, oddaj, lupy, odbierz, rzecz, wez };
 })();

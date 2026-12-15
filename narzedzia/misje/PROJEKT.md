@@ -494,3 +494,9 @@ Układ ekranów z rzeczami (szafka, ładowarka, sejf, stół, ekwipunek w tereni
 - Karta gracza z konsoli MG jest ważniejsza od kopii na wyprawie: przy każdym wejściu na wyprawę serwer bierze to, co jest teraz w karcie konta
   (`wyprawa_karta_odswiez`), z limitami dla kart MG (cechy do 7, umiejętności do 5, do 80 talentów, do 10 specjalizacji). Postać z kreatora,
   gdy konto nie ma karty w konsoli, zostaje bez zmian. Zmiana MG działa od następnego wejścia (odświeżenia strony).
+
+### 24e. Skanery, moduł przesyłu danych, skóry bez plecaka
+
+- Na statku jest 12 skanerów (po jednym na osobę) i 6 modułów przesyłu danych (0,3 kg). Trwające wyprawy dostają je z SQL 084.
+- Moduł przesyłu danych: gdy nosisz go przy sobie, Holomapa pokazuje „Prześlij mapę” z imionami innych graczy. Paczka zawiera pamięć mapy (odkryte, przeskanowane, spod chmur) i znane złoża. Czeka na serwerze (plik tymczasowy, najwyżej 3 na osobę). Dociera do odbiorcy przy jego najbliższym zapisie, jeśli on też ma moduł przy sobie. Przy odbiorze mapy się scalają: nic nie znika, wygrywa lepsza wiedza.
+- Gdy skórujesz zwierzę bez plecaka na plecach, skóry i płyty od razu bierze eskorta stojąca obok (zdarzenie „przekaz” z l: 1, bez kryształów). Bez eskorty łup trafia do zdjętego plecaka i gra o tym mówi.

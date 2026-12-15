@@ -23,12 +23,12 @@ globalThis.ZAPIS = (() => {
   function energieDoKolejki() { if (!s.energie.size) return; s.kolejka.push([++s.nr, 'energia', { e: [...s.energie.values()].map((m) => [m.r, Math.round(m.e * 1000) / 1000]) }]); s.energie.clear(); }
   function energia(m) { if (wlaczony()) s.energie.set(m.r, m); }
   function zdarzenie(typ, dane = {}) { if (!wlaczony()) return; energieDoKolejki(); s.kolejka.push([++s.nr, typ, dane]); zaraz(ZARAZ_MS); }
-  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, ...(MISJA.stan.orbita ? { orb: 1 } : {}), zdarzenia: s.kolejka.slice(0, 100), slad: slad(performance.now()) });
+  const cialo = () => ({ postac: s.postac, zeton: s.zeton, w: s.w, x: LOT.l.wl ? LOT.l.dom[0] : gracz.x, y: LOT.l.wl ? LOT.l.dom[1] : gracz.y, rany: MISJA.stan.postac?.rany || 0, pelny: s.pelny ? 1 : 0, ...(MISJA.stan.orbita ? { orb: 1 } : {}), zdarzenia: s.kolejka.slice(0, 100), slad: slad(performance.now()), ...(s.dane ? { dane: s.dane } : {}) });
   const odcisk = () => `${Math.round(gracz.x / 3)},${Math.round(gracz.y / 3)},${MISJA.stan.postac?.rany}`;
   async function wyslij() {
     if (!wlaczony() || s.leci) return; s.leci = true; let za = coIle();
     try {
-      const o = odcisk(), wyslane = s.ostWys = performance.now(), d = await pytaj('wyprawa_zapis', cialo()); s.ost = o; s.probki = s.probki.filter((p) => p[0] > wyslane - 1); if (d.gracze) MISJA.przyjmijGraczy(d.gracze); s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
+      const o = odcisk(), wyslane = s.ostWys = performance.now(), dane = s.dane, d = await pytaj('wyprawa_zapis', cialo()); if (dane && s.dane === dane) { s.dane = null; MISJA.daneWyslane(d.dane_ok); } if (d.dane) MISJA.przyjmijDane(d.dane); s.ost = o; s.probki = s.probki.filter((p) => p[0] > wyslane - 1); if (d.gracze) MISJA.przyjmijGraczy(d.gracze); s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
       if (d.odrzucone) { s.pelny = true; console.warn('Serwer pominął zdarzenia:', d.odrzucone); }
       const czysto = !s.kolejka.length && !s.energie.size;      // w drodze nic nie zostało, więc stan z serwera jest najnowszy
       if (d.miejsce && czysto && !LOT.l.wl) MISJA.przenies(...d.miejsce);
@@ -47,5 +47,6 @@ globalThis.ZAPIS = (() => {
   }
   async function wejscie(id) { s.id = id; return pytaj('wyprawa_wejscie', { id }); }
   addEventListener('pagehide', () => { if (wlaczony()) { energieDoKolejki(); if (s.kolejka.length || odcisk() !== s.ost) pytaj('wyprawa_zapis', cialo(), true).catch(() => {}); } });
-  return { s, pytaj, zdarzenie, energia, oproznij, przyjmij, wejscie };
+  function wyslijDane(p) { if (!wlaczony()) return false; s.dane = p; zaraz(ZARAZ_MS); return true; }      // paczka danych mapy dla innego gracza (moduł przesyłu danych)
+  return { s, pytaj, zdarzenie, energia, oproznij, przyjmij, wejscie, wyslijDane };
 })();

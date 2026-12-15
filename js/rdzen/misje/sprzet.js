@@ -8,10 +8,11 @@ globalThis.SPRZET = (() => {
     karabin_blastech: { nazwa: 'Karabin BlasTech', waga: 3.5, sloty: 3, mag: 'mag_karabin_blastech', rodzaj: 'bron' }, wibronoz: { nazwa: 'Wibronóż', waga: 0.5, sloty: 1, rodzaj: 'bron' },
     lornetka: { nazwa: 'Lornetka', waga: 1, sloty: 1, mag: 'mag_pistolet', rodzaj: 'lornetka' }, skaner: { nazwa: 'Skaner', waga: 1, sloty: 1, mag: 'mag_pistolet', rodzaj: 'skaner' },
     wydobywak: { nazwa: 'Narzędzie do wydobycia', waga: 2.5, sloty: 1, mag: 'mag_pistolet', rodzaj: 'wydobywak' }, ladowarka_sloneczna: { nazwa: 'Ładowarka słoneczna', waga: 2, sloty: 0, mag: 'mag_', rodzaj: 'ladowarka' },
+    modul_danych: { nazwa: 'Moduł przesyłu danych', waga: 0.3, sloty: 0, rodzaj: 'dane' },
     mag_pistolet_blastech: { nazwa: 'Magazynek pistoletowy BlasTech', waga: 0.2, poj: 20, h: 1 }, mag_pistolet_sorosuub: { nazwa: 'Magazynek pistoletowy SoroSuub', waga: 0.2, poj: 16, h: 1 }, mag_karabin_blastech: { nazwa: 'Magazynek karabinowy BlasTech', waga: 0.5, poj: 30, h: 2 },
     ...UBIOR.RZECZY,                                        // części ubioru: ubior.js
   };
-  const SZAFKI = [['pistolet_blastech', 6, 3], ['pistolet_sorosuub', 6, 3], ['karabin_blastech', 2, 2], ['wibronoz', 12, 0], ['lornetka', 4, 0], ['skaner', 3, 0], ['wydobywak', 2, 0], ['ladowarka_sloneczna', 1, 0]];
+  const SZAFKI = [['pistolet_blastech', 6, 3], ['pistolet_sorosuub', 6, 3], ['karabin_blastech', 2, 2], ['wibronoz', 12, 0], ['lornetka', 4, 0], ['skaner', 12, 0], ['wydobywak', 2, 0], ['ladowarka_sloneczna', 1, 0], ['modul_danych', 6, 0]];
   const WAGI = { krysztal: 0.3, skoraD: 1.5, skoraR: 1.5, plyty: 1, medpakiety: 0.5 }, STOJAK = 6, LEKKO = 15, SLONCE_H = 4;
   const opis = (q) => RZECZY[q.t], czyMag = (q) => !!opis(q).poj;
 

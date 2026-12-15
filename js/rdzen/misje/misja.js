@@ -206,7 +206,11 @@ globalThis.MISJA = (() => {
     const p = stan.postac, w = WALKA.rzut(p.cechy.spryt, p.um.przetrwanie || 0, 1, maKr('wydobywak', 'zielony') ? 1 : 0, 0, los); let co = '', plyta = 0; m.zabrane = true;
     if (w.s > 0) { co = m.gat.kl === 'drapieznik' ? 'skoraD' : 'skoraR'; p[co]++; napis(m, m.gat.skora, [230, 210, 160], 14); zapis(`Zdobycz: ${m.gat.skora}.`, 'dobre'); } else zapis('Skóra zniszczona przy zdejmowaniu.');
     if (m.gat.kl === 'drapieznik' && (w.p > 0 || los() < 0.3)) { plyta = 1; p.plyty++; napis(m, 'płyta kostna', [230, 230, 220], 14); zapis('Zdobycz: płyta kostna.', 'dobre'); }
-    if (co || plyta) ZAPIS.zdarzenie('skora', { co, plyta }); ciezar();
+    if (co || plyta) ZAPIS.zdarzenie('skora', { co, plyta });
+    if ((co || plyta) && p.zdjety) {                       // bez plecaka na plecach łupy bierze eskorta (inaczej trafiłyby do zdjętego plecaka)
+      const n = LADUNEK.mam() ? LADUNEK.lupy() : 0; zapis(n ? 'Nie masz plecaka: skórę niesie eskorta.' : `Nie masz plecaka, a eskorty nie ma obok: łup trafia do plecaka, który leży ${p.zdjety === 'statek' ? 'na statku' : 'tam, gdzie go zdjąłeś'}.`, n ? 'dobre' : 'zle');
+    }
+    ciezar();
   }
   // Wydobycie: narzędziem szybko, cicho i na Intelekt. Gołymi rękami długo, głośno i na Krzepę, a rdzeń wychodzi najwyżej jako kryształ.
   function gornik() {
@@ -674,6 +678,27 @@ globalThis.MISJA = (() => {
     const nowa = d.postac.mx === undefined; wejdz(osoba(d.postac), d.postac.mx, d.postac.my); if (stan.orbita) { naOrbicie(); return; } if (stan.postac.rany >= prog()) stan.postac.rany = prog() - 1; if (Math.hypot(gracz.x - stan.baza[0], gracz.y - stan.baza[1]) > 1500) mapaReset(gracz.x, gracz.y); if (!nowa && (maOboz() ? daleko() : odl(ladownik, gracz) > 1500 && Math.hypot(ladownik.x - stan.baza[0], ladownik.y - stan.baza[1]) > 5)) rozbijOboz(); if (nowa) prom();
     mow(nowa ? `${stan.postac.imie}, witaj na pokładzie. Weź z szafek, co trzeba, i po kryształy.` : 'Wracamy do pracy. Wszystko jest tak, jak zostało.'); zapis(WSTEP);
   }
+  // ---------- Moduł przesyłu danych: odkryta mapa i znane złoża dla innego gracza (PROJEKT.md 24e) ----------
+  const maModul = () => !!stan.postac?.rzeczy.some((q) => q.t === 'modul_danych');
+  function kafleRLE() {                                    // pamięć mapy: [kafel i, kafel j, [wartość, ile, wartość, ile…]]
+    const l = []; for (const t of mapa.kafle.values()) { const r = [], z = t.znane; let v = z[0], n = 0; for (let i = 0; i < z.length; i++) { if (z[i] === v) n++; else { r.push(v, n); v = z[i]; n = 1; } } r.push(v, n); if (r.length > 2 || v) l.push([t.ti, t.tj, r]); }
+    return l;
+  }
+  function wyslijMape(id) {
+    const o = (stan.inni || []).find((q) => q.id === id); if (!o || !maModul() || !stan.wyprawa) return;
+    if (ZAPIS.wyslijDane({ do: id, p: { z: [...stan.znane.keys()].slice(-300), k: kafleRLE() } })) zapis(`Wysyłam mapę do: ${o.imie}…`);
+  }
+  function daneWyslane(ok) { zapis(ok ? 'Mapa wysłana. Odbiorca dostanie ją, gdy będzie miał przy sobie moduł danych.' : 'Nie udało się wysłać mapy.', ok ? 'dobre' : 'zle'); }
+  function przyjmijDane(l) {                               // scala po kafelku na klatkę, żeby gra się nie zacięła
+    for (const { od, p } of l) {
+      let zl = 0; for (const kl of p?.z || []) { const z = /^(pierwsze|-?\d+,-?\d+)$/.test(kl) && !stan.znane.has(kl) && zlozePoKluczu(kl); if (z && z.ile > 0) { stan.znane.set(kl, z); zl++; } } if (zl) notuj();
+      const kafle = (p?.k || []).filter((q) => Array.isArray(q) && Array.isArray(q[2])), byl = mapa.odkryte;
+      const krok = () => { const q = kafle.shift(); if (!q) { zapis(`${od} przesyła mapę: ${((mapa.odkryte - byl) * MK * MK / 1e6).toFixed(2).replace(".", ",")} km² nowego terenu${zl ? `, złóż: ${zl}` : ''}.`, 'dobre'); return; }
+        const [ti, tj, r] = q; let i = 0; for (let k = 0; k + 1 < r.length; k += 2) { const v = r[k] | 0, n = r[k + 1] | 0; if (v >= 1 && v <= 3) for (let m = 0; m < n; m++) { const c = i + m, ci = ti * KR + (c % KR), cj = tj * KR + Math.floor(c / KR); if (znaneW(ci, cj) < v) oznacz(ci, cj, v); } i += n; if (i >= KR * KR) break; }
+        requestAnimationFrame(krok); };
+      krok();
+    }
+  }
   const jedenZ = (l) => l[hash(S + 762, 0, 0) % l.length];
-  return { stan, przyjmijGraczy, graczBlisko, eskortaProbka, dowodzenie, przydziel, mianuj, przenies, cienStatku: () => STATEK.cien, start, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, ikona3d: (co) => (PLYN?.ikona && stan.postac ? PLYN.ikona(co, strojOsoby(stan.postac.wyglad)) : undefined), lecDo, zejdz, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
+  return { stan, maModul, wyslijMape, daneWyslane, przyjmijDane, przyjmijGraczy, graczBlisko, eskortaProbka, dowodzenie, przydziel, mianuj, przenies, cienStatku: () => STATEK.cien, start, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, ikona3d: (co) => (PLYN?.ikona && stan.postac ? PLYN.ikona(co, strojOsoby(stan.postac.wyglad)) : undefined), lecDo, zejdz, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
 })();

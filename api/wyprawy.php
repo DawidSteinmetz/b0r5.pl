@@ -33,6 +33,7 @@ const WYPRAWY_RZECZY = [
     'wibronoz' => ['waga' => 0.5, 'sloty' => 1, 'dziala' => WYPRAWY_KOLORY],
     'lornetka' => ['waga' => 1.0, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['czerwony', 'niebieski', 'zolty', 'fioletowy', 'bialy', 'indygo']],
     'skaner' => ['waga' => 1.0, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['zolty', 'fioletowy', 'indygo']],
+    'modul_danych' => ['waga' => 0.3, 'sloty' => 0],      // przesył odkrytej mapy między graczami (wyprawa_dane)
     'wydobywak' => ['waga' => 2.5, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['czerwony', 'niebieski', 'zielony', 'zolty', 'fioletowy', 'indygo']],
     'ladowarka_sloneczna' => ['waga' => 2.0, 'sloty' => 0, 'mag' => 'mag_'],
     'mag_pistolet_blastech' => ['waga' => 0.2, 'poj' => 20, 'h' => 1],
@@ -41,7 +42,7 @@ const WYPRAWY_RZECZY = [
 ];
 // Szafki na początku wyprawy: [typ, sztuk, magazynków na sztukę (pierwszy w środku)].
 const WYPRAWY_SZAFKI = [['pistolet_blastech', 6, 3], ['pistolet_sorosuub', 6, 3], ['karabin_blastech', 2, 2], ['wibronoz', 12, 0],
-    ['lornetka', 4, 0], ['skaner', 3, 0], ['wydobywak', 2, 0], ['ladowarka_sloneczna', 1, 0]];
+    ['lornetka', 4, 0], ['skaner', 12, 0], ['wydobywak', 2, 0], ['ladowarka_sloneczna', 1, 0], ['modul_danych', 6, 0]];
 // Ubiór na jedenaście miejsc, typ rzeczy „zestaw_miejsce”. Te same liczby co w js/rdzen/misje/ubior.js: kilogramy i sztuk w szafkach, udział miejsca w wadze.
 const WYPRAWY_UBIOR = ['zwiad' => [5, 4], 'kompozyt' => [16, 2], 'lowca' => [10, 2]];
 const WYPRAWY_CIALO = ['glowa' => 0.12, 'gora' => 0.3, 'pas' => 0.05, 'spodnie' => 0.08, 'buty' => 0.07, 'kolana' => 0.05, 'barki' => 0.08, 'ramiona' => 0.06, 'przedramie' => 0.06, 'uda' => 0.08, 'golenie' => 0.05];
@@ -323,6 +324,31 @@ function wyprawa_slad_zapisz(int $wid, int $id, $we, float $x, float $y): void
         $l[] = isset($p[3]) ? [$t, round((float) $p[1], 2), round((float) $p[2], 2), $e] : [$t, round((float) $p[1], 2), round((float) $p[2], 2)]; $ost = $t;
     }
     @file_put_contents(wyprawa_slad_plik($wid, $id), json_encode(array_slice($l, -120)), LOCK_EX);
+}
+
+// Przesył danych mapy (moduł przesyłu danych): nadawca i odbiorca muszą mieć moduł przy sobie. Paczka czeka w pliku tymczasowym serwera
+// (najwyżej 3 na odbiorcę, do 400 kB), aż odbiorca zapisze grę z modułem przy sobie; wtedy idzie do niego i znika z serwera.
+function wyprawa_dane_plik(int $wid, int $id): string { return sys_get_temp_dir() . "/hololink_dane_{$wid}_{$id}.json"; }
+function wyprawa_dane(array $w, array $p, array $R, $we): array
+{
+    $wid = (int) $w['id']; $ja = (int) $p['id']; $o = [];
+    $ma = function (int $id) use ($R): bool { foreach ($R as $r) if ($r['postac_id'] === $id && $r['typ'] === 'modul_danych') return true; return false; };
+    if (!$ma($ja)) return $o;
+    if (is_array($we) && isset($we['do'], $we['p']) && is_array($we['p'])) {
+        $do = (int) $we['do']; $j = json_encode($we['p']);
+        $q = polaczenie_bazy()->prepare("SELECT 1 FROM wyprawy_postacie WHERE id=? AND wyprawa_id=? AND login IS NOT NULL AND stan='zywa'");
+        $q->execute([$do, $wid]);
+        if ($do !== $ja && $q->fetchColumn() && strlen($j) <= 400000) {
+            $l = @json_decode((string) @file_get_contents(wyprawa_dane_plik($wid, $do)), true);
+            $l = is_array($l) ? $l : [];
+            $l[] = ['od' => $p['imie'], 'p' => $we['p']];
+            @file_put_contents(wyprawa_dane_plik($wid, $do), json_encode(array_slice($l, -3)), LOCK_EX);
+            $o['dane_ok'] = 1;
+        } else $o['dane_ok'] = 0;
+    }
+    $f = wyprawa_dane_plik($wid, $ja);
+    if (is_file($f)) { $l = @json_decode((string) @file_get_contents($f), true); @unlink($f); if (is_array($l) && $l) $o['dane'] = $l; }
+    return $o;
 }
 
 function wyprawa_gracze(int $wid, int $ja): array
@@ -1085,8 +1111,8 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
                 if (wyprawa_waga($n, $R) > wyprawa_udzwig($n) + 0.01) { $przenies($r, 'postac', $daje ? $ja : $kto); return false; }
             } else {
                 $t = $c['plecak']; $wolne = wyprawa_udzwig($c) - wyprawa_waga($c, $R) + 0.01;
-                if ($daje) {                                // ta sama kolejność co w js/rdzen/misje/ladunek.js
-                    while ($s['krysztaly'] && $wolne >= WYPRAWY_WAGI['krysztal']) { $t['krysztaly'][] = array_shift($s['krysztaly']); $wolne -= WYPRAWY_WAGI['krysztal']; }
+                if ($daje) {                                // ta sama kolejność co w js/rdzen/misje/ladunek.js; l: 1 = same łupy, bez kryształów
+                    while (empty($d['l']) && $s['krysztaly'] && $wolne >= WYPRAWY_WAGI['krysztal']) { $t['krysztaly'][] = array_shift($s['krysztaly']); $wolne -= WYPRAWY_WAGI['krysztal']; }
                     foreach (['skoraD', 'skoraR', 'plyty'] as $k) while ($s[$k] > 0 && $wolne >= WYPRAWY_WAGI[$k]) { $s[$k]--; $t[$k]++; $wolne -= WYPRAWY_WAGI[$k]; }
                 } else {
                     $s['krysztaly'] = array_merge($s['krysztaly'], $t['krysztaly']); $t['krysztaly'] = [];
@@ -1216,6 +1242,7 @@ function wyprawa_zapis(array $u, array $we): never
         if (array_key_exists('schowek', $w)) $db->prepare('UPDATE wyprawy SET schowek=? WHERE id=?')->execute([$w['schowek'], $w['id']]);
         if ($p['stan'] === 'zywa' && !$z['orbita'] && $p['x'] !== null) wyprawa_slad_zapisz((int) $w['id'], (int) $p['id'], $we['slad'] ?? null, $p['x'], $p['y']);
         $o = ['ostatnie' => (int) $p['ostatnie'], 'gracze' => wyprawa_gracze((int) $w['id'], (int) $p['id']), 'teraz' => (int) round(microtime(true) * 1000)];
+        if ($p['stan'] === 'zywa') $o += wyprawa_dane($w, $p, $R, $we['dane'] ?? null);
         if (isset($miejsce)) $o['miejsce'] = $miejsce;
         if ($odrzucone) $o['odrzucone'] = $odrzucone;
         $pelny = $odrzucone || !empty($we['pelny']);

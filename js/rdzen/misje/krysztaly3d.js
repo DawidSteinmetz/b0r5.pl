@@ -103,11 +103,12 @@ globalThis.KRYSZTALY3D = (() => {
   const VS = '#version 300 es\nvoid main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0,1); }';
   const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D uData; uniform vec4 uView; uniform vec2 uHalf; uniform int uCount; uniform vec3 uColor; uniform float uSeed,uCrack,uDirt,uSize,uGlass; out vec4 frag;
+uniform sampler2D uData; uniform vec4 uView; uniform vec2 uHalf; uniform int uCount; uniform vec3 uColor; uniform float uSeed,uCrack,uDirt,uSize,uGlass,uCap,uWin,uWet,uHost; uniform vec3 uHA,uHB,uHC,uGlow; out vec4 frag;
 float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float noise(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fbm(vec3 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+1.7; a*=.5; } return s; }
+float crackNet(vec3 p){ vec3 i=floor(p),f=fract(p); float a=8.,b=8.; for(int z=-1;z<=1;z++)for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec3 g=vec3(x,y,z), c=g+vec3(hash(i+g),hash(i+g+7.1),hash(i+g+13.7)); float d=length(c-f); if(d<a){b=a;a=d;} else if(d<b) b=d; } return b-a; }
 bool hit(int body,int cnt,vec3 ro,vec3 rd,out float t0,out float t1,out vec3 n0,out vec3 n1,out float edge){
   t0=-1e9; t1=1e9; float second=-1e9;
   for(int i=0;i<cnt;i++){ vec4 p=texelFetch(uData,ivec2(3+i,body),0); float den=dot(p.xyz,rd), dist=p.w-dot(p.xyz,ro);
@@ -128,7 +129,21 @@ void main(){
   float grain=fbm(q*14.); vec3 bump=vec3(noise(q*11.),noise(q*11.+4.),noise(q*11.+8.))-.5;
   vec3 rockBase=mix(vec3(.17,.12,.075),vec3(.52,.44,.31),smoothstep(.3,.7,fbm(q*5.))); rockBase*=.6+.8*noise(q*38.);
   vec3 rn=normalize(bn+bump*1.3), rockCol=rockBase*(.22+.95*max(dot(rn,L),0.)), col;
-  if(meta.y>.5) col=rockCol;
+  if(meta.y>.5 && uHost>.5){
+    // bryła terenu (edytor złóż w biomach): tony biomu, pokrywa na wierzchu (śnieg, mech, wydma), szczeliny, a przez cienkie miejsca prześwituje kryształ
+    vec3 ctr=texelFetch(uData,ivec2(1,bi),0).xyz, rad=normalize((p-ctr)*vec3(1.,1.5,1.2)), hn=normalize(mix(bn,rad,.6)+bump*.9);
+    float f1=fbm(q*4.), f2=noise(q*34.), f3=fbm(q*14.);
+    vec3 m=mix(uHA,uHB,smoothstep(.3,.7,f1))*(.6+.8*f2)*(.75+.5*f3);
+    float cap=smoothstep(.45,.7,hn.y+(f3-.5)*.7)*uCap; m=mix(m,uHC*(.8+.4*f2),cap);
+    vec3 hc=m*(vec3(.3,.34,.42)+vec3(1.,.95,.85)*.85*max(dot(hn,L),0.)); hc+=pow(max(dot(reflect(rd,hn),L),0.),40.)*uWet*.5;
+    float fis=1.-smoothstep(0.,.045,crackNet(q*2.3)), thick=1e9;
+    for(int b=0;b<uCount;b++){ vec4 mm=texelFetch(uData,ivec2(0,b),0); if(mm.y>.5) continue; vec4 s2=texelFetch(uData,ivec2(1,b),0); if(length(ro.xy-s2.xy)>s2.w) continue;
+      float a0,a1,ae; vec3 an0,an1; if(hit(b,int(mm.x),ro,rd,a0,a1,an0,an1,ae)) thick=min(thick,max(a0-best,0.)); }
+    hc=mix(hc,hc*.3,fis*.7*(1.-cap*.6));
+    if(thick<1e8){ float win=smoothstep(.5,.78,fbm(q*2.2+7.))*uWin, v=clamp(win+fis*.9,0.,1.)*exp(-thick*(3.4-1.8*uWin)); vec3 gw=uGlow*(.9+1.5*pow(noise(q*55.),3.))+.1; hc=mix(hc,gw,v*.85)+uGlow*v*.35; }
+    col=hc;
+  }
+  else if(meta.y>.5) col=rockCol;
   else{
     float wear=step(.001,uDirt);
     vec3 n=normalize(bn+bump*mix(.03,.24,wear)+(vec3(noise(q*3.),noise(q*3.+5.),noise(q*3.+9.))-.5)*mix(.1,.3,wear));
@@ -194,7 +209,7 @@ void main(){
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TW, MAXB, 0, gl.RGBA, gl.FLOAT, data);
     gl.viewport(0, 0, SZER, WYS); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform4f(U('uView'), 0, 0, SZER, WYS); gl.uniform2f(U('uHalf'), 1.9, 1.16); gl.uniform1i(U('uCount'), bodies.length); gl.uniform3fv(U('uColor'), sp.color); gl.uniform1f(U('uSeed'), (seed % 997) / 31); gl.uniform1f(U('uSize'), size);
-    gl.uniform1f(U('uCrack'), cracked ? 0.85 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.85 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(U('uHost'), 0); gl.uniform1f(U('uCrack'), cracked ? 0.85 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.85 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     return cv.toDataURL('image/png');
   }
 
@@ -208,25 +223,37 @@ void main(){
   // Złoża na mapie (według edytora złóż autora): same kryształy bez skały, wielkość i liczba brył z kolumny 0–3 (ile kryształów zostało),
   // brud i pęknięcia z jakości jak wyżej. Zwraca płótno do drawImage; undefined: jeszcze nie (budżet klatki), null: bez WebGL 2.
   const SZ = [0.62, 0.8, 0.98, 1.18], FR = [0.25, 0.5, 0.75, 1];
-  function rysujZloze(kolor, j, kol, n) {
-    const rodz = GATUNEK[kolor] || 'kwarc', ci = Object.keys(GATUNEK).indexOf(kolor), seed = (2024 * 1009 + ci * 131 + kol * 17 + n * 7919 + j * 3) >>> 0, r = rng(seed), size = SZ[kol];
+  // Bryła terenu, z której wydobywa się kryształy (edytor złóż w biomach autora). A, B: tony, C: pokrywa, cap: jej siła, win: prześwit, h: wysokość, wet: połysk.
+  const BIOMY = {
+    plaza: { A: [0.6, 0.48, 0.29], B: [0.8, 0.67, 0.43], C: [0.79, 0.66, 0.43], cap: 0.6, win: 0.3, h: 0.7, wet: 0 },
+    laka: { A: [0.18, 0.15, 0.06], B: [0.31, 0.29, 0.12], C: [0.33, 0.32, 0.11], cap: 0.9, win: 0.25, h: 0.78, wet: 0 },
+    las: { A: [0.13, 0.1, 0.05], B: [0.25, 0.22, 0.09], C: [0.2, 0.22, 0.08], cap: 0.8, win: 0.25, h: 0.8, wet: 0 },
+    bagno: { A: [0.15, 0.15, 0.06], B: [0.3, 0.3, 0.11], C: [0.29, 0.3, 0.1], cap: 0.5, win: 0.3, h: 0.65, wet: 1 },
+    skaly: { A: [0.42, 0.39, 0.37], B: [0.74, 0.71, 0.67], C: [0.72, 0.69, 0.66], cap: 0, win: 0.25, h: 1, wet: 0 },
+    snieg: { A: [0.76, 0.79, 0.85], B: [0.96, 0.9, 0.83], C: [0.97, 0.92, 0.85], cap: 0.9, win: 0.85, h: 0.85, wet: 0.5 },
+  };
+  const BLASK = { rubin: [1, 0.2, 0.25], szafir: [0.3, 0.55, 1], kwarc: [0.85, 0.92, 1], szmaragd: [0.25, 1, 0.55], ametyst: [0.75, 0.4, 1], cytryn: [1, 0.82, 0.25], pomarancz: [1, 0.55, 0.15], indygo: [0.45, 0.35, 1], obsydian: [0.6, 0.5, 0.9] };
+  function bryla(r, h, n) { const b = [rock(r, [range(r, -0.1, 0.1), -0.1, 0], [1.1, 0.78 * h, 0.8])]; for (let i = 0; i < n; i++) { const t = i * 2.4 + r(); b.push(rock(r, [Math.cos(t) * 0.85, -0.3 * h - 0.1, Math.sin(t) * 0.55], [range(r, 0.4, 0.55), 0.38 * h, range(r, 0.3, 0.45)])); } return b; }
+  function rysujZloze(kolor, j, kol, n, bm) {
+    const rodz = GATUNEK[kolor] || 'kwarc', ci = Object.keys(GATUNEK).indexOf(kolor), seed = (2024 * 1009 + ci * 131 + kol * 17 + n * 7919 + j * 3) >>> 0, r = rng(seed), size = SZ[kol], B = BIOMY[bm] || BIOMY.skaly;
     const dirty = j <= 1 || (j === 2 && n % 2 === 0), cracked = j <= 1 || (j === 2 && n % 2 === 1);
-    const sp = KINDS[rodz](r, 1); let bodies = sp.bodies.filter((b) => b.mat === 0);
-    if (rodz === 'szafir' && !cracked && kol >= 2) bodies = [prism(r, { center: [0, 0, 0], axis: bodies[0].axis, radius: range(r, 0.4, 0.47), length: 2.2, slope: 0.95 })];
-    for (let i = bodies.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [bodies[i], bodies[k]] = [bodies[k], bodies[i]]; }
-    bodies = bodies.slice(0, Math.min(MAXB, Math.max(1, Math.ceil(bodies.length * FR[kol]))));
-    const data = new Float32Array(TW * MAXB * 4), tilt = sp.tilt + range(r, -0.07, 0.07), yaw = range(r, -0.25, 0.25), roll = range(r, -0.08, 0.08), T = (v) => rot(v, tilt, yaw, roll);
-    bodies.forEach((b, i) => { const c = mul(T(b.center), size), at = (k) => (i * TW + k) * 4; data.set([Math.min(b.planes.length, MAXP), b.mat, 0, 0], at(0)); data.set([...c, b.radius * size + 0.1], at(1)); data.set([...T(b.axis), 0], at(2)); b.planes.slice(0, MAXP).forEach(([x, y, z, d], k) => data.set([...T([x, y, z]), d * size], at(3 + k))); });
+    const sp = KINDS[rodz](r, 1); let cr = sp.bodies.filter((b) => b.mat === 0);
+    for (let i = cr.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [cr[i], cr[k]] = [cr[k], cr[i]]; }
+    const hb = bryla(r, B.h, kol); cr = cr.slice(0, Math.max(1, Math.min(MAXB - hb.length, Math.ceil(cr.length * FR[kol]))));
+    const items = [...hb.map((b) => ({ b, s: 1, o: [0, 0, 0] })), ...cr.map((b) => ({ b, s: 0.5, o: [0, -0.12, 0] }))];
+    const data = new Float32Array(TW * MAXB * 4), tilt = 0.55 + range(r, -0.07, 0.07), yaw = range(r, -0.5, 0.5), roll = range(r, -0.06, 0.06), T = (v) => rot(v, tilt, yaw, roll), bodies = items;
+    items.forEach(({ b, s, o }, i) => { const at = (k) => (i * TW + k) * 4, c = mul(T(add(mul(b.center, s), o)), size); data.set([Math.min(b.planes.length, MAXP), b.mat, 0, 0], at(0)); data.set([...c, b.radius * s * size + 0.1], at(1)); data.set([...T(b.axis), 0], at(2)); b.planes.slice(0, MAXP).forEach(([x, y, z, d], k) => data.set([...T([x, y, z]), (d * s + dot([x, y, z], o)) * size], at(3 + k))); });
+    gl.uniform1f(U('uHost'), 1); gl.uniform3fv(U('uHA'), B.A); gl.uniform3fv(U('uHB'), B.B); gl.uniform3fv(U('uHC'), B.C); gl.uniform1f(U('uCap'), B.cap); gl.uniform1f(U('uWin'), B.win); gl.uniform1f(U('uWet'), B.wet); gl.uniform3fv(U('uGlow'), BLASK[rodz]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TW, MAXB, 0, gl.RGBA, gl.FLOAT, data);
     gl.viewport(0, 0, SZER, WYS); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform4f(U('uView'), 0, 0, SZER, WYS); gl.uniform2f(U('uHalf'), 1.9, 1.16); gl.uniform1i(U('uCount'), bodies.length); gl.uniform3fv(U('uColor'), sp.color); gl.uniform1f(U('uSeed'), (seed % 997) / 31); gl.uniform1f(U('uSize'), Math.max(size, 0.6));
-    gl.uniform1f(U('uCrack'), cracked ? 0.7 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.6 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(U('uCrack'), cracked ? 0.42 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.36 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const o = document.createElement('canvas'); o.width = SZER; o.height = WYS; o.getContext('2d').drawImage(cv, 0, 0); return o;
   }
-  function zloze(kolor, j, ile, n = 0) {
-    const kol = Math.max(0, Math.min(3, ile - 1)), kl = `z:${kolor}:${j}:${kol}:${n % 4}`; if (pamiec.has(kl)) return pamiec.get(kl);
+  function zloze(kolor, j, ile, n = 0, bm = 'skaly') {
+    const kol = Math.max(0, Math.min(3, ile - 1)), kl = `z:${kolor}:${j}:${kol}:${n % 4}:${bm}`; if (pamiec.has(kl)) return pamiec.get(kl);
     const t = Math.floor(performance.now() / 50); if (t !== klatka) { klatka = t; ile2 = 0; } if (!przygotuj()) return null; if (ile2 >= 2) return undefined; ile2++;
-    let u = null; try { u = rysujZloze(kolor, j, kol, n % 4); } catch (e) { console.warn(e); } pamiec.set(kl, u); return u;
+    let u = null; try { u = rysujZloze(kolor, j, kol, n % 4, bm); } catch (e) { console.warn(e); } pamiec.set(kl, u); return u;
   }
   let ile2 = 0;
   return { GATUNEK, obraz, zloze, dziala: () => przygotuj() };

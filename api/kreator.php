@@ -210,6 +210,8 @@ const STROJE_PREMIUM = [
     'pancerz_moffa' => ['nazwa' => 'Pancerz taktyczny Moffa', 'konta' => []],
     'mundur_kapitana' => ['nazwa' => 'Mundur galowy kapitana floty', 'konta' => []],
     'pancerz_kapitana' => ['nazwa' => 'Pancerz taktyczny kapitana floty', 'konta' => []],
+    'mundur_porucznika' => ['nazwa' => 'Mundur galowy porucznika', 'konta' => []],
+    'pancerz_porucznika' => ['nazwa' => 'Pancerz taktyczny porucznika', 'konta' => []],
     'pancerz_zlocony' => ['nazwa' => 'Pancerz złocony', 'konta' => ['Mia']],
     'pancerz_peleryna' => ['nazwa' => 'Pancerz z peleryną', 'konta' => []],
 ];

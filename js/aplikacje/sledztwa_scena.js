@@ -6,6 +6,7 @@
 
 import '../rdzen/postacie.js';
 import '../../assets/postacie/spis.js';
+import '../rdzen/misje/osoby3d.js';      // ludzie z modeli 3D wypraw i Desantu (płynny model z kreatora), gdy jest WebGL 2
 POSTACIE.ustawAdres(new URL('../../assets/postacie/', import.meta.url).href);
 const P = 60, GLEB = 70, KOR = 36, WINDA = 44;
 const KY = 0.78;            // skrót głębi (oś y świata na ekranie)
@@ -412,6 +413,22 @@ function twarz(st) {
   const os = globalThis.POSTACIE.osoby(st.k.plec), n = Math.floor((st.losTwarzy ??= los(hash('twarz' + (st.k.token || st.k.kod || '')))()) * (tw.length + os.length));
   return n < os.length ? { glowa: os[n] } : { wariant: tw[n - os.length] };
 }
+// Człowiek z modelu 3D wypraw i Desantu (js/rdzen/misje/osoby3d.js): strój z kreatora, głowa 3D z puli osób jego płci.
+// Stroje bez modelu 3D, obcy i droidy zostają na planszach. Wygląd liczony raz na postać i strój.
+function wyglad3d(st, nazwa) {
+  const O = globalThis.OSOBY3D, PL = O?.plyn; if (!PL || !st.k || !czlowiek(st.k) || !nazwa) return null;
+  if (st.w3?.n === nazwa) return st.w3.w;
+  const [gora, dol] = nazwa.split('+'), os = globalThis.POSTACIE.osoby(st.k.plec), tw = twarz(st).glowa || (os.length ? os[hash('twarz3d' + (st.k.token || st.k.kod || '')) % os.length] : null);
+  const w = dol ? { gora, dol, glowa: tw || undefined } : { caly: nazwa, glowa: tw || undefined }, ok = !!tw && (dol ? PL.umie(nazwa) : !!O.MODEL_CALEGO[nazwa]);
+  st.w3 = { n: nazwa, w: ok ? w : null }; st.p3 = null; return st.w3.w;
+}
+function rysuj3d(g, x, y, s, st, nazwa, poza, kat, t, tZaj) {
+  const w = wyglad3d(st, nazwa); if (!w || BEZ_3D.has(poza) || !globalThis.OSOBY3D.modelGotowy(w)) return false;      // zanim wątek policzy siatki: plansze
+  const p = st.p3 ||= { wyglad: w, plecak3d: 0 };
+  try { return globalThis.OSOBY3D.rysujTlum(g, x, y, p, { poza, kat, faza: st.faza || 0, t: tZaj, zegar: t, ziarno: st.ziarno || 0, wzrost: s * 29 }); }
+  catch { BEZ_3D.add(poza); p.ruch = {}; p.tlum = null; return false; }      // czynność bez ruchu w modelu 3D: ta poza z plansz
+}
+const BEZ_3D = new Set();
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
   const obca = st.glowaObca; if (obca) glowa = obca;
   const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w) return false;
@@ -419,6 +436,8 @@ function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
   const idzie = st.amp > 0.3, t = performance.now() / 1000, zwykla = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
   // Strój z planszami zawodu: stojący pracuje (bar, stół krupiera) albo z nudów ziewa, przeciąga się, rozgląda (POSTACIE.zajecie).
   const zaj = !idzie && !st.siad && (!glowa || obca) && ZAJETY_AKT.has(st.akt || 'stoi') ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
+  const kat = Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat));
+  if (!glowa && rysuj3d(g, x, y, s, st, nazwa, zaj ? zaj.poza : zwykla, kat, t, zaj ? zaj.t : t)) return true;
   // 29, nie 32: na planszach postać ma z głową 100 px na 96, a stare arkusze rysują człowieka na 30 jednostek. Obok siebie mają być równi.
   return PO.rysuj(g, x, y, s * 29, nazwa, { poza: zaj ? zaj.poza : zwykla, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: zaj ? zaj.t : t, ziarno: zaj ? 0 : st.ziarno || 0,
     ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), skora: st.pal?.skora, mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
@@ -692,6 +711,7 @@ function miejscaMebla(m) {
 
 // ---------- scena ----------
 export function utworzScene(z) {
+  globalThis.OSOBY3D?.start();      // płynny model wczytuje się raz; do tego czasu ludzie z plansz
   const el = document.createElement('div');
   el.style.cssText = 'position:absolute;inset:0;overflow:hidden;touch-action:none;outline:none';
   el.tabIndex = 0;
@@ -1329,6 +1349,7 @@ export function utworzScene(z) {
   function petla(t) {
     if (!zywa) return;
     raf = requestAnimationFrame(petla);
+    globalThis.OSOBY3D?.klatka();
     if (!el.isConnected || !W) { ostatni = t; return; }
     const dt = Math.min(0.1, (t - ostatni) / 1000); ostatni = t;
     krok(dt, t);

@@ -287,3 +287,7 @@ Za dużo tekstu i za wysoki próg wejścia. Konsola ma działać jak stara przyg
 - 12 wariantów każdej fazy z tagami — pierwsza wersja w migracji 084 (do poprawek autora; kontrola: `narzedzia/sledztwa/sprawdz_warianty.pl`).
 - Rozbudowa pul: imiona i nazwiska (dziesiątki na gatunek), archetypy, przedmioty, kwestie.
 - Dostawca i model AI.
+
+## Postacie 3D (15.12.2026)
+
+Ludzie na scenie (ludzie, nie obcy i nie droidy) rysowani są tym samym modelem 3D co na wyprawach i w Desancie (`js/rdzen/misje/osoby3d.js`, płynny model z kreatora): strój z planszy zawodu, głowa 3D z puli osób tej płci. Dopóki wątek nie policzy siatek, a także bez WebGL 2, przy stroju bez modelu i przy pozie, której model nie zna, zostają plansze 2D. Droid zostaje z plansz.

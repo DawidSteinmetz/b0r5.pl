@@ -27,29 +27,32 @@ globalThis.OSOBY3D = (() => {
     if (m.stoi) return PLYN.ruchPozy(st, m.poza, 0.27, o.zegar, w);      // skrada się i stoi: nieruchomo na ugiętych nogach
     return PLYN.ruchPozy(st, m.poza, m.strzal ?? (/^(chod|bieg|skrada|straz_chod)/.test(m.poza) ? marsz(m.poza) : o.t), o.zegar, w);
   }
+  // Wysokość postaci w px: o.wzrost (Śledztwa mają własną skalę), inaczej WZROST_PX gospodarza (wyprawy, Desant).
+  const wzrostPx = (o) => o.wzrost ?? (typeof WZROST_PX === 'number' ? WZROST_PX : 36);
   function rysOsobe(g, x, y, p, o) {
+    const WZ = wzrostPx(o);
     const w = p.wyglad, c = glowaOsoby(w); let stroj = strojOsoby(w);
     if (PLYN && !PLYN.umie(stroj)) stroj = ZASTEPCZY;
     if (PLYN?.umie(stroj)) {                               // dopóki wątek liczy siatki, stoi sam cień
-      const cien = () => { p.ruch ||= {}; p.widokGlowy ||= {}; g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(x, y, WZROST_PX * 0.2, WZROST_PX * 0.076, 0, 0, 7); g.fill(); }; p.model ||= { od: performance.now() }; cien();
+      const cien = () => { p.ruch ||= {}; p.widokGlowy ||= {}; g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(x, y, WZ * 0.2, WZ * 0.076, 0, 0, 7); g.fill(); }; p.model ||= { od: performance.now() }; cien();
       const ubior = ubiorDo(p, stroj, globalThis.UBIOR?.wyglad(p) ?? null); if (p.rzeczy) stroj = UBIOR.strojDla(stroj, ubior); if (!PLYN.gotowy(stroj, ubior) || (!ubior?.glowa && !PLYN.glowaGotowa(c, stroj) && performance.now() - p.model.od < 8000)) return true;
-      PLYN.rysuj(g, x, y, WZROST_PX, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1), rolki: p.rolki ?? (p.rzeczy ? SPRZET.rolki(p) : '') }); return true;
+      PLYN.rysuj(g, x, y, WZ, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1), rolki: p.rolki ?? (p.rzeczy ? SPRZET.rolki(p) : '') }); return true;
     }
-    stroj = w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZROST_PX, stroj, { ...o, ...c });
+    stroj = w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZ, stroj, { ...o, ...c });
   }
   // Tłum (Desant: do 75 osób naraz): każda osoba ma swój obrazek, odświeżany na zmianę w budżecie BUDZET ms na klatkę
   // (model 3D to ok. 2 ms). Najpierw ci bez obrazka, potem zmiana pozy albo kierunku, potem najdawniej odświeżeni. Gospodarz woła klatka() raz na klatkę.
   const BUDZET = 6, TW = 70, TH = 68, TX = 35, TY = 54; let nrKlatki = 0, wydano = 0, ile = 0, co = 3, koszt = 2;
   function klatka() { co = Math.max(3, Math.ceil(ile * koszt / BUDZET)); wydano = 0; ile = 0; nrKlatki++; }
   function rysujTlum(g, x, y, p, o) {
-    ile++; const a = Math.min(3, Math.max(0.5, g.getTransform().a)), k = p.tlum ||= { cv: document.createElement('canvas'), nr: -1e9, a: 0, poza: '', kat: 0 }, poza = o.model?.poza || o.poza;
+    ile++; const f = wzrostPx(o) / 36, a = Math.min(3, Math.max(0.5, g.getTransform().a)) * f, k = p.tlum ||= { cv: document.createElement('canvas'), nr: -1e9, a: 0, poza: '', kat: 0 }, poza = o.model?.poza || o.poza;
     const brak = k.nr < 0, zmiana = k.poza !== poza || Math.abs(Math.atan2(Math.sin(o.kat - k.kat), Math.cos(o.kat - k.kat))) > 0.35 || Math.abs(k.a - a) > 0.15 * a;
     if (brak || (wydano < BUDZET && (zmiana || nrKlatki - k.nr >= co + ((o.ziarno | 0) % co)))) {
       const t0 = performance.now(), cw = Math.ceil(TW * a), ch = Math.ceil(TH * a), c = k.cv.getContext('2d'); if (k.cv.width !== cw || k.cv.height !== ch) { k.cv.width = cw; k.cv.height = ch; }
-      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch); c.setTransform(a, 0, 0, a, TX * a, TY * a); const ok = rysOsobe(c, 0, 0, p, o); const d = performance.now() - t0; wydano += d; koszt += (d - koszt) * 0.05; if (!ok) return false;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch); c.setTransform(a, 0, 0, a, TX * a, TY * a); const ok = rysOsobe(c, 0, 0, p, { ...o, wzrost: 36 }); const d = performance.now() - t0; wydano += d; koszt += (d - koszt) * 0.05; if (!ok) return false;
       Object.assign(k, { nr: nrKlatki, a, poza, kat: o.kat });
     }
-    g.drawImage(k.cv, x - TX, y - TY, TW, TH); return true;
+    g.drawImage(k.cv, x - TX * f, y - TY * f, TW * f, TH * f); return true;
   }
-  return { start, rysuj: rysOsobe, rysujTlum, klatka, katEkranu, strojOsoby, glowaOsoby, modelGotowy, ZASTEPCZY, get plyn() { return PLYN; } };
+  return { start, MODEL_CALEGO, rysuj: rysOsobe, rysujTlum, klatka, katEkranu, strojOsoby, glowaOsoby, modelGotowy, ZASTEPCZY, get plyn() { return PLYN; } };
 })();

@@ -78,7 +78,7 @@ globalThis.PANEL = (() => {
     },
     kr(v) {
       const q = M().postac.krysztaly[v]; if (!q) return null; const gdzie = [['bron', 'Broń:'], ['lornetka', 'Lornetka:'], ['skaner', 'Skaner:'], ['wydobywak', 'Wydobycie:']].map(([g, n]) => [n, WALKA.dziala(q, g)]).filter((w) => w[1]);
-      return { tytul: duza(opisKr(q)), obraz: `<span class="wielki">${kropka(q)}</span>`, gora: `<ul>${gdzie.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('')}</ul>`, dol: '<p>Wskaż na pulpicie broń albo urządzenie, a potem gniazdo.</p>', akcje: MISJA.przyPromie() ? guzik('racje', {}, `Oddaj za ${q.j * 2} racje`, false, 'guz') + (M().schowek ? guzik('schowaj', { k: 'krysztal', i: v }, 'Do szafki', false, 'guz') : '') : '' };
+      return { tytul: duza(opisKr(q)), obraz: `<span class="wielki">${kropka(q)}</span>`, gora: `<ul>${gdzie.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('')}</ul>`, dol: '<p>Wskaż na pulpicie broń albo urządzenie, a potem gniazdo.</p>', akcje: MISJA.przyPromie() ? guzik('racje', {}, `Oddaj za ${q.j * 2} racje`, false, 'guz') + (M().schowek ? guzik('schowaj', { k: 'krysztal', i: v }, 'Do sejfu', false, st.obiekt?.t === 'sejf' ? 'guz zl' : 'guz') : '') : '' };
     },
     wz(v) {
       const p = M().postac, stol = MISJA.przyPromie(), [n, d, ile] = MISJA.WZMOCNIENIA[v], wolne = p.pancerz.findIndex((w) => !w); if (!p[v]) return null; const s = M(), mam = SPRZET.materialu(p, v);
@@ -188,7 +188,9 @@ globalThis.PANEL = (() => {
         + (SZAFKI.wlasciciel(nr) ? `<label class="wlasny"><input type="checkbox" data-wlasny ${p.stroj.wlasny ? 'checked' : ''}> Pokazuj mój strój zamiast zbroi</label>` : '');
     },
     stojak(p, s) { return przyciski([guzik('naladuj', {}, 'Zużyte na stojak, pełne do broni', !doNaladowania(p), 'guz maly')]) + siatka(stojak(s)); },
-    sejf(p, s) { return sakwa(s.schowek?.krysztaly || [], (k, i, n) => pole('schowek', `${k.kolor}:${k.j}`, kropka(k, n), duza(opisKr(k))), 'Sejf').replace('class="sakwa"', 'class="sakwa pelna"'); },
+    sejf(p, s) {                                          // kryształy: z sakwy (z lewej) do sejfu jednym przyciskiem albo po jednym z karty
+      if (!s.schowek) return '<p class="cicho">Sejf ruszy po wykonaniu SQL 078 (schowek statku).</p>';
+      return przyciski([guzik('naSejf', {}, p.krysztaly.length ? `Wszystkie kryształy z sakwy do sejfu (${p.krysztaly.length})` : 'Sakwa jest pusta', !p.krysztaly.length, 'guz maly zl')]) + '<p class="cicho">Pojedynczy: kliknij kryształ w sakwie, potem „Do sejfu”. Z sejfu: kliknij go tutaj, potem „Weź”.</p>' + sakwa(s.schowek?.krysztaly || [], (k, i, n) => pole('schowek', `${k.kolor}:${k.j}`, kropka(k, n), duza(opisKr(k))), 'Sejf').replace('class="sakwa"', 'class="sakwa pelna"'); },
     eskorta(p, s, stol, zEsk) { return przyciski([guzik('odbierzTorbe', {}, 'Odbierz kryształy i łupy', !zEsk.some((w) => { const c = LADUNEK.nosi(w); return !LADUNEK.torbaPusta(c) || c.medpakiety; }), 'guz maly'), !zEsk.length && '<small>Eskorta musi stać obok.</small>']) + siatka(eskorta()); },
   };
   // Miejsca na ciele: [klucz, odsunięcie od osi i y na komputerze w %, to samo na telefonie]. Boczne są parami.
@@ -264,6 +266,7 @@ globalThis.PANEL = (() => {
     doLadowarki(d) { const q = rzecz(d); if (q) MISJA.zapis(SPRZET.doLadowarki(M().postac, q) ? 'Magazynek ładuje się w ładowarce słonecznej.' : 'W ładowarce jest już zużyty magazynek.'); koniec(); },
     naladuj() { const n = SPRZET.naladujWszystko(M().postac); if (n) { MISJA.zapis('Broń i urządzenia mają najpełniejsze magazynki, zużyte ładują się na stojaku.', 'dobre'); MISJA.dzwiek('tep'); } else MISJA.zapis('Stojak jest pełny.', 'zle'); st.karta = null; koniec(); },
     schowajLupy() { const p = M().postac; let n = 0; for (const k of Object.keys(MISJA.WZMOCNIENIA)) if (p[k] && SPRZET.schowek(p, k, p[k])) n++; if (n) MISJA.zapis('Skóry i płyty leżą w szafce statku.', 'dobre'); st.karta = null; koniec(); },
+    naSejf() { const p = M().postac; let n = 0; while (p.krysztaly.length && SPRZET.schowek(p, 'krysztal', 1, p.krysztaly[0])) n++; MISJA.zapis(n ? `W sejfie: ${n} ${n === 1 ? 'kryształ' : n < 5 ? 'kryształy' : 'kryształów'} więcej.` : 'Nie udało się nic włożyć.', n ? 'dobre' : 'zle'); if (n) MISJA.dzwiek('tep'); st.karta = null; koniec(); },
     schowaj(d) { const p = M().postac; if (d.k === 'krysztal') SPRZET.schowek(p, 'krysztal', 1, p.krysztaly[Number(d.i)]); else SPRZET.schowek(p, d.k, p[d.k]); st.karta = null; koniec(); },
     zeSchowka(d) { const p = M().postac, [kolor, j] = d.k.split(':'); if (!(j ? SPRZET.schowek(p, 'krysztal', -1, { kolor, j: Number(j) }) : SPRZET.schowek(p, d.k, -Number(d.n)))) ciezko2(); koniec(); },
     oddajTorbe() { const n = LADUNEK.oddaj(), zostalo = !LADUNEK.torbaPusta(M().postac); MISJA.zapis(n ? (zostalo ? 'Eskorta wzięła, ile mogła. Reszta zostaje u ciebie.' : 'Eskorta przejęła twój ładunek.') : 'Eskorta nie uniesie więcej.', n ? 'dobre' : 'zle'); st.karta = null; koniec(); },

@@ -234,7 +234,7 @@ globalThis.MISJA = (() => {
     const szybko = !urz && (!!stan.cel || [...STWORZENIA.D.grupy.values()].some((g) => g.stan === 'walka')); stan.akcja = { n: 'Wymiana magazynka', ruch: true, t: 0, czas: szybko ? 1.5 : 3, x: gracz.x, y: gracz.y, f: () => { if (p.rzeczy.includes(m) && p.rzeczy.includes(q)) { const stary = q.mag; SPRZET.magazynek(p, q, m, szybko && !!stary); if (stary && !szybko && SPRZET.doLadowarki(p, stary)) zapis('Stary magazynek ładuje się w ładowarce słonecznej.', 'dobre'); } dzwiek('tep'); } };
   }
   const MARUDZI = ['Wracam w Taungsday. Albo w Zhellday. Zależy, co będzie w zbiorniku.', 'Znałem jednego, co został na dziko. Dziś ma szałas z widokiem i nie odbiera.', 'Spiżarnia świeci pustkami. Kryształy, ludzie, kryształy!', 'Na orbicie jem trzeci dzień te same racje. Macie coś na wymianę?', 'Paliwo kosztuje, jedzenie kosztuje. Wy na razie tylko kosztujecie.', 'Skaner pokazuje kryształy na całym kontynencie, a wy oglądacie kwiatki?', 'Jak jedzenie się skończy, wracam do cywilizacji. Z wami albo bez was.'];
-  function prom() { stan.panel = true; stan.ekran = 'kurier'; gracz.cel = null; klawisze.clear(); stan.wybrany = null; stan.szafka = true; odswiez(); }      // na statku: szafki, stojak, opatrunek, stół do pancerza
+  function prom() { stan.panel = true; stan.ekran = 'statek'; PANEL.obiekt(null); gracz.cel = null; klawisze.clear(); stan.wybrany = null; stan.szafka = true; odswiez(); }      // na statku: szafki, stojak, opatrunek, stół do pancerza
   // ---------- Orbita: początek wyprawy. Pod spodem nic nie widać, dostępne jest wnętrze statku i wybór lądowiska ----------
   function naOrbicie() {
     stan.orbita = true; POKLAD.zeruj(); document.body.classList.add('naorbicie'); stan.panel = true; stan.szafka = true; gracz.cel = null; klawisze.clear(); EKRANY.st.mowa = `Krążymy nad ${P.nazwa}. Skanujcie i mówcie, gdzie siadać. Po lądowaniu nie ma reklamacji.`; AKCJE.ekran({ n: 'orbita' }); zapis(WSTEP);
@@ -496,7 +496,7 @@ globalThis.MISJA = (() => {
   }
   const AKCJE = {
     ...PANEL.AKCJE, ...EKRANY.AKCJE,
-    plecak() { if (!zywy()) return; if (stan.panel && stan.ekran !== 'ekwipunek') { stan.ekran = 'ekwipunek'; stan.szafka = przyPromie(); odswiez(); return; } if (stan.panel) { AKCJE.zamknij(); return; } stan.panel = true; stan.ekran = 'ekwipunek'; stan.szafka = przyPromie(); stan.wybrany = null; gracz.cel = null; klawisze.clear(); odswiez(); },
+    plecak() { if (!zywy()) return; if (stan.panel && stan.ekran !== 'ekwipunek') { stan.ekran = 'ekwipunek'; PANEL.obiekt(null); stan.szafka = przyPromie(); odswiez(); return; } if (stan.panel) { AKCJE.zamknij(); return; } stan.panel = true; stan.ekran = 'ekwipunek'; PANEL.obiekt(null); stan.szafka = przyPromie(); stan.wybrany = null; gracz.cel = null; klawisze.clear(); odswiez(); },
     zamknij() { if (stan.orbita) { if (stan.ekran !== 'orbita') AKCJE.ekran({ n: 'orbita' }); return; } stan.panel = false; stan.wybrany = null; odswiez(); if (POKLAD.wewnatrz()) komunikatRzadko('Siedzisz na statku. Kliknij ziemię przed nim albo ruszaj, żeby wyjść. E: statek, I: ekwipunek.'); },      // zamknięcie okna nie wyprowadza ze statku
     przylec, skan: skanuj, lecz, uzyj() { if (LOT.l.wl) LOT.laduj(); else uzyj(); }, zostaje() {
       if (!zywy() || !przyPromie()) return; let m = null; const a0 = los() * 6.283; for (let k = 0; k < 24 && !m; k++) { const a = a0 + k * 2.4, d = 2500 + k * 150; m = LOT.miejsce(gracz.x + Math.cos(a) * d, gracz.y + Math.sin(a) * d); } if (!m) { mow('Nie mam dokąd odlecieć. Zostajemy razem.'); return; }
@@ -572,7 +572,7 @@ globalThis.MISJA = (() => {
     const stop = (e) => { e.stopImmediatePropagation(); }, KL = { i: 'plecak', b: 'lornetka', h: 'lecz', e: 'uzyj', r: 'skan', m: 'mapa', f: 'przeladuj', c: 'cicho', v: 'biodro', l: 'przylec' };
     addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase(); au ||= new AudioContext(); if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === ' ') e.preventDefault();
-      if (k === 'escape') { stop(e); if (stan.panel) AKCJE.zamknij(); else if (HORYZONT.lor.wl) HORYZONT.lornetka(false); else if (mapa.otwarta) mapa.otwarta = false; else { stan.cel = null; gracz.cel = null; } return; }
+      if (k === 'escape') { stop(e); if (stan.panel) AKCJE.wstecz(); else if (HORYZONT.lor.wl) HORYZONT.lornetka(false); else if (mapa.otwarta) mapa.otwarta = false; else { stan.cel = null; gracz.cel = null; } return; }
       if (stan.koniec) { stop(e); return; }
       if (stan.orbita) { stop(e); if (k === 'i' && !e.repeat) AKCJE.plecak({}); return; }
       if (mapa.otwarta && k !== 'm' && k !== 'r') return;      // w holomapie działają jej klawisze

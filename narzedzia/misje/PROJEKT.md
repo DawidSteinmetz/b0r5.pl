@@ -435,3 +435,53 @@ Ustalenia z 15.12.2026:
 - Desant: pełny ekwipunek, warsztat i strzelanie ma każdy żołnierz, a gracz zarządza ekwipunkiem całego oddziału.
 
 Kolejność: 1) gospodarz i rdzeń bez odwołań do wypraw (zrobione); 2) zapis na serwerze dla Śledztw i Desantu: tabele ekwipunek_bazy, ekwipunek_nosiciele, ekwipunek_rzeczy (SQL 080, migracja 160) i odczyt `api/?a=ekwipunek` w `api/ekwipunek.php` (zrobione), zapis zdarzeń `ekwipunek_zapis` (do zrobienia, ta sama obsługa zdarzeń co na wyprawach); 3) Śledztwa: agent 3D + droid, panel ekwipunku i warsztat w biurze; 4) Desant: rzeczy każdego żołnierza, panel oddziału, strzelanie z `walka.js`.
+
+## 24. Interfejs jak w rzeczywistości (15|12|16)
+
+Drzewo ekranów. Każdy poziom ma ten sam pasek u góry: po lewej **„← poziom wyżej”**, obok droga („Statek › Szafka 4”), po prawej X. Esc działa jak „←”.
+X zamyka do świata: na statku postać stoi w module, w terenie wraca do gry.
+
+```
+ORBITA: tablet B0R5-HOLOLINK połączony z komputerem statku (gracz siedzi w fotelu)
+  skan planety, sygnatury, propozycje i głosy; lądowanie postanawia MG (głosy to podpowiedź),
+  bez MG dowódca albo połowa załogi, żeby wyprawa nie utknęła
+STATEK (po lądowaniu, moduł z obiektami)
+  ├─ Kurier: rozmowa, racje za kryształy, lot w inne miejsce, zapasy
+  ├─ Stół warsztatowy: kładziesz rzecz z pasa albo z plecaka (gdy masz go na sobie)
+  ├─ Załoga: kogo zabrano, zdrowie, dowództwo i eskorta
+  ├─ Karta postaci: cechy, umiejętności, talenty (dawny Rozwój)
+  ├─ Szafki 1–12: każda przypisana jednej osobie z załogi
+  ├─ Ładowarka: magazynki na stojaku
+  ├─ Sejf: kryształy, wspólny; każdy wkłada i wyjmuje
+  └─ Trap: wyjście na zewnątrz
+TEREN: I otwiera ekwipunek (po prawej to, co leży obok, i eskorta)
+```
+
+Układ ekranów z rzeczami (szafka, ładowarka, sejf, stół, ekwipunek w terenie): **z lewej zawsze ekwipunek gracza** (pas i plecak),
+**w środku postać** (miejsca na ciele, karta wybranej rzeczy pod nią), **z prawej oglądany obiekt**.
+
+### 24a. Szafki
+- 12 szafek z numerami; szafka *n* należy do *n*-tej osoby załogi (gracze i kompani, w kolejności wejścia na pokład).
+- Właściciel zamyka swoją na klucz (otwiera tylko on), na szyfr (4 cyfry; otwiera każdy, kto go zna) albo zostawia otwartą. MG otwiera każdą.
+- W środku siatka 5 × 6. Gracz kładzie rzecz na wybraną kratkę (kliknij rzecz, potem kratkę; przeciąganie też działa). R obraca rzecz dwukratkową.
+
+| Rzecz | Kratki |
+|---|---|
+| pistolet, nóż, skaner, lornetka, medpakiet, magazynek, czapka, pojedyncza część ubioru, płyta (kość) | 1 |
+| karabin, narzędzie do wydobycia, ładowarka słoneczna, skóra zwinięta w rulon | 2 (1 × 2) |
+| zestaw ubrania, napierśnik ISB z kompletem | 4 (2 × 2) |
+| plecak mały / średni / duży (pusty) | 1 / 2 / 2 |
+
+- Napierśnik ISB jest przypisany postaci (nosi go tylko ona) i ma jej stopień na naramienniku.
+
+### 24b. Pas i plecak
+- Pas ma 5 miejsc, gracz sam wybiera, co na nim wisi: pistolet 1, nóż 1, skaner 1, lornetka 1, apteczka 1, karabin 2. Karabin można też nieść
+  na plecach, ale tylko bez plecaka. W ręku jest jedna rzecz z pasa (klawisze 1–5).
+- Plecaki: mały 4 kratki (2 × 2), średni 8 (4 × 2), duży 12 (4 × 3). Rzeczy kładzie się na kratki jak w szafce; skóra to 2 kratki, płyta 1.
+  Kryształy są w sakwie, osobno od plecaka.
+- Bez plecaka niesiesz tylko pas (i karabin na plecach).
+
+### 24c. Etapy
+1. Nawigacja: tablet na orbicie, moduł statku z obiektami, jednolity pasek powrotu, układ lewo/środek/prawo. Szafki pokazują na razie wspólny zapas statku.
+2. Szafki 12 × (5 × 6) z właścicielem i zamkiem, kładzenie na kratkę; serwer (pozycje rzeczy, numer szafki, zamek) i SQL.
+3. Pas 5 miejsc i trzy plecaki z siatką; serwer i SQL. Pas jest we wspólnym rdzeniu (Desant, Śledztwa), więc zmiana idzie i tam.

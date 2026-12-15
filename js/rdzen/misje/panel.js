@@ -10,7 +10,8 @@ globalThis.PANEL = (() => {
     lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7', plecak: 'M6 9a6 6 0 0 1 12 0v12H6zM9 4V2h6v2M6 14h12M9 14v3h6v-3',
     magazynek: 'M8 2h8v17l-2 3h-4l-2-3zM8 6h8M10 9v8M14 9v8', wydobywak: 'M4 20l9-9M10 5l9 9M8 7l4-4 9 9-4 4', ladowarka: 'M3 14h18l-2 7H5zM12 10V3M6 11L3 7M18 11l3-4M9 14v7M15 14v7', skora: 'M5 3l4 2h6l4-2 1 6-2 4 2 6-5 2-3-2-3 2-5-2 2-6-2-4z', plyta: 'M4 8l8-5 8 5-2 9-6 4-6-4zM4 8l8 4 8-4M12 12v9',
     napiersnik: 'M8 3l4 2 4-2 2 1 4 3-1 5-3-1v10H6V11l-3 1-1-5 4-3zM6 13l6 2 6-2M12 5v16', czapka: 'M4 14c0-6 3-9 9-9 5 0 8 3 8 9v2l-8-2zM4 14l9 0M4 14l-3 4c4 2 8 1 11-3M8 9.5a1.300 1.300 0 1 0 .1 0M12 5.500l9 8',
-    pas: 'M2 9h20v6H2zM9 8h6v8H9zM11 11h2v2h-2zM4 11v2M19 11v2',
+    pas: 'M2 9h20v6H2zM9 8h6v8H9zM11 11h2v2h-2zM4 11v2M19 11v2', tablet: 'M4 3h16v18H4zM7 6h10v10H7zM11 18.500h2', kurier: 'M4 13a8 8 0 0 1 16 0v4h-4v-5h3M4 12h3v5H4zM16 17c0 2-2 3-5 3',
+    sejf: 'M3 4h18v15H3zM6 7h12v9H6zM12 9.500a2 2 0 1 0 .1 0M15 11.500h2M5 19v2M19 19v2', ludzie: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-4 3-6 6-6s6 2 6 6M13 15c1-.700 2-1 3-1 3 0 6 2 6 6', trap: 'M3 21h18M6 21l4-9h4l4 9M10 12V4h4v8M8 16h8',
     glowa: 'M5 13a7 8 0 0 1 14 0v7h-4v-4H9v4H5zM7 12h10v4H7z', gora: 'M8 3l4 2 4-2 4 3-2 5v10H6V11L4 6zM6 14h12M12 5v16', spodnie: 'M7 3h10l2 18h-5l-2-11-2 11H5zM7 6h10', buty: 'M5 3h5v10l1 4v3H3v-4l2-3zM14 3h5v10l2 3v4h-8v-3l1-4zM5 8h5M14 8h5', kolana: 'M6 4h12l1 7-3 9H8l-3-9zM8 9a5 5 0 0 1 8 0v5H8z',
     barki: 'M2 15c0-6 3-9 8-10v6l-4 5zM22 15c0-6-3-9-8-10v6l4 5zM5 13l4-4M19 13l-4-4', ramiona: 'M6 5c5-3 11 0 12 6l1 9h-6l-1-7-6-2zM12 13l6-2', przedramie: 'M13 2l6 3-7 17-6-3zM11 7l6 3M8 15l6 3', uda: 'M5 4h14l1 7-3 9h-4l-1-8-1 8H7l-3-9zM5 7h14', golenie: 'M8 2h8l1 8-2 12H9L7 10zM12 4v16M8 9l4 3 4-3',
   };
@@ -41,13 +42,13 @@ globalThis.PANEL = (() => {
   // Pasek magazynka w czterech stopniach, bez liczby strzałów.
   const pasek = (m) => { const n = SPRZET.stopien(m); return `<i class="mag${m ? '' : ' brak'}" title="${m ? ILE[n] : 'bez magazynka'}">${[1, 2, 3, 4].map((i) => `<b${i <= n ? ' class="p"' : ''}></b>`).join('')}</i>`; };
   const guzik = (a, dane, tresc, wyl, kl = '', opis = '', styl = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${styl ? `style="${styl}"` : ''} ${opis ? `title="${opis}" aria-label="${opis}"` : ''} ${wyl ? 'disabled' : ''}>${tresc}</button>`;
+  st.obiekt = null;                                        // obiekt po prawej: { t: szafka, i: numer } | { t: ladowarka } | { t: sejf }
   const wybrana = () => { const w = M().wybrany, p = M().postac; return { kr: w?.typ === 'kr' ? p.krysztaly[w.i] : null, wz: w?.typ === 'wz' ? w.k : null, mag: w?.typ === 'mag' ? p.rzeczy.find((q) => q.r === w.r) : null }; };
   // Miejsca na ciele: części ubioru z ubior.js. Pod spodem jest ciężkie ubranie z dwoma wzmocnieniami, jego karta to górna część ciała.
   const CIALO = [['glowa', 'Głowa'], ['gora', 'Ubranie góra'], ['pas', 'Pas'], ['spodnie', 'Spodnie'], ['buty', 'Buty'], ['kolana', 'Kolana', 'nakolanniki'], ['barki', 'Barki', 'naramienniki'], ['ramiona', 'Ramiona', 'naręczaki'], ['przedramie', 'Przedramię', 'zarękawie'], ['uda', 'Uda', 'nabiodrki'], ['golenie', 'Golenie', 'nagolenniki']];
   const IKONA_WZ = { skoraD: 'skora', skoraR: 'skora', plyty: 'plyta' };
 
   // ---------- Karta: co pokazuje lewa strona okna ----------
-  function domyslna() { const p = M().postac, b = SPRZET.uchwyt(p).reka || SPRZET.bronie(p)[0]; return b ? { t: 'rzecz', v: b.r } : { t: 'cialo', v: 'gora' }; }
   const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
   const wiersz = (obraz, t) => `<div class="wz">${obraz}<span>${t}</span></div>`;
   const linia = (q) => { const { mag } = wybrana(), pas = mag && SPRZET.pasuje(q, mag), t = mag ? (pas ? 'Włóż wybrany magazynek' : 'Wybrany magazynek nie pasuje') : q.mag ? `${duza(ILE[SPRZET.stopien(q.mag)])}. Wyjmij` : 'Bez magazynka'; return guzik('mag', { r: q.r }, `${pasek(q.mag)}<small>Magazynek</small>`, mag ? !pas : !q.mag, `pole${pas ? ' moze' : ''}`, t); };
@@ -106,7 +107,7 @@ globalThis.PANEL = (() => {
     cialo(v) {
       const p = M().postac, [n, nazwa, inna] = CIALO.find((c) => c[0] === v), q = UBIOR.nosi(p, n), o = q && UBIOR.opis(q), l = UBIOR.dostepne(p, n), wl = UBIOR.wlasne(p)[n];
       const wybor = l.length ? `<h5>Do założenia</h5><div class="pola k4">${l.map((w) => { const z = UBIOR.rod(UBIOR.opis(w).zestaw); return guzik('ubierz', { r: w.r }, `${obRz(w)}<small>${z.nazwa}</small>`, false, 'pole', `Załóż: ${UBIOR.opis(w).nazwa}`, `color:${z.kolor}`); }).join('')}</div>` : `<p>${MISJA.przyPromie() ? 'W szafie nie ma innej części na to miejsce.' : 'Zbroje wiszą w szafie na statku i tam się je zakłada.'}</p>`;
-      const stol = MISJA.przyPromie(), akcje = (q ? guzik('zdejmij', { m: n }, UBIOR.zbroja(q) && !stol ? 'Zdejmiesz na statku' : 'Zdejmij', UBIOR.zbroja(q) && !stol, 'guz zl') : '') + (stol ? guzik('zakl', { z: 'szafa' }, 'Szafa', false, 'guz') + (q && UBIOR.zbroja(q) ? guzik('ekran', { n: 'warsztat', s: 'pancerz', r: q.r }, 'Ulepsz', false, 'guz') : '') : ''), czesc = q ? [...(o.osobna ? cechyOsobnej(o) : [['Zestaw', `${UBIOR.ZESTAWY[o.zestaw].nazwa}, ${UBIOR.ile(p, o.zestaw)} z 11`]]), ['Waga na tobie', `${L(o.waga / 2)} kg`], ...(wl ? [['Pod spodem', wl[0]]] : [])] : wl ? [...wl[1], ['Twoje ubranie', 'zostaje pod spodem']] : [];
+      const stol = MISJA.przyPromie(), akcje = (q ? guzik('zdejmij', { m: n }, UBIOR.zbroja(q) && !stol ? 'Zdejmiesz na statku' : 'Zdejmij', UBIOR.zbroja(q) && !stol, 'guz zl') : '') + (stol ? guzik('szafki', {}, 'Szafka', false, 'guz') + (q && UBIOR.zbroja(q) ? guzik('ekran', { n: 'warsztat', s: 'pancerz', r: q.r }, 'Ulepsz', false, 'guz') : '') : ''), czesc = q ? [...(o.osobna ? cechyOsobnej(o) : [['Zestaw', `${UBIOR.ZESTAWY[o.zestaw].nazwa}, ${UBIOR.ile(p, o.zestaw)} z 11`]]), ['Waga na tobie', `${L(o.waga / 2)} kg`], ...(wl ? [['Pod spodem', wl[0]]] : [])] : wl ? [...wl[1], ['Twoje ubranie', 'zostaje pod spodem']] : [];
       if (n !== 'gora') return { tytul: q ? o.nazwa : wl ? wl[0] : inna ? duza(inna) : nazwa, obraz: q || wl ? naMiejscu(n) : `<span class="cien">${ik(n)}</span>`, gora: q || wl ? dl(czesc) : '<p>Nic tu nie nosisz.</p>', dol: wybor, akcje };
       return { tytul: q ? o.nazwa : wl ? wl[0] : 'Ciężkie ubranie', obraz: naMiejscu('gora'), gora: dl([['Razem pochłaniasz', MISJA.wyparowanie()], ['Zdrowie', MISJA.prog()], ...czesc]), dol: wybor + p.pancerz.map((w) => (w ? wiersz(ik(IKONA_WZ[w]), `${duza(MISJA.WZMOCNIENIA[w][0])}: ${MISJA.WZMOCNIENIA[w][1]}`) : wiersz('<i class="kr pusty"></i>', 'Miejsce na wzmocnienie'))).join(''), akcje };
     },
@@ -161,7 +162,6 @@ globalThis.PANEL = (() => {
     g.insertAdjacentHTML('beforeend', '<i class="pole"></i>'.repeat(Math.max(0, wid * 5 - n)));
   }
   const przyciski = (l) => (l.filter(Boolean).length ? `<div class="przekaz">${l.filter(Boolean).join('')}</div>` : '');
-  const ZAKL = () => { const s = M(), stol = MISJA.przyPromie(); return [['plecak', 'Plecak'], ...(stol ? [['szafa', 'Szafa'], ['szafka', 'Broń i sprzęt'], ['stojak', 'Stojak'], ...(s.schowek ? [['sejf', 'Sejf'], ['ladownia', 'Ładownia']] : [])] : []), ...(LADUNEK.mam() ? [['eskorta', 'Eskorta']] : [])]; };
   const TORBA = {
     plecak(p, s, stol, zEsk) {
       const tu = SPRZET.przyPlecaku(p), z = p.zdjety, gdzie = z === 'statek' ? 'w szafie na statku' : z ? `${Math.max(1, Math.round(Math.hypot(z[0] - gracz.x, z[1] - gracz.y)))} m stąd` : '';
@@ -169,33 +169,45 @@ globalThis.PANEL = (() => {
         LADUNEK.mam() && guzik('oddajTorbe', {}, 'Przejmijcie ładunek', !zEsk.length || LADUNEK.torbaPusta(p), 'guz maly'), guzik('plecak3', {}, z ? 'Załóż plecak' : 'Zdejmij plecak', z && !tu, 'guz maly', z ? 'Plecak znów ciąży' : 'Plecak zostaje tu, a ty idziesz lżej')])
         + (tu ? siatka(plecak(p)) : `<div class="siatka pusto"><p>Plecak leży ${gdzie}. Podejdź do niego i załóż go (E).</p></div>`) + sakwa(p.krysztaly, (k, i, n) => pole('kr', i, kropka(k, n), duza(opisKr(k))), 'Sakwa');
     },
-    szafa(p) { const cos = Object.keys(UBIOR.czesci(p)).length + UBIOR.osobne(p).length; return siatka(szafa(M())) + `<div class="przekaz"><label class="wlasny"><input type="checkbox" data-wlasny ${p.stroj.wlasny ? 'checked' : ''} ${cos ? '' : 'disabled'}> Pokazuj mój strój zamiast zbroi</label>${guzik('zdejmijWszystko', {}, 'Zdejmij wszystko', !cos, 'guz maly')}</div>`; },
-    szafka(p, s) { return przyciski([guzik('naladuj', {}, 'Zużyte na stojak, pełne do broni', !doNaladowania(p), 'guz maly')]) + siatka(szafka(s)); },
+    szafka(p, s) {                                         // etap 1 (PROJEKT.md 24c): każda szafka pokazuje wspólny zapas statku
+      const cos = Object.keys(UBIOR.czesci(p)).length + UBIOR.osobne(p).length;
+      return przyciski([guzik('naladuj', {}, 'Zużyte na stojak, pełne do broni', !doNaladowania(p), 'guz maly')]) + siatka([...szafa(s), ...szafka(s), ...ladownia(s)])
+        + `<div class="przekaz"><label class="wlasny"><input type="checkbox" data-wlasny ${p.stroj.wlasny ? 'checked' : ''} ${cos ? '' : 'disabled'}> Pokazuj mój strój zamiast zbroi</label>${guzik('zdejmijWszystko', {}, 'Zdejmij wszystko', !cos, 'guz maly')}</div>`;
+    },
     stojak(p, s) { return przyciski([guzik('naladuj', {}, 'Zużyte na stojak, pełne do broni', !doNaladowania(p), 'guz maly')]) + siatka(stojak(s)); },
     sejf(p, s) { return sakwa(s.schowek?.krysztaly || [], (k, i, n) => pole('schowek', `${k.kolor}:${k.j}`, kropka(k, n), duza(opisKr(k))), 'Sejf').replace('class="sakwa"', 'class="sakwa pelna"'); },
-    ladownia(p, s) { return siatka(ladownia(s)); },
     eskorta(p, s, stol, zEsk) { return przyciski([guzik('odbierzTorbe', {}, 'Odbierz kryształy i łupy', !zEsk.some((w) => { const c = LADUNEK.nosi(w); return !LADUNEK.torbaPusta(c) || c.medpakiety; }), 'guz maly'), !zEsk.length && '<small>Eskorta musi stać obok.</small>']) + siatka(eskorta()); },
   };
   // Miejsca na ciele: [klucz, odsunięcie od osi i y na komputerze w %, to samo na telefonie]. Boczne są parami.
   const PARY = [['barki', 26.7, 15.5, 24, 13], ['ramiona', 32.5, 28.5, 30.8, 26.3], ['przedramie', 38.3, 41.5, 37.5, 39.7], ['uda', 29.2, 54.5, 27.9, 53], ['kolana', 25.8, 67.4, 25, 66.4], ['golenie', 25.8, 80.4, 25, 79.8], ['buty', 26.7, 93.3, 25, 92.8]];
   const SRODEK = [['glowa', 7, 7.5], ['gora', 35.3, 36.2], ['pas', 48.3, 49.6], ['spodnie', 61.2, 62.9]];
   function cialo(wz) {
-    const p = M().postac, miejsce = (n, x, y, x2, y2) => { const c = CIALO.find((q) => q[0] === n); return guzik('karta', { t: 'cialo', v: n }, `${naMiejscu(n)}<span>${c[1]}</span>`, false, `cz${UBIOR.nosi(p, n) || UBIOR.wlasne(p)[n] ? '' : ' wolne'}${st.karta.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, UBIOR.nosi(p, n) ? UBIOR.opis(UBIOR.nosi(p, n)).nazwa : UBIOR.wlasne(p)[n]?.[0] || duza(c[2] || c[1]), `--x:${x}%;--y:${y}%;--x2:${x2}%;--y2:${y2}%`); };
+    const p = M().postac, miejsce = (n, x, y, x2, y2) => { const c = CIALO.find((q) => q[0] === n); return guzik('karta', { t: 'cialo', v: n }, `${naMiejscu(n)}<span>${c[1]}</span>`, false, `cz${UBIOR.nosi(p, n) || UBIOR.wlasne(p)[n] ? '' : ' wolne'}${st.karta?.t === 'cialo' && st.karta.v === n ? ' wyb' : ''}${wz && n === 'gora' ? ' moze' : ''}`, UBIOR.nosi(p, n) ? UBIOR.opis(UBIOR.nosi(p, n)).nazwa : UBIOR.wlasne(p)[n]?.[0] || duza(c[2] || c[1]), `--x:${x}%;--y:${y}%;--x2:${x2}%;--y2:${y2}%`); };
     const u = SPRZET.uchwyt(p), bron = (g, q, x, x2, nazwa) => guzik('karta', { t: 'uchwyt', v: g }, `${q ? ik(ikona(q)) : `<span class="cien">${ik(g === 'reka' ? 'pistolet' : 'noz')}</span>`}<span>${nazwa}</span>`, false, `cz bronz${q ? '' : ' wolne'}${st.karta?.t === 'uchwyt' && st.karta.v === g ? ' wyb' : ''}`, q ? `${nazwa}: ${SPRZET.opis(q).nazwa}` : nazwa, `--x:${x}%;--y:73.5%;--x2:${x2}%;--y2:73%`);
     return bron('reka', u.reka, 8, 8.5, 'Ręka') + bron('pas', u.pas, 92, 91.5, 'Przy pasie') + PARY.map((q) => [-1, 1].map((z) => miejsce(q[0], 50 + z * q[1], q[2], 50 + z * q[3], q[4])).join('')).join('') + SRODEK.map(([n, y, y2]) => miejsce(n, 50, y, 50, y2)).join('');
   }
+  // Obiekt po prawej (PROJEKT.md 24): na statku szafka, ładowarka albo sejf, w terenie eskorta. Zwraca [tytuł, podpis, treść].
+  function prawa(p, s, stol, zEsk) {
+    const o = st.obiekt;
+    if (stol && o?.t === 'ladowarka') return ['Ładowarka', `magazynków ${s.szafki.filter((q) => q.s).length} z ${SPRZET.STOJAK}`, TORBA.stojak(p, s)];
+    if (stol && o?.t === 'sejf') return ['Sejf', 'wspólny dla załogi', TORBA.sejf(p, s)];
+    if (stol) { const z = EKRANY.zalogaStatku()[o.i - 1]; return [`Szafka ${o.i}`, z ? (z.ja ? 'twoja' : z.imie || z.karta.imie) : 'wolna', TORBA.szafka(p, s)]; }
+    if (LADUNEK.mam()) return ['Eskorta', zEsk.length ? `obok ciebie: ${zEsk.length}` : 'nikogo obok', TORBA.eskorta(p, s, stol, zEsk)];
+    return ['Obok ciebie', '', '<p class="cicho">Nic tu nie leży. Rzecz z plecaka zostawisz na ziemi przyciskiem „Zostaw” na jej karcie.</p>'];
+  }
+  // Z lewej zawsze ekwipunek gracza (plecak, sakwa), w środku postać, a karta wybranej rzeczy wyskakuje na dole postaci; z prawej oglądany obiekt.
   function pokaz() {
-    const s = M(), p = s.postac, e = el('mPlecak'), otw = s.panel && p; e.hidden = !otw; el('misjaUI').classList.toggle('otwarte', !!otw); if (!otw) { st.karta = null; st.zakl = 'plecak'; e.dataset.ekran = ''; return; }
-    if (s.ekran !== 'ekwipunek' && EKRANY.pokaz(e)) return; e.dataset.ekran = 'ekwipunek';
-    const stol = MISJA.przyPromie(), w = SPRZET.waga(p), u = SPRZET.udzwig(p), y = e.scrollTop, ys = [...e.querySelectorAll('.torba :is(.siatka, .sakwa)')].map((q) => q.scrollTop), { wz } = wybrana(), zEsk = LADUNEK.mam() ? LADUNEK.obecni() : [], zakl = ZAKL();
-    if (!zakl.some((q) => q[0] === st.zakl)) st.zakl = 'plecak'; let k = karta(); if (!k) { st.karta = domyslna(); k = karta(); }
-    const ciezko = w > SPRZET.LEKKO, plotno = e.querySelector('.cialo canvas'), pola = SPRZET.zajete(p);
-    e.innerHTML = `<section class="sek karta" style="--x:10px;--y:10px;--w:400px;--h:663px"><header><h3>${p.imie}</h3>${stol ? guzik('ekran', { n: 'kurier' }, 'Na statek', false, 'guz maly') : ''}</header><div class="obraz">${k.obraz}</div><h4>${k.tytul}</h4><div class="gora">${k.gora}</div><hr><div class="dol">${k.dol}</div><div class="akcje">${k.akcje}</div></section>
-      <section class="sek cialo" style="--x:420px;--y:10px;--w:600px;--h:663px"><canvas aria-label="Postać, przeciągnij, żeby obrócić"></canvas>${cialo(wz)}</section>
-      <section class="sek torba" style="--x:1030px;--y:10px;--w:400px;--h:663px"><div class="zakl n${zakl.length}">${zakl.map(([n, a]) => guzik('zakl', { z: n }, a, false, `guz${st.zakl === n ? ' zl' : ''}`)).join('')}</div>
-      <p class="waga${ciezko ? ' ciezko' : ''}">${L(w)} / ${u} kg${ciezko ? ', idziesz wolniej' : ''}${p.zdjety ? ', plecak zdjęty' : `<span>miejsce ${pola} / ${SPRZET.POLA}</span>`}</p><div class="miara"><i style="width:${Math.min(100, w / u * 100)}%"></i><b style="left:${SPRZET.LEKKO / u * 100}%" title="Powyżej ${SPRZET.LEKKO} kg idziesz wolniej"></b></div>
-      ${TORBA[st.zakl](p, s, stol, zEsk)}</section><button type="button" class="zam" data-a="zamknij" aria-label="Zamknij">×</button>`;
-    if (plotno) e.querySelector('.cialo canvas').replaceWith(plotno); e.scrollTop = y; e.querySelectorAll('.torba .siatka:not(.pusto)').forEach(dopelnij); e.querySelectorAll('.torba :is(.siatka, .sakwa)').forEach((q, i) => { q.scrollTop = ys[i] || 0; });
+    const s = M(), p = s.postac, e = el('mPlecak'), otw = s.panel && p; e.hidden = !otw; el('misjaUI').classList.toggle('otwarte', !!otw); if (!otw) { st.karta = null; st.obiekt = null; e.dataset.ekran = ''; return; }
+    if (s.ekran !== 'ekwipunek' && EKRANY.pokaz(e)) return; e.dataset.ekran = 'ekwipunek'; e.classList.remove('tablet');
+    const stol = MISJA.przyPromie(); if (!stol) st.obiekt = null; else if (!st.obiekt) st.obiekt = { t: 'szafka', i: Math.max(1, EKRANY.zalogaStatku().findIndex((z) => z.ja) + 1) };
+    const w = SPRZET.waga(p), u = SPRZET.udzwig(p), y = e.scrollTop, ys = [...e.querySelectorAll(':is(.siatka, .sakwa)')].map((q) => q.scrollTop), { wz } = wybrana(), zEsk = LADUNEK.mam() ? LADUNEK.obecni() : [];
+    const k = karta(); if (!k) st.karta = null; const [tyt, podp, tresc] = prawa(p, s, stol, zEsk), ciezko = w > SPRZET.LEKKO, plotno = e.querySelector('.cialo canvas'), pola = SPRZET.zajete(p);
+    e.innerHTML = `${EKRANY.droga(stol ? `${tyt}${podp && st.obiekt.t === 'szafka' ? ` · ${podp}` : ''}` : 'Ekwipunek')}
+      <section class="sek ja" style="--x:10px;--y:65px;--w:400px;--h:608px"><header><h3>${p.imie}</h3><small>pas i plecak</small></header><p class="waga${ciezko ? ' ciezko' : ''}">${L(w)} / ${u} kg${ciezko ? ', idziesz wolniej' : ''}${p.zdjety ? ', plecak zdjęty' : `<span>miejsce ${pola} / ${SPRZET.POLA}</span>`}</p><div class="miara"><i style="width:${Math.min(100, w / u * 100)}%"></i><b style="left:${SPRZET.LEKKO / u * 100}%" title="Powyżej ${SPRZET.LEKKO} kg idziesz wolniej"></b></div>${TORBA.plecak(p, s, stol, zEsk)}</section>
+      <section class="sek cialo" style="--x:420px;--y:65px;--w:600px;--h:608px"><canvas aria-label="Postać, przeciągnij, żeby obrócić"></canvas>${cialo(wz)}</section>
+      ${k ? `<section class="sek karta wyskok" style="--x:432px;--y:318px;--w:576px;--h:343px"><header><h4>${k.tytul}</h4>${guzik('karta0', {}, '×', false, 'zamk', 'Zamknij kartę (Esc)')}</header><div class="kk"><div class="obraz">${k.obraz}</div><div class="gora">${k.gora}</div></div><div class="dol">${k.dol}</div><div class="akcje">${k.akcje}</div></section>` : ''}
+      <section class="sek torba" style="--x:1030px;--y:65px;--w:400px;--h:608px"><header><h3>${tyt}</h3><small>${podp}</small></header>${tresc}</section>`;
+    if (plotno) e.querySelector('.cialo canvas').replaceWith(plotno); e.scrollTop = y; e.querySelectorAll('.siatka:not(.pusto)').forEach(dopelnij); e.querySelectorAll(':is(.siatka, .sakwa)').forEach((q, i) => { q.scrollTop = ys[i] || 0; });
     e.querySelector('[data-wlasny]')?.addEventListener('change', (w) => { UBIOR.wlasny(p, w.target.checked); st.karta = { t: 'cialo', v: 'gora' }; pokaz(); });
   }
   // Czy jest co ładować albo wymieniać: zużyty magazynek w plecaku lub urządzenie, dla którego leży pełniejszy.
@@ -215,7 +227,7 @@ globalThis.PANEL = (() => {
     zdejmijIsb() { const p = M().postac, w = UBIOR.zdejmij(p, UBIOR.osobne(p).filter(UBIOR.zbroja).map((q) => UBIOR.opis(q).miejsce)); if (w !== true) ciezko2(w); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
     zdejmijWszystko() { const p = M().postac, w = UBIOR.zdejmij(p, Object.keys(UBIOR.MIEJSCA)); if (w !== true) ciezko2(w); st.karta = { t: 'cialo', v: 'gora' }; koniec(); },
     chwyc(d) { const p = M().postac, q = Number(d.r) ? rzecz(d) : null; if (SPRZET.chwyc(p, d.g, q)) { MISJA.dzwiek('tep'); st.karta = { t: 'uchwyt', v: d.g }; } koniec(); },
-    naStatek() { const n = SPRZET.naStatek(M().postac); MISJA.zapis(n ? 'Plecak rozładowany: rzeczy w szafach, kryształy w sejfie, skóry i płyty w ładowni.' : 'Nie ma czego przenieść.', n ? 'dobre' : ''); if (n) MISJA.dzwiek('tep'); st.karta = null; koniec(); },
+    naStatek() { const n = SPRZET.naStatek(M().postac); MISJA.zapis(n ? 'Plecak rozładowany: rzeczy, skóry i płyty w szafce, kryształy w sejfie.' : 'Nie ma czego przenieść.', n ? 'dobre' : ''); if (n) MISJA.dzwiek('tep'); st.karta = null; koniec(); },
     plecak3() { const p = M().postac, z = !p.zdjety; if (SPRZET.zdejmijPlecak(p, z)) { MISJA.dzwiek('tep'); MISJA.zapis(z ? (MISJA.przyPromie() ? 'Plecak leży w szafie na statku.' : 'Plecak leży na ziemi. Wrócisz po niego.') : 'Plecak znów na plecach.'); } else ciezko2(); st.karta = null; koniec(); },
     wymienMag(d) { const q = rzecz(d), t = q && SPRZET.wymien(M().postac, q); if (t) { MISJA.zapis(t, 'dobre'); MISJA.dzwiek('tep'); } koniec(); },
     doLadowarki(d) { const q = rzecz(d); if (q) MISJA.zapis(SPRZET.doLadowarki(M().postac, q) ? 'Magazynek ładuje się w ładowarce słonecznej.' : 'W ładowarce jest już zużyty magazynek.'); koniec(); },
@@ -227,7 +239,7 @@ globalThis.PANEL = (() => {
     odbierzTorbe() { if (LADUNEK.odbierz()) MISJA.zapis('Odbierasz ładunek od eskorty.', 'dobre'); st.karta = null; koniec(); },
     oddajRzecz(d) { if (!LADUNEK.rzecz(Number(d.r))) MISJA.zapis('Nikt z eskorty tego nie uniesie.', 'zle'); st.karta = null; koniec(); },
     odbierzRzecz(d) { LADUNEK.wez(Number(d.r)); st.karta = null; koniec(); },
-    karta: (d) => wybierz(d.t, d.v), zakl(d) { st.zakl = d.z; st.karta = null; M().wybrany = null; pokaz(); },
+    karta: (d) => wybierz(d.t, d.v), karta0() { st.karta = null; M().wybrany = null; pokaz(); },
     gn(d) { const q = rzecz(d), { kr } = wybrana(); if (!q || (kr && !WALKA.dziala(kr, SPRZET.opis(q).rodzaj))) return; SPRZET.osadz(M().postac, q, Number(d.i), kr ? M().wybrany.i : -1); if (kr) MISJA.dzwiek('krysztal'); koniec(); },
     mag(d) { const q = rzecz(d), { mag } = wybrana(); if (!q || (mag && !SPRZET.pasuje(q, mag))) return; SPRZET.magazynek(M().postac, q, mag || null, false); st.karta = { t: 'rzecz', v: q.r }; MISJA.dzwiek('tep'); koniec(); },
     wez(d) { const l = M().szafki, q = l.find((w) => w.r === Number(d.r)); if (q && MISJA.przyPromie()) { const naStojaku = q.s; if (SPRZET.wez(M().postac, q, l)) { const n = l.find((w) => w.t === q.t && !w.s === !naStojaku); st.karta = n ? { t: 'szafka', v: n.r } : { t: 'rzecz', v: q.r }; } } koniec(); },
@@ -244,6 +256,6 @@ globalThis.PANEL = (() => {
     r.setProperty('--s', s.toFixed(4));
   }
   addEventListener('resize', miara); miara();
-  return { UI, opisKr, zakladka(z) { st.zakl = { szafki: 'szafka', stroje: 'szafa' }[z] || z; st.karta = null; }, pokaz, wybierz, pasek, kropka, ik, ikona, obRz, PARY, SRODEK, CIALO, AKCJE, karta: () => st.karta,
+  return { UI, opisKr, obiekt(o) { st.obiekt = o; st.karta = null; }, zamknijKarte() { if (!st.karta) return false; st.karta = null; M().wybrany = null; pokaz(); return true; }, pokaz, wybierz, pasek, kropka, ik, ikona, obRz, PARY, SRODEK, CIALO, AKCJE, karta: () => st.karta,
     podglad: () => (M().ekran === 'ekwipunek' && st.karta?.t === 'zestaw' ? UBIOR.pelny(st.karta.v) : undefined) };      // strój do pokazania na postaci w oknie
 })();

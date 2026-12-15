@@ -80,7 +80,7 @@ globalThis.ESKORTA = (() => {
     if (!K || LOT.l.wl) return; for (const q of ludzie.values()) if (q.trap?.faza !== 'srodek') lista.push({ t: 'm', x: q.x, y: q.y, h: q.trap ? STATEK3D.hTrapu(q.trap.f) : wysokosc(q.x, q.y), widac: q.trap ? 0 : undefined, m: (g, x, y) => {
       const t = performance.now() / 1000, lezy = q.pada > 0, walczy = !lezy && q.celujeT > 0, rusza = q.v > 0.3, marsz = q.v > 6 ? 'bieg_karabin' : K.stan.cicho ? 'skrada_karabin' : 'chod_karabin', od = (performance.now() - q.odStrzalu) / 1000;
       K.zaslon(x, y); const poza = lezy ? 'ginie' : walczy ? 'celuje' : rusza ? 'chod' : 'stoi', model = lezy ? { poza: 'ginie' } : { poza: walczy ? (q.biodro ? 'z_biodra' : 'celuje_strzal') : rusza ? marsz : 'straz_stoi', strzal: walczy ? od : undefined, dol: walczy && rusza ? marsz : undefined };
-      K.rysOsobe(g, x, y, q.p, { poza, model, kat: K.katEkranu(q.kat), faza: q.krok, t: lezy ? (performance.now() - q.padT) / 1000 : t + q.nr * 1.7, zegar: t, ziarno: q.nr });
+      OSOBY3D.rysujTlum(g, x, y, q.p, { poza, model, kat: K.katEkranu(q.kat), faza: q.krok, t: lezy ? (performance.now() - q.padT) / 1000 : t + q.nr * 1.7, zegar: t, ziarno: q.nr });
       if (q.rany > 0 && !lezy) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x - 13, y - 46, 26, 5); g.fillStyle = '#d8e2ea'; g.fillRect(x - 12, y - 45, 24 * Math.max(0, 1 - q.rany / q.prog), 3); }
     } });
   }

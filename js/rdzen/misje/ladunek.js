@@ -2,12 +2,12 @@
 // Ładunek u eskorty (premium, narzedzia/misje/PROJEKT.md 20): oficer oddaje szturmowcom to, co sam niesie, i odbiera, kiedy chce.
 // Osoba z załogi ma to samo co postać: plecak (kryształy, skóry, płyty) i rzeczy. Serwer: zdarzenia „przekaz” i „odbierz” w api/wyprawy.php.
 globalThis.LADUNEK = (() => {
-  const TORBA = ['skoraD', 'skoraR', 'plyty', 'medpakiety'], BLISKO = 14, stan = () => MISJA.stan;
+  const TORBA = ['skoraD', 'skoraR', 'plyty', 'medpakiety'], BLISKO = 14, stan = () => GOSPODARZ.magazyn();
   function nosi(z) {                                       // ładunek jednej osoby; z.karta daje jej udźwig
     if (z.nosi) return z.nosi; const t = z.plecak || {}; z.nosi = { cechy: z.karta.cechy, krysztaly: [...(t.krysztaly || [])], rzeczy: (z.rzeczy || []).map((q) => ({ ...q })) }; for (const k of TORBA) z.nosi[k] = t[k] || 0; return z.nosi;
   }
   // Kto może teraz wziąć albo oddać: szturmowcy, którzy stoją obok. Na statku także ci, którzy go pilnują.
-  const obecni = () => (MISJA.przyPromie() ? stan().zaloga.filter(ESKORTA.szturmowiec) : ESKORTA.ludzie.filter((q) => !(q.pada > 0) && Math.hypot(q.x - gracz.x, q.y - gracz.y) < BLISKO).map((q) => q.zrodlo));
+  const obecni = () => (GOSPODARZ.wBazie() ? stan().zaloga.filter(ESKORTA.szturmowiec) : ESKORTA.ludzie.filter((q) => !(q.pada > 0) && Math.hypot(q.x - GOSPODARZ.gdzie()[0], q.y - GOSPODARZ.gdzie()[1]) < BLISKO).map((q) => q.zrodlo));
   const mam = () => stan().zaloga.some(ESKORTA.szturmowiec);
   const torbaPusta = (p) => !p.krysztaly.length && !p.skoraD && !p.skoraR && !p.plyty;
   const pusty = (p) => torbaPusta(p) && !p.medpakiety && !p.rzeczy.length;
@@ -20,22 +20,22 @@ globalThis.LADUNEK = (() => {
       if (torbaPusta(p)) break; const c = nosi(z); let w = wolne(c), n = 0;      // ta sama kolejność co na serwerze
       while (p.krysztaly.length && w >= krysztal) { c.krysztaly.push(p.krysztaly.shift()); w -= krysztal; n++; }
       for (const k of ['skoraD', 'skoraR', 'plyty']) while (p[k] > 0 && w >= W[k]) { p[k]--; c[k]++; w -= W[k]; n++; }
-      if (n) { ile += n; ZAPIS.zdarzenie('przekaz', { k: z.id || 0, r: 0, x: gracz.x, y: gracz.y }); odswiez(z); }
+      if (n) { ile += n; GOSPODARZ.zdarzenie('przekaz', { k: z.id || 0, r: 0, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); }
     }
     return ile;
   }
   function odbierz() {
     const p = stan().postac; let ile = 0;
-    for (const z of obecni()) { const c = nosi(z); if (torbaPusta(c) && !c.medpakiety) continue; ile += c.krysztaly.length; p.krysztaly.push(...c.krysztaly.splice(0)); for (const k of TORBA) { ile += c[k]; p[k] += c[k]; c[k] = 0; } ZAPIS.zdarzenie('odbierz', { k: z.id || 0, r: 0, x: gracz.x, y: gracz.y }); odswiez(z); }
+    for (const z of obecni()) { const c = nosi(z); if (torbaPusta(c) && !c.medpakiety) continue; ile += c.krysztaly.length; p.krysztaly.push(...c.krysztaly.splice(0)); for (const k of TORBA) { ile += c[k]; p[k] += c[k]; c[k] = 0; } GOSPODARZ.zdarzenie('odbierz', { k: z.id || 0, r: 0, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); }
     return ile;
   }
   function rzecz(r) {                                      // moja rzecz → pierwszy, który ją uniesie
     const p = stan().postac, i = p.rzeczy.findIndex((q) => q.r === r), q = p.rzeczy[i], z = q && obecni().find((w) => wolne(nosi(w)) >= SPRZET.wagaRzeczy(q)); if (!z) return false;
-    UBIOR.zdejmijZ(p, q); p.rzeczy.splice(i, 1); nosi(z).rzeczy.push(q); ZAPIS.zdarzenie('przekaz', { k: z.id || 0, r, x: gracz.x, y: gracz.y }); odswiez(z); return true;
+    UBIOR.zdejmijZ(p, q); p.rzeczy.splice(i, 1); nosi(z).rzeczy.push(q); GOSPODARZ.zdarzenie('przekaz', { k: z.id || 0, r, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); return true;
   }
   function wez(r) {
     const p = stan().postac, z = obecni().find((w) => nosi(w).rzeczy.some((q) => q.r === r)); if (!z) return false; const l = nosi(z).rzeczy, i = l.findIndex((q) => q.r === r); if (!SPRZET.zmiesci(p, l[i])) return false;
-    p.rzeczy.push(...l.splice(i, 1)); ZAPIS.zdarzenie('odbierz', { k: z.id || 0, r, x: gracz.x, y: gracz.y }); odswiez(z); return true;
+    p.rzeczy.push(...l.splice(i, 1)); GOSPODARZ.zdarzenie('odbierz', { k: z.id || 0, r, x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); odswiez(z); return true;
   }
   return { nosi, obecni, mam, torbaPusta, pusty, rozmiar, oddaj, odbierz, rzecz, wez };
 })();

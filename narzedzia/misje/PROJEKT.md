@@ -422,3 +422,16 @@ Desant (`?konsola=1`, oddział z mostka ISD) i wyprawy korzystają z tych samych
 - **Ubiór** (`js/rdzen/misje/ubior.js`) jest wczytywany także w Desancie, choć szturmowcy na razie noszą stałe stroje.
 - **Gra w tle**: karta w tle liczy świat co 250 ms także w Desancie (`tloKrok`): desant, marsz i wsiadanie idą dalej, a w ODDZIALE prom leci. Czas w Desancie ODDZIAŁU jest 1:1 z serwerem; demo bez serwera zostaje przyspieszone (p. 19).
 - **Czego jeszcze nie ma**: śmigacze są nadal płaskie (plansze), walka Desantu nie korzysta z `walka.js` (w Desancie nie ma stworzeń; autoogień w tle ma sens dopiero, gdy pojawią się przeciwnicy), wygląd panelu Desantu nie jest `css/misja.css`. Skład oddziału zostaje taki jak na serwerze: 75 osób, w tym 3 dowódców i 6 zwiadowców na śmigaczach.
+
+## 23. Wspólny rdzeń: wyprawy, Śledztwa, Desant
+
+Wyprawy, Śledztwa i Desant to analogiczne systemy z jednym rdzeniem. Ekwipunek (ręka, pas, plecak, ubiór, zbroja), warsztat, magazynki, strzelanie i walka, kryształy oraz modele 3D (`js/rdzen/misje/`) są wspólne. Każda gra ma tylko własny interfejs, przystosowany do swojego zakresu. Zmiana logiki ekwipunku, warsztatu albo strzelania idzie do wszystkich trzech naraz i jest sprawdzana we wszystkich trzech.
+
+Rdzeń nie zna gry. O świat pyta tylko gospodarza (`js/rdzen/misje/gospodarz.js`): `magazyn()` (szafki, ziemia, schowek, załoga), `wBazie()` (statek kuriera, Sentinel, biuro i dok droida), `gdzie()` (pozycja prowadzonej postaci), `zdarzenie()` i `energia()` (zapis). Bez własnego gospodarza obowiązuje gospodarz wypraw.
+
+Ustalenia z 15.12.2026:
+- Śledztwa: ekwipunek mają i droid DT-4, i ludzki agent, każdy z tego samego rdzenia (droid: ładownia zamiast plecaka).
+- Zapis na serwerze jak na wyprawach (nowe migracje, ekwipunek trwały między sesjami).
+- Desant: pełny ekwipunek, warsztat i strzelanie ma każdy żołnierz, a gracz zarządza ekwipunkiem całego oddziału.
+
+Kolejność: 1) gospodarz i rdzeń bez odwołań do wypraw (zrobione); 2) zapis na serwerze dla Śledztw i Desantu (SQL); 3) Śledztwa: agent 3D + droid, panel ekwipunku i warsztat w biurze; 4) Desant: rzeczy każdego żołnierza, panel oddziału, strzelanie z `walka.js`.

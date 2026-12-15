@@ -54,5 +54,5 @@ globalThis.OSOBY3D = (() => {
     }
     g.drawImage(k.cv, x - TX * f, y - TY * f, TW * f, TH * f); return true;
   }
-  return { start, MODEL_CALEGO, rysuj: rysOsobe, rysujTlum, klatka, katEkranu, strojOsoby, glowaOsoby, modelGotowy, ZASTEPCZY, get plyn() { return PLYN; } };
+  return { start, MODEL_CALEGO, ubiorDo, rysuj: rysOsobe, rysujTlum, klatka, katEkranu, strojOsoby, glowaOsoby, modelGotowy, ZASTEPCZY, get plyn() { return PLYN; } };
 })();

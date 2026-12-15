@@ -143,7 +143,7 @@ globalThis.MISJA = (() => {
   function naWyciagniecie() {
     const w = []; for (const q of stan.zmarli) w.push([odl(q, gracz), 3, { n: `Zabierz ekwipunek: ${q.postac.imie}`, czas: 2, f: () => dziedzicz(q) }]);
     for (const m of stan.padlina) if (!m.zabrane) w.push([odl(m, gracz), 2.8, { n: `Oskóruj: ${m.gat.nazwa}`, czas: 2.2, f: () => oskoruj(m) }]);
-    for (const z of zlozaWokol(gracz.x, gracz.y, 5)) w.push([odl(z, gracz), 3.2, { n: `Wydobądź: ${WALKA.KOLORY[z.kolor].nazwa} ${WALKA.JAKOSC[z.j]}`, czas: gornik().czas, f: () => wydobadz(z) }]);
+    for (const z of zlozaWokol(gracz.x, gracz.y, 5)) w.push([odl(z, gracz), 3.2, { n: `Wydobądź: ${WALKA.KOLORY[z.kolor].nazwa} ${WALKA.JAKOSC[z.j]}`, czas: gornik().czas, z, f: () => wydobadz(z) }]);
     for (const q of stan.ziemia) w.push([Math.hypot(q.mx - gracz.x, q.my - gracz.y), 2, { n: `Podnieś: ${SPRZET.opis(q).nazwa}`, czas: 0.5, f: () => podnies(q) }]);
     { const z = stan.postac.zdjety; if (Array.isArray(z)) w.push([Math.hypot(z[0] - gracz.x, z[1] - gracz.y), 2.5, { n: 'Załóż plecak', czas: 1.2, f: () => { if (SPRZET.zdejmijPlecak(stan.postac, false)) { dzwiek('tep'); if (stan.panel) odswiez(); } else komunikat('Nie uniesiesz plecaka.'); } }]); }
     if (stan.oboz) w.push([odl(stan.oboz, gracz), 5, stan.postac.rany > Math.ceil(prog() / 2) ? { n: 'Odpocznij w obozie', czas: 6, f: odpocznij } : { n: 'Wezwij kuriera', czas: 2, f: wezwij }]);
@@ -197,7 +197,7 @@ globalThis.MISJA = (() => {
     const s = g.createRadialGradient(ox, oy - 5, 1, ox, oy - 5, 34 * m); s.addColorStop(0, 'rgba(255,170,70,.55)'); s.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = s; g.fillRect(ox - 40, oy - 45, 80, 80);
     for (const [r, k] of [[1, '#e0641e'], [0.6, '#ffc65a']]) { g.fillStyle = k; g.beginPath(); g.moveTo(ox - 6 * r, oy); g.quadraticCurveTo(ox - 5 * r, oy - 9 * r, ox + Math.sin(t * 7) * 2, oy - 19 * r * m); g.quadraticCurveTo(ox + 6 * r, oy - 8 * r, ox + 6 * r, oy); g.fill(); } g.restore();
   }
-  function uzyj() { if (zywy() && POKLAD.wewnatrz() && !stan.panel) { prom(); return; } if (!zywy() || POKLAD.zajety()) return; const q = naWyciagniecie(); if (!q) return; gracz.cel = null; stan.cel = null; stan.akcja = { n: q.n, t: 0, czas: q.czas, f: q.f, x: gracz.x, y: gracz.y }; }
+  function uzyj() { if (zywy() && POKLAD.wewnatrz() && !stan.panel) { prom(); return; } if (!zywy() || POKLAD.zajety()) return; const q = naWyciagniecie(); if (!q) return; gracz.cel = null; stan.cel = null; stan.akcja = { n: q.n, t: 0, czas: q.czas, f: q.f, x: gracz.x, y: gracz.y, z: q.z }; }
   function lecz() {
     const p = stan.postac; if (!zywy() || stan.akcja) return; if (!p.medpakiety) { mow('Nie masz medpakietów. Na statku jest zapas.'); return; } if (p.rany <= 0) { mow('Nie masz ran.'); return; }
     gracz.cel = null; stan.akcja = { n: 'Opatrywanie', t: 0, czas: 2, x: gracz.x, y: gracz.y, f: () => { const ile = 5 + (p.um.medycyna || 0); p.medpakiety--; p.rany = Math.max(0, p.rany - ile); delete p.skutki.krwawi; napis(gracz, `+${ile}`, [120, 230, 140]); ZAPIS.zdarzenie('medpakiet'); } };
@@ -219,7 +219,7 @@ globalThis.MISJA = (() => {
   }
   function wydobadz(z) {
     const n = gornik(), p = stan.postac, w = WALKA.rzut(n.cecha, n.um, Math.max(1, z.j + n.trud - (z.j > 2 ? n.latwiej : 0)), 1, 0, los), j = Math.min(z.j, n.q ? 3 : 2) - (w.s > 0 ? 0 : 1), nazwa = WALKA.KOLORY[z.kolor].nazwa;
-    if (n.q) SPRZET.zuzyj(n.q, SPRZET.zuzycie(n.q)); z.ile--; stan.wydobyte[z.kl] = (stan.wydobyte[z.kl] || 0) + 1; stan.halas = Math.max(stan.halas, n.halas); STWORZENIA.zaalarmuj(gracz.x, gracz.y, n.halas); ZAPIS.zdarzenie('wydobycie', { kl: z.kl, j, x: gracz.x, y: gracz.y });
+    if (n.q) SPRZET.zuzyj(n.q, SPRZET.zuzycie(n.q)); rozpadnij(z); z.ile--; stan.wydobyte[z.kl] = (stan.wydobyte[z.kl] || 0) + 1; stan.halas = Math.max(stan.halas, n.halas); STWORZENIA.zaalarmuj(gracz.x, gracz.y, n.halas); ZAPIS.zdarzenie('wydobycie', { kl: z.kl, j, x: gracz.x, y: gracz.y });
     if (j < 1) { napis(z, 'rozsypany', [170, 170, 165], 14); zapis(`Kryształ (${nazwa}) rozsypał się przy wydobyciu.`, 'zle'); }
     else { p.licz.krysztaly++; liczZapisz(); p.krysztaly.push({ kolor: z.kolor, j }); dzwiek('krysztal'); napis(z, `${nazwa} ${WALKA.JAKOSC[j]}`, WALKA.KOLORY[z.kolor].kol, 14); zapis(`Zdobycz: ${nazwa} ${WALKA.JAKOSC[j]}${j < z.j ? ', uszkodzony przy wydobyciu' : ''}. I: osadź go w sprzęcie.`, 'dobre'); }
     if (z.ile <= 0) stan.znane.delete(z.kl); ciezar();
@@ -315,12 +315,41 @@ globalThis.MISJA = (() => {
     if (rysOsobe(g, x, y, p, { model, poza,kat: katEkranu(stan.kat), faza: gracz.krok, t: lezy ? (performance.now() - stan.padT) / 1000 : t, zegar: t, ziarno: p.nr })) return;
     g.fillStyle = '#8a7a5c'; g.fillRect(x - 5, y - WZROST_PX, 10, WZROST_PX);      // zanim wczyta się plansza
   }
+  // ---------- Rozpad złoża (edytor „Rozpad złoża” autora): przy kopaniu bryła drży i pęka, po każdym podejściu część odpada, na końcu zostaje pył ----------
+  const ROZPAD_S = 0.9, PYL_S = 2.6, nrZloza = (z) => Math.round(z.x * 7 + z.y * 3) & 3;
+  const rozpady = [];
+  function rozpadnij(z) {
+    z.bm ??= biom(z.h, wilgotnosc(z.x, z.y), z.x, z.y);
+    const r = { z, przed: z.ile, po: z.ile - 1, od: performance.now(), parts: [] }, K = WALKA.KOLORY[z.kolor].kol, B = { plaza: [190, 165, 115], laka: [95, 90, 45], las: [70, 62, 35], bagno: [80, 80, 40], skaly: [165, 160, 150], snieg: [235, 232, 228] }[z.bm] || [150, 140, 120];
+    const R = Math.max(0.62, [0.62, 0.8, 0.98, 1.18][Math.max(0, Math.min(3, z.ile - 1))]), g3 = () => Math.random() + Math.random() + Math.random() - 1.5, F = 0.143, col = `rgb(${B})`;
+    for (let i = 0; i < (r.po <= 0 ? 130 : 60); i++) r.parts.push({ x: (Math.random() - 0.5) * R * 260 * F, y: (Math.random() - 0.4) * 70 * F, vx: (Math.random() - 0.5) * 340 * R * F, vy: (-40 - Math.random() * 240) * F, g: 140 * F, r: (3 + Math.random() * 7) * 0.3, a0: 0.3 + Math.random() * 0.3, life: 0.9 + Math.random() * 0.9, age: 0, col });
+    for (let i = 0; i < 14; i++) r.parts.push({ x: g3() * 60 * F, y: g3() * 30 * F, vx: g3() * 220 * F, vy: -Math.random() * 200 * F, g: 60 * F, r: (1.5 + Math.random() * 2.5) * 0.4, a0: 0.9, life: 0.6 + Math.random() * 0.6, age: 0, col: `rgb(${K})`, add: 1 });
+    if (r.po <= 0) for (let i = 0; i < 90; i++) r.parts.push({ x: 0, y: 0, tx: g3() * 110 * F, ty: (75 + g3() * 16) * F, rest: 1, r: (2 + Math.random() * 3) * 0.3, a0: 0.55, age: 0, col: `rgb(${B.map((v) => Math.round(v * 0.85))})` });
+    for (let i = rozpady.length - 1; i >= 0; i--) if (rozpady[i].z === z) rozpady.splice(i, 1);
+    rozpady.push(r); if (r.po > 0) KRYSZTALY3D.zloze?.(z.kolor, z.j, r.po, nrZloza(z), z.bm);      // obrazek po podejściu: niech czeka gotowy
+  }
+  function rysRozpad(g, x, y, o) {
+    const r = o.r, z = r.z, now = performance.now(), s = (now - r.od) / 1000, dt = Math.min(0.05, (now - (r.ost || now)) / 1000); r.ost = now;
+    if (s < ROZPAD_S) { const im = KRYSZTALY3D.rozpad?.(z.kolor, z.j, r.przed, r.po, nrZloza(z), z.bm, 2, 0, s / ROZPAD_S, s); if (im) { const w = 124, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h * 0.62, w, h); } }
+    const cx = x, cy = y - 3; g.save();
+    for (const q of r.parts) {
+      q.age += dt; if (q.rest) { const k = Math.min(1, dt * 3); q.x += (q.tx - q.x) * k; q.y += (q.ty - q.y) * k; } else { q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= Math.pow(0.25, dt); q.vy *= Math.pow(0.5, dt); }
+      const a = q.rest ? q.a0 * Math.min(1, q.age * 1.5) * Math.min(1, (PYL_S + ROZPAD_S - s) / 0.8) : q.a0 * Math.max(0, 1 - q.age / q.life); if (a <= 0) continue;
+      g.globalCompositeOperation = q.add ? 'lighter' : 'source-over'; g.globalAlpha = a; g.fillStyle = q.col; g.beginPath(); g.arc(cx + q.x, cy + q.y, q.r * (q.rest ? 1 : 1 + q.age * 0.6), 0, 7); g.fill();
+    }
+    g.restore();
+  }
   function rysZloze(g, x, y, o) {
     const z = o.z, k = WALKA.KOLORY[z.kolor].kol, t = performance.now() / 1000, puls = 0.75 + Math.sin(t * 1.7 + z.x) * 0.15; if (!stan.znane.has(z.kl)) return;
+    const a = stan.akcja; if (a?.z === z) {                 // kopanie: bryła drży i pęka coraz mocniej
+      z.bm ??= biom(z.h, wilgotnosc(z.x, z.y), z.x, z.y); const im = KRYSZTALY3D.rozpad?.(z.kolor, z.j, z.ile, z.ile, nrZloza(z), z.bm, 1, Math.min(1, a.t / a.czas), 0, t);
+      if (im) { const w = 124, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h * 0.62, w, h); return; }
+    }
+    if (rozpady.some((r) => r.z === z && performance.now() - r.od < ROZPAD_S * 1000)) return;
     const gr = g.createRadialGradient(x, y - 8, 2, x, y - 8, 46); gr.addColorStop(0, bar(k, 0.42 * puls)); gr.addColorStop(1, bar(k, 0)); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y - 6, 46, 30, 0, 0, 7); g.fill();
     // Kryształy z edytora złóż (krysztaly3d.js, zloze): wielkość z tego, ile zostało, brud i pęknięcia z jakości; póki obrazka nie ma, proste graniastosłupy
     z.bm ??= biom(z.h, wilgotnosc(z.x, z.y), z.x, z.y);
-    const im = KRYSZTALY3D.zloze?.(z.kolor, z.j, z.ile, Math.round(z.x * 7 + z.y * 3) & 3, z.bm); if (im) { const w = 124, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h * 0.62, w, h); return; }
+    const im = KRYSZTALY3D.zloze?.(z.kolor, z.j, z.ile, nrZloza(z), z.bm); if (im) { const w = 124, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h * 0.62, w, h); return; }
     const ile = z.ile * 2 + 1; for (let i = 0; i < ile; i++) {
       const a = los2(750, i, Math.round(z.x)), bx = x + (i - ile / 2 + 0.5) * 6 + a * 3, by = y + (i % 2 ? 3 : -3) + a * 3, w = 3 + a * 2.4, h = (13 + los2(751, i, Math.round(z.y)) * 14) * (0.8 + z.j * 0.15), n = (i - ile / 2) * 1.7;
       g.fillStyle = bar(mieszaj(k, [20, 24, 34], 0.45)); g.beginPath(); g.moveTo(bx - w, by); g.lineTo(bx - w + n, by - h * 0.75); g.lineTo(bx + n, by - h); g.lineTo(bx + n * 0.5, by + 2); g.closePath(); g.fill();
@@ -432,6 +461,7 @@ globalThis.MISJA = (() => {
     } });
     for (const m of stan.padlina) if (odl(m, gracz) < 90) lista.push({ t: 'm', x: m.x, y: m.y, h: wysokosc(m.x, m.y), m: (g, x, y) => { if (!m.zabrane) { zaslaniane.push([x, y, 0.9]); g.strokeStyle = 'rgba(224,160,64,.75)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, 26, 12, 0, 0, 7); g.stroke(); } g.globalAlpha = m.zabrane ? 0.5 : 1; STWORZENIA.rysuj(g, x, y, m, 0); g.globalAlpha = 1; } });
     for (const z of zlozaWokol(gracz.x, gracz.y, 95)) lista.push({ t: 'm', x: z.x, y: z.y, h: z.h, m: rysZloze, z });
+    for (let i = rozpady.length - 1; i >= 0; i--) { const r = rozpady[i]; if (performance.now() - r.od > (ROZPAD_S + PYL_S) * 1000 || odl(r.z, gracz) > 120) rozpady.splice(i, 1); else lista.push({ t: 'm', x: r.z.x, y: r.z.y + 0.01, h: r.z.h, m: rysRozpad, r }); }
     for (const q of stan.zmarli) if (odl(q, gracz) < 95) lista.push({ t: 'm', x: q.x, y: q.y, h: wysokosc(q.x, q.y), m: rysZmarly, q });
     for (const q of stan.ziemia) if (Math.hypot(q.mx - gracz.x, q.my - gracz.y) < 60) lista.push({ t: 'm', x: q.mx, y: q.my, h: wysokosc(q.mx, q.my), m: rysRzecz, q });
     { const z = stan.postac?.zdjety; if (Array.isArray(z) && Math.hypot(z[0] - gracz.x, z[1] - gracz.y) < 80) lista.push({ t: 'm', x: z[0], y: z[1], h: wysokosc(z[0], z[1]), m: rysPlecak }); }

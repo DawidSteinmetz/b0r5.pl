@@ -103,7 +103,7 @@ globalThis.KRYSZTALY3D = (() => {
   const VS = '#version 300 es\nvoid main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0,1); }';
   const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D uData; uniform vec4 uView; uniform vec2 uHalf; uniform int uCount; uniform vec3 uColor; uniform float uSeed,uCrack,uDirt,uSize,uGlass,uCap,uWin,uWet,uHost; uniform vec3 uHA,uHB,uHC,uGlow; out vec4 frag;
+uniform sampler2D uData; uniform vec4 uView; uniform vec2 uHalf; uniform int uCount; uniform vec3 uColor; uniform float uSeed,uCrack,uDirt,uSize,uGlass,uCap,uWin,uWet,uHost,uBreak; uniform vec3 uHA,uHB,uHC,uGlow; out vec4 frag;
 float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float noise(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -136,7 +136,7 @@ void main(){
     vec3 m=mix(uHA,uHB,smoothstep(.3,.7,f1))*(.6+.8*f2)*(.75+.5*f3);
     float cap=smoothstep(.45,.7,hn.y+(f3-.5)*.7)*uCap; m=mix(m,uHC*(.8+.4*f2),cap);
     vec3 hc=m*(vec3(.3,.34,.42)+vec3(1.,.95,.85)*.85*max(dot(hn,L),0.)); hc+=pow(max(dot(reflect(rd,hn),L),0.),40.)*uWet*.5;
-    float fis=1.-smoothstep(0.,.045,crackNet(q*2.3)), thick=1e9;
+    float fis=1.-smoothstep(0.,.045+.07*uBreak,crackNet(q*2.3)), thick=1e9;
     for(int b=0;b<uCount;b++){ vec4 mm=texelFetch(uData,ivec2(0,b),0); if(mm.y>.5) continue; vec4 s2=texelFetch(uData,ivec2(1,b),0); if(length(ro.xy-s2.xy)>s2.w) continue;
       float a0,a1,ae; vec3 an0,an1; if(hit(b,int(mm.x),ro,rd,a0,a1,an0,an1,ae)) thick=min(thick,max(a0-best,0.)); }
     hc=mix(hc,hc*.3,fis*.7*(1.-cap*.6));
@@ -209,7 +209,7 @@ void main(){
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TW, MAXB, 0, gl.RGBA, gl.FLOAT, data);
     gl.viewport(0, 0, SZER, WYS); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform4f(U('uView'), 0, 0, SZER, WYS); gl.uniform2f(U('uHalf'), 1.9, 1.16); gl.uniform1i(U('uCount'), bodies.length); gl.uniform3fv(U('uColor'), sp.color); gl.uniform1f(U('uSeed'), (seed % 997) / 31); gl.uniform1f(U('uSize'), size);
-    gl.uniform1f(U('uHost'), 0); gl.uniform1f(U('uCrack'), cracked ? 0.85 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.85 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1f(U('uHost'), 0); gl.uniform1f(U('uBreak'), 0); gl.uniform1f(U('uCrack'), cracked ? 0.85 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.85 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     return cv.toDataURL('image/png');
   }
 
@@ -234,27 +234,59 @@ void main(){
   };
   const BLASK = { rubin: [1, 0.2, 0.25], szafir: [0.3, 0.55, 1], kwarc: [0.85, 0.92, 1], szmaragd: [0.25, 1, 0.55], ametyst: [0.75, 0.4, 1], cytryn: [1, 0.82, 0.25], pomarancz: [1, 0.55, 0.15], indygo: [0.45, 0.35, 1], obsydian: [0.6, 0.5, 0.9] };
   function bryla(r, h, n) { const b = [rock(r, [range(r, -0.1, 0.1), -0.1, 0], [1.1, 0.78 * h, 0.8])]; for (let i = 0; i < n; i++) { const t = i * 2.4 + r(); b.push(rock(r, [Math.cos(t) * 0.85, -0.3 * h - 0.1, Math.sin(t) * 0.55], [range(r, 0.4, 0.55), 0.38 * h, range(r, 0.3, 0.45)])); } return b; }
-  function rysujZloze(kolor, j, kol, n, bm) {
-    const rodz = GATUNEK[kolor] || 'kwarc', ci = Object.keys(GATUNEK).indexOf(kolor), seed = (2024 * 1009 + ci * 131 + kol * 17 + n * 7919 + j * 3) >>> 0, r = rng(seed), size = SZ[kol], B = BIOMY[bm] || BIOMY.skaly;
-    const dirty = j <= 1 || (j === 2 && n % 2 === 0), cracked = j <= 1 || (j === 2 && n % 2 === 1);
+  // Złoże z edytora „Rozpad złoża” autora: bryła terenu (główna i 3 boczne) i kryształy w środku. Jedna scena na złoże, więc kolejne podejścia
+  // (kolumny 3 → 0) tylko ją zmniejszają: odpada boczna bryła, wylatuje część kryształów i odłamki, na końcu zostaje pył.
+  const sceny = new Map();
+  function scena(kolor, j, n, bm) {
+    const kl = `${kolor}:${j}:${n}:${bm}`; if (sceny.has(kl)) return sceny.get(kl);
+    const rodz = GATUNEK[kolor] || 'kwarc', ci = Object.keys(GATUNEK).indexOf(kolor), seed = (2024 * 1009 + ci * 131 + n * 7919 + j * 3) >>> 0, r = rng(seed), B = BIOMY[bm] || BIOMY.skaly;
     const sp = KINDS[rodz](r, 1); let cr = sp.bodies.filter((b) => b.mat === 0);
     for (let i = cr.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [cr[i], cr[k]] = [cr[k], cr[i]]; }
-    const hb = bryla(r, B.h, kol); cr = cr.slice(0, Math.max(1, Math.min(MAXB - hb.length, Math.ceil(cr.length * FR[kol]))));
-    const items = [...hb.map((b) => ({ b, s: 1, o: [0, 0, 0] })), ...cr.map((b) => ({ b, s: 0.5, o: [0, -0.12, 0] }))];
-    const data = new Float32Array(TW * MAXB * 4), tilt = 0.55 + range(r, -0.07, 0.07), yaw = range(r, -0.5, 0.5), roll = range(r, -0.06, 0.06), T = (v) => rot(v, tilt, yaw, roll), bodies = items;
-    items.forEach(({ b, s, o }, i) => { const at = (k) => (i * TW + k) * 4, c = mul(T(add(mul(b.center, s), o)), size); data.set([Math.min(b.planes.length, MAXP), b.mat, 0, 0], at(0)); data.set([...c, b.radius * s * size + 0.1], at(1)); data.set([...T(b.axis), 0], at(2)); b.planes.slice(0, MAXP).forEach(([x, y, z, d], k) => data.set([...T([x, y, z]), (d * s + dot([x, y, z], o)) * size], at(3 + k))); });
-    gl.uniform1f(U('uHost'), 1); gl.uniform3fv(U('uHA'), B.A); gl.uniform3fv(U('uHB'), B.B); gl.uniform3fv(U('uHC'), B.C); gl.uniform1f(U('uCap'), B.cap); gl.uniform1f(U('uWin'), B.win); gl.uniform1f(U('uWet'), B.wet); gl.uniform3fv(U('uGlow'), BLASK[rodz]);
+    cr = cr.slice(0, MAXB - 9);
+    const debris = [0, 1, 2, 3].map(() => Array.from({ length: 5 }, () => { const c = [range(r, -0.8, 0.8), range(r, -0.1, 0.4), range(r, -0.5, 0.5)]; return { b: rock(r, c, [range(r, 0.12, 0.2), range(r, 0.08, 0.14), range(r, 0.1, 0.16)]), dir: norm([c[0] + range(r, -0.4, 0.4), range(r, 0.2, 0.9), c[2] + range(r, -0.4, 0.4)]), w: [range(r, 2, 5), range(r, 2, 5), range(r, 1, 4)] }; }));
+    const sc = { rodz, B, sp, cr, debris, hb: bryla(r, B.h, 3), nk: FR.map((f) => Math.max(1, Math.ceil(cr.length * f))), tilt: 0.55, yaw: range(r, -0.4, 0.4), roll: range(r, -0.05, 0.05), seed,
+      dirty: j <= 1 || (j === 2 && n % 2 === 0), cracked: j <= 1 || (j === 2 && n % 2 === 1) };
+    sceny.set(kl, sc); return sc;
+  }
+  // k: kolumna przed podejściem (0–3), k2: po nim (-1: złoże wyczerpane), ph: 0 spokój, 1 drżenie (p 0–1, przy wydobyciu), 2 rozpad (tau 0–1)
+  function rysujScene(sc, k, k2, ph, p, tau, t) {
+    const burst = ph === 2, items = [], size = burst ? SZ[Math.max(0, k2)] : SZ[k], fin = burst && k2 < 0, inv = Math.max(0, 1 - tau), odpada = (i) => burst && i > k2;
+    const sh = ph === 1 ? [Math.sin(t * 70) * 0.035 * p, Math.cos(t * 93) * 0.025 * p, 0] : [0, 0, 0];
+    items.push({ b: sc.hb[0], size, s: 1, sc: fin ? Math.pow(inv, 0.7) : 1, o: sh });
+    for (let i = 1; i <= k; i++) { const b = sc.hb[i];
+      if (odpada(i)) { const d = norm([b.center[0] || 0.1, 0, b.center[2] || 0.1]); items.push({ b, size: SZ[k], s: 1, sc: Math.pow(inv, 0.8), o: [d[0] * tau * 1.7, 0.5 * tau - 1.3 * tau * tau, d[2] * tau * 1.7], spin: [tau * 3, tau * 2.2, tau * 1.4] }); }
+      else items.push({ b, size, s: 1, o: sh }); }
+    sc.cr.forEach((b, j) => { if (j >= sc.nk[k]) return;
+      if (burst && (k2 < 0 || j >= sc.nk[k2])) items.push({ b, size: SZ[k], s: 0.5, sc: inv, o: [0, -0.12 + tau * 1.5, 0], spin: [tau * 4, 0, tau * 3] });
+      else items.push({ b, size, s: 0.5, o: add([0, -0.12, 0], sh) }); });
+    if (burst) sc.debris[k].forEach((d) => items.push({ b: d.b, size: SZ[k], s: 1, sc: inv, o: [d.dir[0] * tau * 2.2, d.dir[1] * tau * 2.2 - 1.6 * tau * tau + 0.3 * tau, d.dir[2] * tau * 2.2], spin: [tau * d.w[0], tau * d.w[1], tau * d.w[2]] }));
+    const T = (v) => rot(v, sc.tilt, sc.yaw, sc.roll), data = new Float32Array(TW * MAXB * 4); let n = 0;
+    for (const it of items) {
+      const s = it.s * (it.sc === undefined ? 1 : it.sc); if (s < 0.03 || n >= MAXB) continue;
+      const b = it.b, o = it.o, at = (q) => (n * TW + q) * 4, C = mul(T(add(mul(b.center, s), o)), it.size), sn = (v) => T(it.spin ? rot(v, ...it.spin) : v);
+      data.set([Math.min(b.planes.length, MAXP), b.mat, 0, 0], at(0)); data.set([...C, b.radius * s * it.size + 0.1], at(1)); data.set([...sn(b.axis), 0], at(2));
+      b.planes.slice(0, MAXP).forEach(([x, y, z, d], q) => { const nn = sn([x, y, z]); data.set([...nn, dot(nn, C) + (d - dot([x, y, z], b.center)) * s * it.size], at(3 + q)); });
+      n++;
+    }
+    const B = sc.B;
+    gl.uniform1f(U('uHost'), 1); gl.uniform3fv(U('uHA'), B.A); gl.uniform3fv(U('uHB'), B.B); gl.uniform3fv(U('uHC'), B.C); gl.uniform1f(U('uCap'), B.cap); gl.uniform1f(U('uWin'), B.win); gl.uniform1f(U('uWet'), B.wet); gl.uniform3fv(U('uGlow'), BLASK[sc.rodz]);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TW, MAXB, 0, gl.RGBA, gl.FLOAT, data);
     gl.viewport(0, 0, SZER, WYS); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform4f(U('uView'), 0, 0, SZER, WYS); gl.uniform2f(U('uHalf'), 1.9, 1.16); gl.uniform1i(U('uCount'), bodies.length); gl.uniform3fv(U('uColor'), sp.color); gl.uniform1f(U('uSeed'), (seed % 997) / 31); gl.uniform1f(U('uSize'), Math.max(size, 0.6));
-    gl.uniform1f(U('uCrack'), cracked ? 0.42 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.36 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const o = document.createElement('canvas'); o.width = SZER; o.height = WYS; o.getContext('2d').drawImage(cv, 0, 0); return o;
+    gl.uniform4f(U('uView'), 0, 0, SZER, WYS); gl.uniform2f(U('uHalf'), 1.9, 1.16); gl.uniform1i(U('uCount'), n); gl.uniform3fv(U('uColor'), sc.sp.color); gl.uniform1f(U('uSeed'), (sc.seed % 997) / 31); gl.uniform1f(U('uSize'), Math.max(SZ[k], 0.6));
+    gl.uniform1f(U('uCrack'), sc.cracked ? 0.42 : 0); gl.uniform1f(U('uDirt'), sc.dirty ? 0.36 : 0); gl.uniform1f(U('uGlass'), sc.sp.glass || 0); gl.uniform1f(U('uBreak'), ph === 1 ? p : 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return cv;
   }
   function zloze(kolor, j, ile, n = 0, bm = 'skaly') {
     const kol = Math.max(0, Math.min(3, ile - 1)), kl = `z:${kolor}:${j}:${kol}:${n % 4}:${bm}`; if (pamiec.has(kl)) return pamiec.get(kl);
     const t = Math.floor(performance.now() / 50); if (t !== klatka) { klatka = t; ile2 = 0; } if (!przygotuj()) return null; if (ile2 >= 2) return undefined; ile2++;
-    let u = null; try { u = rysujZloze(kolor, j, kol, n % 4, bm); } catch (e) { console.warn(e); } pamiec.set(kl, u); return u;
+    let u = null; try { rysujScene(scena(kolor, j, n % 4, bm), kol, kol, 0, 0, 0, 0); u = document.createElement('canvas'); u.width = SZER; u.height = WYS; u.getContext('2d').drawImage(cv, 0, 0); } catch (e) { console.warn(e); u = null; }
+    pamiec.set(kl, u); return u;
+  }
+  // Klatka animacji, rysowana na bieżąco (tylko złoże, które się właśnie kopie albo rozpada). Zwraca płótno ważne do następnego rysunku albo null.
+  function rozpad(kolor, j, ilePrzed, ilePo, n, bm, ph, p, tau, t) {
+    if (!przygotuj()) return null; const k = Math.max(0, Math.min(3, ilePrzed - 1)), k2 = ilePo > 0 ? Math.max(0, Math.min(3, ilePo - 1)) : -1;
+    try { return rysujScene(scena(kolor, j, n % 4, bm), k, k2, ph, p, tau, t); } catch (e) { console.warn(e); return null; }
   }
   let ile2 = 0;
-  return { GATUNEK, obraz, zloze, dziala: () => przygotuj() };
+  return { GATUNEK, obraz, zloze, rozpad, dziala: () => przygotuj() };
 })();

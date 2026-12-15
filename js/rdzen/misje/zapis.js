@@ -3,15 +3,21 @@
 // łącza idą jeszcze raz, a serwer pomija te, które już przyjął. Pozycja i rany idą co 20 s. W demo (?misja=1) nic stąd nie wychodzi.
 globalThis.ZAPIS = (() => {
   const CO_S = 20, BLISKO_S = 4, ZARAZ_MS = 1200, API = new URL('../../../api/', location.href).href;
-  const s = { probki: [], id: 0, postac: 0, zeton: '', w: 0, nr: 0, kolejka: [], energie: new Map(), leci: false, pelny: false, stop: false, blad: 0, termin: 0, ost: '' };
+  const s = { probki: [], ostWys: 0, id: 0, postac: 0, zeton: '', w: 0, nr: 0, kolejka: [], energie: new Map(), leci: false, pelny: false, stop: false, blad: 0, termin: 0, ost: '' };
   async function pytaj(akcja, dane, zostan) {
     let o; try { o = await fetch(`${API}?a=${akcja}`, { method: 'POST', credentials: 'same-origin', keepalive: !!zostan, headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: JSON.stringify(dane) }); } catch { throw Object.assign(new Error('Brak połączenia z serwerem.'), { kod: 0 }); }
     const d = await o.json().catch(() => null); if (!o.ok || !d) throw Object.assign(new Error(d?.blad || `Serwer nie odpowiada (HTTP ${o.status}).`), { kod: o.status, ponow: d?.ponow_za }); return d;
   }
   const wlaczony = () => !!s.postac && !s.stop;
   // Ścieżka ruchu: próbka co 250 ms, przy zapisie idzie jako [ile ms temu, x, y]. Inni gracze odtwarzają ją z opóźnieniem, więc widzą ruch płynnie.
-  setInterval(() => { if (!wlaczony() || LOT.l.wl || MISJA.stan.orbita) return; const o = s.probki.at(-1), t = performance.now(); if (o && Math.abs(o[1] - gracz.x) < 0.05 && Math.abs(o[2] - gracz.y) < 0.05 && t - o[0] < 1000) return; s.probki.push([t, gracz.x, gracz.y]); if (s.probki.length > 120) s.probki.shift(); }, 250);
-  const slad = (t) => s.probki.map(([a, x, y]) => [Math.round(t - a), Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  // Przy prowadzeniu eskorty próbka ma też jej miejsca. Gdy ruszam, a ktoś jest blisko, zapis idzie od razu (najwyżej co 2 s), żeby inni szybko dostali drogę.
+  setInterval(() => {
+    if (!wlaczony() || LOT.l.wl || MISJA.stan.orbita) return; const o = s.probki.at(-1), t = performance.now(), e = MISJA.eskortaProbka(), je = JSON.stringify(e);
+    const stoi = o && Math.abs(o[1] - gracz.x) < 0.05 && Math.abs(o[2] - gracz.y) < 0.05 && o[4] === je; if (stoi && t - o[0] < 1000) return;
+    s.probki.push([t, gracz.x, gracz.y, e, je]); if (s.probki.length > 120) s.probki.shift();
+    if (!stoi && !s.leci && t - s.ostWys > 2000 && MISJA.graczBlisko()) { clearTimeout(s.termin); wyslij(); }
+  }, 250);
+  const slad = (t) => s.probki.map(([a, x, y, e]) => [Math.round(t - a), Math.round(x * 100) / 100, Math.round(y * 100) / 100, ...(e ? [e] : [])]);
   const coIle = () => (MISJA.graczBlisko() ? BLISKO_S : CO_S) * 1000;      // ktoś z innych graczy w pobliżu: zapis częściej, żeby widzieć się nawzajem
   const zaraz = (ms) => { if (!s.leci) { clearTimeout(s.termin); s.termin = setTimeout(wyslij, ms); } };
   function energieDoKolejki() { if (!s.energie.size) return; s.kolejka.push([++s.nr, 'energia', { e: [...s.energie.values()].map((m) => [m.r, Math.round(m.e * 1000) / 1000]) }]); s.energie.clear(); }
@@ -22,7 +28,7 @@ globalThis.ZAPIS = (() => {
   async function wyslij() {
     if (!wlaczony() || s.leci) return; s.leci = true; let za = coIle();
     try {
-      const o = odcisk(), wyslane = performance.now(), d = await pytaj('wyprawa_zapis', cialo()); s.ost = o; s.probki = s.probki.filter((p) => p[0] > wyslane - 1); if (d.gracze) MISJA.przyjmijGraczy(d.gracze, d.teraz); s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
+      const o = odcisk(), wyslane = s.ostWys = performance.now(), d = await pytaj('wyprawa_zapis', cialo()); s.ost = o; s.probki = s.probki.filter((p) => p[0] > wyslane - 1); if (d.gracze) MISJA.przyjmijGraczy(d.gracze); s.kolejka = s.kolejka.filter((z) => z[0] > d.ostatnie); if (s.blad) { s.blad = 0; MISJA.zapis('Łącze wróciło, wszystko zapisane.', 'dobre'); }
       if (d.odrzucone) { s.pelny = true; console.warn('Serwer pominął zdarzenia:', d.odrzucone); }
       const czysto = !s.kolejka.length && !s.energie.size;      // w drodze nic nie zostało, więc stan z serwera jest najnowszy
       if (d.miejsce && czysto && !LOT.l.wl) MISJA.przenies(...d.miejsce);

@@ -306,19 +306,21 @@ function wyprawa_slad_plik(int $wid, int $id): string { return sys_get_temp_dir(
 function wyprawa_slad_czytaj(int $wid, int $id, int $teraz): array
 {
     $l = @json_decode((string) @file_get_contents(wyprawa_slad_plik($wid, $id)), true);
-    return is_array($l) ? array_values(array_filter($l, fn($p) => is_array($p) && count($p) === 3 && $p[0] > $teraz - 15000)) : [];
+    return is_array($l) ? array_values(array_filter($l, fn($p) => is_array($p) && count($p) >= 3 && $p[0] > $teraz - 20000)) : [];
 }
 function wyprawa_slad_zapisz(int $wid, int $id, $we, float $x, float $y): void
 {
     if (!is_array($we) || !$we) return;
     $teraz = (int) round(microtime(true) * 1000); $l = wyprawa_slad_czytaj($wid, $id, $teraz); $ost = $l ? end($l)[0] : 0;
     foreach (array_slice($we, -120) as $p) {
-        if (!is_array($p) || count($p) !== 3 || !is_numeric($p[0]) || !is_numeric($p[1]) || !is_numeric($p[2])) continue;
+        if (!is_array($p) || count($p) < 3 || !is_numeric($p[0]) || !is_numeric($p[1]) || !is_numeric($p[2])) continue;
         $t = $teraz - max(0, min(60000, (int) $p[0]));
         if ($t <= $ost || hypot((float) $p[1] - $x, (float) $p[2] - $y) > 400) continue;      // tylko blisko zapisanego miejsca
-        $l[] = [$t, round((float) $p[1], 2), round((float) $p[2], 2)]; $ost = $t;
+        $e = [];                                          // eskorta gracza prowadzącego: [id, x, y, stan], najwyżej 12 osób
+        if (isset($p[3]) && is_array($p[3])) foreach (array_slice($p[3], 0, 12) as $k) if (is_array($k) && count($k) === 4 && is_numeric($k[0]) && is_numeric($k[1]) && is_numeric($k[2]) && hypot((float) $k[1] - $x, (float) $k[2] - $y) < 400) $e[] = [(int) $k[0], round((float) $k[1], 2), round((float) $k[2], 2), (int) $k[3]];
+        $l[] = isset($p[3]) ? [$t, round((float) $p[1], 2), round((float) $p[2], 2), $e] : [$t, round((float) $p[1], 2), round((float) $p[2], 2)]; $ost = $t;
     }
-    @file_put_contents(wyprawa_slad_plik($wid, $id), json_encode(array_slice($l, -90)), LOCK_EX);
+    @file_put_contents(wyprawa_slad_plik($wid, $id), json_encode(array_slice($l, -120)), LOCK_EX);
 }
 
 function wyprawa_gracze(int $wid, int $ja): array

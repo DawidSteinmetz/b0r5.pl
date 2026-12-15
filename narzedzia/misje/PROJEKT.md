@@ -338,7 +338,7 @@ Brakuje: wspólnej gry, panoramy horyzontu, praktyki i sztuczek, dźwięku.
 ## 17. Początek na orbicie i łagodny teren
 
 Wyprawa zaczyna się na orbicie (`wyprawy.orbita`, SQL 076; bez tego SQL od razu na ziemi). Ekran orbity: każdy gracz proponuje miejsce albo popiera cudze
-(`wyprawa_orbita`, jedno na konto, odświeżanie co 5 s tylko na orbicie), a ląduje MG (`wyprawa_laduj`, raz). Wnętrze statku działa już na orbicie.
+(`wyprawa_orbita`, jedno na konto, odświeżanie co 5 s tylko na orbicie), a ląduje MG (`wyprawa_laduj`, raz). Bez MG sadza dowódca (pierwszy gracz na pokładzie) albo każdy, gdy miejsce popiera co najmniej połowa graczy (eskorta się nie liczy); serwer to sprawdza, więc wyprawa nie utknie na orbicie. Wnętrze statku działa już na orbicie.
 Pełny skan sprawdza do 170 miejsc na lądzie i pokazuje do 10 skupisk kryształów i 8 skupisk stworzeń; wszystko z ziarna, więc naprawdę tam jest.
 
 Barwy terenu: `udzialyBiomow`, `barwaZUdzialow`, `biomZUdzialow` i `odcienTerenu` w `js/rdzen/planety/teren.js`. `biom()` zostaje twardą zasadą gry, a wygląd bierze

@@ -60,14 +60,17 @@ globalThis.EKRANY = (() => {
     const g = STWORZENIA.gatunkiPlanety(), wiecej = q.drap * 2 > q.sztuk ? g.drapieznik : g.roslinozerca; return guzik('skup', { i }, `<i class="pole lapa${q.drap * 4 > q.sztuk ? ' zle' : ''}">${LAPA}</i><span>Stworzenia: ok. ${Math.round(q.sztuk / 10) * 10}<small>głównie ${wiecej.nazwa}, drapieżników ${q.drap}. ${duza(gdzieTo)}</small></span>`, `skup${wyb ? ' wyb' : ''}`);
   }
   // Wspólny wybór lądowiska: gracze proponują i popierają, sadza MG. Stan przychodzi z serwera co 5 s, dopóki statek krąży.
-  const wsp = { prop: [], ekipa: [], termin: 0, leci: false, blad: '', odp: '' };
+  const wsp = { prop: [], ekipa: [], dowodca: false, potrzeba: 1, termin: 0, leci: false, blad: '', odp: '' };
   async function wspolnie(akcja = 'wyprawa_orbita', dane = {}) {
     const s = M(); if (!s.wyprawa || wsp.leci) return; wsp.leci = true; wsp.termin = performance.now() + 5000;
     try {
-      const d = await ZAPIS.pytaj(akcja, { id: s.wyprawa, ...dane }), t = JSON.stringify([d.propozycje, d.ekipa]); if (!d.orbita) { MISJA.zejdz(d.lx, d.ly, d.przes); return; }
-      if (t !== wsp.odp || wsp.blad) { Object.assign(wsp, { odp: t, prop: d.propozycje, ekipa: d.ekipa, blad: '' }); orb.rys = 0; if (s.ekran === 'orbita') odswiez(); }
+      const d = await ZAPIS.pytaj(akcja, { id: s.wyprawa, ...dane }), t = JSON.stringify([d.propozycje, d.ekipa, d.dowodca, d.potrzeba]); if (!d.orbita) { MISJA.zejdz(d.lx, d.ly, d.przes); return; }
+      if (t !== wsp.odp || wsp.blad) { Object.assign(wsp, { odp: t, prop: d.propozycje, ekipa: d.ekipa, dowodca: !!d.dowodca, potrzeba: d.potrzeba || 1, blad: '' }); orb.rys = 0; if (s.ekran === 'orbita') odswiez(); }
     } catch (e) { if (wsp.blad !== e.message) { wsp.blad = e.message; if (s.ekran === 'orbita') odswiez(); } } finally { wsp.leci = false; }
   }
+  // Bez MG statek sadza dowódca (pierwszy gracz na pokładzie) albo każdy, gdy miejsce popiera co najmniej połowa załogi. Tak wyprawa nie utknie na orbicie.
+  const zgoda = (c) => c && wsp.prop.find((q) => Math.hypot(q.x - c.x, q.y - c.y) < 30 && q.kto.length >= wsp.potrzeba);
+  const ladujeKto = () => `<p>Siada MG, dowódca${wsp.ekipa[0] ? ` (${wsp.ekipa[0]})` : ''} albo miejsce poparte przez ${wsp.potrzeba} z załogi.</p>`;
   const propozycje = () => `<h3>Propozycje załogi</h3><div class="przewija props">${wsp.prop.map((q, i) => `<div class="prop${q.moja ? ' moja' : ''}">${guzik('prop', { i }, `<b>${q.kto.length}</b><span>${duza(teren(q.x, q.y))}, ${pora(q.x)}<small>${q.kto.join(', ')}</small></span>`, 'skup')}${q.moja ? '<em>twoja</em>' : guzik('popieram', { i }, 'Popieram')}</div>`).join('') || `<p>${wsp.blad || 'Nikt jeszcze nic nie wskazał. Wybierz miejsce i zaproponuj je reszcie.'}</p>`}</div><p>Na pokładzie: ${wsp.ekipa.join(', ') || M().postac?.imie || ''}</p>`;
 
   // ---------- Statek ----------
@@ -103,9 +106,9 @@ globalThis.EKRANY = (() => {
         + sek('wybrane', `<h3>${c.nazwa}</h3><div class="kadr tekst"><p>${DZIALA[st.um] || 'Na razie przydaje się poza wyprawą.'}</p></div>${dl([['Ranga', `${ranga(k, st.um)} z 5`], ['Cecha', O.CECHY.find((q) => q[0] === c.cecha)[1]], ['Kości w rzucie', kosci(st.um)]])}<p class="legenda"><b class="b"></b> biegłość <b></b> zdolność</p><hr><h3>Pod klawiszami</h3><div class="pola k3 klawisze">${[0, 1].map((i) => { const q = bronie[i]; return `<div class="pole${q && i === 0 ? ' wyb' : ''}">${q ? PANEL.ik(PANEL.ikona(q)) : ''}<span>${i + 1}. ${['W ręku', 'Przy pasie'][i]}: ${q ? SPRZET.opis(q).nazwa : 'pusto'}</span></div>`; }).join('')}</div>${guzik('ekwipunek', {}, 'Pokaż ekwipunek')}`, 960, 65, 470, 608);
     },
     orbita() {
-      const s = M(), na = s.orbita, w = na && s.wyprawa, l = sygnatury(), c = orb.cel, q = skanStan(), moge = !!c && c.ok && (na || MISJA.przyPromie()), kr = c ? Math.min(...MISJA.zlozaWokol(c.x, c.y, 1500).map((z) => Math.hypot(z.x - c.x, z.y - c.y)), Infinity) : 0, Y = na ? 65 : 10, H = 673 - Y, sam = !w || s.mg;
+      const s = M(), na = s.orbita, w = na && s.wyprawa, l = sygnatury(), c = orb.cel, q = skanStan(), moge = !!c && c.ok && (na || MISJA.przyPromie()), kr = c ? Math.min(...MISJA.zlozaWokol(c.x, c.y, 1500).map((z) => Math.hypot(z.x - c.x, z.y - c.y)), Infinity) : 0, Y = na ? 65 : 10, H = 673 - Y, sam = !w || s.mg, lad = s.mg || wsp.dowodca || !!zgoda(c);
       const skan = q.gotowy ? `<p>Skan pełny: skupisk kryształów ${q.kr.length}, skupisk stworzeń ${q.zw.length}.</p>` : q.leci ? `<p>Skanuję całą planetę…</p>${pas(skanIle())}` : guzik('skanPlanety', {}, 'Pełny skan planety', c ? 'guz' : 'guz zl');
-      const dol = w ? `${guzik('proponuj', {}, 'Proponuję to miejsce', s.mg ? 'guz' : 'guz zl', !moge)}${s.mg ? guzik('ladujTu', {}, 'Ląduj tutaj', 'guz zl', !moge) : '<p>O lądowaniu decyduje kurier, czyli prowadzący.</p>'}` : `${na ? '' : guzik('ostatnie', {}, 'Ostatnie miejsce', 'guz', !s.poprzednie)}${guzik('ladujTu', {}, moge || !c || !c.ok ? 'Ląduj tutaj' : 'Najpierw wróć na statek', 'guz zl', !moge)}`;
+      const dol = w ? `${guzik('proponuj', {}, 'Proponuję to miejsce', lad ? 'guz' : 'guz zl', !moge)}${lad ? guzik('ladujTu', {}, 'Ląduj tutaj', 'guz zl', !moge) : ladujeKto()}` : `${na ? '' : guzik('ostatnie', {}, 'Ostatnie miejsce', 'guz', !s.poprzednie)}${guzik('ladujTu', {}, moge || !c || !c.ok ? 'Ląduj tutaj' : 'Najpierw wróć na statek', 'guz zl', !moge)}`;
       return (na ? nagl() : ZAM) + sek('sygn', `<h3>Sygnatury</h3><div class="przewija skupy">${l.map((z, i) => sygnatura(z, i, c?.nr === i)).join('')}</div>${skan}`, 10, Y, 360, w ? H - 240 : H) + (w ? sek('propoz', propozycje(), 10, 443, 360, 230) : '')
         + sek('kula', `<canvas id="mKula" aria-label="Planeta. Przeciągnij, żeby obrócić, kliknij, żeby wybrać lądowisko."></canvas><p>Przeciągnij: obrót. Klik: lądowisko.</p><div class="zoomy">${guzik('orbBlizej', { r: 1.35 }, 'Przybliż')}${guzik('orbBlizej', { r: 0.74 }, 'Oddal')}</div>`, 380, Y, 680, H)
         + sek('ladow', `<h3>Lądowisko</h3><canvas id="mZdjecie" class="kadr" width="320" height="200"></canvas>${c ? `${dl([['Teren', c.teren], ['Pora dnia', pora(c.x)], ['Wysokość', `${Math.round(Math.max(0, c.h))} m`], ['Kryształy', Number.isFinite(kr) ? dal(kr) : 'brak w 1,5 km'], ['Stworzenia', c.sztuk ? `${c.sztuk} w promieniu 900 m` : 'nie widać'], ['Zagrożenie', kropki(c.groza)]])}<p class="uwaga">${wsp.blad && w ? wsp.blad : c.ok ? c.groza > 3 ? 'Kurier: „Dużo zębów na dole. Nie wysiadam.”' : 'Kurier: „Usiądę. Płacicie za lakier.”' : 'Kurier: „Tu nie usiądę. Woda albo za stromo.”'}</p>` : `<p class="uwaga">${na ? 'Jesteśmy na orbicie. Wybierz sygnaturę albo kliknij planetę, żeby obejrzeć miejsce z bliska.' : 'Wybierz sygnaturę albo kliknij planetę.'}</p>`}<div class="dol">${dol}</div>`, 1070, Y, 360, H);
@@ -240,7 +243,7 @@ globalThis.EKRANY = (() => {
     skup(d) { const q = sygnatury()[Number(d.i)]; if (q) wybierzMiejsce(q.x, q.y, Number(d.i)); }, orbBlizej(d) { orb.zoom = Math.max(0.8, Math.min(6, orb.zoom * Number(d.r))); orb.rys = 0; },
     ostatnie() { const q = M().poprzednie; if (q) { wybierzMiejsce(q[0], q[1]); orb.lon = xNaLon(q[0]); orb.lat = yNaLat(q[1]); orb.rys = 0; } },
     ladujTu() {
-      const c = orb.cel, s = M(); if (s.orbita) { if (!c?.ok || (s.wyprawa && !s.mg)) return; if (s.wyprawa) wspolnie('wyprawa_laduj', { x: c.x, y: c.y }); else MISJA.zejdz(c.x, c.y); return; } if (!c?.ok || !MISJA.przyPromie() || !MISJA.zywy()) return; orb.cel = null; MISJA.lecDo(c.x, c.y);
+      const c = orb.cel, s = M(); if (s.orbita) { const z = zgoda(c); if (!c?.ok || (s.wyprawa && !s.mg && !wsp.dowodca && !z)) return; if (s.wyprawa) wspolnie('wyprawa_laduj', z ? { x: z.x, y: z.y } : { x: c.x, y: c.y }); else MISJA.zejdz(c.x, c.y); return; } if (!c?.ok || !MISJA.przyPromie() || !MISJA.zywy()) return; orb.cel = null; MISJA.lecDo(c.x, c.y);
     },
     zgon(d) { st.zgon = Number(d.i); smierc(st.smierc); rusz(); },
   };

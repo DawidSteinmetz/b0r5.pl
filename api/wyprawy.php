@@ -13,7 +13,7 @@
 //   POST api/?a=wyprawa_zapros {id, login, zabierz: 1|0}            (MG) kto leci; bierze kartę konta taką, jaka jest, z całym doświadczeniem
 //   POST api/?a=wyprawa_ladowisko {id, ziarno, x, y, nazwa, przes, zaloga}  (MG) planeta, lądowisko i załoga, tylko raz
 //   POST api/?a=wyprawa_orbita {id, x?, y?}                       na orbicie: propozycje lądowiska; z x, y: moja propozycja
-//   POST api/?a=wyprawa_laduj {id, x, y}                          (MG) z orbity na wybrane miejsce, tylko raz
+//   POST api/?a=wyprawa_laduj {id, x, y}                          (MG, dowódca, poparcie połowy) z orbity na wybrane miejsce, tylko raz
 //   POST api/?a=wyprawa_werbunek {id, zaloga}                       (MG) punkt kontrolny: kompani na puste miejsca
 //
 // Ekwipunek trzyma serwer. Przeglądarka nie przysyła jego stanu, tylko numerowane zdarzenia, więc powtórzone żądanie
@@ -346,6 +346,9 @@ function wyprawa_orbita_stan(array $w, string $login): array
     }
     usort($l, fn($a, $b) => count($b['kto']) <=> count($a['kto']));
     $o['propozycje'] = $l;
+    // Kto może posadzić statek, gdy MG nie ma: dowódca (pierwszy gracz na pokładzie) zawsze, reszta, gdy miejsce poprze co najmniej połowa graczy.
+    $o['dowodca'] = (string) array_key_first($imiona) === $login || !$imiona;
+    $o['potrzeba'] = max(1, (int) ceil(count($imiona) / 2));
     return $o;
 }
 
@@ -372,7 +375,7 @@ function wyprawa_orbita(array $u, array $we, int $id): never
     odpowiedz(wyprawa_orbita_stan($w, $login));
 }
 
-// MG (kurier) sadza statek. Tylko raz: dalsze loty to zdarzenie „lot”. Kto był na pokładzie, wysiada przy statku.
+// MG (kurier), dowódca albo gracz z poparciem połowy załogi sadza statek. Tylko raz: dalsze loty to zdarzenie „lot”. Kto był na pokładzie, wysiada przy statku.
 function wyprawa_laduj(array $u, array $we, int $id): never
 {
     if (!wyprawy_orbita_dostepna()) blad('Orbita ruszy po aktualizacji bazy (SQL 076).', 503);
@@ -380,6 +383,12 @@ function wyprawa_laduj(array $u, array $we, int $id): never
     wyprawa_transakcja(function (PDO $db) use ($u, $id, $x, $y) {
         $w = wyprawa_wiersz($id, $u, true);
         if (empty($w['orbita'])) return;
+        if (($u['rola'] ?? '') !== 'mg') {      // gracz: dowódca albo miejsce z poparciem połowy załogi
+            $o = wyprawa_orbita_stan($w, (string) $u['login']); $p = wyprawa_moja((string) $u['login']);
+            if (!$p || (int) $p['wyprawa_id'] !== $id) blad('Nie ma cię na pokładzie.', 403);
+            $glosy = 0; foreach ($o['propozycje'] as $q) if (abs($q['x'] - $x) < 1 && abs($q['y'] - $y) < 1) $glosy = count($q['kto']);
+            if (!$o['dowodca'] && $glosy < $o['potrzeba']) blad("To miejsce musi poprzeć co najmniej {$o['potrzeba']} z załogi albo dowódca.", 409);
+        }
         $db->prepare('UPDATE wyprawy SET orbita=0, lad_x=?, lad_y=?, zmiana=zmiana+1' . (array_key_exists('stat_x', $w) ? ', stat_x=NULL, stat_y=NULL' : '') . ' WHERE id=?')->execute([sprintf('%.2f', $x), sprintf('%.2f', $y), $id]);
         $db->prepare("UPDATE wyprawy_postacie SET x=NULL, y=NULL WHERE wyprawa_id=? AND stan='zywa'")->execute([$id]);
         $db->prepare('DELETE FROM wyprawy_propozycje WHERE wyprawa_id=?')->execute([$id]);

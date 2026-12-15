@@ -12,7 +12,8 @@ globalThis.OSOBY3D = (() => {
   // Wygląd z kreatora: płynny bohater, gdy strój ma model, inaczej plansze. Strój tylko z modelem dostaje zastępczy, zanim powstanie siatka.
   const ZASTEPCZY = 'robocza_gora+robocza_dol';
   // Stroje rysowane dawniej w jednym kawałku mają w misji swój model. Plansze 2D zostają tylko tam, gdzie nie ma WebGL 2.
-  const MODEL_CALEGO = { szturmowiec: 'szturmowiec', oficer: 'mundur_bialy', oficer_floty: 'mundur_bialy', zwiadowca: 'szturmowiec', cywil: 'kurtka_rdzawa', przemytnik_kamizelka: 'kurtka_rozpieta', przemytnik_kurtka: 'kurtka_bordowa' };
+  // Oficer desantu (dowódcy w Sentinelu) to porucznik w pancerzu taktycznym, nie agent ISB w białym mundurze.
+  const MODEL_CALEGO = { szturmowiec: 'szturmowiec', oficer: 'pancerz_porucznika', oficer_floty: 'mundur_bialy', zwiadowca: 'szturmowiec', cywil: 'kurtka_rdzawa', przemytnik_kamizelka: 'kurtka_rozpieta', przemytnik_kurtka: 'kurtka_bordowa' };
   const strojOsoby = (w) => { const n = w.caly ? MODEL_CALEGO[w.caly] || 'robocza' : ''; return n ? `${n}_gora+${n}_dol` : `${w.gora}+${w.dol}`; };
   const glowaOsoby = (w) => { const [glowa, wariant] = (w.glowa || 'glowa_brunet').split(':'); return { glowa, wariant: Number(wariant || 0), skora: POSTACIE.spis[glowa]?.skora ? w.skora || undefined : undefined }; };
   const modelGotowy = (w) => PLYN.umie(strojOsoby(w)) && PLYN.gotowy(strojOsoby(w)) && PLYN.glowaGotowa(glowaOsoby(w), strojOsoby(w));

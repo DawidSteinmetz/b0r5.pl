@@ -14,7 +14,7 @@ globalThis.POKLAD = (() => {
     if (!STATEK3D.gotowy()) { s.faza = 'wewnatrz'; K.prom(); return; }      // sam obraz statku, bez trapu
     s.droga = STATEK3D.droga(gracz.x, gracz.y); s.faza = 'idzie'; s.stoi = 0; s.cel = null; s.x = gracz.x; s.y = gracz.y; if (!s.droga.length) s.droga = [STATEK3D.naSwiat(STATEK3D.STOPA, 0)];
   }
-  function naPoklad() { if (MISJA.prowadze()) ESKORTA.naPoklad(); s.faza = 'wewnatrz'; s.f = STATEK3D.WNETRZE; s.b = 0; gracz.cel = null; if (STATEK3D.gotowy()) ustaw(); else [gracz.x, gracz.y] = STATEK3D.naSwiat(ZA_TRAPEM, 0); }
+  function naPoklad() { ESKORTA.naPoklad(); s.faza = 'wewnatrz'; s.f = STATEK3D.WNETRZE; s.b = 0; gracz.cel = null; if (STATEK3D.gotowy()) ustaw(); else [gracz.x, gracz.y] = STATEK3D.naSwiat(ZA_TRAPEM, 0); }
   function zejdz(potem) { if (!wewnatrz()) return; gracz.cel = null; s.potem = potem || null; if (!STATEK3D.gotowy()) { s.faza = ''; return; } s.f = STATEK3D.WNETRZE; s.b = 0; ustaw(); s.faza = 'schodzi'; s.czeka = 0; }
   function zeruj() { s.faza = ''; s.droga = []; s.cel = null; }
   function przerwij() { if (s.faza === 'idzie') { zeruj(); gracz.cel = null; } }
@@ -37,7 +37,7 @@ globalThis.POKLAD = (() => {
       gracz.cel = s.cel = s.droga[0]; return;
     }
     if (st.akcja && !st.akcja.ruch) return;                // opatrunek kończy się przed zejściem
-    const wej = s.faza === 'wchodzi', d = KROK * dt; if (!wej && s.f >= STATEK3D.WNETRZE && MISJA.prowadze() && !ESKORTA.wyszli() && (s.czeka += dt) < 12) { ustaw(); st.kat = STATEK3D.kurs(ladownik.x, ladownik.y) + Math.PI; return; }      // najpierw wychodzi eskorta, dowódca ostatni
+    const wej = s.faza === 'wchodzi', d = KROK * dt; if (!wej && s.f >= STATEK3D.WNETRZE && !ESKORTA.wyszli() && (s.czeka += dt) < 12) { ustaw(); st.kat = STATEK3D.kurs(ladownik.x, ladownik.y) + Math.PI; return; }      // najpierw wychodzi eskorta, dowódca ostatni
     s.f += (wej ? d : -d) / STATEK3D.SKALA; s.b *= Math.max(0, 1 - dt * 5); ustaw(); gracz.krok += d * 2.2; gracz.ruszyl = true;
     const q = STATEK3D.kurs(ladownik.x, ladownik.y) + (wej ? 0 : Math.PI); st.kat = q;
     if (wej && s.f >= STATEK3D.WNETRZE) { s.faza = 'wewnatrz'; s.f = STATEK3D.WNETRZE; ustaw(); K.prom(); } else if (!wej && s.f <= ZA_TRAPEM) { zeruj(); gracz.cel = s.potem; s.potem = null; }      // zszedł: idzie tam, gdzie gracz kliknął

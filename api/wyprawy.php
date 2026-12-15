@@ -344,10 +344,11 @@ function wyprawa_swiat(array $w, array $R): array
         $p = wyprawa_rozpakuj($p);
         if ($p['stan'] === 'martwa') $ciala[] = wyprawa_postac_widok($p, $R);
         else $ekipa[] = ['id' => (int) $p['id'], 'imie' => $p['imie'], 'kompan' => $p['login'] === null, 'karta' => $p['karta'], 'wyglad' => $p['wyglad']]
+            + ($p['login'] === null && isset($p['przy']) ? ['przy' => (int) $p['przy']] : [])      // przydział eskorty (SQL 082)
             + ($p['login'] === null && wyprawa_tragarz($p) ? ['plecak' => wyprawa_bez_null($p['plecak']), 'rzeczy' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['postac_id'] === (int) $p['id'])] : []);
     }
     [$sx, $sy] = wyprawa_statek($w);
-    return ['w' => (int) $w['zmiana'], 'orbita' => !empty($w['orbita']), 'przes' => (float) $w['doba_przes'], 'sx' => $sx, 'sy' => $sy, 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa,
+    return ['w' => (int) $w['zmiana'], 'orbita' => !empty($w['orbita']), 'przes' => (float) $w['doba_przes'], 'sx' => $sx, 'sy' => $sy, 'jedzenie' => (int) $w['jedzenie'], 'medpakiety' => (int) $w['medpakiety'], 'zloza' => $zloza, 'ciala' => $ciala, 'ekipa' => $ekipa, 'dowodca' => isset($w['dowodca']) ? (int) $w['dowodca'] : null,
         'szafki' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'szafka' || $r['miejsce'] === 'stojak'), 'ziemia' => wyprawa_rzeczy_gdzie($R, fn($r) => $r['miejsce'] === 'ziemia')]
         + (array_key_exists('schowek', $w) ? ['schowek' => wyprawa_schowek($w)] : []);
 }
@@ -361,10 +362,13 @@ function wyprawa_orbita_stan(array $w, string $login): array
     $o = ['orbita' => !empty($w['orbita']), 'lx' => $x, 'ly' => $y, 'przes' => (float) $w['doba_przes'], 'propozycje' => [], 'ekipa' => []];
     if (!$o['orbita']) return $o;
     $db = polaczenie_bazy();
-    $q = $db->prepare("SELECT login, imie FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NOT NULL AND stan='zywa' ORDER BY id");
+    $q = $db->prepare("SELECT login, imie, id FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NOT NULL AND stan='zywa' ORDER BY id");
     $q->execute([$w['id']]);
     $imiona = [];
-    foreach ($q->fetchAll(PDO::FETCH_NUM) as [$l, $imie]) $imiona[(string) $l] = $imie;
+    foreach ($q->fetchAll(PDO::FETCH_NUM) as [$l, $imie, $pid]) {
+        if ((int) ($w['dowodca'] ?? 0) === (int) $pid) $imiona = [(string) $l => $imie] + $imiona;      // mianowany dowódca (SQL 082) idzie na początek
+        else $imiona[(string) $l] = $imie;
+    }
     $o['ekipa'] = array_values($imiona);
     $q = $db->prepare('SELECT login, x, y FROM wyprawy_propozycje WHERE wyprawa_id=? ORDER BY zmieniono_utc, login');
     $q->execute([$w['id']]);
@@ -379,7 +383,7 @@ function wyprawa_orbita_stan(array $w, string $login): array
     }
     usort($l, fn($a, $b) => count($b['kto']) <=> count($a['kto']));
     $o['propozycje'] = $l;
-    // Kto może posadzić statek, gdy MG nie ma: dowódca (pierwszy gracz na pokładzie) zawsze, reszta, gdy miejsce poprze co najmniej połowa graczy.
+    // Kto może posadzić statek, gdy MG nie ma: dowódca (mianowany, a bez niego pierwszy gracz na pokładzie) zawsze, reszta, gdy miejsce poprze co najmniej połowa graczy.
     $o['dowodca'] = (string) array_key_first($imiona) === $login || !$imiona;
     $o['potrzeba'] = max(1, (int) ceil(count($imiona) / 2));
     return $o;
@@ -1019,6 +1023,22 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
                 }
                 $db->prepare('UPDATE wyprawy_postacie SET plecak=? WHERE id=?')->execute([json_encode($t), $kto]);
             }
+            $w['zmiana']++;
+            return true;
+        case 'dowodca':                                    // id: postać gracza, która od teraz rozdziela eskortę; 0 = kurier. Mianuje MG albo obecny dowódca (SQL 082)
+            if (!array_key_exists('dowodca', $w)) return false;
+            if (($z['u']['rola'] ?? '') !== 'mg' && (int) ($w['dowodca'] ?? 0) !== $ja) return false;
+            $nowy = (int) ($d['id'] ?? 0);
+            if ($nowy) { $q = $db->prepare("SELECT 1 FROM wyprawy_postacie WHERE id=? AND wyprawa_id=? AND login IS NOT NULL AND stan='zywa'"); $q->execute([$nowy, $w['id']]); if (!$q->fetchColumn()) return false; }
+            $w['dowodca'] = $nowy ?: null; $w['zmiana']++;
+            $db->prepare('UPDATE wyprawy SET dowodca=? WHERE id=?')->execute([$w['dowodca'], $w['id']]);
+            return true;
+        case 'przydziel':                                  // k: kompan, do: postać gracza, przy której idzie, 0 = pilnuje statku. Tylko dowódca albo MG (SQL 082)
+            if (!array_key_exists('dowodca', $w) || (($z['u']['rola'] ?? '') !== 'mg' && (int) ($w['dowodca'] ?? 0) !== $ja)) return false;
+            $k = (int) ($d['k'] ?? 0); $do = (int) ($d['do'] ?? 0);
+            if ($do) { $q = $db->prepare("SELECT 1 FROM wyprawy_postacie WHERE id=? AND wyprawa_id=? AND login IS NOT NULL AND stan='zywa'"); $q->execute([$do, $w['id']]); if (!$q->fetchColumn()) return false; }
+            $q = $db->prepare("SELECT 1 FROM wyprawy_postacie WHERE id=? AND wyprawa_id=? AND login IS NULL AND stan='zywa'"); $q->execute([$k, $w['id']]); if (!$q->fetchColumn()) return false;
+            $db->prepare('UPDATE wyprawy_postacie SET przy=? WHERE id=?')->execute([$do, $k]);
             $w['zmiana']++;
             return true;
         case 'lot':                                        // sx, sy: nowe miejsce statku; zostaje: kurier leci sam. Kto stoi przy statku, leci z nim

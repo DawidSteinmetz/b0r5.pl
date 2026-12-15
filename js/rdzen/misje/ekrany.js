@@ -13,7 +13,21 @@ globalThis.EKRANY = (() => {
 
   // ---------- Osoby: ja, inni gracze i kompani ----------
   function osoby() { const s = M(), p = s.postac; return [...(p && !s.koniec ? [{ id: p.id, imie: p.imie, karta: p.karta, wyglad: p.wyglad, ja: true }] : []), ...(s.inni || []), ...s.zaloga]; }
-  const imie = (z) => z.imie || z.karta.imie, wTerenie = (z) => (z.ja ? true : ESKORTA.ludzie.some((q) => q.zrodlo === z));
+  // Dowództwo na wyprawie: kto rozdziela eskortę (mianowany dowódca albo kurier), przy kim idzie szturmowiec, a dowódcy i MG przyciski przydziału.
+  function dowodztwo(z, szt) {
+    const D = MISJA.dowodzenie(), przy = szt ? D.przydzial.get(z.id) ?? 0 : null, kogo = (id) => (id === D.ja ? 'tobą' : D.grajacy.find((o) => o.id === id)?.imie || 'nieobecnym');
+    let h = `<p>Eskortę rozdziela ${D.dowodca ? (D.dowodca === D.ja ? '<b>ty</b> jako dowódca' : `dowódca <b>${D.kto}</b>`) : '<b>kurier</b>: po równo, najwyżej ' + ESKORTA.ILU + ' na gracza'}.</p>`;
+    if (szt) {
+      h += `<p>${przy ? `Idzie z ${kogo(przy)}.` : 'Pilnuje statku.'}</p>`;
+      if (D.moge) { const ile = (id) => [...D.przydzial.values()].filter((v) => v === id).length;
+        h += `<div class="dwa">${D.grajacy.map((o) => guzik('przydziel', { k: z.id, d: o.id }, o.ja ? 'Ze mną' : `Z: ${o.imie}`, `guz${przy === o.id ? ' zl' : ''}`, przy !== o.id && ile(o.id) >= ESKORTA.ILU)).join('')}${guzik('przydziel', { k: z.id, d: 0 }, 'Pilnuje statku', `guz${przy ? '' : ' zl'}`)}</div><p>Przy jednym graczu najwyżej ${ESKORTA.ILU} szturmowców.</p>`; }
+      return h;
+    }
+    if (z.ja) { h = '<p>To ty.</p>' + h; if (D.dowodca === D.ja) h += guzik('mianuj', { id: 0 }, 'Oddaj dowodzenie kurierowi', 'guz'); else if (D.mg) h += guzik('mianuj', { id: D.ja }, 'Obejmij dowodzenie', 'guz'); return h; }
+    if (z.kompan === false) { h = '<p>Gra nią inny gracz.</p>' + h; if (D.moge && D.dowodca !== z.id) h += guzik('mianuj', { id: z.id }, 'Mianuj dowódcą', 'guz'); else if (D.dowodca === z.id && D.mg) h += guzik('mianuj', { id: 0 }, 'Dowodzi kurier', 'guz'); return h; }
+    return '<p>Pilnuje statku. Gdy zginiesz, możesz grać tą osobą.</p>' + h;
+  }
+  const imie = (z) => z.imie || z.karta.imie, wTerenie = (z) => (z.ja ? true : z.kompan === false ? MISJA.dowodzenie().grajacy.some((o) => o.id === z.id) : M().wyprawa && ESKORTA.szturmowiec(z) ? (MISJA.dowodzenie().przydzial.get(z.id) || 0) > 0 : ESKORTA.ludzie.some((q) => q.zrodlo === z));
   function zdrowie(z) { if (z.ja) { const p = M().postac; return [Math.max(0, MISJA.prog() - p.rany), MISJA.prog()]; } const q = ESKORTA.ludzie.find((w) => w.zrodlo === z), n = MISJA.osoby().naWyprawe(z.karta).progBazowy; return [q ? Math.max(0, n - q.rany) : n, n]; }
   const UMIE = ['bron_lekka', 'bron_ciezka', 'walka_wrecz', 'medycyna', 'mechanika', 'przetrwanie', 'skradanie', 'atletyka'];
   const ranga = (k, u) => Number(k.umiejetnosci?.[u]?.ranga || 0), umiejki = (k, n) => `<div class="umie">${UMIE.slice(0, n).map((u) => `<span>${MISJA.osoby().UMIEJ[u].nazwa}</span>${kropki(ranga(k, u))}`).join('')}</div>`;
@@ -96,7 +110,7 @@ globalThis.EKRANY = (() => {
     zaloga() {
       const l = osoby(), z = l[st.osoba] || l[0]; if (!z) return nagl(); const [r, n] = zdrowie(z), o = MISJA.osoby().opisOsoby(z.karta), szt = !z.ja && ESKORTA.szturmowiec(z), idzie = wTerenie(z);
       return nagl() + sek('ludzie', Array.from({ length: 12 }, (_, i) => { const q = l[i]; if (!q) return '<i class="osoba pusta">wolne miejsce</i>'; const [a, b] = zdrowie(q); return guzik('osoba', { i }, `${twarz(i)}<i class="slup"><i style="height:${a / b * 100}%"></i></i><b>${q.ja ? 'Ty' : imie(q)}</b><small>${wTerenie(q) ? 'w terenie' : 'na statku'}</small>`, `osoba${q === z ? ' wyb' : ''}`); }).join(''), 10, 65, 890, 608)
-        + sek('wybrany', `<div class="kto">${twarz(l.indexOf(z))}<div><h3>${imie(z)}</h3><p>${o.kim}</p>${pas(r / n, 'kz')}<p>Zdrowie ${r} / ${n}${z.ja && M().postac.krytyczne ? `, rany krytyczne: ${M().postac.krytyczne}` : ''}</p></div></div><hr>${umiejki(z.karta, 6)}<hr><h3>Co robi</h3>${z.ja ? '<p>To ty.</p>' : szt ? `<div class="dwa">${guzik('rola', { i: l.indexOf(z), r: 1 }, 'Idzie ze mną', `guz${idzie ? ' zl' : ''}`)}${guzik('rola', { i: l.indexOf(z), r: 0 }, 'Pilnuje statku', `guz${idzie ? '' : ' zl'}`)}</div><p>W teren idzie najwyżej ${ESKORTA.ILU} szturmowców.</p>` : z.kompan === false ? '<p>Prowadzi ją inny gracz.</p>' : '<p>Pilnuje statku. Gdy zginiesz, możesz grać tą osobą.</p>'}${guzik(z.ja ? 'ekwipunek' : '', {}, z.ja ? 'Pokaż ekwipunek' : szt ? 'Ma karabin szturmowy' : 'Sprzęt weźmie z szafek', 'guz', !z.ja)}`, 910, 65, 520, 608);
+        + sek('wybrany', `<div class="kto">${twarz(l.indexOf(z))}<div><h3>${imie(z)}</h3><p>${o.kim}</p>${pas(r / n, 'kz')}<p>Zdrowie ${r} / ${n}${z.ja && M().postac.krytyczne ? `, rany krytyczne: ${M().postac.krytyczne}` : ''}</p></div></div><hr>${umiejki(z.karta, 6)}<hr><h3>Co robi</h3>${M().wyprawa ? dowodztwo(z, szt) : z.ja ? '<p>To ty.</p>' : szt ? `<div class="dwa">${guzik('rola', { i: l.indexOf(z), r: 1 }, 'Idzie ze mną', `guz${idzie ? ' zl' : ''}`)}${guzik('rola', { i: l.indexOf(z), r: 0 }, 'Pilnuje statku', `guz${idzie ? '' : ' zl'}`)}</div><p>W teren idzie najwyżej ${ESKORTA.ILU} szturmowców.</p>` : z.kompan === false ? '<p>Prowadzi ją inny gracz.</p>' : '<p>Pilnuje statku. Gdy zginiesz, możesz grać tą osobą.</p>'}${guzik(z.ja ? 'ekwipunek' : '', {}, z.ja ? 'Pokaż ekwipunek' : szt ? 'Ma karabin szturmowy' : 'Sprzęt weźmie z szafek', 'guz', !z.ja)}`, 910, 65, 520, 608);
     },
     rozwoj() {
       const p = M().postac, O = MISJA.osoby(), k = { ...O.nowaKarta('gracz'), ...p.karta }, po = O.pochodne(k), o = O.opisOsoby(p.karta), um = [...new Set([...UMIE, ...O.UMIEJETNOSCI.map(([n]) => n).filter((n) => ranga(k, n))])], kosci = (n) => { const q = O.pula(k, n); return `<span class="kosci" title="Kości biegłości: ${q.bieglosc}, zdolności: ${q.zdolnosc}">${'<b class="b"></b>'.repeat(q.bieglosc)}${'<b></b>'.repeat(q.zdolnosc)}</span>`; };
@@ -238,7 +252,7 @@ globalThis.EKRANY = (() => {
       SPRZET.zuzyjMaterial(p, k, 1); (q.u ||= {})[st.slot] = k; ZAPIS.zdarzenie('ulepsz', { r: q.r, m: st.slot, k, x: gracz.x, y: gracz.y }); MISJA.dzwiek('tep'); MISJA.zapis(`${SPRZET.opis(q).nazwa}: wzmocnione.`, 'dobre'); odswiez();
     },
     wzmocnij() { const s = M(); s.wybrany = { typ: 'wz', k: st.mat }; PANEL.AKCJE.pa({ i: s.postac.pancerz.findIndex((q) => !q) }); }, wezMed() { PANEL.AKCJE.apteczka(); },
-    osoba(d) { st.osoba = Number(d.i); odswiez(); }, rola(d) { const z = osoby()[Number(d.i)]; if (z) ESKORTA.rola(z, d.r === '1'); setTimeout(odswiez, 60); odswiez(); }, um(d) { st.um = d.n; odswiez(); }, lista(d) { st.lista = d.n; odswiez(); },
+    osoba(d) { st.osoba = Number(d.i); odswiez(); }, przydziel(d) { if (!MISJA.dowodzenie().moge) return; MISJA.przydziel(Number(d.k), Number(d.d)); odswiez(); }, mianuj(d) { const D = MISJA.dowodzenie(); if (!D.mg && D.dowodca !== D.ja) return; MISJA.mianuj(Number(d.id)); odswiez(); }, rola(d) { const z = osoby()[Number(d.i)]; if (z) ESKORTA.rola(z, d.r === '1'); setTimeout(odswiez, 60); odswiez(); }, um(d) { st.um = d.n; odswiez(); }, lista(d) { st.lista = d.n; odswiez(); },
     skanPlanety() { const q = skanStan(); if (q.gotowy || q.leci) return; q.leci = true; orb.rys = 0; MISJA.dzwiek('skan'); odswiez(); },
     proponuj() { const c = orb.cel; if (c?.ok) wspolnie('wyprawa_orbita', { x: c.x, y: c.y }); }, popieram(d) { const q = wsp.prop[Number(d.i)]; if (q) wspolnie('wyprawa_orbita', { x: q.x, y: q.y }); }, prop(d) { const q = wsp.prop[Number(d.i)]; if (q) { wybierzMiejsce(q.x, q.y); pokazNaKuli(q); } },
     skup(d) { const q = sygnatury()[Number(d.i)]; if (q) wybierzMiejsce(q.x, q.y, Number(d.i)); }, orbBlizej(d) { orb.zoom = Math.max(0.8, Math.min(6, orb.zoom * Number(d.r))); orb.rys = 0; },

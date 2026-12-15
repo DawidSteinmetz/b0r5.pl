@@ -10,7 +10,7 @@ globalThis.ESKORTA = (() => {
   const szturmowiec = (z) => z.wyglad?.gora === 'szturmowiec' || z.wyglad?.caly === 'szturmowiec';
   const klucz = (z) => z.id || z;
   const zostaja = new Set();                               // kto pilnuje statku (wybór w oknie załogi)
-  const sklad = () => K.stan.zaloga.filter((z) => szturmowiec(z) && !zostaja.has(klucz(z))).slice(0, ILU);
+  const sklad = () => (K.mojaEskorta?.() ?? K.stan.zaloga.filter((z) => !zostaja.has(klucz(z)))).filter(szturmowiec).slice(0, ILU);      // na wyprawie: przydział dowódcy albo kuriera
   function rola(z, idzie) { if (!idzie) { zostaja.add(klucz(z)); for (const w of K.stan.zaloga.filter(szturmowiec)) if (w !== z && !ludzie.has(klucz(w))) zostaja.add(klucz(w)); return; } const l = sklad(); if (!l.includes(z)) { if (l.length >= ILU) zostaja.add(klucz(l[l.length - 1])); for (const w of K.stan.zaloga.filter(szturmowiec)) if (w !== z && !l.includes(w)) zostaja.add(klucz(w)); } zostaja.delete(klucz(z)); }
   const zywi = () => [...ludzie.values()].filter((q) => q.pada <= 0);
 

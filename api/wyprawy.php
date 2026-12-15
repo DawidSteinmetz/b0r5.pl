@@ -175,7 +175,7 @@ function wyprawa_karta($k, bool $mg = false): ?array
     }
     if ((!$mg && ($pd < 0 || $wolne < 0)) || !$um) return null;
     $slowo = fn($v): string => mb_substr(trim((string) $v), 0, 40);
-    return ['wersja' => 1, 'tryb' => 'gracz', 'imie' => $imie, 'gatunek' => $k['gatunek'], 'kariera' => $k['kariera'], 'specjalizacje' => [$klucz($k['specjalizacje'][0] ?? '')],
+    return ['wersja' => 1, 'tryb' => 'gracz', 'imie' => $imie, 'gatunek' => $k['gatunek'], 'kariera' => $k['kariera'], 'specjalizacje' => $mg ? (array_values(array_filter(array_map($klucz, array_slice(is_array($k['specjalizacje'] ?? null) ? $k['specjalizacje'] : [], 0, 10)))) ?: ['']) : [$klucz($k['specjalizacje'][0] ?? '')],
         'cechy' => $cechy, 'umiejetnosci' => $um, 'talenty' => array_values($talenty),
         'zobowiazanie' => ['typ' => $slowo($k['zobowiazanie']['typ'] ?? '')], 'motywacja' => ['typ' => $slowo($k['motywacja']['typ'] ?? ''), 'szczegol' => $slowo($k['motywacja']['szczegol'] ?? '')]];
 }
@@ -523,6 +523,7 @@ function wyprawa_odpowiedz_wejscia(array $u, int $id): never
         'mg' => ($u['rola'] ?? '') === 'mg', 'przylot' => wyprawa_ma_przylot($u), 'swiat' => wyprawa_swiat($w, $R)];
     $p = wyprawa_moja((string) $u['login']);
     if ($p && (int) $p['wyprawa_id'] === $id) {
+        $p = wyprawa_karta_odswiez($p, $u);
         $zeton = bin2hex(random_bytes(8));
         polaczenie_bazy()->prepare('UPDATE wyprawy_postacie SET zeton=? WHERE id=?')->execute([$zeton, $p['id']]);
         $o += ['postac' => wyprawa_pd_konta(wyprawa_postac_widok($p, $R), $u), 'zeton' => $zeton, 'ostatnie' => (int) $p['ostatnie'], 'gracze' => wyprawa_gracze($id, (int) $p['id']), 'teraz' => (int) round(microtime(true) * 1000)];
@@ -541,6 +542,21 @@ function wyprawa_pd_konta(array $widok, array $u): array
     $widok['karta']['pd'] = ['zdobyte' => max(0, (int) ($karta['pd']['zdobyte'] ?? 0))];
     $widok['karta']['zobowiazanie']['dodatki'] = ['pd' => (int) ($karta['zobowiazanie']['dodatki']['pd'] ?? 0)];
     return $widok;
+}
+
+// MG może w każdej chwili poprawić postać w konsoli (cechy do 7, umiejętności do 5, talenty, specjalizacje), także w trakcie wyprawy.
+// Przy każdym wejściu karta wyprawy bierze to, co jest teraz w karcie konta. Konto bez karty w konsoli (postać z kreatora) zostaje bez zmian.
+function wyprawa_karta_odswiez(array $p, array $u): array
+{
+    if (!function_exists('eote_gracz_odczytaj') || ($p['login'] ?? null) === null) return $p;
+    $karta = eote_gracz_odczytaj((string) ($u['id'] ?? ''));
+    if (!is_array($karta)) return $p;
+    if (trim((string) ($karta['imie'] ?? '')) === '') $karta['imie'] = $p['imie'];
+    $k = wyprawa_karta($karta, true);
+    if (!$k || json_encode($k, JSON_UNESCAPED_UNICODE) === json_encode($p['karta'], JSON_UNESCAPED_UNICODE)) return $p;
+    polaczenie_bazy()->prepare('UPDATE wyprawy_postacie SET imie=?, karta=? WHERE id=?')->execute([$k['imie'], json_encode($k, JSON_UNESCAPED_UNICODE), $p['id']]);
+    $p['karta'] = $k; $p['imie'] = $k['imie'];
+    return $p;
 }
 
 // Czy to konto straciło postać na tej wyprawie: wtedy dalej gra się kompanem, a nie nową postacią.

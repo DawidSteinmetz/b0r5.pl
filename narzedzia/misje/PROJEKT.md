@@ -489,3 +489,8 @@ Układ ekranów z rzeczami (szafka, ładowarka, sejf, stół, ekwipunek w tereni
 1. Nawigacja: tablet na orbicie, moduł statku z obiektami, jednolity pasek powrotu, układ lewo/środek/prawo. Szafki pokazują na razie wspólny zapas statku.
 2. Szafki 12 × (5 × 6) z właścicielem i zamkiem, kładzenie na kratkę; serwer (pozycje rzeczy, numer szafki, zamek) i SQL.
 3. Pas 5 miejsc i trzy plecaki z siatką; serwer i SQL. Pas jest we wspólnym rdzeniu (Desant, Śledztwa), więc zmiana idzie i tam.
+
+### 24d. Postacie poprawiane przez MG
+- Karta gracza z konsoli MG jest ważniejsza od kopii na wyprawie: przy każdym wejściu na wyprawę serwer bierze to, co jest teraz w karcie konta
+  (`wyprawa_karta_odswiez`), z limitami dla kart MG (cechy do 7, umiejętności do 5, do 80 talentów, do 10 specjalizacji). Postać z kreatora,
+  gdy konto nie ma karty w konsoli, zostaje bez zmian. Zmiana MG działa od następnego wejścia (odświeżenia strony).

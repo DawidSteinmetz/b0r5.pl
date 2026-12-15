@@ -205,5 +205,29 @@ void main(){
     const t = Math.floor(performance.now() / 50); if (t !== klatka) { klatka = t; ile = 0; } if (!przygotuj()) return null; if (ile >= 4) return undefined; ile++;
     let u = null; try { u = rysuj(k.kolor, k.j, n % 6); } catch (e) { console.warn(e); } pamiec.set(kl, u); return u;
   }
-  return { GATUNEK, obraz, dziala: () => przygotuj() };
+  // Złoża na mapie (według edytora złóż autora): same kryształy bez skały, wielkość i liczba brył z kolumny 0–3 (ile kryształów zostało),
+  // brud i pęknięcia z jakości jak wyżej. Zwraca płótno do drawImage; undefined: jeszcze nie (budżet klatki), null: bez WebGL 2.
+  const SZ = [0.62, 0.8, 0.98, 1.18], FR = [0.25, 0.5, 0.75, 1];
+  function rysujZloze(kolor, j, kol, n) {
+    const rodz = GATUNEK[kolor] || 'kwarc', ci = Object.keys(GATUNEK).indexOf(kolor), seed = (2024 * 1009 + ci * 131 + kol * 17 + n * 7919 + j * 3) >>> 0, r = rng(seed), size = SZ[kol];
+    const dirty = j <= 1 || (j === 2 && n % 2 === 0), cracked = j <= 1 || (j === 2 && n % 2 === 1);
+    const sp = KINDS[rodz](r, 1); let bodies = sp.bodies.filter((b) => b.mat === 0);
+    if (rodz === 'szafir' && !cracked && kol >= 2) bodies = [prism(r, { center: [0, 0, 0], axis: bodies[0].axis, radius: range(r, 0.4, 0.47), length: 2.2, slope: 0.95 })];
+    for (let i = bodies.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [bodies[i], bodies[k]] = [bodies[k], bodies[i]]; }
+    bodies = bodies.slice(0, Math.min(MAXB, Math.max(1, Math.ceil(bodies.length * FR[kol]))));
+    const data = new Float32Array(TW * MAXB * 4), tilt = sp.tilt + range(r, -0.07, 0.07), yaw = range(r, -0.25, 0.25), roll = range(r, -0.08, 0.08), T = (v) => rot(v, tilt, yaw, roll);
+    bodies.forEach((b, i) => { const c = mul(T(b.center), size), at = (k) => (i * TW + k) * 4; data.set([Math.min(b.planes.length, MAXP), b.mat, 0, 0], at(0)); data.set([...c, b.radius * size + 0.1], at(1)); data.set([...T(b.axis), 0], at(2)); b.planes.slice(0, MAXP).forEach(([x, y, z, d], k) => data.set([...T([x, y, z]), d * size], at(3 + k))); });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TW, MAXB, 0, gl.RGBA, gl.FLOAT, data);
+    gl.viewport(0, 0, SZER, WYS); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform4f(U('uView'), 0, 0, SZER, WYS); gl.uniform2f(U('uHalf'), 1.9, 1.16); gl.uniform1i(U('uCount'), bodies.length); gl.uniform3fv(U('uColor'), sp.color); gl.uniform1f(U('uSeed'), (seed % 997) / 31); gl.uniform1f(U('uSize'), Math.max(size, 0.6));
+    gl.uniform1f(U('uCrack'), cracked ? 0.7 : 0); gl.uniform1f(U('uDirt'), dirty ? 0.6 : 0); gl.uniform1f(U('uGlass'), sp.glass || 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const o = document.createElement('canvas'); o.width = SZER; o.height = WYS; o.getContext('2d').drawImage(cv, 0, 0); return o;
+  }
+  function zloze(kolor, j, ile, n = 0) {
+    const kol = Math.max(0, Math.min(3, ile - 1)), kl = `z:${kolor}:${j}:${kol}:${n % 4}`; if (pamiec.has(kl)) return pamiec.get(kl);
+    const t = Math.floor(performance.now() / 50); if (t !== klatka) { klatka = t; ile2 = 0; } if (!przygotuj()) return null; if (ile2 >= 2) return undefined; ile2++;
+    let u = null; try { u = rysujZloze(kolor, j, kol, n % 4); } catch (e) { console.warn(e); } pamiec.set(kl, u); return u;
+  }
+  let ile2 = 0;
+  return { GATUNEK, obraz, zloze, dziala: () => przygotuj() };
 })();

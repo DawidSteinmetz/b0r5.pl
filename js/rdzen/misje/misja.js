@@ -314,6 +314,8 @@ globalThis.MISJA = (() => {
   function rysZloze(g, x, y, o) {
     const z = o.z, k = WALKA.KOLORY[z.kolor].kol, t = performance.now() / 1000, puls = 0.75 + Math.sin(t * 1.7 + z.x) * 0.15; if (!stan.znane.has(z.kl)) return;
     const gr = g.createRadialGradient(x, y - 8, 2, x, y - 8, 46); gr.addColorStop(0, bar(k, 0.42 * puls)); gr.addColorStop(1, bar(k, 0)); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y - 6, 46, 30, 0, 0, 7); g.fill();
+    // Kryształy z edytora złóż (krysztaly3d.js, zloze): wielkość z tego, ile zostało, brud i pęknięcia z jakości; póki obrazka nie ma, proste graniastosłupy
+    const im = KRYSZTALY3D.zloze?.(z.kolor, z.j, z.ile, Math.round(z.x * 7 + z.y * 3) & 3); if (im) { const w = 104, h = w * im.height / im.width; g.drawImage(im, x - w / 2, y - h * 0.62, w, h); return; }
     const ile = z.ile * 2 + 1; for (let i = 0; i < ile; i++) {
       const a = los2(750, i, Math.round(z.x)), bx = x + (i - ile / 2 + 0.5) * 6 + a * 3, by = y + (i % 2 ? 3 : -3) + a * 3, w = 3 + a * 2.4, h = (13 + los2(751, i, Math.round(z.y)) * 14) * (0.8 + z.j * 0.15), n = (i - ile / 2) * 1.7;
       g.fillStyle = bar(mieszaj(k, [20, 24, 34], 0.45)); g.beginPath(); g.moveTo(bx - w, by); g.lineTo(bx - w + n, by - h * 0.75); g.lineTo(bx + n, by - h); g.lineTo(bx + n * 0.5, by + 2); g.closePath(); g.fill();

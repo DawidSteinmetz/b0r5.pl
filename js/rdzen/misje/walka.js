@@ -35,6 +35,7 @@ globalThis.WALKA = (() => {
   const KOLORY = {
     czerwony: { nazwa: 'czerwony', kol: [232, 58, 46] }, niebieski: { nazwa: 'niebieski', kol: [70, 140, 255] }, zielony: { nazwa: 'zielony', kol: [70, 214, 110] },
     zolty: { nazwa: 'żółty', kol: [250, 206, 60] }, fioletowy: { nazwa: 'fioletowy', kol: [176, 92, 246] }, bialy: { nazwa: 'biały', kol: [232, 240, 250] },
+    pomaranczowy: { nazwa: 'pomarańczowy', kol: [255, 132, 34] }, indygo: { nazwa: 'indygo', kol: [92, 70, 236] }, czarny: { nazwa: 'czarny', kol: [96, 104, 124] },
   };
   const JAKOSC = ['', 'okruch', 'kryształ', 'rdzeń'];
   // Co daje kryształ: [w broni, w lornetce, w skanerze, w narzędziu do wydobycia]. null: ten kolor nic tam nie zmienia.
@@ -45,6 +46,9 @@ globalThis.WALKA = (() => {
     zolty: [(j) => `strzał szybszy o ${j * 10 + 5}%`, () => 'odległość do celu', (j) => `skan szybszy o ${j * 20}%`, (j) => `praca krótsza o ${j * 15}%`],
     fioletowy: [(j) => `przebija pancerz ${j}`, () => 'widać sygnatury kryształów', (j) => `zasięg skanu +${j * 150} m`, () => 'rdzeń wydobywa się łatwiej'],
     bialy: [() => 'sąsiedni kryształ działa jak o stopień lepszy', (j) => `powiększenie ×${8 + j * 2}`, null, null],
+    pomaranczowy: [(j) => `zasięg +${j * 15}%`, null, null, null],
+    indygo: [(j) => `zużywa mniej energii: −${j * 15}%`, (j) => `zużywa mniej energii: −${j * 15}%`, (j) => `zużywa mniej energii: −${j * 15}%`, (j) => `zużywa mniej energii: −${j * 15}%`],
+    czarny: [(j) => `trafienie krytyczne okulawia${j > 2 ? ', kryt −1' : ''}`, null, null, null],
   };
   const GDZIE = { bron: 0, lornetka: 1, skaner: 2, wydobywak: 3 };
   const dziala = (kr, gdzie) => { const f = DZIALANIE[kr.kolor]?.[GDZIE[gdzie]]; return f ? f(kr.j) : null; };
@@ -60,6 +64,8 @@ globalThis.WALKA = (() => {
       if (q.kolor === 'zielony') { w.kryt = Math.max(1, w.kryt - (j > 2 ? 2 : 1)); w.krwawienie = true; }
       if (q.kolor === 'zolty') w.tempo *= 1 - (j * 0.1 + 0.05);
       if (q.kolor === 'fioletowy') w.przebicie += j;
+      if (q.kolor === 'pomaranczowy') w.zasieg *= 1 + j * 0.15;
+      if (q.kolor === 'czarny') { w.okulawia = true; if (j > 2) w.kryt = Math.max(1, w.kryt - 1); }
     });
     const barwny = k.find((q) => q.kolor !== 'bialy'); if (barwny) w.barwa = `rgb(${KOLORY[barwny.kolor].kol.join(',')})`;
     return w;
@@ -73,7 +79,7 @@ globalThis.WALKA = (() => {
     if (w.s <= 0) return { trafil: false, obr: 0, kryt: null, przewagi: w.p };
     const baza = bron.obr + (bron.zKrzepy ? kto.cechy.krzepa : 0);
     const obr = Math.max(0, baza + w.s - Math.max(0, (cel.pancerz || 0) - (bron.przebicie || 0)));
-    const kryt = obr && w.p >= bron.kryt ? (bron.krwawienie ? 'krwawi' : KRYTY[Math.floor(los() * 3)]) : null;
+    const kryt = obr && w.p >= bron.kryt ? (bron.krwawienie ? 'krwawi' : bron.okulawia ? 'okulawiony' : KRYTY[Math.floor(los() * 3)]) : null;
     return { trafil: true, obr, kryt: kryt || (obr && los() < (bron.ogluszenie || 0) ? 'ogluszony' : null), przewagi: w.p };
   }
 

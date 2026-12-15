@@ -24,16 +24,16 @@
 declare(strict_types=1);
 
 const WYPRAWY_MIEJSC = 12;                                                    // załoga razem z kompanami
-const WYPRAWY_KOLORY = ['czerwony', 'niebieski', 'zielony', 'zolty', 'fioletowy', 'bialy'];
+const WYPRAWY_KOLORY = ['czerwony', 'niebieski', 'zielony', 'zolty', 'fioletowy', 'bialy', 'pomaranczowy', 'indygo', 'czarny'];
 // Spis sprzętu. waga: kg, sloty: gniazda na kryształy, mag: początek nazwy pasującego magazynka, dziala: kolory, które coś dają.
 const WYPRAWY_RZECZY = [
     'pistolet_blastech' => ['waga' => 1.0, 'sloty' => 2, 'mag' => 'mag_pistolet_blastech', 'dziala' => WYPRAWY_KOLORY],
     'pistolet_sorosuub' => ['waga' => 1.0, 'sloty' => 2, 'mag' => 'mag_pistolet_sorosuub', 'dziala' => WYPRAWY_KOLORY],
     'karabin_blastech' => ['waga' => 3.5, 'sloty' => 3, 'mag' => 'mag_karabin_blastech', 'dziala' => WYPRAWY_KOLORY],
     'wibronoz' => ['waga' => 0.5, 'sloty' => 1, 'dziala' => WYPRAWY_KOLORY],
-    'lornetka' => ['waga' => 1.0, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['czerwony', 'niebieski', 'zolty', 'fioletowy', 'bialy']],
-    'skaner' => ['waga' => 1.0, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['zolty', 'fioletowy']],
-    'wydobywak' => ['waga' => 2.5, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['czerwony', 'niebieski', 'zielony', 'zolty', 'fioletowy']],
+    'lornetka' => ['waga' => 1.0, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['czerwony', 'niebieski', 'zolty', 'fioletowy', 'bialy', 'indygo']],
+    'skaner' => ['waga' => 1.0, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['zolty', 'fioletowy', 'indygo']],
+    'wydobywak' => ['waga' => 2.5, 'sloty' => 1, 'mag' => 'mag_pistolet', 'dziala' => ['czerwony', 'niebieski', 'zielony', 'zolty', 'fioletowy', 'indygo']],
     'ladowarka_sloneczna' => ['waga' => 2.0, 'sloty' => 0, 'mag' => 'mag_'],
     'mag_pistolet_blastech' => ['waga' => 0.2, 'poj' => 20, 'h' => 1],
     'mag_pistolet_sorosuub' => ['waga' => 0.2, 'poj' => 16, 'h' => 1],
@@ -190,7 +190,24 @@ function wyprawa_prog(array $karta, array $plecak): int
 {
     $z = 0;
     foreach ($karta['talenty'] as $t) if ($t['nazwa'] === 'Zahartowany') $z++;
-    return WYPRAWY_GATUNKI[$karta['gatunek']][1] + $karta['cechy']['krzepa'] + 2 * $z + 2 * count(array_keys($plecak['pancerz'], 'skoraR', true));
+    return WYPRAWY_GATUNKI[$karta['gatunek']][1] + $karta['cechy']['krzepa'] + 2 * $z + 2 * count(array_keys($plecak['pancerz'], 'skoraR', true)) + (int) ($plecak['wzm']['skoraR'] ?? 0);
+}
+
+// Ulepszenia zbroi na sobie (zdarzenie „ulepsz”, SQL 079): [skoraD, skoraR, plyty] w pełnych punktach. Te same liczby co UBIOR.wzm() w js/rdzen/misje/ubior.js.
+const WYPRAWY_PARZYSTE = ['barki', 'ramiona', 'przedramie', 'uda', 'kolana', 'golenie', 'buty'];
+const WYPRAWY_SILA = ['skoraD' => 4, 'skoraR' => 8, 'plyty' => 3];
+function wyprawa_zbroja(string $typ): bool { return $typ !== 'isb_czapka' && wyprawa_ubranie($typ) !== null; }      // czapka to ubiór, reszta części to zbroja
+function wyprawa_wzm(array $s, array $R): array
+{
+    $w = ['skoraD' => 0.0, 'skoraR' => 0.0, 'plyty' => 0.0];
+    foreach (array_unique(array_filter(array_diff_key($s['stroj'], ['wlasny' => 0]), 'is_int')) as $r) {
+        if (!isset($R[$r]) || empty($R[$r]['ulepszenia'])) continue;
+        foreach ((array) json_decode((string) $R[$r]['ulepszenia'], true) as $x => $k) {
+            [$m, $b] = explode(':', (string) $x, 2) + [1 => ''];
+            if (isset(WYPRAWY_CIALO[$m], WYPRAWY_SILA[$k])) $w[$k] += WYPRAWY_CIALO[$m] * ($b === '' ? 1 : 0.5) * WYPRAWY_SILA[$k];
+        }
+    }
+    return array_map(fn($v) => (int) floor($v + 1e-6), $w);
 }
 
 // ---------- Odczyt ----------
@@ -254,6 +271,7 @@ function wyprawa_rzecz_widok(array $r, array $R): array
     $o = ['r' => $r['id'], 't' => $r['typ']];
     if ($r['energia'] !== null) $o['e'] = round(wyprawa_energia($r), 3);
     if ($r['krysztaly'] !== null) $o['k'] = wyprawa_bez_null($r['krysztaly']);
+    if (!empty($r['ulepszenia'])) $o['u'] = json_decode((string) $r['ulepszenia'], true);      // ulepszenia zbroi (SQL 079)
     if ($r['miejsce'] === 'stojak') $o['s'] = 1;
     if ($r['miejsce'] === 'ziemia') $o += ['mx' => (float) $r['x'], 'my' => (float) $r['y']];
     foreach ($R as $m) if ($m['w_id'] === $r['id']) $o['mag'] = wyprawa_rzecz_widok($m, []);
@@ -408,11 +426,13 @@ function wyprawa_przydzial(array $u, int $id): void
         $p = wyprawa_moja((string) $u['login'], true);
         if (!$brak($p)) return;
         $s = $p['plecak']; $s['przydzial'] = $id;
-        $q = $db->prepare("INSERT INTO wyprawy_rzeczy (wyprawa_id, typ, miejsce, postac_id) VALUES (?,?,'postac',?)");
+        // Zbroja i czapka czekają w szafie na statku; napierśnik od razu na sobie ma tylko ten, kto ma go w wyglądzie.
+        $q = $db->prepare('INSERT INTO wyprawy_rzeczy (wyprawa_id, typ, miejsce, postac_id) VALUES (?,?,?,?)');
         foreach (WYPRAWY_OSOBNE as $typ => [, $miejsca]) {
-            $q->execute([$id, $typ, $p['id']]);
+            $na = $typ === 'isb_napiersnik' && $p['wyglad']['gora'] === 'mundur_bialy_pancerz_gora' && !array_intersect_key($s['stroj'], array_flip($miejsca));
+            $q->execute([$id, $typ, $na ? 'postac' : 'szafka', $na ? $p['id'] : null]);
             $r = (int) $db->lastInsertId();
-            if ($typ === 'isb_napiersnik' && $p['wyglad']['gora'] === 'mundur_bialy_pancerz_gora' && !array_intersect_key($s['stroj'], array_flip($miejsca))) foreach ($miejsca as $m) $s['stroj'][$m] = $r;
+            if ($na) foreach ($miejsca as $m) $s['stroj'][$m] = $r;
         }
         $db->prepare('UPDATE wyprawy_postacie SET plecak=? WHERE id=?')->execute([json_encode($s), $p['id']]);
         $db->prepare('UPDATE wyprawy SET zmiana=zmiana+1 WHERE id=?')->execute([$id]);
@@ -703,7 +723,7 @@ function wyprawa_zloze(array $w, string $kl, float $x, float $y): ?array
     for ($k = 0; $k < 5 && !$blisko; $k++) $blisko = hypot(($i + 0.1 + $los(744, $i, $j * 8 + $k) * 0.8) * 420 - $x, ($j + 0.1 + $los(745, $i, $j * 8 + $k) * 0.8) * 420 - $y) < 8;
     if (!$blisko) return null;
     $r = $los(741, $i, $j); $q = $los(746, $i, $j);
-    $kolor = $r < 0.66 ? proto_hash($S + 742, $r < 0.36 ? 1 : 2, 0) % 6 : proto_hash($S + 743, $i, $j) % 6;
+    $kolor = $los(748, $i, $j) < 0.25 ? 6 + proto_hash($S + 749, $i, $j) % 3 : ($r < 0.66 ? proto_hash($S + 742, $r < 0.36 ? 1 : 2, 0) % 6 : proto_hash($S + 743, $i, $j) % 6);      // co czwarte złoże: nowe kolory
     return ['kolor' => WYPRAWY_KOLORY[$kolor], 'j' => $q < 0.68 ? 1 : ($q < 0.95 ? 2 : 3), 'ile' => 2 + proto_hash($S + 747, $i, $j) % 3];
 }
 
@@ -820,6 +840,7 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
         case 'odloz':                                      // gdzie: szafka, stojak albo ziemia
             $g = (string) ($d['gdzie'] ?? '');
             if (!$moja($r) || $R[$r]['w_id'] !== null || !in_array($g, ['szafka', 'stojak', 'ziemia'], true) || ($g !== 'ziemia' && !$statek)) return false;
+            if (!$statek && wyprawa_zbroja($R[$r]['typ']) && in_array($r, $s['stroj'], true)) return false;      // zbroję zdejmuje się na statku
             if ($g === 'stojak' && ($R[$r]['energia'] === null || count(array_filter($R, fn($q) => $q['miejsce'] === 'stojak')) >= WYPRAWY_STOJAK)) return false;
             $przenies($r, $g);
             if ($g === 'stojak') $R[$r]['od_utc'] = gmdate('Y-m-d H:i:s');
@@ -863,9 +884,11 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
                     $co = (int) $co; $u = isset($R[$co]) ? wyprawa_ubranie($R[$co]['typ']) : null;
                     if (!$u || (!$moja($co) && !($statek && $R[$co]['miejsce'] === 'szafka'))) { [$R, $s] = $kopia; return false; }
                     if ($R[$co]['typ'] === 'isb_napiersnik' && !wyprawa_mundur_isb($p)) { [$R, $s] = $kopia; return false; }
+                    if (!$statek && wyprawa_zbroja($R[$co]['typ'])) { [$R, $s] = $kopia; return false; }      // zbroję zakłada się tylko na statku
                     $miejsca = $u[1];
                 } else { if (!isset(WYPRAWY_CIALO[(string) $co])) continue; $miejsca = [(string) $co]; }
                 $stare = array_unique(array_filter(array_map(fn($m) => (int) ($s['stroj'][$m] ?? 0), $miejsca)));
+                foreach ($stare as $stara) if (!$statek && isset($R[$stara]) && wyprawa_zbroja($R[$stara]['typ'])) { [$R, $s] = $kopia; return false; }      // i tylko tam zdejmuje
                 foreach ($stare as $stara) {             // jedna rzecz może zajmować kilka miejsc: schodzi ze wszystkich
                     foreach (array_keys(WYPRAWY_CIALO) as $m) if (($s['stroj'][$m] ?? 0) === $stara) unset($s['stroj'][$m]);
                     if ($moja($stara) && $statek && ($typ === 'zdejmij' || $stara !== $co)) $przenies($stara, 'szafka');
@@ -874,7 +897,29 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
             }
             if (wyprawa_waga($p, $R) > wyprawa_udzwig($p) + 0.01) { [$R, $s] = $kopia; return false; }
             if ($typ === 'ubierz') unset($s['stroj']['wlasny']);
+            $s['wzm'] = wyprawa_wzm($s, $R);
             $w['zmiana']++;
+            return true;
+        case 'ulepsz':                                     // r: część zbroi, m: miejsce na niej („barki:l”, „gora”), k: materiał. Jedna sztuka, na stałe; najpierw z plecaka, potem ze schowka
+            $k = (string) ($d['k'] ?? ''); $m = (string) ($d['m'] ?? ''); $sch = wyprawa_schowek($w);
+            if (!$statek || !isset(WYPRAWY_SILA[$k], $R[$r]) || !array_key_exists('ulepszenia', $R[$r]) || !wyprawa_zbroja($R[$r]['typ']) || !($moja($r) || $R[$r]['miejsce'] === 'szafka')) return false;
+            [$mi, $b] = explode(':', $m, 2) + [1 => ''];
+            if (!in_array($mi, wyprawa_ubranie($R[$r]['typ'])[1], true) || (in_array($mi, WYPRAWY_PARZYSTE, true) ? !in_array($b, ['l', 'p'], true) : $b !== '')) return false;
+            $ul = (array) (json_decode((string) ($R[$r]['ulepszenia'] ?? ''), true) ?: []);
+            if (isset($ul[$m]) || $s[$k] + ($sch[$k] ?? 0) < 1) return false;
+            if ($s[$k] > 0) $s[$k]--; else { $sch[$k]--; $w['schowek'] = json_encode($sch); }
+            $ul[$m] = $k; $R[$r]['ulepszenia'] = json_encode($ul); $z['ul'][$r] = true;
+            $s['wzm'] = wyprawa_wzm($s, $R);
+            $w['zmiana']++;
+            return true;
+        case 'uchwyt':                                     // broń w ręku, przy pasie i odłożony karabin: numery własnych rzeczy albo 0
+            $u = [];
+            foreach (['reka', 'pas', 'bylo'] as $k) { $n = (int) ($d[$k] ?? 0); if ($n && !$moja($n)) return false; $u[$k] = $n; }
+            $s['uchwyt'] = $u;
+            return true;
+        case 'plecak':                                     // z: 1 = plecak zdjęty (przy statku leży w szafie, w terenie na ziemi), 0 = znów na plecach
+            if (!empty($d['z'])) $s['zdjety'] = $statek ? 'statek' : [(float) ($p['x'] ?? 0), (float) ($p['y'] ?? 0)];
+            else unset($s['zdjety']);
             return true;
         case 'wlasny':                                     // w: 1 = postać pokazuje własny strój zamiast części zestawów
             if (!empty($d['w'])) $s['stroj']['wlasny'] = 1; else unset($s['stroj']['wlasny']);
@@ -1015,6 +1060,7 @@ function wyprawa_zapis(array $u, array $we): never
             ->execute([$p['stan'], $p['rany'], $p['krytyczne'], $p['x'], $p['y'], json_encode($p['plecak']), $p['ostatnie'], $p['przyczyna'], $p['id']]);
         $q = $db->prepare('UPDATE wyprawy_rzeczy SET miejsce=?, postac_id=?, w_id=?, x=?, y=?, energia=?, krysztaly=?, od_utc=? WHERE id=?');
         foreach (array_keys($z['rz']) as $id) { $r = $R[$id]; $q->execute([$r['miejsce'], $r['postac_id'], $r['w_id'], $r['x'], $r['y'], $r['energia'], $r['krysztaly'] === null ? null : json_encode($r['krysztaly']), $r['od_utc'], $id]); }
+        if (!empty($z['ul'])) { $q = $db->prepare('UPDATE wyprawy_rzeczy SET ulepszenia=? WHERE id=?'); foreach (array_keys($z['ul']) as $id) $q->execute([$R[$id]['ulepszenia'], $id]); }      // SQL 079
         $db->prepare('UPDATE wyprawy SET jedzenie=?, medpakiety=?, zmiana=? WHERE id=?')->execute([$w['jedzenie'], $w['medpakiety'], $w['zmiana'], $w['id']]);
         if (array_key_exists('schowek', $w)) $db->prepare('UPDATE wyprawy SET schowek=? WHERE id=?')->execute([$w['schowek'], $w['id']]);
         $o = ['ostatnie' => (int) $p['ostatnie']];

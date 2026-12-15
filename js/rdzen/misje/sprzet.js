@@ -16,12 +16,41 @@ globalThis.SPRZET = (() => {
   const opis = (q) => RZECZY[q.t], czyMag = (q) => !!opis(q).poj;
 
   // ---------- Pytania o ekwipunek jednej osoby p ----------
-  const rodzaj = (p, n) => p.rzeczy.find((q) => opis(q).rodzaj === n) || null;
   const bronie = (p) => p.rzeczy.filter((q) => opis(q).rodzaj === 'bron');
+  // Broń w ręku i przy pasie (PROJEKT.md 21d): p.uchwyt = { reka, pas, bylo } numery rzeczy, 0 = pusto. Na pasie wisi tylko pistolet albo nóż,
+  // karabin wraca do plecaka, gdy ręka bierze broń z pasa (bylo: ten karabin, klawisz 1 oddaje go do ręki). Pozostała broń leży w plecaku.
+  const naPas = (q) => !!q && (q.t.startsWith('pistolet') || q.t === 'wibronoz');
+  function uchwyt(p) {
+    const l = bronie(p), u = p.uchwyt && !Array.isArray(p.uchwyt) ? p.uchwyt : (p.uchwyt = {}), jest = (r) => (r && l.find((q) => q.r === r)) || null;
+    if (u.reka === undefined) u.reka = (l.find((q) => q.t !== 'wibronoz') || l[0])?.r || 0;
+    if (u.pas === undefined) u.pas = l.find((q) => q.r !== u.reka && naPas(q))?.r || 0;
+    const reka = jest(u.reka), pas = jest(u.pas) !== reka && naPas(jest(u.pas)) ? jest(u.pas) : null; return { reka, pas, bylo: jest(u.bylo) };
+  }
+  const wDloni = (p, q) => { const u = uchwyt(p); return q === u.reka || q === u.pas; };
+  function zapiszUchwyt(p) { ZAPIS.zdarzenie('uchwyt', { reka: p.uchwyt.reka || 0, pas: p.uchwyt.pas || 0, bylo: p.uchwyt.bylo || 0 }); }
+  function chwyc(p, gdzie, q) {                           // gdzie: reka albo pas; q: broń albo null (wraca do plecaka). Zajęte miejsce zamienia się z drugim
+    const u = uchwyt(p), inne = gdzie === 'reka' ? 'pas' : 'reka'; if (gdzie === 'pas' && q && !naPas(q)) return false;
+    if (q && (u[inne] === q)) p.uchwyt[inne] = u[gdzie] && (inne === 'reka' || naPas(u[gdzie])) ? u[gdzie].r : 0;
+    p.uchwyt[gdzie] = q ? q.r : 0; p.uchwyt.bylo = 0; zapiszUchwyt(p); return true;
+  }
+  function zamien(p, n) {                                 // klawisz 1: broń „do ręki” (karabin z plecaka, jeśli go odłożyłeś), 2: broń z pasa do ręki
+    const u = uchwyt(p), U = p.uchwyt;
+    if (n === 0) { if (!u.bylo || u.bylo === u.reka) return false; U.pas = u.reka && naPas(u.reka) ? u.reka.r : u.pas?.r || 0; U.reka = u.bylo.r; U.bylo = 0; }
+    else { if (!u.pas) return false; U.bylo = u.reka && !naPas(u.reka) ? u.reka.r : 0; U.reka = u.pas.r; U.pas = u.reka && naPas(u.reka) ? u.reka.r : 0; }
+    zapiszUchwyt(p); return true;
+  }
+  // Plecak można zdjąć: p.zdjety = 'statek' (leży w szafie, osobno od rzeczy statku) albo [x, y] na ziemi. Wtedy nie ciąży, ale to, co w nim, jest pod ręką tylko obok.
+  const przyPlecaku = (p) => !p.zdjety || (p.zdjety === 'statek' ? MISJA.przyPromie() : Math.hypot(p.zdjety[0] - gracz.x, p.zdjety[1] - gracz.y) < 3);
+  const wPlecaku = (p, q) => !UBIOR.naSobie(p, q) && !wDloni(p, q);
+  const podReka = (p) => (przyPlecaku(p) ? p.rzeczy : p.rzeczy.filter((q) => !wPlecaku(p, q)));
+  const rodzaj = (p, n) => podReka(p).find((q) => opis(q).rodzaj === n) || null;
+  // Miejsce w plecaku: zbroja zajmuje cztery pola, bo nie da się jej zwinąć, reszta po jednym. Kryształy mają osobną sakwę, skóry i płyty leżą stosami.
+  const POLA = 30, pola = (q) => (UBIOR.zbroja(q) ? 4 : 1);
+  const zajete = (p) => p.rzeczy.reduce((s, q) => s + (wPlecaku(p, q) ? pola(q) : 0), 0) + ['skoraD', 'skoraR', 'plyty'].filter((k) => p[k]).length;
   const pasuje = (urz, m) => czyMag(m) && !!opis(urz).mag && m.t.startsWith(opis(urz).mag);
   const wagaRzeczy = (q) => opis(q).waga + (q.mag ? opis(q.mag).waga : 0);
-  const waga = (p) => p.rzeczy.reduce((s, q) => s + wagaRzeczy(q) * (UBIOR.naSobie(p, q) ? 0.5 : 1), 0)      /* to, co na ciele, ciąży o połowę mniej */ + p.krysztaly.length * WAGI.krysztal + ['skoraD', 'skoraR', 'plyty', 'medpakiety'].reduce((s, k) => s + p[k] * WAGI[k], 0);
-  const plecak = (p) => { const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)) - p.rzeczy.reduce((s, q) => s + (UBIOR.naSobie(p, q) ? wagaRzeczy(q) * 0.5 : 0), 0), s = (p.skoraD || 0) + (p.skoraR || 0); return w > 10 || s > 2 ? 3 : w > 3 || s ? 2 : 1; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku i skóry, bo zajmują najwięcej miejsca
+  const waga = (p) => { const z = p.zdjety ? 0 : 1; return p.rzeczy.reduce((s, q) => s + wagaRzeczy(q) * (UBIOR.naSobie(p, q) ? 0.5 : wDloni(p, q) ? 1 : z), 0)      /* to, co na ciele, ciąży o połowę mniej; zdjęty plecak wcale */ + z * ['skoraD', 'skoraR', 'plyty'].reduce((s, k) => s + p[k] * WAGI[k], 0) + p.krysztaly.length * WAGI.krysztal + p.medpakiety * WAGI.medpakiety; };      // kryształy w sakwie i medpakiety przy pasie
+  const plecak = (p) => { if (p.zdjety) return 0; const w = waga(p) - Math.max(0, ...bronie(p).map(wagaRzeczy)) - p.rzeczy.reduce((s, q) => s + (UBIOR.naSobie(p, q) ? wagaRzeczy(q) * 0.5 : 0), 0), s = (p.skoraD || 0) + (p.skoraR || 0); return w > 10 || s > 2 ? 3 : w > 3 || s ? 2 : 1; };      // rozmiar plecaka na modelu: ładunek bez broni w ręku i skóry, bo zajmują najwięcej miejsca
   // Skóry widoczne na plecaku: najwyżej sześć rolek, na przemian drapieżnik i roślinożerca, póki są.
   const rolki = (p) => { let d = p.skoraD || 0, r = p.skoraR || 0, s = ''; while (s.length < 6 && d + r > 0) s += d > 0 && (r <= 0 || s.length % 2 === 0) ? (d--, 'D') : (r--, 'R'); return s; };
   const udzwig = (p) => 35 + 3 * (p.cechy.krzepa - 2);
@@ -30,10 +59,10 @@ globalThis.SPRZET = (() => {
   // Kryształ działa tylko w urządzeniu z energią. Wibronóż i broń bez magazynka nie mają tego warunku.
   const zasilone = (q) => !!q.mag && q.mag.e >= 1;
   const krysztal = (p, n, kolor) => { const q = rodzaj(p, n); return (q && zasilone(q) && q.k.find((k) => k && k.kolor === kolor)) || null; };
-  const zuzycie = (q) => 1 + (q.k || []).reduce((s, k) => s + (k ? k.j / 3 : 0), 0);      // kryształy szybciej opróżniają magazynek
+  const zuzycie = (q) => (1 + (q.k || []).reduce((s, k) => s + (k && k.kolor !== 'indygo' ? k.j / 3 : 0), 0)) * Math.max(0.4, 1 - (q.k || []).reduce((s, k) => s + (k?.kolor === 'indygo' ? k.j * 0.15 : 0), 0));      // kryształy szybciej opróżniają magazynek, indygo wolniej
   const stopien = (m) => (m ? Math.ceil(energia(m) / opis(m).poj * 4 - 0.02) : 0);      // pasek w czterech stopniach, bez liczby
   function zapas(p, urz) {                                // najpełniejszy pasujący magazynek z plecaka, lepszy niż ten w środku
-    const l = p.rzeczy.filter((m) => pasuje(urz, m) && m.e >= 1).sort((a, b) => b.e - a.e); return l.length && (!urz.mag || l[0].e > urz.mag.e + 0.5) ? l[0] : null;
+    const l = podReka(p).filter((m) => pasuje(urz, m) && m.e >= 1).sort((a, b) => b.e - a.e); return l.length && (!urz.mag || l[0].e > urz.mag.e + 0.5) ? l[0] : null;
   }
 
   // ---------- Zmiany ----------
@@ -44,11 +73,11 @@ globalThis.SPRZET = (() => {
     if (stary) { if (naZiemie) { Object.assign(stary, { mx: gracz.x, my: gracz.y }); MISJA.stan.ziemia.push(stary); } else p.rzeczy.push(stary); }
     ZAPIS.zdarzenie('magazynek', { r: urz.r, m: m ? m.r : 0, z: stary && naZiemie ? 1 : 0, x: gracz.x, y: gracz.y });
   }
-  const zmiesci = (p, q) => waga(p) + wagaRzeczy(q) <= udzwig(p) + 0.001;
+  const zmiesci = (p, q) => waga(p) + wagaRzeczy(q) <= udzwig(p) + 0.001 && zajete(p) + pola(q) <= POLA;
   function wez(p, q, skad) {                              // skad: lista, w której rzecz leży (szafki, ziemia, sprzęt zmarłej osoby)
-    if (!zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); ZAPIS.zdarzenie('wez', { r: q.r, x: gracz.x, y: gracz.y }); return true;
+    if (p.zdjety || !zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); ZAPIS.zdarzenie('wez', { r: q.r, x: gracz.x, y: gracz.y }); return true;
   }
-  function odloz(p, q, gdzie) { UBIOR.zdejmijZ(p, q);                           // gdzie: szafka, stojak albo ziemia
+  function odloz(p, q, gdzie) { if (UBIOR.naSobie(p, q) && UBIOR.zbroja(q) && !MISJA.przyPromie()) return false; UBIOR.zdejmijZ(p, q); if (wDloni(p, q)) chwyc(p, uchwyt(p).reka === q ? 'reka' : 'pas', null);                           // gdzie: szafka, stojak albo ziemia
     const s = MISJA.stan; if (gdzie === 'stojak' && (!czyMag(q) || s.szafki.filter((m) => m.s).length >= STOJAK)) return false; if (!wyjmij(p.rzeczy, q)) return false;
     if (gdzie === 'ziemia') { Object.assign(q, { mx: gracz.x, my: gracz.y }); s.ziemia.push(q); } else { if (gdzie === 'stojak') Object.assign(q, { s: 1, od: Date.now() }); s.szafki.push(q); }
     ZAPIS.zdarzenie('odloz', { r: q.r, gdzie, x: gracz.x, y: gracz.y }); return true;
@@ -60,7 +89,7 @@ globalThis.SPRZET = (() => {
   // trafia do ładowarki słonecznej, jeśli jest przy postaci i ma wolne miejsce. Zwraca zdanie dla gracza.
   const niepelny = (m) => energia(m) < opis(m).poj - 0.5, wolnyStojak = () => MISJA.stan.szafki.filter((m) => m.s).length < STOJAK;
   function najlepszy(p, urz) {
-    const l = [...p.rzeczy, ...(MISJA.przyPromie() ? MISJA.stan.szafki : [])].filter((m) => pasuje(urz, m) && energia(m) >= 1).sort((a, b) => energia(b) - energia(a) || p.rzeczy.includes(b) - p.rzeczy.includes(a)); return l.length && (!urz.mag || energia(l[0]) > urz.mag.e + 0.5) ? l[0] : null;
+    const l = [...podReka(p), ...(MISJA.przyPromie() ? MISJA.stan.szafki : [])].filter((m) => pasuje(urz, m) && energia(m) >= 1).sort((a, b) => energia(b) - energia(a) || p.rzeczy.includes(b) - p.rzeczy.includes(a)); return l.length && (!urz.mag || energia(l[0]) > urz.mag.e + 0.5) ? l[0] : null;
   }
   function doLadowarki(p, m) { const q = rodzaj(p, 'ladowarka'); if (!q || q === m || !niepelny(m) || (q.mag && niepelny(q.mag))) return false; magazynek(p, q, m); return true; }
   function odlozStary(p, m) {
@@ -84,6 +113,17 @@ globalThis.SPRZET = (() => {
   }
   const materialu = (p, k) => p[k] + (MISJA.przyPromie() && MISJA.stan.schowek ? MISJA.stan.schowek[k] : 0);      // na stole warsztatowym liczy się też schowek
   function zuzyjMaterial(p, k, ile) { const moje = Math.min(p[k], ile); p[k] -= moje; if (ile > moje) MISJA.stan.schowek[k] -= ile - moje; }
+  // Wszystko z plecaka na statek naraz: rzeczy do szafek, kryształy do sejfu, skóry i płyty do ładowni. Zostaje to, co na sobie i w dłoni. Zwraca, ile przeniosło.
+  function naStatek(p) {
+    if (!MISJA.przyPromie() || !przyPlecaku(p)) return 0; let n = 0;
+    for (const q of p.rzeczy.filter((w) => wPlecaku(p, w))) if (odloz(p, q, 'szafka')) n++;
+    if (MISJA.stan.schowek) { for (const k of ['skoraD', 'skoraR', 'plyty']) if (p[k] && schowek(p, k, p[k])) n++; while (p.krysztaly.length && schowek(p, 'krysztal', 1, p.krysztaly[0])) n++; }
+    return n;
+  }
+  function zdejmijPlecak(p, tak) {                        // tak: zdjąć; false: założyć (trzeba stać obok)
+    if (tak) { if (p.zdjety) return false; p.zdjety = MISJA.przyPromie() ? 'statek' : [gracz.x, gracz.y]; } else { if (!p.zdjety || !przyPlecaku(p) || (waga({ ...p, zdjety: undefined }) > udzwig(p) + 0.001)) return false; delete p.zdjety; }
+    ZAPIS.zdarzenie('plecak', { z: tak ? 1 : 0, x: gracz.x, y: gracz.y }); return true;
+  }
   // Podstawowy zestaw dla osoby, która wchodzi do gry: jak wyprawa_wydaj() na serwerze, więc tylko w demo.
   function wydaj(p) {
     const s = MISJA.stan, daj = (f) => { const q = s.szafki.find((w) => !w.s && f(w)); if (q) { wyjmij(s.szafki, q); p.rzeczy.push(q); } return q; };
@@ -96,5 +136,5 @@ globalThis.SPRZET = (() => {
   // Ładowarka słoneczna pracuje w dzień pod gołym niebem, z magazynkiem w środku.
   function ladujSloncem(p, dt, slonce) { const q = rodzaj(p, 'ladowarka'); if (!q?.mag || slonce <= 0) return; const m = q.mag, n = Math.min(opis(m).poj, m.e + opis(m).poj * slonce * dt / 3600 / SLONCE_H); if (Math.floor(n) !== Math.floor(m.e)) ZAPIS.energia(m); m.e = n; }
 
-  return { RZECZY, WAGI, STOJAK, LEKKO, opis, czyMag, rodzaj, bronie, pasuje, plecak, rolki, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem, najlepszy, doLadowarki, wymien, naladujWszystko, schowek, materialu, zuzyjMaterial };
+  return { RZECZY, WAGI, STOJAK, LEKKO, POLA, opis, czyMag, rodzaj, bronie, naPas, uchwyt, wDloni, chwyc, zamien, przyPlecaku, wPlecaku, podReka, pola, zajete, naStatek, zdejmijPlecak, pasuje, plecak, rolki, waga, wagaRzeczy, udzwig, tempo, energia, zasilone, krysztal, zuzycie, stopien, zapas, zuzyj, magazynek, zmiesci, wez, odloz, osadz, wydaj, szafkiDemo, ladujSloncem, najlepszy, doLadowarki, wymien, naladujWszystko, schowek, materialu, zuzyjMaterial };
 })();

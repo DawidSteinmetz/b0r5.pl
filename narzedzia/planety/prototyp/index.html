@@ -5177,10 +5177,18 @@ function petla(t) {
   }
 }
 function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
+// Karta w tle (alt+tab, inne okno): przeglądarka nie rysuje klatek, ale świat wyprawy żyje dalej w czasie rzeczywistym, bez obrazu.
+// Postać sama odpowiada ogniem napastnikom (MISJA.krok, autoCel). Przeglądarka budzi kartę najwyżej raz na sekundę, więc krok nadrabia zaległy czas.
+let tloT = performance.now();
+setInterval(() => {
+  const t = performance.now(); let zost = Math.min(180, (t - tloT) / 1000); tloT = t;
+  if (!document.hidden || !TRYB_MISJI || orbita.aktywna) return;
+  try { while (zost > 0) { const dt = Math.min(0.05, zost); zost -= dt; ruch(dt); MISJA.krok(dt); } } catch (e) { console.error(e); }
+}, 250);
 async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
   const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
-  for (const n of ['walka', 'ubior', 'sprzet', 'stworzenia', 'wzrok', 'statek3d', 'poklad', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'eskorta', 'ladunek', 'ekrany', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  for (const n of ['walka', 'krysztaly3d', 'ubior', 'sprzet', 'stworzenia', 'wzrok', 'statek3d', 'poklad', 'horyzont', 'lot', 'zapis', 'panel', 'scena3d', 'eskorta', 'ladunek', 'ekrany', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
   if (WYPRAWA && new URLSearchParams(location.search).get('przygotuj') === '1') await MISJA.przygotujWyprawe(WYPRAWA); else if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
 }
 if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); const k = document.getElementById('komunikat'); k.textContent = e.message; k.hidden = false; });

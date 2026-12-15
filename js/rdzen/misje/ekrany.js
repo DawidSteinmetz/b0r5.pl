@@ -4,8 +4,8 @@
 // Układ: css/misja.css. Na komputerze sekcje leżą w oknie 1440 × 683 (połowa schematu), na telefonie jedna pod drugą.
 globalThis.EKRANY = (() => {
   const el = (id) => document.getElementById(id), M = () => MISJA.stan, RAD = Math.PI / 180, duza = (t) => t[0].toUpperCase() + t.slice(1), L = (v, n = 1) => v.toFixed(n).replace('.', ',');
-  const st = { zakl: 'kurier', mowa: '', kr: new Set(), stol: 'bron', urz: 0, gn: 0, kam: -1, mat: 'skoraD', osoba: 0, wybor: false, um: 'bron_lekka', lista: 'um', zgon: 0 };
-  const guzik = (a, dane, tresc, kl = 'guz', wyl = false, opis = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${opis ? `title="${opis}" aria-label="${opis}"` : ''} ${wyl ? 'disabled' : ''}>${tresc}</button>`;
+  const st = { zakl: 'kurier', mowa: '', kr: new Set(), stol: 'bron', urz: 0, gn: 0, kam: -1, mat: 'skoraD', zbr: 0, slot: '', osoba: 0, wybor: false, um: 'bron_lekka', lista: 'um', zgon: 0 };
+  const guzik = (a, dane, tresc, kl = 'guz', wyl = false, opis = '', styl = '') => `<button type="button" data-a="${a}" ${Object.entries(dane).map(([k, v]) => `data-${k}="${v}"`).join(' ')} class="${kl}" ${styl ? `style="${styl}"` : ''} ${opis ? `title="${opis}" aria-label="${opis}"` : ''} ${wyl ? 'disabled' : ''}>${tresc}</button>`;
   const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`, pas = (ile, kl = '') => `<div class="miara ${kl}"><i style="width:${Math.max(0, Math.min(100, ile * 100))}%"></i></div>`;
   const kropki = (n, z = 5) => `<span class="kropki" aria-label="${n} z ${z}">${Array.from({ length: z }, (_, i) => `<b${i < n ? ' class="p"' : ''}></b>`).join('')}</span>`;
   const sek = (n, tresc, x, y, w, h) => `<section class="sek ${n}" style="--x:${x}px;--y:${y}px;--w:${w}px;--h:${h}px">${tresc}</section>`, ZAM = '<button type="button" class="zam" data-a="zamknij" aria-label="Zamknij">×</button>';
@@ -85,7 +85,7 @@ globalThis.EKRANY = (() => {
         + sek('lot', `<h3>Lot</h3>${s.orbita ? `${guzik('ekran', { n: 'orbita' }, 'Wybierz lądowisko', 'guz zl')}<p>Krążymy nad planetą. Zeskanujcie ją i wskażcie, gdzie siadać.</p>` : `${guzik('ekran', { n: 'orbita' }, 'W inne miejsce planety', 'guz zl')}${guzik('odlec', {}, 'Nisko nad terenem, ja prowadzę')}<p>Z orbity widać skupiska kryształów i stworzeń. Lecąc nisko, sam szukasz miejsca.</p>`}<hr><h3>Po sprzęt i ludzi</h3><p>Kurs na cywilizowaną planetę ustala prowadzący. Tam kurier uzupełnia załogę i zapasy.</p>${dl([['Na pokładzie', `${osoby().length} z 12`], ['Wolne miejsca', Math.max(0, wolne)], ['Polegli', s.zmarli.length]])}`, 950, 65, 480, 608);
     },
     warsztat() {
-      const s = M(), p = s.postac, stoly = [['analiza', 'Analiza', 'skan'], ['bron', 'Broń', 'pistolet'], ['pancerz', 'Pancerz', 'gora'], ['lab', 'Laboratorium', 'lecz']], urz = p.rzeczy.filter((q) => q.k?.length), [lewo, srodek, prawo] = STOL[st.stol](p, urz);
+      const s = M(), p = s.postac, stoly = [['analiza', 'Analiza', 'skan'], ['bron', 'Broń', 'pistolet'], ['pancerz', 'Zbroja', 'napiersnik'], ['lab', 'Laboratorium', 'lecz']], urz = p.rzeczy.filter((q) => q.k?.length), [lewo, srodek, prawo] = STOL[st.stol](p, urz);
       const tok = s.szafki.filter((q) => q.s), wToku = tok.map((q) => { const o = SPRZET.opis(q), e = SPRZET.energia(q) / o.poj; return `<div class="tok">${PANEL.ik('magazynek')}<span>${o.nazwa}</span><em>${e >= 1 ? 'gotowy' : `${Math.ceil((1 - e) * o.h * 60)} min`}</em>${pas(e)}</div>`; }).join('') || '<p>Stojak jest pusty. Włóż magazynki, naładują się także wtedy, gdy cię nie ma.</p>';
       return nagl() + sek('stol', `<h3>Stół</h3><div class="pola k4 stoly">${stoly.map(([n, t, i]) => guzik('stol', { n }, `${PANEL.ik(i)}<span>${t}</span>`, `pole${st.stol === n ? ' wyb' : ''}`)).join('')}</div><h3>Ładownia</h3>${lewo}`, 10, 65, 400, 608) + sek('rzecz', srodek, 420, 65, 600, 608) + sek('praca', `<h3>Praca</h3>${prawo}<hr><h3>Na stojaku <small>${tok.length} z ${SPRZET.STOJAK}</small></h3><div class="toki">${wToku}</div>${guzik('szafki', { z: 'stojak' }, 'Otwórz stojak')}`, 1030, 65, 400, 608);
     },
@@ -97,10 +97,10 @@ globalThis.EKRANY = (() => {
     rozwoj() {
       const p = M().postac, O = MISJA.osoby(), k = { ...O.nowaKarta('gracz'), ...p.karta }, po = O.pochodne(k), o = O.opisOsoby(p.karta), um = [...new Set([...UMIE, ...O.UMIEJETNOSCI.map(([n]) => n).filter((n) => ranga(k, n))])], kosci = (n) => { const q = O.pula(k, n); return `<span class="kosci" title="Kości biegłości: ${q.bieglosc}, zdolności: ${q.zdolnosc}">${'<b class="b"></b>'.repeat(q.bieglosc)}${'<b></b>'.repeat(q.zdolnosc)}</span>`; };
       const lista = st.lista === 'um' ? um.map((n) => guzik('um', { n }, `<span>${O.UMIEJ[n].nazwa}</span>${kropki(ranga(k, n))}${kosci(n)}`, `wiersz${st.um === n ? ' wyb' : ''}`)).join('') : (k.talenty || []).map((t) => `<div class="talent"><b>${t.nazwa}${t.ranga > 1 ? ` ${t.ranga}` : ''}</b><p>${O.TALENT[t.nazwa]?.opis || ''}</p></div>`).join('') || '<p>Nie masz jeszcze talentów.</p>';
-      const c = O.UMIEJ[st.um], bronie = SPRZET.bronie(p);
+      const c = O.UMIEJ[st.um], u = SPRZET.uchwyt(p), bronie = [u.reka, u.pas];
       return nagl() + sek('karta1', `<div class="kto">${twarz(0)}<div><h3>${p.imie}</h3><p>${o.kim}</p><p class="pd">PD: ${O.rachunekPD(k).zostalo}</p></div></div><h3>Cechy</h3><div class="cechy">${O.CECHY.map(([n, t]) => `<div><b>${k.cechy[n]}</b><span>${t}</span></div>`).join('')}</div>${dl([['Zdrowie', `${MISJA.prog() - p.rany} / ${MISJA.prog()}`], ['Wysiłek', po.wysilek], ['Pochłania obrażeń', MISJA.wyparowanie()]])}`, 10, 65, 350, 608)
         + sek('listy', `<div class="zakl dwa">${guzik('lista', { n: 'um' }, 'Umiejętności', `guz${st.lista === 'um' ? ' zl' : ''}`)}${guzik('lista', { n: 'tal' }, 'Talenty', `guz${st.lista === 'tal' ? ' zl' : ''}`)}</div><div class="przewija">${lista}</div>`, 370, 65, 580, 608)
-        + sek('wybrane', `<h3>${c.nazwa}</h3><div class="kadr tekst"><p>${DZIALA[st.um] || 'Na razie przydaje się poza wyprawą.'}</p></div>${dl([['Ranga', `${ranga(k, st.um)} z 5`], ['Cecha', O.CECHY.find((q) => q[0] === c.cecha)[1]], ['Kości w rzucie', kosci(st.um)]])}<p class="legenda"><b class="b"></b> biegłość <b></b> zdolność</p><hr><h3>Pod klawiszami</h3><div class="pola k3 klawisze">${[0, 1, 2].map((i) => { const q = bronie[i]; return `<div class="pole${q && i === p.wReku ? ' wyb' : ''}">${q ? PANEL.ik(PANEL.ikona(q)) : ''}<span>${i + 1}. ${q ? SPRZET.opis(q).nazwa : 'puste'}</span></div>`; }).join('')}</div>${guzik('ekwipunek', {}, 'Pokaż ekwipunek')}`, 960, 65, 470, 608);
+        + sek('wybrane', `<h3>${c.nazwa}</h3><div class="kadr tekst"><p>${DZIALA[st.um] || 'Na razie przydaje się poza wyprawą.'}</p></div>${dl([['Ranga', `${ranga(k, st.um)} z 5`], ['Cecha', O.CECHY.find((q) => q[0] === c.cecha)[1]], ['Kości w rzucie', kosci(st.um)]])}<p class="legenda"><b class="b"></b> biegłość <b></b> zdolność</p><hr><h3>Pod klawiszami</h3><div class="pola k3 klawisze">${[0, 1].map((i) => { const q = bronie[i]; return `<div class="pole${q && i === 0 ? ' wyb' : ''}">${q ? PANEL.ik(PANEL.ikona(q)) : ''}<span>${i + 1}. ${['W ręku', 'Przy pasie'][i]}: ${q ? SPRZET.opis(q).nazwa : 'pusto'}</span></div>`; }).join('')}</div>${guzik('ekwipunek', {}, 'Pokaż ekwipunek')}`, 960, 65, 470, 608);
     },
     orbita() {
       const s = M(), na = s.orbita, w = na && s.wyprawa, l = sygnatury(), c = orb.cel, q = skanStan(), moge = !!c && c.ok && (na || MISJA.przyPromie()), kr = c ? Math.min(...MISJA.zlozaWokol(c.x, c.y, 1500).map((z) => Math.hypot(z.x - c.x, z.y - c.y)), Infinity) : 0, Y = na ? 65 : 10, H = 673 - Y, sam = !w || s.mg;
@@ -115,7 +115,7 @@ globalThis.EKRANY = (() => {
 
   // ---------- Stoły warsztatu: [ładownia, rzecz na środku, praca] ----------
   const pola = (l, min = 15) => `<div class="pola k5 lad">${l.join('')}${'<i class="pole"></i>'.repeat(Math.max(0, min - l.length))}</div>`;
-  const krysztaly = (p) => p.krysztaly.map((k, i) => guzik('kam', { i }, PANEL.kropka(k), `pole${st.kam === i ? ' wyb' : ''}`, false, duza(PANEL.opisKr(k))));
+  const krysztaly = (p) => p.krysztaly.map((k, i) => guzik('kam', { i }, PANEL.kropka(k, i), `pole${st.kam === i ? ' wyb' : ''}`, false, duza(PANEL.opisKr(k))));
   const zmiana = (l) => `<h4>Przed → po</h4><dl class="zmiana">${l.map(([n, a, b]) => `<dt>${n}</dt><dd>${a} → <b class="${a === b ? '' : 'inne'}">${b}</b></dd>`).join('')}</dl>`;
   const gdzie = (k) => [['bron', 'Broń'], ['lornetka', 'Lornetka'], ['skaner', 'Skaner'], ['wydobywak', 'Wydobycie']].map(([g, n]) => [n, WALKA.dziala(k, g) || 'bez działania']);
   const STOL = {
@@ -132,11 +132,28 @@ globalThis.EKRANY = (() => {
         `<h3 class="sr">${SPRZET.opis(q).nazwa}</h3><div class="stanowisko n${q.k.length}"><div class="kadr duzy">${PANEL.ik(PANEL.ikona(q))}</div>${q.k.map((w, i) => guzik('gniazdo', { i }, `${PANEL.kropka(i === st.gn && k ? k : w)}<small>Gniazdo ${i + 1}</small>`, `pole g${i}${i === st.gn ? ' wyb' : ''}`)).join('')}</div>${zmiana(lista)}`,
         `${dl([['Kto', p.imie], ['Gniazdo', st.gn + 1], ['Teraz w nim', stary ? PANEL.opisKr(stary) : 'puste'], ['Czas', 'od ręki']])}${k ? guzik('osadzTu', { i: st.kam }, dziala ? 'Osadź kryształ' : 'Ten kolor nic tu nie daje', 'guz zl', !dziala) : guzik('osadzTu', { i: -1 }, stary ? 'Wyjmij kryształ' : 'Wybierz kryształ', 'guz zl', !stary)}<p>Kryształ można wyjąć bez straty.</p>`];
     },
-    pancerz(p) {
-      const W = MISJA.WZMOCNIENIA, IK = { skoraD: 'skora', skoraR: 'skora', plyty: 'plyta' }, w = st.mat, [n, d, ile] = W[w], wolne = p.pancerz.findIndex((q) => !q), moge = wolne >= 0 && SPRZET.materialu(p, w) >= ile, plus = (k) => (wolne >= 0 && w === k ? 1 : 0), obr = p.pancerz.filter((q) => q === 'plyty').length;
-      return [pola(Object.keys(W).map((k) => guzik('mat', { k }, `${PANEL.ik(IK[k])}<em>${SPRZET.materialu(p, k)}</em>`, `pole${w === k ? ' wyb' : ''}`, false, duza(W[k][0])))),
-        `<h3 class="sr">Ciężkie ubranie</h3><div class="stanowisko n2"><div class="kadr duzy">${PANEL.ik('gora')}</div>${p.pancerz.map((q, i) => `<div class="pole g${i}${i === wolne ? ' wyb' : ''}">${q ? PANEL.ik(IK[q]) : '<i class="kr pusty"></i>'}<small>${q ? W[q][0] : 'wolne'}</small></div>`).join('')}</div>${zmiana([['Pochłania obrażeń', MISJA.wyparowanie(), MISJA.wyparowanie() + plus('skoraD')], ['Zdrowie', MISJA.prog(), MISJA.prog() + 2 * plus('skoraR')], ['Utrudnia trafienie', obr, obr + plus('plyty')]])}<p class="sr potrzeba">Potrzebne materiały: ${SPRZET.materialu(p, w)} / ${ile}</p>`,
-        `${dl([['Kto', p.imie], ['Materiał', n], ['Daje', d], ['Czas', 'od ręki']])}${guzik('wzmocnij', {}, wolne < 0 ? 'Oba miejsca zajęte' : moge ? 'Wzmocnij' : 'Za mało materiału', 'guz zl', !moge)}<p>Wzmocnienia nie da się zdjąć.</p>`];
+    pancerz(p) {                                           // zbroja: każde miejsce, którego część dotyka, parzyste osobno z lewej i z prawej; ekran postaci bez postaci
+      const s = M(), W = MISJA.WZMOCNIENIA, IK = { skoraD: 'skora', skoraR: 'skora', plyty: 'plyta' }, NAZWY = { skoraD: 'Pochłania obrażeń', skoraR: 'Zdrowie', plyty: 'Utrudnia trafienie' };
+      const na = [...new Set(Object.keys(UBIOR.MIEJSCA).map((m) => UBIOR.nosi(p, m)).filter((q) => q && UBIOR.zbroja(q)))], plecak = p.rzeczy.filter((q) => UBIOR.zbroja(q) && !UBIOR.naSobie(p, q));
+      const szafa = [...new Map(s.szafki.filter(UBIOR.zbroja).map((q) => [`${q.t}|${JSON.stringify(q.u || 0)}`, q])).values()], wszy = [...na, ...plecak, ...szafa];
+      // Najpierw wybór: to, co na sobie, albo jeden zestaw; potem tylko jego części
+      const zest = (w) => (na.includes(w) ? 'na' : UBIOR.ZESTAWY[w.t.split('_')[0]] ? w.t.split('_')[0] : 'inne'), wyb = wszy.find((w) => w.r === st.zbr), grp = [...new Set(wszy.map(zest))];
+      if (wyb) st.zest = zest(wyb); if (!grp.includes(st.zest)) st.zest = grp[0]; const l = wszy.filter((w) => zest(w) === st.zest), q = l.find((w) => w.r === st.zbr) || l[0];
+      const NZ = (g) => (g === 'na' ? 'Na tobie' : g === 'inne' ? 'Osobne' : UBIOR.ZESTAWY[g].nazwa), zestawy = grp.map((g) => guzik('zest', { z: g }, NZ(g), `guz${g === st.zest ? ' zl' : ''}`)).join('');
+      const kafel = (w) => guzik('zbr', { r: w.r }, `${PANEL.obRz(w)}<small>${na.includes(w) ? 'na tobie' : plecak.includes(w) ? 'w plecaku' : 'w szafie'}</small>`, `pole${w === q ? ' wyb' : ''}${w.u ? ' ul' : ''}`, false, SPRZET.opis(w).nazwa);
+      const lewo = pola(Object.keys(W).map((k) => guzik('mat', { k }, `${PANEL.ik(IK[k])}<em>${SPRZET.materialu(p, k)}</em>`, `pole${st.mat === k ? ' wyb' : ''}`, false, duza(W[k][0]))), 5) + `<h3>Zbroja</h3><div class="zestawy">${zestawy}</div>${pola(l.map(kafel), 5)}`;
+      if (!q) return [lewo, '<h3 class="sr">Nie masz zbroi</h3><div class="kadr duzy"></div><p class="sr">Zbroje wiszą w szafie na statku. Weź część albo cały zestaw.</p>', guzik('szafki', { z: 'szafa' }, 'Otwórz szafę', 'guz zl')];
+      st.zbr = q.r; const sl = UBIOR.sloty(q); if (!sl.includes(st.slot) || q.u?.[st.slot]) st.slot = sl.find((x) => !q.u?.[x]) || sl[0];
+      const nazwa = (x) => { const [m, b] = x.split(':'); return `${PANEL.CIALO.find((c) => c[0] === m)[1]}${b ? (b === 'l' ? ', lewe' : ', prawe') : ''}`; };
+      // Bez postaci miejsca stoją w rzędach od głowy do stóp: lewe po lewej, prawe po prawej, środkowe pośrodku
+      const RZ = ['glowa', 'barki', 'ramiona', 'gora', 'przedramie', 'pas', 'uda', 'spodnie', 'kolana', 'golenie', 'buty'], rz = [...new Set(sl.map((x) => x.split(':')[0]))].sort((a, b) => RZ.indexOf(a) - RZ.indexOf(b)), yR = (m) => (rz.length < 2 ? 50 : 14 + (72 * rz.indexOf(m)) / (rz.length - 1));
+      const miejsce = (x) => { const [m, b] = x.split(':'), k = q.u?.[x], px = b ? (b === 'l' ? 24 : 76) : 50, py = yR(m), px2 = px, py2 = py;
+        return guzik('slot', { s: x }, `${k ? PANEL.ik(IK[k]) : `<span class="cien">${PANEL.ik(m)}</span>`}<span>${k ? W[k][0].split(' ')[0] : nazwa(x)}</span>`, `cz${k ? ' ul' : ' wolne'}${x === st.slot ? ' wyb' : ''}`, false, `${nazwa(x)}: ${k ? W[k][0] : 'wolne'}`, `--x:${px}%;--y:${py}%;--x2:${px2}%;--y2:${py2}%`); };
+      const ile = (u) => { const w = { skoraD: 0, skoraR: 0, plyty: 0 }; for (const [x, k] of Object.entries(u || {})) w[k] += UBIOR.udzial(x) * UBIOR.SILA[k]; return w; }, po = { ...q.u, ...(q.u?.[st.slot] ? {} : { [st.slot]: st.mat }) }, a = ile(q.u), b = ile(po), f = (v) => `+${L(v)}`;
+      const wolne = !q.u?.[st.slot], mam = SPRZET.materialu(p, st.mat), moge = wolne && mam >= 1;
+      return [lewo,
+        `<h3 class="sr">${SPRZET.opis(q).nazwa}</h3><div class="zbr">${sl.map(miejsce).join('')}</div>${zmiana(Object.keys(NAZWY).map((k) => [NAZWY[k], f(a[k]), f(b[k])]))}<p class="sr potrzeba">Działa, gdy część jest na tobie. Z całej zbroi liczą się pełne punkty.</p>`,
+        `${dl([['Kto', p.imie], ['Miejsce', nazwa(st.slot)], ['Teraz', q.u?.[st.slot] ? W[q.u[st.slot]][0] : 'wolne'], ['Materiał', `${W[st.mat][0]}, masz ${mam}`], ['Zużyje', '1 sztukę'], ['Czas', 'od ręki']])}${guzik('ulepsz', {}, !wolne ? 'To miejsce jest już wzmocnione' : moge ? 'Wzmocnij to miejsce' : 'Za mało materiału', 'guz zl', !moge)}<p>Wzmocnienia nie da się zdjąć. Zostaje na tej części, kto by jej nie nosił.</p>`];
     },
     lab(p) {
       const s = M(); return [pola([...(p.medpakiety ? [`<div class="pole wyb" title="Medpakiety przy sobie">${PANEL.ik('lecz')}<em>${p.medpakiety}</em></div>`] : [])]), `<h3 class="sr">Medpakiety</h3><div class="kadr duzy">${PANEL.ik('lecz')}</div>${dl([['W szafce', s.medpakiety], ['Przy sobie', `${p.medpakiety} z 3`], ['Leczy ran', 5 + (p.um.medycyna || 0)], ['Twoje rany', p.rany]])}`,
@@ -205,12 +222,17 @@ globalThis.EKRANY = (() => {
   }
   const odswiez = () => MISJA.odswiez();
   const AKCJE = {
-    ekran(d) { const s = M(); s.ekran = d.n; s.wybrany = null; st.kr.clear(); st.kam = -1; if (d.n === 'orbita') { orb.lon = xNaLon(gracz.x); orb.lat = Math.max(-1.2, Math.min(1.2, yNaLat(gracz.y))); } odswiez(); },
+    ekran(d) { const s = M(); s.ekran = d.n; s.wybrany = null; st.kr.clear(); st.kam = -1; if (d.s) st.stol = d.s; if (d.r) st.zbr = Number(d.r); if (d.n === 'orbita') { orb.lon = xNaLon(gracz.x); orb.lat = Math.max(-1.2, Math.min(1.2, yNaLat(gracz.y))); } odswiez(); },
     ekwipunek() { M().ekran = 'ekwipunek'; odswiez(); }, szafki(d) { M().ekran = 'ekwipunek'; PANEL.zakladka(d.z || 'szafki'); odswiez(); },
     pytanie(d) { st.mowa = PYTANIA[Number(d.i)][1](); odswiez(); }, zaznacz(d) { const i = Number(d.i); if (!st.kr.delete(i)) st.kr.add(i); odswiez(); },
     oddaj() { const s = M(), p = s.postac; if (!MISJA.przyPromie()) return; let n = 0; for (const i of [...st.kr].sort((a, b) => b - a)) { const [k] = p.krysztaly.splice(i, 1); if (!k) continue; n += k.j * 2; ZAPIS.zdarzenie('racje', { kr: { kolor: k.kolor, j: k.j }, x: gracz.x, y: gracz.y }); } s.jedzenie += n; st.kr.clear(); st.mowa = `No, wreszcie. Racji jest teraz ${s.jedzenie}.`; odswiez(); },
     stol(d) { st.stol = d.n; odswiez(); }, urz(d) { st.urz = Number(d.r); st.gn = 0; odswiez(); }, gniazdo(d) { st.gn = Number(d.i); odswiez(); }, kam(d) { const i = Number(d.i); st.kam = st.kam === i ? -1 : i; odswiez(); }, mat(d) { st.mat = d.k; odswiez(); },
     osadzTu(d) { const p = M().postac, q = p.rzeczy.find((w) => w.r === st.urz), i = Number(d.i); if (!q || (i >= 0 && !p.krysztaly[i])) return; SPRZET.osadz(p, q, st.gn, i); MISJA.dzwiek(i >= 0 ? 'krysztal' : 'tep'); st.kam = -1; odswiez(); },
+    zbr(d) { st.zbr = Number(d.r); st.slot = ''; odswiez(); }, zest(d) { st.zest = d.z; st.zbr = 0; st.slot = ''; odswiez(); }, slot(d) { st.slot = d.s; odswiez(); },
+    ulepsz() {
+      const p = M().postac, q = [...p.rzeczy, ...M().szafki].find((w) => w.r === st.zbr), k = st.mat; if (!q || !UBIOR.zbroja(q) || !UBIOR.sloty(q).includes(st.slot) || q.u?.[st.slot] || !MISJA.przyPromie() || SPRZET.materialu(p, k) < 1) return;
+      SPRZET.zuzyjMaterial(p, k, 1); (q.u ||= {})[st.slot] = k; ZAPIS.zdarzenie('ulepsz', { r: q.r, m: st.slot, k, x: gracz.x, y: gracz.y }); MISJA.dzwiek('tep'); MISJA.zapis(`${SPRZET.opis(q).nazwa}: wzmocnione.`, 'dobre'); odswiez();
+    },
     wzmocnij() { const s = M(); s.wybrany = { typ: 'wz', k: st.mat }; PANEL.AKCJE.pa({ i: s.postac.pancerz.findIndex((q) => !q) }); }, wezMed() { PANEL.AKCJE.apteczka(); },
     osoba(d) { st.osoba = Number(d.i); odswiez(); }, rola(d) { const z = osoby()[Number(d.i)]; if (z) ESKORTA.rola(z, d.r === '1'); setTimeout(odswiez, 60); odswiez(); }, um(d) { st.um = d.n; odswiez(); }, lista(d) { st.lista = d.n; odswiez(); },
     skanPlanety() { const q = skanStan(); if (q.gotowy || q.leci) return; q.leci = true; orb.rys = 0; MISJA.dzwiek('skan'); odswiez(); },

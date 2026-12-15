@@ -24,9 +24,12 @@ globalThis.ESKORTA = (() => {
   function trap(q, dt) {                                   // zwraca true, gdy tą klatką rządzi trap
     if (!wejsciem()) return false; const za = POKLAD.zaMna(), t = q.trap;
     if (!t) {
-      if (!za) return false; q.cel = null; q.celujeT = 0; const d = STATEK3D.naSwiat(STATEK3D.STOPA, 0), odl = Math.hypot(d[0] - q.x, d[1] - q.y); if ((q.drT = (q.drT || 0) - dt) <= 0) { q.drT = 0.5; q.dr = STATEK3D.droga(q.x, q.y)[0] || d; }
-      if (odl < 1.2) { if (wolnyTrap(STATEK3D.STOPA, q)) q.trap = { faza: 'wchodzi', f: STATEK3D.STOPA, b: STATEK3D.naStatek(q.x, q.y)[1] }; else q.v = 0; return true; }
-      if (odl > 3.2 || wolnyTrap(STATEK3D.STOPA, q)) idz(q, ...(odl < 4 ? d : q.dr), 5.5, dt); else q.v = 0; return true;
+      // Kolejka: każdy staje na osi statku za stopą trapu, chwilę czeka i wchodzi dopiero, gdy poprzedni jest już na trapie. Z boku nikt nie celuje w trap.
+      if (!za) { q.czekaT = 0; return false; } q.cel = null; q.celujeT = 0; const d = STATEK3D.naSwiat(STATEK3D.STOPA, 0), kol = [...ludzie.values()].filter((w) => !w.trap).sort((a, b) => a.nr - b.nr), nr = kol.indexOf(q);
+      const k = STATEK3D.naSwiat(STATEK3D.STOPA - 2.6 - nr * 1.7, 0), dk = Math.hypot(k[0] - q.x, k[1] - q.y), odl = Math.hypot(d[0] - q.x, d[1] - q.y); if ((q.drT = (q.drT || 0) - dt) <= 0) { q.drT = 0.5; q.dr = STATEK3D.droga(q.x, q.y)[0] || d; }
+      if (nr === 0 && q.czekaT >= 0.7 && wolnyTrap(STATEK3D.STOPA, q)) { if (odl < 1.2) { q.trap = { faza: 'wchodzi', f: STATEK3D.STOPA, b: 0 }; q.czekaT = 0; } else idz(q, ...d, 3.5, dt); return true; }
+      if (dk < 0.6) { q.v = 0; q.czekaT = (q.czekaT || 0) + dt; obroc(q, STATEK3D.kurs(ladownik.x, ladownik.y), dt * 8); return true; }
+      idz(q, ...(dk < 4 ? k : q.dr), 5.5, dt); return true;
     }
     if (t.faza === 'srodek') { q.v = 0; q.rany = 0; if (za || !wolnyTrap(STATEK3D.WNETRZE, q)) return true; t.faza = 'schodzi'; t.b = [-0.5, 0.5, 0][q.nr % 3]; }
     if (t.faza === 'wchodzi' && !za && POKLAD.s.faza !== 'wchodzi') t.faza = 'schodzi';

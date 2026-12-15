@@ -393,3 +393,23 @@ Skóry, płyty i kryształy odkłada się do szafki statku (`wyprawy.schowek`, z
 - Zajęte miejsce na ciele pokazuje obrazek rzeczy, która tam jest; puste ma rysunek kreskowy. Te same obrazki są na kartach, w plecaku i w zakładce Ubiór.
 - Obrazki powstają w przeglądarce z siatek modelu (`ikona` w `narzedzia/postacie/plynne.js` i w `kreator/plynny.js`), więc nowy zestaw dostaje je sam. Zanim wątek policzy siatkę, widać rysunek kreskowy.
 - Rzecz na kilka miejsc pokazuje w każdym swoją część: napierśnik ma naramiennik, opaskę i karwasz.
+
+### 21d. Statek jako meble, plecak i broń przy sobie
+- Okno ekwipunku na statku ma jedną zakładkę na mebel: Plecak, Szafa (ubiór i zbroje; całe zestawy jako jedno duże pole), Broń i sprzęt, Stojak, Sejf (kryształy), Ładownia (skóry, płyty), a przy eskorcie także Eskorta. W terenie są tylko Plecak i Eskorta.
+- **Ubiór a zbroja** (`UBIOR.zbroja`): części zestawów i napierśnik ISB to zbroja, którą zakłada się i zdejmuje tylko na statku (serwer pilnuje tego samego). W plecaku zbroja zajmuje 4 z 30 pól, bo nie da się jej zwinąć. Czapka to ubiór. Na początku wyprawy wszystko czeka w szafie; na sobie jest tylko napierśnik, jeśli postać ma go w wyglądzie.
+- „Wszystko na statek” (`SPRZET.naStatek`) przenosi cały plecak naraz: rzeczy do szaf, kryształy do sejfu, skóry i płyty do ładowni.
+- Plecak można zdjąć (`SPRZET.zdejmijPlecak`, zdarzenie `plecak`). Na statku leży w szafie, w terenie na ziemi. Wtedy nie waży, a do jego zawartości trzeba podejść (3 m) i założyć go z powrotem (E). Jego zawartość nie miesza się z szafami. Sakwa z kryształami i medpakiety przy pasie zostają przy postaci.
+- **Ręka i pas** zamiast trzech miejsc na broń (`SPRZET.uchwyt`, zdarzenie `uchwyt`): w ręku dowolna broń, przy pasie tylko taka, którą da się tam powiesić (pistolet, nóż). Klawisz 2 zamienia je miejscami; karabin wędruje wtedy do plecaka i wraca klawiszem 1.
+- Zamknięcie okna (X) zostawia postać na statku, żeby mogła odpocząć. Wychodzi się kliknięciem w ziemię przed statkiem albo ruchem; E otwiera statek ponownie.
+- Gdy karta jest w tle (alt+tab), świat toczy się dalej co 250 ms bez rysowania. Postać sama odpowiada ogniem tym, którzy ją atakują, ale nie podchodzi do nich.
+- Eskorta wchodzi po trapie po jednym: ustawia się w kolejce na osi statku za stopą trapu, czeka chwilę i rusza, gdy trap jest wolny.
+
+### 21e. Wzmocnienia zbroi w warsztacie
+- Każdą część zbroi wzmacnia się osobno na każdym miejscu, którego dotyka. Miejsca parzyste mają osobno lewe i prawe. Napierśnik ISB ma 7 miejsc: górę oraz oba barki, ramiona i przedramiona.
+- Ekran warsztatu (Zbroje) pokazuje same miejsca wybranej części, bez postaci, rzędami od głowy do stóp. Na jedno miejsce idzie jedna sztuka materiału, na stałe. Liczy się udział miejsca w ciele (połowa dla miejsc parzystych) razy siła materiału: skóra drapieżnika 4 (pochłanianie), skóra roślinożercy 8 (zdrowie), płyta 3 (trudniej trafić). Działa tylko z części, które postać ma na sobie, i tylko w pełnych punktach (`UBIOR.wzm`, `wyprawa_wzm`).
+- Zapis: `wyprawy_rzeczy.ulepszenia` (SQL 079), zdarzenie `ulepsz`.
+
+### 21f. Kryształy z edytora
+- `js/rdzen/misje/krysztaly3d.js` rysuje kryształy tak jak edytor: 9 gatunków, a czystość wyznacza kolumnę (okruch brudny i popękany, kryształ z jedną wadą, czysty rdzeń). Każdy kryształ tego samego koloru i jakości wygląda trochę inaczej. Obrazki powstają w tle, najwyżej 4 na klatkę; bez WebGL 2 zostaje kolorowy romb.
+- Doszły trzy kolory: pomarańczowy (broń dalej strzela, +15% zasięgu na stopień), indygo (każde urządzenie zużywa mniej energii, −15% na stopień), czarny (trafienie krytyczne okulawia, od stopnia 3 łatwiej o krytyk). Stanowią około czwartej części nowych złóż.
+- Sakwa w plecaku i sejf na statku układają kryształy w trzech kolumnach czystości, wierszami według kolorów.

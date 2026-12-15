@@ -305,7 +305,7 @@ function wyprawa_statek(array $w): array { return [(float) ($w['stat_x'] ?? $w['
 function wyprawa_slad_plik(int $wid, int $id): string { return sys_get_temp_dir() . "/hololink_slad_{$wid}_{$id}.json"; }
 function wyprawa_slad_czytaj(int $wid, int $id, int $teraz): array
 {
-    $l = ((string) (wyprawa_slad_plik($wid, $id)), true);
+    $l = @json_decode((string) @file_get_contents(wyprawa_slad_plik($wid, $id)), true);
     return is_array($l) ? array_values(array_filter($l, fn($p) => is_array($p) && count($p) === 3 && $p[0] > $teraz - 15000)) : [];
 }
 function wyprawa_slad_zapisz(int $wid, int $id, $we, float $x, float $y): void
@@ -318,7 +318,7 @@ function wyprawa_slad_zapisz(int $wid, int $id, $we, float $x, float $y): void
         if ($t <= $ost || hypot((float) $p[1] - $x, (float) $p[2] - $y) > 400) continue;      // tylko blisko zapisanego miejsca
         $l[] = [$t, round((float) $p[1], 2), round((float) $p[2], 2)]; $ost = $t;
     }
-    (wyprawa_slad_plik($wid, $id), json_encode(array_slice($l, -90)), LOCK_EX);
+    @file_put_contents(wyprawa_slad_plik($wid, $id), json_encode(array_slice($l, -90)), LOCK_EX);
 }
 
 function wyprawa_gracze(int $wid, int $ja): array

@@ -25,23 +25,35 @@ const LOT = (() => {
   function zOrbity(x, y) {                                 // pierwsze lądowanie wyprawy: samo zejście, bez startu
     if (l.wl || !ladownik) return; przerwij(); rysPrawdziwy = ladownik.m; ladownik.m = nic; Object.assign(l, { wl: true, faza: 'siada', t: -1.2, vx: 0, vy: 0, mysz: false, cel: null, kurs: null, lewo: true, dom: [x, y], x0: x, y0: y, sx: x, sy: y, zGory: true, kat0: STATEK3D.kurs(x, y) - 1.4, prz: 0, ped: 0 });
     podklad(); klawisze.clear(); document.body.classList.add('lot'); widok.sledz = true; widok.q = Q_GORA * 1.5; widok.tempo = 1.7; widok.cel = Q0 * 1.15;
+    // Najpierw wczytanie: teren, statek i ludzie powstają za zasłoną; statek rusza w dół dopiero, gdy nic nowego się nie dorysowuje, i schodzi powoli.
+    Object.assign(l, { lad: LAD_Z_ORBITY, czeka: { od: performance.now(), n: -1, stoi: 0 } }); zaslona(true);
+  }
+  const LAD_Z_ORBITY = 7;
+  function zaslona(wl) {
+    let e = document.getElementById('mSchodzi'); if (!e && wl) { e = document.createElement('div'); e.id = 'mSchodzi'; e.innerHTML = '<b>Wejście w atmosferę</b><span>Kurier szuka lądowiska…</span>'; document.body.append(e); }
+    if (e) e.classList.toggle('wl', wl);
+  }
+  function wczytane(dt) {                                  // teren wokół lądowiska gotowy: ten sam zestaw kawałków przez pół sekundy, statek 3D gotowy (albo bez WebGL), najwyżej 12 s
+    const c = l.czeka, n = kawalki.size; c.stoi = n === c.n ? c.stoi + dt : 0; c.n = n; const t = performance.now() - c.od;
+    return t > 12000 || (t > 1200 && c.stoi > 0.5 && (STATEK3D.gotowy() || t > 4000));
   }
   // Równe, suche miejsce pod całym kadłubem, najbliżej punktu (x, y).
   function rowno(x, y) { const h = wysokosc(x, y); if (h < 1.2) return false; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, g = wysokosc(x + Math.cos(a) * 14, y + Math.sin(a) * 14); if (g < 0.8 || Math.abs(g - h) > 2.4) return false; } return true; }
   function miejsce(x, y) { for (let k = 0; k < 260; k++) { const a = k * 2.4, r = Math.sqrt(k / 260) * SZUKAJ, mx = x + Math.cos(a) * r, my = y + Math.sin(a) * r; if (rowno(mx, my)) return [mx, my]; } return null; }
   function laduj() {
     if (l.faza !== 'lot') return; const m = miejsce(gracz.x, gracz.y); if (!m) { komunikat('Nie ma tu gdzie usiąść: woda albo za stromo. Poleć kawałek dalej.'); return; }
-    Object.assign(l, { faza: 'siada', t: 0, x0: gracz.x, y0: gracz.y, sx: m[0], sy: m[1], mysz: false, lewo: true, kat0: l.kat }); const dal = Math.hypot(zawinDx(mapa.x0 * MK + MR * MK / 2 - m[0]), mapa.y0 * MK + MR * MK / 2 - m[1]);
+    Object.assign(l, { faza: 'siada', t: 0, lad: LAD_S, czeka: null, x0: gracz.x, y0: gracz.y, sx: m[0], sy: m[1], mysz: false, lewo: true, kat0: l.kat }); const dal = Math.hypot(zawinDx(mapa.x0 * MK + MR * MK / 2 - m[0]), mapa.y0 * MK + MR * MK / 2 - m[1]);
     kawalki.clear(); Object.assign(ladownik, { x: m[0], y: m[1], h: STATEK3D.podstawa(...m) }); od.sx = m[0]; od.sy = m[1]; if (dal > MR * MK * 0.35) mapaReset(...m); HORYZONT.zeruj(); widok.tempo = 1.9; widok.cel = Q0 * 1.15;
   }
   const plynnie = (t) => t * t * (3 - 2 * t);
   function krok(dt) {                                      // zwraca true w klatce, w której statek usiadł
+    if (l.czeka) { podklad(); if (!wczytane(dt)) return false; l.czeka = null; zaslona(false); }
     l.t += dt; podklad();
     if (l.faza === 'start') { const k = plynnie(Math.min(1, l.t / 0.8)); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k; if (l.t >= START_S) { l.faza = 'lot'; widok.tempo = 6; if (l.kurs) { gracz.x = l.kurs[0]; gracz.y = l.kurs[1]; l.kurs = null; laduj(); } } }
     else if (l.faza === 'siada') {
-      const k = plynnie(Math.max(0, Math.min(1, l.t / (LAD_S * 0.6)))); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k;
-      const kd = plynnie(ogran(l.t / (LAD_S * 0.75), 0, 1)), dk = kat180(STATEK3D.kurs(l.sx, l.sy) - l.kat0); l.kat = l.kat0 + dk * kd; l.prz += (ogran(dk, -1, 1) * 0.3 * Math.sin(kd * Math.PI) - l.prz) * Math.min(1, dt * 5); l.ped *= Math.exp(-dt * 1.6);
-      if (l.t >= LAD_S + TRAP_S && widok.q > Q0) { l.wl = false; l.faza = ''; ladownik.m = rysPrawdziwy; document.body.classList.remove('lot'); kamera.x = gracz.x; kamera.y = gracz.y; return true; }
+      const k = plynnie(Math.max(0, Math.min(1, l.t / (l.lad * 0.6)))); gracz.x = l.x0 + (l.sx - l.x0) * k; gracz.y = l.y0 + (l.sy - l.y0) * k;
+      const kd = plynnie(ogran(l.t / (l.lad * 0.75), 0, 1)), dk = kat180(STATEK3D.kurs(l.sx, l.sy) - l.kat0); l.kat = l.kat0 + dk * kd; l.prz += (ogran(dk, -1, 1) * 0.3 * Math.sin(kd * Math.PI) - l.prz) * Math.min(1, dt * 5); l.ped *= Math.exp(-dt * 1.6);
+      if (l.t >= l.lad + TRAP_S && widok.q > Q0) { l.wl = false; l.faza = ''; ladownik.m = rysPrawdziwy; document.body.classList.remove('lot'); kamera.x = gracz.x; kamera.y = gracz.y; return true; }
     } else {
       let [dx, dy] = kierunek(); if (l.mysz && mysz) { const c = naSwiatW(mysz[2], mysz[3]); if (c) { dx = zawinDx(c[0] - gracz.x); dy = c[1] - gracz.y; const d = Math.hypot(dx, dy), ile = Math.min(1, d * widok.q / 160); dx *= ile / (d || 1); dy *= ile / (d || 1); } }
       const v = 230 / widok.q * (klawisze.has('shift') ? 2 : 1), k = 1 - Math.exp(-dt * 2.2); l.vx += (dx * v - l.vx) * k; l.vy += (dy * v - l.vy) * k;
@@ -55,7 +67,7 @@ const LOT = (() => {
   const kat180 = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   // Model 3D: przy starcie zamyka trap i chowa podwozie, przed lądowaniem je wysuwa, a trap opuszcza dopiero na ziemi.
   function rysuj3d(g) {
-    const z = widok.q / (Math.SQRT2 * A), sk = Math.max(z, 0.17), start = l.faza === 'start', siada = l.faza === 'siada', wys = start ? plynnie(ogran((l.t - 0.6) / (START_S - 0.6), 0, 1)) : siada ? 1 - plynnie(ogran(l.t / LAD_S, 0, 1)) : 1;
+    const z = widok.q / (Math.SQRT2 * A), sk = Math.max(z, 0.17), start = l.faza === 'start', siada = l.faza === 'siada', wys = start ? plynnie(ogran((l.t - 0.6) / (START_S - 0.6), 0, 1)) : siada ? 1 - plynnie(ogran(l.t / l.lad, 0, 1)) : 1;
     const [x, y] = start ? naEkranW(l.sx, l.sy, ladownik.h) : naEkranW(gracz.x, gracz.y, siada && l.t > LAD_S * 0.6 ? ladownik.h : undefined), p = STATEK3D.postawa(), kn = start ? 1 - plynnie(ogran((l.t - 0.9) / 0.9, 0, 1)) : siada ? plynnie(ogran((l.t / LAD_S - 0.35) / 0.4, 0, 1)) : 0;
     const bl = P.typ === 'M' ? 0.9 : 0.6, nc = 1 - noc(gracz.x) * 0.8;      // światło gwiazdy i noc jak na scenie, żeby statek nie zmieniał barwy przy dotknięciu ziemi
     const st = { barwa: P.g.swiatlo.map((v) => (1 - bl + bl * v / 255) * nc), kat: l.kat, przechyl: l.prz, dziob: start ? 0.1 * wys * (1 - wys) * 4 : -0.1 * l.ped, trap: start ? 1 - plynnie(ogran(l.t / 0.7, 0, 1)) : siada ? plynnie(ogran((l.t - LAD_S) / TRAP_S, 0, 1)) : 0, spad: p.spad, nogi: p.nogi.map((n) => n * kn), moc: start ? ogran(l.t / 0.9, 0, 1) : siada ? 1 - plynnie(ogran((l.t - LAD_S * 0.8) / 0.9, 0, 1)) : 0.55 + 0.45 * l.ped };
@@ -109,7 +121,7 @@ const LOT = (() => {
   function rysuj(g) {
     if (STATEK3D.gotowy()) { rysuj3d(g); return; }
     const im = STATEK(); if (!im?.naturalWidth) return; const z = widok.q / (Math.SQRT2 * A), w = Math.max(84, 480 * z), h = w * im.naturalHeight / im.naturalWidth, [x, y] = naEkranW(gracz.x, gracz.y);
-    const wys = l.faza === 'start' ? plynnie(Math.min(1, l.t / START_S)) : l.faza === 'siada' ? 1 - plynnie(Math.max(0, Math.min(1, l.t / LAD_S))) : 1, unos = wys * (w * 0.35 + 26) + 16 * z, kol = wys * Math.sin(performance.now() / 600) * 2;
+    const wys = l.faza === 'start' ? plynnie(Math.min(1, l.t / START_S)) : l.faza === 'siada' ? 1 - plynnie(Math.max(0, Math.min(1, l.t / l.lad))) : 1, unos = wys * (w * 0.35 + 26) + 16 * z, kol = wys * Math.sin(performance.now() / 600) * 2;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; const zwrot = (px, py) => { g.setTransform(l.lewo ? 1 : -1, 0, 0, 1, px, py); };
     if (misjaCien()) { zwrot(x + unos * 0.45, y + 8 * z); g.globalAlpha = 0.5 - wys * 0.18; g.drawImage(misjaCien(), -w * 0.55, -h * 0.75, w, h); }
     zwrot(x, y); g.globalAlpha = 1; g.drawImage(im, -w * 0.55, -h * 0.8 - unos + kol, w, h); g.setTransform(1, 0, 0, 1, 0, 0);

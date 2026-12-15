@@ -338,8 +338,10 @@ function wyprawa_orbita_stan(array $w, string $login): array
     $q = $db->prepare('SELECT login, x, y FROM wyprawy_propozycje WHERE wyprawa_id=? ORDER BY zmieniono_utc, login');
     $q->execute([$w['id']]);
     $l = [];
+    // Głosy na to samo miejsce: propozycje bliżej niż WYPRAWY_TO_SAMO m od pierwszej liczą się razem (każdy klika globus trochę gdzie indziej)
     foreach ($q->fetchAll(PDO::FETCH_NUM) as [$kto, $px, $py]) {
         $kl = sprintf('%.2f,%.2f', $px, $py);
+        foreach ($l as $k2 => $v) if (hypot($v['x'] - (float) $px, $v['y'] - (float) $py) < WYPRAWY_TO_SAMO) { $kl = $k2; break; }
         $l[$kl] ??= ['x' => round((float) $px, 2), 'y' => round((float) $py, 2), 'kto' => [], 'moja' => false];
         $l[$kl]['kto'][] = $imiona[(string) $kto] ?? 'Kurier';      // MG bez postaci przemawia ustami kuriera
         if ((string) $kto === $login) $l[$kl]['moja'] = true;
@@ -351,6 +353,8 @@ function wyprawa_orbita_stan(array $w, string $login): array
     $o['potrzeba'] = max(1, (int) ceil(count($imiona) / 2));
     return $o;
 }
+
+const WYPRAWY_TO_SAMO = 400;      // m: tyle dzieli propozycje lądowiska, które liczą się jako jedno miejsce (js/rdzen/misje/ekrany.js, zgoda)
 
 function wyprawa_miejsce(array $we): array
 {
@@ -386,7 +390,7 @@ function wyprawa_laduj(array $u, array $we, int $id): never
         if (($u['rola'] ?? '') !== 'mg') {      // gracz: dowódca albo miejsce z poparciem połowy załogi
             $o = wyprawa_orbita_stan($w, (string) $u['login']); $p = wyprawa_moja((string) $u['login']);
             if (!$p || (int) $p['wyprawa_id'] !== $id) blad('Nie ma cię na pokładzie.', 403);
-            $glosy = 0; foreach ($o['propozycje'] as $q) if (abs($q['x'] - $x) < 1 && abs($q['y'] - $y) < 1) $glosy = count($q['kto']);
+            $glosy = 0; foreach ($o['propozycje'] as $q) if (hypot($q['x'] - $x, $q['y'] - $y) < WYPRAWY_TO_SAMO) $glosy = max($glosy, count($q['kto']));
             if (!$o['dowodca'] && $glosy < $o['potrzeba']) blad("To miejsce musi poprzeć co najmniej {$o['potrzeba']} z załogi albo dowódca.", 409);
         }
         $db->prepare('UPDATE wyprawy SET orbita=0, lad_x=?, lad_y=?, zmiana=zmiana+1' . (array_key_exists('stat_x', $w) ? ', stat_x=NULL, stat_y=NULL' : '') . ' WHERE id=?')->execute([sprintf('%.2f', $x), sprintf('%.2f', $y), $id]);

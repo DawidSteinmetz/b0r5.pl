@@ -76,7 +76,7 @@ globalThis.SPRZET = (() => {
   }
   const zmiesci = (p, q) => waga(p) + wagaRzeczy(q) <= udzwig(p) + 0.001 && zajete(p) + pola(q) <= POLA;
   function wez(p, q, skad) {                              // skad: lista, w której rzecz leży (szafki, ziemia, sprzęt zmarłej osoby)
-    if (p.zdjety || !zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); delete q.sz; delete q.p; delete q.o; GOSPODARZ.zdarzenie('wez', { r: q.r, ...(globalThis.SZAFKI && Object.keys(SZAFKI.kody).length ? { kod: { ...SZAFKI.kody } } : {}), x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); return true;
+    if (p.zdjety || !zmiesci(p, q) || !wyjmij(skad, q)) return false; if (q.s) { q.e = energia(q); delete q.s; } delete q.mx; delete q.my; p.rzeczy.push(q); delete q.sz; delete q.p; delete q.o; GOSPODARZ.zdarzenie('wez', { r: q.r, ...(Object.keys(globalThis.SZAFKI?.kody || {}).length ? { kod: { ...globalThis.SZAFKI.kody } } : {}), x: GOSPODARZ.gdzie()[0], y: GOSPODARZ.gdzie()[1] }); return true;
   }
   function odloz(p, q, gdzie) { if (UBIOR.naSobie(p, q) && UBIOR.zbroja(q) && !GOSPODARZ.wBazie()) return false; UBIOR.zdejmijZ(p, q); if (wDloni(p, q)) chwyc(p, uchwyt(p).reka === q ? 'reka' : 'pas', null);                           // gdzie: szafka, stojak albo ziemia
     const s = GOSPODARZ.magazyn(); if (gdzie === 'stojak' && (!czyMag(q) || s.szafki.filter((m) => m.s).length >= STOJAK)) return false; if (!wyjmij(p.rzeczy, q)) return false;

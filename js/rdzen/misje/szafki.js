@@ -59,10 +59,10 @@ globalThis.SZAFKI = (() => {
   // (gracz z najniższym numerem postaci, w demo zawsze): każdemu po równo, zestawy ubioru w pakunkach, ale nie osobie w mundurze ISB.
   function porzadek(otwarta) {
     const s = M(), bez = s.szafki.filter((q) => !q.s && !q.sz); if (!bez.length) return; const zmiany = [];
-    const dokad = otwarta && moge(otwarta) ? otwarta : moja(), wstaw = (l, nr) => { const [w, h] = rozmiar(l[0], 0), p = wolne(nr, w, h, l); if (p < 0) return false; for (const q of l) Object.assign(q, { sz: nr, p, o: 0 }); zmiany.push(...l); return true; };
+    const dokad = otwarta && moge(otwarta) ? otwarta : moge(moja()) ? moja() : (lista().find((q) => moge(q.nr))?.nr || moja()), wstaw = (l, nr) => { const [w, h] = rozmiar(l[0], 0), p = wolne(nr, w, h, l); if (p < 0) return false; for (const q of l) Object.assign(q, { sz: nr, p, o: 0 }); zmiany.push(...l); return true; };
     for (const q of bez.filter((w) => moje.has(w.r))) { moje.delete(q.r); const pk = ubranie(q) && kafelki(dokad).find((t) => ubranie(t.l[0]) && zestaw(t.l[0]) === zestaw(q) && !t.l.some((w) => w.t === q.t)); if (pk) { Object.assign(q, { sz: dokad, p: pk.p, o: 0 }); zmiany.push(q); } else wstaw([q], dokad); }
     const reszta = s.szafki.filter((q) => !q.s && !q.sz), D = MISJA.dowodzenie?.(); if (!reszta.length || (s.wyprawa && D?.grajacy?.[0] && D.grajacy[0].id !== s.postac?.id)) { wyslij(zmiany); return; }
-    const ludzie = lista().filter((q) => q.kto), isb = (q) => !!q.kto && (q.kto.ja ? UBIOR.maIsb(s.postac) : UBIOR.maIsb(q.kto)); if (!ludzie.length) { wyslij(zmiany); return; }
+    const ludzie = lista().filter((q) => q.kto && moge(q.nr)), isb = (q) => !!q.kto && (q.kto.ja ? UBIOR.maIsb(s.postac) : UBIOR.maIsb(q.kto)); if (!ludzie.length) { wyslij(zmiany); return; }
     let k = 0; const kolej = (warunek) => { for (let n = 0; n < ludzie.length; n++) { const q = ludzie[(k + n) % ludzie.length]; if (warunek(q)) { k = (k + n + 1) % ludzie.length; return q.nr; } } return 0; };
     const ub = reszta.filter(ubranie), pak = new Map(); for (const q of ub) { const z = zestaw(q); if (!pak.has(z)) pak.set(z, []); pak.get(z).push(q); }
     for (const l of pak.values()) while (l.length) { const raz = []; for (const q of [...l]) if (!raz.some((w) => w.t === q.t)) { raz.push(q); l.splice(l.indexOf(q), 1); } for (let n = 0; n < ludzie.length; n++) { const nr = kolej((q) => !isb(q)); if (nr && wstaw(raz, nr)) break; } }

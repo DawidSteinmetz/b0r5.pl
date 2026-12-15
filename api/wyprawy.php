@@ -996,7 +996,7 @@ function wyprawa_zdarzenie(array &$p, array &$w, array &$R, array &$z, string $t
                 $R[$k]['szafka'] = $nr; $R[$k]['poz'] = $poz; $R[$k]['obr'] = empty($e[3]) ? 0 : 1; $z['rz'][$k] = true; $byl = true;
             }
             if ($byl) $w['zmiana']++;
-            return $byl;
+            return true;                                   // pominięte wpisy (cudza zamknięta szafka) nie cofają całej gry: bez pełnego wczytania w kółko
         case 'zamek':                                      // nr: szafka, zamek: otwarta, klucz albo szyfr (4 cyfry). Tylko właściciel albo MG
             $nr = (int) ($d['nr'] ?? 0); $s = wyprawa_szafki($w)[$nr] ?? null; $zm = (string) ($d['zamek'] ?? '');
             if (!$s || ($s['postac_id'] !== $ja && ($z['u']['rola'] ?? '') !== 'mg') || !in_array($zm, ['otwarta', 'klucz', 'szyfr'], true)) return false;

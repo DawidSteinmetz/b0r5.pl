@@ -281,7 +281,12 @@ globalThis.PANEL = (() => {
     karta: (d) => wybierz(d.t, d.v), karta0() { st.karta = null; st.reka = null; M().wybrany = null; pokaz(); },
     gn(d) { const q = rzecz(d), { kr } = wybrana(); if (!q || (kr && !WALKA.dziala(kr, SPRZET.opis(q).rodzaj))) return; SPRZET.osadz(M().postac, q, Number(d.i), kr ? M().wybrany.i : -1); if (kr) MISJA.dzwiek('krysztal'); koniec(); },
     mag(d) { const q = rzecz(d), { mag } = wybrana(); if (!q || (mag && !SPRZET.pasuje(q, mag))) return; SPRZET.magazynek(M().postac, q, mag || null, false); st.karta = { t: 'rzecz', v: q.r }; MISJA.dzwiek('tep'); koniec(); },
-    wez(d) { const l = M().szafki, q = l.find((w) => w.r === Number(d.r)); if (q && MISJA.przyPromie()) { const naStojaku = q.s; if (SPRZET.wez(M().postac, q, l)) { const n = l.find((w) => w.t === q.t && !w.s === !naStojaku); st.karta = n ? { t: 'szafka', v: n.r } : { t: 'rzecz', v: q.r }; } } koniec(); },
+    wez(d) {                                               // kolejna taka sama rzecz tylko z tej samej szafki; inaczej karta wziętej. Gdy się nie da, gra mówi dlaczego
+      const l = M().szafki, q = l.find((w) => w.r === Number(d.r)), p = M().postac; if (!q) { koniec(); return; }
+      const czemu = !MISJA.przyPromie() ? 'Szafki są na statku.' : !SZAFKI.dostepna(q) ? 'Ta szafka jest zamknięta.' : p.zdjety ? 'Najpierw załóż plecak.' : !SPRZET.zmiesci(p, q) ? 'Nie uniesiesz więcej albo brak miejsca w plecaku.' : '';
+      if (czemu) { MISJA.zapis(czemu, 'zle'); koniec(); return; }
+      const naStojaku = q.s, sz = q.sz; if (SPRZET.wez(p, q, l)) { st.reka = null; MISJA.dzwiek?.('tep'); const n = l.find((w) => w.t === q.t && !w.s === !naStojaku && w.sz === sz); st.karta = n ? { t: 'szafka', v: n.r } : { t: 'rzecz', v: q.r }; } koniec();
+    },
     odloz(d) { const q = rzecz(d); if (q && SPRZET.odloz(M().postac, q, MISJA.przyPromie() ? 'szafka' : 'ziemia') && MISJA.przyPromie()) SZAFKI.odlozone(q); st.reka = null; koniec(); },
     stojak() { const { mag } = wybrana(); if (mag && MISJA.przyPromie()) SPRZET.odloz(M().postac, mag, 'stojak'); koniec(); },
     opatrzSie() { MISJA.AKCJE.zamknij({}); MISJA.AKCJE.lecz({}); },

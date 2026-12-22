@@ -1,6 +1,6 @@
 // Pliki systemu w pamięci tabletu: datapad uruchamia się nawet przy słabym zasięgu.
 // Dane gry (api/) zawsze idą z sieci. Po zmianie plików systemu podbijcie WERSJA.
-const WERSJA = 'hololink-542';
+const WERSJA = 'hololink-543';
 const PLIKI = [
   './', 'index.html', 'manifest.webmanifest', 'css/system.css', 'css/cv.css', 'js/rdzen/eote.js', 'js/rdzen/awatar.js', 'js/aplikacje/kreator.js', 'kreator/index.html', 'kreator/kreator.js', 'kreator/kreator.css', 'kreator/plynny.js', 'kreator/ostrosc.js', 'assets/ikona.svg', 'assets/czcionki/aurebesh-original.otf',
   'assets/wnetrza/isd-winda.svg', 'assets/wnetrza/isd-stolowka.svg', 'assets/wnetrza/isd-umywalnia.svg', 'assets/wnetrza/isd-szatnia.svg', 'assets/wnetrza/isd-reaktor.svg', 'assets/wnetrza/isd-korytarz.svg', 'assets/wnetrza/isd-kajuta.svg', 'assets/wnetrza/isd-koszary.svg', 'assets/wnetrza/isd-hangar.svg', 'assets/wnetrza/isd-ambulatorium.svg', 'assets/wnetrza/isd-cela.svg', 'assets/wnetrza/isd-maszynownia.svg', 'assets/wnetrza/isd-centrum.svg', 'assets/wnetrza/isd-zbrojownia.svg', 'assets/wnetrza/isd-magazyn.svg', 'assets/wnetrza/isd-iluminator-okno.svg', 'assets/wnetrza/isd-panorama-okno.svg',
@@ -25,9 +25,10 @@ const PLIKI = [
 ];
 
 self.addEventListener('install', (e) => {
+  // no-cache: serwer potwierdza niezmienione pliki (304), więc nowa wersja pobiera tylko to, co się zmieniło.
   // Każdy plik osobno: brak jednego (np. 404) nie może zablokować instalacji nowej wersji na telefonach.
   e.waitUntil(caches.open(WERSJA)
-    .then((c) => Promise.all(PLIKI.map((p) => c.add(new Request(p, { cache: 'reload' })).catch(() => {}))))
+    .then((c) => Promise.all(PLIKI.map((p) => c.add(new Request(p, { cache: 'no-cache' })).catch(() => {}))))
     .then(() => self.skipWaiting()));
 });
 

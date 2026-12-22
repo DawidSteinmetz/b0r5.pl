@@ -120,7 +120,7 @@ function okrety_miejsce(PDO $db, int $flota, array $w): array
     }
     $nazwa = trim((string) ($w['planeta'] ?? ''));
     if ($nazwa !== '') {
-        $q = $db->prepare('SELECT id, x, y FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
+        $q = $db->prepare('SELECT id, x, y FROM mapa_planety WHERE nazwa = ? LIMIT 1');
         $q->execute([$nazwa]);
         $p = $q->fetch(PDO::FETCH_ASSOC);
         if (!$p) blad('Nie ma takiej planety: ' . $nazwa . '.', 404);

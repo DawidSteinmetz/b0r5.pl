@@ -415,6 +415,16 @@ function wymagaj_logowania(): array
     return $u;
 }
 
+// Zgadywanie haseł: licznik w sesji znika razem z ciasteczkiem, więc próby liczymy też według adresu i loginu.
+// Z adresu 15 prób od ręki, potem 6 na minutę; na jeden login ze wszystkich adresów 60 od ręki, potem 20 na minutę.
+function logowanie_pilnuj(string $login): void
+{
+    if (!function_exists('lacze_zeton')) return;
+    $za = max(lacze_zeton('log:' . lacze_adres(), ['minuta' => 6, 'seria' => 15]),
+        lacze_zeton('login:' . $login, ['minuta' => 20, 'seria' => 60]));
+    if ($za > 0) blad("Za dużo prób logowania. Spróbuj ponownie za {$za} s.", 429);
+}
+
 function wymagaj_mg(): array
 {
     $u = wymagaj_logowania();
@@ -569,8 +579,8 @@ switch ($akcja) {
                 $q = $db->query("SELECT dest.nazwa AS planeta,o.nazwa AS odbiorca,l.producent,t.nazwa AS towar,l.ladownosc_t,l.odstep_s,l.klasa,
                         dest.x AS x1,dest.y AS y1,prod.x AS x2,prod.y AS y2
                     FROM gosp_linie l JOIN gosp_obiekty o ON o.id=l.obiekt_id JOIN gosp_towary t ON t.kod=l.towar
-                    JOIN mapa_planety dest ON LOWER(dest.nazwa)=LOWER(o.planeta) JOIN gielde ge ON ge.planeta_id=dest.id AND ge.aktywna=1
-                    JOIN mapa_planety prod ON LOWER(prod.nazwa)=LOWER(l.producent)
+                    JOIN mapa_planety dest ON dest.nazwa=o.planeta JOIN gielde ge ON ge.planeta_id=dest.id AND ge.aktywna=1
+                    JOIN mapa_planety prod ON prod.nazwa=l.producent
                     WHERE $jawnaDest AND $jawnaProd
                     ORDER BY dest.nazwa,l.t_doba DESC LIMIT 48");
                 $wiersze = $q->fetchAll(PDO::FETCH_ASSOC);
@@ -627,6 +637,7 @@ switch ($akcja) {
             sleep(2);
         }
         $login = mb_strtolower(pole('login', 64));
+        logowanie_pilnuj($login);
         $klucz = (string) (wejscie()['klucz'] ?? '');
         foreach (uzytkownicy() as $u) {
             if (mb_strtolower($u['login']) === $login && password_verify($klucz, $u['hash'])) {
@@ -647,6 +658,7 @@ switch ($akcja) {
         if ($proby >= 5) sleep(2);
         $w = wejscie();
         $login = mb_strtolower(pole('login', 64));
+        logowanie_pilnuj($login);
         $kod = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($w['kod'] ?? '')));
         $kod = strlen($kod) === 8 ? substr($kod, 0, 4) . '-' . substr($kod, 4) : $kod;
         $klucz = (string) ($w['klucz'] ?? '');
@@ -949,6 +961,9 @@ switch ($akcja) {
             }
             foreach ($us as &$x) {
                 if ($x['id'] === $uid) {
+                    // Bez MG w grze konto MG mógłby założyć każdy (mg_zaloz).
+                    if (($x['rola'] ?? '') === 'mg' && $dane['rola'] !== 'mg'
+                        && count(array_filter($us, fn($y) => ($y['rola'] ?? '') === 'mg')) < 2) return 'ostatni_mg';
                     $x = array_merge($x, $dane);
                     if ($klucz !== '') $x['hash'] = password_hash($klucz, PASSWORD_DEFAULT);
                     return 'ok';
@@ -957,6 +972,7 @@ switch ($akcja) {
             return 'brak';
         });
         if ($wynik === 'zajety') blad('Taki login już istnieje.');
+        if ($wynik === 'ostatni_mg') blad('To jedyne konto MG. Najpierw nadaj rolę MG innemu kontu.', 409);
         if ($wynik === 'brak_klucza') blad('Nowe konto potrzebuje hasła.');
         if ($wynik === 'brak') blad('Nie ma takiego konta.', 404);
         odpowiedz(['ok' => true, 'id' => $uid ?: $noweId] + ($zaproszenie ? ['kod' => $zaproszenie[0], 'wazne_do' => $zaproszenie[1]['wazne_do']] : []));

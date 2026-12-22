@@ -69,7 +69,7 @@ function ttd_moje_firmy(array $u): array
 
 function ttd_planeta(string $nazwa, array $u): array
 {
-    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
+    $q = polaczenie_bazy()->prepare('SELECT id, nazwa, x, y FROM mapa_planety WHERE nazwa = ? LIMIT 1');
     $q->execute([trim($nazwa)]);
     $p = $q->fetch(PDO::FETCH_ASSOC);
     if (!$p || !mapa_planeta_widoczna((int) $p['id'], $u)) blad('Nie ma takiej planety na twojej mapie: ' . $nazwa, 404);
@@ -117,7 +117,7 @@ function ttd_trasy_firm(array $firmy): array
             'kapitan' => ttd_kapitan_opis((string) $r['firma_id'], (string) $r['statek_id'])];
         $i = count($w) - 1;
         if (!empty($r['dolot_z'])) {
-            $qd = polaczenie_bazy()->prepare('SELECT x, y FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
+            $qd = polaczenie_bazy()->prepare('SELECT x, y FROM mapa_planety WHERE nazwa = ? LIMIT 1');
             $qd->execute([$r['dolot_z']]);
             if ($p = $qd->fetch(PDO::FETCH_ASSOC)) { $w[$i]['dolot_x'] = (float) $p['x']; $w[$i]['dolot_y'] = (float) $p['y']; }
         }
@@ -906,7 +906,7 @@ function ttd_port_jakosc(string $planeta): int
     $j = 1;
     $db = polaczenie_bazy();
     try {
-        $q = $db->prepare('SELECT p.id, g.urbanizacja FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id = p.id WHERE LOWER(p.nazwa) = LOWER(?) LIMIT 1');
+        $q = $db->prepare('SELECT p.id, g.urbanizacja FROM mapa_planety p LEFT JOIN planety_gry g ON g.planeta_id = p.id WHERE p.nazwa = ? LIMIT 1');
         $q->execute([$planeta]);
         $p = $q->fetch(PDO::FETCH_ASSOC);
         if ($p) {
@@ -1689,7 +1689,7 @@ function ttd_uruchom(int $id, bool $odTeraz = false): void
         return;
     }
     if (!$odTeraz && $postoj !== '' && mb_strtolower($postoj) !== mb_strtolower($t['a_nazwa'])) {
-        $q = $db->prepare('SELECT x, y FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
+        $q = $db->prepare('SELECT x, y FROM mapa_planety WHERE nazwa = ? LIMIT 1');
         $q->execute([$postoj]);
         if ($p = $q->fetch(PDO::FETCH_ASSOC)) $dolot = ttd_czasy(ttd_odl($p, ['x' => $t['ax'], 'y' => $t['ay']]), $hiper, $bonusy)['lot_s'];
     }
@@ -1799,7 +1799,7 @@ function ttd_statki_w_locie(): array
     $q = polaczenie_bazy()->query("SELECT t.*, pa.nazwa AS a, pa.x AS ax, pa.y AS ay,
             pb.nazwa AS b, pb.x AS bx, pb.y AS by_, g.nazwa AS towar_nazwa" . ($powrot ? ', gp.nazwa AS p_towar_nazwa' : '') . ($dolot ? ', pd.x AS dolot_x, pd.y AS dolot_y' : '') . "
         FROM ttd_trasy t JOIN mapa_planety pa ON pa.id = t.planeta_a JOIN mapa_planety pb ON pb.id = t.planeta_b
-        LEFT JOIN gosp_towary g ON g.kod = t.towar" . ($powrot ? ' LEFT JOIN gosp_towary gp ON gp.kod = t.p_towar' : '') . ($dolot ? ' LEFT JOIN mapa_planety pd ON LOWER(pd.nazwa) = LOWER(t.dolot_z)' : '') . "
+        LEFT JOIN gosp_towary g ON g.kod = t.towar" . ($powrot ? ' LEFT JOIN gosp_towary gp ON gp.kod = t.p_towar' : '') . ($dolot ? ' LEFT JOIN mapa_planety pd ON pd.nazwa = t.dolot_z' : '') . "
         WHERE t.status = 'aktywna' AND t.start_s IS NOT NULL");
     $w = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {

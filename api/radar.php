@@ -256,7 +256,7 @@ function radar_tlo(array $moje, array $ident, array $trwa, bool $analityk, bool 
     $wZasiegu = [];
     if ($globalnie) {
         if ($celGlobalny !== null && trim($celGlobalny) !== '') {
-            $q = $db->prepare('SELECT nazwa FROM mapa_planety WHERE LOWER(nazwa)=LOWER(?) LIMIT 1');
+            $q = $db->prepare('SELECT nazwa FROM mapa_planety WHERE nazwa=? LIMIT 1');
             $q->execute([$celGlobalny]);
             $celGlobalny = $q->fetchColumn() ?: null;
             if ($celGlobalny === null) return [];
@@ -412,6 +412,7 @@ function radar_npc_faza(array $t, int $teraz, array $miejsca = [], bool $globaln
         if ($tc >= $e[0]) { $tc -= $e[0]; continue; }
         if ($e[1] === 'skok') {
             if (!$globalnie) return null;
+            $kier = $e[4];                                             // 1: lot z A do B, -1: powrót
             $start = $kier > 0 ? $a : $b;
             $cel = $kier > 0 ? $b : $a;
             $postep = max(0.0, min(1.0, (float) $tc / max(1, (int) $e[0])));

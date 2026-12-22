@@ -697,10 +697,19 @@ function pokazPowiadomienia(lista) {
   }
   api('powiadomienia_przeczytane', { id: nowe.map((p) => p.id) }).catch(() => {});
 }
+// Jedno zapytanie naraz: przy wolnym serwerze kolejne odczyty nie ustawiają się w kolejce. Rozkaz albo wejście na pulpit
+// w trakcie odczytu powtarza go zaraz po odpowiedzi. Po 30 s bez odpowiedzi pytamy od nowa, a spóźnioną pomijamy.
+let scenaOd = 0;
+let scenaPonow = false;
+let scenaOstatnio = 0;
 async function sprawdzScene() {
   if (!stan.uzytkownik) return;
+  if (scenaOd && Date.now() - scenaOd < 30000) { scenaPonow = true; return; }
+  const moje = scenaOd = scenaOstatnio = Date.now();
+  scenaPonow = false;
   try {
     const { scena: s, teraz, liczniki: l, powiadomienia = [], poklad = null } = await api('scena');
+    if (scenaOd !== moje || !stan.uzytkownik) return;
     pokazPowiadomienia(powiadomienia);
     liczniki = l || null;
     rysujLiczniki();
@@ -715,9 +724,16 @@ async function sprawdzScene() {
     // Reaktory okrętu, na którego pokładzie jest postać (ISD, Kom'rk), z odległością od nich.
     ustawPoklad(poklad);
     document.querySelectorAll('[data-miejsce]').forEach((el) => { el.textContent = opisMiejsca(); });
-  } catch { /* brak zasięgu — zostaje ostatni znany stan */ }
+  } catch { /* brak zasięgu — zostaje ostatni znany stan */ } finally {
+    if (scenaOd === moje) { scenaOd = 0; if (scenaPonow) sprawdzScene(); }
+  }
 }
-setInterval(sprawdzScene, 6000);
+// Co 6 s; schowana karta co 30 s (powiadomienia i dźwięk dalej działają), a po powrocie do niej od razu.
+setInterval(() => {
+  if (scenaOd && Date.now() - scenaOd < 30000) return;
+  if (document.visibilityState === 'visible' || Date.now() - scenaOstatnio >= 29000) sprawdzScene();
+}, 6000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - scenaOstatnio > 6000) sprawdzScene(); });
 // Rozkaz z mostka (skręt, ciąg): okno dostaje nowy ruch od razu, nie dopiero przy następnym odczycie.
 let zegarRuchu = null;
 window.addEventListener('hololink-ruch', () => { clearTimeout(zegarRuchu); zegarRuchu = setTimeout(sprawdzScene, 250); });

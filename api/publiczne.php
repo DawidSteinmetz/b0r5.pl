@@ -71,7 +71,7 @@ function publ_dostawy(string $planeta): array
         $towar = $p ? 'COALESCE(k.towar, t.towar)' : 't.towar';
         $cel = $p ? 'CASE WHEN k.powrot = 1 THEN t.planeta_a ELSE t.planeta_b END' : 't.planeta_b';
         $q = $db->prepare("SELECT {$towar} AS towar, SUM(k.ilosc_t) AS t FROM ttd_kursy k JOIN ttd_trasy t ON t.id = k.trasa_id JOIN mapa_planety pb ON pb.id = {$cel}
-            WHERE LOWER(pb.nazwa) = LOWER(?) AND k.koniec_s > ? AND k.koniec_s <= ? AND k.ilosc_t > 0 GROUP BY {$towar}");
+            WHERE pb.nazwa = ? AND k.koniec_s > ? AND k.koniec_s <= ? AND k.ilosc_t > 0 GROUP BY {$towar}");
         $q->execute([$planeta, $teraz - 86400, $teraz]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $w[$r['towar']]['gracze'] = round((float) $r['t']);
     } catch (Throwable $e) { /* baza bez transportu graczy */ }
@@ -123,7 +123,7 @@ function publ_linie(int $ileKursow = 3, ?string $planeta = null): array
     $db = polaczenie_bazy();
     $linie = $db->query('SELECT * FROM turystyka_linie WHERE aktywna = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     $q = $db->query('SELECT s.linia_id, s.kolejnosc, s.planeta, s.postoj_h, p.x, p.y FROM turystyka_przystanki s
-        JOIN mapa_planety p ON LOWER(p.nazwa) = LOWER(s.planeta) ORDER BY s.linia_id, s.kolejnosc');
+        JOIN mapa_planety p ON p.nazwa = s.planeta ORDER BY s.linia_id, s.kolejnosc');
     $przystanki = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $s) $przystanki[(int) $s['linia_id']][] = $s;
     $teraz = czas_teraz();
@@ -180,7 +180,7 @@ function obsluz_publiczne(string $akcja, bool $post): void
                 // Planeta zastrzeżona z własnymi źródłami: rynek tylko dla konta, które ją widzi.
                 $n = trim((string) ($_GET['planeta'] ?? ''));
                 if ($n !== '' && !publ_jawna($n) && ($ja = ja())) {
-                    $q = $db->prepare('SELECT id, nazwa FROM mapa_planety WHERE LOWER(nazwa) = LOWER(?) LIMIT 1');
+                    $q = $db->prepare('SELECT id, nazwa FROM mapa_planety WHERE nazwa = ? LIMIT 1');
                     $q->execute([$n]);
                     $wl = $q->fetch(PDO::FETCH_ASSOC);
                     if ($wl && planeta_widoczna_dla((int) $wl['id'], $ja) && ($rynek = ttd_rynek_wlasny((string) $wl['nazwa']))) {

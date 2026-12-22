@@ -4461,6 +4461,7 @@ function sl_rozmowa_tura(PDO $db, array $s, array $u, int $rid, string $poleceni
     $zajmij->execute([sl_utc($teraz), $rid, sl_utc($teraz - 120)]);
     if (!$zajmij->rowCount()) throw new SledztwoBlad('Droid jeszcze rozmawia — poczekaj na odpowiedź.');
     @set_time_limit(180);
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();      // AI myśli nawet kilkadziesiąt sekund, inne zapytania gracza nie mogą na nią czekać
 
     try {
         if ($r['stan'] === 'podejscie') {

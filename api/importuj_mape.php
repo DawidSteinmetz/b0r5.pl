@@ -8,6 +8,8 @@
 //  - szlaki są wstawiane tylko do pustej tabeli mapa_szlaki (szlaki nie mają klucza naturalnego).
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; } // tylko z wiersza poleceń
+
 require_once __DIR__ . '/polaczenie.php';
 $pdo = polaczenie_bazy();
 $seed = file(__DIR__ . '/mapa_seed.sql', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);

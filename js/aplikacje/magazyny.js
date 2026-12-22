@@ -24,7 +24,7 @@ export function utworzMagazyny({ firmy, planeta = null, firma = null, poZmianie 
   async function wykonaj(akcja, cialo, tekst) {
     wyczysc(info);
     try {
-      dane = await api(akcja, cialo);
+      dane = await api(akcja, planeta ? { planeta, ...cialo } : cialo);
       if (dane.firmy) { firmy = dane.firmy; poZmianie(dane.firmy); }
       rysuj();
       if (tekst) info.append(h('div.komunikat.ok', tekst));
@@ -46,19 +46,23 @@ export function utworzMagazyny({ firmy, planeta = null, firma = null, poZmianie 
 
   function budowa(m) {
     const f = firmy.find((x) => x.id === (m ? m.firma_id : kupuje));
-    const ma = m ? dane.rozmiary.find((r) => r.pojemnosc_t === m.pojemnosc_t)?.cena || 0 : 0;
-    const oferta = dane.rozmiary.filter((r) => !m || r.pojemnosc_t > m.pojemnosc_t);
+    const { rozmiary, materialy } = m || dane; // ceny zależą od materiałów na planecie
+    const ma = m ? rozmiary.find((r) => r.pojemnosc_t === m.pojemnosc_t)?.cena || 0 : 0;
+    const oferta = rozmiary.filter((r) => !m || r.pojemnosc_t > m.pojemnosc_t);
     if (!oferta.length || !f) return null;
     return h('div.mapa-ttd-blok',
       h('b', m ? 'Rozbudowa' : 'Budowa magazynu'),
       !m && firmy.length > 1 ? h('label.mapa-ttd-pole', h('span.slaby', 'Buduje'), h('select', { onchange: (e) => { kupuje = e.target.value; rysuj(); } },
         firmy.map((x) => h('option', { value: x.id, selected: x.id === kupuje }, x.nazwa)))) : null,
       h('div.slaby.maly-tekst', `Do wydania: ${kr(f.srodki)}`),
+      h('details.mapa-ttd-kursy', h('summary', 'Ceny materiałów tutaj'), wiersze(...materialy.map((x) => [x.nazwa,
+        h('b' + (x.proc > 0 ? '.status-nieobecny' : x.proc < 0 ? '.status-dostepny' : ''), x.proc ? `${x.proc > 0 ? '+' : '−'}${Math.abs(x.proc)}%` : 'przeciętnie')])),
+        h('div.slaby.maly-tekst', 'Z dowozem na budowę, względem przeciętnej w galaktyce.')),
       h('div.magazyny-rozmiary', oferta.map((r) => h('div',
         h('b', `${liczba(r.pojemnosc_t)} t`),
         h('span', kr(r.cena - ma)),
         h('span.slaby', `${kr(r.doba)} na dobę`),
-        h('button.przycisk.maly', { type: 'button', disabled: r.cena - ma > f.srodki, onclick: dwaKroki(`Na pewno za ${kr(r.cena - ma)}?`, () => wykonaj('ttd_magazyn_buduj', { firma_id: f.id, planeta: m ? m.planeta : planeta, rozmiar: r.pojemnosc_t }, m ? 'Magazyn powiększony.' : 'Magazyn gotowy.')) }, m ? 'Rozbuduj' : 'Zbuduj')))));
+        h('button.przycisk.maly', { type: 'button', disabled: r.cena - ma > f.srodki, onclick: dwaKroki(`Na pewno za ${kr(r.cena - ma)}?`, () => wykonaj('ttd_magazyn_buduj', { firma_id: f.id, planeta: m ? m.planeta : planeta, rozmiar: r.pojemnosc_t, cena_max: Math.ceil((r.cena - ma) * 1.03) }, m ? 'Magazyn powiększony.' : 'Magazyn gotowy.')) }, m ? 'Rozbuduj' : 'Zbuduj')))));
   }
 
   function karta(m) {
@@ -99,6 +103,6 @@ export function utworzMagazyny({ firmy, planeta = null, firma = null, poZmianie 
     } else if (!lista.length) tresc.append(h('p.slaby.maly-tekst', 'Firma nie ma magazynów. Wybierz planetę na mapie i kliknij „Zbuduj magazyn”.'));
   }
 
-  api('ttd_magazyny').then((d) => { dane = d; rysuj(); }).catch((e) => { wyczysc(tresc); pokazBlad(e); });
+  api('ttd_magazyny', undefined, planeta ? { planeta } : {}).then((d) => { dane = d; rysuj(); }).catch((e) => { wyczysc(tresc); pokazBlad(e); });
   return el;
 }

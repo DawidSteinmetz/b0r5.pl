@@ -2,6 +2,10 @@
 // {0}, {1}… w szablonach = wstawki z kodu (liczby, nazwy).
 
 export const KOD_PARY = [
+["Ceny materiałów tutaj","Material prices here"],
+["Z dowozem na budowę, względem przeciętnej w galaktyce.","Delivered to the site, compared with the galactic average."],
+["przeciętnie","average"],
+["Wybierz planetę.","Pick a planet."],
 ["Magazyny","Warehouses"],
 ["Magazyn: {0}","Warehouse: {0}"],
 ["Magazyn: {0} / {1} t","Warehouse: {0} / {1} t"],

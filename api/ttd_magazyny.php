@@ -6,13 +6,14 @@
 // własną dostawą nie zbić ceny poniżej tej granicy; reszta czeka, aż rynek wchłonie dostawę.
 //
 //   ttd_magazyny         GET  {planeta?}: magazyny firm gracza, cennik
-//   ttd_magazyn_buduj    POST {firma_id, planeta, rozmiar}: budowa albo rozbudowa za różnicę ceny
+//   ttd_magazyn_buduj    POST {firma_id, planeta, rozmiar, cena_max}: budowa albo rozbudowa za różnicę ceny
 //   ttd_magazyn_ustaw    POST {id, auto, zysk}
 //   ttd_magazyn_sprzedaj POST {id, towar}: cały towar od razu po cenie rynku
-//   ttd_magazyn_rozbierz POST {id}: tylko pusty, zwrot połowy ceny
+//   ttd_magazyn_rozbierz POST {id}: tylko pusty, zwrot połowy dzisiejszej ceny budowy
+// Polecenia przyjmują też planeta: planeta otwartego okna, dla której odpowiedź podaje cennik.
 //   ttd_trasa_magazyn    POST {id, wl}
 
-const TTD_MAGAZYNY = [ // pojemność (t) => cena budowy (kr) i utrzymanie na dobę (kr)
+const TTD_MAGAZYNY = [ // pojemność (t) => cena budowy przy przeciętnych cenach materiałów (kr) i utrzymanie na dobę (kr)
     500 => ['cena' => 40000, 'doba' => 50],
     5000 => ['cena' => 150000, 'doba' => 200],
     50000 => ['cena' => 800000, 'doba' => 1200],
@@ -21,6 +22,13 @@ const TTD_MAGAZYNY = [ // pojemność (t) => cena budowy (kr) i utrzymanie na do
 const TTD_MAGAZYN_ZYSKI = [0, 1, 2, 5, 10]; // progi wyprzedaży: % ponad koszt zakupu
 const TTD_MAGAZYN_CO_S = 3600;             // próba wyprzedaży najwyżej co godzinę świata
 const TTD_MAGAZYN_ZWROT = 0.5;
+const TTD_MAGAZYN_MATERIALY = ['permabeton' => 0.4, 'durastal' => 0.4, 'prefabrykaty' => 0.2]; // udział w cenie budowy
+// Cena materiału z dowozem względem bazowej: indeks z rynku planety (producent ok. 0,8–0,9). Gdzie materiału nie ma w handlu,
+// indeks liczy się jak u importerów: z odległości do najbliższego producenta (tak samo powstały indeksy w gosp_rynek).
+const TTD_MAGAZYN_DOWOZ = 1.12;
+const TTD_MAGAZYN_DOWOZ_PC = 0.00009;
+const TTD_MAGAZYN_DOWOZ_MAKS = 2.2;
+const TTD_MAGAZYN_PRZECIETNIE = 1.3; // przeciętny indeks w galaktyce: przy nim obowiązuje cena z TTD_MAGAZYNY
 
 function ttd_magazyny_dostepne(): bool
 {
@@ -42,7 +50,7 @@ function ttd_magazyny_wczytaj(?array $firmy = null, bool $blokada = false): arra
 {
     if (!ttd_magazyny_dostepne() || $firmy === []) return [];
     $db = polaczenie_bazy();
-    $q = $db->prepare('SELECT m.*, p.nazwa AS planeta FROM ttd_magazyny m JOIN mapa_planety p ON p.id = m.planeta_id'
+    $q = $db->prepare('SELECT m.*, p.nazwa AS planeta, p.x, p.y FROM ttd_magazyny m JOIN mapa_planety p ON p.id = m.planeta_id'
         . ($firmy === null ? '' : ' WHERE m.firma_id IN (' . implode(',', array_fill(0, count($firmy), '?')) . ')') . ' ORDER BY m.id' . ($blokada ? ' FOR UPDATE' : ''));
     $q->execute($firmy === null ? [] : array_map('strval', array_values($firmy)));
     $w = [];
@@ -162,8 +170,55 @@ function ttd_magazyny_finanse(string $fid, int $od, int $do): array
     return array_map(fn($r) => [(int) $r[0] * 86400, (int) $r[1], (int) $r[2]], $q->fetchAll(PDO::FETCH_NUM));
 }
 
-// Magazyny firm gracza dla panelu.
-function ttd_magazyny_stan(array $firmy): array
+// Ceny materiałów budowlanych na planecie względem przeciętnych: [towar => 1.0 = przeciętnie]. $p: nazwa, x, y.
+function ttd_magazyn_materialy(array $p, int $t): array
+{
+    static $bazowe = null, $producenci = [];
+    $kody = array_keys(TTD_MAGAZYN_MATERIALY);
+    if ($bazowe === null) {
+        $db = polaczenie_bazy();
+        $pyt = implode(',', array_fill(0, count($kody), '?'));
+        $q = $db->prepare("SELECT kod, cena_bazowa_kr_t FROM gosp_towary WHERE kod IN ($pyt)");
+        $q->execute($kody);
+        $bazowe = $q->fetchAll(PDO::FETCH_KEY_PAIR);
+        $q = $db->prepare("SELECT r.towar, m.x, m.y FROM gosp_rynek r JOIN mapa_planety m ON m.nazwa = r.planeta WHERE r.obieg = ? AND r.produkcja_t_doba > r.zuzycie_t_doba AND r.towar IN ($pyt)");
+        $q->execute([TTD_OBIEG, ...$kody]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $producenci[$r['towar']][] = ['x' => (float) $r['x'], 'y' => (float) $r['y']];
+    }
+    $w = [];
+    foreach ($kody as $kod) {
+        $r = ttd_rynek_bazowy((string) $p['nazwa'], $kod);
+        $indeks = $r['indeks'];
+        if ($r['obrot'] <= 0 && !empty($producenci[$kod])) {
+            $daleko = min(array_map(fn($x) => ttd_odl(['x' => (float) $p['x'], 'y' => (float) $p['y']], $x), $producenci[$kod]));
+            $indeks = min(TTD_MAGAZYN_DOWOZ_MAKS, TTD_MAGAZYN_DOWOZ + TTD_MAGAZYN_DOWOZ_PC * $daleko);
+        }
+        // Kurs giełdowy, wydarzenia i miejscowa marża: cena teraz względem bazowej.
+        $teraz = ttd_rynek((string) $p['nazwa'], $kod, $t)['cena'] / max(1.0, (float) ($bazowe[$kod] ?? 1));
+        $w[$kod] = $indeks * $teraz / TTD_MAGAZYN_PRZECIETNIE;
+    }
+    return $w;
+}
+
+// Cennik magazynów na planecie: pojemność => cena (do pełnych 100 kr).
+function ttd_magazyn_cennik(array $p, int $t): array
+{
+    $m = 0.0;
+    foreach (ttd_magazyn_materialy($p, $t) as $kod => $x) $m += TTD_MAGAZYN_MATERIALY[$kod] * $x;
+    return array_map(fn($r) => (int) (100 * round($r['cena'] * $m / 100)), TTD_MAGAZYNY);
+}
+
+// To samo dla panelu: rozmiary z cenami i odchylenie materiałów od przeciętnej ceny w %.
+function ttd_magazyn_oferta(array $p, int $t, array $nazwy): array
+{
+    $w = ['rozmiary' => [], 'materialy' => []];
+    foreach (ttd_magazyn_cennik($p, $t) as $poj => $cena) $w['rozmiary'][] = ['pojemnosc_t' => $poj, 'cena' => $cena, 'doba' => TTD_MAGAZYNY[$poj]['doba']];
+    foreach (ttd_magazyn_materialy($p, $t) as $kod => $x) $w['materialy'][] = ['nazwa' => $nazwy[$kod] ?? $kod, 'proc' => (int) round(100 * ($x - 1))];
+    return $w;
+}
+
+// Magazyny firm gracza dla panelu. $planeta — planeta otwartego okna: jej cennik budowy.
+function ttd_magazyny_stan(array $firmy, ?array $planeta = null): array
 {
     $t = czas_teraz();
     $db = polaczenie_bazy();
@@ -179,17 +234,18 @@ function ttd_magazyny_stan(array $firmy): array
                 'za_calosc' => (int) round($x['ilosc'] * ttd_magazyn_cena((string) $m['planeta'], $kod, $x['ilosc'], $t))];
         }
         $q->execute([$m['firma_id'], $m['id']]);
-        $w[] = ['id' => $m['id'], 'firma_id' => $m['firma_id'], 'firma' => $firmy[$m['firma_id']]['nazwa'] ?? '?', 'planeta' => $m['planeta'], 'pojemnosc_t' => $m['pojemnosc_t'],
-            'zajete_t' => round(ttd_magazyn_zajete($m), 1), 'auto' => (bool) $m['auto'], 'zysk' => $m['zysk_pct'], 'doba' => TTD_MAGAZYNY[$m['pojemnosc_t']]['doba'] ?? 0, 'zwrot' => ttd_magazyn_zwrot($m['pojemnosc_t']), 'towary' => $towary,
+        $tu = ttd_magazyn_oferta(['nazwa' => $m['planeta']] + $m, $t, $nazwy);
+        $w[] = $tu + ['id' => $m['id'], 'firma_id' => $m['firma_id'], 'firma' => $firmy[$m['firma_id']]['nazwa'] ?? '?', 'planeta' => $m['planeta'], 'pojemnosc_t' => $m['pojemnosc_t'],
+            'zajete_t' => round(ttd_magazyn_zajete($m), 1), 'auto' => (bool) $m['auto'], 'zysk' => $m['zysk_pct'], 'doba' => TTD_MAGAZYNY[$m['pojemnosc_t']]['doba'] ?? 0, 'zwrot' => ttd_magazyn_zwrot($m, $t), 'towary' => $towary,
             'sprzedaz' => array_map(fn($r) => ['nazwa' => $nazwy[$r['towar']] ?? $r['towar'], 'towar' => $r['towar'], 'czas_s' => (int) $r['doba'] * 86400, 'ilosc_t' => (float) $r['ilosc_t'],
                 'kwota' => (int) $r['kwota_kr'], 'zysk' => (int) $r['kwota_kr'] - (int) $r['koszt_kr']], $q->fetchAll(PDO::FETCH_ASSOC))];
     }
-    return ['magazyny' => $w, 'zyski' => TTD_MAGAZYN_ZYSKI, 'rozmiary' => array_map(fn($p, $r) => ['pojemnosc_t' => $p] + $r, array_keys(TTD_MAGAZYNY), TTD_MAGAZYNY)];
+    return ['magazyny' => $w, 'zyski' => TTD_MAGAZYN_ZYSKI] + ($planeta ? ttd_magazyn_oferta($planeta, $t, $nazwy) : []);
 }
 
-function ttd_magazyn_zwrot(int $pojemnosc): int
+function ttd_magazyn_zwrot(array $m, int $t): int
 {
-    return (int) round((TTD_MAGAZYNY[$pojemnosc]['cena'] ?? 0) * TTD_MAGAZYN_ZWROT);
+    return (int) round((ttd_magazyn_cennik(['nazwa' => $m['planeta']] + $m, $t)[$m['pojemnosc_t']] ?? 0) * TTD_MAGAZYN_ZWROT);
 }
 
 function obsluz_ttd_magazyny(string $akcja, bool $post): void
@@ -197,10 +253,12 @@ function obsluz_ttd_magazyny(string $akcja, bool $post): void
     if (!in_array($akcja, ['ttd_magazyny', 'ttd_magazyn_buduj', 'ttd_magazyn_ustaw', 'ttd_magazyn_sprzedaj', 'ttd_magazyn_rozbierz', 'ttd_trasa_magazyn'], true)) return;
     $u = wymagaj_logowania();
     $firmy = ttd_moje_firmy($u);
+    $tu = (string) ($_GET['planeta'] ?? ($post ? wejscie()['planeta'] ?? '' : ''));
+    $p = $tu !== '' && $akcja !== 'ttd_trasa_magazyn' ? ttd_planeta($tu, $u) : null;
     if ($akcja === 'ttd_magazyny') {
         if (!ttd_magazyny_dostepne()) odpowiedz(['gotowe' => false, 'magazyny' => []]);
         ttd_rozlicz_odczyt();
-        odpowiedz(['gotowe' => true] + ttd_magazyny_stan($firmy));
+        odpowiedz(['gotowe' => true] + ttd_magazyny_stan($firmy, $p));
     }
     if (!$post) blad('Zła metoda.', 405);
     if (!ttd_magazyny_dostepne()) blad('Brak aktualizacji SQL: magazyny (110).');
@@ -220,7 +278,7 @@ function obsluz_ttd_magazyny(string $akcja, bool $post): void
     if ($akcja === 'ttd_magazyn_buduj') {
         $fid = (string) ($w['firma_id'] ?? '');
         if (!isset($firmy[$fid])) blad('Nie zarządzasz tą firmą.', 403);
-        $p = ttd_planeta((string) ($w['planeta'] ?? ''), $u);
+        if (!$p) blad('Wybierz planetę.');
         $rozmiar = (int) ($w['rozmiar'] ?? 0);
         if (!isset(TTD_MAGAZYNY[$rozmiar])) blad('Nie ma takiego rozmiaru magazynu.');
     }
@@ -232,8 +290,10 @@ function obsluz_ttd_magazyny(string $akcja, bool $post): void
         $moje = ttd_magazyny_wczytaj($klucze, true);
         if ($akcja === 'ttd_magazyn_buduj') {
             $jest = $moje[$fid . '|' . (int) $p['id']] ?? null;
-            $cena = TTD_MAGAZYNY[$rozmiar]['cena'] - ($jest ? TTD_MAGAZYNY[$jest['pojemnosc_t']]['cena'] ?? 0 : 0);
+            $cennik = ttd_magazyn_cennik($p, $t);
+            $cena = $cennik[$rozmiar] - ($jest ? $cennik[$jest['pojemnosc_t']] ?? 0 : 0);
             if ($jest && $rozmiar <= $jest['pojemnosc_t']) $odmowa = 'Na tej planecie masz już taki magazyn.';
+            elseif (isset($w['cena_max']) && $cena > (int) $w['cena_max']) $odmowa = 'Materiały zdrożały: magazyn kosztuje teraz ' . number_format($cena, 0, ',', ' ') . ' kr. Sprawdź ofertę jeszcze raz.';
             elseif (bank_zmien(fn(&$bank) => bank_obciaz($bank, 'f:' . $fid, $cena, 'Budowa magazynów', ($jest ? 'Rozbudowa magazynu: ' : 'Budowa magazynu: ') . $p['nazwa'], $nazwy,
                 ['tryb' => 'zakup', 'rodzaj' => 'inwestycja'])) !== 'ok') $odmowa = 'Na rachunku firmy brakuje środków (cena: ' . number_format($cena, 0, ',', ' ') . ' kr).';
             elseif ($jest) $db->prepare('UPDATE ttd_magazyny SET pojemnosc_t = ? WHERE id = ?')->execute([$rozmiar, $jest['id']]);
@@ -257,7 +317,7 @@ function obsluz_ttd_magazyny(string $akcja, bool $post): void
             } elseif ($m['towary']) $odmowa = 'Magazyn nie jest pusty. Najpierw sprzedaj towar.';
             else {
                 $db->prepare('DELETE FROM ttd_magazyny WHERE id = ?')->execute([$m['id']]);
-                bank_zmien(fn(&$bank) => bank_uznaj($bank, 'f:' . $m['firma_id'], ttd_magazyn_zwrot($m['pojemnosc_t']), 'Budowa magazynów', 'Rozbiórka magazynu: ' . $m['planeta'], $nazwy, ['rodzaj' => 'zwrot']));
+                bank_zmien(fn(&$bank) => bank_uznaj($bank, 'f:' . $m['firma_id'], ttd_magazyn_zwrot($m, $t), 'Budowa magazynów', 'Rozbiórka magazynu: ' . $m['planeta'], $nazwy, ['rodzaj' => 'zwrot']));
             }
         }
         if ($odmowa === null) $db->commit(); else $db->rollBack();
@@ -266,5 +326,5 @@ function obsluz_ttd_magazyny(string $akcja, bool $post): void
         throw $e;
     }
     if ($odmowa !== null) blad($odmowa, 409);
-    odpowiedz(['ok' => true, 'gotowe' => true, 'firmy' => ttd_firmy_stan($u)] + ttd_magazyny_stan($firmy));
+    odpowiedz(['ok' => true, 'gotowe' => true, 'firmy' => ttd_firmy_stan($u)] + ttd_magazyny_stan($firmy, $p));
 }

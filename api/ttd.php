@@ -17,6 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/ttd_swiat.php'; // flota świata: limit statków, stocznie, budżety NPC, kapitanowie-armatorzy
 require_once __DIR__ . '/ttd_piraci.php'; // napady piratów przy wyjściu z nadprzestrzeni, ochrona kontrwywiadowcza
 require_once __DIR__ . '/ttd_magazyny.php'; // magazyny firm: towar czeka na lepszą cenę zamiast sprzedaży ze stratą
+require_once __DIR__ . '/ttd_dzialka.php'; // działka dokładane do statków przeciw piratom
 require_once __DIR__ . '/ttd_polisy.php'; // uszkodzenia po abordażu, polisy na ładunek i statek
 require_once __DIR__ . '/ttd_przemyt.php'; // czarny rynek: przesyłki w skrytkach, kontrole celne, reputacja
 if (is_file(__DIR__ . '/statki_mg.php')) require_once __DIR__ . '/statki_mg.php'; // panel MG: okręty wojskowe na mapie
@@ -203,6 +204,7 @@ function obsluz_ttd(string $akcja, bool $post): void
     obsluz_ttd_piraci($akcja, $post);
     obsluz_ttd_magazyny($akcja, $post);
     obsluz_ttd_polisy($akcja, $post);
+    obsluz_ttd_dzialka($akcja, $post);
     obsluz_ttd_przemyt($akcja, $post);
     if (function_exists('obsluz_okrety_mg')) obsluz_okrety_mg($akcja, $post);
     obsluz_ttd_mg($akcja, $post);
@@ -904,7 +906,7 @@ function ttd_firmy_stan(array $u): array
             'magazyny' => ttd_magazyny_dostepne() ? $magazyny[$id] ?? [] : null, // null: baza bez SQL 110
             'flota' => array_map(fn($s) => ['id' => (string) ($s['id'] ?? ''), 'nazwa' => (string) ($s['nazwa'] ?? ''), 'klasa' => $s['klasa'] ?? null,
                 'ladownosc_t' => (float) ($s['ladownosc'] ?? 0), 'stan' => (string) ($s['stan'] ?? ''), 'planeta' => $s['planeta'] ?? null,
-                'hipernaped' => $s['hipernaped'] ?? null, 'najem' => ttd_najety((string) ($s['id'] ?? ''))['klucz'] ?? null], $f['dane']['flota'] ?? [])];
+                'hipernaped' => $s['hipernaped'] ?? null, 'najem' => ttd_najety((string) ($s['id'] ?? ''))['klucz'] ?? null, 'dzialka' => ttd_dzialka_stan($s)], $f['dane']['flota'] ?? [])];
     }
     return $w;
 }
@@ -1587,8 +1589,10 @@ function ttd_koszty_doby(array $f): array
     $utrzymanie = 0.0;
     $najem = 0.0;
     $ochrona = 0.0;
+    $dzialka = 0.0;
     foreach ($f['dane']['flota'] ?? [] as $s) {
         $ochrona += ttd_piraci_ochrona_kr($s); // najemna ochrona na pokładzie (piraci)
+        $dzialka += ttd_dzialka_kr_doba($s); // strzelcy i serwis działek
         // Kapitan-armator utrzymuje statek sam, firma płaci mu stawkę dobową.
         if ($a = ttd_najety((string) ($s['id'] ?? ''))) { $najem += $a['stawka']; continue; }
         $kap = ttd_kapitanowie_dostepni() ? ttd_kapitan_statku((string) $f['id'], (string) ($s['id'] ?? '')) : null;
@@ -1602,7 +1606,7 @@ function ttd_koszty_doby(array $f): array
     }
     $odsetki = ttd_kredyt_stan($f) * ttd_kredyt_warunki()['procent_rok'] / 100 / TTD_DNI_ROKU;
     $magazyny = ttd_magazyny_koszt_doby((string) $f['id']);
-    return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'ochrona' => $ochrona, 'magazyny' => $magazyny, 'razem' => $utrzymanie + $pensje + $odsetki + $ochrona + $magazyny];
+    return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'ochrona' => $ochrona, 'dzialka' => $dzialka, 'magazyny' => $magazyny, 'razem' => $utrzymanie + $pensje + $odsetki + $ochrona + $dzialka + $magazyny];
 }
 
 // Odczyty (lista tras, mapa, finanse — odpytywane co kilka sekund): przy szybkim tempie rozliczenie krokiem świata
@@ -2102,6 +2106,8 @@ function ttd_rozlicz(): void
             if ($p) $ksiegi[$klucz][] = [-$p, 'Kapitanowie', 'Pensje kapitanów (' . round($dni, 1) . ' d)'];
             $och = (int) round($kd['ochrona'] * $dni);
             if ($och) $ksiegi[$klucz][] = [-$och, 'Ochrona na pokładzie', 'Najemna ochrona statków (' . round($dni, 1) . ' d)'];
+            $dz = (int) round($kd['dzialka'] * $dni);
+            if ($dz) $ksiegi[$klucz][] = [-$dz, 'Doki i załogi', 'Obsługa działek (' . round($dni, 1) . ' d)'];
             $mg = (int) round($kd['magazyny'] * $dni);
             if ($mg) $ksiegi[$klucz][] = [-$mg, 'Magazyny', 'Utrzymanie magazynów (' . round($dni, 1) . ' d)'];
             if ($o) $ksiegi[$klucz][] = [-$o, 'Bank Galaktyczny', 'Odsetki od kredytu (' . round($dni, 1) . ' d)'];
@@ -2624,8 +2630,13 @@ function ttd_wklad_kursu(array $t, float $ilosc, int $tk, int $zysk): void
 
 // Rankingi firm. Zakładki „jawne” podają wartości. W pozostałych (majątek, tonaż…) serwer wysyła samo miejsce,
 // a wartość tylko przy firmach gracza. Planety zastrzeżone nie liczą się do zakładek jawnych — suma by je zdradziła.
+// Każda zakładka ma dwie kolejności: 'lista_doba' (wynik podzielony przez doby świata od założenia firmy; młodsza niż
+// TTD_RANKING_MIN_DNI liczy się jak tyle dób, żeby jeden udany kurs nie dawał pierwszego miejsca) i 'lista' (razem).
+const TTD_RANKING_MIN_DNI = 10;
+
 function ttd_ranking(array $u): array
 {
+    $teraz = czas_teraz();
     $uid = (string) $u['id'];
     $zera = ['rozwoj' => 0.0, 'pkb' => 0.0, 'zasieg' => 0, 'tonaz' => 0.0, 'praca' => 0.0, 'zysk' => 0];
     $konta = bank_konta();
@@ -2646,11 +2657,15 @@ function ttd_ranking(array $u): array
             if ($p > 0) $planety[(string) $r['planeta']][$f] = 100 * $p;
         }
     }
+    $podmioty = [];
+    if (tabela_sql_dostepna('gosp_podmioty')) $podmioty = polaczenie_bazy()->query("SELECT id, utworzono_s FROM gosp_podmioty WHERE rodzaj = 'firma'")->fetchAll(PDO::FETCH_KEY_PAIR);
     $firmy = [];
     foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) {
         $id = 'f' . $f['id'];
         if (!isset($f['dane']['ttd']) && !isset($wklad[$id])) continue;
-        $firmy[$id] = ['nazwa' => (string) $f['nazwa'], 'moja' => in_array(firma_rola($f, $uid), TTD_ROLE_ZARZADU, true),
+        // Firmy bez zapisanej daty założenia: pierwszy ślad w rejestrze podmiotów, a bez niego brak wyniku na dobę.
+        $od = (int) ($f['dane']['ttd']['zalozono'] ?? $podmioty[(string) $f['id']] ?? 0);
+        $firmy[$id] = ['dni' => $od > 0 ? max(0, $teraz - $od) / 86400 : null, 'nazwa' => (string) $f['nazwa'], 'moja' => in_array(firma_rola($f, $uid), TTD_ROLE_ZARZADU, true),
             'majatek' => (int) ($konta['f:' . $f['id']]['saldo'] ?? 0) - ttd_kredyt_stan($f, $konta['f:' . $f['id']] ?? [])]
             + ($wklad[$id] ?? $zera);
     }
@@ -2664,9 +2679,14 @@ function ttd_ranking(array $u): array
             $nr++;
             if ($poprz === null || $v != $poprz) $miejsce = $nr;
             $poprz = $v;
-            $w[] = ['miejsce' => $miejsce, 'firma' => $firmy[$id]['nazwa'], 'moja' => $firmy[$id]['moja'],
-                'wartosc' => $jawne || $firmy[$id]['moja'] ? round((float) $v, 4) : null];
+            $w[] = ['miejsce' => $miejsce, 'dni' => $firmy[$id]['dni'] === null ? null : (int) floor($firmy[$id]['dni']), 'firma' => $firmy[$id]['nazwa'], 'moja' => $firmy[$id]['moja'],
+                'wartosc' => $jawne || $firmy[$id]['moja'] ? round((float) $v, 6) : null];
         }
+        return $w;
+    };
+    $naDobe = function (array $wartosci) use ($firmy): array {
+        $w = [];
+        foreach ($wartosci as $id => $v) if ($firmy[$id]['dni'] !== null) $w[$id] = $v / max(TTD_RANKING_MIN_DNI, $firmy[$id]['dni']);
         return $w;
     };
     $zakladki = [];
@@ -2680,18 +2700,18 @@ function ttd_ranking(array $u): array
         ['zasieg', 'Zasięg', 'planet', true, 'Liczba planet, na których firma ładowała albo rozładowywała towar.'],
     ] as [$kod, $nazwa, $jednostka, $jawne, $opis]) {
         $zakladki[] = ['kod' => $kod, 'nazwa' => $nazwa, 'jednostka' => $jednostka, 'jawne' => $jawne, 'opis' => $opis,
-            'lista' => $lista(array_map(fn($f) => $f[$kod], $firmy), $jawne)];
+            'lista' => $lista(array_map(fn($f) => $f[$kod], $firmy), $jawne), 'lista_doba' => $lista($naDobe(array_map(fn($f) => $f[$kod], $firmy)), $jawne)];
     }
     $wgPlanet = [];
     foreach ($planety as $nazwa => $punkty) {
         $wgPlanet[] = ['planeta' => (string) $nazwa, 'rozwoj' => round(100 * ttd_rozwoj((string) $nazwa), 4),
-            'lista' => $lista(array_intersect_key($punkty, $firmy), true)];
+            'lista' => $lista(array_intersect_key($punkty, $firmy), true), 'lista_doba' => $lista($naDobe(array_intersect_key($punkty, $firmy)), true)];
     }
     usort($wgPlanet, fn($x, $y) => $y['rozwoj'] <=> $x['rozwoj']);
     // Zbudowane ISD: lista prestiżu Imperium (api/kontrakty.php). Błąd w niej nie zabiera pozostałych rankingów.
     try { gosp_wymagaj('kontrakty'); $isd = ktr_prestiz($u); }
     catch (Throwable $e) { dziennik_bledow('ktr_prestiz: ' . $e->getMessage() . ' w ' . basename($e->getFile()) . ':' . $e->getLine()); $isd = null; }
-    return ['zakladki' => $zakladki, 'planety' => $wgPlanet, 'dostepny' => ttd_wklad_dostepny(), 'isd' => $isd];
+    return ['zakladki' => $zakladki, 'planety' => $wgPlanet, 'dostepny' => ttd_wklad_dostepny(), 'min_dni' => TTD_RANKING_MIN_DNI, 'isd' => $isd];
 }
 
 // ---------- kapitanowie statków ----------

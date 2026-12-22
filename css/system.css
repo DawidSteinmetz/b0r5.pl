@@ -1663,6 +1663,10 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .przemyt > div > div { margin-top: 4px; }
 .przemyt select { width: 100%; box-sizing: border-box; }
 .przemyt-dobuduj .przycisk { margin-top: 6px; }
+.dzialka-wiersz { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px auto; align-items: center; gap: 6px; margin-top: 6px; text-align: left; }
+.dzialka-wiersz > b { text-align: center; }
+.dzialka-wiersz .przycisk { min-width: 36px; margin: 0; }
+.dzialka .slaby + .przycisk { margin: 6px 0; }
 .mapa-ttd-teraz { padding: 14px 16px; border-radius: 8px; background: rgba(77, 226, 201, 0.07); }
 .mapa-ttd-teraz-gora { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; }
 .mapa-ttd-teraz-stan { font-size: 20px; line-height: 1.25; }

@@ -744,7 +744,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
             if (!$s || !isset(ttd_klasy()[$s['klasa'] ?? ''])) blad('Tego statku nie można sprzedać.', 404);
             if (ttd_najety($sid)) blad('To statek kapitana, nie firmy.');
             ttd_statek_wolny($fid, $sid);
-            $cena = ttd_cena_skupu((string) $s['klasa']);
+            $cena = ttd_cena_skupu((string) $s['klasa']) + ttd_dzialka_zwrot($s);
             // Statek znika z floty w jednej transakcji z wpisem na rynek i przelewem.
             $db = polaczenie_bazy();
             $db->beginTransaction();

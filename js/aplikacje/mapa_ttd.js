@@ -15,6 +15,7 @@ import { rynekNaMiejscu } from './rynek_planety.js';
 import { przyciskZakladow } from './zaklady.js';
 import { utworzMagazyny } from './magazyny.js';
 import { utworzPrzemyt } from './przemyt.js';
+import { utworzDzialka } from './dzialka.js';
 import { NAZWY_KATEGORII, utworzLicencje, przepisyPlanety } from './polityka.js';
 import { utworzTowar } from './towar_planety.js';
 import { listaKontraktow, wierszKontraktu, kartaKontraktu, potrzebyPlanety, rankingIsd } from './kontrakty.js';
@@ -155,7 +156,7 @@ export function utworzTTD(m) {
   let stoczniaWybrana = '';
   let stoczniaCaly = false;      // katalog: false — oferta wybranej stoczni, true — wszystkie statki
   let stoczniaTyp = '';          // filtr wielkości: lekki | sredni | ciezki
-  let zakladkaRankingu = 'rozwoj';
+  let zakladkaRankingu = 'rozwoj', naDobeRankingu = true;
   let listaTowarow = null;
   let towarWybrany = null;      // { kod, nazwa, kategoria, planety: Map(klucz → { planeta, bilans, prod, zuz, cena }), maks }
   let kategoriaTowarow = '';
@@ -802,6 +803,7 @@ export function utworzTTD(m) {
         kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null] : '—'),
       t ? magazynTrasy(t, f, moznaZmienicTrase) : null,
       t?.piraci ? [h('dt', 'Piraci'), h('dd', ochronaTrasy(t, zmiany))] : null,
+      s.dzialka ? [h('dt', 'Działka'), h('dd', utworzDzialka({ klucz: sid, d: s.dzialka, zmiany, zapisz: (cel) => polecenie('ttd_statek_dzialka', { firma_id: fid, statek_id: sid, ...cel }) }))] : null,
       t ? [h('dt', 'Skrytki'), h('dd', utworzPrzemyt({ trasa: t, zmiany: moznaZmienicTrase, poZmianie: async () => { trasy = (await api('ttd_trasy')).trasy || trasy; stanFirm = await api('ttd_firmy'); przerysuj(); } }))] : null,
       h('dt', 'Statek'), h('dd', [`${liczba(s.ladownosc_t)} t`, s.hipernaped ? `hipernapęd ${liczba(s.hipernaped, 2)}` : null, s.stan].filter(Boolean).join(' · '),
         st?.utrzymanie_kr_doba ? h('div.slaby', `${s.najem ? 'stawka kapitana' : 'utrzymanie'} ${krKrotko(st.utrzymanie_kr_doba)} na dobę`) : null));
@@ -831,9 +833,9 @@ export function utworzTTD(m) {
       t && zmiany ? h('button.przycisk.maly.zly', { type: 'button', onclick: () => usunTrase(t) }, 'Usuń trasę') : null,
       zmiany && !aktywna && s.najem ? h('button.przycisk.maly.zly', { type: 'button', onclick: () => koniecNajmu(fid, s.najem, kap?.imie || 'kapitan').catch(bladOkna) }, 'Zakończ umowę') : null,
       zmiany && !aktywna && !s.najem && klasaS ? h('button.przycisk.maly.zly', { type: 'button', onclick: async () => {
-        if (!confirm(`Sprzedać ${s.nazwa} za ${kwota(klasaS.skup_kr)}? Jego trasy zostaną usunięte.`)) return;
+        if (!confirm(`Sprzedać ${s.nazwa} za ${kwota(klasaS.skup_kr + (s.dzialka?.zwrot_kr || 0))}? Jego trasy zostaną usunięte.`)) return;
         try { const r = await api('ttd_statek_sprzedaj', { firma_id: fid, statek_id: sid }); zamknijOkno(); stanFirm = null; statki = null; otworzStatki(`Sprzedano ${s.nazwa} za ${kwota(r.cena)}.`); } catch (e) { bladOkna(e); }
-      } }, `Sprzedaj · ${kwota(klasaS.skup_kr)}`) : null);
+      } }, `Sprzedaj · ${kwota(klasaS.skup_kr + (s.dzialka?.zwrot_kr || 0))}`) : null);
 
     const napadEl = alertNapadu(t);
     const tik = () => {
@@ -1700,12 +1702,16 @@ export function utworzTTD(m) {
     const pasekZ = h('div.mapa-ttd-zakladki');
     const widok = h('div');
     let planeta = '';
-    const punkty = (p) => `${liczba(p, p < 1 ? 3 : 2)} pkt`;
+    // Na dobę: wynik podzielony przez doby świata od założenia firmy, więc stara firma nie wygrywa samym wiekiem.
+    const dzien = (n) => `${liczba(n)} ${n === 1 ? 'dobę' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'doby' : 'dób'}`;
+    const punkty = (p) => `${liczba(p, p < 0.01 ? 5 : p < 1 ? 3 : 2)} pkt`;
     const wartosc = (z, v) => (z.jednostka === 'pkt' ? punkty(v) : z.jednostka === 'kr' ? krKrotko(v)
-      : z.jednostka === 'kr/dobę' ? `${krKrotko(v)}/dobę` : `${liczba(v)} ${z.jednostka}`);
+      : z.jednostka === 'kr/dobę' ? `${krKrotko(v)}/dobę` : `${liczba(v, naDobeRankingu && v < 10 ? 2 : 0)} ${z.jednostka}`);
+    const naDobe = (tekst) => (naDobeRankingu ? `${tekst} na dobę` : tekst);
     const tabela = (lista, opis) => (lista.length ? h('table.tabela.mapa-ttd-ranking', lista.map((x) => h('tr' + (x.moja ? '.moja' : ''),
-      h('td.miejsce', `${x.miejsce}.`), h('td', x.firma, x.moja ? h('span.slaby.maly-tekst', ' · twoja firma') : null),
-      h('td.wartosc', x.wartosc === null ? '' : opis(x.wartosc)))))
+      h('td.miejsce', `${x.miejsce}.`), h('td', x.firma, x.moja ? h('span.slaby.maly-tekst', ' · twoja firma') : null,
+        naDobeRankingu && x.dni != null ? h('div.slaby.maly-tekst', `istnieje ${dzien(x.dni)}`) : null),
+      h('td.wartosc', x.wartosc == null ? '' : opis(x.wartosc)))))
       : h('p.slaby.maly-tekst', 'Nikt jeszcze nie ma wyniku. Pierwszy rozliczony kurs otworzy ranking.'));
     const rysuj = () => {
       wyczysc(pasekZ).append(...zakladki.map(([k, n]) => h('button.mapa-ttd-chip' + (k === zakladkaRankingu ? '.wl' : ''),
@@ -1722,16 +1728,18 @@ export function utworzTTD(m) {
         return;
       }
       const z = d.zakladki.find((x) => x.kod === zakladkaRankingu) || d.zakladki[0];
-      widok.append(h('p.slaby.maly-tekst', z.opis));
+      widok.append(h('div.mapa-ttd-chipy', [[true, 'Na dobę istnienia'], [false, 'Razem']].map(([k, n]) => h('button.mapa-ttd-chip' + (k === naDobeRankingu ? '.wl' : ''),
+        { type: 'button', 'aria-pressed': String(k === naDobeRankingu), onclick: () => { naDobeRankingu = k; rysuj(); } }, n))),
+        h('p.slaby.maly-tekst', z.opis, naDobeRankingu ? ` Wynik dzielimy przez wiek firmy w dobach (najmniej ${d.min_dni}).` : ''));
       if (z.kod === 'rozwoj' && d.planety.length) {
         const wybor = h('select', { 'aria-label': 'Planeta', onchange: () => { planeta = wybor.value; rysuj(); } },
           h('option', { value: '' }, 'Wszystkie planety razem'),
           d.planety.map((p) => h('option', { value: p.planeta, selected: p.planeta === planeta }, `${p.planeta} (${punkty(p.rozwoj)})`)));
         widok.append(h('div.mapa-ttd-pole', wybor));
         const p = d.planety.find((x) => x.planeta === planeta);
-        if (p) { widok.append(tabela(p.lista, punkty)); return; }
+        if (p) { widok.append(tabela(naDobeRankingu ? p.lista_doba : p.lista, (v) => naDobe(punkty(v)))); return; }
       }
-      widok.append(tabela(z.lista, (v) => wartosc(z, v)));
+      widok.append(tabela(naDobeRankingu ? z.lista_doba : z.lista, (v) => (naDobeRankingu && z.jednostka === 'kr/dobę' ? `${krKrotko(v)} co dobę` : naDobe(wartosc(z, v)))));
     };
     if (!zakladki.some(([k]) => k === zakladkaRankingu)) zakladkaRankingu = 'rozwoj';
     wyczysc(tresc).append(pasekZ, widok);

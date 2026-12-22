@@ -16,10 +16,11 @@ declare(strict_types=1);
 // (ttd_kapitan_karta_z_rang), premium — z karty NPC, uzupełnionej o umiejętność obronną, jeśli jej nie ma.
 //
 // Ryzyko napadu przy jednym przylocie (ttd_piraci_ryzyko):
-//   p = 15% × region × łup × rutyna × (1 − 0,08 × uzbrojenie klasy) × syndykat × imperium × kapitan × kontrwywiad
+//   p = 15% × region × łup × rutyna × (1 − 0,08 × uzbrojenie klasy) × działka × syndykat × imperium × kapitan × kontrwywiad
 //   region      — TTD_PIRACI_REGION: Zewnętrzne Rubieże 1, Światy Jądra 0,05;
 //   łup         — wartość ładunku po cenie bazowej: do 100 tys. kr 0, 1 mln 0,5, od 10 mln 1;
 //   rutyna      — 0,4 na nowej trasie, 1 po 20 kursach (stały rozkład łatwiej namierzyć);
+//   działka     — dokupione przez firmę (api/ttd_dzialka.php): z obsługą ×0,85, automatyczne ×0,9;
 //   syndykat, imperium — poparcie na planecie docelowej (brak danych: 1);
 //   kapitan     — 1 − 0,05 × najwyższa ranga z Czujności, Wiedzy: Półświatek i wiedzy o regionie celu (zmienia punkt wyjścia);
 //   półświatek  — do 0,6 przy pełnym zaufaniu przemytników (ttd_przemyt_oslona, api/ttd_przemyt.php);
@@ -176,14 +177,14 @@ function ttd_piraci_pula_opis(array $p): string
 }
 
 // Testy rozkazów: targ — Negocjacje, Oszustwo albo Zastraszanie; przebicie — Pilotaż (kosmiczny), wzmocnienia za szybki napęd,
-// uzbrojenie i kapitana z Artylerią; abordaż — najlepsza umiejętność walki albo dowodzenia, ulepszona przez najemną ochronę.
+// uzbrojenie (z dokupionymi działkami) i kapitana z Artylerią albo strzelców przy działkach; abordaż — najlepsza umiejętność walki albo dowodzenia, ulepszona przez najemną ochronę.
 function ttd_piraci_testy(array $kap, ?array $statek): array
 {
-    $uzbr = (int) (ttd_klasy()[$statek['klasa'] ?? '']['uzbrojenie'] ?? 0);
+    $uzbr = ttd_uzbrojenie($statek);
     $hn = (float) ($statek['hipernaped'] ?? 2);
     $targ = ['t' => 2, 'y' => 1] + ttd_piraci_pula($kap, ['negocjacje', 'oszustwo', 'zastraszanie']);
     $przebicie = ['t' => $uzbr >= 4 ? 2 : 3] + ttd_piraci_pula($kap, ['pilotaz_kosm']);
-    $przebicie['w'] = ($hn <= 1 ? 1 : 0) + ($uzbr >= 3 ? 1 : 0) + ((int) ($kap['umiejetnosci']['artyleria'] ?? 0) > 0 ? 1 : 0);
+    $przebicie['w'] = ($hn <= 1 ? 1 : 0) + ($uzbr >= 3 ? 1 : 0) + ((int) ($kap['umiejetnosci']['artyleria'] ?? 0) > 0 || ttd_dzialka($statek)['zalogowe'] ? 1 : 0);
     $abordaz = ['t' => 2, 'y' => 1] + ttd_piraci_pula($kap, ['bron_lekka', 'przywodztwo', 'dyscyplina', 'walka_wrecz']);
     $o = TTD_OCHRONA[(int) ($statek['ochrona'] ?? 0)] ?? null;
     if ($o) {
@@ -268,7 +269,7 @@ function ttd_piraci_ryzyko(array $n, ?array $statek, bool $kontrwywiad, int $kur
     $region = TTD_PIRACI_REGION[$pl['region']] ?? 0.5;
     $rutyna = 0.4 + 0.6 * min(1.0, $kursow / 20);
     $uzbr = (int) (ttd_klasy()[$statek['klasa'] ?? '']['uzbrojenie'] ?? 0);
-    $obrona = max(0.5, 1 - 0.08 * $uzbr);
+    $obrona = max(0.5, 1 - 0.08 * $uzbr) * ttd_dzialka_ryzyko($statek);
     $synd = ttd_piraci_syndykat($pl);
     $imp = $pl['imperium'] === null ? 1.0 : max(0.6, min(1.2, 1.2 - 0.6 * $pl['imperium'] / 100));
     $u = $kap['umiejetnosci'] ?? [];

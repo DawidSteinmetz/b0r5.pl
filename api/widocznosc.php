@@ -117,25 +117,68 @@ function planeta_widoczna_dla(int $planetaId, ?array $u): bool
     return isset(planety_widoczne_dla($u)[$planetaId]);
 }
 
+// Pamięć listy niewidocznych planet między żądaniami (filtr każdej odpowiedzi API: ok. 30–70 ms zapytania na hostingu).
+// Plik api/dane/pamiec_widocznosc_<świat>_ukryte_<konto>.json jest ważny, póki jest nowszy niż znacznik zmian widoczności
+// (widocznosc_zmieniona: wiedza kont, kategorie, kartridże, nasłuch, układy z szumu) i najwyżej WIDOCZNOSC_PAMIEC_S
+// (zmiany ręczne w SQL i miejsca bez znacznika). Znacznik dotykany jest od razu i jeszcze raz na końcu żądania (transakcje).
+const WIDOCZNOSC_PAMIEC_S = 60;
+function widocznosc_pamiec_plik(string $co): string
+{
+    return __DIR__ . '/dane/pamiec_widocznosc_' . preg_replace('/[^a-z0-9_]/i', '', (instancja_kod() ?? 'gra') . '_' . $co) . '.json';
+}
+
+function widocznosc_pamiec_czytaj(string $plik): ?array
+{
+    $t = @filemtime($plik);
+    if ($t === false || time() - $t >= WIDOCZNOSC_PAMIEC_S) return null;
+    $znacznik = @filemtime(widocznosc_pamiec_plik('wersja'));
+    if ($znacznik !== false && $t <= $znacznik) return null; // ta sama sekunda co zmiana: liczymy od nowa
+    $z = json_decode((string) @file_get_contents($plik), true);
+    return is_array($z) ? $z : null;
+}
+
+function widocznosc_pamiec_zapisz(string $plik, array $dane): void
+{
+    $tmp = $plik . '.' . getmypid() . '.tmp';
+    if (@file_put_contents($tmp, json_encode($dane, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $plik);
+}
+
+function widocznosc_zmieniona(): void
+{
+    @touch(widocznosc_pamiec_plik('wersja'));
+    static $poKoncu = false;
+    if (!$poKoncu) { $poKoncu = true; register_shutdown_function(fn() => @touch(widocznosc_pamiec_plik('wersja'))); }
+}
+
 // Planety z mapy, których konto nie widzi: [['id' => '12', 'nazwa' => '…'], …] (do czyszczenia odpowiedzi API).
 function planety_niewidoczne_dla(?array $u): array
 {
     if (widocznosc_jest_mg($u) || !tabela_sql_dostepna('mapa_planety')) return [];
-    $widoczne = planety_widoczne_dla($u);
+    // Raz na żądanie i konto: filtr odpowiedzi, giełda i karty publiczne pytają o to samo.
+    static $cache = [];
+    $klucz = ($u ? 'k:' : 'g:') . widocznosc_login($u);
+    if (isset($cache[$klucz])) return $cache[$klucz];
+    $plik = widocznosc_pamiec_plik('ukryte_' . md5($klucz));
+    if (($z = widocznosc_pamiec_czytaj($plik)) !== null) return $cache[$klucz] = $z;
     $wynik = [];
     try {
         // Układy z gwiazd szumu (api/planety_uklady.php) ukrywa tylko mapa. Ich nazwy zostają w odpowiedziach, bo karta
         // gwiazdy, widok z orbity i okno muszą działać przed dodaniem układu do mapy. Nieodkryte układy questów są wycinane.
+        // Warunek widoczności liczy baza tylko dla tych kandydatów (ok. setki wierszy) — wcześniej PHP pobierał id wszystkich
+        // widocznych planet mapy (tysiące wierszy z gwiazd szumu), co kosztowało 30–130 ms na każdej odpowiedzi API.
+        // NOT (EXISTS …) jest bezpieczne: EXISTS nigdy nie daje NULL.
+        [$w, $p] = planety_sql_warunek('p', $u);
         $sql = widocznosc_kategorie_dostepne()
-            ? "SELECT p.id,p.nazwa FROM mapa_planety p WHERE p.kategoria<>'jawna' AND (p.kategoria='" . PLANETA_NIEODKRYTA . "' OR p.id < " . UKLAD_ID_OD . ')'
-            : 'SELECT p.id,p.nazwa FROM mapa_planety p JOIN planety_gry g ON g.planeta_id=p.id WHERE g.zastrzezona=1';
-        foreach (polaczenie_bazy()->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $p) {
-            if (!isset($widoczne[(int) $p['id']])) $wynik[] = ['id' => (string) $p['id'], 'nazwa' => (string) $p['nazwa']];
-        }
+            ? "SELECT p.id,p.nazwa FROM mapa_planety p WHERE p.kategoria<>'jawna' AND (p.kategoria='" . PLANETA_NIEODKRYTA . "' OR p.id < " . UKLAD_ID_OD . ") AND NOT ($w)"
+            : "SELECT p.id,p.nazwa FROM mapa_planety p JOIN planety_gry g ON g.planeta_id=p.id WHERE g.zastrzezona=1 AND NOT ($w)";
+        $q = polaczenie_bazy()->prepare($sql);
+        $q->execute($p);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $wynik[] = ['id' => (string) $r['id'], 'nazwa' => (string) $r['nazwa']];
     } catch (Throwable $e) {
         return [];
     }
-    return $wynik;
+    widocznosc_pamiec_zapisz($plik, $wynik);
+    return $cache[$klucz] = $wynik;
 }
 
 // Nazwy (małymi literami) planet, które widzi każdy, także gość: [nazwa => true].
@@ -190,6 +233,7 @@ function wiedza_nadaj(string $login, int $planetaId, string $zrodlo = 'mg', ?int
     if ($login === '' || !in_array($zrodlo, WIDOCZNOSC_ZRODLA, true) || !widocznosc_kategorie_dostepne()) return false;
     $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, zrodlo_id) VALUES (?,?,?,?)');
     $q->execute([$login, $planetaId, $zrodlo, $zrodloId]);
+    widocznosc_zmieniona();
     polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_wiedza (konto_login, planeta_id, zrodlo, zrodlo_id)
         SELECT ?, planeta_id, ?, ? FROM planety_cykle WHERE macierz_planeta_id = ?')->execute([$login, $zrodlo, $zrodloId, $planetaId]);
     return $q->rowCount() > 0;
@@ -201,12 +245,14 @@ function wiedza_nadaj_kategorie(string $login, string $kategoria, string $zrodlo
     if ($login === '' || !in_array($zrodlo, WIDOCZNOSC_ZRODLA, true) || !tabela_sql_dostepna('planety_wiedza_kategorie')) return false;
     $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_wiedza_kategorie (konto_login, kategoria, zrodlo, zrodlo_id) VALUES (?,?,?,?)');
     $q->execute([$login, $kategoria, $zrodlo, $zrodloId]);
+    widocznosc_zmieniona();
     return $q->rowCount() > 0;
 }
 
 function wiedza_odbierz(string $login, int $planetaId): void
 {
     if (!widocznosc_kategorie_dostepne()) return;
+    widocznosc_zmieniona();
     polaczenie_bazy()->prepare('DELETE w FROM planety_wiedza w LEFT JOIN planety_cykle c ON c.planeta_id = w.planeta_id
         WHERE w.konto_login = ? AND (w.planeta_id = ? OR c.macierz_planeta_id = ?)')
         ->execute([mb_strtolower(trim($login)), $planetaId, $planetaId]);
@@ -215,6 +261,7 @@ function wiedza_odbierz(string $login, int $planetaId): void
 function wiedza_odbierz_kategorie(string $login, string $kategoria): void
 {
     if (!tabela_sql_dostepna('planety_wiedza_kategorie')) return;
+    widocznosc_zmieniona();
     polaczenie_bazy()->prepare('DELETE FROM planety_wiedza_kategorie WHERE konto_login=? AND kategoria=?')
         ->execute([mb_strtolower(trim($login)), $kategoria]);
 }
@@ -296,6 +343,8 @@ function widocznosc_kategoria_istnieje(string $kod): bool
 // Akcje API: kartridże gracza oraz panel widoczności MG.
 function obsluz_widocznosc(string $akcja, bool $post): void
 {
+    // Każdy zapis panelu widoczności i kartridży może zmienić, kto widzi planetę: pamięć ukrytych planet od nowa.
+    if ($post && in_array($akcja, ['kartridz_wgraj', 'widocznosc_kategoria_zapisz', 'widocznosc_planeta_kategoria', 'widocznosc_wiedza', 'kartridz_zapisz', 'kartridz_daj', 'kartridz_zabierz'], true)) widocznosc_zmieniona();
     switch ($akcja) {
         // Gracz: moje kartridże.
         case 'kartridze':

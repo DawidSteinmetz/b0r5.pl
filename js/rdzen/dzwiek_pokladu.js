@@ -13,7 +13,7 @@ import { ReaktoryISD, USTAWIENIA_MIKSERA } from './dzwiek_reaktorow.js';
 import { ReaktorKomrk } from './dzwiek_reaktora_komrk.js';
 import { obliczReaktor } from '../aplikacje/reaktor_panel.js';
 
-const GLOSNOSC_ISD = 0.6;
+const GLOSNOSC_ISD = 0.8;
 // Kom'rk: maszynownia tuż przy reaktorze, kokpit najdalej (statek ma 75 m — odległość to raczej ściany niż metry).
 const GLOSNOSC_KOMRK = { maszynownia: 0.75, kokpit: 0.3, inne: 0.45 };
 const WAZNOSC_LOKALNYCH_MS = 20000;

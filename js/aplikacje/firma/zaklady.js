@@ -1,11 +1,14 @@
-// Wspólna karta działalności dla zakładów wydobywczych, produkcyjnych i finansowych.
-export function kartaZakladow(p, tytul, opis) {
+// Zakładka „Zakłady” każdej firmy: kopalnie, huty i elektrownie firmy oraz kupno (js/aplikacje/zaklady.js).
+// Pod spodem dawna lista opisowa z Katalogu, jeśli firma ją ma.
+import { utworzZaklady } from '../zaklady.js';
+
+export function kartaZakladow(p, tytul = 'Zakłady z rejestru', opis = '') {
   const { h, dane, nazwaPlanety, towary } = p;
   const lista = dane.zaklady || [];
   const nazwaTowaru = (id) => towary[id]?.nazwa || '—';
   const status = { czynny: 'czynny', wstrzymany: 'wstrzymany', zamkniety: 'zamknięty' };
-  return h('div',
-    h('div.panel', h('h2', tytul), h('p.slaby', opis),
+  return h('div', p.f.moze ? utworzZaklady({ firma: p.f.firma.id }) : null,
+    p.f.moze && !lista.length ? null : h('div.panel', h('h2', tytul), h('p.slaby', opis),
       lista.length
         ? h('div.karty', lista.map((z) => h('div.panel',
           h('div.rzad', h('div.rozpycha', h('b', z.nazwa),
@@ -13,5 +16,5 @@ export function kartaZakladow(p, tytul, opis) {
             h('span.maly-tekst', status[z.stan] || 'czynny')),
           z.wydajnosc ? h('div.slaby.maly-tekst', `Wydajność: ${Number(z.wydajnosc).toLocaleString('pl-PL')} jednostek na cykl`) : null,
           z.opis ? h('p.slaby', z.opis) : null)))
-        : h('div.pusto', 'Nie dodano jeszcze zakładów. Szczegóły zakładów uzupełnia MG w Katalogu.')));
+        : h('div.pusto', 'Firma nie ma jeszcze zakładów.')));
 }

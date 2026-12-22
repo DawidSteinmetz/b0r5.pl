@@ -1,0 +1,47 @@
+/* Okno rozmowy z NPC, wspólne dla Śledztw, wypraw i Desantu (narzedzia/npc/PROJEKT.md, sekcja 4).
+   Wygląd jak wyprawy (css/misja.css): ramka panel.webp, guziki guzik.webp, dymki dymek.webp, barwy --cy / --zl.
+   Zmienne powtórzone tutaj, bo misja.css ładuje się tylko w wyprawie. */
+.npcR { --cy: #6fe6f4; --cy2: #b9f3fa; --cyp: #7fb3bd; --zl: #f7b733; --cz: #e2473a; --ok: #8fe39b; --lin: #2f7f90;
+  position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; color: var(--cy2);
+  font: 14.5px/1.4 "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  background: rgba(3,12,16,.93); border: 14px solid transparent; border-image: url(../assets/misje/ui/panel.webp) 30 / 14px;
+  background-clip: border-box; border-radius: 16px; }
+.npcR * { box-sizing: border-box; }
+.npcR > header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid var(--lin); }
+.npcR > header b { font-size: 18px; font-weight: 600; color: var(--cy); }
+.npcR > header span { color: var(--cyp); font-size: 13px; }
+
+/* Zapis: rozmówca w dymku po lewej, droid po prawej, operator złoty, gra kursywą. */
+.npcR .npcR-zapis { display: flex; flex-direction: column; gap: 6px; margin: 2px 0; }
+.npcR .npcR-wp { max-width: 88%; margin: 0 !important; white-space: normal; }
+.npcR .npcR-wp > b { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--cyp); }
+.npcR .npcR-wp.k-npc { align-self: flex-start; padding: 2px 4px; color: #eafcff; border: solid transparent; border-width: 10px 14px;
+  border-image: url(../assets/misje/ui/dymek.webp) 14 20 fill; }
+.npcR .npcR-wp.k-npc > b { color: var(--zl); }
+.npcR .npcR-wp.k-droid { align-self: flex-end; text-align: right; padding: 6px 10px; border-radius: 8px; background: rgba(6,21,27,.82); box-shadow: inset 0 0 0 1.5px #24606e; }
+.npcR .npcR-wp.k-droid > b { color: var(--cy); }
+.npcR .npcR-wp.k-operator { align-self: flex-end; text-align: right; color: var(--zl) !important; }
+.npcR .npcR-wp.k-system { align-self: center; max-width: 100%; text-align: center; font-size: 13px; }
+.npcR .npcR-analiza { align-self: flex-end; max-width: 88%; margin: 0 0 4px !important; border-left-color: var(--cy) !important; color: var(--cyp); }
+
+/* Sterowanie */
+.npcR textarea, .npcR select { width: 100%; font: inherit; color: var(--cy2); background: rgba(1,6,8,.9); border: 0; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px #24606e; padding: 6px 8px; }
+.npcR textarea:focus, .npcR select:focus { outline: 2px solid var(--zl); outline-offset: 1px; }
+.npcR .npcR-rzad { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.npcR .npcR-podejscia { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.npcR .npcR-opis { color: var(--cyp); font-size: 13px; }
+.npcR button.przycisk { min-height: 40px; padding: 0 4px; margin: 0; font: inherit; font-size: 14px; color: var(--cy2); cursor: pointer;
+  background: none; border: solid transparent; border-width: 8px 14px; border-image: url(../assets/misje/ui/guzik.webp) 18 fill / 12px 14px;
+  border-radius: 0; box-shadow: none; text-shadow: 0 0 6px rgba(111,230,244,.5); }
+.npcR button.przycisk:hover:not(:disabled) { filter: brightness(1.25); }
+.npcR button.przycisk:disabled { opacity: .5; cursor: default; text-shadow: none; }
+.npcR button.przycisk.glowny { border-image-source: url(../assets/misje/ui/guzik_zloty.webp); color: #fff3d6; text-shadow: 0 0 6px rgba(247,183,51,.6); }
+.npcR button.przycisk.konczy { color: #ffb4a8; }
+.npcR .komunikat.blad { color: #ffa08c; }
+
+@media (max-width: 640px) {
+  .npcR { padding: 6px; border-width: 10px; }
+  .npcR .npcR-wp, .npcR .npcR-analiza { max-width: 96%; }
+  .npcR .npcR-podejscia { grid-template-columns: repeat(2, 1fr); }
+}

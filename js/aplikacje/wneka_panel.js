@@ -28,7 +28,7 @@ export function utworzWneke(svg, nr = 7) {
   const el = (tag, at = {}, rodzic = svg, tekst) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (tekst != null) e.textContent = tekst; rodzic.appendChild(e); return e; };
   svg.setAttribute('viewBox', `${KADR.x} ${KADR.y} ${KADR.w} ${KADR.h}`);
   const obraz = el('image', { href: OBRAZ_WNEKI, x: 0, y: 0, width: 1377, height: 768 });
-  el('title', {}, obraz, `Stanowisko ${nr}: wolne gniazdo — kable i wtyczki czekają na panel gracza`);
+  el('title', {}, obraz, `Stanowisko ${nr}: wolne gniazdo — kable i wtyczki czekają na panel operatora`);
   // diody zasilania gniazda (zielone na bocznych listwach) i napis na górnej tabliczce
   for (const [x, y, d] of [[69, 404, '2.4s'], [1311, 380, '3.1s']]) {
     const l = el('circle', { cx: x, cy: y, r: 9, fill: '#5dff6a', opacity: 0.5, 'pointer-events': 'none', style: 'mix-blend-mode:screen;filter:blur(2px)' });
@@ -114,6 +114,6 @@ function rysujWneke(svg, nr) {
   el('rect', { x: W / 2 - 230, y: H - 104, width: 460, height: 54, rx: 6, fill: '#1a1f22', stroke: '#596167', 'stroke-width': 2 });
   for (const x of [W / 2 - 218, W / 2 + 218]) el('circle', { cx: x, cy: H - 77, r: 4, fill: '#5a6369' });
   el('text', { x: W / 2, y: H - 82, 'text-anchor': 'middle', 'font-family': NAPIS, 'font-weight': 600, 'font-size': 20, 'letter-spacing': 3, fill: '#c9b49a' }, svg, `STANOWISKO ${nr} · WOLNE GNIAZDO`);
-  el('text', { x: W / 2, y: H - 61, 'text-anchor': 'middle', 'font-family': MONO, 'font-size': 13, fill: '#7f8a90' }, svg, 'przygotowane do zainstalowania panelu gracza');
+  el('text', { x: W / 2, y: H - 61, 'text-anchor': 'middle', 'font-family': MONO, 'font-size': 13, fill: '#7f8a90' }, svg, 'przygotowane do zainstalowania panelu operatora');
   return { ustaw() {}, zatrzymaj() {} };
 }

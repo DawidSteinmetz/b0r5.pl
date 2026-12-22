@@ -17,7 +17,8 @@
 //   })
 // gdzie `p` to wspólne narzędzia panelu (zobacz obiekt `panel` niżej).
 
-import { h, wyczysc, dataKrotka, dwaKroki } from '../../rdzen/narzedzia.js';
+import { h, wyczysc, dataKrotka, dwaKroki, jednorazowy } from '../../rdzen/narzedzia.js';
+import { kartaZakladow } from './zaklady.js';
 import { api } from '../../rdzen/api.js';
 
 const STATUS_KURSU = {
@@ -96,11 +97,11 @@ export default {
       przebuduj: () => { if (podwidok) wyczysc(tresc).append(podwidok()); },
     };
 
-    const ZAKLADKI = { flota, magazyn, zaloga, szlaki, budynki, finanse: zakladkaFinansow };
-    const NAZWY = rozszerzenie.kolejnosc || [
-      ['flota', 'Flota'], ['magazyn', 'Magazyn'], ['zaloga', 'Załoga'], ['szlaki', 'Szlaki'], ['budynki', 'Budynki'],
+    const ZAKLADKI = { flota, zaklady: () => kartaZakladow(panel), magazyn, zaloga, szlaki, budynki, finanse: zakladkaFinansow };
+    const NAZWY = (rozszerzenie.kolejnosc || [
+      ['flota', 'Flota'], ...(f.moze ? [['zaklady', 'Zakłady']] : []), ['magazyn', 'Magazyn'], ['zaloga', 'Załoga'], ['szlaki', 'Szlaki'], ['budynki', 'Budynki'],
       ...(rozszerzenie.nazwyZakladek || []), ['finanse', 'Finanse'],
-    ];
+    ]).filter(([k]) => !(f.handel_zamkniety && ((k === 'szlaki' && !dane.szlaki.length) || (k === 'magazyn' && !dane.magazyn.length)))); // dawny handel: tylko dokończenie
     for (const [id, fn] of Object.entries(rozszerzenie.zakladki || {})) ZAKLADKI[id] = () => fn(panel);
     let zakladka = NAZWY[0][0];
 
@@ -301,6 +302,9 @@ export default {
       numer.addEventListener('input', () => { numer.value = numer.value.replace(/\D/g, '').slice(0, 12).replace(/(\d{4})(?=\d)/g, '$1-'); });
       const kwota = h('input', { type: 'number', min: 1, step: 1 });
       const tytul = h('input', { maxlength: 140 });
+      // Ponowienie tego samego przelewu (np. po zerwanym łączu) nie wyśle pieniędzy dwa razy; zmiana pola to nowy przelew.
+      let nonce = null;
+      for (const el of [numer, kwota, tytul]) el.addEventListener('input', () => { nonce = null; });
       const kto = h('div.slaby.maly-tekst', { style: 'min-height:1.4em' });
       numer.addEventListener('input', async () => {
         kto.textContent = '';
@@ -311,13 +315,16 @@ export default {
         h('div.panel.bank-karta',
           h('div.slaby.maly-tekst', 'Rachunek firmy'),
           h('div.bank-saldo' + (konto.saldo < 0 ? '.ujemne' : ''), kr(konto.saldo)),
+          konto.kredyt > 0 ? h('div.slaby.maly-tekst', `Kredyt ${kr(konto.kredyt)} z limitu ${kr(konto.limit)}`) : null,
+          konto.zalegle > 0 ? h('div.komunikat.blad', `Zaległości: ${kr(konto.zalegle)}. Spłaci je każdy następny wpływ. Do tego czasu przelewy i kredyt są wstrzymane.`) : null,
           h('div.slaby.maly-tekst', 'Numer ', h('span.bank-numer', konto.numer))),
         f.moze ? h('form.panel', {
           onsubmit: async (e) => {
             e.preventDefault();
             const k = Math.floor(Number(kwota.value));
             if (!(k > 0)) return pokaz('Podaj kwotę większą od zera.');
-            await wykonaj('przelew', { numer: numer.value, kwota: k, tytul: tytul.value }, `Przelew ${kr(k)} wykonany.`);
+            nonce ??= jednorazowy();
+            await wykonaj('przelew', { numer: numer.value, kwota: k, tytul: tytul.value, nonce }, `Przelew ${kr(k)} wykonany.`);
           },
         },
         h('h2', 'Przelew z rachunku firmy'),
@@ -340,7 +347,7 @@ export default {
       const lista = [...dane.szlaki].sort((a, b) => (b.zmieniono || '').localeCompare(a.zmieniono || ''));
       const statek = (id) => dane.flota.find((s) => s.id === id)?.nazwa || '?';
       return h('div',
-        f.moze ? h('div', { style: 'margin-bottom:14px' }, h('button.przycisk', { onclick: () => { const k = nowyKurs(); panel.otworz(() => edytorKursu(k)); } }, 'Zaplanuj kurs')) : null,
+        f.handel_zamkniety ? h('div.komunikat', 'Te kursy dojadą do końca. Nowe trasy wyznaczysz na mapie: wybierz planetę i „Zaprojektuj trasę stąd”.') : f.moze ? h('div', { style: 'margin-bottom:14px' }, h('button.przycisk', { onclick: () => { const k = nowyKurs(); panel.otworz(() => edytorKursu(k)); } }, 'Zaplanuj kurs')) : null,
         lista.length
           ? h('div.panel', h('ul.lista', lista.map((s) => {
             const [opis, klasa] = STATUS_KURSU[s.status] || [s.status, ''];

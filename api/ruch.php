@@ -229,6 +229,7 @@ function mapa_kurs_sql(): string
             ? ',m.lot_start_x,m.lot_start_y,m.lot_cel_x,m.lot_cel_y,m.lot_cel_planeta_id,m.lot_km,m.lot_od_utc,m.lot_do_utc,(SELECT nazwa FROM mapa_planety WHERE id=m.lot_cel_planeta_id) AS lot_cel_planeta' : '')
         . (function_exists('floty_lot_trasa_dostepna') && floty_lot_trasa_dostepna() ? ',m.lot_trasa_json' : '')
         . (function_exists('floty_uklad_dostepny') && floty_uklad_dostepny() ? ',m.uklad_kx,m.uklad_ky,m.lot_start_kx,m.lot_start_ky,m.lot_cel_kx,m.lot_cel_ky' : '')
+        . (function_exists('floty_rama_dostepna') && floty_rama_dostepna() ? ',m.lot_rama_planeta_id' : '')
         // Lądowisko: statek stoi na powierzchni (mapa rysuje go na planecie, nie na orbicie).
         . (function_exists('floty_ladowanie_dostepne') && floty_ladowanie_dostepne() ? ',m.ladowisko_id,(SELECT nazwa FROM lokalizacje WHERE id=m.ladowisko_id) AS ladowisko_nazwa' : '')
         // Lot w atmosferze (lądowanie, start): współrzędne geograficzne początku i końca.
@@ -280,10 +281,6 @@ function mapa_kurs_pola(array $r): array
             $trasa = json_decode((string) $r['lot_trasa_json'], true);
             if (is_array($trasa) && count($trasa) >= 2) $w['podswietlny']['trasa'] = $trasa;
         }
-        if (!empty($r['lot_trasa_json'])) {
-            $trasa = json_decode((string) $r['lot_trasa_json'], true);
-            if (is_array($trasa) && count($trasa) >= 2) $w['podswietlny']['trasa'] = $trasa;
-        }
         // Lot między układami z kordonem grawitacyjnym: ułamki czasu pełznięcia w studni startu i celu (api/kordon.php).
         if (!empty($r['lot_trasa_json'])) {
             $meta = json_decode((string) $r['lot_trasa_json'], true);
@@ -292,6 +289,19 @@ function mapa_kurs_pola(array $r): array
         // Lot w obrębie układu: początek i cel w km od słońca.
         if (($r['lot_start_kx'] ?? null) !== null && ($r['lot_cel_kx'] ?? null) !== null) {
             $w['podswietlny'] += ['k0' => [(float) $r['lot_start_kx'], (float) $r['lot_start_ky']], 'k1' => [(float) $r['lot_cel_kx'], (float) $r['lot_cel_ky']]];
+            // Lot względem ciała (zmiana orbity, lot do księżyca): trasa, początek i koniec zamienione na bezwzględne.
+            if (!empty($r['lot_rama_planeta_id']) && function_exists('floty_lot_trasa_bezwzgledna')) {
+                $rama = (int) $r['lot_rama_planeta_id'];
+                $l = &$w['podswietlny'];
+                // Mapa rysuje trasę przy ciele (rama + trasa_wzgl: położenie ciała teraz + punkt trasy — dokładnie jak serwer);
+                // widok z mostka dostaje trasę bezwzględną (próbki co 1/48 lotu).
+                $l['rama'] = ruch_planeta((string) $rama)['nazwa'] ?? null;
+                $l['trasa_wzgl'] = $l['trasa'] ?? [$l['k0'], $l['k1']];
+                $l['trasa'] = floty_lot_trasa_bezwzgledna($l['trasa_wzgl'], $rama, $odLotu, $doLotu);
+                $o0 = floty_rama_km($rama, $odLotu); $o1 = floty_rama_km($rama, $doLotu);
+                $l['k0'] = [$l['k0'][0] + $o0[0], $l['k0'][1] + $o0[1]]; $l['k1'] = [$l['k1'][0] + $o1[0], $l['k1'][1] + $o1[1]];
+                unset($l);
+            }
         }
     }
     // Punkt w układzie (km od słońca), gdy jednostka nie stoi przy planecie.
@@ -963,9 +973,8 @@ function obsluz_ruch(string $akcja, bool $post): void
             $karta = karta($u['id']);
             $lok = ruch_lokacje();
             $gdzie = ruch_gdzie($karta, $lok);
-            $bank = wczytaj('bank', ['konta' => []]);
             $wynik = [
-                'gotowka' => (int) ($karta['gotowka'] ?? 0), 'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0,
+                'gotowka' => (int) ($karta['gotowka'] ?? 0), 'saldo' => bank_saldo((string) $u['id']),
                 'podroz' => $karta['podroz'] ?? null, 'teraz' => czas_teraz(), 'gdzie' => $gdzie, 'planeta' => null, 'miejsca' => [], 'statki' => [], 'pojazdy' => [],
             ];
             if ($gdzie) {
@@ -1171,7 +1180,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                     });
                     if (!$ok) blad('Za mało gotówki.');
                 } else {
-                    $wyn = zmien('bank', fn(&$bank) => bank_obciaz($bank, $u['id'], $wybor['koszt'], 'Korporacja Przewozowa', 'Przejazd: ' . $cel['nazwa'], bank_wlasciciele()), bank_pusty());
+                    $wyn = bank_zmien(fn(&$bank) => bank_obciaz($bank, $u['id'], $wybor['koszt'], 'Korporacja Przewozowa', 'Przejazd: ' . $cel['nazwa'], bank_wlasciciele()));
                     if ($wyn !== 'ok') blad('Karta odrzucona: brak środków.');
                 }
             }
@@ -1213,7 +1222,7 @@ function obsluz_ruch(string $akcja, bool $post): void
             $kwota = bank_kwota(wejscie()['kwota'] ?? null);
             if ($kwota === 0) blad('Podaj kwotę.');
             if ($kwota > 0) {
-                $wyn = zmien('bank', fn(&$bank) => bank_obciaz($bank, $u['id'], $kwota, 'Bankomat: ' . $gdzie['nazwa'], 'Wypłata gotówki', bank_wlasciciele()), bank_pusty());
+                $wyn = bank_zmien(fn(&$bank) => bank_obciaz($bank, $u['id'], $kwota, 'Bankomat: ' . $gdzie['nazwa'], 'Wypłata gotówki', bank_wlasciciele(), ['swiat' => 'gotowka', 'rodzaj' => 'gotowka']));
                 if ($wyn !== 'ok') blad('Niewystarczające środki na rachunku.');
                 zmien('karty', function (&$k) use ($u, $kwota) { $k[$u['id']]['gotowka'] = (int) ($k[$u['id']]['gotowka'] ?? 0) + $kwota; });
             } else {
@@ -1223,7 +1232,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                     return true;
                 });
                 if (!$ok) blad('Nie masz tyle gotówki.');
-                zmien('bank', fn(&$bank) => bank_uznaj($bank, $u['id'], -$kwota, 'Bankomat: ' . $gdzie['nazwa'], 'Wpłata gotówki', bank_wlasciciele()), bank_pusty());
+                bank_zmien(fn(&$bank) => bank_uznaj($bank, $u['id'], -$kwota, 'Bankomat: ' . $gdzie['nazwa'], 'Wpłata gotówki', bank_wlasciciele(), ['swiat' => 'gotowka', 'rodzaj' => 'gotowka']));
             }
             odpowiedz(['ok' => true]);
 
@@ -1244,7 +1253,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                 });
                 if (!$ok) blad('Za mało gotówki.');
             } else {
-                $wyn = zmien('bank', fn(&$bank) => bank_obciaz($bank, $u['id'], $cena, $gdzie['nazwa'], 'Zakup: ' . $towar['nazwa'], bank_wlasciciele()), bank_pusty());
+                $wyn = bank_zmien(fn(&$bank) => bank_obciaz($bank, $u['id'], $cena, $gdzie['nazwa'], 'Zakup: ' . $towar['nazwa'], bank_wlasciciele()));
                 if ($wyn !== 'ok') blad('Karta odrzucona: brak środków.');
             }
             zmien('karty', function (&$k) use ($u, $towar, $gdzie) {
@@ -1272,7 +1281,7 @@ function obsluz_ruch(string $akcja, bool $post): void
                         $o = ruch_obsluga($s, $hangar);
                         if ($o['koszt'] > 0) {
                             $klucz = 'f:' . $fid;
-                            $wyn = zmien('bank', fn(&$bank) => bank_obciaz($bank, $klucz, $o['koszt'], $hangar['nazwa'], 'Paliwo i obsługa: ' . $s['nazwa'], bank_wlasciciele() + [$klucz => $firma['nazwa']]), bank_pusty());
+                            $wyn = bank_zmien(fn(&$bank) => bank_obciaz($bank, $klucz, $o['koszt'], $hangar['nazwa'], 'Paliwo i obsługa: ' . $s['nazwa'], bank_wlasciciele() + [$klucz => $firma['nazwa']], ['tryb' => 'zakup', 'rodzaj' => 'utrzymanie']));
                             if ($wyn !== 'ok') blad('Rachunek firmy nie pokrywa kosztu paliwa (' . $o['koszt'] . ' kr).');
                         }
                         $s['paliwo'] = 100;

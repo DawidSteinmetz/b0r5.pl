@@ -3,6 +3,7 @@
 // Poza podaje miednicę, kierunek kręgosłupa, stopy (kostki) i dłonie w układzie [przód, prawo, góra] w px planszy; kolana
 // i łokcie wylicza kinematyka odwrotna (manekin.js). Nowa poza to kilka punktów tutaj i wiersz w POSTACIE.POZY.
 import { add, jed, mix } from './bryly.js';
+import { neutralna, chodSzkielet } from './szkielet.js';
 
 // Pary [lewa, prawa]. palce: kierunek stóp, kol i lok: w którą stronę zginają się kolana i łokcie, gl: kierunek twarzy.
 export const PODST = {
@@ -53,20 +54,7 @@ function tnie(t) {
 
 // Krok: f to faza 0–2π. Stopa od pięty do palców, potem przeniesienie; ręce na przemian z nogami.
 function krok(f, uzbr) {
-  const S = 16, st = [], palce = [], kol = [[1, -0.1, 0], [1, 0.1, 0]];
-  for (let i = 0; i < 2; i++) {
-    const x = ((f / (2 * Math.PI) + i * 0.5) % 1 + 1) % 1, r = i ? 4 : -4, b = i ? 0.1 : -0.1;
-    if (x < 0.56) {
-      const q = x / 0.56, pd = Math.max(0, q - 0.68) / 0.32;
-      st.push([S * (1 - 2 * q) + pd * 3, r, 4 + pd * 5.5]); palce.push([1, b, q < 0.12 ? 0.35 * (1 - q / 0.12) : -0.08 - pd * 0.75]);
-    } else {
-      const q = (x - 0.56) / 0.44, t = q * q * (3 - 2 * q);
-      st.push([-S + 3 + (2 * S - 3) * t, r, 4 + 9.5 * (1 - q) * (0.58 + q) + 2.2 * Math.sin(q * Math.PI)]); palce.push([1, b, -0.83 * (1 - t) + 0.35 * t]);
-    }
-  }
-  const w = Math.cos(f), u = 46.3 - 1.2 * Math.cos(2 * f);
-  const z = { mied: [0, 0, u], kreg: [0.07, 0, 1], bark: [0.16 * w, 1, 0], bio: [-0.12 * w, 1, 0], st, palce, kol, gl: [1, 0, -0.06] };
-  const rece = [[2 - 12.5 * w, -13, 45 + Math.abs(w) * 2.5 + Math.max(0, -w) * 2.5], [2 + 12.5 * w, 13, 45 + Math.abs(w) * 2.5 + Math.max(0, w) * 2.5]];
+  const { dlon: rece, ...z } = chodSzkielet(f), w = Math.cos(f), u = z.mied[2];
   if (uzbr === 'pistolet' || uzbr === 'noz') {            // lekka broń w opuszczonej prawej dłoni, idzie razem z ręką
     const q = add(mix(rece[1], [7, 14, 47], 0.55), [0, 0.5, 1]); return ust({ ...z, dlon: [rece[0], q], bron: { p: q, d: uzbr === 'noz' ? [0.85, 0, 0.5] : jed([0.75, -0.08, -0.62]), typ: uzbr } });
   }
@@ -122,6 +110,7 @@ const ROZKROK = [[2, -9, 4], [0, 9, 4]];
 
 // Poza z POSTACIE.POZY, klatka i z n. uzbr: postać nosi broń także w marszu i na postoju.
 export function poza(nazwa, i, n, uzbr) {
+  if (nazwa.startsWith('neutral_')) { const z = neutralna(nazwa, 2 * Math.PI * i / n); if (z) return ust(z); }
   const s = Math.sin(2 * Math.PI * i / n), od = i % 2, q = i % 4;
   switch (nazwa) {
     case 'chod': return krok(2 * Math.PI * i / n, uzbr);

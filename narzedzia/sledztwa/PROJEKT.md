@@ -291,3 +291,54 @@ Za dużo tekstu i za wysoki próg wejścia. Konsola ma działać jak stara przyg
 ## Postacie 3D (15.12.2026)
 
 Ludzie na scenie (ludzie, nie obcy i nie droidy) rysowani są tym samym modelem 3D co na wyprawach i w Desancie (`js/rdzen/misje/osoby3d.js`, płynny model z kreatora): strój z planszy zawodu, głowa 3D z puli osób tej płci. Dopóki wątek nie policzy siatek, a także bez WebGL 2, przy stroju bez modelu i przy pozie, której model nie zna, zostają plansze 2D. Droid zostaje z plansz.
+
+## Izometria i pełne 3D (plan z 16.12.2026)
+
+Cel: Śledztwa wyglądają i działają jak Desant i Misje Planetarne. Wszystkie postacie z płynnego modelu 3D (kreator/plynny.js),
+całe piętro w rzucie izometrycznym Desantu (2:1, obrót 45°, kamera 30°, człowiek 96 px, 1 m podłogi = romb 83 × 42 px),
+meble w tym samym rzucie i skali (narzedzia/wnetrza).
+
+**Stan dziś:**
+- Scena (`js/aplikacje/sledztwa_scena.js`) rysuje piętro z góry pod kątem (KY 0,78, KZ 0,62), korytarz z pokojami po dwóch
+  stronach. Ludzie są już z modelu 3D, gdy siatka gotowa (`rysuj3d`), droid i obcy z plansz 2D.
+- Stroje 3D (`js/rdzen/plynne.js`, STROJE): cywilne ciemna, jasna, blekitna, robocza, recepcja, liberia, cywil, barman, krupier,
+  mundur_ochrony, kombinezon_mechanika, kurtka_technika, koszula_kremowa, tunika_biala, kurtki granatowa, bordowa, oliwkowa,
+  pomaranczowa, rdzawa, rozpieta — około 20 kompletów, każdy rozdziela się na górę i dół, więc 12 + 12 standardowych jest.
+- Głowy ludzi (plansze z bryłą 3D): mężczyźni 7 (azjata, brodacz, brunet, lysy_siwy, mlody, okularnik, wasacz),
+  kobiety 5 (azjatka, blondynka, ruda, siwa, warkoczyki). **Brakuje 5 męskich i 7 kobiecych** — plansze z generatora
+  (tryb pracy jak dotąd przy głowach). Stare `glowy_ludzie` (8, dwoją się) wypadają z puli.
+- Obcy: Rodianin, Trandoshanin, Bith (bez płci), Bothanin (m), Twi'lekanka (k, przebarwiana skóra). **Brakuje:**
+  Twi'lek (m), Bothanka, Rodianka, Trandoshanka, Bith kobieta; Twi'lekowie w kilku barwach są (skora).
+
+**Zrobione 16.12.2026:** krok 1 (rzut izometryczny sceny Śledztw). Ei/S w `sledztwa_scena.js`, meble z dwoma bokami, szczegóły mebli kładzione na ścianę albo blat przekształceniem płótna (`frontem`, `blatem`), ściany odcinkami do kolejności głębi, klawisze po ekranie. Sprawdzone na stronie testowej (PC, telefon).
+**Zrobione 16.12.2026 (2):** wszyscy w 3D (stroje według zawodu, 12 gór × 12 dołów, Gand, Wookiee i droidy z hełmami-głowami w plynne), lokale 10 × 11 m i nowe kasyno (skosy, podest z ruletką, łuk automatów, kolumny), analiza monitoringu droida (1/3/5 min, raport od 10 s, `api/sledztwa_monitoring.php`, SQL 086) i szantaż występkiem z monitoringu w rozmowie.
+
+**Kolejność:**
+1. Rzut izometryczny sceny: jedna funkcja świat → ekran jak `iso()` z wypraw, siatka pokoi i korytarza jako romby,
+   ściany tylko z tyłu (przednie przezroczyste przy postaciach), klik w podłogę przez odwrotny rzut, kolejność rysowania
+   po głębokości (x + y). Logika ruchu, tras i serwera bez zmian (jednostki planu 10 j. = 1 m).
+2. Wszyscy w 3D: ludzie, obcy (STROJE rodianin, trandoshanin, bothanin, bith, twilek) i droid DT-4 jako model; plansze
+   2D tylko bez WebGL 2. Pula: 12 góry × 12 doły × 12 twarzy k / 12 m, obcy 1–3 na płeć, Twi'lekowie w kilku barwach.
+3. Głowy: plansze brakujących twarzy i ras (użytkownik generuje, ja oceniam i importuję).
+4. Meble 3D: bryły z `narzedzia/wnetrza/meble.js` jako siatki w tym samym rzucie co postacie (wspólny moduł dla Śledztw,
+   Desantu i wypraw), z barwami i materiałami, cień od światła sceny; plansze z generatora tylko tam, gdzie bryła nie wystarcza.
+
+### Schemat rozmowy (16|12|26)
+- Każda tura NPC dostaje etap (`sl_etap_rozmowy`): POCZĄTEK (droid przerywa; kto pyta i po co, bez wykładania faktów),
+  POWRÓT (druga wizyta), WYBADANIE (pytania 1–2: najwyżej jedna rzecz, warunki, pytania zwrotne), ROZMOWA (jedna nowa
+  informacja na wypowiedź, z kontekstem: skąd wie, co o tym myśli), ZMĘCZENIE i KONIEC CIERPLIWOŚCI (próg z chęci do
+  rozmowy, nastroju i liczby wizyt), PRZEŁOM (po teście podejścia). Zgłaszający od razu opowiada.
+- Cel rozmówcy (`npc.cel`): chętny — martwi się, sam dopytuje; niechętny — chce spokoju, stawia warunki; „nie” — chce,
+  żeby droid poszedł; przestraszony — urywa, rozgląda się.
+- Szablon NPC (SQL 087): dane to wspomnienia, nie tekst do odczytania; zakaz wyliczeń po dwukropku; imiona innych
+  pojedynczo i z kontekstem. Droid: powitanie bez stałej formułki, techniki przesłuchania (pytanie otwarte, dopytanie,
+  podsumowanie, nazwanie wykrętu, stwierdzenie zamiast pytania). Bez AI: powitania z puli, odesłania zdaniem.
+
+### Figuranci i kolory (17|12|26)
+- `sl_figuranci` (api/sledztwa_krag.php): każda osoba sprawy ma kategorię wobec poszukiwanego: sprawa (czerwony —
+  poszukiwany albo denat), przychylny (zielony), niezależny (żółty), wrogi (czarny na jasnym tle); rola z relacji kręgu.
+- Imię jest „znane”, gdy padło w notatniku albo w rozmowie (poszukiwany i zgłaszający od początku). Klient dostaje
+  imiona tylko znanych; tablet koloruje je w każdej zakładce i w oknie rozmowy (także odmienione: Bella, Oczkinsa).
+  Teczka ma panel FIGURANCI z legendą.
+- Monitoring: kamera nie zna imion — nieznana osoba w raporcie jest opisana z wyglądu (płeć, wiek na oko, gatunek,
+  na kogo wygląda). Nowe zdarzenia: kilka drinków w niecałą godzinę, zejście ze stanowiska na kwadrans i in.

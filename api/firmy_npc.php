@@ -85,10 +85,10 @@ function firma_npc_menedzer(string $symbol): array
 }
 
 // Notowane spółki z ostatnim kursem: [symbol => wiersz].
-function firmy_npc_instrumenty(): array
+function firmy_npc_instrumenty(bool $odNowa = false): array
 {
     static $w = null;
-    if ($w !== null) return $w;
+    if ($w !== null && !$odNowa) return $w;
     $w = [];
     try {
         $q = polaczenie_bazy()->prepare("SELECT i.symbol, i.nazwa, i.kategoria AS branza, i.pochodzenie, i.cena_bazowa, ge.nazwa AS gielda,
@@ -133,13 +133,11 @@ function firmy_npc_uzgodnij(): void
         return true;
     }, firmy_puste());
     if (!$nowe) return;
-    zmien('bank', function (&$b) use ($nowe) {
+    bank_zmien(function (&$b) use ($nowe) {
         foreach ($nowe as $uid => [$nazwa, $kwota]) {
-            if (isset($b['konta'][$uid])) continue;
-            bank_konto($b, $uid);
-            bank_uznaj($b, $uid, $kwota, 'Kapitał założycielski', 'Rejestracja spółki ' . $nazwa, [$uid => $nazwa]);
+            bank_kapital($b, $uid, (int) $kwota, $nazwa);
         }
-    }, bank_pusty());
+    });
 }
 
 // Planety handlujące towarami branży, od największego obrotu: [towar => [planeta, …]] (tylko jawne).
@@ -272,7 +270,7 @@ function firma_npc_statystyki(string $s, array $f): ?array
 function firmy_npc_lista(): array
 {
     $w = [];
-    foreach (firmy_npc_instrumenty() as $s => $i) {
+    foreach (firmy_npc_instrumenty(true) as $s => $i) { // od nowa: gielda_dogon() mogła właśnie dopisać kursy
         $p = trim((string) $i['pochodzenie']);
         $kurs = (float) ($i['kurs'] ?? $i['cena_bazowa']);
         $przed = (float) ($i['kurs_30'] ?? 0);

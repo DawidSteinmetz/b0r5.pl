@@ -359,11 +359,11 @@ Klucz ma pozycję, kurs i prędkość w każdym tiku; od geometrii zależy, któ
   trafienie nasyca osłonę (+0,25 × zatrzymana część, regeneracja 0,01/tik); maszyna ginie z prawdopodobieństwem
   przepuszczone + zatrzymane × nasycenie. Klucz 4 → 0 maszyn, potem „stracony”.
 - **Obrona punktowa okrętu**: działka mają położenie na kadłubie, łuk ostrzału i zasięg (ISD: 60 działek po 30 na
-  burtę wzdłuż klina, zasięg 5 km, łuk ±90° na zewnątrz burty, θ 8 mrad, 1500 Hz — dane/uzbrojenie.py, rysunek ISD).
+  stronę, na grzbiecie, od spodu i w rowach burt, zasięg 5 km, łuk ±90° na zewnątrz burty, θ 8 mrad, 1500 Hz — dane/uzbrojenie.py, rysunek ISD).
   Każde strzela raz na tik w najbliższy klucz w swoim łuku — pokrycie wynika z geometrii (np. przy samym dziobie
   i za rufą mniej działek).
 - **Ogień okrętów** (silnik, 25.11.2026) [R]: bateria turbolaserów (ISD 4 + 4 po 8 luf, MC80 3 + 3 po 9 luf) ma
-  położenie na kadłubie, łuk ±100° wokół trawersu (wieże na grzbiecie strzelają nad dziobem na zakładkę) i zasięg
+  położenie na kadłubie, łuk (ISD ±115° wokół 55° od dziobu, MC80 ±100° wokół trawersu; wieże na grzbiecie strzelają nad dziobem na zakładkę) i zasięg
   40 km. Salwa co 6 s (przesunięta o numer baterii) w najbliższy wrogi okręt w łuku: każda lufa trafia z celnością 4.3
   (θ 5 mrad, przekrój okrętu = długość² × 0,05), energia trafionych luf = e_żyły × Hz baterii przez filtr osłon celu
   (rozdz. 3). Baterie jonowe (ISD 2 wieże, MC80 6 baterii, 20 km): energia trafień obciąża generator osłon celu,
@@ -497,6 +497,16 @@ Parametry dowódców w `silnik.py` STALE['dowodcy'] (= `api/bitwa_silnik.php` BI
 - Okręt gracza: rozkaz `ster` (konsola Silniki albo Nawigacja, 3 s) ustawia kurs i prędkość zadane; okręt skręca
   z prędkością obrotu profilu (ISD 30°/min) i zmienia prędkość z przyspieszeniem profilu (ISD 0,002 km/s², maks.
   0,27 km/s). Rozkaz `cel_ognia` (Kontrola ognia, 2 s) — baterie biorą wskazany okręt, gdy jest w ich łuku i zasięgu.
+- Domyślny przebieg starcia [R, 21.12.2026] — `manewr_burtowy`: okręt AI zawsze, okręt graczy, dopóki sternik nie
+  wyda rozkazu `ster` (prędkość — dopóki nikt nie ruszał przepustnic). Obie strony dążą do ustawienia burta w burtę
+  w dystansie walki dowódcy (Radus 6 km, Calrissian i gracze 10 km, Ackbar 18 km): z daleka dojście stycznie (mija
+  wroga w 2 × dystansie), od 4 × dystansu — stanowisko na trawersie najbliższego okrętu wroga po tej stronie, po
+  której już jest; kurs wroga z poprawką na odchyłkę (do 75°), prędkość wroga z poprawką na wysunięcie. Prędkość
+  bojowa = 1,5 × dystans × prędkość kątowa obrotu (ISD przy 10 km ok. 0,13 km/s; podejście 2 ×). Nie za wszelką cenę:
+  osłony burty od strony wroga obciążone ponad 75% — dystans × 1,5; kadłub poniżej 1,5 × progu odwrotu — × 1,3;
+  wróg prawie stoi — krąży wolno w dystansie walki; poniżej progu odwrotu — odwrót jak dotąd. W próbie (ISD i MC80,
+  Calrissian) okręty stają równolegle w 10 km po ok. 10 min od wejścia MC80. Wektory zgodności PHP — do
+  wygenerowania od nowa (`python narzedzia/mostek/test_silnik.py --php`).
 - Symulacja kończy się sama, gdy minie okno scenariusza (XP liczone jak przy „Zakończ”); doliczanie zaległych tików
   ma budżet ok. 5 s na zapytanie (reszta w kolejnych odświeżeniach), więc długa przerwa nie blokuje symulacji.
 
@@ -528,7 +538,7 @@ Wszystkie liczby robocze [R]. **Wartości domyślne nie zmieniają przebiegu bit
   20 × moc (do puli albo — po przełączeniu — tylko systemy podstawowe); zapasowy 20 × moc (silniki po przełączeniu,
   połowa do puli po synchronizacji z silnikiem środkowym); rezerwa awaryjna (do 20) wstrzymana, dopóki któryś
   generator osłon nie przekroczy 90% pojemności;
-- odbiorcy: osłony (pobór żył + 2 × pokrycie każdego z 7 sektorów + 4 za wzmocniony sektor + 1 za synchronizację;
+- odbiorcy: osłony (pobór żył + 2 × pokrycie każdego z 8 sektorów (rufa L i rufa P po pół) + 4 za wzmocniony sektor + 1 za synchronizację;
   limit — suwak „przydział mocy dla osłon”), baterie (turbolasery 20 × przydział, +5 za wzmocnioną burtę; jony
   10 × przydział), silniki 15 × przydział, systemy podstawowe (sensory, hipernapęd 10 × przydział, pole komory 4 ×,
   promienie ściągające 3);
@@ -679,9 +689,47 @@ przyjęty i silniki ruszają, gdy okręt się odwróci. Okręt schodzący z wyż
 
 ### Poprawki pulpitów ISD [R, 6.12.2026]
 
-- **LP1–PP6.** Działka ISD mają grupy jak pulpity: 1–2 przód burty, 3–4 bok, 5–6 rufa (wspólna dla obu burt). Klawisz wyłącza
+- **Działka obrony punktowej.** Silnik zna 12 piątek (`lp1`…`pp6`): 1–2 przód burty, 3–4 bok, 5–6 rufa (wspólna dla obu burt). Klawisz wyłącza
   działko (`pd_wyl_<pulpit>` = maska / 31). Centrum skupienia (`pd_srodek_<pulpit>`): cele do 30° od niego mają pierwszeństwo
   przed bliższymi, rozrzut ×0,85; pozostałe cele ×1,15.
+- **Osłona rufy w dwóch częściach [12.12.2026].** `rufa_l` trzyma lewy generator, `rufa_p` prawy; osobne pokrycie
+  (`pokr_rufa_l`, `pokr_rufa_p`) i wzmocnienie. Trafienie z tyłu i tak zawsze szło w generator swojej burty. Połówki liczą się do
+  poboru i ciepła po pół sektora, więc domyślny bilans się nie zmienia. Starsze konsole sterują obiema naraz.
+- **Doki (LP1–PP6) po zmianie z 12.12.2026** (`js/aplikacje/mostek_isd_doki.js`). Piątki obsługują 4 pulpity: LP1 = lp1–lp2,
+  LP2 = lp3–lp6, PP1 = pp1–pp2, PP2 = pp3–pp6; skupienie ustawia się naraz wszystkim piątkom pulpitu. LP4 = konsola Sensory,
+  LP5 = Grawitacja, LP6 = hangar i desant (`api/desant.php`).
+- **Namierzanie — PP6** (nastawy `nam_*`, domyślnie wyłączone; silnik: `namierzanie`). Cel: `cel_ognia`, bez wskazania
+  najbliższy okręt wroga. Jakość namiaru 0…1 rośnie o 0,02 + 0,04 × moc na tik (× zasilanie systemów podstawowych, × 1,5
+  wzmocnienie `namiar`, × 1,5 synchronizacja z aktywnymi sensorami), zmiana celu ją zeruje. Granica: 0,7 z automatem
+  wyprzedzenia, ręcznie 1 − 2 × |wyprzedzenie − właściwe| (właściwe = 0,5 + prędkość celu względem okrętu w poprzek linii
+  strzału), × 0,6 gdy cel zakłóca; poza sensorami (200, bierne 60) 0. Skutek: θ turbolaserów i jonów × (1 − 0,35 × jakość),
+  przebicie trafia w wybraną sekcję z szansą 0,8 × jakość (`nam_sekcja` = nr / 10, sekcje celu alfabetycznie).
+  Pobór + 4 × moc.
+- **Kontrola uszkodzeń — LP3** (`nap_*`, `grodz_*`, domyślnie 0; silnik: `naprawy`). Ekipy dzielą się wagami: sekcja kadłuba
+  +0,05%/s przy wszystkich ekipach, do 90%; żyły osłon 1/s (najpierw generator z większą liczbą martwych); systemy — skutek
+  jonów mija 3 × szybciej, rdzeń −0,3 ciepła/s. × 1,25 załoga wezwana, × 1,5 wzmocnienie `naprawy`. Pobór + 3. Zamknięta
+  gródź: uszkodzenia sekcji × 0,7, naprawa × 0,5 (hangar także starty × 0,5).
+- **Rakiety — PP3** (`rak_*`; silnik: `rakiety`). 6 wyrzutni po 4 rakiety na bitwę, przeładowanie 30 s. Pusk (`rak_pusk`, silnik
+  sam go kasuje) wymaga namiaru z PP6 ≥ 30%, celu do 40 i braku poprzedniej salwy w locie; leci po jednej z każdej uzbrojonej
+  i gotowej wyrzutni, 1,5 na tik. U celu: strącenie 0,012 × liczba działek × ich zasilanie (najwyżej 0,8), trafienie
+  0,4 + 0,6 × namiar z chwili pusku, × 0,7 gdy cel zakłóca. Głowica uderzeniowa 3e22 J przy 5400 Hz, jonowa 2e22 wprost
+  w obciążenie osłon.
+- **Promienie ściągające — PP4** (`prom_*`; silnik: `promienie`). Zasięg 12 (okręt), 6 (klucz). Chwyt rośnie 0,1/s do granicy:
+  wiązki / 2 × (0,5 + moc) × zasilanie systemów podstawowych × sprawność hangaru × (długość własna / celu, najwyżej 1),
+  × 1,25 wzmocnienie `promien`. Skutek: okręt wolniejszy do 60%, klucz do 80%, własne działa celniejsze do 20%, przyciąganie
+  0,02 (klucz 0,05) na tik × chwyt. Pobór + 3 × wiązki × (0,5 + moc).
+- **Średnie działa — PP5** (`sr_*`; silnik: `srednie_dziala`). 19 stanowisk z grafiki (`SREDNIE`), po 2 lufy: ogień do kluczy
+  (zasięg 8) albo okrętu (20, cel jak baterie), 900–2700 Hz, ładowanie 4 tiki / tempo. Pobór + 9 × (0,5 + moc), wzmocnienie `srednie`.
+- **Dodatkowe wieże jonowe — P5 K10** (`jon_dod`): 4 wieże z grafiki, pół energii głównej każda, pobór + 5; słuchają nastaw P5.
+- Uzbrojenie doków domyślnie milczy i ma je tylko ISD, więc balans bitew bez obsady się nie zmienia. Okręty AI go nie używają.
+- **Rozmieszczenie uzbrojenia ISD** (rysunek z 12.12.2026, `dane/uzbrojenie.py`, SQL 067): 60 działek obrony punktowej =
+  32 na grzbiecie, 12 od spodu, po 8 w rowie każdej burty; numery od dziobu do rufy, po 5 na sekcję pulpitu, łuki bez zmian
+  (±90° od burty). Baterie jonowe 9 i 10 na nadbudówce, dodatkowe 21–24 przy dziobie i rufie; średnie działa stoją w 19
+  z żółtych wież. Pozostałe wieże jonowe z rysunku (60 razem) są tylko na schemacie (`schemat_isd.js`).
+- **Skutki uszkodzeń sekcji** (`sprawnosc_sekcji`): do 50% bez skutków, niżej liniowo do minimum przy 0%: burta — tempo jej
+  turbolaserów 0,5; rufa — prędkość 0,4; nadbudówka — pojemność osłon 0,6; hangar — taśmociąg 0,3; dziób — tempo namiaru 0,4.
+- Stan silnika trzymany w nastawach (`BITWA_NASTAWY_STANU`) nie przyjmuje rozkazów i nie przechodzi z okrętu do bitwy; od
+  12.12.2026 jest tam też koniec skutku jonów (`jon_silniki_do`, `jon_bron_do`), więc skutek przeżywa zapis bitwy.
 - **Awaryjny zrzut ciepła** (`zrzut_*`): L1 — rdzeń na pół mocy, −4° na sekundę; P1–P3 — reaktor bez mocy, −1,5° na sekundę.
   Kończy się sam przy 20°. Tylko w bitwie.
 - **L1 AUTO:** Hz rdzenia = 3600 × zapotrzebowanie / źródła × 1,1, w górę do stopnia natywnego.
@@ -711,15 +759,69 @@ Ruch — te same zasady co w symulacji (11.4, Silniki i Nawigacja), w skali ukł
 ## 11.6 Kordon grawitacyjny [R, 5.12.2026]
 
 Każde ciało z polem grawitacyjnym — gwiazdę układu, planetę i księżyc — otacza studnia (gwiazda 20 promieni, planeta
-i księżyc 30 promieni; `floty_studnie`). W studni każda jednostka pełznie: najwyżej 20 km/s (`KORDON_KMS` w
-`api/kordon.php` i `js/rdzen/kordon.js`), bez względu na napęd. Rozpędzony okręt zwalnia na granicy studni, po wyjściu
+i księżyc 30 promieni; `floty_studnie`). W studni każda jednostka leci najwyżej 200 km/s (`KORDON_KMS` w
+`api/kordon.php` i `js/rdzen/kordon.js`; do 9.12.2026 było 20 km/s), bez względu na napęd. Miara z Epizodu I: J-type 327
+ucieka z Theed przez blokadę Naboo w ok. minutę i pod ogniem pancerników jest tylko chwilę — przy 200 km/s strefę ognia
+rzędu 10 000 km przecina w ok. minutę, a z całej studni Naboo (ok. 180 000 km) wychodzi w ok. kwadrans. Rozpędzony okręt zwalnia na granicy studni, po wyjściu
 z niej rozpędza się normalnie. Wyjątek: jednostka atmosferyczna (`moze_ladowac`), która ląduje — lot na bliską orbitę
 ciała, zejście na bliską orbitę przed lądowaniem i lot w atmosferze idą bez kordonu w studni tego ciała.
 Obejmuje: lot podświetlny w układzie (trasa z czasem przejścia `[kx, ky, u]`), lot między układami (wypełznięcie
-ze studni startu i pełznięcie w studni celu), lot do punktu skoku, zmianę orbity, wyjście z nadprzestrzeni na średnią
-i bliską orbitę (okręt wychodzi na dalekiej i schodzi ślimaczym dolotem), lot ręczny i autopilot, klucze myśliwców
+ze studni startu i pełznięcie w studni celu), lot do punktu skoku, zmianę orbity, lot ręczny i autopilot, klucze myśliwców
 i promów, przeloty przy planecie (doki, hangar, lot nad współrzędne). Przykład: z bliskiej orbity planety jak Ziemia
-do punktu skoku (150 000 km) — ok. 2 godzin.
+do punktu skoku (125% mocy: 106 000 km) — ok. 80 minut.
+
+## 11.7 Skok ze studni grawitacyjnej [R, 8.12.2026]
+
+Hipernapęd wchodzi w nadprzestrzeń także w studni, ale bierze wtedy więcej mocy (`api/studnia.php`). Kurs prosto od ciała:
+
+| Odległość od środka planety (promienie) | 30 (brzeg) | 20 | 15 | 10 | 5 | 0 |
+|---|---|---|---|---|---|---|
+| Potrzebna moc | 100% | 115% | 130% | 150% | 180% | 250% |
+
+Dla gwiazdy to samo w ułamkach jej studni (20 promieni). Odchylenie kursu o kąt a liczy się jak większa głębokość
+(odległość do brzegu / cos a); od 90° skoku ze studni nie ma.
+
+| Klasa hipernapędu | do 1 | do 2 | do 5 | powyżej 5 |
+|---|---|---|---|---|
+| Bezpieczna moc (sprawny napęd) | 150% | 130% | 115% | 100% |
+| Najniżej, kurs prosto od planety | 10 R | 15 R | 20 R | 30 R |
+
+- Bezpieczna moc okrętu to mniejsza z dwóch: limit klasy i moc reaktora / moc hipernapędu. Zapas ponad 100% maleje ze
+  sprawnością hipernapędu.
+- Z orbity komputer leci do najbliższego miejsca, z którego ta moc wystarcza; jeśli okręt już w nim jest, skacze z orbity.
+- Okręt poza orbitą, ale w studni, skacze z miejsca, jeśli kurs i moc na to pozwalają. W studni księżyca nie liczy się
+  studnia jego planety. Trasa przez studnię innego ciała nadal jest odrzucana.
+- „Doleć podświetlnie i skocz” (`dolec` w rozkazie skoku, `floty_dolot_do_skoku`): gdy studnia w układzie startu nie
+  pozwala skoczyć, plan proponuje lot do najszybciej osiągalnego miejsca, z którego można, i skok bez dalszych rozkazów.
+  Na mapie, w oknie skoku i w panelu floty to przycisk, na P4 drugie WYLICZ SKOK (K4). Nawikomputer kokpitu i patrol
+  robią to same. Odwołanie przed wejściem w nadprzestrzeń zatrzymuje okręt tam, gdzie jest, bez skutków.
+  Przeszkoda w układzie celu: mapa proponuje skok na krawędź tego układu.
+- Wyjście ze skoku przebija się przez studnię celu: okręt staje od razu na wybranej orbicie, także bliskiej.
+- Paliwo skoku rośnie razem z mocą.
+- Przeciążenie (+25 albo +50 punktów ponad bezpieczną moc, plan skoku na mapie; migracja 140): ryzyko 30% albo 60% przy
+  pełnym wykorzystaniu, po skoku hipernapęd −10…25 i reaktor −5…15 punktów sprawności, większy błąd wyjścia.
+
+## 11.8 Pozycje statków [R, 9.12.2026]
+
+- Statek poza orbitą ma zawsze bezwzględne współrzędne: między układami — punkt mapy galaktyki (pc), w układzie — punkt
+  w km od słońca. Baza trzyma je bez zaokrągleń (migracja 142, DOUBLE: ok. 1 mm w układzie).
+- Względnie tylko na orbicie: ciało, wariant orbity (promień) i kąt miejsca. Statek trzyma się orbity, gdy ciało krąży;
+  jego punkt to ciało + promień w kierunku kąta (`floty_poz_km`, `floty_miejsce_na_orbicie_km`) — wszędzie ten sam.
+- Rdzeń nawigacji w układzie: `api/nawigacja.php` i ten sam `js/rdzen/nawigacja.js`, wspólne testy
+  `narzedzia/nawigacja/testy.php` (+ `testy.mjs` — przeglądarka liczy to samo co serwer).
+- Lot podświetlny startuje z punktu, w którym statek jest w chwili ruszenia (po obrocie na kurs). Lot na orbitę ciała
+  (także zmiana orbity i lot planeta ↔ księżyc) liczy się względem tego ciała (`lot_rama_planeta_id`): planeta krąży
+  ok. 30 km/s, więc w nieruchomym układzie statek celowałby w miejsce, z którego planeta już odpłynęła. Koniec trasy to punkt
+  na promieniu wybranej orbity od strony nadlotu; przy tym samym ciele — ten sam kąt, więc zmiana orbity leci prosto
+  w górę albo w dół promienia (średnia → bliska: 3R − 300 km). Pozycja w locie = ciało(t) + punkt trasy; mapa rysuje
+  trasę przy ciele, widok z mostka dostaje ją w km od słońca. Lot do punktu układu — względem słońca.
+- Kąt wejścia na orbitę (skok i lot) podaje serwer w planie i rozkazie (`kurs_wejscia`); mapa i podgląd układu w karcie
+  planety tylko go rysują. Nieznane położenie: podgląd nie rysuje strony nadlotu (nigdy domyślne 0°).
+- Okręty z mostkiem lecą z mapy tak samo jak każdy statek; autopilot na fizyce steru działa tylko z mostka.
+- Przylot (lot, autopilot mostka) wchodzi na orbitę dokładnie w punkcie końca trasy: kąt i wariant z tego punktu
+  (`floty_orbita_z_punktu`), bez zgadywania strony z kursu i bez przeskoku.
+- Zmiana orbity („dolot”) to zwykły lot podświetlny w układzie (kordon: 200 km/s w studni). Dawny dolot etapami zostaje tylko
+  w bazie bez pozycji w układzie.
 
 ## 12. Decyzje do podjęcia (wspólne)
 

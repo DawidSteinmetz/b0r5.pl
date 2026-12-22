@@ -14,6 +14,9 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/sledztwa_krag.php';
+require_once __DIR__ . '/sledztwa_monitoring.php';
+
 const SLEDZTWO_SZANSA_UKRYTEJ_SPRAWY = 35;   // % spraw, w których zgłoszenie zasłania prawdziwe zdarzenie
 const SLEDZTWO_SZANSA_UKRYTEJ_FAZY = 50;     // % faz 1, 3–12 losowanych jako ukryte
 const SLEDZTWO_PRZESTAWNE = [4, 5, 6, 7, 8, 9, 10];
@@ -269,6 +272,8 @@ function sledztwo_losuj(PDO $db, string $login, array $opcje = []): array
     foreach ($miejsca as $i => $m) {
         for ($k = sl_los(1, 2); $k > 0; $k--) $postacie[] = sl_postac($pule, null, 'poboczny', $miejsca, $tagi, $uzyteNazwy, $i);
     }
+    // Krąg sprawy: zawsze co najmniej 12 osób z własną wiedzą (sledztwa_krag.php); brakujących dokładamy jako bywalców miejsc.
+    while (count($postacie) < SLEDZTWO_KRAG) $postacie[] = sl_postac($pule, null, 'poboczny', $miejsca, $tagi, $uzyteNazwy, sl_los(0, count($miejsca) - 1));
     // Kto ukrywa prawdę w sprawie ukrytej: A albo B, czasem zleceniodawca.
     $ukrywa = $jawnosc === 'ukryta' ? sl_jeden(array_values(array_intersect(['A', 'B', 'Z'], $kody))) : null;
 
@@ -584,11 +589,14 @@ function sledztwo_zapisz(PDO $db, array $plan): int
             ->execute([$id, sl_utc(sl_teraz()), "Szkielet wylosowany (seed {$plan['seed']}). Czeka na treść od modelu Autor."]);
         $db->prepare("UPDATE sledztwa SET stan = 'pisanie' WHERE id = ?")->execute([$id]);
         $db->commit();
-        return $id;
     } catch (Throwable $e) {
         if ($db->inTransaction()) $db->rollBack();
         throw $e;
     }
+    // Krąg sprawy: relacje i wiedza 12 osób powstają razem ze sprawą (bez SQL 085 — przy pierwszej rozmowie po wgraniu).
+    try { sl_krag_sprawy($db, $id); } catch (Throwable $e) { error_log('Krąg sprawy ' . $id . ': ' . $e->getMessage()); }
+    try { sl_mon_przygotuj($db, $id); } catch (Throwable $e) { error_log('Zdarzenia sprawy ' . $id . ': ' . $e->getMessage()); }
+    return $id;
 }
 
 // Szkic z wstawkami zastąpionymi imionami postaci i nazwą miejsca fazy (podgląd MG).
@@ -682,7 +690,7 @@ const SLEDZTWO_PREDKOSC_MS = 5 / 3.6;  // chód droida: 5 km/h
 const SLEDZTWO_WINDA_S_POZIOM = 1.5;   // jazda windą na poziom (szybkie windy turbo Nar Shaddaa)
 const SLEDZTWO_WINDA_CZEKANIE_S = 10;  // czekanie na windę
 const SLEDZTWO_ZASIEG = 230;           // zasięg skanu w jednostkach planu (pokój = 60 j.)
-const SLEDZTWO_POKOJ_J = 60;
+const SLEDZTWO_POKOJ_J = 100;
 const SLEDZTWO_POZIOM_MAX = 120;
 const SLEDZTWO_TAKSOWKA_KMH = 180;       // taksówka powietrzna między kompleksami
 const SLEDZTWO_TAKSOWKA_CZEKANIE_S = 90; // podstawienie taksówki
@@ -1118,7 +1126,7 @@ function sl_grafiki_budynku(PDO $db, array $s, array $pule, ?int $bid): array
         $imie = trim($p['imie'] . ' ' . ($p['nazwisko'] ?? ''));
         $od = sprintf('%02d:00', $praca[0] % 24);
         $do = sprintf('%02d:00', $praca[1] % 24);
-        $ja = "{$imie} jest tu zwykle od {$od} do {$do} czasu lokalnego" . ($przerwa ? ", a potem chodzi do: {$przerwa[3]}." : '.');
+        $ja = "{$imie} jest tu zwykle od {$od} do {$do} czasu lokalnego" . ($przerwa ? ", a potem znika na przerwę — zwykle {$przerwa[3]}." : '.');
         $l[] = ['postac' => $p, 'imie' => $imie, 'od' => $od, 'do' => $do, 'ja' => $ja, 'temat' => 'grafik', 'ty' => $ja,
             'znaczniki' => array_values(array_filter([mb_substr(mb_strtolower((string) $p['imie']), 0, 5), $p['nazwisko'] ? mb_substr(mb_strtolower((string) $p['nazwisko']), 0, 5) : null])),
             'lok' => [$bid, null, null]];
@@ -1170,8 +1178,8 @@ function sl_miejsce_sprawy(PDO $db, array $s): array
 // ---------- geometria planu: swobodny ruch (10 j. = 1 m), drzwi, terminale ----------
 // Rysunek w js/aplikacje/sledztwa.js używa tych samych wymiarów (P, GLEB, KOR, WINDA).
 
-const SLEDZTWO_GLEB = 70;
-const SLEDZTWO_KOR = 36;
+const SLEDZTWO_GLEB = 110;
+const SLEDZTWO_KOR = 44;
 const SLEDZTWO_WINDA = 44;
 const SLEDZTWO_J_NA_M = 10;
 const SLEDZTWO_ZASIEG_TERMINALA = 18;   // droid podłącza się z ok. 1,5 m
@@ -2143,7 +2151,7 @@ function sl_skan(PDO $db, array $s): array
             array_filter($budynki, fn($b) => $b['w_rejonie'] || $b['id'] === $bid
                 || in_array($b['id'], array_column(sl_namiary_lista($db, $s), 'lokalizacja_id'), true)))),
         'poziom_max' => SLEDZTWO_POZIOM_MAX, 'meldunki' => sl_z_lokalnym($db, $s, $q->fetchAll()), 'teraz' => $teraz, 'nakazy' => sl_nakazy($db, $s, $budynki),
-        'namiary' => (sl_namiary_startowe($db, $s) ?? sl_namiary_lista($db, $s)), 'miejsce_sprawy' => sl_miejsce_sprawy($db, $s), 'tropy_ile' => sl_tropy_ile($db, $s)]
+        'namiary' => (sl_namiary_startowe($db, $s) ?? sl_namiary_lista($db, $s)), 'miejsce_sprawy' => sl_miejsce_sprawy($db, $s), 'tropy_ile' => sl_tropy_ile($db, $s), 'figuranci' => array_map(fn($f) => $f['znany'] ? $f : ['id' => $f['id'], 'znany' => false, 'opis' => $f['opis']], sl_figuranci($db, $s))]
         + sl_skan_przedmioty($db, $s, $d);
 }
 
@@ -2850,6 +2858,8 @@ function sl_rozmowa_zakoncz(PDO $db, array $r, string $powod): void
     sl_dziennik($db, (int) $r['sledztwo_id'], 'rozmowa', 'droid',
         'Rozmowa zakończona (' . sl_opis_rozmowcy($r) . ', lokal ' . $r['pokoj'] . '): ' . (int) $q->fetchColumn() . ' wypowiedzi. ' . $powod);
     $db->prepare("UPDATE sledztwo_droid SET stan = 'czeka' WHERE sledztwo_id = ? AND stan = 'rozmowa'")->execute([(int) $r['sledztwo_id']]);
+    // Pamięć NPC (SQL 085): streszczenie znajomości, zdania, które padły, zaufanie.
+    try { sl_npc_zapisz_rozmowe($db, $r); sl_krag_zapamietaj($db, $r); } catch (Throwable $e) { error_log('Pamięć NPC, rozmowa ' . $r['id'] . ': ' . $e->getMessage()); }
 }
 
 function sl_rozmowa_widok(PDO $db, array $r): array
@@ -3007,10 +3017,17 @@ function sl_droid_zastepczo(bool $pierwsza, array $f, string $oznaczenie, string
             . ($polecenie !== '' ? sl_pytanie_operatora($polecenie, $jawna, $f) : "Czy może {$f['pan']} coś do tego dodać?");
     }
     if ($pierwsza) {
-        $t = "Dzień dobry, {$f['wolacz']}. Jestem droid detektywistyczny {$oznaczenie}, operowany przez: {$operator}. "
-            . "Mam prawo zadać {$f['panu']} kilka pytań, ponieważ trwa śledztwo, w które jest {$f['pan']} ewidentnie zaangażowan" . ($f['a'] ?: 'y') . '.';
+        // Powitanie bez stałej formułki: krótkie, za każdym razem inne; o prawie do pytań dopiero, gdy rozmówca się opiera.
+        $t = sl_jeden(["Przepraszam, że przeszkadzam, {$f['wolacz']}. {$oznaczenie}, biuro detektywistyczne.",
+            "Chwileczkę, {$f['wolacz']}. Droid śledczy {$oznaczenie}, z biura.",
+            "Dzień dobry. Nazywam się {$oznaczenie}, pracuję dla biura detektywistycznego. Zajmę {$f['panu']} moment.",
+            "Proszę wybaczyć, {$f['wolacz']}. {$oznaczenie} — prowadzę z operatorem pewną sprawę.",
+            "Dobry wieczór, {$f['wolacz']}. {$oznaczenie}, biuro śledcze. Mam krótką sprawę.",
+            "Przepraszam. Droid {$oznaczenie}; mój operator, {$operator}, prosił, żebym tu popytał."]);
         return $t . ($polecenie !== '' ? ' ' . sl_pytanie_operatora($polecenie, $jawna, $f)
-            : ($kto !== '' ? " Szukam: {$kto}. Kiedy ostatnio widział{$f['a']} {$f['pan']} tę osobę?" : ' Co stało się tutaj ubiegłej nocy?'));
+            : ($kto !== '' ? ' ' . sl_jeden(["Czy zna {$f['pan']} osobę o nazwisku {$kto}?", "Szukam kogoś: {$kto}. Mówi to {$f['panu']} coś?",
+                "Chodzi o {$kto}. Kiedy ostatnio widział{$f['a']} {$f['pan']} tę osobę?", "Interesuje mnie {$kto}. Bywa tu?"])
+                : ' ' . sl_jeden(['Co się tu działo w ostatnich dniach?', "Czy coś niepokojącego zwróciło ostatnio {$f['pana']} uwagę?"])));
     }
     if ($polecenie !== '') return sl_pytanie_operatora($polecenie, $jawna, $f);
     $oOsobie = $kto === '' ? [] : ["Czy zna {$f['pan']} kogoś takiego jak {$kto}?", "Kiedy ostatnio widział{$f['a']} {$f['pan']} {$kto}?",
@@ -3789,6 +3806,8 @@ function sl_npc_dane(PDO $db, array $s, array $p, array $pule, array $r, ?array 
         'metryka' => "- Imię i nazwisko: {$pelne}\n- Gatunek: {$gatunek}", 'znajomosc' => 'ZNAJOMOŚĆ Z OSOBĄ ZE SPRAWY: patrz „CO WIESZ O SPRAWIE”.', 'pelne_imie' => $pelne];
     $pelne = $mp['pelne_imie'];
     if (!$kod && $m) $miejsce['nazwa'] = $m['miejsce'];
+    // Krąg sprawy (SQL 085): zdania wiedzy z chęcią 1–3 dochodzą do „CO WIESZ O SPRAWIE”.
+    $kragW = array_map(fn($f) => '- ' . $f['ty'], sl_krag_fakty($db, (int) $s['id'], (int) ($p['id'] ?? 0), ($p['plec'] ?? 'm') === 'k' ? 'k' : 'm'));
     return [
         'swiat' => ['planeta' => 'Nar Shaddaa'],
         'scena' => ['opis' => sl_scena($db, $s, $pule, sl_plan_rozmowy($db, $s, $pule, $r), $m, (string) $r['pokoj'])],
@@ -3798,10 +3817,45 @@ function sl_npc_dane(PDO $db, array $s, array $p, array $pule, array $r, ?array 
             'wiek' => $p['wiek'] !== null ? (string) $p['wiek'] : 'nieznany', 'archetyp' => $archetyp,
             'charakter' => $ch['cecha'] ?: 'zwyczajny', 'nawyk' => $ch['nawyk'] ?: 'brak szczególnych nawyków', 'mowa' => $ch['mowa'] ?: 'zwyczajnie',
             'historia' => $p['historia'] ?: "Jesteś {$archetyp} na Nar Shaddaa. W sprawie jesteś: {$rola}.",
-            'wiedza' => $p['wiedza'] ?: implode("\n", $wiedza), 'nastawienie' => SLEDZTWO_NASTAWIENIE[$r['nastroj']] ?? 'obojętne'],
+            'wiedza' => implode("\n", array_merge([$p['wiedza'] ?: implode("\n", $wiedza)], $kragW)), 'nastawienie' => SLEDZTWO_NASTAWIENIE[$r['nastroj']] ?? 'obojętne'],
         'miejsce' => $miejsce,
         'faza' => ['zachowanie' => implode("\n", $zachowanie)],
     ];
+}
+
+// Schemat rozmowy (PROJEKT.md, „Schemat rozmowy”): etap tury i cel rozmówcy do szablonu npc_wypowiedz (SQL 087).
+// Etapy: zaczepka (droid przerywa, NPC chce wiedzieć kto i po co), wybadanie (ocenia droida, warunki, najwyżej
+// jedna rzecz), rozmowa (jedna nowa informacja z kontekstem), zmęczenie (krócej, szuka wyjścia). Cierpliwość zależy
+// od chęci do rozmowy, nastroju i liczby wcześniejszych wizyt.
+function sl_etap_rozmowy(int $pytan, string $nastroj, ?array $m, int $wizyt, bool $vip, bool $test): array
+{
+    $plec = ($m['plec'] ?? 'm') === 'k' ? 'k' : 'm';
+    $chec = (string) ($m['chce_mowic'] ?? 'niechetnie');
+    $cel = $vip ? 'Zgłosił{eś|aś} tę sprawę i chcesz, żeby droid ją rozwiązał. Mówisz sam z siebie, ale po ludzku: po kolei, jak sobie przypominasz, z emocjami, czasem się poprawiasz.'
+        : match ($chec) {
+            'chetnie' => 'Martwisz się albo zwyczajnie jesteś ciekaw{y|a}, co się stało. Pogadasz chętnie, ale nie wykładasz wszystkiego naraz; sam też dopytujesz droida, o co chodzi i co się stało.',
+            'nie' => 'Chcesz, żeby droid sobie poszedł i żeby nikt nie widział, że z nim gadasz. Zbywasz, kpisz, zmieniasz temat; coś mówisz tylko przyparty albo gdy to ci się opłaci.',
+            default => 'Chcesz mieć spokój i nie podpaść nikomu. Mówisz, gdy coś z tego masz: zapewnienie dyskrecji, parę kredytów, przysługę — możesz o to zapytać wprost. Ostrożnie ważysz słowa.',
+        };
+    if ($nastroj === 'przestraszony') $cel .= ' Boisz się: kogoś z tej sprawy albo tego, kto może patrzeć. Rozglądasz się, mówisz ciszej i urywasz.';
+    // Cierpliwość: ile pytań zniesie, zanim zacznie kończyć.
+    $cierpliwosc = ['chetnie' => 8, 'niechetnie' => 6, 'nie' => 3][$chec] ?? 5;
+    if ($nastroj === 'wrogi') $cierpliwosc -= 2;
+    if ($nastroj === 'uprzejmy') $cierpliwosc += 2;
+    $cierpliwosc -= min(2, $wizyt);
+    $cierpliwosc = max(2, $cierpliwosc);
+    $etap = match (true) {
+        $test => 'PRZEŁOM: droid właśnie cię przycisnął albo przekonał (wynik niżej, w „JAK SIĘ ZACHOWUJESZ”). Reagujesz na to całym sobą; jeśli ustępujesz, mówisz to, co wymusił, własnymi słowami i z emocją.',
+        $vip && $pytan === 0 => 'POCZĄTEK: czekał{eś|aś} na droida. Witasz go po swojemu (ulga, zniecierpliwienie) i od razu zaczynasz opowiadać: kogo dotyczy sprawa i co się stało — 2–4 zdania, bez wyliczania.',
+        $pytan === 0 && $wizyt > 0 => 'POWRÓT: ten droid już tu był. Reagujesz na to (zmęczenie, podejrzliwość, czasem ulga) i dopiero potem słuchasz pytania. Nowych rzeczy o sprawie mówisz jeszcze mniej chętnie niż ostatnio.',
+        $pytan === 0 => 'POCZĄTEK: droid właśnie cię zaczepił i przerwał ci to, co robisz. Reagujesz jak człowiek: zdziwienie, irytacja, ciekawość albo ostrożność. Zwykle najpierw chcesz wiedzieć, kto pyta i po co. Tego, co wiesz o sprawie, jeszcze nie wykładasz — najwyżej rzucasz coś ogólnego.',
+        $pytan <= 2 => 'WYBADANIE: oceniasz droida i to, ile cię ta rozmowa może kosztować. Odpowiadasz, ale o sprawie zdradzasz najwyżej jedną rzecz; reszta to twoje komentarze, pytania zwrotne albo warunki.',
+        $pytan >= $cierpliwosc + 2 => 'KONIEC CIERPLIWOŚCI: masz dość. Ucinasz krótko i kończysz rozmowę (konczy_rozmowe = true), chyba że droid właśnie zaproponował coś, na czym ci zależy.',
+        $pytan >= $cierpliwosc => 'ZMĘCZENIE: rozmowa się przeciąga. Odpowiadasz krócej, wracasz myślami do swoich spraw i dajesz do zrozumienia, że czas kończyć.',
+        default => 'ROZMOWA: odpowiadasz na to, o co pyta droid. Najwyżej jedna nowa informacja w wypowiedzi, wpleciona w zdanie: skąd to wiesz, co o tym myślisz, jak się z tym czujesz. Możesz zboczyć z tematu albo wtrącić coś o sobie.',
+    };
+    if ($nastroj === 'wrogi' && !$test) $etap .= ' Jesteś teraz wrogo nastawion{y|a}: krótko, z przytykiem.';
+    return ['etap' => sl_rodzaj($etap, $plec), 'cel' => sl_rodzaj($cel, $plec)];
 }
 
 // Odprawa VIP-a bez AI (gdy łącze z modułem językowym nie działa): pierwsza odpowiedź streszcza zgłoszenie.
@@ -3894,6 +3948,13 @@ const SLEDZTWO_PODEJSCIA_ROZMOWY = [
         'droid ma dowód i to cię przyparło do muru: tłumaczysz się i zdradzasz jeden konkretny fakt z tego, co wiesz o osobie ze sprawy',
         'dowód cię nie rusza: wyśmiewasz go albo mówisz, że to bzdura',
         ['To nic nie dowodzi.', 'Ktoś ci naopowiadał bzdur.', 'I co z tego?']],
+    'szantaz' => ['prezencja', 'zastraszanie', 'wola', 'dyscyplina', 'Szantaż (występek z monitoringu)',
+        'pokaż rozmówcy, że droid ma nagranie jego występku (podane niżej) i przemilczy je w raporcie tylko wtedy, gdy rozmówca powie wszystko, co wie — spokojnie, bez wulgaryzmów',
+        'Mam nagranie z monitoringu. Mogę je pominąć w raporcie — jeśli powie Pan wszystko, co wie.',
+        'przestraszony', 'wrogi',
+        'droid ma nagranie twojego występku i może cię wydać: łamiesz się i mówisz wszystko, co wiesz o osobie ze sprawy, także to, co dotąd ukrywałeś',
+        'nie dajesz się zastraszyć',
+        ['Nic mi nie udowodnisz.', 'Nagrania można podrobić.', 'Idź z tym do kogo chcesz.']],
     'autorytet' => ['prezencja', 'przywodztwo', 'wola', 'dyscyplina', 'Autorytet (Przywództwo)',
         'powołaj się na autorytet biura i procedurę śledczą: urzędowo, stanowczo, ale grzecznie wezwij do współpracy',
         'W imieniu biura detektywistycznego wzywam do współpracy. To standardowa procedura — proszę odpowiedzieć na pytanie.',
@@ -3930,8 +3991,15 @@ function sl_fakty_rozmowcy(PDO $db, array $s, array $pule, array $r, ?array $m, 
         ? array_values(array_filter(sl_grafiki_budynku($db, $s, $pule, $r['lokalizacja_id'] !== null ? (int) $r['lokalizacja_id'] : null),
             fn($g) => (int) $g['postac']['id'] !== (int) ($m['postac_id'] ?? 0))) : [];
     [$a, , $fakty] = sl_fakty_o_osobie($db, $s, $pule);
-    if (!$a || (int) ($m['postac_id'] ?? 0) === (int) $a['id']) return $grafiki;
     $plec = $m['plec'] === 'k' ? 'k' : 'm';
+    // Osoba z kręgu sprawy (12 osób, SQL 085): jej wiedza to zdania z npc_wiedza, z chęcią 1–3 (3 = ukrywa).
+    $krag = sl_krag_fakty($db, (int) $s['id'], (int) ($m['postac_id'] ?? 0), $plec);
+    if ($krag) {
+        $l = array_merge($grafiki, $krag);
+        foreach (sl_widzial($db, $s, $m, $r) as $w) $l[] = ['ja' => sl_rodzaj($w['ja'], $plec)] + $w;
+        return $zTajnymi ? $l : array_values(array_filter($l, fn($f) => empty($f['tajne'])));
+    }
+    if (!$a || (int) ($m['postac_id'] ?? 0) === (int) $a['id']) return $grafiki;
     $l = $grafiki;
     foreach (sl_widzial($db, $s, $m, $r) as $w) $l[] = ['ja' => sl_rodzaj($w['ja'], $plec)] + $w;
     for ($i = 1; $i <= min(3, (int) $m['znajomosc_poziom']); $i++) foreach ($fakty[$i] as $f) $l[] = ['ja' => sl_rodzaj($f['ja'], $plec)] + $f;
@@ -4396,7 +4464,7 @@ function sl_analiza_wypowiedzi(PDO $db, array $s, array $pule, array $r, ?array 
     }
     $wiar = $tropy ? (['chetnie' => 'wysoka', 'niechetnie' => 'średnia', 'nie' => 'niska'][$m['chce_mowic'] ?? 'niechetnie'] ?? 'średnia') : '—';
     $wniosek = $tropy ? 'Ustalenia zapisane w notatniku.'
-        : (str_starts_with($szczerosc, 'unika') ? 'Warto spróbować podejścia (groźba, negocjacje, konfrontacja) albo nasłuchu.'
+        : (str_starts_with($szczerosc, 'unika') ? 'Warto spróbować podejścia (groźba, negocjacje, konfrontacja, szantaż nagraniem z monitoringu) albo nasłuchu.'
             : ($namiary || $odsyla ? 'Sprawdzić wskazane miejsce lub osobę.' : ($konczy ? 'Rozmowa zamknięta — spróbować z kimś innym.' : 'Zadać pytanie o konkret: kiedy, gdzie, z kim.')));
     return ['postawa' => $postawa, 'sens' => $sens, 'ustalenia' => $tropy, 'miejsca' => $namiary, 'szczerosc' => $szczerosc,
         'wiarygodnosc' => $wiar, 'wniosek' => $wniosek];
@@ -4519,6 +4587,12 @@ function sl_rozmowa_tura(PDO $db, array $s, array $u, int $rid, string $poleceni
             $plus = min(2, (int) $q->fetchColumn());
             // Konfrontacja: treść tropu idzie do wypowiedzi droida; wiarygodny trop (≥ 70%) — jedna kość trudności mniej.
             $dowod = null;
+            // Szantaż: nagranie występku tej osoby z analizy monitoringu łamie ją od razu (jak triumf), bez testu.
+            if ($podejscie === 'szantaz') {
+                $dowodS = sl_mon_dowod($db, (int) $s['id'], $tropId, (int) ($metryka['postac_id'] ?? 0));
+                if (!$dowodS) throw new SledztwoBlad('Do szantażu wybierz z notatnika występek tej osoby z analizy monitoringu.');
+                $polecenie = trim($polecenie . ' Monitoring obiektu: „' . mb_substr((string) $dowodS['tresc'], 0, 400) . '”. Mogę to przemilczeć w raporcie, jeśli powie Pan wszystko.');
+            }
             if ($podejscie === 'konfrontacja') {
                 try {
                     $q = $db->prepare('SELECT tresc, wiarygodnosc FROM sledztwo_tropy WHERE id = ? AND sledztwo_id = ?');
@@ -4533,6 +4607,7 @@ function sl_rozmowa_tura(PDO $db, array $s, array $u, int $rid, string $poleceni
             $test = sl_test_eote((int) ($dk['cechy'][$pd[0]] ?? 1), (int) (((array) ($dk['umiejetnosci'] ?? []))[$pd[1]]['ranga'] ?? 0),
                 (int) ($nk['cechy'][$pd[2]] ?? 2), (int) (((array) ($nk['umiejetnosci'] ?? []))[$pd[3]]['ranga'] ?? 0),
                 max(0, $plus - ($dowod && (int) $dowod['wiarygodnosc'] >= 70 ? 1 : 0)));
+            if ($podejscie === 'szantaz') $test = ['udana' => true, 'triumf' => true, 'rozpacz' => false, 'sukcesy' => 3, 'przewagi' => 0, 'pula' => 'nagranie z monitoringu'];
             sl_wpis($db, $rid, 'system', "Test: {$pd[4]} — " . ($test['udana'] ? 'UDANY' : 'NIEUDANY') . " ({$test['pula']}"
                 . ($plus ? ", +{$plus} za wcześniejsze próby" : '') . "; sukcesy netto {$test['sukcesy']}, przewagi {$test['przewagi']}"
                 . ($test['triumf'] ? ', TRIUMF' : '') . ($test['rozpacz'] ? ', ROZPACZ' : '') . ').');
@@ -4610,7 +4685,13 @@ function sl_rozmowa_tura(PDO $db, array $s, array $u, int $rid, string $poleceni
                     ? implode("\n", array_map(fn($w) => ($w['kto'] === 'droid' ? "Droid {$oznaczenie}: " : "Ty ({$imie}): ") . $w['tresc'], $ostatnie))
                     : '(to początek rozmowy)',
                     'unikaj' => $unikaj];
+                $vipS = sl_start($db, $s)[1] ?? null;
+                $et = sl_etap_rozmowy($pytan, $nastroj, $metryka, (int) $pamiec['ile'],
+                    $vipS && $postac && (int) $vipS['id'] === (int) $postac['id'], (bool) $test);
+                $dane['rozmowa']['etap'] = $et['etap'];
+                $dane['npc']['cel'] = $et['cel'];
                 if ($pamiec['ile']) $dane['faza']['zachowanie'] .= "\n" . $pamiec['tekst'];
+                if (($pk = sl_krag_pamiec_tekst($db, $r)) !== '') $dane['faza']['zachowanie'] .= "\n" . $pk;
                 if ($plotki['ile']) $dane['faza']['zachowanie'] .= "\n" . $plotki['tekst'];
                 if ($slyszal) $dane['faza']['zachowanie'] .= "\n- " . sl_rodzaj('Przed chwilą stał{eś|aś} obok i słyszał{eś|aś}', (string) ($o['plec'] ?? 'm')) . ", jak ten droid przedstawiał się i wypytywał kogoś ({$slyszal}) o sprawę: {$zgloszenie}. Wiesz już, czego chce.";
                 if ($test) {
@@ -4721,7 +4802,7 @@ function sl_rozmowy_dostepne(PDO $db): void
 
 function obsluz_sledztwa(string $akcja, bool $post): void
 {
-    $akcje = ['sledztwo_moje', 'sledztwo_skan', 'sledztwo_idz', 'sledztwo_rozmowa', 'sledztwo_rozmowa_start', 'sledztwo_rozmowa_tura',
+    $akcje = ['sledztwo_moje', 'sledztwo_skan', 'sledztwo_monitoring', 'sledztwo_nasluch', 'sledztwo_notatnik', 'sledztwo_odprawa', 'sledztwo_powiaz', 'sledztwo_rejon', 'sledztwo_rozwiaz', 'sledztwo_trop', 'sledztwo_idz', 'sledztwo_rozmowa', 'sledztwo_rozmowa_start', 'sledztwo_rozmowa_tura',
         'sledztwo_rozmowa_koniec', 'sledztwo_porzuc', 'sledztwo_przeszukaj', 'sledztwo_zabierz', 'sledztwo_zlam', 'sledztwo_komputer', 'sledztwo_dekoduj', 'sledztwo_straz', 'sledztwo_nakaz_wniosek', 'mg_sledztwo_nakazy', 'mg_sledztwo_nakaz_decyzja', 'sledztwo_nowe', 'mg_sledztwa', 'mg_sledztwo_podglad', 'mg_detektywi', 'mg_detektyw_ustaw'];
     if (!in_array($akcja, $akcje, true)) return;
     $u = wymagaj_logowania();
@@ -4894,6 +4975,14 @@ function obsluz_sledztwa(string $akcja, bool $post): void
                 odpowiedz(sl_rejon($db, $s));
 
             // Notatnik (migracja 094): tropy, powiązania, formularz rozwiązania; oznaczenia i notatki; powiązania; rozwiązanie.
+            case 'sledztwo_monitoring':
+                // Analiza monitoringu obiektu: {poziom: 1–3} zaczyna, puste wejście zwraca stan i raport (api/sledztwa_monitoring.php).
+                if (!$post) blad('Zła metoda.', 405);
+                if (!sl_detektyw($db, (string) $u['login'])) blad('Brak uprawnień.', 403);
+                $s = sl_biezace($db, (string) $u['login']);
+                if (!$s) blad('Brak otwartej sprawy.');
+                $w = wejscie();
+                odpowiedz(['ok' => true] + sl_monitoring($db, $s, (int) ($w['poziom'] ?? 0)));
             case 'sledztwo_notatnik':
             case 'sledztwo_trop':
             case 'sledztwo_powiaz':

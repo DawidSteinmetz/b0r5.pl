@@ -1,6 +1,6 @@
 """Rozstawienie uzbrojenia i urządzeń na kadłubie (punkty), z rysunku ISD od użytkownika (25.11.2026, poprawione
-stanowiska 4.12.2026 — kropki na rysunku 584 × 1047 jak assets/sylwetki/isd_i.png): turbolasery (8 dużych, 4 na burtę
-przy nadbudówce), 60 szybkich działek obrony punktowej równomiernie wzdłuż obu burt, 2 baterie jonowe przed mostkiem,
+stanowiska 4.12.2026, działka i jony z rysunku 12.12.2026): turbolasery (8 dużych, 4 na burtę przy nadbudówce), 60 szybkich
+działek obrony punktowej na grzbiecie, od spodu i w rowach burt, 2 baterie jonowe przed mostkiem,
 2 generatory osłon (kopuły), radar i sensory (2: śródokręcie i wieża mostka), 3 silniki główne. MC80 — propozycja (M5).
 
 Współrzędne jak sylwetka w konsolach: długość okrętu = 1, dziób w (0, −0,5), x > 0 — prawa burta. Łuk ostrzału:
@@ -33,13 +33,13 @@ def _krawedz(od, do, n, start_nr, rodzaj, zasieg, theta, hz, strona):
 # nr, rodzaj, x, y, luk_srodek_deg, luk_pol_deg, zasieg_km, theta_mrad, hz
 def _isd():
     p = []
-    # turbolasery (duże czerwone): 4 na burtę wzdłuż nadbudówki, od rufy; wieże na grzbiecie — łuk ±100° wokół trawersu
+    # turbolasery (duże czerwone): 4 na burtę wzdłuż nadbudówki, od rufy; łuk ±115° wokół 55° od dziobu (jak SQL 047)
     for i, y in enumerate([0.3154, 0.2773, 0.2389, 0.2011]):
-        p.append((1 + i, 'turbolaser', -0.1458, y, -90.0, 100.0, 40.0, 5.0, 3600))
-        p.append((5 + i, 'turbolaser', 0.1458, y, 90.0, 100.0, 40.0, 5.0, 3600))
+        p.append((1 + i, 'turbolaser', -0.1458, y, -55.0, 115.0, 40.0, 5.0, 3600))
+        p.append((5 + i, 'turbolaser', 0.1458, y, 55.0, 115.0, 40.0, 5.0, 3600))
     # baterie jonowe (na rysunku jasnoniebieskie) przed mostkiem — wieże, pełny obrót
-    p.append((9, 'jon', -0.0161, 0.1652, 0.0, 180.0, 20.0, 6.0, 1800))
-    p.append((10, 'jon', 0.0161, 0.1652, 0.0, 180.0, 20.0, 6.0, 1800))
+    p.append((9, 'jon', -0.0386, 0.1369, 0.0, 180.0, 20.0, 6.0, 1800))
+    p.append((10, 'jon', 0.0386, 0.1369, 0.0, 180.0, 20.0, 6.0, 1800))
     # generatory osłon (na rysunku granatowe, kopuły na wieży), radar i sensory (bordowe), silniki (żółte, rufa)
     p.append((11, 'oslona', -0.0644, 0.3863, 0.0, 0.0, 0.0, 0.0, 0))
     p.append((12, 'oslona', 0.0644, 0.3863, 0.0, 0.0, 0.0, 0.0, 0))
@@ -47,8 +47,7 @@ def _isd():
     for i, (x, y) in enumerate([(-0.1307, 0.476), (0.0, 0.4804), (0.1308, 0.476)]):
         p.append((14 + i, 'silnik', x, y, 180.0, 0.0, 0.0, 0.0, 0))
     p.append((17, 'sensory', 0.0, -0.0088, 0.0, 0.0, 0.0, 0.0, 0))
-    # obrona punktowa (czerwona linia): 60 działek, po 30 na burtach klina od dziobu do narożników rufy — na krawędzi
-    # zmierzonej na isd_i.png (5.12.2026; równo po wysokości, narożniki y 968 / 965 px), łuk ±90° od normalnej burty
+    # obrona punktowa: 60 działek, po 30 na stronę okrętu, łuk ±90° od normalnej burty
     for i, (x, y) in enumerate(_PD_ISD_L):
         p.append((101 + i, 'pd', x, y, -73.3, 90.0, 5.0, 8.0, 1500))
     for i, (x, y) in enumerate(_PD_ISD_P):
@@ -56,21 +55,23 @@ def _isd():
     return p
 
 
-# Działka obrony punktowej ISD na burtach: obrys kadłuba z rysunku 584 × 1047 (mediana ±7 wierszy, 2 px do środka linii
-# obrysu), x = (px − 292) / 1047, y = (py − 523,5) / 1047. Burta nie jest idealnie prosta (uskoki do ±13 px).
+# 60 działek obrony punktowej ISD (żółte wieże na rysunku użytkownika z 12.12.2026): 32 na grzbiecie, 12 od spodu, po 8 w rowie
+# każdej burty. Wiersz = piątka pulpitu (LP1–LP6, PP1–PP6), od dziobu do rufy; cztery wieże na osi po dwie na stronę.
 _PD_ISD_L = [
-    (-0.0057, -0.4847), (-0.0143, -0.4542), (-0.0239, -0.4226), (-0.0363, -0.3921), (-0.0411, -0.3615), (-0.0506, -0.3309),
-    (-0.0602, -0.2994), (-0.0697, -0.2689), (-0.0764, -0.2383), (-0.0802, -0.2068), (-0.0917, -0.1762), (-0.0993, -0.1457),
-    (-0.1079, -0.1151), (-0.1184, -0.0836), (-0.1356, -0.053), (-0.1433, -0.0224), (-0.15, 0.0081), (-0.1605, 0.0396),
-    (-0.1643, 0.0702), (-0.1815, 0.1008), (-0.1882, 0.1313), (-0.1977, 0.1628), (-0.2073, 0.1934), (-0.213, 0.224),
-    (-0.2225, 0.2555), (-0.2292, 0.2861), (-0.2397, 0.3166), (-0.2512, 0.3472), (-0.2627, 0.3787), (-0.2674, 0.4093),
+    (-0.0059, -0.4928), (-0.0287, -0.4348), (-0.0393, -0.3954), (-0.0683, -0.2966), (-0.0626, -0.2643),
+    (-0.001, -0.2549), (-0.0224, -0.1677), (-0.0926, -0.1562), (-0.0972, -0.1415), (-0.1015, -0.1082),
+    (-0.0754, -0.0783), (-0.0856, -0.0118), (-0.0527, 0.0357), (-0.1518, 0.0551), (-0.0837, 0.0935),
+    (-0.001, 0.1292), (-0.0841, 0.1329), (-0.1987, 0.1405), (-0.2038, 0.1597), (-0.0601, 0.17),
+    (-0.1003, 0.1732), (-0.1004, 0.217), (-0.2266, 0.2351), (-0.1015, 0.2623), (-0.1822, 0.2709),
+    (-0.0827, 0.2964), (-0.2562, 0.35), (-0.1167, 0.3871), (-0.1171, 0.3893), (-0.0136, 0.3987),
 ]
 _PD_ISD_P = [
-    (0.0057, -0.4847), (0.0143, -0.4542), (0.0239, -0.4236), (0.0363, -0.3921), (0.042, -0.3615), (0.0516, -0.3309),
-    (0.0592, -0.3004), (0.0697, -0.2698), (0.0764, -0.2393), (0.0812, -0.2077), (0.0888, -0.1772), (0.0993, -0.1466),
-    (0.107, -0.116), (0.1146, -0.0855), (0.1347, -0.0549), (0.1433, -0.0234), (0.15, 0.0072), (0.1605, 0.0377),
-    (0.1652, 0.0683), (0.1805, 0.0989), (0.1882, 0.1294), (0.1977, 0.1609), (0.2063, 0.1915), (0.2139, 0.2221),
-    (0.2225, 0.2526), (0.2292, 0.2832), (0.2388, 0.3138), (0.2493, 0.3453), (0.2627, 0.3758), (0.2674, 0.4064),
+    (0.0059, -0.4928), (0.0287, -0.4348), (0.0393, -0.3954), (0.0683, -0.2966), (0.0626, -0.2643),
+    (0.0224, -0.1677), (0.0926, -0.1562), (0.0972, -0.1415), (0.1015, -0.1082), (0.0754, -0.0783),
+    (0.0856, -0.0118), (0.001, 0.0182), (0.0527, 0.0357), (0.1518, 0.0551), (0.0837, 0.0935),
+    (0.0841, 0.1329), (0.1987, 0.1405), (0.2038, 0.1597), (0.0601, 0.17), (0.1003, 0.1732),
+    (0.001, 0.212), (0.1004, 0.217), (0.2266, 0.2351), (0.1015, 0.2623), (0.1822, 0.2709),
+    (0.0827, 0.2964), (0.2562, 0.35), (0.1167, 0.3871), (0.1171, 0.3893), (0.0136, 0.3987),
 ]
 
 

@@ -15,8 +15,16 @@ import { api } from '../js/rdzen/api.js';
 
 const RODZAJE = {
   ceny: 'Ceny (giełda i handel)',
+  gospodarka: 'Gospodarka planety (rynek, zakłady)',
   holonet: 'Komunikat w Holonecie',
   kanal: 'Wiadomość w kanale szyfrowanym',
+};
+
+// Skutek „gospodarka” (api/gosp_wydarzenia.php): co się zmienia o podany procent.
+const GOSPODARKA = {
+  cena: 'ceny na planecie', popyt: 'zużycie towarów', podaz: 'produkcja planety (NPC)', chlonnosc: 'ile rynek kupi na dobę',
+  wydobycie: 'wydobycie w kopalniach graczy', produkcja: 'praca hut i fabryk graczy', energia_moc: 'moc elektrowni',
+  energia_paliwo: 'dowóz paliwa do elektrowni', koszty: 'koszty zakładów graczy',
 };
 
 const msg = (t, rodzaj = 'blad') => h('div.msg.' + rodzaj, t);
@@ -52,6 +60,23 @@ const SZABLONY = {
       { rodzaj_skutku: 'holonet', kiedy: 'start', tytul: 'Ceny paliwa biją rekordy', zrodlo: 'Kurier Giełdowy CDEX', tresc: 'Przerwy w dostawach coaxium i tibanny windują ceny paliwa w całej galaktyce.' },
     ],
   },
+  strajk: {
+    nazwa: 'Strajk na {p}', dni: 5,
+    skutki: [
+      { rodzaj_skutku: 'gospodarka', planeta: '{p}', rodzaj: 'wydobycie', zmiana: -50 },
+      { rodzaj_skutku: 'gospodarka', planeta: '{p}', rodzaj: 'produkcja', zmiana: -50 },
+      { rodzaj_skutku: 'gospodarka', planeta: '{p}', rodzaj: 'podaz', zmiana: -20 },
+      { rodzaj_skutku: 'holonet', kiedy: 'start', tytul: 'Załogi na {p} przerwały pracę', zrodlo: 'Serwis Gildii Górniczej', tresc: 'Kopalnie i zakłady w systemie {p} pracują na pół gwizdka. Rozmowy z zarządami trwają.' },
+    ],
+  },
+  energia: {
+    nazwa: 'Kryzys energetyczny na {p}', dni: 60,
+    skutki: [
+      { rodzaj_skutku: 'gospodarka', planeta: '{p}', rodzaj: 'energia_paliwo', zmiana: -60 },
+      { rodzaj_skutku: 'gospodarka', planeta: '{p}', kategoria: 'paliwo', rodzaj: 'cena', zmiana: 25, narastanie: 10 },
+      { rodzaj_skutku: 'holonet', kiedy: 'start', tytul: 'Elektrownie na {p} tracą dostawy', zrodlo: 'Imperialne Biuro Informacji', tresc: 'Dowóz paliwa do elektrowni systemu {p} jest ograniczony. W pierwszej kolejności prąd dostają instalacje Imperium i szpitale.' },
+    ],
+  },
   embargo: {
     nazwa: 'Embargo handlowe na {p}', dni: 30,
     skutki: [
@@ -80,7 +105,7 @@ const SZABLONY = {
     skutki: [{ rodzaj_skutku: 'ceny', rodzaj: 'spolka', kategoria: 'stocznie', zmiana: 30, narastanie: 14 }],
   },
 };
-const NAZWY_SZABLONOW = { '': 'Puste wydarzenie', blokada: 'Blokada planetarna', zloza: 'Odkrycie złóż', paliwo: 'Kryzys paliwowy', embargo: 'Embargo handlowe', panika: 'Panika na rynkach', epidemia: 'Epidemia', hossa: 'Hossa w stoczniach' };
+const NAZWY_SZABLONOW = { '': 'Puste wydarzenie', blokada: 'Blokada planetarna', zloza: 'Odkrycie złóż', paliwo: 'Kryzys paliwowy', strajk: 'Strajk', energia: 'Kryzys energetyczny', embargo: 'Embargo handlowe', panika: 'Panika na rynkach', epidemia: 'Epidemia', hossa: 'Hossa w stoczniach' };
 
 function zSzablonu(klucz, planeta, kanal) {
   const s = SZABLONY[klucz];
@@ -98,6 +123,10 @@ function opisSkutku(s, kanaly) {
   if (s.rodzaj_skutku === 'ceny') {
     const zakres = [s.planeta, { towar: 'towary', spolka: 'spółki' }[s.rodzaj], s.kategoria, s.cel].filter(Boolean).join(', ') || 'wszystko';
     return `Ceny ${s.zmiana > 0 ? '+' : ''}${s.zmiana}% (${zakres})${s.narastanie ? `, w ${s.narastanie} dni` : ''}${s.niepewnosc && s.niepewnosc !== 1 ? `, wahania ×${s.niepewnosc}` : ''}`;
+  }
+  if (s.rodzaj_skutku === 'gospodarka') {
+    const zakres = [s.planeta, s.kategoria, s.cel].filter(Boolean).join(', ') || 'wszędzie';
+    return `${GOSPODARKA[s.rodzaj] || s.rodzaj}: ${s.zmiana > 0 ? '+' : ''}${s.zmiana}% (${zakres})${s.narastanie ? `, w ${s.narastanie} dni` : ''}`;
   }
   const kiedy = s.kiedy === 'koniec' ? 'na koniec' : 'na start';
   if (s.rodzaj_skutku === 'holonet') return `Holonet ${kiedy}: „${s.tytul}”`;
@@ -147,6 +176,13 @@ export async function panelWydarzen(kontener, opcje = {}) {
                 opcje.poZapisie?.();
               }, '.zly'))))))
         : h('p.slaby', 'Brak wydarzeń.'));
+    const losowe = !opcje.rodzaje && dane.losowe?.length ? dane.losowe : null;
+    if (losowe) karta.append(h('details', h('summary', `Wydarzenia losowe, które trwają teraz (${losowe.length})`),
+      h('p.slaby', 'Powstają same co tydzień świata. Odwołane przestaje działać od razu.'),
+      h('div.przewijana', h('table', h('tr', h('th', 'Planeta'), h('th', 'Wydarzenie'), h('th', 'Skutki'), h('th', '')),
+        losowe.map((w) => h('tr', h('td', w.planeta), h('td', w.nazwa),
+          h('td', Object.entries(w.skutki).map(([k, z]) => h('div.slaby', `${GOSPODARKA[k] || k}: ${z > 0 ? '+' : ''}${Math.round(z * 100)}%`))),
+          h('td', btn('Odwołaj', () => zapisz({ id: w.id, nazwa: `Odwołane: ${w.nazwa}, ${w.planeta}`, od: dzis(), do: '', wlaczone: false, skutki: [] })))))))));
   }
 
   async function zapisz(w) {
@@ -198,6 +234,15 @@ export async function panelWydarzen(kontener, opcje = {}) {
             pole('Zmiana ceny (%)', poleSkutku(s, 'zmiana', h('input', { type: 'number', step: 1 }))),
             pole('Narastanie (dni)', poleSkutku(s, 'narastanie', h('input', { type: 'number', min: 0, step: 1 }))),
             pole('Mnożnik wahań', poleSkutku(s, 'niepewnosc', h('input', { type: 'number', min: 0.2, max: 5, step: 0.1 }))));
+        } else if (s.rodzaj_skutku === 'gospodarka') {
+          s.zmiana ??= 0; s.narastanie ??= 0; s.rodzaj ||= 'popyt';
+          pola = h('div.siatka',
+            pole('Co się zmienia', poleSkutku(s, 'rodzaj', h('select', Object.entries(GOSPODARKA).map(([k, n]) => h('option', { value: k }, n))))),
+            pole('Planeta (puste = wszędzie)', poleSkutku(s, 'planeta', h('input', { list: 'wyd-planety' }))),
+            pole('Towar', poleSkutku(s, 'cel', h('select', h('option', { value: '' }, 'wszystkie'), (dane.gosp_towary || []).map((t) => h('option', { value: t.kod }, t.nazwa))))),
+            pole('Kategoria towarów', poleSkutku(s, 'kategoria', h('select', h('option', { value: '' }, 'wszystkie'), [...new Set((dane.gosp_towary || []).map((t) => t.kategoria))].sort().map((k) => h('option', { value: k }, k))))),
+            pole('Zmiana (%)', poleSkutku(s, 'zmiana', h('input', { type: 'number', min: -95, max: 300, step: 1 }))),
+            pole('Narastanie (dni)', poleSkutku(s, 'narastanie', h('input', { type: 'number', min: 0, step: 1 }))));
         } else if (s.rodzaj_skutku === 'holonet') {
           pola = h('div', h('div.siatka', pole('Kiedy', kiedy()), pole('Tytuł', poleSkutku(s, 'tytul', h('input'))), pole('Źródło', poleSkutku(s, 'zrodlo', h('input')))),
             pole('Treść', poleSkutku(s, 'tresc', h('textarea', { style: 'min-height:80px;font-family:inherit' }))));
@@ -224,7 +269,7 @@ export async function panelWydarzen(kontener, opcje = {}) {
         h('label', { style: 'display:flex;gap:8px;align-items:center' }, f.wlaczone, 'Włączone')),
       skutkiEl,
       h('div.rzad', { style: 'margin-bottom:14px' }, rodzaje.map((r) => btn('+ ' + RODZAJE[r], () => {
-        w.skutki.push(r === 'ceny' ? { rodzaj_skutku: 'ceny', zmiana: 10, narastanie: 3, niepewnosc: 1 } : { rodzaj_skutku: r, kiedy: 'start', kanal: dane.kanaly[0]?.id || '' });
+        w.skutki.push(r === 'ceny' ? { rodzaj_skutku: 'ceny', zmiana: 10, narastanie: 3, niepewnosc: 1 } : r === 'gospodarka' ? { rodzaj_skutku: 'gospodarka', rodzaj: 'popyt', zmiana: 20, narastanie: 0 } : { rodzaj_skutku: r, kiedy: 'start', kanal: dane.kanaly[0]?.id || '' });
         rysujSkutki(); zmiana();
       }))),
       h('div.rzad',

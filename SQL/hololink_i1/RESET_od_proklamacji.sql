@@ -1,8 +1,8 @@
--- RESET świata „Od Proklamacji”: start od nowa 01|01|00, tempo x60.
+-- RESET świata „Od Proklamacji”: start od nowa 01|01|00, tempo x30.
 -- Gdzie: TYLKO hololink_i1. Poza numeracją: KAŻDE wykonanie kasuje świat i zaczyna od nowa. Zegar rusza w chwili wykonania.
 -- NIE DA SIĘ COFNĄĆ. Najpierw kopia: phpMyAdmin → hololink_i1 → Eksport.
 -- Kasuje: firmy i floty transportowe, rachunki bankowe (także prywatne), trasy, kursy, zapasy, rozwój planet, rankingi,
---   kapitanów i szpiegów, misje i raporty wywiadu, portfele i notowania giełdy, archiwum cen, powiadomienia, wydarzenia
+--   rejestr działań MG w gospodarce, kapitanów i szpiegów, misje i raporty wywiadu, portfele i notowania giełdy, archiwum cen, powiadomienia, wydarzenia
 --   i komunikaty holonetu, ładownie, łączność statków, skoki, patrole, desanty (rozkazy, grupy, XP drużyn, skany),
 --   naprawy, starcia i bitwy w toku.
 -- Zostają: konta (są w hololink), karty postaci, mapa, szlaki, odkrycia, rynki, towary, spółki, skrzynki, dokumenty,
@@ -59,6 +59,41 @@ BEGIN
   CALL p_047_wyczysc('ttd_wklad');
   CALL p_047_wyczysc('ttd_chlonnosc');
   CALL p_047_wyczysc('ttd_kapitanowie');
+  -- Economy 2.0 (po 088): zegar wraca do początku, więc chwila rozliczenia też; wiersz gosp_rozliczenie założy serwer.
+  -- Z rejestru podmiotów znikają gracze, firmy i NPC; zostają Imperium, frakcje, rachunki świata i słownik opłat.
+  CALL p_047_wyczysc('gosp_rozliczenie');
+  CALL p_047_wyczysc('swiat_kroki');
+  CALL p_047_wyczysc('gosp_interwencje_mg');
+  -- Księga bankowa (po 090): znikają wszystkie operacje i rachunki poza technicznymi rachunkami świata. Wyłącznik ksiega_wl zostaje:
+  -- świat, w którym księga była otwarta, dalej na niej działa i zaczyna od zera.
+  -- Rynek planetarny (po 091).
+  CALL p_047_wyczysc('gosp_planety');
+  CALL p_047_wyczysc('gosp_rynek_stan');
+  CALL p_047_wyczysc('gosp_rynek_korekty');
+  CALL p_047_wyczysc('gosp_transakcje_rynku');
+  -- Zakłady graczy (po 092); magazyny i wyniki znikają razem z zakładami.
+  CALL p_047_wyczysc('gosp_zaklady');
+  CALL p_047_wyczysc('gosp_energia');
+  CALL p_047_wyczysc('gosp_zaklady_windykacja');
+  CALL p_047_wyczysc('gosp_zaklady_historia');
+  CALL p_047_wyczysc('gosp_technologie_firm');
+  -- Kontrakty Imperialne (po 102); etapy, pozycje i dostawy znikają razem z kontraktem.
+  CALL p_047_wyczysc('gosp_kontrakty');
+  CALL p_047_wyczysc('gosp_zlomowanie'); -- po 103; zasady automatu zostają
+  CALL p_047_wyczysc('ksiega_pozycje');
+  CALL p_047_wyczysc('ksiega_operacje');
+  CALL p_047_wyczysc('ksiega_zaleglosci');
+  CALL p_047_wyczysc('ksiega_salda_okresu');
+  CALL p_047_wyczysc('ksiega_dochody_stale');
+  CALL p_047_wyczysc('ksiega_odbiorcy');
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ksiega_rachunki') > 0 THEN
+    SET @sql_047 = 'DELETE FROM ksiega_rachunki WHERE rodzaj = ''glowny''';
+    PREPARE z_047 FROM @sql_047; EXECUTE z_047; DEALLOCATE PREPARE z_047;
+  END IF;
+  IF (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gosp_podmioty') > 0 THEN
+    SET @sql_047 = 'DELETE FROM gosp_podmioty WHERE rodzaj IN (''gracz'', ''firma'', ''npc'')';
+    PREPARE z_047 FROM @sql_047; EXECUTE z_047; DEALLOCATE PREPARE z_047;
+  END IF;
   -- Wywiad
   CALL p_047_wyczysc('wywiad_zakupy');
   CALL p_047_wyczysc('wywiad_oferty');
@@ -148,7 +183,7 @@ BEGIN
   END IF;
 
   -- 01|01|00 00:00 (01.01.2010 00:00 Europe/Warsaw), x60, po dogonieniu dzisiaj x1. Zarządca czasu bez zmian.
-  UPDATE instancja_zegar SET realny_utc = UTC_TIMESTAMP(), wirtualny_utc = '2009-12-31 23:00:00', tempo = 60, wstrzymany = 0, dogania = 1 WHERE id = 1;
+  UPDATE instancja_zegar SET realny_utc = UTC_TIMESTAMP(), wirtualny_utc = '2009-12-31 23:00:00', tempo = 30, wstrzymany = 0, dogania = 1 WHERE id = 1;
   INSERT INTO schema_migracje (wersja, opis) VALUES ('i1-reset-047', 'Reset świata Od Proklamacji: start od nowa 01|01|00') ON DUPLICATE KEY UPDATE opis = VALUES(opis);
   COMMIT;
   DROP TEMPORARY TABLE t_047_osoby;

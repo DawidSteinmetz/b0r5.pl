@@ -189,7 +189,7 @@ globalThis.PANEL = (() => {
     },
     stojak(p, s) { return przyciski([guzik('naladuj', {}, 'Zużyte na stojak, pełne do broni', !doNaladowania(p), 'guz maly')]) + siatka(stojak(s)); },
     sejf(p, s) {                                          // kryształy: z sakwy (z lewej) do sejfu jednym przyciskiem albo po jednym z karty
-      if (!s.schowek) return '<p class="cicho">Sejf ruszy po wykonaniu SQL 078 (schowek statku).</p>';
+      if (!s.schowek) return '<p class="cicho">Sejf jest zablokowany (kod 078).</p>';
       return przyciski([guzik('naSejf', {}, p.krysztaly.length ? `Wszystkie kryształy z sakwy do sejfu (${p.krysztaly.length})` : 'Sakwa jest pusta', !p.krysztaly.length, 'guz maly zl')]) + '<p class="cicho">Pojedynczy: kliknij kryształ w sakwie, potem „Do sejfu”. Z sejfu: kliknij go tutaj, potem „Weź”.</p>' + sakwa(s.schowek?.krysztaly || [], (k, i, n) => pole('schowek', `${k.kolor}:${k.j}`, kropka(k, n), duza(opisKr(k))), 'Sejf').replace('class="sakwa"', 'class="sakwa pelna"'); },
     eskorta(p, s, stol, zEsk) { return przyciski([guzik('odbierzTorbe', {}, 'Odbierz kryształy i łupy', !zEsk.some((w) => { const c = LADUNEK.nosi(w); return !LADUNEK.torbaPusta(c) || c.medpakiety; }), 'guz maly'), !zEsk.length && '<small>Eskorta musi stać obok.</small>']) + siatka(eskorta()); },
   };

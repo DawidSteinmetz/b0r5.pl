@@ -4,15 +4,34 @@
 import { CECHY, GATUNKI, KARIERY, SPECJALIZACJE, TALENTY, TALENT, UMIEJ, UMIEJETNOSCI, ZOBOWIAZANIA, MOTYWACJE, nowaKarta, cechyGatunku, limityDarmowych, darmoweRangi, pochodne, rachunekPD, karieraPostaci, kosztCechy, kosztRangi, kosztTalentu, kosztSpecjalizacji, umiejetnosciKariery, specjalizacjaKariery, normalizujKarte, losujImie, TRYBY, SZABLONY, zSzablonu } from '../js/rdzen/eote.js';
 import { ostra } from './ostrosc.js';
 import * as plynny from './plynny.js';
+import { CYWILE, wariantyCywila } from '../js/rdzen/cywile.js';
+import { CENNIK, kosztUbrania, cenaKompletu } from '../js/rdzen/ubrania.js';
 
 // Tło: obraz 1920 × 1080. Stopy bohatera stoją w punkcie (x, y), a wzrost to liczba px obrazu. Podmiana tła: zmień plik.
 const TLO = { plik: '../assets/kreator/podest-wzor.png', w: 1920, h: 1080, x: 960, y: 772, wzrost: 400 };
 // Stroje, które są tylko modelem (js/rdzen/plynne.js), bez plansz: [nazwa, krój, premium]. Bez WebGL 2 znikają z listy.
 // Premium widzi tylko gracz z przydziałem (STROJE_PREMIUM w api/kreator.php, tam też jest właściwa blokada).
-const TYLKO_MODEL = { mundur_bialy: ['Biały mundur', 'm', true], mundur_bialy_pancerz: ['Biały mundur z pancerzem', 'm', true], mundur_moffa: ['Mundur galowy Moffa', 'm', true], pancerz_moffa: ['Pancerz taktyczny Moffa', 'm', true], mundur_kapitana: ['Mundur galowy kapitana floty', 'm', true], pancerz_kapitana: ['Pancerz taktyczny kapitana floty', 'm', true], mundur_porucznika: ['Mundur galowy porucznika', 'm', true], pancerz_porucznika: ['Pancerz taktyczny porucznika', 'm', true], pancerz_peleryna: ['Pancerz z peleryną', 'm', true], pancerz_zlocony: ['Pancerz złocony', 'k', true] };
+const TYLKO_MODEL = { przemytnik: ['Kamizelka przemytnika', 'm', false], mundur_bialy: ['Biały mundur', 'm', true], mundur_bialy_pancerz: ['Biały mundur z pancerzem', 'm', true], mundur_moffa: ['Mundur galowy Moffa', 'm', true], pancerz_moffa: ['Pancerz taktyczny Moffa', 'm', true], mundur_kapitana: ['Mundur galowy kapitana floty', 'm', true], pancerz_kapitana: ['Pancerz taktyczny kapitana floty', 'm', true], mundur_porucznika: ['Mundur galowy porucznika', 'm', true], pancerz_porucznika: ['Pancerz taktyczny porucznika', 'm', true], pancerz_peleryna: ['Pancerz z peleryną', 'm', true], pancerz_zlocony: ['Pancerz złocony', 'k', true] };
+Object.assign(TYLKO_MODEL, {
+  suknia_herbaciana: ['Suknia herbaciana', 'k', false],
+  suknia_aksamitna: ['Suknia aksamitna', 'k', false],
+  suknia_plisowana: ['Suknia z plisowaną spódnicą', 'k', false],
+  garnitur_kupca: ['Garnitur kupca', null, false],
+  garnitur_aksamitny: ['Garnitur aksamitny', null, false],
+  garnitur_szyty: ['Garnitur szyty na miarę', null, false],
+  suknia_mieszczanki: ['Suknia bogatej mieszczanki', 'k', false],
+  suknia_balowa: ['Ekskluzywna suknia balowa', 'k', false],
+  szata_senatorska: ['Uroczysty strój senatora', null, false],
+  kreacja_historyczna: ['Kreacja historyczna', 'k', false],
+  elita_dowodca: ['Elita zielona: dowódca', null, true],
+  elita_liniowy: ['Elita zielona: żołnierz liniowy', null, true],
+  elita_zwiadowca: ['Elita zielona: zwiadowca', null, true],
+  elita_ciezki: ['Elita zielona: ciężki', null, true],
+});
+for (const c of CYWILE) for (const w of wariantyCywila(c)) TYLKO_MODEL[w.id] = [w.nazwa, null, false];
 for (const [n, [, plec, premium]] of Object.entries(TYLKO_MODEL)) for (const warstwa of ['gora', 'dol']) globalThis.POSTACIE.spis[`${n}_${warstwa}`] = { wys: 1, glowa: false, warstwa, plec, plansze: {}, model: true, premium };
 const P = globalThis.POSTACIE, $ = (id) => document.getElementById(id), los = (l) => l[Math.floor(Math.random() * l.length)];
-const KLUCZ = 'b0r5-kreator', GAT = ['czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek'], KAR = Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy);
+const KLUCZ = 'b0r5-kreator', GAT = ['czlowiek', 'bith', 'bothanin', 'rodianin', 'trandoshanin', 'twilek', 'shistavanen'], KAR = Object.keys(KARIERY).filter((k) => !KARIERY[k].poziomy);
 const SKORY = ['#4f94b8', '#4f949c', '#5f9a58', '#8a6fb0', '#b5577a', '#c0503f', '#d08a3c', '#c9b26a', '#8d8f96'];
 const POZY = [['stoi', 'Stoi'], ['chod', 'Idzie'], ['celuje', 'Celuje'], ['kuca', 'Kuca']];
 const RANGA_KUPIONA = 5, SPEC_MAKS = 5;                  // postać z PD zdobytymi w grze, też jak w api/kreator.php
@@ -25,16 +44,25 @@ const OGONKI = { barman: 'Strój barmana', kombinezon_mechanika: 'Kombinezon mec
   kurtka_pomaranczowa: 'Kurtka pomarańczowa', kurtka_rdzawa: 'Kurtka rdzawa', kurtka_rozpieta: 'Kurtka rozpięta', kurtka_technika: 'Kurtka technika', mundur_ochrony: 'Mundur ochrony', tunika_biala: 'Tunika biała', blekitna: 'Błękitny strój',
   ciemna: 'Ciemny strój', jasna: 'Jasny strój', liberia: 'Liberia', recepcja: 'Strój recepcji', robocza: 'Strój roboczy', cywil: 'Cywil', oficer: 'Oficer desantu', oficer_floty: 'Oficer floty',
   przemytnik_kamizelka: 'Przemytnik w kamizelce', przemytnik_kurtka: 'Przemytnik w kurtce', szturmowiec: 'Szturmowiec' };
+// Gatunek z ciałem z modelu (GATUNKI.cialo, np. Shistavanen): głowa, futro i strój są jednym strojem modelu, bez wyboru głowy i ubrania.
+// Gatunek premium (GATUNKI.premium) ma przydział jak strój premium (STROJE_PREMIUM w api/kreator.php): bez przydziału znika z listy gatunków.
+for (const c of new Set(Object.values(GATUNKI).map((g) => g.cialo).filter(Boolean))) { const s = globalThis.POSTACIE.spis; for (const w of ['gora', 'dol']) s[`${c}_${w}`] = { wys: 1, glowa: false, warstwa: w, plansze: {}, model: true, cialo: true, premium: !!GATUNKI[c]?.premium }; s[c] = { wys: 1, glowa: false, plansze: {}, model: true, cialo: true, premium: !!GATUNKI[c]?.premium }; }
 const rdzen = (n) => n.replace(/_(gora|dol)$/, ''), nazwa = (n) => OGONKI[rdzen(n)] || TYLKO_MODEL[rdzen(n)]?.[0] || rdzen(n).replace(/_/g, ' ').replace(/^./, (z) => z.toUpperCase());
 const S = P.spis, szkic = (n) => (S[n].szkic ? 1 : 0), stojace = (n) => P.dobierz(n, 'stoi');
-const warstwa = (w) => Object.keys(S).filter((n) => S[n].warstwa === w).sort((a, b) => szkic(a) - szkic(b) || a.localeCompare(b));
+const warstwa = (w) => Object.keys(S).filter((n) => S[n].warstwa === w && !S[n].cialo).sort((a, b) => szkic(a) - szkic(b) || a.localeCompare(b));
 const CALE = Object.keys(S).filter((n) => !S[n].warstwa && !S[n].plansze.glowa && !S[n].plansze.glowy && stojace(n)).sort();
 const model = (n) => n.split('+').some((c) => S[c]?.model), maModel = (n) => plynny.umie(`${n.replace(/_dol$/, '_gora')}+${n.replace(/_gora$/, '_dol')}`) || !!S[n].model;
-const pasuja = (g, d) => ((S[g].model || S[d].model) && maModel(g) && maModel(d)) || Object.keys(S[g].plansze).some((p) => (p === 'podstawowa' || p === 'ruch') && S[d].plansze[p]);
+const SUKNIE = new Set(['suknia_mieszczanki', 'suknia_balowa', 'kreacja_historyczna', 'szata_senatorska', 'suknia_herbaciana', 'suknia_aksamitna', 'suknia_plisowana']);
+const pasuja = (g, d) => {
+  if (!S[g] || !S[d]) return false;
+  if (SUKNIE.has(rdzen(g)) || SUKNIE.has(rdzen(d))) return rdzen(g) === rdzen(d);
+  return ((S[g].model || S[d].model) && maModel(g) && maModel(d)) || Object.keys(S[g].plansze).some((p) => (p === 'podstawowa' || p === 'ruch') && S[d].plansze[p]);
+};
 const wKroju = (n, plec) => (S[n].plec || plec) === plec;
 // Głowa: "nazwa" (plansza jednej osoby) albo "glowy_ludzie:nr" (starsza plansza z ośmioma osobami).
 const STARE = { m: [0, 1, 2, 3, 7], k: [4, 5, 6] };
-const glowy = (gat, plec) => [...P.osoby(plec, gat === 'czlowiek' ? '' : gat), ...(gat === 'czlowiek' && S.glowy_ludzie ? STARE[plec].map((i) => `glowy_ludzie:${i}`) : [])];
+const glowy = (gat, plec) => [...P.osoby(plec, gat === 'czlowiek' ? '' : gat).filter((n) => !S[n].modelGlowy), ...(gat === 'czlowiek' && S.glowy_ludzie ? STARE[plec].map((i) => `glowy_ludzie:${i}`) : [])];
+const glowyModelowe = (gat, plec) => P.osoby(plec, gat === 'czlowiek' ? '' : gat).filter((n) => S[n].modelGlowy);
 const glowyPremium = (gat, plec) => P.osoby(plec, gat === 'czlowiek' ? '' : gat, true);      // osobna półka, poza losowaniem
 
 // ---------- Stan ----------
@@ -53,16 +81,18 @@ function nowy() {
 const pamiecGat = {};
 function ustawGatunek(g, start = false) {
   if (!start && g === e.gatunek) return;
-  if (npc()) { e.gatunek = g; const p = widok.chce || w.plec; w.plec = glowy(g, p).length ? p : p === 'k' ? 'm' : 'k'; w.glowa = los(glowy(g, w.plec)); if (w.gora && !w.caly && !(wKroju(w.gora, w.plec) && wKroju(w.dol, w.plec))) losujUbranie(); return; }
+  if (npc()) { e.gatunek = g; const p = widok.chce || w.plec; w.plec = glowy(g, p).length ? p : p === 'k' ? 'm' : 'k'; w.glowa = los(glowy(g, w.plec)); if (w.gora && !w.caly && !(wKroju(w.gora, w.plec) && wKroju(w.dol, w.plec))) losujUbranie(); ubierzGatunek(g); return; }
   const z = (f) => Object.keys(e.umiejetnosci).filter((k) => e.umiejetnosci[k][f]), baza = cechyGatunku(e.gatunek), podniesione = !start && CECHY.some(([k]) => e.cechy[k] > baza[k]);
   if (!start) pamiecGat[e.gatunek] = { cechy: { ...e.cechy }, wD: z('wD'), wG: z('wG') };
   const bylo = start ? null : pamiecGat[g], t = GATUNKI[g].talent; e.gatunek = g; e.cechy = bylo ? { ...bylo.cechy } : cechyGatunku(g);
   for (const u of Object.values(e.umiejetnosci)) { delete u.wD; delete u.wG; } for (const f of ['wD', 'wG']) for (const k of bylo?.[f] || []) (e.umiejetnosci[k] ||= {})[f] = true;
   e.talenty = e.talenty.filter((q) => !q.gatunku && q.nazwa !== t); if (t) e.talenty.unshift({ nazwa: t, poziom: TALENT[t]?.poziom || 1, ranga: 1, gatunku: true });
   przelicz(); while (!zaPD() && rachunekPD(e).zostalo < 0 && e.talenty.some((q) => !q.gatunku)) e.talenty.pop();
-  const p = widok.chce || w.plec; w.plec = glowy(g, p).length ? p : p === 'k' ? 'm' : 'k'; w.glowa = los(glowy(g, w.plec)); if (w.gora && !w.caly && !(wKroju(w.gora, w.plec) && wKroju(w.dol, w.plec))) losujUbranie();
+  const p = widok.chce || w.plec; w.plec = glowy(g, p).length ? p : p === 'k' ? 'm' : 'k'; w.glowa = los(glowy(g, w.plec)); if (w.gora && !w.caly && !(wKroju(w.gora, w.plec) && wKroju(w.dol, w.plec))) losujUbranie(); ubierzGatunek(g);
   if (podniesione && !bylo) wiesc(`${GATUNKI[g].nazwa} ma inne cechy na start, więc rozdaj je od nowa. Pozostałe wybory zostały.`);
 }
+const gatDostepny = (k) => !GATUNKI[k].premium || !!S[`${GATUNKI[k].cialo || k}_gora`];      // bez przydziału postac() usuwa ze spisu jego strój
+function ubierzGatunek(g) { const c = GATUNKI[g].cialo; if (c) { w.glowa = c; w.caly = ''; w.gora = `${c}_gora`; w.dol = `${c}_dol`; } else if (S[w.gora]?.cialo) losujUbranie(); }
 function ustawPlec(p) { if (p === w.plec) return; widok.chce = w.plec = p; w.glowa = los(glowy(e.gatunek, p)); if (!w.caly && !(wKroju(w.gora, p) && wKroju(w.dol, p))) losujUbranie(); }
 function ustawKariere(k) { e.kariera = k; e.specjalizacje = [KARIERY[k].specjalizacje[0]]; for (const u of Object.values(e.umiejetnosci)) { delete u.wK; delete u.wS; delete u.wD; } przelicz(); }
 function losujUbranie() {
@@ -74,6 +104,19 @@ function ustawGore(n) {                                  // dół musi mieć te 
   const para = `${rdzen(n)}_dol`, l = warstwa('dol').filter((d) => pasuja(n, d)); w.dol = l.includes(para) ? para : l.find((d) => wKroju(d, w.plec)) || l[0];
 }
 const stroj = () => w.caly || `${w.gora}+${w.dol}`;
+const kr = (n) => `${Number(n).toLocaleString('pl-PL')} kr`;
+function problemZakupu() {
+  const { koszt } = kosztUbrania(w, konto.portfel.posiadane);
+  return koszt === null ? 'Wybrane ubranie nie jest w cenniku.' : koszt > konto.portfel.kredyty ? 'Za mało kredytów na wybrane ubranie.' : '';
+}
+function podgladZakupu() {
+  const { koszt } = kosztUbrania(w, konto.portfel.posiadane), id = (w.caly || w.gora || '').replace(/_(gora|dol)$/, '');
+  const opis = CENNIK.kreacje[id];
+  return el('div', { class: 'zakup-ubran' },
+    el('p', {}, `Portfel ${kr(konto.portfel.kredyty)} · zakup ${koszt === null ? '—' : kr(koszt)}`),
+    el('p', { class: problemZakupu() ? 'zle' : 'opis' }, problemZakupu() || `Po zakupie zostanie ${kr(konto.portfel.kredyty - koszt)}.`),
+    opis ? el('p', { class: 'opis' }, [opis.zakres, opis.opis].filter(Boolean).join(' · ')) : null);
+}
 const glowaO = (g = w.glowa) => { const [n, i] = g.split(':'); return { glowa: n, wariant: Number(i || 0), skora: S[n]?.skora ? w.skora : undefined }; };
 const wlasnaGlowa = () => !!w.caly && S[w.caly].glowa;
 
@@ -96,7 +139,7 @@ const ileWzietych = (f) => Object.values(e.umiejetnosci).filter((u) => u[f]).len
 let czekaja = [], wszystkie = [];
 function miniatura(c, co, o) { const m = { c, co, o }; czekaja.push(m); wszystkie.push(m); }
 function gotowaCzesc() { for (const m of wszystkie) if (!m.plynna && !czekaja.includes(m) && plynny.umie(m.co)) czekaja.push(m); if (!widok.maPlynne) { widok.maPlynne = true; pokaz(); } }      // doszła siatka: miniatury stroju rysują się od nowa
-function wczytana(n, o) { const g = o.glowa; return S[n.split('+')[0]].glowa || !!(P.obraz(g, 'glowa') || P.obraz(g, 'glowy')); }
+function wczytana(n, o) { const g = o.glowa; if (S[g]?.modelGlowy) return plynny.umie(n) && plynny.glowaGotowa(o, n); return S[n.split('+')[0]].glowa || !!S[n.split('+')[0]].cialo || !!(P.obraz(g, 'glowa') || P.obraz(g, 'glowy')); }
 function rysujMiniatury() {
   const t0 = performance.now(); czekaja = czekaja.filter((m) => {
     if (!m.c.isConnected) return false; if (performance.now() - t0 > 12) return true;
@@ -117,24 +160,42 @@ function kafel(opis, wybrany, klik, co, o) { const c = el('canvas'), b = el('but
 const zmien = (f) => () => { f(); pokaz(); };
 
 function panelWygladu() {
-  const g = GATUNKI[e.gatunek], cialo = w.caly && !S[w.caly].glowa ? w.caly : `${w.gora}+${w.dol}`, plcie = ['k', 'm'].filter((p) => glowy(e.gatunek, p).length), kroj = (n) => widok.obcyKroj || wKroju(n, w.plec) || n === w.gora || n === w.dol;
-  const polka = (l, kl, wybr, f, skl) => el('div', { class: 'siatka ub' + kl }, l.map((n) => kafel(nazwa(n), n === wybr, zmien(() => f(n)), skl(n), glowaO())));
-  const ub = (l, ...r) => { const pr = l.filter((n) => S[n].premium); return [pr.length ? [tyt('Ubranie premium', konto.mg ? 'przydział w Kontach' : 'tylko dla ciebie'), polka(pr, ' premium', ...r), tyt('Pozostałe')] : null, polka(l.filter((n) => !S[n].premium), '', ...r)].flat(); };
+  const nat = !!S[w.glowa?.split(':')[0]]?.modelGlowy, g = GATUNKI[e.gatunek], cialo = w.caly && !S[w.caly].glowa ? w.caly : `${w.gora}+${w.dol}`, plcie = ['k', 'm'].filter((p) => glowy(e.gatunek, p).length || glowyModelowe(e.gatunek, p).length), kroj = (n) => (!nat || maModel(n)) && (widok.obcyKroj || wKroju(n, w.plec) || n === w.gora || n === w.dol);
+  const polka = (l, kl, wybr, f, skl) => el('div', { class: 'siatka ub' + kl }, l.map((n) => {
+    const cena = cenaKompletu(rdzen(n)), opis = nazwa(n) + (cena === undefined ? '' : ` · komplet ${kr(cena)}`);
+    return kafel(opis, n === wybr, zmien(() => f(n)), skl(n), glowaO());
+  }));
+  const ub = (l, ...r) => {
+    const pr = l.filter((n) => S[n].premium), miesz = l.filter((n) => !S[n].premium && CENNIK.mieszczanskie.includes(rdzen(n)));
+    const reszta = l.filter((n) => !S[n].premium && !miesz.includes(n));
+    return [
+      pr.length ? [tyt('Ubranie premium', konto.mg ? 'przydział w Kontach' : 'tylko dla ciebie'), polka(pr, ' premium', ...r)] : null,
+      miesz.length ? [tyt('Stroje mieszczańskie'), polka(miesz, '', ...r)] : null,
+      reszta.length ? [pr.length || miesz.length ? tyt('Pozostałe') : null, polka(reszta, '', ...r)] : null,
+    ].flat();
+  };
   const para = (n) => { const d = `${rdzen(n)}_dol`; return `${n}+${S[d] ? d : warstwa('dol').find((q) => pasuja(n, q) && wKroju(q, S[n].plec || w.plec))}`; };
   const premium = glowyPremium(e.gatunek, w.plec), polkaGlow = (l, opis, kl = '') => el('div', { class: 'siatka' + kl }, l.map((n, i) => kafel(`${opis} ${i + 1}`, n === w.glowa && !wlasnaGlowa(), zmien(() => { w.glowa = n; if (wlasnaGlowa()) { w.caly = ''; if (!w.gora) losujUbranie(); } }), cialo, { ...glowaO(n), zblizenie: true })));
+  const portrety = glowyModelowe(e.gatunek, w.plec), wybierzPortret = (n) => {
+    w.glowa = n;
+    if (w.caly || !plynny.umie(stroj())) ustawGore('cywil_mieszczanin_1_gora');
+    widok.plynny = true;
+  };
   return [
     el('h1', {}, konto.garderoba ? 'Garderoba' : konto.mg || zaPD() ? 'Wygląd postaci' : 'Kto leci z kurierem?'),
-    ...konto.garderoba ? [] : [tyt('Gatunek'), el('div', { class: 'rz' }, GAT.map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); if (!widok.wlasneImie) e.imie = losujImie(k); })))), el('p', { class: 'opis' }, g.opis)],
-    tyt('Płeć'), el('div', { class: 'rz' }, [['k', 'Kobieta'], ['m', 'Mężczyzna']].map(([p, n]) => guzik(n, p === w.plec, zmien(() => ustawPlec(p)), { disabled: !plcie.includes(p), title: plcie.includes(p) ? undefined : 'Nie ma jeszcze takiej głowy' }))),
+    ...konto.garderoba ? [] : [tyt('Gatunek'), el('div', { class: 'rz' }, GAT.filter(gatDostepny).map((k) => guzik(GATUNKI[k].nazwa, k === e.gatunek, zmien(() => { ustawGatunek(k); if (!widok.wlasneImie) e.imie = losujImie(k); }), GATUNKI[k].premium ? { class: 'premium', title: konto.mg ? 'Gatunek premium: przydział w Kontach' : 'Gatunek premium, tylko dla ciebie' } : {}))), el('p', { class: 'opis' }, g.opis)],
+    ...g.cialo ? [tyt('Wygląd'), el('p', { class: 'opis' }, `${g.nazwa}: całe ciało z modelu 3D, z głową, futrem, ogonem i strojem gatunku. Głowa obraca się z ruchem.`), plynny.umie(`${g.cialo}_gora+${g.cialo}_dol`) ? null : el('p', { class: 'opis' }, 'Model tego gatunku się nie wczytał. Jeśli tak zostaje: na serwerze jest starsza wersja js/rdzen/plynne.js albo kreator/plynny.js (wgraj je razem z sw.js i odśwież stronę Ctrl+F5) albo ta przeglądarka nie ma WebGL 2.')] : [tyt('Płeć'), el('div', { class: 'rz' }, [['k', 'Kobieta'], ['m', 'Mężczyzna']].map(([p, n]) => guzik(n, p === w.plec, zmien(() => ustawPlec(p)), { disabled: !plcie.includes(p), title: plcie.includes(p) ? undefined : 'Nie ma jeszcze takiej głowy' }))),
     tyt('Głowa', wlasnaGlowa() ? 'ten strój ma własną głowę' : ''), polkaGlow(glowy(e.gatunek, w.plec), 'Głowa'), premium.length ? [tyt('Głowa premium'), polkaGlow(premium, 'Głowa premium', ' premium')] : null,
+    portrety.length ? [tyt('Portrety 3D', 'Głowy z szyją'), el('div', { class: 'siatka' }, portrety.map((n) => kafel(S[n].nazwa, w.glowa === n && !wlasnaGlowa(), zmien(() => wybierzPortret(n)), `cywil_mieszczanin_1_gora+cywil_mieszczanin_1_dol`, { ...glowaO(n), zblizenie: true })))] : null,
     glowaO().skora && !wlasnaGlowa() ? [tyt('Kolor skóry'), el('div', { class: 'rz barwy' }, SKORY.map((b, i) => guzik('', b === w.skora, zmien(() => (w.skora = b)), { style: `--b:${b}`, 'aria-label': `Odcień ${i + 1}` })))] : null,
     tyt('Ubranie', w.caly ? nazwa(w.caly) : widok.zakladka === 'dol' ? nazwa(w.dol) : nazwa(w.gora)),
-    el('div', { class: 'rz', style: 'margin-bottom:8px' }, [['gora', 'Góra'], ['dol', 'Dół'], ['caly', 'Cały strój']].map(([k, n]) => guzik(n, widok.zakladka === k, zmien(() => (widok.zakladka = k))))),
+    !konto.mg ? podgladZakupu() : null,
+    el('div', { class: 'rz', style: 'margin-bottom:8px' }, [['gora', 'Góra'], ['dol', 'Dół'], ['caly', 'Cały strój']].map(([k, n]) => guzik(n, widok.zakladka === k, zmien(() => (widok.zakladka = k)), { disabled: nat && k === 'caly' }))),
     widok.zakladka === 'gora' ? ub(warstwa('gora').filter(kroj), w.caly ? '' : w.gora, ustawGore, para)
       : widok.zakladka === 'dol' ? ub(warstwa('dol').filter((n) => kroj(n) && pasuja(w.gora, n)), w.caly ? '' : w.dol, (n) => { w.caly = ''; w.dol = n; }, (n) => `${w.gora}+${n}`)
         : ub(CALE, w.caly, (n) => (w.caly = n), (n) => n),
     widok.zakladka !== 'caly' ? el('label', { class: 'zn' }, el('input', { type: 'checkbox', checked: widok.obcyKroj, zmiana: zmien(() => (widok.obcyKroj = !widok.obcyKroj)) }), w.plec === 'k' ? 'Pokaż też męski krój' : 'Pokaż też damski krój') : null,
-    el('p', {}, guzik('Losuj wygląd', false, zmien(() => { w.glowa = los(glowy(e.gatunek, w.plec)); w.skora = los(SKORY); losujUbranie(); }))),
+    el('p', {}, guzik('Losuj wygląd', false, zmien(() => { w.glowa = los(glowy(e.gatunek, w.plec)); w.skora = los(SKORY); losujUbranie(); }))),]
   ];
 }
 const budzetCech = (r = rachunekPD(e)) => r.start + r.dodatkowe - (r.pozycje.find(([n]) => n === 'Cechy')?.[1] || 0);      // cechy podnosi tylko PD startowe
@@ -177,13 +238,16 @@ function ustawieniaMG() {
 // Garderoba: karta jest zatwierdzona i tu się nie zmienia, więc obok wyglądu zostaje tylko nazwisko i zapis.
 function panelGarderoby() {
   return [el('h1', {}, e.imie), el('p', { class: 'opis' }, [GATUNKI[e.gatunek].nazwa, karieraPostaci(e).nazwa].filter(Boolean).join(', ')),
-    el('p', { class: 'opis' }, 'Zmieniasz sam wygląd. Cechy, umiejętności, talenty i sprzęt zostają bez zmian. Nowy wygląd zobaczysz w Karcie postaci.'),
-    el('div', { id: 'stopka' }, el('div', { class: 'rz' }, el('button', { type: 'button', class: 'cichy', klik: wyjdz }, 'Wróć'), el('button', { type: 'button', klik: przebierz }, 'Załóż')))];
+    el('p', { class: 'opis' }, 'Wybierz ubranie. Posiadane części zakładasz bez ponownej opłaty.'),
+    podgladZakupu(),
+    el('div', { id: 'stopka' }, el('div', { class: 'rz' }, el('button', { type: 'button', class: 'cichy', klik: wyjdz }, 'Wróć'), el('button', { type: 'button', klik: przebierz, disabled: !!problemZakupu() }, 'Kup i załóż')))];
 }
 function wyjdz() { if (parent !== window) naPulpit('zamknij'); else location.href = '../'; }
 async function przebierz() {
-  if (wysyla) return; wysyla = true; const o = await serwer('kreator_przebierz', { wyglad: w }); wysyla = false;
-  if (!o.ok) { wiesc(o.powod, 8000); return; } if (parent !== window) naPulpit('gotowa'); else wiesc('Zapisane.');
+  if (wysyla) return; const problem = problemZakupu(); if (problem) { wiesc(problem); return; }
+  wysyla = true; const o = await serwer('kreator_przebierz', { wyglad: w }); wysyla = false;
+  if (!o.ok) { wiesc(o.powod, 8000); return; } if (o.d?.portfel) konto.portfel = o.d.portfel;
+  if (parent !== window) naPulpit('gotowa'); else { pokaz(); wiesc('Zapisane.'); }
 }
 function panelKarty() {
   if (konto.garderoba) return panelGarderoby();
@@ -203,7 +267,7 @@ function panelKarty() {
   };
   return [
     el('div', { class: 'imie' }, el('label', { class: 'pole' }, el('span', {}, 'Imię i nazwisko'), imie), konto.imieStale ? null : guzik('Losuj', false, zmien(() => { e.imie = losujImie(e.gatunek); widok.wlasneImie = false; }))),
-    konto.mg ? konto.imieStale ? el('p', { class: 'opis' }, 'Imię gracza zmienisz w zakładce Konta.') : null : el('p', { class: 'opis' }, konto.imieStale ? 'Imię postaci zmienia już tylko MG.' : 'Pod tym imieniem zobaczą Cię inni gracze.'),
+    konto.mg ? konto.imieStale ? el('p', { class: 'opis' }, 'Imię gracza zmienisz w zakładce Konta.') : null : el('p', { class: 'opis' }, konto.imieStale ? 'Imię zmieniają już tylko kadry.' : 'Pod tym imieniem zobaczą Cię inni.'),
     konto.mg ? ustawieniaMG() : null,
     N ? null : el('div', { class: 'dwa' }, wybor('Kariera', kariery().map((k) => [k, k === 'kadet' ? `Flota: ${KARIERY.kadet.poziomy[konto.stopien ?? 0].nazwa}` : KARIERY[k].nazwa]), e.kariera, ustawKariere), wybor('Specjalizacja', karieraPostaci(e).specjalizacje.map((k) => [k, SPECJALIZACJE[k].nazwa]), e.specjalizacje[0], (k) => { e.specjalizacje = [k, ...e.specjalizacje.slice(1)]; przelicz(); })),
     tyt('Cechy', N ? '' : PD && !konto.mg ? `z PD startowych, zostało ${Math.max(0, Math.min(budzetCech(r), r.zostalo))}` : '+1 kosztuje 10 PD × nowa wartość'),
@@ -214,7 +278,7 @@ function panelKarty() {
     konto.mg && r?.uwagi.length ? [tyt('Uwagi do zasad'), el('ul', { class: 'opis' }, r.uwagi.map((u) => el('li', {}, u)))] : null,
     konto.zamkniete ? null : el('p', {}, PD ? guzik('Rozdaj punkty od nowa', false, zmien(czystePunkty)) : null, PD ? ' ' : null, N || konto.mg ? null : guzik('Zacznij od nowa', false, odNowa)),
     el('div', { id: 'stopka', class: r && (r.zostalo < 0 || (!konto.mg && budzetCech(r) < 0)) ? 'zle' : '' }, N ? el('div', {}, TRYBY[e.tryb]) : el('div', {}, el('b', {}, String(r.zostalo)), ` z ${pula} PD`),
-      konto.zamkniete ? el('span', { class: 'opis' }, 'Postać zatwierdzona. Zmiany wprowadza MG.') : konto.mg ? el('div', { class: 'rz' }, el('button', { type: 'button', class: 'cichy', klik: () => naPulpit('zamknij') }, 'Wróć'), el('button', { type: 'button', klik: zapisz }, 'Zapisz')) : el('button', { type: 'button', klik: zapisz }, 'Zatwierdź postać')),
+      konto.zamkniete ? el('span', { class: 'opis' }, 'Postać zatwierdzona. Zmiany wprowadzają kadry.') : konto.mg ? el('div', { class: 'rz' }, el('button', { type: 'button', class: 'cichy', klik: () => naPulpit('zamknij') }, 'Wróć'), el('button', { type: 'button', klik: zapisz }, 'Zapisz')) : el('button', { type: 'button', klik: zapisz }, 'Zatwierdź postać')),
   ];
 }
 function pokaz() {
@@ -226,7 +290,12 @@ function pokaz() {
   const maP = (z) => ((widok.plynny || model(stroj())) && plynny.umie(stroj())) || P.dobierz(stroj(), z) === z;      // model ma wszystkie pozy, plansze szkiców tylko część
   if (!maP(widok.poza)) widok.poza = 'stoi';
   const um = plynny.umie(stroj()); $('plynny').disabled = !um || model(stroj()); $('plynny').setAttribute('aria-pressed', String(um && (widok.plynny || model(stroj())))); $('plynny').title = um ? 'Ruch liczony na bieżąco zamiast rysowanych klatek' : 'Ten strój ma tylko rysowane klatki';
-  $('pozy').replaceChildren(...POZY.map(([k, n]) => guzik(n, widok.poza === k, zmien(() => { widok.poza = k; widok.t0 = performance.now(); }), { disabled: !maP(k), title: maP(k) ? undefined : 'Ten strój nie ma takiej pozy' })));
+  const neutralne = plynny.neutralne(), lista = el('select', {
+    'aria-label': 'Neutralne pozy stojące', disabled: !maP('neutral_luz'),
+    zmiana: (e) => { widok.poza = e.target.value; widok.t0 = performance.now(); pokaz(); },
+  }, el('option', { value: '', disabled: true, selected: !neutralne.some((p) => p.id === widok.poza) }, 'Pozy stojące'),
+  ...neutralne.map(({ id, nazwa }) => el('option', { value: id, selected: widok.poza === id }, nazwa)));
+  $('pozy').replaceChildren(...POZY.map(([k, n]) => guzik(n, widok.poza === k, zmien(() => { widok.poza = k; widok.t0 = performance.now(); }), { disabled: !maP(k), title: maP(k) ? undefined : 'Ten strój nie ma takiej pozy' })), lista);
 }
 function wiesc(t, ms = 4000) { const x = $('wiesc'); x.textContent = t; x.hidden = false; clearTimeout(wiesc.t); wiesc.t = setTimeout(() => (x.hidden = true), ms); }
 function braki() {
@@ -250,17 +319,19 @@ async function odNowa() {
 function podsumowanie() {
   const r = rachunekPD(e), poch = pochodne(e), wiersz = (n, v) => [el('dt', {}, n), el('dd', {}, v)];
   return [
+    podgladZakupu(),
     el('dl', {}, wiersz('Kim jest', `${GATUNKI[e.gatunek].nazwa}, ${karieraPostaci(e).nazwa}, ${e.specjalizacje.map((s) => SPECJALIZACJE[s].nazwa).join(', ')}`), wiersz('Cechy', CECHY.map(([k, n]) => `${n} ${e.cechy[k]}`).join(', ')), wiersz('Progi', `rany ${poch.rany}, wysiłek ${poch.wysilek}, pancerz ${poch.pancerz}`),
       wiersz('Umiejętności', UMIEJETNOSCI.filter(([k]) => e.umiejetnosci[k]?.ranga).map(([k, n]) => `${n} ${e.umiejetnosci[k].ranga}`).join(', ')), wiersz('Talenty', e.talenty.map((t) => t.nazwa + (t.ranga > 1 ? ` ${t.ranga}` : '')).join(', ') || 'brak'), wiersz(zaPD() ? 'Zobowiązanie i motywacja' : 'Dlaczego leci', `${e.zobowiazanie.typ}, ${e.motywacja.szczegol}`)),
-    r.zostalo >= 5 ? el('p', { class: 'uwaga' }, zaPD() ? `Zostaje ${r.zostalo} PD. Niewydane punkty czekają na karcie, wyda je później MG.` : `Masz jeszcze ${r.zostalo} PD. Cechy podniesiesz tylko teraz, później PD kupują już same talenty.`) : null,
-    el('p', { class: 'opis' }, 'Po zatwierdzeniu zmiany wprowadza MG.'),
+    r.zostalo >= 5 ? el('p', { class: 'uwaga' }, zaPD() ? `Zostaje ${r.zostalo} PD. Niewydane punkty czekają na karcie, wydasz je później w porozumieniu z kadrami.` : `Masz jeszcze ${r.zostalo} PD. Cechy podniesiesz tylko teraz, później PD kupują już same talenty.`) : null,
+    el('p', { class: 'opis' }, 'Po zatwierdzeniu zmiany wprowadzają kadry.'),
   ].filter(Boolean);
 }
 let wysyla = false;
 async function zapisz() {
   if (wysyla) return; const b = braki(); if (b.length) { wiesc(`Jeszcze brakuje: ${b.join(', ')}.`); return; } const zd = zaDuzo(); if (zd) { wiesc(zd); return; } e.imie = e.imie.trim().replace(/\s+/g, ' ');
+  if (!konto.mg && problemZakupu()) { wiesc(problemZakupu()); return; }
   if (konto.mg) { naPulpit('zapisz', { karta: e, wyglad: w }); return; }
-  if (!(await pytanie(e.imie, podsumowanie(), 'Zatwierdź postać', 'Jeszcze zmieniam'))) return;
+  if (!(await pytanie(e.imie, podsumowanie(), 'Kup i zatwierdź postać', 'Jeszcze zmieniam'))) return;
   wysyla = true; const o = await serwer('kreator_zapisz', { karta: e, wyglad: w }); wysyla = false;
   if (!o.ok) { wiesc(`${o.powod} Szkic czeka w tej przeglądarce.`, 8000); return; }
   try { localStorage.removeItem(klucz()); } catch { /* bez pamięci */ } konto.zamkniete = true; pokaz();
@@ -270,14 +341,14 @@ async function zapisz() {
 
 // ---------- Konto i szkic ----------
 // Szkic zapisuje się sam po każdej zmianie, osobno dla każdego konta. Po zatwierdzeniu postać jest już na serwerze.
-const konto = { uid: '', swiat: 'gra', zamkniete: false, imieStale: false, gotowe: false, zdobyte: 0, dodatki: 0, stopien: null, otwarto: '', mg: new URLSearchParams(location.search).has('mg') && parent !== window, garderoba: new URLSearchParams(location.search).has('garderoba') }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '') + (konto.swiat === 'gra' ? '' : `:${konto.swiat}`) + (konto.otwarto ? `:${konto.otwarto}` : '');      // każde oddanie karty przez MG zaczyna nowy szkic
+const konto = { uid: '', swiat: 'gra', zamkniete: false, imieStale: false, gotowe: false, zdobyte: 0, dodatki: 0, stopien: null, otwarto: '', portfel: { kredyty: CENNIK.start, posiadane: [] }, mg: new URLSearchParams(location.search).has('mg') && parent !== window, garderoba: new URLSearchParams(location.search).has('garderoba') }, klucz = () => KLUCZ + (konto.uid ? `:${konto.uid}` : '') + (konto.swiat === 'gra' ? '' : `:${konto.swiat}`) + (konto.otwarto ? `:${konto.otwarto}` : '');      // każde oddanie karty przez MG zaczyna nowy szkic
 function szkicuj() { if (konto.gotowe && !konto.zamkniete && !konto.mg) try { localStorage.setItem(klucz(), JSON.stringify({ wersja: 1, karta: e, wyglad: w })); } catch { /* bez pamięci szkicu nie będzie */ } }
 async function serwer(akcja, dane) {
   try {
     const o = await fetch(new URL(`../api/?a=${akcja}`, import.meta.url), { method: dane ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', ...(dane ? { 'X-Swiat': konto.swiat } : {}) }, body: dane && JSON.stringify(dane) }), d = await o.json().catch(() => null);
     if (!dane) konto.swiat = o.headers.get('X-Swiat')?.split(';')[0] || 'gra';      // świat wybrany przy otwarciu kreatora (api/instancje.php)
     return o.ok && d ? { ok: true, d } : { ok: false, powod: o.status === 401 ? 'Zaloguj się w HOLOLINK, żeby zatwierdzić postać.' : d?.blad || 'Serwer gry nie odpowiada.' };
-  } catch { return { ok: false, powod: 'Brak łącza z serwerem gry.' }; }
+  } catch { return { ok: false, powod: 'Brak łączności z kartoteką.' }; }
 }
 const naPulpit = (typ, dane = {}) => parent.postMessage({ zrodlo: 'kreator', typ, ...dane }, location.origin);
 function przyjmij(z) {
@@ -319,8 +390,8 @@ async function postac() {
   const { d } = await serwer('kreator_stan'), zKonta = () => zKarty(d?.karta, d?.wyglad, d?.czysc); let jest;
   const lokalnie = !d && ['localhost', '127.0.0.1'].includes(location.hostname);      // podgląd z plików, bez serwera gry
   for (const n of Object.keys(S)) if (S[n].model && S[n].premium && !lokalnie && !d?.stroje?.includes(rdzen(n))) delete S[n];
-  if (d) { konto.uid = d.konto; konto.zamkniete = !d.moze; konto.imieStale = d.imie_stale; konto.otwarto = d.otwarto || ''; if (d.zrodlo !== 'brak') ustawBaze(d.karta); }
-  if (konto.garderoba && !d?.garderoba) { konto.garderoba = false; wiesc(d ? 'Garderoba jest dla graczy ze strojem premium i zatwierdzoną postacią.' : 'Brak łącza z serwerem gry.', 9000); }
+  if (d) { konto.uid = d.konto; konto.zamkniete = !d.moze; konto.imieStale = d.imie_stale; konto.otwarto = d.otwarto || ''; if (d.portfel) konto.portfel = d.portfel; if (d.zrodlo !== 'brak') ustawBaze(d.karta); }
+  if (konto.garderoba && !d?.garderoba) { konto.garderoba = false; wiesc(d ? 'Garderoba wymaga zatwierdzonej postaci.' : 'Brak łączności z kartoteką.', 9000); }
   if (konto.garderoba) { document.title = 'Garderoba'; $('kreator').classList.add('garderoba'); }
   if (konto.zamkniete) { jest = zKonta(); if (jest && !d.wyglad && d.plec) ustawPlec(d.plec); } else jest = wczytaj(klucz()) || zKonta() || (konto.uid && !konto.otwarto && wczytaj(KLUCZ));
   if (!jest) { nowy(); if (d?.imie) { e.imie = d.imie; widok.wlasneImie = true; } } if (konto.imieStale) e.imie = d.karta?.imie || d.imie;
@@ -371,7 +442,9 @@ cv.addEventListener('pointermove', (z) => { if (!chwyt) return; widok.kat -= (z.
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (chwyt = null));
 addEventListener('keydown', (z) => { if (/INPUT|SELECT/.test(z.target.tagName)) return; if (z.repeat) return; if (z.key === 'ArrowLeft') obracaj(-1); if (z.key === 'ArrowRight') obracaj(1); });
 
-await postac(); pokaz(); requestAnimationFrame(klatka); plynny.start(gotowaCzesc).then((jest) => {
+const jestPlynny = await plynny.start(gotowaCzesc);
+await postac(); pokaz(); requestAnimationFrame(klatka); {
+  const jest = jestPlynny;
   if (!jest) { for (const n of Object.keys(S)) if (S[n].model) delete S[n]; if (!S[w.gora] || !S[w.dol]) losujUbranie(); }
   pokaz();
-});
+}

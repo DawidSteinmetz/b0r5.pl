@@ -37,6 +37,7 @@ globalThis.MISJA = (() => {
 
   // ---------- Świat: złoża kryształów i miejsca dla stworzeń ----------
   const KR_ZLOZ = 420;
+  const SC = globalThis.SCENARIUSZ, solo = () => !!SC?.akt;      // misja solo (scenariusz.js): obóz i ludzie z danych zamiast kuriera i załogi
   const suche = (x, y) => { const h = wysokosc(x, y); return h > 0.6 && Math.abs(wysokosc(x + 4, y) - h) < 2 && Math.abs(wysokosc(x, y + 4) - h) < 2; };
   function kolorZloza(i, j) { const k = Object.keys(WALKA.KOLORY), r = los2(741, i, j); if (los2(748, i, j) < 0.25) return k[6 + hash(SP + 749, i, j) % 3]; return r < 0.66 ? k[hash(S + 742, r < 0.36 ? 1 : 2, 0) % 6] : k[hash(SP + 743, i, j) % 6]; }      // co czwarte złoże: pomarańczowy, indygo albo czarny
   const los2 = (s, i, j) => hash(SP + s, i, j) / 4294967296;
@@ -56,8 +57,8 @@ globalThis.MISJA = (() => {
     if (pierwsze && pierwsze.ile > 0 && Math.hypot(pierwsze.x - x, pierwsze.y - y) <= R) w.push(pierwsze); return w;
   }
   const swiat = {
-    dobreMiejsce: (x, y, kl) => { if (Math.hypot(x - ladownik.x, y - ladownik.y) < (kl === 'drapieznik' ? 150 : 70) || !suche(x, y)) return false; const b = biom(wysokosc(x, y), wilgotnosc(x, y), x, y); return kl === 'drapieznik' ? b !== 'snieg' : b === 'laka' || b === 'las'; },
-    bezpieczne: (x, y) => Math.hypot(x - ladownik.x, y - ladownik.y) < 60 || (!!stan.oboz && Math.hypot(x - stan.oboz.x, y - stan.oboz.y) < 14),
+    dobreMiejsce: (x, y, kl) => { if (solo() && Math.hypot(x - stan.baza[0], y - stan.baza[1]) < 120) return false; if (Math.hypot(x - ladownik.x, y - ladownik.y) < (kl === 'drapieznik' ? 150 : 70) || !suche(x, y)) return false; const b = biom(wysokosc(x, y), wilgotnosc(x, y), x, y); return kl === 'drapieznik' ? b !== 'snieg' : b === 'laka' || b === 'las'; },
+    bezpieczne: (x, y) => (solo() && SC.bezpieczne(x, y)) || Math.hypot(x - ladownik.x, y - ladownik.y) < 60 || (!!stan.oboz && Math.hypot(x - stan.oboz.x, y - stan.oboz.y) < 14),
     mozna: (x, y, ox, oy) => { const h = wysokosc(x, y); return h > -0.4 && Math.abs(h - wysokosc(ox, oy)) < 0.15 + Math.hypot(x - ox, y - oy) * 1.8 && !zajete(x, y, 0.6); },
     widac: (x, y) => WZROK.widac(x, y),
     warknal: (g) => { if (g.gat.kl === 'drapieznik') { dzwiek('warkot'); zapis(`${g.gat.nazwa}: ${WZROK.widac(g.lista[0].x, g.lista[0].y) ? 'wataha nas wyczuła' : 'słychać warkot w zaroślach'}.`, 'zle'); } },
@@ -114,6 +115,7 @@ globalThis.MISJA = (() => {
     if (stan.strzalT <= 0 && !p.skutki.ogluszony) strzel(m);
   }
   function upadek(przez) {
+    if (solo()) { HORYZONT.lornetka(false); stan.cel = null; stan.akcja = null; klawisze.clear(); if (stan.panel) AKCJE.zamknij(); SC.padl(przez); return; }
     const p = stan.postac, w = WALKA.upadek(p.krytyczne, p.medpakiety > 0, los); p.rany = prog(); gracz.cel = null; stan.cel = null; stan.akcja = null; klawisze.clear(); if (stan.panel) AKCJE.zamknij();
     if (w.zginal) {
       stan.koniec = true; stan.padT = performance.now(); HORYZONT.lornetka(false); stan.zmarli.push({ id: p.id, x: gracz.x, y: gracz.y, postac: p, t: performance.now() }); zapis(`${p.imie} ginie (rzut ${w.rzut}).`, 'zle');
@@ -147,7 +149,7 @@ globalThis.MISJA = (() => {
     for (const q of stan.ziemia) w.push([Math.hypot(q.mx - gracz.x, q.my - gracz.y), 2, { n: `Podnieś: ${SPRZET.opis(q).nazwa}`, czas: 0.5, f: () => podnies(q) }]);
     { const z = stan.postac.zdjety; if (Array.isArray(z)) w.push([Math.hypot(z[0] - gracz.x, z[1] - gracz.y), 2.5, { n: 'Załóż plecak', czas: 1.2, f: () => { if (SPRZET.zdejmijPlecak(stan.postac, false)) { dzwiek('tep'); if (stan.panel) odswiez(); } else komunikat('Nie uniesiesz plecaka.'); } }]); }
     if (stan.oboz) w.push([odl(stan.oboz, gracz), 5, stan.postac.rany > Math.ceil(prog() / 2) ? { n: 'Odpocznij w obozie', czas: 6, f: odpocznij } : { n: 'Wezwij kuriera', czas: 2, f: wezwij }]);
-    w.push([STATEK3D.doKadluba(gracz.x, gracz.y), 5, { n: 'Wejdź na statek kuriera', czas: 0.05, f: POKLAD.wejdz }]);
+    if (solo()) w.push(...SC.akcje()); else w.push([STATEK3D.doKadluba(gracz.x, gracz.y), 5, { n: 'Wejdź na statek kuriera', czas: 0.05, f: POKLAD.wejdz }]);
     const b = w.filter(([d, r]) => d < r).sort((a, c) => a[0] - c[0]); return b.length ? b[0][2] : null;
   }
   // ---------- Obóz: kurier odleciał, a postać została ----------
@@ -174,6 +176,7 @@ globalThis.MISJA = (() => {
   }
   // Premium „Leć do mnie”: kurier siada na równym miejscu obok gracza, najchętniej tam, gdzie widać to na ekranie.
   function przylec() {
+    if (solo()) return;
     if (!stan.przylot || !zywy() || stan.orbita || POKLAD.zajety()) return; if (LOT.cel() || stan.odlotPo) { mow('Już lecę. Daj mi chwilę.'); return; }
     if (STATEK3D.doKadluba(gracz.x, gracz.y) < 45) { mow('Stoję tuż obok. Rozejrzyj się.'); return; }
     let m = null; for (const d of [36, 43, 51, 60, 72]) for (let k = 0; k < 16 && !m; k++) { const a = (k % 2 ? 0.75 : -0.25) * Math.PI + Math.ceil((k >> 1) / 2) * (k & 2 ? 1 : -1) * 0.39, x = gracz.x + Math.cos(a) * d, y = gracz.y + Math.sin(a) * d; if (LOT.rowno(x, y)) m = [x, y]; }
@@ -222,7 +225,7 @@ globalThis.MISJA = (() => {
     if (n.q) SPRZET.zuzyj(n.q, SPRZET.zuzycie(n.q)); rozpadnij(z); z.ile--; stan.wydobyte[z.kl] = (stan.wydobyte[z.kl] || 0) + 1; stan.halas = Math.max(stan.halas, n.halas); STWORZENIA.zaalarmuj(gracz.x, gracz.y, n.halas); ZAPIS.zdarzenie('wydobycie', { kl: z.kl, j, x: gracz.x, y: gracz.y });
     if (j < 1) { napis(z, 'rozsypany', [170, 170, 165], 14); zapis(`Kryształ (${nazwa}) rozsypał się przy wydobyciu.`, 'zle'); }
     else { p.licz.krysztaly++; liczZapisz(); p.krysztaly.push({ kolor: z.kolor, j }); dzwiek('krysztal'); napis(z, `${nazwa} ${WALKA.JAKOSC[j]}`, WALKA.KOLORY[z.kolor].kol, 14); zapis(`Zdobycz: ${nazwa} ${WALKA.JAKOSC[j]}${j < z.j ? ', uszkodzony przy wydobyciu' : ''}. I: osadź go w sprzęcie.`, 'dobre'); }
-    if (z.ile <= 0) stan.znane.delete(z.kl); ciezar();
+    if (z.ile <= 0) stan.znane.delete(z.kl); ciezar(); if (solo()) SC.krysztal();
   }
   function ciezar() { const p = stan.postac, w = SPRZET.waga(p); if (w > SPRZET.LEKKO && w - (stan.wagaB || 0) > 2) { komunikatRzadko(`Plecak waży ${Math.round(w)} kg i spowalnia.`); } stan.wagaB = w; }
   function podnies(q) { if (!SPRZET.wez(stan.postac, q, stan.ziemia)) komunikat('Plecak jest pełny.'); }
@@ -292,20 +295,20 @@ globalThis.MISJA = (() => {
     for (const m of STWORZENIA.wszystkie()) m.al = Math.max(0, Math.min(1, (m.al || 0) + dt * (WZROK.widac(m.x, m.y) ? 5 : -5)));
     for (const z of zlozaWokol(gracz.x, gracz.y, 60)) if (!stan.znane.has(z.kl) && WZROK.widac(z.x, z.y)) { stan.znane.set(z.kl, z); notuj(); zapis(`Widać kryształy: ${WALKA.KOLORY[z.kolor].nazwa}.`, 'dobre'); }
     for (const m of stan.padlina) m.padl += dt; for (const l of [stan.strzaly, stan.napisy]) { for (const q of l) q.t += dt; while (l.length && l[0].t > 1.6) l.shift(); }
-    stan.uderzenie = Math.max(0, stan.uderzenie - dt * 2.5); if ((stan.marudziT -= dt) <= 0 && zywy()) { stan.marudziT = 150 + los() * 120; mow(MARUDZI[Math.floor(los() * MARUDZI.length)]); }
+    stan.uderzenie = Math.max(0, stan.uderzenie - dt * 2.5); if ((stan.marudziT -= dt) <= 0 && zywy() && !solo()) { stan.marudziT = 150 + los() * 120; mow(MARUDZI[Math.floor(los() * MARUDZI.length)]); }
     if (HORYZONT.lor.wl) { const kl = (...l) => (l.some((k) => klawisze.has(k)) ? 1 : 0); HORYZONT.lorKrok(gracz.x, gracz.y, dt, kl('d', 'arrowright') - kl('a', 'arrowleft'), kl('w', 'arrowup') - kl('s', 'arrowdown'), klawisze.has('shift')); stan.kat = HORYZONT.norm(HORYZONT.lor.az); if ((stan.dalT -= dt) <= 0) { stan.dalT = 1.5; stan.dalekie = STWORZENIA.daleko(gracz.x, gracz.y, 1800); } }
     if ((stan.slonceT -= dt) <= 0) { stan.slonceT = 2; stan.slonce = noc(gracz.x) < 0.3 && biom(wysokosc(gracz.x, gracz.y), wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y) !== 'las' ? 1 : 0; } SPRZET.ladujSloncem(p, dt, stan.slonce);
     if (HORYZONT.lor.wl) { const q = SPRZET.rodzaj(p, 'lornetka'), n = q ? q.k.filter(Boolean).length : 0; if (!q) HORYZONT.lornetka(false); else if (n && SPRZET.zasilone(q)) SPRZET.zuzyj(q, dt * n / 30); }      // kryształ w lornetce: strzał na pół minuty
-    uiKrok(dt);
+    if (solo()) SC.krok(dt); uiKrok(dt);
   }
-  const predkosc = () => (!stan.postac ? 1 : !zywy() || stan.doskok || HORYZONT.lor.wl || stan.panel || POKLAD.naTrapie() || POKLAD.wewnatrz() ? 0 : WALKA.tempoRuchu(stan.postac) * SPRZET.tempo(stan.postac) * (UBIOR.komplet(stan.postac) === 'zwiad' ? 1.08 : 1) * (stan.cicho && !klawisze.has('shift') ? 0.5 : 1));
+  const predkosc = () => (!stan.postac ? 1 : !zywy() || stan.doskok || HORYZONT.lor.wl || stan.panel || SC?.zajety() || POKLAD.naTrapie() || POKLAD.wewnatrz() ? 0 : WALKA.tempoRuchu(stan.postac) * SPRZET.tempo(stan.postac) * (UBIOR.komplet(stan.postac) === 'zwiad' ? 1.08 : 1) * (stan.cicho && !klawisze.has('shift') ? 0.5 : 1));
 
   // ---------- Rysunek w scenie ----------
   const zaslaniane = []; let gpx0 = 0; const { katEkranu, strojOsoby, glowaOsoby, modelGotowy } = OSOBY3D;
   // Postacie: wspólny moduł osoby3d.js (płynny model z kreatora albo plansze), ten sam w Desancie.
   const rysOsobe = (g, x, y, p, o) => OSOBY3D.rysuj(g, x, y, p, o);
   function rysPostac(g, x, y) {
-    const p = stan.postac, lezy = !zywy(), t = performance.now() / 1000; zaslaniane.push([x, y, 1]); gpx0 = x;
+    const p = stan.postac, lezy = !zywy() && !(solo() && stan.koniec), t = performance.now() / 1000; zaslaniane.push([x, y, 1]); gpx0 = x;
     const b = bron(), q = wReku(), rodz = !q ? '' : b.wrecz ? '_noz' : q.t.startsWith('karabin') ? '_karabin' : '_pistolet', idzie = gracz.amp >= 0.3, bieg = idzie && klawisze.has('shift');
     const marsz = `${bieg ? 'bieg' : stan.cicho ? 'skrada' : 'chod'}${rodz}`, stoj = rodz === '_karabin' ? 'straz_stoi' : rodz ? `stoi${rodz}` : 'stoi', walczy = stan.celujeT > 0 && !lezy, odStrzalu = (performance.now() - stan.strzalOd) / 1000;
     const poza = lezy ? 'ginie' : stan.akcja && !stan.akcja.ruch ? 'kuca' : stan.doskok ? 'skok' : walczy ? 'celuje' : idzie ? 'chod' : mapa.skanuje ? 'skanuje' : 'stoi';
@@ -450,7 +453,7 @@ globalThis.MISJA = (() => {
   function doListy(lista) {
     zaslaniane.length = 0; stan.zaslon = false; if (LOT.l.wl) return; const t = performance.now() / 1000;
     const od0 = lista.length; if (stan.postac && !POKLAD.wewnatrz()) lista.push({ t: 'm', x: gracz.x, y: gracz.y, h: POKLAD.wys() ?? wysokosc(gracz.x, gracz.y), m: rysPostac, widac: POKLAD.naTrapie() ? 0 : 0.5 });
-    ESKORTA.doListy(lista); graczeDoListy(lista);
+    ESKORTA.doListy(lista); graczeDoListy(lista); SC?.doListy(lista);
     if (stan.oboz && odl(stan.oboz, gracz) < 95) lista.push({ t: 'm', x: stan.oboz.x, y: stan.oboz.y, h: wysokosc(stan.oboz.x, stan.oboz.y), m: rysOboz });
     for (const m of STWORZENIA.wszystkie()) if (m.al > 0.02) lista.push({ t: 'm', x: m.x, y: m.y, h: wysokosc(m.x, m.y), m: (g, x, y) => {
       m.ekran = [x, y]; zaslaniane.push([x, y, m.al]); g.globalAlpha = m.al;
@@ -485,16 +488,16 @@ globalThis.MISJA = (() => {
     if (gracz.cel && !stan.podchodzi) { const [x, y] = e(gracz.cel[0], gracz.cel[1], Math.max(0, wysokosc(...gracz.cel))); g.strokeStyle = 'rgba(224,160,64,.7)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, 9, 4.5, 0, 0, 7); g.stroke(); }
     g.textAlign = 'left';
   }
-  const znaki = () => [{ x: ladownik.x, y: ladownik.y, n: 'statek', kol: '#e0a040', i: 0 }, ...(stan.oboz ? [{ x: stan.oboz.x, y: stan.oboz.y, n: 'obóz', kol: '#ffb050', i: 0 }] : []), ...[...stan.znane.values()].sort((a, b) => odl(a, gracz) - odl(b, gracz)).slice(0, 5).map((z, i) => ({ x: z.x, y: z.y, n: WALKA.KOLORY[z.kolor].nazwa, kol: bar(WALKA.KOLORY[z.kolor].kol), i: i + 1 })), ...stan.zmarli.map((q) => ({ x: q.x, y: q.y, n: 'ciało', kol: '#ff8a70', i: 6 })), ...(stan.punkt ? [{ ...stan.punkt, n: 'cel', kol: '#ffffff', i: 7 }] : [])];
+  const znaki = () => solo() ? SC.znaki() : [{ x: ladownik.x, y: ladownik.y, n: 'statek', kol: '#e0a040', i: 0 }, ...(stan.oboz ? [{ x: stan.oboz.x, y: stan.oboz.y, n: 'obóz', kol: '#ffb050', i: 0 }] : []), ...[...stan.znane.values()].sort((a, b) => odl(a, gracz) - odl(b, gracz)).slice(0, 5).map((z, i) => ({ x: z.x, y: z.y, n: WALKA.KOLORY[z.kolor].nazwa, kol: bar(WALKA.KOLORY[z.kolor].kol), i: i + 1 })), ...stan.zmarli.map((q) => ({ x: q.x, y: q.y, n: 'ciało', kol: '#ff8a70', i: 6 })), ...(stan.punkt ? [{ ...stan.punkt, n: 'cel', kol: '#ffffff', i: 7 }] : [])];
   // Holomapa: scena rysuje mapę, panel obok (ekrany.js) włącza warstwy, kliknięcie stawia cel marszu.
-  const naBoku = () => !document.body.classList.contains('waski') || innerHeight < 480, brzegMapy = () => { const p = el('mMapa'); return p && !p.hidden && naBoku() ? p.getBoundingClientRect().width / 2 : 0; }, dolMapy = () => { const p = el('mMapa'); return p && !p.hidden && !naBoku() ? (innerHeight - p.getBoundingClientRect().top) / 2 : 0; }, naMapieStatek = () => EKRANY.warstwy.statek;
+  const naBoku = () => !document.body.classList.contains('waski') || innerHeight < 480, brzegMapy = () => { const p = el('mMapa'); return p && !p.hidden && naBoku() ? p.getBoundingClientRect().width / 2 : 0; }, dolMapy = () => { const p = el('mMapa'); return p && !p.hidden && !naBoku() ? (innerHeight - p.getBoundingClientRect().top) / 2 : 0; }, naMapieStatek = () => EKRANY.warstwy.statek && !solo();
   // Klik na holomapie przyciąga się do najbliższego znanego złoża (albo statku, obozu) w promieniu ~26 px, żeby nie celować na oko
   function naMape(x, y) {
     const tol = 26 * MK / (3 * mapa.zoom); let best = null, bd = tol;
     for (const z of [...stan.znane.values(), ...znaki()]) { const d = Math.hypot(zawinDx(z.x - x), z.y - y); if (d < bd) { bd = d; best = z; } }
     stan.punkt = best ? { x: best.x, y: best.y } : { x, y };
   }
-  function naMapie(znacznik) { const w = EKRANY.warstwy; if (w.kompani) for (const q of ESKORTA.ludzie) znacznik(q.x, q.y, '#b6efb4', mapa.zoom > 3 ? q.imie : ''); if (w.groza) for (const q of [...STWORZENIA.D.grupy.values()]) if (q.gat.kl === 'drapieznik' && q.lista.some((m) => m.al > 0.3 || q.widziana)) { q.widziana = true; znacznik(q.lista[0].x, q.lista[0].y, '#e2473a', q.gat.nazwa.toUpperCase(), 'romb'); }
+  function naMapie(znacznik) { const w = EKRANY.warstwy; if (solo()) SC.naMapie(znacznik); if (w.kompani) for (const q of ESKORTA.ludzie) znacznik(q.x, q.y, '#b6efb4', mapa.zoom > 3 ? q.imie : ''); if (w.groza) for (const q of [...STWORZENIA.D.grupy.values()]) if (q.gat.kl === 'drapieznik' && q.lista.some((m) => m.al > 0.3 || q.widziana)) { q.widziana = true; znacznik(q.lista[0].x, q.lista[0].y, '#e2473a', q.gat.nazwa.toUpperCase(), 'romb'); }
     if (w.kr) for (const z of stan.znane.values()) znacznik(z.x, z.y, bar(WALKA.KOLORY[z.kolor].kol), `${WALKA.KOLORY[z.kolor].nazwa} ×${z.ile}`.toUpperCase(), 'romb'); if (w.ciala) for (const q of stan.zmarli) znacznik(q.x, q.y, '#ff8a70', 'CIAŁO', 'romb'); if (w.cel && stan.punkt) znacznik(stan.punkt.x, stan.punkt.y, '#fff', 'CEL', 'romb'); }
   const ok = (d) => (maKr('lornetka', 'zolty') ? `${d < 10000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}` : d < 300 ? 'blisko' : d < 2000 ? 'ok. ' + Math.round(d / 100) * 100 + ' m' : 'ok. ' + (d < 20000 ? Math.round(d / 1000) : Math.round(d / 10000) * 10) + ' km');
   const opisCelu = () => { const c = HORYZONT.cel(); return c ? ok(c.d) : 'niebo'; };
@@ -505,7 +508,7 @@ globalThis.MISJA = (() => {
     l.push({ x: ladownik.x, y: ladownik.y, h: 2.6, wys: 10.5, r: 2.6, kol: '#a89c84', n: 'statek', rys: () => {} }); l.sort((a, b) => odl(b, gracz) - odl(a, gracz));
     HORYZONT.rysujLornetke(g, l, document.body.classList.contains('waski') ? '' : `×${Math.round(HORYZONT.lor.celR * 10) / 10}   ${c ? ok(c.d) : 'niebo'}   ${c ? kierunekSwiata(c.x - gracz.x, c.y - gracz.y) : ''}`.replace('.', ','), znaki()); return true;
   }
-  function nakladki() { if (mapa.otwarta) return; if (LOT.l.wl) { LOT.rysuj(ctx); return; } if (!HORYZONT.lor.wl) LOT.rysujPrzylot(ctx); if (!HORYZONT.lor.wl) { const f = POKLAD.s.faza, cel = f === 'wchodzi' || f === 'wewnatrz' || f === 'schodzi' ? 0 : 1, t = performance.now(), dt = Math.min(0.1, (t - (stan.pasT || t)) / 1000); stan.pasT = t;      // widok z oczu gaśnie na trapie i w środku, wraca dopiero po zejściu
+  function nakladki() { if (mapa.otwarta) return; if (LOT.l.wl) { LOT.rysuj(ctx); return; } if (!HORYZONT.lor.wl) SC?.nakladki(ctx); if (!HORYZONT.lor.wl) LOT.rysujPrzylot(ctx); if (!HORYZONT.lor.wl) { const f = POKLAD.s.faza, cel = f === 'wchodzi' || f === 'wewnatrz' || f === 'schodzi' ? 0 : 1, t = performance.now(), dt = Math.min(0.1, (t - (stan.pasT || t)) / 1000); stan.pasT = t;      // widok z oczu gaśnie na trapie i w środku, wraca dopiero po zejściu
       stan.pasA = (stan.pasA ?? 1) + (cel - (stan.pasA ?? 1)) * Math.min(1, dt * (cel ? 1.6 : 2.4)); if (stan.pasA > 0.01) { ctx.save(); ctx.globalAlpha = Math.min(1, stan.pasA); HORYZONT.rysujPas(ctx, znaki(), stan.kat); ctx.restore(); } } if (stan.uderzenie > 0) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); const g = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.3, cv.width / 2, cv.height / 2, cv.width * 0.62); g.addColorStop(0, 'rgba(160,10,0,0)'); g.addColorStop(1, `rgba(160,10,0,${stan.uderzenie * 0.5})`); ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); } }
 
   // ---------- Dźwięki (własne, z oscylatora) ----------
@@ -535,7 +538,7 @@ globalThis.MISJA = (() => {
     przylec, skan: skanuj, lecz, uzyj() { if (LOT.l.wl) LOT.laduj(); else uzyj(); }, zostaje() {
       if (!zywy() || !przyPromie()) return; let m = null; const a0 = los() * 6.283; for (let k = 0; k < 24 && !m; k++) { const a = a0 + k * 2.4, d = 2500 + k * 150; m = LOT.miejsce(gracz.x + Math.cos(a) * d, gracz.y + Math.sin(a) * d); } if (!m) { mow('Nie mam dokąd odlecieć. Zostajemy razem.'); return; }
       AKCJE.zamknij(); ZAPIS.zdarzenie('lot', { x: gracz.x, y: gracz.y, sx: m[0], sy: m[1], zostaje: 1 }); stan.odlotPo = m;
-    }, odlec() { if (!zywy() || !przyPromie()) return; AKCJE.zamknij(); stan.cel = null; stan.akcja = null; stan.cicho = false; LOT.start(); mow('Zapiąć pasy. Albo przynajmniej się czegoś złapać.'); }, przeladuj: () => przeladuj(), opatrz, mapa() { HORYZONT.lornetka(false); przelaczMape(); }, kompan: (d) => kompan(Number(d.i)), odNowa: () => location.reload(),
+    }, odlec() { if (!zywy() || !przyPromie()) return; AKCJE.zamknij(); stan.cel = null; stan.akcja = null; stan.cicho = false; LOT.start(); mow('Zapiąć pasy. Albo przynajmniej się czegoś złapać.'); }, przeladuj: () => przeladuj(), opatrz, mapa() { HORYZONT.lornetka(false); przelaczMape(); }, kompan: (d) => kompan(Number(d.i)), odNowa: () => location.reload(), scWstan() { el('mKoniec').hidden = true; stan.koniec = false; },
     bron(d) { if (!stan.postac || !SPRZET.zamien(stan.postac, Number(d.n))) return; stan.strzalT = Math.max(stan.strzalT, 0.4); },      // 1: broń do ręki, 2: z pasa do ręki
     lornetka() {
       if (!zywy() || mapa.otwarta || POKLAD.naTrapie()) return; POKLAD.przerwij(); const wl = !HORYZONT.lor.wl; if (wl && !SPRZET.rodzaj(stan.postac, 'lornetka')) { komunikat('Nie masz lornetki. Cztery wiszą w szafkach na statku.'); return; }
@@ -571,7 +574,7 @@ globalThis.MISJA = (() => {
   function uiKrok(dt) {
     if ((uiT -= dt) > 0) return; uiT = 0.1; document.body.classList.toggle('lornetka', HORYZONT.lor.wl); EKRANY.krok(); el('mBieg').classList.toggle('akt', klawisze.has('shift')); el('mCicho').classList.toggle('akt', !!stan.cicho); el('mBiodro').classList.toggle('akt', stan.biodro); const p = stan.postac, pr = prog(), r = Math.min(pr, p.rany), b = wReku(), uch = SPRZET.uchwyt(p), l = [uch.reka, uch.pas], q = zywy() && !stan.akcja && !POKLAD.zajety() && !stan.panel && !HORYZONT.lor.wl && naWyciagniecie(), u = el('mUzyj');
     el('mImie').textContent = p.imie; if (p.pd === undefined) { const r = OSOBY.rachunekPD({ ...OSOBY.nowaKarta('gracz'), ...p.karta }); p.pd = Math.max(0, r.zostalo); p.pdZdobyte = r.zdobyte; }      // zdobyte PD z karty w grze (api: wyprawa_pd_konta), te same co w konsoli MG
-    el('mPD').textContent = stan.oboz ? 'na dziko' : p.pdZdobyte ? `PD ${p.pdZdobyte} · wolne ${p.pd}` : `PD ${p.pd}`;
+    el('mPD').textContent = stan.oboz || solo() ? 'na dziko' : p.pdZdobyte ? `PD ${p.pdZdobyte} · wolne ${p.pd}` : `PD ${p.pd}`;
     el('mZycie').style.width = `${(1 - r / pr) * 100}%`; el('mZycieT').textContent = `${pr - r} / ${pr}`;el('mOddech').style.width = `${stan.oddech * 100}%`;
     const bt = b ? `${PANEL.ik(PANEL.ikona(b))}<b>${SPRZET.opis(b).nazwa}</b>${bron().wrecz ? '' : `<small>${stan.biodro ? 'z biodra' : 'przymierzona'}</small>`}` : '<b>Gołe ręce</b>', gt = b ? b.k.map(PANEL.kropka).map((k) => `<i class="pole">${k}</i>`).join('') : '', mt = b && SPRZET.opis(b).mag ? PANEL.pasek(b.mag) : ''; if (stan.bronT !== bt + gt + mt) { stan.bronT = bt + gt + mt; el('mBron').innerHTML = bt; el('mGniazda').innerHTML = gt; el('mMag').innerHTML = mt; } twarz(p);
     const kt = stan.panel ? PANEL.karta() : null, wr = kt?.t === 'rzecz' ? Number(kt.v) : 0, w0 = stan.panel ? stan.wybrany : null, kw = w0?.typ === 'kr' ? p.krysztaly[w0.i] : null, mw = w0?.typ === 'mag' ? p.rzeczy.find((w) => w.r === w0.r) : null;
@@ -605,7 +608,9 @@ globalThis.MISJA = (() => {
   function sterowanie() {
     const stop = (e) => { e.stopImmediatePropagation(); }, KL = { i: 'plecak', b: 'lornetka', h: 'lecz', e: 'uzyj', r: 'skan', m: 'mapa', f: 'przeladuj', c: 'cicho', v: 'biodro', l: 'przylec' };
     addEventListener('keydown', (e) => {
+      if (solo() && e.target.closest?.('textarea')) { CZAT.klawiszPola(e); stop(e); return; }      // gracz pisze: klawisze nie sterują postacią
       const k = e.key.toLowerCase(); au ||= new AudioContext(); if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === ' ') e.preventDefault();
+      if (SC?.klawisz(k, e)) { stop(e); if (stan.panel) AKCJE.zamknij(); return; }
       if (k === 'escape') { stop(e); if (stan.panel) AKCJE.wstecz(); else if (HORYZONT.lor.wl) HORYZONT.lornetka(false); else if (mapa.otwarta) mapa.otwarta = false; else { stan.cel = null; gracz.cel = null; } return; }
       if (stan.koniec) { stop(e); return; }
       if (stan.orbita) { stop(e); if (k === 'i' && !e.repeat) AKCJE.plecak({}); return; }
@@ -624,10 +629,10 @@ globalThis.MISJA = (() => {
     addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch' && e.target === cv) { document.body.classList.add('dotyk'); palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2) { const [a, b] = [...palce.values()]; rozstaw = Math.hypot(a[0] - b[0], a[1] - b[1]); stan.trzyma = false; LOT.l.mysz = false; gracz.cel = null; if (HORYZONT.lor.wl) HORYZONT.pusc(false); stop(e); return; } }
       au ||= new AudioContext(); if (e.target !== cv || mapa.otwarta) return; mysz = [e.clientX / Z, e.clientY / Z, e.clientX, e.clientY]; stop(e); if (LOT.l.wl) { LOT.l.mysz = e.button === 0; return; } if (!zywy()) return;
-      if (stan.panel) { AKCJE.zamknij(); return; }
+      if (stan.panel) { AKCJE.zamknij(); return; } if (SC?.zajety()) { SC.zamknij(); return; }
       if (HORYZONT.lor.wl) { try { cv.setPointerCapture(e.pointerId); } catch { /* bez przechwycenia działa tylko nad obrazem */ } HORYZONT.chwyc(e.clientX, e.clientY); return; }
       const m = podKursorem(mysz[0], mysz[1]); if (m) { stan.cel = m; stan.akcja = null; stan.podchodzi = false; gracz.cel = null; return; }
-      if (e.button !== 0) return; const g = naGrunt(e); if (g && POKLAD.wewnatrz()) { if (!STATEK3D.wKadlubie(g[0], g[1], 0)) POKLAD.zejdz(g); return; } if (g && !POKLAD.naTrapie()) { stan.cel = null; stan.podchodzi = false; if (STATEK3D.gotowy() && STATEK3D.wKadlubie(g[0], g[1], 0) && STATEK3D.doKadluba(gracz.x, gracz.y) < 26) { POKLAD.zeruj(); POKLAD.wejdz(); return; } gracz.cel = g; stan.trzyma = true; }      // klik na statku: wejście na pokład
+      if (e.button !== 0) return; const g = naGrunt(e); if (g && POKLAD.wewnatrz()) { if (!STATEK3D.wKadlubie(g[0], g[1], 0)) POKLAD.zejdz(g); return; } if (g && !POKLAD.naTrapie()) { stan.cel = null; stan.podchodzi = false; if (!solo() && STATEK3D.gotowy() && STATEK3D.wKadlubie(g[0], g[1], 0) && STATEK3D.doKadluba(gracz.x, gracz.y) < 26) { POKLAD.zeruj(); POKLAD.wejdz(); return; } gracz.cel = g; stan.trzyma = true; }      // klik na statku: wejście na pokład
     }, true);
     addEventListener('pointermove', (e) => { if (palce.has(e.pointerId)) { palce.set(e.pointerId, [e.clientX, e.clientY]); if (palce.size === 2 && !mapa.otwarta) { const [a, b] = [...palce.values()], r = Math.hypot(a[0] - b[0], a[1] - b[1]); if (rozstaw > 20 && r > 20) (HORYZONT.lor.wl ? HORYZONT.przybliz : LOT.l.wl ? LOT.zoom : zoom)(r / rozstaw); rozstaw = r; return; } } if (HORYZONT.lor.wl) { HORYZONT.ciagnij(e.clientX, e.clientY); return; } if (stan.trzyma && e.target === cv) { const g = naGrunt(e); if (g) gracz.cel = g; } });
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => palce.delete(e.pointerId));
@@ -691,6 +696,14 @@ globalThis.MISJA = (() => {
     try { const z = JSON.parse(localStorage.getItem('b0r5-kreator')); if (z?.wersja === 1 && z.karta?.cechy) moja = z; } catch { /* bez pamięci przeglądarki: losowa osoba */ }
     const p = osoba(moja || OSOBY.losowaOsoba()); SPRZET.wydaj(p); wejdz(p); if (eskorta && !moja) Object.assign(p.wyglad, { plec: 'm', gora: 'mundur_bialy_gora', dol: 'mundur_bialy_dol', caly: '' }); if (UBIOR.maIsb(p)) Object.keys(UBIOR.OSOBNE).forEach((t, i) => p.rzeczy.push({ r: 900001 + i, t })); naOrbicie();
   }
+  async function solowa(kod, pora) {                       // misja solo: planeta, obóz i ludzie z danych scenariusza, postać gracza z kreatora
+    const d = await SC.wczytaj(kod); await moduly(); const m = szukajPlanety(d.ziarno); if (!m) throw new Error('Nie udało się znaleźć miejsca na obóz. Odśwież stronę.');
+    P.doba = 24; ustawScene(...m, zegar.przes); SC.przygotuj({ stan, zapis, plansza, zaslania: (x, y, a) => zaslaniane.push([x, y, a]) }, ...m);
+    const k = (d.ladownik?.kat || 0) * Math.PI / 180, r = d.ladownik?.d || 600, l = LOT.miejsce(m[0] + Math.cos(k) * r, m[1] + Math.sin(k) * r); if (l) statekNa(...l);      // jedyny lądownik w okolicy jest cudzy
+    let moja = null; try { const z = JSON.parse(localStorage.getItem('b0r5-kreator')); if (z?.wersja === 1 && z.karta?.cechy) moja = z; } catch { /* bez pamięci przeglądarki: losowa osoba */ }
+    const p = osoba(moja || OSOBY.losowaOsoba()); stan.szafki = SPRZET.szafkiDemo(); SPRZET.wydaj(p); for (const t of d.start.rzeczy || []) { const q = stan.szafki.find((w) => w.t === t); if (q) SPRZET.wez(p, q, stan.szafki); } stan.zaloga = [];
+    wejdz(p, m[0] + 3, m[1] + 3); stan.przylot = false; mapaReset(...m); ruszaj(); await SC.start(d.pory.some((q) => q.kod === pora) ? pora : await SC.wyborPory()); zapis(WSTEP);
+  }
   async function wybierzPlanete(id, eskorta) {             // dzika planeta, ranek na lądowisku i załoga; serwer przyjmuje to raz
     const m = szukajPlanety(); if (!m) throw new Error('Nie udało się znaleźć lądowiska. Odśwież stronę.');
     const przes = zegar.przes + ((0.34 - fazaDnia(m[0])) % 1 + 1) % 1 * dobaS();
@@ -730,5 +743,5 @@ globalThis.MISJA = (() => {
     }
   }
   const jedenZ = (l) => l[hash(S + 762, 0, 0) % l.length];
-  return { stan, maModul, wyslijMape, daneWyslane, przyjmijDane, przyjmijGraczy, graczBlisko, eskortaProbka, dowodzenie, przydziel, mianuj, przenies, cienStatku: () => STATEK.cien, start, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, ikona3d: (co) => (PLYN?.ikona && stan.postac ? PLYN.ikona(co, strojOsoby(stan.postac.wyglad)) : undefined), lecDo, zejdz, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
+  return { stan, maModul, wyslijMape, daneWyslane, przyjmijDane, przyjmijGraczy, graczBlisko, eskortaProbka, dowodzenie, przydziel, mianuj, przenies, cienStatku: () => STATEK.cien, start, solowa, wyprawa, przygotujWyprawe, ladowisko, krok, predkosc, doListy, alfa, mgla, nakladki, naMapie, naMapieStatek, naMape, brzegMapy, dolMapy, opisCelu, lornetkaObraz, popiersie, ikona3d: (co) => (PLYN?.ikona && stan.postac ? PLYN.ikona(co, strojOsoby(stan.postac.wyglad)) : undefined), lecDo, zejdz, odswiez, osoby: () => OSOBY, MARUDZI, swiat, zlozaWokol, AKCJE, plansza, zapis, przyjmijSwiat, przyjmijPostac, prog, wyparowanie, przyPromie, razy, bar, WZMOCNIENIA, opatrz, mow, dzwiek, przeladuj, zywy };
 })();

@@ -1,18 +1,22 @@
 <?php
 // Kordon grawitacyjny (5.12.2026). Każde ciało z polem grawitacyjnym — gwiazdę układu, planetę i księżyc — otacza
 // studnia grawitacyjna (floty_studnie: gwiazda 20 promieni, planeta i księżyc 30 promieni). W studni KAŻDA jednostka
-// porusza się jak ślimak: najwyżej KORDON_KMS km/s, bez względu na napęd. Wyjątek: jednostka, która umie latać
+// porusza się ograniczoną prędkością: najwyżej KORDON_KMS km/s, bez względu na napęd. Wyjątek: jednostka, która umie latać
 // w atmosferze (mapa_naped_jednostki.moze_ladowac) i ląduje — w studni ciała, na którym ląduje, leci normalnie.
 //
 // Gdzie działa: lot podświetlny w układzie (trasa z czasem przejścia, floty_lot), lot między układami (wyjście ze studni
-// startu i wejście w studnię celu), lot do punktu skoku, zmiana orbity (floty_dolot), wyjście z nadprzestrzeni na
-// bliską i średnią orbitę (wejście na dalekiej, potem ślimaczy dolot), lot ręczny i autopilot na fizyce steru.
+// startu i wejście w studnię celu), lot do punktu skoku, zmiana orbity (floty_dolot), lot ręczny i autopilot na fizyce steru.
+// Nie działa przy wyjściu z nadprzestrzeni: skok przebija się przez studnię, okręt staje od razu na wybranej orbicie.
 // Przeglądarka liczy to samo: js/rdzen/kordon.js (mapa, okno mostka, przewidywana trasa autopilota).
 // Zmiana tempa ślimaka: KORDON_KMS tu i w js/rdzen/kordon.js jednocześnie.
 
 declare(strict_types=1);
 
-const KORDON_KMS = 20.0;
+// 200 km/s (9.12.2026, wcześniej 20): miara z ucieczki J-type 327 z Naboo (Epizod I) — od startu z Theed do przejścia
+// przez blokadę na niskiej orbicie mija ok. minuty, a w zasięgu turbolaserów pancerników okręt jest tylko chwilę.
+// Przy 200 km/s strefę ognia rzędu 10 000 km przecina się w ok. minutę, zmiana orbity średnia → bliska przy Naboo
+// trwa ok. półtorej minuty, a wyjście z całej studni (30 promieni, ok. 180 000 km) — ok. kwadransa.
+const KORDON_KMS = 200.0;
 
 // Prędkość w studni: ślimacza, ale nigdy szybsza od własnej.
 function kordon_v(float $v): float
@@ -114,7 +118,8 @@ function kordon_trasa(array $trasa, array $studnie, float $v): array
         }
     }
     $T = max(1e-9, $t);
-    return [array_map(static fn($p) => [round($p[0], 1), round($p[1], 1), round(min(1.0, $p[2] / $T), 6)], $punkty), $t];
+    // Pełna precyzja (bez zaokrągleń): koniec trasy leży dokładnie w punkcie celu (api/nawigacja.php).
+    return [array_map(static fn($p) => [$p[0], $p[1], min(1.0, $p[2] / $T)], $punkty), $t];
 }
 
 // Ułamek drogi po ułamku czasu f na trasie z czasem (punkty [kx, ky, u]); bez u — f.

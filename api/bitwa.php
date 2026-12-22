@@ -55,12 +55,64 @@ function bitwa_czas(float $teraz, ?float $start, float $pauzy = 0.0, ?float $pau
     return max(0.0, $t);
 }
 
+// Profile rozkazów: z tabeli rozkazy_profile, a czego w niej brak — z wartości wbudowanych (te same co w migracji 069).
+// Baza bez części wierszy (069 wykonana przed dopisaniem rozkazów konsol: nastawa, ster, cel_ognia, …) nie może
+// odrzucać rozkazów z pulpitów jako „nieznanych” — wiersz w bazie, jeśli jest, ma pierwszeństwo.
+const BITWA_ROZKAZY_WBUDOWANE = [
+    'prosto' => ['kod' => 'prosto', 'nazwa' => 'prosto', 'grupa' => 'kurs', 'przygotowanie_s' => '1', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'lagodnie_l' => ['kod' => 'lagodnie_l', 'nazwa' => 'łagodnie w lewo', 'grupa' => 'kurs', 'przygotowanie_s' => '1', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'lagodnie_p' => ['kod' => 'lagodnie_p', 'nazwa' => 'łagodnie w prawo', 'grupa' => 'kurs', 'przygotowanie_s' => '1', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'ostro_l' => ['kod' => 'ostro_l', 'nazwa' => 'ostro w lewo', 'grupa' => 'kurs', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => '1.1', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'ostro_p' => ['kod' => 'ostro_p', 'nazwa' => 'ostro w prawo', 'grupa' => 'kurs', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => '1.1', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'zygzak' => ['kod' => 'zygzak', 'nazwa' => 'zygzak', 'grupa' => 'unik', 'przygotowanie_s' => '1', 'dzialanie_s' => '12', 'odnowienie_s' => '0', 'theta_mn' => '1.3', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'beczka_l' => ['kod' => 'beczka_l', 'nazwa' => 'beczka w lewo', 'grupa' => 'unik', 'przygotowanie_s' => '2', 'dzialanie_s' => '4', 'odnowienie_s' => '4', 'theta_mn' => '1.6', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'beczka_p' => ['kod' => 'beczka_p', 'nazwa' => 'beczka w prawo', 'grupa' => 'unik', 'przygotowanie_s' => '2', 'dzialanie_s' => '4', 'odnowienie_s' => '4', 'theta_mn' => '1.6', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'burst' => ['kod' => 'burst', 'nazwa' => 'burst', 'grupa' => 'unik', 'przygotowanie_s' => '1', 'dzialanie_s' => '3', 'odnowienie_s' => '12', 'theta_mn' => '1.5', 'theta_wlasna_mn' => null, 'predkosc_mn' => '2', 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'spirala' => ['kod' => 'spirala', 'nazwa' => 'spirala asa', 'grupa' => 'as', 'przygotowanie_s' => '2', 'dzialanie_s' => '6', 'odnowienie_s' => '12', 'theta_mn' => '2', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'as', 'ranga_skraca' => '1', 'opis' => null],
+    'skok_cieniowy' => ['kod' => 'skok_cieniowy', 'nazwa' => 'skok cieniowy', 'grupa' => 'as', 'przygotowanie_s' => '3', 'dzialanie_s' => '2', 'odnowienie_s' => '24', 'theta_mn' => '2.5', 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'as', 'ranga_skraca' => '1', 'opis' => 'chwilowe zgubienie namiaru przez wroga'],
+    'petla' => ['kod' => 'petla', 'nazwa' => 'pętla (zawrót górą)', 'grupa' => 'zawrot', 'przygotowanie_s' => '3', 'dzialanie_s' => '6', 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '1', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'odwrócenie kursu'],
+    'split_s' => ['kod' => 'split_s', 'nazwa' => 'split-S (zawrót dołem)', 'grupa' => 'zawrot', 'przygotowanie_s' => '3', 'dzialanie_s' => '6', 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '1', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'odwrócenie kursu'],
+    'rozejscie_l' => ['kod' => 'rozejscie_l', 'nazwa' => 'rozejście klucza w lewo', 'grupa' => 'szyk', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'trafienia obszarowe w klucz ×0,5'],
+    'rozejscie_p' => ['kod' => 'rozejscie_p', 'nazwa' => 'rozejście klucza w prawo', 'grupa' => 'szyk', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'trafienia obszarowe w klucz ×0,5'],
+    'zwarcie' => ['kod' => 'zwarcie', 'nazwa' => 'zwarcie szyku', 'grupa' => 'szyk', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => '0.8', 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'ogień skupiony na jednym celu'],
+    'nurkowanie' => ['kod' => 'nurkowanie', 'nazwa' => 'atak z nurkowania', 'grupa' => 'walka', 'przygotowanie_s' => '3', 'dzialanie_s' => '4', 'odnowienie_s' => '0', 'theta_mn' => '1.2', 'theta_wlasna_mn' => '0.77', 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'okno ognia; klucz bardziej odsłonięty'],
+    'przelot' => ['kod' => 'przelot', 'nazwa' => 'przelot przez cel', 'grupa' => 'walka', 'przygotowanie_s' => '2', 'dzialanie_s' => '3', 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => '0.67', 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'okno ognia; wystawienie na obronę punktową celu'],
+    'nozyce' => ['kod' => 'nozyce', 'nazwa' => 'nożyce (pojedynek)', 'grupa' => 'walka', 'przygotowanie_s' => '2', 'dzialanie_s' => '12', 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'celność obu stron zależy od rangi'],
+    'ogon' => ['kod' => 'ogon', 'nazwa' => 'ogon (trzymaj się celu)', 'grupa' => 'walka', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => '0.83', 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'celniej po 3 s utrzymania'],
+    'eskorta' => ['kod' => 'eskorta', 'nazwa' => 'eskorta wskazanej jednostki', 'grupa' => 'walka', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'przejmuje część ostrzału chronionej jednostki'],
+    'torpedy' => ['kod' => 'torpedy', 'nazwa' => 'torpedy protonowe', 'grupa' => 'walka', 'przygotowanie_s' => '3', 'dzialanie_s' => '4', 'odnowienie_s' => '30', 'theta_mn' => null, 'theta_wlasna_mn' => '0.8', 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'okno ognia w okręt: energia ×8, Hz ×1,5 (X-wing, Y-wing, B-wing)'],
+    'patrol' => ['kod' => 'patrol', 'nazwa' => 'patrol', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'ochrona' => ['kod' => 'ochrona', 'nazwa' => 'ochrona okrętu', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'atak' => ['kod' => 'atak', 'nazwa' => 'atak', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'skan' => ['kod' => 'skan', 'nazwa' => 'skan z bliska', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'powrot' => ['kod' => 'powrot', 'nazwa' => 'powrót do hangaru', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => null],
+    'nalot' => ['kod' => 'nalot', 'nazwa' => 'nalot na okręt', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'prosto na najbliższy okręt wroga, z pominięciem myśliwców'],
+    'start' => ['kod' => 'start', 'nazwa' => 'start z hangaru', 'grupa' => 'rozkaz_klucza', 'przygotowanie_s' => '1', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '1', 'opis' => 'tylko gdy klucz gotowy (lampa niebieska)'],
+    'przestrojenie_reczne' => ['kod' => 'przestrojenie_reczne', 'nazwa' => 'przestrojenie Hz ręcznie', 'grupa' => 'okret', 'przygotowanie_s' => '12', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => null],
+    'przestrojenie_preset' => ['kod' => 'przestrojenie_preset', 'nazwa' => 'przestrojenie Hz z presetu', 'grupa' => 'okret', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => null],
+    'przestrojenie_auto' => ['kod' => 'przestrojenie_auto', 'nazwa' => 'przestrojenie Hz automatyczne', 'grupa' => 'okret', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => '2–4 s'],
+    'wzmocnij' => ['kod' => 'wzmocnij', 'nazwa' => 'wzmocnij', 'grupa' => 'okret', 'przygotowanie_s' => '3', 'dzialanie_s' => '12', 'odnowienie_s' => '24', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => '+1 stopień wydajności'],
+    'synchronizuj' => ['kod' => 'synchronizuj', 'nazwa' => 'synchronizuj', 'grupa' => 'okret', 'przygotowanie_s' => '12', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => null],
+    'rownaj_reaktor' => ['kod' => 'rownaj_reaktor', 'nazwa' => 'równaj z reaktorem', 'grupa' => 'okret', 'przygotowanie_s' => '12', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => null],
+    'wyrownaj' => ['kod' => 'wyrownaj', 'nazwa' => 'wyrównaj', 'grupa' => 'okret', 'przygotowanie_s' => '12', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => 'bez kosztu mocy'],
+    'przelacz' => ['kod' => 'przelacz', 'nazwa' => 'przełącz zasilanie', 'grupa' => 'okret', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => 'przerwa zasilania 1–3 s'],
+    'salwa' => ['kod' => 'salwa', 'nazwa' => 'salwa baterii', 'grupa' => 'okret', 'przygotowanie_s' => '6', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => 'ładowanie; bolt leci 5 km/s'],
+    'ster' => ['kod' => 'ster', 'nazwa' => 'ster i ciąg (kurs, prędkość)', 'grupa' => 'okret', 'przygotowanie_s' => '3', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => 'konsola Silniki / Nawigacja: kurs zadany i prędkość zadana'],
+    'nastawa' => ['kod' => 'nastawa', 'nazwa' => 'nastawa konsoli (suwak)', 'grupa' => 'okret', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => 'Osłony, Reaktory: suwak 0…1 (MECHANIKA 12)'],
+    'cel_ognia' => ['kod' => 'cel_ognia', 'nazwa' => 'wskazanie celu baterii', 'grupa' => 'okret', 'przygotowanie_s' => '2', 'dzialanie_s' => null, 'odnowienie_s' => '0', 'theta_mn' => null, 'theta_wlasna_mn' => null, 'predkosc_mn' => null, 'ogien_wylaczony' => '0', 'ranga_min' => 'kadet', 'ranga_skraca' => '0', 'opis' => 'Kontrola ognia: baterie biorą wskazany okręt, gdy jest w łuku i zasięgu'],
+];
+
 function bitwa_rozkazy_profile(): array
 {
     static $p = null;
     if ($p === null) {
         $p = [];
-        foreach (polaczenie_bazy()->query('SELECT * FROM rozkazy_profile')->fetchAll(PDO::FETCH_ASSOC) as $w) $p[$w['kod']] = $w;
+        try {
+            foreach (polaczenie_bazy()->query('SELECT * FROM rozkazy_profile')->fetchAll(PDO::FETCH_ASSOC) as $w) $p[$w['kod']] = $w;
+        } catch (Throwable $e) {
+            dziennik_bledow('rozkazy_profile: ' . $e->getMessage());
+        }
+        $p += BITWA_ROZKAZY_WBUDOWANE;
     }
     return $p;
 }
@@ -394,8 +446,9 @@ const MOSTEK_TYP_MYSLIWCOW = ['ISD_I' => 'TIE_LN', 'MC80' => 'X_WING'];
 const ISD_PULPIT_KONSOLE = [
     'L1' => ['Reaktory'], 'L2' => ['Osłony'], 'L3' => ['Silniki'], 'L4' => ['Nawigacja'], 'L5' => ['Kontrola ognia', 'Turbolasery'], 'L6' => ['Radar'],
     'P1' => ['Reaktory'], 'P2' => ['Reaktory'], 'P3' => ['Reaktory'], 'P4' => [], 'P5' => ['Kontrola ognia', 'Turbolasery'], 'P6' => ['Myśliwce'],
-    'LP1' => ['Turbolasery'], 'LP2' => ['Turbolasery'], 'LP3' => ['Turbolasery'], 'LP4' => ['Turbolasery'], 'LP5' => ['Turbolasery'], 'LP6' => ['Turbolasery'],
-    'PP1' => ['Turbolasery'], 'PP2' => ['Turbolasery'], 'PP3' => ['Turbolasery'], 'PP4' => ['Turbolasery'], 'PP5' => ['Turbolasery'], 'PP6' => ['Turbolasery'],
+    // Doki (js/aplikacje/mostek_isd_doki.js): obrona LP1, LP2, PP1, PP2; każdy pulpit doku ma własną konsolę; LP6 — desant ma własne uprawnienia
+    'LP1' => ['Turbolasery'], 'LP2' => ['Turbolasery'], 'LP3' => ['Kontrola uszkodzeń'], 'LP4' => ['Sensory'], 'LP5' => ['Grawitacja'], 'LP6' => [],
+    'PP1' => ['Turbolasery'], 'PP2' => ['Turbolasery'], 'PP3' => ['Rakiety'], 'PP4' => ['Promienie ściągające'], 'PP5' => ['Średnie działa'], 'PP6' => ['Namierzanie'],
 ];
 
 // Czy przydzielone stanowiska ($moje: nazwy konsol albo pulpity ISD) obejmują rozkaz z konsoli $pulpit.
@@ -515,7 +568,7 @@ function mostek_przydziel(array $u, int $obiektId, string $pulpit, string $login
     $db = polaczenie_bazy();
     if (!bitwa_stale_dostepne()) blad('Stałe stanowiska wymagają migracji 077.');
     $o = mostek_okret($obiektId);
-    if (!mostek_dostep($u, $o)['przydziela']) blad('Stanowiska przydziela MG albo kapitan okrętu.', 403);
+    if (!mostek_dostep($u, $o)['przydziela']) blad('Stanowiska przydziela kapitan okrętu albo dowództwo.', 403);
     $pulpit = mb_substr(trim($pulpit), 0, 40);
     if ($pulpit === '') blad('Wybierz pulpit.');
     $trwajace = [];
@@ -532,7 +585,7 @@ function mostek_przydziel(array $u, int $obiektId, string $pulpit, string $login
     }
     $gracz = null;
     foreach (uzytkownicy() as $x) if (mb_strtolower((string) $x['login']) === mb_strtolower(trim($login))) $gracz = $x;
-    if (!$gracz || ($gracz['rola'] ?? '') === 'mg') blad('Nie ma takiego gracza.');
+    if (!$gracz || ($gracz['rola'] ?? '') === 'mg') blad('Nie ma takiej osoby.');
     $teleport = false;
     if (bitwa_na_pokladzie($gracz) !== $obiektId) {
         if (!bitwa_mg($u)) blad('Kapitan przydziela stanowiska tylko załodze na pokładzie.');
@@ -857,6 +910,7 @@ function bitwa_dolicz(int $id, ?callable $dzialanie = null): array
         $q->execute([$b['scenariusz_kod']]);
         $b['okno_s'] = (int) $q->fetchColumn();
         $S = bitwa_wczytaj_stan($b);
+        $tikPrzed = $S['tik'];
         if ($b['status'] === 'aktywna' && $b['zegar_start_utc'] !== null) {
             // Doliczanie do „teraz”, najwyżej 600 tików i ok. 5 s pracy na zapytanie (reszta w kolejnych odświeżeniach).
             $cel = min((int) floor(bitwa_czas_teraz($b)), (int) $b['okno_s']);
@@ -867,7 +921,9 @@ function bitwa_dolicz(int $id, ?callable $dzialanie = null): array
             }
         }
         $wynik = $dzialanie ? $dzialanie($S, $b) : null;
-        bitwa_zapisz_stan($S);
+        // Bez nowego tiku i bez działania (pauza, przygotowanie, ten sam tik) stan się nie zmienił — bez zapisu
+        // kilkudziesięciu wierszy przy każdym odczycie.
+        if ($S['tik'] !== $tikPrzed || $dzialanie) bitwa_zapisz_stan($S);
         // Okno scenariusza minęło i wszystko doliczone: symulacja kończy się sama (XP liczone jak przy „Zakończ”).
         if ($b['status'] === 'aktywna' && $S['tik'] >= (int) $b['okno_s']) {
             $db->prepare("UPDATE mapa_bitwy SET status='zakonczona', koniec_utc=UTC_TIMESTAMP() WHERE id=?")->execute([$id]);
@@ -952,6 +1008,7 @@ function bitwa_widok(array $b, array $S): array
     }
     return ['id' => (int) $b['id'], 'nazwa' => $b['nazwa'], 'status' => $b['status'], 'pauza' => $b['pauza_od_utc'] !== null, 'czas_s' => round($czas, 2),
         'tik' => $S['tik'], 'okno_s' => (int) $b['okno_s'], 'prowadzacy' => $b['prowadzacy_login'], 'jednostki' => $jednostki, 'klucze' => $klucze,
+        'ostrzal' => $b['status'] === 'aktywna' && $b['pauza_od_utc'] === null ? bitwa_ostrzal($S) : [],
         'zdarzenia' => $q->fetchAll(PDO::FETCH_ASSOC), 'figury' => $figury];
 }
 
@@ -973,26 +1030,92 @@ function bitwa_wzmocnienia_widok(array $S, array $j, float $czas): array
 // Stanowiska symulacji i to, co widzi konto: pełny podgląd (MG, prowadzący, kapitan) albo tylko swoje pulpity.
 function bitwa_stanowiska_widok(array $u, array $b): array
 {
-    $db = polaczenie_bazy();
+    return bitwa_stanowiska_konta($u, $b, bitwa_stanowiska_wspolne($b));
+}
+
+// Część widoku stanowisk wspólna dla całej załogi: okręt graczy i przydziały z imionami postaci (bez danych konta,
+// więc może leżeć we wspólnym widoku bitwy — bitwa_widok_wspolny).
+function bitwa_stanowiska_wspolne(array $b): array
+{
     $okret = bitwa_okret_graczy((int) $b['id']);
-    $mg = bitwa_mg($u);
-    $kapitan = bitwa_kapitan($u, $okret);
-    $pelny = $mg || $kapitan || bitwa_prowadzi($u, $b);
-    $login = mb_strtolower((string) ($u['login'] ?? ''));
     $przypisane = [];
     if ($okret) {
-        $q = $db->prepare('SELECT pulpit, login FROM bitwy_stanowiska WHERE bitwa_jednostka_id = ? ORDER BY pulpit');
+        $q = polaczenie_bazy()->prepare('SELECT pulpit, login FROM bitwy_stanowiska WHERE bitwa_jednostka_id = ? ORDER BY pulpit');
         $q->execute([(int) $okret['id']]);
         $przypisane = $q->fetchAll(PDO::FETCH_ASSOC);
     }
     $postacie = [];
-    foreach (uzytkownicy() as $x) $postacie[mb_strtolower((string) $x['login'])] = $x;
-    $out = ['okret' => $okret ? ['nazwa' => $okret['nazwa'], 'profil' => $okret['profil_kod'], 'obiekt_id' => (int) $okret['obiekt_id']] : null,
-        'stale_migracja' => bitwa_stale_dostepne(), 'pelny' => $pelny, 'mg' => $mg, 'kapitan' => $kapitan,
-        'moje' => array_values(array_map(static fn($s) => $s['pulpit'], array_filter($przypisane, static fn($s) => mb_strtolower((string) $s['login']) === $login))),
+    if ($przypisane) foreach (uzytkownicy() as $x) $postacie[mb_strtolower((string) $x['login'])] = $x;
+    return ['okret' => $okret ? ['nazwa' => $okret['nazwa'], 'profil' => $okret['profil_kod'], 'obiekt_id' => (int) $okret['obiekt_id']] : null,
+        'stale_migracja' => bitwa_stale_dostepne(),
         'przypisane' => array_map(static fn($s) => ['pulpit' => $s['pulpit'], 'login' => $s['login'],
             'postac' => $postacie[mb_strtolower((string) $s['login'])]['postac'] ?? $s['login']], $przypisane)];
-    return $out;
+}
+
+// Część zależna od konta: pełny podgląd (MG, kapitan, prowadzący) i własne pulpity.
+function bitwa_stanowiska_konta(array $u, array $b, array $wsp): array
+{
+    $mg = bitwa_mg($u);
+    $kapitan = bitwa_kapitan($u, $wsp['okret']);
+    $login = mb_strtolower((string) ($u['login'] ?? ''));
+    return ['okret' => $wsp['okret'], 'stale_migracja' => $wsp['stale_migracja'], 'pelny' => $mg || $kapitan || bitwa_prowadzi($u, $b),
+        'mg' => $mg, 'kapitan' => $kapitan,
+        'moje' => array_values(array_map(static fn($s) => $s['pulpit'], array_filter($wsp['przypisane'], static fn($s) => mb_strtolower((string) $s['login']) === $login))),
+        'przypisane' => $wsp['przypisane']];
+}
+
+// ------------------------------------------------------------------------------------------------------- wspólny widok
+// Każda osoba przy pulpicie pyta o stan co 1–2 s. Doliczenie bitwy (blokada wiersza, wczytanie i zapis całego stanu)
+// robi tylko pierwsze zapytanie w danym odstępie; reszta załogi dostaje ten sam widok z pliku, bez bazy i bez czekania
+// na blokadę. Rozkaz i przydział unieważniają plik, więc ich skutek widać przy najbliższym odczycie.
+// Czas działania rozkazu się nie zmienia: liczy się od chwili, gdy przyjmie go komputer centralny (bitwa_rozkaz).
+const BITWA_WIDOK_S = 0.9;     // tyle sekund wspólny widok jest aktualny
+const BITWA_WIDOK_STARY_S = 3.0; // tyle wolno podać poprzedni, gdy ktoś inny właśnie dolicza bitwę
+
+function bitwa_widok_plik(int $id): string
+{
+    return DANE . '/pamiec/bitwa_' . preg_replace('/[^a-z0-9_]/', '_', strtolower(instancja_kod() ?? 'gra')) . '_' . $id . '.php';
+}
+
+function bitwa_widok_uniewaznij(?int $id = null): void
+{
+    if ($id !== null) { @unlink(bitwa_widok_plik($id)); return; }
+    foreach (glob(DANE . '/pamiec/bitwa_*.php') ?: [] as $p) @unlink($p);
+}
+
+// ['t' => chwila policzenia, 'stan' => bitwa_widok, 'stanowiska' => bitwa_stanowiska_wspolne]
+function bitwa_widok_wspolny(int $id): array
+{
+    $plik = bitwa_widok_plik($id);
+    $czytaj = static function () use ($plik): ?array {
+        $t = @file_get_contents($plik);
+        if ($t === false || !str_starts_with($t, STRAZNIK)) return null;
+        $v = json_decode(substr($t, strlen(STRAZNIK)), true);
+        return is_array($v) && isset($v['t'], $v['stan'], $v['stanowiska']) ? $v : null;
+    };
+    $swiezy = static fn(?array $v, float $s): bool => $v !== null && microtime(true) - (float) $v['t'] < $s;
+    $wpis = $czytaj();
+    if ($swiezy($wpis, BITWA_WIDOK_S)) { pomiar_licz('pamiec_trafiona'); return $wpis; }
+    if (!is_dir(dirname($plik))) @mkdir(dirname($plik), 0775, true);
+    $zamek = @fopen($plik . '.zamek', 'c');
+    if ($zamek && !flock($zamek, LOCK_EX | LOCK_NB)) {
+        // Ktoś z załogi właśnie dolicza bitwę: wystarczy poprzedni widok. Bez niego czekamy na jego wynik.
+        if ($swiezy($wpis, BITWA_WIDOK_STARY_S)) { fclose($zamek); pomiar_licz('pamiec_stara'); return $wpis; }
+        flock($zamek, LOCK_EX);
+        $wpis = $czytaj();
+        if ($swiezy($wpis, BITWA_WIDOK_S)) { flock($zamek, LOCK_UN); fclose($zamek); return $wpis; }
+    }
+    try {
+        [$b, $S] = bitwa_dolicz($id);
+        $wpis = ['t' => microtime(true), 'stan' => bitwa_widok($b, $S), 'stanowiska' => bitwa_stanowiska_wspolne($b)];
+        $json = json_encode($wpis, JSON_UNESCAPED_UNICODE);
+        $tmp = $plik . '.' . getmypid() . '.tmp';
+        if ($json !== false && @file_put_contents($tmp, STRAZNIK . $json) !== false) @rename($tmp, $plik);
+        else @unlink($tmp);
+    } finally {
+        if ($zamek) { flock($zamek, LOCK_UN); fclose($zamek); }
+    }
+    return $wpis;
 }
 
 // Gracze do przydziału (osobna akcja — sprawdzanie pokładu jest kosztowne): MG — wszyscy (spoza pokładu zostaną
@@ -1041,6 +1164,27 @@ function bitwa_policz_xp(int $id): array
     return $out;
 }
 
+// XP pilotów zakończonej symulacji z bitwy_xp (policzone przy końcu — ręcznym albo po czasie scenariusza), ze stanem
+// zatwierdzenia. Widać je przy każdym otwarciu symulacji, nie tylko w odpowiedzi na „Zakończ”.
+function bitwa_xp_widok(int $id): array
+{
+    $db = polaczenie_bazy();
+    $q = $db->prepare('SELECT p.pilot_id, p.imie, p.ranga FROM bitwy_piloci p JOIN bitwy_klucze k ON k.id = p.bitwa_klucz_id
+        WHERE k.bitwa_id=? AND p.pilot_id IS NOT NULL');
+    $q->execute([$id]);
+    $piloci = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) $piloci[(int) $p['pilot_id']] = $p;
+    $q = $db->prepare('SELECT pilot_id, akcje, xp, zatwierdzono_utc FROM bitwy_xp WHERE bitwa_id=? ORDER BY xp DESC, pilot_id');
+    $q->execute([$id]);
+    $out = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $x) {
+        $p = $piloci[(int) $x['pilot_id']] ?? null;
+        $out[] = ['pilot' => $p['imie'] ?? ('pilot ' . $x['pilot_id']), 'ranga' => $p['ranga'] ?? 'standard', 'akcje' => (int) $x['akcje'],
+            'xp' => (float) $x['xp'], 'zatwierdzone' => $x['zatwierdzono_utc'] !== null];
+    }
+    return $out;
+}
+
 function obsluz_bitwa(string $akcja, bool $post): void
 {
     $akcje = ['bitwa_dostep', 'bitwa_test', 'bitwa_scenariusze', 'bitwa_symulacje', 'bitwa_stan', 'bitwa_utworz', 'bitwa_start', 'bitwa_pauza',
@@ -1075,6 +1219,13 @@ function obsluz_bitwa(string $akcja, bool $post): void
     $db = polaczenie_bazy();
     $w = $post ? wejscie() : [];
     $silnik = static function () { if (!bitwa_silnik_gotowy()) blad('Symulacje wymagają migracji 070, 072, 074 i 075.'); };
+    // Każda zmiana bitwy (rozkaz, start, pauza, przydział) unieważnia wspólny widok przed i po wykonaniu (odpowiedz() kończy
+    // skrypt, więc „po” idzie w funkcji zamknięcia) — następny odczyt policzy go od nowa, już z tą zmianą.
+    if ($post && (isset($w['id']) && str_starts_with($akcja, 'bitwa_') || $akcja === 'mostek_stanowisko')) {
+        $idWidoku = isset($w['id']) && $akcja !== 'mostek_stanowisko' ? (int) $w['id'] : null;
+        bitwa_widok_uniewaznij($idWidoku);
+        register_shutdown_function(static fn() => bitwa_widok_uniewaznij($idWidoku));
+    }
     switch ($akcja) {
         case 'bitwa_test':
             $wyniki = bitwa_test();
@@ -1100,21 +1251,26 @@ function obsluz_bitwa(string $akcja, bool $post): void
         case 'bitwa_symulacje':
             $silnik();
             $out = [];
+            // Symulacje z XP pilotów czekającym na zatwierdzenie MG (znak na liście).
+            $czeka = $db->query('SELECT bitwa_id, COUNT(*) FROM bitwy_xp WHERE zatwierdzono_utc IS NULL GROUP BY bitwa_id')->fetchAll(PDO::FETCH_KEY_PAIR);
             foreach ($db->query("SELECT b.*, s.okno_s FROM mapa_bitwy b JOIN bitwy_scenariusze s ON s.kod = b.scenariusz_kod
                 WHERE b.rodzaj IN ('symulacja','rzeczywista') ORDER BY b.id DESC LIMIT 40")->fetchAll(PDO::FETCH_ASSOC) as $b) {
                 if (!bitwa_moze($u, $b)) continue;
                 $out[] = ['id' => (int) $b['id'], 'nazwa' => $b['nazwa'], 'status' => $b['status'], 'pauza' => $b['pauza_od_utc'] !== null,
                     'prowadzacy' => $b['prowadzacy_login'], 'czas_s' => $b['zegar_start_utc'] !== null ? round(bitwa_czas_teraz($b), 1) : 0, 'okno_s' => (int) $b['okno_s'],
-                    'utworzono' => $b['rozpoczecie_utc']];
+                    'utworzono' => $b['rozpoczecie_utc'], 'xp_czeka' => (int) ($czeka[$b['id']] ?? 0)];
             }
             odpowiedz(['symulacje' => $out]);
         case 'bitwa_stan':
             $silnik();
             $b = bitwa_wiersz((int) ($_GET['id'] ?? 0));
             if (!bitwa_moze($u, $b)) blad('Brak dostępu do tej symulacji.', 403);
-            [$b, $S] = bitwa_dolicz((int) $b['id']);
-            odpowiedz(['stan' => bitwa_widok($b, $S) + ['moge_prowadzic' => bitwa_prowadzi($u, $b), 'mg' => bitwa_mg($u),
-                'stanowiska' => bitwa_stanowiska_widok($u, $b)]]);
+            $wsp = bitwa_widok_wspolny((int) $b['id']);
+            $st = bitwa_stanowiska_konta($u, $b, $wsp['stanowiska']);
+            // Po końcu: XP pilotów dla pełnego podglądu (MG, prowadzący, kapitan) — także gdy symulacja skończyła się sama.
+            $xp = $wsp['stan']['status'] === 'zakonczona' && $st['pelny'] ? bitwa_xp_widok((int) $b['id']) : null;
+            odpowiedz(['stan' => $wsp['stan'] + ['moge_prowadzic' => bitwa_prowadzi($u, $b), 'mg' => bitwa_mg($u),
+                'stanowiska' => $st, 'xp' => $xp]]);
         case 'bitwa_utworz':
             $silnik();
             if (!$post) blad('Zła metoda.', 405);
@@ -1126,7 +1282,7 @@ function obsluz_bitwa(string $akcja, bool $post): void
             $silnik();
             if (!$post) blad('Zła metoda.', 405);
             $b = bitwa_wiersz((int) ($w['id'] ?? 0));
-            if (!bitwa_prowadzi($u, $b)) blad('Symulację prowadzi MG albo jej prowadzący.', 403);
+            if (!bitwa_prowadzi($u, $b)) blad('Symulację prowadzi ten, kto ją uruchomił, albo dowództwo.', 403);
             $teraz = microtime(true);
             if ($akcja === 'bitwa_start') {
                 if ($b['status'] !== 'przygotowanie') blad('Symulacja już ruszyła.');
@@ -1232,8 +1388,8 @@ function obsluz_bitwa(string $akcja, bool $post): void
                             $wart = $grupa;
                         } else {
                             $k = (string) ($w['nastawa'] ?? '');
-                            if (!isset(BITWA_NASTAWY[$k]) || str_starts_with($k, 'zapor_do_')) return ['odmowa' => 'Nieznana nastawa.'];
-                            if ($k === 'alarm' && !$st['pelny'] && !stanowisko_obejmuje($st['moje'], 'Myśliwce')) return ['odmowa' => 'Alarm ogłasza kapitan okrętu, MG albo pulpit myśliwców (P6).'];
+                            if (!isset(BITWA_NASTAWY[$k]) || in_array($k, BITWA_NASTAWY_STANU, true)) return ['odmowa' => 'Nieznana nastawa.'];
+                            if ($k === 'alarm' && !$st['pelny'] && !stanowisko_obejmuje($st['moje'], 'Myśliwce')) return ['odmowa' => 'Alarm ogłasza kapitan okrętu, dowództwo albo pulpit myśliwców (P6).'];
                             $czyPrzel = str_starts_with($k, 'przel_');
                             $czySync = str_starts_with($k, 'sync_');
                             $kod = $czyPrzel ? 'przelacz' : ($czySync ? 'synchronizuj' : 'nastawa');
@@ -1296,7 +1452,7 @@ function obsluz_bitwa(string $akcja, bool $post): void
             $b = bitwa_wiersz((int) ($_GET['id'] ?? 0));
             $okret = bitwa_okret_graczy((int) $b['id']);
             if (!$okret) blad('Ta symulacja nie ma okrętu z mapy.');
-            if (!bitwa_mg($u) && !bitwa_kapitan($u, $okret)) blad('Stanowiska przydziela MG albo kapitan okrętu.', 403);
+            if (!bitwa_mg($u) && !bitwa_kapitan($u, $okret)) blad('Stanowiska przydziela kapitan okrętu albo dowództwo.', 403);
             odpowiedz(['gracze' => bitwa_gracze_do_przydzialu($u, $okret)]);
         case 'bitwa_stanowisko':
             // Przypisanie pulpitu graczowi (login) albo zwolnienie (login pusty). MG: każdy gracz, postać spoza pokładu
@@ -1307,7 +1463,7 @@ function obsluz_bitwa(string $akcja, bool $post): void
             $okret = bitwa_okret_graczy((int) $b['id']);
             if (!$okret) blad('Ta symulacja nie ma okrętu z mapy.');
             $mg = bitwa_mg($u);
-            if (!$mg && !bitwa_kapitan($u, $okret)) blad('Stanowiska przydziela MG albo kapitan okrętu.', 403);
+            if (!$mg && !bitwa_kapitan($u, $okret)) blad('Stanowiska przydziela kapitan okrętu albo dowództwo.', 403);
             $pulpit = mb_substr(trim((string) ($w['pulpit'] ?? '')), 0, 40);
             if ($pulpit === '') blad('Wybierz pulpit.');
             $login = trim((string) ($w['login'] ?? ''));
@@ -1317,7 +1473,7 @@ function obsluz_bitwa(string $akcja, bool $post): void
             }
             $gracz = null;
             foreach (uzytkownicy() as $x) if (mb_strtolower((string) $x['login']) === mb_strtolower($login)) $gracz = $x;
-            if (!$gracz || ($gracz['rola'] ?? '') === 'mg') blad('Nie ma takiego gracza.');
+            if (!$gracz || ($gracz['rola'] ?? '') === 'mg') blad('Nie ma takiej osoby.');
             $teleport = false;
             if (bitwa_na_pokladzie($gracz) !== (int) $okret['obiekt_id']) {
                 if (!$mg) blad('Kapitan przydziela stanowiska tylko załodze na pokładzie.');
@@ -1351,7 +1507,7 @@ function obsluz_bitwa(string $akcja, bool $post): void
             odpowiedz($wynik);
         case 'mostek_gracze':
             $o = mostek_okret((int) ($_GET['okret'] ?? 0));
-            if (!mostek_dostep($u, $o)['przydziela']) blad('Stanowiska przydziela MG albo kapitan okrętu.', 403);
+            if (!mostek_dostep($u, $o)['przydziela']) blad('Stanowiska przydziela kapitan okrętu albo dowództwo.', 403);
             odpowiedz(['gracze' => bitwa_gracze_do_przydzialu($u, ['obiekt_id' => (int) $o['id']])]);
         case 'mostek_stanowisko':
             if (!$post) blad('Zła metoda.', 405);

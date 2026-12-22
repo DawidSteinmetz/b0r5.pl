@@ -17,6 +17,7 @@
 // Liczby są te same co w js/rdzen/eote.js. Przeglądarce nie wierzymy: rangi, koszty i limity liczymy tu od nowa.
 
 declare(strict_types=1);
+require_once __DIR__ . '/kreator_ubrania.php';
 
 const KREATOR_CECHY = ['krzepa', 'zwinnosc', 'intelekt', 'spryt', 'wola', 'prezencja'];
 // cechy w kolejności KREATOR_CECHY; pd: na start; stala: umiejętność z rangą od gatunku; wybor: jedna z tych; dowolne: rangi spoza zawodu; talent: darmowy.
@@ -27,6 +28,7 @@ const KREATOR_GATUNKI = [
     'rodianin' => ['cechy' => [2, 3, 2, 2, 1, 2], 'pd' => 100, 'stala' => 'przetrwanie', 'wybor' => [], 'dowolne' => 0, 'talent' => 'Tropiciel'],
     'trandoshanin' => ['cechy' => [3, 1, 2, 2, 2, 2], 'pd' => 90, 'stala' => 'percepcja', 'wybor' => [], 'dowolne' => 0, 'talent' => ''],
     'twilek' => ['cechy' => [1, 2, 2, 2, 2, 3], 'pd' => 100, 'stala' => '', 'wybor' => ['urok', 'oszustwo'], 'dowolne' => 0, 'talent' => ''],
+    'shistavanen' => ['cechy' => [2, 3, 2, 2, 1, 2], 'pd' => 100, 'stala' => 'czujnosc', 'wybor' => [], 'dowolne' => 0, 'talent' => '', 'premium' => true],
 ];
 const KREATOR_UMIEJETNOSCI = ['astronawigacja', 'atletyka', 'urok', 'zastraszanie', 'komputery', 'opanowanie', 'koordynacja', 'oszustwo', 'dyscyplina',
     'przywodztwo', 'mechanika', 'medycyna', 'negocjacje', 'percepcja', 'pilotaz_plan', 'pilotaz_kosm', 'odpornosc', 'kretactwo', 'skradanie', 'ulica',
@@ -91,7 +93,7 @@ function kreator_stopien(?array $karta): ?int
 // Pola świeżej karty, których gracz nie ustala: jak nowaKarta() w js/rdzen/eote.js.
 function kreator_podstawa(): array
 {
-    return ['grupa' => 3, 'pd' => ['zdobyte' => 0], 'kredyty' => 500, 'bronie' => [],
+    return ['grupa' => 3, 'pd' => ['zdobyte' => 0], 'kredyty' => ubrania_cennik()['start'], 'bronie' => [],
         'pancerz' => ['nazwa' => 'Ciężkie ubranie', 'pancerz' => 1, 'obrona' => 0], 'ekwipunek' => '', 'planeta' => '',
         'historia' => ['pochodzenie' => '', 'historia' => '', 'charakter' => '', 'cele' => '', 'kontakty' => ''], 'notatki_mg' => ''];
 }
@@ -204,6 +206,10 @@ function kreator_karta($k, ?array $stara = null): array
 // Stroje premium: nosi je tylko gracz, któremu je przydzielono. Kod to nazwa z STROJE w js/rdzen/plynne.js, w kreator.js ma cechę premium.
 // 'konta': loginy albo imiona postaci z przydziałem od razu. Gdy MG zmieni przydział w panelu (Konta), liczy się już tylko pole `stroje` konta.
 const STROJE_PREMIUM = [
+    'elita_dowodca' => ['nazwa' => 'Elita zielona: dowódca', 'konta' => []],
+    'elita_liniowy' => ['nazwa' => 'Elita zielona: żołnierz liniowy', 'konta' => []],
+    'elita_zwiadowca' => ['nazwa' => 'Elita zielona: zwiadowca', 'konta' => []],
+    'elita_ciezki' => ['nazwa' => 'Elita zielona: ciężki', 'konta' => []],
     'mundur_bialy' => ['nazwa' => 'Biały mundur', 'konta' => ['ISB-2137']],
     'mundur_bialy_pancerz' => ['nazwa' => 'Biały mundur z pancerzem', 'konta' => ['ISB-2137']],
     'mundur_moffa' => ['nazwa' => 'Mundur galowy Moffa', 'konta' => []],
@@ -214,6 +220,7 @@ const STROJE_PREMIUM = [
     'pancerz_porucznika' => ['nazwa' => 'Pancerz taktyczny porucznika', 'konta' => []],
     'pancerz_zlocony' => ['nazwa' => 'Pancerz złocony', 'konta' => ['Mia']],
     'pancerz_peleryna' => ['nazwa' => 'Pancerz z peleryną', 'konta' => []],
+    'shistavanen' => ['nazwa' => 'Gatunek Shistavanen (całe ciało z modelu)', 'konta' => []],
 ];
 
 // Kody strojów premium, które wolno nosić temu kontu. MG widzi wszystkie.
@@ -238,7 +245,7 @@ function stroj_premium_odmowa(array $u, array $wyglad): ?string
     $moje = stroje_premium_konta($u);
     foreach (['gora', 'dol', 'caly'] as $k) {
         $s = preg_replace('/(_gora|_dol)?(:\d)?$/', '', is_string($wyglad[$k] ?? null) ? $wyglad[$k] : '', 1);
-        if (isset(STROJE_PREMIUM[$s]) && !in_array($s, $moje, true)) return 'Strój „' . STROJE_PREMIUM[$s]['nazwa'] . '” jest premium i nie ma przydziału dla Twojego konta. Wybierz inne ubranie.';
+        if (isset(STROJE_PREMIUM[$s]) && !in_array($s, $moje, true)) return 'Strój „' . STROJE_PREMIUM[$s]['nazwa'] . '” wydaje się tylko z przydziału. Wybierz inne ubranie.';
     }
     return null;
 }
@@ -269,7 +276,7 @@ function kreator_zrodlo(?array $karta): string
 function kreator_garderoba(array $u, ?array $karta): bool
 {
     return ($u['rola'] ?? '') !== 'mg' && in_array(kreator_zrodlo($karta), ['kreator', 'mg'], true)
-        && isset(KREATOR_GATUNKI[$karta['gatunek'] ?? '']) && (bool) stroje_premium_konta($u);
+        && isset(KREATOR_GATUNKI[$karta['gatunek'] ?? '']);
 }
 
 // Karta konta w grze właściwej, gdy wybrany jest inny świat (konta są wspólne, karty osobne). W grze właściwej: null.
@@ -356,6 +363,7 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'czysc' => !empty($k['kreator']['czysc']),
                 'otwarto' => $zrodlo === 'otwarta' ? (string) ($k['kreator']['otwarto'] ?? '') : '',
                 'wyglad' => $wzor['awatar'] ?? null,
+                'portfel' => ubrania_portfel($wzor),
             ]);
 
         case 'kreator_zapisz':
@@ -365,10 +373,13 @@ function obsluz_kreator(string $akcja, bool $post): void
             $uid = (string) $u['id'];
             $w = wejscie();
             $stara = eote_gracz_odczytaj($uid);
-            if (!in_array(kreator_zrodlo_konta($uid, $stara), ['brak', 'otwarta'], true)) blad('Twoja postać jest już zatwierdzona. Zmiany wprowadza MG.', 409);
+            if (!in_array(kreator_zrodlo_konta($uid, $stara), ['brak', 'otwarta'], true)) blad('Twoja postać jest już zatwierdzona. Zmiany wprowadzają kadry.', 409);
             $nowa = kreator_karta($w['karta'] ?? null, $stara);
             $awatar = kreator_awatar($w['wyglad'] ?? null);
             if (($odmowa = stroj_premium_odmowa($u, $awatar)) !== null) blad($odmowa, 403);
+            try { $zakup = ubrania_rozlicz($awatar, $stara); }
+            catch (DomainException $ex) { blad($ex->getMessage(), 400); }
+            if (!empty(KREATOR_GATUNKI[$nowa['gatunek']]['premium']) && !in_array($nowa['gatunek'], stroje_premium_konta($u), true)) blad('Ten gatunek wymaga osobnej zgody. Wybierz inny.', 403);
             if ($stara !== null) $nowa['imie'] = (string) ($stara['imie'] ?? '') ?: (string) $u['postac'];
             elseif (!empty($u['postac_stala']) || kreator_karta_glowna($uid) !== null) $nowa['imie'] = (string) $u['postac'];
             elseif (kreator_zajete_imie($nowa['imie'], $uid)) blad('Ktoś już nosi to imię. Wybierz inne.', 409);
@@ -381,6 +392,8 @@ function obsluz_kreator(string $akcja, bool $post): void
                 'pochodne' => ['rany' => null, 'wysilek' => null, 'pancerz' => null, 'obrona_w' => null, 'obrona_d' => null],
                 'wyglad' => ['plec' => $awatar['plec'] === 'k' ? 'kobieta' : 'mężczyzna'] + (array) ($stara['wyglad'] ?? []) + ['wiek' => '', 'wzrost' => '', 'opis' => ''],
             ] + $podstawa;
+            $karta['kredyty'] = $zakup['kredyty'];
+            $karta['ubrania'] = $zakup['ubrania'];
             if (!isset($nowa['poziom_kariery'])) unset($karta['poziom_kariery']);
             eote_sql_zapisz('legacy_uid', $uid, $karta);
             if ($stara === null && empty($u['postac_stala'])) {      // pierwsza postać nadaje kontu imię, wspólne dla wszystkich światów
@@ -397,7 +410,7 @@ function obsluz_kreator(string $akcja, bool $post): void
             $wyprawa = null;
             if (!kreator_pd_zdobyte($stara) && instancja_kod() === null && function_exists('wyprawa_postac_wstaw') && wyprawy_dostepne()) {
                 try { $wyprawa = wyprawa_postac_wstaw($u, $karta, $awatar); }
-                catch (Throwable $ex) { $wyprawa = 'Wyprawy nie przyjęły jeszcze tej postaci. Daj znać MG.'; }
+                catch (Throwable $ex) { $wyprawa = 'Kurier nie przyjął jeszcze tej postaci. Spróbuj ponownie za chwilę.'; }
             }
             odpowiedz(['ok' => true, 'imie' => $nowa['imie'], 'wyprawa' => $wyprawa]);
 
@@ -406,9 +419,13 @@ function obsluz_kreator(string $akcja, bool $post): void
             $u = wymagaj_logowania();
             $uid = (string) $u['id'];
             $karta = eote_gracz_odczytaj($uid);
-            if (!kreator_garderoba($u, $karta)) blad('Garderoba jest dla graczy ze strojem premium i zatwierdzoną postacią.', 403);
+            if (!kreator_garderoba($u, $karta)) blad('Garderoba wymaga zatwierdzonej postaci.', 403);
             $awatar = kreator_awatar(wejscie()['wyglad'] ?? null);
             if (($odmowa = stroj_premium_odmowa($u, $awatar)) !== null) blad($odmowa, 403);
+            try { $zakup = ubrania_rozlicz($awatar, $karta); }
+            catch (DomainException $ex) { blad($ex->getMessage(), 400); }
+            $karta['kredyty'] = $zakup['kredyty'];
+            $karta['ubrania'] = $zakup['ubrania'];
             $karta['awatar'] = $awatar;      // reszta karty zostaje, jak była
             eote_sql_zapisz('legacy_uid', $uid, $karta);
             // Kopia postaci na wyprawy: tylko ta sama osoba, bo gracz może tam prowadzić przejętego kompana.
@@ -418,7 +435,7 @@ function obsluz_kreator(string $akcja, bool $post): void
                         ->execute([json_encode(wyprawa_wyglad($awatar)), (string) $u['login'], (string) ($karta['imie'] ?? '')]);
                 } catch (Throwable $ex) { /* karta jest już zapisana */ }
             }
-            odpowiedz(['ok' => true]);
+            odpowiedz(['ok' => true, 'portfel' => ubrania_portfel($karta)]);
 
         case 'mg_stroj_ustaw':
             if (!$post) blad('Zła metoda.', 405);

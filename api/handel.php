@@ -204,16 +204,16 @@ function handel_wykonaj(array &$firma, array $szlak, string $dzien, bool $przest
         $klucz = 'f:' . $firma['id'];
         $nazwy = bank_wlasciciele() + [$klucz => $firma['nazwa']];
         $tytul = 'Rozliczenie kursu „' . $szlak['nazwa'] . '” (' . $dzien . ')';
-        $wynik = zmien('bank', function (&$bank) use ($klucz, $sym, $tytul, $nazwy) {
+        $wynik = bank_zmien(function (&$bank) use ($klucz, $sym, $tytul, $nazwy) {
             // Zakupy trzeba opłacić, zanim przyjdą wpływy ze sprzedaży.
             if (bank_konto($bank, $klucz)['saldo'] + $sym['najnizsze'] < 0) return 'srodki';
             if ($sym['zysk'] >= 0) {
-                bank_uznaj($bank, $klucz, $sym['zysk'], 'Giełdy portowe', $tytul, $nazwy);
+                bank_uznaj($bank, $klucz, $sym['zysk'], 'Giełdy portowe', $tytul, $nazwy, ['swiat' => 'rynek', 'rodzaj' => 'sprzedaz']);
             } else {
-                bank_obciaz($bank, $klucz, -$sym['zysk'], 'Giełdy portowe', $tytul, $nazwy);
+                bank_obciaz($bank, $klucz, -$sym['zysk'], 'Giełdy portowe', $tytul, $nazwy, ['swiat' => 'rynek', 'rodzaj' => 'ladunek']);
             }
             return 'ok';
-        }, bank_pusty());
+        });
         if ($wynik !== 'ok') {
             return $wpis + ['ok' => false, 'zysk' => 0, 'opis' => 'Na rachunku firmy zabrakło środków na zakupy.'];
         }

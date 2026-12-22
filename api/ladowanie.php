@@ -215,7 +215,7 @@ function obsluz_ladowanie(string $akcja, bool $post): void
     $u = wymagaj_logowania();
     if (!ladowanie_dostepne()) {
         if ($akcja === 'ladowanie_stan') odpowiedz(['statek' => null, 'teraz' => czas_teraz()]);   // bez migracji brak ikony
-        blad('Lądowanie nie jest jeszcze dostępne na tym serwerze.', 503);
+        blad('Lądowanie nie jest jeszcze możliwe.', 503);
     }
     if ($akcja === 'ladowanie_stan') odpowiedz(ladowanie_stan($u));
     if ($akcja === 'ladowanie_przelot') { $r = ladowanie_przelot($u, (int) (wejscie()['lokacja_id'] ?? 0)); odpowiedz($r + ['stan' => ladowanie_stan($u)]); }

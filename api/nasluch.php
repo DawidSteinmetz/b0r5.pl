@@ -138,6 +138,7 @@ function czujniki_odkryj_planete(int $planetaId, array $konta): bool
 {
     $nowa = false;
     $q = polaczenie_bazy()->prepare('INSERT IGNORE INTO planety_widocznosc_konta (planeta_id, konto_login) VALUES (?, ?)');
+    widocznosc_zmieniona(); // api/widocznosc.php: pamięć ukrytych planet od nowa
     foreach ($konta as $login) {
         if (mapa_planeta_widoczna($planetaId, ['login' => $login, 'rola' => ''])) continue;
         $q->execute([$planetaId, $login]);

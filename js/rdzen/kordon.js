@@ -3,7 +3,7 @@
 // KORDON_KMS km/s. Wyjątek (liczy serwer): jednostka atmosferyczna, która ląduje na tym ciele.
 // Studnie przychodzą z serwera: { v: km/s ślimaka, studnie: [[kx, ky, r], ...] } (km od słońca).
 
-export const KORDON_KMS = 20;
+export const KORDON_KMS = 200;  // jak api/kordon.php (uzasadnienie tam)
 
 export function wStudni(kx, ky, kordon) {
   if (!kordon?.studnie) return false;

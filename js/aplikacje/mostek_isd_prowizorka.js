@@ -1,5 +1,5 @@
-// Pulpity mostka ISD po reformie (narzedzia/mostek/pulpity_isd_plan.xlsx): definicje L5, L6, P1–P6 i 12 konsol obrony
-// punktowej — napisy, opisy i wiązania z mechaniką; grafika (tło z otworami) z mostek_isd_tla.js, także cudza (`grafika`).
+// Pulpity mostka ISD po reformie (narzedzia/mostek/pulpity_isd_plan.xlsx): definicje L5, L6 i P1–P6
+// (doki LP1–PP6: mostek_isd_doki.js) — napisy, opisy i wiązania z mechaniką; grafika (tło z otworami) z mostek_isd_tla.js, także cudza (`grafika`).
 // Bez tła — szablon SVG z wyciętymi strefami. Elementy (suwaki, osłonięte przyciski) z wzoru pulpitu (isd-elementy).
 // Mostek: 12 pulpitów podwójnych na ścianie (L1–L6, P1–P6) i po 6 pojedynczych w lewym i prawym doku.
 // Każdy pulpit to obraz 3840×2160 na pełny ekran (cover, jak szablony *_4k.svg): na jednych ekranach dopasowany
@@ -60,9 +60,9 @@ function pionowy(d) {
 // ------------------------------------------------------------------------------------------- pulpity
 // ------------------------------------------------------------------------------------------- pulpity (reforma)
 // Reforma mostka (narzedzia/mostek/pulpity_isd_plan.xlsx, 05|12|16): każda konsola — jeden porucznik, jedno zadanie.
-// L1–L4 mają własne wiązania w mostek_isd.js; tutaj L5, L6, P1–P6 i 12 konsol obrony punktowej.
+// L1–L4 mają własne wiązania w mostek_isd.js; tutaj L5, L6, P1–P6; doki LP1–PP6 — mostek_isd_doki.js.
 // `grafika` — której grafiki (tło z otworami i strefy) używa pulpit: reaktory P1–P3 — grafiki L1, Kontrola ognia —
-// grafiki z 3 ekranami (P1), obrona — grafik LP5 / PP5 (ekran, suwak, 5 lampek, 5 klawiszy, osłona); domyślnie własna.
+// grafiki z 3 ekranami (P1); domyślnie własna.
 // [opis (podpowiedź), wiązanie]; klawisze: [napis, wiązanie, opis]. Wiązanie: tekst elementu starej konsoli (początek
 // wystarczy) z `konsole`; bez wiązania element działa lokalnie („bez mechaniki”).
 const DEF = {
@@ -113,7 +113,7 @@ const DEF = {
       ['prawa wieża jonowa', 'Prawa bateria jonowa'], ['IFF myśliwców', 'synchronizacja z konsolą dowodzenia myśliwcami (IFF)'], ['ogień ciągły (nowe)']],
     K: [['CEL Z\nRADARU', 'przydziel cel działom jonowym'], ['OBEZWŁAD-\nNIENIE', 'tryb: obezwładnienie'], ['WYRÓWNAJ\nNA CEL', 'wyrównaj baterie na cel'],
       ['TEMPO\n= REAKTOR', 'równaj tempo ognia z mocą reaktora'], ['WZMOCNIJ\nJONY', 'wzmocnij działa jonowe'],
-      ['OGIEŃ\nLEWA'], ['OGIEŃ\nPRAWA'], ['SALWA\nOBU WIEŻ'], ['WSTRZYMAJ\nOGIEŃ'], ['RAPORT\nTRAFIEŃ'],
+      ['OGIEŃ\nLEWA'], ['OGIEŃ\nPRAWA'], ['SALWA\nOBU WIEŻ'], ['WSTRZYMAJ\nOGIEŃ'], ['DODATKOWE\nWIEŻE', , 'cztery małe wieże jonowe, pół energii każda'],
       ['CEL:\nOSŁONY', , 'trafienie zbija osłony celu'], ['CEL:\nSILNIKI'], ['CEL:\nBROŃ'], ['CEL:\nREAKTOR'], ['SYNC\nWIEŻ']],
     T1: ['synchronizacja z konsolą sensorów', 'synchronizacja z konsolą sensorów'], T2: ['synchronizacja IFF z myśliwcami', 'synchronizacja z konsolą dowodzenia myśliwcami (IFF)'],
     R1: ['osłonięty: WZMOCNIJ DZIAŁA JONOWE', 'wzmocnij działa jonowe'], R2: ['osłonięty: OGIEŃ CIĄGŁY (nowe)'] },
@@ -178,24 +178,6 @@ DEF.P3 = REAKTOR_POM(9, 'Reaktor awaryjny silników', 900, '30 × 30', 'Zapasowy
     ['SYNC\nŚRODKOWY', 'synchronizacja zapasowego reaktora z silnikiem głównym środkowym'], ['SYNC GEN\n→ SILNIKI', 'synchronizacja generatora z konsolą silników'],
     ['SYNC\nZ RDZENIEM', 'synchronizacja reaktora głównego z reaktorami pomocniczymi'], ['WYRÓWNAJ\nREAKTORY', 'wyrównaj obciążenie reaktorów'],
     ['WYRÓWNAJ\nMOC', 'wyrównaj dystrybucję mocy'], ['ZASIL\nMANEWROWE', , 'zasilanie silników manewrowych (nowe)'], ['ZASIL\nŚRODKOWY', , 'zasilanie środkowego silnika (nowe)']]);
-
-// Obrona punktowa: 12 jednakowych konsol po 5 szybkich działek (LP1–LP6 lewa burta od dziobu, PP1–PP6 prawa), na grafice
-// LP5 / PP5. Numery działek w grze: lewa 101–130, prawa 131–160 (narzedzia/mostek/dane/uzbrojenie.py). Suwak = rozpiętość
-// stożka grupy PDLC tej części burty; ekran, lampki i klawisze działek — mostek_isd.js (OBRONA).
-export const OBRONA_ISD = {};
-for (const [b, burta, nr0, grupy] of [['L', 'lewa', 101, [['lewych przednich', 'lewe przednie'], ['lewych bocznych', 'lewe boczne'], ['rufowych', 'rufowe']]],
-  ['P', 'prawa', 131, [['prawych przednich', 'prawe przednie'], ['prawych bocznych', 'prawe boczne'], ['rufowych', 'rufowe']]]]) {
-  for (let i = 1; i <= 6; i++) {
-    const id = `${b}P${i}`, od = nr0 + 5 * (i - 1), [gD, gM] = grupy[Math.floor((i - 1) / 2)];
-    OBRONA_ISD[id] = { burta: b, nr: [od, od + 1, od + 2, od + 3, od + 4] };
-    DEF[id] = { typ: 'V', grafika: `${b}P5`, nazwa: `Obrona ${b}${i}`, miejsce: `${burta === 'lewa' ? 'lewy' : 'prawy'} dok · ${i}`, konsole: ['Turbolasery'],
-      SL: [`rozpiętość stożka działek ${od}–${od + 4} (grupa ${gM})`, `suwak: kąt pokrycia ${gD} działek PDLC`],
-      E1: [`burta ${burta}: działka ${od}–${od + 4}, stożki ognia; dotyk na ekranie = centrum skupienia ognia`],
-      A: [0, 1, 2, 3, 4].map((k) => [`działko ${od + k}: gotowe / wyłączone`]),
-      K: [0, 1, 2, 3, 4].map((k) => [`DZIAŁKO\n${od + k}`, , `działko ${od + k}: włącz / wyłącz`]),
-      R1: [`osłonięty: WZMOCNIJ DZIAŁKA (${gM})`, `wzmocnij ${gM} działka PDLC`] };
-  }
-}
 
 // Pulpity: { id: { W, H, typ, grafika, prowizorka, elementy } } i wiązania { id: { konsole, e: { kod: tekst } } }.
 export const PROWIZORKA_ISD = {};

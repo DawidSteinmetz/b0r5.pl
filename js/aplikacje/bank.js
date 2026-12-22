@@ -1,6 +1,6 @@
 // Bank: saldo, historia operacji, przelewy, stali odbiorcy.
 
-import { h, wyczysc, czekaj, dataKrotka, czasGry, swiat } from '../rdzen/narzedzia.js';
+import { h, wyczysc, czekaj, dataKrotka, czasGry, swiat, jednorazowy } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
 
 const kr = (n) => `${Number(n).toLocaleString('pl-PL')} kr`;
@@ -46,12 +46,14 @@ export default {
         return;
       }
       const { konto, transakcje } = dane;
+      const lista = h('ul.lista', transakcje.map(wierszHistorii));
       wyczysc(w).append(
         glowka('Bank', ctx.uzytkownik.postac),
         komunikat,
         h('div.panel.bank-karta',
           h('div.slaby.maly-tekst', 'Dostępne środki'),
           h('div.bank-saldo' + (konto.saldo < 0 ? '.ujemne' : ''), kr(konto.saldo)),
+          konto.zalegle > 0 ? h('div.komunikat.blad', `Zaległości: ${kr(konto.zalegle)}. Spłaci je każdy następny wpływ.`) : null,
           h('div.slaby.maly-tekst', 'Rachunek ', h('span.bank-numer', konto.numer)),
           h('div.slaby.maly-tekst', [swiat().nazwa, `stan na ${czasGry()}`].filter(Boolean).join(' · ')),
           h('div.rzad', { style: 'margin-top:16px' },
@@ -60,9 +62,27 @@ export default {
         h('div.panel',
           h('h2', 'Historia operacji'),
           transakcje.length
-            ? h('ul.lista', transakcje.map(wierszHistorii))
+            ? [lista, dane.dalej ? starsze(lista, transakcje) : null]
             : h('div.pusto', 'Brak operacji na rachunku.')),
       );
+    }
+
+    // Przycisk pod historią: dopisuje kolejne, starsze operacje.
+    function starsze(lista, pierwsze) {
+      let przed = pierwsze[pierwsze.length - 1].strona_po;
+      const info = h('div');
+      const guzik = h('button.przycisk.drugi.maly', { type: 'button' }, 'Pokaż starsze');
+      guzik.addEventListener('click', async () => {
+        guzik.disabled = true;
+        wyczysc(info);
+        try {
+          const d = await api('ksiega_wyciag', undefined, { przed });
+          lista.append(...d.transakcje.map(wierszHistorii));
+          if (d.dalej) przed = d.transakcje[d.transakcje.length - 1].strona_po; else guzik.remove();
+        } catch (e) { info.append(h('div.komunikat.blad', e.message)); }
+        guzik.disabled = false;
+      });
+      return h('div', { style: 'margin-top:12px' }, guzik, info);
     }
 
     function wierszHistorii(t) {
@@ -136,6 +156,7 @@ export default {
     function potwierdz(p) {
       ctx.ustawWstecz(() => { przelew({ numer: p.numer }); return true; });
       const info = h('div');
+      const nonce = jednorazowy(); // ponowienie z tego samego ekranu (np. po zerwanym łączu) nie wyśle pieniędzy dwa razy
       const wyslij = h('button.przycisk', 'Autoryzuj przelew');
       const wiersz = (k, v) => h('tr', h('th', k), h('td', v));
       wyslij.addEventListener('click', async () => {
@@ -143,7 +164,7 @@ export default {
         wyczysc(info).append(h('div.komunikat.ok', 'Autoryzacja...'));
         try {
           await czekaj(600);
-          await api('bank_przelew', p);
+          await api('bank_przelew', { ...p, nonce });
           glowna(h('div.komunikat.ok', `Przelew ${kr(p.kwota)} do: ${p.postac} wykonany.`));
         } catch (e) {
           wyczysc(info).append(h('div.komunikat.blad', e.message));

@@ -545,9 +545,9 @@ function obsluz_radar(string $akcja, bool $post): void
             $frakcja = (string) ($w['frakcja'] ?? '');
             if ($frakcja !== '' && $frakcja !== 'neutralna' && !in_array($frakcja, FRAKCJE, true)) blad('Nieznana frakcja.');
             if (($u['rola'] ?? '') !== 'mg') {
-                $wynik = zmien('bank', function (&$b) use ($u) {
+                $wynik = bank_zmien(function (&$b) use ($u) {
                     return bank_obciaz($b, (string) $u['id'], TRANSPONDER_KOSZT, 'Warsztat elektroniki', 'Przeprogramowanie transpondera', bank_postacie());
-                }, bank_pusty());
+                });
                 if ($wynik !== 'ok') blad('Za mało środków na rachunku (' . TRANSPONDER_KOSZT . ' kr).');
                 $db->prepare('UPDATE mapa_naped_jednostki SET sprawnosc_hipernapedu = GREATEST(0, CAST(sprawnosc_hipernapedu AS SIGNED) - 10) WHERE obiekt_id=?')->execute([$id]);
             }

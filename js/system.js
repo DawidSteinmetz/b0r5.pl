@@ -33,9 +33,10 @@ import ladowanie from './aplikacje/ladowanie.js';
 import kokpit from './aplikacje/kokpit.js';
 import kreator, { garderoba } from './aplikacje/kreator.js';
 import wyprawa from './aplikacje/wyprawa.js';
+import misjeSolo from './aplikacje/misje_solo.js';
 import reaktor from './aplikacje/reaktor.js';
 
-const APLIKACJE = [kreator, karta, garderoba, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, wyprawa, reaktor, ustawienia];
+const APLIKACJE = [kreator, karta, garderoba, nawigacja, mapa, holonet, bank, gielda, firma, dekoder, kalendarz, frakcja, mostek, starcia, sledztwa, wywiad, symulacje, nasluch, zaplecze, desant, ladowanie, kokpit, wyprawa, misjeSolo, reaktor, ustawienia];
 
 const html = document.documentElement;
 const pulpit = document.getElementById('pulpit');
@@ -207,15 +208,21 @@ function zamknijMenuSwiatow() {
   menuSwiatow = null;
   przyciskSwiata.setAttribute('aria-expanded', 'false');
 }
-async function odswiezSwiaty() {
+let ponowSwiaty = 0;
+async function odswiezSwiaty(proba = 0) {
+  clearTimeout(ponowSwiaty);
   zamknijMenuSwiatow();
   if (!stan.uzytkownik) { przyciskSwiata.hidden = true; return; }
-  try { swiaty = await api('instancje'); } catch { przyciskSwiata.hidden = true; return; }
+  try { swiaty = await api('instancje'); } catch (e) {
+    // Chwilowy błąd albo limit łącza (429) nie może zabrać przełącznika do końca sesji: ponawiamy coraz rzadziej, do minuty.
+    if (e.kod !== 401) ponowSwiaty = setTimeout(() => odswiezSwiaty(proba + 1), Math.max((e.ponowZa || 0) * 1000, Math.min(60000, 3000 * 2 ** proba)));
+    return;
+  }
   rysujDokTempo(swiaty.biezaca?.zegar);
   przyciskSwiata.hidden = !stan.uzytkownik || (swiaty.instancje || []).length < 2;
   const b = swiaty.biezaca || {};
   przyciskSwiata.classList.toggle('w-instancji', !!b.kod);
-  przyciskSwiata.title = `Świat gry: ${b.nazwa || 'gra właściwa'}`;
+  przyciskSwiata.title = `Świat: ${b.nazwa || 'główny'}`;
   przyciskSwiata.setAttribute('aria-label', przyciskSwiata.title);
 }
 przyciskSwiata.addEventListener('click', (e) => {
@@ -404,29 +411,36 @@ async function oknoSkoku(cel) {
     wariant = v; orbity.querySelectorAll('button').forEach((b) => b.classList.toggle('wybrany', b === e.currentTarget)); uniewaznij();
   } }, n)));
   const dane = () => ({ flota_id: flota.id, jednostki: zaznaczone(), cel_planeta: cel, wariant });
-  const oblicz = h('button.przycisk', { type: 'button', onclick: async () => {
-    const d = dane();
+  const policz = async (dolec) => {
+    const d = { ...dane(), ...(dolec ? { dolec: 1 } : {}) };
     if (!d.jednostki.length) { wyczysc(wynik).append(h('div.komunikat.blad', 'Zaznacz jednostki, które mają skoczyć.')); return; }
     oblicz.disabled = true;
     wyczysc(wynik).append(h('div.slaby', 'Komputer nawigacyjny liczy trasę…'));
     try {
-      const w = await api('mapa_flota_rozkaz', { ...d, plan: true });
+      const w = await api('mapa_flota_rozkaz', { ...d, plan: true, studnia: true });
       const kolizje = [...new Set((w.jednostki || []).map((j) => j.kolizja).filter(Boolean))];
+      // Studnia nie pozwala skoczyć stąd: propozycja lotu podświetlnego do miejsca, z którego można (dolec).
+      const zablokowane = (w.jednostki || []).filter((j) => j.kolizja || j.studnia?.odmowa);
+      const mozeDoleciec = zablokowane.length > 0 && zablokowane.every((j) => j.dolot_s != null);
+      const doleci = (w.jednostki || []).some((j) => j.doleci);
       const wiersze = [
         [w.tryb === 'reczny' ? 'Obliczenia mostka' : 'Obliczenia komputera', czasSkoku(w.obliczenia_s)],
         ['Obrót na kurs skoku', czasSkoku(w.manewr_s)],
-        w.punkt_s > 0 ? ['Lot do punktu skoku', czasSkoku(w.punkt_s)] : null,
+        w.punkt_s > 0 ? [doleci ? 'Lot podświetlny, potem skok' : 'Lot do punktu skoku', czasSkoku(w.punkt_s)] : null,
         ['Lot w nadprzestrzeni', czasSkoku(w.lot_s)],
         ['Wejście w nadprzestrzeń', godzSkoku(w.wejscie)],
         ['ETA', godzSkoku(w.eta)],
       ].filter(Boolean);
-      wyczysc(wynik).append(h('table.okno-skoku-plan', wiersze.map(([a, b]) => h('tr', h('td.slaby', a), h('td', b)))),
-        kolizje.length ? h('div.komunikat.blad', `Trajektoria przecina: ${kolizje.join(', ')}. Wybierz inną orbitę wyjścia.`) : null);
-      plan = kolizje.length ? null : d;
+      wyczysc(wynik).append(zablokowane.length ? null : h('table.okno-skoku-plan', wiersze.map(([a, b]) => h('tr', h('td.slaby', a), h('td', b)))),
+        ...zablokowane.filter((j) => j.studnia?.odmowa).map((j) => h('div.komunikat.blad', j.studnia.odmowa)),
+        kolizje.length ? h('div.komunikat.blad', `Trajektoria przecina: ${kolizje.join(', ')}.${mozeDoleciec ? '' : ' Wybierz krawędź układu albo inny cel.'}`) : null,
+        mozeDoleciec ? h('button.przycisk.glowny', { type: 'button', onclick: () => policz(true) }, `Doleć podświetlnie i skocz (${czasSkoku(Math.max(...zablokowane.map((j) => j.dolot_s)))} lotu)`) : null);
+      plan = zablokowane.length ? null : d;
       wykonaj.disabled = !plan;
     } catch (err) { wyczysc(wynik).append(h('div.komunikat.blad', err.message)); }
     oblicz.disabled = false;
-  } }, 'Oblicz trasę');
+  };
+  const oblicz = h('button.przycisk', { type: 'button', onclick: () => policz(false) }, 'Oblicz trasę');
   const wykonaj = h('button.przycisk.glowny', { type: 'button', disabled: true, onclick: async () => {
     if (!plan) return;
     wykonaj.disabled = true;
@@ -905,7 +919,7 @@ document.addEventListener('fullscreenchange', () => {
 const przyciskZegaraDoku = przyciskZegara();
 przyciskZegaraDoku.id = 'dok-zegar';
 przyciskZegaraDoku.classList.add('dok-ikonka');
-// Tempo świata instancji w doku (zarządca czasu wyznaczony przez MG albo MG): x60 / x3600 / pauza. To nie przycisk, tylko
+// Tempo świata instancji w doku (zarządca czasu wyznaczony przez MG albo MG): x30 / x60 / x3600 / x86400 / pauza. To nie przycisk, tylko
 // grupa — reguły mapy chowają przyciski doku, a tempo ma zostać widoczne także na mapie (api/instancje.php: zegar_ustaw).
 const dokTempo = h('div#dok-tempo', { hidden: true });
 function rysujDokTempo(z) {
@@ -915,7 +929,7 @@ function rysujDokTempo(z) {
   };
   dokTempo.hidden = false;
   wyczysc(dokTempo).append(
-    ...(z.tempa_gracza || [60, 3600]).map((t) => h('button.dok-tempo' + (z.tempo_ustawione === t && !z.wstrzymany ? '.wl' : ''),
+    ...(z.tempa_gracza || [30, 60, 3600, 86400]).map((t) => h('button.dok-tempo' + (z.tempo_ustawione === t && !z.wstrzymany ? '.wl' : ''),
       { type: 'button', title: `Tempo świata x${t}`, 'aria-label': `Tempo świata x${t}`, onclick: () => ustaw({ tempo: t, wstrzymany: false }) }, `x${t}`)),
     h('button.dok-tempo' + (z.wstrzymany ? '.wl' : ''), { type: 'button', title: z.wstrzymany ? 'Wznów czas świata' : 'Zatrzymaj czas świata',
       'aria-label': z.wstrzymany ? 'Wznów czas świata' : 'Zatrzymaj czas świata', onclick: () => ustaw({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? '▶' : '❚❚'));
@@ -1165,7 +1179,7 @@ function formularzZaproszenia(wroc, nowe = false) {
   h('div.panel',
     h('h2', { style: 'margin-top:0' }, nowe ? 'Nowa postać' : 'Pierwsze wejście'),
     h('p.slaby.maly-tekst', nowe ? 'Wymyśl identyfikator do logowania i klucz dostępu (co najmniej 6 znaków). Imię, wygląd i umiejętności postaci wybierzesz zaraz potem w kreatorze.'
-      : 'Wpisz identyfikator i kod zaproszenia od MG, potem wybierz własny klucz dostępu (co najmniej 6 znaków).'),
+      : 'Wpisz identyfikator i kod zaproszenia, potem wybierz własny klucz dostępu (co najmniej 6 znaków).'),
     h('div.pole', h('label', 'Identyfikator'), login),
     nowe ? null : h('div.pole', h('label', 'Kod zaproszenia'), kod),
     h('div.pole', h('label', 'Nowy klucz dostępu'), klucz),
@@ -1177,10 +1191,10 @@ function formularzZaproszenia(wroc, nowe = false) {
 // Przewodnik pierwszego wejścia: cztery kroki, które można pominąć i wznowić („Przewodnik” na pulpicie).
 // Stan w ustawieniach konta (MG widzi, czy gracz go przejrzał).
 const KROKI_PRZEWODNIKA = [
-  ['Twoja postać', 'Karta postaci pokazuje, kim jesteś: frakcję, rangę, umiejętności i ekwipunek. Większość ustawia MG.', 'karta'],
+  ['Twoja postać', 'Karta postaci pokazuje, kim jesteś: frakcję, rangę, umiejętności i ekwipunek. Wpisy prowadzą kadry.', 'karta'],
   ['Gdzie jesteś', 'Nawigacja mówi, gdzie stoisz i dokąd możesz pójść albo pojechać. Na okręcie — po pokładach.', 'nawigacja'],
-  ['Holonet i wiadomość od MG', 'W Holonecie są wiadomości i rozkazy. Zajrzyj tam — MG mógł zostawić ci pierwsze zadanie.', 'holonet'],
-  ['Mapa i następny krok', 'Mapa galaktyki pokazuje twoją pozycję, układy i floty. Gdy nie wiesz, co dalej — zacznij od wiadomości MG.', 'mapa'],
+  ['Holonet i rozkazy', 'W Holonecie są wiadomości i rozkazy. Zajrzyj tam: może czekać na ciebie pierwsze zadanie.', 'holonet'],
+  ['Mapa i następny krok', 'Mapa galaktyki pokazuje twoją pozycję, układy i floty. Gdy nie wiesz, co dalej — zacznij od wiadomości w Holonecie.', 'mapa'],
 ];
 let przewodnik = null; // { krok, ukonczony, pominiety }
 async function wczytajPrzewodnik() {
@@ -1439,6 +1453,11 @@ function ekranPulpitu() {
     const jest = !!d?.statek;
     if (jest !== !!stan.kokpit) { stan.kokpit = jest; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
+  // Aplikacja „Wyprawa”: gdy jakaś wyprawa trwa, a u MG zawsze (api/wyprawy.php).
+  if (!zegarSwiata().instancja) api('wyprawy').then((d) => {
+    const jest = !!(d?.mg || d?.brak_bazy || d?.wyprawy?.length);
+    if (jest !== !!stan.wyprawy) { stan.wyprawy = jest; if (siatka.isConnected) rysujIkony(siatka); }
+  }).catch(() => {});
   // Kreator postaci: konto bez karty EotE (nowy gracz) albo karta, którą MG oddał do kreatora (api/kreator.php).
   const nowyGracz = stan.nowyGracz; stan.nowyGracz = false;
   if (u.rola === 'mg') stan.kreator = stan.garderoba = false;
@@ -1448,11 +1467,6 @@ function ekranPulpitu() {
     // Garderoba: gracz ze strojem premium i zatwierdzoną kartą sam zmienia wygląd.
     if (!!d?.garderoba !== !!stan.garderoba) { stan.garderoba = !!d?.garderoba; if (siatka.isConnected) rysujIkony(siatka); }
     if (jest && nowyGracz && siatka.isConnected) otworz('kreator');
-  }).catch(() => {});
-  // Aplikacja „Wyprawa”: gdy jakaś wyprawa trwa, a u MG zawsze (api/wyprawy.php).
-  if (!zegarSwiata().instancja) api('wyprawy').then((d) => {
-    const jest = !!(d?.mg || d?.brak_bazy || d?.wyprawy?.length);
-    if (jest !== !!stan.wyprawy) { stan.wyprawy = jest; if (siatka.isConnected) rysujIkony(siatka); }
   }).catch(() => {});
   api('bitwa_dostep').then((d) => {
     const jest = !!d?.upowazniony;

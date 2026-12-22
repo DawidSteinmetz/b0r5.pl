@@ -59,7 +59,7 @@ export default {
     const kreator = (tekst) => h('a', { href: 'kreator/index.html', target: '_blank', rel: 'noopener', onclick: (e) => { ctx?.otworzApp?.('kreator'); if (!w.isConnected) e.preventDefault(); } }, tekst);
     function mojaPostac() {
       if (d.moja) return h('p', h('b', d.moja.imie), `, ${kim(d.moja.karta)}. `, d.moja.wyprawa ? 'Jest na wyprawie, więc karty nie da się już zmienić. ' : 'Czeka na wylot. ', d.moja.wyprawa ? null : kreator('Zmień w kreatorze'));
-      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zatwierdź postać”, potem wróć tutaj. Jeśli masz już kartę, MG zabierze ją na wyprawę razem z całym doświadczeniem.');
+      return h('p', 'Nie masz jeszcze postaci. ', kreator('Stwórz ją w kreatorze'), ' i kliknij „Zatwierdź postać”, potem wróć tutaj. Jeśli masz już kartę, kurier zabierze ją na wyprawę razem z całym doświadczeniem.');
     }
     function wyprawa(x) {
       const zywi = x.zaloga.filter((o) => o.stan === 'zywa'), moja = zywi.find((o) => o.moja), bylem = x.zaloga.some((o) => o.moja), kompani = zywi.filter((o) => o.kompan).length, gdzieIndziej = d.moja?.wyprawa && d.moja.wyprawa !== x.id;
@@ -71,11 +71,11 @@ export default {
       else if (gdzieIndziej) wejdz = h('p.maly-tekst', 'Twoja postać jest na innej wyprawie.');
       else if (moja) wejdz = wejscie(x, 'Wróć na planetę');
       else if (bylem) wejdz = wejscie(x, 'Przejmij kompana');
-      else if (!x.zaproszony && !d.mg) wejdz = h('p.maly-tekst', 'O składzie wyprawy decyduje MG. Nie ma cię na liście.');
+      else if (!x.zaproszony && !d.mg) wejdz = h('p.maly-tekst', 'O składzie wyprawy decyduje kurier. Nie ma cię na liście.');
       else if (d.moja) wejdz = kompani ? wejscie(x, 'Dołącz do wyprawy') : h('p.maly-tekst', 'Na statku nie ma wolnych miejsc.');
       else if (x.zaproszony) wejdz = wejscie(x, 'Dołącz do wyprawy');      // bez karty serwer odeśle do kreatora
       else if (d.mg && kompani) wejdz = [wejscie(x, 'Wejdź jako kompan'), h('p.maly-tekst', 'Nie masz własnej postaci na wyprawy, więc wybierzesz kogoś z załogi. Zabrani gracze wchodzą ze swoich kont.')];
-      const osoba = (o) => h('tr', h('td', o.moja ? h('b', o.imie) : o.imie, h('div.maly-tekst', kim(o))), h('td', o.kompan ? 'kompan' : o.moja ? 'ty' : o.gracz ? `gracz (${o.gracz})` : 'gracz'), h('td', zdrowie(o)));
+      const osoba = (o) => h('tr', h('td', o.moja ? h('b', o.imie) : o.imie, h('div.maly-tekst', kim(o))), h('td', o.kompan ? 'kompan' : o.moja ? 'ty' : o.gracz ? o.gracz : 'uczestnik'), h('td', zdrowie(o)));
       // MG: kto leci. Bierze każde konto, także doświadczoną postać z własną kartą.
       const imie = (l) => { const k = (d.konta || []).find((q) => q.login === l); return k?.postac ? `${k.postac} (${l})` : l; }, lista = x.zaproszeni || [], wolni = (d.konta || []).filter((k) => !lista.includes(k.login));
       const kogo = h('select', { 'aria-label': 'Kogo zabrać' }, wolni.map((k) => h('option', { value: k.login }, imie(k.login))));
@@ -99,7 +99,7 @@ export default {
     }
     function rysuj() {
       wyczysc(tresc);
-      if (d.brak_bazy) { tresc.append(h('div.pusto', 'Wyprawy ruszą po wykonaniu SQL/hololink/072_wyprawy.sql.')); return; }
+      if (d.brak_bazy) { tresc.append(h('div.pusto', 'Kurier jeszcze nie przyjmuje pasażerów (kod 072).')); return; }
       tresc.append(h('p', 'Kurier zabiera niezależnych poszukiwaczy na planety, których nie ma na mapach. Statek jest bezpieczny, reszta nie. Kto zginie, zostaje na planecie razem ze sprzętem.'), h('h3', 'Twoja postać'), mojaPostac());
       if (d.mg) {
         const nazwa = h('input', { maxlength: '80', placeholder: 'np. Trzecia wyprawa', id: 'nazwa-wyprawy' }), eskorta = h('input', { type: 'checkbox', id: 'eskorta-wyprawy', disabled: !d.eskorta_baza });

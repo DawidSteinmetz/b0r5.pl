@@ -766,7 +766,7 @@ function obsluz_maszynownie(string $akcja, bool $post): void
     if (!$id) blad('Nie jesteś na pokładzie statku.');
     switch ($akcja) {
         case 'maszynownia':
-            $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu (panel MG, zakładka Floty).');
+            $p = poklad_podzespoly($id) ?? blad('Ten statek nie ma profilu napędu.');
             $ost = (int) (karta($uid)['naprawy_polowe'][$id] ?? 0);
             $p['podzespoly'] = array_map(fn($x) => ['nazwa' => $x[0], 'wartosc' => $x[1]], $p['podzespoly']);
             odpowiedz($p + ['mechanika' => poklad_ranga_umiejetnosci($u, 'mechanika'), 'maks' => NAPRAWA_POLOWA_MAKS,

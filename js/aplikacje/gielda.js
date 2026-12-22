@@ -215,10 +215,10 @@ export default {
 
       // Instancje (hololink_i1): kurs spółki idzie za wynikami z mapy — każdy czynnik w jednej linii z mnożnikiem.
       const wyniki = i.wyniki?.czynniki?.length ? h('div.gielda-wyniki',
-        h('div.rzad', h('b.rozpycha', 'Co porusza kursem'), h('span.maly-tekst', `wartość godziwa ×${i.wyniki.mnoznik.toFixed(2).replace('.', ',')}`)),
+        h('div.rzad', h('b.rozpycha', 'Co porusza kursem'), h('span.maly-tekst', `wycena analityków ${i.wyniki.mnoznik < 1 ? '−' : '+'}${Math.abs(Math.round((i.wyniki.mnoznik - 1) * 100))}%`)),
         ...i.wyniki.czynniki.map(([opis, m]) => h('div.gielda-wyniki-linia', h('span', opis),
-          h('b.zmiana' + (m > 1.005 ? '.plus' : m < 0.995 ? '.minus' : ''), `×${m.toFixed(2).replace('.', ',')}`))),
-        h('p.slaby.maly-tekst', 'Wynika z mapy: statki kupowane w stoczniach spółki, metal dowieziony do jej stoczni, zysk jej floty. Kurs dochodzi do tego poziomu w kilka dni.')) : null;
+          h('b.zmiana' + (m > 1.005 ? '.plus' : m < 0.995 ? '.minus' : ''), `${m < 1 ? '−' : '+'}${Math.abs(Math.round((m - 1) * 100))}%`))),
+        h('p.slaby.maly-tekst', 'Analitycy CDEX patrzą na zamówienia w stoczniach spółki, dostawy metalu i zysk jej floty.')) : null;
 
       // Zlecenie: ilość → podsumowanie → zatwierdzenie.
       const ilosc = h('input', { type: 'number', min: 1, step: 1, value: 1, inputmode: 'numeric' });

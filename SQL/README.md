@@ -89,14 +89,22 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 052 | `052_planety_ukladow_faza_5.sql` (nowe układy: 500 układów, 521 planet) | ⬜ do wykonania | ⬜ do wykonania |
 | 053 | `053_planety_ukladow_faza_6.sql` (nowe układy: 475 układów, 491 planet) | ⬜ do wykonania | ⬜ do wykonania |
 | 054 | `054_planety_do_swoich_ukladow.sql` (72 planet leżących osobno na mapie wraca do swoich układów, np. Drall, Selonia, Talus i Tralus do Corellii) | ⬜ do wykonania | ⬜ do wykonania |
+| 055 | `055_skok_ze_studni.sql` (migracja 140, skok ze studni grawitacyjnej na przeciążeniu) | ⬜ do wykonania | ⬜ do wykonania |
+| 056 | `056_dane_nawigacyjne.prywatne.sql` | ⬜ do wykonania | — |
+| 057 | `057_zaplecze.sql` (migracja 141, zaplecze) | ⬜ do wykonania | — |
+| 058 | `058_zaplecze_dane.prywatne.sql` | ⬜ do wykonania | — |
+| 059 | `059_wlasne_zrodla.prywatne.sql` | — | ⬜ do wykonania |
+| 060 | `060_dokladne_pozycje.sql` (migracja 142, dokładne pozycje statków bez zaokrągleń) | ⬜ do wykonania | ⬜ do wykonania |
 | 061 | `061_uklady_havis_yavin.sql` (migracja 143, nazwa układu przy słońcu; układ Havis: Havis I–V, nowe nazwy księżyców Havis III; Yavin z czwartym księżycem Yavin IV) | ⬜ do wykonania | ⬜ do wykonania |
 | 062 | `062_oddzialy_skany.sql` (migracja 144, desant: skoordynowana analiza obszaru, skany oddziałów zapisane w bazie) | ⬜ do wykonania | — |
 | 063 | `063_dane_bez_json.sql` (migracja 145, dane aplikacji w tabelach zamiast dokumentów JSON; serwer sam przenosi dane z `datapad_dane`) | ⬜ do wykonania | ⬜ do wykonania |
 | 064 | `064_bez_datapad_dane.sql` (migracja 146, usuwa `datapad_dane`; dopiero gdy cron albo gra przeniosły dokumenty — inaczej wynik STOP i nic nie znika) | ⬜ do wykonania | ⬜ do wykonania |
 | 065 | `065_archetyp_bogacz.sql` (migracja 147, śledztwa: archetyp bogacza w kasynie, hotelu i biurze; w scenie mężczyzna w szatach) | ⬜ do wykonania | ⬜ do wykonania |
 | 066 | `066_gatunek_bith.sql` (migracja 148, śledztwa: gatunek Bith na Nar Shaddaa — cechy, populacja, imiona; w scenie własna głowa) | ⬜ do wykonania | ⬜ do wykonania |
+| 067 | `067_isd_rozmieszczenie_dzialek.sql` (60 działek i baterie jonowe ISD w miejscach z rysunku, łuki turbolaserów; dane migracji 075; zastępuje 044) | ⬜ do wykonania | ⬜ do wykonania |
 | 068 | `068_tatooine_pustynna.sql` (migracja 149, Tatooine w całości pustynna, z burzami piaskowymi) | ⬜ do wykonania | ⬜ do wykonania |
 | 069 | `069_prawdziwy_obwod.sql` (migracja 150, planety pustynne bez mórz: prawdziwy obwód ze średnicy, np. Tatooine 32 877 km) | ✅ 13\|12\|16 | — |
+| 070 | `070_uklad_zephyria.prywatne.sql` | ✅ 13\|12\|16 | ⬜ do wykonania |
 | 071 | `071_prawdziwy_obwod_wszystkie.sql` (migracja 151, prawdziwy obwód wszystkich planet: istniejące lądowiska i oddziały na to samo miejsce większej kuli; importować razem z plikami) | ⬜ do wykonania | — |
 | 072 | `072_wyprawy.sql` (migracja 152, wyprawy na nieznane planety: wyprawy, postacie, rzeczy i złoża; narzedzia/misje/PROJEKT.md) | ⬜ do wykonania | — |
 | 073 | `073_wyprawy_statek.sql` (migracja 153, wyprawy: statek kuriera zmienia lądowisko; po 072) | ⬜ do wykonania | — |
@@ -111,5 +119,29 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 082 | `082_wyprawy_dowodca.sql` (migracja 162, wyprawy: dowódca i przydział eskorty, kolumny wyprawy.dowodca i wyprawy_postacie.przy; po 081, **po wgraniu plików**) | ⬜ do wykonania | — |
 | 083 | `083_wyprawy_szafki.sql` (migracja 163, wyprawy: 12 szafek z właścicielem i zamkiem, rzeczy na kratkach; tabela wyprawy_szafki, kolumny wyprawy_rzeczy.szafka, poz, obr; po 082, **po wgraniu plików**) | ⬜ do wykonania | — |
 | 084 | `084_wyprawy_skanery_moduly.sql` (migracja 164, wyprawy: 12 skanerów i 6 modułów przesyłu danych na statkach trwających wypraw; po 083, **po wgraniu plików**) | ⬜ do wykonania | — |
+| 085 | `085_npc_wiedza.sql` (migracja 165, rozmawiający NPC: relacje, wiedza w zdaniach z chęcią 1–3, stały zapis rozmów rozmywany z czasem przez krok crona npc, szablony AI npc_streszczenie i npc_rozmycie; Śledztwa: 12 osób sprawy) | ⬜ do wykonania | — |
+| 086 | `086_npc_zdarzenia.sql` (migracja 166, Śledztwa: co robiły osoby sprawy i ich występki, npc_zdarzenia; analiza monitoringu droida 1/3/5 min, sledztwo_monitoring; szantaż w rozmowie) | ⬜ do wykonania (po 085) | — |
+| 087 | `087_sledztwa_rozmowa_naturalna.sql` (migracja 167, Śledztwa: naturalna rozmowa — szablony npc_wypowiedz i droid_wypowiedz: etap i cel rozmówcy, zakaz wyliczeń faktów, techniki przesłuchania droida, powitanie bez formułki) | ⬜ do wykonania (po 093) | — |
+| 088 | `088_gosp_fundament.sql` (migracja 168, Economy 2.0 E1: podmioty gospodarcze, rozliczenie świata, kroki świata, rejestr działań MG, słownik opłat) | ⬜ do wykonania | ⬜ do wykonania |
+| 089 | `089_porzadek_tabele_v2.sql` (migracja 169, usuwa 23 nieużywane tabele dawnego schematu; po 064 i 088, **najpierw eksport bazy, nie da się cofnąć**) | ⬜ do wykonania | ⬜ do wykonania |
+| 090 | `090_ksiega.sql` (migracja 170, Economy 2.0 E2: księga bankowa; po 088; sam import niczego nie przełącza, księgę otwiera MG: Gospodarka → Księga → „Otwórz księgę”, osobno w każdym świecie) | ⬜ do wykonania | ⬜ do wykonania |
+| 091 | `091_rynek_planety.sql` (migracja 171, Economy 2.0 E4: rynek planet, korekty MG, NPC ostatniej szansy; po 090; zamyka dawne szlaki handlowe) | ⬜ do wykonania | ⬜ do wykonania |
+| 092 | `092_zaklady.sql` (migracja 172, Economy 2.0 E5: kopalnie, huty, fabryki, rafinerie i elektrownie graczy; po 091) | ⬜ do wykonania | ⬜ do wykonania |
+| 093 | `093_zaklady_rozwoj.sql` (migracja 173, Economy 2.0 E6: kolejka produkcji, budowa, poziomy, ulepszenia, technologie; po 092) | ⬜ do wykonania | ⬜ do wykonania |
+| 094 | `094_durastal_receptura.sql` (migracja 174, skład durastali: żelazo, węgiel, cersja i domieszki; po 092) | ⬜ do wykonania | ⬜ do wykonania |
+| 095 | `095_ttd_zmiana_trasy.sql` (migracja 175, zmiana trasy statku po dokończeniu kursu; po 094) | ⬜ do wykonania | ⬜ do wykonania |
+| 096 | `096_ttd_dostawa_do_zakladu.sql` (migracja 176, rozładunek transportu w magazynie własnego zakładu; po 095) | ⬜ do wykonania | ⬜ do wykonania |
+| 097 | `097_ttd_zaladunek_z_zakladu.sql` (migracja 177, załadunek transportu z magazynu własnego zakładu; po 096) | ⬜ do wykonania | ⬜ do wykonania |
+| 098 | `098_scenariusze.sql` (migracja 178, Misje solo: tabela scenariuszy; nie zależy od 088–097) | ⬜ do wykonania | — |
+| 099 | `099_….prywatne.sql` (treść misji solo, TAJNA, poza Gitem; po 098) | ⬜ do wykonania | — |
+| 100 | `100_misje_premium_czat.sql` (migracja 179, Misje solo premium: przydziały dla wybranych graczy, rozmowy postaci AI; po 098 i 083) | ⬜ do wykonania | — |
+| 101 | `101_….prywatne.sql` (treść próby z trzema postaciami AI, TAJNA, poza Gitem; po 100) | ⬜ do wykonania | — |
+| 102 | `102_kontrakty_imperialne.sql` (migracja 180, OPEN TTD: kontrakty Imperialne na budowę okrętów; po 097, **razem z plikami api/**) | ⬜ do wykonania | ⬜ do wykonania |
+| 103 | `103_kontrakty_automat.sql` (migracja 181, OPEN TTD: automatyczne zlecenia ISD przy nadwyżce durastali, złomowanie Venatorów; po 102, **razem z plikami api/**) | ⬜ do wykonania | ⬜ do wykonania |
+| 104 | `104_kontrakty_isd1.sql` (migracja 182, OPEN TTD: zlecone ISD II stają się ISD I; po 102 i po wgraniu `api/kontrakty.php`) | ⬜ do wykonania | ⬜ do wykonania |
+| 105 | `105_bez_flot.sql` (tylko „Od Proklamacji”: wszystkie floty wojskowe rozwiązane, ich okręty i jednostki z hangarów znikają z mapy, skoki i patrole przerwane; lista w tabeli `i1_105_schowane`, cofnięcie w nagłówku pliku) | — | ⬜ do wykonania |
+| 106 | `106_ttd_piraci.sql` (migracja 183, OPEN TTD: piraci przy wyjściu z nadprzestrzeni, ultimatum, ochrona kontrwywiadowcza; razem z `api/ttd_piraci.php` i `api/ttd.php`) | ⬜ do wykonania | ⬜ do wykonania |
+| 107 | `107_tempo_x30.sql` (tylko „Od Proklamacji”: domyślne tempo świata x30, przełączenie bez skoku czasu; razem z `api/instancje.php`) | — | ⬜ do wykonania |
+| 109 | `109_rozkazy_pulpitow.sql` (rozkazy pulpitów okrętu w `rozkazy_profile` — baza sprzed ich dopisania do migracji 069 odrzucała suwaki: „nieznany rozkaz nastawa”; serwer ma je też wbudowane) | ⬜ do wykonania | ⬜ do wykonania |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

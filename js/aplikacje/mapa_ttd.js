@@ -1,6 +1,6 @@
 // Transport galaktyczny na mapie (wątek „OPEN TTD”). Mechanika wspólna dla gry właściwej i instancji (czas świata z api).
 // Na pasku mapy: Gospodarka (wykresy kołowe PKB planet), Transport i Linie. Dalej są dwa miejsca:
-//   panel z lewej — stałe zakładki: Statki (jeden wiersz na statek), Firma, Stocznia, Towary, Rankingi;
+//   panel z lewej — stałe zakładki: Statki (jeden wiersz na statek), Firma, Kontrakty, Stocznia, Towary, Rankingi;
 //   okno na środku — wybrany statek (co robi, zysk, kierunki, polecenia) albo projektant trasy w obie strony.
 // Gość ma na pasku Towary i Ranking, telefon gracza — podgląd firmy i okno statku bez poleceń.
 // Dane: api/ttd.php (PKB, statki, trasy) i api/publiczne.php (rynek planety).
@@ -10,6 +10,11 @@
 
 import { h, wyczysc, czasGry, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
 import { api } from '../rdzen/api.js';
+import { cenaJednostki, jednostkaTowaru, iloscTowaru } from '../rdzen/jednostki_towarow.js';
+import { rynekNaMiejscu } from './rynek_planety.js';
+import { przyciskZakladow } from './zaklady.js';
+import { utworzTowar } from './towar_planety.js';
+import { listaKontraktow, wierszKontraktu, kartaKontraktu, potrzebyPlanety, rankingIsd } from './kontrakty.js';
 
 // Kolory kategorii towarów (hologram: jasne barwy na ciemnym tle, rysowane addytywnie).
 const KOLORY_KATEGORII = { surowiec: '#e0a83e', paliwo: '#ff6a4d', przemysl: '#4de2c9', zywnosc: '#86e05f', rolnictwo: '#c4ea6a',
@@ -64,6 +69,9 @@ export const ileCzasu = (sek) => {
 // od i do (punkty odcinka — kierunek grota liczy rysowanie, już w osiach ekranu), stan („Leci na Kuat”),
 // co i koniec_s („Przylot” i chwila świata), opis (jedno zdanie).
 export function fazaStatku(s, t) {
+  // Cudzy statek: serwer podaje sam port albo (słaby raport wywiadu) sam namiar, bez trasy.
+  if (s.port) return { etap: 'port', noga: 0, w_porcie: true, postep: 0, x: s.x, y: s.y, od: null, do: null, stan: `Stoi w porcie na ${s.port}`, co: '', koniec_s: null };
+  if (s.namiar_s) return { etap: 'namiar', noga: 0, w_porcie: false, postep: 0, x: s.x, y: s.y, od: { x: s.x, y: s.y }, do: { x: s.x + s.dx, y: s.y + s.dy }, stan: 'W locie', co: '', koniec_s: null };
   const W = s.powrot || null;
   const L = s.ladunek_s || 10800, U = s.rozladunek_s || L, F = s.lot_s || 1;
   const PL = W ? W.ladunek_s || 10800 : 0, PU = W ? W.rozladunek_s || 10800 : 0;
@@ -107,7 +115,11 @@ export function fazaStatku(s, t) {
 // Ładunek na pokładzie w chwili t: { towar, tony, ilosc } (przy załadunku i rozładunku proporcjonalnie do postępu).
 function ladunekNaPokladzie(tr, p) {
   const n = p.noga ? tr.powrot : tr;
-  const czesc = p.czeka_zaplata ? 1 : { zaladunek: p.postep, lot: 1, rozladunek: 1 - p.postep }[p.etap] ?? 0;
+  let czesc = p.czeka_zaplata ? 1 : { zaladunek: p.postep, lot: 1, rozladunek: 1 - p.postep }[p.etap] ?? 0;
+  // Blokada piratów na początku rozładunku: przez godzinę ładownia pełna, rozładunek dopiero po niej.
+  const x = tr.napad, t = terazS();
+  if (p.etap === 'rozladunek' && x && x.noga === (p.noga ? 1 : 0) && x.przybycie_s <= t && x.koniec_s < p.koniec_s && p.koniec_s - x.koniec_s < 86400)
+    czesc = Math.min(1, (p.koniec_s - t) / (p.koniec_s - x.koniec_s));
   return { towar: n.towar_nazwa, tony: Math.round(czesc * n.ilosc_t), ilosc: n.ilosc_t };
 }
 
@@ -124,6 +136,7 @@ export function utworzTTD(m) {
   let trasy = [];
   let bladRozliczen = null;    // błąd serwera przy rozliczaniu kursów (ttd_trasy) — pokazany na liście statków
   let statkiWLocie = [];        // aktywne trasy wszystkich firm (ttd_mapa)
+  let napadyMapy = [];          // napady piratów z ostatnich dni (ttd_mapa): { planeta, x, y, ile, ostatni_s }
   let widok = null;             // otwarta zakładka panelu: statki | firma | stocznia | towary | ranking | podglad
   let trasyWidoczne = false;
   let filtrStatkow = 'wszystkie'; // wszystkie | trasa | stoja | uwaga
@@ -155,6 +168,7 @@ export function utworzTTD(m) {
       const d = await api('ttd_mapa', undefined, ruch && pkb.size ? { bez_planet: 1 } : undefined);
       if (d.planety) pkb = new Map(d.planety.map((p) => [m.norm(p.planeta), p]));
       statkiWLocie = d.statki || [];
+      napadyMapy = d.napady || [];
       // Salda firm gracza (rozliczenie zaraz po rozładunku): odśwież rachunek w otwartym panelu.
       for (const [fid, saldo] of Object.entries(d.salda || {})) {
         const f = stanFirm?.firmy.find((x) => x.id === fid);
@@ -216,7 +230,7 @@ export function utworzTTD(m) {
     telefonGracza ? null : przycisk('linie', 'Linie', 'Linie pasażerskie i rozkłady', () => m.otworzPubliczne('linie')));
 
   // ---------- panel z lewej: jedno miejsce na cały transport, stałe zakładki u góry ----------
-  const ZAKLADKI = [['statki', 'Statki', () => otworzStatki()], ['firma', 'Firma', () => otworzFirme()], ['stocznia', 'Stocznia', () => otworzStocznie()],
+  const ZAKLADKI = [['statki', 'Statki', () => otworzStatki()], ['firma', 'Firma', () => otworzFirme()], ['kontrakty', 'Kontrakty', () => otworzKontrakty()], ['stocznia', 'Stocznia', () => otworzStocznie()],
     ['towary', 'Towary', () => otworzTowary()], ['ranking', 'Rankingi', () => otworzRanking()],
     ['spolki', 'Spółki', () => otworzSpolki()]];
   const panel = h('section.mapa-floty-panel.mapa-ttd-panel', { hidden: true });
@@ -261,7 +275,9 @@ export function utworzTTD(m) {
   const wTrasie = (t) => !!t && t.status === 'aktywna' && !!t.start_s;
   const daneStatku = (fid, sid) => (statki || []).find((s) => s.firma_id === fid && s.id === sid) || null;
   // Komunikat, na który gracz powinien zareagować (reszta to zwykłe wiadomości o locie, kapitanie i zatrzymaniu na polecenie).
-  const problem = (t) => (t?.komunikat && !/^(Dolot|Nowy kapitan|Kapitan |Statek prowadzi|Ostatni kurs|Statek wrócił na|Statek rozładował|Ładunek powrotny odwołany)/.test(t.komunikat) ? t.komunikat : null);
+  // Blokada piratów, która czeka na rozkaz (api/ttd_piraci.php): ważniejsza od każdego komunikatu.
+  const napadTrwa = (t) => !!t?.napad?.trwa && terazS() < t.napad.koniec_s;
+  const problem = (t) => (napadTrwa(t) ? `Piraci zablokowali statek przy ${t.napad.planeta} i czekają na rozkaz.` : t?.komunikat && !/^(Dolot|Nowy kapitan|Kapitan |Statek prowadzi|Ostatni kurs|Statek wrócił na|Statek rozładował|Ładunek powrotny odwołany)/.test(t.komunikat) ? t.komunikat : null);
   // Średni zysk trasy na dobę z kursów ostatnich 7 dni, po utrzymaniu statku i pensji kapitana; null — brak kursów.
   function zyskDoba(t) {
     if (!t?.tydzien?.kursy || !t.obieg_s) return null;
@@ -273,6 +289,7 @@ export function utworzTTD(m) {
   function stanStatku(t, p) {
     if (!t) return ['stoi', 'bez trasy'];
     if (!wTrasie(t)) return ['stoi', t.status === 'szkic' ? 'szkic trasy' : 'trasa wstrzymana'];
+    if (napadTrwa(t)) return ['uwaga', 'piraci'];
     if (p.czeka_zaplata) return ['uwaga', 'czeka na zapłatę'];
     return p.w_porcie ? ['port', p.etap === 'zaladunek' ? 'załadunek' : 'rozładunek'] : ['lot', p.pelny ? 'w drodze' : 'leci pusty'];
   }
@@ -292,7 +309,7 @@ export function utworzTTD(m) {
     const el = h('button.mapa-ttd-wiersz', { type: 'button', 'data-statek': `${f.id}|${s.id}`, onclick: () => otworzStatek(f.id, s.id) },
       h('span.gora', h('b', s.nazwa), pigulka),
       h('span.srodek', h('span', t ? nazwaTrasy(t) : `stoi${s.planeta ? ` na ${s.planeta}` : ''}`),
-        zysk === null ? null : h('b' + klasaWyniku(zysk), `${plus(zysk)}/d`)),
+        zysk === null ? null : h('b' + (t.tryb === 'zaklad' || t.powrot?.tryb === 'zaklad' ? '' : klasaWyniku(zysk)), `${plus(zysk)}/d`)),
       wTrasie(t) ? h('span.mapa-ttd-postep', pasek) : null,
       wTrasie(t) ? h('span.srodek', kiedy, ladunek) : null,
       uwaga ? h('span.mapa-ttd-komunikat', uwaga) : null);
@@ -314,7 +331,7 @@ export function utworzTTD(m) {
   // Lista ze stanu w pamięci (po odczycie w tle rysuje się od nowa bez migania i z tym samym przewinięciem).
   function rysujListeStatkow(tresc) {
     wyczysc(tresc);
-    if (bladRozliczen) tresc.append(h('div.komunikat.blad', `Serwer nie rozliczył kursów: ${bladRozliczen}`));
+    if (bladRozliczen) tresc.append(h('div.komunikat.blad', `Izba rozliczeniowa nie zaksięgowała kursów: ${bladRozliczen}`));
     const firmy = stanFirm?.firmy || [];
     if (!firmy.length) {
       tresc.append(h('p.maly-tekst', 'Nie masz jeszcze firmy przewozowej.'),
@@ -368,7 +385,7 @@ export function utworzTTD(m) {
   }
 
   // Odczyt w tle: po rozliczeniu kursu (start cyklu, status, komunikat…) lista i okno statku rysują się od nowa.
-  const podpisTras = () => JSON.stringify([bladRozliczen, trasy.map((t) => [t.id, t.kursow, t.start_s, t.noga, t.status, t.komunikat, t.zatrzymaj_po, t.obieg_s])]);
+  const podpisTras = () => JSON.stringify([bladRozliczen, trasy.map((t) => [t.id, t.kursow, t.start_s, t.noga, t.status, t.komunikat, t.zatrzymaj_po, t.obieg_s, t.nastepna])]);
   async function odswiezWidok() {
     const przed = podpisTras();
     await wczytajTrasy();
@@ -403,6 +420,40 @@ export function utworzTTD(m) {
     document.addEventListener('keydown', naEsc);
     if (noweOkno) { okno.scrollTop = 0; okno.focus({ preventScroll: true }); }
   }
+  // Kopalnie, huty i elektrownie planety (js/aplikacje/zaklady.js); na telefonie tak samo jak na komputerze.
+  function oknoZakladow(el) {
+    oknoStatek = null; projekt = null; czekaNa = null; rysowanie++;
+    pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', 'Zakłady'), przyciskZamknij()), el);
+    okno.scrollTop = 0;
+  }
+  // Towar na wybranej planecie (js/aplikacje/towar_planety.js): ceny, źródła, odbiorcy, opłacalność — dane publiczne.
+  function oknoTowaru(planeta, towar) {
+    oknoStatek = null; projekt = null; czekaNa = null; rysowanie++;
+    const tytul = h('h2', 'Towar');
+    pokazOkno(h('div.mapa-ttd-okno-glowa', tytul, przyciskZamknij()), utworzTowar({ planeta, towar, wspolrzedne: (n) => m.planeta(n), doPlanety: (n) => m.doPlanety?.(n),
+      trasa: moznaZmieniac ? (p) => otworzProjekt(p) : null, tytul: (t) => { tytul.textContent = t; okno.scrollTop = 0; } }));
+    okno.scrollTop = 0;
+  }
+  // Kontrakty Imperialne (js/aplikacje/kontrakty.js): lista w panelu, jeden kontrakt w oknie na środku; pamięć na minutę.
+  let kontraktyPamiec = null;
+  async function wczytajKontrakty(odNowa = false) {
+    if (odNowa || !kontraktyPamiec || Date.now() - kontraktyPamiec.czas > 60000) kontraktyPamiec = { czas: Date.now(), dane: await api('kontrakty') };
+    return kontraktyPamiec.dane;
+  }
+  async function otworzKontrakty() {
+    const tresc = h('div', h('p.slaby.maly-tekst', 'Łączenie z biurem kontraktów…'));
+    otworzPanel('kontrakty', 'Transport', tresc);
+    try { wyczysc(tresc).append(listaKontraktow(await wczytajKontrakty(true), oknoKontraktu, (planeta) => oknoTowaru(planeta, 'zlom_przemyslowy'))); } catch (e) { wyczysc(tresc).append(h('div.komunikat.blad', e.message)); }
+  }
+  function oknoKontraktu(k) {
+    oknoStatek = null; projekt = null; czekaNa = null; rysowanie++;
+    pokazOkno(h('div.mapa-ttd-okno-glowa', h('div', h('h2', k.okret), h('span.slaby', `Kontrakt Imperialny, ${k.planeta}`)),
+      h('button.przycisk.maly.drugi', { type: 'button', onclick: () => m.doPlanety?.(k.planeta) }, 'Pokaż planetę'), przyciskZamknij()),
+      kartaKontraktu(k, kontraktyPamiec.dane, {
+        dostarcz: moznaZmieniac ? (kk, p) => otworzProjekt({ b: kk.planeta, naKontrakt: p.towar }) : null,
+        skad: (kk, p) => oknoTowaru(kk.planeta, p.towar) }));
+    okno.scrollTop = 0;
+  }
   const przyciskZamknij = () => h('button.mapa-publ-przycisk', { type: 'button', title: 'Zamknij (Esc)', 'aria-label': 'Zamknij', onclick: zamknijOkno }, '×');
   const bladOkna = (e) => { const el = okno.querySelector('[data-ttd-blad]'); if (el) { wyczysc(el).append(h('div.komunikat.blad', e.message)); el.scrollIntoView({ block: 'nearest' }); } };
 
@@ -415,9 +466,18 @@ export function utworzTTD(m) {
       przerysuj();
     } catch (e) { if (okno.hidden) alert(e.message); else bladOkna(e); }
   }
-  const edytuj = (t, zPowrotem = false) => otworzProjekt({ id: t.id, a: t.a, b: t.b, statek: `${t.firma_id}|${t.statek_id}`, status: t.status,
-    tam: { towar: t.towar, ilosc: t.ilosc_t, tryb: t.tryb, oplata: t.oplata_kr_t },
-    powrot: t.powrot ? { towar: t.powrot.towar, ilosc: t.powrot.ilosc_t, tryb: t.powrot.tryb, oplata: t.powrot.oplata_kr_t } : zPowrotem ? pustaNoga() : null });
+  const edytuj = (t, zPowrotem = false) => {
+    const x = t.nastepna || t; // zaplanowaną zmianę poprawia się dalej od niej
+    otworzProjekt({ id: t.id, a: x.a, b: x.b, statek: `${t.firma_id}|${t.statek_id}`, status: t.status,
+      tam: { towar: x.towar, ilosc: x.ilosc_t, tryb: x.tryb, oplata: x.oplata_kr_t, wlasny: !!x.z_zakladu },
+      powrot: x.powrot ? { towar: x.powrot.towar, ilosc: x.powrot.ilosc_t, tryb: x.powrot.tryb, oplata: x.powrot.oplata_kr_t, wlasny: !!x.powrot.z_zakladu } : zPowrotem ? pustaNoga() : null });
+  };
+  // Gdzie i kiedy statek skończy to, co robi teraz, zanim przejdzie na inną trasę.
+  const koniecPracy = (t) => {
+    if (t.zatrzymaj_po === 'zaplata') return `gdy odbiorcy na ${t.noga ? t.a : t.b} zapłacą za ładunek`;
+    if (!t.noga && terazS() < t.start_s) return `po przylocie na ${t.a}`;
+    return `po rozładunku na ${t.noga ? t.a : t.b}`;
+  };
   const usunTrase = (t) => { if (confirm(`Usunąć trasę ${nazwaTrasy(t)}? Historia jej kursów zniknie.`)) polecenie('ttd_trasa_usun', { id: t.id }); };
   const przyciskiTrasy = (t) => [
     h('button.przycisk.maly.drugi', { type: 'button', onclick: () => edytuj(t) }, 'Zmień'),
@@ -439,9 +499,24 @@ export function utworzTTD(m) {
 
   // Ceny i czasy trasy z serwera (zapasy rynków i Negocjacje kapitana, jak przy rozliczeniu); pamięć na minutę.
   const pamiecKursu = new Map();
+  // Surowce, które przyjmą zakłady firm gracza: [{ firma_id, planeta, nazwa, towar, na_dobe, jest_t, miejsce_t }]; pamięć na minutę.
+  // Wyroby, które wydadzą na statek: [{ firma_id, planeta, nazwa, towar, na_dobe, jest_t, towar_nazwa, kategoria, cena_kr_t }].
+  let zakladyPamiec = null;
+  async function wczytajZaklady() {
+    if (zakladyPamiec && Date.now() - zakladyPamiec.czas < 60000) return zakladyPamiec;
+    try { const d = await api('ttd_zaklady'); zakladyPamiec = { czas: Date.now(), odbiorcy: d.zaklady || [], dostawcy: d.wydaja || [], spis: d.spis || [], braki: d.braki || [],
+      blad: d.spis ? '' : 'spis jest nieaktualny.' }; }
+    catch (e) { return { odbiorcy: [], dostawcy: [], spis: [], braki: [], ...zakladyPamiec, blad: e.message || 'brak łączności' }; }
+    return zakladyPamiec;
+  }
+  const TRYB = { handel: 'handel własny', fracht: 'fracht', zaklad: 'do twojego zakładu', kontrakt: 'kontrakt Imperialny' };
+  // Dostawa do zakładu nie ma zysku, tylko porównanie z kupnem tego samego na miejscu; towar z zakładu: ze sprzedażą bez wożenia.
+  const taniejTekst = (n, kr) => (n.tryb === 'zaklad' ? (kr < 0 ? 'Drożej niż na miejscu: ' : 'Taniej niż na miejscu: ')
+    : n.wlasny && n.tryb !== 'fracht' ? (kr < 0 ? 'Strata wobec sprzedaży przy zakładzie: ' : 'Zysk ponad sprzedaż przy zakładzie: ') : null);
   function parametryKursu(t) {
     return { skad: t.a, dokad: t.b, towar: t.towar, ilosc: String(t.ilosc_t), tryb: t.tryb, firma_id: t.firma_id, statek_id: t.statek_id,
-      p_towar: t.powrot?.towar || '', p_ilosc: String(t.powrot?.ilosc_t || 0), p_tryb: t.powrot?.tryb || '' };
+      p_towar: t.powrot?.towar || '', p_ilosc: String(t.powrot?.ilosc_t || 0), p_tryb: t.powrot?.tryb || '',
+      ...(t.z_zakladu ? { z_zakladu: '1' } : {}), ...(t.powrot?.z_zakladu ? { p_z_zakladu: '1' } : {}) };
   }
   function dajKurs(par) {
     const klucz = JSON.stringify(par), teraz = Date.now();
@@ -456,12 +531,24 @@ export function utworzTTD(m) {
   // Wynik jednego kursu przy danych cenach: { zysk, maks } — fracht powyżej maks. stawki nie zostanie zapłacony (zysk null).
   function wynikNogi(n, ceny) {
     if (!ceny) return { zysk: null, maks: null };
-    if (n.tryb !== 'fracht') return { zysk: n.ilosc * (ceny.b - ceny.a), maks: ceny.maks };
+    // Kontrakt: tyle ton, ile etap jeszcze przyjmie, po stawce kontraktu; reszta po cenie rynku.
+    const doKontraktu = n.tryb === 'kontrakt' ? Math.min(n.ilosc, ceny.kontrakt?.wolne_t || 0) : 0;
+    if (n.tryb !== 'fracht') return { zysk: n.ilosc * (ceny.b - ceny.a) + (doKontraktu ? doKontraktu * (ceny.kontrakt.stawka - ceny.b) : 0), maks: ceny.maks };
     return { zysk: n.oplata <= ceny.maks ? n.ilosc * n.oplata : null, maks: ceny.maks };
   }
-  const cenyTekst = (n, ceny) => (!ceny ? (n.tryb === 'fracht' ? `stawka ${cenaT(n.oplata)} kr/t` : 'brak cen rynku') : n.tryb === 'fracht'
-    ? `stawka ${cenaT(n.oplata)} kr/t · płacą do ${cenaT(ceny.maks)} kr/t`
-    : `kupno ${cenaT(ceny.a)} → sprzedaż ${cenaT(ceny.b)} kr/t`);
+  const cenyKontraktu = (n, ceny) => {
+    const u = cenaJednostki(n.towar);
+    return `${n.wlasny ? 'z twojego zakładu, wart' : 'kupno'} ${cenaT(ceny.a)} ${u} → ` + (!ceny.kontrakt
+      ? `rynek ${cenaT(ceny.b)} ${u}${'kontrakt' in ceny ? '; kontrakt nie przyjmie teraz więcej od twojej firmy' : ''}`
+      : `kontrakt ${cenaT(ceny.kontrakt.stawka)} ${u}${ceny.kontrakt.potem ? ` i ${cenaT(ceny.kontrakt.potem)} ${u} po etapie w terminie` : ''}`
+        + (ceny.kontrakt.wolne_t < n.ilosc ? `; przyjmie ${iloscTowaru(ceny.kontrakt.wolne_t, n.towar)}, reszta na rynek po ${cenaT(ceny.b)} ${u}` : ''));
+  };
+  const cenyTekst = (n, ceny) => {
+    const u = cenaJednostki(n.towar);
+    return ceny && n.tryb === 'kontrakt' ? cenyKontraktu(n, ceny) : !ceny ? (n.tryb === 'fracht' ? `stawka ${cenaT(n.oplata)} ${u}` : 'brak cen rynku') : n.tryb === 'fracht'
+      ? `stawka ${cenaT(n.oplata)} ${u} · płacą do ${cenaT(ceny.maks)} ${u}`
+      : `${n.wlasny ? 'z twojego zakładu, wart' : 'kupno'} ${cenaT(ceny.a)} → ${n.tryb === 'zaklad' ? 'cena na miejscu' : 'sprzedaż'} ${cenaT(ceny.b)} ${u}`;
+  };
   // Średnie ceny ładunku: połowa ładunku przesuwa cenę o 0,5 marży na każdą głębokość rynku (api/ttd.php, ttd_cena).
   const cenyBazowe = (rX, rY, towar, ilosc = 0) => {
     const x = rX.find((r) => r.towar === towar), y = rY.find((r) => r.towar === towar);
@@ -494,7 +581,7 @@ export function utworzTTD(m) {
     return h('div.mapa-ttd-kierunek', { 'data-noga': nr },
       h('div.mapa-ttd-kierunek-glowa', h('span', nr ? 'Powrót' : 'Tam'), h('b', `${X} → ${Y}`)),
       n ? [h('div.mapa-ttd-kierunek-towar', n.towar_nazwa),
-        h('div.slaby', `${liczba(n.ilosc_t)} t · ${n.tryb === 'fracht' ? 'fracht' : 'handel własny'}`)] : h('div.mapa-ttd-kierunek-towar.slaby', 'Wraca pusty'),
+        h('div.slaby', `${liczba(n.ilosc_t)} t · ${[n.z_zakladu ? 'z twojego zakładu' : null, n.z_zakladu && n.tryb === 'handel' ? 'na sprzedaż' : TRYB[n.tryb] || n.tryb].filter(Boolean).join(' · ')}`)] : h('div.mapa-ttd-kierunek-towar.slaby', 'Wraca pusty'),
       wynikEl);
   }
 
@@ -517,7 +604,7 @@ export function utworzTTD(m) {
         przerysuj();
       } catch (e) { przycisk.disabled = false; bladOkna(e); }
     };
-    const wiersz = (k, opis, przycisk) => h('li', h('div.rozpycha', h('b', k.imie), h('div.slaby', [opis, k.bonusy?.length ? k.bonusy.join(', ') : 'bez bonusów'].join(' · '))), przycisk);
+    const wiersz = (k, opis, przycisk) => h('li', h('div.rozpycha', h('b', k.imie), h('div.slaby', [opis, k.bonusy?.length ? k.bonusy.join(', ') : 'bez specjalności'].join(' · '))), przycisk);
     const rysuj = (d) => {
       naglowek.textContent = d.port ? `Wybierz kapitana · ${d.port}${wLocie ? ' (tam leci statek)' : ''}` : 'Wybierz kapitana';
       const rezerwa = d.zatrudnieni.filter((k) => !k.statek_id).sort((a, b) => (b.planeta === d.port) - (a.planeta === d.port));
@@ -536,6 +623,69 @@ export function utworzTTD(m) {
     api('ttd_kapitanowie', undefined, { firma_id: fid, statek_id: sid }).then((d) => { kapitanowiePortu = { klucz, d }; rysuj(d); })
       .catch((e) => { wyczysc(lista).append(h('p.slaby.maly-tekst', e.message)); });
     return el;
+  }
+
+  // Ultimatum piratów: rozkaz dla kapitana w czasie blokady, a po wszystkim — co się stało.
+  const ROZKAZY = [['wyrzuc', 'Wyrzućcie ładunek', 'Kapitan odda tyle, ile żądają piraci.'],
+    ['targ', 'Targujcie się', 'Kapitan spróbuje zbić żądanie o połowę. Jeśli piraci nie ustąpią, zażądają więcej.'],
+    ['odmowa', 'Przebijcie się', 'Ucieczka przez blokadę. Pomagają uzbrojenie i szybki napęd. Gdy się nie uda, piraci wejdą na pokład i zabiorą dużo więcej.']];
+  function alertNapadu(t) {
+    const n = t?.napad;
+    if (!n) return { el: null, tik: () => {} };
+    if (!napadTrwa(t)) {
+      const opis = n.opis || `Piraci zatrzymali statek przy ${n.planeta}. Kapitan ustąpił i wyrzucił ${liczba(n.zadanie_pct)}% ładunku.`;
+      return { el: h('div.mapa-ttd-alert.zwykly', h('span.slaby', `${czasGry(n.przybycie_s)} · `), h('span', opis)), tik: () => {} };
+    }
+    const za = h('b');
+    const pule = t.piraci?.pule;
+    const przyciski = h('div.mapa-ttd-akcje', ROZKAZY.map(([k, tekst, tytul]) => h('button.przycisk.maly' + (k === 'wyrzuc' ? '' : '.drugi'), { type: 'button', title: tytul,
+      onclick: async () => {
+        for (const b of przyciski.children) b.disabled = true;
+        try { trasy = (await api('ttd_napad_decyzja', { id: n.id, decyzja: k })).trasy || trasy; przerysuj(); }
+        catch (e) { bladOkna(e); for (const b of przyciski.children) b.disabled = false; }
+      } }, tekst)));
+    const el = h('div.mapa-ttd-alert.mapa-ttd-piraci',
+      h('div', h('b', 'Piraci!'), ' ', h('span', `Blokada na krawędzi systemu ${n.planeta}. Żądają wyrzucenia ${liczba(n.zadanie_pct)}% ładunku (${liczba((n.ilosc_t * n.zadanie_pct) / 100)} t ${n.towar_nazwa}), inaczej ostrzelają statek.`)),
+      h('div.slaby', h('span', { targ: 'Bez rozkazu kapitan zacznie się targować za', odmowa: 'Bez rozkazu kapitan spróbuje się przebić za' }[t.piraci?.rozkaz] || 'Bez rozkazu kapitan ustąpi za'), ' ', za),
+      przyciski, pule ? szanseKapitana(pule) : null);
+    const tik = () => {
+      if (el.classList.contains('zwykly')) return;
+      const s = n.koniec_s - terazS();
+      if (s > 0) { za.textContent = ileCzasu(s); return; }
+      wyczysc(el).append('Czas minął: kapitan ustąpił piratom.');
+      el.classList.add('zwykly');
+    };
+    tik();
+    return { el, tik };
+  }
+  // Ocena zagrożenia trasy i ochrona kontrwywiadowcza (myli trop piratów, podmienia dokumenty przewozowe).
+  const zagrozenie = (p) => (p < 0.002 ? 'znikome' : p < 0.01 ? 'niskie' : p < 0.04 ? 'średnie' : 'wysokie');
+  const procentRyzyka = (p) => `${liczba(p * 100, p < 0.01 ? 2 : 1)}%`;
+  function ochronaTrasy(t, zmiany) {
+    const o = t.piraci;
+    const mn = o.kontrwywiad ? o.mnoznik : 1;
+    const ryzyko = Math.max(0, ...o.nogi.map((x) => x.ryzyko));
+    return [h('div', o.nogi.map((x, i) => h('span', i ? ' · ' : '', `${i ? t.a : t.b}: `, h('b', zagrozenie(x.ryzyko * mn))))),
+      h('div.slaby', ryzyko > 0 ? `Ocena wywiadu: blokada grozi przy ok. ${procentRyzyka(ryzyko)} przylotów${o.kontrwywiad ? `, pod ochroną ok. ${procentRyzyka(ryzyko * mn)}` : ''}.`
+        : 'Ładunek za mały, żeby piraci się nim interesowali.'),
+      zmiany ? h('label.mapa-ttd-ochrona', h('input', { type: 'checkbox', checked: o.kontrwywiad, onchange: (e) => polecenie('ttd_trasa_kontrwywiad', { id: t.id, wl: e.target.checked ? 1 : 0 }) }),
+        h('span', `Ochrona kontrwywiadowcza · ok. ${krKrotko(o.kw_kr_doba || 0)} na dobę`))
+        : o.kontrwywiad ? h('div', 'Ładunek pod ochroną kontrwywiadu.') : null,
+      // Stawka zależy od dzikości planety, koszt na dobę od tego, jak często statek zawija do portów.
+      zmiany && o.kw_porty ? h('div.slaby', 'Za zawinięcie do portu: ', o.kw_porty.map((x, i) => h('span', i ? ' · ' : '', `${x.planeta} ${liczba(x.kr)} kr`))) : null,
+      zmiany ? h('label.mapa-ttd-pole', h('span.slaby', 'Gdy mnie nie ma, kapitan ma'), h('select', { onchange: (e) => polecenie('ttd_trasa_rozkaz', { id: t.id, rozkaz: e.target.value }) },
+        [['', 'ustąpić i wyrzucić, ile żądają'], ['targ', 'targować się'], ['odmowa', 'przebić się']].map(([k, n]) => h('option', { value: k, selected: o.rozkaz === k }, n)))) : null,
+      zmiany ? h('label.mapa-ttd-pole', h('span.slaby', 'Ochrona na pokładzie (na wypadek abordażu)'), h('select', { onchange: (e) => polecenie('ttd_statek_ochrona', { firma_id: t.firma_id, statek_id: t.statek_id, poziom: Number(e.target.value) }) },
+        h('option', { value: 0, selected: !o.ochrona }, 'bez ochrony'), o.ochrony.map((x) => h('option', { value: x.poziom, selected: o.ochrona === x.poziom }, `${x.nazwa} · ${krKrotko(x.kr_doba)} na dobę`)))) : null,
+      o.pule ? szanseKapitana(o.pule) : null];
+  }
+  // Pule kapitana (kości EotE) na trzy rozkazy i szansa powodzenia — jak prognoza misji szpiegów.
+  const szansa = (p) => `${liczba(p * 100)}%`;
+  function szanseKapitana(p) {
+    return h('details.mapa-ttd-pule', h('summary', 'Kości kapitana na rozkazy'),
+      h('div', h('b', 'Targ: '), h('span', p.targ.opis), h('span.slaby', ` · szansa ${szansa(p.targ.szansa)}`)),
+      h('div', h('b', 'Przebicie: '), h('span', p.przebicie.opis), h('span.slaby', ` · szansa ${szansa(p.przebicie.szansa)}`)),
+      h('div', h('b', 'Odparcie abordażu: '), h('span', p.abordaz.opis), h('span.slaby', ` · szansa ${szansa(p.abordaz.szansa)}`)));
   }
 
   function rysujOknoStatku() {
@@ -558,9 +708,10 @@ export function utworzTTD(m) {
     const teraz = h('div.mapa-ttd-teraz', h('div.mapa-ttd-teraz-gora', stan, h('div.mapa-ttd-teraz-czas', zaIle, kiedy)), aktywna ? os : null);
     const zysk = zyskDoba(t);
     const ostatni = t?.ostatnie?.[0];
+    const dostawy = t?.tryb === 'zaklad' || t?.powrot?.tryb === 'zaklad';
     const kafle = h('div.mapa-ttd-kafle.duze',
-      kafelek('Zysk na dobę', zysk === null ? '—' : plus(zysk), zysk === null ? '' : klasaWyniku(zysk), zysk === null ? 'brak kursów z 7 dni' : 'średnio z 7 dni, po kosztach'),
-      kafelek('Ostatni kurs', ostatni ? plus(ostatni.przychod - ostatni.koszt) : '—', ostatni ? klasaWyniku(ostatni.przychod - ostatni.koszt) : '', ostatni ? czasGry(ostatni.koniec_s) : 'jeszcze żadnego'),
+      kafelek(dostawy ? 'Gotówka na dobę' : 'Zysk na dobę', zysk === null ? '—' : plus(zysk), zysk === null || dostawy ? '' : klasaWyniku(zysk), zysk === null ? 'brak kursów z 7 dni' : dostawy ? 'z zakupem surowca dla zakładu' : 'średnio z 7 dni, po kosztach'),
+      kafelek('Ostatni kurs', ostatni ? plus(ostatni.przychod - ostatni.koszt) : '—', ostatni && !dostawy ? klasaWyniku(ostatni.przychod - ostatni.koszt) : '', ostatni ? czasGry(ostatni.koniec_s) : 'jeszcze żadnego'),
       h('div', h('small', 'Na pokładzie'), naPokladzie, czegoNaPokladzie),
       kafelek('Cały obieg', t?.obieg_s ? ileCzasu(t.obieg_s) : '—', '', t?.kursow ? `kursy razem: ${liczba(t.kursow)}` : ''));
 
@@ -571,14 +722,14 @@ export function utworzTTD(m) {
       const pokazWynik = (nr, n, ceny, szacunek) => {
         const w = wynikNogi(n, ceny);
         wyczysc(wynikEl[nr]).append(h('div.slaby', cenyTekst(n, ceny)),
-          w.zysk !== null ? h('div', 'Zysk na kurs dziś: ', h('b' + klasaWyniku(w.zysk), `${szacunek ? 'ok. ' : ''}${plus(w.zysk)}`))
+          w.zysk !== null ? h('div', taniejTekst(n, w.zysk) || 'Zysk na kurs dziś: ', h('b' + klasaWyniku(w.zysk), `${szacunek ? 'ok. ' : ''}${plus(w.zysk)}`))
             : ceny && n.tryb === 'fracht' ? h('div.status-nieobecny', 'Opłata za wysoka — odbiorcy nie zapłacą.') : '');
       };
       const nogi = [[0, t, 'tam', t.a, t.b], ...(t.powrot ? [[1, t.powrot, 'powrot', t.b, t.a]] : [])];
       dajKurs(parametryKursu(t)).catch(() => null).then(async (d) => {
         for (const [nr, n, klucz, X, Y] of nogi) {
           const ceny = d?.ceny?.[klucz];
-          pokazWynik(nr, { ilosc: n.ilosc_t, tryb: n.tryb, oplata: n.oplata_kr_t }, ceny || cenyBazowe(await rynek(X), await rynek(Y), n.towar, n.ilosc_t), !ceny);
+          pokazWynik(nr, { ilosc: n.ilosc_t, tryb: n.tryb, oplata: n.oplata_kr_t, wlasny: n.z_zakladu }, ceny || cenyBazowe(await rynek(X), await rynek(Y), n.towar, n.ilosc_t), !ceny);
         }
       });
       if (!t.powrot && zmiany) {
@@ -595,9 +746,10 @@ export function utworzTTD(m) {
 
     // 3. Kapitan i statek.
     const dane = h('dl.mapa-ttd-dane',
-      h('dt', 'Kapitan'), h('dd', kap ? [h('b' + (kap.premium ? '.mapa-ttd-premium' : ''), kap.imie), ` · ${s.najem ? 'właściciel statku' : kap.premium ? 'premium' : 'z przydziału'}`,
-        h('div.slaby', kap.bonusy?.length ? kap.bonusy.join(', ') : 'bez bonusów'),
+      h('dt', 'Kapitan'), h('dd', kap ? [h('b' + (kap.premium ? '.mapa-ttd-premium' : ''), kap.imie), ` · ${s.najem ? 'właściciel statku' : kap.premium ? 'na umowie' : 'z przydziału'}`,
+        h('div.slaby', kap.bonusy?.length ? kap.bonusy.join(', ') : 'bez specjalności'),
         kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null] : '—'),
+      t?.piraci ? [h('dt', 'Piraci'), h('dd', ochronaTrasy(t, zmiany))] : null,
       h('dt', 'Statek'), h('dd', [`${liczba(s.ladownosc_t)} t`, s.hipernaped ? `hipernapęd ${liczba(s.hipernaped, 2)}` : null, s.stan].filter(Boolean).join(' · '),
         st?.utrzymanie_kr_doba ? h('div.slaby', `${s.najem ? 'stawka kapitana' : 'utrzymanie'} ${krKrotko(st.utrzymanie_kr_doba)} na dobę`) : null));
     const historia = t?.ostatnie?.length ? h('details.mapa-ttd-kursy', { open: historiaOtwarta, ontoggle: (e) => { historiaOtwarta = e.target.open; } },
@@ -621,7 +773,7 @@ export function utworzTTD(m) {
       t && zmiany && !aktywna ? h('button.przycisk.maly', { type: 'button', onclick: () => polecenie('ttd_trasa_status', { id: t.id, status: 'aktywna' }) }, 'Uruchom trasę') : null,
       !t && zmiany ? h('button.przycisk.maly', { type: 'button', onclick: () => otworzProjekt({ statek: `${fid}|${sid}`, a: s.planeta || '' }) }, '+ Zaplanuj trasę') : null,
       praca,
-      t && zmiany ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => edytuj(t) }, 'Zmień trasę') : null,
+      t && zmiany ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => edytuj(t) }, t.nastepna ? 'Popraw nową trasę' : 'Zmień trasę') : null,
       t ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => { zamknijOkno(); if (waskiPanel()) zamknijPanel(); m.pokazOdcinek(t.ax, t.ay, t.bx, t.by); } }, 'Pokaż na mapie') : null,
       t && zmiany ? h('button.przycisk.maly.zly', { type: 'button', onclick: () => usunTrase(t) }, 'Usuń trasę') : null,
       zmiany && !aktywna && s.najem ? h('button.przycisk.maly.zly', { type: 'button', onclick: () => koniecNajmu(fid, s.najem, kap?.imie || 'kapitan').catch(bladOkna) }, 'Zakończ umowę') : null,
@@ -630,12 +782,14 @@ export function utworzTTD(m) {
         try { const r = await api('ttd_statek_sprzedaj', { firma_id: fid, statek_id: sid }); zamknijOkno(); stanFirm = null; statki = null; otworzStatki(`Sprzedano ${s.nazwa} za ${kwota(r.cena)}.`); } catch (e) { bladOkna(e); }
       } }, `Sprzedaj · ${kwota(klasaS.skup_kr)}`) : null);
 
+    const napadEl = alertNapadu(t);
     const tik = () => {
+      napadEl.tik();
       const p = aktywna ? fazaStatku(t, terazS()) : null;
       const [kod, tekst] = stanStatku(t, p);
       pigulka.className = `mapa-ttd-pigulka stan-${kod}`;
       pigulka.textContent = tekst;
-      stan.textContent = p ? p.stan : s.planeta ? `Stoi na ${s.planeta}` : 'Stoi w porcie';
+      stan.textContent = napadTrwa(t) ? `Zatrzymany przez piratów przy ${t.napad.planeta}` : p ? p.stan : s.planeta ? `Stoi na ${s.planeta}` : 'Stoi w porcie';
       zaIle.textContent = p?.koniec_s ? ileCzasu(p.koniec_s - terazS()) : '';
       kiedy.textContent = p?.koniec_s ? `${p.co.toLowerCase()} ${czasGry(p.koniec_s)}` : !p && t ? nazwaTrasy(t) : '';
       for (const el of kierunki?.children || []) el.classList.toggle('teraz', !!p && p.etap !== 'dolot' && (p.etap === 'powrot' ? 1 : p.noga) === Number(el.dataset.noga));
@@ -658,7 +812,10 @@ export function utworzTTD(m) {
         wszystkie.length > 1 ? h('button.mapa-publ-przycisk', { type: 'button', title: 'Następny statek', 'aria-label': 'Następny statek', onclick: () => idz(1) }, '›') : null,
         h('div', h('h2', s.nazwa), h('span.slaby', [st?.klasa, f.nazwa].filter(Boolean).join(' · '))), pigulka, przyciskZamknij()),
       h('div', { 'data-ttd-blad': '1' }),
-      t?.komunikat ? h('div.mapa-ttd-alert' + (problem(t) ? '' : '.zwykly'), t.komunikat) : null,
+      t?.nastepna ? h('div.mapa-ttd-alert.zwykly', h('div', `Zmiana trasy: ${koniecPracy(t)} statek poleci na ${t.nastepna.a} i zacznie trasę ${t.nastepna.a} ${t.nastepna.powrot ? '⇄' : '→'} ${t.nastepna.b}.`),
+        zmiany ? h('button.przycisk.maly.drugi', { type: 'button', style: 'margin-top:8px', onclick: () => polecenie('ttd_trasa_zatrzymaj', { id: t.id, po: '' }) }, 'Zostań na starej trasie') : null) : null,
+      napadEl.el,
+      t?.komunikat ? h('div.mapa-ttd-alert' + (t.komunikat === problem(t) ? '' : '.zwykly'), t.komunikat) : null,
       teraz, kafle,
       kierunki || h('p', 'Statek nie ma trasy. Zaplanuj ją, żeby zaczął zarabiać.'),
       dane, zmiany && !s.najem ? wyborKapitana(fid, sid, aktywna && !fazaStatku(t, terazS())?.w_porcie) : null, historia,
@@ -670,7 +827,7 @@ export function utworzTTD(m) {
   }
 
   // ---------- projektant trasy (w tym samym oknie): planety, statek, karty „Tam” i „Powrót”, podsumowanie ----------
-  function pustaNoga() { return { towar: '', ilosc: 0, tryb: 'handel', oplata: 0 }; }
+  function pustaNoga() { return { towar: '', ilosc: 0, tryb: 'handel', oplata: 0, wlasny: false }; }
   async function otworzProjekt(p) {
     if (!moznaZmieniac) return;
     oknoStatek = null; czekaNa = null;
@@ -703,7 +860,9 @@ export function utworzTTD(m) {
     if (okno.hidden || okno.classList.contains('wybor')) pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', 'Trasa'), przyciskZamknij()), h('p.slaby', 'Wczytywanie rynków…'));
     let bladDanych = blad;
     if (statki === null || !stanFirm) { try { await wczytajFlote(); } catch (e) { statki ??= []; bladDanych ||= e.message; } }
-    const [rA, rB] = await Promise.all([rynek(pr.a), rynek(pr.b), wczytajTowary()]);
+    let [rA, rB] = await Promise.all([rynek(pr.a), rynek(pr.b), wczytajTowary()]);
+    const { odbiorcy, dostawcy, spis: mojeZaklady, braki: brakiSql, blad: bladZakladow } = await wczytajZaklady();
+    const kontrakty = await wczytajKontrakty().catch(() => null);
     if (projekt !== pr || moj !== rysowanie || czekaNa) return;
 
     if (!pr.statek && statki.length) {
@@ -714,6 +873,11 @@ export function utworzTTD(m) {
     const [firmaId, statekId] = pr.statek.split('|');
     const zajety = st && trasyStatku(firmaId, statekId).find((t) => t.status === 'aktywna' && t.id !== pr.id);
     const gotowePlanety = !!(pr.a && pr.b);
+    // Wyroby własnych zakładów na planecie; tych, którymi jej rynek nie handluje, dopisujemy do wyboru po cenie bazowej.
+    const moiDostawcy = (X) => dostawcy.filter((z) => z.firma_id === firmaId && m.norm(z.planeta) === m.norm(X));
+    const zWlasnymi = (r, X) => [...r, ...moiDostawcy(X).filter((z, i, l) => !r.some((x) => x.towar === z.towar) && l.findIndex((x) => x.towar === z.towar) === i)
+      .map((z) => ({ towar: z.towar, towar_nazwa: z.towar_nazwa, kategoria: z.kategoria, produkcja_t_doba: 0, zuzycie_t_doba: 0, cena_kr_t: z.cena_kr_t }))];
+    rA = zWlasnymi(rA, pr.a); rB = zWlasnymi(rB, pr.b);
     let czasy = null;
 
     // --- góra: statek i planety ---
@@ -738,6 +902,36 @@ export function utworzTTD(m) {
     // --- karta jednego kierunku ---
     const wyniki = [h('div.mapa-ttd-kierunek-wynik'), h('div.mapa-ttd-kierunek-wynik')];
     const przyciskiMaks = [null, null];
+    // Dlaczego na tej trasie nie ma załadunku z własnego zakładu (Z) albo dostawy do niego (Dla). Puste, gdy są oba przyciski.
+    function czemuBezZakladow(X, Y, rX, saDostawcy, saOdbiorcy) {
+      if (saDostawcy && saOdbiorcy) return null;
+      const linie = [];
+      if (bladZakladow) linie.push(`Rejestr zakładów nie odpowiada: ${bladZakladow}`);
+      if (brakiSql.length) linie.push(`Rejestr zakładów jest niepełny (kod ${brakiSql.map((x) => String(x).match(/\d{3}/)?.[0] || x).join(', ')}).`);
+      if (!linie.length) {
+        const firmy = mojeZaklady.filter((z) => z.firma_id === firmaId), na = (P) => firmy.filter((z) => m.norm(z.planeta) === m.norm(P));
+        const spis = (l) => l.map((t) => t.nazwa).join(', ');
+        const wozi = (k) => { const r = rX.find((x) => x.towar === k); return !!r && (!Array.isArray(st?.kategorie) || st.kategorie.includes(r.kategoria)); };
+        // Na planecie nie stoi żaden zakład firmy statku: może stoi tam zakład innej firmy gracza.
+        const obce = (P) => mojeZaklady.filter((z) => z.firma_id !== firmaId && m.norm(z.planeta) === m.norm(P))
+          .map((z) => `${z.nazwa} na ${P} należy do firmy ${z.firma}, a ten statek do innej. Wybierz statek tamtej firmy.`);
+        const stan = (z, kod) => (z.status === 'budowa' ? `${z.nazwa} na ${z.planeta} jest jeszcze w budowie.` : kod);
+        if (!saDostawcy) {
+          const tu = na(X);
+          linie.push(...(tu.length ? tu.map((z) => stan(z, z.wyroby.length ? `${z.nazwa} daje: ${spis(z.wyroby)}. Ten statek tego nie wozi.` : `${z.nazwa} na ${X} nie wydaje towaru na statek.`)) : obce(X)));
+        }
+        if (!saOdbiorcy) {
+          const tu = na(Y).filter((z) => z.status === 'budowa' || z.surowce.length || !z.wyroby.length); // kopalnia nic nie przyjmuje, to nie błąd
+          linie.push(...(tu.length ? tu.map((z) => stan(z, !z.surowce.length ? `${z.nazwa} na ${Y} nie potrzebuje surowców albo nie ma ustawionej receptury.`
+            : `${z.nazwa} potrzebuje: ${spis(z.surowce)}. ${z.surowce.some((t) => wozi(t.towar)) ? '' : z.surowce.some((t) => rX.some((x) => x.towar === t.towar)) ? 'Ten statek tego nie wozi.' : `Na ${X} nie ma tego na rynku.`}`)) : obce(Y)));
+        }
+        if (!linie.length && !saDostawcy && !saOdbiorcy) {
+          linie.push(firmy.length ? `Na ${X} i ${Y} firma tego statku nie ma zakładu. Ma zakłady: ${firmy.map((z) => `${z.nazwa} (${z.planeta})`).join(', ')}.`
+            : 'Firma tego statku nie ma żadnego zakładu. Kopalnię albo hutę kupisz w aplikacji Firma → Zakłady.');
+        }
+      }
+      return linie.length ? h('div.mapa-ttd-uwaga.maly-tekst', h('b', 'Twoje zakłady'), linie.map((t) => h('div', t))) : null;
+    }
     function karta(nr) {
       const [X, Y, rX, rY] = nr ? [pr.b, pr.a, rB, rA] : [pr.a, pr.b, rA, rB];
       const n = nr ? pr.powrot : pr.tam;
@@ -747,46 +941,107 @@ export function utworzTTD(m) {
           onclick: () => { if (!!pr.powrot !== z) { pr.powrot = z ? pustaNoga() : null; rysujProjekt(); } } }, opis))) : null;
       if (!gotowePlanety) return h('div.mapa-ttd-kierunek', glowa, h('p.slaby', 'Najpierw wybierz obie planety.'));
       const rady = propozycje(rX, rY, st);
+      // Surowce dla własnych zakładów na planecie rozładunku, które można kupić na planecie załadunku.
+      const dlaZakladu = odbiorcy.filter((z) => z.firma_id === firmaId && m.norm(z.planeta) === m.norm(Y)
+        && rX.some((r) => r.towar === z.towar && (!Array.isArray(st?.kategorie) || st.kategorie.includes(r.kategoria))));
+      const woziZMoich = moiDostawcy(X).some((z) => rX.some((r) => r.towar === z.towar && (!Array.isArray(st?.kategorie) || st.kategorie.includes(r.kategoria))));
+      const czemu = czemuBezZakladow(X, Y, rX, woziZMoich, dlaZakladu.length > 0);
+      // Towary z X, których potrzebuje teraz kontrakt Imperialny na Y.
+      const dlaKontraktu = potrzebyPlanety(kontrakty, (p) => m.norm(p) === m.norm(Y), st?.ladownosc_t)
+        .filter((x) => rX.some((r) => r.towar === x.pozycja.towar && (!Array.isArray(st?.kategorie) || st.kategorie.includes(r.kategoria))));
       if (!n) {
-        return h('div.mapa-ttd-kierunek', glowa, tryby, h('div.slaby', rady.length
+        const ladunki = woziZMoich || dlaZakladu.length ? h('div.mapa-ttd-uwaga.maly-tekst', h('b', 'Twoje zakłady'),
+          h('div', 'Wybierz „Bierze ładunek”, żeby zabrać towar z twojego zakładu albo dostawić do niego surowiec.')) : null;
+        return h('div.mapa-ttd-kierunek', glowa, tryby, ladunki, h('div.slaby', rady.length
           ? `Możesz zabrać: ${rady.slice(0, 3).map((x) => x.r.towar_nazwa).join(', ')}. Najlepszy kurs: ok. ${plus(rady[0].zysk)}.`
           : `${X} nie produkuje nic, co opłaca się zawieźć na ${Y}.`));
       }
       const mozliwe = rX.filter((r) => !Array.isArray(st?.kategorie) || st.kategorie.includes(r.kategoria));
       if (n.towar && !mozliwe.some((r) => r.towar === n.towar)) n.towar = '';
+      // Trasa otwarta z karty kontraktu: zamówiony towar, gdy X nim handluje.
+      if (!nr && pr.naKontrakt && dlaKontraktu.some((x) => x.pozycja.towar === pr.naKontrakt)) { Object.assign(n, { towar: pr.naKontrakt, tryb: 'kontrakt', ilosc: 0 }); pr.naKontrakt = ''; }
       if (!n.towar && rady.length) Object.assign(n, { towar: rady[0].r.towar, ilosc: rady[0].ilosc });
       if (!n.towar && mozliwe.length) n.towar = (mozliwe.find((r) => r.produkcja_t_doba > 0) || mozliwe[0]).towar;
-      if (!n.towar) return h('div.mapa-ttd-kierunek', glowa, tryby, h('p.slaby', rX.length ? `Ten statek nie wozi towarów z ${X}.` : `${X} nie ma rynku.`));
+      if (!n.towar) return h('div.mapa-ttd-kierunek', glowa, tryby, czemu, h('p.slaby', rX.length ? `Ten statek nie wozi towarów z ${X}.` : `${X} nie ma rynku.`));
       const wym = listaTowarow?.find((x) => x.kod === n.towar) || null;
       const limity = [st?.ladownosc_t, wym?.ladunek_max_t].filter((x) => x > 0);
       const maks = limity.length ? Math.min(...limity) : Infinity;
+      // Kontrakt nie zbija ceny u odbiorcy, więc statek bierze pełny ładunek, najwyżej dwie doby produkcji planety.
+      if (!n.ilosc && n.tryb === 'kontrakt') {
+        const prod = rX.find((r) => r.towar === n.towar)?.produkcja_t_doba || 0, brakuje = dlaKontraktu.filter((x) => x.pozycja.towar === n.towar).reduce((s, x) => s + x.pozycja.ilosc_t - x.pozycja.dost_t, 0);
+        n.ilosc = Math.floor(Math.min(maks, prod ? Math.max(1, 2 * prod) : Infinity, brakuje || Infinity));
+        if (!Number.isFinite(n.ilosc)) n.ilosc = 0;
+      }
       if (!n.ilosc) n.ilosc = rady.find((x) => x.r.towar === n.towar)?.ilosc || (Number.isFinite(maks) ? maks : 10000);
       n.ilosc = Math.min(n.ilosc, maks);
+      const odbiera = dlaZakladu.filter((z) => z.towar === n.towar);
+      if (n.tryb === 'zaklad' && !odbiera.length) n.tryb = 'handel'; // ten towar nie jest nikomu potrzebny
+      const zamowione = dlaKontraktu.filter((x) => x.pozycja.towar === n.towar);
+      // Kontrakt z tym towarem w późniejszym etapie albo z pełną pozycją: tryb zostaje, statek sprzedaje wtedy na rynku.
+      const wKontrakcie = zamowione.length > 0 || (kontrakty?.kontrakty || []).some((k) => k.status === 'otwarty' && m.norm(k.planeta) === m.norm(Y) && k.etapy.some((e) => e.pozycje.some((p) => p.towar === n.towar)));
+      if (n.tryb === 'kontrakt' && kontrakty && !wKontrakcie) n.tryb = 'handel';
+      const zrodla = moiDostawcy(X);
+      const wydaje = zrodla.filter((z) => z.towar === n.towar);
+      if (n.wlasny && (!wydaje.length || n.tryb === 'fracht')) n.wlasny = false;
+      const doWziecia = [...new Set(zrodla.map((z) => z.towar))].filter((k) => mozliwe.some((r) => r.towar === k));
+      const wezDlaZakladu = (towar) => { Object.assign(n, { towar, tryb: 'zaklad', ilosc: 0 }); rysujProjekt(); };
       const wybierz = (towar) => { const x = rady.find((y) => y.r.towar === towar); Object.assign(n, { towar, ilosc: x ? x.ilosc : 0 }); rysujProjekt(); };
       const produkowane = mozliwe.filter((r) => r.produkcja_t_doba > 0), reszta = mozliwe.filter((r) => !(r.produkcja_t_doba > 0));
       const opcja = (r) => h('option', { value: r.towar, selected: r.towar === n.towar }, r.towar_nazwa);
       const wybor = h('select', { 'aria-label': `${nr ? 'Powrót' : 'Tam'}: towar`, onchange: () => wybierz(wybor.value) },
         produkowane.length ? h('optgroup', { label: `Produkowane na ${X}` }, produkowane.map(opcja)) : null,
         reszta.length ? h('optgroup', { label: 'Inne w obrocie' }, reszta.map(opcja)) : null);
-      const ilosc = h('input', { type: 'number', min: 1, step: 1, max: Number.isFinite(maks) ? maks : null, value: String(n.ilosc), 'aria-label': 'Ładunek w tonach',
+      const ilosc = h('input', { type: 'number', min: 1, step: 1, max: Number.isFinite(maks) ? maks : null, value: String(n.ilosc), 'aria-label': `Ładunek [${jednostkaTowaru(n.towar)}]`,
         oninput: () => { n.ilosc = Math.min(Number(ilosc.value) || 0, maks); licz(); } });
-      const oplata = h('input', { type: 'number', min: 0, step: 0.01, value: String(n.oplata), 'aria-label': 'Opłata w kr za tonę', oninput: () => { n.oplata = Number(oplata.value) || 0; liczTeraz(); } });
+      const oplata = h('input', { type: 'number', min: 0, step: 0.01, value: String(n.oplata), 'aria-label': `Opłata [${cenaJednostki(n.towar)}]`, oninput: () => { n.oplata = Number(oplata.value) || 0; liczTeraz(); } });
       przyciskiMaks[nr] = h('button.mapa-ttd-odnosnik', { type: 'button', onclick: () => { const c = ceny(nr); if (c) { n.oplata = doSetnych(c.maks); oplata.value = n.oplata; liczTeraz(); } } }, '');
       const ranga = st?.kapitan_ranga;
       return h('div.mapa-ttd-kierunek', glowa, tryby,
         rady.length ? h('div.mapa-ttd-rady', { role: 'group', 'aria-label': 'Najlepsze towary' },
-          rady.slice(0, 4).map((x) => h('button' + (x.r.towar === n.towar ? '.wl' : ''), { type: 'button', 'aria-pressed': String(x.r.towar === n.towar), onclick: () => wybierz(x.r.towar) },
+          rady.slice(0, 4).map((x) => h('button' + (x.r.towar === n.towar && !['zaklad', 'kontrakt'].includes(n.tryb) ? '.wl' : ''), { type: 'button', 'aria-pressed': String(x.r.towar === n.towar && !['zaklad', 'kontrakt'].includes(n.tryb)),
+            onclick: () => { if (n.tryb !== 'fracht') n.tryb = 'handel'; wybierz(x.r.towar); } },
             h('span', x.r.towar_nazwa), h('b', `ok. ${plus(x.zysk)}`)))) : h('p.slaby', `Na tej trasie żaden towar z ${X} nie daje zysku według dzisiejszych cen.`),
+        doWziecia.length ? h('div.mapa-ttd-rady', { role: 'group', 'aria-label': `Towary z twoich zakładów na ${X}` }, doWziecia.map((k) => {
+          const z = zrodla.filter((x) => x.towar === k), wl = n.wlasny && n.towar === k;
+          return h('button' + (wl ? '.wl' : ''), { type: 'button', 'aria-pressed': String(wl), onclick: () => {
+            if (n.towar !== k) Object.assign(n, { towar: k, ilosc: 0 });
+            if (n.tryb === 'fracht') n.tryb = 'handel';
+            n.wlasny = true; rysujProjekt();
+          } }, h('span', `Z: ${z.map((x) => x.nazwa).join(', ')}`), h('b', z[0].towar_nazwa));
+        })) : null,
+        dlaZakladu.length ? h('div.mapa-ttd-rady', { role: 'group', 'aria-label': `Surowce dla twoich zakładów na ${Y}` }, [...new Set(dlaZakladu.map((z) => z.towar))].map((k) => {
+          const z = dlaZakladu.filter((x) => x.towar === k), wl = n.tryb === 'zaklad' && n.towar === k;
+          return h('button' + (wl ? '.wl' : ''), { type: 'button', 'aria-pressed': String(wl), onclick: () => wezDlaZakladu(k) },
+            h('span', `Dla: ${z.map((x) => x.nazwa).join(', ')}`), h('b', rX.find((r) => r.towar === k).towar_nazwa));
+        })) : null,
+        dlaKontraktu.length ? h('div.mapa-ttd-rady', { role: 'group', 'aria-label': `Materiały na kontrakt na ${Y}` }, [...new Set(dlaKontraktu.map((x) => x.pozycja.towar))].map((k) => {
+          const x = dlaKontraktu.find((y) => y.pozycja.towar === k), wl = n.tryb === 'kontrakt' && n.towar === k;
+          return h('button' + (wl ? '.wl' : ''), { type: 'button', 'aria-pressed': String(wl), onclick: () => { Object.assign(n, { towar: k, tryb: 'kontrakt', ilosc: 0 }); rysujProjekt(); } },
+            h('span', x.pozycja.nazwa), h('b', 'na kontrakt'));
+        })) : null,
+        czemu,
         h('div.mapa-ttd-pole', h('label.maly-tekst', 'Towar'), wybor),
         h('div.mapa-ttd-dwa',
-          h('div.mapa-ttd-pole', h('label.maly-tekst', `Ładunek [t]${Number.isFinite(maks) ? `, maks. ${liczba(maks)}` : ''}`), ilosc),
-          n.tryb === 'fracht' ? h('div.mapa-ttd-pole', h('label.maly-tekst', 'Opłata [kr/t] ', przyciskiMaks[nr]), oplata) : null),
-        h('div.mapa-ttd-chipy', [['handel', 'Handel własny', 'Firma kupuje towar i sprzedaje go na miejscu'], ['fracht', 'Fracht', 'Wozisz cudzy ładunek za opłatę od tony']]
+          h('div.mapa-ttd-pole', h('label.maly-tekst', `Ładunek [${jednostkaTowaru(n.towar)}]${Number.isFinite(maks) ? `, maks. ${liczba(maks)}` : ''}`), ilosc),
+          n.tryb === 'fracht' ? h('div.mapa-ttd-pole', h('label.maly-tekst', `Opłata [${cenaJednostki(n.towar)}] `, przyciskiMaks[nr]), oplata) : null),
+        wydaje.length && n.tryb !== 'fracht' ? h('div.mapa-ttd-chipy', [[false, 'Kupuje na rynku'], [true, 'Z mojego zakładu']].map(([z, nazwa]) =>
+          h('button.mapa-ttd-chip' + (!!n.wlasny === z ? '.wl' : ''), { type: 'button', 'aria-pressed': String(!!n.wlasny === z), onclick: () => { n.wlasny = z; rysujProjekt(); } }, nazwa))) : null,
+        n.wlasny ? h('div.mapa-ttd-uwaga.maly-tekst', wydaje.map((z) => h('div', h('b', z.nazwa), ` daje ${liczba(z.na_dobe)} t na dobę, w magazynie ${liczba(z.jest_t)} t.`)),
+          h('div.slaby', 'Zakład odłoży towar dla statku. Czego zabraknie, firma kupi na rynku.')) : null,
+        h('div.mapa-ttd-chipy', [['handel', 'Handel własny', 'Firma kupuje towar i sprzedaje go na miejscu'], ['fracht', 'Fracht', 'Wozisz cudzy ładunek za opłatę od tony'],
+          ...(odbiera.length ? [['zaklad', 'Do mojego zakładu', 'Firma kupuje towar i rozładowuje go w magazynie swojego zakładu, bez sprzedaży']] : []),
+          ...(wKontrakcie ? [['kontrakt', 'Na kontrakt', 'Firma oddaje towar Imperium na budowę okrętu i dostaje więcej niż na rynku']] : [])]
           .map(([k, nazwa, opis]) => h('button.mapa-ttd-chip' + (n.tryb === k ? '.wl' : ''), { type: 'button', title: opis, 'aria-pressed': String(n.tryb === k), onclick: () => {
             n.tryb = k;
             if (k === 'fracht' && !n.oplata) n.oplata = doSetnych(cenyBazowe(rX, rY, n.towar, n.ilosc)?.maks || 0);
             rysujProjekt();
           } }, nazwa))),
+        n.tryb === 'zaklad' ? h('div.mapa-ttd-uwaga.maly-tekst', odbiera.map((z) => h('div', h('b', z.nazwa), ` zużywa ${liczba(z.na_dobe)} t na dobę, ma ${liczba(z.jest_t)} t, przyjmie jeszcze ${liczba(z.miejsce_t)} t.`)),
+          h('div.slaby', 'Co się nie zmieści, statek sprzeda na rynku.')) : null,
+        n.tryb === 'kontrakt' ? h('div.mapa-ttd-uwaga.maly-tekst', zamowione.length
+          ? zamowione.map((x) => h('div', h('b', x.kontrakt.okret), `, etap ${x.etap.nazwa}: brakuje ${liczba(x.pozycja.ilosc_t - x.pozycja.dost_t)} t${x.pozycja.lekkie ? ' w puli dla małych statków' : ''}.`))
+          : h('div', 'Bieżący etap nie potrzebuje teraz tego towaru, statek sprzeda go na rynku.'),
+          h('div.slaby', 'Nadwyżkę przyjmuje rynek. Na następny etap i okręt statek powiezie bez nowych poleceń.')) : null,
         wym?.unikat ? h('div.mapa-ttd-uwaga.maly-tekst', h('b', 'Towar unikalny'),
           h('div', [wym.ladunek_max_t ? `najwyżej ${liczba(wym.ladunek_max_t)} t na kurs` : null,
             wym.kapitan_min_ranga ? `kapitan z Pilotażem kosmicznym albo Astronawigacją co najmniej ${wym.kapitan_min_ranga}` : null, wym.warunki || null].filter(Boolean).join(' · ')),
@@ -801,22 +1056,23 @@ export function utworzTTD(m) {
     const liczTeraz = () => {
       if (!gotowePlanety) return;
       const nogi = [pr.tam, pr.powrot];
+      const dostawy = nogi.some((n) => n?.towar && (n.tryb === 'zaklad' || n.wlasny));
       let suma = 0, pelna = true, zakup = 0;
       nogi.forEach((n, nr) => {
         if (!n?.towar) return;
         const c = ceny(nr), w = wynikNogi(n, c);
         if (w.zysk === null) pelna = false; else suma += w.zysk;
-        if (c && n.tryb !== 'fracht') zakup = Math.max(zakup, n.ilosc * c.a);
+        if (c && n.tryb !== 'fracht' && !n.wlasny) zakup = Math.max(zakup, n.ilosc * c.a);
         if (przyciskiMaks[nr]) przyciskiMaks[nr].textContent = c ? `(wstaw maks. ${cenaT(doSetnych(c.maks))})` : '';
-        wyczysc(wyniki[nr]).append(h('div.slaby', cenyTekst(n, c)), w.zysk !== null ? h('div', 'Zysk na kurs: ', h('b' + klasaWyniku(w.zysk), plus(w.zysk)))
+        wyczysc(wyniki[nr]).append(h('div.slaby', cenyTekst(n, c)), w.zysk !== null ? h('div', taniejTekst(n, w.zysk) || 'Zysk na kurs: ', h('b' + klasaWyniku(w.zysk), plus(w.zysk)))
           : c ? h('div.status-nieobecny', 'Opłata za wysoka — odbiorcy nie zapłacą.') : '');
       });
       const obieg = czasy?.obieg_s;
       const doba = obieg && pelna ? suma * 86400 / obieg - (st?.utrzymanie_kr_doba || 0) : null;
       const saldo = stanFirm?.firmy.find((f) => f.id === firmaId)?.saldo;
       wyczysc(podsumowanie).append(
-        kafelek('Zysk na dobę', doba === null ? '—' : plus(doba), doba === null ? '' : klasaWyniku(doba), st?.utrzymanie_kr_doba ? 'po utrzymaniu statku' : ''),
-        kafelek('Zysk na obieg', pelna ? plus(suma) : '—', pelna ? klasaWyniku(suma) : '', pr.powrot ? 'tam i z powrotem' : 'powrót pusty'),
+        kafelek(dostawy ? 'Korzyść na dobę' : 'Zysk na dobę', doba === null ? '—' : plus(doba), doba === null ? '' : klasaWyniku(doba), st?.utrzymanie_kr_doba ? 'po utrzymaniu statku' : ''),
+        kafelek(dostawy ? 'Korzyść na obieg' : 'Zysk na obieg', pelna ? plus(suma) : '—', pelna ? klasaWyniku(suma) : '', pr.powrot ? 'tam i z powrotem' : 'powrót pusty'),
         kafelek('Cały obieg', obieg ? ileCzasu(obieg) : '…', '', obieg ? `${liczba(86400 / obieg, 2)} na dobę` : ''),
         kafelek('Zakup ładunku', zakup ? krKrotko(zakup) : '—', zakup && saldo != null && zakup > saldo ? '.status-nieobecny' : '',
           zakup && saldo != null ? `na rachunku ${krKrotko(saldo)}` : ''));
@@ -829,7 +1085,7 @@ export function utworzTTD(m) {
       for (const [sek, zapas, X] of [[czasy.czekanie_s, czasy.dostepne_t, pr.a], [czasy.p_czekanie_s, czasy.p_dostepne_t, pr.b]]) {
         if (sek > 0) uwagi.append(h('div.mapa-ttd-alert', `${X} ma w magazynach tylko ${liczba(zapas || 0)} t — statek poczeka ${ileCzasu(sek)} na produkcję. Zmniejsz ładunek, żeby latał szybciej.`));
       }
-      if (pr.powrot && czasy.powrot_dostepny === false) uwagi.append(h('div.mapa-ttd-alert', 'Serwer nie ma jeszcze aktualizacji SQL/029 — trasy z ładunkiem powrotnym nie da się zapisać.'));
+      if (pr.powrot && czasy.powrot_dostepny === false) uwagi.append(h('div.mapa-ttd-alert', 'Biuro portowe nie przyjmuje jeszcze tras z ładunkiem powrotnym (kod 029).'));
     };
     let zegarCzasow = null;
     const licz = () => {
@@ -837,8 +1093,8 @@ export function utworzTTD(m) {
       clearTimeout(zegarCzasow);
       if (!gotowePlanety || !pr.tam.towar) return;
       zegarCzasow = setTimeout(async () => {
-        const par = parametryKursu({ a: pr.a, b: pr.b, firma_id: firmaId || '', statek_id: statekId || '', towar: pr.tam.towar, ilosc_t: pr.tam.ilosc, tryb: pr.tam.tryb,
-          powrot: pr.powrot?.towar ? { towar: pr.powrot.towar, ilosc_t: pr.powrot.ilosc, tryb: pr.powrot.tryb } : null });
+        const par = parametryKursu({ a: pr.a, b: pr.b, firma_id: firmaId || '', statek_id: statekId || '', towar: pr.tam.towar, ilosc_t: pr.tam.ilosc, tryb: pr.tam.tryb, z_zakladu: pr.tam.wlasny,
+          powrot: pr.powrot?.towar ? { towar: pr.powrot.towar, ilosc_t: pr.powrot.ilosc, tryb: pr.powrot.tryb, z_zakladu: pr.powrot.wlasny } : null });
         const nr = ++zapytanie;
         try { const d = await dajKurs(par); if (projekt === pr && moj === rysowanie && nr === zapytanie) { czasy = d; liczTeraz(); } } catch { /* bez serwera zostaje szacunek */ }
       }, 250);
@@ -848,8 +1104,8 @@ export function utworzTTD(m) {
     const info = h('div', { 'data-ttd-blad': '1' }, bladDanych ? h('div.komunikat.blad', bladDanych) : null);
     const gotowe = !!st && gotowePlanety && !!pr.tam.towar && (!pr.powrot || !!pr.powrot.towar);
     const zapisz = async (status, przycisk) => {
-      const noga = (n) => ({ towar: n.towar, ilosc_t: n.ilosc, tryb: n.tryb, oplata_kr_t: n.tryb === 'fracht' ? n.oplata : 0 });
-      przycisk.disabled = true;
+      const noga = (n) => ({ towar: n.towar, ilosc_t: n.ilosc, tryb: n.tryb, oplata_kr_t: n.tryb === 'fracht' ? n.oplata : 0, z_zakladu: !!n.wlasny });
+      przycisk.disabled = true; zakladyPamiec = kontraktyPamiec = null;
       try {
         trasy = (await api('ttd_trasa_zapisz', { id: pr.id, firma_id: firmaId, statek_id: statekId, a: pr.a, b: pr.b, status, ...noga(pr.tam),
           powrot: pr.powrot ? noga(pr.powrot) : null })).trasy || [];
@@ -859,6 +1115,10 @@ export function utworzTTD(m) {
       } catch (e) { przycisk.disabled = false; bladOkna(e); }
     };
     const dziala = pr.status === 'aktywna';
+    // Inne planety działającej trasy: zmiana wchodzi po bieżącym kursie.
+    const obecna = dziala ? trasy.find((t) => t.id === pr.id) : null;
+    const innyStatek = !!obecna && `${obecna.firma_id}|${obecna.statek_id}` !== pr.statek;
+    const poKursie = !!obecna && !innyStatek && gotowePlanety && (pr.a !== obecna.a || pr.b !== obecna.b);
     pokazOkno(
       h('div.mapa-ttd-okno-glowa',
         pr.id && st ? h('button.mapa-publ-przycisk', { type: 'button', title: 'Wróć do statku', 'aria-label': 'Wróć do statku', onclick: () => otworzStatek(firmaId, statekId) }, '‹') : null,
@@ -866,12 +1126,14 @@ export function utworzTTD(m) {
       info, spis,
       h('div.mapa-ttd-trzy', h('div.mapa-ttd-pole', h('label.maly-tekst', 'Statek'), wyborStatku), polePlanety('a', 'Skąd'), polePlanety('b', 'Dokąd')),
       zajety ? h('div.mapa-ttd-alert', `Ten statek obsługuje teraz trasę ${nazwaTrasy(zajety)}. Uruchomisz nową, gdy ją wstrzymasz — na razie zapisz szkic.`) : null,
+      poKursie ? h('div.mapa-ttd-alert.zwykly', `Statek najpierw skończy obecny kurs. Zmieni trasę ${koniecPracy(obecna)}, a potem poleci na ${pr.a}.`) : null,
+      innyStatek ? h('div.mapa-ttd-alert', 'Zmieniasz statek działającej trasy: obecny od razu stanie w najbliższym porcie i porzuci kurs. Żeby go nie przerywać, zaplanuj nową trasę dla drugiego statku.') : null,
       h('div.mapa-ttd-kierunki', kartaTam, kartaPowrot),
       gotowePlanety ? podsumowanie : null, gotowePlanety ? szczegoly : null, uwagi,
       h('div.mapa-ttd-akcje',
-        h('button.przycisk.maly', { type: 'button', disabled: !gotowe || !!zajety, onclick: (e) => zapisz('aktywna', e.currentTarget) }, dziala ? 'Zapisz zmiany' : 'Zapisz i uruchom'),
+        h('button.przycisk.maly', { type: 'button', disabled: !gotowe || !!zajety, onclick: (e) => zapisz('aktywna', e.currentTarget) }, poKursie ? 'Zmień po tym kursie' : dziala ? 'Zapisz zmiany' : 'Zapisz i uruchom'),
         dziala ? null : h('button.przycisk.maly.drugi', { type: 'button', disabled: !gotowe, onclick: (e) => zapisz(pr.status, e.currentTarget) }, pr.id ? 'Zapisz bez uruchamiania' : 'Zapisz szkic'),
-        h('span.slaby.maly-tekst', 'Ceny dziś. Każda dostawa obniża cenę, po kilku dniach wraca.')));
+        h('span.slaby.maly-tekst', 'Ceny z dzisiejszych notowań.')));
     licz();
   }
 
@@ -892,15 +1154,15 @@ export function utworzTTD(m) {
       const nadwyzki = [...planety.values()].filter((p) => p.bilans > 0).sort((a, b) => b.bilans - a.bilans);
       const niedobory = [...planety.values()].filter((p) => p.bilans < 0).sort((a, b) => a.bilans - b.bilans);
       const wiersz = (p) => h('li.mapa-ttd-bilans', { onclick: () => m.doPlanety?.(p.planeta) },
-        h('span.rozpycha', p.planeta), h('b', `${p.bilans > 0 ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`), h('span.slaby', `${cenaT(p.cena)} kr/t`));
+        h('span.rozpycha', p.planeta), h('b', `${p.bilans > 0 ? '+' : '−'}${iloscTowaru(Math.abs(p.bilans), t.kod)}/d`), h('span.slaby', `${cenaT(p.cena)} ${cenaJednostki(t.kod)}`));
       const tania = nadwyzki.length ? Math.min(...nadwyzki.map((p) => p.cena)) : null;
       const droga = niedobory.length ? Math.max(...niedobory.map((p) => p.cena)) : null;
       wyczysc(szczegoly).append(
         h('div.mapa-ttd-towar-glowa', h('i', { style: `background:${kolor(t.kategoria)}` }), h('b.rozpycha', t.nazwa),
           h('button.mapa-publ-przycisk', { type: 'button', title: 'Wyczyść z mapy', 'aria-label': 'Wyczyść z mapy',
             onclick: () => { towarWybrany = null; rysujLegende(); m.odswiez(); otworzTowary(); } }, '×')),
-        h('div.slaby.maly-tekst', `${nazwaKategorii(t.kategoria)} · cena bazowa ${liczba(t.cena_bazowa_kr_t)} kr/t`
-          + (tania !== null && droga !== null ? ` · od ${cenaT(tania)} do ${cenaT(droga)} kr/t` : '')),
+        h('div.slaby.maly-tekst', `${nazwaKategorii(t.kategoria)} · giełda CDEX ${liczba(t.cena_cdex_kr_t ?? t.cena_bazowa_kr_t)} ${cenaJednostki(t.kod)}`
+          + (tania !== null && droga !== null ? ` · od ${cenaT(tania)} do ${cenaT(droga)} ${cenaJednostki(t.kod)}` : '')),
         h('div.mapa-ttd-kolumny',
           h('div', h('div.mapa-ttd-naglowek.nadwyzka', `Nadwyżka · ${nadwyzki.length}`),
             nadwyzki.length ? h('ul.lista', nadwyzki.slice(0, 12).map(wiersz)) : h('p.slaby.maly-tekst', 'Nikt nie ma nadwyżki.')),
@@ -910,7 +1172,8 @@ export function utworzTTD(m) {
     } catch (e) { wyczysc(szczegoly).append(h('div.komunikat.blad', e.message)); }
   }
 
-  async function otworzTowary() {
+  async function otworzTowary(kod = null) {
+    if (kod) { kategoriaTowarow = ''; szukanyTowar = ''; towarWybrany = null; }
     const kafelki = h('div.mapa-ttd-kafelki');
     const chipy = h('div.mapa-ttd-chipy');
     const szczegoly = h('div.mapa-ttd-szczegoly');
@@ -919,6 +1182,10 @@ export function utworzTTD(m) {
     if (!listaTowarow) {
       kafelki.append(h('p.slaby.maly-tekst', 'Ładowanie towarów…'));
       try { listaTowarow = (await api('publiczne_towary')).towary || []; } catch (e) { wyczysc(kafelki).append(h('div.komunikat.blad', e.message)); return; }
+    }
+    if (kod) {
+      const t = listaTowarow.find(t => t.kod === kod);
+      if (t) towarWybrany = { ...t, planety: new Map(), maks: 1 };
     }
     const kategorie = [...new Set(listaTowarow.map((t) => t.kategoria))].sort((a, b) => nazwaKategorii(a).localeCompare(nazwaKategorii(b), 'pl'));
     const rysujChipy = () => wyczysc(chipy).append(
@@ -930,7 +1197,7 @@ export function utworzTTD(m) {
       const widoczne = listaTowarow.filter((t) => (!kategoriaTowarow || t.kategoria === kategoriaTowarow) && (!f || t.nazwa.toLowerCase().includes(f) || t.kod.includes(f)));
       wyczysc(kafelki).append(...(widoczne.length ? widoczne.map((t) => h('button.mapa-ttd-kafelek' + (towarWybrany?.kod === t.kod ? '.wl' : ''), {
         type: 'button', style: `--kolor:${kolor(t.kategoria)}`, onclick: () => { towarWybrany = { ...t, planety: new Map(), maks: 1 }; rysujKafelki(); wybierzTowar(t, szczegoly); } },
-        h('span.mapa-ttd-kafelek-nazwa', t.nazwa), h('span.mapa-ttd-kafelek-cena', `${liczba(t.cena_bazowa_kr_t)} kr/t`))) : [h('p.slaby.maly-tekst', 'Brak towarów.')]));
+        h('span.mapa-ttd-kafelek-nazwa', t.nazwa), h('span.mapa-ttd-kafelek-cena', `${liczba(t.cena_cdex_kr_t ?? t.cena_bazowa_kr_t)} ${cenaJednostki(t.kod)}`))) : [h('p.slaby.maly-tekst', 'Brak towarów.')]));
     }
     rysujChipy();
     rysujKafelki();
@@ -939,8 +1206,9 @@ export function utworzTTD(m) {
 
   // ---------- spółki giełdy CDEX: branża, siedziba, kurs ----------
   let spolki = null, branzaSpolek = '';
+  let spolkiKiedy = 0;
   async function wczytajSpolki() {
-    if (!spolki) spolki = (await api('ttd_spolki')).spolki || [];
+    if (!spolki || Date.now() - spolkiKiedy > 60000) { spolki = (await api('ttd_spolki')).spolki || []; spolkiKiedy = Date.now(); } // kursy zmieniają się co dobę świata
     return spolki;
   }
   const wierszSpolki = (s, zPlaneta) => h('li',
@@ -984,6 +1252,9 @@ export function utworzTTD(m) {
     }
   }
 
+  // Ile firma może wydać: rachunek, a w świecie z księgą także wolny limit kredytu.
+  const srodkiFirmy = (f) => f.saldo + (stanFirm?.kredyt?.od_majatku && !f.zalegle ? Math.max(0, f.kredyt_limit - f.kredyt) : 0);
+
   // ---------- firma przewozowa i stocznia (OpenTTD: założenie firmy z kredytem, zakup pojazdu w doku) ----------
   const kwota = (n) => krKrotko(n);
   async function wczytajFirmy() { stanFirm = await api('ttd_firmy'); statki = null; return stanFirm; }
@@ -998,8 +1269,8 @@ export function utworzTTD(m) {
       wyborPlanety = (p) => { siedziba = p.nazwa; siedzibaEl.textContent = p.nazwa; wybierz.textContent = 'Zmień'; wyborPlanety = null; return true; };
     } }, 'Wybierz na mapie');
     return h('div.mapa-ttd-blok',
-      h('p.maly-tekst', `Zakładasz firmę przewozową w tym świecie (rok ${d.rok}). Bank Galaktyczny daje kredyt startowy ${kwota(d.kredyt.start)}`
-        + ` (limit ${kwota(d.kredyt.maks)}, ${liczba(d.kredyt.procent_rok, 1)}% rocznie). ${d.statki_start ? `Na start dostajesz też ${d.statki_start} lekkich frachtowców YT-1300. Czekają w siedzibie firmy.` : 'Za te pieniądze kupisz pierwsze statki w stoczni.'}`),
+      h('p.maly-tekst', `Zakładasz firmę przewozową. Bank Galaktyczny daje kredyt startowy ${kwota(d.kredyt.start)}`
+        + ` (limit ${d.kredyt.od_majatku ? `rośnie z wartością floty, najwyżej ${kwota(d.kredyt.maks)}` : kwota(d.kredyt.maks)}, ${liczba(d.kredyt.procent_rok, 1)}% rocznie). ${d.statki_start ? `Na start dostajesz też ${d.statki_start} lekkich frachtowców YT-1300. Czekają w siedzibie firmy.` : 'Za te pieniądze kupisz pierwsze statki w stoczni.'}`),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Nazwa firmy'), nazwa),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Siedziba'), h('div.rzad', { style: 'gap:6px' }, siedzibaEl, wybierz)),
       h('button.przycisk.maly', { type: 'button', onclick: async () => {
@@ -1009,6 +1280,85 @@ export function utworzTTD(m) {
         } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
       } }, 'Załóż firmę'),
       info);
+  }
+
+  // ---------- początek firmy: dwanaście historii (api/ttd_scenariusze.php), każda z inną flotą; siedziba dowolna ----------
+  const wybor = { kod: '', planeta: '', nazwa: '', okolica: '' }; // zostaje po zamknięciu okna
+
+  // Wszystkie historie, od tej, której stocznia leży najbliżej planety. Siedziba może być dowolna, kolejność tylko podpowiada.
+  function historieDla(d, nazwa) {
+    const p = m.planeta(nazwa);
+    if (!p) return d.scenariusze;
+    return d.scenariusze.map((s) => { const st = m.planeta(s.stocznia); return { s, o: st ? Math.hypot(st.x - p.x, st.y - p.y) : Infinity }; })
+      .sort((a, b) => a.o - b.o).map((x) => x.s);
+  }
+  function wskazPlanete(tekst, gotowe, anuluj) {
+    wyborPlanety = (p) => { wyborPlanety = null; if (okno.hidden) return false; gotowe(p.nazwa); return true; };
+    pokazOkno(h('span.rozpycha', tekst), h('button.przycisk.maly.drugi', { type: 'button', onclick: () => { wyborPlanety = null; anuluj(); } }, 'Anuluj'));
+    okno.classList.add('wybor');
+  }
+  function flotaHistorii(d, s) {
+    const statkiH = s.flota.map((x) => ({ ...x, k: d.katalog.find((k) => k.kod === x.klasa) || {} }));
+    const suma = (pole) => statkiH.reduce((r, x) => r + (x.k[pole] || 0), 0);
+    return { statkiH, tony: suma('ladownosc_t'), doba: suma('utrzymanie_kr_doba') };
+  }
+  const ileStatkow = (n) => `${n} ${n === 1 ? 'statek' : n % 10 >= 2 && n % 10 <= 4 && (n < 12 || n > 14) ? 'statki' : 'statków'}`;
+
+  function oknoHistorii(d) {
+    oknoStatek = null; projekt = null; czekaNa = null; rysowanie++;
+    const lista = wybor.okolica ? historieDla(d, wybor.okolica) : d.scenariusze;
+    pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', 'Jak to się zaczęło?'), przyciskZamknij()),
+      h('div.rzad', { style: 'gap:8px;flex-wrap:wrap' },
+        h('span.rozpycha.slaby', wybor.okolica ? `Siedziba: ${wybor.okolica}. Najbliżej są historie z góry listy.` : 'Każda historia to inna flota. Siedzibę wybierzesz dowolnie.'),
+                h('button.przycisk.maly.drugi', { type: 'button', onclick: () => wskazPlanete('Kliknij na mapie planetę, na której chcesz mieć siedzibę',
+          (n) => { wybor.okolica = wybor.planeta = n; oknoHistorii(d); }, () => oknoHistorii(d)) }, 'Wskaż planetę na mapie')),
+      h('div.mapa-ttd-historie', lista.map((s) => {
+        const f = flotaHistorii(d, s);
+        return h('button.mapa-ttd-historia', { type: 'button', onclick: () => { wybor.kod = s.kod; oknoHistoria(d, s); } },
+          h('b', s.tytul), h('span.mapa-ttd-historia-dane', `${s.stocznia} · ${ileStatkow(s.flota.length)} · ${liczba(f.tony)} t`), h('span', s.profil));
+      })));
+    okno.scrollTop = 0;
+  }
+
+  function oknoHistoria(d, s) {
+    const f = flotaHistorii(d, s);
+    if (!wybor.planeta) wybor.planeta = s.planety[0];
+    const info = h('div');
+    const nazwa = h('input', { placeholder: 'np. Corellian Express', maxlength: 80, value: wybor.nazwa, oninput: () => { wybor.nazwa = nazwa.value; } });
+    const planety = h('div.mapa-ttd-chipy');
+    const rysujPlanety = () => wyczysc(planety).append(...[...new Set([...s.planety, wybor.planeta])].map((n) =>
+      h('button.mapa-ttd-chip' + (n === wybor.planeta ? '.wl' : ''), { type: 'button', onclick: () => { wybor.planeta = n; rysujPlanety(); } }, n)),
+    h('button.mapa-ttd-chip', { type: 'button', onclick: () => wskazPlanete('Kliknij na mapie planetę, na której chcesz mieć siedzibę',
+      (n) => { wybor.planeta = n; oknoHistoria(d, s); }, () => oknoHistoria(d, s)) }, 'Inna na mapie…'));
+    rysujPlanety();
+    const zaloz = h('button.przycisk', { type: 'button', onclick: async () => {
+      zaloz.disabled = true;
+      try {
+        await api('ttd_firma_zaloz', { nazwa: nazwa.value, siedziba: wybor.planeta, scenariusz: s.kod });
+        const gdzie = wybor.planeta;
+        Object.assign(wybor, { kod: '', planeta: '', nazwa: '', okolica: '' });
+        zamknijOkno();
+        otworzFirme(`Firma działa. Flota czeka na ${gdzie}. Wyznacz statkom trasy.`);
+      } catch (e) { zaloz.disabled = false; wyczysc(info).append(h('div.komunikat.blad', e.message)); info.scrollIntoView({ block: 'nearest' }); }
+    } }, 'Zakładam firmę');
+    pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', s.tytul), h('button.przycisk.maly.drugi', { type: 'button', onclick: () => oknoHistorii(d) }, '← Inna historia'), przyciskZamknij()),
+      h('p.mapa-ttd-historia-tekst', s.historia),
+      h('div', { 'data-ttd-blad': '' }),
+      h('div.mapa-ttd-kafle.cztery',
+        h('div', h('small', 'Flota'), h('b', ileStatkow(s.flota.length))), h('div', h('small', 'Ładowność'), h('b', `${liczba(f.tony)} t`)),
+        h('div', h('small', 'Gotówka'), h('b', kwota(s.gotowka))), h('div', h('small', 'Utrzymanie floty'), h('b', `${liczba(f.doba)} kr/d`))),
+      h('table.tabela.mapa-ttd-flota-startowa', h('tr', h('th', 'Statek'), h('th', 'Typ'), h('th', 'Ładownia'), h('th', 'Hipernapęd')),
+        f.statkiH.map((x) => h('tr', h('td', x.nazwa), h('td.slaby', x.k.nazwa || x.klasa), h('td', `${liczba(x.k.ladownosc_t || 0)} t`), h('td', liczba(x.k.hipernaped || 0, 2))))),
+      h('div.mapa-ttd-pole', h('label.maly-tekst', 'Siedziba'), planety),
+      h('div.mapa-ttd-pole', h('label.maly-tekst', 'Nazwa firmy'), nazwa),
+      h('p.slaby.maly-tekst', `Bank Galaktyczny dokłada kredyt startowy ${kwota(d.kredyt.start)} na ${liczba(d.kredyt.procent_rok, 1)}% rocznie.`),
+      info, zaloz);
+    okno.scrollTop = 0;
+  }
+
+  function zapowiedzHistorii(d) {
+    return h('div.mapa-ttd-blok', h('p.maly-tekst', 'Każda firma ma swój początek. Wybierz swój: od niego zależą flota, siedziba i pierwsza gotówka.'),
+      h('button.przycisk.maly', { type: 'button', onclick: () => oknoHistorii(d) }, 'Wybierz początek'));
   }
 
   // Karta firmy w zakładkach: Finanse i Kapitanowie (ostatnio wybrana zostaje); statki i trasy ma zakładka Statki.
@@ -1025,7 +1375,7 @@ export function utworzTTD(m) {
         try {
           const r = await api('ttd_kredyt', { firma_id: f.id, zmiana });
           const nowa = r.firmy?.find((x) => x.id === f.id);
-          if (nowa) { f.saldo = nowa.saldo; f.kredyt = nowa.kredyt; }
+          if (nowa) Object.assign(f, { saldo: nowa.saldo, kredyt: nowa.kredyt, kredyt_limit: nowa.kredyt_limit, zalegle: nowa.zalegle });
         } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); }
         wToku -= zmiana;
         odswiezFinanse();
@@ -1033,21 +1383,26 @@ export function utworzTTD(m) {
     };
     const odswiezFinanse = () => { if (zakladkaFirmy === 'finanse') wyczysc(tresc).append(widoki.finanse()); };
     const wartoscFloty = f.flota.filter((x) => !x.najem).reduce((s, x) => s + (d.katalog.find((k) => k.kod === x.klasa)?.cena_kr || 0), 0);
-    const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Kapitanowie ze statkami']];
+    const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Ze statkiem']];
     const pasekZakladek = h('div.mapa-ttd-zakladki');
     const tresc = h('div.mapa-ttd-zakladka');
     const widoki = {
       finanse: () => {
-        const saldo = f.saldo + wToku, dlug = f.kredyt + wToku, krok = d.kredyt.krok;
-        const pozycz = (n) => h('button.przycisk.maly.drugi', { type: 'button', disabled: dlug + n * krok > d.kredyt.maks, onclick: () => kredyt(n * krok) }, kwota(n * krok));
+        const saldo = f.saldo + wToku, dlug = f.kredyt + wToku, krok = d.kredyt.krok, limit = f.kredyt_limit ?? d.kredyt.maks;
+        const pozycz = (n) => h('button.przycisk.maly.drugi', { type: 'button', disabled: dlug + n * krok > limit || f.zalegle > 0, onclick: () => kredyt(n * krok) }, kwota(n * krok));
         const splac = (n) => h('button.przycisk.maly.drugi', { type: 'button', disabled: dlug < n * krok || saldo < n * krok, onclick: () => kredyt(-n * krok) }, kwota(n * krok));
-        return h('div',
-        h('table.tabela.mapa-ttd-kalk',
-          h('tr', h('th', 'Rachunek'), h('td', h('b', { 'data-saldo-firmy': f.id }, kwota(saldo)))),
-          h('tr', h('th', 'Kredyt'), h('td', kwota(dlug), h('div.slaby.maly-tekst', h('span', `limit ${kwota(d.kredyt.maks)}`), wToku ? h('span', ' · bank księguje…') : null),
-            h('div.mapa-ttd-kredyt-przyciski', h('span.slaby.maly-tekst', 'Pożycz'), pozycz(1), pozycz(10), h('span.slaby.maly-tekst', 'Spłać'), splac(1), splac(10)))),
-          h('tr', h('th', 'Wartość firmy'), h('td', kwota(f.saldo - f.kredyt + wartoscFloty), h('div.slaby.maly-tekst', 'rachunek − kredyt + flota po cenie zakupu')))),
-        h('button.przycisk.maly', { type: 'button', style: 'margin-top:8px', onclick: () => otworzFinanse(f.id) }, 'Wykres finansów'));
+        const uzyte = limit > 0 ? Math.min(100, Math.max(0, dlug / limit * 100)) : 0;
+        return h('div.mapa-ttd-finanse',
+          h('div.mapa-ttd-kafle',
+            h('div', h('small', 'Rachunek'), h('b', { 'data-saldo-firmy': f.id }, kwota(saldo))),
+            h('div', { title: 'Rachunek − kredyt + flota po cenie zakupu' }, h('small', 'Wartość firmy'), h('b', kwota(f.saldo - f.kredyt + wartoscFloty)))),
+          f.zalegle > 0 ? h('div.mapa-ttd-alert', `Zaległości: ${kwota(f.zalegle)}. Spłaci je każdy następny wpływ, do tego czasu bank nie pożycza.`) : null,
+          h('div.mapa-ttd-kredyt',
+            h('div.mapa-ttd-kredyt-glowa', h('small', 'Kredyt'), h('span', h('b', kwota(dlug)), h('span.slaby', ` z ${kwota(limit)}`))),
+            h('span.mapa-ttd-postep', h('i', { style: `width:${uzyte}%` })),
+            h('div.mapa-ttd-kredyt-przyciski', h('small', 'Pożycz'), pozycz(1), pozycz(10), h('small', 'Spłać'), splac(1), splac(10)),
+            h('small', wToku ? 'Bank księguje…' : d.kredyt.od_majatku ? 'Limit rośnie z flotą, raz na dobę. Gdy zabraknie na rachunku, bank sam dopłaci z wolnego limitu.' : `Oprocentowanie ${liczba(d.kredyt.procent_rok, 1)}% rocznie.`)),
+          h('button.przycisk.maly', { type: 'button', onclick: () => otworzFinanse(f.id) }, 'Wykres finansów'));
       },
       kapitanowie: () => sekcjaKapitanow(f),
       armatorzy: () => sekcjaArmatorow(f, d),
@@ -1060,6 +1415,7 @@ export function utworzTTD(m) {
     pokaz(zakladkaFirmy);
     return h('div.mapa-ttd-blok',
       h('div.rzad', h('b.rozpycha', f.nazwa), h('span.slaby.maly-tekst', f.siedziba ? `siedziba: ${f.siedziba}` : f.profil)),
+      f.poczatek ? h('div.slaby.maly-tekst', `Początek: ${f.poczatek}`) : null,
       pasekZakladek, tresc, info);
   }
 
@@ -1089,11 +1445,11 @@ export function utworzTTD(m) {
       lista.length ? h('ul.lista', lista.map((k) => h('li',
         h('div.rzad', h('b.rozpycha', k.imie), h('span.maly-tekst' + (k.najety ? '.mapa-ttd-premium' : '.slaby'), `${kwota(k.stawka)}/dobę`)),
         h('div.maly-tekst', `${k.klasa} · ${liczba(k.ladownosc_t)} t · hipernapęd ${liczba(k.hipernaped, 2)}`),
-        h('div.slaby.maly-tekst', k.bonusy?.length ? k.bonusy.join(', ') : 'bez bonusów'),
+        h('div.slaby.maly-tekst', k.bonusy?.length ? k.bonusy.join(', ') : 'bez specjalności'),
         h('div.slaby.maly-tekst', k.na_sluzbie ? 'Lata dla ciebie.' : k.wolny_s > terazS() + 60 ? `${k.najety ? 'Dołączy' : 'Wolny'} za ${ileCzasu(k.wolny_s - terazS())} na ${k.planeta}, po obecnym kursie.` : `Czeka na ${k.planeta}.`),
         k.na_sluzbie ? h('button.przycisk.maly.drugi', { type: 'button', style: 'margin-top:4px', onclick: () => otworzStatek(f.id, k.statek_id) }, 'Pokaż statek')
           : k.najety ? h('button.przycisk.maly.zly', { type: 'button', style: 'margin-top:4px', onclick: () => koniecNajmu(f.id, k.klucz, k.imie).catch((e) => wyczysc(blad).append(h('div.komunikat.blad', e.message))) }, 'Zakończ umowę')
-            : h('button.przycisk.maly', { type: 'button', style: 'margin-top:4px', disabled: k.zaliczka > f.saldo, onclick: async () => {
+            : h('button.przycisk.maly', { type: 'button', style: 'margin-top:4px', disabled: k.zaliczka > srodkiFirmy(f), onclick: async () => {
               try { await api('ttd_najem', { firma_id: f.id, klucz: k.klucz }); otworzFirme(`Umowa podpisana: ${k.imie}. Statek dołączy na ${k.planeta}.`); } catch (e) { wyczysc(blad).append(h('div.komunikat.blad', e.message)); blad.scrollIntoView({ block: 'nearest' }); }
             } }, `Zatrudnij · zaliczka ${kwota(k.zaliczka)}`))))
         : h('p.slaby.maly-tekst', 'Nie ma teraz wolnych kapitanów ze statkami.'));
@@ -1103,7 +1459,7 @@ export function utworzTTD(m) {
     const el = h('div');
     const tresc = h('div', h('p.slaby.maly-tekst', 'Łączenie z biurem portowym…'));
     el.append(tresc);
-    const bonusy = (b) => (b?.length ? b.join(', ') : 'bez bonusów');
+    const bonusy = (b) => (b?.length ? b.join(', ') : 'bez specjalności');
     const wczytaj = async (komunikat) => {
       let d, st;
       try {
@@ -1119,11 +1475,11 @@ export function utworzTTD(m) {
         komunikat ? h('div.komunikat.ok', komunikat) : '', blad,
         h('div.slaby.maly-tekst', 'Na statkach'),
         flota.length ? h('ul.lista', flota.map((s) => h('li',
-          h('div.rzad', h('b.rozpycha', s.nazwa), s.kapitan ? h('span.maly-tekst' + (s.kapitan.premium ? '.mapa-ttd-premium' : '.slaby'), s.kapitan.premium ? 'premium' : 'z przydziału') : null),
+          h('div.rzad', h('b.rozpycha', s.nazwa), s.kapitan ? h('span.maly-tekst' + (s.kapitan.premium ? '.mapa-ttd-premium' : '.slaby'), s.kapitan.premium ? 'na umowie' : 'z przydziału') : null),
           s.kapitan ? h('div.slaby.maly-tekst', `${s.kapitan.imie} · ${bonusy(s.kapitan.bonusy)}`) : null,
           s.kapitan?.czeka ? h('div.maly-tekst.mapa-ttd-premium', czekaNaPoklad(s.kapitan.czeka.imie, s.kapitan.czeka.planeta, s.kapitan.czeka.na_poklad_s)) : null)))
           : h('p.slaby.maly-tekst', 'Brak statków.'),
-        h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Zatrudnieni (premium) · ${d.zatrudnieni.length}`),
+        h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, `Zatrudnieni · ${d.zatrudnieni.length}`),
         d.zatrudnieni.length ? h('ul.lista', d.zatrudnieni.map((k) => {
           const wybor = h('select', { onchange: () => akcja('ttd_kapitan_przydziel', { osoba_id: k.osoba_id, statek_id: wybor.value }, `${k.imie}: przydział zmieniony.`) },
             h('option', { value: '' }, 'rezerwa (bez statku)'),
@@ -1136,11 +1492,11 @@ export function utworzTTD(m) {
             !k.statek_id && k.planeta ? h('div.slaby.maly-tekst', `W rezerwie, czeka na ${k.planeta}.`) : null,
             h('div.rzad', { style: 'gap:6px;margin-top:4px;flex-wrap:wrap' }, wybor,
               h('button.przycisk.maly.zly', { type: 'button', onclick: () => {
-                if (confirm(`Zwolnić kapitana ${k.imie}? Zejdzie ze statku w najbliższym porcie, a od nowego cyklu poprowadzi go kapitan z przydziału.`)) akcja('ttd_kapitan_zwolnij', { osoba_id: k.osoba_id }, `${k.imie} zwolniony.`);
+                if (confirm(`Zwolnić kapitana ${k.imie}? Zejdzie ze statku w najbliższym porcie, a od następnego kursu poprowadzi go kapitan z przydziału.`)) akcja('ttd_kapitan_zwolnij', { osoba_id: k.osoba_id }, `${k.imie} zwolniony.`);
               } }, 'Zwolnij')));
         })) : h('p.slaby.maly-tekst', 'Nikogo — statki prowadzą kapitanowie z przydziału.'),
         h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, d.port ? `Do zatrudnienia w porcie ${d.port}` : 'Do zatrudnienia'),
-        !d.port ? h('p.slaby.maly-tekst', 'Firma nie ma siedziby — kapitanów premium zatrudnia się w jej porcie.')
+        !d.port ? h('p.slaby.maly-tekst', 'Firma nie ma siedziby — kapitanów zatrudnia się w jej porcie.')
           : d.w_porcie.length ? h('ul.lista', d.w_porcie.map((k) => h('li',
             h('div.rzad', h('b.rozpycha', k.imie), h('span.slaby.maly-tekst', `${kwota(k.pensja_kr_doba)}/dobę`)),
             h('div.slaby.maly-tekst', [k.gatunek, k.wiek ? `${k.wiek} lat` : '', bonusy(k.bonusy)].filter(Boolean).join(' · ')),
@@ -1161,7 +1517,7 @@ export function utworzTTD(m) {
     let d;
     try { d = await wczytajFirmy(); } catch (e) { wyczysc(tresc).append(h('div.komunikat.blad', e.message)); return; }
     wyczysc(tresc);
-    if (!d.zalozona) tresc.append(formularzZalozenia(d));
+    if (!d.zalozona && d.scenariusze?.length) { tresc.append(zapowiedzHistorii(d)); oknoHistorii(d); } else if (!d.zalozona) tresc.append(formularzZalozenia(d));
     for (const f of d.firmy) tresc.append(kartaFirmy(f, d));
   }
 
@@ -1197,7 +1553,7 @@ export function utworzTTD(m) {
       const tutaj = cena !== undefined;
       const inne = ceny.filter(([s]) => s !== stoczniaWybrana);
       const nazwa = h('input', { placeholder: 'nazwa statku (opcjonalnie)', maxlength: 80 });
-      const zaDrogo = tutaj && cena > firma.saldo;
+      const zaDrogo = tutaj && cena > srodkiFirmy(firma);
       const naPlacu = k.na_placu?.[stoczniaWybrana] || 0, dni = k.dni_budowy?.[stoczniaWybrana];
       const roznica = (c) => { const r = Math.round((c / cena - 1) * 100); return r ? ` (${r > 0 ? '+' : '−'}${Math.abs(r)}%)` : ''; };
       return h('div.mapa-ttd-statek' + (k.dostepny ? '' : '.niedostepny'),
@@ -1218,7 +1574,7 @@ export function utworzTTD(m) {
             try {
               const r = await api('ttd_statek_kup', { firma_id: firma.id, klasa: k.kod, stocznia: gdzie, nazwa: nazwa.value, zamow: !naPlacu });
               stanFirm = null; statki = null;
-              if (r.zamowiono) { await otworzStatki(`Zamówiono: ${r.nazwa}. Stocznia ${gdzie} skończy za ok. ${r.dni} dni świata. Metal dowieziony na ${gdzie} przyspieszy budowę.`); return; }
+              if (r.zamowiono) { await otworzStatki(`Zamówiono: ${r.nazwa}. Stocznia ${gdzie} skończy za ok. ${r.dni} dni. Metal dowieziony na ${gdzie} przyspieszy budowę.`); return; }
               await otworzStatki(`Kupiono: ${r.statek.nazwa} — czeka w stoczni ${gdzie}. Zaplanuj jego pierwszą trasę.`);
               if (r.statek.id) otworzStatek(firma.id, String(r.statek.id));
             } catch (e) { wyczysc(info).append(h('div.komunikat.blad', e.message)); info.scrollIntoView({ block: 'nearest' }); }
@@ -1232,10 +1588,10 @@ export function utworzTTD(m) {
       if (!s) return;
       const metal = Math.min(1, s.metal_t / s.metal_pelny_t);
       stanStoczni.append(h('div.mapa-ttd-blok',
-        h('div.rzad', h('b.rozpycha', `Stocznia ${stoczniaWybrana}`), h('span.slaby.maly-tekst', `tempo ×${liczba(s.tempo, 2)}`)),
+        h('div.rzad', h('b.rozpycha', `Stocznia ${stoczniaWybrana}`), h('span.slaby.maly-tekst', `tempo ${liczba(s.tempo * 100)}%`)),
         h('div.maly-tekst', `Metal: ${liczba(s.metal_t)} z ${liczba(s.metal_pelny_t)} t`),
         h('span.mapa-ttd-postep', { style: '--stan:#ffd166;margin:4px 0' }, h('i', { style: `width:${metal * 100}%` })),
-        h('div.slaby.maly-tekst', metal < 1 ? `Dowieź durastal, metale albo komponenty stoczniowe: przy pełnym zapasie tempo wzrośnie do ×${liczba(s.tempo_bez_metalu * 3, 2)}. Pusta stocznia płaci za metal więcej.` : 'Pełny zapas. Stocznia pracuje trzy razy szybciej.'),
+        h('div.slaby.maly-tekst', metal < 1 ? 'Stocznia czeka na durastal, metale i komponenty. Płaci za nie więcej niż zwykle.' : 'Pełny zapas metalu. Budowa idzie pełną parą.'),
         h('div.slaby.maly-tekst', { style: 'margin-top:6px' }, `Pochylnie: ${s.budowa.length} z ${s.pochylnie} zajęte${s.w_kolejce ? ` · w kolejce ${s.w_kolejce}` : ''}`),
         ...s.budowa.map((b) => h('div.rzad.maly-tekst', h('span.rozpycha' + (b.moj ? '.mapa-ttd-premium' : ''), `${b.nazwa}${b.moj ? ' · twój' : b.zajety ? ' · zamówiony' : ''}`), h('span.slaby', `${liczba(b.postep * 100)}% · ok. ${b.dni} dni`)))));
     }
@@ -1264,10 +1620,10 @@ export function utworzTTD(m) {
         h('div.slaby.maly-tekst', `rachunek ${kwota(firma.saldo)} · kredyt ${kwota(firma.kredyt)} · rok ${d.rok}`)),
       h('div.mapa-ttd-pole', h('label.maly-tekst', 'Stocznia — wybierz albo kliknij złoty znacznik na mapie'), wyborStoczni),
       d.swiat ? h('div.mapa-ttd-blok', h('div.mapa-ttd-kafle',
-        kafelek('Statki w galaktyce', liczba(d.swiat.statkow), '', `NPC: ${liczba(d.swiat.npc)}`),
+        kafelek('Statki w galaktyce', liczba(d.swiat.statkow), '', `innych armatorów: ${liczba(d.swiat.npc)}`),
         kafelek('Potrzeby przewozu', `${liczba(Math.min(1, d.swiat.zaspokojenie) * 100)}%`, '', 'tyle pokrywa flota'),
         kafelek('Ceny statków', `×${liczba(d.swiat.ceny, 2)}`, '', 'do ceny katalogowej')),
-        h('p.slaby.maly-tekst', d.swiat.zaspokojenie < 0.95 ? 'Brakuje statków, więc są drogie, a za przewóz płaci się więcej. Z każdym nowym statkiem ceny spadają.' : 'Statków wystarcza: są tanie, a stawki za przewóz wróciły do normy.')) : null,
+        h('p.slaby.maly-tekst', d.swiat.zaspokojenie < 0.95 ? 'W galaktyce brakuje statków. Są drogie, a za przewóz płaci się więcej.' : 'Statków nie brakuje. Są tanie, a stawki za przewóz zwykłe.')) : null,
       stanStoczni,
       h('p.slaby.maly-tekst', 'Statek z placu dostajesz od razu. Inny stocznia zbuduje na zamówienie, płatne z góry.'),
       info, filtry, katalog].filter(Boolean));
@@ -1282,7 +1638,7 @@ export function utworzTTD(m) {
     otworzPanel('ranking', 'Transport', tresc);
     let d;
     try { d = await api('ttd_ranking'); } catch (e) { wyczysc(tresc).append(h('div.komunikat.blad', e.message)); return; }
-    const zakladki = [...d.zakladki.map((z) => [z.kod, z.nazwa]), ['planety', 'PKB planet']];
+    const zakladki = [...d.zakladki.map((z) => [z.kod, z.nazwa]), ['planety', 'PKB planet'], ['isd', 'Zbudowane ISD']];
     const pasekZ = h('div.mapa-ttd-zakladki');
     const widok = h('div');
     let planeta = '';
@@ -1297,7 +1653,8 @@ export function utworzTTD(m) {
       wyczysc(pasekZ).append(...zakladki.map(([k, n]) => h('button.mapa-ttd-chip' + (k === zakladkaRankingu ? '.wl' : ''),
         { type: 'button', onclick: () => { zakladkaRankingu = k; rysuj(); } }, n)));
       wyczysc(widok);
-      if (!d.dostepny) widok.append(h('div.komunikat.blad', 'Rozwój planet i przewozy nie są jeszcze zapisywane — brakuje aktualizacji SQL/024.'));
+      if (!d.dostepny && zakladkaRankingu !== 'isd') widok.append(h('div.komunikat.blad', 'Rejestr rozwoju planet jest nieczynny (kod 024).'));
+      if (zakladkaRankingu === 'isd') { widok.append(rankingIsd(d.isd)); return; }
       if (zakladkaRankingu === 'planety') {
         const lista = [...pkb.values()].sort((a, b) => b.doba_kr - a.doba_kr).slice(0, 50);
         widok.append(h('p.slaby.maly-tekst', 'Legalne PKB na dobę. Zielony procent to wzrost dzięki dostawom transportowców.'),
@@ -1371,6 +1728,7 @@ export function utworzTTD(m) {
             h('div.rzad', h('b.rozpycha', s.nazwa), tr ? h('span.maly-tekst.status-dostepny', nazwaTrasy(tr)) : h('span.maly-tekst.slaby', 'bez trasy')),
             h('div.maly-tekst', opis),
             ['rozladunek', 'powrot', 'na_a'].includes(tr?.zatrzymaj_po) ? h('div.maly-tekst.mapa-ttd-premium', tr.zatrzymaj_po === 'rozladunek' ? `stanie po rozładunku na ${tr.b}` : `stanie po powrocie na ${tr.a}`) : null,
+            tr?.nastepna ? h('div.maly-tekst.mapa-ttd-premium', `potem nowa trasa: ${tr.nastepna.a} → ${tr.nastepna.b}`) : null,
             kom ? h('div.maly-tekst.mapa-ttd-komunikat', kom) : null);
         }) : [h('p.slaby.maly-tekst', 'Brak statków.')]));
       };
@@ -1387,7 +1745,7 @@ export function utworzTTD(m) {
         h('div.slaby.maly-tekst', `Kredyt ${krKrotko(f.kredyt)} · ${w.kursy_tydzien || 0} kursów w 7 dni · wynik kursów bez kosztów stałych`),
         statki));
     }
-    tresc.append(h('p.slaby.maly-tekst', `Stan na ${czasGry(d.teraz)} (czas świata). Zmiany — na komputerze.`));
+    tresc.append(h('p.slaby.maly-tekst', `Stan na ${czasGry(d.teraz)}. Zmiany wprowadzisz na dużym ekranie.`));
   }
 
   // ---------- finanse firmy (jak okno finansów w OpenTTD): wykres okresów, kafelki, tabela, wyniki tras ----------
@@ -1535,11 +1893,13 @@ export function utworzTTD(m) {
     pokazOkno(
       h('div.mapa-ttd-okno-glowa', h('div', h('h2', naj.statek), h('span.slaby', naj.firma)), przyciskZamknij()),
       h('div.mapa-ttd-teraz', h('div.mapa-ttd-teraz-gora', stan, h('div.mapa-ttd-teraz-czas', kiedy))),
-      h('div.mapa-ttd-kierunki',
+      naj.namiar_s ? h('p', `Namiar z ${czasGry(naj.namiar_s)}`) : null,
+      !naj.towar ? null : h('div.mapa-ttd-kierunki',
         h('div.mapa-ttd-kierunek', h('div.mapa-ttd-kierunek-glowa', h('span', 'Tam'), h('b', `${naj.a} → ${naj.b}`)), h('div.mapa-ttd-kierunek-towar', naj.towar)),
         h('div.mapa-ttd-kierunek', h('div.mapa-ttd-kierunek-glowa', h('span', 'Powrót'), h('b', naj.npc ? '—' : `${naj.b} → ${naj.a}`)),
           h('div.mapa-ttd-kierunek-towar' + (naj.powrot ? '' : '.slaby'), naj.powrot?.towar_nazwa || (naj.npc ? 'Szuka następnego ładunku po rozładunku' : 'Wraca pusty')))),
-      h('p.slaby.maly-tekst', 'Statek innej firmy. Widać tylko trasę, towary i to, co robi.'));
+      h('p.slaby.maly-tekst', naj.namiar_s ? 'Namiar od wywiadu. Trasy i ładunku nie ustalono.' : naj.wywiad ? 'Trasa i ładunek od wywiadu.'
+        : naj.port ? 'Kapitanat portu nie podaje trasy ani ładunku. Może je ustalić wywiad.' : 'Statek innej firmy. Widać tylko trasę, towary i to, co robi.'));
     const zegar = setInterval(() => (stan.isConnected ? tik() : clearInterval(zegar)), 1000);
     m.odswiez();
     return true;
@@ -1657,6 +2017,7 @@ export function utworzTTD(m) {
       }
     }
     if (stoczniePokaz) rysujStocznie(g, szer, wys);
+    if (!towarWybrany) rysujNapady(g, szer, wys);
     // Statki — osobno, co klatkę (rysujRuch), nie w warstwie galaktyki.
     // Trasy: wszystkie przy otwartej zakładce Statki; trasa statku z okna zawsze, na złoto.
     const wybrana = oknoStatek ? glownaTrasa(oknoStatek.fid, oknoStatek.sid) : null;
@@ -1677,25 +2038,89 @@ export function utworzTTD(m) {
     }
   }
 
+  // Napady piratów z ostatnich dni: czerwony przerywany pierścień przy planecie, z bliska liczba napadów.
+  function rysujNapady(g, szer, wys) {
+    for (const n of napadyMapy) {
+      const [sx, sy] = m.naEkran(n.x, n.y);
+      if (sx < -20 || sy < -20 || sx > szer + 20 || sy > wys + 20) continue;
+      g.save();
+      g.strokeStyle = '#ff5e57'; g.globalAlpha = 0.85; g.lineWidth = 1.5; g.setLineDash([3, 3]);
+      g.beginPath(); g.arc(sx, sy, 12 + Math.min(6, n.ile), 0, Math.PI * 2); g.stroke();
+      if (m.skala() >= 0.05) { g.setLineDash([]); g.font = `10px ${m.kroj()}`; g.fillStyle = '#ff5e57'; g.fillText(`piraci ×${n.ile}`, sx + 14, sy + 16); }
+      g.restore();
+    }
+  }
+
   // Warstwa ruchu (mapa.js, klatka): statki liczone z zegara świata w każdej klatce — płynny lot przy każdym tempie.
   function rysujRuch(g) {
-    if (!statkiWLocie.length) { statkiNaEkranie = []; return; }
     const [szer, wys] = m.rozmiar();
+    rysujSwiatelka(g, szer, wys);
+    if (!statkiWLocie.length) { statkiNaEkranie = []; return; }
     rysujStatki(g, szer, wys);
   }
 
-  // Statki na trasach: grot w kierunku lotu, w porcie — kółko. Moje (trasy gracza) złote, cudze turkusowe.
+  // Światełka ruchu na głównych szlakach: sama ozdoba z przeglądarki, nie ma za nimi żadnych statków ani zapytań.
+  const SWIATELEK = 90;
+  let swiatelka = null, swiatelkaZ = null, swiatelkaDroga = 0, swiatelkaCzas = 0;
+  function rysujSwiatelka(g, szer, wys) {
+    const szlaki = m.szlaki?.() || [], skala = m.skala();
+    if (!szlaki.length || skala > 20) return;
+    if (swiatelkaZ !== szlaki) {
+      swiatelkaZ = szlaki;
+      const odcinki = [];
+      let razem = 0;
+      for (const s of szlaki) if (s.z <= 1) for (const p of s.sciezki) {
+        const km = [0];
+        for (let i = 2; i < p.length; i += 2) km.push(km[km.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
+        const dl = km[km.length - 1];
+        if (dl > 0) { odcinki.push({ p, km, dl, od: razem }); razem += dl; }
+      }
+      swiatelka = [];
+      for (let i = 0, k = 0; i < SWIATELEK && odcinki.length; i++) {
+        const gdzie = ((i + ((i * 0.618) % 1)) / SWIATELEK) * razem;
+        while (k < odcinki.length - 1 && odcinki[k].od + odcinki[k].dl <= gdzie) k++;
+        swiatelka.push({ o: odcinki[k], start: gdzie - odcinki[k].od, tempo: (i % 2 ? -1 : 1) * (0.7 + ((i * 0.37) % 0.6)) });
+      }
+    }
+    // Około 5 px na sekundę w każdym zbliżeniu; przy zatrzymanym czasie świata stoją.
+    const teraz = performance.now(), dt = Math.min(0.1, (teraz - swiatelkaCzas) / 1000);
+    swiatelkaCzas = teraz;
+    if (zegarSwiata().tempo > 0) swiatelkaDroga += (dt * 5) / Math.max(skala, 0.02);
+    g.save();
+    g.fillStyle = '#bff5ea';
+    for (const { o, start, tempo } of swiatelka) {
+      const d = (((start + swiatelkaDroga * tempo) % o.dl) + o.dl) % o.dl;
+      let i = 1;
+      while (i < o.km.length - 1 && o.km[i] < d) i++;
+      const f = (d - o.km[i - 1]) / (o.km[i] - o.km[i - 1] || 1), a = 2 * (i - 1);
+      const [sx, sy] = m.naEkran(o.p[a] + (o.p[a + 2] - o.p[a]) * f, o.p[a + 1] + (o.p[a + 3] - o.p[a + 1]) * f);
+      if (sx < 0 || sy < 0 || sx > szer || sy > wys) continue;
+      g.globalAlpha = 0.55 * Math.min(1, (Math.min(d, o.dl - d) * skala) / 20); // gaśnie przy końcach szlaku
+      g.fillRect(sx - 1, sy - 1, 2, 2);
+    }
+    g.restore();
+  }
+
+  // Cudzy statek z portu znika, gdy minie czas jego odlotu (dalej serwer go nie pokazuje).
+  const widoczneStatki = (t) => statkiWLocie.filter((s) => !s.port || s.koniec_s == null || s.koniec_s > t);
+
+  // Statki na trasach: grot w kierunku lotu, w porcie — kółko. Moje złote, a czerwone, gdy z kursów ostatnich 7 dni wychodzi strata na dobę
+  // (dostawy do własnego zakładu i trasy bez kursów zostają złote). Namierzone przez wywiad fioletowe, reszta turkusowa.
   function rysujStatki(g, szer, wys) {
     if (!statkiWLocie.length) return;
-    const moje = new Set(trasy.map((t) => t.id));
+    const moje = new Map(trasy.map((x) => {
+      const zaklad = x.tryb === 'zaklad' || x.powrot?.tryb === 'zaklad';
+      const zysk = wTrasie(x) && !zaklad ? zyskDoba(x) : null;
+      return [x.id, zysk !== null && zysk < 0 ? '#ff5e57' : '#ffd166'];
+    }));
     const t = terazS();
     statkiNaEkranie = [];
-    for (const s of statkiWLocie) {
+    for (const s of widoczneStatki(t)) {
       const p = fazaStatku(s, t);
       const [sx, sy] = m.naEkran(p.x, p.y);
       if (sx < -20 || sy < -20 || sx > szer + 20 || sy > wys + 20) continue;
       if (p.od) statkiNaEkranie.push({ sx, sy, s });
-      const c = moje.has(s.trasa) ? '#ffd166' : s.npc ? '#7f9bb0' : '#4de2c9'; // statki NPC przygaszone, podpisane dopiero z bliska
+      const c = moje.get(s.trasa) || (s.wywiad ? '#c9a2ff' : s.npc ? '#7f9bb0' : '#4de2c9'); // statki NPC przygaszone, podpisane dopiero z bliska
       g.save();
       g.fillStyle = c; g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 10;
       if (!p.od) {
@@ -1707,10 +2132,10 @@ export function utworzTTD(m) {
         g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, 5); g.lineTo(-3, 0); g.lineTo(-6, -5); g.closePath(); g.fill();
       }
       g.restore();
-      if (m.skala() >= (s.npc ? 0.4 : 0.05)) {
+      if (m.skala() >= (s.npc && !s.wywiad ? 0.4 : 0.05)) {
         g.save(); g.font = `10px ${m.kroj()}`; g.fillStyle = c;
         const ladunek = p.etap === 'powrot' || p.etap === 'dolot' ? 'pusty' : p.noga ? s.powrot.towar_nazwa : s.towar;
-        g.fillText(`${s.statek} · ${ladunek}`, sx + 10, sy - 8);
+        g.fillText(s.towar ? `${s.statek} · ${ladunek}` : s.statek, sx + 10, sy - 8);
         g.restore();
       }
     }
@@ -1731,9 +2156,19 @@ export function utworzTTD(m) {
     } else {
       el.append(h('p.slaby.maly-tekst', 'Brak zarejestrowanej gospodarki.'));
     }
+    if (!gosc) {
+      const kontraktyTu = h('div');
+      el.append(kontraktyTu, przyciskZakladow(p.nazwa, oknoZakladow), rynekNaMiejscu(p.nazwa));
+      wczytajKontrakty().then((dane) => {
+        const tu = dane.kontrakty.filter((k) => k.status === 'otwarty' && m.norm(k.planeta) === m.norm(p.nazwa));
+        if (tu.length) kontraktyTu.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Kontrakt Imperialny'), h('div.mapa-ttd-flota', tu.map((k) => wierszKontraktu(k, oknoKontraktu))));
+      }).catch(() => {});
+    }
+    const napady = napadyMapy.find((n) => m.norm(n.planeta) === m.norm(p.nazwa));
+    if (napady) el.append(h('div.mapa-ttd-alert.mapa-ttd-piraci', { style: 'margin-top:8px' }, `Napady piratów w ostatnich 7 dniach: ${napady.ile}, ostatni ${czasGry(napady.ostatni_s)}.`));
     const t = terazS();
-    const wPorcie = statkiWLocie.map((s) => ({ s, f: fazaStatku(s, t) })).filter(({ f }) => !f.od && Math.hypot(f.x - p.x, f.y - p.y) < 0.2)
-      .map(({ s, f }) => ({ nazwa: s.statek, opis: f.stan, otworz: () => otworzStatekMapy(s) }));
+    const wPorcie = widoczneStatki(t).map((s) => ({ s, f: fazaStatku(s, t) })).filter(({ f }) => !f.od && Math.hypot(f.x - p.x, f.y - p.y) < 0.2)
+      .map(({ s, f }) => ({ nazwa: s.statek, opis: s.port ? s.firma : f.stan, otworz: () => otworzStatekMapy(s) }));
     if (!gosc) for (const f of stanFirm?.firmy || []) for (const s of f.flota) {
       if (s.planeta && m.norm(s.planeta) === m.norm(p.nazwa) && !trasy.some((x) => x.status === 'aktywna' && x.statek_id === s.id)) wPorcie.push({ nazwa: s.nazwa, opis: 'stoi bez trasy', otworz: () => otworzStatek(f.id, s.id) });
     }
@@ -1766,5 +2201,7 @@ export function utworzTTD(m) {
   wczytajTrasy();
   if (!gosc) wczytajFirmy().catch(() => {});
   // pasek: przyciski do wiersza .mapa-przyciski (obok Szlaków i Flot), legenda: osobny wiersz pod nim.
-  return { pasek, legenda, panel, okno, rysuj, rysujRuch, sekcjaPlanety, klikPlanety, klikStatek, wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety), zamknij: () => { zamknijOkno(); zamknijPanel(); } };
+  return { pasek, legenda, panel, okno, rysuj, rysujRuch, sekcjaPlanety, oknoTowaru, klikPlanety, klikStatek,
+    pokazTowar: (kod) => otworzTowary(kod), wybieraPlanete: () => !!((projekt && czekaNa) || wyborPlanety),
+    zamknij: () => { zamknijOkno(); zamknijPanel(); } };
 }

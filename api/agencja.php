@@ -51,14 +51,14 @@ function agencja_operacja(array &$firma, string $op, array $w, array $u, bool $m
             if (!$agent) blad('Nie ma takiego kontrahenta.', 404);
             $klucz = 'f:' . $firma['id'];
             $nazwy = bank_wlasciciele() + [$klucz => $firma['nazwa']];
-            $wynik = zmien('bank', function (&$bank) use ($agent, $klucz, $kwota, $tytul, $nazwy) {
+            $wynik = bank_zmien(function (&$bank) use ($agent, $klucz, $kwota, $tytul, $nazwy) {
                 if (($agent['gracz'] ?? '') !== '' && isset($nazwy[$agent['gracz']])) {
                     $numer = bank_konto($bank, $agent['gracz'])['numer'];
                     return bank_przelej($bank, $klucz, $numer, $kwota, $tytul, $nazwy);
                 }
                 $komu = ($agent['kryptonim'] ?? '') !== '' ? $agent['kryptonim'] : $agent['imie'];
                 return bank_obciaz($bank, $klucz, $kwota, $komu . ' (gotówka)', $tytul, $nazwy);
-            }, bank_pusty());
+            });
             bank_blad_przelewu($wynik);
             return ['ok' => true];
     }

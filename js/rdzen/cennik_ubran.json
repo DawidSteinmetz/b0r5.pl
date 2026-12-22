@@ -1,0 +1,36 @@
+{
+  "start": 5000,
+  "grupy": [
+    { "cena": 0, "ids": ["shistavanen", "gand", "wookiee"] },
+    { "cena": 100, "ids": ["cywil", "cywil_dolne_1", "cywil_dolne_2", "cywil_dolne_3", "robocza"] },
+    { "cena": 200, "ids": ["cywil_port_1", "cywil_port_2", "cywil_port_3", "cywil_technik_1", "cywil_technik_2", "cywil_technik_3", "kombinezon_mechanika", "koszula_kremowa", "blekitna", "jasna", "ciemna"] },
+    { "cena": 350, "ids": ["cywil_mieszczanin_1", "cywil_mieszczanin_2", "cywil_mieszczanin_3", "cywil_handlarz_1", "cywil_handlarz_2", "cywil_handlarz_3", "cywil_podroznik_1", "cywil_podroznik_2", "cywil_podroznik_3", "tunika_biala", "kurtka_bordowa", "kurtka_granatowa", "kurtka_oliwkowa", "kurtka_pomaranczowa", "kurtka_rozpieta", "kurtka_rdzawa", "kurtka_technika", "barman", "przemytnik", "przemytnik_kamizelka", "przemytnik_kurtka"] },
+    { "cena": 800, "ids": ["krupier", "liberia", "recepcja", "mundur_ochrony"] },
+    { "cena": 1800, "ids": ["suknia_herbaciana"] },
+    { "cena": 1600, "ids": ["garnitur_kupca"] },
+    { "cena": 2000, "ids": ["oficer", "oficer_floty", "mundur_bialy", "mundur_porucznika", "mundur_kapitana"] },
+    { "cena": 2900, "ids": ["garnitur_aksamitny"] },
+    { "cena": 3000, "ids": ["suknia_mieszczanki"] },
+    { "cena": 3200, "ids": ["suknia_aksamitna"] },
+    { "cena": 4400, "ids": ["suknia_plisowana"] },
+    { "cena": 4600, "ids": ["garnitur_szyty"] },
+    { "cena": 5000, "ids": ["mundur_bialy_pancerz", "pancerz_porucznika", "pancerz_kapitana", "pancerz_peleryna"] },
+    { "cena": 8000, "ids": ["mundur_moffa", "pancerz_moffa", "pancerz_zlocony", "szturmowiec", "elita_dowodca", "elita_liniowy", "elita_zwiadowca", "elita_ciezki", "droid_dt4", "droid_zloty"] },
+    { "cena": 24000, "ids": ["suknia_balowa"] },
+    { "cena": 50000, "ids": ["szata_senatorska"] },
+    { "cena": 150000, "ids": ["kreacja_historyczna"] }
+  ],
+  "mieszczanskie": ["suknia_herbaciana", "suknia_mieszczanki", "suknia_aksamitna", "suknia_plisowana", "garnitur_kupca", "garnitur_aksamitny", "garnitur_szyty"],
+  "kreacje": {
+    "suknia_herbaciana": { "opis": "Herbaciany kolor, kontrastowy karczek i spódnica do kolan." },
+    "suknia_aksamitna": { "opis": "Śliwkowy aksamit, złocone guziki i rozkloszowana spódnica." },
+    "suknia_plisowana": { "opis": "Szmaragdowa tkanina, metaliczne obszycia i długa plisowana spódnica." },
+    "garnitur_kupca": { "opis": "Brązowa marynarka z klapami, jasna koszula i dopasowane spodnie." },
+    "garnitur_aksamitny": { "opis": "Fioletowy aksamit, szerokie klapy i ozdobna poszetka." },
+    "garnitur_szyty": { "opis": "Granatowy strój szyty na miarę, dłuższa marynarka i metalowe guziki." },
+    "suknia_mieszczanki": { "zakres": "1 500–5 000 kr", "opis": "Shimmersilk, elegancki krój i drobne zdobienia." },
+    "suknia_balowa": { "zakres": "12 000–40 000 kr", "opis": "Jedwab hapański, shimmersilk i ręczne hafty." },
+    "szata_senatorska": { "zakres": "25 000–80 000+ kr", "opis": "Reprezentacyjne szaty, herby i wykończenia z aurodium." },
+    "kreacja_historyczna": { "zakres": "100 000–250 000+ kr", "opis": "Jednorazowy projekt na uroczystą galę." }
+  }
+}

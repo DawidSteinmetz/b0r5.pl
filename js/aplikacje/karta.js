@@ -74,10 +74,10 @@ export default {
       if (!d.karta.eote) {
         return h('div.panel', ctx.kreator
           ? [h('p', 'Nie masz jeszcze postaci. Stwórz ją w kreatorze: wygląd, karierę i punkty ustalasz sam.'), h('button.przycisk', { onclick: () => ctx.otworzApp('kreator') }, 'Stwórz postać')]
-          : h('div.slaby', 'MG nie przygotował jeszcze twojej karty postaci (CV). Zajrzyj tu później.'));
+          : h('div.slaby', 'Twoja teczka osobowa jest jeszcze pusta. Zajrzyj tu później.'));
       }
       const panel = h('div.panel',
-        ctx.kreator ? h('p', 'MG oddał Ci kartę do kreatora. ', h('button.przycisk.maly', { onclick: () => ctx.otworzApp('kreator') }, 'Popraw postać')) : null,
+        ctx.kreator ? h('p', 'Kadry zwróciły Ci kartę do poprawy. ', h('button.przycisk.maly', { onclick: () => ctx.otworzApp('kreator') }, 'Popraw postać')) : null,
         ctx.garderoba ? h('p', h('button.przycisk.maly', { onclick: () => ctx.otworzApp('garderoba') }, 'Garderoba')) : null,
         rysujCV(h, d.karta.eote));
       wstawAwatar(panel.querySelector('.cv-portret'), d.karta.eote.awatar);

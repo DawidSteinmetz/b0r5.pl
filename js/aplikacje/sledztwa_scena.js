@@ -1,4 +1,4 @@
-// Scena droida śledczego: piętro budynku Nar Shaddaa z góry, pod kątem (jak widok oddziału w Desancie:
+// Scena droida śledczego: piętro budynku Nar Shaddaa w rzucie izometrycznym (jak widok oddziału w Desancie:
 // narzedzia/planety/prototyp). Pokoje, korytarz, drzwi, meble, terminale, winda, ludzie i droid (szkielet z przegubami, czynności).
 // Sterowanie jedną jednostką: klik w podłogę (droid idzie trasą liczoną przez serwer: drzwiami i korytarzem) albo
 // WASD / strzałki (ruch na żywo ze ścianami; punkt postoju idzie do serwera). Klik w człowieka: rozmowa,
@@ -7,10 +7,17 @@
 import '../rdzen/postacie.js';
 import '../../assets/postacie/spis.js';
 import '../rdzen/misje/osoby3d.js';      // ludzie z modeli 3D wypraw i Desantu (płynny model z kreatora), gdy jest WebGL 2
+import { strojCywila } from '../rdzen/cywile.js';
 POSTACIE.ustawAdres(new URL('../../assets/postacie/', import.meta.url).href);
-const P = 60, GLEB = 70, KOR = 36, WINDA = 44;
-const KY = 0.78;            // skrót głębi (oś y świata na ekranie)
-const KZ = 0.62;            // wysokość (ściany, meble) na ekranie
+const P = 100, GLEB = 110, KOR = 44, WINDA = 44;      // 10 j = 1 m: lokal 10 × 11 m na segment, korytarz 4,4 m (te same liczby w api/sledztwa.php)
+// Rzut izometryczny jak w Desancie i wyprawach (2:1, obrót 45°): oś x świata idzie w prawo w dół, oś y w lewo w dół.
+// IA, IB: px ekranu na jednostkę planu (× Z) w poziomie i w pionie, KZ: wysokość. Proporcje jak w Desancie (1 m podłogi
+// 83 × 42 px przy człowieku 96 px), więc meble, ściany i ludzie mają jedną skalę.
+const IA = 0.73, IB = 0.365;
+const KZ = 0.9;
+const KY = 0.5;             // spłaszczenie elips na podłodze (cień, przeguby szkieletu)
+// Kąt kursu w świecie → kąt na ekranie (postacie z plansz i modelu 3D patrzą tam, dokąd idą).
+const katEkr = (k) => Math.atan2((Math.cos(k) + Math.sin(k)) * IB, (Math.cos(k) - Math.sin(k)) * IA);
 const SCIANA_H = 7, TYL_H = 34;
 const CHOD = 14;            // j./s: 5 km/h jak u serwera (SLEDZTWO chód)
 const SYNC_MS = 2500;       // ruch WASD: co tyle punkt postoju idzie do serwera
@@ -269,7 +276,8 @@ function pozaPostaci(st, t) {
 // Rzut punktu szkieletu na ekran (w jednostkach postaci, przed skalą): [x, y].
 function rzutPostaci(kat, q) {
   const c = Math.cos(kat), s = Math.sin(kat);
-  return [q[0] * c - q[1] * s, (q[0] * s + q[1] * c) * KY - q[2]];
+  const wx = q[0] * c - q[1] * s, wy = q[0] * s + q[1] * c;
+  return [(wx - wy) * 0.707, (wx + wy) * 0.354 - q[2]];
 }
 
 function rekwizyt(g, rodzaj, x, y) {
@@ -352,8 +360,13 @@ const ZAWODY = [[OCHRONA, 'ochrona'], [BARMAN, 'barman'], ...ROBOCZY, [/łowc/i,
 const strojZawodowy = (k) => { const z = ZAWODY.find(([w]) => w.test(k.wyglad || '')); return z ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, z[1], false) : null; };
 const glowaKontaktu = (k) => (GLOWY[GATUNEK_KOD(k.gatunek)] ? GATUNEK_KOD(k.gatunek) : null);
 // Obcy z własną planszą „Głowa” (w spisie dla: kod gatunku): ta sama głowa dla tej samej postaci i stroje jak u ludzi. Bez planszy: stary arkusz.
-const glowaObca = (k) => { if (k.plec !== 'm' && k.plec !== 'k') return null; const l = POSTACIE.osoby(k.plec, GATUNEK_KOD(k.gatunek)); return l.length ? l[hash('twarz' + (k.token || k.kod || '')) % l.length] : null; };
-const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) || glowaObca(k) ? czlowiek(k) && przechodzien(k) || strojZawodowy(k) || (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
+const plecK = (k) => (k.plec === 'm' || k.plec === 'k' ? k.plec : hash('płeć' + (k.token || k.kod || '')) % 2 ? 'k' : 'm');      // bez płci w danych: stała dla postaci
+// Brak głowy tej płci (Rodianka, Twi'lek mężczyzna…): głowa gatunku drugiej płci, póki nie ma planszy.
+const glowaObca = (k) => { if (GATUNEK_KOD(k.gatunek) === 'czlowiek') return null; const p = plecK(k), gk = GATUNEK_KOD(k.gatunek); let l = POSTACIE.osoby(p, gk); if (!l.length) l = POSTACIE.osoby(p === 'k' ? 'm' : 'k', gk); return l.length ? l[hash('twarz' + (k.token || k.kod || '')) % l.length] : null; };
+const ELITARNE3D = ['elita_dowodca', 'elita_liniowy', 'elita_zwiadowca', 'elita_ciezki'];
+const strojElitarny = (k) => { if (!/elitar|szturmowc|clone|klon|komandos/i.test(k.wyglad || '')) return null; const n = ELITARNE3D[hash('elita' + (k.token || k.kod || '')) % ELITARNE3D.length]; return `${n}+${n}`; };
+const strojCywilnyKontaktu = (k) => { const n = strojCywila(k.token || k.kod, k.wyglad || 'cywil'); return n ? `${n}+${n}` : null; };
+const arkuszKontaktu = (k) => { const a = strojArkusza(k); return czlowiek(k) || glowaObca(k) ? czlowiek(k) && (strojElitarny(k) || strojCywilnyKontaktu(k) || przechodzien(k)) || strojZawodowy(k) || (a === null ? strojZCzesci(k) : a === 'mezczyzna' || a === 'kobieta' ? POSTACIE.zestaw(ziarnoStroju(k), k.plec, '', false) || a : a) : a; };
 // Ubrania z części (góra + dół ze spisu postaci): ludzie bez własnego arkusza, czyli obsługa, sprzątacze i kobiety przy pracy.
 // Zwykli goście dostaną je zamiast jednego wspólnego stroju, gdy w spisie będą ubrania narysowane, a nie szkice z manekina.
 const czlowiek = (k) => GATUNEK_KOD(k.gatunek) === 'czlowiek' && (k.plec === 'm' || k.plec === 'k');
@@ -375,7 +388,7 @@ const SIEDZACY = { img: obrazArkusza('siedzacy.webp'), rzad: { mezczyzna: 1, kob
 function rysujSiedzacego(g, x, y, s, st, nazwa, glowa) {
   const ark = ARKUSZE[nazwa], wl = ark && ark.siedzi, rz = SIEDZACY.rzad[nazwa], img = wl ? ark.img : SIEDZACY.img;
   if (glowa || (!wl && rz == null) || !img.complete || !img.naturalWidth) return false;
-  const dx = Math.cos(st.kat), dy = Math.sin(st.kat) * KY, bok = Math.abs(dy) <= Math.abs(dx);
+  const ke = katEkr(st.kat), dx = Math.cos(ke), dy = Math.sin(ke), bok = Math.abs(dy) <= Math.abs(dx);
   // własny arkusz stroju: profil w prawo + lustro; wspólny arkusz siedzących: oba profile osobno
   const [kx, ky, w, h, ax, ay] = wl ? wl[bok ? 2 : dy > 0 ? 0 : 1] : SIEDZACY.kl[rz][bok ? (dx > 0 ? 2 : 3) : dy > 0 ? 0 : 1];
   const sk = ark.ss ? s * ark.ss : s * ark.wys * 0.72 / (wl ? wl[0][3] : h), lustro = wl && bok && dx < 0;
@@ -392,7 +405,7 @@ const KUCAJACY = { img: obrazArkusza('kucanie.webp'),
 function rysujKucajacego(g, x, y, s, st, nazwa, glowa) {
   const ark = ARKUSZE[nazwa], wl = ark && ark.kuca, rz = SIEDZACY.rzad[nazwa], img = wl ? ark.img : KUCAJACY.img;
   if (glowa || (!wl && rz == null) || !img.complete || !img.naturalWidth) return false;
-  const dx = Math.cos(st.kat), dy = Math.sin(st.kat) * KY, bok = Math.abs(dy) <= Math.abs(dx);
+  const ke = katEkr(st.kat), dx = Math.cos(ke), dy = Math.sin(ke), bok = Math.abs(dy) <= Math.abs(dx);
   const [kx, ky, w, h, ax, ay] = (wl || KUCAJACY.kl[rz])[bok ? 2 : dy > 0 ? 0 : 1];
   const sk = ark.ss ? s * ark.ss : s * ark.wys * 0.72 / (wl ? ark.siedzi[0][3] : SIEDZACY.kl[rz][0][3]);
   g.save(); g.translate(x, y); if (bok && dx > 0) g.scale(-1, 1);
@@ -415,34 +428,64 @@ function twarz(st) {
 }
 // Człowiek z modelu 3D wypraw i Desantu (js/rdzen/misje/osoby3d.js): strój z kreatora, głowa 3D z puli osób jego płci.
 // Stroje bez modelu 3D, obcy i droidy zostają na planszach. Wygląd liczony raz na postać i strój.
+// Strój 3D z modelu (plynne.js), gdy strój z plansz nie ma odpowiednika 3D: według zawodu, a zwykli ludzie z 12 gór i 12 dołów.
+const GORY3D = ['kurtka_granatowa', 'kurtka_bordowa', 'kurtka_oliwkowa', 'kurtka_pomaranczowa', 'kurtka_rozpieta', 'kurtka_rdzawa', 'koszula_kremowa', 'tunika_biala', 'blekitna', 'ciemna', 'jasna', 'kurtka_technika'];
+const DOLY3D = ['ciemna', 'jasna', 'blekitna', 'kurtka_granatowa', 'kurtka_bordowa', 'kurtka_oliwkowa', 'robocza', 'koszula_kremowa', 'kurtka_rdzawa', 'kurtka_rozpieta', 'tunika_biala', 'kurtka_pomaranczowa'];
+const ZAWODY3D = [[OCHRONA, ['mundur_ochrony']], [BARMAN, ['barman']], [/krupier/i, ['krupier']], [/mechanik|monter|doker|tragarz|robotnik|ładowacz/i, ['kombinezon_mechanika', 'robocza']],
+  [/technik|inżynier|serwisant|slicer/i, ['kurtka_technika']], [/lekarz|medyk|sanitariusz|doktor/i, ['tunika_biala']], [/recepcjon|portier|boy|obsług/i, ['recepcja', 'liberia']], [/sprzątacz|pomoc/i, ['robocza']],
+  [BOGACZ, ['koszula_kremowa', 'tunika_biala', 'kurtka_granatowa']]];
+function stroj3d(k) {
+  const z = hash('strój3d' + (k.token || k.kod || '')), r = ZAWODY3D.find(([w]) => w.test(k.wyglad || ''));
+  if (r) { const s = r[1][z % r[1].length]; return `${s}+${s}`; }
+  return `${GORY3D[z % 12]}+${DOLY3D[Math.floor(z / 12) % 12]}`;
+}
+const CIALO3D = { droid: 'droid_zloty', gand: 'gand', wookiee: 'wookiee' };
 function wyglad3d(st, nazwa) {
-  const O = globalThis.OSOBY3D, PL = O?.plyn; if (!PL || !st.k || !czlowiek(st.k) || !nazwa) return null;
+  if (nazwa === 'droid') return globalThis.OSOBY3D?.plyn?.umie('droid_dt4+droid_dt4') ? (st.w3d ||= { gora: 'droid_dt4', dol: 'droid_dt4' }) : null;      // DT-4: model z hełmem droida (plynne.js)
+  // Obcy (Rodianin, Trandoshanin, Bothanin, Bith, Twi'lek) to ten sam model z głową 3D swojego gatunku (glowaObca); Twi'lek
+  // dostaje barwę skóry z palety postaci. Gatunki z własnym ciałem (Gand, Wookiee) i bez planszy głowy zostają na planszach.
+  const c3 = st.k && CIALO3D[GATUNEK_KOD(st.k.gatunek)];      // gatunki z hełmem zamiast głowy
+  if (c3) return globalThis.OSOBY3D?.plyn?.umie(`${c3}+${c3}`) ? (st.w3d ||= { gora: c3, dol: c3 }) : null;
+  const O = globalThis.OSOBY3D, PL = O?.plyn, obca = st.glowaObca; if (!PL || !st.k || !(GATUNEK_KOD(st.k.gatunek) === 'czlowiek' || obca)) return null; nazwa ||= '-';
   if (st.w3?.n === nazwa) return st.w3.w;
-  const [gora, dol] = nazwa.split('+'), os = globalThis.POSTACIE.osoby(st.k.plec), tw = twarz(st).glowa || (os.length ? os[hash('twarz3d' + (st.k.token || st.k.kod || '')) % os.length] : null);
-  const w = dol ? { gora, dol, glowa: tw || undefined } : { caly: nazwa, glowa: tw || undefined }, ok = !!tw && (dol ? PL.umie(nazwa) : !!O.MODEL_CALEGO[nazwa]);
+  const [gora, dol] = nazwa.split('+'), os = globalThis.POSTACIE.osoby(plecK(st.k)), tw = obca || twarz(st).glowa || (os.length ? os[hash('twarz3d' + (st.k.token || st.k.kod || '')) % os.length] : null);
+  const skora = obca ? st.pal?.skora : undefined;
+  const w = dol ? { gora, dol, glowa: tw || undefined, skora } : { caly: nazwa, glowa: tw || undefined, skora };
+  let ok = !!tw && (dol ? PL.umie(nazwa) : !!O.MODEL_CALEGO[nazwa]);
+  if (tw && !ok) { const [g3, d3] = stroj3d(st.k).split('+'); if (PL.umie(`${g3}+${d3}`)) { delete w.caly; w.gora = g3; w.dol = d3; ok = true; } }      // strój z plansz bez 3D
   st.w3 = { n: nazwa, w: ok ? w : null }; st.p3 = null; return st.w3.w;
 }
+// Postać 3D. Póki wątek liczy siatki (do 30 s od wczytania sceny), postać czeka niewidoczna zamiast mignąć starą planszą.
+// Poza, której model nie zna, przechodzi w najbliższą znaną (siedzi, stoi), nie w planszę.
+const T0_3D = performance.now();
 function rysuj3d(g, x, y, s, st, nazwa, poza, kat, t, tZaj) {
-  const w = wyglad3d(st, nazwa); if (!w || BEZ_3D.has(poza) || !globalThis.OSOBY3D.modelGotowy(w)) return false;      // zanim wątek policzy siatki: plansze
+  const O = globalThis.OSOBY3D, w = wyglad3d(st, nazwa); if (!w) return false;
+  if (!O.modelGotowy(w)) return performance.now() - T0_3D < 30000;
   const p = st.p3 ||= { wyglad: w, plecak3d: 0 };
-  try { return globalThis.OSOBY3D.rysujTlum(g, x, y, p, { poza, kat, faza: st.faza || 0, t: tZaj, zegar: t, ziarno: st.ziarno || 0, wzrost: s * 29 }); }
-  catch { BEZ_3D.add(poza); p.ruch = {}; p.tlum = null; return false; }      // czynność bez ruchu w modelu 3D: ta poza z plansz
+  for (const pz of [poza, st.siad ? 'siedzi' : null, 'stoi']) {
+    if (!pz || BEZ_3D.has(pz)) continue;
+    try { return O.rysujTlum(g, x, y, p, { poza: pz, kat, faza: st.faza || 0, t: tZaj, zegar: t, ziarno: st.ziarno || 0, wzrost: s * 29, bezStolka: true }) !== false; }      // siedzi na krześle sceny, nie na stołku modelu
+    catch { BEZ_3D.add(pz); p.ruch = {}; p.tlum = null; }
+  }
+  return false;
 }
 const BEZ_3D = new Set();
 function rysujZPlanszy(g, x, y, s, st, nazwa, glowa) {
   const obca = st.glowaObca; if (obca) glowa = obca;
-  const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w) return false;
-  if (glowa && (w.glowa || !PO.ma(glowa, 'glowy') && !PO.ma(glowa, 'glowa'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
+  const PO = globalThis.POSTACIE, w = PO.spis[(nazwa || '').split('+')[0]]; if (!w && !wyglad3d(st, nazwa)) return false;
   const idzie = st.amp > 0.3, t = performance.now() / 1000, zwykla = idzie ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : st.akt === 'pije' ? 'blat' : POZA_AKT[st.akt] || 'stoi';
   // Strój z planszami zawodu: stojący pracuje (bar, stół krupiera) albo z nudów ziewa, przeciąga się, rozgląda (POSTACIE.zajecie).
-  const zaj = !idzie && !st.siad && (!glowa || obca) && ZAJETY_AKT.has(st.akt || 'stoi') ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
-  const kat = Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat));
-  if (!glowa && rysuj3d(g, x, y, s, st, nazwa, zaj ? zaj.poza : zwykla, kat, t, zaj ? zaj.t : t)) return true;
+  const zaj = !idzie && !st.siad && (!glowa || obca) && ZAJETY_AKT.has(st.akt || 'stoi') && w ? PO.zajecie(nazwa, PRACA_AKT.has(st.akt), t, st.ziarno || 0) : null;
+  const kat = katEkr(st.kat);
+  if ((!glowa || glowa === obca) && rysuj3d(g, x, y, s, st, nazwa, zaj ? zaj.poza : zwykla, kat, t, zaj ? zaj.t : t)) return true;
+  if (!w) return false;      // strój tylko z modelu 3D, który jeszcze się liczy: stary arkusz
+  if (glowa && (w.glowa || !PO.ma(glowa, 'glowy') && !PO.ma(glowa, 'glowa'))) return false;      // obcy gatunek potrzebuje stroju bez głowy i planszy głów
   // 29, nie 32: na planszach postać ma z głową 100 px na 96, a stare arkusze rysują człowieka na 30 jednostek. Obok siebie mają być równi.
-  return PO.rysuj(g, x, y, s * 29, nazwa, { poza: zaj ? zaj.poza : zwykla, kat: Math.atan2(Math.sin(st.kat) * KY, Math.cos(st.kat)), faza: st.faza, t: zaj ? zaj.t : t, ziarno: zaj ? 0 : st.ziarno || 0,
+  return PO.rysuj(g, x, y, s * 29, nazwa, { poza: zaj ? zaj.poza : zwykla, kat: katEkr(st.kat), faza: st.faza, t: zaj ? zaj.t : t, ziarno: zaj ? 0 : st.ziarno || 0,
     ...(glowa ? { glowa, wariant: st.wariant || 0 } : twarz(st)), skora: st.pal?.skora, mowi: st.akt === 'rozmawia', dokladnie: !!ARKUSZE[nazwa] });
 }
 function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
+  if (nazwa === 'droid' || st.k && CIALO3D[GATUNEK_KOD(st.k.gatunek)]) { const t = performance.now() / 1000; if (rysuj3d(g, x, y, s, st, nazwa, st.amp > 0.3 ? 'chod' : st.siad ? POZA_SIAD[st.akt] || 'siedzi' : POZA_AKT[st.akt] || 'stoi', katEkr(st.kat), t, t)) return true; }
   if (rysujZPlanszy(g, x, y, s, st, nazwa, glowa)) return true;
   const ark = ARKUSZE[nazwa];
   if (!ark || !ark.img.complete || !ark.img.naturalWidth) return false;
@@ -450,7 +493,7 @@ function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
   if (!idzie && st.siad) return rysujSiedzacego(g, x, y, s, st, nazwa, glowa);
   if (!idzie && st.akt === 'kuca' && nazwa !== 'droid') return rysujKucajacego(g, x, y, s, st, nazwa, glowa);   // bez pozy siedzącej: szkielet z krzesłem
   if (!idzie && nazwa !== 'droid' && !AKT_ARKUSZ.has(st.akt || 'stoi')) return false;
-  const dx = Math.cos(st.kat), dy = Math.sin(st.kat) * KY, a = Math.atan2(Math.abs(dy), Math.abs(dx));
+  const ke = katEkr(st.kat), dx = Math.cos(ke), dy = Math.sin(ke), a = Math.atan2(Math.abs(dy), Math.abs(dx));
   const r = a > 1.05 ? (dy > 0 ? 0 : 4) : a > 0.35 ? (dy > 0 ? 1 : 3) : 2;
   const [wr, wi] = idzie ? [r, Math.floor((((st.faza || 0) / (2 * Math.PI)) % 1 + 1) % 1 * ark.kl[r].length)]
     : ark.stoi ? [r, ark.stoi[r]] : [7, r * 3 + (st.akt === 'kuca' ? 2 : 0)];   // droid przy przeszukaniu: ramię wysunięte
@@ -471,8 +514,8 @@ function rysujKlatke(g, x, y, s, st, nazwa, glowa) {
 }
 function rysujFigure(g, x, y, s, kat, P, pal) {
   const c = Math.cos(kat), sn = Math.sin(kat);
-  const pr = (q) => [q[0] * c - q[1] * sn, (q[0] * sn + q[1] * c) * KY - q[2]];
-  const gl = (q) => q[0] * sn + q[1] * c;
+  const pr = (q) => rzutPostaci(kat, q);
+  const gl = (q) => (q[0] * c - q[1] * sn) + (q[0] * sn + q[1] * c);
   g.save(); g.translate(x, y); g.scale(s, s);
   const nogi = P.nogi.map(([a, k, b], i) => {
     const s1 = i ? 1 : -1, d1 = kier3(a, b, s1), d2 = kier3(a - k, b * 0.5, s1);
@@ -629,12 +672,30 @@ function meblePokoju(p) {
     && !lista.some((o) => x < o.x + o.w + 4 && x + w + 4 > o.x && y < o.y + o.d + 4 && y + d + 4 > o.y);
   const dodaj = (o) => { if (wolne(o.x, o.y, o.w, o.d)) { lista.push(o); return true; } return false; };
   const przyTylnej = p.strona === 'gora' ? y0 + 6 : y0 + GLEB - 6;   // ściana naprzeciw drzwi
-  const n = Math.max(1, p.szer || 1);
+  const n = Math.max(1, Math.round(wl / 45));      // ile kompletów mebli: według szerokości lokalu
   switch (m.meble) {
-    case 'kasyno':
-      for (let i = 0; i < n * 4; i++) dodaj({ typ: 'automat', x: p.x + 8 + i * 13, y: p.strona === 'gora' ? y0 + 5 : y0 + GLEB - 15, w: 9, d: 9, h: 16 });
-      for (let i = 0; i < n * 2; i++) dodaj({ typ: 'sabacc', x: p.x + 10 + i * 28 + r() * 6, y: y0 + 24 + r() * 10, w: 22, d: 13, h: 6 });
+    case 'kasyno': {
+      // Sala gier: skośne narożniki przy tylnej ścianie, łuk automatów wokół okrągłego podestu z ruletką, kolumny, stoły sabaka, bar z boku.
+      const tylna = p.strona === 'gora' ? y0 : y0 + GLEB, wglab = p.strona === 'gora' ? 1 : -1, cx = p.x + wl / 2, cy = y0 + GLEB / 2;
+      const L = Math.min(26, wl * 0.18);
+      lista.push({ typ: 'skos', x: p.x, y: Math.min(tylna, tylna + wglab * L), w: L, d: L, h: TYL_H, rog: [p.x, tylna], a: [p.x + L, tylna], b: [p.x, tylna + wglab * L], k: -1e3 });
+      lista.push({ typ: 'skos', x: p.x + wl - L, y: Math.min(tylna, tylna + wglab * L), w: L, d: L, h: TYL_H, rog: [p.x + wl, tylna], a: [p.x + wl - L, tylna], b: [p.x + wl, tylna + wglab * L], k: -1e3 });
+      const R = Math.min(GLEB * 0.2, wl * 0.16);
+      lista.push({ typ: 'podest', x: cx - R, y: cy - R, w: 2 * R, d: 2 * R, h: 1.5, r: R, k: -500 });
+      lista.push({ typ: 'ruletka', x: cx - 7, y: cy - 7, w: 14, d: 14, h: 8, r: 7, podest: 1.5 });
+      // Łuk automatów za podestem, frontem do środka sali.
+      const RA = Math.min(GLEB * 0.38, wl * 0.4), ile = Math.max(5, Math.floor(RA * Math.PI * 0.8 / 13));
+      for (let i = 0; i < ile; i++) {
+        const fi = Math.PI * (0.12 + 0.76 * i / (ile - 1)), ax = cx + Math.cos(fi) * RA * 1.25, ay = cy - wglab * Math.sin(fi) * RA;
+        dodaj({ typ: 'automat', x: ax - 4.5, y: ay - 4.5, w: 9, d: 9, h: 16 });
+      }
+      for (const [fx, fy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) dodaj({ typ: 'kolumna', x: cx + fx * (R + 16) - 3, y: cy + fy * (R + 10) - 3, w: 6, d: 6, h: TYL_H + 6, r: 3 });
+      const stoly = Math.max(2, Math.floor(wl / 40));
+      for (let i = 0; i < stoly * 3; i++) dodaj({ typ: 'sabacc', x: p.x + 16 + r() * (wl - 50), y: y0 + 14 + r() * (GLEB - 40), w: 22, d: 13, h: 6 });
+      dodaj({ typ: 'lada', x: p.x + wl - 44, y: p.strona === 'gora' ? y0 + GLEB - 34 : y0 + 26, w: 30, d: 6, h: 9 });
+      for (const kx of [p.x + 6, p.x + wl - 14]) dodaj({ typ: 'roslina', x: kx, y: cy - 4, w: 8, d: 8, h: 14 });
       break;
+    }
     case 'kasa':
       dodaj({ typ: 'lada', x: p.x + 8, y: przyTylnej - (p.strona === 'gora' ? 0 : 6) + (p.strona === 'gora' ? 10 : -10), w: wl - 16, d: 6, h: 9, szklo: true });
       dodaj({ typ: 'sejf', x: p.x + wl - 18, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 14, w: 12, d: 10, h: 18 });
@@ -729,7 +790,7 @@ export function utworzScene(z) {
   // Kamera: śledzi droida; przeciąganie myszą przesuwa ją o (px, py) — powrót klawiszem C albo przy ruchu droida.
   const kam = { x: 0, y: 88, gotowa: false, px: 0, py: 0 };
   let zaslona = 0;                                      // szerokość szuflady zasłaniającej scenę z prawej (px)
-  let klucz = '', d = null, meble = [], miejsca = [], ostatni = performance.now(), raf = 0, zywa = true;
+  let klucz = '', d = null, meble = [], miejsca = [], krzesla = [], ostatni = performance.now(), raf = 0, zywa = true;
   const droid = { x: 0, y: 0, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0, gotowy: false, akt: 'stoi', ziarno: 0, gest: null, gestDo: 0, poza: null };
   const reczny = { aktywny: false, wyslano: 0, ostatniKlawisz: 0, x: 0, y: 0, ruch: false };
   const npc = new Map();
@@ -737,8 +798,23 @@ export function utworzScene(z) {
   let wskazany = null, cel = null, mysz = null, wcisniety = null, przeciaga = null;
 
   const srodekX = () => (W - zaslona) / 2;
-  const E = (x, y, h = 0) => [(x - kam.x) * Z + srodekX(), (y - kam.y) * KY * Z + H / 2 - h * KZ * Z];
-  const S = (sx, sy) => ({ x: (sx - srodekX()) / Z + kam.x, y: (sy - H / 2) / (KY * Z) + kam.y });
+  // Rzut izometryczny (Ei) i odwrotny na podłogę (S). E rysuje w bieżącym trybie: bez trybu — ekran; w trybie „front”
+  // — płaski widok jednej ściany mebla (x, wysokość), w trybie „gora” — płaszczyzna pozioma (x, y). Tryby ustawia
+  // wTrybie() przekształceniem płótna, więc szczegóły mebli rysowane jak dawniej na wprost kładą się na ścianę albo blat.
+  const Ei = (x, y, h = 0) => { const dx = x - kam.x, dy = y - kam.y; return [(dx - dy) * IA * Z + srodekX(), (dx + dy) * IB * Z + H / 2 - h * KZ * Z]; };
+  let tryb = null;
+  const E = (x, y, h = 0) => (!tryb ? Ei(x, y, h) : tryb === 'front' ? [x * Z, -h * KZ * Z] : [x * Z, y * Z]);
+  const S = (sx, sy) => { const u = (sx - srodekX()) / (IA * Z), v = (sy - H / 2) / (IB * Z); return { x: kam.x + (u + v) / 2, y: kam.y + (v - u) / 2 }; };
+  // Przesunięcie ekranu (px) → przesunięcie w świecie.
+  const doSwiata = (ex, ey) => { const u = ex / (IA * Z), v = ey / (IB * Z); return [(u + v) / 2, (v - u) / 2]; };
+  function wTrybie(t, wart, fn) {
+    const o = t === 'front' ? Ei(0, wart, 0) : Ei(0, 0, wart);
+    const a = t === 'front' ? Ei(1, wart, 0) : Ei(1, 0, wart), b = t === 'front' ? Ei(0, wart, 1) : Ei(0, 1, wart);
+    const ex = [(a[0] - o[0]) / Z, (a[1] - o[1]) / Z], ey = t === 'front' ? [(b[0] - o[0]) / (-KZ * Z), (b[1] - o[1]) / (-KZ * Z)] : [(b[0] - o[0]) / Z, (b[1] - o[1]) / Z];
+    g.save(); g.setTransform(dpr * ex[0], dpr * ex[1], dpr * ey[0], dpr * ey[1], dpr * o[0], dpr * o[1]); tryb = t;
+    try { fn(); } finally { tryb = null; g.restore(); }
+  }
+  const sciezka = (pts) => { g.beginPath(); pts.forEach(([x, y, h], i) => { const [sx, sy] = Ei(x, y, h || 0); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.closePath(); };
 
   function rozmiar() {
     const r = el.getBoundingClientRect();
@@ -771,11 +847,11 @@ export function utworzScene(z) {
   }
 
   function nowyPlan() {
-    meble = []; miejsca = [];
+    meble = []; miejsca = []; krzesla = [];
     for (const p of d.plan.pokoje) meble.push(...meblePokoju(p).map((m) => ({ ...m, motyw: motyw(p.rodzaj), pokoj: p.nr })));
     for (const m of meble) for (const q of miejscaMebla(m)) {
       const p = d.plan.pokoje.find((r) => r.nr === m.pokoj), y0 = yPokoju(p.strona), wl = (p.szer || 1) * P;
-      if (q.x > p.x + 4 && q.x < p.x + wl - 4 && q.y > y0 + 4 && q.y < y0 + GLEB - 3) miejsca.push({ ...q, pokoj: m.pokoj, zajete: null });
+      if (q.x > p.x + 4 && q.x < p.x + wl - 4 && q.y > y0 + 4 && q.y < y0 + GLEB - 3) { miejsca.push({ ...q, pokoj: m.pokoj, zajete: null }); if (q.krzeslo) krzesla.push({ x: q.x, y: q.y, kat: q.kat, typ: q.krzeslo }); }
     }
     npc.clear();
     droid.gotowy = false; kam.gotowa = false; kam.px = kam.py = 0; cel = null; reczny.aktywny = false;
@@ -847,7 +923,10 @@ export function utworzScene(z) {
     zaslona = Math.min(W * 0.6, Math.max(0, Number(z.zaslona?.()) || 0));
     // WASD / strzałki
     let vx = 0, vy = 0;
-    if (klawisze.has('a')) vx -= 1; if (klawisze.has('d')) vx += 1; if (klawisze.has('w')) vy -= 1; if (klawisze.has('s')) vy += 1;
+    // Klawisze idą po ekranie (W w górę ekranu), więc w świecie izometrii po przekątnej.
+    let ex = 0, ey = 0;
+    if (klawisze.has('a')) ex -= 1; if (klawisze.has('d')) ex += 1; if (klawisze.has('w')) ey -= 1; if (klawisze.has('s')) ey += 1;
+    if (ex || ey) { vx = (ex + 2 * ey) / 2; vy = (2 * ey - ex) / 2; }
     const sterowanie = (vx || vy) && z.wolno();
     if (sterowanie) {
       if (!reczny.aktywny) { reczny.aktywny = true; reczny.x = droid.x; reczny.y = droid.y; cel = null; }
@@ -885,16 +964,10 @@ export function utworzScene(z) {
     animuj(droid, vxd, vyd, dt);
     droid.poza = pozaPostaci(droid, t);
     // Kamera za droidem (w odsłoniętej części ekranu) plus przesunięcie z przeciągania.
-    const szer = dl() + WINDA + 40;
-    const widacX = (W - zaslona) / Z;
-    let kx = droid.x;
-    if (widacX >= szer) kx = (dl() - WINDA) / 2;
-    else kx = Math.min(dl() + 20 - widacX / 2, Math.max(-WINDA - 20 + widacX / 2, kx));
-    const widacY = H / (KY * Z);
-    let ky = 80;
-    if (widacY < 250) ky = Math.min(176 + 20 - widacY / 2, Math.max(-50 + widacY / 2, droid.y));
-    kam.px = Math.max(-WINDA - 60 - kx, Math.min(dl() + 60 - kx, kam.px));
-    kam.py = Math.max(-60 - ky, Math.min(240 - ky, kam.py));
+    // W izometrii piętro leży po przekątnej: kamera trzyma droida, przeciąganie nie wyjeżdża poza piętro.
+    const kx = droid.x, ky = droid.y;
+    kam.px = Math.max(-WINDA - 30 - kx, Math.min(dl() + 30 - kx, kam.px));
+    kam.py = Math.max(-30 - ky, Math.min(GLEB * 2 + KOR + 30 - ky, kam.py));
     if (!kam.gotowa) { kam.x = kx; kam.y = ky; kam.gotowa = true; }
     const a = 1 - Math.exp(-dt * (przeciaga ? 30 : 4));
     if (!przeciaga && (odl > 0.3 || d.droid.stan === 'w_drodze')) { const zan = Math.exp(-dt * 1.5); kam.px *= zan; kam.py *= zan; } // droid rusza: widok wraca do niego
@@ -949,16 +1022,21 @@ export function utworzScene(z) {
   }
 
   // ---------- rysowanie ----------
+  // Bryła w izometrii: widać blat, ścianę od strony y + dd (przód, w lewo w dół) i od strony x + w (bok, w prawo w dół, ciemniejszy).
   function prost(x, y, w, dd, h, gora, front, obrys = 'rgba(0,0,0,.35)') {
-    const [ax, ay] = E(x, y, h), [bx, by] = E(x + w, y + dd, h), [, fy] = E(x, y + dd, 0);
-    g.fillStyle = front; g.fillRect(ax, by, bx - ax, fy - by);
-    g.fillStyle = gora; g.fillRect(ax, ay, bx - ax, by - ay);
-    g.strokeStyle = obrys; g.lineWidth = 1; g.strokeRect(ax + 0.5, ay + 0.5, bx - ax - 1, fy - ay - 1);
+    g.lineWidth = 1; g.strokeStyle = obrys;
+    sciezka([[x, y + dd, 0], [x + w, y + dd, 0], [x + w, y + dd, h], [x, y + dd, h]]); g.fillStyle = front; g.fill(); g.stroke();
+    sciezka([[x + w, y, 0], [x + w, y + dd, 0], [x + w, y + dd, h], [x + w, y, h]]); g.fill(); g.fillStyle = 'rgba(0,0,0,.28)'; g.fill(); g.stroke();
+    sciezka([[x, y, h], [x + w, y, h], [x + w, y + dd, h], [x, y + dd, h]]); g.fillStyle = gora; g.fill(); g.stroke();
   }
+  // Szczegóły na przedniej ścianie mebla (y = yF) albo na blacie: rysowane jak dawniej na wprost, kładzione przekształceniem.
+  const frontem = (yF, fn) => wTrybie('front', yF, fn);
+  const blatem = (h, fn) => wTrybie('gora', h, fn);
   const ciemniej = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
     return `rgb(${c(16)},${c(8)},${c(0)})`; };
 
-  function podloga(x, y, w, dd, kol, wzor, wzorKol) {
+  function podloga(...a) { blatem(0, () => podlogaPlaska(...a)); }
+  function podlogaPlaska(x, y, w, dd, kol, wzor, wzorKol) {
     const [ax, ay] = E(x, y), [bx, by] = E(x + w, y + dd);
     g.fillStyle = kol; g.fillRect(ax, ay, bx - ax, by - ay);
     g.save(); g.beginPath(); g.rect(ax, ay, bx - ax, by - ay); g.clip();
@@ -966,7 +1044,7 @@ export function utworzScene(z) {
     const krokS = { plytki: 10, drobne: 5, deski: 6, krata: 6, beton: 20, romb: 12, dywan: 0 }[wzor] ?? 10;
     if (wzor === 'romb') {
       for (let i = x; i < x + w; i += krokS) for (let j = y; j < y + dd; j += krokS) {
-        const [cx, cy] = E(i + krokS / 2, j + krokS / 2); const rx = krokS * Z * 0.32, ry = krokS * KY * Z * 0.32;
+        const [cx, cy] = E(i + krokS / 2, j + krokS / 2); const rx = krokS * Z * 0.32, ry = krokS * Z * 0.32;
         g.beginPath(); g.moveTo(cx, cy - ry); g.lineTo(cx + rx, cy); g.lineTo(cx, cy + ry); g.lineTo(cx - rx, cy); g.closePath(); g.fill();
       }
     } else if (wzor === 'deski') {
@@ -981,11 +1059,83 @@ export function utworzScene(z) {
     g.restore();
   }
 
+  // Krzesła: każde ma wektor (kat), czyli oś bocznej symetrii krzesła, w którą patrzy siedzący. Lokalnie u: przód (w stronę
+  // wektora), v: w bok. Siedzisko ~4,8 j. (0,48 m) pasuje do pozy „siedzi” modelu 3D (biodra 29/96 wzrostu 18 j.).
+  // globalThis.SLEDZTWA_WEKTORY = true rysuje wektory krzeseł (sprawdzanie ustawienia).
+  const KRZ_H = 4.8;
+  function krzeslo(c, czesc = '') {      // czesc: '' całe, 'dol' bez oparcia, 'oparcie' samo oparcie (gdy bliżej kamery niż siedzący)
+    const co = Math.cos(c.kat), si = Math.sin(c.kat), W3 = (u, v, h) => [c.x + u * co - v * si, c.y + u * si + v * co, h];
+    const bar = c.typ === 'bar', biuro = c.typ === 'biuro', r = bar ? 1.9 : 2.1, h = KRZ_H;
+    const siedz = bar ? '#7a2a30' : biuro ? '#2e343c' : '#4a3a2c', rama = bar || biuro ? '#4a5058' : '#2e241c';
+    g.lineCap = 'round';
+    if (czesc === 'oparcie') { /* tylko oparcie, niżej */ }
+    else {
+    const noga = (u, v) => { const [ax, ay] = Ei(...W3(u, v, h - 0.4)), [bx, by] = Ei(...W3(u, v, 0)); kreska(g, rama, Math.max(1, Z * 0.35), ax, ay, bx, by); };
+    if (bar || biuro) {
+      noga(0, 0);
+      for (let i = 0; i < (biuro ? 5 : 1); i++) { const a = i * 1.2566; const [ax, ay] = Ei(...W3(0, 0, 0.3)), [bx, by] = Ei(...W3(Math.cos(a) * 2, Math.sin(a) * 2, 0.2)); if (biuro) kreska(g, rama, Math.max(1, Z * 0.3), ax, ay, bx, by); }
+      if (bar) { const [x0, y0] = Ei(c.x, c.y, 0.2); g.fillStyle = rama; g.beginPath(); g.ellipse(x0, y0, 1.6 * 1.414 * IA * Z, 1.6 * 1.414 * IB * Z, 0, 0, 7); g.fill(); }
+    } else for (const [u, v] of [[r - 0.4, r - 0.4], [r - 0.4, -r + 0.4], [-r + 0.4, r - 0.4], [-r + 0.4, -r + 0.4]]) noga(u, v);
+    }
+    const oparcie = () => {
+      const top = bar ? h + 2 : biuro ? h + 7 : h + 6;
+      sciezka([W3(-r, -r * 0.9, h), W3(-r, r * 0.9, h), W3(-r, r * 0.9, top), W3(-r, -r * 0.9, top)]);
+      g.fillStyle = ciemniej(siedz, 0.85); g.fill(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1; g.stroke();
+    };
+    const siedzisko = () => {
+      sciezka([W3(-r, -r, h), W3(r, -r, h), W3(r, r, h), W3(-r, r, h)]); g.fillStyle = siedz; g.fill(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 1; g.stroke();
+      sciezka([W3(r, -r, h), W3(r, r, h), W3(r, r, h - 0.7), W3(r, -r, h - 0.7)]); g.fillStyle = ciemniej(siedz, 0.6); g.fill();
+    };
+    // Oparcie z tyłu: gdy dalej od kamery niż siedzisko (głębia x + y), rysowane najpierw.
+    if (czesc === 'oparcie') return oparcie();
+    if (co + si > 0) { oparcie(); siedzisko(); } else { siedzisko(); if (czesc !== 'dol') oparcie(); }
+    if (globalThis.SLEDZTWA_WEKTORY) {
+      const [ax, ay] = Ei(...W3(-r, 0, h + 0.2)), [bx, by] = Ei(...W3(r + 5, 0, h + 0.2));
+      kreska(g, '#4de2c9', Math.max(1.5, Z * 0.3), ax, ay, bx, by); g.fillStyle = '#4de2c9'; g.beginPath(); g.arc(bx, by, Math.max(2, Z * 0.5), 0, 7); g.fill();
+    }
+  }
   function mebel(m) {
     const t = m.motyw;
     switch (m.typ) {
+      case 'skos': {
+        // Skośna ściana w narożniku: trójkąt podłogi zasłonięty ścianą po przekątnej, u góry neonowa listwa.
+        const [a, b, c] = [m.a, m.b, m.rog];
+        sciezka([[...c, 0], [...a, 0], [...b, 0]]); g.fillStyle = '#141018'; g.fill();
+        sciezka([[...a, 0], [...b, 0], [...b, m.h], [...a, m.h]]); g.fillStyle = '#2a2230'; g.fill(); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
+        for (let i = 1; i < 4; i++) { const q = i / 4; sciezka([[a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, 2], [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, m.h - 2]]); g.strokeStyle = 'rgba(0,0,0,.35)'; g.stroke(); }
+        g.save(); g.shadowColor = t.neon; g.shadowBlur = Z * 3; g.strokeStyle = t.neon; g.lineWidth = Math.max(1.5, Z * 0.5);
+        g.beginPath(); g.moveTo(...Ei(a[0], a[1], m.h * 0.72)); g.lineTo(...Ei(b[0], b[1], m.h * 0.72)); g.stroke(); g.restore();
+        return;
+      }
+      case 'podest': case 'ruletka': case 'kolumna': {
+        // Walec: okrąg na podłodze w rzucie to elipsa (IA·√2, IB·√2); bok to prostokąt między skrajnymi punktami.
+        const cx = m.x + m.w / 2, cy = m.y + m.d / 2, h0 = m.podest || 0, h1 = h0 + m.h, rx = m.r * 1.414 * IA * Z, ry = m.r * 1.414 * IB * Z;
+        const [x0, y0] = Ei(cx, cy, h0), [, y1] = Ei(cx, cy, h1);
+        const bok = m.typ === 'kolumna' ? '#3a2a3a' : m.typ === 'podest' ? '#2a1a24' : '#3a2416', wierzch = m.typ === 'kolumna' ? '#4a3a4a' : m.typ === 'podest' ? '#4a1e30' : '#1d5a3a';
+        const gr = g.createLinearGradient(x0 - rx, 0, x0 + rx, 0); gr.addColorStop(0, ciemniej(bok, 0.7)); gr.addColorStop(0.4, ciemniej(bok, 1.35)); gr.addColorStop(1, ciemniej(bok, 0.55));
+        g.fillStyle = gr; g.beginPath(); g.ellipse(x0, y0, rx, ry, 0, 0, Math.PI); g.lineTo(x0 - rx, y1); g.ellipse(x0, y1, rx, ry, 0, Math.PI, 0, true); g.closePath(); g.fill();
+        g.fillStyle = wierzch; g.beginPath(); g.ellipse(x0, y1, rx, ry, 0, 0, 7); g.fill();
+        if (m.typ === 'kolumna') {
+          g.save(); g.shadowColor = t.neon; g.shadowBlur = Z * 2; g.strokeStyle = t.neon; g.lineWidth = Math.max(1, Z * 0.4);
+          for (const hh of [m.h * 0.18, m.h * 0.82]) { const [, yy] = Ei(cx, cy, hh); g.beginPath(); g.ellipse(x0, yy, rx, ry, 0, 0, Math.PI); g.stroke(); }
+          g.restore();
+        } else if (m.typ === 'podest') {
+          g.save(); g.shadowColor = t.neon; g.shadowBlur = Z * 4; g.strokeStyle = t.neon; g.lineWidth = Math.max(1.5, Z * 0.5);
+          g.beginPath(); g.ellipse(x0, y1, rx * 0.97, ry * 0.97, 0, 0, 7); g.stroke(); g.restore();
+          g.fillStyle = 'rgba(255,79,160,.08)'; g.beginPath(); g.ellipse(x0, y1, rx * 0.8, ry * 0.8, 0, 0, 7); g.fill();
+        } else {
+          // Ruletka: zielone sukno, w środku koło z polami, które się kręci.
+          const kr = performance.now() / 900;
+          g.fillStyle = '#5a3a22'; g.beginPath(); g.ellipse(x0, y1, rx * 0.5, ry * 0.5, 0, 0, 7); g.fill();
+          for (let i = 0; i < 18; i++) { const a0 = kr + i * Math.PI / 9; g.fillStyle = i % 2 ? '#a02020' : '#141414'; g.beginPath(); g.moveTo(x0, y1);
+            g.ellipse(x0, y1, rx * 0.44, ry * 0.44, 0, a0, a0 + Math.PI / 9); g.closePath(); g.fill(); }
+          g.fillStyle = '#d8c08a'; g.beginPath(); g.ellipse(x0, y1, rx * 0.1, ry * 0.1, 0, 0, 7); g.fill();
+        }
+        return;
+      }
       case 'automat': {
         prost(m.x, m.y, m.w, m.d, m.h, '#2b2f3a', '#1a1d25');
+        frontem(m.y + m.d, () => {
         const [ax, ay] = E(m.x + 1.5, m.y + m.d, m.h - 3), [bx, by] = E(m.x + m.w - 1.5, m.y + m.d, 5);
         if (m.tyl) {
           // Tył automatu: blacha z kratką wentylacji, kabel, poświata ekranu z drugiej strony nad krawędzią.
@@ -1005,19 +1155,22 @@ export function utworzScene(z) {
         for (let i = 0; i < 3; i++) { g.fillStyle = ['#ff5e57', '#f2b84b', '#4de2c9'][i]; g.fillRect(ax + (bx - ax) * (0.2 + i * 0.25), ay + (by - ay) * 0.78, (bx - ax) * 0.14, (by - ay) * 0.07); }
         const [lx, ly] = E(m.x + m.w + 0.6, m.y + m.d * 0.6, m.h * 0.55);
         kreska(g, '#9aa0a8', Math.max(1, Z * 0.35), lx, ly, lx + Z * 0.4, ly - Z * 4); g.fillStyle = '#c03030'; g.beginPath(); g.arc(lx + Z * 0.4, ly - Z * 4, Z * 0.8, 0, 7); g.fill();
+        });
         return;
       }
       case 'sabacc': {
-        const [cx, cy] = E(m.x + m.w / 2, m.y + m.d / 2, m.h);
-        const [, fy] = E(0, m.y + m.d / 2, 0);
-        g.fillStyle = '#1c1210'; g.fillRect(cx - m.w * Z * 0.2, cy, m.w * Z * 0.4, fy - cy);
-        g.fillStyle = '#3a2416'; g.beginPath(); g.ellipse(cx, cy, m.w * Z / 2, m.d * KY * Z / 2, 0, 0, 7); g.fill();
-        g.fillStyle = '#1d5a3a'; g.beginPath(); g.ellipse(cx, cy, m.w * Z / 2 - Z * 1.6, m.d * KY * Z / 2 - Z * 1.4, 0, 0, 7); g.fill();
-        g.fillStyle = '#e8e0c8'; for (let i = -1; i <= 1; i++) g.fillRect(cx + i * Z * 3 - Z * 0.8, cy - Z * 0.6, Z * 1.6, Z * 1.1);
+        prost(m.x + m.w * 0.4, m.y + m.d * 0.4, m.w * 0.2, m.d * 0.2, m.h - 0.5, '#1c1210', '#1c1210');
+        blatem(m.h, () => {
+          const cx = (m.x + m.w / 2) * Z, cy = (m.y + m.d / 2) * Z;
+          g.fillStyle = '#3a2416'; g.beginPath(); g.ellipse(cx, cy, m.w * Z / 2, m.d * Z / 2, 0, 0, 7); g.fill();
+          g.fillStyle = '#1d5a3a'; g.beginPath(); g.ellipse(cx, cy, m.w * Z / 2 - Z * 1.6, m.d * Z / 2 - Z * 1.4, 0, 0, 7); g.fill();
+          g.fillStyle = '#e8e0c8'; for (let i = -1; i <= 1; i++) g.fillRect(cx + i * Z * 3 - Z * 0.8, cy - Z * 0.6, Z * 1.6, Z * 1.1);
+        });
         return;
       }
       case 'lada': {
         prost(m.x, m.y, m.w, m.d, m.h, m.szklo ? '#6a8a94' : '#4a3426', m.szklo ? '#2a3a40' : '#2e2018');
+        frontem(m.y + m.d, () => {
         const [ax, ay] = E(m.x + 1, m.y + m.d, m.h - 1), [bx, by] = E(m.x + m.w - 1, m.y + m.d, 1);
         if (m.tyl && !m.szklo) {
           // Strona obsługi: półki pod blatem z butelkami.
@@ -1030,15 +1183,18 @@ export function utworzScene(z) {
           g.fillStyle = t.neon; g.globalAlpha = 0.45; g.fillRect(ax, ay + (by - ay) * 0.15, bx - ax, Math.max(1, Z * 0.35)); g.globalAlpha = 1;
           g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; for (let x = ax + Z * 3; x < bx; x += Z * 3) { g.beginPath(); g.moveTo(x, ay + (by - ay) * 0.3); g.lineTo(x, by); g.stroke(); }
         }
+        });
         return;
       }
-      case 'sejf': prost(m.x, m.y, m.w, m.d, m.h, '#5a6066', '#3a3f44'); { const [cx, cy] = E(m.x + m.w / 2, m.y + m.d, m.h / 2);
-        g.strokeStyle = '#a0a8ae'; g.lineWidth = Z * 0.4; g.beginPath(); g.arc(cx, cy, Z * 1.6, 0, 7); g.stroke(); } return;
+      case 'sejf': prost(m.x, m.y, m.w, m.d, m.h, '#5a6066', '#3a3f44'); frontem(m.y + m.d, () => { const [cx, cy] = E(m.x + m.w / 2, m.y + m.d, m.h / 2);
+        g.strokeStyle = '#a0a8ae'; g.lineWidth = Z * 0.4; g.beginPath(); g.arc(cx, cy, Z * 1.6, 0, 7); g.stroke(); }); return;
       case 'stolik': prost(m.x, m.y, m.w, m.d, m.h, '#4a3a2c', '#2a2018'); return;
       case 'biurko': {
         prost(m.x, m.y, m.w, m.d, m.h, '#3a4248', '#252b30');
         // Monitor: na górze mapy przy tylnej krawędzi ekranem do nas, na dole przy przedniej — widać jego tył.
         const my = m.tyl ? m.y + m.d - 2 : m.y + 2;
+        if (!m.tyl) blatem(m.h, () => { g.fillStyle = '#1a2024'; g.fillRect((m.x + m.w * 0.32) * Z, (m.y + m.d - 3) * Z, m.w * 0.36 * Z, 1.5 * Z); });
+        frontem(my, () => {
         const [ax, ay] = E(m.x + m.w * 0.28, my, m.h + 6.5), [bx, by] = E(m.x + m.w * 0.72, my, m.h + 0.5);
         const [nx, ny] = E(m.x + m.w / 2, my, m.h);
         kreska(g, '#1a2024', Math.max(1, Z * 0.6), nx, ny, nx, by);
@@ -1050,28 +1206,26 @@ export function utworzScene(z) {
         } else {
           g.fillStyle = t.neon; g.globalAlpha = 0.55; g.fillRect(ax + 1, ay + 1, bx - ax - 2, by - ay - 2); g.globalAlpha = 1;
           g.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 4; i++) g.fillRect(ax + 3, ay + 3 + i * (by - ay) * 0.2, (bx - ax) * (0.3 + ((i * 37) % 50) / 100), Math.max(1, Z * 0.25));
-          // klawiatura przed monitorem
-          const [kx1, ky1] = E(m.x + m.w * 0.32, m.y + m.d - 3, m.h), [kx2, ky2] = E(m.x + m.w * 0.68, m.y + m.d - 1.5, m.h);
-          g.fillStyle = '#1a2024'; g.fillRect(kx1, ky1, kx2 - kx1, ky2 - ky1);
         }
+        });
         return;
       }
       case 'szafa': prost(m.x, m.y, m.w, m.d, m.h, '#3a3a40', '#26262b'); return;
-      case 'szafa_tech': prost(m.x, m.y, m.w, m.d, m.h, '#2a3034', '#181d20');
+      case 'szafa_tech': prost(m.x, m.y, m.w, m.d, m.h, '#2a3034', '#181d20'); frontem(m.y + m.d, () => {
         if (m.tyl) { const [ax, ay] = E(m.x + 2, m.y + m.d, m.h - 2), [bx, by] = E(m.x + m.w - 2, m.y + m.d, 2);
           g.strokeStyle = '#0c1012'; g.lineWidth = Math.max(1, Z * 0.3); for (let i = 1; i < 7; i++) { const yy = ay + (by - ay) * i / 7; g.beginPath(); g.moveTo(ax, yy); g.lineTo(bx, yy); g.stroke(); }
           kreska(g, '#1a1a1a', Math.max(1, Z * 0.5), ax + (bx - ax) * 0.3, by, ax + (bx - ax) * 0.25, by + Z * 2); return; }
         { const migaj = Math.floor(performance.now() / 250);
           for (let i = 0; i < 8; i++) { const [lx, ly] = E(m.x + 2 + (i % 4) * 3, m.y + m.d, m.h - 4 - Math.floor(i / 4) * 6);
-            g.fillStyle = (i + migaj) % 5 ? '#6fe07a' : (i + migaj) % 3 ? '#1a3a1e' : '#f2b84b'; g.fillRect(lx, ly, Z * 0.8, Z * 0.8); } } return;
+            g.fillStyle = (i + migaj) % 5 ? '#6fe07a' : (i + migaj) % 3 ? '#1a3a1e' : '#f2b84b'; g.fillRect(lx, ly, Z * 0.8, Z * 0.8); } } }); return;
       case 'roslina': { prost(m.x + 1, m.y + 1, m.w - 2, m.d - 2, 4, '#4a3a30', '#2e241e'); const [cx, cy] = E(m.x + m.w / 2, m.y + m.d / 2, m.h);
         g.fillStyle = '#2f6a3a'; g.beginPath(); g.arc(cx, cy, Z * 3.4, 0, 7); g.fill(); g.fillStyle = '#3f8a4a'; g.beginPath(); g.arc(cx - Z, cy - Z, Z * 2, 0, 7); g.fill(); return; }
-      case 'lozko': prost(m.x, m.y, m.w, m.d, m.h, '#5a4a6a', '#2e2636'); { const [ax, ay] = E(m.x + 2, m.y + 2, m.h + 1), [bx, by] = E(m.x + m.w - 2, m.y + 7, m.h + 1);
-        g.fillStyle = '#d8d0e0'; g.fillRect(ax, ay, bx - ax, by - ay); } return;
-      case 'skrzynia': prost(m.x, m.y, m.w, m.d, m.h, '#6a5a3a', '#4a3e28'); { const [ax, ay] = E(m.x + 1, m.y + 1, m.h), [bx, by] = E(m.x + m.w - 1, m.y + m.d - 1, m.h);
-        g.strokeStyle = '#3a301e'; g.lineWidth = Z * 0.3; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); } return;
-      case 'polka': prost(m.x, m.y, m.w, m.d, m.h, '#4a4038', '#2e2822'); if (m.tyl) return; { for (let i = 1; i <= 3; i++) for (let j = 0; j < 5; j++) {
-        const [lx, ly] = E(m.x + 2 + j * (m.w - 4) / 5, m.y + m.d, m.h * i / 4); g.fillStyle = ['#c84a4a', '#4a8ac8', '#d8c04a', '#6ac86a', '#c8c8c8'][(i + j) % 5]; g.fillRect(lx, ly - Z * 1.6, Z * 2.2, Z * 1.6); } } return;
+      case 'lozko': prost(m.x, m.y, m.w, m.d, m.h, '#5a4a6a', '#2e2636'); blatem(m.h + 1, () => { const [ax, ay] = E(m.x + 2, m.y + 2, m.h + 1), [bx, by] = E(m.x + m.w - 2, m.y + 7, m.h + 1);
+        g.fillStyle = '#d8d0e0'; g.fillRect(ax, ay, bx - ax, by - ay); }); return;
+      case 'skrzynia': prost(m.x, m.y, m.w, m.d, m.h, '#6a5a3a', '#4a3e28'); blatem(m.h, () => { const [ax, ay] = E(m.x + 1, m.y + 1, m.h), [bx, by] = E(m.x + m.w - 1, m.y + m.d - 1, m.h);
+        g.strokeStyle = '#3a301e'; g.lineWidth = Z * 0.3; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }); return;
+      case 'polka': prost(m.x, m.y, m.w, m.d, m.h, '#4a4038', '#2e2822'); if (m.tyl) return; frontem(m.y + m.d, () => { for (let i = 1; i <= 3; i++) for (let j = 0; j < 5; j++) {
+        const [lx, ly] = E(m.x + 2 + j * (m.w - 4) / 5, m.y + m.d, m.h * i / 4); g.fillStyle = ['#c84a4a', '#4a8ac8', '#d8c04a', '#6ac86a', '#c8c8c8'][(i + j) % 5]; g.fillRect(lx, ly - Z * 1.6, Z * 2.2, Z * 1.6); } }); return;
       case 'kabina': prost(m.x, m.y, m.w, m.d, m.h, '#4a5a60', '#33404a'); return;
       case 'lawka': prost(m.x, m.y, m.w, m.d, m.h, '#3a4a52', '#26323a'); return;
       default: prost(m.x, m.y, m.w, m.d, m.h, '#444', '#2a2a2a');
@@ -1087,26 +1241,27 @@ export function utworzScene(z) {
 
   function rysuj(teraz) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    Z = Math.max(1.2, (H / (250 * KY))) * zoomU;
+    Z = Math.max(1.2, Math.min(H / 195, W / 140)) * zoomU;      // telefon: szerokość decyduje, żeby było widać więcej niż jeden pokój
     // Tło: otchłań miasta.
     const tlo = g.createLinearGradient(0, 0, 0, H); tlo.addColorStop(0, '#05080b'); tlo.addColorStop(1, '#0a0f12');
     g.fillStyle = tlo; g.fillRect(0, 0, W, H);
     if (!d) return;
     const plan = d.plan, L = dl();
     const wDrodze = d.droid.stan === 'w_drodze';
-    // Tylna ściana (y = 0), wysoka: za górnymi lokalami.
-    { const [ax, ay] = E(-WINDA - 4, 0, TYL_H), [bx, by] = E(L + 4, 0, 0);
-      const gr = g.createLinearGradient(0, ay, 0, by); gr.addColorStop(0, '#0e1418'); gr.addColorStop(1, '#182126');
-      g.fillStyle = gr; g.fillRect(ax, ay, bx - ax, by - ay);
-      g.fillStyle = '#222c32'; g.fillRect(ax, by - Z * 1.2, bx - ax, Z * 1.2); }
+    // Tylne ściany, wysokie: wzdłuż y = 0 (za górnymi lokalami) i od zachodu (za windą). W izometrii widać je od środka.
+    { const YK = GLEB * 2 + KOR, X0 = -WINDA - 4;
+      sciezka([[X0, 0, 0], [L + 4, 0, 0], [L + 4, 0, TYL_H], [X0, 0, TYL_H]]); g.fillStyle = '#141c20'; g.fill();
+      sciezka([[X0, 0, 0], [X0, YK, 0], [X0, YK, TYL_H], [X0, 0, TYL_H]]); g.fillStyle = '#10171a'; g.fill();
+      g.strokeStyle = '#222c32'; g.lineWidth = Math.max(1, Z * 0.6);
+      sciezka([[X0, YK, 0.6], [X0, 0, 0.6], [L + 4, 0, 0.6]]); g.stroke(); }
     // Podłogi: korytarz, winda, lokale.
     podloga(0, GLEB, L, KOR, '#1a2125', 'plytki', '#20282c');
-    for (let x = 30; x < L; x += 60) { const [lx, ly] = E(x, GLEB + KOR / 2); g.fillStyle = 'rgba(77,226,201,.35)'; g.fillRect(lx - Z * 4, ly - Z * 0.4, Z * 8, Z * 0.8); }
+    blatem(0, () => { g.fillStyle = 'rgba(77,226,201,.35)'; for (let x = 30; x < L; x += 60) g.fillRect((x - 4) * Z, (GLEB + KOR / 2 - 0.4) * Z, 8 * Z, 0.8 * Z); });
     podloga(-WINDA, GLEB, WINDA, KOR, '#14191c', 'krata', '#1c2428');
     for (const p of plan.pokoje) {
       const m = motyw(p.rodzaj), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
       podloga(p.x, y0, wl, GLEB, m.podloga, m.wzor, m.wzorKol);
-      if (p.zamkniete || p.dostep === 'nakaz') { const [ax, ay] = E(p.x, y0), [bx, by] = E(p.x + wl, y0 + GLEB); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(ax, ay, bx - ax, by - ay); }
+      if (p.zamkniete || p.dostep === 'nakaz') blatem(0, () => { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(p.x * Z, y0 * Z, wl * Z, GLEB * Z); });
     }
     // Trasa droida i cel kliknięcia.
     const tr = d.droid.trasa;
@@ -1115,9 +1270,16 @@ export function utworzScene(z) {
       tr.punkty.forEach((q, i) => { const [sx, sy] = E(q[0], q[1]); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); g.restore();
       const o = tr.punkty[tr.punkty.length - 1]; if (tr.do >= 1) celZnacznik(o[0], o[1], teraz);
     } else if (cel) celZnacznik(cel.x, cel.y, teraz);
-    // Obiekty sortowane po głębi (y przodu).
+    // Obiekty sortowane po głębi izometrii (x + y przodu). Długie ściany idą odcinkami, żeby ludzie za nimi i przed nimi
+    // wypadali we właściwej kolejności.
     const lista = [];
-    const sciana = (x, y, w, dd, h = SCIANA_H) => lista.push({ y: y + dd, f: () => prost(x, y, w, dd, h, '#2c383e', '#1a2226', 'rgba(0,0,0,.4)') });
+    const sciana = (x, y, w, dd, h = SCIANA_H) => {
+      const n = Math.max(1, Math.ceil(Math.max(w, dd) / 6)), poX = w >= dd;
+      for (let i = 0; i < n; i++) {
+        const sx = poX ? x + w * i / n : x, sy = poX ? y : y + dd * i / n, sw = poX ? w / n : w, sd = poX ? dd : dd / n;
+        lista.push({ k: sx + sw + sy + sd, f: () => prost(sx, sy, sw, sd, h, '#2c383e', '#1a2226', 'rgba(0,0,0,.25)') });
+      }
+    };
     const odcinkiZDrzwiami = (yS, drzwi) => {
       let x = -WINDA; const cz = drzwi.filter((q) => q.x > -WINDA).sort((a, b) => a.x - b.x);
       for (const q of cz) { if (q.x - 9 > x) sciana(x, yS - 1.5, q.x - 9 - x, 3); x = q.x + 9; }
@@ -1136,29 +1298,34 @@ export function utworzScene(z) {
     sciana(L - 1.5, GLEB, 3, KOR);
     for (const [q, gora] of [...drzwiGora.map((q) => [q, true]), ...drzwiDol.map((q) => [q, false])]) {
       const p = q.p, yd = yDrzwi(p.strona), zamk = p.zamkniete || p.dostep === 'nakaz';
-      lista.push({ y: yd + 1.6, f: () => {
+      lista.push({ k: q.x + 9 + yd + 1.6, f: () => {
         if (zamk) prost(q.x - 9, yd - 1, 18, 2, SCIANA_H - 1, p.zamkniete ? '#5a2422' : '#6a2a26', p.zamkniete ? '#3a1816' : '#4a1c1a');
-        else { const [ax, ay] = E(q.x - 9, yd, SCIANA_H + 3), [bx] = E(q.x + 9, yd); g.fillStyle = p.dostep === 'straz' ? '#f2b84b' : '#4de2c9'; g.globalAlpha = 0.55; g.fillRect(ax, ay, bx - ax, Z * 0.7); g.globalAlpha = 1; }
+        else frontem(yd, () => { const [ax, ay] = E(q.x - 9, yd, SCIANA_H + 3), [bx] = E(q.x + 9, yd); g.fillStyle = p.dostep === 'straz' ? '#f2b84b' : '#4de2c9'; g.globalAlpha = 0.55; g.fillRect(ax, ay, bx - ax, Z * 0.7); g.globalAlpha = 1; });
         void gora;
       } });
     }
-    for (const m of meble) lista.push({ y: m.y + m.d, f: () => mebel(m) });
+    for (const c of krzesla) if (Math.cos(c.kat) + Math.sin(c.kat) > 0) lista.push({ k: c.x + c.y - 0.6, f: () => krzeslo(c) });
+      else lista.push({ k: c.x + c.y - 0.6, f: () => krzeslo(c, 'dol') }, { k: c.x + c.y + 0.6, f: () => krzeslo(c, 'oparcie') });      // siedzący (x + y) rysuje się po krześle
+    for (const m of meble) lista.push({ k: m.k ?? m.x + m.w / 2 + m.y + m.d / 2 + (m.w + m.d) / 4, f: () => mebel(m) });
     // Winda.
-    lista.push({ y: GLEB + 2, f: () => {
+    lista.push({ k: -WINDA / 2 + GLEB + 2, f: () => {
       prost(-WINDA + 2, GLEB - 6, WINDA - 4, 6, 24, '#2a3238', '#151b1f');
-      const [ax, ay] = E(-WINDA + 8, GLEB, 20), [bx, by] = E(-8, GLEB, 1);
+      frontem(GLEB, () => { const [ax, ay] = E(-WINDA + 8, GLEB, 20), [bx, by] = E(-8, GLEB, 1);
       g.fillStyle = wskazany?.typ === 'winda' ? '#3a5a5a' : '#26343a'; g.fillRect(ax, ay, bx - ax, by - ay);
-      g.fillStyle = '#4de2c9'; g.globalAlpha = 0.6; g.fillRect((ax + bx) / 2 - Z * 0.2, ay, Z * 0.4, by - ay); g.globalAlpha = 1;
+      g.fillStyle = '#4de2c9'; g.globalAlpha = 0.6; g.fillRect((ax + bx) / 2 - Z * 0.2, ay, Z * 0.4, by - ay); g.globalAlpha = 1; });
+      const [ax, ay] = E(-WINDA / 2, GLEB, 20), bx = ax;
       tekst('▲▼', (ax + bx) / 2, ay - Z * 2.4, '#4de2c9', Math.max(9, Z * 2.4), 'center');
     } });
     // Terminale.
     for (const [et, t] of Object.entries(plan.terminale || {})) {
-      lista.push({ y: t.y + 3, f: () => {
+      lista.push({ k: t.x + 3 + t.y + 2, f: () => {
         prost(t.x - 3, t.y - 3, 6, 5, 9, '#2a3238', '#1a2024');
+        frontem(t.y + 2, () => {
         const [ax, ay] = E(t.x - 2.4, t.y + 2, 8.5), [bx, by] = E(t.x + 2.4, t.y + 2, 4);
         const puls = 0.6 + 0.4 * Math.sin(teraz / 400 + t.x);
         g.fillStyle = `rgba(242,184,75,${puls})`; g.fillRect(ax, ay, bx - ax, by - ay);
         if (wskazany?.typ === 'terminal' && wskazany.id === et) { g.strokeStyle = '#f2b84b'; g.lineWidth = 2; g.strokeRect(ax - 4, ay - 4, bx - ax + 8, by - ay + 8); }
+        });
       } });
     }
     // Ludzie.
@@ -1166,7 +1333,7 @@ export function utworzScene(z) {
     for (const st of npc.values()) {
       if (!st.poza) continue;
       const sk = FS * (st.pal.skala || 1);
-      lista.push({ y: st.y, f: () => {
+      lista.push({ k: st.x + st.y, f: () => {
         const [sx, sy] = E(st.x, st.y);
         const akt = d.rozmowa?.kontakt === st.k.token, wsk = wskazany?.typ === 'kontakt' && wskazany.id === st.k.token;
         if (akt || wsk || st.k.w_drzwiach) { g.strokeStyle = akt ? '#6fe07a' : wsk ? '#f2b84b' : '#ff5e57'; g.lineWidth = 2;
@@ -1175,14 +1342,14 @@ export function utworzScene(z) {
       } });
       // Karta w locie (krupier): rysowana nad stołem, więc osobno i później.
       const k = st.poza.karta;
-      if (k) lista.push({ y: st.y + 30, f: () => {
+      if (k) lista.push({ k: st.x + st.y + 30, f: () => {
         const [sx, sy] = E(st.x, st.y), [kx, ky] = rzutPostaci(st.kat, [k.f, k.r, k.u]);
         g.save(); g.translate(sx + kx * sk, sy + ky * sk); g.rotate(k.obr); g.fillStyle = '#f4eedc'; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 1;
         g.fillRect(-sk * 0.8, -sk * 0.55, sk * 1.6, sk * 1.1); g.strokeRect(-sk * 0.8, -sk * 0.55, sk * 1.6, sk * 1.1); g.restore();
       } });
     }
     // Droid.
-    if (droid.poza) lista.push({ y: droid.y + 0.01, f: () => {
+    if (droid.poza) lista.push({ k: droid.x + droid.y + 0.01, f: () => {
       const [sx, sy] = E(droid.x, droid.y);
       g.strokeStyle = 'rgba(111,224,122,.8)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, FS * 8.5, FS * 3.2, 0, 0, 7); g.stroke();
       if (!rysujKlatke(g, sx, sy, FS, droid, 'droid')) rysujFigure(g, sx, sy, FS, droid.kat, droid.poza, DROID);
@@ -1190,7 +1357,7 @@ export function utworzScene(z) {
       if (droid.akt === 'kuca') { const [hx, hy] = E(droid.x + Math.cos(droid.kat) * 5, droid.y + Math.sin(droid.kat) * 5);
         g.save(); g.globalAlpha = 0.25 + 0.15 * Math.sin(teraz / 90); g.fillStyle = '#6fe07a'; g.beginPath(); g.ellipse(hx, hy, Z * 4, Z * 1.6, 0, 0, 7); g.fill(); g.restore(); }
     } });
-    lista.sort((a, b) => a.y - b.y);
+    lista.sort((a, b) => a.k - b.k);
     for (const o of lista) o.f();
 
     // Światło: przyciemnienie z lampami lokali, korytarza i reflektorem droida.
@@ -1198,8 +1365,10 @@ export function utworzScene(z) {
     gs.globalCompositeOperation = 'source-over'; gs.clearRect(0, 0, W, H);
     gs.fillStyle = 'rgba(2,4,6,.62)'; gs.fillRect(0, 0, W, H);
     gs.globalCompositeOperation = 'destination-out';
-    const lampa = (x, y, r, sila) => { const [sx, sy] = E(x, y); const rr = r * Z; const gr = gs.createRadialGradient(sx, sy, 0, sx, sy, rr);
-      gr.addColorStop(0, `rgba(0,0,0,${sila})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); gs.fillStyle = gr; gs.beginPath(); gs.ellipse(sx, sy, rr, rr * KY, 0, 0, 7); gs.fill(); };
+    // Plama światła: koło na podłodze, w izometrii elipsa 2:1.
+    const lampa = (x, y, r, sila) => { const [sx, sy] = E(x, y); const rr = r * Z * IA * 1.41;
+      gs.save(); gs.translate(sx, sy); gs.scale(1, IB / IA); const gr = gs.createRadialGradient(0, 0, 0, 0, 0, rr);
+      gr.addColorStop(0, `rgba(0,0,0,${sila})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); gs.fillStyle = gr; gs.beginPath(); gs.arc(0, 0, rr, 0, 7); gs.fill(); gs.restore(); };
     for (const p of plan.pokoje) { const wl = (p.szer || 1) * P; lampa(p.x + wl / 2, yPokoju(p.strona) + GLEB / 2, 34 + wl * 0.35, p.zamkniete ? 0.25 : 0.75); }
     for (let x = 30; x < L; x += 60) lampa(x, GLEB + KOR / 2, 40, 0.6);
     lampa(-WINDA / 2, GLEB + KOR / 2, 30, 0.6);
@@ -1230,15 +1399,15 @@ export function utworzScene(z) {
     { const [cx, cy] = E(-WINDA / 2, GLEB + KOR, 0); tekst('WINDA', cx, cy + rozm * 0.9, '#4de2c9', rozm * 0.8, 'center'); }
     // Podświetlenie wskazanego lokalu.
     if (wskazany?.typ === 'pokoj') {
-      const p = wskazany.p, wl = (p.szer || 1) * P, y0 = yPokoju(p.strona), [ax, ay] = E(p.x, y0), [bx, by] = E(p.x + wl, y0 + GLEB);
-      g.strokeStyle = 'rgba(77,226,201,.5)'; g.lineWidth = 2; g.strokeRect(ax + 2, ay + 2, bx - ax - 4, by - ay - 4);
+      const p = wskazany.p, wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
+      sciezka([[p.x + 1, y0 + 1], [p.x + wl - 1, y0 + 1], [p.x + wl - 1, y0 + GLEB - 1], [p.x + 1, y0 + GLEB - 1]]); g.strokeStyle = 'rgba(77,226,201,.5)'; g.lineWidth = 2; g.stroke();
     }
   }
 
   function celZnacznik(x, y, teraz) {
     const [sx, sy] = E(x, y), f = (teraz / 900) % 1;
     g.strokeStyle = `rgba(111,224,122,${1 - f})`; g.lineWidth = 2;
-    g.beginPath(); g.ellipse(sx, sy, Z * (2 + f * 6), Z * (2 + f * 6) * KY, 0, 0, 7); g.stroke();
+    g.beginPath(); g.ellipse(sx, sy, Z * (2 + f * 6) * IA * 1.41, Z * (2 + f * 6) * IB * 1.41, 0, 0, 7); g.stroke();
   }
 
   // ---------- wskazywanie i klik ----------
@@ -1249,7 +1418,7 @@ export function utworzScene(z) {
     for (const st of npc.values()) {
       const [px, py] = E(st.x, st.y);
       if (Math.abs(sx - px) < FS * 8 && sy < py + FS * 4 && sy > py - FS * 32 * (st.pal.skala || 1)) {
-        if (!naj || st.y > naj.st.y) naj = { typ: 'kontakt', id: st.k.token, st };
+        if (!naj || st.x + st.y > naj.st.x + naj.st.y) naj = { typ: 'kontakt', id: st.k.token, st };
       }
     }
     if (naj) return naj;
@@ -1258,7 +1427,7 @@ export function utworzScene(z) {
       if (Math.abs(sx - px) < Z * 5 && Math.abs(sy - py) < Z * 6) return { typ: 'terminal', id: et, t };
     }
     const w = S(sx, sy);
-    { const [ax, ay] = E(-WINDA, GLEB - 6, 24), [bx, by] = E(0, GLEB + KOR); if (sx >= ax && sx <= bx && sy >= ay && sy <= by) return { typ: 'winda' }; }
+    if (w.x >= -WINDA && w.x <= 0 && w.y >= GLEB - 6 && w.y <= GLEB + KOR) return { typ: 'winda' };
     const p = wPokoju(w.x, w.y);
     if (p) return { typ: 'pokoj', p, w };
     if (w.y >= GLEB && w.y <= GLEB + KOR && w.x >= 0 && w.x <= dl()) return { typ: 'korytarz', w };
@@ -1297,7 +1466,7 @@ export function utworzScene(z) {
       przeciaga = { x: sx, y: sy }; cv.setPointerCapture?.(e.pointerId);
     }
     if (przeciaga) {
-      kam.px -= (sx - przeciaga.x) / Z; kam.py -= (sy - przeciaga.y) / (KY * Z);
+      const [wx, wy] = doSwiata(sx - przeciaga.x, sy - przeciaga.y); kam.px -= wx; kam.py -= wy;
       przeciaga.x = sx; przeciaga.y = sy;
       cv.style.cursor = 'grabbing'; dymek.style.display = 'none';
       return;
@@ -1326,7 +1495,7 @@ export function utworzScene(z) {
   cv.addEventListener('wheel', (e) => {
     e.preventDefault();
     // Shift + kółko albo gest poziomy: przewijanie mapy; samo kółko: przybliżenie.
-    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { kam.px += (e.deltaX || e.deltaY) / Z; return; }
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const [wx, wy] = doSwiata(e.deltaX || e.deltaY, 0); kam.px += wx; kam.py += wy; return; }
     zoomU = Math.min(2.6, Math.max(0.55, zoomU * (e.deltaY > 0 ? 0.9 : 1.1)));
     try { localStorage.setItem('dt4-zoom', String(zoomU)); } catch { /* bez pamięci */ }
   }, { passive: false });

@@ -586,6 +586,7 @@ function zmien(string $nazwa, callable $fn, $domyslne = [])
         dsql_zapisz($db, $nazwa, $stare, $dane);
         if (!$zagniezdzony) $db->commit();
         if ($nazwa === 'uzytkownicy') unset($GLOBALS['uzytkownicy_pamiec']); // uzytkownicy(): wczytaj na nowo
+        if ($nazwa === 'katalog' && function_exists('katalog_ograniczone_zapomnij')) katalog_ograniczone_zapomnij(); // api/firmy.php
         return $wynik;
     } catch (Throwable $e) {
         if (!$zagniezdzony && $db->inTransaction()) $db->rollBack();

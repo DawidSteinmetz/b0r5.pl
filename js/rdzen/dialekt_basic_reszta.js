@@ -1478,7 +1478,7 @@ export const RESZTA_PARY = [
 ["po dogonieniu dzisiaj płynie x1","after catching up with today it runs x1"],
 ["— tylko MG —","— GM only —"],
 ["Zarządca czasu (gracz)","Time manager (player)"],
-["— przełącza x60 / x3600 i pauzuje","— switches x60 / x3600 and pauses"],
+["— przełącza x30 / x60 / x3600 / x86400 i pauzuje","— switches x30 / x60 / x3600 / x86400 and pauses"],
 ["Procesy w toku (skoki, podróże, budowy) kończą się według czasu świata, więc przy wyższym tempie szybciej.","Ongoing processes (jumps, journeys, constructions) end according to world time, so at a higher pace they end sooner."],
 ["Gra właściwa płynie 1:1 z czasem realnym. Własny zegar (start i tempo) ma tylko instancja.","The main game runs 1:1 with real time. Only an instance has its own clock (start and pace)."],
 ["Notatka dla MG (opcjonalnie)","Note for the GM (optional)"],

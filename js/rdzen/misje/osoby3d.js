@@ -13,7 +13,9 @@ globalThis.OSOBY3D = (() => {
   const ZASTEPCZY = 'robocza_gora+robocza_dol';
   // Stroje rysowane dawniej w jednym kawałku mają w misji swój model. Plansze 2D zostają tylko tam, gdzie nie ma WebGL 2.
   // Oficer desantu (dowódcy w Sentinelu) to porucznik w pancerzu taktycznym, nie agent ISB w białym mundurze.
-  const MODEL_CALEGO = { szturmowiec: 'szturmowiec', oficer: 'pancerz_porucznika', oficer_floty: 'mundur_bialy', zwiadowca: 'szturmowiec', cywil: 'kurtka_rdzawa', przemytnik_kamizelka: 'kurtka_rozpieta', przemytnik_kurtka: 'kurtka_bordowa' };
+  const ELITARNE = ['elita_dowodca', 'elita_liniowy', 'elita_zwiadowca', 'elita_ciezki'];
+  const MODEL_CALEGO = { szturmowiec: 'szturmowiec', ...Object.fromEntries(ELITARNE.map((n) => [n, n])), oficer: 'pancerz_porucznika', oficer_floty: 'mundur_bialy', zwiadowca: 'szturmowiec', cywil: 'kurtka_rdzawa', przemytnik_kamizelka: 'kurtka_rozpieta', przemytnik_kurtka: 'kurtka_bordowa' };
+  const CALY_2D = Object.fromEntries(ELITARNE.map((n) => [n, 'szturmowiec']));
   const strojOsoby = (w) => { const n = w.caly ? MODEL_CALEGO[w.caly] || 'robocza' : ''; return n ? `${n}_gora+${n}_dol` : `${w.gora}+${w.dol}`; };
   const glowaOsoby = (w) => { const [glowa, wariant] = (w.glowa || 'glowa_brunet').split(':'); return { glowa, wariant: Number(wariant || 0), skora: POSTACIE.spis[glowa]?.skora ? w.skora || undefined : undefined }; };
   const modelGotowy = (w) => PLYN.umie(strojOsoby(w)) && PLYN.gotowy(strojOsoby(w)) && PLYN.glowaGotowa(glowaOsoby(w), strojOsoby(w));
@@ -37,9 +39,9 @@ globalThis.OSOBY3D = (() => {
     if (PLYN?.umie(stroj)) {                               // dopóki wątek liczy siatki, stoi sam cień
       const cien = () => { p.ruch ||= {}; p.widokGlowy ||= {}; g.fillStyle = 'rgba(8,10,8,.32)'; g.beginPath(); g.ellipse(x, y, WZ * 0.2, WZ * 0.076, 0, 0, 7); g.fill(); }; p.model ||= { od: performance.now() }; cien();
       const ubior = ubiorDo(p, stroj, globalThis.UBIOR?.wyglad(p) ?? null); if (p.rzeczy) stroj = UBIOR.strojDla(stroj, ubior); if (!PLYN.gotowy(stroj, ubior) || (!ubior?.glowa && !PLYN.glowaGotowa(c, stroj) && performance.now() - p.model.od < 8000)) return true;
-      PLYN.rysuj(g, x, y, WZ, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1), rolki: p.rolki ?? (p.rzeczy ? SPRZET.rolki(p) : '') }); return true;
+      PLYN.rysuj(g, x, y, WZ, stroj, { ubior, gestosc: Math.min(8, g.getTransform().a * 1.6), ...c, z: o.bezStolka ? { ...pozaModelu(p.ruch, o), stolek: false } : pozaModelu(p.ruch, o), kat: o.kat, t: o.zegar, widokGlowy: p.widokGlowy, plecak: p.plecak3d ?? (p.rzeczy ? SPRZET.plecak(p) : 1), rolki: p.rolki ?? (p.rzeczy ? SPRZET.rolki(p) : '') }); return true;
     }
-    stroj = w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZ, stroj, { ...o, ...c });
+    stroj = CALY_2D[w.caly] || w.caly || (w.gora === 'szturmowiec' ? 'szturmowiec' : stroj); if (!POSTACIE.ma(stroj)) stroj = ZASTEPCZY; return POSTACIE.rysuj(g, x, y, WZ, stroj, { ...o, ...c });
   }
   // Tłum (Desant: do 75 osób naraz): każda osoba ma swój obrazek, odświeżany na zmianę w budżecie BUDZET ms na klatkę
   // (model 3D to ok. 2 ms). Najpierw ci bez obrazka, potem zmiana pozy albo kierunku, potem najdawniej odświeżeni. Gospodarz woła klatka() raz na klatkę.
@@ -55,5 +57,5 @@ globalThis.OSOBY3D = (() => {
     }
     g.drawImage(k.cv, x - TX * f, y - TY * f, TW * f, TH * f); return true;
   }
-  return { start, MODEL_CALEGO, ubiorDo, rysuj: rysOsobe, rysujTlum, klatka, katEkranu, strojOsoby, glowaOsoby, modelGotowy, ZASTEPCZY, get plyn() { return PLYN; } };
+  return { start, MODEL_CALEGO, ELITARNE, ubiorDo, rysuj: rysOsobe, rysujTlum, klatka, katEkranu, strojOsoby, glowaOsoby, modelGotowy, ZASTEPCZY, get plyn() { return PLYN; } };
 })();

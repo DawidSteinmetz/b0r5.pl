@@ -24,13 +24,25 @@ import { nowyStanKonsol } from '../../../js/aplikacje/konsole.js';
 import { plynnyStan } from '../../../js/aplikacje/mostek_ruch.js';
 
 const j = { id: 1, profil: 'ISD_I', strona: 'imperium', x: 0, y: 0, kurs: 30, kurs_cel: 45, v: 0.15, v_cel: 0.2, v_maks: 5.666, obrot_deg_min: 30, ster: true, cieplo: 42, dlawienie: false, nastawy_mozliwe: true,
-  nastawy: { alarm: 0, alarm_mysl: 0, sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 0, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa: 0.4, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2, moc_przedni: 0, moc_przedni_1: 0, moc_przedni_2: 0, jon_moc: 0.6, jon_hz_p: 0.5, moc_zapas: 0 }, wzmocnienia: {},
+  nastawy: { rak_w1: 1, rak_zapas_1: 4, rak_w2: 1, rak_zapas_2: 4, rak_w3: 1, rak_zapas_3: 4, rak_w4: 1, rak_zapas_4: 4, rak_w5: 1, rak_zapas_5: 4, rak_w6: 1, rak_zapas_6: 4, sr_gora: 1, sr_dol: 1, sr_moc: 0.5, sr_hz: 0.5, prom_moc: 0.5, prom_ciag: 1, alarm: 0, alarm_mysl: 0, sil_max_l: 0.75, sil_max_p: 1, sil_srodek: 0.5, man_skret_l: 0, man_skret_p: 0, sync_man_l: 1, man_lg: 0.5, man_ld: 0.5, man_pg: 0.6, man_pd: 0.5, dysza_lg: 0.5, dysza_ld: 0.5, dysza_pg: 0.5, dysza_pd: 0.5, czest_bazowa: 0.5, wklad_paliwa: 0.8, rozdz_os: 1, rozdz_bron: 1, rozdz_sil: 1, tl_hz_max_l: 1, tl_hz_max_p: 1, uzbr_max: 0, pokr_dziob: 1, pokr_gora_l: 0.8, pokr_gora_p: 1, pokr_dol_l: 0.6, pokr_dol_p: 1, pokr_rufa_l: 0.4, pokr_rufa_p: 0.4, pole: 0.5, pole_max: 1, grav_zasil: 0.5, pd_kat_przod_l: 0.5, pd_kat_przod_p: 0.5, pd_kat_bok_l: 0.5, pd_kat_bok_p: 0.5, pd_kat_rufa: 0.5, sens_pasmo: 0.5, sens_probki: 0.5, sens_nad: 0.5, blokada_moc: 0.5, pokr_hangar: 1, sync_os_tl_l: 1, rez_salwa: 0.3, rez_awaryjna: 0.2, moc_przedni: 0, moc_przedni_1: 0, moc_przedni_2: 0, jon_moc: 0.6, jon_hz_p: 0.5, moc_zapas: 0 }, wzmocnienia: {},
   generatory: [{ id: 1, kod: 'oslona_1', hz_zadane: 1800, hz_osiagane: 1800, n: 3600, siatka_k: 60, obciazenie_proc: 35, auto: true, martwe: 12 }, { id: 2, kod: 'oslona_2', hz_zadane: 900, hz_osiagane: 900, n: 3600, siatka_k: 60, obciazenie_proc: 72, auto: false, martwe: 40 }], stopnie: [3600, 1800, 1200, 900],
   zasil: { sil: 0.9, zrodla: 100, uzyte: 78, zapotrzebowanie: 78, pobor_os: 31, pobor_bron: 24, pobor_sil: 14, pobor_podst: 9, bron: 1,
     budzet_os: 24, budzet_bron: 24, budzet_sil: 24, budzet_podst: 8, nom_W: 7.73e24 } };
 // ?auto=1 — okręt leci autopilotem (napis AUTOPILOT na ekranach L5; ręka na silnikach go wyłącza).
 if (new URLSearchParams(location.search).get('auto')) j.autopilot = { cel: 'Coruscant', km: 4200000 };
 const s = { jednostki: [j], klucze: [], status: 'trwa', pauza: false, realny: true };
+// &walka=1 — wrogi krążownik, uszkodzone sekcje, jony w silnikach: pulpity LP3 i PP3–PP6; &salwa=1 — rakiety w locie
+if (new URLSearchParams(location.search).get('walka')) {
+  s.tik = 100;
+  j.sekcje = { burta_l: 82, burta_p: 64, dziob: 96, hangar: 58, nadbudowka: 31, rufa: 77 };
+  Object.assign(j, { stan: 'w_bitwie', nr_jednostki: 1, nazwa: 'ISD', dlugosc_km: 1.6 });
+  if (new URLSearchParams(location.search).get('salwa')) Object.assign(j.nastawy, { rak_lot_ile: 5, rak_lot_do: 104, rak_lot_na: 2 });
+  Object.assign(j.nastawy, { sens_aktywny: 1, nam_tryb: 1, nam_moc: 0.5, nam_wyprz: 0.42, nam_auto: 0, nam_sekcja: 0.5, nam_na: 2, nam_jakosc: 0.62, nam_opt: 0.6, jon_silniki_do: 118,
+    nap_nadbudowka: 1, nap_burta_p: 0.3333, nap_oslony: 0.6667, grodz_nadbudowka: 1,
+    prom_l: 1, prom_na: 2, prom_uchwyt: 0.5, sr_tryb: 1, rak_do_2: 112, rak_zapas_3: 0, rak_w6: 0 });
+  s.jednostki.push({ id: 2, nr_jednostki: 2, nazwa: 'krążownik rebelii', profil: 'MC80', strona: 'rebelia', stan: 'w_bitwie', x: 5, y: 9, kurs: 250, v: 0.4, nastawy: {},
+    sekcje: { burta_l: 71, burta_p: 93, dziob: 88, hangar: 100, rufa: 42 }, generatory: [] });
+}
 // ?blisko=1 — okręt na bliskiej orbicie, dziobem do planety (blokada silników)
 if (new URLSearchParams(location.search).get('blisko')) j.lot = { orbita: true, blokada_planety: 'Coruscant' };
 // 18 udawanych kluczy TIE (pulpity pilotów): część w locie wokół okrętu, część w hangarze

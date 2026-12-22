@@ -8,6 +8,7 @@ let duze = 0, M = null, S = null, cv = null, watek = null; const zamowione = new
 export async function start(gotowe) {                    // gotowe(): wołane, gdy dojdzie nowa siatka
   zamowione.clear(); ikony.clear(); try {
     M = await import('../js/rdzen/plynne.js'); M.wczytajCzynnosci(P.ZAWODOWE); M.CZYNNOSCI.skok ||= { tempo: 2.8, kolej: [0, 1] }; M.CZYNNOSCI.skanuje ||= { tempo: 1, kolej: [0, 1, 2, 3] }; cv = document.createElement('canvas'); cv.width = 900; cv.height = 900; S = M.scena(cv);
+    if (S) P.dodaj(Object.fromEntries(Object.entries(M.TWARZE).map(([id, p]) => [id, { nazwa: p.nazwa, plec: p.plec || 'm', plansze: { glowa: true }, modelGlowy: true }])));
     cv.addEventListener('webglcontextlost', () => { S = null; gotowe(); });
     watek = new Worker(new URL('../js/rdzen/plynne.js', import.meta.url), { type: 'module' }); watek.onmessage = ({ data }) => { (data.gl ? S?.glowy3d : S)?.wstaw(data.n, data.m); gotowe(); };
   } catch (b) { S = null; console.warn('Płynne postacie niedostępne, zostają malowane:', b.message); }
@@ -17,8 +18,8 @@ export async function start(gotowe) {                    // gotowe(): wołane, g
 export function zamknij() { watek?.terminate(); cv?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); watek = S = cv = null; zamowione.clear(); }
 const para = (stroj) => { const [a, b] = stroj.split('+'); return b && M?.STROJE[rdzen(a)] && M.STROJE[rdzen(b)] ? [rdzen(a), rdzen(b)] : null; };
 export const umie = (stroj) => !!(S && para(stroj));
-// Strój z hełmem (szturmowiec): hełm jest częścią modelu, więc żadnej głowy nie trzeba.
-const zHelmem = (stroj) => { const p = para(stroj); return !!(p && M.STROJE[p[0]].helm); };
+// Strój z hełmem (szturmowiec) albo z głową w modelu (gatunek z ciałem, np. Shistavanen): żadnej malowanej głowy nie trzeba.
+const zHelmem = (stroj) => { const p = para(stroj); return !!(p && (M.STROJE[p[0]].helm || M.STROJE[p[0]].glowaM)); };
 // Czy strój można już narysować; brakujące siatki zamawia w wątku.
 export function gotowy(stroj, ubior) {                   // ubior: części zestawów z wypraw, { miejsce: zestaw }
   const p = S && para(stroj); if (!p) return false; const brak = S.czesci(...p, ubior).filter((n) => !S.gotowa(n)), nowe = brak.filter((n) => !zamowione.has(n));
@@ -31,6 +32,7 @@ function plecakGotowy(stroj, r, ubior) {
 // Barwa skóry z malowanej twarzy, dla strojów bez rękawic.
 function skoraGlowy(o) {
   if (o.skora) return [1, 3, 5].map((i) => parseInt(o.skora.slice(i, i + 2), 16) / 255).concat(0.14);
+  if (M?.TWARZE[o.glowa]) return M.GLOWY[o.glowa].skora;
   const kl = `${o.glowa}:${o.wariant || 0}`; if (skory.has(kl)) return skory.get(kl);
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d', { willReadFrequently: true }); if (!P.rysujGlowe(g, 32, 26, 24, o.glowa, { ...o, kat: Math.PI / 2, bezSzyi: true })) return null;
   const d = g.getImageData(24, 22, 16, 12).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { n++; for (let k = 0; k < 3; k++) s[k] += d[i + k]; }
@@ -73,7 +75,18 @@ export function ikona(co, stroj) {
   let sw = 0, ile = 0; for (let i = 0; i < d.length; i += 16) if (d[i + 3] > 200) { sw += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; ile++; } const jas = Math.min(2.6, Math.max(1.05, 100 / (sw / ile + 1)));      // czarne rzeczy rozjaśnione, bo tło kafla też jest ciemne
   const w = document.createElement('canvas'), q = w.getContext('2d'); w.width = w.height = 200; q.imageSmoothingQuality = 'high'; q.filter = `brightness(${jas.toFixed(2)}) drop-shadow(0 0 3px rgba(111,230,244,.75))`; q.drawImage(c, 6, 6, 188, 188); const u = w.toDataURL('image/png'); ikony.set(kl, u); return u;
 }
-export const glowaGotowa = (o, stroj) => !!(stroj && zHelmem(stroj)) || !!glowa3d(o);
+export const modelGlowy = (id) => !!M?.TWARZE[id];
+export function glowaGotowa(o, stroj) {
+  if (stroj && zHelmem(stroj)) return true;
+  if (modelGlowy(o.glowa)) {
+    if (!S) return false;
+    const n = 'gl_' + o.glowa;
+    if (S.gotowa(n)) return true;
+    if (!zamowione.has(n)) { zamowione.add(n); watek.postMessage([n]); }
+    return false;
+  }
+  return !!glowa3d(o);
+}
 // Rysuje postać: (x, y) stopy, h: wysokość stojącego w px. o: { z: poza z ruchPozy, kat, glowa, wariant, skora, t, widokGlowy,
 // gestosc: ile px ekranu ma jeden px rysunku (scena powiększona zoomem), żeby model był ostry, a nie rozciągnięty }.
 export function rysuj(g, x, y, h, stroj, o) {
@@ -81,8 +94,9 @@ export function rysuj(g, x, y, h, stroj, o) {
   // Duże płótno (portret, postać w ekwipunku) kopiuje się w całości przy każdej postaci na scenie, więc po użyciu wraca do zwykłej wielkości.
   if (w > 900 || H > 900) duze = tu; else if (cv.width * cv.height > 820000 && tu - duze > 2000) { cv.width = cv.height = 900; }
   if (cv.width < w || cv.height < H) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, H); }
-  const m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, bezGlowy: true, ubior: o.ubior, plecak: o.plecak ? plecakGotowy(stroj, o.plecak, o.ubior) : 0, rolki: o.rolki, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm ? null : glowa3d(o);
+  const nat = modelGlowy(o.glowa), m = M.miejsceGlowy(o.z, o.kat, s), a = { z: o.z, kat: o.kat, skala: s, stopy: [w / 2, sy], gora, dol, glowa: o.glowa, bezGlowy: !nat, ubior: o.ubior, plecak: o.plecak ? plecakGotowy(stroj, o.plecak, o.ubior) : 0, rolki: o.rolki, skora: helm ? null : skoraGlowy(o) }, X = q0 === 1 ? Math.round(x - w / 2) : x - w / 2 / q0, Y = q0 === 1 ? Math.round(y - sy) : y - sy / q0, kopia = () => g.drawImage(cv, 0, 0, w, H, X, Y, w / q0, H / q0), gl3 = helm || nat ? null : glowa3d(o);
   if (helm) { S.postac([0, 0, w, H], a); kopia(); return; }
+  if (nat) { S.postac([0, 0, w, H], a); kopia(); return; }
   if (gl3) { S.postac([0, 0, w, H], { ...a, glowa3d: gl3, okulary: P.spis[o.glowa].okulary?.barwy }); kopia(); return; }
   const glowa = (bezSzyi) => {                           // zastępczo głowa malowana, ma 8 kierunków: przy obrocie nowy widok przenika się ze starym
     const v = o.widokGlowy || {}, zl = (k) => Math.atan2(Math.sin(k), Math.cos(k)), cel = Math.round(m.kat / (Math.PI / 4)) * Math.PI / 4;
@@ -99,3 +113,4 @@ export function ruchPozy(st, poza, czas, t, { dol = poza, czasDol = czas, szybko
   let z = M.ruch(dol, poza, czas, czasDol, dol === poza ? czas : t); if (pusteRece) delete z.bron; const q = (t - st.od) / szybko; if (st.z0 && q < 1) z = M.przejscie(st.z0, z, q * q * (3 - 2 * q)); st.z = z; return z;
 }
 export const KROK_S = () => M.KROK_S;
+export const neutralne = () => M?.NEUTRALNE || [];

@@ -104,17 +104,21 @@ export const WARSTWY_ISD = {
     strefy: ukladReaktora([['B1', 'B2'], null, ['K2', 'K8'], ['K9', null], null, ['K1', null], null, ['K6', 'K7'], null, ['K3', 'K4'], ['K5', null]]),
     klawisze: barwy({ zielony: 'B1', czerwony: 'B2', blekitny: 'K2 K8 K9', bursztyn: 'K1', granat: 'K6 K7', bialy: 'K3 K4 K5' }) },
 
-  // Osłony — dwa duże ekrany burt, pośrodku mały ekran z lampkami i automatami; na dole 7 faderów sektorów,
+  // Osłony — dwa duże ekrany burt, pośrodku mały ekran z lampkami i automatami; na dole 8 faderów sektorów
+  // (lewa burta, dziób i hangar, prawa burta),
   // wzmocnienia, wyrównania, 8 przełączników
   L2: { obudowa: 'podwojna',
     strefy: dol({ SL: R(420, 390, 120, 830), E1: R(590, 380, 800, 800), E3: R(SRODEK - 220, 355, 440, 470),
       A1: O(SRODEK - 110, 890, 44), A2: O(SRODEK + 110, 890, 44),
       B1: R(SRODEK - 195, 965, 180, 180, 10), B2: R(SRODEK + 15, 965, 180, 180, 10), L: O(SRODEK, 1210, 36),
       E2: R(lustro(590, 800), 380, 800, 800), SP: R(lustro(420, 120), 390, 120, 830) },
-    ['F:F1', 'F:F2', 'F:F3', 'F:F4', 'F:F5', 'F:F6', 'F:F7'].map((f) => [f]).concat([null,
-      ['K1', 'K5'], ['K2', 'K6'], ['K3', 'K7'], ['K4', null], null, ['K8', 'K9'], null,
+    ['F:F1', 'F:F2', 'F:F5', 'F:F3', 'F:F4', 'F:F8', 'F:F6', 'F:F7'].map((f) => [f]).concat([null,
+      ['K1', 'K7'], ['K2', 'K6'], ['K5', 'K10'], ['K3', 'K4'], null, ['K8', 'K9'], null,
       ['T:T1', 'T:T5'], ['T:T2', 'T:T6'], ['T:T3', 'T:T7'], ['T:T4', 'T:T8']])),
-    klawisze: barwy({ zielony: 'B1 B2', bursztyn: 'K1 K2 K3 K4 K5 K6 K7', granat: 'K8 K9' }) },
+    dodatkowe: { F8: 'fader', K10: 'klawisz' },
+    opisy: { F5: 'pokrycie granic: lewa osłona rufowa (generator lewy)', F8: 'pokrycie granic: prawa osłona rufowa (generator prawy)',
+      K5: 'wzmocnij lewą osłonę rufową', K10: 'wzmocnij prawą osłonę rufową' },
+    klawisze: barwy({ zielony: 'B1 B2', bursztyn: 'K1 K2 K3 K4 K5 K6 K7 K10', granat: 'K8 K9' }) },
 
   // Silniki — trzy sekcje (lewy, środkowy, prawy): ekran, lampki; przełączniki pod ekranami burt, czerwony przycisk
   // pod środkowym; na dole klawisze ciągu i wzmocnień sekcji z osłonami (mniejsze klawisze — 22 sztuki)
@@ -167,7 +171,7 @@ export const WARSTWY_ISD = {
   P5: { obudowa: 'podwojna',
     strefy: dol(gora3E({}), [['K1', 'K3'], null, ['K11', 'K12'], ['K13', 'K14'], null, ['K6', 'K7'], ['K8', 'K9'], null,
       ['K2', 'K5'], null, ['K4', 'K15'], ['K10', null], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']]),
-    klawisze: barwy({ bialy: 'K1 K3', blekitny: 'K11 K12 K13 K14', czerwony: 'K6 K7 K8', bursztyn: 'K9 K2 K5', granat: 'K4 K15', szary: 'K10' }) },
+    klawisze: barwy({ bialy: 'K1 K3', blekitny: 'K11 K12 K13 K14', czerwony: 'K6 K7 K8 K10', bursztyn: 'K9 K2 K5', granat: 'K4 K15' }) },
 
   // Myśliwce — 3E-15: start, rozkazy, powroty, alarmy, klucze
   P6: { obudowa: 'podwojna',
@@ -175,18 +179,6 @@ export const WARSTWY_ISD = {
       ['K11', 'K12'], ['K13', null], null, ['K5', 'K14'], ['K15', null], null, ['T:T1', 'T:T2'], ['R:R1'], ['R:R2']], { grupa: 30 }),
     klawisze: barwy({ zielony: 'K1 K2 K3 K11', blekitny: 'K4 K6', czerwony: 'K7 K13', granat: 'K8 K9 K10', bursztyn: 'K12', bialy: 'K5 K14 K15' }) },
 };
-
-// Obrona punktowa (LP1–6, PP1–6; grafika LP5 / PP5) na obudowie pojedynczej: u góry duży ekran burty ze stożkami,
-// pod nim suwak rozpiętości stożka i 5 lampek działek; na dole 5 kwadratowych klawiszy działek (3 + 2) i osłona WZMOCNIJ.
-const OBRONA_STREFY = {
-  E1: R(470, 600, 1220, 1220), SL: R(500, 1950, 120, 940),
-  ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`A${i + 1}`, O(760 + i * 200, 2420, 62)])),
-  K1: R(517, 3413, 280, 280, 12), K2: R(827, 3413, 280, 280, 12), K3: R(1137, 3413, 280, 280, 12),
-  K4: R(517, 3723, 280, 280, 12), K5: R(827, 3723, 280, 280, 12), R1: R(1467, 3506, 180, 405, 8),
-};
-for (const b of ['L', 'P']) for (let i = 1; i <= 6; i++) {
-  WARSTWY_ISD[`${b}P${i}`] = { obudowa: 'pojedyncza', strefy: OBRONA_STREFY, klawisze: barwy({ blekitny: 'K1 K2 K3 K4 K5' }) };
-}
 
 // ------------------------------------------------------------------------------------------- telefon
 // Układ telefonowy (ekran pionowy): bez ramy obudowy, tło z płyty; u góry duży kwadratowy ekran, pod nim jak
@@ -196,6 +188,7 @@ for (const b of ['L', 'P']) for (let i = 1; i <= 6; i++) {
 // Liczba kolumn: najmniejsza (największe kwadraty), przy której całość mieści się w proporcjach ekranu.
 export const TLO_TELEFONU = ASSET('isd-plyta-tel.jpg?v=187fa643');
 const NAZWY_EKRANOW = { E1: 'GŁÓWNY', E2: 'LEWY', E3: 'PRAWY', EL: 'LEWY', ES: 'ŚRODEK', EP: 'PRAWY' };
+const nazwaEkranu = (e) => e.ekranNazwa || NAZWY_EKRANOW[e.kod] || e.kod;   // doki podają własne nazwy ekranów
 
 export function ukladTelefonu(p, aspekt, aktywny) {
   const W = 1080, m = 0, g = 16, S = W - 2 * m;   // bez marginesu: ekran z ramką na całą szerokość
@@ -216,7 +209,7 @@ export function ukladTelefonu(p, aspekt, aktywny) {
   const reszta = [...pozostale.filter((e) => rodzaj(e) < 3).sort((a, b) => rodzaj(a) - rodzaj(b) || naturalnie(a, b)),
     ...klawisze, ...pozostale.filter((e) => rodzaj(e) > 3).sort((a, b) => rodzaj(a) - rodzaj(b) || pulpitowa(a, b))];
   const przel = ekrany.length > 1 ? [...ekrany].sort((a, b) => sx(a) - sx(b)).map((e) => ({ kod: `@${e.kod}`, r: 'klawisz', barwa: 'bialy', ekranDla: e.kod,
-    opis: `ekran ${NAZWY_EKRANOW[e.kod] || e.kod} na duży ekran`, napis: `EKRAN\n${NAZWY_EKRANOW[e.kod] || e.kod}` })) : [];
+    opis: `ekran ${nazwaEkranu(e)} na duży ekran`, napis: `EKRAN\n${nazwaEkranu(e)}` })) : [];
   const pozycje = [...przel, ...reszta];
   const wys = (e) => (e.r === 'suwak' || e.r === 'fader' ? 2 : 1);
 
@@ -237,8 +230,8 @@ export function ukladTelefonu(p, aspekt, aktywny) {
   // siatka wyśrodkowana w obszarze.
   const H = Math.floor(W * aspekt), y0 = W + g, Hr = H - y0 - g;
   // Rzędy podane w pulpicie (p.wiersze — pulpity pilotów): każdy rząd od nowego wiersza; null — puste pole,
-  // rząd krótszy od najdłuższego (bez pustych pól) — wyśrodkowany.
-  const wiersze = p.wiersze?.map((w) => w.map((k) => (k == null ? null : p.elementy.find((e) => e.kod === k) || null))).filter((w) => w.some(Boolean));
+  // rząd krótszy od najdłuższego (bez pustych pól) — wyśrodkowany. `@kod` — klawisz ekranu; pod suwakiem (dwa rzędy) null.
+  const wiersze = p.wiersze?.map((w) => w.map((k) => (k == null ? null : pozycje.find((e) => e.kod === k) || null))).filter((w) => w.some(Boolean));
   const rzedy = wiersze && ((N) => ({ wiersze: wiersze.length, miejsca: wiersze.flatMap((w, r) => {
     const od = w.includes(null) ? 0 : (N - w.length) / 2;
     return w.map((e, k) => [e, r, od + k]).filter(([e]) => e);

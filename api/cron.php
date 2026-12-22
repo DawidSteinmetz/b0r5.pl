@@ -50,23 +50,38 @@ $kroki = [
     'dane' => fn() => dsql_przenies_wszystko(polaczenie_bazy()),
     'floty' => fn() => floty_aktualizuj_ruch(),
     'ttd' => fn() => (function_exists('ttd_dostepna') && ttd_dostepna() && ttd_etap2()) ? ttd_rozlicz() : null,
+    // Economy 2.0 (api/gosp_rdzen.php, migracja 168): po transporcie, przed resztą. Zwraca opis wyniku dla panelu MG.
+    'gosp' => fn() => gosp_wynik_opis(gosp_rozlicz_odczyt(null)),
+    // Księga bankowa (api/ksiega.php): zaległe dochody stałe, archiwum, raz na dobę realną test spójności T1.
+    'ksiega' => function () { gosp_wymagaj('ksiega'); return ksiega_krok(); },
     'wywiad' => fn() => wywiad_rozlicz(),
     'gielda' => fn() => gielda_dociagnij(),
+    'redakcja' => function () {
+        require_once __DIR__ . '/holonet_redakcja.php';
+        hn_aktualizuj(polaczenie_bazy(), czas_teraz());
+    },
     'spolki' => fn() => firmy_npc_uzgodnij(),
+    // Pamięć NPC: rozmywanie zapisów rozmów z czasem gry (api/npc_rozmycie.php, SQL 085).
+    'npc' => function () { require_once __DIR__ . '/npc_rozmycie.php'; return npc_rozmyj(polaczenie_bazy()); },
 ];
+gosp_wymagaj('gosp_rdzen'); // moduł spoza listy require: krok gosp i zapis kroków w swiat_kroki (panel MG → Gospodarka)
 $GLOBALS['blad_wyjatkiem'] = true;
 $raport = [];
 foreach ($kroki as $nazwa => $krok) {
     $t = microtime(true);
     try {
-        $krok();
-        $raport[] = sprintf('%-7s ok   %6.0f ms', $nazwa, (microtime(true) - $t) * 1000);
+        $w = $krok();
+        $ms = (microtime(true) - $t) * 1000;
+        $raport[] = sprintf('%-7s ok   %6.0f ms', $nazwa, $ms);
+        gosp_krok_zapisz('cron:' . $nazwa, $ms, in_array($nazwa, ['gosp', 'ksiega'], true) ? (string) $w : 'ok');
     } catch (Throwable $e) {
         $db = null;
         try { $db = polaczenie_bazy(); } catch (Throwable $e2) {}
         if ($db && $db->inTransaction()) $db->rollBack();
         dziennik_bledow("cron {$nazwa}: " . get_class($e) . ': ' . $e->getMessage());
-        $raport[] = sprintf('%-7s BŁĄD %6.0f ms  %s', $nazwa, (microtime(true) - $t) * 1000, $e->getMessage());
+        $ms = (microtime(true) - $t) * 1000;
+        $raport[] = sprintf('%-7s BŁĄD %6.0f ms  %s', $nazwa, $ms, $e->getMessage());
+        gosp_krok_zapisz('cron:' . $nazwa, $ms, 'BŁĄD: ' . $e->getMessage());
     }
 }
 $GLOBALS['blad_wyjatkiem'] = false;

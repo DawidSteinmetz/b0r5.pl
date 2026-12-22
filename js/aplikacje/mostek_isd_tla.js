@@ -3637,7 +3637,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"E2",
-    "opis":"obsada mostka: pulpity, gracze, uprawnienia",
+    "opis":"obsada mostka: pulpity, załoga, uprawnienia",
     "r":"ekran",
     "strefa":{
      "h":640,
@@ -3663,7 +3663,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"E3",
-    "opis":"dziennik: rozkazy, odmowy, komunikaty MG",
+    "opis":"dziennik: rozkazy, odmowy, komunikaty dowództwa",
     "r":"ekran",
     "strefa":{
      "h":640,
@@ -3833,7 +3833,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"K7",
-    "opis":"wolne pulpity obsługuje załoga NPC",
+    "opis":"wolne pulpity obsługuje załoga zastępcza",
     "r":"klawisz",
     "strefa":{
      "h":115,
@@ -4448,7 +4448,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"E1",
-    "opis":"powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy MG",
+    "opis":"powierzchnia planety: miejsce desantu (dotyk), Sentinele w locie, oddziały, zakazy dowództwa",
     "r":"ekran",
     "strefa":{
      "h":940,
@@ -4509,7 +4509,7 @@ export const TLA_ISD = {
    },
    {
     "kod":"A3",
-    "opis":"zakaz desantu (MG)",
+    "opis":"zakaz desantu (dowództwo)",
     "r":"lampa",
     "strefa":{
      "cx":1250,

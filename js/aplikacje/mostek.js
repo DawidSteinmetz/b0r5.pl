@@ -271,9 +271,9 @@ export default {
       for (const x of st.stanowiska.przypisane || []) (osoby[x.login.toLowerCase()] ||= { login: x.login, postac: x.postac, pulpity: [] }).pulpity.push(x.pulpit);
       const obsada = Object.values(osoby);
       return panel(`ZAŁOGA · ${aktywny.nazwa}`,
-        h('p.slaby.maly-tekst', 'Przydział jest stały: obowiązuje na co dzień i w każdej symulacji tego okrętu. Gracz widzi tylko swój pulpit '
-          + '(jedno stanowisko na osobę). „Odbierz dostęp” działa od razu — ekran stanowiska gracza zamyka się w kilka sekund. '
-          + (st.stanowiska.mg ? 'MG może przydzielić każdego gracza (postać zostaje przeniesiona na mostek).' : 'Kapitan przydziela graczy obecnych na pokładzie.')),
+        h('p.slaby.maly-tekst', 'Przydział jest stały: obowiązuje na co dzień i w każdej symulacji tego okrętu. Każdy widzi tylko swój pulpit '
+          + '(jedno stanowisko na osobę). „Odbierz dostęp” działa od razu — ekran jego stanowiska zamyka się w kilka sekund. '
+          + (st.stanowiska.mg ? 'MG może przydzielić każdego gracza (postać zostaje przeniesiona na mostek).' : 'Kapitan przydziela osoby obecne na pokładzie.')),
         !gracze ? h('div.slaby.maly-tekst', 'Wczytywanie załogi…') : !gracze.length ? h('div.komunikat', 'Na pokładzie nie ma nikogo, kogo można przydzielić.') : null,
         obsada.length ? h('div', { style: 'margin:8px 0' }, h('div.slaby.maly-tekst', 'Obsada stanowisk:'),
           h('table.tabela', obsada.map((o) => h('tr', h('td', h('b', o.postac)), h('td', o.pulpity.map(nazwaStanowiska).join(', ')),
@@ -305,6 +305,8 @@ export default {
       const przywrocListe = st.pelny && !kiosk ? h('button.przycisk.drugi.maly', { onclick: pokazListe }, '← Mostki') : null;
       const akcje = {
         odswiez: () => rysujMostek(),
+        okretId: aktywny.obiekt_id,   // hangar i desant (LP6) czytają stan prawdziwego okrętu
+        otworzDesant: ctx.otworzApp ? () => ctx.otworzApp('desant') : null,
         // Rozkazy z konsol trafiają do prawdziwego okrętu (api/lot_reczny.php): ster i ciąg, nastawy, wyrównania,
         // wzmocnienia. Pozostałe (osłony, baterie, klucze) działają tylko w symulacji — serwer odpowie odmową.
         rozkaz: async (dane) => {
@@ -319,7 +321,8 @@ export default {
         },
         komunikat: (tekst) => wyczysc(komunikat).append(h('div.komunikat', tekst)),
       };
-      // Błąd rysowania konsoli nie może zostawić pustego mostka: pokazuje się zamiast pulpitu.
+      // Błąd rysowania konsoli nie może zostawić pustego mostka: pokazuje się zamiast pulpitu. Błąd samej klatki między
+      // odczytami jest pomijany (zostaje poprzedni obraz) — inaczej komunikat migał w miejscu całego pulpitu.
       // Nowy mostek ISD: strzałki sceny chodzą obchodem mostka (L1…L6, P6…P1, PP1…PP4, LP4…LP1).
       const zmienIsd = (d) => {
         // obchód: mostek, potem eskadry i klucze TIE (OBCHOD_PELNY)
@@ -333,12 +336,12 @@ export default {
         || (MYSLIWCE_ISD.includes(pulpitAktywny) && klasaOkretu(stanOkretu) === 'ISD_I')) ? pulpitAktywny : null;
       if (pulpitGraczaIsd) {
         try { ekran = scenaISD({ id: pulpitGraczaIsd, s, st: stanKonsol, akcje, zmien: dozwolone.length > 1 ? zmienStary : null }); }
-        catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${pulpitGraczaIsd} nie dał się narysować: ${e.message}`); }
+        catch (e) { console.error(e); if (klatka) return; ekran = h('div.komunikat.blad', `Pulpit ${pulpitGraczaIsd} nie dał się narysować: ${e.message}`); }
       } else if (nowyIsd) {
         try { ekran = scenaISD({ id: pulpitIsd, s, st: stanKonsol, akcje, zmien: zmienIsd }); }
-        catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${pulpitIsd} nie dał się narysować: ${e.message}`); }
+        catch (e) { console.error(e); if (klatka) return; ekran = h('div.komunikat.blad', `Pulpit ${pulpitIsd} nie dał się narysować: ${e.message}`); }
       } else try { ekran = pulpitAktywny ? konsola(pulpitAktywny, s, stanKonsol, akcje) : null; }
-      catch (e) { console.error(e); ekran = h('div.komunikat.blad', `Pulpit ${pulpitAktywny} nie dał się narysować: ${e.message}`); }
+      catch (e) { console.error(e); if (klatka) return; ekran = h('div.komunikat.blad', `Pulpit ${pulpitAktywny} nie dał się narysować: ${e.message}`); }
       ekran ||= h('div.komunikat', st.pelny ? `Brak układów konsol dla profilu ${st.okret?.profil || aktywny?.profil || 'nieznanego'}.`
           : 'To stanowisko nie jest już przydzielone.');
       const zaloga = !kiosk && widokZalogi && !!(st.pelny && (st.mg || st.kapitan));   // jak warunek rysujAdmin

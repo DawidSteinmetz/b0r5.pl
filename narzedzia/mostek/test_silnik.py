@@ -142,6 +142,115 @@ S.przyjmij_rozkaz(s, '1:wyrownaj_reaktory', 'wyrownaj', 40.0, wartosc='reaktory'
 for _ in range(20): S.krok(s)
 rowne('wyrównaj reaktory: poziom alarmu', S.nast(j, 'moc_zapas'), 1.0)
 
+# --- PP6 Namierzanie: namiar rośnie do 0,7 z automatem, ręcznie do 1 przy dobrym wyprzedzeniu, poza zasięgiem sensorów ginie
+def para(**nastawy):
+    s = S.utworz('walako_atak', 1)
+    a, b = s['jednostki'][:2]
+    b['stan'] = 'w_bitwie'
+    a['nastawy'].update(nastawy)
+    return s, a, b
+s, a, b = para()
+for _ in range(60): S.namierzanie(s, 0, a)
+rowne('namiar wyłączony: zero', (S.nast(a, 'nam_jakosc'), S.namiar_na(a, b)), (0.0, 0.0))
+s, a, b = para(nam_tryb=1.0)
+for _ in range(60): S.namierzanie(s, 0, a)
+rowne('namiar z automatem: 0,7', S.namiar_na(a, b), 0.7)
+b['nastawy']['zaklocanie'] = 1.0
+for _ in range(60): S.namierzanie(s, 0, a)
+rowne('namiar na cel z zakłócaniem', round(S.namiar_na(a, b), 6), 0.42)
+b['nastawy']['zaklocanie'] = 0.0
+b.update(kurs=90.0, v=0.2)                    # cel przed dziobem leci w prawo: wyprzedzenie 0,7
+a['nastawy'].update(nam_auto=0.0, nam_wyprz=0.7)
+for _ in range(60): S.namierzanie(s, 0, a)
+rowne('wyprzedzenie celu lecącego w prawo', round(S.nast(a, 'nam_opt'), 6), 0.7)
+rowne('namiar ręczny z dobrym wyprzedzeniem', round(S.namiar_na(a, b), 6), 1.0)
+a['nastawy']['nam_wyprz'] = 0.5
+for _ in range(60): S.namierzanie(s, 0, a)
+rowne('namiar ręczny bez wyprzedzenia', round(S.namiar_na(a, b), 6), 0.6)
+b['y'] = 500.0
+for _ in range(60): S.namierzanie(s, 0, a)
+rowne('cel poza sensorami: namiar ginie', S.namiar_na(a, b), 0.0)
+s, a, b = para(rozdz_os=0.0)
+S.zasilanie(s, 0, a)
+for i in range(40): S.trafienie_oslony(s, i, a, a['generatory'][0], 1e22, 900, 'test', f'x{i}', a['x'], a['y'] + 5, (0.6, 1.0))
+rowne('namiar na rufę: większość przebić w rufie', min(a['sekcje'], key=a['sekcje'].get), 'rufa')
+
+# --- LP3 Kontrola uszkodzeń: sprawność sekcji, ekipy, grodzie
+rowne('sekcja do 50% w pełni sprawna', S.sprawnosc_sekcji({'sekcje': {'rufa': 50.0}}, 'rufa', 0.4), 1.0)
+rowne('sekcja zniszczona: sprawność minimalna', S.sprawnosc_sekcji({'sekcje': {'rufa': 0.0}}, 'rufa', 0.4), 0.4)
+s, a, b = para(nap_rufa=1.0)
+a['sekcje'].update(rufa=40.0, dziob=40.0)
+for i in range(100): S.naprawy(s, i, a)
+rowne('naprawa rufy 100 s: +5%, dziób bez ekip', (round(a['sekcje']['rufa'], 6), a['sekcje']['dziob']), (45.0, 40.0))
+a['nastawy']['nap_dziob'] = 1.0
+for i in range(100): S.naprawy(s, i, a)
+rowne('ekipy dzielone na dwie sekcje', (round(a['sekcje']['rufa'], 6), round(a['sekcje']['dziob'], 6)), (47.5, 42.5))
+a['sekcje']['rufa'] = 89.99
+for i in range(10): S.naprawy(s, i, a)
+rowne('naprawa kończy się na 90%', a['sekcje']['rufa'], 90.0)
+s, a, b = para(nap_oslony=1.0, jon_silniki_do=30.0)
+for i in range(20): S.zabij(a['generatory'][1]['zyly'], i)
+for i in range(12): S.naprawy(s, i, a)
+rowne('naprawa żył: 1 na sekundę', sum(bin(x).count('1') for x in a['generatory'][1]['zyly']['martwe']), 8)
+a['nastawy'].update(nap_oslony=0.0, nap_systemy=1.0)
+for i in range(5): S.naprawy(s, i, a)
+rowne('ekipy systemów skracają skutek jonów', S.nast(a, 'jon_silniki_do'), 20.0)
+def ubytek(g):
+    s, a, b = para(rozdz_os=0.0, **{'grodz_' + x: g for x in S.SEKCJE_NAPRAW})
+    S.zasilanie(s, 0, a)
+    S.trafienie_oslony(s, 0, a, a['generatory'][0], 1e22, 900, 'test', 'x', a['x'], a['y'] + 5)
+    return 600 - sum(a['sekcje'].values())
+rowne('gródź: 70% uszkodzeń sekcji', round(ubytek(1.0) / ubytek(0.0), 6), 0.7)
+
+# --- PP3 rakiety, PP4 promienie, PP5 średnie działa, P5 dodatkowe wieże jonowe: domyślnie nic nie robią
+def blisko(**nastawy):
+    s, a, b = para(**nastawy)
+    b.update(x=0.0, y=10.0, v=0.0)
+    for j in (a, b): S.zasilanie(s, 0, j)
+    return s, a, b
+def stan_celu(b): return ([g['obciazenie'] for g in b['generatory']], dict(b['sekcje']), b['x'], b['y'])
+s, a, b = blisko()
+przed = stan_celu(b)
+for i in range(30): S.promienie(s, i, a); S.srednie_dziala(s, i, a); S.rakiety(s, i, a)
+rowne('uzbrojenie doków domyślnie milczy', (stan_celu(b), s['zdarzenia']), (przed, []))
+s, a, b = blisko(sr_tryb=1.0)
+for i in range(30): S.srednie_dziala(s, i, a)
+rowne('średnie działa do okrętu obciążają osłony', sum(g['obciazenie'] for g in b['generatory']) > 0, True)
+s, a, b = blisko(sr_tryb=0.5)
+k = next(k for k in s['klucze'] if k['strona'] != a['strona'])
+k.update(stan='w_locie', x=0.0, y=2.0)
+for i in range(60): S.srednie_dziala(s, i, a)
+rowne('średnie działa do kluczy: klucz stracony, okręt cały', (k['stan'], stan_celu(b)[0]), ('stracony', [0.0] * 6))
+s, a, b = blisko(prom_l=1.0, prom_p=1.0)
+for i in range(20): S.promienie(s, i, a)
+rowne('promienie: pełny chwyt na mniejszym okręcie', (round(S.uchwyt_na(a, b), 6), S.trzymany(s, b['strona'], b['nr'])), (1.0, 1.0))
+rowne('promienie przyciągają', 9.5 < b['y'] < 10, True)
+a['nastawy']['prom_p'] = 0.0
+for i in range(20): S.promienie(s, i, a)
+rowne('jedna wiązka: połowa chwytu', round(S.uchwyt_na(a, b), 6), 0.5)
+b['y'] = 30.0
+S.promienie(s, 0, a)
+rowne('cel poza zasięgiem promieni', S.uchwyt_na(a, b), 0.0)
+s, a, b = blisko(rak_pusk=1.0)
+S.rakiety(s, 0, a)
+rowne('rakiety bez namiaru nie startują', (s['zdarzenia'][-1][1], s['zdarzenia'][-1][3], S.nast(a, 'rak_zapas_1'), S.nast(a, 'rak_pusk')), ('rakiety_odmowa', 'brak namiaru', 4.0, 0.0))
+a['nastawy'].update(nam_tryb=1.0, nam_na=2.0, nam_jakosc=1.0, rak_pusk=1.0, rak_w6=0.0)
+S.rakiety(s, 0, a)
+rowne('pusk: 5 uzbrojonych wyrzutni', (S.nast(a, 'rak_lot_ile'), S.nast(a, 'rak_zapas_1'), S.nast(a, 'rak_zapas_6'), S.nast(a, 'rak_lot_do')), (5.0, 3.0, 4.0, 7.0))
+for i in range(1, 8): S.rakiety(s, i, a)
+rowne('salwa doleciała i trafiła', (s['zdarzenia'][-1][1], s['zdarzenia'][-1][3] > 0, sum(b['sekcje'].values()) < 500), ('rakiety', True, True))
+a['nastawy']['rak_pusk'] = 1.0
+S.rakiety(s, 8, a)
+rowne('druga salwa przed przeładowaniem: odmowa', s['zdarzenia'][-1][3], 'żadna wyrzutnia nie jest gotowa')
+def jony(dod):
+    s, a, b = blisko(jon_dod=dod)
+    a['nastawy']['przydz_tl'] = 0.5
+    for i in range(16):
+        a['zasil']['tl_l'] = a['zasil']['tl_p'] = 0.0   # same jony
+        S.ogien_okretu(s, i, a)
+    return sum(g['obciazenie'] for g in b['generatory'])
+rowne('dodatkowe wieże jonowe: większe obciążenie osłon', jony(1.0) > 1.3 * jony(0.0) > 0, True)
+
 # --- każdy scenariusz z dane/scenariusze.py buduje się i liczy 10 min bez błędu (nowe scenariusze z PROMPT_SCENARIUSZ.md)
 for sc in S.SCENARIUSZE:
     try:
@@ -230,11 +339,31 @@ if '--php' in sys.argv:
                   (60, 1, 'n_rozdz_bron', 'nastawa', 'rozdz_bron=0'), (150, 1, 'n_alarm', 'nastawa', 'alarm=0'), (160, 1, 'n_rozdz_sil', 'nastawa', 'rozdz_sil=0'),
                   (165, 1, 'ster', 'ster', '-40;0.2'), (240, 1, 'n_alarm', 'nastawa', 'alarm=0.5'), (260, 1, 'n_moc_zapas', 'nastawa', 'moc_zapas=0.1'),
                   (290, 1, 'n_zapas_man', 'nastawa', 'zapas_man=1'), (320, 1, 'wyrownaj_reaktory', 'wyrownaj', 'reaktory')]
+    # Namierzanie (PP6) i kontrola uszkodzeń (LP3) obu okrętów: Walako bez osłon dostaje w wybraną sekcję, ekipy, grodzie,
+    # jony w silniki i w broń, wzmocnienia
+    NAMIAR_TEST = [(1, 1, 'n_nam_tryb', 'nastawa', 'nam_tryb=1'), (1, 1, 'n_nam_sekcja', 'nastawa', 'nam_sekcja=0.2'), (1, 1, 'n_jon_cel', 'nastawa', 'jon_cel=0.5'),
+                   (2, 2, 'n_nam_tryb', 'nastawa', 'nam_tryb=1'), (2, 2, 'n_nam_sekcja', 'nastawa', 'nam_sekcja=0.5'), (2, 2, 'n_jon_cel', 'nastawa', 'jon_cel=0.25'),
+                   (2, 2, 'n_nam_moc', 'nastawa', 'nam_moc=1'), (3, 1, 'n_sync_nam_sens', 'synchronizuj', 'sync_nam_sens=1'), (3, 1, 'ster', 'ster', '40;0.2'),
+                   (150, 1, 'wzm_namiar', 'wzmocnij', None), (160, 1, 'cel_ognia', 'cel_ognia', '2'), (200, 1, 'n_rozdz_os', 'nastawa', 'rozdz_os=0'),
+                   (200, 1, 'n_moc_przedni', 'nastawa', 'moc_przedni=0'), (205, 1, 'n_nap_nadbudowka', 'nastawa', 'nap_nadbudowka=1'),
+                   (205, 1, 'n_nap_oslony', 'nastawa', 'nap_oslony=0.6'), (205, 1, 'n_nap_systemy', 'nastawa', 'nap_systemy=0.4'),
+                   (210, 1, 'n_grodz_nadbudowka', 'nastawa', 'grodz_nadbudowka=1'), (210, 1, 'n_grodz_hangar', 'nastawa', 'grodz_hangar=1'),
+                   (230, 1, 'n_nam_auto', 'nastawa', 'nam_auto=0'), (230, 1, 'n_nam_wyprz', 'nastawa', 'nam_wyprz=0.6'), (260, 1, 'wzm_naprawy', 'wzmocnij', None),
+                   (280, 2, 'n_zaklocanie', 'nastawa', 'zaklocanie=1'), (350, 1, 'wyrownaj_naprawy', 'wyrownaj', 'naprawy')]
+    # Rakiety, promienie, średnie działa, dodatkowe wieże jonowe w jednej bitwie (klucze i okręt)
+    BRON_TEST = [(1, 1, 'n_nam_tryb', 'nastawa', 'nam_tryb=1'), (1, 1, 'n_nam_sekcja', 'nastawa', 'nam_sekcja=0.5'), (2, 1, 'n_sr_tryb', 'nastawa', 'sr_tryb=0.5'),
+                 (2, 1, 'n_jon_dod', 'nastawa', 'jon_dod=1'), (3, 1, 'ster', 'ster', '0;0.05'), (150, 1, 'n_prom_l', 'nastawa', 'prom_l=1'), (150, 1, 'n_prom_p', 'nastawa', 'prom_p=1'),
+                 (150, 1, 'n_prom_cel', 'nastawa', 'prom_cel=1'), (200, 1, 'n_rak_pusk', 'nastawa', 'rak_pusk=1'), (320, 1, 'n_sr_tryb', 'nastawa', 'sr_tryb=1'),
+                 (320, 1, 'n_sr_hz', 'nastawa', 'sr_hz=1'), (330, 1, 'wzm_srednie', 'wzmocnij', None), (340, 1, 'n_rak_w2', 'nastawa', 'rak_w2=0'),
+                 (400, 1, 'n_rak_pusk', 'nastawa', 'rak_pusk=1'), (450, 1, 'n_rak_glow', 'nastawa', 'rak_glow=1'), (460, 1, 'n_rak_pusk', 'nastawa', 'rak_pusk=1'),
+                 (480, 1, 'n_prom_cel', 'nastawa', 'prom_cel=0'), (500, 1, 'wzm_promien', 'wzmocnij', None), (560, 1, 'n_sr_dol', 'nastawa', 'sr_dol=0'),
+                 (600, 1, 'n_prom_ciag', 'nastawa', 'prom_ciag=0'), (600, 1, 'n_prom_p', 'nastawa', 'prom_p=0')]
     przebiegi = [przebieg('walako_klucze', 5, True, 200), przebieg('walako_klucze', 9, False, 300), przebieg('walako_atak', 3, True, 420),
                  przebieg('walako_atak', 3, True, 420, NASTAWY_TEST), przebieg('walako_atak', 3, True, 420, OGIEN_TEST),
                  przebieg('walako_atak', 3, True, 420, RUCH_TEST), przebieg('walako_atak', 3, True, 420, SENSORY_TEST),
                  przebieg('walako_klucze', 5, True, 300, MYSL_GRAW_TEST), przebieg('walako_atak', 3, True, 420, MYSL_GRAW_TEST),
-                 przebieg('walako_atak', 3, True, 420, ALARM_TEST)]
+                 przebieg('walako_atak', 3, True, 420, ALARM_TEST), przebieg('walako_atak', 3, True, 1200, NAMIAR_TEST),
+                 przebieg('walako_atak', 3, True, 700, BRON_TEST)]
     for pb in przebiegi:
         zs = [[round(x, 2) if isinstance(x, float) else x for x in z] for z in pb['zasilanie']]
         print(f"  przebieg {pb['kod']}/{pb['ziarno']}/auto={pb['auto']}{' + nastawy' if pb['rozkazy'] else ''}: zasilanie {zs}")

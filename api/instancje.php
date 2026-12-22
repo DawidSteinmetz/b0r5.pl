@@ -8,7 +8,7 @@
 //   ?a=instancje           GET  — lista światów, bieżący świat i jego zegar
 //   ?a=instancja_wybierz   POST {kod} — przełącza świat (kod pusty = gra właściwa)
 //   ?a=mg_zegar / zegar_ustaw POST {tempo?, wstrzymany?, dogania?, zarzadca?} — MG: tempo, pauza, zarządca czasu;
-//                          zarządca czasu (gracz wyznaczony przez MG): tylko x60 / x3600 i pauza
+//                          zarządca czasu (gracz wyznaczony przez MG): tylko x30 / x60 / x3600 / x86400 i pauza
 
 declare(strict_types=1);
 
@@ -33,7 +33,7 @@ function instancja_info(): array
 }
 
 // Zarządca czasu (gracz wyznaczony przez MG) przełącza tylko między tymi tempami i pauzuje; MG — dowolnie.
-const ZEGAR_TEMPA_ZARZADCY = [60, 3600];
+const ZEGAR_TEMPA_ZARZADCY = [30, 60, 3600, 86400]; // pół minuty (domyślne, SQL 107), minuta, godzina i doba świata na sekundę
 
 function zegar_moge_sterowac(?array $u, ?array $z): bool
 {
@@ -64,14 +64,14 @@ function obsluz_instancje(string $akcja, bool $post): void
             if (!$post) blad('Zła metoda.', 405);
             $u = wymagaj_logowania();
             $z = zegar_swiata();
-            if (!$z) blad('Gra właściwa płynie z czasem realnym — zegar ma tylko instancja.');
+            if (!$z) blad('Tego zegara nie da się przestawić.');
             $mg = ($u['rola'] ?? '') === 'mg';
-            if (!zegar_moge_sterowac($u, $z)) blad('Tempem tego świata steruje MG albo wyznaczony przez niego gracz.', 403);
+            if (!zegar_moge_sterowac($u, $z)) blad('Tempem steruje centrala albo wyznaczony przez nią zarządca czasu.', 403);
             $w = wejscie();
             $tempo = array_key_exists('tempo', $w) ? (float) $w['tempo'] : $z['tempo'];
             if ($tempo <= 0 || $tempo > 100000) blad('Tempo musi być większe od zera (najwyżej 100 000).');
             if (!$mg && array_key_exists('tempo', $w) && !in_array((int) $tempo, ZEGAR_TEMPA_ZARZADCY, true)) {
-                blad('Zarządca czasu przełącza tempo tylko na x' . implode(' albo x', ZEGAR_TEMPA_ZARZADCY) . '.');
+                blad('Zarządca czasu przełącza tempo tylko na x' . implode(', x', ZEGAR_TEMPA_ZARZADCY) . '.');
             }
             $wstrzymany = array_key_exists('wstrzymany', $w) ? !empty($w['wstrzymany']) : $z['wstrzymany'];
             $dogania = $mg && array_key_exists('dogania', $w) ? !empty($w['dogania']) : $z['dogania'];

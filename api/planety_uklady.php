@@ -57,6 +57,7 @@ function uklad_utworz(array $g, bool $odkryty = true): void
         $kategoria = $jest->fetchColumn();
         if ($kategoria !== false) {
             if ($odkryty && $kategoria === PLANETA_NIEODKRYTA) {
+                widocznosc_zmieniona(); // api/widocznosc.php: pamięć ukrytych planet od nowa
                 $db->prepare('UPDATE mapa_planety SET nazwa=?, kategoria=? WHERE id=? AND kategoria=?')
                     ->execute([$nazwa, UKLAD_KATEGORIA, $id, PLANETA_NIEODKRYTA]);
                 ksiezyce_jako_ciala($id);                    // odkryty układ questa: księżyce z prawdziwą nazwą planety
@@ -77,6 +78,7 @@ function uklad_utworz(array $g, bool $odkryty = true): void
         $zagniezdzona = $db->inTransaction();
         if (!$zagniezdzona) $db->beginTransaction();
         try {
+            widocznosc_zmieniona(); // nowy układ (także nieodkryty): pamięć ukrytych planet od nowa
             $db->prepare('INSERT IGNORE INTO mapa_planety (id, nazwa, region, x, y, grawitacja, slonca, ksiezyce, doba, rok, srednica, kategoria)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $odkryty ? $nazwa : 'Nieodkryta ' . bin2hex(random_bytes(6)), $region, round((float) $g['x'], 1), round((float) $g['y'], 1),
                 round($p['srednica'] / 12742, 3), $g['towarzysz'] ? 2 : 1, $p['ksiezyce'], $p['doba'], $rok, $p['srednica'], $odkryty ? UKLAD_KATEGORIA : PLANETA_NIEODKRYTA]);

@@ -93,6 +93,9 @@ export function dwaKroki(pytanie, fn) {
   };
 }
 
+// Jednorazowy znacznik formularza: serwer wykona operację z tym samym znacznikiem tylko raz.
+export const jednorazowy = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 export function wyczysc(el) {
   while (el.firstChild) el.firstChild.remove();
   return el;

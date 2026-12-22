@@ -44,7 +44,7 @@ function s(tag, atr = {}, ...dzieci) {
 }
 
 // Geometria planu (jednostki skanu; pokój = 60 j.).
-const P = 60, GLEB = 70, KOR = 36, WINDA = 44;
+const P = 100, GLEB = 110, KOR = 44, WINDA = 44;
 const ZASIEG_TERMINALA = 18;
 // Podejścia w rozmowie (jak SLEDZTWO_PODEJSCIA_ROZMOWY w api/sledztwa.php): [klucz, napis, opis testu].
 const PODEJSCIA_R = [
@@ -90,7 +90,68 @@ export default {
     let zegar = null, zegarSkanu = null, licznik = null, koniec = false, maSprawe = false;
     // zamiar: co zrobić po dotarciu (np. podłączyć się do terminala); animacja trasy; raport przeszukania lokalu.
     let zamiar = null, animacja = null, koniecDrogi = 0, calaDroga = 1, raport = null;
+    let monitoring = null, monitoringT = 0, monitoringBlad = '';      // ostatnia analiza monitoringu (api: sledztwo_monitoring)
+    async function monitor(poziom = 0) {
+      clearTimeout(monitoringT);
+      try { monitoring = (await api('sledztwo_monitoring', poziom ? { poziom } : {})).analiza; }
+      catch (e) { monitoringBlad = e.message || String(e); }
+      if (zakladka === 'monitoring') rysujSzuflade();
+      rysujGore();
+      rysujDol();
+      if (monitoring?.trwa) monitoringT = setTimeout(() => monitor(), monitoring.pierwszy_za_s > 0 ? monitoring.pierwszy_za_s * 1000 + 300 : 5000);
+    }
     const panel = (tytul, ...dzieci) => h('div.panel', h('h2', tytul), ...dzieci);
+    // Figuranci (api: figuranci w skanie): imiona osób sprawy w tablecie oznaczone kolorem wg stosunku do poszukiwanego.
+    const KAT_FIG = {
+      // [kolor napisu, tło podkreślenia, opis]: każde imię na kolorowym tle, jak plakietka.
+      sprawa: ['#fff', '#d42a2a', 'sprawa: poszukiwany albo denat'], przychylny: ['#062', '#4fe08a', 'przychylny poszukiwanemu'],
+      niezalezny: ['#3a2a00', '#ffd84d', 'niezależny'], wrogi: ['#0b0b0b', '#c8c8c8', 'wrogi wobec poszukiwanego'],
+    };
+    let wzorFig = null, wzorFigZ = '';
+    function oznaczImiona(el) {
+      const znani = (d?.figuranci || []).filter((f) => f.znany && f.imie);
+      const klucz = znani.map((f) => f.id + f.kat).join(',');
+      if (!znani.length || !el) return;
+      if (klucz !== wzorFigZ) {
+        // Pełne imię i nazwisko przed samym imieniem; samo imię tylko od 3 liter.
+        const naz = [];
+        for (const f of znani) { naz.push([f.imie, f]); if (f.krotko && f.krotko.length >= 3 && f.krotko !== f.imie && znani.filter((g) => g.krotko === f.krotko).length === 1) naz.push([f.krotko, f]); }
+        naz.sort((a, b) => b[0].length - a[0].length);
+        const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        wzorFig = { re: new RegExp(`(^|[^\\p{L}])(${naz.map(([n]) => esc(n)).join('|')})(\\p{L}{0,3})(?![\\p{L}])`, 'gu'), mapa: new Map(naz) };
+        wzorFigZ = klucz;
+      }
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement?.closest('input,textarea,button,select,.fig')
+        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+      const wezly = [];
+      while (tw.nextNode()) if (wzorFig.re.test(tw.currentNode.nodeValue)) { wezly.push(tw.currentNode); wzorFig.re.lastIndex = 0; } else wzorFig.re.lastIndex = 0;
+      for (const n of wezly) {
+        const frag = document.createDocumentFragment();
+        let ost = 0;
+        const t = n.nodeValue;
+        t.replace(wzorFig.re, (m, przed, imie, kon, poz) => {   // kon: końcówka odmiany (Bella, Oczkinsa)
+          const f = wzorFig.mapa.get(imie);
+          const [kol, tlo] = KAT_FIG[f.kat] || KAT_FIG.niezalezny;
+          frag.append(t.slice(ost, poz + przed.length),
+            h('span.fig', { style: `color:${kol};background:${tlo};font-weight:700;padding:0 2px;border-radius:2px`, title: `${f.imie} · ${f.rola}` }, imie + kon));
+          ost = poz + m.length;
+          return m;
+        });
+        frag.append(t.slice(ost));
+        n.replaceWith(frag);
+      }
+    }
+    function panelFigurantow() {
+      const fig = d?.figuranci || [];
+      if (!fig.length) return null;
+      const znani = fig.filter((f) => f.znany), obcy = fig.filter((f) => !f.znany);
+      return panel('FIGURANCI',
+        h('div.maly-tekst', { style: 'display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:6px' }, Object.values(KAT_FIG).map(([kol, tlo, opis]) =>
+          h('span', h('span', { style: `display:inline-block;width:10px;height:10px;margin-right:4px;background:${tlo};border:1px solid ${tlo}` }), opis))),
+        znani.map((f) => h('div', { style: 'margin:3px 0' }, h('span.fig', { style: `color:${KAT_FIG[f.kat]?.[0]};background:${KAT_FIG[f.kat]?.[1]};font-weight:700;padding:0 2px` }, f.imie),
+          h('span.slaby', ` · ${f.rola}`))),
+        obcy.length ? h('p.maly-tekst', { style: 'margin-top:6px;opacity:.8' }, `Jeszcze ${obcy.length} ${obcy.length === 1 ? 'osoba' : obcy.length < 5 ? 'osoby' : 'osób'} bez imienia. Kamera i rozmowy opisują je z wyglądu, np. „${obcy[0].opis}”.`) : null);
+    }
     const blad = (e) => h('div.komunikat.blad', e.message || String(e));
     const ok = (t) => h('div.komunikat.ok', t);
     const wiersz = (etykieta, wartosc) => h('tr', h('td.slaby', etykieta), h('td', wartosc ?? '—'));
@@ -345,7 +406,7 @@ export default {
       const { plan } = d;
       const liczba = (n) => (n ? ` (${n})` : '');
       const zakl = [...(rozmowa ? [['rozmowa', 'Rozmowa']] : []), ['notatnik', 'Notatnik' + liczba(d.tropy_ile)], ['teczka', 'Teczka'],
-        ['mapa', 'Mapa'], ['dziennik', 'Dziennik']];
+        ['monitoring', monitoring?.trwa ? `Monitoring ${Math.round(monitoring.postep * 100)}%` : 'Monitoring'], ['mapa', 'Mapa'], ['dziennik', 'Dziennik']];
       ustawTekst(pasekTytul, `${plan.budynek} · poziom ${plan.poziom}`);
       wyczysc(pasekZakladki).append(...zakl.map(([k, n]) =>
         przycisk(n, () => otworz(k), zakladka === k ? '.maly' : '.drugi.maly', { style: 'white-space:nowrap;flex:none' })));
@@ -425,6 +486,8 @@ export default {
       const akcje = [];
       if (wLokalu) akcje.push(przycisk('Przeszukaj', przeszukaj, '.maly', { title: 'Droid przeszukuje lokal (Percepcja).' }));
       if (stoi) akcje.push(przycisk('Podsłuchaj', nasluch, '.drugi.maly', { title: 'Droid łowi strzępy rozmów obecnych tu ludzi. Raz na 10 minut w jednym miejscu.' }));
+      akcje.push(przycisk(monitoring?.trwa ? `Monitoring ${Math.round(monitoring.postep * 100)}%` : 'Monitoring', () => { zakladka = 'monitoring'; rysujSzuflade(); rysujGore(); monitor(); }, '.drugi.maly',
+        { title: 'Analiza nagrań monitoringu całego obiektu (zgoda lokalnych władz z urzędu).' }));
       const przedm = (d.przedmioty || []).length;
       if (wLokalu && przedm) akcje.push(przycisk(`Przedmioty (${przedm})`, () => otworz('lokal'), '.drugi.maly'));
       const strzezone = stoi && plan.pokoje.some((p) => p.dostep === 'straz' && !p.zamkniete && Math.abs(p.x + (p.szer || 1) * P / 2 - droid.x) <= d.zasieg);
@@ -457,6 +520,22 @@ export default {
         }) : null);
     }
 
+    // Monitoring: zdalny wgląd w nagrania całego obiektu na mocy zgody lokalnych władz (bez konsoli i bez wchodzenia za drzwi z nakazem).
+    function zakladkaMonitoring() {
+      if (!monitoring && !monitoringT) { monitoringT = 1; monitor(); }
+      return panel('MONITORING OBIEKTU', h('p.maly-tekst', 'DT-4 łączy się zdalnie z siecią kamer całego obiektu: biuro ma z urzędu zgodę lokalnych władz, więc nie trzeba szukać konsoli ani wchodzić za drzwi z nakazem. Im dłuższa analiza, tym więcej faktów, także występków ludzi.'),
+        monitoringBlad ? h('div.komunikat.blad', monitoringBlad) : null,
+          h('div', { style: 'margin-top:8px' },
+            monitoring?.trwa ? null : h('div.npcR-rzad', h('span', { style: 'opacity:.75;font-size:12px' }, 'Analiza monitoringu:'),
+              [[1, 'Powierzchowna · 1 min'], [2, 'Średnia · 3 min'], [3, 'Dokładna · 5 min']].map(([p, n]) => przycisk(n, () => { monitoringBlad = ''; monitor(p); }, '.drugi.maly',
+                { title: 'DT-4 przegląda nagrania całego obiektu (ma zgodę lokalnych władz). Im dłużej, tym więcej faktów, także występki ludzi.' }))),
+            monitoring ? h('div.komunikat.ok', { style: 'margin-top:6px' },
+              h('b', `MONITORING · ANALIZA ${monitoring.nazwa.toUpperCase()} › `),
+              monitoring.trwa ? `${Math.round(monitoring.postep * 100)}% · zostało ${czas(monitoring.zostalo_s)}. ` : 'Zakończona. ',
+              monitoring.pierwszy_za_s > 0 ? 'Pierwszy raport za chwilę…' : `Wyłapane: ${monitoring.raport.length} z możliwych dla tej analizy (w notatniku).`,
+              monitoring.raport.map((x) => h('div', { style: `margin-top:3px${x.wystepek ? ';color:#ff9a8a' : ''}` }, (x.wystepek ? '⚠ ' : '· ') + x.tresc)),
+              monitoring.raport.some((x) => x.wystepek) ? h('div', { style: 'margin-top:4px;opacity:.8' }, '⚠ = występek: w rozmowie z tą osobą wybierz ten trop i „Szantaż”.') : null) : null));
+    }
     function zakladkaLokal() {
       const { droid, plan, kontakty, przedmioty = [] } = d;
       const wLokalu = droid.stan !== 'w_drodze' && droid.pokoj !== 'korytarz';
@@ -464,7 +543,7 @@ export default {
       const term = droid.stan === 'w_drodze' ? null : wLokalu ? lok?.terminal : plan.terminal_korytarz;
       return h('div',
         panel(wLokalu ? `LOKAL ${droid.pokoj} · ${lok?.rodzaj || ''}` : droid.stan === 'w_drodze' ? 'W DRODZE' : 'KORYTARZ',
-          !d.przedmioty_dostepne ? h('p.maly-tekst', 'Przedmioty niedostępne (brak migracji 087).') : null,
+          !d.przedmioty_dostepne ? h('p.maly-tekst', 'Przedmioty są niedostępne (kod 087).') : null,
           wLokalu && przedmioty.length ? h('div', przedmioty.map((p) => h('div', { style: 'margin:8px 0;padding:6px 8px;border:1px solid var(--linia)' },
             h('div', h('b', p.nazwa), h('span.slaby', ` · ${RODZAJ_P[p.rodzaj] || p.rodzaj}${Number(p.zabezpieczenie) && !Number(p.odblokowany) ? ' · zabezpieczony' : ''}`)),
             h('div.maly-tekst', p.opis),
@@ -523,11 +602,11 @@ export default {
         (moje?.archiwum || []).length ? panel('ARCHIWUM', h('table.tabela', h('tr', h('th', '#'), h('th', 'Sprawa'), h('th', 'Stan'), h('th', 'Ocena')),
           moje.archiwum.map((a) => h('tr', h('td', a.id), h('td', a.tytul || a.zgloszenie), h('td', STAN[a.stan] || a.stan),
             h('td', a.ocena !== null && a.ocena !== undefined ? `${a.ocena}/100` : '—'))))) : null,
-        x ? panel('PORZUCENIE', h('p.maly-tekst', 'Porzucona sprawa trafia do MG, a ten rodzaj sprawy zostaje zajęty. Możesz od razu przyjąć nową. '
-          + 'Powrót do porzuconej — po uzasadnieniu i decyzji MG.'),
+        x ? panel('PORZUCENIE', h('p.maly-tekst', 'Porzucona sprawa wraca do przełożonych, a ten rodzaj sprawy zostaje zajęty. Możesz od razu przyjąć nową. '
+          + 'Powrót do porzuconej — po uzasadnieniu i za ich zgodą.'),
         przycisk('Porzuć sprawę', async () => {
-          if (!window.confirm(`Porzucić sprawę #${x.id}? Tego nie da się cofnąć bez decyzji MG.`)) return;
-          const uzasadnienie = window.prompt('Powód porzucenia (opcjonalnie, dla MG):', '') ?? '';
+          if (!window.confirm(`Porzucić sprawę #${x.id}? Tego nie da się cofnąć bez zgody przełożonych.`)) return;
+          const uzasadnienie = window.prompt('Powód porzucenia (opcjonalnie, dla przełożonych):', '') ?? '';
           try {
             await api('sledztwo_porzuc', { uzasadnienie });
             zakladka = 'skan'; rozmowa = null; wyczysc(rozmowaBox);
@@ -627,7 +706,11 @@ export default {
       } else {
         tresc = formularzRozwiazania(f, tropy);
       }
+      const scr = szuflada.scrollTop;
       wyczysc(notatnikBox).append(panel('NOTATNIK DETEKTYWA', ms ? h('p.maly-tekst', miejsceSprawy(ms)) : null, gora, tresc));
+      if (widokN === 'tropy') notatnikBox.prepend(panelFigurantow() || '');
+      oznaczImiona(notatnikBox);
+      szuflada.scrollTop = scr;
     }
 
     function formularzRozwiazania(f, tropy) {
@@ -722,7 +805,8 @@ export default {
       if (zakladka === 'winda' && !wWindzie() && !zamiar?.winda) { zakladka = 'skan'; szuflada.hidden = true; return; }
       const tresc = { lokal: zakladkaLokal, rozmowa: () => rozmowaBox, dziennik: zakladkaDziennik, notatnik: zakladkaNotatnik,
         // Teczka: odprawa, ekwipunek (z teczką od biura), wstęp i nakazy, akta sprawy.
-        teczka: () => h('div', panel('ODPRAWA', przycisk('Posłuchaj odprawy jeszcze raz', () => pokazOdprawe(true), '.drugi.maly')),
+        monitoring: zakladkaMonitoring,
+        teczka: () => h('div', panel('ODPRAWA', przycisk('Posłuchaj odprawy jeszcze raz', () => pokazOdprawe(true), '.drugi.maly')), panelFigurantow(),
           zakladkaEkwipunek(), wstep(), zakladkaAkta()),
         mapa: () => h('div', formularzCelu(), zakladkaRejon()),
         winda: () => {
@@ -736,7 +820,12 @@ export default {
           return panel('WINDA', h('p.maly-tekst', d.droid.stan === 'w_drodze' && d.droid.cel && d.droid.cel.poziom === d.plan.poziom && d.droid.trasa?.pietro === 'cel'
             ? 'Droid wysiadł z windy i idzie do celu…' : 'Droid idzie do windy…'));
         } }[zakladka];
+      // Ta sama zakładka: widok zostaje tam, gdzie był (nowe wpisy nie przerzucają na górę ani na dół).
+      const przewin = szuflada.dataset.zakladka === zakladka ? szuflada.scrollTop : 0;
       wyczysc(szuflada).append(zamknij, tresc ? tresc() : null);
+      oznaczImiona(szuflada);
+      szuflada.dataset.zakladka = zakladka;
+      szuflada.scrollTop = przewin;
     }
 
     function rysujWszystko() {
@@ -808,8 +897,14 @@ export default {
 
     // ---------- rozmowa: zapis tekstowy pisany na żywo, polecenia operatora ----------
 
+    // Okno rozmowy w wyglądzie wypraw (css/rozmowa.css, wspólne z wyprawami i Desantem).
+    if (!document.querySelector('link[data-npc-rozmowa]')) {
+      const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('../../css/rozmowa.css', import.meta.url).href });
+      l.setAttribute('data-npc-rozmowa', '');
+      document.head.append(l);
+    }
     const rozmowaBox = h('div');
-    const listaR = h('div', { style: 'margin:8px 0' });
+    const listaR = h('div.npcR-zapis');
     let rozmowa = null, pisze = false, zaplanowany = null, kolejka = Promise.resolve();
     const wypisane = new Set();
     const KTO_R = { droid: 'DT-4', operator: 'Operator', system: '' };
@@ -823,7 +918,7 @@ export default {
     function analizaEl(a) {
       const linia = (etykieta, tresc) => h('div', { style: 'margin:1px 0' }, h('span.slaby', `${etykieta}: `), tresc);
       const szczera = a.szczerosc && a.szczerosc !== 'nie da się ocenić';
-      return h('div', { style: 'margin:2px 0 10px 14px;padding:4px 8px;border-left:2px solid var(--akcent);font-size:12.5px;opacity:.9' },
+      return h('div.npcR-analiza', { style: 'margin:2px 0 10px 14px;padding:4px 8px;border-left:2px solid var(--akcent);font-size:12.5px;opacity:.9' },
         h('div', h('b', `${d?.oznaczenie || 'DT-4'} › `), h('span', { style: `color:${POSTAWA[a.postawa] || 'currentColor'}` }, a.postawa),
           a.sens?.length ? ` — ${a.sens.join(', ')}.` : ''),
         a.ustalenia?.length ? linia('Do notatnika', a.ustalenia.join('; ')) : null,
@@ -854,7 +949,7 @@ export default {
       }
       const kto = wp.kto === 'npc' ? (rozmowa?.kod || 'Rozmówca') : KTO_R[wp.kto];
       const tekst = h('span', { style: 'white-space:pre-wrap' });
-      const el = h('div', { style: `margin:6px 0;${wp.kto === 'system' ? (wp.tresc.startsWith('Test:') ? `font-weight:bold;color:var(${wp.tresc.includes(' UDANY') && !wp.tresc.includes('NIEUDANY') ? '--ok' : '--zly'})` : 'opacity:.6;font-style:italic') : ''}${wp.kto === 'operator' ? 'color:var(--akcent-2)' : ''}` },
+      const el = h(`div.npcR-wp.k-${wp.kto}`, { style: `margin:6px 0;${wp.kto === 'system' ? (wp.tresc.startsWith('Test:') ? `font-weight:bold;color:var(${wp.tresc.includes(' UDANY') && !wp.tresc.includes('NIEUDANY') ? '--ok' : '--zly'})` : 'opacity:.6;font-style:italic') : ''}${wp.kto === 'operator' ? 'color:var(--akcent-2)' : ''}` },
         kto ? h('b', `${kto} › `) : null, tekst);
       listaR.append(el);
       przewinNaDol();
@@ -899,10 +994,10 @@ export default {
       pole.value = szkic;
       pole.oninput = () => { szkic = pole.value; };
       const wyslij = (podejscie = '') => { const v = pole.value.trim(); if (v || podejscie) { szkic = ''; tura(v, podejscie); } };
-      const zadaj = przycisk('Wyślij polecenie', () => wyslij(), '.maly', { disabled: zakonczona || pisze });
+      const zadaj = przycisk('Wyślij polecenie', () => wyslij(), '.glowny', { disabled: zakonczona || pisze });
       pole.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); wyslij(); } };
       // Podejścia: test EotE droida przeciw rozmówcy; wynik wpływa na odpowiedź i jego dalszą chęć do rozmowy.
-      const podejscia = h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0' },
+      const podejscia = h('div.npcR-podejscia',
         PODEJSCIA_R.map(([k, n, opis]) => przycisk(n, () => wyslij(k), '.drugi.maly', { disabled: zakonczona || pisze, title: opis })));
       // Konfrontacja: droid przedstawia trop z notatnika (Intelekt + Czujność przeciw Woli i Opanowaniu; wiarygodny trop ułatwia).
       if (!notatnik && !zakonczona) api('sledztwo_notatnik').then((r) => { if (r?.tropy) { notatnik = r; rysujSterowanieRozmowy(); } }).catch(() => {});
@@ -911,10 +1006,13 @@ export default {
         h('option', { value: '' }, tropyK.length ? '— trop do konfrontacji —' : 'Brak tropów w notatniku'),
         tropyK.map((x) => h('option', { value: x.id, selected: wybranyTrop === x.id }, `${x.oznaczenie === 'wazny' ? '★ ' : ''}${x.tresc.slice(0, 90)}`)));
       wyborTropu.onchange = () => { wybranyTrop = Number(wyborTropu.value) || 0; };
-      const konfrontacja = h('div', { style: 'display:flex;gap:6px;align-items:center;margin:4px 0' }, wyborTropu,
+      const konfrontacja = h('div.npcR-rzad', wyborTropu,
         przycisk('Konfrontacja', () => { if (!wybranyTrop) { bladR = 'Wybierz trop z notatnika do konfrontacji.'; rysujSterowanieRozmowy(); return; }
           const v = pole.value.trim(); szkic = ''; tura(v, 'konfrontacja', wybranyTrop); }, '.drugi.maly',
-          { disabled: zakonczona || pisze || !tropyK.length, title: 'Droid przedstawia ustalenie z notatnika i żąda wyjaśnień (test Intelekt + Czujność).' }));
+          { disabled: zakonczona || pisze || !tropyK.length, title: 'Droid przedstawia ustalenie z notatnika i żąda wyjaśnień.' }),
+        przycisk('Szantaż', () => { if (!wybranyTrop) { bladR = 'Wybierz z notatnika występek tej osoby z analizy monitoringu.'; rysujSterowanieRozmowy(); return; }
+          const v = pole.value.trim(); szkic = ''; tura(v, 'szantaz', wybranyTrop); }, '.drugi.maly',
+          { disabled: zakonczona || pisze || !tropyK.some((x) => x.temat === 'wystepek'), title: 'Nagranie występku tej osoby z monitoringu: łamie się i mówi wszystko, co wie.' }));
       const status = pisze ? 'DT-4 nadaje… czekam na odpowiedź rozmówcy.'
         : rozmowa.stan === 'podejscie' ? `DT-4 podchodzi do rozmówcy (2–3 m)${rozmowa.gotowa_za_s ? ` · ok. ${czas(rozmowa.gotowa_za_s)}` : ''}…`
           : zakonczona ? 'Rozmowa zakończona.' : 'Rozmowa trwa. Wpisz polecenie albo pozwól droidowi pytać samemu.';
@@ -925,19 +1023,20 @@ export default {
         procedura = wyborProcedury.value;
         try { localStorage.setItem('dt4-procedura', procedura); } catch (e) { /* bez pamięci przeglądarki */ }
       };
-      wyczysc(rozmowaBox).append(panel(`ROZMOWA · ${rozmowa.rozmowca} · ${lokalTxt(rozmowa.pokoj)}`,
+      wyczysc(rozmowaBox).append(h('div.npcR', h('header', h('b', rozmowa.rozmowca), h('span', `rozmowa · ${lokalTxt(rozmowa.pokoj)}`)),
         listaR,
-        h('p.maly-tekst', status),
+        h('p.npcR-opis', status),
         zakonczona ? null : h('div', { style: 'margin:0 0 6px' }, wyborProcedury),
         bladR && !zakonczona ? h('div.komunikat.blad', { style: 'margin:0 0 6px' }, bladR) : null,
         zakonczona ? przycisk('Zamknij zapis', () => pokazRozmowe(null))
-          : h('div', pole, h('div.maly-tekst', { style: 'margin-top:6px' }, 'Podejście (test; dołącza się do polecenia z pola, jeśli jest):'), podejscia, konfrontacja,
-            h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center' }, zadaj,
+          : h('div', pole, h('div.npcR-opis', { style: 'margin-top:6px' }, 'Podejście (dołącza się do polecenia z pola, jeśli jest):'), podejscia, konfrontacja,
+            h('div.npcR-rzad', { style: 'margin-top:6px' }, zadaj,
             przycisk('Dalej (droid pyta sam)', () => tura(''), '.drugi.maly', { disabled: pisze }),
             przycisk('Zakończ', async () => {
               try { await api('sledztwo_rozmowa_koniec', { rozmowa_id: rozmowa.id }); await odswiezRozmowe(); skanuj(); }
               catch (e) { pokaz(blad(e)); }
-            }, '.drugi.maly', { disabled: pisze })))));
+            }, '.konczy', { disabled: pisze })))));
+      oznaczImiona(rozmowaBox);
       if (!zakonczona && !pisze && zakladka === 'rozmowa' && naDole()) setTimeout(() => pole.focus({ preventScroll: true }), 0);
     }
 

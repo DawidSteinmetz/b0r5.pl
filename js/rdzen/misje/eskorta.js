@@ -7,7 +7,7 @@ globalThis.ESKORTA = (() => {
   const SZYK = [[-1.2, -2.6], [-1.2, 2.6], [-3.6, 0.3]], ZAPAS = [[2.4, -2.8], [2.6, 2.6], [-3.4, 0.4]];      // [przód, prawo] w m: w marszu klin za oficerem, na postoju trójkąt wokół
   let K = null, ludzie = new Map();                        // osoba z załogi → { x, y, kat, krok, v, … }
   const start = (kontekst) => { K = kontekst; };
-  const szturmowiec = (z) => z.wyglad?.gora === 'szturmowiec' || z.wyglad?.caly === 'szturmowiec';
+  const szturmowiec = (z) => z.wyglad?.gora === 'szturmowiec' || z.wyglad?.caly === 'szturmowiec' || z.wyglad?.caly?.startsWith('elita_');
   const klucz = (z) => z.id || z;
   const zostaja = new Set();                               // kto pilnuje statku (wybór w oknie załogi)
   const sklad = () => (K.mojaEskorta?.() ?? K.stan.zaloga.filter((z) => !zostaja.has(klucz(z)))).filter(szturmowiec).slice(0, ILU);      // na wyprawie: przydział dowódcy albo kuriera

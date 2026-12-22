@@ -65,7 +65,7 @@ function patrol_w_ruchu(array $ids): bool
 
 function patrol_powiadom(string $login, string $rodzaj, string $tytul, string $tresc, ?int $obiekt = null): void
 {
-    if (!tabela_sql_dostepna('powiadomienia') || $login === '' || str_ends_with($login, '(NPC)')) return;
+    if (!tabela_sql_dostepna('powiadomienia') || $login === '' || str_ends_with($login, '(oficer)')) return;
     polaczenie_bazy()->prepare('INSERT INTO powiadomienia (konto_login, rodzaj, tytul, tresc, obiekt_id, utworzono_utc) VALUES (?,?,?,?,?,?)')
         ->execute([$login, $rodzaj, mb_substr($tytul, 0, 200), $tresc, $obiekt, czas_utc(czas_teraz())]);
 }
@@ -185,7 +185,7 @@ function patrol_alarm(array $ids, string $poziom, string $powod, ?array $kontakt
 // Wydaje rozkaz odcinka (skok albo lot podświetlny) w imieniu kapitana.
 function patrol_wydaj(array $p, array $pk, array $ids): array
 {
-    $w = ['flota_id' => (int) $p['flota_id'], 'jednostki' => $ids, 'x' => (float) $pk['x'], 'y' => (float) $pk['y']];
+    $w = ['flota_id' => (int) $p['flota_id'], 'jednostki' => $ids, 'x' => (float) $pk['x'], 'y' => (float) $pk['y'], 'dolec' => 1];   // dolec: w studni doleć i skocz (tylko skok)
     if ($pk['kx'] !== null) { $w['kx'] = (float) $pk['kx']; $w['ky'] = (float) $pk['ky']; }
     return patrol_jako((string) $p['kapitan_login'], function (array $u) use ($w, $pk) {
         [, $odbiorcy] = floty_odbiorcy((string) $u['login'], $w);
@@ -451,7 +451,7 @@ function obsluz_patrol(string $akcja, bool $post): void
             if (!$ids) blad('Wskaż okręt.');
             if (($u['rola'] ?? '') !== 'mg') {
                 $moje = array_flip(array_map(fn($r) => (int) $r['obiekt_id'], floty_moje_jednostki((string) $u['login'])));
-                foreach ($ids as $id) if (!isset($moje[$id])) blad('Alarm odwołuje kapitan okrętu albo MG.', 403);
+                foreach ($ids as $id) if (!isset($moje[$id])) blad('Alarm odwołuje kapitan okrętu albo dowództwo.', 403);
             }
             $db->prepare('DELETE FROM okrety_alarmy WHERE obiekt_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')')->execute($ids);
             odpowiedz(['ok' => true] + patrol_mapa($u));

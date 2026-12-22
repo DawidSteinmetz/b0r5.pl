@@ -168,17 +168,21 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
         'epoka' => ASTRO_EPOKA,
     ];
     if (!$ksiezyce) {
-        // Księżyce wygenerowane z liczby na mapie (do 6 na widoku): orbity 15–60 promieni planety.
+        // Księżyce wygenerowane z liczby na mapie (do 6 na widoku): orbity 40–150 promieni planety (Księżyc Ziemi: 60), migracja 138.
         $ile = min(6, max(0, (int) ($mapa['ksiezyce'] ?? 0)));
         $rzymskie = ['I', 'II', 'III', 'IV', 'V', 'VI'];
         for ($i = 0; $i < $ile; $i++) {
-            $promien = $srednica / 2 * (15 + $i * 9 + $h(10 + $i, 6));
+            $promien = $srednica / 2 * (40 + $i * 20 + $h(10 + $i, 10));
             $ksiezyce[] = ['nazwa' => $nazwa . ' ' . $rzymskie[$i], 'promien_km' => $promien,
                 // Kepler przy gęstości jak Ziemia: okres ∝ (r/R)^1,5, skalowany do Księżyca.
                 'okres_dni' => max(0.2, round(27.32 * pow($promien / 384400, 1.5) * pow(12742 / $srednica, 1.5), 3)),
                 'faza' => (float) $h(20 + $i, 360), 'srednica_km' => null];
         }
     }
+    // Średnica księżyca bez wpisu: z nazwy (ksiezyc_srednica) — mapa, okno i Desant rysują wtedy ten sam, mały księżyc,
+    // zamiast przyjmować 3000 km każdy.
+    foreach ($ksiezyce as &$k) if (empty($k['srednica_km'])) $k['srednica_km'] = ksiezyc_srednica((string) $k['nazwa'], (float) $srednica);
+    unset($k);
     $cykl['ksiezyce'] = $ksiezyce;
     // Słońca układu: główna gwiazda (nadpis MG albo losowanie z nazwy) i towarzysze (do 3 słońc).
     $ile = max(1, min(3, (int) ($mapa['slonca'] ?? 1)));
@@ -235,10 +239,10 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
 // księżyce planet z map — kolejne id poniżej UKLAD_ID_OD. Wyższe id niż planeta: na współrzędnych układu wygrywa planeta.
 const KSIEZYC_SZUM_ID_OD = 2000000000;
 
-// Średnica księżyca bez wpisu MG: z nazwy, najwyżej 0,3 średnicy planety (to samo liczy migracja 132).
+// Średnica księżyca bez wpisu MG: z nazwy, 300–2000 km, najwyżej 0,12 średnicy planety (to samo liczy migracja 138).
 function ksiezyc_srednica(string $nazwa, float $srednicaPlanety): float
 {
-    return round(min(0.3 * $srednicaPlanety, 600 + astro_hash($nazwa, 40) % 3400));
+    return round(min(0.12 * $srednicaPlanety, 300 + astro_hash($nazwa, 40) % 1700));
 }
 
 // Księżyce planety jako osobne ciała, jak Nar Shaddaa (migracja 132): wiersz mapa_planety we współrzędnych planety,

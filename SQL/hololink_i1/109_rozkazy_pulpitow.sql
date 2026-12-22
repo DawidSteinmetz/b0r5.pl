@@ -1,0 +1,48 @@
+-- 109 · Rozkazy pulpitów okrętu w tabeli profili (źródło: api/migracje/069_mostek_dane.sql).
+-- Gdzie: hololink i hololink_i1. Wykonać po wgraniu plików. Ponowne wykonanie bezpieczne.
+-- Baza z migracją 069 sprzed dopisania rozkazów konsol odrzucała suwaki pulpitów („nieznany rozkaz nastawa”).
+-- Serwer ma już te profile wbudowane; ten plik tylko wyrównuje tabelę.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+INSERT INTO rozkazy_profile (kod, nazwa, grupa, przygotowanie_s, dzialanie_s, odnowienie_s, theta_mn, theta_wlasna_mn, predkosc_mn, ogien_wylaczony, ranga_min, ranga_skraca, opis) VALUES
+  ('prosto', 'prosto', 'kurs', 1, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('lagodnie_l', 'łagodnie w lewo', 'kurs', 1, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('lagodnie_p', 'łagodnie w prawo', 'kurs', 1, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('ostro_l', 'ostro w lewo', 'kurs', 2, NULL, 0, 1.1, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('ostro_p', 'ostro w prawo', 'kurs', 2, NULL, 0, 1.1, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('zygzak', 'zygzak', 'unik', 1, 12, 0, 1.3, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('beczka_l', 'beczka w lewo', 'unik', 2, 4, 4, 1.6, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('beczka_p', 'beczka w prawo', 'unik', 2, 4, 4, 1.6, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('burst', 'burst', 'unik', 1, 3, 12, 1.5, NULL, 2, 0, 'kadet', 1, NULL),
+  ('spirala', 'spirala asa', 'as', 2, 6, 12, 2, NULL, NULL, 0, 'as', 1, NULL),
+  ('skok_cieniowy', 'skok cieniowy', 'as', 3, 2, 24, 2.5, NULL, NULL, 0, 'as', 1, 'chwilowe zgubienie namiaru przez wroga'),
+  ('petla', 'pętla (zawrót górą)', 'zawrot', 3, 6, 0, NULL, NULL, NULL, 1, 'kadet', 1, 'odwrócenie kursu'),
+  ('split_s', 'split-S (zawrót dołem)', 'zawrot', 3, 6, 0, NULL, NULL, NULL, 1, 'kadet', 1, 'odwrócenie kursu'),
+  ('rozejscie_l', 'rozejście klucza w lewo', 'szyk', 2, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, 'trafienia obszarowe w klucz ×0,5'),
+  ('rozejscie_p', 'rozejście klucza w prawo', 'szyk', 2, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, 'trafienia obszarowe w klucz ×0,5'),
+  ('zwarcie', 'zwarcie szyku', 'szyk', 2, NULL, 0, NULL, 0.8, NULL, 0, 'kadet', 1, 'ogień skupiony na jednym celu'),
+  ('nurkowanie', 'atak z nurkowania', 'walka', 3, 4, 0, 1.2, 0.77, NULL, 0, 'kadet', 1, 'okno ognia; klucz bardziej odsłonięty'),
+  ('przelot', 'przelot przez cel', 'walka', 2, 3, 0, NULL, 0.67, NULL, 0, 'kadet', 1, 'okno ognia; wystawienie na obronę punktową celu'),
+  ('nozyce', 'nożyce (pojedynek)', 'walka', 2, 12, 0, NULL, NULL, NULL, 0, 'kadet', 1, 'celność obu stron zależy od rangi'),
+  ('ogon', 'ogon (trzymaj się celu)', 'walka', 2, NULL, 0, NULL, 0.83, NULL, 0, 'kadet', 1, 'celniej po 3 s utrzymania'),
+  ('eskorta', 'eskorta wskazanej jednostki', 'walka', 2, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, 'przejmuje część ostrzału chronionej jednostki'),
+  ('torpedy', 'torpedy protonowe', 'walka', 3, 4, 30, NULL, 0.8, NULL, 0, 'kadet', 1, 'okno ognia w okręt: energia ×8, Hz ×1,5 (X-wing, Y-wing, B-wing)'),
+  ('patrol', 'patrol', 'rozkaz_klucza', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('ochrona', 'ochrona okrętu', 'rozkaz_klucza', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('atak', 'atak', 'rozkaz_klucza', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('skan', 'skan z bliska', 'rozkaz_klucza', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('powrot', 'powrót do hangaru', 'rozkaz_klucza', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, NULL),
+  ('nalot', 'nalot na okręt', 'rozkaz_klucza', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, 'prosto na najbliższy okręt wroga, z pominięciem myśliwców'),
+  ('start', 'start z hangaru', 'rozkaz_klucza', 1, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 1, 'tylko gdy klucz gotowy (lampa niebieska)'),
+  ('przestrojenie_reczne', 'przestrojenie Hz ręcznie', 'okret', 12, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, NULL),
+  ('przestrojenie_preset', 'przestrojenie Hz z presetu', 'okret', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, NULL),
+  ('przestrojenie_auto', 'przestrojenie Hz automatyczne', 'okret', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, '2–4 s'),
+  ('wzmocnij', 'wzmocnij', 'okret', 3, 12, 24, NULL, NULL, NULL, 0, 'kadet', 0, '+1 stopień wydajności'),
+  ('synchronizuj', 'synchronizuj', 'okret', 12, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, NULL),
+  ('rownaj_reaktor', 'równaj z reaktorem', 'okret', 12, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, NULL),
+  ('wyrownaj', 'wyrównaj', 'okret', 12, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, 'bez kosztu mocy'),
+  ('przelacz', 'przełącz zasilanie', 'okret', 2, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, 'przerwa zasilania 1–3 s'),
+  ('salwa', 'salwa baterii', 'okret', 6, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, 'ładowanie; bolt leci 5 km/s'),
+  ('ster', 'ster i ciąg (kurs, prędkość)', 'okret', 3, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, 'konsola Silniki / Nawigacja: kurs zadany i prędkość zadana'),
+  ('nastawa', 'nastawa konsoli (suwak)', 'okret', 2, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, 'Osłony, Reaktory: suwak 0…1 (MECHANIKA 12)'),
+  ('cel_ognia', 'wskazanie celu baterii', 'okret', 2, NULL, 0, NULL, NULL, NULL, 0, 'kadet', 0, 'Kontrola ognia: baterie biorą wskazany okręt, gdy jest w łuku i zasięgu')
+ON DUPLICATE KEY UPDATE nazwa = VALUES(nazwa), grupa = VALUES(grupa), przygotowanie_s = VALUES(przygotowanie_s), dzialanie_s = VALUES(dzialanie_s), odnowienie_s = VALUES(odnowienie_s), theta_mn = VALUES(theta_mn), theta_wlasna_mn = VALUES(theta_wlasna_mn), predkosc_mn = VALUES(predkosc_mn), ogien_wylaczony = VALUES(ogien_wylaczony), ranga_min = VALUES(ranga_min), ranga_skraca = VALUES(ranga_skraca), opis = VALUES(opis);

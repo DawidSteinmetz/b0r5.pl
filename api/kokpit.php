@@ -761,7 +761,7 @@ function kokpit_nawi_rozkaz(array $u, array $o, array $e, bool $plan): array
     $id = (int) $o['id'];
     $t = czas_teraz();
     if ($e['rodzaj'] === 'skok') {
-        $r = floty_rozkaz((string) $u['login'], ['obiekt_id' => $id, 'cel_planeta' => (string) $e['nazwa'], 'wariant' => (string) ($e['wariant'] ?? 'bliska')] + ($plan ? ['plan' => 1] : []));
+        $r = floty_rozkaz((string) $u['login'], ['obiekt_id' => $id, 'cel_planeta' => (string) $e['nazwa'], 'wariant' => (string) ($e['wariant'] ?? 'bliska'), 'dolec' => 1] + ($plan ? ['plan' => 1] : []));   // w studni: doleć i skocz
         return ['eta' => (int) $r['eta'], 'wejscie' => (int) ($r['wejscie'] ?? 0), 'obliczenia_s' => (int) ($r['obliczenia_s'] ?? 0),
             'manewr_s' => (int) ($r['manewr_s'] ?? 0), 'tryb' => (string) ($r['tryb'] ?? ''), 'paliwo' => $r['jednostki'][0]['paliwo'] ?? null];
     }
@@ -920,7 +920,7 @@ function kokpit_maszynownia(array $u): array
         'planeta' => (string) ($o['planeta'] ?? '') ?: null, 'ladowisko' => !empty($o['ladowisko_id'])]];
     if (function_exists('wnetrze_w_sterowni') && !wnetrze_w_sterowni($u, $id)) return $w + ['odmowa' => 'Konsola działa w kokpicie. Przejdź do kokpitu.'];
     $p = function_exists('poklad_podzespoly') ? poklad_podzespoly($id) : null;
-    if (!$p) return $w + ['odmowa' => 'Ten statek nie ma profilu napędu (panel MG, zakładka Floty).'];
+    if (!$p) return $w + ['odmowa' => 'Ten statek nie ma profilu napędu.'];
     $q = polaczenie_bazy()->prepare('SELECT * FROM mapa_naped_jednostki WHERE obiekt_id = ?');
     $q->execute([$id]);
     $n = $q->fetch(PDO::FETCH_ASSOC) ?: [];

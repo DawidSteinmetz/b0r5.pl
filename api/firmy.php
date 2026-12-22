@@ -43,6 +43,40 @@ function katalog(): array
         'ustawienia' => $k['ustawienia'] ?? []];
 }
 
+// Planety katalogu z listą widoczna_dla (tylko one mogą być ukryte przez katalog) — dla filtra każdej odpowiedzi API.
+// Pełny katalog to ok. 8 zapytań SQL i odtworzenie dokumentu, a filtr potrzebuje z niego tylko tych kilku planet, więc
+// lista leży w pliku api/dane/pamiec_katalog_ograniczone_<świat>.json: kasowanym przy każdym zapisie katalogu (zmien,
+// także na końcu żądania — zapis w zewnętrznej transakcji), a i tak ważnym najwyżej KATALOG_OGRANICZONE_S (zmiany SQL ręczne).
+const KATALOG_OGRANICZONE_S = 600;
+function katalog_ograniczone_plik(): string
+{
+    return __DIR__ . '/dane/pamiec_katalog_ograniczone_' . preg_replace('/[^a-z0-9_]/i', '', instancja_kod() ?? 'gra') . '.json';
+}
+
+function katalog_ograniczone_zapomnij(): void
+{
+    @unlink(katalog_ograniczone_plik());
+    static $poKoncu = false;
+    if (!$poKoncu) { $poKoncu = true; register_shutdown_function(fn() => @unlink(katalog_ograniczone_plik())); }
+}
+
+function katalog_planety_ograniczone(): array
+{
+    static $w = null;
+    if ($w !== null) return $w;
+    $plik = katalog_ograniczone_plik();
+    $t = @filemtime($plik);
+    if ($t !== false && time() - $t < KATALOG_OGRANICZONE_S && is_array($z = json_decode((string) @file_get_contents($plik), true))) return $w = $z;
+    $w = [];
+    foreach (katalog()['planety'] as $p) {
+        if (empty($p['widoczna_dla'])) continue; // bez listy planeta katalogu jest jawna (katalog_planeta_widoczna)
+        $w[] = ['id' => (string) ($p['id'] ?? ''), 'nazwa' => (string) ($p['nazwa'] ?? ''), 'widoczna_dla' => (array) $p['widoczna_dla']];
+    }
+    $tmp = $plik . '.' . getmypid() . '.tmp';
+    if (@file_put_contents($tmp, json_encode($w, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $plik);
+    return $w;
+}
+
 // Dane planety z listą widoczna_dla są dostępne wskazanym loginom, MG i kontom, które ją znają (api/widocznosc.php).
 function katalog_dla_konta(array $k, ?array $u): array
 {
@@ -64,13 +98,17 @@ function katalog_dla_konta(array $k, ?array $u): array
 function odpowiedz_bez_ukrytych_planet($dane, ?array $u)
 {
     if (($u['rola'] ?? '') === 'mg') return $dane;
-    $pelny = katalog();
+    $ograniczone = katalog_planety_ograniczone();
+    pomiar('filtr_katalog');
     $ukryte = mapa_planety_ukryte_dla($u);
-    foreach ($pelny['planety'] as $p) {
+    pomiar('filtr_sql');
+    foreach ($ograniczone as $p) {
         if (!katalog_planeta_widoczna((array) $p, $u)) {
             $ukryte[] = ['id' => (string) ($p['id'] ?? ''), 'nazwa' => (string) ($p['nazwa'] ?? '')];
         }
     }
+    pomiar('filtr_lista'); // katalog i lista ukrytych planet (diagnostyka 21|12|16)
+    $GLOBALS['pomiar_liczniki']['ukrytych'] = count($ukryte);
     if (!$ukryte) return $dane;
     // Słowniki zamiast pętli po wszystkich ukrytych planetach przy każdym węźle odpowiedzi.
     $ids = [];      // id => true
@@ -86,8 +124,11 @@ function odpowiedz_bez_ukrytych_planet($dane, ?array $u)
     // z polską końcówką do 4 liter („Kuatów”, „Lothalu”) — cały wyraz zastępuje „ukryty sektor”. Dłuższe najpierw.
     $wzorzec = null;
     if ($male) {
-        $lista = array_keys($male);
-        usort($lista, fn($a, $b) => mb_strlen((string) $b) <=> mb_strlen((string) $a));
+        // Dłuższe najpierw: długość w bajtach wystarcza (nazwa będąca początkiem innej jest krótsza także w bajtach),
+        // a sortowanie bez mb_strlen w porównaniu jest wielokrotnie tańsze przy tysiącach nazw.
+        $lista = array_map('strval', array_keys($male));
+        $dl = array_map('strlen', $lista);
+        array_multisort($dl, SORT_DESC, SORT_NUMERIC, $lista);
         $dlugie = $krotkie = [];
         foreach ($lista as $n) {
             if (mb_strlen((string) $n) >= 4) $dlugie[] = preg_quote((string) $n, '/');
@@ -98,6 +139,7 @@ function odpowiedz_bez_ukrytych_planet($dane, ?array $u)
         if ($krotkie) $czesci[] = '(?:' . implode('|', $krotkie) . ')';
         $wzorzec = '/(?<![\p{L}\p{N}])(?:' . implode('|', $czesci) . ')(?![\p{L}\p{N}])/iu';
     }
+    pomiar('filtr_wzorzec');
     $oczysc = function ($wartosc) use (&$oczysc, $ids, $nazwy, $male, $wzorzec) {
         if (is_array($wartosc)) {
             if (isset($wartosc['planeta']) && is_scalar($wartosc['planeta'])) {
@@ -326,7 +368,7 @@ function firma_uzgodnij_spolki(): array
 {
     $k = wczytaj('katalog', []);
     $wszystko = wczytaj('firmy', firmy_puste());
-    $bank = wczytaj('bank', bank_pusty());
+    $konta = bank_konta();
     $spolki = $k['spolki'] ?? [];
     foreach ($wszystko['firmy'] as $f) {
         if (!in_array($f['profil'] ?? '', ['transport', 'wydobycie', 'produkcja', 'finanse'], true)) continue;
@@ -336,7 +378,7 @@ function firma_uzgodnij_spolki(): array
                 || gielda_klucz_nazwy($s['nazwa'] ?? '') === gielda_klucz_nazwy($f['nazwa'] ?? '')) { $jest = true; break; }
         }
         if ($jest) continue;
-        $saldo = (int) ($bank['konta']['f:' . $f['id']]['saldo'] ?? 0);
+        $saldo = $konta['f:' . $f['id']]['saldo'] ?? 0;
         $symbol = match ($f['nazwa']) {
             'Veltris Fuel Consortium' => 'VELT', 'Ordel Industrial Holdings' => 'ORDE', 'Deltara Processing Authority' => 'DELT',
             default => '',
@@ -441,18 +483,14 @@ function firma_uzgodnij_spolki(): array
     }
     foreach ($zapisaneFirmy as $f) {
         $uid = 'f:' . $f['id'];
-        if (isset($bank['konta'][$uid]) || isset($doZasilenia[$uid])) continue;
+        if (isset($konta[$uid]) || isset($doZasilenia[$uid])) continue;
         $kwota = in_array($f['profil'] ?? '', ['komorka', 'agencja'], true)
             ? 250000 : firma_kapital_skali($f['skala'] ?? 'mala');
         $doZasilenia[$uid] = ['nazwa' => $f['nazwa'], 'kwota' => $kwota];
     }
-    zmien('bank', function (&$b) use ($doZasilenia) {
-        foreach ($doZasilenia as $uid => $w) {
-            if (isset($b['konta'][$uid])) continue;
-            bank_konto($b, $uid);
-            bank_uznaj($b, $uid, (int) $w['kwota'], 'Kapitał założycielski', 'Rejestracja spółki ' . $w['nazwa'], [$uid => $w['nazwa']]);
-        }
-    }, bank_pusty());
+    if ($doZasilenia) bank_zmien(function (&$b) use ($doZasilenia) {
+        foreach ($doZasilenia as $uid => $w) bank_kapital($b, (string) $uid, (int) $w['kwota'], (string) $w['nazwa']);
+    });
     return $zapisaneFirmy;
 }
 
@@ -574,7 +612,7 @@ function transport_operacja(array &$firma, string $op, array $w, array $u, bool 
             $budynek = zmien('katalog', function (&$kat) use ($oid, $fid, $firma) {
                 foreach ($kat['oferty'] ?? [] as $i => $o) {
                     if ($o['id'] !== $oid) continue;
-                    $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, 'f:' . $fid, (int) $o['cena'], 'Pośrednik nieruchomości', 'Zakup: ' . $o['nazwa'], bank_wlasciciele() + ['f:' . $fid => $firma['nazwa']]), bank_pusty());
+                    $wynik = bank_zmien(fn(&$bank) => bank_obciaz($bank, 'f:' . $fid, (int) $o['cena'], 'Pośrednik nieruchomości', 'Zakup: ' . $o['nazwa'], bank_wlasciciele() + ['f:' . $fid => $firma['nazwa']], ['tryb' => 'zakup', 'rodzaj' => 'inwestycja']));
                     if ($wynik !== 'ok') blad('Na rachunku firmy brakuje środków (cena: ' . $o['cena'] . ' kr).');
                     array_splice($kat['oferty'], $i, 1);
                     return ['id' => id(), 'nazwa' => $o['nazwa'], 'typ' => $o['typ'] ?? '', 'planeta' => $o['planeta'] ?? '',
@@ -634,12 +672,14 @@ function transport_operacja(array &$firma, string $op, array $w, array $u, bool 
             if ($kwota <= 0) blad('Kwota musi być większa od zera.');
             $tytul = mb_substr(trim((string) ($w['tytul'] ?? '')), 0, 140);
             $klucz = 'f:' . $firma['id'];
-            $wynik = zmien('bank', fn(&$bank) => bank_przelej($bank, $klucz, $numer, $kwota, $tytul, bank_wlasciciele() + [$klucz => $firma['nazwa']]), bank_pusty());
+            $wynik = bank_zmien(fn(&$bank) => bank_przelej($bank, $klucz, $numer, $kwota, $tytul, bank_wlasciciele() + [$klucz => $firma['nazwa']]));
             bank_blad_przelewu($wynik);
             return ['ok' => true];
 
         case 'szlak_zapisz':
         case 'szlak_zglos':
+            // Economy 2.0 (SQL 091): dawny handel z katalogu nie przyjmuje nowych kursów; trwające dojeżdżają (handel_automaty).
+            if (tabela_sql_dostepna('gosp_transakcje_rynku')) blad('Dawne szlaki handlowe są zamknięte. Trasę wyznaczysz na mapie: planeta, „Zaprojektuj trasę stąd”.', 409);
             $s = transport_oczysc_szlak($w['szlak'] ?? []);
             $stary = null;
             foreach ($dane['szlaki'] as $x) {
@@ -727,7 +767,7 @@ function obsluz_firmy(string $akcja, bool $post): void
         case 'firma':
             $u = wymagaj_logowania();
             handel_automaty();
-            if (function_exists('ttd_rozlicz_jesli_trzeba')) ttd_rozlicz_jesli_trzeba(); // kursy transportu przed odczytem rachunku firmy
+            ttd_wczytaj(); ttd_rozlicz_jesli_trzeba(); // kursy transportu przed odczytem rachunku firmy
             $fid = (string) ($_GET['id'] ?? '');
             $postacie = bank_postacie();
             foreach (wczytaj('firmy', firmy_puste())['firmy'] as $f) {
@@ -736,12 +776,13 @@ function obsluz_firmy(string $akcja, bool $post): void
                 if (!$rola && $u['rola'] !== 'mg') blad('Brak dostępu do danych tej firmy.', 403);
                 $f['czlonkowie'] = array_map(fn($c) => $c + ['postac' => $postacie[$c['uid']] ?? '?'], $f['czlonkowie']);
                 $klucz = 'f:' . $f['id'];
-                $finanse = zmien('bank', fn(&$bank) => bank_wyciag($bank, $klucz, 40), bank_pusty());
+                $finanse = bank_zmien(fn(&$bank) => bank_wyciag($bank, $klucz, 40));
                 odpowiedz([
                     'firma' => firma_dla_gracza($f),
                     'rola' => $rola ?? 'wlasciciel',
                     'katalog' => katalog_dla_gracza($u),
                     'finanse' => $finanse,
+                    'handel_zamkniety' => tabela_sql_dostepna('gosp_transakcje_rynku'), // dawne szlaki i magazyn: tylko dokończenie
                     'kandydaci' => kandydaci_dla_firmy($f),
                     'ceny' => handel_ceny_dnia(katalog_dla_konta(katalog(), $u), date('Y-m-d', czas_teraz())),
                 ]);

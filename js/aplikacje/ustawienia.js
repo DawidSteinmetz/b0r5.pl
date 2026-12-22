@@ -74,23 +74,24 @@ export default {
           h('button.przycisk.drugi.maly', { onclick: () => zapisz({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? 'Wznów' : 'Pauza')),
           z.dogonil ? h('p.slaby.maly-tekst', 'Świat dogonił dzisiaj — płynie dalej x1.') : null);
       } else if (z?.moge_sterowac) {
-        // Zarządca czasu (wyznaczony przez MG): przełącza tempo x60 / x3600 i pauzuje — tempo jest wspólne dla całego świata.
+        // Zarządca czasu (wyznaczony przez MG): przełącza tempo x30 / x60 / x3600 / x86400 i pauzuje — tempo jest wspólne dla całego świata.
         const zapisz = async (zmiana) => {
           try { await api('zegar_ustaw', zmiana); rysujSwiat(); } catch (e) { swiat.append(h('div.komunikat.blad', e.message)); }
         };
         mg.push(h('div.rzad', { style: 'margin-top:12px;gap:8px;flex-wrap:wrap' },
           h('label.maly-tekst', 'Tempo świata'),
-          ...(z.tempa_gracza || [60, 3600]).map((t) => h('button.przycisk.maly' + (z.tempo_ustawione === t && !z.wstrzymany ? '' : '.drugi'),
+          ...(z.tempa_gracza || [30, 60, 3600, 86400]).map((t) => h('button.przycisk.maly' + (z.tempo_ustawione === t && !z.wstrzymany ? '' : '.drugi'),
             { onclick: () => zapisz({ tempo: t, wstrzymany: false }) }, `x${t}`)),
           h('button.przycisk.drugi.maly', { onclick: () => zapisz({ wstrzymany: !z.wstrzymany }) }, z.wstrzymany ? 'Wznów' : 'Pauza')),
-          h('p.slaby.maly-tekst', 'Jesteś zarządcą czasu tego świata: tempo zmienia się dla wszystkich graczy.'));
+          h('p.slaby.maly-tekst', 'Jesteś zarządcą czasu tego świata: tempo zmienia się dla wszystkich.'),
+          h('p.slaby.maly-tekst', 'Sekunda to w świecie: x30 — pół minuty, x60 — minuta, x3600 — godzina, x86400 — dzień.'));
       }
       wyczysc(swiat).append(
         h('table.tabela',
           wiersz('Bieżący świat', b.nazwa),
           wiersz('Czas świata', z ? czasGry(z.teraz) : czasGry()),
           wiersz('Tempo', tempoTekst),
-          z ? wiersz('Tempem steruje', z.zarzadca ? `MG i ${z.zarzadca}` : 'MG') : null),
+          z ? wiersz('Tempem steruje', z.zarzadca ? `centrala i ${z.zarzadca}` : 'centrala') : null),
         h('p.slaby.maly-tekst', { style: 'margin-top:10px' }, 'Świat zmienisz ikonką przy zegarze na górnym pasku.'),
         ...mg);
     };
@@ -116,7 +117,7 @@ export default {
         wynik),
       h('div.panel',
         h('h2', 'Świat'),
-        h('p.slaby.maly-tekst', 'Gra właściwa albo instancja: ten sam świat i te same mechaniki, inny czas i tempo. Konto jest wspólne, postacie i majątek osobne.'),
+        h('p.slaby.maly-tekst', 'Ta sama galaktyka w innym czasie i tempie. Konto jest wspólne, postacie i majątek osobne.'),
         swiat),
       h('div.panel',
         h('h2', 'Ekran'),

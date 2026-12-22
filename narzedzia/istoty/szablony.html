@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><title>Wzory istot</title>
+<style>body{margin:0;background:#14181d;color:#dfe6ee;font:15px system-ui,sans-serif;padding:12px}canvas{max-width:100%;display:block;margin:10px 0}button,select{font:inherit;padding:6px 10px}</style></head>
+<body><p>Wzory istot do generatora obrazów (UKLAD.md). <select id="gat"></select> <button id="rysuj">Rysuj</button> <button id="zapisz">Zapisz do assets/misje/istoty/szablony</button> <span id="stan"></span></p><div id="wynik"></div>
+<script type="module">
+import { rysujBryly, kamera, SKALA } from '../postacie/bryly.js';
+import { GATUNKI, bryly } from './gatunki.js';
+import { KOL, RZ, POLE, KIERUNKI, pole } from './uklad.js';
+const $ = (i) => document.getElementById(i), P = POLE;
+for (const [i, g] of Object.entries(GATUNKI)) $('gat').add(new Option(g.nazwa, i));
+window.klatka = (id, n, N = 3) => {
+  kamera(30); const g = GATUNKI[id], [poza, ki] = pole(g.rola, n), s = g.metr / SKALA, m = (v) => [(v[0] + g.przesun) * s, v[1] * s, v[2] * s];
+  const l = bryly(id, poza).map((b) => b.t === 'k' ? { ...b, a: m(b.a), b: m(b.b), ra: b.ra * s, rb: b.rb * s } : { ...b, c: m(b.c), h: b.h.map((v) => v * s), r: (b.r || 0) * s });
+  return rysujBryly(l, KIERUNKI[ki][1] * Math.PI / 180, P, P, P / 2, g.kotwica[ki], N);
+};
+window.plansza = async (id, N = 3, pola = null) => {
+  const c = document.createElement('canvas'); c.width = P * KOL; c.height = P * RZ; const g = c.getContext('2d'); g.fillStyle = '#ff00ff'; g.fillRect(0, 0, c.width, c.height); c.uwagi = [];
+  for (let n = 0; n < KOL * RZ; n++) {
+    if (pola && !pola.includes(n)) continue;
+    const q = klatka(id, n, N), d = q.getContext('2d').getImageData(0, 0, P, P).data, [poza, ki] = pole(GATUNKI[id].rola, n); let x0 = P, x1 = 0, y0 = P, y1 = 0;
+    for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) if (d[(y * P + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x0 < 4 || y0 < 4 || x1 > P - 5 || y1 > P - 5) c.uwagi.push(`${n} ${KIERUNKI[ki][0]}/${poza}: x ${x0}-${x1}, y ${y0}-${y1}`);
+    g.drawImage(q, n % KOL * P, Math.floor(n / KOL) * P); $('stan').textContent = `${n + 1}/${KOL * RZ}`; await new Promise((z) => setTimeout(z));
+  }
+  return c;
+};
+window.zapisz = async (c, sciezka) => (await fetch('/assets/misje/istoty/' + sciezka, { method: 'PUT', headers: { 'X-Zapis': '1' }, body: await new Promise((q) => c.toBlob(q, sciezka.endsWith('webp') ? 'image/webp' : 'image/png', 0.92)) })).status;
+$('rysuj').onclick = async () => { const c = await plansza($('gat').value); $('wynik').replaceChildren(c); $('stan').textContent = c.uwagi.length ? 'Za blisko brzegu: ' + c.uwagi.join('; ') : 'gotowe'; };
+$('zapisz').onclick = async () => { $('stan').textContent = 'zapis: ' + await zapisz($('wynik').firstChild, `szablony/${$('gat').value}.png`); };
+</script></body></html>

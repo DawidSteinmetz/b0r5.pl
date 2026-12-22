@@ -10,6 +10,7 @@ const DANE = __DIR__ . '/dane';
 const FRAKCJE = ['Rebelia', 'Imperium', 'Syndykat'];
 const STRAZNIK = "<?php http_response_code(404); exit; ?>\n";
 const DZIENNIK_BLEDOW = __DIR__ . '/dane/bledy.log';
+require_once __DIR__ . '/jednostki_towarow.php';
 
 // POMIAR (Server-Timing): ile trwa każdy etap zapytania i ile razy czytano dokumenty — widać w narzędziach
 // przeglądarki i w narzedzia/obciazenie/pomiar.sh. pomiar('etap') zapisuje czas od poprzedniego znacznika.
@@ -117,8 +118,6 @@ require __DIR__ . '/sledztwa.php'; pomiar('m_sledztwa');
 require __DIR__ . '/publiczne.php'; pomiar('m_publiczne');
 require __DIR__ . '/limity.php'; pomiar('m_limity');
 require __DIR__ . '/instancje.php'; pomiar('m_instancje');
-require __DIR__ . '/ttd.php'; pomiar('m_ttd');
-require __DIR__ . '/wywiad.php'; pomiar('m_wywiad');
 require __DIR__ . '/planety.php'; pomiar('m_planety');
 require __DIR__ . '/nasluch.php'; pomiar('m_nasluch');
 require __DIR__ . '/zaplecze.php'; pomiar('m_zaplecze');
@@ -128,6 +127,7 @@ require __DIR__ . '/ladowanie.php'; pomiar('m_ladowanie');
 require __DIR__ . '/kokpit.php'; pomiar('m_kokpit');
 require __DIR__ . '/kreator.php'; pomiar('m_kreator');
 require __DIR__ . '/wyprawy.php'; pomiar('m_wyprawy');
+require __DIR__ . '/scenariusz.php'; pomiar('m_scenariusz');
 require __DIR__ . '/ekwipunek.php'; pomiar('m_ekwipunek');
 require __DIR__ . '/ciala_wyglad.php'; pomiar('m_ciala_wyglad');
 pomiar('moduly');
@@ -235,26 +235,52 @@ function odpowiedz_publiczna(string $klucz, int $ttl, callable $licz, array $dok
 // Błąd gry rzucany zamiast odpowiedzi, gdy kod działa w tle (np. patrol wydaje rozkaz w cudzym żądaniu: patrol_jako).
 class BladGry extends RuntimeException {}
 
+// Komunikat o brakującej aktualizacji bazy widzi w całości tylko MG; pozostali dostają krótki tekst z numerem do zgłoszenia.
+function blad_dla_gracza(string $komunikat): string
+{
+    static $w = false;
+    if ($w || !preg_match('~\bmigracj|\bSQL\b|\.sql\b~iu', $komunikat)) return $komunikat;
+    $w = true; // ja() czyta bazę i samo może zgłosić błąd
+    try { if ((ja()['rola'] ?? '') === 'mg') return $komunikat; } catch (Throwable $e) { /* bez konta: jak gracz */ } finally { $w = false; }
+    return 'Ten moduł jest jeszcze nieczynny' . (preg_match('~\d{3}~', $komunikat, $m) ? " (kod {$m[0]})." : '.');
+}
+
 function blad(string $komunikat, int $kod = 400): never
 {
+    $komunikat = blad_dla_gracza($komunikat);
     if (!empty($GLOBALS['blad_wyjatkiem'])) throw new BladGry($komunikat, $kod);
     odpowiedz(['blad' => $komunikat], $kod);
 }
 
 // Czy tabela jest w bazie tego świata. Bez spisu nazw: pominięta nazwa po cichu wyłączała funkcję (wyprawy, wywiad, zaplecze).
+// Spis tabel: jedno SHOW TABLES zamiast zapytania do information_schema dla każdej nazwy (na hostingu 10–30 ms każde,
+// a zwykłe żądanie sprawdzało ich kilka). Spis leży w api/dane/pamiec_tabele_<świat>.json najwyżej TABELE_PAMIEC_S;
+// nazwy spoza spisu odświeżają go, gdy ma ponad TABELE_BRAK_S (tabela z nowej migracji działa najpóźniej po tylu sekundach).
+const TABELE_PAMIEC_S = 600;
+const TABELE_BRAK_S = 30;
 function tabela_sql_dostepna(string $nazwa): bool
 {
-    static $cache = [];
-    if (!array_key_exists($nazwa, $cache)) {
-        try {
-            $q = polaczenie_bazy()->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?');
-            $q->execute([$nazwa]);
-            $cache[$nazwa] = (bool) $q->fetchColumn();
-        } catch (Throwable $e) {
-            $cache[$nazwa] = false;
+    static $spis = null, $wiek = 0;
+    $nazwa = strtolower($nazwa); // information_schema porównywał nazwy bez rozróżniania wielkości liter
+    $plik = __DIR__ . '/dane/pamiec_tabele_' . preg_replace('/[^a-z0-9_]/i', '', instancja_kod() ?? 'gra') . '.json';
+    if ($spis === null) {
+        $t = @filemtime($plik);
+        if ($t !== false && time() - $t < TABELE_PAMIEC_S && is_array($z = json_decode((string) @file_get_contents($plik), true))) {
+            $spis = $z;
+            $wiek = time() - $t;
         }
     }
-    return $cache[$nazwa];
+    if ($spis !== null && (isset($spis[$nazwa]) || $wiek < TABELE_BRAK_S)) return isset($spis[$nazwa]);
+    try {
+        $spis = array_fill_keys(array_map('strtolower', polaczenie_bazy()->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN)), true);
+        $wiek = 0;
+        if (function_exists('pomiar_licz')) pomiar_licz('spis_tabel');
+        $tmp = $plik . '.' . getmypid() . '.tmp';
+        if (@file_put_contents($tmp, json_encode($spis, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $plik);
+    } catch (Throwable $e) {
+        return false;
+    }
+    return isset($spis[$nazwa]);
 }
 
 function mapa_planeta_widoczna(int $planetaId, ?array $u = null): bool
@@ -434,10 +460,99 @@ function wymagaj_mg(): array
     return $u;
 }
 
+// ---------- Economy 2.0: moduły wczytywane leniwie ----------
+// Hosting nie ma OPcache, więc każdy plik na liście require wyżej kosztuje każde żądanie (także Śledztwa, Desant,
+// mostek). Nowe moduły gospodarki nie trafiają na tę listę: wczytuje je gosp_wymagaj(), gdy akcja albo inny moduł
+// ich potrzebuje (docs/economy2/05_architektura_wdrozenie.md, rozdz. 32.1). Między modułami wołamy tylko przez
+// gosp_wymagaj(), nigdy przez function_exists() — przy leniwym wczytywaniu taki warunek po cichu pominąłby kod.
+
+const GOSP_MODULY = ['gosp_rdzen' => 1, 'ksiega' => 1, 'gosp_wydarzenia' => 1, 'rynek' => 1, 'zaklady' => 1, 'zaklady_silnik' => 1, 'kontrakty' => 1];
+
+// Prefiks akcji → moduł (wygrywa najdłuższy pasujący prefiks). Kolejne etapy dopisują tu swoje prefiksy;
+// nie wolno dodać prefiksu, który pasuje do akcji istniejącego modułu (np. mg_wydarzenie_ należy do wydarzenia.php).
+const GOSP_AKCJE = [
+    'mg_gosp_' => 'gosp_rdzen',
+    'ksiega_' => 'ksiega',
+    'mg_ksiega_' => 'ksiega',
+    'rynek_' => 'rynek',
+    'mg_rynek' => 'rynek',
+    'mg_planeta_zapisz' => 'rynek',
+    'mg_npc_budzet' => 'rynek',
+    'mg_przeplywy' => 'rynek',
+    'zaklad' => 'zaklady', // zaklady, zaklad, zaklad_*
+    'mg_zaklad' => 'zaklady',
+    'mg_windykacja_' => 'zaklady',
+    'mg_zaleglosc_' => 'zaklady',
+    'mg_kredyt_limit' => 'zaklady',
+    'mg_technologia' => 'zaklady',
+    'kontrakty' => 'kontrakty',
+    'mg_kontrakt' => 'kontrakty', // mg_kontrakty, mg_kontrakt_*
+];
+
+// ---------- Transport (OPEN TTD) i wywiad: wczytywane leniwie ----------
+// api/ttd.php (z ttd_swiat, ttd_piraci, statki_mg) i api/wywiad.php to ok. 0,5 MB kodu — bez OPcache kompilowane przy
+// każdym żądaniu, także w Śledztwach, Desancie i na mostku. Wczytują je: akcje ttd_*, wywiad_*, mg_wywiad*, publiczne_*,
+// moduły Economy 2.0 (gosp_wymagaj), Bank i Firma przed odczytem rachunku, giełda przy kursach spółek, cron i pulpit
+// (ttd_rozlicz_z_odczytu). Inne moduły wołają funkcje ttd_* / wywiad_* tylko po ttd_wczytaj() / wywiad_wczytaj(),
+// nigdy przez function_exists() — przy leniwym wczytywaniu taki warunek po cichu pominąłby kod.
+function ttd_wczytaj(): void
+{
+    static $jest = false;
+    if ($jest) return;
+    $jest = true;
+    pomiar('przed_ttd'); // praca przed wczytaniem osobno, m_ttd to samo wczytanie
+    require_once __DIR__ . '/ttd.php';
+    pomiar('m_ttd');
+}
+
+function wywiad_wczytaj(): void
+{
+    static $jest = false;
+    if ($jest) return;
+    $jest = true;
+    ttd_wczytaj();
+    pomiar('akcja');
+    require_once __DIR__ . '/wywiad.php';
+    pomiar('m_wywiad');
+}
+
+// Rozliczenie kursów z odczytów odpytywanych co kilka sekund (pulpit): najwyżej raz na TTD_ODCZYT_S sekund realnych
+// na świat — tylko to żądanie płaci za wczytanie transportu. Kurs rozlicza się najpóźniej kilka sekund po rozładunku.
+const TTD_ODCZYT_S = 5;
+function ttd_rozlicz_z_odczytu(): void
+{
+    $plik = __DIR__ . '/dane/krok_' . preg_replace('/[^a-z0-9_]/i', '', instancja_kod() ?? 'gra') . '_ttd_odczyt.txt';
+    $ostatni = @filemtime($plik);
+    if ($ostatni !== false && time() - $ostatni < TTD_ODCZYT_S) return;
+    @touch($plik);
+    ttd_wczytaj();
+    ttd_rozlicz_jesli_trzeba();
+}
+
+function gosp_wymagaj(string $modul): void
+{
+    if (!isset(GOSP_MODULY[$modul])) throw new LogicException('Nieznany moduł gospodarki: ' . $modul);
+    wywiad_wczytaj(); // moduły gospodarki wołają ttd_* (stałe TTD_* także w deklaracjach) i wy_t z wywiadu
+    require_once __DIR__ . '/' . $modul . '.php';
+}
+
+function gosp_modul_akcji(string $akcja): ?string
+{
+    $modul = null;
+    $dlugosc = 0;
+    foreach (GOSP_AKCJE as $prefiks => $m) {
+        if (strlen($prefiks) > $dlugosc && str_starts_with($akcja, $prefiks)) {
+            $modul = $m;
+            $dlugosc = strlen($prefiks);
+        }
+    }
+    return $modul;
+}
+
 // ---------- obsługa żądania ----------
 
-// Tryb crona: wszystko powyżej (funkcje, stałe, moduły) jest już wczytane; obsługi zapytania nie ma.
-if (defined('HOLOLINK_TRYB_CRON')) return;
+// Tryb crona: wszystko powyżej (funkcje, stałe, moduły) jest już wczytane, transport i wywiad dochodzą tutaj; obsługi zapytania nie ma.
+if (defined('HOLOLINK_TRYB_CRON')) { wywiad_wczytaj(); return; }
 
 $akcja = (string) ($_GET['a'] ?? '');
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
@@ -456,6 +571,13 @@ if ($post && $swiatStrony !== '' && $swiatStrony !== (instancja_kod() ?? 'gra') 
 // Poziomy łącza (api/limity.php): gość i gracz mają limit zapytań na minutę, premium i MG — bez limitu.
 lacze_pilnuj($akcja);
 pomiar('lacze');
+// Economy 2.0: akcja nowego modułu wczytuje tylko ten moduł; jego obsługa kończy żądanie przez odpowiedz().
+if (($gospModul = gosp_modul_akcji($akcja)) !== null) {
+    gosp_wymagaj($gospModul);
+    pomiar('m_' . $gospModul);
+    ('obsluz_' . $gospModul)($akcja, $post);
+}
+
 obsluz_instancje($akcja, $post);
 obsluz_wydarzenia($akcja, $post);
 obsluz_bank($akcja, $post);
@@ -478,23 +600,24 @@ obsluz_gwiazdy($akcja, $post);
 obsluz_bitwa($akcja, $post);
 obsluz_ai($akcja, $post);
 obsluz_sledztwa($akcja, $post);
+if (str_starts_with($akcja, 'publiczne_')) ttd_wczytaj(); // karty planet i towarów liczą rynek transportu
 obsluz_publiczne($akcja, $post);
-obsluz_ttd($akcja, $post);
-obsluz_wywiad($akcja, $post);
+if (str_starts_with($akcja, 'ttd_')) { ttd_wczytaj(); obsluz_ttd($akcja, $post); }
+if (str_starts_with($akcja, 'wywiad_') || str_starts_with($akcja, 'mg_wywiad')) { wywiad_wczytaj(); obsluz_wywiad($akcja, $post); }
 obsluz_widocznosc($akcja, $post);
 // Planety z ziarna, wrak Jedi i nasłuch: tylko gra właściwa (instancje nie mają tabel 117–120, 122 i 124–128 ani układów z 123).
 obsluz_kreator($akcja, $post);       // w każdym świecie: konto jest wspólne, karta osobna
+// Logowanie i stan konta nie zależą od tych modułów: ich awaria (np. plik ucięty przy wgrywaniu) nie może zamknąć całej gry.
+// Brak modułu trafia do dziennika błędów i do nagłówka Server-Timing (licznik brak_<moduł>); reszta gry działa dalej.
+const AKCJE_KONTA = ['stan', 'zaloguj', 'wyloguj', 'zaproszenie_aktywuj', 'konto_zaloz', 'mg_zaloz'];
 if (instancja_kod() === null) {
-    obsluz_planety($akcja, $post);
-    obsluz_nasluch($akcja, $post);
-    obsluz_zaplecze($akcja, $post);
-    obsluz_desant($akcja, $post);
-    obsluz_lot_nad($akcja, $post);
-    obsluz_ladowanie($akcja, $post);
-    obsluz_kokpit($akcja, $post);
-    obsluz_wyprawy($akcja, $post);
-    obsluz_ekwipunek($akcja, $post);
-    obsluz_ciala_wyglad($akcja, $post);
+    foreach (['planety', 'nasluch', 'zaplecze', 'desant', 'lot_nad', 'ladowanie', 'kokpit', 'wyprawy', 'scenariusz', 'ekwipunek', 'ciala_wyglad'] as $modulGry) {
+        $obsluga = 'obsluz_' . $modulGry;
+        if (!function_exists($obsluga)) {
+            pomiar_licz('brak_' . $modulGry);
+            dziennik_bledow("moduł api/{$modulGry}.php na serwerze jest pusty albo niepełny (brak {$obsluga}) — wgraj plik ponownie");
+        } elseif (!in_array($akcja, AKCJE_KONTA, true)) $obsluga($akcja, $post);
+    }
 }
 
 switch ($akcja) {
@@ -675,7 +798,7 @@ switch ($akcja) {
             }
             return null;
         });
-        if ($wynik === 'wygaslo') blad('Zaproszenie wygasło. Poproś MG o nowy kod.');
+        if ($wynik === 'wygaslo') blad('Zaproszenie wygasło. Poproś o nowy kod.');
         if (!is_array($wynik)) {
             $_SESSION['proby'] = $proby + 1;
             usleep(400000);
@@ -690,7 +813,7 @@ switch ($akcja) {
         // Nowy gracz z ekranu logowania: sam login i hasło, potem od razu kreator postaci (api/kreator.php).
         // Konto nie ma frakcji, oddziału ani rangi (więc i ich dokumentów), przydziela je MG w zakładce Konta.
         if (!$post) blad('Zła metoda.', 405);
-        if (!REJESTRACJA_OTWARTA) blad('Nowe konta zakłada teraz tylko MG. Poproś o kod zaproszenia.', 403);
+        if (!REJESTRACJA_OTWARTA) blad('Nowe konta powstają teraz tylko z zaproszenia. Poproś o kod.', 403);
         $w = wejscie();
         $login = pole('login', 64);
         $klucz = (string) ($w['klucz'] ?? '');
@@ -698,7 +821,7 @@ switch ($akcja) {
         if (mb_strlen($klucz) < 6) blad('Hasło musi mieć co najmniej 6 znaków.');
         if ($klucz !== (string) ($w['klucz2'] ?? '')) blad('Hasła się różnią.');
         // Z jednego adresu: 3 konta od ręki, potem jedno na 20 minut.
-        if (function_exists('lacze_zeton') && lacze_zeton('konto:' . lacze_adres(), ['minuta' => 0.05, 'seria' => 3]) > 0) blad('Z tego łącza założono już kilka kont. Spróbuj później albo poproś MG o zaproszenie.', 429);
+        if (function_exists('lacze_zeton') && lacze_zeton('konto:' . lacze_adres(), ['minuta' => 0.05, 'seria' => 3]) > 0) blad('Z tego łącza założono już kilka kont. Spróbuj później albo poproś o zaproszenie.', 429);
         $nowe = ['id' => id(), 'hash' => password_hash($klucz, PASSWORD_DEFAULT), 'login' => $login, 'postac' => $login, 'frakcja' => '', 'oddzial' => '',
             'ranga' => '', 'poziom' => 1, 'rola' => 'gracz', 'premium' => false, 'zalozone' => time()];
         $wynik = zmien('uzytkownicy', function (&$us) use ($nowe) {
@@ -713,7 +836,7 @@ switch ($akcja) {
             return 'ok';
         });
         if ($wynik === 'zajety') blad('Ten identyfikator jest już zajęty. Wybierz inny.', 409);
-        if ($wynik !== 'ok') blad('Dziś nie przyjmujemy już nowych kont. Spróbuj jutro albo poproś MG o zaproszenie.', 429);
+        if ($wynik !== 'ok') blad('Dziś nie przyjmujemy już nowych kont. Spróbuj jutro albo poproś o zaproszenie.', 429);
         session_regenerate_id(true);
         $_SESSION['uid'] = $nowe['id'];
         $_SESSION['proby'] = 0;
@@ -724,6 +847,11 @@ switch ($akcja) {
         $_SESSION = [];
         session_destroy();
         odpowiedz(['ok' => true]);
+
+    case 'holonet_news':
+        if ($post) blad('Zła metoda.', 405);
+        require_once __DIR__ . '/holonet_redakcja.php';
+        odpowiedz(hn_wydanie(polaczenie_bazy()));
 
     // ----- holonet (komunikaty) -----
 

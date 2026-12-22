@@ -301,8 +301,8 @@ async function mgZapisz() {
 // płynie 40× szybciej, więc można poczekać na noc albo dzień. Oś x to długość geograficzna: OBW_M metrów to pełna doba
 // różnicy czasu słonecznego. przes: zegar serwera − zegar przeglądarki (gra) albo własne przesunięcie (demo), w sekundach.
 const ORB_PRZYSP = 40;
-const zegar = { przes: 0, cykl: null };
-const dobaS = () => P.doba * (TRYB_MISJI ? 3600 : 60);      // ile sekund zegara trwa doba planety bez danych z serwera
+const zegar = { przes: 0, cykl: null, tempo: 1 };           // tempo: ile razy szybciej płynie doba (misje solo, js/rdzen/misje/scenariusz.js)
+const dobaS = () => P.doba * (TRYB_MISJI ? 3600 / zegar.tempo : 60);      // ile sekund zegara trwa doba planety bez danych z serwera
 const czasPlanety = () => Date.now() / 1000 + zegar.przes;
 const dniCyklu = () => (czasPlanety() - zegar.cykl.epoka) / 86400;
 function obrotPlanety() {                               // w pełnych obrotach; 0 = północ na południku 0
@@ -2826,7 +2826,7 @@ function obozy() {
   return Object.assign(OBOZY, { klatka, el, place, bryly });
 }
 const ROSLINY_I_GLAZY = new Set(['drzewo', 'swierk', 'palma', 'krzak', 'kwiaty', 'paproc', 'trzcina', 'kamien']);
-const wykarczowane = (o) => ROSLINY_I_GLAZY.has(o.t) && obozy().place.some(([x, y, r]) => Math.abs(o.x - x) < r && Math.abs(o.y - y) < r && Math.hypot(o.x - x, o.y - y) < r);
+const wykarczowane = (o) => ROSLINY_I_GLAZY.has(o.t) && (TRYB_MISJI && globalThis.SCENARIUSZ?.polana(o.x, o.y)) || ROSLINY_I_GLAZY.has(o.t) && obozy().place.some(([x, y, r]) => Math.abs(o.x - x) < r && Math.abs(o.y - y) < r && Math.hypot(o.x - x, o.y - y) < r);
 const promienBryly = (e) => (e.t === 'plyta' ? 6.6 : e.R);
 const wObiekcieObozu = (x, y, r) => obozy().el.some((e) => Math.abs(e.x - x) < e.R + r && Math.abs(e.y - y) < e.R + r && Math.hypot(e.x - x, e.y - y) < promienBryly(e) + r);
 const ELEMENTY = new Set(['plyta', 'iglo', 'skrzynie', 'panel', 'lampa']);
@@ -2924,11 +2924,13 @@ function pozaPiechura(z) {
 }
 const rysujNpc = (g, x, y, o) => (o.blisko ? SENTINEL3D.zaslon(g, x, y, o, (q, X, Y) => rysujPiechura(q, X, Y, o.z), o.z.hT !== undefined ? 0 : 0.25) : rysujPiechura(g, x, y, o.z));
 // Szturmowcy i oficerowie z tego samego modelu 3D co na wyprawach (osoby3d.js). Kierunek z ruchu na ekranie, na postoju jak w planszach.
-const WYGLAD_SZTURMOWCA = { caly: 'szturmowiec' }, WYGLAD_OFICERA = { caly: 'oficer', glowa: 'glowa_brunet' };
+const WYGLADY_ELITARNE = ['elita_dowodca', 'elita_liniowy', 'elita_zwiadowca', 'elita_ciezki'].map((caly) => ({ caly }));
+const WYGLAD_OFICERA = { caly: 'oficer', glowa: 'glowa_brunet' };
 const POZY_3D = { chod: 'chod_karabin', stoi: 'straz_stoi', kuca: 'celuje_kleczac', celuje_kleczac: 'celuje_kleczac', lezy: 'lezy', czolga: 'lezy', kopie: 'kopie', skanuje: 'skanuje' };
 function piechur3d(g, x, y, z) {
   if (!OSOBY3D.plyn) return false;
-  const poza = pozaPiechura(z), p = z.p3 ||= { wyglad: z.dowodzi ? WYGLAD_OFICERA : WYGLAD_SZTURMOWCA, plecak3d: z.dowodzi ? 0 : 1 }, t = performance.now() / 1000;
+  const nrElity = ((z.np ?? z.nr ?? 0) % WYGLADY_ELITARNE.length + WYGLADY_ELITARNE.length) % WYGLADY_ELITARNE.length;
+  const poza = pozaPiechura(z), p = z.p3 ||= { wyglad: z.dowodzi ? WYGLAD_OFICERA : WYGLADY_ELITARNE[nrElity], plecak3d: z.dowodzi ? 0 : 1 }, t = performance.now() / 1000;
   const dx = z.x - (z.px ?? z.x), dy = z.y - (z.py ?? z.y); z.px = z.x; z.py = z.y; if (Math.hypot(dx, dy) > 0.004) z.kat3 = Math.atan2(dy, dx);
   const kat = z.amp >= 0.3 && z.kat3 !== undefined ? OSOBY3D.katEkranu(z.kat3) : katPostaci(z.amp < 0.3 && z.odwrot ? -z.kier : z.kier, z.amp >= 0.3 ? z.pion || 0 : 0);
   return OSOBY3D.rysujTlum(g, x, y, p, { model: { poza: POZY_3D[poza] || 'straz_stoi' }, poza, kat, faza: z.krok * (czolgaSie(z) ? 2.4 : 1), t: t + z.nr * 1.7, zegar: t, ziarno: z.np ?? 0 });
@@ -3444,7 +3446,7 @@ function wyjdzZBryly(z, dt) {
   return v;
 }
 function zajete(x, y, r = 0.55) {
-  if (wObiekcieObozu(x, y, r)) return true;
+  if (wObiekcieObozu(x, y, r) || (TRYB_MISJI && globalThis.SCENARIUSZ?.wRzeczy(x, y, r))) return true;
   const ci = Math.floor(x / KAW), cj = Math.floor(y / KAW);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     const c = kawalki.get((ci + a) + ',' + (cj + b));
@@ -5325,11 +5327,13 @@ function tloKrok(zost) {
   } catch (e) { console.error(e); }
 }
 setInterval(() => { const t = performance.now(), zost = Math.min(180, (t - tloT) / 1000); tloT = t; if (document.hidden) tloKrok(zost); }, 250);
+const SOLO = TRYB_MISJI && !WYPRAWA ? (new URLSearchParams(location.search).get('scenariusz') || '').replace(/[^a-z0-9_-]/g, '') : '';      // misja solo: kod scenariusza
 async function misjaStart() {                          // pliki wyprawy po kolei, potem lądowanie
   const katalog = new URL('../../../', location.href).href, zH = /^#z(\d+)/.exec(location.hash || '');
   document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: katalog + 'css/misja.css' }));
-  for (const n of ['gospodarz', 'walka', 'krysztaly3d', 'sprzet', 'stworzenia', 'wzrok', 'poklad', 'horyzont', 'lot', 'zapis', 'panel', 'szafki', 'scena3d', 'eskorta', 'ladunek', 'ekrany', 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
-  if (WYPRAWA && new URLSearchParams(location.search).get('przygotuj') === '1') await MISJA.przygotujWyprawe(WYPRAWA); else if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
+  if (SOLO) document.head.append(...['rozmowa', 'scenariusz'].map((n) => Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${katalog}css/${n}.css` })));
+  for (const n of ['gospodarz', 'walka', 'krysztaly3d', 'sprzet', 'stworzenia', 'wzrok', 'poklad', 'horyzont', 'lot', 'zapis', 'panel', 'szafki', 'scena3d', 'eskorta', 'ladunek', 'ekrany', ...(SOLO ? ['czat', 'scenariusz'] : []), 'misja']) await new Promise((ok, zle) => document.head.append(Object.assign(document.createElement('script'), { src: `${katalog}js/rdzen/misje/${n}.js`, onload: ok, onerror: () => zle(new Error('Nie wczytano pliku wyprawy: ' + n)) })));
+  if (WYPRAWA && new URLSearchParams(location.search).get('przygotuj') === '1') await MISJA.przygotujWyprawe(WYPRAWA); else if (WYPRAWA) await MISJA.wyprawa(WYPRAWA); else if (SOLO) await MISJA.solowa(SOLO, new URLSearchParams(location.search).get('pora')); else { await MISJA.start(zH ? Number(zH[1]) >>> 0 : undefined); ruszaj(); }
 }
 if (TRYB_MISJI) misjaStart().catch((e) => { console.error(e); const k = document.getElementById('komunikat'); k.textContent = e.message; k.hidden = false; });
 else if (TRYB_GRY) graStart();

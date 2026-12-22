@@ -119,11 +119,15 @@ function zegar_wczytaj(PDO $pdo): ?array
     return $z;
 }
 
+// Koniec kalendarza świata: 31|12|27. SET timestamp przyjmuje w starszych bazach czas najwyżej do stycznia 2038 (INT ze znakiem).
+// Przy x86400 bez doganiania świat dochodzi tam w kilka godzin. Zegar wtedy staje, zamiast wywracać każde żądanie.
+const ZEGAR_KONIEC_S = 2145830400;
+
 function zegar_licz(array $z, int $realny): int
 {
     if ($z['wstrzymany']) return $z['wirtualny'];
     $t = $z['wirtualny'] + (int) floor(($realny - $z['realny']) * $z['tempo']);
-    return $z['dogania'] ? min($t, $realny) : $t;
+    return min($z['dogania'] ? min($t, $realny) : $t, ZEGAR_KONIEC_S);
 }
 
 // Zegar świata bieżącego żądania: null w grze właściwej (albo w instancji bez wiersza zegara).
@@ -145,6 +149,6 @@ function zegar_teraz(): int
 function zegar_tempo(?array $z): float
 {
     if (!$z) return 1.0;
-    if ($z['wstrzymany']) return 0.0;
+    if ($z['wstrzymany'] || $z['teraz'] >= ZEGAR_KONIEC_S) return 0.0;
     return ($z['dogania'] && $z['teraz'] >= time()) ? 1.0 : $z['tempo'];
 }

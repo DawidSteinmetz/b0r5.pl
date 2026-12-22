@@ -5,6 +5,7 @@ import { h, wyczysc, czasGry, dataKrotka, swiat } from '../js/rdzen/narzedzia.js
 import { api } from '../js/rdzen/api.js';
 import { panelWydarzen } from './wydarzenia.js';
 import { panelCzasu } from './czas.js';
+import { panelGospodarki } from './gospodarka.js';
 import { panelArchiwumCen } from './archiwum.js';
 import { panelWyczynow } from './wyczyny.js';
 import { panelWidocznosci } from './widocznosc.js';
@@ -41,7 +42,9 @@ async function start() {
   try {
     s = await api('stan');
   } catch (e) {
-    wyczysc(glowna).append(msg('Brak połączenia z API: ' + e.message));
+    wyczysc(glowna).append(msg('Brak połączenia z API: ' + e.message),
+      h('p.slaby', 'Jeśli ten świat nie odpowiada, wybierz w nagłówku inny i zaloguj się tam. Przyczynę pokaże „Dziennik błędów serwera” w zakładce Czas.'));
+    przelacznikSwiata(true);
     return;
   }
   if (s.uzytkownik?.rola === 'mg') return panel(s.uzytkownik);
@@ -90,7 +93,8 @@ function zalozMG() {
 
 // Przełącznik świata w nagłówku (gra właściwa albo instancja, np. „Od Proklamacji” z OPEN TTD). Po zmianie panel wczytuje
 // się od nowa w tej samej zakładce. Wybór dotyczy całej przeglądarki, także otwartej w niej gry (api/instancje.php).
-async function przelacznikSwiata() {
+// Przy awarii świata (poBledzie) przełącznik jest jedyną drogą do panelu, więc także bieżący świat można wybrać ponownie.
+async function przelacznikSwiata(poBledzie = false) {
   const el = wyczysc(document.getElementById('swiaty'));
   let d;
   try { d = await api('instancje'); } catch (e) { el.append(h('span.slaby', `Nie udało się wczytać światów: ${e.message}`)); return; }
@@ -98,7 +102,7 @@ async function przelacznikSwiata() {
   const przyciski = d.instancje.map((i) => {
     const wybrany = (i.kod || null) === (d.biezaca.kod || null);
     return h('button' + (wybrany ? '.on' : ''), { type: 'button', 'aria-pressed': String(wybrany), onclick: async () => {
-      if (wybrany && !swiat().zmieniony) return;
+      if (wybrany && !poBledzie && !swiat().zmieniony) return;
       for (const p of przyciski) p.disabled = true;
       try {
         await api('instancja_wybierz', { kod: i.kod || '' });
@@ -126,7 +130,7 @@ function panel(u) {
   setInterval(pokazSwiat, 1000);
   przelacznikSwiata();
   menu.hidden = false;
-  const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', planety: 'Planety', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', statki: 'Statki', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
+  const zakladki = { stan: 'Stan postaci', karty: 'Karty postaci', generator: 'Generator postaci', grafiki: 'Grafiki lokacji', mapa: 'Mapa', planety: 'Planety', widocznosc: 'Widoczność', bitwy: 'Bitwy / radar', floty: 'Floty', statki: 'Statki', czas: 'Czas', wyczyny: 'Wyczyny', konta: 'Konta', bank: 'Bank', gielda: 'Giełda', gospodarka: 'Gospodarka', archiwum: 'Archiwum cen', wydarzenia: 'Wydarzenia', rekrutacja: 'Rekrutacja', katalog: 'Katalog', dokumenty: 'Dokumenty', kanaly: 'Kanały', holonet: 'Holonet', frakcje: 'Frakcje', harmonogram: 'Kalendarz' };
   // Zakładka sprzed przełączenia świata (jednorazowo).
   try {
     const z = sessionStorage.getItem('mg.zakladka');
@@ -142,7 +146,7 @@ function panel(u) {
 
 function otworz() {
   wyczysc(glowna);
-  ({ stan: stanPostaci, karty: kartyPostaci, mapa, bitwy: bitwyRadar, floty, czas: () => panelCzasu(glowna), archiwum: () => panelArchiwumCen(glowna), wyczyny: () => panelWyczynow(glowna), widocznosc: () => panelWidocznosci(glowna), generator: () => panelGeneratora(glowna), grafiki: () => panelGrafik(glowna), planety: () => panelPlanet(glowna), statki: () => panelStatkow(glowna), konta, bank, gielda, wydarzenia, firmy, rekrutacja, katalog, dokumenty, kanaly, holonet, frakcje, harmonogram }[biezaca])().catch((e) => glowna.prepend(msg(e.message)));
+  ({ stan: stanPostaci, karty: kartyPostaci, mapa, bitwy: bitwyRadar, floty, czas: () => panelCzasu(glowna), gospodarka: () => panelGospodarki(glowna), archiwum: () => panelArchiwumCen(glowna), wyczyny: () => panelWyczynow(glowna), widocznosc: () => panelWidocznosci(glowna), generator: () => panelGeneratora(glowna), grafiki: () => panelGrafik(glowna), planety: () => panelPlanet(glowna), statki: () => panelStatkow(glowna), konta, bank, gielda, wydarzenia, firmy, rekrutacja, katalog, dokumenty, kanaly, holonet, frakcje, harmonogram }[biezaca])().catch((e) => glowna.prepend(msg(e.message)));
 }
 
 async function floty() {
@@ -608,7 +612,7 @@ function kartaZaproszenia(login, kod, wazneDo) {
 // ---------- bank ----------
 
 const kr = (n) => `${Number(n).toLocaleString('pl-PL')} kr`;
-const TYPY_OPERACJI = { przelew: 'przelew', dochod: 'stały dochód', korekta: 'operacja MG' };
+const TYPY_OPERACJI = { przelew: 'przelew', wplata: 'wpływ', wyplata: 'wydatek', dochod: 'stały dochód', korekta: 'operacja MG' };
 
 // Najbliższy termin wypłaty stałego dochodu (dzień miesiąca po ostatniej wypłacie).
 function nastepnaWyplata(d) {
@@ -618,18 +622,18 @@ function nastepnaWyplata(d) {
 }
 
 async function bank(edytowany = null) {
-  const { konta, dochody, transakcje, inne_swiaty: inneSwiaty = [] } = await api('mg_bank');
+  const { konta, dochody, transakcje, ksiega = false, inne_swiaty: inneSwiaty = [] } = await api('mg_bank');
   const nazwaSwiata = swiat().nazwa || 'bieżący świat';
   const nazwa = Object.fromEntries(konta.map((k) => [k.uid, k.postac]));
   const wyborPostaci = (wybrana) => h('select', konta.map((k) => h('option', { value: k.uid, selected: k.uid === wybrana }, `${k.postac} (${k.frakcja})`)));
   const odswiez = async (komunikat) => { wyczysc(glowna); await bank(); if (komunikat) glowna.prepend(msg(komunikat, 'ok')); };
 
   // Operacja jednorazowa
-  const op = { uid: wyborPostaci(), kwota: h('input', { type: 'number', step: 1, placeholder: 'np. 500 albo -200' }), zrodlo: h('input', { placeholder: 'np. Nagroda Huttów' }), tytul: h('input') };
+  const op = { uid: wyborPostaci(), kwota: h('input', { type: 'number', step: 1, placeholder: 'np. 500 albo -200' }), zrodlo: h('input', { placeholder: 'np. Nagroda Huttów' }), tytul: h('input'), powod: h('input', { maxlength: 500, placeholder: 'widzi tylko MG (3–500 znaków)' }) };
   const wykonaj = bezpiecznie(async () => {
     const kwota = Math.trunc(Number(op.kwota.value));
     if (!kwota) throw new Error('Podaj kwotę różną od zera (ujemna = obciążenie).');
-    await api('mg_bank_korekta', { uid: op.uid.value, kwota, zrodlo: op.zrodlo.value, tytul: op.tytul.value });
+    await api('mg_bank_korekta', { uid: op.uid.value, kwota, zrodlo: op.zrodlo.value, tytul: op.tytul.value, powod: op.powod.value });
     await odswiez(`Zaksięgowano ${kr(kwota)} dla: ${nazwa[op.uid.value]} (${nazwaSwiata}).`);
   });
 
@@ -652,8 +656,9 @@ async function bank(edytowany = null) {
   glowna.append(
     h('div.karta.przewijana', h('h2', `Rachunki: ${nazwaSwiata}`),
       h('p.slaby', 'Każdy świat ma osobny bank. Wszystkie operacje z tej zakładki trafiają do świata podanego wyżej. Świat zmienisz na górze panelu.'),
-      h('table', h('tr', h('th', 'Postać'), h('th', 'Frakcja'), h('th', 'Rachunek'), h('th', 'Saldo')),
-        konta.map((k) => h('tr', h('td', k.postac), h('td', k.frakcja), h('td', k.numer), h('td', kr(k.saldo)))))),
+      h('table', h('tr', h('th', 'Postać'), h('th', 'Frakcja'), h('th', 'Rachunek'), h('th', 'Saldo'), ksiega ? h('th', 'Kredyt') : null, ksiega ? h('th', 'Zaległości') : null),
+        konta.map((k) => h('tr', h('td', k.postac), h('td', k.frakcja), h('td', k.numer), h('td', kr(k.saldo)),
+          ksiega ? h('td', k.kredyt ? kr(k.kredyt) : '—') : null, ksiega ? h('td', k.zalegle ? kr(k.zalegle) : '—') : null)))),
     ...inneSwiaty.map((x) => h('div.karta.przewijana', h('h2', `Inny świat: ${x.nazwa} (tylko podgląd)`),
       x.blad ? msg('Nie udało się odczytać banku tego świata. Szczegóły są w dzienniku błędów.')
         : !x.konta.length ? h('p.slaby', 'Brak rachunków z pieniędzmi albo operacjami.')
@@ -661,8 +666,9 @@ async function bank(edytowany = null) {
             x.konta.map((k) => h('tr', h('td', k.wlasciciel), h('td', kr(k.saldo)),
               h('td', k.ostatnia ? `${dataKrotka(k.ostatnia.czas, { rok: true, godz: true })} · ${k.ostatnia.kwota > 0 ? '+' : ''}${kr(k.ostatnia.kwota)}${k.ostatnia.tytul ? ` · ${k.ostatnia.tytul}` : ''}` : '—')))))),
     h('div.karta', h('h2', 'Operacja jednorazowa'),
-      h('p.slaby', 'Wpłata (kwota dodatnia) albo obciążenie (ujemna). Gracz zobaczy „Źródło” jako nadawcę lub odbiorcę.'),
-      h('div.siatka', pole('Postać', op.uid), pole('Kwota', op.kwota), pole('Źródło', op.zrodlo), pole('Tytuł', op.tytul)),
+      h('p.slaby', 'Wpłata (kwota dodatnia) albo obciążenie (ujemna). Gracz zobaczy „Źródło” jako nadawcę lub odbiorcę.'
+        + (ksiega ? ' Obciążenie nie może być większe niż saldo. Powód trafia do dziennika działań MG.' : '')),
+      h('div.siatka', pole('Postać', op.uid), pole('Kwota', op.kwota), pole('Źródło', op.zrodlo), pole('Tytuł', op.tytul), ksiega ? pole('Powód', op.powod) : null),
       btn(`Zaksięguj (${nazwaSwiata})`, wykonaj, '.glowny')),
     h('div.karta', h('h2', e.id ? 'Edycja stałego dochodu' : 'Nowy stały dochód'),
       h('p.slaby', 'Wypłacany co miesiąc w podanym dniu (1–28). Kwota ujemna działa jak stała opłata. Nowy dochód wypłaca się pierwszy raz w najbliższym takim dniu. Jeśli nikt nie wchodził do banku, zaległe wypłaty dopiszą się przy pierwszym wejściu.'),

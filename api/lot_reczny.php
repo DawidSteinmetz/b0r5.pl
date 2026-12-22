@@ -75,6 +75,9 @@ function okret_nastawy(int $obiektId): array
     $q->execute([$obiektId]);
     $out = [];
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $out[$r['kod']] = (float) $r['wartosc'];
+    // zapis sprzed podziału rufy na lewą i prawą (12.12.2026): jedna wartość dla obu połówek
+    if (isset($out['pokr_rufa'])) $out += ['pokr_rufa_l' => $out['pokr_rufa'], 'pokr_rufa_p' => $out['pokr_rufa']];
+    unset($out['pokr_rufa']);
     return $out;
 }
 
@@ -570,11 +573,11 @@ function lot_reczny_przelicz(int $id): void
             ->execute([$kursMapy, $id]);
     } else {
         $db->prepare('UPDATE mapa_obiekty SET uklad_kx=?, uklad_ky=?, kurs_deg=?, kurs_start_deg=NULL, kurs_cel_deg=NULL, manewr_od_utc=NULL, manewr_do_utc=NULL WHERE id=?')
-            ->execute([round($kx, 1), round($ky, 1), $kursMapy, $id]);
+            ->execute([$kx, $ky, $kursMapy, $id]);
     }
     $db->prepare('UPDATE okrety_lot_reczny SET v_kms=?, kurs_cel_deg=?, ostatnio_utc=? WHERE obiekt_id=?')
         ->execute([$v, $kursCel, czas_utc($teraz), $id]);
-    $eskorta = lot_reczny_flota_za_okretem($id, $poprzednio, $naOrbicie ? null : [round($kx, 1), round($ky, 1)], $kursMapy);
+    $eskorta = lot_reczny_flota_za_okretem($id, $poprzednio, $naOrbicie ? null : [$kx, $ky], $kursMapy);
     // Zatrzymany przy planecie: okręt (z eskortą) zostaje na bliskiej orbicie nad miejscem, w którym zszedł za nisko — w punkcie
     // układu planeta, która krąży, wjechałaby na niego.
     if ($nisko && function_exists('floty_lot_zakoncz') && ($xy = floty_wsp_planety($nisko[4]))) {
@@ -620,7 +623,7 @@ function lot_reczny_autopilot_podglad(int $id, int $teraz): ?array
     $p = lot_reczny_autopilot_p(lot_reczny_parametry($S, $j, $r, false));
     // Kordon grawitacyjny: przewidywana trasa na mapie (km od słońca) pełznie przez studnie tak jak lot na serwerze.
     if ($r['x'] !== null && ($kordon = kordon_dla_mapy((float) $r['x'], (float) $r['y'], $teraz))) $p['kordon'] = $kordon;
-    return ['t0' => $teraz, 'k' => [round($k[0], 1), round($k[1], 1)], 'kurs' => 90 - (float) $r['kurs_deg'],
+    return ['t0' => $teraz, 'k' => [(float) $k[0], (float) $k[1]], 'kurs' => 90 - (float) $r['kurs_deg'],
         'v' => $naOrbicie ? 0.0 : (float) ($r['v_kms'] ?? 0), 'p' => $p];
 }
 
@@ -745,7 +748,8 @@ function lot_reczny_autopilot_lec(int $id, array $r, int $od, int $teraz): void
         if ($pl === null) return $celStaly;
         [$px, $py] = astro_pozycja_km($cykl, $t);
         $d = hypot($x - $px, $y - $py);
-        return $d > $ro && $d > 0 ? [$px + ($x - $px) / $d * $ro, $py + ($y - $py) / $d * $ro] : [$x, $y];
+        // Punkt na promieniu orbity po stronie okrętu — także gdy okręt jest niżej (zmiana orbity w górę).
+        return $d > 1e-6 ? [$px + ($x - $px) / $d * $ro, $py + ($y - $py) / $d * $ro] : [$x, $y];
     };
     $kurs = 90 - (float) $r['kurs_deg'];
     $v = (float) ($r['v_kms'] ?? 0);
@@ -826,7 +830,7 @@ function lot_reczny_autopilot_lec(int $id, array $r, int $od, int $teraz): void
     $vT = $ster === null ? (float) ($r['v_cel_kms'] ?? 0) : $vG * ($ster['sil_max_l'] + $ster['sil_max_p'] + $ster['sil_srodek']) / 3;
     $kursMapy = round(fmod(fmod(90 - $kurs, 360) + 360, 360), 3);
     $db->prepare('UPDATE mapa_obiekty SET uklad_kx=?, uklad_ky=?, kurs_deg=?, kurs_start_deg=NULL, kurs_cel_deg=NULL, manewr_od_utc=NULL, manewr_do_utc=NULL WHERE id=?')
-        ->execute([round($kx, 1), round($ky, 1), $kursMapy, $id]);
+        ->execute([$kx, $ky, $kursMapy, $id]);
     // Do mapy (recznyStan) idzie prędkość z ciągu i kurs na cel z ostatniej chwili sterownika — tablet dorysowuje ruch.
     $kursCel = $przylot || $namiar === null ? null : round(bitwa_norm180($namiar), 3);
     $chwila = $przylot ? $teraz : $od + (int) floor($t);
@@ -837,12 +841,13 @@ function lot_reczny_autopilot_lec(int $id, array $r, int $od, int $teraz): void
         $stare = okret_nastawy($id);
         foreach ($ster as $k => $w) if (abs(($stare[$k] ?? BITWA_NASTAWY[$k] ?? 0) - $w) > 0.01) okret_nastawa_ustaw($id, $k, round($w, 2));
     }
-    $eskorta = lot_reczny_flota_za_okretem($id, $poprzednio, [round($kx, 1), round($ky, 1)], $kursMapy);
+    $eskorta = lot_reczny_flota_za_okretem($id, $poprzednio, [$kx, $ky], $kursMapy);
     if ($przylot) {
         lot_reczny_autopilot_wylacz($id);
         if ($pl !== null && function_exists('floty_lot_zakoncz') && ($xy = floty_wsp_planety($pl))) {
-            // Przylot do planety: daleka orbita (jak po locie autopilota), eskorta razem z okrętem.
-            foreach ([$id, ...$eskorta] as $o) floty_lot_zakoncz($db, $o, $xy[0], $xy[1], $pl, $teraz, true);
+            // Przylot do planety: wejście na orbitę dokładnie w punkcie przylotu (kąt i wariant z tego punktu), eskorta razem.
+            $tPrzylotu = $od + (int) floor($t);
+            foreach ([$id, ...$eskorta] as $o) floty_lot_zakoncz($db, $o, $xy[0], $xy[1], $pl, $tPrzylotu, true, [$kx, $ky]);
         }
     }
 }
@@ -1184,7 +1189,7 @@ function okret_ustawienia_do_stanu(array &$S, int $ji, int $obiektId): void
     if ($ai) $n = array_diff_key($n, array_flip(BITWA_ALARM_NASTAWY));
     if (!$n) return;
     $j = &$S['jednostki'][$ji];
-    $j['nastawy'] = array_filter($n, static fn($k) => isset(BITWA_NASTAWY[$k]) && !str_starts_with($k, 'zapor_do_') && $k !== 'blokada_od', ARRAY_FILTER_USE_KEY)
+    $j['nastawy'] = array_filter($n, static fn($k) => isset(BITWA_NASTAWY[$k]) && !in_array($k, BITWA_NASTAWY_STANU, true), ARRAY_FILTER_USE_KEY)
         + ($j['nastawy'] ?? []);
     foreach ($j['generatory'] as $gi => &$g) {
         $p = 'g' . ($gi + 1) . '_';
@@ -1320,7 +1325,7 @@ function lot_reczny_skok(array $u, int $obiektId, array $w, array $d): array
         $q->execute([$obiektId]);
         $f = (int) $q->fetchColumn();
         $dow = $f ? floty_dowodca($f) : null;
-        if (!$dow || str_ends_with($dow, ' (NPC)')) return ['odmowa' => 'Okręt nie ma dowódcy floty, który rozkazałby skok.'];
+        if (!$dow || str_ends_with($dow, ' (oficer)')) return ['odmowa' => 'Okręt nie ma dowódcy floty, który rozkazałby skok.'];
         $login = $dow;
     }
     $n = okret_nastawy($obiektId);
@@ -1345,7 +1350,7 @@ function lot_reczny_skok(array $u, int $obiektId, array $w, array $d): array
             }
             desant_ostrzez([$obiektId], $w);
         }
-        $wr = ['obiekt_id' => $obiektId, 'plan' => $plan ? 1 : 0];
+        $wr = ['obiekt_id' => $obiektId, 'plan' => $plan ? 1 : 0, 'studnia' => 1, 'dolec' => !empty($w['dolec']) ? 1 : 0];
         if (trim((string) ($w['cel_planeta'] ?? '')) !== '') { $wr['cel_planeta'] = (string) $w['cel_planeta']; $wr['wariant'] = (string) ($w['wariant'] ?? 'bliska'); }
         else { $wr['x'] = $w['x'] ?? null; $wr['y'] = $w['y'] ?? null; }
         $r = floty_rozkaz($login, $wr);
@@ -1488,12 +1493,13 @@ function lot_reczny_rozkaz(array $u, int $obiektId, array $w): array
     }
     if (in_array($kod, ['nastawa', 'synchronizuj', 'przelacz'], true)) {
         $k = (string) ($w['nastawa'] ?? '');
-        if (!isset(BITWA_NASTAWY[$k]) || str_starts_with($k, 'zapor_do_') || $k === 'blokada_od') return ['odmowa' => 'Nieznana nastawa.'];
+        if (!isset(BITWA_NASTAWY[$k]) || in_array($k, BITWA_NASTAWY_STANU, true)) return ['odmowa' => 'Nieznana nastawa.'];
         if (str_starts_with($k, 'zrzut_')) return ['odmowa' => 'Poza bitwą rdzeń się nie grzeje — zrzut ciepła działa w bitwie.'];
-        if ($k === 'hiper_zgoda' && !$d['pelny']) return ['odmowa' => 'Zgodę na skok daje kapitan okrętu albo MG.'];
+        if ($k === 'rak_pusk') return ['odmowa' => 'Rakiety odpala się tylko w bitwie.'];
+        if ($k === 'hiper_zgoda' && !$d['pelny']) return ['odmowa' => 'Zgodę na skok daje kapitan okrętu albo dowództwo.'];
         $v = max(0.0, min(1.0, (float) ($w['wartosc'] ?? 0)));
         if ($k === 'alarm') {
-            if (!$d['pelny'] && !stanowisko_obejmuje($d['moje'], 'Myśliwce')) return ['odmowa' => 'Alarm ogłasza kapitan okrętu, MG albo pulpit myśliwców (P6).'];
+            if (!$d['pelny'] && !stanowisko_obejmuje($d['moje'], 'Myśliwce')) return ['odmowa' => 'Alarm ogłasza kapitan okrętu, dowództwo albo pulpit myśliwców (P6).'];
             okret_alarm_zapisz($u, $obiektId, $v);
             return ['ok' => true, 'dziala_za_s' => 0];
         }

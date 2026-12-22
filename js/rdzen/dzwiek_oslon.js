@@ -45,6 +45,7 @@ export class DzwiekOslon {
   constructor(ctx, wyjscie = ctx.destination, ustawienia = {}, { pan = 0 } = {}) {
     this.ctx = ctx;
     this.wyjscie = wyjscie;
+    this.pan = Math.max(-1, Math.min(1, Number(pan) || 0));
     this.u = { ...DOMYSLNE, ...ustawienia };
     this.wezel = null;
     this.wlaczone = false;
@@ -78,7 +79,7 @@ export class DzwiekOslon {
     this.lfo.start();
     this.ogranicznik = new DynamicsCompressorNode(ctx, { threshold: -2, knee: 1, ratio: 20, attack: 0.003, release: 0.18 });
     this.panorama = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    if (this.panorama) this.panorama.pan.value = Math.max(-1, Math.min(1, pan));
+    if (this.panorama) this.panorama.pan.value = this.pan;
     this.obwiednia = new GainNode(ctx, { gain: 0 });
     this.reakcjaGl = new GainNode(ctx, { gain: 1 });
     this.tony.connect(this.dol);

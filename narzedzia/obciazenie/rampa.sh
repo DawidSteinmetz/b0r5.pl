@@ -17,7 +17,7 @@ klient() { # $1=id $2=plik $3=koniec
 for n in "$@"; do
   plik="$wyn/n$n.log"; : > "$plik"; koniec=$(( $(date +%s) + czas ))
   for ((k=0; k<n; k++)); do klient $k "$plik" $koniec & done; wait
-  cat "$plik".* | tr -d "" > "$plik"; rm -f "$plik".*
+  cat "$plik".* | tr -d "" > "$plik"; rm -f "$plik".*
   linia=$(perl -ane '$n++; $e++ if $F[0] !~ /^[23]/; push @t,$F[1];
     END { @t=sort{$a<=>$b}@t; $p=sub{$t[int($_[0]*$#t)]};
       printf "%d zapytań %.1f/s błędy %.1f%% p50=%.2fs p95=%.2fs max=%.2fs\n",

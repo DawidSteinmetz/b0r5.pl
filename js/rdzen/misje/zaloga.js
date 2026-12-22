@@ -1,6 +1,7 @@
 // Losowa osoba do załogi wyprawy: karta EotE jak z kreatora (kreator/kreator.js) i wygląd z plansz. Z tego samego korzysta
 // wyprawa (kompani, demo) i aplikacja „Wyprawa” (werbunek). Wymaga wczytanych js/rdzen/postacie.js i assets/postacie/spis.js.
 import { CECHY, GATUNKI, KARIERY, SPECJALIZACJE, TALENTY, TALENT, UMIEJ, UMIEJETNOSCI, ZOBOWIAZANIA, MOTYWACJE, nowaKarta, cechyGatunku, limityDarmowych, darmoweRangi, pochodne, pula, rachunekPD, kosztCechy, losujImie } from '../eote.js';
+import { strojCywila } from '../cywile.js';
 
 GATUNKI.bith ||= { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 11, pd: 110, opis: 'Wrażliwy wzrok i słuch, bystry umysł, kruche ciało.' };      // jak w kreatorze
 const los = (l) => l[Math.floor(Math.random() * l.length)], P = globalThis.POSTACIE;
@@ -10,6 +11,10 @@ const biore = (l, n) => [...l].sort(() => Math.random() - 0.5).slice(0, n);
 
 function losowyWyglad(gatunek) {
   const S = P.spis, plec = los(['k', 'm'].filter((p) => glowy(gatunek, p).length)), w = { plec, glowa: los(glowy(gatunek, plec)), gora: '', dol: '', caly: '', skora: los(SKORY) };
+  if (gatunek === 'czlowiek' && Math.random() < 0.75) {
+    const n = strojCywila(Math.random());
+    w.gora = `${n}_gora`; w.dol = `${n}_dol`; return w;
+  }
   const cz = (war) => Object.keys(S).filter((n) => S[n].warstwa === war && !S[n].szkic && !S[n].model && (S[n].plec || plec) === plec && P.dobierz(n, 'stoi')), pary = cz('gora').map((g) => [g, cz('dol').filter((d) => S[g].plansze.podstawowa && S[d].plansze.podstawowa)]).filter(([, d]) => d.length);
   const [g, d] = los(pary); w.gora = g; w.dol = d.includes(g.replace('_gora', '_dol')) && Math.random() < 0.6 ? g.replace('_gora', '_dol') : los(d); return w;
 }
@@ -30,8 +35,8 @@ export function losowaOsoba() {
 }
 export const losowaZaloga = (n = 12) => Array.from({ length: n }, losowaOsoba);
 
-// Załoga premium: szturmowcy w ochronie oficera. Poziom 1 jak u innych (110 PD), żołnierz z karabinem. Pancerz i hełm są modelem (js/rdzen/plynne.js, strój „szturmowiec”).
-export function szturmowiec(numer = 1000 + Math.floor(Math.random() * 9000)) {
+// Załoga premium: cztery warianty elitarnego pancerza dla ochrony oficera. Poziom 1 jak u innych (110 PD), żołnierz z karabinem.
+export function szturmowiec(numer = 1000 + Math.floor(Math.random() * 9000), wariant = Math.abs(numer) % 4) {
   const e = nowaKarta('gracz'), um = (k) => (e.umiejetnosci[k] ||= {}); e.gatunek = 'czlowiek'; e.cechy = cechyGatunku('czlowiek'); e.kariera = 'najemnik'; e.specjalizacje = ['zolnierz']; e.imie = `TK-${numer}`;
   const kar = KARIERY.najemnik.umiejetnosci, spec = SPECJALIZACJE.zolnierz.umiejetnosci, lim = limityDarmowych(e), najpierw = (l, w) => [...w.filter((k) => l.includes(k)), ...l.filter((k) => !w.includes(k))];
   for (const k of najpierw(kar, ['czujnosc', 'atletyka', 'odpornosc', 'bijatyka', 'walka_wrecz']).slice(0, lim.kariera)) um(k).wK = true; for (const k of najpierw(spec, ['bron_ciezka', 'dyscyplina']).slice(0, lim.specjalizacja)) um(k).wS = true;
@@ -39,9 +44,10 @@ export function szturmowiec(numer = 1000 + Math.floor(Math.random() * 9000)) {
   for (const [k] of UMIEJETNOSCI) if (e.umiejetnosci[k]) e.umiejetnosci[k].ranga = darmoweRangi(e, k);
   for (const k of ['zwinnosc', 'krzepa', 'zwinnosc', 'spryt', 'wola']) { const n = e.cechy[k] + 1; if (n <= 4 && kosztCechy(n) <= rachunekPD(e).zostalo) e.cechy[k] = n; }
   e.zobowiazanie.typ = los(ZOBOWIAZANIA); e.motywacja.typ = los(Object.keys(MOTYWACJE)); e.motywacja.szczegol = los(MOTYWACJE[e.motywacja.typ]);
-  return { karta: e, wyglad: { plec: 'm', glowa: los(P.osoby('m')) || 'glowa_brunet', gora: 'szturmowiec', dol: 'szturmowiec', caly: '', skora: '' } };
+  const elitarni = globalThis.OSOBY3D?.ELITARNE || ['elita_dowodca', 'elita_liniowy', 'elita_zwiadowca', 'elita_ciezki'];
+  return { karta: e, wyglad: { plec: 'm', glowa: los(P.osoby('m')) || 'glowa_brunet', gora: 'szturmowiec', dol: 'szturmowiec', caly: elitarni[((wariant % elitarni.length) + elitarni.length) % elitarni.length], skora: '' } };
 }
-export const zalogaSzturmowcow = (n = 12) => { const nr = new Set(); while (nr.size < n) nr.add(1000 + Math.floor(Math.random() * 9000)); return [...nr].map(szturmowiec); };
+export const zalogaSzturmowcow = (n = 12) => { const nr = new Set(); while (nr.size < n) nr.add(1000 + Math.floor(Math.random() * 9000)); return [...nr].map((num, i) => szturmowiec(num, i % 4)); };
 
 // Liczby z karty, których używa wyprawa: cechy, rangi i próg ran.
 export function naWyprawe(karta) {

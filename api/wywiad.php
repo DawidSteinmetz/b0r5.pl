@@ -38,7 +38,7 @@ const WYWIAD_KATEGORIE = [
     'kompetencje' => ['Kompetencje (teczka)', ['gracz', 'npc', 'firma'], 'Opracowana dokumentacja cech i umiejętności (EotE).'],
     'flota' => ['Skład floty', ['gracz', 'firma'], 'Statki, klasy, ładowność, kapitanowie.'],
     'technika' => ['Stan techniczny', ['statek', 'firma'], 'Paliwo, sprawność reaktora i hipernapędu, osłony, kadłub, naprawy.'],
-    'szlaki' => ['Szlaki i logistyka', ['firma', 'statek'], 'Trasy, ładunki, ostatnie kursy i ich wynik.'],
+    'szlaki' => ['Szlaki i logistyka', ['firma', 'statek'], 'Trasy, ładunki, ostatnie kursy i ich wynik. Statki celu widać na mapie przez 7 dni.'],
     'zlecenia' => ['Zlecenia specjalne', ['firma', 'gracz'], 'Zlecenia na artefakty; dobry raport daje dostęp do zlecenia.'],
     'gospodarka' => ['Gospodarcze', ['firma'], 'Magazyn, zakłady, budynki, kredyt, koszty doby.'],
     'lacznosc' => ['Łączność', ['gracz', 'firma'], 'Przechwycone wiadomości i powiadomienia.'],
@@ -651,7 +651,7 @@ function wywiad_pobierz(array $u, ?string $rachunek, int $kwota, string $tytul):
 {
     if ($rachunek === null) return;   // MG
     $nazwy = bank_wlasciciele();
-    $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, $rachunek, $kwota, 'Usługi ochrony (gotówka)', $tytul, $nazwy), bank_pusty());
+    $wynik = bank_zmien(fn(&$bank) => bank_obciaz($bank, $rachunek, $kwota, 'Usługi ochrony (gotówka)', $tytul, $nazwy));
     if ($wynik !== 'ok') blad('Na rachunku brakuje środków (' . wy_kr($kwota) . ').');
 }
 
@@ -820,17 +820,15 @@ function wywiad_migawka(string $kat, array $cel): array
                     $wiersze[] = wy_w('Wycena wewnętrzna zarządu', number_format($npc['kurs_bazowy'], 2, ',', ' ') . ' kr za akcję', 5);
                 }
                 $klucz = $cel['typ'] === 'firma' ? 'f:' . $cel['id'] : $cel['id'];
-                $bank = wczytaj('bank', bank_pusty());
-                $konto = $bank['konta'][$klucz] ?? null;
+                $konto = bank_konta([(string) $klucz])[$klucz] ?? null;
                 if (!$konto) { $wiersze[] = wy_w('Rachunek', 'cel nie ma rachunku w sieci bankowej'); break; }
                 $wiersze[] = wy_w('Numer rachunku', $konto['numer'], 4);
                 $wiersze[] = wy_w('Saldo', (int) $konto['saldo'], 1, true);
                 $od = $teraz - 30 * 86400;
                 $wp = 0; $wy = 0; $kontr = []; $ost = [];
-                foreach ($bank['transakcje'] as $t) {
-                    if (($t['od'] ?? null) !== $klucz && ($t['do'] ?? null) !== $klucz) continue;
+                foreach (bank_ruchy((string) $klucz, 3000) as $t) {
                     $cz = strtotime((string) $t['czas']) ?: 0;
-                    $wplyw = ($t['do'] ?? null) === $klucz;
+                    $wplyw = $t['kierunek'] === 'wplyw';
                     $kto = $wplyw ? (string) ($t['od_nazwa'] ?? '?') : (string) ($t['do_nazwa'] ?? '?');
                     if ($cz >= $od) {
                         if ($wplyw) $wp += (int) $t['kwota']; else $wy += (int) $t['kwota'];
@@ -999,6 +997,10 @@ function wywiad_migawka(string $kat, array $cel): array
 
             case 'szlaki':
                 if (!empty($cel['firma']['npc']['kontrakty'])) $tabele[] = wy_t('Stałe kontrakty', ['Skąd', 'Dokąd', 'Towar', 'Ilość', 'Wygasa'], $cel['firma']['npc']['kontrakty'], 2);
+                if ($cel['typ'] === 'firma' && ($sym = (string) ($cel['firma']['spolka_symbol'] ?? '')) !== '') {
+                    $kursy = array_filter(ttd_swiat_statki(), fn($s) => $s['fid'] === $sym);
+                    $tabele[] = wy_t('Kursy w toku', ['Statek', 'Skąd', 'Dokąd', 'Towar'], array_map(fn($s) => [$s['statek'], $s['a'], $s['b'], $s['towar']], array_values($kursy)), 3);
+                }
                 $fid = $cel['typ'] === 'firma' ? $cel['id'] : (string) ($cel['firma']['id'] ?? '');
                 if ($fid !== '' && tabela_sql_dostepna('ttd_trasy')) {
                     $sql = 'SELECT t.id, t.statek_id, t.towar, t.ilosc_t, t.oplata_kr_t, t.status' . (ttd_kol_powrot() ? ', t.p_towar, t.p_ilosc_t' : '') . ', a.nazwa AS a_nazwa, b.nazwa AS b_nazwa FROM ttd_trasy t
@@ -1051,7 +1053,7 @@ function wywiad_migawka(string $kat, array $cel): array
                 $d = $f['dane'];
                 $wiersze[] = wy_w('Profil działalności', (string) ($f['npc']['branza'] ?? $f['profil'] ?? ''), 1);
                 if (isset($f['npc'])) $wiersze[] = wy_w('Zatrudnienie', (int) $f['npc']['zatrudnienie'], 1, true);
-                if (isset($d['ttd']['kredyt'])) $wiersze[] = wy_w('Zadłużenie (kredyt)', (int) $d['ttd']['kredyt'], 2, true);
+                if (isset($d['ttd']['kredyt'])) $wiersze[] = wy_w('Zadłużenie (kredyt)', ttd_kredyt_stan($f), 2, true);
                 if (function_exists('ttd_koszty_doby')) { $k = ttd_koszty_doby($f); $wiersze[] = wy_w('Koszty stałe na dobę', (int) round($k['razem']), 3, true); }
                 $tabele[] = wy_t('Magazyn', ['Pozycja', 'Ilość'], array_map(fn($m) => [(string) ($m['nazwa'] ?? $m['towar'] ?? ''), (string) ($m['ilosc'] ?? '')], $d['magazyn'] ?? []), 2);
                 $tabele[] = wy_t('Zakłady', ['Zakład', 'Opis'], array_map(fn($z) => [(string) ($z['nazwa'] ?? ''), (string) ($z['opis'] ?? $z['produkcja'] ?? '')], $d['zaklady'] ?? []), 3);
@@ -1509,7 +1511,7 @@ function wywiad_przygotuj(array $u, array $w): array
     $szpieg = null;
     if ($wyk === 'sam') {
         $e = karta((string) $u['id'])['eote'] ?? null;
-        if (!is_array($e)) blad('Twoja postać nie ma karty Edge of the Empire — poproś MG o jej założenie albo wynajmij szpiega.');
+        if (!is_array($e)) blad('Nie masz jeszcze akt osobowych. Wynajmij szpiega.');
         $skad = wywiad_planeta_gracza((string) $u['id']);
         $stawka = 0;
     } else {
@@ -1585,7 +1587,7 @@ function obsluz_wywiad(string $akcja, bool $post): void
             $q->execute([(string) $u['id']]);
             if ((int) $q->fetchColumn() >= WYWIAD_SIATKA_MAKS) blad('Twoja siatka jest pełna (' . WYWIAD_SIATKA_MAKS . ' osób). Zwolnij kogoś.');
             $nazwy = bank_wlasciciele();
-            $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, (string) $u['id'], (int) $k['zaliczka_kr'], $k['imie'] . ' (gotówka)', 'Zaliczka: usługi doradcze', $nazwy), bank_pusty());
+            $wynik = bank_zmien(fn(&$bank) => bank_obciaz($bank, (string) $u['id'], (int) $k['zaliczka_kr'], $k['imie'] . ' (gotówka)', 'Zaliczka: usługi doradcze', $nazwy));
             if ($wynik !== 'ok') blad('Brakuje środków na zaliczkę (' . wy_kr($k['zaliczka_kr']) . ').');
             $db->beginTransaction();
             try {
@@ -1599,7 +1601,7 @@ function obsluz_wywiad(string $akcja, bool $post): void
                 $db->commit();
             } catch (Throwable $e) {
                 $db->rollBack();
-                zmien('bank', fn(&$bank) => bank_uznaj($bank, (string) $u['id'], (int) $k['zaliczka_kr'], $k['imie'], 'Zwrot zaliczki', $nazwy), bank_pusty());
+                bank_zmien(fn(&$bank) => bank_uznaj($bank, (string) $u['id'], (int) $k['zaliczka_kr'], $k['imie'], 'Zwrot zaliczki', $nazwy));
                 throw $e;
             }
             eote_npc_zapisz($osoba, $k['karta']);
@@ -1663,8 +1665,8 @@ function obsluz_wywiad(string $akcja, bool $post): void
             // Opłata, zajęcie wykonawcy i zapis misji w jednej transakcji: podwójne kliknięcie nie wyśle go dwa razy.
             $db->beginTransaction();
             try {
-            $wynik = zmien('bank', fn(&$bank) => $koszt > 0
-                ? bank_obciaz($bank, (string) $u['id'], $koszt, $p['szpieg'] ? 'Pośrednik (gotówka)' : 'Koszty operacyjne (gotówka)', $tytul, $nazwy) : 'ok', bank_pusty());
+            $wynik = bank_zmien(fn(&$bank) => $koszt > 0
+                ? bank_obciaz($bank, (string) $u['id'], $koszt, $p['szpieg'] ? 'Pośrednik (gotówka)' : 'Koszty operacyjne (gotówka)', $tytul, $nazwy) : 'ok');
             $przeszkoda = $wynik !== 'ok' ? 'Brakuje środków (' . wy_kr($koszt) . ').' : null;
             if (!$przeszkoda && $p['szpieg']) {
                 $q = $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'w_misji' WHERE osoba_id = ? AND wlasciciel_uid = ? AND stan = 'wolny'");
@@ -1717,7 +1719,7 @@ function obsluz_wywiad(string $akcja, bool $post): void
             $kat = (string) ($w['kategoria'] ?? '');
             if (!isset(WYWIAD_KATEGORIE[$kat]) || !in_array($cel['typ'], WYWIAD_KATEGORIE[$kat][1], true)) blad('Tej kategorii nie da się zdobyć o takim celu.');
             $opis = mb_substr(trim((string) ($w['opis'] ?? '')), 0, 4000);
-            if ($opis === '') blad('Opisz MG, jak chcesz to rozegrać.');
+            if ($opis === '') blad('Opisz plan operacji.');
             $db->prepare("INSERT INTO wywiad_misje (zleceniodawca_uid, tryb, cel_typ, cel_id, cel_nazwa, kategoria, ochrona, opis, start_s, status) VALUES (?, 'sesja', ?, ?, ?, ?, ?, ?, ?, 'oczekuje_mg')")
                 ->execute([(string) $u['id'], $cel['typ'], $cel['id'], $cel['nazwa'], $kat, wywiad_ochrona($cel), $opis, $teraz]);
             wywiad_powiadom_mg('Nowe zgłoszenie misji wywiadowczej', ($u['postac'] ?? $u['login']) . ' → ' . $cel['nazwa'] . ' (' . WYWIAD_KATEGORIE[$kat][0] . '): ' . mb_substr($opis, 0, 300));
@@ -1747,7 +1749,9 @@ function obsluz_wywiad(string $akcja, bool $post): void
             if (($u['rola'] ?? '') !== 'mg') unset($tresc['meta']);
             odpowiedz(['raport' => ['id' => (int) $r['id'], 'cel_typ' => $r['cel_typ'], 'cel_nazwa' => $r['cel_nazwa'], 'kategoria' => $r['kategoria'],
                 'kategoria_nazwa' => WYWIAD_KATEGORIE[$r['kategoria']][0] ?? $r['kategoria'], 'jakosc' => (int) $r['jakosc'], 'chwila_s' => (int) $r['chwila_s'],
-                'utworzono_s' => (int) $r['utworzono_s'], 'zrodlo' => $r['zrodlo'], 'dane' => $tresc, 'rynek' => $rynek ?: null]
+                'utworzono_s' => (int) $r['utworzono_s'], 'zrodlo' => $r['zrodlo'], 'dane' => $tresc, 'rynek' => $rynek ?: null,
+                'mapa_do_s' => $r['kategoria'] === 'szlaki' && ($r['cel_typ'] === 'firma' || str_starts_with((string) $r['cel_id'], 't:'))
+                    && ($do = (int) $r['chwila_s'] + TTD_WYWIAD_DNI * 86400) > $teraz ? $do : null]
                 + (($u['rola'] ?? '') === 'mg' ? ['falszywy' => (bool) ($r['falszywy'] ?? false)] : [])]);
 
         case 'wywiad_przekaz':
@@ -1840,11 +1844,11 @@ function obsluz_wywiad(string $akcja, bool $post): void
             $netto = (int) floor($cena * (1 - WYWIAD_PROWIZJA));
             $nazwy = bank_wlasciciele();
             $tytul = 'Usługi informacyjne';
-            $wynik = zmien('bank', function (&$bank) use ($u, $sprz, $cena, $netto, $nazwy, $tytul) {
+            $wynik = bank_zmien(function (&$bank) use ($u, $sprz, $cena, $netto, $nazwy, $tytul) {
                 $r = bank_obciaz($bank, (string) $u['id'], $cena, 'Pośrednik (gotówka)', $tytul, $nazwy);
                 if ($r === 'ok' && $netto > 0) bank_uznaj($bank, $sprz, $netto, 'Pośrednik (gotówka)', $tytul, $nazwy);
                 return $r;
-            }, bank_pusty());
+            });
             if ($wynik !== 'ok') { $db->rollBack(); blad('Brakuje środków (' . wy_kr($cena) . ').'); }
             if ((int) $o['wylacznosc']) {
                 // Na wyłączność: oryginał zmienia właściciela (planety niejawne maskowane dla kupującego), oferta się zamyka.
@@ -2048,7 +2052,7 @@ function obsluz_wywiad(string $akcja, bool $post): void
             if (!$s) blad('Ta osoba nie jest zatrzymana albo nie należy do twojej siatki.', 404);
             $kaucja = 10 * (int) $s['stawka_kr_doba'];
             $nazwy = bank_wlasciciele();
-            $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, (string) $u['id'], $kaucja, 'Kaucja (gotówka)', 'Kaucja: ' . $s['nazwa'], $nazwy), bank_pusty());
+            $wynik = bank_zmien(fn(&$bank) => bank_obciaz($bank, (string) $u['id'], $kaucja, 'Kaucja (gotówka)', 'Kaucja: ' . $s['nazwa'], $nazwy));
             if ($wynik !== 'ok') blad('Brakuje środków na kaucję (' . wy_kr($kaucja) . ').');
             $db->prepare("UPDATE wywiad_szpiedzy SET stan = 'wolny'" . (wywiad_etap2() ? ', zatrzymal_cel_typ = NULL, zatrzymal_cel_id = NULL, zatrzymany_s = NULL' : '') . ' WHERE osoba_id = ?')->execute([(int) $s['osoba_id']]);
             $db->prepare("UPDATE osoby SET stan = 'zdrowy' WHERE podmiot_id = ?")->execute([(int) $s['osoba_id']]);

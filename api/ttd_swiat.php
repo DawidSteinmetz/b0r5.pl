@@ -278,9 +278,15 @@ function ttd_swiat_nowy(int $teraz): array
 function ttd_npc_doba(array &$d, int $t): void
 {
     $chetni = [];
+    gosp_wymagaj('gosp_rdzen');
+    $pulap = gosp_oplata('npc_kasa_pulap_dob', 60);
     foreach ($d['wl'] as $k => &$w) {
         $k = (string) $k;
-        if (!isset($w['imie'])) $w['kasa'] += (int) round(ttd_npc_dochod($k));
+        if (!isset($w['imie'])) {
+            // Pułap kasy: nadwyżka ponad 60 dobowych dochodów wraca do gospodarki tła (spółki nie gromadzą pieniędzy bez końca).
+            $dochod = ttd_npc_dochod($k);
+            $w['kasa'] = (int) round(min($w['kasa'] + $dochod, max($w['kasa'], $pulap * $dochod)));
+        }
         if (!empty($w['najem'])) continue;
         if ($t - ($w['kupil_s'] ?? 0) > 10 * 86400 && (!isset($w['imie']) || !$w['statki'])) $chetni[] = $k;
     }
@@ -385,9 +391,12 @@ function ttd_npc_kurs(array $s, float $kasa, array $bonusy, int $t): ?array
 // Zapas na rynku po kursie NPC. Bez wpisów do archiwum cen (byłoby ich kilkaset na dobę świata).
 function ttd_npc_zapas(string $planeta, string $towar, float $zmiana, int $t): void
 {
-    $z = round(ttd_zapas($planeta, $towar, $t) + $zmiana, 1);
+    // Wiersz nowszy od kursu: zmiana wygasa do chwili wiersza (jak ttd_zapas_zmien).
+    $h = TTD_ZAPAS_POLOKRES_S;
+    $d = round($zmiana, 1);
     polaczenie_bazy()->prepare('INSERT INTO ttd_zapasy (planeta, towar, zapas_t, czas_s) VALUES (?,?,?,?)
-        ON DUPLICATE KEY UPDATE zapas_t = VALUES(zapas_t), czas_s = GREATEST(czas_s, VALUES(czas_s))')->execute([$planeta, $towar, $z, $t]);
+        ON DUPLICATE KEY UPDATE zapas_t = IF(czas_s <= ?, zapas_t * POW(0.5, (? - czas_s) / ?) + ?, zapas_t + ? * POW(0.5, (czas_s - ?) / ?)), czas_s = GREATEST(czas_s, ?)')
+        ->execute([$planeta, $towar, $d, $t, $t, $t, $h, $d, $d, $t, $h, $t]);
 }
 
 // Koniec kursu: sprzedaż, koszty statku, metal dla stoczni.
@@ -433,8 +442,9 @@ function ttd_swiat_krok(): void
         if ($d['nast_s'] > $teraz) return [];
         $wiad = [];
         $dostawy = [];
-        // Doby: stocznie, dochody i zakupy NPC.
-        for ($i = 0; $i < 60 && $d['doba_s'] <= $teraz; $i++) {
+        // Doby: stocznie, dochody i zakupy NPC. Co najmniej 60 naraz, dalej póki starcza czasu (przy x86400 minuta to 60 dób).
+        $budzet = microtime(true) + 0.5;
+        for ($i = 0; ($i < 60 || microtime(true) < $budzet) && $d['doba_s'] <= $teraz; $i++) {
             if ($i === 0) {
                 $d['gracze'] = 0;
                 foreach (wczytaj('firmy', firmy_puste())['firmy'] ?? [] as $f) {
@@ -581,7 +591,7 @@ function ttd_swiat_statki(): array
     foreach ($d['wl'] as $k => $o) {
         foreach ($o['statki'] as $s) {
             if (!($x = $s['kurs']) || !empty($s['firma'])) continue;
-            $w[] = ['trasa' => $s['id'], 'npc' => true, 'firma' => $o['imie'] ?? $nazwy[$k] ?? (string) $k, 'statek' => ttd_klasy()[$s['klasa']]['nazwa'], 'towar' => $x['nazwa'], 'a' => $x['a'], 'b' => $x['b'],
+            $w[] = ['fid' => (string) $k, 'sid' => (string) $s['id'], 'trasa' => $s['id'], 'npc' => true, 'firma' => $o['imie'] ?? $nazwy[$k] ?? (string) $k, 'statek' => ttd_klasy()[$s['klasa']]['nazwa'], 'towar' => $x['nazwa'], 'a' => $x['a'], 'b' => $x['b'],
                 'ax' => $x['ax'], 'ay' => $x['ay'], 'bx' => $x['bx'], 'by' => $x['by'], 'start_s' => $x['start_s'], 'obieg_s' => 2 * $x['port_s'] + 2 * $x['lot_s'], 'lot_s' => $x['lot_s'],
                 'ladunek_s' => $x['port_s'], 'rozladunek_s' => $x['port_s'], 'powrot' => null, 'noga' => 0, 'czeka_zaplata' => false,
                 'dolot_z' => $x['z'], 'dolot_od_s' => $x['z'] ? $x['od_s'] : null, 'dolot_x' => $x['z'] ? $x['zx'] : null, 'dolot_y' => $x['z'] ? $x['zy'] : null];
@@ -744,7 +754,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
                 foreach (wczytaj('firmy', firmy_puste())['firmy'] as $f) if ((string) $f['id'] === $fid && ttd_statek_firmy($f, $sid)) $bylo = true;
                 if (!$bylo) throw new RuntimeException('Statek został już sprzedany.');
                 ttd_statek_odejdz($fid, $sid);
-                zmien('bank', fn(&$bank) => bank_uznaj($bank, $rachunek, $cena, 'Rynek statków', 'Sprzedaż statku: ' . $s['nazwa'], bank_wlasciciele()), bank_pusty());
+                bank_zmien(fn(&$bank) => bank_uznaj($bank, $rachunek, $cena, 'Rynek statków', 'Sprzedaż statku: ' . $s['nazwa'], bank_wlasciciele(), ['rodzaj' => 'sprzedaz_statku']));
                 $db->commit();
             } catch (Throwable $e) {
                 if ($db->inTransaction()) $db->rollBack();
@@ -760,7 +770,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
             if (!empty($o['najem'])) blad('Ten kapitan ma już umowę.');
             $stawka = ttd_najem_stawka($o['statki'][0]['klasa']);
             $zaliczka = TTD_NAJEM_ZALICZKA_DNI * $stawka;
-            $wynik = zmien('bank', fn(&$bank) => bank_obciaz($bank, $rachunek, $zaliczka, $o['imie'], 'Zaliczka dla kapitana ze statkiem (' . TTD_NAJEM_ZALICZKA_DNI . ' dni)', bank_wlasciciele()), bank_pusty());
+            $wynik = bank_zmien(fn(&$bank) => bank_obciaz($bank, $rachunek, $zaliczka, $o['imie'], 'Zaliczka dla kapitana ze statkiem (' . TTD_NAJEM_ZALICZKA_DNI . ' dni)', bank_wlasciciele(), ['tryb' => 'zakup', 'rodzaj' => 'inwestycja']));
             if ($wynik !== 'ok') blad('Na rachunku firmy brakuje na zaliczkę: ' . $kwota($zaliczka) . '.');
             $ok = ttd_swiat_zmien(function (&$d) use ($k, $fid, $stawka) {
                 if (!isset($d['wl'][$k]) || !empty($d['wl'][$k]['najem'])) return false;
@@ -769,7 +779,7 @@ function obsluz_ttd_swiat(string $akcja, bool $post): void
                 return true;
             });
             if (!$ok) {
-                zmien('bank', fn(&$bank) => bank_uznaj($bank, $rachunek, $zaliczka, $o['imie'], 'Zwrot zaliczki: kapitan ma już umowę', bank_wlasciciele()), bank_pusty());
+                bank_zmien(fn(&$bank) => bank_uznaj($bank, $rachunek, $zaliczka, $o['imie'], 'Zwrot zaliczki: kapitan ma już umowę', bank_wlasciciele(), ['rodzaj' => 'zwrot']));
                 blad('Tego kapitana właśnie zatrudnił ktoś inny.');
             }
             odpowiedz(['ok' => true, 'swiat' => ttd_swiat_stan($fid), 'firmy' => ttd_firmy_stan($u)]);

@@ -251,13 +251,10 @@ Bez frameworków i bez budowania. Pliki trafiają na serwer w takiej postaci, w 
 
 - **Start z lądowiska** ustawia miejsce na orbicie według lokalnej godziny lądowiska (kąt godzinny
   z cyklu planety): w południe po stronie słońca, o północy po stronie od słońca; dziób na zewnątrz.
-- **Lot do punktu skoku** (poza studnią grawitacyjną, 150 000 km od planety): przed wejściem
-  w nadprzestrzeń okręt leci po orbicie na stronę zwróconą ku celowi (łuk z prędkością ok. 1/15
-  podświetlnej), potem prosto do punktu skoku. Prędkość podświetlna w profilu napędu
-  (`predkosc_podswietlna_kms`: ISD 200, Arquitens 350, Gozanti 300, Kom'rk 600). Średnia orbita = 4,
-  daleka = 15 promieni planety; z krawędzi układu bez tego etapu. Plan skoku i liczniki pokazują
-  etap „do punktu skoku”. Przykład Kom'rka (planeta jak Ziemia): start o 00:00 — ok. 9 min z wznoszeniem,
-  o 06:00 — ok. 13,5 min, o 12:00 — ok. 18 min.
+- **Lot do punktu skoku**: przed wejściem w nadprzestrzeń okręt leci z orbity do najbliższego miejsca, z którego
+  hipernapęd wyrwie go ze studni na bezpiecznej mocy (`api/studnia.php`, tabele: narzedzia/mostek/MECHANIKA.md 11.7).
+  Średnia orbita = 4, daleka = 15 promieni planety; z krawędzi układu bez tego etapu. Plan skoku i liczniki pokazują
+  etap „do punktu skoku”.
 - **Lokalizator** prywatnych statków (`mapa_obiekty.wlasciciel_login`, `lokalizator_zasieg_pc`,
   `lokalizator_aktywny`): Nawigacja właściciela → „Twoje statki”: pozycja w zasięgu (pc od postaci),
   inaczej „poza zasięgiem” / „lokalizator nie odpowiada” z ostatnią znaną pozycją. Na lądowisku tej

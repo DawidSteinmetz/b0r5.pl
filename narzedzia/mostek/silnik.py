@@ -26,6 +26,17 @@ PD = {kod: [(u[0], u[2], u[3], u[4], u[5], u[6], u[7], u[8]) for u in lista if u
 # Baterie okrętów: turbolasery (salwa wszystkich luf) i jony (obciążają generator osłon celu, nie ranią kadłuba)
 TL = {kod: [(u[0], u[2], u[3], u[4], u[5], u[6], u[7], u[8]) for u in lista if u[1] == 'turbolaser'] for kod, lista in UZBROJENIE.items()}
 JON = {kod: [(u[0], u[2], u[3], u[4], u[5], u[6], u[7], u[8]) for u in lista if u[1] == 'jon'] for kod, lista in UZBROJENIE.items()}
+# Uzbrojenie dodatkowe z grafiki okrętu (js/aplikacje/schemat_isd.js) — domyślnie milczy, włączają je pulpity doków.
+# Średnie działa PP5: (nr, widok góra / dół, x, y, łuk — środek i połowa); wieże jonowe P5 — układ jak w JON, pół energii wieży głównej
+SREDNIE = {'ISD_I': [
+    (201, 'g', -0.0224, -0.1677, -90.0, 110.0), (202, 'g', 0.0224, -0.1677, 90.0, 110.0), (203, 'g', 0.0, 0.0182, 0.0, 180.0), (204, 'g', -0.0527, 0.0357, -90.0, 110.0),
+    (205, 'g', 0.0527, 0.0357, 90.0, 110.0), (206, 'g', -0.0837, 0.0935, -90.0, 110.0), (207, 'g', 0.0837, 0.0935, 90.0, 110.0), (208, 'g', -0.0601, 0.17, -90.0, 110.0),
+    (209, 'g', 0.0601, 0.17, 90.0, 110.0), (210, 'g', -0.1171, 0.3893, -90.0, 110.0), (211, 'g', 0.1171, 0.3893, 90.0, 110.0), (212, 'd', 0.0, -0.2549, 0.0, 180.0),
+    (213, 'd', -0.1015, -0.1082, -90.0, 110.0), (214, 'd', 0.1015, -0.1082, 90.0, 110.0), (215, 'd', 0.0, 0.1292, 0.0, 180.0), (216, 'd', -0.1822, 0.2709, -90.0, 110.0),
+    (217, 'd', 0.1822, 0.2709, 90.0, 110.0), (218, 'd', -0.1167, 0.3871, -90.0, 110.0), (219, 'd', 0.1167, 0.3871, 90.0, 110.0)]}
+JON_DOD = {'ISD_I': [(21, -0.0372, -0.3198, -90.0, 100.0, 20.0, 6.0, 1800), (22, 0.0372, -0.3198, 90.0, 100.0, 20.0, 6.0, 1800), (23, -0.1023, 0.3536, -90.0, 100.0, 20.0, 6.0, 1800), (24, 0.1023, 0.3536, 90.0, 100.0, 20.0, 6.0, 1800)]}
+WYRZUTNIE = {'ISD_I': 6}                # PP3
+PROMIENIE = {'ISD_I': 2}                # PP4
 ROZK = {r[0]: dict(zip(['kod', 'nazwa', 'grupa', 'c', 'd', 'o', 'theta', 'theta_wl', 'v', 'ogien_wyl', 'ranga', 'skraca', 'opis'], r)) for r in ROZKAZY}
 RANGI = {'kadet': 0, 'standard': 1, 'as': 2}
 
@@ -61,6 +72,12 @@ STALE = {
     'prog_unieszkodliwienia': 25.0, # [?] W13: średnia integralność kadłuba poniżej — okręt unieszkodliwiony, nie walczy
     'przekroj_okretu': 0.05,        # [R] przekrój okrętu do celności baterii: długość² × 0,05 (ISD 128 000 m²)
     'jon': {'ISD_I': (4e20, 1, 8), 'MC80': (2e20, 3, 8)},  # [R] bateria jonowa: energia lufy (J), lufy, ładowanie (tiki)
+    # [R] średnie działa: lufy, ładowanie (tiki), zasięg na okręt i na klucz, θ (mrad)
+    'srednie_lufy': 2, 'srednie_ladowanie': 4, 'srednie_zasieg': 20.0, 'srednie_zasieg_klucz': 8.0, 'srednie_theta': 5.0,
+    # [R] rakiety: namiar potrzebny do odpalenia, zasięg, prędkość, przeładowanie (s), energia i Hz głowicy, obciążenie głowicą jonową
+    'rakiety_namiar': 0.3, 'rakiety_zasieg': 40.0, 'rakiety_v': 1.5, 'rakiety_ladowanie': 30, 'rakiety_energia': 3e22, 'rakiety_hz': 5400.0, 'rakiety_jon': 2e22,
+    # [R] promienie ściągające: zasięg na okręt i na klucz
+    'promien_zasieg': 12.0, 'promien_zasieg_klucz': 6.0,
     'torpedy_energia': 8.0, 'torpedy_hz': 1.5,              # [R] torpedy protonowe: energia ×8, Hz ×1,5
     'wycofanie_km': 60.0,           # [R] okręt w odwrocie opuszcza bitwę dalej niż tyle od wrogów
     # [R] Ster okrętu (konsole Silniki, Nawigacja), w jednostkach bitwy: prędkość maks. (przelotowa w układzie)
@@ -194,6 +211,14 @@ def martwa(z, i):          # i od 0
 
 def zabij(z, i):
     z['martwe'][i >> 3] |= 1 << (i & 7)
+
+
+def ozyw_pierwsza(z):
+    """Naprawia pierwszą martwą żyłę (najmniejszy numer)."""
+    for i, b in enumerate(z['martwe']):
+        if b:
+            z['martwe'][i] = b & (b - 1)
+            return
 
 
 def hz_skuteczne(z, f):
@@ -399,7 +424,7 @@ def ogien_okretu(stan, tik, j):
         bb = 'l' if x < 0 else 'p'
         tryb = n('tryb_' + bb)
         if zas(j, 'tl_' + bb) <= 0: continue   # baterie bez mocy milczą
-        rate = zas(j, 'tl_' + bb) * tempo_ognia(j, bb) * (1.25 if wzm(stan, j, 'ogien_' + bb) else 1.0) * (1.5 if tryb >= 0.75 else 1.0)
+        rate = zas(j, 'tl_' + bb) * tempo_ognia(j, bb) * (1.25 if wzm(stan, j, 'ogien_' + bb) else 1.0) * (1.5 if tryb >= 0.75 else 1.0) * (0.5 if nast(j, 'jon_bron_do') > tik else 1.0) * sprawnosc_sekcji(j, 'burta_' + bb, 0.5)
         interwal = max(2, int(zaokr(b.get('ladowanie_tiki', 6) / max(0.05, rate))))
         faza = tik + nr + (int(zaokr(n('opoznienie') * interwal)) if bb == 'p' else 0)
         if faza % interwal: continue
@@ -419,6 +444,8 @@ def ogien_okretu(stan, tik, j):
         if n('sync_ko_sens') >= 0.5: th *= 0.9
         if nast(cel, 'zaklocanie') >= 0.5: th *= 1.25
         th *= mnoznik_platformy(stan, j)
+        q = namiar_na(j, cel)
+        th *= (1 - 0.35 * q) * (1 - 0.2 * uchwyt_na(j, cel))
         pojedynczy = 0.25 <= tryb < 0.75
         if pojedynczy: th *= 0.7
         if tryb >= 0.75: th *= 1.5
@@ -428,27 +455,180 @@ def ogien_okretu(stan, tik, j):
         trafienia = sum(1 for i in range(lufy) if los(stan['ziarno'], tik, 'tl', kan, i) < p)
         if trafienia:
             mn = (1.25 if wzm(stan, j, 'tl_' + bb) else 1.0) * (1.15 if wzm(stan, j, 'salwa') else 1.0) * (1.1 if n('sync_tl_os_' + bb) >= 0.5 else 1.0)
-            trafienie_oslony(stan, tik, cel, gen, trafienia * W_ENERGIA_ZYLY * hz_b * mn, hz_b, f'{j["nazwa"]} TL {nr}', kan, dzialo['x'], dzialo['y'])
+            trafienie_oslony(stan, tik, cel, gen, trafienia * W_ENERGIA_ZYLY * hz_b * mn, hz_b, f'{j["nazwa"]} TL {nr}', kan, dzialo['x'], dzialo['y'], (n('nam_sekcja'), q))
     energia, lufy, ladowanie = STALE['jon'].get(j['profil'], (0, 0, 8))
-    for nr, x, y, luk_s, luk_p, zasieg, theta, hz in JON.get(j['profil'], []):
-        if zas(j, 'jon') <= 0: continue
-        if (tik + nr) % max(2, int(zaokr(ladowanie / max(0.05, zas(j, 'jon') * (1.5 if wzm(stan, j, 'jony') else 1.0))))): continue
+    # P5 Kontrola jonu: ogień wieży lewej / prawej, ogień ciągły, Hz prawej wieży (energia ∝ Hz), synchronizacja (lewa na Hz
+    # prawej, salwy razem), podsystem celu: 0 osłony, 1 silniki, 2 broń (pół mocy na 12–36 s), 3 reaktor (ciepło)
+    ciagly, sync, hz_prawej = n('jon_ciagly') >= 0.5, n('jon_sync') >= 0.5, 2 * n('jon_hz_p')
+    podsystem = 3 if n('jon_obezwl') >= 0.5 else int(zaokr(n('jon_cel') * 4)) % 4
+    tempo_broni = 0.5 if n('jon_bron_do') > tik else 1.0
+    for nr, x, y, luk_s, luk_p, zasieg, theta, hz in JON.get(j['profil'], []) + (JON_DOD.get(j['profil'], []) if n('jon_dod') >= 0.5 else []):
+        bj = 'l' if x < 0 else 'p'
+        if n('jon_ogien_' + bj) < 0.5 or zas(j, 'jon') <= 0: continue
+        interwal = max(2, int(zaokr(ladowanie / max(0.05, zas(j, 'jon') * (1.5 if wzm(stan, j, 'jony') else 1.0) * (1.5 if ciagly else 1.0) * tempo_broni))))
+        if (tik + (0 if sync else nr)) % interwal: continue
         dzialo = punkt_na_kadlubie(j, x, y)
         cel, dn = cel_baterii(stan, j, dzialo, luk_s, luk_p, zasieg)
         if cel is None: continue
-        p = celnosc(theta / 1000, dn, PROFILE[cel['profil']]['dlugosc_m'] ** 2 * STALE['przekroj_okretu'])
+        hz_f = (hz_prawej if bj == 'p' or sync else 1.0) * (0.5 if nr > 20 else 1.0)   # wieże dodatkowe: pół energii
+        p = celnosc(theta * (1.5 if ciagly else 1.0) * (1 - 0.35 * namiar_na(j, cel)) / 1000, dn, PROFILE[cel['profil']]['dlugosc_m'] ** 2 * STALE['przekroj_okretu'])
         kan = f'jon:{j["nr"]}:{nr}'
         trafienia = sum(1 for i in range(lufy) if los(stan['ziarno'], tik, 'jon', kan, i) < p)
-        if trafienia and n('jon_obezwl') >= 0.5:
+        if trafienia and podsystem == 3:
             # obezwładnienie: wiązka w zasilanie celu — ciepło jego rdzenia (dławienie), osłony bez obciążenia
-            cel['cieplo'] = min(150.0, cel['cieplo'] + trafienia * 3 * (0.5 + n('jon_moc')))
+            cel['cieplo'] = min(150.0, cel['cieplo'] + trafienia * 3 * (0.5 + n('jon_moc')) * hz_f)
+        elif trafienia and podsystem in (1, 2):
+            pole = 'jon_silniki_do' if podsystem == 1 else 'jon_bron_do'
+            do = tik + min(36, 12 + int(zaokr(4 * trafienia * hz_f)))
+            if do > nast(cel, pole):
+                cel['nastawy'][pole] = float(do)
+                stan['zdarzenia'].append((tik, 'jon', j['nazwa'], cel['nazwa'], pole))
         elif trafienia:
             gen = generator_od_strony(cel, dzialo['x'], dzialo['y'])
-            gen['obciazenie'] += trafienia * energia * (0.5 + n('jon_moc'))
+            gen['obciazenie'] += trafienia * energia * (0.5 + n('jon_moc')) * hz_f
             c = pojemnosc(PROFILE[cel['profil']]) * mnoznik_oslony(cel, gen)
             if gen['obciazenie'] > c:
                 gen['rykoszet'] += gen['obciazenie'] - c
                 gen['obciazenie'] = c
+
+
+
+def uchwyt_na(j, cel):
+    """Siła chwytu promieni okrętu j na okręcie cel (0 — trzyma coś innego albo nic)."""
+    return nast(j, 'prom_uchwyt') if nast(j, 'prom_na') == cel['nr'] else 0.0
+
+
+def trzymany(stan, strona, znak):
+    """Najsilniejszy chwyt promieni wroga na obiekcie strony (znak: nr okrętu, klucz: nr + 1000)."""
+    return max([nast(w, 'prom_uchwyt') for w in stan['jednostki']
+                if w['strona'] != strona and w['stan'] == 'w_bitwie' and nast(w, 'prom_na') == znak] or [0.0])
+
+
+def promienie(stan, tik, j):
+    """PP4 Promienie ściągające: chwyt (0…1) rośnie 0,1/s do granicy z liczby wiązek, mocy i stosunku długości okrętów; chwycony
+    okręt leci do 60% wolniej, klucz do 80%, przyciąganie zbliża go do okrętu."""
+    if j['profil'] not in PROMIENIE: return
+    def n(k): return nast(j, k)
+    ile = (n('prom_l') >= 0.5) + (n('prom_p') >= 0.5)
+    cel, znak, rozmiar = None, 0.0, 1.0
+    if ile and n('prom_cel') >= 0.5:
+        naj = None
+        for k in wrogie_klucze(stan, j['strona']):
+            d = odleglosc(j, k)
+            if d > STALE['promien_zasieg_klucz']: continue
+            if k['nr'] + 1000 == n('prom_na'): d = -1.0   # chwycony klucz zostaje w wiązce
+            if naj is None or d < naj: cel, naj = k, d
+        if cel: znak = float(cel['nr'] + 1000)
+    elif ile:
+        naj = None
+        for w in wrogowie(stan, j['strona']):
+            d = odleglosc(j, w)
+            if d > STALE['promien_zasieg']: continue
+            if w['nr'] == j.get('cel_ognia'): d = -1.0
+            if naj is None or d < naj: cel, naj = w, d
+        if cel: znak, rozmiar = float(cel['nr']), min(1.0, PROFILE[j['profil']]['dlugosc_m'] / PROFILE[cel['profil']]['dlugosc_m'])
+    h = n('prom_uchwyt')
+    if znak != n('prom_na'):
+        if h > 0 or znak > 0: j['nastawy']['prom_na'] = znak
+        h = 0.0
+        if znak > 0: stan['zdarzenia'].append((tik, 'promien', j['nazwa'], znak))
+    granica = 0.0
+    if cel is not None:
+        granica = min(1.0, ile / 2 * (0.5 + n('prom_moc')) * min(1.0, zas(j, 'podst')) * (1.25 if wzm(stan, j, 'promien') else 1.0)
+                      * sprawnosc_sekcji(j, 'hangar', 0.3) * rozmiar)
+    h = min(granica, h + 0.1) if h < granica else max(granica, h - 0.1)
+    if h != n('prom_uchwyt'): j['nastawy']['prom_uchwyt'] = h
+    if cel is not None and n('prom_ciag') >= 0.5:
+        d = odleglosc(j, cel)
+        if d > 1.5:
+            r = (0.05 if znak > 1000 else 0.02) * h / d
+            cel['x'] += (j['x'] - cel['x']) * r
+            cel['y'] += (j['y'] - cel['y']) * r
+
+
+def srednie_dziala(stan, tik, j):
+    """PP5 Średnie działa: ogień do najbliższych kluczy (8) albo do okrętu (20, cel jak baterie); Hz 900…2700, tempo z mocy."""
+    def n(k): return nast(j, k)
+    if n('sr_tryb') < 0.25 or zas(j, 'bron') <= 0: return
+    hz = float(zaokr(900 + 1800 * n('sr_hz')))
+    for nr, widok, x, y, luk_s, luk_p in SREDNIE.get(j['profil'], []):
+        if n('sr_gora' if widok == 'g' else 'sr_dol') < 0.5: continue
+        tempo = (zas(j, 'bron') * (0.5 + n('sr_moc')) * (1.5 if wzm(stan, j, 'srednie') else 1.0) * (0.5 if n('jon_bron_do') > tik else 1.0)
+                 * sprawnosc_sekcji(j, 'burta_l' if x < 0 else 'burta_p', 0.5))
+        if (tik + nr) % max(2, int(zaokr(STALE['srednie_ladowanie'] / max(0.05, tempo)))): continue
+        dzialo = punkt_na_kadlubie(j, x, y)
+        kan = f'sr:{j["nr"]}:{nr}'
+        if n('sr_tryb') >= 0.75:
+            cel, dn = cel_baterii(stan, j, dzialo, luk_s, luk_p, STALE['srednie_zasieg'])
+            if cel is None: continue
+            q = namiar_na(j, cel)
+            th = STALE['srednie_theta'] * (1 - 0.35 * q) * (1 - 0.2 * uchwyt_na(j, cel)) * (1.25 if nast(cel, 'zaklocanie') >= 0.5 else 1.0)
+            p = celnosc(th / 1000, dn, PROFILE[cel['profil']]['dlugosc_m'] ** 2 * STALE['przekroj_okretu'])
+            trafienia = sum(1 for i in range(STALE['srednie_lufy']) if los(stan['ziarno'], tik, 'sr', kan, i) < p)
+            if trafienia:
+                trafienie_oslony(stan, tik, cel, generator_od_strony(cel, dzialo['x'], dzialo['y']), trafienia * W_ENERGIA_ZYLY * hz, hz,
+                                 f'{j["nazwa"]} działo {nr}', kan, dzialo['x'], dzialo['y'], (n('nam_sekcja'), q))
+            continue
+        cel, dn = None, None
+        for k in wrogie_klucze(stan, j['strona']):
+            d = odleglosc(dzialo, k)
+            if d > STALE['srednie_zasieg_klucz'] or (dn is not None and d >= dn): continue
+            if abs(norm180(norm180(namiar(dzialo, k) - j['kurs']) - luk_s)) > luk_p: continue
+            cel, dn = k, d
+        if cel is None: continue
+        ft = figura(stan, kanal_klucza(cel))
+        p = celnosc(STALE['srednie_theta'] / 1000 * (ROZK[ft]['theta'] if ft and ROZK[ft]['theta'] else 1), dn, MASZ[cel['typ']]['przekroj'])
+        for i in range(STALE['srednie_lufy']):
+            if cel['maszyny'] > 0 and los(stan['ziarno'], tik, 'sr', kan, i) < p: traf_maszyne(stan, tik, cel, hz, kan, i, f'{j["nazwa"]} działo {nr}')
+
+
+def rakiety(stan, tik, j):
+    """PP3 Rakiety: pusk wypuszcza po jednej z każdej uzbrojonej i załadowanej wyrzutni do okrętu namierzanego przez PP6 (namiar ≥ 30%).
+    U celu część strąca obrona punktowa, część chybia (namiar z chwili pusku); głowica uderzeniowa ma wysokie Hz, jonowa obciąża osłony."""
+    ile_w = WYRZUTNIE.get(j['profil'], 0)
+    if not ile_w: return
+    def n(k): return nast(j, k)
+    ust = j['nastawy']
+    if n('rak_lot_ile') > 0 and tik >= n('rak_lot_do'):
+        ile, q = int(n('rak_lot_ile')), n('rak_lot_q')
+        ust['rak_lot_ile'] = 0.0
+        cel = next((w for w in wrogowie(stan, j['strona']) if w['nr'] == n('rak_lot_na')), None)
+        stracone = trafione = 0
+        if cel is not None:
+            strac = min(0.8, 0.012 * len(PD.get(cel['profil'], [])) * min(1.0, zas(cel, 'bron')))
+            traf = (0.4 + 0.6 * q) * (0.7 if nast(cel, 'zaklocanie') >= 0.5 else 1.0)
+            for i in range(ile):
+                kan = f'rak:{j["nr"]}:{i}'
+                if los(stan['ziarno'], tik, 'rak_pd', kan) < strac:
+                    stracone += 1
+                    continue
+                if los(stan['ziarno'], tik, 'rak', kan) >= traf: continue
+                trafione += 1
+                gen = generator_od_strony(cel, j['x'], j['y'])
+                if n('rak_lot_glow') >= 0.5:
+                    gen['obciazenie'] += STALE['rakiety_jon']
+                    c = pojemnosc(PROFILE[cel['profil']]) * mnoznik_oslony(cel, gen)
+                    if gen['obciazenie'] > c:
+                        gen['rykoszet'] += gen['obciazenie'] - c
+                        gen['obciazenie'] = c
+                else:
+                    trafienie_oslony(stan, tik, cel, gen, STALE['rakiety_energia'], STALE['rakiety_hz'], f'{j["nazwa"]} rakieta', kan, j['x'], j['y'], (n('nam_sekcja'), q))
+        stan['zdarzenia'].append((tik, 'rakiety', j['nazwa'], trafione, stracone, ile))
+    if n('rak_pusk') < 0.5: return
+    ust['rak_pusk'] = 0.0
+    cel = next((w for w in wrogowie(stan, j['strona']) if namiar_na(j, w) >= STALE['rakiety_namiar']), None)
+    gotowe = [i for i in range(1, ile_w + 1) if n(f'rak_w{i}') >= 0.5 and n(f'rak_zapas_{i}') >= 1 and tik >= n(f'rak_do_{i}')]
+    powod = ('brak namiaru' if cel is None else 'cel za daleko' if odleglosc(j, cel) > STALE['rakiety_zasieg'] else 'poprzednia salwa w locie' if n('rak_lot_ile') > 0
+             else 'żadna wyrzutnia nie jest gotowa' if not gotowe else None)
+    if powod:
+        stan['zdarzenia'].append((tik, 'rakiety_odmowa', j['nazwa'], powod))
+        return
+    for i in gotowe:
+        ust[f'rak_zapas_{i}'] = n(f'rak_zapas_{i}') - 1
+        ust[f'rak_do_{i}'] = float(tik + STALE['rakiety_ladowanie'])
+    ust.update(rak_lot_do=float(tik + max(3, int(zaokr(odleglosc(j, cel) / STALE['rakiety_v'])))), rak_lot_ile=float(len(gotowe)), rak_lot_na=float(cel['nr']),
+               rak_lot_glow=n('rak_glow'), rak_lot_q=namiar_na(j, cel))
+    stan['zdarzenia'].append((tik, 'rakiety_start', j['nazwa'], len(gotowe)))
 
 
 def obrona_punktowa(stan, tik, j):
@@ -509,16 +689,21 @@ def hz_klucza(k):
 # Nastawy konsol Osłony i Reaktory (MECHANIKA 11.4) — suwaki 0…1 i przełączniki 0/1; wartości domyślne nie zmieniają
 # przebiegu bitwy (bilans mocy ma zapas, osłony bez przecieków). Ustawia je rozkaz nastawa / synchronizuj / przelacz
 # (wartość „kod=liczba”), grupy wraca do domyślnych rozkaz wyrownaj; wzmocnienia to rozkazy wzmocnij (12 s działania).
-SEKTORY = ('dziob', 'gora_l', 'gora_p', 'dol_l', 'dol_p', 'rufa', 'hangar')
+# Rufa dzieli się na lewą i prawą — każdą trzyma generator swojej burty; połówki liczą się do poboru i ciepła po pół sektora.
+SEKTORY = ('dziob', 'gora_l', 'gora_p', 'dol_l', 'dol_p', 'rufa_l', 'rufa_p', 'hangar')
+def waga_sektora(s): return 0.5 if s.startswith('rufa') else 1.0
 GRUPY_PD = ('dziob', 'przod_l', 'przod_p', 'bok_l', 'bok_p', 'dol', 'rufa')
 # wzmocnienia uzbrojenia (Turbolasery, Kontrola ognia): +4 do poboru baterii i +0,2 ciepła na tik każde
-WZM_BRONI = ('tl_l', 'tl_p', 'ogien_l', 'ogien_p', 'salwa', 'jony') + tuple('pd_' + g for g in GRUPY_PD)
+WZM_BRONI = ('tl_l', 'tl_p', 'ogien_l', 'ogien_p', 'salwa', 'jony', 'srednie') + tuple('pd_' + g for g in GRUPY_PD)
 # wzmocnienia napędu (Silniki, Nawigacja): +3 do poboru silników i +0,2 ciepła na tik każde
 WZM_SILNIKOW = ('gl_l', 'gl_p', 'gl_s', 'man_lg', 'man_pg', 'man_ld', 'man_pd', 'man_all', 'skret_l', 'skret_p')
 # wzmocnienia sensorów i radaru: +2 do poboru systemów podstawowych i +0,2 ciepła na tik każde
-WZM_SENSOROW = ('radar_tx', 'radar_rx', 'skan_nad', 'skan_rozdz', 'grawitacja', 'blokada', 'tasma_l', 'tasma_p')
+WZM_SENSOROW = ('radar_tx', 'radar_rx', 'skan_nad', 'skan_rozdz', 'grawitacja', 'blokada', 'tasma_l', 'tasma_p', 'namiar', 'naprawy', 'promien')
 WZMOCNIENIA = SEKTORY + ('glowny', 'generator', 'uzbr', 'przedni', 'zapas', 'burta_l', 'burta_p') + WZM_BRONI + WZM_SILNIKOW + WZM_SENSOROW
 SYNC_OSLON = ('sync_os_tl_l', 'sync_os_tl_p', 'sync_os_pr_l', 'sync_os_pr_p', 'sync_rufa_sg_l', 'sync_rufa_sg_p', 'sync_rufa_sm_l', 'sync_rufa_sm_p')
+# Kontrola uszkodzeń (LP3): dokąd idą ekipy — sekcje kadłuba, żyły osłon, systemy; grodzie zamyka się na sekcjach
+SEKCJE_NAPRAW = ('burta_l', 'burta_p', 'dziob', 'hangar', 'nadbudowka', 'rufa')
+NAPRAWY = SEKCJE_NAPRAW + ('oslony', 'systemy')
 NASTAWY = {
     # LP1–PP6: wyłączone działka (maska / 31, bit 0 = pierwsze) i centrum skupienia ognia ((kąt od dziobu + 180) / 360; 0 — brak)
     'pd_wyl_lp1': 0.0, 'pd_wyl_lp2': 0.0, 'pd_wyl_lp3': 0.0, 'pd_wyl_lp4': 0.0, 'pd_wyl_lp5': 0.0, 'pd_wyl_lp6': 0.0, 'pd_wyl_pp1': 0.0, 'pd_wyl_pp2': 0.0, 'pd_wyl_pp3': 0.0, 'pd_wyl_pp4': 0.0, 'pd_wyl_pp5': 0.0, 'pd_wyl_pp6': 0.0,
@@ -529,7 +714,7 @@ NASTAWY = {
     **{k: 0.0 for k in SYNC_OSLON},
     'przydz_tl': 0.5, 'przydz_jon': 0.5, 'przydz_sil': 0.5, 'przydz_os': 1.0, 'przydz_hiper': 0.0,
     'alarm': 0.0, 'moc_przedni': 0.0, 'moc_przedni_1': 0.0, 'moc_przedni_2': 0.0, 'zapas_man': 0.0, 'reak_auto': 0.0, 'hiper_zgoda': 0.0, 'hiper_blokada': 0.0,
-    'jon_ogien_l': 0.0, 'jon_ogien_p': 0.0, 'jon_cel': 0.0, 'jon_ciagly': 0.0, 'jon_sync': 0.0, 'jon_hz_p': 0.5, 'moc_zapas': 0.0, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
+    'jon_ogien_l': 1.0, 'jon_ogien_p': 1.0, 'jon_cel': 0.0, 'jon_ciagly': 0.0, 'jon_sync': 0.0, 'jon_hz_p': 0.5, 'moc_zapas': 0.0, 'czest_gen': 0.5, 'napiecie_gen': 0.5, 'gestosc': 0.5, 'pole_komory': 0.5, 'wklad_paliwa': 1.0, 'rozdz_os': 1.0, 'rozdz_bron': 1.0, 'rozdz_sil': 1.0,
     'czest_bazowa': 0.5, 'rez_salwa': 0.0, 'rez_awaryjna': 0.0, 'uzbr_min': 0.0, 'uzbr_max': 0.0, 'gen_min': 0.0, 'gen_max': 1.0,
     'sync_przedni_pr': 0.0, 'sync_zapas_sil': 0.0, 'sync_uzbr_tl_l': 0.0, 'sync_uzbr_tl_p': 0.0, 'sync_gen_sil': 0.0, 'sync_gen_os': 0.0,
     'sync_uzbr_glowny': 0.0, 'sync_glowny_pom': 0.0, 'sync_glowny_gen': 0.0, 'sync_gen_glowny': 0.0,
@@ -567,6 +752,23 @@ NASTAWY = {
     # Grawitacja: pole pokładowe (z zakresem) i jego zasilanie, blokada Anchor/Lock (moc z zakresem, rezerwa), synchronizacje
     'pole': 0.5, 'pole_min': 0.0, 'pole_max': 1.0, 'grav_zasil': 0.5, 'blokada': 0.0, 'blokada_od': 0.0,
     'blokada_moc': 0.5, 'blokada_min': 0.0, 'blokada_max': 1.0, 'blokada_rez': 0.0, 'sync_grav_reak': 0.0, 'sync_grav_nav': 0.0,
+    # Namierzanie (PP6): śledzenie celu, moc, wyprzedzenie (0,5 — w cel; automat sam), sekcja celu (nr / 10, alfabetycznie; 0 — cały kadłub)
+    'nam_tryb': 0.0, 'nam_moc': 0.5, 'nam_wyprz': 0.5, 'nam_auto': 1.0, 'nam_sekcja': 0.0, 'sync_nam_sens': 0.0,
+    # stan silnika (nie do ustawienia z konsoli): jakość namiaru, namierzany okręt, właściwe wyprzedzenie, koniec skutku jonów
+    'nam_jakosc': 0.0, 'nam_na': 0.0, 'nam_opt': 0.5, 'jon_silniki_do': 0.0, 'jon_bron_do': 0.0,
+    # Kontrola uszkodzeń (LP3): podział ekip (wagi), grodzie sekcji
+    **{'nap_' + s: 0.0 for s in NAPRAWY},
+    **{'grodz_' + s: 0.0 for s in SEKCJE_NAPRAW},
+    # Dodatkowe wieże jonowe (P5)
+    'jon_dod': 0.0,
+    # Średnie działa (PP5): tryb (0 wstrzymane, 0,5 klucze, 1 okręty), moc, Hz (900…2700), stanowiska górne i dolne
+    'sr_tryb': 0.0, 'sr_moc': 0.5, 'sr_hz': 0.5, 'sr_gora': 1.0, 'sr_dol': 1.0,
+    # Promienie ściągające (PP4): wiązki, moc, cel (0 okręt, 1 klucz), przyciąganie; stan: siła chwytu i chwycony (klucz: nr + 1000)
+    'prom_l': 0.0, 'prom_p': 0.0, 'prom_moc': 0.5, 'prom_cel': 0.0, 'prom_ciag': 1.0, 'prom_uchwyt': 0.0, 'prom_na': 0.0,
+    # Rakiety (PP3): uzbrojone wyrzutnie, głowica (0 uderzeniowa, 1 jonowa), pusk; stan: zapas i gotowość wyrzutni, salwa w locie
+    **{f'rak_w{i}': 1.0 for i in range(1, 7)}, 'rak_glow': 0.0, 'rak_pusk': 0.0,
+    **{f'rak_zapas_{i}': 4.0 for i in range(1, 7)}, **{f'rak_do_{i}': 0.0 for i in range(1, 7)},
+    'rak_lot_do': 0.0, 'rak_lot_ile': 0.0, 'rak_lot_na': 0.0, 'rak_lot_glow': 0.0, 'rak_lot_q': 0.0,
 }
 GRUPY_WYROWNANIA = {
     'baterie': ('przydz_tl', 'przydz_jon', 'rez_salwa'),
@@ -580,6 +782,8 @@ GRUPY_WYROWNANIA = {
     'nawigacja': ('skret_max_l', 'skret_min_l', 'skret_max_p', 'skret_min_p', 'nav_man_l', 'nav_man_p', 'man_skret_l', 'man_skret_p', 'katdysz_l', 'katdysz_p', 'przechyl'),
     'sensory': ('sens_pasmo', 'sens_hz_max', 'sens_hz_min', 'sens_integr', 'sens_probki', 'sens_nad', 'skan_min'),
     'grawitacja': ('pole', 'pole_min', 'pole_max', 'grav_zasil'),
+    'namiar': ('nam_tryb', 'nam_moc', 'nam_wyprz', 'nam_auto', 'nam_sekcja'),
+    'naprawy': tuple('nap_' + s for s in NAPRAWY),
 }
 
 
@@ -609,6 +813,7 @@ def interwal_tasmy(stan, k):
     a = n('alarm_mysl')
     if a >= 0.75: mult *= 1.5
     elif a >= 0.25: mult *= 1.25
+    mult *= sprawnosc_sekcji(j, 'hangar', 0.3) * (0.5 if n('grodz_hangar') >= 0.5 else 1.0)   # uszkodzony hangar, zamknięta gródź
     return max(5, int(zaokr(STALE['tasma_s'] / mult)))
 
 
@@ -690,6 +895,76 @@ def zas(j, k):
     return j.get('zasil', {}).get(k, 1.0)
 
 
+def sprawnosc_sekcji(j, sek, minimum):
+    """Skutek uszkodzeń sekcji kadłuba: do 50% integralności pełna sprawność, niżej maleje do `minimum` przy 0%."""
+    v = (j.get('sekcje') or {}).get(sek, 100.0)
+    return 1.0 if v >= 50 else minimum + (1 - minimum) * v / 50
+
+
+def namierzanie(stan, tik, j):
+    """PP6 Namierzanie: jakość namiaru (0…1) na wskazany okręt (bez wskazania — najbliższy) rośnie w zasięgu sensorów; poza
+    nim, po zmianie celu i bez śledzenia ginie. Granica: 0,7 z automatem, ręcznie 1 − 2 × błąd wyprzedzenia; zakłócanie × 0,6."""
+    def n(k): return nast(j, k)
+    if n('nam_tryb') < 0.5:
+        if n('nam_jakosc') > 0: j['nastawy']['nam_jakosc'] = 0.0
+        return
+    wr = wrogowie(stan, j['strona'])
+    cel = next((w for w in wr if j.get('cel_ognia') is not None and w['nr'] == j['cel_ognia']), None)
+    if cel is None:
+        dn = None
+        for w in wr:
+            d = odleglosc(j, w)
+            if dn is None or d < dn: cel, dn = w, d
+    q = n('nam_jakosc')
+    nr = float(cel['nr']) if cel else 0.0
+    if nr != n('nam_na'):
+        q = 0.0
+        j['nastawy']['nam_na'] = nr
+    granica = 0.0
+    if cel is not None and odleglosc(j, cel) <= (STALE['zasieg_sensorow_km'] if n('sens_aktywny') >= 0.5 else 60.0):
+        # wyprzedzenie: prędkość celu względem okrętu w poprzek linii strzału (w prawo +), pełna skala = 0,5 km/s
+        lin = radiany(namiar(j, cel))
+        vx = cel['v'] * math.sin(radiany(cel['kurs'])) - j['v'] * math.sin(radiany(j['kurs']))
+        vy = cel['v'] * math.cos(radiany(cel['kurs'])) - j['v'] * math.cos(radiany(j['kurs']))
+        opt = min(1.0, max(0.0, 0.5 + (vx * math.cos(lin) - vy * math.sin(lin))))
+        j['nastawy']['nam_opt'] = opt
+        granica = 0.7 if n('nam_auto') >= 0.5 else max(0.0, 1 - 2 * abs(n('nam_wyprz') - opt))
+        if nast(cel, 'zaklocanie') >= 0.5: granica *= 0.6
+    przyrost = ((0.02 + 0.04 * n('nam_moc')) * min(1.0, zas(j, 'podst')) * (1.5 if wzm(stan, j, 'namiar') else 1.0)
+                * (1.5 if n('sync_nam_sens') >= 0.5 and n('sens_aktywny') >= 0.5 else 1.0) * sprawnosc_sekcji(j, 'dziob', 0.4))
+    j['nastawy']['nam_jakosc'] = min(granica, q + przyrost) if q < granica else max(granica, q - 0.05)
+
+
+def namiar_na(j, cel):
+    """Jakość namiaru okrętu j na okręt cel (0, gdy namierza inny albo żaden)."""
+    return nast(j, 'nam_jakosc') if nast(j, 'nam_tryb') >= 0.5 and nast(j, 'nam_na') == cel['nr'] else 0.0
+
+
+def naprawy(stan, tik, j):
+    """LP3 Kontrola uszkodzeń: ekipy dzielą się wagami nap_*. Sekcja kadłuba +0,05%/s przy wszystkich ekipach (do 90% —
+    prowizorka), za zamkniętą grodzią o połowę wolniej; żyły osłon 1/s; systemy: krótszy skutek jonów i chłodzenie rdzenia."""
+    wagi = {k: nast(j, 'nap_' + k) for k in NAPRAWY}
+    suma = sum(wagi.values())
+    if suma <= 0: return
+    moc = min(1.0, zas(j, 'podst')) * (1.25 if nast(j, 'zaloga') >= 0.5 else 1.0) * (1.5 if wzm(stan, j, 'naprawy') else 1.0) / max(1.0, suma)
+    for s in SEKCJE_NAPRAW:
+        if wagi[s] <= 0 or s not in j['sekcje'] or j['sekcje'][s] >= 90: continue
+        j['sekcje'][s] = min(90.0, j['sekcje'][s] + 0.05 * wagi[s] * moc * (0.5 if nast(j, 'grodz_' + s) >= 0.5 else 1.0))
+        if j['sekcje'][s] >= 90: stan['zdarzenia'].append((tik, 'naprawa', j['nazwa'], s))
+    u = wagi['oslony'] * moc
+    if u > 0 and tik % max(1, int(zaokr(1 / u))) == 0:
+        naj, ile = None, 0
+        for g in j['generatory']:
+            m = sum(bin(x).count('1') for x in g['zyly']['martwe'])
+            if m > ile: naj, ile = g, m
+        if naj: ozyw_pierwsza(naj['zyly'])
+    u = wagi['systemy'] * moc
+    if u > 0:
+        for k in ('jon_silniki_do', 'jon_bron_do'):
+            if nast(j, k) > tik: j['nastawy'][k] = nast(j, k) - 2 * u
+        j['cieplo'] = max(0.0, j['cieplo'] - 0.3 * u)
+
+
 def koszt_sensorow(km):
     return math.floor(0.245 * (km / 1000) ** 1.618 * 100 + 0.5) / 100
 
@@ -725,7 +1000,7 @@ def zasilanie(stan, tik, j):
     for g in j['generatory']: os += g['hz_osiagane'] * moc_zyly(p)
     os = 100 * os / p['reaktor']['moc_W'] if j['generatory'] else 0.0
     os_gen = os
-    for s in SEKTORY: os += 4 * w(s) + 2 * n('pokr_' + s)
+    for s in SEKTORY: os += waga_sektora(s) * (4 * w(s) + 2 * n('pokr_' + s))
     for k in SYNC_OSLON: os += n(k)
     # Suwaki P1 (turbolasery) i P3 (silniki) tylko dopalają ponad normę: mocy danej przez L1 nie odcinają
     prz_tl, prz_sil = max(0.5, n('przydz_tl')), max(0.5, n('przydz_sil'))
@@ -733,11 +1008,15 @@ def zasilanie(stan, tik, j):
     for c in WZM_BRONI: tl += 4 * w(c)
     tl += 2 * (n('sync_tl_os_l') + n('sync_tl_os_p'))
     jon = 10 * n('przydz_jon') * (0.5 + n('jon_moc'))
+    if n('jon_dod') >= 0.5: jon += 5
+    if n('sr_tryb') >= 0.25: tl += 9 * (0.5 + n('sr_moc'))   # PP5 średnie działa
     sil = 15 * prz_sil
     for c in WZM_SILNIKOW: sil += 3 * w(c)
     podst = koszt_sensorow(j.get('zasieg_sensorow', 1000)) + 10 * n('przydz_hiper') + 3 * n('sync_przedni_pr') + 4 * n('pole_komory')
     podst += 4 * (n('radar_moc') - 0.5) + 4 * (n('sens_nad') - 0.5) - 2 * (1 - n('radar_aktywny')) - 2 * (1 - n('sens_aktywny')) + 6 * n('zaklocanie')
     for c in WZM_SENSOROW: podst += 2 * w(c)
+    podst += 4 * n('nam_tryb') * n('nam_moc') + 3 * min(1.0, sum(n('nap_' + k) for k in NAPRAWY))   # namierzanie i ekipy napraw
+    podst += 3 * (n('prom_l') + n('prom_p')) * (0.5 + n('prom_moc'))   # PP4 promienie ściągające
     moc_bl = min(max(n('blokada_moc'), n('blokada_min')), n('blokada_max'))
     podst += 10 * moc_bl * n('blokada') + 4 * (n('pole') - 0.5) + 4 * (n('grav_zasil') - 0.5) * (0.5 if n('sync_grav_reak') >= 0.5 else 1.0) + 10 * n('blokada_rez')
     podst = max(0.0, podst)
@@ -793,14 +1072,15 @@ def zasilanie(stan, tik, j):
             'pobor_os': dost['os'], 'pobor_bron': dost['bron'] + z_uzbr_bron, 'pobor_sil': dost['sil'], 'pobor_podst': dost['podst'],
             'budzet_os': budz['os'], 'budzet_bron': budz['bron'], 'budzet_sil': budz['sil'], 'budzet_podst': budz['podst'],
             'moc_W': rdzen / 100 * p['reaktor']['moc_W'], 'nom_W': p['reaktor']['moc_W']}
+    nadb = sprawnosc_sekcji(j, 'nadbudowka', 0.6)   # generatory osłon stoją na nadbudówce
     for b in ('l', 'p'):
         zas_['tl_' + b] = 20 * prz_tl / 10 * (1.0 if n('sync_uzbr_tl_' + b) >= 0.5 and z_uzbr > 0 else f_bron) * (1 + 0.1 * w('burta_' + b))
-        zas_['oslona_' + b] = f_os * (1 + 0.08 * (n('sync_os_tl_' + b) + n('sync_os_pr_' + b))) * (1 + 0.1 * w('burta_' + b))
+        zas_['oslona_' + b] = f_os * (1 + 0.08 * (n('sync_os_tl_' + b) + n('sync_os_pr_' + b))) * (1 + 0.1 * w('burta_' + b)) * nadb
     j['zasil'] = zas_
     # ciepło rdzenia: rośnie przy wykorzystaniu > 85% i we wzmocnieniach, pole komory i synchronizacja z pomocniczymi je tłumią
     wyk = max(n('gen_min'), min(1.0, zas_['uzyte'] / pula)) if pula > 0 else 1.0
     przyrost = (wyk - 0.85) * 2 + 0.5 * w('glowny') + 0.3 * w('generator') + 0.2 * (w('uzbr') + w('przedni') + w('zapas'))
-    for s in SEKTORY: przyrost += 0.2 * w(s)
+    for s in SEKTORY: przyrost += 0.2 * waga_sektora(s) * w(s)
     for c in WZM_BRONI: przyrost += 0.2 * w(c)
     for c in WZM_SILNIKOW: przyrost += 0.2 * w(c)
     for c in WZM_SENSOROW: przyrost += 0.2 * w(c)
@@ -833,8 +1113,8 @@ def sektor_trafienia(stan, tik, j, x, y, ziarno_klucz):
     w_bok = dx * math.cos(kat) - dy * math.sin(kat)
     r = wzdl / (math.hypot(dx, dy) or 1)
     if r > 0.7: return 'dziob', 'p' if w_bok >= 0 else 'l'
-    if r < -0.7: return 'rufa', 'p' if w_bok >= 0 else 'l'
     burta = 'p' if w_bok >= 0 else 'l'
+    if r < -0.7: return 'rufa_' + burta, burta
     if los(stan['ziarno'], tik, 'pion', ziarno_klucz) < 0.5: return 'gora_' + burta, burta
     if abs(r) < 0.3: return 'hangar', burta
     return 'dol_' + burta, burta
@@ -862,7 +1142,7 @@ def generator_od_strony(j, x, y):
     return j['generatory'][burta * na_burte + czesc]
 
 
-def trafienie_oslony(stan, tik, j, gen, energia, hz_l, sprawca, ziarno_klucz, zx, zy):
+def trafienie_oslony(stan, tik, j, gen, energia, hz_l, sprawca, ziarno_klucz, zx, zy, celowanie=(0.0, 0.0)):
     """Filtr (3.2), pojemność i rykoszet (3.4), uszkodzenia żył i kadłuba (3.5, W13); sektor osłony (MECHANIKA 11.4):
     przeciek na granicy sektora przy pokryciu < 100%, wzmocnienie sektora, synchronizacje rufy, pojemność z bilansu mocy."""
     p = PROFILE[j['profil']]
@@ -875,7 +1155,7 @@ def trafienie_oslony(stan, tik, j, gen, energia, hz_l, sprawca, ziarno_klucz, zx
         do_gen -= przeciek
         do_kadluba += przeciek
     if wzm(stan, j, sektor): do_kadluba *= 0.6
-    if sektor == 'rufa':
+    if sektor.startswith('rufa'):
         if nast(j, 'sync_rufa_sg_' + burta) >= 0.5: do_kadluba *= 0.9
         if nast(j, 'sync_rufa_sm_' + burta) >= 0.5: do_kadluba *= 0.9
     gen['obciazenie'] += do_gen
@@ -898,8 +1178,12 @@ def trafienie_oslony(stan, tik, j, gen, energia, hz_l, sprawca, ziarno_klucz, zx
             if 0 <= z < n: zabij(gen['zyly'], z)
         sekcje = list(j['sekcje'])
         sek = sekcje[int(los(stan['ziarno'], tik, 'sekcja', ziarno_klucz) * len(sekcje))]
+        # PP6 Namierzanie: salwa z dobrym namiarem siada w wybranej sekcji
+        nr_s, q = int(zaokr(celowanie[0] * 10)), celowanie[1]
+        if 1 <= nr_s <= len(sekcje) and q > 0 and los(stan['ziarno'], tik, 'namiar', ziarno_klucz) < 0.8 * q: sek = sorted(sekcje)[nr_s - 1]
         udzial = dict((s, u) for s, _, u in p['kadlub'])[sek]
         ubytek = 100 * do_kadluba / (STALE['kadlub_j'][j['profil']] * udzial)
+        if sek in SEKCJE_NAPRAW and nast(j, 'grodz_' + sek) >= 0.5: ubytek *= 0.7   # LP3: zamknięta gródź
         j['sekcje'][sek] = max(0.0, j['sekcje'][sek] - ubytek)
         stan['zdarzenia'].append((tik, 'przebicie', sprawca, j['nazwa'], gen['kod'], round(do_kadluba / energia, 4)))
         udzialy = dict((s, u) for s, _, u in p['kadlub'])
@@ -995,10 +1279,13 @@ def ster_okretu(stan, j):
             zw = ((PROFILE[j['profil']].get('silniki') or {}).get('obrot_deg_na_min') or 60) / 60
             j['kurs'] = norm180(j['kurs'] + max(-zw, min(zw, norm180(j['kurs_cel'] - j['kurs']))))
         return
-    if j.get('kurs_cel') is not None:
+    # bez rozkazu sternika okręt sam wykonuje manewr burtowy (kurs; prędkość — gdy nikt nie ruszał przepustnic)
+    auto = manewr_burtowy(stan, j) if j.get('kurs_cel') is None else None
+    kurs_cel = j['kurs_cel'] if j.get('kurs_cel') is not None else (auto[0] if auto else None)
+    if kurs_cel is not None:
         sil = PROFILE[j['profil']].get('silniki') or {}
         zwrot0 = (sil.get('obrot_deg_na_min') or 60) / 60
-        d = norm180(j['kurs_cel'] - j['kurs'])
+        d = norm180(kurs_cel - j['kurs'])
         zwrot = zwrot0 * mnoznik_skretu(stan, j, 'l' if d < 0 else 'p')
         j['kurs'] = norm180(j['kurs'] + max(-zwrot, min(zwrot, d)))
     v_maks = STALE['v_maks_okretu'].get(j['profil'], 0.3)
@@ -1009,9 +1296,12 @@ def ster_okretu(stan, j):
     if any(k in (j.get('nastawy') or {}) for k in ('sil_max_l', 'sil_max_p', 'sil_srodek')):
         a = STALE['przyspieszenie_okretu'].get(j['profil'], 0.005) * wzm_v * (1 + 0.1 * (n('sync_gl_l_s') + n('sync_gl_p_s')))
         # sztuczka: oba silniki manewrowe naraz (skręt się znosi) pchają do przodu — do +10% prędkości z ciągu
-        cel = (v_maks * zas(j, 'v') * ciag * wzm_v * (1 - 0.2 * abs(n('trym_poch') - 0.5))
+        cel = (v_maks * zas(j, 'v') * (0.5 if n('jon_silniki_do') > stan['tik'] else 1.0) * sprawnosc_sekcji(j, 'rufa', 0.4) * ciag * wzm_v * (1 - 0.2 * abs(n('trym_poch') - 0.5))
                * (1 + MAN_NAPOR * min(n('man_skret_l'), n('man_skret_p'))))
         j['v'] = j['v'] + max(-a, min(a, cel - j['v']))
+    elif auto and j.get('v_cel') is None:
+        a = STALE['przyspieszenie_okretu'].get(j['profil'], 0.005)
+        j['v'] = j['v'] + max(-a, min(a, auto[1] - j['v']))
     # różnica ciągu burt skręca okręt (więcej z lewej — w prawo): pełna różnica = obrót profilu, już od połowy prędkości
     # maks. (jak lot_reczny_omega); trym odchylenia — stały dryf zwrotu
     roznica = n('sil_max_l') - n('sil_max_p')
@@ -1037,10 +1327,53 @@ def kadlub(j):
     return w
 
 
+def manewr_burtowy(stan, j):
+    """Domyślny manewr okrętu — AI i okręt graczy, póki sternik nie da rozkazu: z daleka dojście stycznie (mija wroga
+    w 2 × dystansie walki dowódcy), od 4 × dystansu — trzymanie stanowiska burta w burtę: punkt na trawersie
+    najbliższego okrętu wroga, w dystansie walki po tej stronie, po której już jesteśmy; kurs wroga z poprawką na
+    odchyłkę od tej linii, prędkość wroga z poprawką na wysunięcie (wróg przed nami — szybciej). Prędkość bojowa
+    z promienia skrętu (ISD przy 10 km — ok. 0,13 km/s). Nie za wszelką cenę: przeciążone osłony burty od strony wroga
+    — dystans × 1,5, nadwyrężony kadłub — × 1,3; wróg prawie stoi — krąży wolno w dystansie walki.
+    Zwraca (kurs, prędkość) albo None (brak wroga)."""
+    wj = wrogowie(stan, j['strona'])
+    if not wj: return None
+    cfg = dowodca(stan, j['strona'])
+    w = min(wj, key=lambda x: odleglosc(j, x))
+    d = max(1e-6, odleglosc(j, w))
+    nam = namiar(j, w)
+    v_maks = STALE['v_maks_okretu'].get(j['profil'], 0.3)
+    s = 1.0 if norm180(nam - j['kurs']) >= 0 else -1.0   # wróg na prawej (1) albo lewej (−1) burcie
+    c = max(1e-9, pojemnosc(PROFILE[j['profil']]))
+    pol = len(j['generatory']) // 2 or 1
+    ob = 0.0
+    ile = 0
+    for gi, g in enumerate(j['generatory']):
+        if (gi < pol) == (s < 0):
+            ob += g['obciazenie'] / c
+            ile += 1
+    D = float(cfg['dystans_km'])
+    if ile and ob / ile > 0.75: D *= 1.5
+    if kadlub(j) < 1.5 * cfg['odwrot_proc']: D *= 1.3
+    om = max(1e-6, radiany(((PROFILE[j['profil']].get('silniki') or {}).get('obrot_deg_na_min') or 60) / 60))
+    vb = max(0.05, min(v_maks, 1.5 * D * om))
+    wolny = w['v'] < 0.5 * vb
+    if wolny or d >= 4 * D:
+        P = D if wolny else 2 * D
+        a = stopnie(math.asin(P / d)) if d >= P else 90 + min(45.0, 90 * (P - d) / P)
+        return norm180(nam - s * a), (vb / 1.5 if wolny and d < 4 * D else min(v_maks, 2 * vb))
+    kw = radiany(w['kurs'])
+    st = 1.0 if norm180(namiar(w, j) - w['kurs']) >= 0 else -1.0   # po której stronie wroga jesteśmy
+    ex = w['x'] + D * st * math.cos(kw) - j['x']
+    ey = w['y'] - D * st * math.sin(kw) - j['y']
+    ea = ex * math.sin(kw) + ey * math.cos(kw)   # stanowisko przed nami (+) / za nami (−) wzdłuż kursu wroga
+    ec = ex * math.cos(kw) - ey * math.sin(kw)   # stanowisko na prawo (+) / lewo (−) od naszej linii
+    kurs = w['kurs'] + max(-75.0, min(75.0, stopnie(math.atan2(ec, 3 * D))))
+    return norm180(kurs), max(0.4 * vb, min(v_maks, 2.5 * vb, w['v'] + 0.01 * ea))
+
+
 def ai_okretu(stan, tik, j):
-    """SI okrętu strony AI: skręca z prędkością obrotu z profilu; podchodzi na dystans walki dowódcy, potem ustawia
-    się burtą — tą, której osłony są mniej obciążone; poniżej progu odwrotu kadłuba odchodzi od wroga, a dalej niż
-    60 km od wszystkich wrogów — wycofuje się z bitwy."""
+    """SI okrętu strony AI: skręca z prędkością obrotu z profilu; manewr burtowy (manewr_burtowy); poniżej
+    progu odwrotu kadłuba odchodzi od wroga, a dalej niż 60 km od wszystkich wrogów — wycofuje się z bitwy."""
     cfg = dowodca(stan, j['strona'])
     wj = wrogowie(stan, j['strona'])
     sil = PROFILE[j['profil']].get('silniki') or {}
@@ -1052,15 +1385,12 @@ def ai_okretu(stan, tik, j):
             stan['zdarzenia'].append((tik, 'wycofanie', j['strona'], j['nazwa']))
             return
         chce = namiar(min(wj, key=lambda w: odleglosc(j, w)), j)
-    elif wj:
-        w = min(wj, key=lambda x: odleglosc(j, x))
-        if odleglosc(j, w) > cfg['dystans_km'] + 2:
-            chce = namiar(j, w)
-        else:
-            pol = len(j['generatory']) // 2 or 1
-            lewa = sum(g['obciazenie'] for g in j['generatory'][:pol])
-            prawa = sum(g['obciazenie'] for g in j['generatory'][pol:])
-            chce = namiar(j, w) - 90 if lewa > prawa else namiar(j, w) + 90   # wróg na burcie mniej obciążonej
+    else:
+        m = manewr_burtowy(stan, j)
+        if m:
+            chce = m[0]
+            a = STALE['przyspieszenie_okretu'].get(j['profil'], 0.005)
+            j['v'] = j['v'] + max(-a, min(a, m[1] - j['v']))
     j['kurs'] = norm180(j['kurs'] + max(-zwrot, min(zwrot, norm180(chce - j['kurs']))))
 
 
@@ -1135,7 +1465,7 @@ def krok(stan):
         if k['stan'] not in ('w_locie', 'powrot'): continue
         fig = figura(stan, kanal_klucza(k))
         m = MASZ[k['typ']]
-        v = m['v'] * (ROZK[fig]['v'] if fig and ROZK[fig]['v'] else 1)
+        v = m['v'] * (ROZK[fig]['v'] if fig and ROZK[fig]['v'] else 1) * (1 - 0.8 * trzymany(stan, k['strona'], k['nr'] + 1000))
         cel, promien, rodzaj = cel_klucza(stan, k)
         chce = k['kurs']
         if cel is not None:
@@ -1161,8 +1491,9 @@ def krok(stan):
             if j['stan'] != 'w_bitwie': continue
         else:
             ster_okretu(stan, j)
-        j['x'] += j['v'] * math.sin(radiany(j['kurs']))
-        j['y'] += j['v'] * math.cos(radiany(j['kurs']))
+        vt = j['v'] * (1 - 0.6 * trzymany(stan, j['strona'], j['nr']))   # promienie ściągające wroga
+        j['x'] += vt * math.sin(radiany(j['kurs']))
+        j['y'] += vt * math.cos(radiany(j['kurs']))
     # ogień kluczy w osłony okrętów
     for k in stan['klucze']:
         if k['stan'] != 'w_locie': continue
@@ -1186,16 +1517,26 @@ def krok(stan):
                              hz_klucza(k) * (STALE['torpedy_hz'] if torp else 1), f'{k["strona"]} {k["nr"]}' + (' torpedy' if torp else ''), kanal_klucza(k),
                              k['x'], k['y'])
     for j in stan['jednostki']:
+        if j['stan'] == 'w_bitwie': namierzanie(stan, tik, j)
+    for j in stan['jednostki']:
+        if j['stan'] == 'w_bitwie': promienie(stan, tik, j)
+    for j in stan['jednostki']:
         if j['stan'] == 'w_bitwie': obrona_punktowa(stan, tik, j)
     for j in stan['jednostki']:
         if j['stan'] == 'w_bitwie': ogien_okretu(stan, tik, j)
+    for j in stan['jednostki']:
+        if j['stan'] == 'w_bitwie': srednie_dziala(stan, tik, j)
+    for j in stan['jednostki']:
+        if j['stan'] == 'w_bitwie': rakiety(stan, tik, j)
     for k in stan['klucze']:
         if k['oslona_pkt'] > 0: k['oslona_pkt'] = max(0.0, k['oslona_pkt'] - STALE['oslona_regen'])
     # osłony: odpływ obciążenia, AI osłon
     for j in stan['jednostki']:
         for g in j['generatory']:
             g['obciazenie'] *= STALE['odplyw_obciazenia']
-        if j['stan'] == 'w_bitwie': ai_oslony(stan, tik, j)
+        if j['stan'] == 'w_bitwie':
+            ai_oslony(stan, tik, j)
+            naprawy(stan, tik, j)
     for k in stan['klucze']:
         if k['stan'] == 'w_locie' and k['ai']: ai_klucza(stan, tik, k)
     stan['tik'] = tik + 1

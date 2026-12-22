@@ -404,7 +404,6 @@ function obsluz_karty(string $akcja, bool $post): void
                 unset($budynek['menedzer'], $budynek['id']);
             }
             // Szybki podgląd: saldo i firmy postaci.
-            $bank = wczytaj('bank', ['konta' => []]);
             $firmy = [];
             foreach (wczytaj('firmy', ['firmy' => []])['firmy'] as $f) {
                 foreach ($f['czlonkowie'] as $c) {
@@ -417,7 +416,7 @@ function obsluz_karty(string $akcja, bool $post): void
                 'karta' => $k,
                 'planeta' => $planeta,
                 'budynek' => $budynek,
-                'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0,
+                'saldo' => bank_saldo((string) $u['id']),
                 'firmy' => $firmy,
                 'scena' => (wczytaj('sceny', [])[$u['id']] ?? []) + ['scena' => 'kosmos'],
             ]);

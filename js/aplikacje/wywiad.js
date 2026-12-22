@@ -11,13 +11,13 @@ const kr = (n) => `${Number(n || 0).toLocaleString('pl-PL')} kr`;
 const godz = (x) => (x >= 48 ? `${Math.round(x / 24 * 10) / 10} doby` : `${Math.round(x * 10) / 10} h`);
 const gwiazdki = (j) => '●'.repeat(j) + '○'.repeat(Math.max(0, 5 - j));
 const MIEJSCA = { w_srodku: 'w środku', przy_celu: 'przy celu', zdalnie: 'zdalnie' };
-const TYPY_CELU = { gracz: 'Postać', npc: 'NPC', firma: 'Firma', statek: 'Statek' };
+const TYPY_CELU = { gracz: 'Postać', npc: 'Inna osoba', firma: 'Firma', statek: 'Statek' };
 const WYNIKI = { sukces: ['Sukces', 'var(--ok)'], porazka: ['Przerwana', 'var(--niepewny)'], spalony: ['Spalony', 'var(--zly)'], zatrzymany: ['Zatrzymany', 'var(--zly)'] };
 const STAN_ETAPU = { zaliczony: '✔', przerwany: '✘', w_toku: '…', czeka: '·' };
 const SLADY = { slad: 'Ślad', proba: 'Próba infiltracji', zatrzymanie: 'Zatrzymanie', ujawnienie: 'Ujawnienie zleceniodawcy',
   dezinformacja: 'Fałszywka połknięta', przejrzana: 'Fałszywka przejrzana', meldunek: 'Meldunek agenta', przewerbowanie: 'Przewerbowanie' };
 const SLADY_MG = ['slad', 'proba', 'zatrzymanie', 'ujawnienie'];
-const POZIOMY_PULAPKI = { 1: 'prosta (trudn. 2)', 2: 'staranna (trudn. 3)', 3: 'mistrzowska (trudn. 4)' };
+const POZIOMY_PULAPKI = { 1: 'prosta', 2: 'staranna', 3: 'mistrzowska' };
 
 export default {
   id: 'wywiad',
@@ -78,13 +78,13 @@ export default {
 
     function misjaWidok(m) {
       const wynik = m.wynik ? WYNIKI[m.wynik] : null;
-      const status = m.status === 'oczekuje_mg' ? h('span', { style: 'color:var(--niepewny)' }, 'Czeka na MG')
+      const status = m.status === 'oczekuje_mg' ? h('span', { style: 'color:var(--niepewny)' }, 'Czeka na decyzję')
         : m.status === 'anulowana' ? h('span.slaby', 'Odwołana')
         : wynik ? h('span', { style: `color:${wynik[1]}` }, wynik[0] + (m.jakosc ? ` · jakość ${gwiazdki(m.jakosc)}` : ''))
         : h('span', { style: 'color:var(--akcent)' }, 'W toku · ' + m.nastroj);
       return panel(null,
         h('div.rzad', h('div.rozpycha', h('strong', m.cel_nazwa), h('div.slaby.maly-tekst',
-          [TYPY_CELU[m.cel_typ], kat(m.kategoria), m.tryb === 'sesja' ? 'sesja z MG' : m.podejscie_nazwa, m.tryb === 'sam' ? 'osobiście' : null,
+          [TYPY_CELU[m.cel_typ], kat(m.kategoria), m.tryb === 'sesja' ? 'operacja specjalna' : m.podejscie_nazwa, m.tryb === 'sam' ? 'osobiście' : null,
             'start ' + czasGry(m.start_s), m.koszt_kr ? kr(m.koszt_kr) : null].filter(Boolean).join(' · '))), status),
         m.tryb === 'sesja' ? h('p.maly-tekst', m.opis) : h('ul.lista', m.etapy.map(etapWidok)),
         m.ucieczka ? h('p.maly-tekst', `Alarm! Ucieczka (${m.ucieczka.pula}): ${m.ucieczka.ok ? 'udana' : 'nieudana'}.`) : null,
@@ -92,7 +92,7 @@ export default {
     }
 
     async function misje() {
-      if (!d.misje.length) return h('div.pusto', 'Brak misji. Wynajmij szpiega w kantynie albo zgłoś sesję z MG w zakładce „Nowa misja”.');
+      if (!d.misje.length) return h('div.pusto', 'Brak misji. Wynajmij szpiega w kantynie albo zgłoś operację specjalną w zakładce „Nowa misja”.');
       return h('div', d.misje.map(misjaWidok));
     }
 
@@ -109,16 +109,16 @@ export default {
       const wyk = h('select', [
         ...wolni.map((s) => h('option', { value: String(s.osoba_id) }, `${s.imie} (${s.planeta}, ${kr(s.stawka_kr_doba)}/dobę)`)),
         d.ma_karte ? h('option', { value: 'sam' }, 'Moja postać (osobiście)') : null,
-        h('option', { value: 'sesja' }, 'Sesja z MG')]);
+        h('option', { value: 'sesja' }, 'Operacja specjalna')]);
       const typ = h('select', Object.entries(TYPY_CELU).map(([k, n]) => h('option', { value: k }, n)));
       const cel = h('select');
-      const szukaj = h('input', { placeholder: 'Imię i nazwisko NPC (min. 4 znaki)', hidden: true });
+      const szukaj = h('input', { placeholder: 'Imię i nazwisko (co najmniej 4 znaki)', hidden: true });
       const kategoria = h('select');
       const podejscie = h('select');
       const opisPod = h('div.maly-tekst');
       const opisSesji = h('textarea', { placeholder: 'Jak chcesz to rozegrać? (przykrywka, kontakty, sprzęt, plan B)', maxlength: 4000 });
       const polePod = h('div.pole', h('label', 'PODEJŚCIE'), podejscie, opisPod);
-      const poleSesji = h('div.pole', { hidden: true }, h('label', 'PLAN DLA MG'), opisSesji);
+      const poleSesji = h('div.pole', { hidden: true }, h('label', 'PLAN OPERACJI'), opisSesji);
       const wynik = h('div');
 
       const uzupelnijCele = (lista) => {
@@ -167,7 +167,7 @@ export default {
           const p = r.prognoza;
           wyczysc(wynik).append(panel('Prognoza',
             h('p.maly-tekst.slaby', r.ochrona_szacunek ? 'Ochrona celu nieznana — ocena przy założeniu przeciętnej (zdobądź raport „Zabezpieczenia”).'
-              : `Ochrona celu znana z rozpoznania: ${r.ochrona}/5.`, r.wzmocnienie ? ` Rozpoznanie daje ${r.wzmocnienie} kości wzmocnienia.` : ''),
+              : `Ochrona celu znana z rozpoznania: ${r.ochrona}/5.`, r.wzmocnienie ? ` Rozpoznanie ułatwi zadanie.` : ''),
             tabela(['', ''], [
               ['Cel', `${r.cel.nazwa}${r.cel.planeta ? ' · ' + r.cel.planeta : ''}`],
               ['Czas', `${godz(p.czas_h.mediana)} (zwykle ${godz(p.czas_h.min)} – ${godz(p.czas_h.max)})${p.podroz_h ? `, w tym podróż ${godz(p.podroz_h)}` : ''}`],
@@ -195,7 +195,7 @@ export default {
         try {
           await api('wywiad_sesja', { cel_typ: typ.value, cel_id: cel.value, kategoria: kategoria.value, opis: opisSesji.value });
           zakladka = 'misje';
-          await przeladuj('Zgłoszenie wysłane do MG.');
+          await przeladuj('Zgłoszenie wysłane do centrali wywiadu.');
         } catch (e) { wyczysc(wynik).append(h('div.komunikat.blad', e.message)); }
       }
 
@@ -235,7 +235,7 @@ export default {
       if (!r.kandydaci.length) return h('div.pusto', `W kantynach na ${r.planeta} nikt się dziś nie nadaje. Zajrzyj za dobę lub dwie.`);
       const nazwyCech = { krzepa: 'Krz', zwinnosc: 'Zwi', intelekt: 'Int', spryt: 'Spr', wola: 'Wol', prezencja: 'Prez' };
       return h('div',
-        h('p.maly-tekst.slaby', `Ludzie do wynajęcia na ${r.planeta}. Co dwie doby świata pojawiają się nowi, a każdy zostaje najwyżej kilka dni.`),
+        h('p.maly-tekst.slaby', `Ludzie do wynajęcia na ${r.planeta}. Nowi zjawiają się co dwie doby i nikt nie zostaje długo.`),
         r.kandydaci.map((k) => panel(null,
           h('div.rzad', h('div.rozpycha', h('strong', k.imie), h('div.slaby.maly-tekst', `${k.gatunek} · ${k.wiek} lat · ${k.profil}`)),
             h('button.przycisk.maly', { onclick: dwaKroki(`Zaliczka ${kr(k.zaliczka_kr)}?`, async () => {
@@ -253,7 +253,7 @@ export default {
       if (!d.raporty.length) return h('div.pusto', 'Teczka jest pusta.');
       return panel(null, h('ul.lista', d.raporty.map((r) => h('li', { style: 'cursor:pointer', onclick: () => raport(r.id) }, h('div.rzad',
         h('div.rozpycha', h('div', `${r.cel_nazwa} — ${kat(r.kategoria)}`),
-          h('div.slaby.maly-tekst', [TYPY_CELU[r.cel_typ], `dane z ${czasGry(r.chwila_s)}`, r.zrodlo === 'mg' ? 'od MG' : null, r.przekazal ? `od: ${r.przekazal}` : null].filter(Boolean).join(' · '))),
+          h('div.slaby.maly-tekst', [TYPY_CELU[r.cel_typ], `dane z ${czasGry(r.chwila_s)}`, r.zrodlo === 'mg' ? 'od centrali' : null, r.przekazal ? `od: ${r.przekazal}` : null].filter(Boolean).join(' · '))),
         h('span', { title: `jakość ${r.jakosc}/5` }, gwiazdki(r.jakosc)))))));
     }
 
@@ -268,8 +268,9 @@ export default {
         const daneR = r.dane || { wiersze: [], tabele: [] };
         wyczysc(tresc).append(
           panel(`${r.cel_nazwa} — ${r.kategoria_nazwa}`,
-            h('div.slaby.maly-tekst', `${TYPY_CELU[r.cel_typ]} · dane z ${czasGry(r.chwila_s)} · jakość ${gwiazdki(r.jakosc)} · ${r.zrodlo === 'mg' ? 'materiał od MG' : ({ przekaz: 'kopia przekazana', rynek: 'kupiony na rynku', spreparowany: 'spreparowany przez ciebie' })[r.zrodlo] || 'materiał własny'}`),
+            h('div.slaby.maly-tekst', `${TYPY_CELU[r.cel_typ]} · dane z ${czasGry(r.chwila_s)} · jakość ${gwiazdki(r.jakosc)} · ${r.zrodlo === 'mg' ? 'materiał centrali' : ({ przekaz: 'kopia przekazana', rynek: 'kupiony na rynku', spreparowany: 'spreparowany przez ciebie' })[r.zrodlo] || 'materiał własny'}`),
             r.falszywy !== undefined ? h('div.maly-tekst', { style: `color:${r.falszywy ? 'var(--zly)' : 'var(--ok)'}` }, r.falszywy ? 'MG: to fałszywka (gracz tego nie widzi).' : 'MG: materiał prawdziwy.') : null,
+            r.mapa_do_s ? h('div.maly-tekst.status-dostepny', r.jakosc >= 3 ? `Statki celu widać na mapie galaktyki do ${czasGry(r.mapa_do_s)}.` : `Namiary statków celu są na mapie galaktyki do ${czasGry(r.mapa_do_s)}.`) : null,
             daneR.wiersze.length ? tabela(['Pozycja', 'Wartość'], daneR.wiersze.map((x) => h('tr', h('td.slaby', x.e),
               h('td', x.w === null ? h('span', { style: 'letter-spacing:-1px;opacity:.7' }, '████████ ', h('span.slaby.maly-tekst', 'niezgrane')) : x.w)))) : null),
           ...daneR.tabele.map((t) => panel(t.t + (t.fragment ? ' (fragment)' : ''),
@@ -321,7 +322,7 @@ export default {
 
     async function rynek() {
       const r = await api('wywiad_rynek');
-      if (!r.dostepny) return h('div.pusto', 'Rynek raportów ruszy po aktualizacji bazy (SQL 023).');
+      if (!r.dostepny) return h('div.pusto', 'Rynek raportów jest jeszcze zamknięty (kod 023).');
       const filtrKat = h('select', [h('option', { value: '' }, 'wszystkie kategorie'), ...d.kategorie.map((k) => h('option', { value: k.kod }, k.nazwa))]);
       const filtrTyp = h('select', [h('option', { value: '' }, 'wszystkie cele'), ...Object.entries(TYPY_CELU).map(([k, n]) => h('option', { value: k }, n))]);
       const szukaj = h('input', { placeholder: 'szukaj celu' });
@@ -411,7 +412,7 @@ export default {
         h('div', h('strong', SLADY[s.rodzaj] || s.rodzaj), h('span.slaby.maly-tekst', ` · ${TYPY_CELU[s.cel_typ]} · ${czasGry(s.chwila_s)}`)),
         h('div.maly-tekst', s.opis))))
         : h('div.pusto', 'Nic nie wskazuje, by ktoś się tobą (albo twoimi firmami) interesował.'));
-      if (!r.dostepny) return h('div', h('p.maly-tekst.slaby', 'Wynajęta ochrona i fałszywki ruszą po aktualizacji bazy (SQL 022).'), slady);
+      if (!r.dostepny) return h('div', h('p.maly-tekst.slaby', 'Ochrony i fałszywek nie da się jeszcze zamówić (kod 022).'), slady);
       const zrob = (akcja, dane, tekst) => async () => {
         try { const x = await api(akcja, dane); await przeladuj(x?.komunikat || tekst); } catch (e) { await przeladuj(e.message, true); }
       };
@@ -476,7 +477,7 @@ export default {
       // wydanie raportu bez misji
       const rGracz = h('select', r.gracze.map((g) => h('option', { value: g.id }, g.nazwa)));
       const rTyp = h('select', Object.keys(TYPY_CELU).map((k) => h('option', { value: k }, TYPY_CELU[k])));
-      const rSzukaj = h('input', { placeholder: 'Imię i nazwisko NPC (min. 4 znaki)', hidden: true });
+      const rSzukaj = h('input', { placeholder: 'Imię i nazwisko (co najmniej 4 znaki)', hidden: true });
       const rCel = h('select');
       const rKat = h('select');
       const rJak = h('select', [1, 2, 3, 4, 5].map((j) => h('option', { value: j, selected: j === 3 }, `jakość ${j}`)));

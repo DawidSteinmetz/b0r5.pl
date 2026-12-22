@@ -544,7 +544,8 @@ function gielda_od_proklamacji(string $sym, string $do = 'wlasciwa'): array
 // Co z mapy porusza kursem spółki (instancje): [[opis, mnożnik], …] albo null.
 function gielda_wyniki_spolki(array $i): ?array
 {
-    if (($i['rodzaj'] ?? '') !== 'spolka' || !function_exists('ttd_gielda_wyniki')) return null;
+    if (($i['rodzaj'] ?? '') !== 'spolka') return null;
+    ttd_wczytaj();
     $w = ttd_gielda_wyniki()[$i['symbol']] ?? null;
     return $w ? ['mnoznik' => $w['mnoznik'], 'czynniki' => $w['czynniki']] : null;
 }
@@ -555,14 +556,34 @@ function gielda_krok(float $poprzedni, array $i, array $g, string $dzien, ?array
     $w = wydarzenia_wplyw(gielda_obiekt($i, $g['gieldy']), $dzien, $wydarzenia);
     $f = max(0.01, (float) $i['cena']) * $w['mnoznik'] * (gielda_podaz()[$i['symbol']] ?? 1.0);
     // Instancje: spółka idzie za wynikami z mapy — sprzedaż statków, tani metal, zysk floty (api/ttd_swiat.php).
-    if (($i['rodzaj'] ?? '') === 'spolka' && function_exists('ttd_gielda_wyniki')) $f *= ttd_gielda_wyniki()[$i['symbol']]['mnoznik'] ?? 1.0;
+    if (($i['rodzaj'] ?? '') === 'spolka') { ttd_wczytaj(); $f *= ttd_gielda_wyniki()[$i['symbol']]['mnoznik'] ?? 1.0; }
     $sigma = (float) ($i['zmiennosc'] ?? ($i['rodzaj'] === 'towar' ? $u['zmiennosc_towar'] : $u['zmiennosc_spolka']));
     $x = log($poprzedni) + (float) $u['powrot'] * (log($f) - log($poprzedni)) + $sigma * $w['niepewnosc'] * gielda_eps($i['symbol'], $dzien);
     return round(max(0.01, exp($x)), 2);
 }
 
-// Dopisuje brakujące dni (do dziś) wszystkim instrumentom. Nowy instrument dostaje historię.
-function gielda_dociagnij(): array
+// Kursy idą za kalendarzem świata także wtedy, gdy nikt nie otwiera giełdy: woła to odczyt transportu (ttd_rozlicz_odczyt).
+// Najwyżej kilka dni naraz, więc duża zaległość nie zatrzymuje mapy. Jeden proces na raz, pozostałe nie czekają.
+const GIELDA_DNI_NARAZ = 5;
+function gielda_dogon(): void
+{
+    try {
+        $db = polaczenie_bazy();
+        if ($db->inTransaction()) return;
+        $dzis = date('Y-m-d', czas_teraz());
+        $q = $db->prepare('SELECT MAX(x.d) FROM (SELECT (SELECT MAX(k.data) FROM kursy_dzienne k WHERE k.instrument_id = i.id AND k.data <= ?) AS d FROM instrumenty i WHERE i.notowany = 1) x');
+        $q->execute([$dzis]);
+        if ((string) $q->fetchColumn() >= $dzis) return;
+        $zamek = 'gielda_' . (instancja_kod() ?? 'gra');
+        $q = $db->prepare('SELECT GET_LOCK(?, 0)');
+        $q->execute([$zamek]);
+        if ((int) $q->fetchColumn() !== 1) return;
+        try { gielda_dociagnij(GIELDA_DNI_NARAZ); } finally { $db->prepare('DO RELEASE_LOCK(?)')->execute([$zamek]); }
+    } catch (Throwable $e) { dziennik_bledow('gielda_dogon: ' . $e->getMessage()); }
+}
+
+// Dopisuje brakujące dni (do dziś) wszystkim instrumentom. Nowy instrument dostaje historię. $naraz > 0: najwyżej tyle dni.
+function gielda_dociagnij(int $naraz = 0): array
 {
     // Wołane kilka razy w jednym żądaniu (panel, notowania) — raz na żądanie i dzień świata.
     global $gielda_pamiec;
@@ -594,6 +615,7 @@ function gielda_dociagnij(): array
     $historiaNowych = $not ? 60 : max(30, (int) $g['ustawienia']['historia_dni']);
     // Przy szybkim tempie (x3600 — doba w 24 s) brakuje naraz wielu dni: wszystkie zapisy w jednej transakcji.
     $wlasna = !$db->inTransaction();
+    $calosc = true;
     if ($wlasna) $db->beginTransaction();
     try {
         foreach ($g['instrumenty'] as $i) {
@@ -610,7 +632,9 @@ function gielda_dociagnij(): array
             }
             $ostatni = (string)end($not[$symbol]['daty']);
             $kurs = (float)end($not[$symbol]['c']);
-            while ($ostatni < $dzis) {
+            $cel = $naraz > 0 && !$nowy ? min($dzis, date('Y-m-d', strtotime($ostatni . " +{$naraz} days"))) : $dzis;
+            if ($cel < $dzis) $calosc = false;
+            while ($ostatni < $cel) {
                 $ostatni = date('Y-m-d', strtotime($ostatni . ' +1 day'));
                 $kurs = gielda_krok($kurs, $i, $g, $ostatni);
                 $doZapisu[] = [$iid,$ostatni,$kurs];
@@ -627,7 +651,8 @@ function gielda_dociagnij(): array
     }
     foreach ($not as &$n) { unset($n['daty']); if (count($n['c']) > GIELDA_MAX_DNI) { $nad = count($n['c'])-GIELDA_MAX_DNI; $n['c']=array_slice($n['c'],$nad); $n['od']=date('Y-m-d',strtotime($n['od']." +$nad days")); } }
     unset($n);
-    return $gielda_pamiec[$dzis] = $not;
+    if ($calosc) $gielda_pamiec[$dzis] = $not; // niepełne nadrabianie nie zastępuje całości
+    return $not;
 }
 
 // Po zmianie wydarzeń dzisiejszy kurs liczy się od nowa (przy następnym wejściu na giełdę),
@@ -733,11 +758,10 @@ function obsluz_gielda(string $akcja, bool $post): void
                     'kurs' => end($c), 'poprzedni' => $c[count($c) - 2] ?? end($c), 'seria' => array_slice($c, -30), 'wyniki' => gielda_wyniki_spolki($i),
                 ];
             }
-            $bank = wczytaj('bank', bank_pusty());
             odpowiedz([
                 'dzien' => date('Y-m-d', czas_teraz()), 'gieldy' => $g['gieldy'], 'instrumenty' => $lista, 'prowizja' => $g['ustawienia']['prowizja'],
                 'portfel' => ['pozycje' => $portfel['pozycje'], 'historia' => array_slice(array_reverse($portfel['historia']), 0, 30)],
-                'saldo' => $bank['konta'][$u['id']]['saldo'] ?? 0, 'zakresy' => gielda_zakresy(), 'dni_danych' => gielda_dni_danych(),
+                'saldo' => bank_saldo((string) $u['id']), 'zakresy' => gielda_zakresy(), 'dni_danych' => gielda_dni_danych(),
             ]);
 
         case 'gielda_notowania':
@@ -778,22 +802,25 @@ function obsluz_gielda(string $akcja, bool $post): void
             if ($typ === 'sprzedaj' && $ilosc > (int)$poz['ilosc']) blad('W portfelu masz tylko '.(int)$poz['ilosc'].' × '.$sym.'.');
             $nazwy = bank_wlasciciele();
             $tytul = ($typ === 'kup' ? 'Kupno' : 'Sprzedaż') . " {$ilosc} × {$sym} po " . number_format($kurs, 2, ',', ' ') . ' kr';
-            zmien('bank', function (&$bank) use ($u,$typ,$wartosc,$prowizja,$tytul,$nazwy) {
-                if ($typ === 'kup') bank_blad_przelewu(bank_obciaz($bank,$u['id'],$wartosc+$prowizja,'CDEX — rozliczenia giełdowe',$tytul,$nazwy));
-                else bank_uznaj($bank,$u['id'],max(0,$wartosc-$prowizja),'CDEX — rozliczenia giełdowe',$tytul,$nazwy);
-            }, bank_pusty());
-            $db->beginTransaction();
-            try {
+            // Bank, portfel i dziennik transakcji w jednej transakcji SQL (bank_zmien dołącza resztę do niej):
+            // sprawdzenie portfela, przelew i zapis portfela nie mogą się rozjechać. Dawniej przelew szedł przed sprawdzeniem
+            // portfela pod blokadą — dwie równoczesne sprzedaże tych samych akcji wypłacały pieniądze dwa razy.
+            // Portfel zmienia tylko ta akcja: blokujemy go przed rachunkiem, zawsze w tej kolejności.
+            $wynik = bank_zmien(function (&$bank) use ($db,$pid,$iid,$u,$typ,$ilosc,$kurs,$wartosc,$prowizja,$tytul,$nazwy) {
                 $q=$db->prepare('SELECT ilosc,koszt_laczny FROM portfele_gieldowe WHERE podmiot_id=? AND instrument_id=? FOR UPDATE'); $q->execute([$pid,$iid]);
                 $poz=$q->fetch(PDO::FETCH_ASSOC) ?: ['ilosc'=>0,'koszt_laczny'=>0];
-                if ($typ==='sprzedaj' && $ilosc>(int)$poz['ilosc']) throw new RuntimeException('W portfelu jest już za mało jednostek do sprzedaży.');
+                if ($typ==='sprzedaj' && $ilosc>(int)$poz['ilosc']) return ['portfel', (int)$poz['ilosc']];
+                if ($typ === 'kup') { if (bank_obciaz($bank,$u['id'],$wartosc+$prowizja,'CDEX — rozliczenia giełdowe',$tytul,$nazwy,['swiat'=>'rynek','rodzaj'=>'gielda']) !== 'ok') return ['srodki', 0]; }
+                else bank_uznaj($bank,$u['id'],max(0,$wartosc-$prowizja),'CDEX — rozliczenia giełdowe',$tytul,$nazwy,['swiat'=>'rynek','rodzaj'=>'gielda']);
                 $iloscNowa=$typ==='kup'?(int)$poz['ilosc']+$ilosc:(int)$poz['ilosc']-$ilosc;
                 $kosztNowy=$typ==='kup'?(int)$poz['koszt_laczny']+$wartosc+$prowizja:((int)$poz['ilosc']?(int)round((int)$poz['koszt_laczny']*$iloscNowa/(int)$poz['ilosc']):0);
                 if ($iloscNowa>0) $db->prepare('INSERT INTO portfele_gieldowe (podmiot_id,instrument_id,ilosc,koszt_laczny) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE ilosc=VALUES(ilosc),koszt_laczny=VALUES(koszt_laczny)')->execute([$pid,$iid,$iloscNowa,$kosztNowy]);
                 else $db->prepare('DELETE FROM portfele_gieldowe WHERE podmiot_id=? AND instrument_id=?')->execute([$pid,$iid]);
                 $db->prepare('INSERT INTO transakcje_gieldowe (podmiot_id,instrument_id,strona,ilosc,kurs,prowizja,czas_utc) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())')->execute([$pid,$iid,$typ==='kup'?'kupno':'sprzedaz',$ilosc,$kurs,$prowizja]);
-                $db->commit();
-            } catch (Throwable $e) { if($db->inTransaction()) $db->rollBack(); throw $e; }
+                return ['ok', 0];
+            });
+            if ($wynik[0] === 'portfel') blad('W portfelu masz tylko ' . $wynik[1] . ' × ' . $sym . '.');
+            if ($wynik[0] === 'srodki') bank_blad_przelewu('srodki');
             $wpis=['data'=>date('c', czas_teraz()),'typ'=>$typ,'symbol'=>$sym,'ilosc'=>$ilosc,'kurs'=>$kurs,'wartosc'=>$wartosc,'prowizja'=>$prowizja];
             odpowiedz(['ok' => true, 'transakcja' => $wpis]);
 

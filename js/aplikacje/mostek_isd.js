@@ -10,19 +10,20 @@ import { api } from '../rdzen/api.js';
 import { symulujAutopilota, celAutopilota } from '../rdzen/autopilot.js';
 import { sterLokalny } from '../rdzen/orbity.js';
 import { meldunki } from './mostek_meldunki.js';
-import { wiazaniaKonsoli, wlasna, ekranZyl, siatkaLampek, nastawyKonsoli, sylwetka, zasilanieOslon } from './konsole.js';
+import { wiazaniaKonsoli, wlasna, ekranZyl, siatkaLampek, rangiLampek, BAYER, nastawyKonsoli, sylwetka, zasilanieOslon } from './konsole.js';
 import { PULPITY_ISD } from './mostek_isd_dane.js';
 import { TLA_ISD } from './mostek_isd_tla.js';
-import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, OBRONA_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
+import { PROWIZORKA_ISD, WIAZANIA_PROWIZORKA, OBCHOD_ISD, REAKTORY_POM } from './mostek_isd_prowizorka.js';
+import { PULPITY_DOKOW, WIAZANIA_DOKOW } from './mostek_isd_doki.js';
+import { SCHEMAT_ISD } from './schemat_isd.js';
 import { MYSLIWCE_ISD, PULPITY_MYSLIWCOW, WIAZANIA_MYSLIWCOW } from './mostek_isd_mysliwce.js';
-import { UZBROJENIE } from './pulpity_uklady.js';
-import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET, ukladTelefonu } from './mostek_isd_warstwy.js';
+import { WARSTWY_ISD, OBUDOWY_ISD, OSPRZET, TLO_TELEFONU, ukladTelefonu } from './mostek_isd_warstwy.js';
 
 export { PULPITY_ISD, OBCHOD_ISD, MYSLIWCE_ISD };
 // Obchód ze strzałkami: mostek (ściana, doki), potem pulpity pilotów — eskadry i klucze TIE — i z powrotem do L1.
 export const OBCHOD_PELNY = [...OBCHOD_ISD, ...MYSLIWCE_ISD];
 const PO_ID = Object.fromEntries(PULPITY_ISD.map((p) => [p.id, p]));
-export const pulpitISD = (id) => PROW[id] || PO_ID[id] || PULPITY_MYSLIWCOW[id] || null;
+export const pulpitISD = (id) => PULPITY_DOKOW[id] || PROW[id] || PO_ID[id] || PULPITY_MYSLIWCOW[id] || null;
 // Pulpit z gotowym tłem (TLA_ISD — 24 grafiki: 12 podwójnych 3840×2160, 12 pojedynczych telefonowych 2160×4680; strefy
 // z otworów): domyślnie największe powiększenie, przy którym cała obudowa (`ramka`) jest na ekranie, wyśrodkowana.
 // Reforma (mostek_isd_prowizorka.js): pulpit bierze grafikę `grafika` (tło i strefy z otworów — np. reaktory P1–P3
@@ -40,13 +41,14 @@ const Z_TLEM = Object.fromEntries(OBCHOD_ISD.map((id) => {
 for (const [id, w] of Object.entries(WARSTWY_ISD)) {
   const z = Z_TLEM[id], ob = OBUDOWY_ISD[w.obudowa];
   if (!z || !ob) continue;
-  // elementy spoza grafiki pulpitu (np. drugi ekran i suwak ogniwa P2) — opis z definicji pulpitu
-  const dod = Object.entries(w.dodatkowe || {}).map(([kod, r]) => ({ kod, r, opis: PROWIZORKA_ISD[id]?.elementy.find((e) => e.kod === kod)?.opis || kod }));
+  // elementy spoza grafiki pulpitu (np. drugi ekran i suwak ogniwa P2, rufa P na L2) — opis z definicji pulpitu albo `opisy` układu
+  const dod = Object.entries(w.dodatkowe || {}).map(([kod, r]) => ({ kod, r, opis: w.opisy?.[kod] || PROWIZORKA_ISD[id]?.elementy.find((e) => e.kod === kod)?.opis || kod }));
   Z_TLEM[id] = { ...z, W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true, obudowa: w.obudowa,
-    elementy: [...z.elementy, ...dod].filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
+    elementy: [...z.elementy, ...dod].filter((e) => w.strefy[e.kod]).map((e) => ({ ...e, strefa: w.strefy[e.kod], ...(w.opisy?.[e.kod] ? { opis: w.opisy[e.kod] } : {}), ...(w.klawisze?.[e.kod] ? { barwa: w.klawisze[e.kod] } : {}) })) };
 }
-// Pulpity pilotów (klucze i eskadry, mostek_isd_mysliwce.js): bez grafiki, zawsze telefonowe na obudowie pojedynczej.
-for (const [id, p] of Object.entries(PULPITY_MYSLIWCOW)) {
+// Doki (mostek_isd_doki.js) i pulpity pilotów (klucze i eskadry, mostek_isd_mysliwce.js): bez grafiki, zawsze telefonowe na
+// obudowie pojedynczej.
+for (const [id, p] of Object.entries({ ...PULPITY_DOKOW, ...PULPITY_MYSLIWCOW })) {
   const ob = OBUDOWY_ISD.pojedyncza;
   Z_TLEM[id] = { ...p, typ: 'V', W: ob.W, H: ob.H, ramka: ob.ramka, tloUrl: ob.tlo, warstwy: true, obudowa: 'pojedyncza' };
 }
@@ -102,15 +104,17 @@ const KLAWISZE_L1 = [
 // Napisy na klawiszach z tłem pełnoekranowym (także bez mechaniki).
 const NAPISY = { L1: { B1: 'WYRÓWNAJ\nREAKTORY', B2: 'Hz\nAUTO' }, L2: { B1: 'AUTO\nLEWY', B2: 'AUTO\nPRAWY' } };
 
-// L2 Osłony (oba generatory): sektory od lewej burty do prawej — suwaki pokrycia F1…F7, klawisze wzmocnień K1…K7.
+// L2 Osłony (oba generatory): sektory — [nastawa, opis suwaka, wzmocnienie, napis, kod suwaka, kod klawisza]. Rufa L i rufa P
+// osobno, każda pod generatorem swojej burty.
 const SEKT_L3 = [
-  ['dol_l', 'dolnej osłony lewej burty', 'wzmocnij dolne osłony lewej burty', 'DÓŁ L'],
-  ['gora_l', 'górnej osłony lewej burty', 'wzmocnij górne osłony lewej burty', 'GÓRA L'],
-  ['dziob', 'osłony dziobowej', 'wzmocnij osłony dziobowe', 'DZIÓB'],
-  ['hangar', 'osłony hangarów', 'wzmocnij osłonę hangaru', 'HANGAR'],
-  ['rufa', 'osłony rufowej', 'wzmocnij osłony rufowe', 'RUFA'],
-  ['gora_p', 'górnej osłony prawej burty', 'wzmocnij górne osłony prawej burty', 'GÓRA P'],
-  ['dol_p', 'dolnej osłony prawej burty', 'wzmocnij dolne osłony prawej burty', 'DÓŁ P'],
+  ['dol_l', 'dolnej osłony lewej burty', 'wzmocnij dolne osłony lewej burty', 'DÓŁ L', 'F1', 'K1'],
+  ['gora_l', 'górnej osłony lewej burty', 'wzmocnij górne osłony lewej burty', 'GÓRA L', 'F2', 'K2'],
+  ['dziob', 'osłony dziobowej', 'wzmocnij osłony dziobowe', 'DZIÓB', 'F3', 'K3'],
+  ['hangar', 'osłony hangarów', 'wzmocnij osłonę hangaru', 'HANGAR', 'F4', 'K4'],
+  ['rufa_l', 'lewej osłony rufowej', 'wzmocnij lewą osłonę rufową', 'RUFA L', 'F5', 'K5'],
+  ['rufa_p', 'prawej osłony rufowej', 'wzmocnij prawą osłonę rufową', 'RUFA P', 'F8', 'K10'],
+  ['gora_p', 'górnej osłony prawej burty', 'wzmocnij górne osłony prawej burty', 'GÓRA P', 'F6', 'K6'],
+  ['dol_p', 'dolnej osłony prawej burty', 'wzmocnij dolne osłony prawej burty', 'DÓŁ P', 'F7', 'K7'],
 ];
 const SYNC_L3 = ['synchronizacja z lewą baterią turbolaserów', 'synchronizacja z prawą baterią turbolaserów',
   'synchronizacja z lewym promieniem ściągającym', 'synchronizacja z prawym promieniem ściągającym',
@@ -155,7 +159,7 @@ const ciagSil = (j, z) => {
 };
 const AUTOPILOT_SILNIKI = 'Autopilot prowadzi okręt — konsola silników: tylko AWARYJNY STOP, wzmocnienia i synchronizacje.';
 async function ustawCiag(j, akcje, z, f) {
-  if (!j.nastawy_mozliwe) return akcje.komunikat('Nastawy silników wymagają migracji 078 na serwerze.');
+  if (!j.nastawy_mozliwe) return akcje.komunikat('Nastawy silników są nieczynne (kod 078).');
   if (j.autopilot) return akcje.komunikat(AUTOPILOT_SILNIKI);
   CZEKA_CIAG[KLUCZ_CIAGU[z]] = { v: f, t: Date.now() };
   // przepustnica = ciąg: silnik pracuje od razu, okręt przyspiesza do prędkości z ciągu (bez osobnego rozkazu prędkości)
@@ -201,7 +205,7 @@ ${Math.round(f * 100)}%`,
   e.SB3 = (j, s, w) => ({ ...w['wzmocnij wszystkie silniki manewrowe'], napis: 'WZM.\nMANEWROWE' });
   e.SB4 = (j, s, w, akcje) => ({ napis: 'TRZYMAJ\nKURS', wl: Math.abs(skretJ(j)) <= 0.5, etykieta: 'koniec skrętu: kurs zadany = obecny',
     klik: () => (j.autopilot ? akcje.komunikat(AUTOPILOT_SILNIKI) : j.ster ? akcje.rozkaz({ jednostka_id: j.id, kod: 'ster', kurs: j.kurs, pulpit: 'Silniki' })
-      : akcje.komunikat('Ster okrętu wymaga migracji 076.')) });
+      : akcje.komunikat('Ster okrętu jest nieczynny (kod 076).')) });
   // AWARYJNY STOP (także pod autopilotem): autopilot wył., ciąg trzech silników i manewrowe na 0, hamowanie do zera,
   // koniec skrętu — jednym rozkazem na serwerze. W bitwie (bez rozkazu awaryjny_stop) — jak STOP starej konsoli.
   e.SC = (j, s, w, akcje) => { const x = w.STOP; return x && { ...x, etykieta: j.autopilot ? 'AWARYJNY STOP — przejmuje stery od autopilota' : x.etykieta,
@@ -220,7 +224,7 @@ const SKALA = 10000;
 const kmsTekst = (v) => `${Math.round(Math.max(0, v) * SKALA).toLocaleString('pl-PL')} km/s`;
 
 // Ekran silnika: siatka 30 × 30 okrągłych lampek (jak rdzeń reaktora) — świeci tyle lampek, ile ciągu daje silnik
-// (bieżący ciąg × 900, od dołu, wiersz po wierszu); lampki między ciągiem bieżącym a nastawionym tlą się bursztynem
+// (bieżący ciąg × 900), rozsianych równomiernie po całej siatce (rangiLampek); lampki między ciągiem bieżącym a nastawionym tlą się bursztynem
 // (nastawa, do której silnik jeszcze nie doszedł — np. przy słabym zasilaniu). Bez napisów — same światełka.
 // Ruch okrętu → obciążenie silników. Prędkość: j.v z serwera, a gdy jej nie ma (lot automatem, stary lot do planety) —
 // szacunek z tego, jak szybko zmienia się pozycja w układzie albo odległość do celu autopilota (czas realny × tempo świata).
@@ -259,10 +263,8 @@ function ekranSilnika(j, z) {
   const mapa = j.prognoza?.silniki ? ciagSil(j, z) : null;   // lot z mapy: ciąg z prognozy trasy
   const K = 30, n = K * K, wl = Math.round((mapa ?? biez) * n), nast = Math.round((mapa ?? zad) * n);
   const pelny = biez > 0.9 ? [255, 210, 58] : [61, 240, 122];
-  return siatkaLampek(n, K, (x) => {
-    const i = (K - 1 - Math.floor(x / K)) * K + x % K;   // od dołu
-    return i < wl ? pelny : i < nast ? [90, 68, 16] : [18, 50, 34];
-  }, { kropki: true, fala: true });
+  const rangi = rangiLampek(n, K);
+  return siatkaLampek(n, K, (x) => (rangi[x] < wl ? pelny : rangi[x] < nast ? [90, 68, 16] : [18, 50, 34]), { kropki: true });
 }
 
 // L4 Nawigacja: układ wokół okrętu (s.uklad z serwera: słońce, planety, trasa autopilota — km względem okrętu, oś y
@@ -315,7 +317,7 @@ function zagrozeniaL6(j, s) {
   return { kolizja, studnia };
 }
 const sterL6 = (j, akcje, w) => (j.ster ? akcje.rozkaz({ jednostka_id: j.id, kod: 'ster', pulpit: NAW, ...w })
-  : akcje.komunikat('Ster okrętu wymaga migracji 076.'));
+  : akcje.komunikat('Ster okrętu jest nieczynny (kod 076).'));
 const ciagZero = (j, akcje) => { if (j.nastawy_mozliwe) for (const z of ['L', 'S', 'P']) if (ciagSil(j, z) > 0) {
   CZEKA_CIAG[KLUCZ_CIAGU[z]] = { v: 0, t: Date.now() };
   akcje.rozkaz({ jednostka_id: j.id, kod: 'nastawa', nastawa: KLUCZ_CIAGU[z], wartosc: 0, pulpit: NAW });
@@ -584,7 +586,7 @@ function wiazaniaNawigacji() {
   e.A2 = (j, s) => { const k = zagrozeniaL6(j, s).kolizja;
     return { wl: !!k, kolor: '#ff4433', etykieta: k ? `KOLIZJA: ${k.nazwa} na kursie za ${kmTekst(k.za_km)}` : 'kurs wolny' }; };
   e.A3 = (j, s) => { const st = zagrozeniaL6(j, s).studnia;
-    return { wl: !!st, kolor: '#ffd23a', etykieta: st ? `w studni grawitacyjnej: ${st.nazwa} — skok niemożliwy` : 'poza studniami — skok możliwy' }; };
+    return { wl: !!st, kolor: '#ffd23a', etykieta: st ? `w studni grawitacyjnej: ${st.nazwa} — skok tylko w kierunku od niej, na większej mocy` : 'poza studniami — skok możliwy' }; };
   SKALE_L6.forEach(([k, napis, opis], i) => { e[`G${i + 1}`] = (j, s, w, akcje, st) => ({ wl: (st.skalaUklad || 'okolica') === k, napis, etykieta: opis,
     klik: () => { st.skalaUklad = k; akcje.odswiez(); } }); });
   // fadery: manewrowe i dysze burt (konsola Nawigacja), przechył i trymy (nastawy okrętu)
@@ -640,13 +642,13 @@ const WIAZANIA = {
     SL: 'suwak: maksymalna częstotliwość lewego generatora osłon',
     SP: 'suwak: maksymalna częstotliwość prawego generatora osłon',
     A1: genL3(0).lampa, A2: genL3(1).lampa, B1: genL3(0).auto, B2: genL3(1).auto,
-    E3: (j) => ({ ekran: () => kopula(j) }),
+    E3: (j, _s, _w, _akcje, st) => ({ ekran: () => kopula(j, st) }),
     L: (j) => { const baza = j.nastawy?.czest_bazowa ?? 0.5, g = j.generatory || [];
       if (zasilanieOslon(j) <= 0) return { wl: false, etykieta: 'osłony bez mocy' };
       const ok = g.length > 0 && g.every((x) => Math.abs(x.hz_osiagane / (x.n || 3600) - baza) < 1e-3);
       return { wl: ok, etykieta: ok ? 'Hz osłon zgodne z rdzeniem' : `rdzeń ${Math.round(baza * 3600)} Hz · osłony ${g.map((x) => x.hz_osiagane).join(' / ')} Hz` }; },
-    ...Object.fromEntries(SEKT_L3.map(([, opis], i) => [`F${i + 1}`, `suwak: stopień pokrycia granic ${opis}`])),
-    ...Object.fromEntries(SEKT_L3.map(([, , tekst, napis], i) => [`K${i + 1}`, (j, s, w) => ({ ...w[tekst], napis: `WZM.\n${napis}` })])),
+    ...Object.fromEntries(SEKT_L3.map(([, opis, , , f]) => [f, `suwak: stopień pokrycia granic ${opis}`])),
+    ...Object.fromEntries(SEKT_L3.map(([, , tekst, napis, , k]) => [k, (j, s, w) => ({ ...w[tekst], napis: `WZM.\n${napis}` })])),
     K8: (j, s, w) => ({ ...w['wyrównaj osłony'], napis: 'WYRÓWNAJ\nOSŁONY' }),
     K9: (j, s, w) => { const x = w['równaj częstotliwość z reaktorem']; return { ...x, napis: x?.etykieta ? x.etykieta.replace('równaj z reaktorem', 'RÓWNAJ Hz Z REAKTOREM').toUpperCase() : 'RÓWNAJ Hz Z REAKTOREM' }; },
     ...Object.fromEntries(SYNC_L3.map((tekst, i) => [`T${i + 1}`, tekst])),
@@ -675,16 +677,14 @@ const WIAZANIA = {
 // (świeci tyle lampek, ile mocy nastawiono suwakiem reaktora); bez napisów — same światełka.
 const wartoscSuwaka = (x) => (x ? (x.zakres ? x.zakres.max : x.poz ?? 0) : 0);
 // Ogniwo reaktora pomocniczego: od połowy mocy w dół szachownica coraz rzadsza (co s-ta lampka: co b-ty rząd, w nim co a-ta,
-// następny świecący rząd przesunięty o pół oczka) — nigdy proste linie; powyżej połowy dochodzą kolejne lampki.
+// następny świecący rząd przesunięty o pół oczka) — nigdy proste linie; powyżej połowy dochodzą kolejne lampki,
+// równomiernie po całej siatce (BAYER z konsole.js; przy połowie mocy szachownica).
 const swieciOgniwo = (x, y, p) => {
   if (p > 0.5) return (BAYER[y % 8][x % 8] + 0.5) / 64 < p;
   if (p <= 0.001) return false;
   const s = Math.max(2, Math.round(1 / p)), b = Math.max(1, Math.round(Math.sqrt(s / 2))), a = Math.max(2, Math.round(s / b));
   return y % b === 0 && (x + Math.floor(a / 2) * (y / b)) % a === 0;
 };
-// Macierz Bayera 8 × 8 (progi 0…63): lampki zapalają się równomiernie po całej siatce — przy połowie mocy szachownica.
-const BAYER = (() => { let m = [[0]]; for (let k = 0; k < 3; k++) m = [...m.map((r) => [...r.map((v) => 4 * v), ...r.map((v) => 4 * v + 2)]),
-  ...m.map((r) => [...r.map((v) => 4 * v + 3), ...r.map((v) => 4 * v + 1)])]; return m; })();
 function siatkaMocy(r, v) {
   const [kx, ky] = r.siatka.split('×').map((x) => Number(x.trim())), n = kx * ky, p = klamra(v);
   return siatkaLampek(n, kx, (i) => (swieciOgniwo(i % kx, Math.floor(i / kx), p) ? [61, 240, 122] : [18, 50, 34]), { kropki: true });
@@ -798,9 +798,7 @@ WIAZANIA.P5 = { e: {
     return { wl: oba, etykieta: 'SALWA OBU WIEŻ: obie wieże jonowe strzelają', klik: () => { n.ustaw('jon_ogien_l', 1); n.ustaw('jon_ogien_p', 1); } }; },
   K9: (j, s, w, akcje, st) => { const n = NK(JON)(j, st, akcje), stoi = n.N('jon_ogien_l') < 0.5 && n.N('jon_ogien_p') < 0.5;
     return { wl: stoi, kolor: '#ff4433', etykieta: 'WSTRZYMAJ OGIEŃ: obie wieże jonowe milczą', klik: () => { n.ustaw('jon_ogien_l', 0); n.ustaw('jon_ogien_p', 0); n.ustaw('jon_ciagly', 0); } }; },
-  K10: (j, s, w, akcje, st) => ({ etykieta: 'RAPORT: stan wież jonowych', klik: () => { const n = NK(JON)(j, st, akcje);
-    akcje.komunikat(`Wieże jonowe: lewa ${n.N('jon_ogien_l') >= 0.5 ? 'strzela' : 'milczy'}, prawa ${n.N('jon_ogien_p') >= 0.5 ? 'strzela' : 'milczy'}`
-      + ` · cel: ${['osłony', 'silniki', 'broń', 'reaktor', 'osłony'][Math.round(n.N('jon_cel') * 4)]}${n.N('jon_ciagly') >= 0.5 ? ' · ogień ciągły' : ''}.`); } }),
+  K10: przel(JON, 'jon_dod', 'dodatkowe wieże jonowe (4) włączone', 'DODATKOWE WIEŻE jonowe (4): włącz'),
   K11: podsystem(0, 'osłony'), K12: podsystem(1, 'silniki'), K13: podsystem(2, 'broń'), K14: podsystem(3, 'reaktor'),
   K15: przel(JON, 'jon_sync', 'wieże jonowe zsynchronizowane', 'SYNC WIEŻ jonowych'),
   A6: (j, s, w, akcje, st) => { const wl = NK(JON)(j, st, akcje).N('jon_ciagly') >= 0.5; return { wl, kolor: '#ffd23a', etykieta: wl ? 'ogień ciągły' : 'ogień ciągły wył.' }; },
@@ -893,17 +891,24 @@ function ekranPlanuP4(j, s, st) {
   const pl = p.plan, je = pl?.jednostki?.[0];
   const w = [[p.cel ? `CEL: ${p.cel}` : 'CEL: nie wybrano', '#ffd23a']];
   if (!pl) w.push([p.cel ? 'WYLICZ SKOK (K4)' : 'WYBIERZ CEL (K3)']);
-  else w.push([`obliczenia ${czasP4(pl.obliczenia_s)}`], [`manewr ${czasP4(pl.manewr_s)}`], [`do punktu ${czasP4(pl.punkt_s)}`], [`lot ${czasP4(pl.lot_s)}`],
+  else if (blokadaP4(p)) w.push([je.studnia?.odmowa ? 'STUDNIA GRAWITACYJNA' : 'KOLIZJA', '#ff4433'], [je.kolizja || 'stąd nie da się skoczyć'],
+    ...(je.dolot_s != null ? [[''], ['K4 — DOLEĆ I SKOCZ', '#ffd23a'], [`lot podświetlny ${czasP4(je.dolot_s)}`], ['potem skok sam']] : [['wybierz inny cel (K3)']]));
+  else w.push([`obliczenia ${czasP4(pl.obliczenia_s)}`], [`manewr ${czasP4(pl.manewr_s)}`], [`${je?.doleci ? 'podświetlna' : 'do punktu'} ${czasP4(pl.punkt_s)}`], [`lot ${czasP4(pl.lot_s)}`],
     [`ETA ${pl.eta || '—'}`], [`paliwo ${je?.paliwo != null ? Math.round(je.paliwo) : '—'}${g?.paliwo != null ? ` / ${Math.round(g.paliwo)}` : ''}`],
-    [je?.kolizja ? `KOLIZJA: ${je.kolizja}` : 'trasa czysta', je?.kolizja ? '#ff4433' : ZIELONY]);
+    [je?.doleci ? 'doleci i skoczy sam' : 'trasa czysta', ZIELONY],
+    ...(je?.studnia ? [[`skok ze studni ${je.studnia.moc}% · limit ${je.studnia.limit}%`]] : []));
   if (g) w.push([`moc ${g.moc != null ? Math.round(g.moc * 100) + '%' : '—'} · napęd ${g.naped ?? '—'}%`]);
   w.push([j.nastawy?.hiper_zgoda >= 0.5 ? 'zgoda kapitana: TAK' : 'zgoda kapitana: brak', j.nastawy?.hiper_zgoda >= 0.5 ? ZIELONY : '#ff8866']);
   return wierszeP4(w);
 }
+// Plan, którego nie da się wykonać: studnia albo kolizja. Ponowne WYLICZ SKOK (K4) liczy wtedy lot podświetlny do
+// miejsca, z którego można skoczyć (dolec), a SKOK wykonuje jedno i drugie.
+const blokadaP4 = (p) => { const je = p.plan?.cel === p.cel ? p.plan?.jednostki?.[0] : null; return !!(je && (je.kolizja || je.studnia?.odmowa)); };
 const skokP4 = async (j, akcje, st, plan) => {
   const p = stanP4(st);
+  const dolec = plan ? blokadaP4(p) && p.plan.jednostki[0].dolot_s != null : !!p.plan?.jednostki?.[0]?.doleci;
   if (!p.cel) return akcje.komunikat('Najpierw WYBIERZ CEL (K3).');
-  const r = await akcje.rozkaz({ jednostka_id: j.id, kod: 'skok', plan: plan ? 1 : 0, cel_planeta: p.cel, wariant: 'bliska', pulpit: 'P4' });
+  const r = await akcje.rozkaz({ jednostka_id: j.id, kod: 'skok', plan: plan ? 1 : 0, cel_planeta: p.cel, wariant: 'bliska', dolec: dolec ? 1 : 0, pulpit: 'P4' });
   if (plan) { if (r && r.ok !== false && r.jednostki) p.plan = { ...r, cel: p.cel }; }
   else if (r && r.ok !== false) { p.plan = null; p.raport = r.komunikat || ''; }
   akcje.odswiez();
@@ -926,14 +931,14 @@ WIAZANIA.P4 = { e: {
     return { wl: !!p.cel && p.cel === x?.nazwa, etykieta: x ? `wybierz cel: ${x.nazwa}` : 'brak celu na liście',
       klik: () => { if (x) { if (p.cel !== x.nazwa) p.plan = null; p.cel = x.nazwa; akcje.odswiez(); } } }; },
   K4: (j, s, w, akcje, st) => { const p = stanP4(st);
-    return { wl: !!p.plan && p.plan.cel === p.cel, etykieta: p.cel ? `wylicz skok do ${p.cel}` : 'wylicz skok — najpierw wybierz cel', klik: () => skokP4(j, akcje, st, true) }; },
+    return { wl: !!p.plan && p.plan.cel === p.cel, etykieta: p.cel ? (blokadaP4(p) && p.plan.jednostki[0].dolot_s != null ? `doleć podświetlnie i skocz do ${p.cel}` : `wylicz skok do ${p.cel}`) : 'wylicz skok — najpierw wybierz cel', klik: () => skokP4(j, akcje, st, true) }; },
   K5: (j, s, w, akcje, st) => ({ etykieta: 'anuluj cel i wyliczenie', klik: () => { const p = stanP4(st); p.cel = null; p.plan = null; p.zoom = null; akcje.odswiez(); } }),
   K6: wyborP4(-1), K7: wyborP4(1),
   K8: (j, s, w, akcje, st) => { const p = stanP4(st), g = j.galaktyka, c = planetyP4(s, akcje).find((x) => x.nazwa === p.cel);
     return { wl: !!p.zoom, etykieta: p.zoom ? 'mapa: trasa (dotknij — zasięg)' : 'pokaż trasę skoku na mapie',
       klik: () => { p.zoom = p.zoom || !g || !c ? null : Math.max(20, Math.hypot(c.x - g.x, c.y - g.y) * 1.15); akcje.odswiez(); } }; },
   K9: (j, s, w, akcje, st) => { const n = NK('P4')(j, st, akcje), wl = n.N('hiper_zgoda') >= 0.5;
-    return { wl, etykieta: wl ? 'zgoda kapitana na skok (dotknij — cofnij)' : 'ZGODA KAPITANA na skok (daje kapitan albo MG)', klik: () => n.ustaw('hiper_zgoda', wl ? 0 : 1) }; },
+    return { wl, etykieta: wl ? 'zgoda kapitana na skok (dotknij — cofnij)' : 'ZGODA KAPITANA na skok (daje kapitan albo dowództwo)', klik: () => n.ustaw('hiper_zgoda', wl ? 0 : 1) }; },
   K10: (j, s, w, akcje, st) => ({ etykieta: 'raport skoku', klik: () => { const p = stanP4(st), g = j.galaktyka, pl = p.plan;
     akcje.komunikat(g?.skok ? `Skok do ${g.skok.cel}: wyjście za ${czasP4(g.skok.eta_za_s)}.`
       : pl ? `Skok do ${pl.cel}: lot ${czasP4(pl.lot_s)}, ETA ${pl.eta}, paliwo ${Math.round(pl.jednostki?.[0]?.paliwo ?? 0)}${pl.jednostki?.[0]?.kolizja ? ', KOLIZJA na trasie' : ''}.`
@@ -942,64 +947,11 @@ WIAZANIA.P4 = { e: {
     return { wl: !!sk, etykieta: sk ? `AWARYJNE WYJŚCIE ze skoku do ${sk.cel}` : 'awaryjne wyjście — okręt nie jest w skoku',
       klik: () => (sk ? akcje.rozkaz({ jednostka_id: j.id, kod: 'skok_przerwij', pulpit: 'P4' }) : akcje.komunikat('Okręt nie wykonuje skoku.')) }; },
   T2: przel('P4', 'hiper_blokada', 'BLOKADA SKOKU W WALCE włączona', 'blokada skoku w walce wyłączona'),
-  R1: (j, s, w, akcje, st) => { const p = stanP4(st), gotowy = !!p.plan && p.plan.cel === p.cel;
+  R1: (j, s, w, akcje, st) => { const p = stanP4(st), gotowy = !!p.plan && p.plan.cel === p.cel && !blokadaP4(p);
     return { wl: gotowy, kolor: '#ff4433', etykieta: gotowy ? `SKOK do ${p.cel}` : 'SKOK — najpierw wylicz skok (K4)',
-      klik: () => (gotowy ? skokP4(j, akcje, st, false) : akcje.komunikat('Najpierw WYLICZ SKOK (K4) do wybranego celu.')) }; },
+      klik: () => (gotowy ? skokP4(j, akcje, st, false) : akcje.komunikat(blokadaP4(p) ? `Studnia grawitacyjna na trasie skoku. ${p.plan.jednostki[0].dolot_s != null ? 'WYLICZ SKOK (K4) jeszcze raz: dolot podświetlny i skok.' : 'Wybierz inny cel (K3).'}` : 'Najpierw WYLICZ SKOK (K4) do wybranego celu.')) }; },
 } };
 
-// Obrona punktowa (LP1–LP6, PP1–PP6): ekran — wycinek burty z 5 działkami (pozycje z danych gry) i ich stożkami ognia;
-// dotyk na ekranie ustawia centrum skupienia ognia (cele do 30° od niego mają pierwszeństwo i działka trafiają je celniej,
-// resztę gorzej; dotyk na środku zdejmuje skupienie), suwak (kąt pokrycia grupy PDLC) — rozpiętość stożka; klawisze
-// włączają / wyłączają działka, lampki pokazują ich stan. Nastawy okrętu (silnik walki bitwa_obrona_punktowa):
-// pd_wyl_<pulpit> = maska wyłączonych / 31, pd_srodek_<pulpit> = (kąt od dziobu + 180) / 360, 0 — bez skupienia.
-const PD_ISD = Object.fromEntries((UZBROJENIE.ISD_I || []).filter((u) => u[1] === 'pd').map((u) => [u[0], u]));
-const stanObrony = (id, j, stK, akcje) => {
-  const n = NK('Turbolasery')(j, stK, akcje), kW = `pd_wyl_${id.toLowerCase()}`, kS = `pd_srodek_${id.toLowerCase()}`, maska = Math.round(n.N(kW) * 31), sr = n.N(kS);
-  return { wyl: new Set(OBRONA_ISD[id].nr.filter((_, i) => (maska >> i) & 1)), srodek: sr > 0 ? Math.round(sr * 360 - 180) : null,
-    przelacz: (nr) => n.ustaw(kW, (maska ^ (1 << OBRONA_ISD[id].nr.indexOf(nr))) / 31), skup: (kat) => n.ustaw(kS, kat == null ? 0 : ((kat <= -180 ? 180 : kat) + 180) / 360) };
-};
-function ekranObrony(id, v, j, stK, akcje) {
-  const o = OBRONA_ISD[id], st = stanObrony(id, j, stK, akcje), dz = o.nr.map((n) => PD_ISD[n]).filter(Boolean);
-  const wszystkie = Object.values(PD_ISD).filter((u) => (o.burta === 'L' ? u[2] < 0 : u[2] > 0)).sort((a, b) => a[3] - b[3]);
-  const sx = dz.reduce((a, u) => a + u[2], 0) / dz.length, sy = dz.reduce((a, u) => a + u[3], 0) / dz.length;
-  const k = 1100, W = 300, H = 300, px = (x) => W / 2 + (x - sx) * k, py = (y) => H / 2 + (y - sy) * k;
-  const os = dz[0]?.[4] ?? 0, srodek = st.srodek, pol = Math.min(179, (dz[0]?.[5] ?? 90) * (0.5 + klamra(v))), R = 95;   // łuk jak w silniku
-  const kier = (a) => [Math.sin((a * Math.PI) / 180), -Math.cos((a * Math.PI) / 180)];
-  const stozek = (u) => {
-    const [x, y] = [px(u[2]), py(u[3])], [x1, y1] = kier(os - pol), [x2, y2] = kier(os + pol);
-    return svg('path', { d: `M${x} ${y} L${x + x1 * R} ${y + y1 * R} A${R} ${R} 0 ${pol > 90 ? 1 : 0} 1 ${x + x2 * R} ${y + y2 * R} Z`,
-      fill: st.wyl.has(u[0]) ? 'none' : '#3df07a22', stroke: st.wyl.has(u[0]) ? '#33433b' : '#3df07a88', 'stroke-width': 1 });
-  };
-  const [ax, ay] = kier((srodek ?? 0) - 30), [bx, by] = kier((srodek ?? 0) + 30);
-  const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO};cursor:crosshair` },
-    svg('polyline', { points: wszystkie.map((u) => `${px(u[2])},${py(u[3])}`).join(' '), fill: 'none', stroke: '#56626b', 'stroke-width': 3 }),
-    ...dz.map(stozek),
-    ...(srodek == null ? [] : [svg('path', { d: `M${W / 2} ${H / 2} L${W / 2 + ax * 130} ${H / 2 + ay * 130} A130 130 0 0 1 ${W / 2 + bx * 130} ${H / 2 + by * 130} Z`,
-      fill: '#ffd23a18', stroke: '#ffd23a', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' })]),
-    ...dz.map((u) => svg('circle', { cx: px(u[2]), cy: py(u[3]), r: 6, fill: st.wyl.has(u[0]) ? '#33433b' : ZIELONY })),
-    ...dz.map((u) => svg('text', { x: px(u[2]) + (o.burta === 'L' ? -10 : 10), y: py(u[3]) + 4, fill: '#9fe8c8', 'font-size': 11,
-      'text-anchor': o.burta === 'L' ? 'end' : 'start' }, String(u[0]))),
-    svg('text', { x: 6, y: 16, fill: '#9fe8c8', 'font-size': 12 }, `DZIAŁKA ${o.nr[0]}–${o.nr[4]} · STOŻEK ±${Math.round(pol)}° · ${srodek == null ? 'BEZ SKUPIENIA' : `SKUPIENIE ${srodek}°`}`),
-    svg('text', { x: 6, y: H - 8, fill: '#3df07a99', 'font-size': 10 }, o.burta === 'L' ? '↑ dziób · lewa burta' : '↑ dziób · prawa burta'));
-  el.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    const r = el.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W - W / 2, y = ((ev.clientY - r.top) / r.height) * H - H / 2;
-    st.skup(Math.hypot(x, y) < 20 ? null : Math.round((Math.atan2(x, -y) * 180) / Math.PI));
-  });
-  return el;
-}
-for (const id of Object.keys(OBRONA_ISD)) {
-  const o = OBRONA_ISD[id], suwak = WIAZANIA_PROWIZORKA[id]?.e.SL;
-  const dzialko = (n) => (j, s, w, akcje, stK) => { const st = stanObrony(id, j, stK, akcje), wl = !st.wyl.has(n);
-    const moc = zasilU(j, 'bron') > 0;
-    return { wl, kolor: wl ? (moc ? ZIELONY : '#ff4433') : null, etykieta: `działko ${n}: ${!wl ? 'wyłączone' : moc ? 'gotowe' : 'BEZ MOCY — L1 (rozdział: broń) albo reaktor P1'}`, napis: `DZIAŁKO\n${n}`,
-      klik: () => st.przelacz(n) }; };
-  WIAZANIA[id] = { e: {
-    E1: (j, s, w, akcje, stK) => ({ ekran: () => ekranObrony(id, wartoscSuwaka(w[suwak]) ?? 0.5, j, stK, akcje) }),
-    ...Object.fromEntries(o.nr.map((n, i) => [`K${i + 1}`, dzialko(n)])),
-    ...Object.fromEntries(o.nr.map((n, i) => [`A${i + 1}`, (j, s, w, akcje, stK) => { const x = dzialko(n)(j, s, w, akcje, stK); return { wl: x.wl, kolor: x.kolor, etykieta: x.etykieta }; }])),
-  } };
-}
 
 // Klawiatura podstawowych funkcji (E2): auto-balans Hz i najczęstsze przyciski starej konsoli Reaktory.
 // Auto-balans: generatory osłon na stopień natywny najbliższy częstotliwości bazowej rdzenia, obie baterie turbolaserów
@@ -1080,50 +1032,144 @@ function przegrzanie(j) {
     wykres);
 }
 
-// Kopuła osłon z góry (E3 na L2): sylwetka ISD (ta sama co na radarze), wokół niej błękitna powłoka 7 sektorów —
-// grubość = stan osłony sektora (pokrycie granic × żywe żyły generatora burty; dziób, hangar i rufa — oba generatory):
-// gruba = 100%, połowa grubości = 50%, brak powłoki = 0%. Bez liczb. Wzmocnienie — jaśniejsza powłoka (przerywana:
-// przygotowanie / odnowienie).
-function kopula(j) {
-  const nast = j.nastawy || {}, [gl, gp] = j.generatory || [];
-  const moc = zasilanieOslon(j);   // bez mocy z L1 i P2 kopuła gaśnie
-  const zywe = (g) => moc * (g ? klamra(1 - (g.martwe || 0) / (g.n || 3600)) : 1);
-  const burty = { l: zywe(gl), p: zywe(gp) };
-  const stan = (k) => klamra(nast['pokr_' + k] ?? 1) * (k.endsWith('_l') ? burty.l : k.endsWith('_p') ? burty.p : (burty.l + burty.p) / 2);
-  const W = 300, H = 300, cx = 150, dl = 180, sz = dl * (584 / 1047) / 2, y0 = H / 2 - dl / 2, y1 = H / 2 + dl / 2;
-  const A = [cx, y0], L = [cx - sz, y1], P = [cx + sz, y1], d = 16, T = 14;
-  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  const odsun = (a, b, t, znak) => { const [x, y] = lerp(a, b, t), dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
-    return [x + (znak * dy / n) * d, y - (znak * dx / n) * d]; };
-  const pkt = (p) => p.map((v) => v.toFixed(1)).join(' ');
-  const ksztalty = {
-    dziob: `M${pkt(odsun(A, L, 0.16, -1))} Q${pkt([cx, y0 - 2.2 * d])} ${pkt(odsun(A, P, 0.16, 1))}`,
-    gora_l: `M${pkt(odsun(A, L, 0.2, -1))} L${pkt(odsun(A, L, 0.56, -1))}`, dol_l: `M${pkt(odsun(A, L, 0.6, -1))} L${pkt(odsun(A, L, 0.93, -1))}`,
-    gora_p: `M${pkt(odsun(A, P, 0.2, 1))} L${pkt(odsun(A, P, 0.56, 1))}`, dol_p: `M${pkt(odsun(A, P, 0.6, 1))} L${pkt(odsun(A, P, 0.93, 1))}`,
-    // rufa: łuk za silnikami, od narożnika do narożnika
-    rufa: `M${pkt([cx - sz - d * 0.6, y1 + d * 0.5])} Q${pkt([cx, y1 + 2.4 * d])} ${pkt([cx + sz + d * 0.6, y1 + d * 0.5])}`,
+// Kopuła osłon z góry (E3 na L2): sylwetka ISD (ta sama co na radarze), wokół niej błękitna powłoka 8 sektorów —
+// grubość = stan osłony sektora (pokrycie granic × żywe żyły generatora burty × moc; dziób i hangar — oba generatory):
+// gruba = 100%, połowa grubości = 50%, brak powłoki = 0%. Bez liczb. Powłoka żyje: energia płynie od rufy do dziobu
+// (szybciej przy wyższych Hz), słaba drga. Zmiany (suwaki, moc, generatory, wzmocnienia) dochodzą z opóźnieniem —
+// najpierw rufa, na końcu dziób — i płynnie. Wzmocnienie: jaśniejsza, szybka powłoka (przygotowanie — pulsuje,
+// odnowienie — przygasa). Płótno żyje między przerysowaniami pulpitu tak samo jak siatka żył (zyly / ustawZyly / wznow).
+const KOPULA = { W: 300, H: 300, dl: 180, T: 14, FPS: 30, PX: 600,
+  ZWLOKA: { rufa_l: 0.5, rufa_p: 0.5, hangar: 0.7, dol_l: 0.8, dol_p: 0.8, gora_l: 1.1, gora_p: 1.1, dziob: 1.4 },   // s
+  SPREZYSTOSC: 1.5 };   // 1/s: dojście bez przeskoku, 95% drogi w ok. 3 s
+let kopulaKsztalty = null;
+// Odcinki powłoki: każdy zaczyna się od strony dziobu (dziób — dwie połówki od czubka), energia płynie do początku odcinka.
+function ksztaltyKopuly() {
+  const { W, H, dl } = KOPULA, cx = W / 2, sz = dl * SCHEMAT_ISD.proporcja / 2, y0 = H / 2 - dl / 2, y1 = H / 2 + dl / 2, d = 16;
+  const A = [cx, y0], L = [cx - sz, y1], P = [cx + sz, y1];
+  const odsun = (a, b, t, znak) => { const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
+    return [a[0] + dx * t + (znak * dy / n) * d, a[1] + dy * t - (znak * dx / n) * d]; };
+  const sciezka = (f) => { const q = new Path2D(); f(q); return q; };
+  const prosta = (a, b) => [sciezka((q) => { q.moveTo(...a); q.lineTo(...b); })];
+  const krzywa = (a, s, b) => [sciezka((q) => { q.moveTo(...a); q.quadraticCurveTo(...s, ...b); })];
+  const sr = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const dL = odsun(A, L, 0.16, -1), dP = odsun(A, P, 0.16, 1), st = [cx, y0 - 2.2 * d], szczyt = sr(sr(dL, st), sr(st, dP));
+  return {
+    dziob: [...krzywa(szczyt, sr(st, dL), dL), ...krzywa(szczyt, sr(st, dP), dP)],
+    gora_l: prosta(odsun(A, L, 0.2, -1), odsun(A, L, 0.56, -1)), dol_l: prosta(odsun(A, L, 0.6, -1), odsun(A, L, 0.93, -1)),
+    gora_p: prosta(odsun(A, P, 0.2, 1), odsun(A, P, 0.56, 1)), dol_p: prosta(odsun(A, P, 0.6, 1), odsun(A, P, 0.93, 1)),
+    // rufa: łuk za silnikami, przecięty na osi okrętu — połowa na generator
+    rufa_l: krzywa([cx - sz - d * 0.6, y1 + d * 0.5], [cx - sz * 0.5, y1 + d * 1.35], [cx - 10, y1 + d * 1.45]),
+    rufa_p: krzywa([cx + sz + d * 0.6, y1 + d * 0.5], [cx + sz * 0.5, y1 + d * 1.35], [cx + 10, y1 + d * 1.45]),
+    // hangar (spód okrętu, środek kadłuba): owal na sylwetce
+    hangar: [sciezka((q) => q.ellipse(cx, H / 2 + dl * 0.18, sz * 0.42, dl * 0.1, 0, 0, 2 * Math.PI))],
   };
+}
+// Stan sektorów, do którego powłoka dąży: s — grubość 0–1, w — wzmocnienie 0–1, p — przygotowanie (pulsuje), o — odnowienie, hz 0–1.
+// Nastawa puszczona na tym tablecie liczy się od razu (st.nastawyCzeka), cudza — z odczytem serwera.
+function stanKopuly(j, st) {
+  const nast = j.nastawy || {}, czeka = st?.nastawyCzeka || {}, [gl, gp] = j.generatory || [], moc = zasilanieOslon(j);   // bez mocy z L1 i P2 kopuła gaśnie
+  const zywe = (g) => moc * (g ? klamra(1 - (g.martwe || 0) / (g.n || 3600)) : 1), hz = (g) => (g ? klamra((g.hz_osiagane || 0) / (g.n || 3600)) : 0.5);
+  const burta = (k, f) => (k.endsWith('_l') ? f(gl) : k.endsWith('_p') ? f(gp ?? gl) : (f(gl) + f(gp ?? gl)) / 2);
+  return Object.fromEntries(Object.keys(KOPULA.ZWLOKA).map((k) => {
+    const wz = j.wzmocnienia?.[k]?.stan;
+    return [k, { s: klamra(czeka['pokr_' + k]?.v ?? nast['pokr_' + k] ?? 1) * burta(k, zywe), w: wz === 'dziala' ? 1 : 0, p: wz === 'przygotowanie' ? 1 : 0,
+      o: wz === 'odnowienie' ? 1 : 0, hz: burta(k, hz) }];
+  }));
+}
+function kopula(j, st) {
+  const { W, H, dl, T, PX } = KOPULA, cechy = ['s', 'w', 'p', 'o', 'hz'];
+  kopulaKsztalty ||= ksztaltyKopuly();
   const syl = sylwetka(j.profil || 'ISD_I', '#c4d4dc', 1);   // rozmiar 1 — sam rysunek (bez kropek uzbrojenia), skala niżej
-  syl.setAttribute('transform', `translate(${cx} ${H / 2}) scale(${dl})`);
-  const powloka = Object.entries(ksztalty).map(([k, dd]) => {
-    const v = stan(k), wz = j.wzmocnienia?.[k];
-    if (v < 0.02) return null;
-    return svg('path', { d: dd, fill: 'none', stroke: wz ? '#c8f6ff' : '#4cc8ff', 'stroke-width': (T * v).toFixed(1), 'stroke-linecap': 'round',
-      'stroke-opacity': 0.9, 'stroke-dasharray': wz && wz.stan !== 'dziala' ? '8 5' : 'none', filter: 'url(#poswiata-oslon)' });
-  }).filter(Boolean);
-  // hangar (spód okrętu, środek kadłuba): owal powłoki na sylwetce
-  const vh = stan('hangar'), wzh = j.wzmocnienia?.hangar;
-  if (vh >= 0.02) powloka.push(svg('ellipse', { cx, cy: H / 2 + dl * 0.18, rx: sz * 0.42, ry: dl * 0.1, fill: 'none', stroke: wzh ? '#c8f6ff' : '#4cc8ff',
-    'stroke-width': (T * 0.7 * vh).toFixed(1), 'stroke-opacity': 0.85, 'stroke-dasharray': wzh && wzh.stan !== 'dziala' ? '8 5' : 'none' }));
-  return svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` },
-    svg('defs', {}, svg('filter', { id: 'poswiata-oslon', x: '-20%', y: '-20%', width: '140%', height: '140%' },
-      svg('feGaussianBlur', { stdDeviation: 2, result: 'r' }), svg('feMerge', {}, svg('feMergeNode', { in: 'r' }), svg('feMergeNode', { in: 'SourceGraphic' })))),
-    syl, ...powloka);
+  syl.setAttribute('transform', `translate(${W / 2} ${H / 2}) scale(${dl})`);
+  const c = h('canvas', { width: PX, height: PX, style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none' });
+  const ctx = c.getContext('2d');
+  const sektory = new Map();   // k → { v: pokazywane, u: prędkość zmian, cel, kolejka: [{ od, stan }], faza }
+  const odRazu = (d) => { for (const k of Object.keys(KOPULA.ZWLOKA)) sektory.set(k, { v: { ...d.sektory[k] }, u: { s: 0, w: 0, p: 0, o: 0, hz: 0 }, cel: d.sektory[k], kolejka: [], faza: 0 }); };
+  const inny = (a, b) => cechy.some((x) => Math.abs(a[x] - b[x]) > 1e-4);
+  c.zyly = { id: j.id, sektory: stanKopuly(j, st) };
+  odRazu(c.zyly);
+
+  // dojście do celu bez przeskoku (tłumienie krytyczne): rusza łagodnie i łagodnie staje
+  function krok(dt, teraz) {
+    for (const [k, q] of sektory) {
+      while (q.kolejka.length && q.kolejka[0].od <= teraz) q.cel = q.kolejka.shift().stan;
+      const om = KOPULA.SPREZYSTOSC;
+      for (const x of cechy) {
+        const r = q.v[x] - q.cel[x], tmp = (q.u[x] + om * r) * dt, e = Math.exp(-om * dt);
+        q.u[x] = (q.u[x] - om * tmp) * e;
+        q.v[x] = q.cel[x] + (r + tmp) * e;
+        if (Math.abs(q.v[x] - q.cel[x]) < 1e-4 && Math.abs(q.u[x]) < 1e-4) { q.v[x] = q.cel[x]; q.u[x] = 0; }
+      }
+      // droga energii wzdłuż powłoki: 8–26 jednostek na sekundę według Hz, przy wzmocnieniu i w trakcie zmian szybciej
+      q.faza = (q.faza + dt * (8 + 18 * q.v.hz + 30 * q.v.w + 25 * Math.min(1, Math.abs(q.u.s) * 3))) % 1000;
+    }
+  }
+  function rysuj(t) {
+    ctx.setTransform(PX / W, 0, 0, PX / H, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round';
+    const mieszaj = (a, b, f) => a.map((x, i) => Math.round(x + (b[i] - x) * f)).join(',');
+    let nr = 0;
+    for (const [k, q] of sektory) {
+      const { s, w, p, o } = q.v, n = ++nr;
+      if (s < 0.01) continue;
+      const puls = spokojnie ? 0.5 : 0.5 + 0.5 * Math.sin(t * 7);
+      const oddech = spokojnie ? 0 : Math.sin(t * 1.3 + n * 1.7), slaba = klamra((0.4 - s) / 0.4);   // poniżej 40% powłoka drga
+      const drga = spokojnie ? 0 : slaba * 0.35 * (0.5 + 0.5 * Math.sin(t * 11 + n * 5) * Math.sin(t * 4.3 + n));
+      const moc = Math.min(1, s * 12) * (1 - drga) * (1 - 0.35 * o);   // przy zaniku gaśnie, a nie znika skokiem
+      const gr = Math.max(0.8, T * s * (k === 'hangar' ? 0.7 : 1) * (1 + 0.05 * oddech + 0.1 * w));
+      const jasno = klamra(w + p * puls * 0.7), kol = mieszaj([76, 200, 255], [200, 246, 255], jasno);
+      for (const d of kopulaKsztalty[k]) {
+        const linia = (grub, barwa, alfa) => { ctx.lineWidth = grub; ctx.strokeStyle = `rgba(${barwa},${(alfa * moc).toFixed(3)})`; ctx.stroke(d); };
+        ctx.setLineDash([]);
+        linia(gr + 7 + 3 * w, kol, 0.1 + 0.08 * jasno);   // poświata
+        linia(gr + 3, kol, 0.18 + 0.1 * jasno);
+        linia(gr, kol, 0.72 + 0.04 * oddech + 0.15 * jasno);
+        if (spokojnie) continue;
+        // płynąca energia: smugi z jasnym czołem, co 30 jednostek
+        for (const [dlug, alfa] of [[15, 0.16], [9, 0.2], [4, 0.28]]) {
+          ctx.setLineDash([dlug, 30 - dlug]);
+          ctx.lineDashOffset = q.faza;
+          linia(gr * 0.55, '225,250,255', alfa * (1 + 0.6 * jasno));
+        }
+      }
+    }
+    ctx.setLineDash([]);
+  }
+  // Nowy stan na tym samym płótnie: każdy sektor przyjmie go po swojej zwłoce; plynnie = false — od razu (ekran dawno nieoglądany).
+  c.ustawZyly = (d, plynnie = true) => {
+    const teraz = performance.now() / 1000;
+    if (!plynnie || spokojnie || d.id !== c.zyly.id) { odRazu(d); narysowane = null; }
+    else for (const [k, q] of sektory) {
+      const stan = d.sektory[k], ost = q.kolejka.at(-1)?.stan || q.cel;
+      if (inny(stan, ost)) q.kolejka.push({ od: teraz + KOPULA.ZWLOKA[k], stan });
+    }
+    c.zyly = d;
+    c.wznow();
+  };
+  let start = performance.now(), ostatnia = 0, dziala = false, narysowane = null;
+  const klatka = (ms) => {
+    if (c.porzucony) { dziala = false; return; }
+    if (!c.isConnected) { if (ms - start > 3000) { dziala = false; return; } } else {
+      start = ms;
+      if ((!spokojnie || narysowane !== c.zyly) && ms - ostatnia >= 1000 / KOPULA.FPS - 4) {
+        krok(Math.min(1, Math.max(0, (ms - ostatnia) / 1000)), ms / 1000);   // także przy kilku klatkach na sekundę — prawdziwy czas
+        ostatnia = ms;
+        narysowane = c.zyly;
+        rysuj(ms / 1000);
+      }
+    }
+    requestAnimationFrame(klatka);
+  };
+  c.wznow = () => { start = performance.now(); if (!dziala) { dziala = true; requestAnimationFrame(klatka); } };
+  c.wznow();
+  return h('div', { style: 'position:relative;width:100%;height:100%' },
+    svg('svg', { viewBox: `0 0 ${W} ${H}`, style: `width:100%;height:100%;display:block;background:${EKRAN_TLO}` }, syl), c);
 }
 
 function specyfikacje(p, s, st, akcje) {
   // własne wiązania (WIAZANIA) i wiązania z definicji pulpitu (WIAZANIA_PROWIZORKA) razem; własne mają pierwszeństwo
-  const a = WIAZANIA[p.id], b = p.prowizorka || p.tloUrl ? WIAZANIA_PROWIZORKA[p.id] || WIAZANIA_MYSLIWCOW[p.id] : null, out = {};
+  const a = WIAZANIA[p.id], b = p.prowizorka || p.tloUrl ? WIAZANIA_DOKOW[p.id] || WIAZANIA_PROWIZORKA[p.id] || WIAZANIA_MYSLIWCOW[p.id] : null, out = {};
   const def = a && b ? { ...b, ...a, e: { ...b.e, ...a.e } } : a || b;
   if (!def || !s?.jednostki?.length || (def.tylkoTlo && !p.tloUrl)) return out;
   const j = wlasna(s);
@@ -1195,6 +1241,7 @@ function przeciagnij(el, isd, odczyt, podglad, koniec) {
   });
 }
 const klamra = (v) => Math.min(1, Math.max(0, v));
+const spokojnie = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // Suwak i fader z wzoru pulpitu — jeden uchwyt = wartość (0 na dole, maksimum na górze). Suwak: szczelina, kanał świeci
 // od dołu do uchwytu. Fader: wąska szczelina, żebrowana nakładka, podziałka.
@@ -1245,6 +1292,22 @@ function barwa(kolor) {
 const BARWY_KLAWISZY = { blekitny: '#8fd8ff', granat: '#4a7dff', czerwony: '#ff3b30', bursztyn: '#ffb020', zielony: '#3df07a', szary: '#d0d8dc' };
 const LAMPA = { zielona: 'lampa-zielona', bursztyn: 'lampa-bursztyn', czerwona: 'lampa-czerwona', mleczna: 'lampa-mleczna' };
 const SPRITE = (n, styl = '') => h('img.isd-wa-sprite', { src: OSPRZET(n), alt: '', draggable: false, decoding: 'sync', style: styl });
+// Obrazy osprzętu wczytane z góry i trzymane w pamięci: wczytywane dopiero przy wejściu na pulpit zostawiały na chwilę
+// dziury po klawiszach i lampkach, a wyrzucone z pamięci przeglądarki — znikały przy zwykłej wymianie elementu.
+let zapasObrazow = null;
+function wczytajOsprzet() {
+  if (zapasObrazow) return;
+  const barwy = ['bialy', ...Object.keys(BARWY_KLAWISZY)];
+  zapasObrazow = [...Object.values(LAMPA), ...barwy.map((b) => `klawisz-${b}`), 'klawisz-dlugi-bialy', 'przelacznik-gora', 'przelacznik-dol',
+    'suwak-galka-czarna', 'suwak-szczelina', 'ramka-ekranu'].map(OSPRZET).concat(OBUDOWY_ISD.podwojna.tlo, TLO_TELEFONU, GRAF('klapka-zamknieta'), SCHEMAT_ISD.gora, SCHEMAT_ISD.gora_maly, SCHEMAT_ISD.dol)
+    .map((src) => { const o = new Image(); o.src = src; o.decode?.().catch(() => {}); return o; });
+}
+// Barwa nałożona na biały klawisz to maska CSS — przeglądarka pobiera ją osobno (zwykły obraz w zapasie nie wystarcza),
+// więc trzyma ją niewidoczny element sceny; bez niego zapalony klawisz mignął na biało.
+const zapasMasek = () => ['klawisz-bialy', 'klawisz-dlugi-bialy'].map((n) => {
+  const u = `url("${OSPRZET(n)}")`;
+  return h('div', { 'aria-hidden': 'true', style: `position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;background:#000;-webkit-mask-image:${u};mask-image:${u}` });
+});
 
 // Element ze sprite'ów (pulpit w trzech warstwach). Zwraca false, gdy typ rysuje zwykła ścieżka (ekran, osłona, gałka).
 function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, klik) {
@@ -1317,23 +1380,103 @@ function osprzetWarstwy(p, e, b, spec, lok, el, isd, odswiez, akt, wl, kolor, kl
 }
 
 // Pismo na ekranach: jedna wielkość w pikselach pulpitu (ściana 3840 i telefon 1080 — ta sama liczba, bo pulpit skaluje się
-// cały). HTML — zmienna --f (CSS niżej), SVG — font-size w jednostkach viewBox przeliczony z rozmiaru rysunku na ekranie.
+// cały), a gdy napis nie mieści się na szerokość ekranu — mniejsze. HTML — zmienna --f (CSS niżej), SVG — font-size w jednostkach viewBox przeliczony z rozmiaru rysunku na ekranie.
 const CZCIONKA_EKRANU = 34;
 // Zmierzony rozmiar zostaje w pamięci (CZCIONKI): kolejne klatki tego ekranu dostają go od razu, bez mierzenia układu strony.
 const CZCIONKI = new Map();
-const ustawPismo = (s, f) => { for (const t of s.querySelectorAll('text')) if (t.style.fontSize !== f) { t.style.fontSize = f; t.removeAttribute('font-size'); } };
+// Szerokość napisu przy piśmie 1 px — z płótna, bez mierzenia układu strony.
+const SZEROKOSCI = new Map(), PLOTNO_MIARY = document.createElement('canvas').getContext('2d');
+function szerNapisu(napis, kroj) {
+  const kl = `${kroj}|${napis.replace(/\d/g, '0')}`;
+  if (!SZEROKOSCI.has(kl)) {
+    if (SZEROKOSCI.size > 2000) SZEROKOSCI.clear();
+    PLOTNO_MIARY.font = `100px ${kroj}`;
+    SZEROKOSCI.set(kl, PLOTNO_MIARY.measureText(napis).width / 100);
+  }
+  return SZEROKOSCI.get(kl);
+}
+// Napisy SVG: pismo f (jednostki viewBox), a gdy napis jest szerszy niż ekran — mniejsze, żeby się zmieścił; napis
+// wystający za brzeg wsuwa się na ekran. Dwa napisy w jednym wierszu (przy lewym i prawym brzegu) mieszczą się razem.
+function ustawPismo(s, m) {
+  const teksty = [...s.querySelectorAll('text')].map((el) => ({ el, x: Number(el.getAttribute('x')) || 0, y: el.getAttribute('y'),
+    kotwica: el.getAttribute('text-anchor') || 'start', sz: szerNapisu(el.textContent, m.kroj) }));
+  const margines = m.szer * 0.015, lewy = m.lewy + margines, prawy = m.lewy + m.szer - margines, cala = prawy - lewy;
+  for (const t of teksty) {
+    let razem = t.sz;
+    if (t.kotwica !== 'middle') {
+      const obok = teksty.find((o) => o.y === t.y && o.kotwica !== 'middle' && o.kotwica !== t.kotwica && (t.kotwica === 'start' ? o.x > t.x : o.x < t.x));
+      if (obok) razem += obok.sz + 1;
+    }
+    const f = Math.min(m.f, cala / Math.max(0.1, razem)), px = `${f.toFixed(2)}px`;
+    if (t.el.style.fontSize !== px) { t.el.style.fontSize = px; t.el.removeAttribute('font-size'); }
+    if (t.x < m.lewy || t.x > m.lewy + m.szer || t.el.hasAttribute('transform')) continue;   // punkt poza ekranem: napis też
+    const w = t.sz * f, od = t.kotwica === 'middle' ? t.x - w / 2 : t.kotwica === 'end' ? t.x - w : t.x;
+    const dx = od < lewy ? lewy - od : od + w > prawy ? prawy - od - w : 0;
+    if (Math.abs(dx) > 0.01) t.el.setAttribute('dx', dx.toFixed(2)); else t.el.removeAttribute('dx');
+  }
+}
 function czcionkaSvg(tresc, px, klucz) {
   for (const [i, s] of [...tresc.querySelectorAll('svg')].entries()) {
+    if (!s.querySelector('text')) continue;
     const kl = `${klucz}|${i}|${s.getAttribute('viewBox')}`, zna = CZCIONKI.get(kl);
-    if (!s.isConnected) { if (zna) ustawPismo(s, zna.f); continue; }
-    if (zna && performance.now() - zna.t < 1000) { ustawPismo(s, zna.f); continue; }
+    if (!s.isConnected) { if (zna) ustawPismo(s, zna); continue; }
+    if (zna && performance.now() - zna.t < 1000) { ustawPismo(s, zna); continue; }
     const vb = s.viewBox?.baseVal, w = s.clientWidth, hh = s.clientHeight;
     if (!vb?.width || !w || !hh) continue;
-    const naJedn = Math.min(w / vb.width, hh / vb.height), f = `${(px / naJedn).toFixed(2)}px`;
+    const naJedn = Math.min(w / vb.width, hh / vb.height), szer = w / naJedn;
+    const m = { f: px / naJedn, szer, lewy: vb.x + (vb.width - szer) / 2, kroj: getComputedStyle(s.querySelector('text')).fontFamily, t: performance.now() };
     if (CZCIONKI.size > 400) CZCIONKI.clear();
-    CZCIONKI.set(kl, { f, t: performance.now() });
-    ustawPismo(s, f);
+    CZCIONKI.set(kl, m);
+    ustawPismo(s, m);
   }
+}
+// Wiersze HTML (listy, opisy): jedno pismo na cały ekran, pomniejszone tak, żeby żaden wiersz się nie łamał ani nie ucinał,
+// a lista zmieściła się na wysokość. Wiersz dużo dłuższy od reszty (podpowiedź) dostaje własne, mniejsze pismo i nie
+// zmniejsza pozostałych. Wynik zostaje w pamięci (ta sama treść, inne cyfry — bez ponownego mierzenia).
+const PISMO_WIERSZY = new Map(), PISMO_WSPOLNE_MIN = 0.7, PISMO_MIN = 0.5;
+function czcionkaHtml(tresc, px, klucz) {
+  if (!tresc.isConnected || tresc.querySelector('.isd-klawiatura, .przygaszony')) return;
+  const wiersze = [...tresc.querySelectorAll('div, p')].filter((d) => d.textContent.trim() && !d.querySelector('div, p, svg, canvas'));
+  if (!wiersze.length) return;
+  const kl = `${klucz}|${document.documentElement.className}|${wiersze.map((d) => d.textContent).join('\n').replace(/\d/g, '0')}`;
+  let m = PISMO_WIERSZY.get(kl);
+  const ustaw = () => {
+    tresc.style.setProperty('--f', `${(px * m.k).toFixed(2)}px`);
+    wiersze.forEach((d, i) => {
+      const wl = m.wlasne[i];
+      d.style.whiteSpace = wl != null && wl < PISMO_MIN ? 'normal' : 'nowrap';
+      for (const x of [d, ...d.querySelectorAll('*')]) {
+        if (wl != null) x.style.setProperty('font-size', `${(px * Math.max(PISMO_MIN, Math.min(wl, m.k))).toFixed(2)}px`, 'important');
+        else if (x.style.getPropertyPriority('font-size')) x.style.removeProperty('font-size');
+      }
+    });
+  };
+  if (!m) {
+    m = { k: 1, wlasne: {} };
+    ustaw();
+    const jest = wiersze.map((d) => d.clientWidth), byly = wiersze.map((d) => d.style.width);
+    if (!jest.some(Boolean)) return;
+    wiersze.forEach((d) => { d.style.width = 'max-content'; });
+    const trzeba = wiersze.map((d) => d.offsetWidth + (d.children.length > 1 ? px * 0.6 : 0));
+    wiersze.forEach((d, i) => { d.style.width = byly[i]; });
+    trzeba.forEach((w, i) => {
+      const k = 0.99 * jest[i] / Math.max(1, w);
+      if (k >= 0.99) return;
+      if (k >= PISMO_WSPOLNE_MIN) m.k = Math.min(m.k, k); else m.wlasne[i] = k;
+    });
+    ustaw();
+    // wysokość: lista dłuższa niż ekran — mniejsze pismo
+    for (let n = 0; n < 4 && m.k > PISMO_MIN; n++) {
+      const pud = tresc.firstElementChild, wys = Math.max(tresc.scrollHeight, pud?.scrollHeight || 0);
+      if (wys <= tresc.clientHeight + 1) break;
+      m.k = Math.max(PISMO_MIN, m.k * Math.min(0.97, tresc.clientHeight / wys));
+      ustaw();
+    }
+    if (PISMO_WIERSZY.size > 400) PISMO_WIERSZY.clear();
+    PISMO_WIERSZY.set(kl, m);
+    return;
+  }
+  ustaw();
 }
 
 function element(p, e, spec, isd, info, odswiez) {
@@ -1344,8 +1487,8 @@ function element(p, e, spec, isd, info, odswiez) {
   isd.lok.set(kluczL, lok);
   const bezMechaniki = !spec;
   const el = h('div.isd-el.isd-' + e.r, { style: `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;border-radius:${b.rx}px`,
-    'data-kod': e.kod, title: `${e.kod} · ${e.opis}${bezMechaniki ? ' (bez mechaniki)' : ''}` });
-  const opisz = () => { const a = akt(); info(`${e.kod} · ${e.opis}${a?.etykieta ? ` — ${a.etykieta}` : ''}${bezMechaniki ? ' · bez mechaniki (stan lokalny)' : ''}`); };
+    'data-kod': e.kod, title: `${e.kod} · ${e.opis}${bezMechaniki ? ' (nieczynne)' : ''}` });
+  const opisz = () => { const a = akt(); info(`${e.kod} · ${e.opis}${a?.etykieta ? ` — ${a.etykieta}` : ''}${bezMechaniki ? ' · niepodłączone' : ''}`); };
   el.addEventListener('pointerenter', opisz);
   el.addEventListener('pointerdown', opisz);
   const klik = spec ? (spec.klik ? (ev) => (akt() || spec).klik?.(ev) : null) : () => { lok.wl = !lok.wl; odswiez(); };
@@ -1364,12 +1507,15 @@ function element(p, e, spec, isd, info, odswiez) {
       // jedna wielkość pisma na wszystkich ekranach: CZCIONKA_EKRANU px pulpitu (treść w skali — przeliczona)
       tresc.style.setProperty('--f', `${CZCIONKA_EKRANU / skala}px`);
       if (spec?.ekran) tresc.append(spec.ekran());
-      else tresc.append(h('div.isd-tekst-ekranu.przygaszony', e.opis, h('div', { style: 'margin-top:10px;opacity:.7' }, e.nowe ? 'nowe · bez mechaniki' : 'bez mechaniki')));
+      else tresc.append(h('div.isd-tekst-ekranu.przygaszony', e.opis, h('div', { style: 'margin-top:10px;opacity:.7' }, e.nowe ? 'nowe, jeszcze niepodłączone' : 'niepodłączone')));
       el.append(tresc);
-      if (tresc.querySelector('svg text')) {
-        const kl = `${kluczL}|${b.w}x${b.h}`;
-        czcionkaSvg(tresc, CZCIONKA_EKRANU / skala, kl);
-        requestAnimationFrame(() => { if (tresc.isConnected) czcionkaSvg(tresc, CZCIONKA_EKRANU / skala, kl); });
+      if (spec?.ekran && tresc.textContent.trim()) {
+        const kl = `${kluczL}|${b.w}x${b.h}`, px = CZCIONKA_EKRANU / skala;
+        const dopasuj = () => { czcionkaSvg(tresc, px, kl); czcionkaHtml(tresc, px, kl); };
+        czcionkaSvg(tresc, px, kl);
+        // Po wstawieniu na ekran i po tłumaczeniu (dialekt Basic podmienia napisy w mikrozadaniu zaraz po wstawieniu),
+        // a jeszcze przed narysowaniem klatki.
+        queueMicrotask(() => queueMicrotask(() => { if (tresc.isConnected) dopasuj(); else requestAnimationFrame(() => { if (tresc.isConnected) dopasuj(); }); }));
       }
       if (p.warstwy) {
         // ramka ekranu ze sprite'a (9-slice: narożniki stałe, boki rozciągane) nad treścią, ciemna szyba pod treścią
@@ -1681,7 +1827,18 @@ function zachowajNaMiejscu(isd, klucz, o, cs) {
     (isd.plotna ||= new Map()).set(`${klucz}|${i}`, { c, t: performance.now() });
   });
 }
-const jestPlynnie = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const jestPlynnie = !spokojnie;
+// Ekran pulpitu: wymienia się tylko treść. Ramka (obraz 9-slice) i szyba zostają w DOM — ekran z ruchem (kompas, radar)
+// wymieniany w całości 17 razy na sekundę kazał przeglądarce za każdym razem rysować ramkę od nowa i potrafił mignąć.
+function podmienTresc(o, n) {
+  if (!o.classList.contains('isd-ekran') || o.className !== n.className || o.style.cssText !== n.style.cssText) return false;
+  const a = o.querySelector(':scope > .isd-ekran-tresc'), b = n.querySelector(':scope > .isd-ekran-tresc');
+  if (!a || !b || o.children.length !== n.children.length) return false;
+  a.replaceWith(b);
+  o.title = n.title;
+  o.odcisk = n.odcisk;
+  return true;
+}
 // Wymiana elementu na nowy wygląd: lampka i klawisz rozjaśniają się albo gasną, uchwyt suwaka dojeżdża na miejsce.
 function podmienPlynnie(o, n) {
   o.replaceWith(n);
@@ -1708,6 +1865,7 @@ function podmienPlynnie(o, n) {
 }
 
 function budujScene(isd) {
+  wczytajOsprzet();
   const el = h('div.isd-scena');
   const swiat = h('div.isd-swiat');
   const sciana = h('div.isd-sciana', { style: `background-image:url("${SCIANA}")` });
@@ -1747,7 +1905,7 @@ function budujScene(isd) {
   }
   // Meldunki między stanowiskami (na próbę) — przełącznik obok pełnego ekranu.
   const mel = meldunki();
-  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm, blokada, mel.lista, mel.przycisk);
+  el.append(swiat, tytul, info, lewa, prawa, pelny, alarm, blokada, mel.lista, mel.przycisk, ...zapasMasek());
   let p = null, k = 1, zmien = null, dane = null, zegarInfo = null;
   const pan = () => (isd.pan[p.id] ||= { x: null, y: 0 });   // w jednostkach płyty
 
@@ -1903,6 +2061,7 @@ function budujScene(isd) {
   // Płyta i obudowa (obraz tła) zostają między odświeżeniami stanu — wymieniane są tylko elementy, inaczej tło
   // ładowałoby się od nowa co odczyt i ekran mrugał.
   let plyta = null, obud = null, plytaDla = null;
+  const obudowy = new Map();
   function rysuj() {
     if (isd.chwyt) return;   // przeciągany suwak — przerysowanie po puszczeniu (następny odczyt stanu)
     const { s, st, akcje } = dane;
@@ -1913,7 +2072,10 @@ function budujScene(isd) {
       klik: () => { (isd.ekranTel ||= {})[pZ.id] = e.ekranDla; przelicz(); } };
     if (plytaDla !== p) {
       plyta = h(p.warstwy ? 'div.isd-pulpit.warstwy' : 'div.isd-pulpit');
-      obud = obudowa(p);
+      // obraz obudowy (4K) wspólny dla pulpitów — nowy przy każdej zmianie dekodował się i szedł do karty graficznej od nowa
+      const klO = p.tloUrl && !p.telefon ? `${p.tloUrl}|${p.W}x${p.H}` : null;
+      obud = (klO && obudowy.get(klO)) || obudowa(p);
+      if (klO) obudowy.set(klO, obud);
       plytaDla = p;
     }
     const styl = `width:${p.W}px;height:${p.H}px;transform:scale(${k})`;
@@ -1930,7 +2092,7 @@ function budujScene(isd) {
     if (stare.length === nowe.length + 1 && stare[nowe.length] === obud) {
       nowe.forEach((n, i) => {
         const o = stare[i];
-        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || o.odcisk !== n.odcisk)) { zachowajPlotna(isd, klP(i), n); return podmienPlynnie(o, n); }
+        if (o !== isd.wcisniety && (o.dataset.kod !== n.dataset.kod || o.odcisk !== n.odcisk)) { zachowajPlotna(isd, klP(i), n); if (!podmienTresc(o, n)) podmienPlynnie(o, n); return; }
         // odcisk nie obejmuje zawartości canvasa: element zostaje, ale jego canvasy dostają nowy obraz
         // (siatka żył — nowe dane do własnej animacji; inny canvas — przerysowanie)
         const cs = n.querySelectorAll('canvas');
@@ -1971,7 +2133,9 @@ function budujScene(isd) {
       if (lewa.hidden !== !zm) lewa.hidden = prawa.hidden = !zm;
       if (inny) info.textContent = '';
       rysuj();
-      if (inny) requestAnimationFrame(uloz); else uloz();
+      // Układ od razu, w tym samym zadaniu co wstawienie pulpitu: odłożony do następnej klatki pokazywał przez jedną klatkę
+      // nowy pulpit w skali i położeniu poprzedniego. Przed wstawieniem sceny na ekran układa ją ResizeObserver.
+      uloz();
     },
   };
 }

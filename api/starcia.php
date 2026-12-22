@@ -61,7 +61,7 @@ function starcie_wiersz(int $id): ?array
 
 function starcie_dodaj_uczestnika(int $starcie, ?string $login, string $strona): void
 {
-    if (!$login || str_ends_with($login, '(NPC)')) return;
+    if (!$login || str_ends_with($login, '(oficer)')) return;
     polaczenie_bazy()->prepare('INSERT IGNORE INTO starcia_uczestnicy (starcie_id, login, strona) VALUES (?,?,?)')->execute([$starcie, $login, $strona]);
 }
 
@@ -488,14 +488,14 @@ function obsluz_starcia(string $akcja, bool $post, array $u): void
             odpowiedz(['ok' => true, 'umowione' => true]);
         case 'starcie_anuluj':
             // MG: odwołanie starcia (czas wraca do normy, skoki kończą się po pauzie).
-            if (!$mg) blad('Starcie odwołuje MG.', 403);
+            if (!$mg) blad('Starcie odwołuje dowództwo.', 403);
             if (!$otwarte) blad('Starcie jest już rozstrzygnięte.');
             starcie_zwolnij_skoki($s, null);
             $db->prepare("UPDATE starcia SET status='anulowane', zakonczono_utc=? WHERE id=?")->execute([czas_utc(czas_teraz()), $id]);
             odpowiedz(['ok' => true]);
         case 'starcie_skutki':
             // MG: skutki bitwy wchodzą do świata (kadłub, osłony, żyły, maszyny, polegli).
-            if (!$mg) blad('Skutki zatwierdza MG.', 403);
+            if (!$mg) blad('Skutki zatwierdza dowództwo.', 403);
             if ($s['bitwa_id']) {
                 $qb = $db->prepare('SELECT status FROM mapa_bitwy WHERE id=?');
                 $qb->execute([$s['bitwa_id']]);
@@ -504,7 +504,7 @@ function obsluz_starcia(string $akcja, bool $post, array $u): void
             odpowiedz(['ok' => true, 'skutki' => starcie_zatwierdz_skutki($s)]);
         case 'starcie_zakoncz':
             // MG: koniec bitwy (znacznik na mapie znika z radaru).
-            if (!$mg) blad('Bitwę kończy MG.', 403);
+            if (!$mg) blad('Bitwę kończy dowództwo.', 403);
             if ($s['bitwa_id']) $db->prepare("UPDATE mapa_bitwy SET status='zakonczona', koniec_utc=UTC_TIMESTAMP() WHERE id=? AND status <> 'zakonczona'")->execute([$s['bitwa_id']]);
             $db->prepare("UPDATE starcia SET status='zakonczone', zakonczono_utc=? WHERE id=?")->execute([czas_utc(czas_teraz()), $id]);
             odpowiedz(['ok' => true]);

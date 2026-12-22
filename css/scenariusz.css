@@ -1,0 +1,49 @@
+/* Misje solo (js/rdzen/misje/scenariusz.js): okno rozmowy, notatnik i wybór pory na scenie wypraw. Okno .npcR jest w css/rozmowa.css. */
+#scUI { font: 15px/1.4 "Segoe UI", "Noto Sans", system-ui, sans-serif; color: var(--cy2); }
+#scUI [hidden] { display: none !important; }
+#scOkno { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(142px * var(--s) + 10px); width: min(720px, calc(100vw - 24px)); }
+#scOkno .npcR { max-height: min(560px, calc(100dvh - 142px * var(--s) - 24px)); }
+#scUI .npcR-zapis { flex: 1 1 auto; min-height: 90px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#scUI .npcR-wp.czyn { color: var(--zl); }
+#scUI .sc-opcje { display: grid; gap: 4px; flex: 0 1 auto; max-height: 42%; overflow-y: auto; scrollbar-width: thin; }
+#scUI .sc-opcje .przycisk { display: flex; gap: 8px; align-items: baseline; text-align: left; min-height: 40px; }
+#scUI .sc-opcje i { font-style: normal; color: var(--cyp); min-width: 1ch; }
+#scUI .sc-opcje small { color: var(--zl); margin-left: 6px; }
+#scUI .sc-dol { display: flex; gap: 6px; justify-content: flex-end; flex: none; }
+#scUI .sc-zauf { color: var(--zl) !important; letter-spacing: .06em; margin-left: auto; white-space: nowrap; }
+#scUI .przycisk:focus-visible, #scNotesB:focus-visible { outline: 2px solid var(--zl); outline-offset: 2px; }
+
+#scNotesB { position: fixed; z-index: 3; right: 12px; top: 104px; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; font: inherit; color: var(--cy2); cursor: pointer;
+  background: none; border: 8px solid transparent; border-image: url(../assets/misje/ui/guzik.webp) 18 fill / 12px; }
+#scNotesB svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+#scNotesB b { font-variant-numeric: tabular-nums; color: var(--zl); }
+#scNotesB.nowe { color: var(--zl); }
+#scNotes { position: fixed; z-index: 4; right: 12px; top: 104px; width: min(520px, calc(100vw - 24px)); }
+#scNotes .npcR { height: calc(100dvh - 104px - 142px * var(--s) - 12px); }
+#scNotes h3 { margin: 0 0 2px; font-size: 16px; color: var(--cy); font-weight: 600; } #scNotes p, #scNotes ul { margin: 0 0 4px; } #scNotes ul { padding-left: 18px; }
+#scNotes section { padding: 8px 0; border-bottom: 1px solid rgba(47,127,144,.45); }
+#scNotes .sc-odp { color: var(--ok); } #scNotes .sc-zle { color: #ffa08c; } #scNotes .wie h3 { color: var(--ok); }
+#scNotes .sc-karty { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.scrozmowa :is(#mUzyj, #mLog, #mKurier), .zmapa ~ #scUI, .naorbicie #scUI { visibility: hidden; }
+body.scenariusz:has(#misjaUI.otwarte, #misjaUI.zmapa) #scUI, body.scenariusz.lornetka #scUI { visibility: hidden; }
+
+/* Początek i koniec misji */
+#misjaUI #mKoniec.sc-start { align-content: start; overflow-y: auto; padding: max(28px, 5dvh) 20px 28px; background: rgba(2,8,11,.94); } #misjaUI #mKoniec.sc-start h2 { color: var(--cy); font-size: 30px; }
+#mKoniec.sc-start > p { max-width: 620px !important; }
+.sc-pory { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: min(1040px, calc(100vw - 40px)); margin-top: 14px; }
+#misjaUI .sc-pory button { display: grid; grid-template-rows: auto auto 1fr; gap: 4px; text-align: left; padding: 6px 4px; border: 14px solid transparent; border-image: url(../assets/misje/ui/panel.webp) 30 fill / 14px; }
+#misjaUI .sc-pory button:hover { filter: brightness(1.3); } .sc-pory b { font-size: 20px; color: var(--zl); } .sc-pory em { font-style: normal; color: var(--cyp); }
+.sc-koniec { width: min(720px, calc(100vw - 40px)); text-align: left; } .sc-koniec h3 { color: var(--zl); margin: 18px 0 4px; } .sc-koniec p { margin: 0 0 8px; } .sc-koniec ul { padding-left: 18px; margin: 0; } .sc-koniec li { margin-bottom: 4px; }
+
+.waski #scOkno { left: 0; right: 0; transform: none; width: auto; bottom: 0; } .waski #scOkno .npcR { max-height: 78dvh; padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)); }
+.waski #scOkno .przycisk { min-height: 44px; }
+.waski #scNotesB { top: 104px; right: 6px; padding: 0 6px; } .waski #scNotesB span { display: none; }
+.waski #scNotes { inset: 0; width: auto; } .waski #scNotes .npcR { height: 100dvh; box-sizing: border-box; } .waski .sc-pory { grid-template-columns: 1fr; }
+
+/* Rozmowa postaci AI (js/rdzen/misje/czat.js) */
+#czOkno { box-sizing: border-box; position: fixed; z-index: 3; left: 12px; top: 104px; width: min(380px, 33vw); height: min(560px, calc(100dvh - 104px - 142px * var(--s) - 20px)); }
+#czOkno.zwiniete { height: auto; } #czOkno.zwiniete > :not(header) { display: none; }
+#czOkno > header span { flex: 1; } #czOkno > header .przycisk { min-height: 32px; }
+#czStan { flex: none; min-height: 1.4em; margin: 0; font-size: 13px; color: var(--cyp); }
+.cz-pisz { display: flex; gap: 6px; align-items: stretch; flex: none; margin: 0; } .cz-pisz textarea { flex: 1; min-width: 0; resize: none; min-height: 44px; padding: 10px; field-sizing: content; max-height: 120px; } .cz-pisz .przycisk { flex: none; padding: 0 8px; }
+.waski #czOkno { left: 6px; top: 160px; width: calc(100vw - 12px); height: min(40dvh, 340px); } .waski #czOkno.zwiniete { width: auto; } .waski #czOkno .przycisk { min-height: 44px; } .waski #czOkno textarea { font-size: 16px; }

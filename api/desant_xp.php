@@ -154,6 +154,6 @@ function oddzial_xp_premia(array $u, array $we): never
     if ($powod === '') blad('Podaj powód premii.');
     $druzyny = array_values(array_unique(array_filter(array_map('intval', (array) ($we['druzyny'] ?? [])), fn($i) => $i >= 0 && $i < ODDZIAL_DRUZYN)));
     if (!$druzyny) blad('Wskaż drużyny.');
-    xp_dodaj((int) $d['okret_id'], (int) $d['numer'], $druzyny, $xp, 'MG: ' . $powod, null, (string) $u['login']);
+    xp_dodaj((int) $d['okret_id'], (int) $d['numer'], $druzyny, $xp, 'Dowództwo: ' . $powod, null, (string) $u['login']);
     odpowiedz(desant_stan($u, (int) $d['okret_id'], czas_teraz()));
 }

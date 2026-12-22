@@ -51,6 +51,8 @@ export const GATUNKI = {
     opis: 'Charyzmatyczni mieszkańcy Ryloth: ranga w Uroku albo Oszustwie, odporni na suche, gorące światy.' },
   bith: { nazwa: 'Bith', cechy: [1, 2, 2, 2, 2, 2], rany: 9, wysilek: 11, pd: 110,
     opis: 'Wrażliwy wzrok i słuch, bystry umysł, kruche ciało.' },
+  shistavanen: { nazwa: 'Shistavanen', cechy: [2, 3, 2, 2, 1, 2], rany: 11, wysilek: 9, pd: 100, umiejetnosc: 'czujnosc', cialo: 'shistavanen', premium: true,
+    opis: 'Wilczy łowcy i tropiciele: ranga w Czujności, ostry węch i wzrok w mroku.' },
   wookiee: { nazwa: 'Wookiee', cechy: [3, 2, 2, 2, 1, 2], rany: 14, wysilek: 8, pd: 90, umiejetnosc: 'bijatyka',
     opis: 'Potężni wojownicy z Kashyyyk: ranga w Bijatyce, wściekłość dodaje obrażeń, gdy są ranni.' },
 };
@@ -138,7 +140,7 @@ export const TALENTY = [
   ['Zabójcza celność', 4, false, 'Dodaje rangi umiejętności do obrażeń wybranej broni.'],
   ['Mistrz pancerza', 4, false, 'Zbroja daje dodatkowy pancerz.'],
   ['Poświęcenie', 5, true, '+1 do wybranej cechy (do 6).'],
-  ['Adwersarz', 0, true, 'NPC: utrudnia ataki przeciwko niemu o rangę.'],
+  ['Adwersarz', 0, true, 'Utrudnia ataki przeciwko niemu o rangę.'],
   // Talenty dowódcze (Kadet / Mówca): przemowy, rozkazy, prowadzenie załogi okrętu.
   ['Natchniona przemowa', 1, false, 'Akcja Przywództwa: każdy sukces przywraca sojusznikom w zasięgu 1 punkt wysiłku.'],
   ['Głos dowodzenia', 1, true, 'Testy Przywództwa łatwiejsze o rangę (kości wzmocnienia).'],
@@ -347,6 +349,7 @@ export const SZABLONY = {
 const SYLABY = {
   czlowiek: [['Ka', 'Jo', 'Mi', 'Da', 'Re', 'Ta', 'Ve', 'Lo', 'Ser', 'Bra'], ['ren', 'lan', 'dor', 'ria', 'vin', 'sa', 'tus', 'mir'], ['Vos', 'Kade', 'Trel', 'Orrin', 'Sarno', 'Daal', 'Mekk', 'Varga']],
   bothanin: [['Bor', 'Kre', 'Tav', 'Ase'], ['sk', 'ya', 'lo', 'vis'], ["Fey'lya", 'Rakis', 'Toltsk', 'Merv']],
+  shistavanen: [['Ra', 'Gro', 'Lak', 'Vor', 'Shan'], ['ruk', 'var', 'ek', 'ow'], ['Tarr', 'Kesh', 'Ulvenn', 'Grauk']],
   droid: [['R', 'C', 'K', 'IG', 'BX', 'TT'], ['2', '4', '8', '-1', '-9'], ['', '-D2', '-P0', '-B4']],
   gand: [['Zu', 'Re', 'Ga'], ['ck', 'nd', 'vok'], ['uss', 'arr', 'ill']],
   rodianin: [['Gre', 'Na', 'Ree', 'Doo'], ['do', 'kee', 'vo', 'ta'], ['Neeto', 'Tavik', 'Chussa']],

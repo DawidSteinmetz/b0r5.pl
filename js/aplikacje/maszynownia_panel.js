@@ -60,7 +60,7 @@ const PRZYCISKI = ['diagnostyka', 'napraw', 'stocznia', 'odbierz', 'odczyt'].map
   const [x0, x1] = PRZYCISKI_X[i];
   return { k, x0, x1, nazwa: { diagnostyka: 'Diagnostyka', napraw: 'Naprawa polowa', stocznia: 'Do stoczni', odbierz: 'Odbierz z doku', odczyt: 'Odczyt' }[k],
     opis: { diagnostyka: 'Diagnostyka: przegląd całego przekroju i karta wszystkich stref',
-      napraw: 'Naprawa polowa wybranej strefy: test Mechaniki, raz na 12 h, najwyżej do 80%',
+      napraw: 'Naprawa polowa wybranej strefy: raz na 12 h, najwyżej do 80%',
       stocznia: 'Do stoczni: oddaj statek do naprawy (statek na orbicie planety ze stocznią)',
       odbierz: 'Odbierz z doku: przerwij naprawy w stoczni (naprawione zostaje naprawione)',
       odczyt: 'Odczyt: świeże dane z czujników maszynowni' }[k] };
@@ -431,7 +431,7 @@ export function utworzPanelMaszynowni(svg, opcje = {}) {
     txt(karta, x, y0 + 8, `${s.nazwa.toUpperCase()} · ${s.k === 'komputer' ? (m.komputer?.stan ?? '—') : v == null ? '—' : `${v}%`}`, { 'font-size': 19, fill: kolorSprawnosci(v), 'letter-spacing': 1 });
     zawin(OPIS_STREFY[s.k], 80).slice(0, 2).forEach((l, i) => txt(karta, x, y0 + 34 + i * 22, l, { 'font-size': 15, fill: K.jasny }));
     let rada;
-    if (s.k === 'komputer') rada = m.komputer?.stan === 'sprawny' ? 'Komputer sprawny.' : 'Komputer wymaga technika albo MG — naprawa polowa go nie obejmuje.';
+    if (s.k === 'komputer') rada = m.komputer?.stan === 'sprawny' ? 'Komputer sprawny.' : 'Komputer wymaga technika, naprawa polowa go nie obejmuje.';
     else if (v == null) rada = 'Brak czujnika tej strefy.';
     else if (v >= 100) rada = 'Sprawna.';
     else if (v < m.polowa.maks) rada = `Naprawa polowa możliwa do ${m.polowa.maks}% (szansa ${m.polowa.szansa}%); powyżej — stocznia.`;

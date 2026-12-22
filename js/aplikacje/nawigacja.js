@@ -394,7 +394,7 @@ export default {
           h('div.rzad', { style: 'flex-wrap:wrap;gap:16px' },
             h('span', `Morale: ${r.morale_zmiana > 0 ? '+' : ''}${r.morale_zmiana} → ${r.morale}`),
             h('span', `+${r.pd} PD`),
-            h('span.slaby.maly-tekst', `Przywództwo: ${r.test.sukcesy} netto sukcesów, ${r.test.przewagi} przewag (${r.test.pula})`)),
+            h('span.slaby.maly-tekst', r.sukces ? 'Załoga zapamięta tę wizytę.' : 'Załoga oczekiwała więcej.')),
           h('button.przycisk.drugi.maly', { style: 'margin-top:8px', onclick: () => akcja('inspekcja_zamknij', {}) }, 'Zamknij raport')));
       }
       if (i.trwa) {

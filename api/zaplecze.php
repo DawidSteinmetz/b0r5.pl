@@ -261,7 +261,7 @@ function zaplecze_przelicz(int $id, ?callable $zmiana = null): array
             foreach (uzytkownicy() as $x) {
                 if (mb_strtolower((string) $x['login']) !== mb_strtolower((string) $r['konto_login'])) continue;
                 $kwota = (int) $s['do_wyplaty'];
-                zmien('bank', function (&$bank) use ($x, $kwota, $s, $nazwy) { bank_uznaj($bank, (string) $x['id'], $kwota, $s['firma'], 'Rozliczenie usług', $nazwy); }, bank_pusty());
+                bank_zmien(function (&$bank) use ($x, $kwota, $s, $nazwy) { bank_uznaj($bank, (string) $x['id'], $kwota, $s['firma'], 'Rozliczenie usług', $nazwy); });
                 $s['do_wyplaty'] = 0;
                 break;
             }

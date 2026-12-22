@@ -49,7 +49,15 @@ zniknęły z mostka ISD — nie są nigdzie przeniesione.
 | P4 | Hiperprzestrzeń | własna | bez mechaniki (do zrobienia: nawigacja jak w Mapie galaktyki) |
 | P5 | Kontrola jonu | własna | Kontrola ognia + Turbolasery (wieże jonowe) |
 | P6 | Zarządzanie myśliwcami | własna | Myśliwce; CHROŃ OKRĘT / ATAK / wybór klucza — nowe |
-| LP1–LP6, PP1–PP6 | Obrona L1–L6, P1–P6 (działka 101–130, 131–160) | LP5 / PP5 | suwak = kąt pokrycia grupy PDLC, osłona = wzmocnienie grupy (Turbolasery); centrum skupienia i wyłączanie działek — stan konsoli, bez serwera |
+| LP1, LP2, PP1, PP2 | Obrona: lewy dziób (101–110), lewa burta (111–130), prawy dziób (131–140), prawa burta (141–160) | telefonowy, schemat z góry | suwaki = kąt pokrycia grupy PDLC, klawisze = sekcje po 5 działek, dotyk ekranu = skupienie, osłona = wzmocnienie (Turbolasery) |
+| LP3 | Kontrola uszkodzeń | schemat z góry i od dołu | klawisze = ekipy napraw (0–3) na sekcje, żyły osłon i systemy; przełączniki = grodzie; osłona = wzmocnienie napraw |
+| LP4 | Sensory | — | cała konsola Sensory, z zakłócaniem |
+| LP5 | Grawitacja | schemat z góry | cała konsola Grawitacja |
+| LP6 | Hangar i desant | schemat od dołu | Sentinele (api/desant.php), stan kluczy, przejście do konsoli Desant |
+| PP6 | Namierzanie | sylwetka celu, celownik | cel, sekcja celu, wyprzedzenie ręczne albo automat, moc, osłona = wzmocnienie namiaru |
+| PP3 | Wyrzutnie rakiet | wyrzutnie z zapasem, salwa w locie | uzbrojenie 6 wyrzutni, głowice jonowe, osłona = PUSK (namiar z PP6 ≥ 30%) |
+| PP4 | Promienie ściągające | cel w wiązce, emitery od dołu | dwie wiązki, moc, cel okręt albo klucz, przyciąganie, osłona = wzmocnienie |
+| PP5 | Średnie działa | działa z góry i od dołu | wstrzymaj / klucze / okręty, moc, Hz, działa górne i dolne, osłona = wzmocnienie |
 
 ## Symulacja na nowym mostku (06|12|16)
 
@@ -64,3 +72,9 @@ zniknęły z mostka ISD — nie są nigdzie przeniesione.
     bez nikogo przy L1;
   - **P3 manewrowe z zapasowego reaktora** (`zapas_man`): skręt +10%, gdy zapasowy daje moc.
 - Silnik wzorcowy narzedzia/mostek/silnik.py tych zmian jeszcze nie ma (brak Pythona na maszynie przy wdrożeniu).
+
+## Osłony na środkowym ekranie L2 (12.12.2026)
+
+Powłoka jest animowana (płótno, `kopula` w `js/aplikacje/mostek_isd.js`): energia płynie ku dziobowi, szybciej przy wyższych Hz.
+Zmiana nastawy dochodzi po zwłoce (rufa 0,5 s, hangar 0,7 s, dół 0,8 s, góra 1,1 s, dziób 1,4 s) i płynnie, ok. 3 s (`KOPULA`).
+To tylko obraz: silnik walki liczy nastawę od razu, jak dotąd.

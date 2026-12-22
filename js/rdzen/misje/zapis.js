@@ -5,7 +5,7 @@ globalThis.ZAPIS = (() => {
   const CO_S = 20, BLISKO_S = 4, ZARAZ_MS = 1200, API = new URL('../../../api/', location.href).href;
   const s = { probki: [], ostWys: 0, id: 0, postac: 0, zeton: '', w: 0, nr: 0, kolejka: [], energie: new Map(), leci: false, pelny: false, stop: false, blad: 0, termin: 0, ost: '' };
   async function pytaj(akcja, dane, zostan) {
-    let o; try { o = await fetch(`${API}?a=${akcja}`, { method: 'POST', credentials: 'same-origin', keepalive: !!zostan, headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: JSON.stringify(dane) }); } catch { throw Object.assign(new Error('Brak połączenia z serwerem.'), { kod: 0 }); }
+    let o; try { o = await fetch(`${API}?a=${akcja}`, { method: 'POST', credentials: 'same-origin', keepalive: !!zostan, headers: { 'Content-Type': 'application/json', 'X-Datapad': '1', 'X-Swiat': 'gra' }, body: JSON.stringify(dane) }); } catch { throw Object.assign(new Error('Brak łączności ze statkiem kuriera.'), { kod: 0 }); }
     const d = await o.json().catch(() => null); if (!o.ok || !d) throw Object.assign(new Error(d?.blad || `Serwer nie odpowiada (HTTP ${o.status}).`), { kod: o.status, ponow: d?.ponow_za }); return d;
   }
   const wlaczony = () => !!s.postac && !s.stop;
@@ -32,7 +32,7 @@ globalThis.ZAPIS = (() => {
       if (d.odrzucone) { s.pelny = true; console.warn('Serwer pominął zdarzenia:', d.odrzucone); }
       const czysto = !s.kolejka.length && !s.energie.size;      // w drodze nic nie zostało, więc stan z serwera jest najnowszy
       if (d.miejsce && czysto && !LOT.l.wl) MISJA.przenies(...d.miejsce);
-      if (d.postac && czysto) { MISJA.przyjmijPostac(d.postac); if (s.pelny) { s.pelny = false; MISJA.zapis('Ktoś był szybszy. Ekwipunek wczytany z serwera.', 'zle'); } }
+      if (d.postac && czysto) { MISJA.przyjmijPostac(d.postac); if (s.pelny) { s.pelny = false; MISJA.zapis('Ktoś był szybszy. Ekwipunek sprawdzony na nowo.', 'zle'); } }
       if (d.swiat && czysto && !LOT.l.wl) { s.w = d.swiat.w; MISJA.przyjmijSwiat(d.swiat); }
       if (s.kolejka.length || s.pelny) za = ZARAZ_MS;
     } catch (e) {

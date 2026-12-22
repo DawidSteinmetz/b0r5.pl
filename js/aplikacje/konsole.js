@@ -8,6 +8,7 @@
 
 import { h } from '../rdzen/narzedzia.js';
 import { UKLADY, KOLORY, FORMATY, UZBROJENIE } from './pulpity_uklady.js';
+import { SCHEMAT_ISD, PUNKTY_ISD, DZIALKA_DOL } from './schemat_isd.js';
 
 // Pulpity z mechaniką (pozostałe rysują się z samym układem). Kolejność = kolejność zakładek.
 export const KONSOLE = ['Radar', 'Sensory', 'Osłony', 'Reaktory', 'Turbolasery', 'Silniki', 'Nawigacja', 'Kontrola ognia', 'Grawitacja',
@@ -66,7 +67,7 @@ const LINIA = { fill: 'none', stroke: '#0b1013', 'vector-effect': 'non-scaling-s
 // okręt zawsze rysuje się obrazem zabarwionym kolorem strony (białe pola → kolor, czarne linie zostają): do 200 px
 // długości — wersja 200 px (_maly), większy — pełna rozdzielczość. proporcja = szerokość / długość obrazu.
 const RYSUNKI = {
-  ISD_I: { href: new URL('../../assets/sylwetki/isd_i.png', import.meta.url).href, maly: new URL('../../assets/sylwetki/isd_i_maly.png', import.meta.url).href, proporcja: 584 / 1047 },
+  ISD_I: { href: SCHEMAT_ISD.gora, maly: SCHEMAT_ISD.gora_maly, dol: SCHEMAT_ISD.dol, dol_maly: SCHEMAT_ISD.dol_maly, proporcja: SCHEMAT_ISD.proporcja },
   MC80: { href: new URL('../../assets/sylwetki/mc80.png', import.meta.url).href, maly: new URL('../../assets/sylwetki/mc80_maly.png', import.meta.url).href, proporcja: 383 / 1008 },
 };
 function zabarwienie(kolor) {
@@ -78,7 +79,8 @@ function zabarwienie(kolor) {
   return [id, f];
 }
 
-export function sylwetka(profil, kolor, rozmiar) {
+// rozmiar 1 — sam rysunek w pełnej rozdzielczości, skalę nadaje wywołujący; widok 'dol' — okręt od spodu (gdy jest rysunek).
+export function sylwetka(profil, kolor, rozmiar, widok = 'gora') {
   const s = SYLWETKI[profil], rys = RYSUNKI[profil];
   const g = svg('g', { transform: `scale(${rozmiar})` });
   if (!s) { g.append(svg('path', { d: 'M0 -0.5 L0.3 0.5 L-0.3 0.5Z', fill: kolor })); return g; }
@@ -86,7 +88,7 @@ export function sylwetka(profil, kolor, rozmiar) {
     const [id, filtr] = zabarwienie(kolor);
     const defs = svg('defs');
     defs.append(filtr);
-    g.append(defs, svg('image', { href: rozmiar > 200 ? rys.href : rys.maly, x: -rys.proporcja / 2, y: -0.5, width: rys.proporcja, height: 1,
+    g.append(defs, svg('image', { href: rozmiar > 200 || rozmiar === 1 ? (widok === 'dol' && rys.dol) || rys.href : (widok === 'dol' && rys.dol_maly) || rys.maly, x: -rys.proporcja / 2, y: -0.5, width: rys.proporcja, height: 1,
       preserveAspectRatio: 'none', filter: `url(#${id})`, style: 'image-rendering:auto' }));
   } else {
     const r = svg('g', { transform: s.transform });
@@ -100,12 +102,14 @@ export function sylwetka(profil, kolor, rozmiar) {
 // Rozstawienie uzbrojenia i urządzeń na kadłubie (dane/uzbrojenie.py, rysunek ISD): turbolasery i obrona punktowa —
 // czerwone, jony — niebieskie, generatory osłon — żółte, radar i sensory — brązowe, silniki — białe.
 const KOLOR_PUNKTU = { turbolaser: '#ff2020', pd: '#ff2020', jon: '#2848ff', oslona: '#ffe000', sensory: '#8b4513', silnik: '#ffffff' };
-const PROMIEN_PUNKTU = { turbolaser: 0.018, pd: 0.005, jon: 0.012, oslona: 0.02, sensory: 0.015, silnik: 0.015 };
+const PROMIEN_PUNKTU = { turbolaser: 0.018, pd: 0.005, jon: 0.007, oslona: 0.02, sensory: 0.015, silnik: 0.015 };
 function rozstawienie(profil, rozmiar) {
   const g = svg('g');
-  const punkty = UZBROJENIE[profil] || [];
-  // obrona punktowa: linia wzdłuż burt (kropki działek dopiero przy dużym przybliżeniu)
-  for (const strona of [-1, 1]) {
+  // ISD: broń i urządzenia w miejscach ze schematu (schemat_isd.js), działka — z danych silnika walki, bez tych od spodu
+  const punkty = profil === 'ISD_I' ? [...(UZBROJENIE[profil] || []).filter((u) => u[1] === 'pd' && !DZIALKA_DOL.has(u[0])),
+    ...PUNKTY_ISD.filter((p) => p.widok !== 'dol' && KOLOR_PUNKTU[p.rodzaj]).map((p) => [0, p.rodzaj, p.x, p.y])] : UZBROJENIE[profil] || [];
+  // obrona punktowa: linia wzdłuż burt (kropki działek dopiero przy dużym przybliżeniu); ISD ma działka na całym kadłubie — same kropki
+  for (const strona of profil === 'ISD_I' ? [] : [-1, 1]) {
     const pd = punkty.filter((u) => u[1] === 'pd' && Math.sign(u[2]) === strona);
     if (pd.length > 1) g.append(svg('polyline', { points: pd.map((u) => `${u[2]},${u[3]}`).join(' '), fill: 'none', stroke: KOLOR_PUNKTU.pd, 'stroke-width': 0.006 }));
   }
@@ -597,10 +601,10 @@ function pulpit(klasa, nazwa, wiazania) {
 // (~12 klatek/s, póki jest w dokumencie); nowe dane podaje się istniejącemu canvasowi: stary.ustawZyly(nowy.zyly)
 // (tak robi scena ISD, która zostawia canvas na ekranie). Zmiana nie jest wtedy nagła: lampki tracące moc wygasają jedna po
 // drugiej, w losowej kolejności, powoli stygnąc, a zasilone zapalają się kolejno (GASNIE / ZAPALA, sekundy).
-// `fala` — słupek silnika: rośnie od dołu i opada od góry. `kropki` — spokojne lampki bez wahań.
+// `kropki` — spokojne lampki bez wahań.
 const ZYLY_FPS = 12, ZYLY_FPS_ZMIANY = 30;
 const GASNIE = { rozrzut: 1.9, czas: 1.1 }, ZAPALA = { rozrzut: 1.1, czas: 0.45 }, BARWA_CZAS = 0.6;
-export function siatkaLampek(n, K, kolor, { okragle = false, kropki = false, fala = false } = {}) {
+export function siatkaLampek(n, K, kolor, { okragle = false, kropki = false } = {}) {
   const W = Math.ceil(n / K), L = okragle ? 16 : kropki ? 10 : 6, R = kropki ? 3.6 : 6.2, kolo = okragle || kropki;
   const c = h('canvas', { width: K * L, height: W * L,
     style: okragle ? 'width:100%;height:100%;display:block;object-fit:contain' : kropki ? '' : 'width:100%;height:100%;display:block;image-rendering:pixelated' });
@@ -678,11 +682,10 @@ export function siatkaLampek(n, K, kolor, { okragle = false, kropki = false, fal
     if (!plynnie || spokojnie) przejscia.clear();
     else {
       const ile = zmiany.length, wLewo = zmiany.map((i) => [i, teraz(d, i, t)]);
-      wLewo.forEach(([i, z], nr) => {
+      wLewo.forEach(([i, z]) => {
         const bylo = z[0] + z[1] + z[2] > 200, bedzie = suma(nowe.rgb, i) > 200, gasnie = bylo && !bedzie;
-        const p = gasnie ? GASNIE : ZAPALA, rozrzut = bylo === bedzie ? 0 : p.rozrzut * Math.min(1, ile / (fala ? n / 3 : 40));
-        const kolej = fala ? (gasnie ? nr / ile : 1 - nr / ile) : faza(i + 313);
-        przejscia.set(i, { z, gasnie, od: t + rozrzut * kolej, czas: bylo === bedzie ? BARWA_CZAS : fala ? p.czas * 0.5 : p.czas });
+        const p = gasnie ? GASNIE : ZAPALA, rozrzut = bylo === bedzie ? 0 : p.rozrzut * Math.min(1, ile / 40);
+        przejscia.set(i, { z, gasnie, od: t + rozrzut * faza(i + 313), czas: bylo === bedzie ? BARWA_CZAS : p.czas });
       });
     }
     c.zyly = nowe;
@@ -715,6 +718,22 @@ function stopnieN(n) {
   return dzielnikiN.get(n);
 }
 const najblizszyStopien = (n, v) => stopnieN(n).reduce((a, b) => (Math.abs(b - v * n) < Math.abs(a - v * n) ? b : a), n);
+// Kolejność zapalania lampek siatki (n, K w rzędzie): ranga 0…n−1 rozsiana równomiernie po całej siatce (macierz Bayera 8 × 8,
+// remisy między kaflami — ta sama macierz). Świecą lampki o randze < ile: przy każdym poziomie ubywa ich tyle samo
+// wszędzie, nigdy rząd po rzędzie ani od lewej do prawej; schodząc z poziomem każda lampka gaśnie tylko raz.
+export const BAYER = (() => { let m = [[0]]; for (let k = 0; k < 3; k++) m = [...m.map((r) => [...r.map((v) => 4 * v), ...r.map((v) => 4 * v + 2)]),
+  ...m.map((r) => [...r.map((v) => 4 * v + 3), ...r.map((v) => 4 * v + 1)])]; return m; })();
+const RANGI = new Map();
+export function rangiLampek(n, K) {
+  const klucz = `${n}|${K}`;
+  if (!RANGI.has(klucz)) {
+    const prog = (i) => { const x = i % K, y = Math.floor(i / K); return BAYER[y % 8][x % 8] * 64 + BAYER[(y >> 3) % 8][(x >> 3) % 8]; };
+    const w = new Uint16Array(n);
+    [...Array(n).keys()].sort((a, b) => prog(a) - prog(b)).forEach((i, r) => { w[i] = r; });
+    RANGI.set(klucz, w);
+  }
+  return RANGI.get(klucz);
+}
 // Siatka żył urządzenia przy f Hz: świeci co (n/f)-ta żyła (MECHANIKA 3.1), na ekranie w szachownicy; kolor(nrŚwiecącej, ileŚwiecących) albo stały.
 // Które lampki siatki (n, K w rzędzie) świecą przy f Hz: szachownica, nigdy proste linie. Co s-ta lampka (s = n/f) to krata
 // a × b = s: świeci co b-ty rząd, w nim co a-ta lampka, a kolejne świecące rzędy są przesunięte o pół oczka (2 — szachownica).
@@ -1104,7 +1123,7 @@ function radar(s, st, akcje) {
     'wyślij namiar zagrożenia do turbolaserów': { klik: () => {
       const cel = obce.filter((o) => !('nr' in o)).sort((a, b) => odl(a, j) - odl(b, j))[0];
       if (!cel) return akcje.komunikat('Brak okrętu wroga na radarze.');
-      if (!j.ster) return akcje.komunikat('Wskazanie celu wymaga migracji 076.');
+      if (!j.ster) return akcje.komunikat('Wskazanie celu jest nieczynne (kod 076).');
       akcje.rozkaz({ jednostka_id: j.id, kod: 'cel_ognia', cel_nr: cel.nr_jednostki, pulpit: 'Radar' });
     } },
     'synchronizacja z sensorami (dane skanu, Hz celów)': przelacz('syncSensory'),
@@ -1258,7 +1277,7 @@ export function nastawyKonsoli(j, st, akcje, pulpitNazwa) {
   const czeka = (st.nastawyCzeka ||= {});
   for (const [k, c] of Object.entries(czeka)) if (Math.abs((serwer[k] ?? -1) - c.v) < 1e-6 || Date.now() - c.t > 20000) delete czeka[k];
   const N = (k) => czeka[k]?.v ?? serwer[k] ?? 0;
-  const brak = () => akcje.komunikat('Nastawy osłon i reaktorów wymagają migracji 078 na serwerze.');
+  const brak = () => akcje.komunikat('Nastawy osłon i reaktorów są nieczynne (kod 078).');
   const ustaw = (k, v) => {
     if (!j.nastawy_mozliwe) return brak();
     const klucze = k === 'alarm' ? ALARM_NASTAWY : [k], wpis = { v: r4(v), t: Date.now() };
@@ -1343,12 +1362,18 @@ function oslony(s, st, akcje) {
   // Sektory osłon (MECHANIKA 11.4): pokrycie granic (przeciek na styku sektorów, koszt mocy), wzmocnienia (12 s: mniej
   // energii przebija do kadłuba w tym sektorze, ciepło rdzenia), synchronizacje (pojemność generatora burty, rufa).
   const n = nastawyKonsoli(j, st, akcje, 'Osłony');
-  const SEKT = { dziob: 'osłony dziobowej', dol_l: 'dolnej osłony lewej burty', gora_l: 'górnej osłony lewej burty', rufa: 'osłony rufowej',
+  const SEKT = { dziob: 'osłony dziobowej', dol_l: 'dolnej osłony lewej burty', gora_l: 'górnej osłony lewej burty',
+    rufa_l: 'lewej osłony rufowej', rufa_p: 'prawej osłony rufowej',
     hangar: 'osłony hangarów', gora_p: 'górnej osłony prawej burty', dol_p: 'dolnej osłony prawej burty' };
   for (const [s, opis] of Object.entries(SEKT)) w[`suwak: stopień pokrycia granic ${opis}`] = n.suwak('pokr_' + s, `pokrycie granic ${opis}`);
   const WZM = { dziob: 'wzmocnij osłony dziobowe', gora_l: 'wzmocnij górne osłony lewej burty', gora_p: 'wzmocnij górne osłony prawej burty',
-    dol_l: 'wzmocnij dolne osłony lewej burty', dol_p: 'wzmocnij dolne osłony prawej burty', rufa: 'wzmocnij osłony rufowe', hangar: 'wzmocnij osłonę hangaru' };
+    dol_l: 'wzmocnij dolne osłony lewej burty', dol_p: 'wzmocnij dolne osłony prawej burty', rufa_l: 'wzmocnij lewą osłonę rufową', rufa_p: 'wzmocnij prawą osłonę rufową',
+    hangar: 'wzmocnij osłonę hangaru' };
   for (const [cel, tekst] of Object.entries(WZM)) w[tekst] = n.wzmocnij(cel, tekst);
+  // starsze konsole mają jeden suwak i jeden przycisk rufy — sterują obiema połówkami naraz
+  const rufaL = n.suwak('pokr_rufa_l', 'pokrycie granic osłony rufowej'), wzmL = n.wzmocnij('rufa_l', 'wzmocnij osłony rufowe'), wzmP = n.wzmocnij('rufa_p', '');
+  w['suwak: stopień pokrycia granic osłony rufowej'] = { ...rufaL, ustawPoz: (v) => { n.ustaw('pokr_rufa_l', v); n.ustaw('pokr_rufa_p', v); } };
+  w['wzmocnij osłony rufowe'] = { ...wzmL, klik: () => { wzmL.klik(); wzmP.klik(); } };
   const SYNC = {
     'synchronizacja z lewą baterią turbolaserów': 'sync_os_tl_l', 'synchronizacja z prawą baterią turbolaserów': 'sync_os_tl_p',
     'synchronizacja z lewym promieniem ściągającym': 'sync_os_pr_l', 'synchronizacja z prawym promieniem ściągającym': 'sync_os_pr_p',
@@ -1480,14 +1505,19 @@ function reaktory(s, st, akcje) {
   })() : [];
   const wolne = j.dlawienie ? [150, 70, 20] : [24, 110, 60];
   const ekranU = (u, kolor) => () => siatkaHz(URZ[u].n, URZ[u].K, hzU(u), kolor);
-  // Reaktor główny: świeci f żył w szachownicy (3600 — wszystkie, 1800 — co druga, dalej coraz rzadsza), barwa świecącej żyły — udział odbiorców (kolejno w rzędach).
+  // Reaktor główny: świeci f żył w szachownicy (3600 — wszystkie, 1800 — co druga, dalej coraz rzadsza), barwa świecącej żyły — udział odbiorców,
+  // rozsiany równomiernie po całej siatce (rangiLampek).
   w['REAKTOR GŁÓWNY (jonizacji słonecznej I-a2b) · SIATKA 60×60 (3600 lampek) · ekran dynamiczny · porcje mocy, ciepło, dławienie'] = {
     ekran: () => {
-      const f = hzU('glowny'), swieci = szachownica(3600, 60, f);
+      const f = hzU('glowny'), swieci = szachownica(3600, 60, f), rangi = rangiLampek(3600, 60);
+      const miejsce = new Uint16Array(3600);   // które z kolei miejsce ma świecąca żyła
       let nr = 0;
+      const wgRangi = new Uint16Array(3600);
+      rangi.forEach((r, i) => { wgRangi[r] = i; });
+      for (const i of wgRangi) if (swieci[i]) miejsce[i] = nr++;
       return siatkaLampek(3600, 60, (i) => {
         if (!swieci[i]) return [16, 26, 34];
-        const u = (nr++ + 0.5) / f;
+        const u = (miejsce[i] + 0.5) / f;
         for (const [g, k] of kolejnoscGl) if (u < g) return k;
         return wolne;
       }, { okragle: true });
@@ -1682,7 +1712,7 @@ function eskadra(s, st, akcje, stala = null) {
 const norm180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const namiarNa = (a, b) => (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI;
 function ster(akcje, j, pulpitNazwa, { kurs = null, v = null }) {
-  if (!j.ster) return akcje.komunikat('Ster okrętu wymaga migracji 076.');
+  if (!j.ster) return akcje.komunikat('Ster okrętu jest nieczynny (kod 076).');
   akcje.rozkaz({ jednostka_id: j.id, kod: 'ster', kurs: kurs ?? j.kurs_cel ?? j.kurs, v: v ?? j.v_cel ?? j.v, pulpit: pulpitNazwa });
 }
 const opisSteru = (j) => `kurs ${Math.round(j.kurs)}°${j.kurs_cel != null && Math.abs(norm180(j.kurs_cel - j.kurs)) > 0.5 ? ` → ${Math.round(j.kurs_cel)}°` : ''}`
@@ -1888,9 +1918,9 @@ function celeBaterii(s, j, rodzaj) {
 // wroga w zasięgu ognia. Każdy strzał to krótki pocisk lecący od działa do celu z błyskiem na końcu (powtarzany co
 // okres ognia — animacja SVG z fazą z zegara, więc przerysowanie ekranu jej nie przerywa). Barwy: Imperium — zielone,
 // Rebelia — czerwone, jony — niebieskie; błysk na okręcie — błękitny (osłona).
-const BARWA_BOLTU = { imperium: '#62ff7e', rebelia: '#ff4b3a' }, BARWA_JONU = '#7cc4ff', MAKS_BOLTOW = 160;
-function boltyBitwy(s, st, px, py, sk) {
-  if (!s?.jednostki?.length || s.pauza || (s.status && s.status !== 'trwa')) return null;
+const BARWA_BOLTU = { imperium: '#62ff7e', rebelia: '#ff4b3a' }, barwaBoltu = (strona) => BARWA_BOLTU[String(strona).toLowerCase()] || '#ffd23a', BARWA_JONU = '#7cc4ff', MAKS_BOLTOW = 160;
+export function boltyBitwy(s, st, px, py, sk) {
+  if (!s?.jednostki?.length || s.pauza || (s.status && !['aktywna', 'trwa'].includes(s.status))) return null;
   const g = svg('g', { 'pointer-events': 'none' });
   const t = zegar(st);
   let ile = 0;
@@ -1916,7 +1946,7 @@ function boltyBitwy(s, st, px, py, sk) {
   const okrety = s.jednostki.filter((x) => x.stan === 'w_bitwie');
   const klucze = (s.klucze || []).filter((k) => k.stan === 'w_locie' && k.maszyny > 0);
   for (const o of okrety) {
-    const kolor = BARWA_BOLTU[o.strona] || '#ffd23a', n = o.nastawy || {};
+    const kolor = barwaBoltu(o.strona), n = o.nastawy || {};
     for (const b of celeBaterii(s, o, 'turbolaser')) {
       if (!b.cel) continue;
       const okres = 6 / (0.5 + (n[`tempo_${b.lewa ? 'l' : 'p'}`] ?? 0.5));
@@ -1926,6 +1956,23 @@ function boltyBitwy(s, st, px, py, sk) {
     for (const b of celeBaterii(s, o, 'jon')) {
       if (!b.cel || (n[`jon_ogien_${b.lewa ? 'l' : 'p'}`] ?? 0) < 0.5) continue;
       strzal(b.dz, b.cel, BARWA_JONU, 8 / ((n.jon_ciagly ?? 0) >= 0.5 ? 1.5 : 1), (n.jon_sync ?? 0) >= 0.5 ? 0 : b.nr * 0.9, { grub: 2.6, blysk: true, oslona: true });
+    }
+    // doki: średnie działa (PP5), salwa rakiet (PP3), promień ściągający (PP4) — stan i zasięgi jak w silniku walki
+    const wrodzy = okrety.filter((x) => x.strona !== o.strona).sort((a, b) => odl(a, o) - odl(b, o));
+    const celO = wrodzy.find((x) => x.nr_jednostki === o.cel_ognia) || wrodzy[0];
+    if ((n.sr_tryb ?? 0) >= 0.25) {
+      const naOkret = n.sr_tryb >= 0.75, cel = naOkret ? celO : klucze.filter((k) => k.strona !== o.strona).sort((a, b) => odl(a, o) - odl(b, o))[0];
+      if (cel && odl(cel, o) <= (naOkret ? 20 : 8)) for (const [i, y] of [-0.17, 0.1, 0.39].entries()) strzal(punktKadluba(o, 0, y), cel, kolor, 4 / (0.5 + (n.sr_moc ?? 0.5)), i * 1.1, { grub: 1.5, blysk: true, oslona: naOkret });
+    }
+    const celRak = (n.rak_lot_ile ?? 0) > 0 ? okrety.find((x) => x.nr_jednostki === Math.round(n.rak_lot_na)) : null;
+    if (celRak) {
+      const f = Math.min(1, Math.max(0, 1 - ((n.rak_lot_do ?? 0) - (s.tik ?? 0)) / Math.max(3, odl(celRak, o) / 1.5)));
+      for (let i = 0; i < n.rak_lot_ile; i++) g.append(svg('circle', { cx: px(o.x + (celRak.x - o.x) * f) + ((i % 3) - 1) * 4, cy: py(o.y + (celRak.y - o.y) * f) + Math.floor(i / 3) * 4, r: 1.8, fill: '#ffa000' }));
+      ile++;
+    }
+    if ((n.prom_uchwyt ?? 0) > 0) {
+      const nr = Math.round(n.prom_na ?? 0), trzymany = nr > 1000 ? klucze.find((k) => k.strona !== o.strona && k.nr === nr - 1000) : okrety.find((x) => x.nr_jednostki === nr);
+      if (trzymany) { g.append(svg('line', { x1: px(o.x), y1: py(o.y), x2: px(trzymany.x), y2: py(trzymany.y), stroke: '#ff20d7', 'stroke-width': 3, opacity: (0.25 + 0.5 * n.prom_uchwyt).toFixed(2) })); ile++; }
     }
     // obrona punktowa: działko najbliżej klucza wroga do 5 km, najwyżej 6 kluczy
     const pd = (UZBROJENIE[o.profil] || []).filter((u) => u[1] === 'pd');
@@ -1941,7 +1988,7 @@ function boltyBitwy(s, st, px, py, sk) {
     let cel = null, dn = Infinity;
     for (const w of wrogie) { const d = odl(k, w) - ('nr' in w ? 0 : (w.dlugosc_km || 1) / 2); if (d < dn) { dn = d; cel = w; } }
     if (!cel || dn > ZASIEG_OGNIA_KM) continue;
-    for (const i of [0, 1]) strzal({ x: k.x + (i - 0.5) * 0.03, y: k.y }, cel, BARWA_BOLTU[k.strona] || '#ffd23a', 1.4, k.id * 0.31 + i * 0.12,
+    for (const i of [0, 1]) strzal({ x: k.x + (i - 0.5) * 0.03, y: k.y }, cel, barwaBoltu(k.strona), 1.4, k.id * 0.31 + i * 0.12,
       { grub: 1.1, blysk: i === 0, oslona: !('nr' in cel) });
   }
   return ile ? g : null;
@@ -2017,7 +2064,7 @@ function kontrolaOgnia(s, st, akcje) {
   const oznaczony = s.jednostki.find((x) => idObiektu(x) === st.oznaczony && x.strona !== j.strona);
   const wskazany = s.jednostki.find((x) => x.nr_jednostki === j.cel_ognia && x.strona !== j.strona);
   const wskaz = (cel) => {
-    if (!j.ster) return akcje.komunikat('Wskazanie celu wymaga migracji 076.');
+    if (!j.ster) return akcje.komunikat('Wskazanie celu jest nieczynne (kod 076).');
     akcje.rozkaz({ jednostka_id: j.id, kod: 'cel_ognia', cel_nr: cel ? cel.nr_jednostki : null, pulpit: K });
   };
   const przydziel = () => (oznaczony ? wskaz(oznaczony) : akcje.komunikat('Dotknij okrętu wroga na siatce taktycznej.'));
@@ -2175,6 +2222,6 @@ export function konsola(nazwa, s, st, akcje) {
   const f = { Radar: radar, Sensory: sensory, 'Osłony': oslony, Reaktory: reaktory, Turbolasery: turbolasery, Silniki: silniki, Grawitacja: grawitacja,
     'Myśliwce': mysliwce, Nawigacja: nawigacja, 'Kontrola ognia': kontrolaOgnia, Klucz: klucz, Eskadra: eskadra }[nazwa];
   if (f) return f(s, st, akcje);
-  return h('div', h('div.slaby.maly-tekst', { style: 'margin-bottom:6px' }, 'Ten pulpit nie ma jeszcze mechaniki — widać układ do nauki.'),
+  return h('div', h('div.slaby.maly-tekst', { style: 'margin-bottom:6px' }, 'Ten pulpit nie jest jeszcze podłączony. Widać tylko jego układ.'),
     pulpit(wlasna(s).profil, nazwa, {}));
 }

@@ -14,7 +14,8 @@ const LACZE_LIMITY = [
     'gracz' => ['minuta' => 90, 'seria' => 40],
 ];
 // Zawsze przepuszczane: stan konta i logowanie (żeby gość mógł się zalogować, a gracz zobaczyć swój poziom).
-const LACZE_BEZ_LIMITU = ['stan', 'zaloguj', 'wyloguj', 'zaproszenie_aktywuj', 'konto_zaloz'];
+// Także wybór świata: bez listy światów gracz nie wróci do swojej instancji.
+const LACZE_BEZ_LIMITU = ['stan', 'zaloguj', 'wyloguj', 'zaproszenie_aktywuj', 'konto_zaloz', 'instancje', 'instancja_wybierz'];
 // Ile dłużej żyje wspólna pamięć odpowiedzi publicznych (sekundy prawdziwego czasu).
 const LACZE_PAMIEC_PUBLICZNA_S = 300;
 

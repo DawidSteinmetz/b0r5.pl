@@ -130,7 +130,7 @@ export default {
           h('button.kal-modal-x', { onclick: zamknij, 'aria-label': 'Zamknij' }, '✕'),
           h('h2', 'Zgłoś dostępność'),
           h('div.kal-modal-data', dataGry(ds)),
-          pole('Postać / gracz', postac), pole('Status', status), pole('Notatka', notatka),
+          pole('Kto', postac), pole('Status', status), pole('Notatka', notatka),
           h('button.przycisk', { style: 'width:100%', onclick: async () => { if (await zapisz({ data: ds, postac: postac.value, status: status.value, notatka: notatka.value })) zamknij(); } }, '► Zgłoś')));
       korzen.append(tlo);
     }
@@ -168,7 +168,7 @@ export default {
           h('p.slaby.maly-tekst', 'Kalendarz kultur galaktyki: miesiące, dni tygodnia i święta. Zgłaszanie dostępności na sesje i rejestr zgłoszeń — po zalogowaniu.'),
           h('button.przycisk', { style: 'width:100%', onclick: () => ctx.zaloguj?.() }, 'Zaloguj się')) : h('div.panel',
           h('h2', '// Dodaj wpis'),
-          pole('Postać / gracz', fPostac), pole('Data sesji', fData), pole('Status', fStatus), pole('Notatka', fNotatka),
+          pole('Kto', fPostac), pole('Data sesji', fData), pole('Status', fStatus), pole('Notatka', fNotatka),
           h('div.rzad',
             h('button.przycisk', { onclick: () => zapisz({ data: fData.value, postac: fPostac.value, status: fStatus.value, notatka: fNotatka.value }) }, '► Zapisz'),
             h('button.przycisk.drugi', { onclick: wczytaj }, '↺ Odśwież'))),

@@ -693,11 +693,11 @@ function wyprawa_wejscie(array $u, int $id): never
             if (wyprawa_zaloba($login, $id)) return;
             if ($k) { wyprawa_nowa_postac($db, $login, $k, $wyglad); $p = wyprawa_moja($login, true); }
             elseif ($mg) return;                           // MG bez własnej postaci wybiera kompana (wyprawa_przejmij)
-            else blad(!$naLiscie ? 'O składzie wyprawy decyduje MG. Nie ma cię na liście.' : ($powod ?? 'Najpierw stwórz postać w kreatorze.'), $naLiscie ? 409 : 403);
+            else blad(!$naLiscie ? 'O składzie wyprawy decyduje kurier. Nie ma cię na liście.' : ($powod ?? 'Najpierw stwórz postać w kreatorze.'), $naLiscie ? 409 : 403);
         }
         if ((int) $p['wyprawa_id'] === $id) return;
         if ($p['wyprawa_id'] !== null) blad('Twoja postać jest na innej wyprawie.', 409);
-        if (!$mg && !$naLiscie) blad('O składzie wyprawy decyduje MG. Nie ma cię na liście.', 403);
+        if (!$mg && !$naLiscie) blad('O składzie wyprawy decyduje kurier. Nie ma cię na liście.', 403);
         // Gracz zajmuje miejsce kompana, najlepiej takiego, który niczego nie niesie. Miejsca po zmarłych zostają puste do punktu kontrolnego.
         $q = $db->prepare("SELECT * FROM wyprawy_postacie WHERE wyprawa_id=? AND login IS NULL AND stan='zywa' ORDER BY id DESC FOR UPDATE");
         $q->execute([$id]);

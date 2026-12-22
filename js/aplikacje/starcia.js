@@ -6,8 +6,8 @@ import { h, wyczysc, terazMs, terazS, terazData } from '../rdzen/narzedzia.js';
 import { api, odstep } from '../rdzen/api.js';
 
 const STATUS = { negocjacja: 'czas stoi — ustalanie terminu', umowione: 'termin umówiony', bitwa: 'bitwa trwa', zakonczone: 'zakończone',
-  obronca_uciekl: 'obrońca uciekł — czas wrócił do normy', anulowane: 'odwołane przez MG' };
-const STRONA = { agresor: 'atakujący', obronca: 'obrońca', mg: 'MG' };
+  obronca_uciekl: 'obrońca uciekł — czas wrócił do normy', anulowane: 'odwołane przez dowództwo' };
+const STRONA = { agresor: 'atakujący', obronca: 'obrońca', mg: 'dowództwo' };
 
 const dataGry = (t) => new Date(t * 1000).toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' });
 const odliczanie = (s) => { s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400), g = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -37,8 +37,8 @@ export default {
       const otwarte = ['negocjacja', 'umowione'].includes(s.status);
       const moja = s.moja_strona;
       const strony = h('table.tabela',
-        h('tr', h('td.slaby', 'Atakuje'), h('td', `${s.agresor} · ${s.uczestnicy.filter((u) => u.strona === 'agresor').map((u) => u.postac).join(', ') || 'NPC / MG'}`)),
-        h('tr', h('td.slaby', 'Broni się'), h('td', `${s.obronca || '—'} · ${s.uczestnicy.filter((u) => u.strona === 'obronca').map((u) => u.postac).join(', ') || 'NPC — termin ustala MG'}`)),
+        h('tr', h('td.slaby', 'Atakuje'), h('td', `${s.agresor} · ${s.uczestnicy.filter((u) => u.strona === 'agresor').map((u) => u.postac).join(', ') || 'bez dowódcy'}`)),
+        h('tr', h('td.slaby', 'Broni się'), h('td', `${s.obronca || '—'} · ${s.uczestnicy.filter((u) => u.strona === 'obronca').map((u) => u.postac).join(', ') || 'termin ustala dowództwo'}`)),
         h('tr', h('td.slaby', 'Stan'), h('td', STATUS[s.status] || s.status)),
         h('tr', h('td.slaby', 'Pauza od'), h('td', dataGry(s.pauza_od))),
         s.termin ? h('tr', h('td.slaby', 'Termin walki'), h('td', h('b', dataGry(s.termin)), s.status === 'umowione' ? ` · za ${odliczanie(s.termin - teraz())}` : '')) : null,
@@ -58,7 +58,7 @@ export default {
         s.status === 'bitwa' ? h('button.przycisk.drugi', { onclick: () => confirm('Zakończyć bitwę?') && wyslij('starcie_zakoncz', { id: s.id }) }, 'Zakończ bitwę') : null) : null;
       // Skutki bitwy (etap 3): podgląd dla uczestników, zatwierdzenie przez MG po końcu bitwy.
       const skutki = s.skutki?.length ? h('div', { style: 'margin-top:10px' },
-        h('div.slaby.maly-tekst', s.skutki_zatwierdzone ? 'Skutki bitwy (zatwierdzone — w świecie gry):' : 'Skutki bitwy (czekają na zatwierdzenie MG):'),
+        h('div.slaby.maly-tekst', s.skutki_zatwierdzone ? 'Skutki bitwy (zatwierdzone):' : 'Skutki bitwy (czekają na zatwierdzenie dowództwa):'),
         h('table.tabela', h('tr', h('th', 'Okręt'), h('th', 'Kadłub'), h('th', 'Osłony'), h('th', 'Maszyny'), h('th', 'Polegli')),
           s.skutki.map((o) => h('tr', h('td', o.nazwa), h('td', `${o.kadlub_przed}% → ${o.kadlub_po}%`), h('td', `${o.oslony_przed}% → ${o.oslony_po}%`),
             h('td', o.maszyny_utracone ? `−${o.maszyny_utracone}` : '—'), h('td.maly-tekst', o.polegli.join(', ') || '—')))),

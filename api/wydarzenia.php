@@ -10,6 +10,8 @@
 //              „niepewnosc” mnoży dzienne wahania (panika na rynku).
 //   holonet  — komunikat w Holonecie (jawny).
 //   kanal    — wiadomość w kanale szyfrowanym (czarny rynek informacji, kanaly.php).
+//   gospodarka — Economy 2.0 (api/gosp_wydarzenia.php): popyt, podaż, ceny na planecie, wydobycie, produkcja, energia.
+//              Pole „rodzaj” mówi co, „cel” to kod towaru, zmiana i narastanie jak w cenach. Nie rusza kursów CDEX.
 //
 // Komunikaty mają „kiedy”: start (gdy wydarzenie się zaczyna) albo koniec (dzień po „do”).
 // Wysyłają się same przy pierwszym żądaniu po terminie (bez crona) i tylko raz.
@@ -17,7 +19,8 @@
 
 declare(strict_types=1);
 
-const WYDARZENIA_RODZAJE = ['ceny', 'holonet', 'kanal'];
+const WYDARZENIA_RODZAJE = ['ceny', 'gospodarka', 'holonet', 'kanal'];
+const WYDARZENIA_GOSPODARKA = ['cena', 'popyt', 'podaz', 'chlonnosc', 'wydobycie', 'produkcja', 'energia_moc', 'energia_paliwo', 'koszty'];
 
 function wydarzenia_lista(): array
 {
@@ -155,6 +158,15 @@ function wydarzenie_z_wejscia(array $w): array
                 'narastanie' => max(0, min(60, (int) ($s['narastanie'] ?? 0))),
                 'niepewnosc' => max(0.2, min(5, round((float) ($s['niepewnosc'] ?? 1), 2))),
             ],
+            'gospodarka' => [
+                'rodzaj_skutku' => 'gospodarka',
+                'planeta' => $t($s['planeta'] ?? '', 80),
+                'rodzaj' => in_array($s['rodzaj'] ?? '', WYDARZENIA_GOSPODARKA, true) ? $s['rodzaj'] : blad('Skutek ' . ($nr + 1) . ': wybierz, co się zmienia.'),
+                'kategoria' => $t($s['kategoria'] ?? '', 40),
+                'cel' => $t($s['cel'] ?? '', 40),
+                'zmiana' => max(-95, min(300, round((float) ($s['zmiana'] ?? 0), 1))),
+                'narastanie' => max(0, min(60, (int) ($s['narastanie'] ?? 0))),
+            ],
             'holonet' => [
                 'rodzaj_skutku' => 'holonet', 'kiedy' => $kiedy,
                 'tytul' => $t($s['tytul'] ?? '', 160) ?: blad('Skutek ' . ($nr + 1) . ': komunikat potrzebuje tytułu.'),
@@ -190,8 +202,16 @@ function obsluz_wydarzenia(string $akcja, bool $post): void
             // Podpowiedzi do formularza: kanały, planety, kategorie i cele z giełdy i katalogu.
             $g = gielda_definicje();
             $kat = katalog();
+            $towary = $losowe = [];
+            if (tabela_sql_dostepna('gosp_towary')) $towary = polaczenie_bazy()->query('SELECT kod, nazwa, kategoria FROM gosp_towary ORDER BY nazwa')->fetchAll(PDO::FETCH_ASSOC);
+            if (tabela_sql_dostepna('gosp_transakcje_rynku')) {
+                gosp_wymagaj('gosp_wydarzenia');
+                $losowe = gosp_wyd_losowe_lista(czas_teraz());
+            }
             odpowiedz([
                 'wydarzenia' => $lista,
+                'gosp_towary' => $towary,
+                'losowe' => $losowe,
                 'kanaly' => array_map(fn($k) => ['id' => $k['id'], 'nazwa' => $k['nazwa']], wczytaj('kanaly', kanaly_puste())['lista']),
                 'planety' => array_values(array_unique(array_merge(
                     array_column($kat['planety'], 'nazwa'),

@@ -5,6 +5,8 @@
 //                         kontrakty przychodzące i wychodzące, linie turystyczne z najbliższymi odjazdami;
 // • publiczne_towary    — lista towarów (do wyszukiwarki);
 // • publiczne_towar     — kto towar produkuje, kto go kupuje i za ile, kontrakty na ten towar;
+// • publiczne_towar_planety — jeden towar na jednej planecie: z czego składa się cena, kurs giełdy w ostatnim roku,
+//                         kontrakty, dostawy graczy dzień po dniu (suma, bez firm), receptury i ceny na innych planetach;
 // • publiczne_ranking   — planety według legalnego PKB;
 // • publiczne_linie     — linie turystyczne: trasy (ze współrzędnymi do rysowania) i najbliższe kursy.
 //
@@ -88,8 +90,10 @@ function publ_rynek(?string $planeta = null, ?string $towar = null): array
     $q = polaczenie_bazy()->prepare('SELECT * FROM publiczny_rynek' . ($war ? ' WHERE ' . implode(' AND ', $war) : '') . ' ORDER BY planeta, towar_nazwa');
     $q->execute($par);
     $w = [];
+    if ($planeta === null && tabela_sql_dostepna('gosp_transakcje_rynku')) { gosp_wymagaj('rynek'); rynek_wczytaj_mape(); } // regiony wszystkich planet jednym zapytaniem
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
         if (!publ_jawna((string) $r['planeta'])) continue;
+        $g = ttd_rynek_mnozniki((string) $r['planeta'], (string) $r['towar']); // wydarzenia i korekty MG, jak w ttd_rynek()
         // Rozwój planety od dostaw transportowców (api/ttd.php) powiększa produkcję i zużycie.
         $m = function_exists('ttd_rozwoj') ? 1 + ttd_rozwoj((string) $r['planeta']) : 1;
         $prod = round((float) $r['produkcja_t_doba'] * $m, 1);
@@ -97,10 +101,11 @@ function publ_rynek(?string $planeta = null, ?string $towar = null): array
         $cena = (float) $r['cena_kr_t'];
         // Cena dla kupca chodzi za kursem giełdy; PKB liczy się po cenie stałej, żeby nie skakało z notowaniami.
         $kurs = function_exists('gielda_mnoznik_towaru') ? gielda_mnoznik_towaru((string) $r['towar']) : 1.0;
-        $c = ttd_rynek_ceny((float) $r['cena_bazowa_kr_t'], (float) $r['cena_indeks'], (float) $r['produkcja_t_doba'], (float) $r['zuzycie_t_doba'], $kurs, ttd_premia_stoczni((string) $r['planeta'], (string) $r['towar']));
+        $c = ttd_rynek_ceny((float) $r['cena_bazowa_kr_t'], (float) $r['cena_indeks'], (float) $r['produkcja_t_doba'] * ($g['podaz'] ?? 1), (float) $r['zuzycie_t_doba'] * ($g['popyt'] ?? 1), $kurs * ($g['cena'] ?? 1), ttd_premia_stoczni((string) $r['planeta'], (string) $r['towar']));
         $w[] = ['planeta' => $r['planeta'], 'towar' => $r['towar'], 'towar_nazwa' => $r['towar_nazwa'], 'kategoria' => $r['kategoria'],
+            'jednostka' => towar_jednostka((string) $r['towar']),
             'produkcja_t_doba' => $prod, 'zuzycie_t_doba' => $zuz, 'cena_kr_t' => round($c['cena'], 2), 'marza_kr_t' => round($c['marza'], 3), 'glebia_t' => round($c['glebia'], 2),
-            'cena_indeks' => round($c['cena'] / max(1, (float) $r['cena_bazowa_kr_t']), 3), 'kurs_gieldy' => round($kurs, 3), 'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'],
+            'cena_cdex_kr_t' => round((float) $r['cena_bazowa_kr_t'] * $kurs, 2), // ceny bazowej nie wysyłamy: to wnętrze gry
             'szacunek' => $r['szczegolowosc'] === 'szacunek', 'wartosc_produkcji_doba' => round($prod * $cena),
             'wartosc_pkb_doba' => round(($prod + PUBL_PRZETWORSTWO * $zuz) * $cena)];
     }
@@ -168,9 +173,97 @@ function publ_linie(int $ileKursow = 3, ?string $planeta = null): array
     return $w;
 }
 
+// Rozładunki transportowców graczy dzień po dniu, ostatnie $dni dób świata: [dni temu => tony]. Tylko suma, bez firm.
+function publ_dostawy_dni(string $planeta, string $towar, int $dni): array
+{
+    $w = array_fill(0, $dni, 0.0);
+    try {
+        $teraz = czas_teraz();
+        $p = function_exists('ttd_kol_powrot') && ttd_kol_powrot();
+        $kod = $p ? 'COALESCE(k.towar, t.towar)' : 't.towar';
+        $cel = $p ? 'CASE WHEN k.powrot = 1 THEN t.planeta_a ELSE t.planeta_b END' : 't.planeta_b';
+        $q = polaczenie_bazy()->prepare("SELECT FLOOR((? - k.koniec_s) / 86400) AS dni_temu, SUM(k.ilosc_t) AS t FROM ttd_kursy k
+            JOIN ttd_trasy t ON t.id = k.trasa_id JOIN mapa_planety pb ON pb.id = {$cel}
+            WHERE pb.nazwa = ? AND {$kod} = ? AND k.koniec_s > ? AND k.koniec_s <= ? AND k.ilosc_t > 0 GROUP BY dni_temu");
+        $q->execute([$teraz, $planeta, $towar, $teraz - $dni * 86400, $teraz]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) if (isset($w[(int) $r['dni_temu']])) $w[(int) $r['dni_temu']] = round((float) $r['t'], 1);
+    } catch (Throwable $e) { /* baza bez transportu graczy */ }
+    return $w;
+}
+
+// Średnia cena towaru w galaktyce według kursu giełdy z ostatnich $dni dni: [[data, kr/t], …]; bez notowania pusto.
+function publ_kurs_historia(string $towar, float $baza, int $dni): array
+{
+    try {
+        if (!function_exists('gielda_towary_powiazane') || !gielda_towary_powiazane()) return [];
+        $t = czas_teraz();
+        $q = polaczenie_bazy()->prepare('SELECT k.data, k.kurs / i.cena_bazowa AS m FROM gosp_towary g JOIN instrumenty i ON i.symbol = g.gielda_symbol
+            JOIN kursy_dzienne k ON k.instrument_id = i.id WHERE g.kod = ? AND i.notowany = 1 AND i.cena_bazowa > 0 AND k.data BETWEEN ? AND ? ORDER BY k.data');
+        $q->execute([$towar, date('Y-m-d', $t - $dni * 86400), date('Y-m-d', $t)]);
+        // Widełki 0,5–2 jak w gielda_mnoznik_towaru().
+        return array_map(fn($r) => [(string) $r['data'], round($baza * max(0.5, min(2.0, (float) $r['m'])), 2)], $q->fetchAll(PDO::FETCH_ASSOC));
+    } catch (Throwable $e) { return []; }
+}
+
+// Receptury z towarem: 'z' — jak powstaje, 'do' — co się z niego robi. Ceny składników z tej planety, gdy są tu notowane.
+// Receptury, które trzeba najpierw opracować (technologia), nie są jawne. 'zrodlo' — typowy zakład, który towar wytwarza.
+function publ_receptury(string $towar, array $ceny): array
+{
+    $w = ['z' => [], 'do' => [], 'zrodlo' => null];
+    try {
+        $db = polaczenie_bazy();
+        $q = $db->prepare('SELECT DISTINCT r.kod, r.nazwa, r.wyrob, r.typowa_t_doba, t.nazwa AS wyrob_nazwa FROM gosp_receptury r JOIN gosp_towary t ON t.kod = r.wyrob
+            LEFT JOIN gosp_receptury_towary s ON s.receptura = r.kod AND s.rola = ? AND s.towar = ? WHERE r.technologia IS NULL AND (r.wyrob = ? OR s.towar IS NOT NULL) ORDER BY r.nazwa');
+        $q->execute(['we', $towar, $towar]);
+        $sklad = $db->prepare('SELECT s.towar, t.nazwa, s.na_tone FROM gosp_receptury_towary s JOIN gosp_towary t ON t.kod = s.towar WHERE s.receptura = ? AND s.rola = ? ORDER BY s.na_tone DESC');
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $sklad->execute([$r['kod'], 'we']);
+            $we = array_map(fn($s) => ['towar' => $s['towar'], 'nazwa' => $s['nazwa'], 'na_tone' => (float) $s['na_tone'], 'cena' => $ceny[$s['towar']] ?? null], $sklad->fetchAll(PDO::FETCH_ASSOC));
+            $w[$r['wyrob'] === $towar ? 'z' : 'do'][] = ['nazwa' => $r['nazwa'], 'wyrob' => $r['wyrob'], 'wyrob_nazwa' => $r['wyrob_nazwa'], 'cena' => $ceny[$r['wyrob']] ?? null, 'sklad' => $we];
+        }
+        $q = $db->prepare('SELECT p.nazwa, p.nazwa_obiektu, p.wydobycie, w.typowa_doba, p.personel, p.energia_mw FROM gosp_wylanianie w JOIN gosp_profile p ON p.kod = w.profil WHERE w.towar = ?');
+        $q->execute([$towar]);
+        if ($r = $q->fetch(PDO::FETCH_ASSOC)) $w['zrodlo'] = ['nazwa' => $r['nazwa_obiektu'], 'wydobycie' => (bool) $r['wydobycie'], 't_doba' => (float) $r['typowa_doba'], 'personel' => (int) $r['personel'], 'mw' => (float) $r['energia_mw']];
+    } catch (Throwable $e) { /* baza bez receptur (SQL 092) */ }
+    return $w;
+}
+
+function publ_towar_planety(string $p, string $towar): array
+{
+    $rynek = publ_rynek($p);
+    $tu = null;
+    foreach ($rynek as $r) if ($r['towar'] === $towar) $tu = $r;
+    if (!$tu) blad('Ten towar nie jest notowany na tej planecie.', 404);
+    $t = czas_teraz();
+    $g = ttd_rynek_mnozniki((string) $tu['planeta'], $towar, $t);
+    $gielda = $tu['cena_cdex_kr_t'];
+    $baza = $gielda / (function_exists('gielda_mnoznik_towaru') ? gielda_mnoznik_towaru($towar) : 1.0);
+    $poWyd = $gielda * ($g['cena'] ?? 1.0);
+    $dostawy = publ_dostawy($p)[$towar] ?? [];
+    $kontrakty = [];
+    if (tabela_sql_dostepna('publiczne_kontrakty')) {
+        $q = polaczenie_bazy()->prepare('SELECT * FROM publiczne_kontrakty WHERE towar = ? AND (LOWER(odbiorca_planeta) = LOWER(?) OR LOWER(producent) = LOWER(?)) ORDER BY t_doba DESC LIMIT 200');
+        $q->execute([$towar, $p, $p]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) if (publ_jawna((string) $r['odbiorca_planeta']) && publ_jawna((string) $r['producent'])) $kontrakty[] = publ_kontrakt($r);
+    }
+    $wydarzenia = [];
+    if (ja() && tabela_sql_dostepna('gosp_transakcje_rynku')) { // wydarzenia planety widzą zalogowani, jak w rynek_planeta
+        gosp_wymagaj('gosp_wydarzenia');
+        foreach (gosp_wyd_opis((string) $tu['planeta'], $t) as $x) {
+            $x['skutki'] = array_values(array_filter($x['skutki'], fn($s) => in_array($s['co'], ['cena', 'popyt', 'podaz'], true)
+                && ($s['towar'] === '' || $s['towar'] === $towar) && ($s['kategoria'] === '' || $s['kategoria'] === $tu['kategoria'])));
+            if ($x['skutki']) $wydarzenia[] = $x;
+        }
+    }
+    return ['tu' => $tu, 'pkb' => publ_pkb($rynek), 'wycena' => ['srednia' => round($poWyd, 2), 'miejsce' => round($tu['cena_kr_t'] - $poWyd, 2)],
+        'dostawy_24h' => ['npc' => $dostawy['npc'] ?? 0, 'gracze' => $dostawy['gracze'] ?? 0], 'dostawy_dni' => publ_dostawy_dni($p, $towar, 30), 'kurs' => publ_kurs_historia($towar, $baza, 368),
+        'kontrakty' => $kontrakty, 'kontrakty_czesc' => round(min(1.0, ttd_zaspokojenie()), 3), 'receptury' => publ_receptury($towar, array_column($rynek, 'cena_kr_t', 'towar')), 'wydarzenia' => $wydarzenia,
+        'planety' => array_map(fn($r) => ['planeta' => $r['planeta'], 'prod' => $r['produkcja_t_doba'], 'zuz' => $r['zuzycie_t_doba'], 'cena' => $r['cena_kr_t']], publ_rynek(null, $towar)), 'czas' => $t];
+}
+
 function obsluz_publiczne(string $akcja, bool $post): void
 {
-    $akcje = ['publiczne_planeta', 'publiczne_towary', 'publiczne_towar', 'publiczne_ranking', 'publiczne_linie'];
+    $akcje = ['publiczne_planeta', 'publiczne_towary', 'publiczne_towar', 'publiczne_towar_planety', 'publiczne_ranking', 'publiczne_linie'];
     if (!in_array($akcja, $akcje, true)) return;
     if ($post) blad('Zła metoda.', 405);
     $db = polaczenie_bazy();
@@ -214,8 +307,8 @@ function obsluz_publiczne(string $akcja, bool $post): void
                 } catch (Throwable $e) {
                     $q = $db->query('SELECT kod, nazwa, kategoria, cena_bazowa_kr_t FROM gosp_towary ORDER BY kategoria, nazwa');
                 }
-                odpowiedz(['towary' => array_map(fn($r) => ['kod' => $r['kod'], 'nazwa' => $r['nazwa'], 'kategoria' => $r['kategoria'],
-                    'cena_bazowa_kr_t' => (float) $r['cena_bazowa_kr_t'], 'unikat' => !empty($r['unikat']),
+                odpowiedz(['towary' => array_map(fn($r) => ['kod' => $r['kod'], 'nazwa' => $r['nazwa'], 'kategoria' => $r['kategoria'], 'jednostka' => towar_jednostka((string) $r['kod']),
+                    'cena_cdex_kr_t' => round((float) $r['cena_bazowa_kr_t'] * (function_exists('gielda_mnoznik_towaru') ? gielda_mnoznik_towaru((string) $r['kod']) : 1.0), 2), 'unikat' => !empty($r['unikat']),
                     'ladunek_max_t' => isset($r['ladunek_max_t']) ? (float) $r['ladunek_max_t'] : null,
                     'kapitan_min_ranga' => (int) ($r['kapitan_min_ranga'] ?? 0), 'warunki' => (string) ($r['warunki_transportu'] ?? '')],
                     $q->fetchAll(PDO::FETCH_ASSOC))]);
@@ -237,6 +330,11 @@ function obsluz_publiczne(string $akcja, bool $post): void
                     }
                 }
                 odpowiedz(['towar' => $t, 'producenci' => $producenci, 'odbiorcy' => $odbiorcy, 'kontrakty' => $kontrakty]);
+
+            case 'publiczne_towar_planety':
+                $t = trim((string) ($_GET['towar'] ?? ''));
+                if ($t === '' || strlen($t) > 40) blad('Podaj towar.');
+                odpowiedz(publ_towar_planety(publ_planeta_param(), $t));
 
             case 'publiczne_ranking':
                 $pkb = [];

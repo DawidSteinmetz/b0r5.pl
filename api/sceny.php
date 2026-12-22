@@ -793,7 +793,7 @@ function obsluz_sceny(string $akcja, bool $post): void
             // Patrol floty trwa także bez otwartej mapy (api/patrol.php).
             if (function_exists('patrol_tik') && swiat_pora('patrol')) patrol_tik();
             // Transport (OPEN TTD): kurs rozliczony zaraz po rozładunku, także gdy nikt nie ma otwartej mapy.
-            if (function_exists('ttd_rozlicz_jesli_trzeba')) { try { ttd_rozlicz_jesli_trzeba(); } catch (Throwable $e) {} }
+            try { ttd_rozlicz_z_odczytu(); } catch (Throwable $e) {} // najwyżej raz na kilka sekund (api/index.php)
             $liczniki = null;
             try { $liczniki = liczniki_postaci($u['id']); } catch (Throwable $e) {}
             $scena = scena_z_wygladem(scena_efektywna($u['id']));

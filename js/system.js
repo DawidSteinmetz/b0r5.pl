@@ -1295,8 +1295,8 @@ function rysujIkony(siatka) {
       zapiszPulpit(); rysujIkony(siatka);
     } }, dolne.includes(a.id) ? '↑' : '↓') : null);
   siatka.prepend(...zwykleWidoczne.map(utworzIkone));
-  // Portal publiczny: „Zaloguj się” jako jedna z ikon (ostatnia).
-  if (stan.gosc) dockDolny.before(h('button.ikona-aplikacji.ikona-app.ikona-logowania', { onclick: () => ekranBlokady() }, ikona(IKONA_LOGOWANIA), h('span', 'Zaloguj się')));
+  // Portal publiczny: „Zaloguj się” jako pierwsza ikona od lewej.
+  if (stan.gosc) siatka.prepend(h('button.ikona-aplikacji.ikona-app.ikona-logowania', { onclick: () => ekranBlokady() }, ikona(IKONA_LOGOWANIA), h('span', 'Zaloguj się')));
   if (dolneWidoczne.length) dockDolny.append(...dolneWidoczne.map(utworzIkone));
   const zdjeteKafelki = ukryteKafelki.map((id) => [id, NAZWY_KAFELKOW_PULPITU[id] || (id.startsWith('naprawa-') ? `Naprawa · ${id.slice(8)}` : id)]);
   if (edycjaPulpitu && (zdjete.length || zdjeteKafelki.length)) {

@@ -1586,16 +1586,9 @@ function ustawJasnosc(v) {
 ustawJasnosc(pamiec.czytaj('jasnosc', 100));
 
 // Tryb offline dla tabletów (pliki systemu w pamięci urządzenia).
-// Nowa wersja (podbite WERSJA w sw.js) przejmuje stronę od razu; strona przeładowuje się wtedy raz, żeby wczytać
-// nowe pliki — bez tego telefon zostawał na starym systemie aż do ręcznego czyszczenia danych witryny.
+// Nowa wersja (podbite WERSJA w sw.js) przejmuje stronę po cichu, bez przeładowania: sw.js i tak bierze pliki najpierw
+// z sieci, więc strona ma już nowe. Przeładowanie w tym miejscu puszczało ekran rozruchu drugi raz po każdej aktualizacji.
 if ('serviceWorker' in navigator) {
-  const bylKontroler = !!navigator.serviceWorker.controller;
-  let przeladowano = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!bylKontroler || przeladowano) return;
-    przeladowano = true;
-    location.reload();
-  });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update?.()).catch(() => {});
 }
 

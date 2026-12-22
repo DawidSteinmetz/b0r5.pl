@@ -125,9 +125,10 @@ function ladunekNaPokladzie(tr, p) {
 
 export function utworzTTD(m) {
   const gosc = !!m.ctx.gosc;
-  // Telefon (zalogowany): wykresy PKB, podgląd firmy i okno statku bez poleceń — trasy, stocznia i reszta na komputerze.
+  // Telefon (zalogowany): wykresy PKB, podgląd firmy i okno statku, w nim zmiana trasy; nowe trasy, stocznia i reszta na komputerze.
   const telefonGracza = !!m.telefon && !gosc;
   const moznaZmieniac = !gosc && !telefonGracza;
+  const moznaZmienicTrase = !gosc; // istniejąca trasa: także na telefonie
   let pkb = new Map();          // klucz planety → { planeta, doba_kr, kategorie }
   let maksPkb = 1;
   let kolejnoscKategorii = [];
@@ -732,7 +733,7 @@ export function utworzTTD(m) {
           pokazWynik(nr, { ilosc: n.ilosc_t, tryb: n.tryb, oplata: n.oplata_kr_t, wlasny: n.z_zakladu }, ceny || cenyBazowe(await rynek(X), await rynek(Y), n.towar, n.ilosc_t), !ceny);
         }
       });
-      if (!t.powrot && zmiany) {
+      if (!t.powrot && moznaZmienicTrase) {
         // Pusty powrót: podpowiedź najlepszego towaru w drugą stronę.
         const dodaj = h('button.przycisk.maly', { type: 'button', onclick: () => edytuj(t, true) }, '+ Dodaj ładunek powrotny');
         const rada = h('div.slaby');
@@ -773,7 +774,7 @@ export function utworzTTD(m) {
       t && zmiany && !aktywna ? h('button.przycisk.maly', { type: 'button', onclick: () => polecenie('ttd_trasa_status', { id: t.id, status: 'aktywna' }) }, 'Uruchom trasę') : null,
       !t && zmiany ? h('button.przycisk.maly', { type: 'button', onclick: () => otworzProjekt({ statek: `${fid}|${sid}`, a: s.planeta || '' }) }, '+ Zaplanuj trasę') : null,
       praca,
-      t && zmiany ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => edytuj(t) }, t.nastepna ? 'Popraw nową trasę' : 'Zmień trasę') : null,
+      t && moznaZmienicTrase ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => edytuj(t) }, t.nastepna ? 'Popraw nową trasę' : 'Zmień trasę') : null,
       t ? h('button.przycisk.maly.drugi', { type: 'button', onclick: () => { zamknijOkno(); if (waskiPanel()) zamknijPanel(); m.pokazOdcinek(t.ax, t.ay, t.bx, t.by); } }, 'Pokaż na mapie') : null,
       t && zmiany ? h('button.przycisk.maly.zly', { type: 'button', onclick: () => usunTrase(t) }, 'Usuń trasę') : null,
       zmiany && !aktywna && s.najem ? h('button.przycisk.maly.zly', { type: 'button', onclick: () => koniecNajmu(fid, s.najem, kap?.imie || 'kapitan').catch(bladOkna) }, 'Zakończ umowę') : null,
@@ -813,7 +814,7 @@ export function utworzTTD(m) {
         h('div', h('h2', s.nazwa), h('span.slaby', [st?.klasa, f.nazwa].filter(Boolean).join(' · '))), pigulka, przyciskZamknij()),
       h('div', { 'data-ttd-blad': '1' }),
       t?.nastepna ? h('div.mapa-ttd-alert.zwykly', h('div', `Zmiana trasy: ${koniecPracy(t)} statek poleci na ${t.nastepna.a} i zacznie trasę ${t.nastepna.a} ${t.nastepna.powrot ? '⇄' : '→'} ${t.nastepna.b}.`),
-        zmiany ? h('button.przycisk.maly.drugi', { type: 'button', style: 'margin-top:8px', onclick: () => polecenie('ttd_trasa_zatrzymaj', { id: t.id, po: '' }) }, 'Zostań na starej trasie') : null) : null,
+        moznaZmienicTrase ? h('button.przycisk.maly.drugi', { type: 'button', style: 'margin-top:8px', onclick: () => polecenie('ttd_trasa_zatrzymaj', { id: t.id, po: '' }) }, 'Zostań na starej trasie') : null) : null,
       napadEl.el,
       t?.komunikat ? h('div.mapa-ttd-alert' + (t.komunikat === problem(t) ? '' : '.zwykly'), t.komunikat) : null,
       teraz, kafle,
@@ -829,11 +830,13 @@ export function utworzTTD(m) {
   // ---------- projektant trasy (w tym samym oknie): planety, statek, karty „Tam” i „Powrót”, podsumowanie ----------
   function pustaNoga() { return { towar: '', ilosc: 0, tryb: 'handel', oplata: 0, wlasny: false }; }
   async function otworzProjekt(p) {
-    if (!moznaZmieniac) return;
+    if (!(p.id ? moznaZmienicTrase : moznaZmieniac)) return;
     oknoStatek = null; czekaNa = null;
     projekt = { id: 0, a: '', b: '', statek: '', status: 'szkic', tam: pustaNoga(), powrot: null, ...p };
     m.schowajInne?.(panel);
-    rysujProjekt();
+    if (telefonGracza) pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', 'Trasa'), przyciskZamknij()), h('p.slaby', 'Wczytywanie rynków…')); // wolna sieć: od razu widać, że się otwiera
+    const pr = projekt;
+    rysujProjekt().then(() => { if (projekt === pr) okno.scrollTop = 0; });
     m.odswiez();
   }
 
@@ -1112,6 +1115,7 @@ export function utworzTTD(m) {
         wczytajPkb();
         otworzStatek(firmaId, statekId);
         przerysuj();
+        okno.scrollTop = 0;
       } catch (e) { przycisk.disabled = false; bladOkna(e); }
     };
     const dziala = pr.status === 'aktywna';
@@ -1133,7 +1137,7 @@ export function utworzTTD(m) {
       h('div.mapa-ttd-akcje',
         h('button.przycisk.maly', { type: 'button', disabled: !gotowe || !!zajety, onclick: (e) => zapisz('aktywna', e.currentTarget) }, poKursie ? 'Zmień po tym kursie' : dziala ? 'Zapisz zmiany' : 'Zapisz i uruchom'),
         dziala ? null : h('button.przycisk.maly.drugi', { type: 'button', disabled: !gotowe, onclick: (e) => zapisz(pr.status, e.currentTarget) }, pr.id ? 'Zapisz bez uruchamiania' : 'Zapisz szkic'),
-        h('span.slaby.maly-tekst', 'Ceny z dzisiejszych notowań.')));
+        h('span.slaby.maly-tekst.mapa-ttd-notowania', 'Ceny z dzisiejszych notowań.')));
     licz();
   }
 
@@ -1745,7 +1749,7 @@ export function utworzTTD(m) {
         h('div.slaby.maly-tekst', `Kredyt ${krKrotko(f.kredyt)} · ${w.kursy_tydzien || 0} kursów w 7 dni · wynik kursów bez kosztów stałych`),
         statki));
     }
-    tresc.append(h('p.slaby.maly-tekst', `Stan na ${czasGry(d.teraz)}. Zmiany wprowadzisz na dużym ekranie.`));
+    tresc.append(h('p.slaby.maly-tekst', `Stan na ${czasGry(d.teraz)}. Trasę zmienisz w oknie statku, resztę na dużym ekranie.`));
   }
 
   // ---------- finanse firmy (jak okno finansów w OpenTTD): wykres okresów, kafelki, tabela, wyniki tras ----------
@@ -1908,7 +1912,8 @@ export function utworzTTD(m) {
   // Klik w planetę na mapie: w trybie wyboru ustawia początek albo cel trasy (zamiast otwierać kartę).
   function klikPlanety(p) {
     if (wyborPlanety && p) { const zuzyty = wyborPlanety(p); m.odswiez(); if (zuzyty) return true; }
-    if (!projekt || !czekaNa || !p) return false;
+    if (!projekt || !czekaNa) return false;
+    if (!p) return true; // chybione dotknięcie: dalej czeka na planetę, nie otwiera karty punktu
     ustawPlanete(czekaNa, p.nazwa);
     czekaNa = null;
     rysujProjekt();

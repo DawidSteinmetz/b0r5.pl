@@ -1698,7 +1698,8 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-rady button { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--promien); background: rgba(255, 255, 255, 0.04); color: var(--tekst); font: inherit; text-align: left; cursor: pointer; }
 .mapa-ttd-rady button:hover, .mapa-ttd-rady button.wl { border-color: var(--akcent); }
 .mapa-ttd-rady b { color: var(--ok); font-weight: normal; white-space: nowrap; }
-/* Wybór planety na mapie: okno zwinięte do paska u góry. */
+/* Wybór planety na mapie: okno zwinięte do paska u góry. Na wąskim ekranie panel firmy chowa się na ten czas, żeby odsłonić mapę. */
+@media (max-width: 760px) { .widok-mapa:has(> .mapa-ttd-okno.wybor:not([hidden])) > .mapa-ttd-panel { display: none; } }
 .mapa-ttd-okno.wybor { display: flex; align-items: center; gap: 12px; top: 70px; transform: translateX(-50%); width: min(480px, calc(100% - 24px)); padding: 10px 14px; border-color: #ffd166; }
 .mapa-ttd-okno.wybor > * { margin: 0; }
 /* Komputer: mapa w czterech kolumnach szerokości telefonu. Lewy panel i karta planety po jednej, okno na środku dwie połączone.
@@ -1725,6 +1726,14 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
   .mapa-ttd-okno-glowa:has(> .mapa-ttd-pigulka)::after { content: ''; flex: 0 0 100%; }
   .mapa-ttd-okno-glowa > .mapa-ttd-pigulka { order: 1; }
   .mapa-ttd-okno-glowa h2 { font-size: 17px; }
+  /* Przyciski na dole okna w równych kolumnach; w projektancie trasy pola i wybory na palec. */
+  .mapa-ttd-okno > .mapa-ttd-akcje { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .mapa-ttd-okno > .mapa-ttd-akcje .przycisk { width: 100%; margin: 0; min-height: 44px; padding: 4px 8px; }
+  .mapa-ttd-okno > .mapa-ttd-akcje > .mapa-ttd-notowania { display: none; }
+  .mapa-ttd-okno select, .mapa-ttd-okno input:not([type="checkbox"]) { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: iPhone nie przybliża strony przy pisaniu */
+  .mapa-ttd-pole-planety .przycisk { flex: none; margin: 0; min-height: 44px; }
+  .mapa-ttd-okno .mapa-ttd-rady button { min-height: 44px; align-items: center; }
+  .mapa-ttd-okno .mapa-ttd-kierunek .mapa-ttd-chip { flex: 1 1 auto; justify-content: center; min-height: 40px; font-size: 13px; }
 }
 button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 @media (max-width: 620px) {

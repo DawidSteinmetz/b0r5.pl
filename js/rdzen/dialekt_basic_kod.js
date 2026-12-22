@@ -5628,7 +5628,7 @@ export const KOD_SZABLONY = [
 ["Izba rozliczeniowa nie zaksięgowała kursów: {0}","The clearing house did not book the runs: {0}"],
 ["Rejestr zakładów jest niepełny (kod {0}).","The plant registry is incomplete (code {0})."],
 ["Rejestr zakładów nie odpowiada: {0}","The plant registry is not responding: {0}"],
-["Stan na {0}. Zmiany wprowadzisz na dużym ekranie.","As of {0}. Make changes on a large screen."],
+["Stan na {0}. Trasę zmienisz w oknie statku, resztę na dużym ekranie.","As of {0}. Change the route in the ship window, everything else on a large screen."],
 ["Zamówiono: {0}. Stocznia {1} skończy za ok. {2} dni. Metal dowieziony na {3} przyspieszy budowę.","Ordered: {0}. The {1} shipyard will finish in about {2} days. Metal delivered to {3} will speed up construction."],
 ["Zatrudnieni · {0}","Employed · {0}"],
 ["Zwolnić kapitana {0}? Zejdzie ze statku w najbliższym porcie, a od następnego kursu poprowadzi go kapitan z przydziału.","Dismiss captain {0}? They will leave the ship at the nearest port, and an assigned captain will fly it from the next run."],

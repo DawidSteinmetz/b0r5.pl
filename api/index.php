@@ -310,7 +310,8 @@ function wejscie(): array
 
 function pole(string $nazwa, int $max = 2000): string
 {
-    $v = trim((string) (wejscie()[$nazwa] ?? ''));
+    $v = wejscie()[$nazwa] ?? '';
+    $v = is_scalar($v) ? trim((string) $v) : ''; // lista albo obiekt zamiast tekstu: jak puste pole
     return mb_substr($v, 0, $max);
 }
 

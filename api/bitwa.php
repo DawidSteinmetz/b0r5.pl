@@ -1274,6 +1274,9 @@ function obsluz_bitwa(string $akcja, bool $post): void
         case 'bitwa_utworz':
             $silnik();
             if (!$post) blad('Zła metoda.', 405);
+            $q = polaczenie_bazy()->prepare('SELECT 1 FROM bitwy_scenariusze WHERE kod = ?');
+            $q->execute([is_string($w['scenariusz'] ?? null) ? $w['scenariusz'] : '']);
+            if (!$q->fetchColumn()) blad('Nie ma takiego scenariusza symulacji.', 404);
             $id = bitwa_utworz($u, (string) ($w['scenariusz'] ?? ''), isset($w['obiekt_id']) ? (int) $w['obiekt_id'] : null);
             odpowiedz(['id' => $id]);
         case 'bitwa_start':

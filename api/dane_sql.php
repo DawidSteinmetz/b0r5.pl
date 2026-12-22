@@ -569,6 +569,17 @@ function wczytaj(string $nazwa, $domyslne = [])
     return $v ?? $domyslne;
 }
 
+// Blokada dokumentu. Najpierw SELECT … FOR UPDATE: INSERT IGNORE na istniejącym wierszu bierze blokadę wspólną i dwa
+// jednoczesne zapisy zakleszczały się przy jej podnoszeniu (gracz dostawał błąd 500). Wiersz powstaje tylko raz.
+function dsql_zablokuj(PDO $db, string $nazwa): void
+{
+    $q = $db->prepare('SELECT nazwa FROM dane_blokady WHERE nazwa = ? FOR UPDATE');
+    $q->execute([$nazwa]);
+    if ($q->fetchColumn() !== false) return;
+    $db->prepare('INSERT IGNORE INTO dane_blokady (nazwa) VALUES (?)')->execute([$nazwa]);
+    $q->execute([$nazwa]);
+}
+
 // Odczyt-zmiana-zapis w transakcji z blokadą dokumentu, żeby zapisy się nie nadpisały.
 function zmien(string $nazwa, callable $fn, $domyslne = [])
 {
@@ -576,10 +587,19 @@ function zmien(string $nazwa, callable $fn, $domyslne = [])
     // Zapis wewnątrz innego zapisu na tym samym połączeniu (np. bank w trakcie zmiany firm) dołącza do
     // zewnętrznej transakcji — PDO nie pozwala otworzyć drugiej. Zatwierdza i wycofuje ten zewnętrzny.
     $zagniezdzony = $db->inTransaction();
-    if (!$zagniezdzony) $db->beginTransaction();
+    // Zakleszczenie (1213) albo za długie czekanie na blokadę (1205), zanim $fn cokolwiek policzy: jeszcze raz od początku.
+    for ($proba = 1; ; $proba++) {
+        if (!$zagniezdzony) $db->beginTransaction();
+        try {
+            dsql_zablokuj($db, $nazwa);
+            break;
+        } catch (Throwable $e) {
+            if (!$zagniezdzony && $db->inTransaction()) $db->rollBack();
+            if (!$zagniezdzony && $proba < 3 && $e instanceof PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1213, 1205], true)) continue;
+            throw $e;
+        }
+    }
     try {
-        $db->prepare('INSERT IGNORE INTO dane_blokady (nazwa) VALUES (?)')->execute([$nazwa]);
-        $db->prepare('SELECT nazwa FROM dane_blokady WHERE nazwa = ? FOR UPDATE')->execute([$nazwa]);
         $stare = dsql_wczytaj($db, $nazwa) ?? dsql_przenies_json($db, $nazwa);
         $dane = $stare ?? $domyslne;
         $wynik = $fn($dane);

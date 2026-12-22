@@ -644,7 +644,7 @@ setInterval(rysujKafleLotu, 500);
 // Aparat: przycisk „Zdjęcie” na pulpicie, gdy słońce układu jest w kadrze (wyczyn Fotograf gwiazd).
 const IKONA_APARATU = '<rect x="8" y="16" width="32" height="22" rx="3"/><circle cx="24" cy="27" r="6"/><path d="M18 16l3-5h6l3 5"/>';
 function komunikatPulpitu(tekst, ms = 6000, klasa = '') {
-  const el = h(`div.pulpit-komunikat${klasa}`, tekst);
+  const el = h(`div.pulpit-komunikat${klasa}`, { title: 'Zamknij', onclick: () => el.remove() }, tekst);
   document.getElementById('pulpit')?.append(el);
   setTimeout(() => el.remove(), ms);
 }
@@ -1063,7 +1063,7 @@ function ekranPubliczny() {
         h('div.pulpit-data.swiat-znacznik', { 'data-swiat': '' }, opisSwiata()),
         h('div.pulpit-miejsce', 'Dostęp publiczny · HOLOLINK')),
       h('div.pulpit-ktos')),
-    siatka = h('div.siatka-aplikacji.pulpit-gosc', h('div.ikony-dolne')),
+    siatka = h('div.siatka-aplikacji.pulpit-gosc', h('div.siatka-kafle'), h('div.ikony-dolne')),
   );
   rysujIkony(siatka);
   odswiezZegar();
@@ -1313,7 +1313,7 @@ function rysujIkony(siatka) {
   siatka.classList.toggle('edycja', edycjaPulpitu);
   siatka.querySelectorAll('.ikona-app, .kafel-dodaj').forEach((e) => e.remove());
   if (!siatka.querySelector('.ikony-dolne')) siatka.append(h('div.ikony-dolne'));
-  const dockDolny = siatka.querySelector('.ikony-dolne');
+  const dockDolny = siatka.querySelector('.ikony-dolne'), kafle = siatka.querySelector('.siatka-kafle');
   const utworzIkone = (a) => h(`button.ikona-aplikacji.ikona-app${dolne.includes(a.id) ? '.na-dole' : ''}`, { onclick: () => (edycjaPulpitu ? null : otworz(a.id)) },
     ikona(a.ikona), h('span', a.nazwa),
     edycjaPulpitu ? h('span.ikona-usun', { title: 'Zdejmij z pulpitu', onclick: (e) => {
@@ -1324,9 +1324,9 @@ function rysujIkony(siatka) {
       dolne = dolne.includes(a.id) ? dolne.filter((id) => id !== a.id) : [...dolne, a.id];
       zapiszPulpit(); rysujIkony(siatka);
     } }, dolne.includes(a.id) ? '↑' : '↓') : null);
-  siatka.prepend(...zwykleWidoczne.map(utworzIkone));
+  kafle.prepend(...zwykleWidoczne.map(utworzIkone));
   // Portal publiczny: „Zaloguj się” jako pierwsza ikona od lewej.
-  if (stan.gosc) siatka.prepend(h('button.ikona-aplikacji.ikona-app.ikona-logowania', { onclick: () => ekranBlokady() }, ikona(IKONA_LOGOWANIA), h('span', 'Zaloguj się')));
+  if (stan.gosc) kafle.prepend(h('button.ikona-aplikacji.ikona-app.ikona-logowania', { onclick: () => ekranBlokady() }, ikona(IKONA_LOGOWANIA), h('span', 'Zaloguj się')));
   if (dolneWidoczne.length) dockDolny.append(...dolneWidoczne.map(utworzIkone));
   const zdjeteKafelki = ukryteKafelki.map((id) => [id, NAZWY_KAFELKOW_PULPITU[id] || (id.startsWith('naprawa-') ? `Naprawa · ${id.slice(8)}` : id)]);
   if (edycjaPulpitu && (zdjete.length || zdjeteKafelki.length)) {
@@ -1337,7 +1337,7 @@ function rysujIkony(siatka) {
       zdjeteKafelki.map(([id, nazwa]) => h('button.przycisk.maly.drugi', { onclick: () => {
         ukryteKafelki = ukryteKafelki.filter((x) => x !== id); zapiszPulpit(); rysujIkony(siatka); rysujLiczniki();
       } }, '＋', nazwa)));
-    siatka.append(h('div.ikona-aplikacji.kafel-dodaj',
+    kafle.append(h('div.ikona-aplikacji.kafel-dodaj',
       h('button.dodaj-plus', { onclick: () => { lista.hidden = !lista.hidden; } }, h('b', '+'), h('span', 'Dodaj')), lista));
   }
   rozmiescKafelkiPulpitu(siatka);
@@ -1349,7 +1349,7 @@ function rozmiescKafelkiPulpitu(siatka = document.querySelector('.siatka-aplikac
   if (!dockDolny) return;
   for (const kafel of siatka.querySelectorAll('[data-pulpit-kafel]')) {
     const id = kafel.dataset.pulpitKafel;
-    (dolne.includes(id) ? dockDolny : siatka).append(kafel);
+    (dolne.includes(id) ? dockDolny : siatka.querySelector('.siatka-kafle')).append(kafel);
     kafel.querySelector(':scope > .przypnij-dol')?.remove();
     kafel.querySelector(':scope > .ukryj-kafel')?.remove();
     if (ukryteKafelki.includes(id)) { kafel.hidden = true; continue; }
@@ -1405,13 +1405,13 @@ function ekranPulpitu() {
         u.ranga ? h('div', u.ranga) : null)),
     szybkieAkcje,
     // Liczniki pokładowe i aparat to kafelki w tej samej siatce co aplikacje (nie nachodzą na ikony).
-    siatka = h('div.siatka-aplikacji',
+    siatka = h('div.siatka-aplikacji', h('div.siatka-kafle',
       h('div.ikona-aplikacji.kafel-odliczanie', { 'data-odliczanie': '', 'data-pulpit-kafel': 'odliczanie', hidden: !liczniki?.odliczanie }),
       h('div.kafle-napraw', { 'data-naprawy': '' }),
       h('div.ikona-aplikacji.kafel-liczniki', { 'data-liczniki': '', 'data-pulpit-kafel': 'status', hidden: !liczniki }),
       ...kafleLotu(),
       h('button.ikona-aplikacji.kafel-aparat', { 'data-aparat': '', 'data-pulpit-kafel': 'aparat', hidden: true, onclick: zrobZdjecie, title: 'Zdjęcie słońca' }, ikona(IKONA_APARATU), h('span', 'Zdjęcie')),
-      h('button.ikona-aplikacji.kafel-kartridz', { 'data-kartridz': '', 'data-pulpit-kafel': 'kartridz', hidden: true, onclick: () => instalujKartridz(siatka), title: 'Nowy kartridż: moduł nasłuchu' }, ikona(IKONA_KARTRIDZA), h('span', 'Kartridż'))),
+      h('button.ikona-aplikacji.kafel-kartridz', { 'data-kartridz': '', 'data-pulpit-kafel': 'kartridz', hidden: true, onclick: () => instalujKartridz(siatka), title: 'Nowy kartridż: moduł nasłuchu' }, ikona(IKONA_KARTRIDZA), h('span', 'Kartridż')))),
   );
   if (przewodnik) pokazPrzewodnik();
   else wczytajPrzewodnik().then(() => { if (document.querySelector('.siatka-aplikacji')) pokazPrzewodnik(); });

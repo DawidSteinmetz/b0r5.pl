@@ -647,6 +647,9 @@ przed opisem bilansu mocy wyżej.
 - Nowy odczyt wchodzi łagodnie przez 1,2 s (`lagodz`, js/rdzen/orbity.js), bez przeskoku kursu, prędkości i miejsca.
 - Lampki na ekranach nie zmieniają się skokiem: po odcięciu mocy wygasają jedna po drugiej (ok. 3 s), po podaniu zapalają się
   kolejno (ok. 1,5 s); słupek silnika opada od góry i rośnie od dołu. To tylko obraz — moc w silniku zmienia się od razu.
+- L4 w symulacji (bez układu gwiezdnego): ekran pokazuje pole walki — okręty do wyboru na cel, klucze, własny punkt. Kurs na cel
+  działa jak w locie. Autopilot prowadzi z pulpitu rozkazami steru (obrót w miejscu, pełny ciąg, hamowanie 10 000 km przed
+  okrętem albo w punkcie), więc wymaga otwartego pulpitu; inny rozkaz steru albo suwak skrętu go wyłącza.
 - Element pulpitu wymienia się tylko, gdy zmienił się jego wygląd (`odcisk`); tłumaczenie na Basic się nie liczy.
 - Gdy ciąg jest otwarty, a okręt stoi (pustka między układami, blokada grawitacyjna, brak mocy), pulpit pisze dlaczego (`lot.stoi`).
 

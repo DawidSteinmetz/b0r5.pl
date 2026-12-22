@@ -53,7 +53,10 @@ j.galaktyka = { x: 0, y: 0, planeta: 'Coruscant', moc: 0.82, naped: 100, paliwo:
 s.galaktyka_planety = [['Coruscant', 0, 0], ['Kuat', 180, -90], ['Corellia', 420, 310], ['Fondor', 260, 520], ['Alderaan', -380, 120], ['Naboo', 1500, 2600],
   ['Tatooine', 4200, 3100], ['Hoth', -2600, 3900], ['Endor', 3300, -2900], ['Kashyyyk', 900, 1100], ['Eriadu', 2600, 1900], ['Yavin', -3900, -1400],
   ['Mandalore', 700, -450], ['Ryloth', 3600, 2200]].map(([nazwa, x, y]) => ({ nazwa, x, y }));
+// ?bitwa=1 (razem z walka=1) — symulacja: bez układu, bez prawdziwego lotu; window.podglad do prób
+if (new URLSearchParams(location.search).get('bitwa')) { s.realny = false; delete s.uklad; delete s.galaktyka_planety; delete j.galaktyka; j.v = 0; j.v_cel = 0; j.kurs_cel = null; }
 const st = nowyStanKonsol();
+window.podglad = { s, j, st, rysuj: () => rysuj() };
 let id = new URLSearchParams(location.search).get('p') || 'L1';
 const log = (t) => { const d = document.createElement('div'); d.textContent = t; document.getElementById('log').prepend(d); };
 const akcje = {
@@ -64,7 +67,7 @@ const akcje = {
     // jak serwer: pod autopilotem konsola silników — tylko awaryjny stop, wzmocnienia i synchronizacje
     if (j.autopilot && d.pulpit === 'Silniki' && !(d.kod === 'awaryjny_stop' || d.kod === 'wzmocnij' || /^sync_/.test(d.nastawa || '')))
       return log('odmowa: Autopilot prowadzi okręt — konsola silników: tylko AWARYJNY STOP, wzmocnienia i synchronizacje.');
-    if (d.kod === 'awaryjny_stop') { delete j.autopilot; s.uklad.autopilot = null; j.v_cel = 0; j.kurs_cel = null;
+    if (d.kod === 'awaryjny_stop') { delete j.autopilot; if (s.uklad) s.uklad.autopilot = null; j.v_cel = 0; j.kurs_cel = null;
       for (const k of ['sil_max_l', 'sil_max_p', 'sil_srodek', 'man_skret_l', 'man_skret_p']) j.nastawy[k] = 0; }
     if (d.kod === 'nastawa') { j.nastawy[d.nastawa] = d.wartosc; if (/^(sil|trym|man_skret)_/.test(d.nastawa)) delete j.autopilot; }
     if (d.nastawa === 'alarm') for (const k of ['alarm_mysl', 'moc_przedni', 'moc_przedni_1', 'moc_przedni_2', 'moc_zapas', 'uzbr_max']) j.nastawy[k] = d.wartosc;
@@ -73,10 +76,10 @@ const akcje = {
     if (d.nastawa?.startsWith('rozdz_')) { const f = ['os', 'bron', 'sil'], suma = Math.max(1, f.reduce((a, k) => a + j.nastawy['rozdz_' + k], 0));
       for (const k of f) j.zasil['budzet_' + k] = 0.9 * 80 * j.nastawy['rozdz_' + k] / suma; }
     if (d.kod === 'przestrojenie_reczne') { const g = j.generatory.find((x) => x.id === d.generator_id); if (g) g.hz_zadane = g.hz_osiagane = d.hz; }
-    if (d.kod === 'ster') { if (d.v != null) j.v_cel = d.v; if (d.kurs != null) j.kurs_cel = d.kurs; delete j.autopilot; s.uklad.autopilot = null; }
+    if (d.kod === 'ster') { if (d.v != null) j.v_cel = d.v; if (d.kurs != null) j.kurs_cel = d.kurs; delete j.autopilot; if (s.uklad) s.uklad.autopilot = null; }
     if (d.kod === 'autopilot') { const p = s.uklad.planety.find((x) => x.id === d.planeta_id), k = p ? p.k : [d.kx - tu[0], d.ky - tu[1]];
       j.autopilot = { cel: p ? p.nazwa : 'punkt układu', km: Math.round(Math.hypot(...k)) }; s.uklad.autopilot = { planeta_id: p?.id ?? null, trasa: [[0, 0], k] }; }
-    if (d.kod === 'autopilot_stop') { delete j.autopilot; s.uklad.autopilot = null; j.v_cel = 0; }
+    if (d.kod === 'autopilot_stop') { delete j.autopilot; if (s.uklad) s.uklad.autopilot = null; j.v_cel = 0; }
     if (d.kod === 'auto') { const g = j.generatory.find((x) => x.id === d.generator_id); if (g) g.auto = true; }
     if (d.kod === 'wzmocnij') j.wzmocnienia[d.cel] = { stan: 'dziala', za_s: 12 };
     if (d.kod === 'wyrownaj') j.cieplo = Math.max(0, j.cieplo - 10);

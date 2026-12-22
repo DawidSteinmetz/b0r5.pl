@@ -275,11 +275,25 @@ const SKALE_L6 = [['blisko', 'BLISKO', 'okręt w środku, 3 mln km'], ['okolica'
 const kmTekst = (km) => (km >= 1e9 ? `${(km / 1.496e8).toFixed(1)} AU` : km >= 1e6 ? `${(km / 1e6).toFixed(1)} mln km`
   : km >= 10 ? `${Math.round(km).toLocaleString('pl-PL')} km` : `${km.toFixed(2)} km`);
 const namiar = (dx, dy) => ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
-const autopilotJ = (j, s) => j.autopilot || s.uklad?.autopilot || null;
+const autopilotJ = (j, s) => j.autopilot || s.uklad?.autopilot || s.autoPole || null;
+// Symulacja (bitwa) nie ma układu gwiezdnego: ekran nawigacji pokazuje pole walki — okręty (można je wybrać na cel)
+// i klucze, w km względem okrętu. null — jest układ albo to prawdziwy lot między układami.
+function poleWalki(j, s) {
+  if (s.uklad || s.realny || !j) return null;
+  const k = (o) => [(o.x - j.x) * SKALA, (o.y - j.y) * SKALA];
+  return { tu: [j.x * SKALA, j.y * SKALA],
+    okrety: (s.jednostki || []).filter((o) => o.id !== j.id && o.stan === 'w_bitwie').map((o) => ({ id: o.id, nazwa: o.nazwa || o.profil, k: k(o), kurs: o.kurs, swoj: o.strona === j.strona })),
+    klucze: (s.klucze || []).filter((o) => o.stan === 'w_locie').map((o) => ({ k: k(o), swoj: o.strona === j.strona })) };
+}
 // cel wybrany na pulpicie: { nazwa, k (względem okrętu), planeta? }
 function celL6(s, st) {
   const u = s.uklad, c = st.celUklad;
-  if (!u || !c) return null;
+  const pole = c && poleWalki(wlasna(s), s);
+  if (pole) {
+    if (c.okret) { const o = pole.okrety.find((x) => x.id === c.okret); return o ? { nazwa: o.nazwa, k: o.k, okret: o } : null; }
+    return c.pole ? { nazwa: 'punkt', k: [c.k[0] - pole.tu[0], c.k[1] - pole.tu[1]] } : null;
+  }
+  if (!u || !c || c.okret || c.pole) return null;
   if (c.planeta_id) { const p = u.planety.find((x) => x.id === c.planeta_id); return p && { nazwa: p.nazwa, k: p.k, planeta: p, cialo: p }; }
   if (c.slonce) return { nazwa: 'słońce', k: u.slonce.k, slonce: true, cialo: u.slonce };
   return { nazwa: 'punkt układu', k: [c.k[0] - u.tu[0], c.k[1] - u.tu[1]] };
@@ -333,7 +347,49 @@ function trasaL6(j, s, st) {
   pamiecL6 = { klucz, w: w && { ...w, plan } };
   return pamiecL6.w;
 }
+// Autopilot w symulacji prowadzi z pulpitu rozkazami steru: obrót w miejscu na cel, pełny ciąg, hamowanie przed celem
+// (przy pełnej prędkości okręt zataczałby łuk o promieniu milionów km, dlatego najpierw obrót). Krok po każdym odczycie
+// stanu. Inny rozkaz steru albo suwak skrętu odbiera mu stery. Przyspieszenie jak api/bitwa_silnik.php.
+const PRZYSP_KMS2 = { ISD_I: 2300 * 0.00980665, MC80: 3450 * 0.00980665 };
+const POSTOJ_KM = 10000;   // przed okrętem; do punktu — na miejsce
+const przyspKm = (j) => PRZYSP_KMS2[j.profil] || 0.005 * SKALA;
+const drogaDo = (c) => Math.max(0, Math.hypot(c.k[0], c.k[1]) - (c.okret ? POSTOJ_KM : 0));
+const czasLotuPola = (j, c) => Math.abs(norm180(namiar(c.k[0], c.k[1]) - j.kurs)) / ((j.obrot_deg_min || 30) / 60) + 2 * Math.sqrt(drogaDo(c) / przyspKm(j));
+function prowadzPole(s, st, akcje) {
+  const j = s?.jednostki?.length ? wlasna(s) : null, a = st.autoPole;
+  if (s) s.autoPole = null;
+  if (!a || !j) return;
+  const c = poleWalki(j, s) && celL6(s, { celUklad: a.cel });
+  const koniec = (tekst) => { st.autoPole = null; akcje.komunikat(tekst); };
+  if (!c) return koniec('Autopilot: cel zniknął z pola walki.');
+  const teraz = Date.now(), odRozkazu = teraz - a.t, nam = Math.round(namiar(c.k[0], c.k[1]) * 10) / 10, d = drogaDo(c), v = Math.max(0, j.v) * SKALA;
+  s.autoPole = { cel: c.nazwa, km: Math.hypot(c.k[0], c.k[1]) };
+  if (s.pauza) { a.t = teraz; return; }
+  // rozkaz steru działa po 3 s; potem inny kurs albo prędkość zadana znaczy, że ktoś przejął stery
+  if (odRozkazu > 9000 && a.v != null && (Math.abs((j.v_cel ?? 0) - a.v) > 0.01 || Math.abs(norm180((j.kurs_cel ?? j.kurs) - a.kurs)) > 1)
+    || (j.nastawy?.man_skret_l || 0) + (j.nastawy?.man_skret_p || 0) > 0.001) {
+    s.autoPole = null;
+    return koniec('Autopilot wyłączony — ster przejęty ręcznie.');
+  }
+  const ster = (vz) => { a.v = vz; a.kurs = nam; a.t = teraz; sterL6(j, akcje, { kurs: nam, v: vz }); };
+  if (a.v == null) return ster(0);
+  if (d < 3000 && v < 200) { s.autoPole = null; if (a.v > 0) ster(0); return koniec(`Autopilot: u celu — ${c.nazwa}.`); }
+  if (a.v > 0) {
+    if (d <= (v * v) / (2 * przyspKm(j)) + v * 8) return ster(0);   // zapas na czas, zanim rozkaz zadziała
+    if (odRozkazu > 6000 && Math.abs(norm180(nam - a.kurs)) > 2) return ster(Math.abs(norm180(nam - j.kurs)) > 20 ? 0 : a.v);
+  } else if (odRozkazu > 4000) {
+    if (Math.abs(norm180(nam - j.kurs)) < 3 && v < 200) return ster(j.v_maks || 0.3);
+    if (Math.abs(norm180(nam - a.kurs)) > 2) return ster(0);
+  }
+}
 function autopilotDoCelu(j, s, st, akcje) {
+  if (poleWalki(j, s)) {
+    const c = celL6(s, st);
+    if (!c) return akcje.komunikat('Najpierw wybierz cel: okręt na ekranie albo z listy (albo OZNACZ PUNKT).');
+    if (!j.ster) return sterL6(j, akcje, {});
+    st.autoPole = { cel: st.celUklad, v: null, kurs: null, t: Date.now() };
+    return akcje.odswiez();
+  }
   const u = s.uklad, c = st.celUklad;
   if (!u) return akcje.komunikat('Autopilot w układzie: okręt nie jest w układzie gwiezdnym.');
   if (!c) return akcje.komunikat('Najpierw wybierz cel: planetę na ekranie układu albo z listy (albo OZNACZ PUNKT).');
@@ -341,9 +397,50 @@ function autopilotDoCelu(j, s, st, akcje) {
   return akcje.rozkaz({ jednostka_id: j.id, kod: 'autopilot', pulpit: NAW, ...(c.planeta_id ? { planeta_id: c.planeta_id } : { kx: c.k[0], ky: c.k[1] }) });
 }
 
+// E1 w symulacji: pole walki — okręt w środku, północ u góry.
+function ekranPola(j, s, st, akcje, pole) {
+  const tryb = st.skalaUklad || 'okolica', odl = (o) => Math.hypot(o.k[0], o.k[1]), cel = celL6(s, st), auto = s.autoPole;
+  const okrety = pole.okrety.map(odl);
+  const R = tryb === 'blisko' ? 50000 : tryb === 'okolica' ? Math.max(50000, 1.3 * (okrety.length ? Math.min(...okrety) : 100000))
+    : Math.max(50000, 1.1 * Math.max(0, ...okrety, ...pole.klucze.map(odl), cel ? odl(cel) : 0));
+  const m = 140 / R, X = (k) => k[0] * m, Y = (k) => -k[1] * m, poza = (k) => Math.abs(X(k)) > 146 || Math.abs(Y(k)) > 146;
+  const barwaS = (o) => (o.swoj ? '#7fb4d8' : '#ff6b55');
+  const el = svg('svg', { viewBox: '-150 -150 300 300', style: `width:100%;height:100%;display:block;background:${EKRAN_TLO};cursor:crosshair` },
+    ...[0.25, 0.5, 1].map((f) => svg('circle', { cx: 0, cy: 0, r: 140 * f, fill: 'none', stroke: '#123a30', 'stroke-width': 0.6 })),
+    svg('text', { x: -146, y: 146, fill: '#4d8a78', 'font-size': 9 }, `pole walki · zasięg ${kmTekst(R)}${st.oznaczPunkt ? ' · DOTKNIJ PUNKT' : ''}`),
+    ...pole.klucze.filter((o) => !poza(o.k)).map((o) => svg('circle', { cx: X(o.k), cy: Y(o.k), r: 1.6, fill: barwaS(o), opacity: 0.75 })),
+    cel ? svg('line', { x1: 0, y1: 0, x2: X(cel.k), y2: Y(cel.k), stroke: auto ? '#4de2c9' : '#a6adb5', 'stroke-width': 1.2, 'stroke-dasharray': '5 4' }) : '',
+    ...pole.okrety.flatMap((o) => {
+      const wyb = cel?.okret?.id === o.id;
+      if (poza(o.k)) { const f = 134 / Math.max(Math.abs(X(o.k)), Math.abs(Y(o.k)));   // poza ekranem — znak na krawędzi w swoim namiarze
+        return [svg('circle', { cx: X(o.k) * f, cy: Y(o.k) * f, r: 3, fill: 'none', stroke: wyb ? '#ffd7a0' : barwaS(o), 'stroke-width': 1.2 })]; }
+      const x = X(o.k), y = Y(o.k), wLewo = x > 60;
+      return [svg('path', { d: 'M 0 -7 L 4.5 5 L 0 2.5 L -4.5 5 Z', fill: wyb ? '#ffd7a0' : barwaS(o), transform: `translate(${x} ${y}) rotate(${o.kurs || 0})` }),
+        wyb ? svg('circle', { cx: x, cy: y, r: 10, fill: 'none', stroke: '#ffd7a0', 'stroke-width': 1.2 }) : '',
+        svg('text', { x: x + (wLewo ? -11 : 11), y: y - 5, 'text-anchor': wLewo ? 'end' : 'start', fill: wyb ? '#ffd7a0' : barwaS(o), 'font-size': 8 }, o.nazwa)];
+    }),
+    cel && !cel.okret ? svg('path', { d: `M ${X(cel.k) - 5} ${Y(cel.k) - 5} l 10 10 M ${X(cel.k) - 5} ${Y(cel.k) + 5} l 10 -10`, stroke: '#ffd7a0', 'stroke-width': 1.5 }) : '',
+    (() => { const kr = (j.kurs * Math.PI) / 180, dl = Math.min(140, Math.max(0, j.v) * SKALA * 60 * m);   // droga w minutę
+      return dl > 2 ? svg('line', { x1: 0, y1: 0, x2: Math.sin(kr) * dl, y2: -Math.cos(kr) * dl, stroke: '#3df07a', 'stroke-width': 1 }) : ''; })(),
+    svg('path', { d: 'M 0 -7 L 4.5 5 L 0 2.5 L -4.5 5 Z', fill: '#3df07a', transform: `rotate(${j.kurs})` }));
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const pt = el.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const q = pt.matrixTransform(el.getScreenCTM().inverse());
+    if (st.oznaczPunkt) { st.celUklad = { pole: true, k: [pole.tu[0] + q.x / m, pole.tu[1] - q.y / m] }; st.oznaczPunkt = false; return akcje.odswiez(); }
+    const traf = pole.okrety.map((o) => { const f = poza(o.k) ? 134 / Math.max(Math.abs(X(o.k)), Math.abs(Y(o.k))) : 1; return [o, Math.hypot(X(o.k) * f - q.x, Y(o.k) * f - q.y)]; })
+      .sort((a, b) => a[1] - b[1])[0];
+    if (!traf || traf[1] > 14) return akcje.komunikat('Dotknij okrętu albo naciśnij OZNACZ PUNKT i dotknij miejsca na mapie.');
+    st.celUklad = { okret: traf[0].id };
+    akcje.odswiez();
+  });
+  return el;
+}
+
 // E1: mapa układu. Skala blisko / okolica — okręt w środku; cały układ — słońce w środku.
 function ekranUkladu(j, s, st, akcje) {
-  const u = s.uklad;
+  const u = s.uklad, pole = poleWalki(j, s);
+  if (pole) return ekranPola(j, s, st, akcje, pole);
   if (!u) return h('div.isd-tekst-ekranu.przygaszony', 'Poza układem gwiezdnym — mapa układu niedostępna.');
   const tryb = st.skalaUklad || 'okolica';
   const najblizsza = Math.min(...u.planety.map((p) => Math.hypot(p.k[0], p.k[1])));
@@ -428,7 +525,7 @@ function ekranKompasu(j, s, st) {
 
 // E3: cel i autopilot — stan lotu, wybrany cel, lista planet (dotknij — cel).
 function ekranCelu(j, s, st, akcje) {
-  const u = s.uklad, cel = celL6(s, st), auto = autopilotJ(j, s), przew = trasaL6(j, s, st);
+  const u = s.uklad, pole = poleWalki(j, s), cel = celL6(s, st), auto = autopilotJ(j, s), przew = trasaL6(j, s, st);
   const wiersz = (a, b, kol = '#cfeedd') => h('div', { style: `display:flex;justify-content:space-between;color:${kol}` }, h('span', a), h('span', b));
   const d = cel ? Math.hypot(cel.k[0], cel.k[1]) : null, vm = j.v_maks || 5.666;
   const lista = (u?.planety || []).map((p) => [p, Math.hypot(p.k[0], p.k[1])]).sort((a, b) => a[1] - b[1]).slice(0, 9);
@@ -442,9 +539,15 @@ function ekranCelu(j, s, st, akcje) {
       d < cel.cialo.studnia_km ? '#ff7a5a' : '#ffb870') : '',
     // dolot autopilota liczony od bieżącego ruchu (łuk, zawracanie, hamowanie) — jak na mapie galaktyki
     przew ? wiersz(przew.plan ? 'dolot autopilotem' : 'do przylotu', przew.przylot ? mmssL6(przew.czas) : 'ponad 12 h', przew.plan ? '#a6adb5' : '#4de2c9')
+      : pole && cel ? wiersz('dolot autopilotem', mmssL6(czasLotuPola(j, cel)))
       : d != null && !cel.slonce ? wiersz('dolot (pełny ciąg)', mmssL6(d / vm + 120)) : '',
     przew && przew.obrot > 1 ? wiersz('obrót na kurs', mmssL6(przew.obrot)) : '',
-    h('div', { style: 'margin-top:4px;color:#4d8a78;font-size:11px' }, u ? 'CIAŁA UKŁADU — dotknij, żeby wybrać cel' : 'poza układem'),
+    h('div', { style: 'margin-top:4px;color:#4d8a78;font-size:11px' }, u ? 'CIAŁA UKŁADU — dotknij, żeby wybrać cel' : pole ? (pole.okrety.length ? 'OKRĘTY — dotknij, żeby wybrać cel' : 'brak innych okrętów — OZNACZ PUNKT') : 'poza układem'),
+    ...(pole ? pole.okrety.map((o) => [o, Math.hypot(o.k[0], o.k[1])]).sort((a, b) => a[1] - b[1]).slice(0, 9).map(([o, dd]) => {
+      const wyb = cel?.okret?.id === o.id, b = h('div', { style: `display:flex;justify-content:space-between;gap:6px;padding:1px 4px;cursor:pointer;color:${wyb ? '#ffd7a0;background:#3a2d12' : o.swoj ? '#9fc8e4' : '#ff8a78'}` },
+        h('span', o.nazwa), h('span', { style: 'white-space:nowrap' }, kmTekst(dd)));
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); st.celUklad = { okret: o.id }; akcje.odswiez(); });
+      return b; }) : []),
     ...(u ? [(() => { const wyb = !!cel?.slonce, b = h('div', { style: `display:flex;justify-content:space-between;padding:1px 4px;cursor:pointer;${wyb ? 'background:#3a2d12;color:#ffd7a0' : ''}` },
       h('span', 'słońce (tylko studnia)'), h('span', kmTekst(Math.hypot(u.slonce.k[0], u.slonce.k[1]))));
       b.addEventListener('click', (ev) => { ev.stopPropagation(); st.celUklad = { slonce: true }; akcje.odswiez(); });
@@ -493,14 +596,14 @@ function wiazaniaNawigacji() {
     .forEach(([kod, k, opis]) => { e[kod] = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).suwak(k, opis); });
   const wymagajCelu = (s, st, akcje, fn) => { const c = cel(s, st); return c ? fn(c) : akcje.komunikat('Najpierw wybierz cel na ekranie układu albo z listy.'); };
   e.K1 = (j, s, w, akcje, st) => ({ napis: 'KURS\nNA CEL', etykieta: 'dziób na wybrany cel (prędkość bez zmian)',
-    klik: () => wymagajCelu(s, st, akcje, (c) => sterL6(j, akcje, { kurs: Math.round(namiar(c.k[0], c.k[1]) * 10) / 10 })) });
+    klik: () => wymagajCelu(s, st, akcje, (c) => { st.autoPole = null; sterL6(j, akcje, { kurs: Math.round(namiar(c.k[0], c.k[1]) * 10) / 10 }); }) });
   e.K2 = (j, s, w, akcje, st) => ({ napis: 'NA ORBITĘ\nCELU', etykieta: 'autopilot na daleką orbitę wybranej planety',
-    klik: () => wymagajCelu(s, st, akcje, (c) => (c.planeta ? autopilotDoCelu(j, s, st, akcje) : akcje.komunikat('Orbita — tylko przy planecie; do punktu: AUTOPILOT DO CELU.'))) });
-  e.K3 = (j, s, w, akcje) => ({ napis: 'ZATRZYMAJ', wl: j.v_cel === 0, etykieta: 'hamuj do zera (ciąg 0, autopilot wył.)',
-    klik: () => { ciagZero(j, akcje); sterL6(j, akcje, { v: 0 }); } });
-  e.K4 = (j, s, w, akcje) => ({ napis: 'TRZYMAJ\nKURS', wl: Math.abs(skretJ(j)) <= 0.5, etykieta: 'koniec skrętu: kurs zadany = obecny',
-    klik: () => sterL6(j, akcje, { kurs: j.kurs }) });
-  e.K5 = (j, s, w, akcje) => ({ napis: 'ZAWRÓĆ', etykieta: 'kurs przeciwny (zawrót o 180°)', klik: () => sterL6(j, akcje, { kurs: norm180(j.kurs + 180) }) });
+    klik: () => wymagajCelu(s, st, akcje, (c) => (poleWalki(j, s) ? akcje.komunikat('W symulacji nie ma planet: do okrętu albo punktu leć AUTOPILOTEM DO CELU.') : c.planeta ? autopilotDoCelu(j, s, st, akcje) : akcje.komunikat('Orbita — tylko przy planecie; do punktu: AUTOPILOT DO CELU.'))) });
+  e.K3 = (j, s, w, akcje, st) => ({ napis: 'ZATRZYMAJ', wl: j.v_cel === 0, etykieta: 'hamuj do zera (ciąg 0, autopilot wył.)',
+    klik: () => { st.autoPole = null; ciagZero(j, akcje); sterL6(j, akcje, { v: 0 }); } });
+  e.K4 = (j, s, w, akcje, st) => ({ napis: 'TRZYMAJ\nKURS', wl: Math.abs(skretJ(j)) <= 0.5, etykieta: 'koniec skrętu: kurs zadany = obecny',
+    klik: () => { st.autoPole = null; sterL6(j, akcje, { kurs: j.kurs }); } });
+  e.K5 = (j, s, w, akcje, st) => ({ napis: 'ZAWRÓĆ', etykieta: 'kurs przeciwny (zawrót o 180°)', klik: () => { st.autoPole = null; sterL6(j, akcje, { kurs: norm180(j.kurs + 180) }); } });
   e.K6 = (j, s, w, akcje, st) => ({ napis: 'OZNACZ\nPUNKT', wl: !!st.oznaczPunkt, etykieta: st.oznaczPunkt ? 'dotknij miejsca na ekranie układu' : 'cel w dowolnym punkcie układu',
     klik: () => { st.oznaczPunkt = !st.oznaczPunkt; akcje.odswiez(); } });
   e.K7 = (j, s, w, akcje, st) => ({ napis: 'WYCZYŚĆ\nCEL', etykieta: 'usuń wybrany cel', klik: () => { st.celUklad = null; st.oznaczPunkt = false; akcje.odswiez(); } });
@@ -513,16 +616,17 @@ function wiazaniaNawigacji() {
   e.T3 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_sens_nav', 'nawigacja ↔ sensory (skręt +5%)');
   e.T4 = (j, s, w, akcje, st) => nastawyKonsoli(j, st, akcje, NAW).przelacznik('sync_grav_nav', 'nawigacja ↔ grawitacja (kompensatory, skręt +5%)');
   // UNIK AWARYJNY: zwrot o 90° od ciała na kursie (bez zagrożenia — w prawo) i wzmocnienie skrętu w tę stronę
-  e.R1 = (j, s, w, akcje) => { const k = zagrozeniaL6(j, s).kolizja, wPrawo = !k || !k.z_prawej;
+  e.R1 = (j, s, w, akcje, st) => { const k = zagrozeniaL6(j, s).kolizja, wPrawo = !k || !k.z_prawej;
     return { etykieta: `UNIK AWARYJNY — zwrot 90° w ${wPrawo ? 'prawo' : 'lewo'}${k ? ` od: ${k.nazwa}` : ''}`, klik: () => {
+      st.autoPole = null;
       w[`wzmocnij skręt w ${wPrawo ? 'prawo' : 'lewo'}`]?.klik?.();
       sterL6(j, akcje, { kurs: norm180(j.kurs + (wPrawo ? 90 : -90)) });
     } }; };
-  e.SC = (j, s, w, akcje) => ({ etykieta: 'STOP NAWIGACJI: autopilot wył., ciąg 0, koniec skrętu',
-    klik: () => { ciagZero(j, akcje); sterL6(j, akcje, { kurs: j.kurs, v: 0 }); } });
+  e.SC = (j, s, w, akcje, st) => ({ etykieta: 'STOP NAWIGACJI: autopilot wył., ciąg 0, koniec skrętu',
+    klik: () => { st.autoPole = null; ciagZero(j, akcje); sterL6(j, akcje, { kurs: j.kurs, v: 0 }); } });
   e.T5 = (j, s, w, akcje, st) => { const a = autopilotJ(j, s);
     return { wl: !!a, etykieta: a ? 'autopilot (dotknij — ster ręczny, okręt hamuje)' : 'ster ręczny (dotknij — autopilot do wybranego celu)',
-      klik: () => (a ? akcje.rozkaz({ jednostka_id: j.id, kod: 'autopilot_stop', pulpit: NAW }) : autopilotDoCelu(j, s, st, akcje)) }; };
+      klik: () => (a && s.autoPole ? (st.autoPole = null, sterL6(j, akcje, { kurs: j.kurs, v: 0 }), akcje.odswiez()) : a ? akcje.rozkaz({ jednostka_id: j.id, kod: 'autopilot_stop', pulpit: NAW }) : autopilotDoCelu(j, s, st, akcje)) }; };
   e.L = (j, s) => { const a = autopilotJ(j, s); return { wl: !!a, kolor: '#4de2c9', etykieta: a ? `autopilot prowadzi → ${a.cel || 'cel'}` : 'ster ręczny' }; };
   return e;
 }
@@ -1851,6 +1955,7 @@ function budujScene(isd) {
       p = widok();
       zmien = zm;
       dane = { s, st, akcje };
+      prowadzPole(s, st, akcje);
       pokazAlarm(dane);
       pokazBlokade(dane, nowy?.id);
       mel.krok(s?.jednostki?.length ? wlasna(s) : null);

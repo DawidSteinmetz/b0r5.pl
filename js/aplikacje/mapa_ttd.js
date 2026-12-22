@@ -1281,7 +1281,7 @@ export function utworzTTD(m) {
     if (r >= 10 && m.skala() >= 0.03) {
       g.save();
       g.font = `10px ${m.kroj()}`; g.textAlign = 'center'; g.fillStyle = c;
-      g.fillText(`${nadwyzka ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`, sx, sy + r + 14);
+      m.napis(g, `${nadwyzka ? '+' : '−'}${tKrotko(Math.abs(p.bilans))}`, sx, sy + r + 14, { waga: 2 });
       g.restore();
     }
   }
@@ -1733,7 +1733,7 @@ export function utworzTTD(m) {
       g.closePath(); g.stroke();
       g.shadowBlur = 0;
       g.font = `10px ${m.kroj()}`; g.fillStyle = g.strokeStyle; g.textAlign = 'center';
-      g.fillText('stocznia', sx, sy - r - 5);
+      m.napis(g, 'stocznia', sx, sy - r - 5, { waga: 2 });
       g.restore();
     }
   }
@@ -1991,7 +1991,7 @@ export function utworzTTD(m) {
       g.font = `10px ${m.kroj()}`;
       g.textAlign = 'center';
       g.fillStyle = 'rgba(158, 240, 255, 0.85)';
-      g.fillText(krKrotko(p.doba_kr) + '/d', sx, sy + r + 14);
+      m.napis(g, krKrotko(p.doba_kr) + '/d', sx, sy + r + 14, { waga: 4 });
       g.restore();
     }
   }
@@ -2020,7 +2020,7 @@ export function utworzTTD(m) {
       g.shadowBlur = 0;
       g.font = `10px ${m.kroj()}`;
       g.fillStyle = kolorLinii;
-      g.fillText(podpis, mx + 8, my - 8);
+      m.napis(g, podpis, mx + 8, my - 8, { waga: 2 });
     }
     g.restore();
   }
@@ -2082,7 +2082,7 @@ export function utworzTTD(m) {
       g.save();
       g.strokeStyle = '#ff5e57'; g.globalAlpha = 0.85; g.lineWidth = 1.5; g.setLineDash([3, 3]);
       g.beginPath(); g.arc(sx, sy, 12 + Math.min(6, n.ile), 0, Math.PI * 2); g.stroke();
-      if (m.skala() >= 0.05) { g.setLineDash([]); g.font = `10px ${m.kroj()}`; g.fillStyle = '#ff5e57'; g.fillText(`piraci ×${n.ile}`, sx + 14, sy + 16); }
+      if (m.skala() >= 0.05) { g.setLineDash([]); g.font = `10px ${m.kroj()}`; g.fillStyle = '#ff5e57'; m.napis(g, `piraci ×${n.ile}`, sx + 14, sy + 16, { waga: 2, odstep: 14 }); }
       g.restore();
     }
   }
@@ -2171,7 +2171,7 @@ export function utworzTTD(m) {
       if (m.skala() >= (s.npc && !s.wywiad ? 0.4 : 0.05)) {
         g.save(); g.font = `10px ${m.kroj()}`; g.fillStyle = c;
         const ladunek = p.etap === 'powrot' || p.etap === 'dolot' ? 'pusty' : p.noga ? s.powrot.towar_nazwa : s.towar;
-        g.fillText(s.towar ? `${s.statek} · ${ladunek}` : s.statek, sx + 10, sy - 8);
+        m.napis(g, s.towar ? `${s.statek} · ${ladunek}` : s.statek, sx + 10, sy - 8);
         g.restore();
       }
     }

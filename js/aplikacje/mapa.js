@@ -17,6 +17,7 @@ import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 import { utworzTTD } from './mapa_ttd.js';
 import { KOMRK } from './sylwetka_komrk.js';
 import { cenaJednostki, iloscTowaru } from '../rdzen/jednostki_towarow.js';
+import { utworzNapisy } from '../rdzen/napisy_mapy.js';
 
 const KOLOR_WYKRYCIA = '#ffb347'; // wykrycia radarowe skoków
 const RAD = Math.PI / 180;
@@ -477,7 +478,7 @@ export default {
     // Transport galaktyczny (OPEN TTD): pasek narzędzi, wykresy PKB, projektant tras — js/aplikacje/mapa_ttd.js.
     let przyciskiRzad = null;
     const ttd = utworzTTD({ ctx, norm, telefon, odswiez: () => odswiez(), planeta: (nazwa) => wgKlucza.get(norm(nazwa)),
-      naEkran: (x, y) => naEkran(x, y), szlaki: () => (D && (ctx.gosc || szlakiWidoczne) ? D.szlaki : null), skala: () => skala, kroj: () => kroj, rozmiar: () => [szer, wys],
+      naEkran: (x, y) => naEkran(x, y), szlaki: () => (D && (ctx.gosc || szlakiWidoczne) ? D.szlaki : null), skala: () => skala, kroj: () => kroj, napis: (...a) => napis(...a), rozmiar: () => [szer, wys],
       otworzPubliczne: (rodzaj) => otworzPubliczne(rodzaj), doPlanety: (nazwa) => doPlanety(nazwa),
       schowajInne: () => { panelPubl.hidden = true; if (waski()) { panelFlot.hidden = true; karta.hidden = true; } },
       pokazOdcinek: (ax, ay, bx, by) => {
@@ -491,6 +492,12 @@ export default {
 
     const c = plotno.getContext('2d');
     const cw = warstwa.getContext('2d');
+    // Napisy obu warstw: bez nakładania się na siebie i na przyciski mapy (js/rdzen/napisy_mapy.js).
+    const napisy = utworzNapisy({ kolorTla: () => kolory.tlo, przeszkody: () => {
+      const o = plotno.getBoundingClientRect();
+      return [...w.querySelectorAll('.mapa-przyciski button, .mapa-szukajka, .mapa-ttd-legenda, .mapa-skala, .mapa-wsp > *'), ...document.querySelectorAll('#dok button')]
+        .filter((el) => el.offsetParent).map((el) => el.getBoundingClientRect()).map((b) => [b.left - o.left, b.top - o.top, b.right - o.left, b.bottom - o.top]);
+    } });
 
     // Kolory i krój z motywu systemu (krój zmienia się razem z alfabetem).
     let kolory = {};
@@ -1916,11 +1923,12 @@ export default {
 
     function rysujWarstwe() {
       const g = cw;
+      napisy.odNowa();
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.fillStyle = kolory.tlo;
       g.fillRect(0, 0, szer, wys);
       rysujSiatke(g);
-      if (gwiazdyTla) rysujGwiazdyTla(g, { naMape, naEkran, skala, szer, wys, napis, kroj });
+      if (gwiazdyTla) rysujGwiazdyTla(g, { naMape, naEkran, skala, szer, wys, kroj, napis: (gg, tekst, x, y) => napis(gg, tekst, x, y, { waga: 4 }) });
       rysujRegiony(g);
       if (szlakiWidoczne) rysujSzlaki(g);
       rysujPubliczne(g);
@@ -1929,6 +1937,7 @@ export default {
       rysujPlanety(g);
     }
 
+    const NAPIS_SIATKI = { waga: 6, faz: 1, wMiejscu: true, bezObwodki: true }; // oznaczenia kwadratów ustępują nazwom
     function rysujSiatke(g) {
       // Siatka kwadratów (litera kolumny, numer wiersza): linie na granicach, oznaczenia przy górnej i lewej
       // krawędzi ekranu, a gdy kwadrat jest duży — także w jego lewym górnym rogu.
@@ -1961,21 +1970,21 @@ export default {
         const [a] = naEkran(KWADRAT_X0 + i * KWADRAT_PC, 0), [b] = naEkran(KWADRAT_X0 + (i + 1) * KWADRAT_PC, 0);
         const sx = Math.min(Math.max((Math.max(a, 0) + Math.min(b, szer)) / 2, 12), szer - 12);
         if (76 + i < 65 || 76 + i > 90) continue; // poza siatką A–Z — bez powtórzonych A i Z
-        g.fillText(literaKolumny(i), sx, gora);
+        napis(g, literaKolumny(i), sx, gora, NAPIS_SIATKI);
       }
       g.textAlign = 'left';
       g.textBaseline = 'middle';
       for (let j = j1; j >= j0; j--) {
         const [, a] = naEkran(0, KWADRAT_Y0 + (j + 1) * KWADRAT_PC), [, b] = naEkran(0, KWADRAT_Y0 + j * KWADRAT_PC);
         const sy = (Math.max(a, gora + 14) + Math.min(b, wys)) / 2;
-        if (sy > gora + 14 && sy < wys - 8) g.fillText(String(numerWiersza(j)), lewo, sy);
+        if (sy > gora + 14 && sy < wys - 8) napis(g, String(numerWiersza(j)), lewo, sy, NAPIS_SIATKI);
       }
       if (bok > 160) {
         g.textBaseline = 'top';
         g.globalAlpha = 0.45;
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
           const [sx, sy] = naEkran(KWADRAT_X0 + i * KWADRAT_PC, KWADRAT_Y0 + (j + 1) * KWADRAT_PC);
-          if (sx > -40 && sy > -20 && sx < szer && sy < wys) g.fillText(`${literaKolumny(i)}-${numerWiersza(j)}`, sx + 5, sy + 5);
+          if (sx > -40 && sy > -20 && sx < szer && sy < wys) napis(g, `${literaKolumny(i)}-${numerWiersza(j)}`, sx + 5, sy + 5, NAPIS_SIATKI);
         }
       }
       g.textBaseline = 'alphabetic';
@@ -1993,7 +2002,7 @@ export default {
       g.font = `13px ${kroj}`;
       for (const r of D.regiony) {
         const [sx, sy] = naEkran(r.x, r.y);
-        g.fillText(r.nazwa.toUpperCase(), sx, sy);
+        napis(g, r.nazwa.toUpperCase(), sx, sy, { waga: 5, bezObwodki: true });
       }
       g.globalAlpha = 1;
       g.textAlign = 'left';
@@ -2064,52 +2073,18 @@ export default {
         g.fill();
         napis(g, p.nazwa, sx + 8, sy + 4);
       }
-      // Nazwy: tylko z bliska i bez nakładania się. Zajęte prostokąty trzymamy w kubełkach 100 px.
+      // Nazwy: tylko z bliska; w ciasnym miejscu zmieniają się najwyżej cztery, reszta po przybliżeniu.
       const pokazNazwyPlanet = skala >= 0.09;
       if (pokazNazwyPlanet) {
       g.font = `11px ${kroj}`;
       g.fillStyle = kolory.slaby;
-      const kubly = new Map();
-      const zajety = (x0, y0, x1, y1) => {
-        for (let kx = Math.floor(x0 / 100); kx <= Math.floor(x1 / 100); kx++) {
-          for (let ky = Math.floor(y0 / 100); ky <= Math.floor(y1 / 100); ky++) {
-            for (const b of kubly.get(`${kx},${ky}`) || []) {
-              if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return true;
-            }
-          }
-        }
-        return false;
-      };
-      const zajmij = (b) => {
-        for (let kx = Math.floor(b[0] / 100); kx <= Math.floor(b[2] / 100); kx++) {
-          for (let ky = Math.floor(b[1] / 100); ky <= Math.floor(b[3] / 100); ky++) {
-            const k = `${kx},${ky}`;
-            if (!kubly.has(k)) kubly.set(k, []);
-            kubly.get(k).push(b);
-          }
-        }
-      };
-      for (const p of dodatkowe) {
-        if (!p.zastrzezona) continue;
-        const [sx, sy] = naEkran(p.x, p.y);
-        zajmij([sx - 6, sy - 8, sx + 10 + g.measureText(p.nazwa).width, sy + 7]);
-      }
       for (const p of P) {
         if (p.zastrzezona) continue;
         const [sx, sy] = naEkran(p.x, p.y);
         if (sx < 0 || sy < 0 || sx > szer || sy > wys) continue;
         // W widoku układu nazwa stoi przy planecie na orbicie, nie przy słońcu.
         if (skala >= PROG_UKLADU && cykle.get(p.nazwa)) continue;
-        const b = [sx - r - 2, sy - 8, sx + r + 6 + g.measureText(p.nazwa).width, sy + 7];
-        if (zajety(...b)) continue;
-        zajmij(b);
-        const tx = sx + r + 7, ty = sy + 4, szerTekstu = g.measureText(p.nazwa).width;
-        g.fillStyle = 'rgba(5, 12, 14, 0.84)';
-        g.fillRect(tx - 4, ty - 12, szerTekstu + 8, 17);
-        g.strokeStyle = 'rgba(77, 226, 201, 0.25)'; g.lineWidth = 0.7;
-        g.strokeRect(tx - 4, ty - 12, szerTekstu + 8, 17);
-        g.fillStyle = kolory.slaby;
-        g.fillText(p.nazwa, tx, ty);
+        napis(g, p.nazwa, sx + r + 7, sy + 4, { waga: 3, faz: 4, odstep: r + 7, tlo: true });
       }
       }
       if (czyGM()) {
@@ -2132,8 +2107,9 @@ export default {
       }
     }
 
-    // Napis z obwódką w kolorze tła, czytelny na szlakach i siatce.
-    function napis(g, tekst, x, y) {
+    // Napis z obwódką w kolorze tła, czytelny na szlakach i siatce. Na płótnach mapy tylko zgłoszony: rysuje go koniec klatki.
+    function napis(g, tekst, x, y, opcje) {
+      if (g === cw || g === c) { napisy.dodaj(g === cw, g, dpr, String(tekst), x, y, opcje); return; }
       g.save();
       g.strokeStyle = kolory.tlo;
       g.lineWidth = 4;
@@ -2406,7 +2382,7 @@ export default {
         } else if (najechane?.obiekt?.id === o.id || wybrane?.obiekt?.id === o.id) {
           c.font = 'bold 12px monospace'; c.fillStyle = kolor;
           const label = nazwaPostaci(o);
-          napis(c, label, sx + 10, sy - 7);
+          napis(c, label, sx + 10, sy - 7, { przypiety: true });
         }
         if ((wybrane?.obiekt?.id === o.id || o === moj) && o.podswietlny && teraz() < o.podswietlny.do) {
           c.font = `10px ${kroj}`; c.fillStyle = '#3ddc84';
@@ -2433,7 +2409,7 @@ export default {
         if (wykrycieNad === w.id) {
           c.font = '11px monospace'; c.fillStyle = KOLOR_WYKRYCIA;
           const eta = w.eta * 1000 > terazMs() ? `ETA ~${czasGry(w.eta)}` : 'wyjście szacowane';
-          napis(c, `Wykryty skok · ${w.nazwa} · ${eta} · wykrył: ${w.wykryl}`, bx + Math.min(r, 40) + 6, by + 4);
+          napis(c, `Wykryty skok · ${w.nazwa} · ${eta} · wykrył: ${w.wykryl}`, bx + Math.min(r, 40) + 6, by + 4, { przypiety: true });
         }
       }
       if (tuPlaneta && !mojZnacznik()) znacznik(tuPlaneta, kolory.akcent, '', (t % 1800) / 1800);
@@ -2468,9 +2444,10 @@ export default {
         c.strokeRect(sx - r, sy - r, r * 2, r * 2);
         c.font = `13px ${kroj}`;
         c.fillStyle = kolory.akcent2;
-        napis(c, opis, sx + r + 4, sy + r + 9);
+        napis(c, opis, sx + r + 4, sy + r + 9, { przypiety: true });
         c.globalAlpha = 1;
       }
+      napisy.rysuj(c, t, szer, wys, dpr);
     }
 
     // ---------- trafienia ----------

@@ -16,6 +16,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/ttd_swiat.php'; // flota świata: limit statków, stocznie, budżety NPC, kapitanowie-armatorzy
 require_once __DIR__ . '/ttd_piraci.php'; // napady piratów przy wyjściu z nadprzestrzeni, ochrona kontrwywiadowcza
+require_once __DIR__ . '/ttd_magazyny.php'; // magazyny firm: towar czeka na lepszą cenę zamiast sprzedaży ze stratą
 if (is_file(__DIR__ . '/statki_mg.php')) require_once __DIR__ . '/statki_mg.php'; // panel MG: okręty wojskowe na mapie
 
 const TTD_ROLE_ZARZADU = ['wlasciciel', 'menedzer'];
@@ -119,6 +120,7 @@ function ttd_trasy_firm(array $firmy): array
             'rozladunek_s' => (int) ($r['rozladunek_s'] ?? 0) ?: ((int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S),
             'port_a' => ttd_port_jakosc((string) $r['a_nazwa']), 'port_b' => ttd_port_jakosc((string) $r['b_nazwa']),
             'zatrzymaj_po' => $r['zatrzymaj_po'] ?? null,
+            'magazyn_strata' => !empty($r['magazyn_strata']), // migracja 185: zamiast sprzedaży ze stratą towar do magazynu firmy
             'nastepna' => ttd_nastepna($r), // zaplanowana zmiana trasy (migracja 175)
             // ładunek powrotny B → A (migracja 121); null — statek wraca pusty. noga: 1 — kurs A → B rozliczony, trwa powrót z ładunkiem
             'powrot' => ttd_powrot($r) ? ['towar' => $r['p_towar'], 'towar_nazwa' => $r['p_towar_nazwa'] ?? $r['p_towar'], 'ilosc_t' => (float) $r['p_ilosc_t'],
@@ -196,6 +198,7 @@ function obsluz_ttd(string $akcja, bool $post): void
     obsluz_ttd_kapitanowie($akcja, $post);
     obsluz_ttd_swiat($akcja, $post);
     obsluz_ttd_piraci($akcja, $post);
+    obsluz_ttd_magazyny($akcja, $post);
     if (function_exists('obsluz_okrety_mg')) obsluz_okrety_mg($akcja, $post);
     obsluz_ttd_mg($akcja, $post);
     switch ($akcja) {
@@ -329,6 +332,11 @@ function obsluz_ttd(string $akcja, bool $post): void
                     unset($tw);
                 }
             }
+            foreach (ttd_magazyny_finanse($fid, $od, $koniec) as [$t, $kwota, $koszt]) {
+                $i = intdiv($t - $od, $dlugosc);
+                $okresy[$i]['przychod'] += $kwota;
+                $okresy[$i]['zakupy'] += $koszt;
+            }
             $klucz = 'f:' . $fid;
             // Po otwarciu księgi sumy liczy baza, przedtem przeglądamy wpisy dawnego banku.
             if (bank_ksiega()) foreach (ksiega_wydatki_firmy($klucz, $od, $koniec, $dlugosc) as [$i, $grupa, $kwota]) $okresy[$i][$grupa] += $kwota;
@@ -340,9 +348,9 @@ function obsluz_ttd(string $akcja, bool $post): void
                 $komu = (string) ($x['do_nazwa'] ?? '');
                 $tytul = (string) ($x['tytul'] ?? '');
                 $kwota = (int) ($x['kwota'] ?? 0);
-                if ($komu === 'Doki i załogi' || $komu === 'Kapitanowie') $okresy[$i]['flota'] += $kwota;
+                if ($komu === 'Doki i załogi' || $komu === 'Kapitanowie' || $komu === 'Magazyny') $okresy[$i]['flota'] += $kwota;
                 elseif ($komu === 'Bank Galaktyczny' && str_starts_with($tytul, 'Odsetki')) $okresy[$i]['odsetki'] += $kwota;
-                elseif (str_starts_with($komu, 'Stocznia ') || str_starts_with($tytul, 'Zaliczka dla kapitana')) $okresy[$i]['inwestycje'] += $kwota;
+                elseif (str_starts_with($komu, 'Stocznia ') || $komu === 'Budowa magazynów' || str_starts_with($tytul, 'Zaliczka dla kapitana')) $okresy[$i]['inwestycje'] += $kwota;
             }
             foreach ($okresy as &$o) $o['wynik'] = $o['przychod'] - $o['zakupy'] - $o['flota'] - $o['odsetki'];
             unset($o);
@@ -869,6 +877,8 @@ function ttd_firmy_stan(array $u): array
 {
     $firmy = ttd_moje_firmy($u);
     $konta = bank_konta(array_map(fn($id) => 'f:' . $id, array_keys($firmy)));
+    $magazyny = [];
+    foreach (ttd_magazyny_wczytaj(array_keys($firmy)) as $m) $magazyny[$m['firma_id']][] = ['planeta' => $m['planeta'], 'pojemnosc_t' => $m['pojemnosc_t'], 'zajete_t' => round(ttd_magazyn_zajete($m), 1)];
     $w = [];
     foreach ($firmy as $id => $f) {
         $konto = $konta['f:' . $id] ?? null;
@@ -876,6 +886,7 @@ function ttd_firmy_stan(array $u): array
             'saldo' => (int) ($konto['saldo'] ?? 0), 'numer' => $konto['numer'] ?? null,
             'kredyt' => ttd_kredyt_stan($f, $konto ?? []), 'kredyt_limit' => bank_ksiega() ? $konto['limit'] ?? (int) gosp_oplata('limit_kredytu_min', 1e6) : TTD_KREDYT_MAKS,
             'srodki' => $konto['srodki'] ?? 0, 'zalegle' => $konto['zalegle'] ?? 0, 'siedziba' => $f['dane']['ttd']['siedziba'] ?? null, 'poczatek' => $f['dane']['ttd']['poczatek'] ?? null,
+            'magazyny' => ttd_magazyny_dostepne() ? $magazyny[$id] ?? [] : null, // null: baza bez SQL 110
             'flota' => array_map(fn($s) => ['id' => (string) ($s['id'] ?? ''), 'nazwa' => (string) ($s['nazwa'] ?? ''), 'klasa' => $s['klasa'] ?? null,
                 'ladownosc_t' => (float) ($s['ladownosc'] ?? 0), 'stan' => (string) ($s['stan'] ?? ''), 'planeta' => $s['planeta'] ?? null,
                 'hipernaped' => $s['hipernaped'] ?? null, 'najem' => ttd_najety((string) ($s['id'] ?? ''))['klucz'] ?? null], $f['dane']['flota'] ?? [])];
@@ -1559,7 +1570,8 @@ function ttd_koszty_doby(array $f): array
         $pensje += (float) $q->fetchColumn();
     }
     $odsetki = ttd_kredyt_stan($f) * ttd_kredyt_warunki()['procent_rok'] / 100 / TTD_DNI_ROKU;
-    return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'ochrona' => $ochrona, 'razem' => $utrzymanie + $pensje + $odsetki + $ochrona];
+    $magazyny = ttd_magazyny_koszt_doby((string) $f['id']);
+    return ['utrzymanie' => $utrzymanie, 'pensje' => $pensje, 'odsetki' => $odsetki, 'ochrona' => $ochrona, 'magazyny' => $magazyny, 'razem' => $utrzymanie + $pensje + $odsetki + $ochrona + $magazyny];
 }
 
 // Odczyty (lista tras, mapa, finanse — odpytywane co kilka sekund): przy szybkim tempie rozliczenie krokiem świata
@@ -1676,6 +1688,8 @@ function ttd_rozlicz(): void
             gosp_wymagaj('kontrakty');
             $kontrakty = ktr_wczytaj("status = 'otwarty'", [], true);
         }
+        // Magazyny firm (api/ttd_magazyny.php): blokada przed rynkiem i bankiem.
+        $magazyny = ttd_magazyny_wczytaj(null, true);
         // Środki na zakup ładunku: saldo, a po otwarciu księgi także wolny limit kredytu.
         $konta = $trasy ? bank_konta(array_values(array_unique(array_map(fn($t) => 'f:' . $t['firma_id'], $trasy)))) : [];
         $saldo = [];
@@ -1741,6 +1755,7 @@ function ttd_rozlicz(): void
             $saldo[$klucz] ??= $konta[$klucz]['srodki'] ?? 0;
             $sumy = [0 => ['p' => 0, 'k' => 0, 'n' => 0, 'i' => 0], 1 => ['p' => 0, 'k' => 0, 'n' => 0, 'i' => 0]]; // przychód, zakupy, kursy każdej nogi; i — część przychodu z kontraktów Imperialnych (osobne przelewy)
             $zrobione_kursy = 0;
+            $magSuma = 0; // koszt zakupu towaru złożonego w magazynie: rozliczy się dopiero przy jego sprzedaży
             $kwSuma = $kwKursy = 0; // ochrona kontrwywiadowcza: kwota i kursy
             $kom = $powrot ? ttd_komunikaty($t['komunikat'] ?? null) : [null, null];
             $status = 'aktywna';
@@ -1767,6 +1782,9 @@ function ttd_rozlicz(): void
                 $wZakladzie = 0.0; // tyle ton trafiło do magazynu własnego zakładu, reszta na rynek
                 $wKontrakcie = 0.0; // tyle ton trafiło do kontraktu Imperialnego, reszta na rynek
                 $krKontraktu = 0;
+                $wMagazynie = 0.0; // tyle ton zamiast na rynek trafiło do magazynu firmy
+                $kosztMagazynu = 0;
+                $cRynku = $cB;
                 if ($n['tryb'] === 'fracht') {
                     $koszt = 0;
                     if ((float) $n['oplata_kr_t'] > $maks && !ttd_kol_zatrzymaj()) {
@@ -1845,6 +1863,18 @@ function ttd_rozlicz(): void
                     } else {
                         $kom[$noga] = $przychod < $koszt ? 'Kurs na stracie: cena na ' . $n['b_nazwa'] . ' spadła poniżej ceny zakupu.' : null;
                     }
+                    // Cena spadła poniżej zapłaconej: część ładunku przeznaczona na rynek czeka w magazynie firmy (opcja trasy).
+                    $rynkowe = max(0.0, round($przewiezione - $wZakladzie - $wKontrakcie, 1));
+                    $kosztT = $zaladowane > 0 ? $koszt / $zaladowane : 0.0;
+                    if (!empty($t['magazyn_strata']) && $rynkowe > 0 && $cRynku < $kosztT) {
+                        $mk = $t['firma_id'] . '|' . (int) ($noga ? $t['planeta_a'] : $t['planeta_b']);
+                        if (isset($magazyny[$mk])) $wMagazynie = ttd_magazyn_przyjmij($magazyny[$mk], (string) $n['towar'], $rynkowe, $kosztT);
+                        $kosztMagazynu = (int) round($wMagazynie * $kosztT);
+                        $przychod += (int) round(($rynkowe - $wMagazynie) * $cRynku) - (int) round($rynkowe * $cRynku);
+                        if ($wMagazynie > 0) $uwagi = mb_substr(($uwagi === null ? '' : $uwagi . '. ') . 'Do magazynu ' . number_format($wMagazynie, 0, ',', ' ') . ' t', 0, 255);
+                        $kom[$noga] = !isset($magazyny[$mk]) ? "Kurs na stracie: cena na {$n['b_nazwa']} spadła poniżej ceny zakupu, a firma nie ma tam magazynu."
+                            : ($wMagazynie < $rynkowe ? "Magazyn na {$n['b_nazwa']} jest pełny, więc reszta ładunku sprzedana ze stratą." : "Ładunek czeka w magazynie na {$n['b_nazwa']}: cena spadła poniżej ceny zakupu.");
+                    }
                     if (!empty($n['z_zakladu']) && $przewiezione > 0) {
                         $uwagi = mb_substr(($uwagi === null ? '' : $uwagi . '. ') . 'Z twojego zakładu ' . number_format($zWlasnego, 0, ',', ' ') . ' t'
                             . ($zaladowane - $zWlasnego >= 0.1 ? ', z rynku ' . number_format($zaladowane - $zWlasnego, 0, ',', ' ') . ' t' : ''), 0, 255);
@@ -1853,8 +1883,8 @@ function ttd_rozlicz(): void
                     }
                 }
                 if ($przewiezione > 0) {
-                    ttd_wklad_kursu($n, $przewiezione, $tk, $przychod + (int) round($wZakladzie * $cB - $zWlasnego * $cA) - $koszt); // rozwój planet i rankingi; towar z zakładu i dla zakładu po cenie rynkowej
-                    $naRynek = max(0.0, round($przewiezione - $wZakladzie - $wKontrakcie, 1));
+                    ttd_wklad_kursu($n, $przewiezione, $tk, $przychod + (int) round($wZakladzie * $cB - $zWlasnego * $cA) + $kosztMagazynu - $koszt); // rozwój planet i rankingi; towar z zakładu i dla zakładu po cenie rynkowej
+                    $naRynek = max(0.0, round($przewiezione - $wZakladzie - $wKontrakcie - $wMagazynie, 1));
                     if ($zaladowane - $zWlasnego > 0) ttd_zapas_zmien($n['a_nazwa'], $n['towar'], -($zaladowane - $zWlasnego), $tk);
                     if ($naRynek > 0) ttd_zapas_zmien($n['b_nazwa'], $n['towar'], $naRynek, $tk);
                     if ($naRynek > 0 && isset(TTD_METALE[$n['towar']], TTD_POCHYLNIE[$n['b_nazwa']])) $metal[] = [$n['b_nazwa'], $n['towar'], $naRynek];
@@ -1864,8 +1894,8 @@ function ttd_rozlicz(): void
                 if (!empty($t['kontrwywiad'])) { $kw = ttd_kontrwywiad_noga($t, $noga); $kwSuma += $kw; $kwKursy++; }
                 if ($napad) $uwagi = mb_substr(ttd_piraci_rozlicz($napad, $zaladowane, $przewiezione) . ($uwagi === null ? '' : '. ' . $uwagi), 0, 255);
                 $saldo[$klucz] += $przychod - $koszt - $kw;
-                $sumy[$noga]['p'] += $przychod; $sumy[$noga]['k'] += $koszt; $sumy[$noga]['n']++; $sumy[$noga]['i'] += $krKontraktu;
-                $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod, $koszt + $kw, $uwagi, ...($kolP ? [$noga, $n['towar']] : [])]);
+                $sumy[$noga]['p'] += $przychod; $sumy[$noga]['k'] += $koszt; $sumy[$noga]['n']++; $sumy[$noga]['i'] += $krKontraktu; $magSuma += $kosztMagazynu;
+                $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod, $koszt - $kosztMagazynu + $kw, $uwagi, ...($kolP ? [$noga, $n['towar']] : [])]);
                 $zrobione_kursy++;
                 $ostatni = $tk;
                 if ($nastepna) { $przejscie = [(string) $n['b_nazwa'], $tk]; break; }
@@ -1903,7 +1933,7 @@ function ttd_rozlicz(): void
             $komunikat = ttd_komunikat($kom);
             $opis = $t['a_nazwa'] . ($powrot ? ' ⇄ ' : ' → ') . $t['b_nazwa'];
             $sumaP = $sumy[0]['p'] + $sumy[1]['p'];
-            $sumaK = $sumy[0]['k'] + $sumy[1]['k'] + $kwSuma;
+            $sumaK = $sumy[0]['k'] + $sumy[1]['k'] + $kwSuma - $magSuma;
             if ($kwSuma) $ksiegi[$klucz][] = [-$kwSuma, 'Kontrwywiad handlowy', "Ochrona w portach ($kwKursy kursów): $opis"];
             foreach ($sumy as $nr => $x) {
                 $n = ttd_noga($t, $nr);
@@ -1963,6 +1993,8 @@ function ttd_rozlicz(): void
             foreach ($premie as [$fid, $kr, $tytul]) if (isset($firmyRoz[$fid])) $ksiegi['f:' . $fid][] = [$kr, KTR_PLATNIK, $tytul, false];
         }
 
+        ttd_magazyny_wyprzedaj($magazyny, $firmyRoz, $teraz, $ksiegi, $metal);
+
         // Zmiana kapitana: od początku cyklu na A (przelicz_od_s) nowe czasy kursu z bonusami kapitana na pokładzie.
         foreach ($trasy as $t) {
             $g = isset($t['przelicz_od_s']) ? (int) $t['przelicz_od_s'] : 0;
@@ -1989,6 +2021,8 @@ function ttd_rozlicz(): void
             if ($p) $ksiegi[$klucz][] = [-$p, 'Kapitanowie', 'Pensje kapitanów (' . round($dni, 1) . ' d)'];
             $och = (int) round($kd['ochrona'] * $dni);
             if ($och) $ksiegi[$klucz][] = [-$och, 'Ochrona na pokładzie', 'Najemna ochrona statków (' . round($dni, 1) . ' d)'];
+            $mg = (int) round($kd['magazyny'] * $dni);
+            if ($mg) $ksiegi[$klucz][] = [-$mg, 'Magazyny', 'Utrzymanie magazynów (' . round($dni, 1) . ' d)'];
             if ($o) $ksiegi[$klucz][] = [-$o, 'Bank Galaktyczny', 'Odsetki od kredytu (' . round($dni, 1) . ' d)'];
             $rozliczone[(string) $f['id']] = $teraz;
         }

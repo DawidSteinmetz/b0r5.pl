@@ -434,7 +434,7 @@ function ksiega_transport(array $ksiegi, array $odsetki, array $nazwy): array
                 $kontrakt => ['tlo', 'kontrakt'],
                 str_starts_with($tytul, 'Zakup ładunku') => ['rynek', 'ladunek'],
                 str_starts_with($tytul, 'Sprzedaż ładunku') => ['rynek', 'sprzedaz'],
-                $strona === 'Doki i załogi' => ['tlo', 'utrzymanie'],
+                $strona === 'Doki i załogi' || $strona === 'Magazyny' => ['tlo', 'utrzymanie'],
                 $strona === 'Kapitanowie' => ['tlo', 'pensje'],
                 default => ['tlo', $kwota > 0 ? 'wplyw' : 'uslugi'],
             };

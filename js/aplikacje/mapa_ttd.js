@@ -13,6 +13,7 @@ import { api } from '../rdzen/api.js';
 import { cenaJednostki, jednostkaTowaru, iloscTowaru } from '../rdzen/jednostki_towarow.js';
 import { rynekNaMiejscu } from './rynek_planety.js';
 import { przyciskZakladow } from './zaklady.js';
+import { utworzMagazyny } from './magazyny.js';
 import { utworzTowar } from './towar_planety.js';
 import { listaKontraktow, wierszKontraktu, kartaKontraktu, potrzebyPlanety, rankingIsd } from './kontrakty.js';
 
@@ -278,7 +279,7 @@ export function utworzTTD(m) {
   // Komunikat, na który gracz powinien zareagować (reszta to zwykłe wiadomości o locie, kapitanie i zatrzymaniu na polecenie).
   // Blokada piratów, która czeka na rozkaz (api/ttd_piraci.php): ważniejsza od każdego komunikatu.
   const napadTrwa = (t) => !!t?.napad?.trwa && terazS() < t.napad.koniec_s;
-  const problem = (t) => (napadTrwa(t) ? `Piraci zablokowali statek przy ${t.napad.planeta} i czekają na rozkaz.` : t?.komunikat && !/^(Dolot|Nowy kapitan|Kapitan |Statek prowadzi|Ostatni kurs|Statek wrócił na|Statek rozładował|Ładunek powrotny odwołany)/.test(t.komunikat) ? t.komunikat : null);
+  const problem = (t) => (napadTrwa(t) ? `Piraci zablokowali statek przy ${t.napad.planeta} i czekają na rozkaz.` : t?.komunikat && !/^(Dolot|Nowy kapitan|Kapitan |Statek prowadzi|Ostatni kurs|Statek wrócił na|Statek rozładował|Ładunek powrotny odwołany|(?:Powrót: )?Ładunek czeka w magazynie)/.test(t.komunikat) ? t.komunikat : null);
   // Średni zysk trasy na dobę z kursów ostatnich 7 dni, po utrzymaniu statku i pensji kapitana; null — brak kursów.
   function zyskDoba(t) {
     if (!t?.tydzien?.kursy || !t.obieg_s) return null;
@@ -426,6 +427,34 @@ export function utworzTTD(m) {
     oknoStatek = null; projekt = null; czekaNa = null; rysowanie++;
     pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', 'Zakłady'), przyciskZamknij()), el);
     okno.scrollTop = 0;
+  }
+  // Magazyn firmy na planecie (js/aplikacje/magazyny.js): budowa, stan i wyprzedaż.
+  const magazynFirmy = (f, planeta) => f?.magazyny?.find((x) => m.norm(x.planeta) === m.norm(planeta)) || null;
+  function oknoMagazynu(planeta) {
+    oknoStatek = null; projekt = null; czekaNa = null; rysowanie++;
+    pokazOkno(h('div.mapa-ttd-okno-glowa', h('h2', `Magazyn: ${planeta}`), przyciskZamknij()),
+      utworzMagazyny({ firmy: stanFirm?.firmy || [], planeta, poZmianie: (firmy) => { if (stanFirm) stanFirm.firmy = firmy; } }));
+    okno.scrollTop = 0;
+  }
+  function przyciskMagazynu(planeta) {
+    const stany = (stanFirm?.firmy || []).map((f) => magazynFirmy(f, planeta)).filter(Boolean);
+    const suma = (k) => stany.reduce((s, x) => s + x[k], 0);
+    return h('button.przycisk.maly.drugi', { type: 'button', style: 'display:block;width:100%;margin-top:6px', onclick: (e) => { e.stopPropagation(); oknoMagazynu(planeta); } },
+      stany.length ? `Magazyn: ${liczba(suma('zajete_t'))} / ${liczba(suma('pojemnosc_t'))} t` : 'Zbuduj magazyn');
+  }
+  // Opcja trasy: ładunek, którego cena spadła poniżej ceny zakupu, zamiast na rynek idzie do magazynu firmy w porcie rozładunku.
+  function magazynTrasy(t, f, zmiany) {
+    const porty = [[t.tryb, t.b], ...(t.powrot ? [[t.powrot.tryb, t.a]] : [])].filter(([tryb]) => tryb !== 'fracht').map(([, p]) => p);
+    if (!f?.magazyny || !porty.length || (!zmiany && !t.magazyn_strata)) return null;
+    return [h('dt', 'Strata'), h('dd',
+      zmiany ? h('label.mapa-ttd-ochrona', h('input', { type: 'checkbox', checked: t.magazyn_strata, onchange: (e) => polecenie('ttd_trasa_magazyn', { id: t.id, wl: e.target.checked ? 1 : 0 }) }),
+        h('span', 'Gdy cena spadnie, składaj towar w magazynie'))
+        : h('div', 'Gdy cena spadnie, towar idzie do magazynu.'),
+      t.magazyn_strata ? porty.map((p) => {
+        const x = magazynFirmy(f, p);
+        return h('div', h('span.slaby', `${p}: `), x ? `${liczba(x.zajete_t)} / ${liczba(x.pojemnosc_t)} t` : h('span.status-nieobecny', 'brak magazynu'),
+          zmiany ? [' ', h('button.mapa-ttd-chip', { type: 'button', onclick: () => oknoMagazynu(p) }, x ? 'Otwórz' : 'Zbuduj magazyn')] : null);
+      }) : null)];
   }
   // Towar na wybranej planecie (js/aplikacje/towar_planety.js): ceny, źródła, odbiorcy, opłacalność — dane publiczne.
   function oknoTowaru(planeta, towar) {
@@ -750,6 +779,7 @@ export function utworzTTD(m) {
       h('dt', 'Kapitan'), h('dd', kap ? [h('b' + (kap.premium ? '.mapa-ttd-premium' : ''), kap.imie), ` · ${s.najem ? 'właściciel statku' : kap.premium ? 'na umowie' : 'z przydziału'}`,
         h('div.slaby', kap.bonusy?.length ? kap.bonusy.join(', ') : 'bez specjalności'),
         kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null] : '—'),
+      t ? magazynTrasy(t, f, moznaZmienicTrase) : null,
       t?.piraci ? [h('dt', 'Piraci'), h('dd', ochronaTrasy(t, zmiany))] : null,
       h('dt', 'Statek'), h('dd', [`${liczba(s.ladownosc_t)} t`, s.hipernaped ? `hipernapęd ${liczba(s.hipernaped, 2)}` : null, s.stan].filter(Boolean).join(' · '),
         st?.utrzymanie_kr_doba ? h('div.slaby', `${s.najem ? 'stawka kapitana' : 'utrzymanie'} ${krKrotko(st.utrzymanie_kr_doba)} na dobę`) : null));
@@ -1387,7 +1417,7 @@ export function utworzTTD(m) {
     };
     const odswiezFinanse = () => { if (zakladkaFirmy === 'finanse') wyczysc(tresc).append(widoki.finanse()); };
     const wartoscFloty = f.flota.filter((x) => !x.najem).reduce((s, x) => s + (d.katalog.find((k) => k.kod === x.klasa)?.cena_kr || 0), 0);
-    const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Ze statkiem']];
+    const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Ze statkiem'], ...(f.magazyny ? [['magazyny', 'Magazyny']] : [])];
     const pasekZakladek = h('div.mapa-ttd-zakladki');
     const tresc = h('div.mapa-ttd-zakladka');
     const widoki = {
@@ -1410,6 +1440,7 @@ export function utworzTTD(m) {
       },
       kapitanowie: () => sekcjaKapitanow(f),
       armatorzy: () => sekcjaArmatorow(f, d),
+      ...(f.magazyny ? { magazyny: () => utworzMagazyny({ firmy: d.firmy, firma: f.id, poZmianie: (firmy) => { if (stanFirm) stanFirm.firmy = firmy; Object.assign(f, firmy.find((x) => x.id === f.id)); } }) } : {}),
     };
     const pokaz = (k) => {
       zakladkaFirmy = widoki[k] ? k : 'finanse';
@@ -2163,7 +2194,7 @@ export function utworzTTD(m) {
     }
     if (!gosc) {
       const kontraktyTu = h('div');
-      el.append(kontraktyTu, przyciskZakladow(p.nazwa, oknoZakladow), rynekNaMiejscu(p.nazwa));
+      el.append(kontraktyTu, przyciskZakladow(p.nazwa, oknoZakladow), moznaZmienicTrase ? przyciskMagazynu(p.nazwa) : '', rynekNaMiejscu(p.nazwa));
       wczytajKontrakty().then((dane) => {
         const tu = dane.kontrakty.filter((k) => k.status === 'otwarty' && m.norm(k.planeta) === m.norm(p.nazwa));
         if (tu.length) kontraktyTu.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Kontrakt Imperialny'), h('div.mapa-ttd-flota', tu.map((k) => wierszKontraktu(k, oknoKontraktu))));

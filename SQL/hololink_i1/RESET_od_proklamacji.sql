@@ -58,6 +58,9 @@ BEGIN
   CALL p_047_wyczysc('ttd_zapasy');
   CALL p_047_wyczysc('ttd_wklad');
   CALL p_047_wyczysc('ttd_chlonnosc');
+  CALL p_047_wyczysc('ttd_magazyny');
+  CALL p_047_wyczysc('ttd_magazyny_towary');
+  CALL p_047_wyczysc('ttd_magazyny_sprzedaz');
   CALL p_047_wyczysc('ttd_kapitanowie');
   -- Economy 2.0 (po 088): zegar wraca do początku, więc chwila rozliczenia też; wiersz gosp_rozliczenie założy serwer.
   -- Z rejestru podmiotów znikają gracze, firmy i NPC; zostają Imperium, frakcje, rachunki świata i słownik opłat.

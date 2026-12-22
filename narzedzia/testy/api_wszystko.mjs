@@ -23,7 +23,9 @@ for (const f of fs.readdirSync(API).filter((x) => x.endsWith('.php'))) {
 const POMIN = new Set(['wyloguj', 'instancja_wybierz', 'zaloguj', 'mg_zaloz', 'zaproszenie_aktywuj', 'konto_zaloz', 'mg_ai_test',
   'mg_uzytkownik_usun', 'mg_uzytkownik_zapisz', 'mg_zegar', 'zegar_ustaw', 'mg_klucz_nowy', 'klucz_zmien', 'zmien_klucz']);
 const [nr, ile] = czesc.split('/').map(Number);
-const lista = [...akcje].filter((a) => !POMIN.has(a)).sort().filter((_, i) => i % ile === nr - 1);
+// AKCJE=ttd_ — tylko akcje pasujące do wyrażenia.
+const wzor = new RegExp(process.env.AKCJE || '');
+const lista = [...akcje].filter((a) => !POMIN.has(a) && wzor.test(a)).sort().filter((_, i) => i % ile === nr - 1);
 
 // Dane z przygotuj.php (firma, statek, trasa gracza) i zwykłe wartości; ten sam zestaw idzie do każdej akcji.
 const stan = JSON.parse(fs.readFileSync(path.join(API, 'dane', 'test_stan.json'), 'utf8'))[swiat || 'gra'];

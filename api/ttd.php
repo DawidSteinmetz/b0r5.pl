@@ -17,6 +17,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/ttd_swiat.php'; // flota świata: limit statków, stocznie, budżety NPC, kapitanowie-armatorzy
 require_once __DIR__ . '/ttd_piraci.php'; // napady piratów przy wyjściu z nadprzestrzeni, ochrona kontrwywiadowcza
 require_once __DIR__ . '/ttd_magazyny.php'; // magazyny firm: towar czeka na lepszą cenę zamiast sprzedaży ze stratą
+require_once __DIR__ . '/ttd_polisy.php'; // uszkodzenia po abordażu, polisy na ładunek i statek
+require_once __DIR__ . '/ttd_przemyt.php'; // czarny rynek: przesyłki w skrytkach, kontrole celne, reputacja
 if (is_file(__DIR__ . '/statki_mg.php')) require_once __DIR__ . '/statki_mg.php'; // panel MG: okręty wojskowe na mapie
 
 const TTD_ROLE_ZARZADU = ['wlasciciel', 'menedzer'];
@@ -120,6 +122,7 @@ function ttd_trasy_firm(array $firmy): array
             'rozladunek_s' => (int) ($r['rozladunek_s'] ?? 0) ?: ((int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S),
             'port_a' => ttd_port_jakosc((string) $r['a_nazwa']), 'port_b' => ttd_port_jakosc((string) $r['b_nazwa']),
             'zatrzymaj_po' => $r['zatrzymaj_po'] ?? null,
+            'przesylka' => $r['przesylka'] ?? null, 'p_przesylka' => $r['p_przesylka'] ?? null, // migracja 186: w skrytkach poza manifestem
             'magazyn_strata' => !empty($r['magazyn_strata']), // migracja 185: zamiast sprzedaży ze stratą towar do magazynu firmy
             'nastepna' => ttd_nastepna($r), // zaplanowana zmiana trasy (migracja 175)
             // ładunek powrotny B → A (migracja 121); null — statek wraca pusty. noga: 1 — kurs A → B rozliczony, trwa powrót z ładunkiem
@@ -199,6 +202,8 @@ function obsluz_ttd(string $akcja, bool $post): void
     obsluz_ttd_swiat($akcja, $post);
     obsluz_ttd_piraci($akcja, $post);
     obsluz_ttd_magazyny($akcja, $post);
+    obsluz_ttd_polisy($akcja, $post);
+    obsluz_ttd_przemyt($akcja, $post);
     if (function_exists('obsluz_okrety_mg')) obsluz_okrety_mg($akcja, $post);
     obsluz_ttd_mg($akcja, $post);
     switch ($akcja) {
@@ -350,7 +355,7 @@ function obsluz_ttd(string $akcja, bool $post): void
                 $kwota = (int) ($x['kwota'] ?? 0);
                 if ($komu === 'Doki i załogi' || $komu === 'Kapitanowie' || $komu === 'Magazyny') $okresy[$i]['flota'] += $kwota;
                 elseif ($komu === 'Bank Galaktyczny' && str_starts_with($tytul, 'Odsetki')) $okresy[$i]['odsetki'] += $kwota;
-                elseif (str_starts_with($komu, 'Stocznia ') || $komu === 'Budowa magazynów' || str_starts_with($tytul, 'Zaliczka dla kapitana')) $okresy[$i]['inwestycje'] += $kwota;
+                elseif (str_starts_with($komu, 'Stocznia ') || $komu === 'Budowa magazynów' || $komu === 'Warsztat poza rejestrem' || str_starts_with($tytul, 'Zaliczka dla kapitana')) $okresy[$i]['inwestycje'] += $kwota;
             }
             foreach ($okresy as &$o) $o['wynik'] = $o['przychod'] - $o['zakupy'] - $o['flota'] - $o['odsetki'];
             unset($o);
@@ -502,6 +507,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             foreach ([[$tryb, $towar, $b, ''], [$powrot[2], $powrot[0], $a, 'Ładunek powrotny. ']] as [$x, $xt, $cel, $opis]) {
                 if ($x === 'zaklad' && !ttd_jest_odbiorca($fid, (int) $cel['id'], (string) $xt)) blad("{$opis}Firma nie ma na {$cel['nazwa']} czynnego zakładu, który używa tego towaru.");
                 if ($x !== 'kontrakt') continue;
+                if ($powod = ttd_przemyt_blokuje_kontrakt($fid)) blad($opis . $powod);
                 gosp_wymagaj('kontrakty');
                 if (!ktr_szuka((int) $cel['id'], (string) $xt)) blad("{$opis}Na {$cel['nazwa']} nie ma otwartego kontraktu Imperialnego na ten towar.");
             }
@@ -602,7 +608,7 @@ const TTD_KREDYT_PROCENT_ROK = 4.0;   // oprocentowanie roczne (naliczanie: etap
 // wolniejszy). kategorie: jakie ładunki wolno wozić (null — każde). typ: lekki | sredni | ciezki (filtr w stoczni).
 // stocznie: gdzie statek jest w sprzedaży => mnożnik ceny katalogowej (cena_kr) w tej stoczni; jedna stocznia —
 // model na wyłączność. Cenę liczy ttd_cena_rynkowa (api/ttd_swiat.php). Kodów nie zmieniać: mają je kupione statki.
-// uzbrojenie (0–5): obrona przed piratami (api/ttd_piraci.php). skrytki_t (miejsce poza manifestem): dla czarnego rynku, dziś nic nie zmienia.
+// uzbrojenie (0–5): obrona przed piratami (api/ttd_piraci.php). skrytki_t: miejsce poza manifestem na zakazane przesyłki (api/ttd_przemyt.php).
 const TTD_KLASY = [
     // — lekkie —
     'yt1300' => ['nazwa' => 'YT-1300 (lekki frachtowiec)', 'typ' => 'lekki', 'ladownosc_t' => 100, 'cena_kr' => 100000, 'utrzymanie_kr_doba' => 300, 'ladowanie_t_h' => 400, 'hipernaped' => 2, 'od_roku' => 0, 'kategorie' => null,
@@ -1696,6 +1702,9 @@ function ttd_rozlicz(): void
         $ksiegi = []; // klucz rachunku => [[kwota, strona, tytul], ...]
         $wstrzymane = [];
         $zmienione = []; // trasy, które właśnie przeszły na nową (ttd_przejdz)
+        $przemyt = ttd_przemyt_dostepny();
+        $polisy = ttd_polisy_dostepne();
+        $polswiatek = []; // reputacja firm, które wiozły zakazane przesyłki
         $metal = []; // dostawy dla stoczni, zapisane po zatwierdzeniu kursów
         $kolP = ttd_kol_powrot();
         $insK = $db->prepare('INSERT INTO ttd_kursy (trasa_id, koniec_s, ilosc_t, cena_a, cena_b, przychod, koszt, uwagi' . ($kolP ? ', powrot, towar' : '')
@@ -1757,6 +1766,8 @@ function ttd_rozlicz(): void
             $zrobione_kursy = 0;
             $magSuma = 0; // koszt zakupu towaru złożonego w magazynie: rozliczy się dopiero przy jego sprzedaży
             $kwSuma = $kwKursy = 0; // ochrona kontrwywiadowcza: kwota i kursy
+            $skladki = $naprawy = $odszkodowania = 0; // polisy i szkody (api/ttd_polisy.php)
+            $pmP = $pmK = 0; // zakazane przesyłki: zapłata i kary
             $kom = $powrot ? ttd_komunikaty($t['komunikat'] ?? null) : [null, null];
             $status = 'aktywna';
             $ostatni = $t['ostatni_kurs_s'];
@@ -1893,9 +1904,22 @@ function ttd_rozlicz(): void
                 $kw = 0;
                 if (!empty($t['kontrwywiad'])) { $kw = ttd_kontrwywiad_noga($t, $noga); $kwSuma += $kw; $kwKursy++; }
                 if ($napad) $uwagi = mb_substr(ttd_piraci_rozlicz($napad, $zaladowane, $przewiezione) . ($uwagi === null ? '' : '. ' . $uwagi), 0, 255);
-                $saldo[$klucz] += $przychod - $koszt - $kw;
+                // Naprawa po abordażu, składki polis i odszkodowanie. Ładunek po cenie zakupu, przy frachcie po opłacie.
+                $pl = null;
+                if ($polisy) {
+                    $zaT = $n['tryb'] === 'fracht' ? (float) $n['oplata_kr_t'] : $cA;
+                    $wiozl = $przewiezione > 0 || $napad && $koszt > 0 ? $zaladowane : 0.0; // kurs bez ładunku nie ma składki ani szkody
+                    $pl = ttd_polisa_kurs($t, $n, $statek, $napad, (int) $t['kursow'] + $zrobione_kursy, $noga ? $S + $L + $F + $U : $S, $tk, $wiozl * $zaT, max(0.0, $wiozl - $przewiezione) * $zaT);
+                    $skladki += $pl['skladka']; $naprawy += $pl['naprawa']; $odszkodowania += $pl['odszkodowanie'];
+                    if ($pl['uwaga'] !== null) $uwagi = mb_substr(($uwagi === null ? '' : $uwagi . '. ') . $pl['uwaga'], 0, 255);
+                    $saldo[$klucz] += $pl['odszkodowanie'] - $pl['skladka'] - $pl['naprawa'];
+                }
+                // Zakazana przesyłka w skrytkach (api/ttd_przemyt.php): zapłata za dostarczenie albo skutki kontroli celnej.
+                $pm = $przemyt ? ttd_przemyt_kurs($polswiatek, $t, $noga, $n, $statek, $noga ? $S + $L + $F + $U : $S, $tk) : null;
+                if ($pm) { $pmP += $pm['przychod']; $pmK += $pm['koszt']; $uwagi = mb_substr($pm['uwaga'] . ($uwagi === null ? '' : '. ' . $uwagi), 0, 255); }
+                $saldo[$klucz] += $przychod - $koszt - $kw + ($pm['przychod'] ?? 0) - ($pm['koszt'] ?? 0);
                 $sumy[$noga]['p'] += $przychod; $sumy[$noga]['k'] += $koszt; $sumy[$noga]['n']++; $sumy[$noga]['i'] += $krKontraktu; $magSuma += $kosztMagazynu;
-                $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod, $koszt - $kosztMagazynu + $kw, $uwagi, ...($kolP ? [$noga, $n['towar']] : [])]);
+                $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod + ($pm['przychod'] ?? 0) + ($pl['odszkodowanie'] ?? 0), $koszt - $kosztMagazynu + $kw + ($pm['koszt'] ?? 0) + ($pl['skladka'] ?? 0) + ($pl['naprawa'] ?? 0), $uwagi, ...($kolP ? [$noga, $n['towar']] : [])]);
                 $zrobione_kursy++;
                 $ostatni = $tk;
                 if ($nastepna) { $przejscie = [(string) $n['b_nazwa'], $tk]; break; }
@@ -1932,8 +1956,13 @@ function ttd_rozlicz(): void
             }
             $komunikat = ttd_komunikat($kom);
             $opis = $t['a_nazwa'] . ($powrot ? ' ⇄ ' : ' → ') . $t['b_nazwa'];
-            $sumaP = $sumy[0]['p'] + $sumy[1]['p'];
-            $sumaK = $sumy[0]['k'] + $sumy[1]['k'] + $kwSuma - $magSuma;
+            $sumaP = $sumy[0]['p'] + $sumy[1]['p'] + $pmP + $odszkodowania;
+            $sumaK = $sumy[0]['k'] + $sumy[1]['k'] + $kwSuma - $magSuma + $pmK + $skladki + $naprawy;
+            if ($skladki) $ksiegi[$klucz][] = [-$skladki, TTD_UBEZPIECZYCIEL, "Składki polis: $opis"];
+            if ($odszkodowania) $ksiegi[$klucz][] = [$odszkodowania, TTD_UBEZPIECZYCIEL, "Odszkodowania z polis: $opis"];
+            if ($naprawy) $ksiegi[$klucz][] = [-$naprawy, 'Warsztaty portowe', "Naprawy po napadach: $opis"];
+            if ($pmP) $ksiegi[$klucz][] = [$pmP, 'Zleceniodawca prywatny', "Przesyłki specjalne: $opis"];
+            if ($pmK) $ksiegi[$klucz][] = [-$pmK, 'Urząd Celny i zleceniodawcy', "Kontrole przesyłek: $opis"];
             if ($kwSuma) $ksiegi[$klucz][] = [-$kwSuma, 'Kontrwywiad handlowy', "Ochrona w portach ($kwKursy kursów): $opis"];
             foreach ($sumy as $nr => $x) {
                 $n = ttd_noga($t, $nr);
@@ -1993,6 +2022,7 @@ function ttd_rozlicz(): void
             foreach ($premie as [$fid, $kr, $tytul]) if (isset($firmyRoz[$fid])) $ksiegi['f:' . $fid][] = [$kr, KTR_PLATNIK, $tytul, false];
         }
 
+        ttd_przemyt_zapisz_stany($polswiatek);
         ttd_magazyny_wyprzedaj($magazyny, $firmyRoz, $teraz, $ksiegi, $metal);
 
         // Zmiana kapitana: od początku cyklu na A (przelicz_od_s) nowe czasy kursu z bonusami kapitana na pokładzie.

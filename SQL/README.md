@@ -144,5 +144,7 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 107 | `107_tempo_x30.sql` (tylko „Od Proklamacji”: domyślne tempo świata x30, przełączenie bez skoku czasu; razem z `api/instancje.php`) | — | ⬜ do wykonania |
 | 109 | `109_rozkazy_pulpitow.sql` (rozkazy pulpitów okrętu w `rozkazy_profile` — baza sprzed ich dopisania do migracji 069 odrzucała suwaki: „nieznany rozkaz nastawa”; serwer ma je też wbudowane) | ⬜ do wykonania | ⬜ do wykonania |
 | 110 | `110_ttd_magazyny.sql` (migracja 185, OPEN TTD: magazyny firm na planetach, towar do magazynu zamiast sprzedaży ze stratą; razem z `api/ttd_magazyny.php`, `api/ttd.php` i `api/ksiega.php`) | ⬜ do wykonania | ⬜ do wykonania |
+| 111 | `111_ttd_czarny_rynek.sql` (migracja 186, OPEN TTD: przesyłki w skrytkach, kontrole celne, reputacja firmy; po 106, razem z `api/ttd_przemyt.php` i `api/ttd.php`) | ⬜ do wykonania | ⬜ do wykonania |
+| 112 | `112_ttd_polisy.sql` (migracja 187, OPEN TTD: uszkodzenia statku po abordażu, polisy na ładunek i statek; po 106, razem z `api/ttd_polisy.php` i `api/ttd.php`) | ⬜ do wykonania | ⬜ do wykonania |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

@@ -790,6 +790,18 @@ Kupowane po cenie sprzedaży towaru `paliwo` na rynku A w chwili startu lotu, ja
 
 Firma buduje magazyn na dowolnej widocznej planecie, jeden na planetę: 500 t (40 tys. kr), 5 000 t (150 tys.), 50 000 t (800 tys.), 500 000 t (5 mln); utrzymanie 50 / 200 / 1 200 / 6 000 kr na dobę. Ceny budowy to wartości przy przeciętnych materiałach: na planecie mnoży je koszt permabetonu (40%), durastali (40%) i prefabrykatów (20%) z dowozem (`ttd_magazyn_materialy`: `cena_indeks` albo odległość do najbliższego producenta, razy kurs giełdowy i wydarzenia). Rozbudowa za różnicę ceny, rozbiórka pustego oddaje połowę dzisiejszej ceny. Trasa z `ttd_trasy.magazyn_strata` nie sprzedaje poniżej kosztu zakupu za tonę: część ładunku przeznaczona na rynek idzie do magazynu w porcie rozładunku, a czego nie zmieści, idzie na rynek. Zakup schodzi z rachunku od razu, a w wyniku kursu i finansach liczy się dopiero przy sprzedaży z magazynu. Wyprzedaż: najwyżej co godzinę świata, od ceny równej średniemu kosztowi zakupu i wybranemu zyskowi (0–10%), tylko tyle ton, żeby cena po dostawie nie spadła poniżej tego progu.
 
+### 8.5b. Czarny rynek (WDROŻONE, `api/ttd_przemyt.php`, migracja 186, SQL 111)
+
+Statek wozi zakazaną przesyłkę w skrytkach, obok zwykłego ładunku. Przesyłka należy do zleceniodawcy, więc firma nic nie kupuje: dostaje zapłatę za dostarczenie. Pojemność to `skrytki_t` klasy i dobudowa (15 000 kr za tonę, do 4% ładowni i 15 t). Zapłata zależy od rodzaju przesyłki, odległości, różnicy nadzoru Imperium między planetami i zaufania półświatka.
+
+Kontrola celna przy rozładunku: 25% × nadzór planety × uwaga celników na ten rodzaj × podejrzenia wobec firmy, najwyżej 60%. Rozstrzyga ją stały rozkaz trasy i rzut EotE kapitana: liczyć na skrytki, dać łapówkę albo wyrzucić przesyłkę. Wpadka to utrata zapłaty, grzywna 3 × zapłata i odszkodowanie dla zleceniodawcy 1 × zapłata.
+
+Reputacja firmy: podejrzenia Imperium (spadają o 1,5 na dobę; od 60 firma nie dostaje nowych kontraktów Imperialnych) i zaufanie półświatka (do +60 punktów procentowych zapłaty, do −40% ryzyka napadu piratów).
+
+### 8.5c. Uszkodzenia i polisy (WDROŻONE, `api/ttd_polisy.php`, migracja 187, SQL 112)
+
+Abordaż uszkadza statek: naprawa kosztuje 1–2% ceny klasy, po odpartym abordażu 0,5–1%. Trasa może mieć polisę na ładunek i na statek. Składka za kurs = ryzyko napadu × przeciętna strata przy stałym rozkazie × wartość × 1,3 × szkodowość firmy (0,8–3, z 60 dni) × napady przy porcie docelowym (1–2, z 30 dni). Odszkodowanie to 90% straty. Nowa polisa obejmuje kursy od następnego załadunku.
+
 ### 8.6. Ryzyko, opóźnienia, uszkodzenia, blokady (ROZBUDOWA `ttd_dostarczone`)
 
 > **Wdrożone 20.12.2026 jako piraci** (`api/ttd_piraci.php`, migracja 183, SQL 106). Zamiast losowego incydentu w locie: napad tylko przy wyjściu z nadprzestrzeni na krawędzi systemu docelowego, gdy wywiad piratów zna godzinę przylotu dużego łupu. Ultimatum trwa godzinę świata (statek stoi, rozładunek dłuższy), gracz wydaje rozkaz (wyrzucić, targować się, przebić się), bez rozkazu kapitan ustępuje (żądanie 10–14%). Abordaż tylko po nieudanej próbie przebicia. Ochrona kontrwywiadowcza trasy: ryzyko ×0,1 za stałą opłatę od zawinięcia do portu (`ttd_kontrwywiad_port`: 20 kr + 200 kr × dzikość regionu × wpływy syndykatu), bez związku z wartością ładunku. `ttd_dostarczone` usunięte, napad planuje się na początku cyklu (`ttd_piraci_plan`). Opis niżej to pierwotny projekt.

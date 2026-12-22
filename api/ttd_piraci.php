@@ -22,6 +22,7 @@ declare(strict_types=1);
 //   rutyna      — 0,4 na nowej trasie, 1 po 20 kursach (stały rozkład łatwiej namierzyć);
 //   syndykat, imperium — poparcie na planecie docelowej (brak danych: 1);
 //   kapitan     — 1 − 0,05 × najwyższa ranga z Czujności, Wiedzy: Półświatek i wiedzy o regionie celu (zmienia punkt wyjścia);
+//   półświatek  — do 0,6 przy pełnym zaufaniu przemytników (ttd_przemyt_oslona, api/ttd_przemyt.php);
 //   kontrwywiad — 0,1: ochrona myli trop i podmienia dokumenty przewozowe. Stała opłata za każde zawinięcie do portu
 //                 (ttd_kontrwywiad_port), bez związku z wartością ładunku: na dzikich planetach wyższa, w Jądrze grosze.
 // Napady planuje się na początku cyklu (ttd_piraci_plan), razem z czasami portów, i zapisuje (ttd_piraci_zapisz): tylko zapisany
@@ -274,7 +275,7 @@ function ttd_piraci_ryzyko(array $n, ?array $statek, bool $kontrwywiad, int $kur
     $wiedza = max((int) ($u['czujnosc'] ?? 0), (int) ($u['w_polswiatek'] ?? 0),
         $pl['region'] <= 2 ? (int) ($u['w_jadro'] ?? 0) : ($pl['region'] >= 5 ? (int) ($u['w_rubieze'] ?? 0) : 0));
     $kapitan = 1 - 0.05 * min(5, $wiedza);
-    return min(0.5, TTD_PIRACI_BAZA * $region * $lup * $rutyna * $obrona * $synd * $imp * $kapitan * ($kontrwywiad ? TTD_KONTRWYWIAD_MNOZNIK : 1));
+    return min(0.5, TTD_PIRACI_BAZA * $region * $lup * $rutyna * $obrona * $synd * $imp * $kapitan * ttd_przemyt_oslona((string) ($n['firma_id'] ?? '')) * ($kontrwywiad ? TTD_KONTRWYWIAD_MNOZNIK : 1));
 }
 
 // Napady w cyklu od $S (czasy $cz z ttd_czasy_cyklu): dopisuje godzinę postoju do rozładunku nogi i listę 'napady'.
@@ -472,6 +473,7 @@ function ttd_piraci_ocena(array $r, ?array $statek): ?array
     $w['mnoznik'] = TTD_KONTRWYWIAD_MNOZNIK;
     $w['ochrony'] = array_map(fn($o, $poziom) => ['poziom' => $poziom, 'nazwa' => $o['nazwa'], 'kr_doba' => $o['kr_doba']], TTD_OCHRONA, array_keys(TTD_OCHRONA));
     $w['pule'] = ttd_piraci_pule($kap, $statek);
+    $w['polisy'] = ttd_polisa_ocena($r, $statek, $kap); // null: baza bez SQL 112
     return $w;
 }
 

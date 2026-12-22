@@ -14,6 +14,7 @@ import { cenaJednostki, jednostkaTowaru, iloscTowaru } from '../rdzen/jednostki_
 import { rynekNaMiejscu } from './rynek_planety.js';
 import { przyciskZakladow } from './zaklady.js';
 import { utworzMagazyny } from './magazyny.js';
+import { utworzPrzemyt } from './przemyt.js';
 import { utworzTowar } from './towar_planety.js';
 import { listaKontraktow, wierszKontraktu, kartaKontraktu, potrzebyPlanety, rankingIsd } from './kontrakty.js';
 
@@ -707,7 +708,17 @@ export function utworzTTD(m) {
         [['', 'ustąpić i wyrzucić, ile żądają'], ['targ', 'targować się'], ['odmowa', 'przebić się']].map(([k, n]) => h('option', { value: k, selected: o.rozkaz === k }, n)))) : null,
       zmiany ? h('label.mapa-ttd-pole', h('span.slaby', 'Ochrona na pokładzie (na wypadek abordażu)'), h('select', { onchange: (e) => polecenie('ttd_statek_ochrona', { firma_id: t.firma_id, statek_id: t.statek_id, poziom: Number(e.target.value) }) },
         h('option', { value: 0, selected: !o.ochrona }, 'bez ochrony'), o.ochrony.map((x) => h('option', { value: x.poziom, selected: o.ochrona === x.poziom }, `${x.nazwa} · ${krKrotko(x.kr_doba)} na dobę`)))) : null,
+      o.polisy ? polisyTrasy(t, o.polisy, zmiany) : null,
       o.pule ? szanseKapitana(o.pule) : null];
+  }
+  // Polisy na wypadek napadu (api/ttd_polisy.php): składka za obieg, odszkodowanie 90% straty.
+  function polisyTrasy(t, p, zmiany) {
+    const wiersz = (klucz, tekst, kwotaObiegu) => (zmiany
+      ? h('label.mapa-ttd-ochrona', h('input', { type: 'checkbox', checked: p[klucz], onchange: (e) => polecenie('ttd_trasa_polisa', { id: t.id, ladunek: p.ladunek ? 1 : 0, statek: p.statek ? 1 : 0, [klucz]: e.target.checked ? 1 : 0 }) }),
+        h('span', `${tekst} · ${liczba(kwotaObiegu)} kr za obieg`))
+      : p[klucz] ? h('div', `${tekst}: wykupiona`) : null);
+    return [wiersz('ladunek', 'Polisa na ładunek', p.ladunek_kr), p.najem ? null : wiersz('statek', 'Polisa na statek', p.statek_kr),
+      p.szkodowosc > 1 ? h('div.slaby', `Składki wyższe za ostatnie szkody: ×${liczba(p.szkodowosc, 2)}`) : null];
   }
   // Pule kapitana (kości EotE) na trzy rozkazy i szansa powodzenia — jak prognoza misji szpiegów.
   const szansa = (p) => `${liczba(p * 100)}%`;
@@ -781,6 +792,7 @@ export function utworzTTD(m) {
         kap.czeka ? h('div.mapa-ttd-premium', czekaNaPoklad(kap.czeka.imie, kap.czeka.planeta, kap.czeka.na_poklad_s)) : null] : '—'),
       t ? magazynTrasy(t, f, moznaZmienicTrase) : null,
       t?.piraci ? [h('dt', 'Piraci'), h('dd', ochronaTrasy(t, zmiany))] : null,
+      t ? [h('dt', 'Skrytki'), h('dd', utworzPrzemyt({ trasa: t, zmiany: moznaZmienicTrase, poZmianie: async () => { trasy = (await api('ttd_trasy')).trasy || trasy; stanFirm = await api('ttd_firmy'); przerysuj(); } }))] : null,
       h('dt', 'Statek'), h('dd', [`${liczba(s.ladownosc_t)} t`, s.hipernaped ? `hipernapęd ${liczba(s.hipernaped, 2)}` : null, s.stan].filter(Boolean).join(' · '),
         st?.utrzymanie_kr_doba ? h('div.slaby', `${s.najem ? 'stawka kapitana' : 'utrzymanie'} ${krKrotko(st.utrzymanie_kr_doba)} na dobę`) : null));
     const historia = t?.ostatnie?.length ? h('details.mapa-ttd-kursy', { open: historiaOtwarta, ontoggle: (e) => { historiaOtwarta = e.target.open; } },

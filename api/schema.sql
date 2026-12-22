@@ -2,7 +2,7 @@
 -- PLIK WYNIKOWY: nie edytuj. Zmiany schematu dopisuj jako nową migrację w api/migracje/
 -- i przebuduj: node narzedzia/sql/zbuduj.js
 -- Działającą bazę aktualizuj pojedynczymi migracjami, nie tym plikiem.
--- Zawiera migracje 001–183 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
+-- Zawiera migracje 001–187 oraz publiczną mapę (api/mapa_seed.sql) zaraz po 001.
 -- Prywatnych paczek danych (archiwum/sql/, poza gitem) tu nie ma — importuje się je osobno.
 
 -- =====================================================================
@@ -39674,6 +39674,10 @@ INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v183-ttd-piraci', 'OPEN TTD: piraci przy wyjściu z nadprzestrzeni, ultimatum i ochrona kontrwywiadowcza')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 
+-- =====================================================================
+-- migracje/184_holonet_redakcja.sql
+-- =====================================================================
+
 -- Redakcja Holonetu: próbki do porównań i trwałe wydania wiadomości.
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS redakcja_probki (
@@ -39694,7 +39698,11 @@ INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v184-holonet-redakcja', 'Redakcja HNN: próbki i wydania wiadomości')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);
 
--- OPEN TTD: magazyny firm na planetach (migracja 185).
+-- =====================================================================
+-- migracje/185_ttd_magazyny.sql
+-- =====================================================================
+
+-- 185 · OPEN TTD: magazyny firm na planetach. Towar, którego cena spadła poniżej kosztu zakupu, czeka tam na lepszą cenę (api/ttd_magazyny.php).
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ttd_magazyny (
@@ -39738,4 +39746,87 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
 INSERT INTO schema_migracje (wersja, opis)
 VALUES ('v185-ttd-magazyny', 'OPEN TTD: magazyny firm na planetach, towar zamiast sprzedaży ze stratą')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/186_ttd_czarny_rynek.sql
+-- =====================================================================
+
+-- 186 · OPEN TTD: czarny rynek (skrytki poza manifestem, kontrole celne, łapówki, reputacja firmy).
+-- Bez tej migracji skrytki statków nic nie dają, reszta działa. Ponowne wykonanie bezpieczne.
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'ttd_trasy' AND column_name = 'przesylka');
+SET @sql := IF(@jest = 0,
+  'ALTER TABLE ttd_trasy
+     ADD COLUMN przesylka VARCHAR(24) NULL COMMENT ''zakazana przesyłka w skrytkach A do B (api/ttd_przemyt.php)'',
+     ADD COLUMN p_przesylka VARCHAR(24) NULL COMMENT ''zakazana przesyłka w skrytkach B do A'',
+     ADD COLUMN przesylka_od_s BIGINT NULL COMMENT ''jedzie od załadunku po tej chwili świata'',
+     ADD COLUMN p_przesylka_od_s BIGINT NULL COMMENT ''jedzie od załadunku po tej chwili świata'',
+     ADD COLUMN rozkaz_kontrola VARCHAR(10) NULL COMMENT ''NULL: liczyć na skrytki, lapowka, wyrzuc''',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+CREATE TABLE IF NOT EXISTS ttd_polswiatek (
+  firma_id VARCHAR(40) NOT NULL PRIMARY KEY,
+  podejrzenia DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'podejrzenia Imperium 0-100, spadają z czasem',
+  zaufanie DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT 'zaufanie półświatka 0-100',
+  dostaw INT UNSIGNED NOT NULL DEFAULT 0,
+  wpadek INT UNSIGNED NOT NULL DEFAULT 0,
+  zmiana_s BIGINT NOT NULL COMMENT 'czas świata, z którego są podejrzenia'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ttd_kontrole (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  trasa_id BIGINT UNSIGNED NOT NULL,
+  firma_id VARCHAR(40) NOT NULL,
+  statek_id VARCHAR(40) NOT NULL,
+  czas_s BIGINT NOT NULL,
+  planeta VARCHAR(160) NOT NULL,
+  przesylka VARCHAR(24) NOT NULL,
+  ilosc_t DECIMAL(8,1) NOT NULL,
+  wynik VARCHAR(12) NOT NULL COMMENT 'czysto, lapowka, wyrzucono, konfiskata',
+  lapowka_kr BIGINT NOT NULL DEFAULT 0,
+  grzywna_kr BIGINT NOT NULL DEFAULT 0,
+  odszkodowanie_kr BIGINT NOT NULL DEFAULT 0,
+  opis VARCHAR(400) NOT NULL,
+  UNIQUE KEY uq_ttd_kontrole (trasa_id, czas_s),
+  KEY ix_ttd_kontrole_firma (firma_id, czas_s)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v186-ttd-czarny-rynek', 'OPEN TTD: czarny rynek, kontrole celne, reputacja firmy')
+ON DUPLICATE KEY UPDATE opis = VALUES(opis);
+
+-- =====================================================================
+-- migracje/187_ttd_polisy.sql
+-- =====================================================================
+
+-- 187 · OPEN TTD: uszkodzenia statku po abordażu, polisy na ładunek i statek (api/ttd_polisy.php).
+-- Bez tej migracji abordaż nie uszkadza statku, a polis nie ma. Ponowne wykonanie bezpieczne.
+
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'ttd_trasy' AND column_name = 'polisa_ladunek_od_s');
+SET @sql := IF(@jest = 0,
+  'ALTER TABLE ttd_trasy
+     ADD COLUMN polisa_ladunek_od_s BIGINT NULL COMMENT ''ubezpieczony ładunek kursów załadowanych od tej chwili świata; NULL: bez polisy'',
+     ADD COLUMN polisa_statek_od_s BIGINT NULL COMMENT ''ubezpieczony statek w kursach zaczętych od tej chwili świata; NULL: bez polisy''',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+SET @jest := (SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'ttd_napady' AND column_name = 'naprawa_kr');
+SET @sql := IF(@jest = 0,
+  'ALTER TABLE ttd_napady
+     ADD COLUMN naprawa_kr BIGINT NOT NULL DEFAULT 0,
+     ADD COLUMN odszkodowanie_kr BIGINT NOT NULL DEFAULT 0',
+  'DO 0');
+PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
+
+INSERT INTO schema_migracje (wersja, opis)
+VALUES ('v187-ttd-polisy', 'OPEN TTD: uszkodzenia po abordażu, polisy na ładunek i statek')
 ON DUPLICATE KEY UPDATE opis = VALUES(opis);

@@ -1660,6 +1660,9 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-pule { margin-top: 6px; font-size: 12px; }
 .mapa-ttd-pule summary { cursor: pointer; color: var(--tekst-slaby); }
 .mapa-ttd-pule > div { margin-top: 3px; }
+.przemyt > div > div { margin-top: 4px; }
+.przemyt select { width: 100%; box-sizing: border-box; }
+.przemyt-dobuduj .przycisk { margin-top: 6px; }
 .mapa-ttd-teraz { padding: 14px 16px; border-radius: 8px; background: rgba(77, 226, 201, 0.07); }
 .mapa-ttd-teraz-gora { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 20px; }
 .mapa-ttd-teraz-stan { font-size: 20px; line-height: 1.25; }

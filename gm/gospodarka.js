@@ -3,6 +3,7 @@
 // Księga: otwarcie rachunków, ilość pieniądza w grze, emisja i pochłanianie, test spójności. Serwer: api/ksiega.php.
 // Rynek: ustawienia planet, korekty cen, budżet NPC (gm/gospodarka_rynek.js). Serwer: api/rynek.php.
 // Kontrakty: Imperialne zlecenia budowy okrętów (gm/gospodarka_kontrakty.js). Serwer: api/kontrakty.php.
+// Polityka: cła, dotacje, licencje i blokady planet (gm/gospodarka_polityka.js). Serwer: api/gosp_polityka.php.
 // Dziennik: rejestr działań MG w gospodarce (kto, kiedy, co, dlaczego, przed i po). Serwer: api/gosp_rdzen.php.
 // Kolejne etapy dopisują tu swoje podzakładki.
 
@@ -11,6 +12,7 @@ import { api } from '../js/rdzen/api.js';
 import { rynekMg } from './gospodarka_rynek.js';
 import { zakladyMg } from './gospodarka_zaklady.js';
 import { kontraktyMg } from './gospodarka_kontrakty.js';
+import { politykaMg } from './gospodarka_polityka.js';
 
 const msg = (t, rodzaj = 'blad') => h('div.msg.' + rodzaj, t);
 const btn = (tekst, fn, klasa = '') => h('button.btn' + klasa, { type: 'button', onclick: fn }, tekst);
@@ -26,7 +28,8 @@ const AKCJE = { mg_gosp_rozlicz: 'Rozliczenie gospodarki', mg_ksiega_otwarcie: '
   mg_rynek_korekta: 'Korekta rynku', mg_planeta_zapisz: 'Ustawienia planety', mg_npc_budzet: 'Budżet NPC na planecie',
   mg_zaklad_zapisz: 'Zmiana zakładu', mg_zaklad_energia: 'Energia planety', mg_windykacja_odrocz: 'Odroczenie zajęcia', mg_zaleglosc_umorz: 'Umorzenie zaległości', mg_kredyt_limit: 'Limit kredytu', mg_technologia: 'Technologia firmy',
   mg_kontrakt_nowy: 'Nowy kontrakt Imperialny', mg_kontrakt_zmien: 'Zmiana kontraktu Imperialnego',
-  mg_kontrakt_auto: 'Zasady automatu ISD', mg_kontrakt_zlomuj: 'Złomowanie Venatorów', mg_kontrakt_zlom_stop: 'Przerwanie złomowania' };
+  mg_kontrakt_auto: 'Zasady automatu ISD', mg_kontrakt_zlomuj: 'Złomowanie Venatorów', mg_kontrakt_zlom_stop: 'Przerwanie złomowania',
+  mg_przepis_nowy: 'Nowy przepis', mg_przepis_zakoncz: 'Koniec przepisu', mg_licencja_decyzja: 'Decyzja o licencji' };
 const RODZAJE = { gracz: 'gracze', firma: 'firmy', npc: 'NPC', frakcja: 'frakcje', imperium: 'Imperium', swiat: 'rachunki świata' };
 
 function trwa(s) {
@@ -39,7 +42,7 @@ function trwa(s) {
 let podzakladka = 'procesy';
 
 export async function panelGospodarki(kontener) {
-  const PODZAKLADKI = { procesy: ['Procesy', procesy], rynek: ['Rynek', rynekMg], zaklady: ['Zakłady', zakladyMg], kontrakty: ['Kontrakty', kontraktyMg], ksiega: ['Księga', ksiega], dziennik: ['Dziennik', dziennik] };
+  const PODZAKLADKI = { procesy: ['Procesy', procesy], rynek: ['Rynek', rynekMg], zaklady: ['Zakłady', zakladyMg], kontrakty: ['Kontrakty', kontraktyMg], polityka: ['Polityka', politykaMg], ksiega: ['Księga', ksiega], dziennik: ['Dziennik', dziennik] };
   const menu = h('div.rzad', { style: 'margin-bottom:16px' });
   const tresc = h('div');
   const otworz = async (k) => {

@@ -85,6 +85,9 @@ BEGIN
   CALL p_047_wyczysc('gosp_technologie_firm');
   -- Kontrakty Imperialne (po 102); etapy, pozycje i dostawy znikają razem z kontraktem.
   CALL p_047_wyczysc('gosp_kontrakty');
+  CALL p_047_wyczysc('gosp_przepisy');
+  CALL p_047_wyczysc('gosp_licencje');
+  CALL p_047_wyczysc('gosp_dotacje_salda');
   CALL p_047_wyczysc('gosp_zlomowanie'); -- po 103; zasady automatu zostają
   CALL p_047_wyczysc('ksiega_pozycje');
   CALL p_047_wyczysc('ksiega_operacje');

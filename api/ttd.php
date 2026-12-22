@@ -121,7 +121,7 @@ function ttd_trasy_firm(array $firmy): array
             'obieg_s' => (int) ($r['obieg_s'] ?? 0), 'lot_s' => (int) ($r['lot_s'] ?? 0), 'ladunek_s' => (int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S,
             'rozladunek_s' => (int) ($r['rozladunek_s'] ?? 0) ?: ((int) ($r['ladunek_s'] ?? 0) ?: TTD_LADUNEK_S),
             'port_a' => ttd_port_jakosc((string) $r['a_nazwa']), 'port_b' => ttd_port_jakosc((string) $r['b_nazwa']),
-            'zatrzymaj_po' => $r['zatrzymaj_po'] ?? null,
+            'zatrzymaj_po' => $r['zatrzymaj_po'] ?? null, 'czeka_blokada' => ttd_czeka_blokada($r),
             'przesylka' => $r['przesylka'] ?? null, 'p_przesylka' => $r['p_przesylka'] ?? null, // migracja 186: w skrytkach poza manifestem
             'magazyn_strata' => !empty($r['magazyn_strata']), // migracja 185: zamiast sprzedaży ze stratą towar do magazynu firmy
             'nastepna' => ttd_nastepna($r), // zaplanowana zmiana trasy (migracja 175)
@@ -254,6 +254,10 @@ function obsluz_ttd(string $akcja, bool $post): void
                 // Unikaty (migracja 106): limit ładunku na kurs i doświadczony kapitan — sprawdzane przy uruchomieniu.
                 $powod = ttd_sprawdz_przewoz((string) $tr['firma_id'], (string) $tr['statek_id'], (string) $tr['towar'], (float) $tr['ilosc_t'], true);
                 if ($powod === null && ttd_powrot($tr)) $powod = ttd_sprawdz_przewoz((string) $tr['firma_id'], (string) $tr['statek_id'], (string) $tr['p_towar'], (float) $tr['p_ilosc_t'], true);
+                if ($powod === null && ttd_polityka()) {
+                    $tp = ttd_trasa_pelna($id);
+                    $powod = pol_odmowa_trasy((string) $tr['firma_id'], array_map(fn($x) => [(string) $x['a_nazwa'], (string) $x['b_nazwa'], (string) $x['towar']], ttd_powrot($tp) ? [$tp, ttd_noga($tp, 1)] : [$tp]));
+                }
                 if ($powod !== null) blad($powod);
                 ttd_uruchom($id);
             } else ttd_zatrzymaj($id);
@@ -383,6 +387,7 @@ function obsluz_ttd(string $akcja, bool $post): void
                 polaczenie_bazy()->prepare('UPDATE ttd_trasy SET nastepna = NULL, nastepna_od_s = NULL WHERE id = ?')->execute([$id]);
                 if ($po === '') odpowiedz(['ok' => true, 'trasy' => ttd_trasy_firm($firmy)]);
             }
+            if (ttd_czeka_blokada($t)) blad('Statek czeka na koniec blokady planety — możesz tylko wstrzymać trasę.');
             if (($t['zatrzymaj_po'] ?? null) === 'zaplata') blad('Statek stoi na ' . ttd_noga($t, (int) ($t['noga'] ?? 0))['b_nazwa'] . ' z ładunkiem i czeka na zapłatę — obniż opłatę w edycji trasy albo wstrzymaj trasę.');
             $db = polaczenie_bazy();
             if ($po === '') {
@@ -425,6 +430,9 @@ function obsluz_ttd(string $akcja, bool $post): void
             if (publ_jawna($a['nazwa']) && publ_jawna($b['nazwa'])) {
                 $bon = $bonusy ?? ttd_bonusy(null);
                 $ceny = ['tam' => $towar !== '' ? ttd_ceny_nogi($t, $bon, $teraz) : null, 'powrot' => ttd_powrot($t) ? ttd_ceny_nogi(ttd_noga($t, 1), $bon, $teraz) : null];
+                if (ttd_polityka()) foreach (['tam', 'powrot'] as $nr => $klucz) {
+                    if ($ceny[$klucz] !== null) $ceny[$klucz]['polityka'] = pol_wycena($fid, ttd_noga($t, $nr), (float) $ceny[$klucz]['a'], (float) $ceny[$klucz]['b'], $teraz);
+                }
                 // Dostawa do kontraktu Imperialnego: stawka i ile bieżący etap jeszcze przyjmie od tej firmy; null — teraz nic.
                 foreach (['tam', 'powrot'] as $nr => $klucz) {
                     $n = ttd_noga($t, $nr);
@@ -520,6 +528,7 @@ function obsluz_ttd(string $akcja, bool $post): void
             }
             $status = in_array($w['status'] ?? '', ['szkic', 'aktywna', 'wstrzymana'], true) ? $w['status'] : 'szkic';
             if ($status === 'aktywna' && !ttd_etap2()) blad('Brak aktualizacji SQL etapu 2 (kursy tras) — zapisz szkic.');
+            if ($status === 'aktywna' && ttd_polityka() && ($powod = pol_odmowa_trasy($fid, [[$a['nazwa'], $b['nazwa'], $towar], ...($powrot[0] !== null ? [[$b['nazwa'], $a['nazwa'], (string) $powrot[0]]] : [])]))) blad($powod);
             ttd_rozlicz();
             $db = polaczenie_bazy();
             $id = (int) ($w['id'] ?? 0);
@@ -1066,6 +1075,22 @@ function ttd_etap2(): bool
         catch (Throwable $e) { $jest = false; }
     }
     return $jest;
+}
+
+// Przepisy Imperium: cła, dotacje, licencje i blokady (api/gosp_polityka.php, migracja 188). Wczytuje moduł, gdy baza jest gotowa.
+function ttd_polityka(): bool
+{
+    if (!tabela_sql_dostepna('gosp_przepisy') || !ttd_kol_zatrzymaj()) return false;
+    gosp_wymagaj('gosp_polityka');
+    return true;
+}
+
+// Statek stoi z ładunkiem w porcie docelowym przez blokadę planety (a nie dlatego, że odbiorcy nie płacą).
+function ttd_czeka_blokada(array $t): bool
+{
+    if (($t['zatrzymaj_po'] ?? null) !== 'zaplata' || !ttd_polityka()) return false;
+    $port = !empty($t['noga']) && ttd_powrot($t) ? $t['a_nazwa'] ?? $t['a'] : $t['b_nazwa'] ?? $t['b'];
+    return pol_blokada((string) $port, czas_teraz()) !== null;
 }
 
 function ttd_odl(array $a, array $b): float
@@ -1704,6 +1729,7 @@ function ttd_rozlicz(): void
         $zmienione = []; // trasy, które właśnie przeszły na nową (ttd_przejdz)
         $przemyt = ttd_przemyt_dostepny();
         $polisy = ttd_polisy_dostepne();
+        $polityka = ttd_polityka() && pol_przepisy(); // cła, dotacje, licencje, blokady (api/gosp_polityka.php)
         $polswiatek = []; // reputacja firm, które wiozły zakazane przesyłki
         $metal = []; // dostawy dla stoczni, zapisane po zatwierdzeniu kursów
         $kolP = ttd_kol_powrot();
@@ -1748,6 +1774,7 @@ function ttd_rozlicz(): void
             if (($t['zatrzymaj_po'] ?? null) === 'zaplata') {
                 // Fracht czeka w porcie docelowym na zapłatę: rozładunek dopiero, gdy odbiorcy zapłacą (ceny i kapitan teraz).
                 $n = ttd_noga($t, $noga);
+                if ($polityka && pol_blokada((string) $n['b_nazwa'], $teraz)) continue; // statek czeka na koniec blokady portu
                 $maks0 = ttd_ceny_nogi($n, ttd_kapitan_statku($t['firma_id'], $t['statek_id'], $teraz)['bonusy'] ?? ttd_bonusy(null), $teraz)['maks'];
                 if ($n['tryb'] === 'fracht' && (float) $n['oplata_kr_t'] > $maks0) continue;
                 $S = max($S, $teraz - ($noga ? $T : $L + $F + $U)); // zapłacili — rozładunek kończy się teraz
@@ -1767,6 +1794,7 @@ function ttd_rozlicz(): void
             $magSuma = 0; // koszt zakupu towaru złożonego w magazynie: rozliczy się dopiero przy jego sprzedaży
             $kwSuma = $kwKursy = 0; // ochrona kontrwywiadowcza: kwota i kursy
             $skladki = $naprawy = $odszkodowania = 0; // polisy i szkody (api/ttd_polisy.php)
+            $cla = $dotacje = $kary = 0; // przepisy Imperium
             $pmP = $pmK = 0; // zakazane przesyłki: zapłata i kary
             $kom = $powrot ? ttd_komunikaty($t['komunikat'] ?? null) : [null, null];
             $status = 'aktywna';
@@ -1775,6 +1803,17 @@ function ttd_rozlicz(): void
                 $tk = $noga ? $S + $T : $S + $L + $F + $U; // koniec rozładunku: noga 0 — na B, noga 1 — na A
                 if ($tk > $terazT) break;
                 $n = ttd_noga($t, $noga); // dalej „A” i „B” to port załadunku i rozładunku tej nogi
+                // Blokada portu docelowego: statek stoi z ładunkiem do jej końca (jak fracht bez zapłaty). Blokada, która już minęła,
+                // przesuwa rozładunek na swój koniec.
+                if ($polityka && ($doBlokady = pol_blokada((string) $n['b_nazwa'], $tk))) {
+                    if ($doBlokady > $teraz) {
+                        $czekaZaplaty = true;
+                        $kom[$noga] = 'Blokada: ' . $n['b_nazwa'] . ' nie przyjmuje statków do ' . sl_data_gry($doBlokady) . '. Statek czeka z ładunkiem.';
+                        break;
+                    }
+                    $S += $doBlokady - $tk;
+                    continue;
+                }
                 $ilosc = (float) $n['ilosc_t'];
                 if (towar_jednostka((string) $n['towar']) === 'szt') $n['ilosc_t'] = $ilosc = floor($ilosc);
                 // Negocjacje kapitana, który był na pokładzie przy tym kursie: lepsze ceny i większy udział we frachcie.
@@ -1914,12 +1953,18 @@ function ttd_rozlicz(): void
                     if ($pl['uwaga'] !== null) $uwagi = mb_substr(($uwagi === null ? '' : $uwagi . '. ') . $pl['uwaga'], 0, 255);
                     $saldo[$klucz] += $pl['odszkodowanie'] - $pl['skladka'] - $pl['naprawa'];
                 }
+                $pol = $polityka && ($przewiezione > 0 || $napad && $koszt > 0) ? pol_kurs($firmyRoz[$t['firma_id']] ?? ['id' => $t['firma_id']], $n, $zaladowane, $przewiezione, $cA, $cRynku, $tk) : null;
+                if ($pol) {
+                    $cla += $pol['clo']; $dotacje += $pol['dotacja']; $kary += $pol['kara'];
+                    if ($pol['uwaga'] !== null) $uwagi = mb_substr(($uwagi === null ? '' : $uwagi . '. ') . $pol['uwaga'], 0, 255);
+                    $saldo[$klucz] += $pol['dotacja'] - $pol['clo'] - $pol['kara'];
+                }
                 // Zakazana przesyłka w skrytkach (api/ttd_przemyt.php): zapłata za dostarczenie albo skutki kontroli celnej.
                 $pm = $przemyt ? ttd_przemyt_kurs($polswiatek, $t, $noga, $n, $statek, $noga ? $S + $L + $F + $U : $S, $tk) : null;
                 if ($pm) { $pmP += $pm['przychod']; $pmK += $pm['koszt']; $uwagi = mb_substr($pm['uwaga'] . ($uwagi === null ? '' : '. ' . $uwagi), 0, 255); }
                 $saldo[$klucz] += $przychod - $koszt - $kw + ($pm['przychod'] ?? 0) - ($pm['koszt'] ?? 0);
                 $sumy[$noga]['p'] += $przychod; $sumy[$noga]['k'] += $koszt; $sumy[$noga]['n']++; $sumy[$noga]['i'] += $krKontraktu; $magSuma += $kosztMagazynu;
-                $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod + ($pm['przychod'] ?? 0) + ($pl['odszkodowanie'] ?? 0), $koszt - $kosztMagazynu + $kw + ($pm['koszt'] ?? 0) + ($pl['skladka'] ?? 0) + ($pl['naprawa'] ?? 0), $uwagi, ...($kolP ? [$noga, $n['towar']] : [])]);
+                $insK->execute([(int) $t['id'], $tk, $przewiezione, $cA, $cB, $przychod + ($pm['przychod'] ?? 0) + ($pl['odszkodowanie'] ?? 0) + ($pol['dotacja'] ?? 0), $koszt - $kosztMagazynu + $kw + ($pm['koszt'] ?? 0) + ($pl['skladka'] ?? 0) + ($pl['naprawa'] ?? 0) + ($pol ? $pol['clo'] + $pol['kara'] : 0), $uwagi, ...($kolP ? [$noga, $n['towar']] : [])]);
                 $zrobione_kursy++;
                 $ostatni = $tk;
                 if ($nastepna) { $przejscie = [(string) $n['b_nazwa'], $tk]; break; }
@@ -1945,19 +1990,25 @@ function ttd_rozlicz(): void
                 // czasy portów z magazynów i kapitana w tej chwili.
                 $S = $powrot ? $tk : $tk + $F;
                 $noga = 0;
+                $blokadaA = $polityka ? pol_blokada((string) $t['a_nazwa'], $S) : null;
+                if ($blokadaA) $S = $blokadaA; // załadunek dopiero po blokadzie
                 $cz = ttd_czasy_cyklu($t, $statek, ttd_kapitan_statku($t['firma_id'], $t['statek_id'], $S)['bonusy'] ?? null, $S);
                 // Piraci: napady tego cyklu (wywiad piratów zna rozkład trasy) — godzina postoju więcej przy przylocie.
                 $cz = ttd_piraci_plan(['kursow' => (int) $t['kursow'] + $zrobione_kursy] + $t, $statek, $cz, $S);
                 ttd_piraci_zapisz($t, $cz);
                 [$L, $F, $U, $T, $PL, $PU] = [$cz['ladunek_s'], $cz['lot_s'], $cz['rozladunek_s'], $cz['obieg_s'], $cz['p_ladunek_s'] ?? 0, $cz['p_rozladunek_s'] ?? 0];
+                if ($blokadaA && $blokadaA > $teraz) $kom[0] = 'Blokada: ' . $t['a_nazwa'] . ' nie przyjmuje statków do ' . sl_data_gry($blokadaA) . '. Załadunek ruszy po blokadzie.';
                 if (!$powrot && $cz['czekanie_s'] > 0 && $kom[0] === null) {
                     $kom[0] = 'W magazynach ' . $t['a_nazwa'] . ' brakuje towaru — statek czeka na produkcję ok. ' . round($cz['czekanie_s'] / 3600, 1) . ' h.';
                 }
             }
             $komunikat = ttd_komunikat($kom);
             $opis = $t['a_nazwa'] . ($powrot ? ' ⇄ ' : ' → ') . $t['b_nazwa'];
-            $sumaP = $sumy[0]['p'] + $sumy[1]['p'] + $pmP + $odszkodowania;
-            $sumaK = $sumy[0]['k'] + $sumy[1]['k'] + $kwSuma - $magSuma + $pmK + $skladki + $naprawy;
+            $sumaP = $sumy[0]['p'] + $sumy[1]['p'] + $pmP + $odszkodowania + $dotacje;
+            $sumaK = $sumy[0]['k'] + $sumy[1]['k'] + $kwSuma - $magSuma + $pmK + $skladki + $naprawy + $cla + $kary;
+            if ($cla) $ksiegi[$klucz][] = [-$cla, 'Urząd Celny', "Cła: $opis"];
+            if ($kary) $ksiegi[$klucz][] = [-$kary, 'Biuro Licencji Imperium', "Kary za brak licencji: $opis"];
+            if ($dotacje) $ksiegi[$klucz][] = [$dotacje, 'Skarb Imperium', "Dotacje do przewozów: $opis"];
             if ($skladki) $ksiegi[$klucz][] = [-$skladki, TTD_UBEZPIECZYCIEL, "Składki polis: $opis"];
             if ($odszkodowania) $ksiegi[$klucz][] = [$odszkodowania, TTD_UBEZPIECZYCIEL, "Odszkodowania z polis: $opis"];
             if ($naprawy) $ksiegi[$klucz][] = [-$naprawy, 'Warsztaty portowe', "Naprawy po napadach: $opis"];
@@ -2158,11 +2209,14 @@ function ttd_uruchom(int $id, bool $odTeraz = false, ?string $skad = null, ?int 
         $q->execute([$postoj]);
         if ($p = $q->fetch(PDO::FETCH_ASSOC)) $dolot = ttd_czasy(ttd_odl($p, ['x' => $t['ax'], 'y' => $t['ay']]), $hiper, $bonusy)['lot_s'];
     }
+    // Port załadunku zablokowany w chwili przylotu: załadunek po blokadzie.
+    $blokada = ttd_polityka() ? pol_blokada((string) $t['a_nazwa'], $teraz + $dolot) : null;
+    if ($blokada) $dolot = $blokada - $teraz;
     // Pierwszy cykl zaczyna się po dolocie: czas załadunku zależy od tego, co wtedy będzie w magazynach A.
     $cz = ttd_czasy_cyklu($t, $statek, $bonusy, $teraz + $dolot);
     $cz = ttd_piraci_plan($t, $statek, $cz, $teraz + $dolot);
     ttd_piraci_zapisz($t, $cz, min($teraz, czas_teraz()));
-    $komunikat = $dolot ? "Dolot z {$postoj} na {$t['a_nazwa']}." : ($odTeraz ? 'Nowy kapitan — czasy kursu przeliczone.' : null);
+    $komunikat = $blokada ? 'Blokada: ' . $t['a_nazwa'] . ' nie przyjmuje statków do ' . sl_data_gry($blokada) . '. Załadunek ruszy po blokadzie.' : ($dolot ? "Dolot z {$postoj} na {$t['a_nazwa']}." : ($odTeraz ? 'Nowy kapitan — czasy kursu przeliczone.' : null));
     if ($cz['czekanie_s'] > 0) $komunikat = trim(($komunikat ?? '') . ' W magazynach ' . $t['a_nazwa'] . ' brakuje towaru — załadunek potrwa dłużej.');
     $kolLadunek = ttd_kol_rozladunek() ? ', ladunek_s = ?, rozladunek_s = ?' : '';
     $par = [$teraz + $dolot, $cz['obieg_s'], $cz['lot_s']];
@@ -2455,7 +2509,7 @@ function ttd_statki_w_locie(): array
             // ładunek powrotny: sam towar i czasy portów (bez tonażu i opłat — to widzą także inni gracze)
             'powrot' => ttd_powrot($r) ? ['towar_nazwa' => $r['p_towar_nazwa'] ?? $r['p_towar'], 'ladunek_s' => (int) $r['p_ladunek_s'] ?: TTD_LADUNEK_S,
                 'rozladunek_s' => (int) $r['p_rozladunek_s'] ?: TTD_LADUNEK_S] : null,
-            'noga' => (int) ($r['noga'] ?? 0), 'czeka_zaplata' => ($r['zatrzymaj_po'] ?? null) === 'zaplata',
+            'noga' => (int) ($r['noga'] ?? 0), 'czeka_zaplata' => ($r['zatrzymaj_po'] ?? null) === 'zaplata', 'czeka_blokada' => ttd_czeka_blokada($r),
             'dolot_z' => $r['dolot_z'] ?? null, 'dolot_od_s' => isset($r['dolot_od_s']) ? (int) $r['dolot_od_s'] : null,
             'dolot_x' => isset($r['dolot_x']) ? (float) $r['dolot_x'] : null, 'dolot_y' => isset($r['dolot_y']) ? (float) $r['dolot_y'] : null];
     }

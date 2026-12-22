@@ -467,7 +467,7 @@ function wymagaj_mg(): array
 // ich potrzebuje (docs/economy2/05_architektura_wdrozenie.md, rozdz. 32.1). Między modułami wołamy tylko przez
 // gosp_wymagaj(), nigdy przez function_exists() — przy leniwym wczytywaniu taki warunek po cichu pominąłby kod.
 
-const GOSP_MODULY = ['gosp_rdzen' => 1, 'ksiega' => 1, 'gosp_wydarzenia' => 1, 'rynek' => 1, 'zaklady' => 1, 'zaklady_silnik' => 1, 'kontrakty' => 1];
+const GOSP_MODULY = ['gosp_rdzen' => 1, 'ksiega' => 1, 'gosp_wydarzenia' => 1, 'rynek' => 1, 'zaklady' => 1, 'zaklady_silnik' => 1, 'kontrakty' => 1, 'gosp_polityka' => 1];
 
 // Prefiks akcji → moduł (wygrywa najdłuższy pasujący prefiks). Kolejne etapy dopisują tu swoje prefiksy;
 // nie wolno dodać prefiksu, który pasuje do akcji istniejącego modułu (np. mg_wydarzenie_ należy do wydarzenia.php).
@@ -488,6 +488,11 @@ const GOSP_AKCJE = [
     'mg_technologia' => 'zaklady',
     'kontrakty' => 'kontrakty',
     'mg_kontrakt' => 'kontrakty', // mg_kontrakty, mg_kontrakt_*
+    'polityka' => 'gosp_polityka',
+    'licencja_' => 'gosp_polityka',
+    'mg_polityka' => 'gosp_polityka',
+    'mg_przepis_' => 'gosp_polityka',
+    'mg_licencja_' => 'gosp_polityka',
 ];
 
 // ---------- Transport (OPEN TTD) i wywiad: wczytywane leniwie ----------

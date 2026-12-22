@@ -15,6 +15,7 @@ import { rynekNaMiejscu } from './rynek_planety.js';
 import { przyciskZakladow } from './zaklady.js';
 import { utworzMagazyny } from './magazyny.js';
 import { utworzPrzemyt } from './przemyt.js';
+import { NAZWY_KATEGORII, utworzLicencje, przepisyPlanety } from './polityka.js';
 import { utworzTowar } from './towar_planety.js';
 import { listaKontraktow, wierszKontraktu, kartaKontraktu, potrzebyPlanety, rankingIsd } from './kontrakty.js';
 
@@ -23,9 +24,6 @@ const KOLORY_KATEGORII = { surowiec: '#e0a83e', paliwo: '#ff6a4d', przemysl: '#4
   medycyna: '#ff7ad9', technika: '#6fa8ff', bron: '#ff4d6d', luksus: '#c08bff', przyprawy: '#ffd166',
   chemia: '#b6f23c', budownictwo: '#c9a27a', pojazdy: '#59c3ff', tekstylia: '#ff9fb5', kultura: '#f4f0a0' };
 const ZAPAS_KOLOROW = ['#6fa8ff', '#c08bff', '#ffd166', '#9ef0ff', '#ff9f6e', '#a0ffa8'];
-const NAZWY_KATEGORII = { surowiec: 'surowce', paliwo: 'paliwa', przemysl: 'przemysł', zywnosc: 'żywność', rolnictwo: 'rolnictwo',
-  medycyna: 'medycyna', technika: 'technika', bron: 'broń', luksus: 'luksus', przyprawy: 'przyprawy',
-  chemia: 'chemia', budownictwo: 'budownictwo', pojazdy: 'pojazdy', tekstylia: 'tekstylia', kultura: 'kultura' };
 const nazwaKategorii = (k) => NAZWY_KATEGORII[k] || k;
 
 const IKONY = {
@@ -93,8 +91,8 @@ export function fazaStatku(s, t) {
   if (s.czeka_zaplata || s.zatrzymaj_po === 'zaplata') {
     const noga = W && s.noga ? 1 : 0, P = noga ? A : B, dalej = noga ? B : A;
     return { etap: 'rozladunek', noga, w_porcie: true, skad: P.nazwa, dokad: dalej.nazwa, postep: 0, pelny: true, czeka_zaplata: true,
-      x: P.x, y: P.y, od: null, do: null, stan: `Czeka na zapłatę na ${P.nazwa}`, co: '', koniec_s: null,
-      opis: `Czeka na zapłatę na ${P.nazwa} — bez niej się nie rozładuje` };
+      x: P.x, y: P.y, od: null, do: null, stan: s.czeka_blokada ? `Blokada na ${P.nazwa}` : `Czeka na zapłatę na ${P.nazwa}`, co: '', koniec_s: null, czeka_blokada: !!s.czeka_blokada,
+      opis: s.czeka_blokada ? `Czeka z ładunkiem na koniec blokady na ${P.nazwa}` : `Czeka na zapłatę na ${P.nazwa} — bez niej się nie rozładuje` };
   }
   if (t < s.start_s) {
     // Powrót pusty z B na A po rozliczonym kursie serwer zapisuje jak dolot (skąd, od kiedy).
@@ -293,6 +291,7 @@ export function utworzTTD(m) {
     if (!t) return ['stoi', 'bez trasy'];
     if (!wTrasie(t)) return ['stoi', t.status === 'szkic' ? 'szkic trasy' : 'trasa wstrzymana'];
     if (napadTrwa(t)) return ['uwaga', 'piraci'];
+    if (p.czeka_blokada) return ['uwaga', 'blokada'];
     if (p.czeka_zaplata) return ['uwaga', 'czeka na zapłatę'];
     return p.w_porcie ? ['port', p.etap === 'zaladunek' ? 'załadunek' : 'rozładunek'] : ['lot', p.pelny ? 'w drodze' : 'leci pusty'];
   }
@@ -505,6 +504,7 @@ export function utworzTTD(m) {
   };
   // Gdzie i kiedy statek skończy to, co robi teraz, zanim przejdzie na inną trasę.
   const koniecPracy = (t) => {
+    if (t.czeka_blokada) return 'po zniesieniu blokady';
     if (t.zatrzymaj_po === 'zaplata') return `gdy odbiorcy na ${t.noga ? t.a : t.b} zapłacą za ładunek`;
     if (!t.noga && terazS() < t.start_s) return `po przylocie na ${t.a}`;
     return `po rozładunku na ${t.noga ? t.a : t.b}`;
@@ -562,11 +562,21 @@ export function utworzTTD(m) {
   // Wynik jednego kursu przy danych cenach: { zysk, maks } — fracht powyżej maks. stawki nie zostanie zapłacony (zysk null).
   function wynikNogi(n, ceny) {
     if (!ceny) return { zysk: null, maks: null };
+    const imp = n.ilosc * ((ceny.polityka?.dotacja_kr_t || 0) - (ceny.polityka?.clo_kr_t || 0)); // cła i dotacje
     // Kontrakt: tyle ton, ile etap jeszcze przyjmie, po stawce kontraktu; reszta po cenie rynku.
     const doKontraktu = n.tryb === 'kontrakt' ? Math.min(n.ilosc, ceny.kontrakt?.wolne_t || 0) : 0;
-    if (n.tryb !== 'fracht') return { zysk: n.ilosc * (ceny.b - ceny.a) + (doKontraktu ? doKontraktu * (ceny.kontrakt.stawka - ceny.b) : 0), maks: ceny.maks };
-    return { zysk: n.oplata <= ceny.maks ? n.ilosc * n.oplata : null, maks: ceny.maks };
+    if (n.tryb !== 'fracht') return { zysk: n.ilosc * (ceny.b - ceny.a) + (doKontraktu ? doKontraktu * (ceny.kontrakt.stawka - ceny.b) : 0) + imp, maks: ceny.maks };
+    return { zysk: n.oplata <= ceny.maks ? n.ilosc * n.oplata + imp : null, maks: ceny.maks };
   }
+  // Cła, dotacje, licencje i blokady na nodze: każda informacja w osobnej linii.
+  const przepisyNogi = (n, ceny) => {
+    const p = ceny?.polityka;
+    if (!p) return null;
+    return [p.clo_kr_t ? h('div', `Cło: ${plus(-n.ilosc * p.clo_kr_t)}`) : null,
+      p.dotacja_kr_t ? h('div', `Dotacja: do ${plus(n.ilosc * p.dotacja_kr_t)}`) : null,
+      p.licencja ? h('div.status-nieobecny', `Brak licencji: ${p.licencja}`) : null,
+      p.blokady.map((b) => h('div.status-nieobecny', `Blokada: ${b.planeta} do ${czasGry(b.do_s)}`))];
+  };
   const cenyKontraktu = (n, ceny) => {
     const u = cenaJednostki(n.towar);
     return `${n.wlasny ? 'z twojego zakładu, wart' : 'kupno'} ${cenaT(ceny.a)} ${u} → ` + (!ceny.kontrakt
@@ -762,7 +772,7 @@ export function utworzTTD(m) {
     if (t) {
       const pokazWynik = (nr, n, ceny, szacunek) => {
         const w = wynikNogi(n, ceny);
-        wyczysc(wynikEl[nr]).append(h('div.slaby', cenyTekst(n, ceny)),
+        wyczysc(wynikEl[nr]).append(h('div.slaby', cenyTekst(n, ceny)), h('div', przepisyNogi(n, ceny)),
           w.zysk !== null ? h('div', taniejTekst(n, w.zysk) || 'Zysk na kurs dziś: ', h('b' + klasaWyniku(w.zysk), `${szacunek ? 'ok. ' : ''}${plus(w.zysk)}`))
             : ceny && n.tryb === 'fracht' ? h('div.status-nieobecny', 'Opłata za wysoka — odbiorcy nie zapłacą.') : '');
       };
@@ -808,7 +818,7 @@ export function utworzTTD(m) {
       else polecenie('ttd_trasa_zatrzymaj', { id: t.id, po: praca.value });
     } },
     ...(t.zatrzymaj_po === 'na_a' ? [h('option', `Wraca na ${t.a} i stanie`)] : t.zatrzymaj_po === 'zaplata'
-      ? [h('option', { value: '' }, 'Czeka na zapłatę'), h('option', { value: 'stop' }, `Wstrzymaj od razu (staje na ${t.a})`)] : [
+      ? [h('option', { value: '' }, t.czeka_blokada ? 'Czeka na koniec blokady' : 'Czeka na zapłatę'), h('option', { value: 'stop' }, `Wstrzymaj od razu (staje na ${t.a})`)] : [
         ['', 'Pracuje bez przerwy'], ['rozladunek', `Stanie po rozładunku na ${t.b}`],
         ['powrot', t.powrot ? `Stanie na ${t.a} po rozładunku powrotu` : `Wróci pusty i stanie na ${t.a}`], ['stop', `Wstrzymaj od razu (staje na ${t.a})`]]
         .map(([k, n]) => h('option', { value: k, selected: (t.zatrzymaj_po || '') === k }, n)))) : null;
@@ -1109,7 +1119,7 @@ export function utworzTTD(m) {
         if (w.zysk === null) pelna = false; else suma += w.zysk;
         if (c && n.tryb !== 'fracht' && !n.wlasny) zakup = Math.max(zakup, n.ilosc * c.a);
         if (przyciskiMaks[nr]) przyciskiMaks[nr].textContent = c ? `(wstaw maks. ${cenaT(doSetnych(c.maks))})` : '';
-        wyczysc(wyniki[nr]).append(h('div.slaby', cenyTekst(n, c)), w.zysk !== null ? h('div', taniejTekst(n, w.zysk) || 'Zysk na kurs: ', h('b' + klasaWyniku(w.zysk), plus(w.zysk)))
+        wyczysc(wyniki[nr]).append(h('div.slaby', cenyTekst(n, c)), h('div', przepisyNogi(n, c)), w.zysk !== null ? h('div', taniejTekst(n, w.zysk) || 'Zysk na kurs: ', h('b' + klasaWyniku(w.zysk), plus(w.zysk)))
           : c ? h('div.status-nieobecny', 'Opłata za wysoka — odbiorcy nie zapłacą.') : '');
       });
       const obieg = czasy?.obieg_s;
@@ -1429,7 +1439,7 @@ export function utworzTTD(m) {
     };
     const odswiezFinanse = () => { if (zakladkaFirmy === 'finanse') wyczysc(tresc).append(widoki.finanse()); };
     const wartoscFloty = f.flota.filter((x) => !x.najem).reduce((s, x) => s + (d.katalog.find((k) => k.kod === x.klasa)?.cena_kr || 0), 0);
-    const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Ze statkiem'], ...(f.magazyny ? [['magazyny', 'Magazyny']] : [])];
+    const zakladki = [['finanse', 'Finanse'], ['kapitanowie', 'Kapitanowie'], ['armatorzy', 'Ze statkiem'], ...(f.magazyny ? [['magazyny', 'Magazyny']] : []), ['licencje', 'Licencje']];
     const pasekZakladek = h('div.mapa-ttd-zakladki');
     const tresc = h('div.mapa-ttd-zakladka');
     const widoki = {
@@ -1452,6 +1462,7 @@ export function utworzTTD(m) {
       },
       kapitanowie: () => sekcjaKapitanow(f),
       armatorzy: () => sekcjaArmatorow(f, d),
+      licencje: () => utworzLicencje({ firma: f.id, poZmianie: (firmy) => { if (stanFirm) stanFirm.firmy = firmy; Object.assign(f, firmy.find((x) => x.id === f.id)); } }),
       ...(f.magazyny ? { magazyny: () => utworzMagazyny({ firmy: d.firmy, firma: f.id, poZmianie: (firmy) => { if (stanFirm) stanFirm.firmy = firmy; Object.assign(f, firmy.find((x) => x.id === f.id)); } }) } : {}),
     };
     const pokaz = (k) => {
@@ -2206,7 +2217,7 @@ export function utworzTTD(m) {
     }
     if (!gosc) {
       const kontraktyTu = h('div');
-      el.append(kontraktyTu, przyciskZakladow(p.nazwa, oknoZakladow), moznaZmienicTrase ? przyciskMagazynu(p.nazwa) : '', rynekNaMiejscu(p.nazwa));
+      el.append(przepisyPlanety(p.nazwa, p.region), kontraktyTu, przyciskZakladow(p.nazwa, oknoZakladow), moznaZmienicTrase ? przyciskMagazynu(p.nazwa) : '', rynekNaMiejscu(p.nazwa));
       wczytajKontrakty().then((dane) => {
         const tu = dane.kontrakty.filter((k) => k.status === 'otwarty' && m.norm(k.planeta) === m.norm(p.nazwa));
         if (tu.length) kontraktyTu.append(h('div.slaby.maly-tekst', { style: 'margin-top:8px' }, 'Kontrakt Imperialny'), h('div.mapa-ttd-flota', tu.map((k) => wierszKontraktu(k, oknoKontraktu))));

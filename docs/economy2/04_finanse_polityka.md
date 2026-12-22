@@ -859,6 +859,16 @@ Technologię nadaje MG (część 2, 10.8). Przekazanie między podmiotami idzie 
 
 ## 8. Subwencje Imperium — rozdz. 20 (ogólnie)
 
+> **Wdrożone (migracja 188, SQL 113, `api/gosp_polityka.php`, `gm/gospodarka_polityka.js`, `js/aplikacje/polityka.js`)** — prościej niż w projekcie poniżej:
+> cła, dotacje, licencje i blokady to jedna tabela `gosp_przepisy` (obszar: planeta, region, galaktyka; towar, kategoria albo każdy; `od_s`–`do_s`),
+> do tego `gosp_licencje` i `gosp_dotacje_salda`. Ogłasza je MG w Gospodarka → Polityka. Działają na kursy OPEN TTD:
+> - **Cło**: % wartości rynkowej przy rozładunku (przywóz) albo załadunku (wywóz). Bez frachtu i dostaw kontraktowych.
+> - **Dotacja**: kr/t za towar spoza obszaru, tylko za dostawy netto właściciela firmy; budżet i limit na gracza.
+> - **Licencja**: warunek uruchomienia trasy; trasa już działająca płaci za każdy kurs karę 10% opłaty (co najmniej 500 kr). Wniosek ze zgodą MG albo od razu.
+> - **Blokada**: zawsze z terminem. Statek, który już ładuje, kończy załadunek; statek w drodze czeka z ładunkiem w porcie; nowy załadunek rusza po blokadzie.
+>
+> Nie wdrożono: konta ISB, sankcji na firmy, dotacji innych fundatorów niż Skarb Imperium ani licencji na zakłady. Kontrole celne przesyłek są w `api/ttd_przemyt.php`.
+
 ### 8.1. Rodzaje
 
 `przemyslowe`, `transportowe`, `regionalne`, `strategiczne`, `wojskowe`, `kryzysowe`. Każdy program ma fundatora (domyślnie `imperium`, ale może to być frakcja albo gracz), budżet, limit na podmiot, termin i warunki.

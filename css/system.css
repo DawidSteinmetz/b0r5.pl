@@ -1647,7 +1647,7 @@ html.mapa-telefon:not(.stanowisko-paski) .mapa-wsp { left: 12px; }
 .mapa-ttd-alert.mapa-ttd-piraci { border-color: rgba(255, 94, 87, 0.6); background: rgba(255, 94, 87, 0.1); color: #ff8a84; }
 .mapa-ttd-alert.mapa-ttd-piraci .mapa-ttd-akcje { margin-top: 8px; }
 .mapa-ttd-ochrona { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; cursor: pointer; }
-.mapa-ttd-ochrona input { margin-top: 2px; }
+.mapa-ttd-ochrona input { width: auto; min-height: 0; height: auto; flex: none; margin-top: 4px; }
 .magazyny > div > .mapa-ttd-blok + .mapa-ttd-blok, .magazyny .mapa-ttd-blok .mapa-ttd-blok { margin-top: 8px; }
 .magazyny .mapa-ttd-ochrona input { width: auto; min-height: 0; flex: none; }
 .magazyny .mapa-ttd-postep { --stan: var(--akcent); margin: 6px 0; }

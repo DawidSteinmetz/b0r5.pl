@@ -1777,37 +1777,26 @@ button.mapa-ttd-podglad-statek { width: 100%; color: inherit; font: inherit; tex
 .kreator-ramka { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0b0d10; }
 .awatar { display: block; width: 100%; height: 100%; }
 
-/* Desant (js/aplikacje/desant.js): konsola ISD, kula planety i panel rozkazów */
+/* Desant (js/aplikacje/desant.js): układ konsoli i kuli planety; okna, guziki i pola: css/gra.css */
 .widok.widok-desant { padding: 0; overflow: hidden; }
-.desant { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
-.desant-kula { position: relative; min-width: 0; min-height: 0; background: #03050a; }
+.desant { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; background: #05070a; }
+.desant.scena { grid-template-columns: minmax(0, 1fr); }
+.desant-kula { position: relative; min-width: 0; min-height: 0; }
 .desant-ramka { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.desant-brak { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--niepewny); }
-.desant-panel { position: relative; overflow-y: auto; padding: 14px 16px 24px; border-left: 1px solid var(--linia-mocna); background: var(--panel-mocny); font-size: 14px; }
-.desant-panel section + section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linia); }
-.desant-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--akcent); }
-.desant-panel select { flex: 1; min-width: 0; max-width: 100%; min-height: 34px; padding: 4px 8px; color: var(--tekst); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--linia); border-radius: 4px; font: inherit; }
-.desant-panel .rzad { margin-top: 10px; }
-.desant-wiersz { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-.desant-wiersz b { font-weight: normal; color: var(--akcent); font-variant-numeric: tabular-nums; text-align: right; }
-.desant-hangar { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
-.desant-hangar i { display: grid; place-items: center; width: 30px; height: 26px; border: 1px solid var(--linia); border-radius: 3px; font-style: normal; color: var(--tekst-slaby); }
-.desant-hangar i.gotowy { color: var(--ok); border-color: currentColor; }
-.desant-prom { padding: 8px 0; }
-.desant-prom + .desant-prom { border-top: 1px dashed var(--linia); }
-.desant-etap { color: var(--tekst-slaby); font-size: 13px; }
-.desant-pasek { height: 4px; margin: 6px 0 8px; background: rgba(120, 220, 210, 0.14); }
-.desant-pasek i { display: block; height: 100%; width: 0; background: var(--akcent); }
-.desant-grupy { font-size: 12px; white-space: pre-line; }
-.desant-grupy:empty { display: none; }
-.desant-odmowa { color: var(--niepewny); }
+.desant-panel.gra-okno { position: relative; inset: auto; width: auto; margin: 6px; min-height: 0; }
+.desant.scena .desant-panel { position: absolute; inset: 66px 12px calc(142px * var(--s) + 12px) auto; width: min(400px, calc(100% - 24px)); margin: 0; }
+.desant-guziki { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin-top: 8px; }
+.desant-guziki > * { width: 100%; }
+.desant-hangar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.desant-hangar i { display: grid; place-items: center; width: 34px; height: 30px; border-radius: 5px; font-style: normal; color: var(--cyp); background: var(--pole); box-shadow: inset 0 0 0 1.5px var(--lin2); }
+.desant-hangar i.gotowy { color: var(--dobre); box-shadow: inset 0 0 0 1.5px currentColor; }
+.desant-etap { color: var(--cyp); } .desant-prom .gra-miara { margin: 5px 0 6px; }
+.desant-grupy { font-size: 13px; white-space: pre-line; } .desant-grupy:empty { display: none; }
+.desant-odmowa { color: #ffa08c; }
 .desant-wspolrzedne { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.desant-wsp { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--tekst-slaby); }
-.desant-wsp input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 34px; padding: 4px 8px; color: var(--tekst); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--linia); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) {
-  .desant { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 46%); }
-  .desant-panel { border-left: 0; border-top: 1px solid var(--linia-mocna); }
-}
+.desant-wsp { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--cyp); } .desant-wsp input { width: 100%; }
+.desant.waski:not(.scena) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 50%); }
+.desant.waski.scena .desant-panel { inset: 0; width: auto; }
 
 /* Pytanie mostka przed rozkazem (js/rdzen/api.js) */
 .pytanie { max-width: min(480px, calc(100vw - 32px)); padding: 18px 20px; color: var(--tekst); background: var(--panel-mocny); border: 1px solid var(--niepewny); border-radius: var(--promien); font-family: var(--czcionka); }

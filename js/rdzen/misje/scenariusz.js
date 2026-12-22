@@ -144,9 +144,10 @@ globalThis.SCENARIUSZ = (() => {
     const o = okno.o, r = o.dowody?.[d]; okno.dowody = false; dodaj('czyn', `Pokazujesz: ${D.dowody[d].nazwa}`); if (!r) { odpowiedz(wariant(o.nic) || 'Nic mi to nie mówi.'); rysujOkno(); return; }
     const pierwszy = !uzyte(o, `dowod_${d}`); zuzyj(o, `dowod_${d}`); odpowiedz(r.t ?? r); if (pierwszy) skutki(r.skutki, o.kod); rysujOkno();
   }
+  const wynikTestu = (t) => { const m = /^(.+): (nie )?udało się\.$/.exec(t); return m ? `<div class="npcR-wp k-system">${GRA_UI.rzut(m[1], !m[2])}</div>` : ''; };      // ta sama plakietka co w Śledztwach
   function rysujOkno() {
     const d = el('scOkno'); d.hidden = !okno; document.body.classList.toggle('scrozmowa', !!okno); if (!okno) return; const o = okno.o, os = okno.osoba, kto = (w) => (w[2] ? nazwa(znajdz(w[2]) || { nazwa: w[2] }) : nazwa(o));
-    const wp = (st.historia[o.kod] || []).slice(-30).map((w) => (w[0] === 'npc' ? `<div class="npcR-wp k-npc"><b>${esc(kto(w))}</b>${esc(w[1])}</div>` : w[0] === 'ja' ? `<div class="npcR-wp k-droid"><b>${esc(M.stan.postac.imie)}</b>${esc(w[1])}</div>` : `<div class="npcR-wp k-system${w[0] === 'czyn' ? ' czyn' : ''}">${esc(w[1])}</div>`)).join('');
+    const wp = (st.historia[o.kod] || []).slice(-30).map((w) => (w[0] === 'npc' ? `<div class="npcR-wp k-npc"><b>${esc(kto(w))}</b>${esc(w[1])}</div>` : w[0] === 'ja' ? `<div class="npcR-wp k-droid"><b>${esc(M.stan.postac.imie)}</b>${esc(w[1])}</div>` : wynikTestu(w[1]) || `<div class="npcR-wp k-system${w[0] === 'czyn' ? ' czyn' : ''}">${esc(w[1])}</div>`)).join('');
     const stan = !os ? '' : okno.spi ? 'śpi' : [o.kim, o.cel?.p.o].filter(Boolean).join(', '), z5 = zauf(o.kod);
     d.innerHTML = `<div class="npcR" role="dialog" aria-label="${esc(nazwa(o))}"><header><b>${esc(nazwa(o))}</b><span>${esc(stan)}</span>${os && st.znani[o.kod] ? `<span class="sc-zauf" title="Zaufanie: ${z5} z 5">Zaufanie ${'●'.repeat(z5)}${'○'.repeat(5 - z5)}</span>` : ''}</header><div class="npcR-zapis" aria-live="polite">${wp}</div>
       ${okno.dowody ? `<div class="sc-opcje">${st.dowody.map((k) => `<button type="button" class="przycisk" data-dowod="${k}">${esc(D.dowody[k].nazwa)}</button>`).join('')}</div><div class="sc-dol"><button type="button" class="przycisk konczy" data-sc="bezdowodu">Wróć</button></div>`
@@ -157,7 +158,9 @@ globalThis.SCENARIUSZ = (() => {
   function zamknij() { const o = okno?.o; okno = null; rysujOkno(); if (o?.poZamknieciu && !uzyte(o, 'zamkniecie')) { zuzyj(o, 'zamkniecie'); skutki(o.poZamknieciu, o.kod); } zapisz(); }
 
   // ---------- Notatnik: pytania z tropami, dowody, ludzie ----------
-  function notes(wl = el('scNotes').hidden) { if (wl && okno) zamknij(); el('scNotes').hidden = !wl; el('scNotesB').classList.remove('nowe'); if (wl) { gracz.cel = null; klawisze.clear(); rysujNotes(); } }
+  function notes(wl = el('scNotes').hidden) { if (wl && okno) zamknij(); if (wl) dziennik(false); el('scNotes').hidden = !wl; el('scNotesB').classList.remove('nowe'); if (wl) { gracz.cel = null; klawisze.clear(); rysujNotes(); } }
+  // Dziennik: wszystko, co przewinęło się nad pulpitem (ten sam w Desancie i Śledztwach).
+  function dziennik(wl = el('scDzien').hidden) { if (wl) { if (okno) zamknij(); if (!el('scNotes').hidden) notes(false); gracz.cel = null; klawisze.clear(); const t = el('scDzien').querySelector('.tresc'); t.innerHTML = M.stan.log.map(([a, k]) => `<p class="${k}">${a}</p>`).join('') || '<p class="maly-tekst">Brak wpisów.</p>'; el('scDzien').hidden = false; t.scrollTop = t.scrollHeight; } else el('scDzien').hidden = true; }
   const kropki = (o) => (st.znani[o.kod] && !D.czat ? ` <span class="sc-zauf" title="Zaufanie">${'●'.repeat(zauf(o.kod))}${'○'.repeat(5 - zauf(o.kod))}</span>` : '');
   function rysujNotes() {
     const f = st.flagi, czat = !!D.czat; let t;
@@ -167,7 +170,7 @@ globalThis.SCENARIUSZ = (() => {
         : tr.length >= (p.wymaga || 2) ? `<p>Tropów wystarczy. Jaka jest odpowiedź?</p><div class="sc-opcje">${p.wybor.map((w, i) => `<button type="button" class="przycisk" data-odp="${p.kod}:${i}"><span>${esc(w.t)}</span></button>`).join('')}</div>${f[`zle_${p.kod}`] ? '<p class="sc-zle">To się nie zgadza z tym, co już wiesz.</p>' : ''}` : tr.length ? `<p>To za mało: ${tr.length} z ${p.wymaga || 2} potrzebnych tropów.</p>` : ''}</section>`; }).join('');
     else if (notesKarta === 'dowody') t = st.dowody.map((k) => `<section><h3>${esc(D.dowody[k].nazwa)}</h3><p>${esc(D.dowody[k].opis)}</p></section>`).join('') || '<p>Nic jeszcze nie masz.</p>';
     else t = osoby.filter((o) => st.znani[o.kod] || st.widziani[o.kod]).map((o) => `<section><h3>${esc(nazwa(o))}${kropki(o)}</h3>${(st.widziani[o.kod] || []).map((w) => `<p>${hm(w.g)} ${esc(D.miejsca[w.m]?.nazwa || '')}${w.o ? `: ${esc(w.o)}` : ''}</p>`).join('')}</section>`).join('') || '<p>Nikogo jeszcze nie znasz.</p>';
-    el('scNotes').innerHTML = `<div class="npcR" role="dialog" aria-label="Notatnik"><header><b>Notatnik</b><span>na planecie jest ${hm(godzina())}</span></header><div class="sc-karty">${(czat ? [['rozmowa', 'Rozmowa'], ['ludzie', 'Ludzie']] : [['pytania', 'Pytania'], ['dowody', `Dowody (${st.dowody.length})`], ['ludzie', 'Ludzie']]).map(([k, n]) => `<button type="button" class="przycisk${k === notesKarta ? ' glowny' : ''}" data-karta="${k}">${n}</button>`).join('')}</div><div class="npcR-zapis">${t}</div><div class="sc-dol"><button type="button" class="przycisk konczy" data-sc="notes">Zamknij</button></div></div>`;
+    el('scNotes').innerHTML = `<div class="npcR" role="dialog" aria-label="Notatnik"><header><b>Notatnik</b><span>na planecie jest ${hm(godzina())}</span><button type="button" class="gra-zam" data-sc="notes" title="Zamknij (Esc)" aria-label="Zamknij">×</button></header><div class="sc-karty">${(czat ? [['rozmowa', 'Rozmowa'], ['ludzie', 'Ludzie']] : [['pytania', 'Pytania'], ['dowody', `Dowody (${st.dowody.length})`], ['ludzie', 'Ludzie']]).map(([k, n]) => `<button type="button" class="przycisk${k === notesKarta ? ' glowny' : ''}" data-karta="${k}">${n}</button>`).join('')}</div><div class="npcR-zapis">${t}</div></div>`;
   }
   function odpowiedzNa(k) { const [p, i] = k.split(':'), q = D.pytania.find((w) => w.kod === p); if (q.wybor[i]?.ok) { st.flagi[`odp_${p}`] = 1; M.zapis('To się zgadza. Znasz odpowiedź na jedno z pytań.', 'dobre'); skutki(q.skutki); } else st.flagi[`zle_${p}`] = 1; zapisz(); rysujNotes(); }
 
@@ -185,7 +188,7 @@ globalThis.SCENARIUSZ = (() => {
   function przygotuj(m, x, y) { M = m; st = nowy(D.pory[0], x, y); rozstaw(); ustawZegar(); }      // świat musi znać obóz, zanim gracz wybierze porę
   function wyborPory() {
     const z = zapisane(); return new Promise((ok) => {
-      M.plansza(esc(D.tytul), `<p>${esc(D.wstep)}</p><div class="sc-pory">${D.pory.map((p) => `<button type="button" data-pora="${p.kod}"><b>${esc(p.nazwa)}</b><em>${hm(p.godz)}</em><span>${esc(p.opis)}</span></button>`).join('')}</div>`, z ? `<button type="button" data-pora="!">Wróć do przerwanej gry (${esc(D.pory.find((p) => p.kod === z.pora)?.nazwa || '')}, minuta ${Math.floor(z.t / 60)})</button>` : '');
+      M.plansza(esc(D.tytul), `<p>${esc(D.wstep)}</p><div class="gra-kafle sc-pory">${D.pory.map((p) => `<button type="button" class="gra-kafel" data-pora="${p.kod}"><b>${esc(p.nazwa)}</b><span>${esc(p.opis)}</span><em>${hm(p.godz)}</em></button>`).join('')}</div>`, z ? `<button type="button" data-pora="!">Wróć do przerwanej gry (${esc(D.pory.find((p) => p.kod === z.pora)?.nazwa || '')}, minuta ${Math.floor(z.t / 60)})</button>` : '');
       const k = el('mKoniec'), f = (e) => { const b = e.target.closest('[data-pora]'); if (!b) return; k.removeEventListener('click', f); k.hidden = true; k.classList.remove('sc-start'); ok(b.dataset.pora === '!' ? z : b.dataset.pora); }; k.classList.add('sc-start'); k.addEventListener('click', f);
     });
   }
@@ -198,10 +201,10 @@ globalThis.SCENARIUSZ = (() => {
   }
   const naMiejsce = (r) => { gracz.x = r.x + (D.start.dx || 2); gracz.y = r.y + (D.start.dy || 2); gracz.cel = null; };
   function ui() {
-    const d = document.createElement('div'); d.id = 'scUI'; d.innerHTML = '<button type="button" id="scNotesB" data-sc="notes" title="Notatnik (N)"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6zM6 3v18M9.5 8h6M9.5 12h6M9.5 16h4"/></svg><span>Notatnik</span><b id="scZegar"></b></button><div id="scNotes" hidden></div><div id="scOkno" hidden></div>';
+    const d = document.createElement('div'); d.id = 'scUI'; d.className = 'gra-ui'; d.innerHTML = `<div class="gra-gora">${GRA_UI.guzikGory({ a: 'notes', id: 'scNotesB', n: 'Notatnik', k: 'N', ik: 'notatnik', zegar: true })}${GRA_UI.guzikGory({ a: 'dziennik', id: 'scDzienB', n: 'Dziennik', k: 'J', ik: 'dziennik' })}</div><div id="scDzien" class="gra-okno" hidden><header><b>Dziennik</b><button type="button" class="gra-zam" data-a="dziennik" title="Zamknij (Esc)" aria-label="Zamknij">×</button></header><div class="tresc"></div></div><div id="scNotes" hidden></div><div id="scOkno" hidden></div>`; d.querySelector('[data-zegar]').id = 'scZegar';
     document.body.append(d); document.body.classList.add('scenariusz'); el('scZegar').textContent = hm(godzina());
     d.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return; const s = b.dataset; if (s.kw) wybierz(s.kw); else if (s.dowod) pokazDowod(s.dowod); else if (s.karta) { notesKarta = s.karta; rysujNotes(); } else if (s.odp) odpowiedzNa(s.odp);
+      const b = e.target.closest('button'); if (!b) return; const s = b.dataset; if (s.a === 'notes') notes(); else if (s.a === 'dziennik') dziennik(); else if (s.kw) wybierz(s.kw); else if (s.dowod) pokazDowod(s.dowod); else if (s.karta) { notesKarta = s.karta; rysujNotes(); } else if (s.odp) odpowiedzNa(s.odp);
       else if (s.sc === 'notes') notes(); else if (s.sc === 'zamknij') zamknij(); else if (s.sc === 'dowod') { okno.dowody = true; rysujOkno(); } else if (s.sc === 'bezdowodu') { okno.dowody = false; rysujOkno(); } b.blur();
     });
   }
@@ -220,19 +223,19 @@ globalThis.SCENARIUSZ = (() => {
     ustawZegar(); zapisz(); M.stan.koniec = true; M.plansza(esc(D.upadek.tytul), `<p>${esc(D.upadek.t)}</p><p>Zabrakło sił: ${esc(przez)}.</p>`, '<button type="button" data-a="scWstan">Wstań</button>');
   }
   function koniec() {
-    if (okno) zamknij(); if (D.czat) CZAT.koniec(); el('scNotes').hidden = true; st.koniec = 1; M.stan.koniec = true; try { localStorage.removeItem(klucz()); } catch { /* nic do usunięcia */ }
+    if (okno) zamknij(); if (D.czat) CZAT.koniec(); el('scNotes').hidden = true; dziennik(false); st.koniec = 1; M.stan.koniec = true; try { localStorage.removeItem(klucz()); } catch { /* nic do usunięcia */ }
     const odp = D.pytania.filter((p) => st.flagi[`odp_${p.kod}`]), losy = osoby.filter((o) => st.znani[o.kod]).map((o) => `<li><b>${esc(o.imie)}.</b> ${esc(wariant(o.losy, o.kod))}</li>`).join('');
-    M.plansza(esc(D.koniec.tytul), `<div class="sc-koniec">${wez(D.koniec.t).map((t) => `<p>${esc(t)}</p>`).join('')}${D.pytania.length ? `<h3>Odpowiedzi: ${odp.length} z ${D.pytania.length}</h3>` : ''}${odp.map((p) => `<p><b>${esc(p.pytanie)}</b> ${esc(p.odp)}</p>`).join('')}${D.czat ? '' : `<h3>Ludzie</h3><ul>${losy || '<li>Nikogo nie udało się poznać.</li>'}</ul>`}${D.koniec.po ? `<p>${esc(D.koniec.po)}</p>` : ''}</div>`, '<button type="button" data-a="odNowa">Zagraj o innej porze</button>'); el('mKoniec').classList.add('sc-start');
+    M.plansza(esc(D.koniec.tytul), `<div class="gra-koniec">${wez(D.koniec.t).map((t) => `<p>${esc(t)}</p>`).join('')}${D.pytania.length ? `<h3>Odpowiedzi: ${odp.length} z ${D.pytania.length}</h3>` : ''}${odp.map((p) => `<p><b>${esc(p.pytanie)}</b> ${esc(p.odp)}</p>`).join('')}${D.czat ? '' : `<h3>Ludzie</h3><ul>${losy || '<li>Nikogo nie udało się poznać.</li>'}</ul>`}${D.koniec.po ? `<p>${esc(D.koniec.po)}</p>` : ''}</div>`, '<button type="button" data-a="odNowa">Zagraj o innej porze</button>'); el('mKoniec').classList.add('sc-start');
   }
   function akcje() {                                       // co jest pod klawiszem E
     const l = []; if (!gra) return l; for (const o of osoby) if (wNamiocie(o)) l.push([odl(o, gracz), 3.5, { n: `Zajrzyj do namiotu: ${nazwa(o)}`, czas: 0.3, f: () => otworz(o) }]); else if (o.al > 0.3 && D.czat) l.push([odl(o, gracz) - 1, 2.6, { n: `Zagadnij: ${nazwa(o)}`, czas: 0.05, f: () => CZAT.zagadnij(o) }]); else if (o.al > 0.3) l.push([odl(o, gracz) - 1, 2.6, { n: `Porozmawiaj: ${nazwa(o)}`, czas: 0.05, f: () => otworz(o) }]);
     for (const r of rzeczy) if (r.n && spelnia(r.gdy)) l.push([odl(r, gracz), (r.zasieg || 3) + (r.r || 0), { n: r.n, czas: 0.2, f: () => otworz(r) }]); return l;
   }
-  const notesOtwarty = () => { const n = el('scNotes'); return !!n && !n.hidden; }, zajety = () => gra && (!!okno || notesOtwarty());
+  const notesOtwarty = () => { const n = el('scNotes'); return (!!n && !n.hidden) || !!(el('scDzien') && !el('scDzien').hidden); }, zajety = () => gra && (!!okno || notesOtwarty());
   function klawisz(k, e) {                                 // true: klawisz zajęty przez okno misji
     if (!gra || st.koniec || M.stan.koniec) return false;
-    if (okno) { if (k === 'escape') { if (okno.dowody) { okno.dowody = false; rysujOkno(); } else zamknij(); } else if (/^[1-9]$/.test(k) && !okno.dowody) { const q = opcje()[Number(k) - 1]; if (q) wybierz(q.id); } else if (k === 'n') notes(true); return true; }
-    if (notesOtwarty()) { if (k === 'n' || k === 'escape') notes(false); return true; } if (k === 'n') { notes(true); return true; } return !!D.czat && CZAT.klawisz(k, e);
+    if (okno) { if (k === 'escape') { if (okno.dowody) { okno.dowody = false; rysujOkno(); } else zamknij(); } else if (/^[1-9]$/.test(k) && !okno.dowody) { const q = opcje()[Number(k) - 1]; if (q) wybierz(q.id); } else if (k === 'n') notes(true); else if (k === 'j') dziennik(true); return true; }
+    if (notesOtwarty()) { if (k === 'j') dziennik(); else if (k === 'n') notes(); else if (k === 'escape') { notes(false); dziennik(false); } return true; } if (k === 'n') { notes(true); return true; } if (k === 'j') { dziennik(true); return true; } return !!D.czat && CZAT.klawisz(k, e);
   }
 
   // Pozy z danych → czynności płynnego modelu (js/rdzen/plynne.js). Nieznana poza nie zatrzymuje obrazu: osoba po prostu stoi.
@@ -250,12 +253,11 @@ globalThis.SCENARIUSZ = (() => {
     } });
   }
   function nakladki(g) {                                   // imiona i dymki na wierzchu, żeby noc ich nie gasiła
-    if (!gra || st.koniec) return; const s = cv.width / innerWidth, teraz = performance.now(), wys = widok.q / (Math.SQRT2 * A) * WZROST_PX * 1.2, czcionka = (f, b = '') => { g.font = `${b}${f * s}px "Segoe UI", system-ui, sans-serif`; };
+    if (!gra || st.koniec) return; const s = cv.width / innerWidth, teraz = performance.now(), wys = widok.q / (Math.SQRT2 * A) * WZROST_PX * 1.2;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center'; dymki = dymki.filter((d) => d.kon > teraz);
-    for (const o of osoby) if (o.al > 0.3 && odl(o, gracz) < (st.znani[o.kod] ? 13 : 7)) { const [x, y] = naEkranW(o.x, o.y, grunt(o.x, o.y)), t = nazwa(o); g.globalAlpha = o.al; czcionka(13, '600 '); g.lineWidth = 3 * s; g.strokeStyle = 'rgba(2,10,13,.85)'; g.fillStyle = st.znani[o.kod] ? '#b9f3fa' : '#d7cfae'; g.strokeText(t, x, y - wys); g.fillText(t, x, y - wys); }
+    for (const o of osoby) if (o.al > 0.3 && odl(o, gracz) < (st.znani[o.kod] ? 13 : 7)) { const [x, y] = naEkranW(o.x, o.y, grunt(o.x, o.y)), t = nazwa(o); g.globalAlpha = o.al; GRA_SCENA.podpis(g, t, x, y - wys, { px: 13 * s, kol: st.znani[o.kod] ? '#b9f3fa' : '#d7cfae' }); }
     g.globalAlpha = 1; for (const d of dymki) if (d.o.al > 0.3 && odl(d.o, gracz) < 45 && d.o !== okno?.o) {
-      const [x, y] = naEkranW(d.o.x, d.o.y, grunt(d.o.x, d.o.y)), maks = Math.min(250 * s, cv.width * 0.6), l = ['']; czcionka(14); for (const w of d.t.split(' ')) { const n = l[l.length - 1] ? `${l[l.length - 1]} ${w}` : w; if (l[l.length - 1] && g.measureText(n).width > maks) l.push(w); else l[l.length - 1] = n; }
-      const w = Math.max(...l.map((q) => g.measureText(q).width)) + 20 * s, h = l.length * 18 * s + 12 * s, dol = y - wys - 18 * s, cx = Math.max(w / 2 + 6, Math.min(cv.width - w / 2 - 6, x)); g.fillStyle = 'rgba(3,16,21,.9)'; g.strokeStyle = '#2f7f90'; g.lineWidth = 1.5 * s; g.beginPath(); g.roundRect(cx - w / 2, dol - h, w, h, 8 * s); g.fill(); g.stroke(); g.fillStyle = '#eafcff'; l.forEach((q, i) => g.fillText(q, cx, dol - h + (20 + i * 18) * s));
+      const [x, y] = naEkranW(d.o.x, d.o.y, grunt(d.o.x, d.o.y)); GRA_SCENA.dymek(g, d.t, Math.max(140 * s, Math.min(cv.width - 140 * s, x)), y - wys - 18 * s, { px: 14 * s, maks: Math.min(250 * s, cv.width * 0.6) });
     }
     g.restore();
   }
@@ -286,5 +288,5 @@ globalThis.SCENARIUSZ = (() => {
     if (!gra) return; for (const k of st.miejsca) { const kto = k === 'oboz' ? [] : osoby.flatMap((o) => (st.widziani[o.kod] || []).filter((q) => q.m === k).slice(-1).map((q) => `${nazwa(o)} ${hm(q.g)}`)); znacznik(D.miejsca[k].x, D.miejsca[k].y, kolM(k), `${D.miejsca[k].nazwa.toUpperCase()}${kto.length ? ` (${kto.join(', ')})` : ''}`, 'romb'); }
   }
   const bezpieczne = (x, y) => Math.hypot(x - st.x, y - st.y) < (D.oboz_r || 26);
-  return { get akt() { return !!st; }, get dane() { return D; }, get stan() { return st; }, osoby: () => osoby, wczytaj, przygotuj, wyborPory, start, krok, krysztal, padl, akcje, klawisz, zajety, zamknij: () => { if (okno) zamknij(); else if (notesOtwarty()) notes(false); }, doListy, nakladki, znaki, naMapie, bezpieczne, polana, wRzeczy, skutki, otworz, godzina };
+  return { get akt() { return !!st; }, get dane() { return D; }, get stan() { return st; }, osoby: () => osoby, wczytaj, przygotuj, wyborPory, start, krok, krysztal, padl, akcje, klawisz, zajety, zamknij: () => { if (okno) zamknij(); else if (notesOtwarty()) { notes(false); dziennik(false); } }, doListy, nakladki, znaki, naMapie, bezpieczne, polana, wRzeczy, skutki, otworz, godzina };
 })();

@@ -23,45 +23,18 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #panel button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
 #panel label { font: 12px var(--mono); color: var(--przygaszony); display: flex; gap: 6px; align-items: center; }
 #panel select { background: #11161b; color: var(--tekst); border: 1px solid #2a2f36; font: 12px var(--mono); padding: 3px; }
-#oddzial { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(44px + env(safe-area-inset-bottom, 0px)); width: min(430px, calc(100vw - 32px));
-  max-height: calc(100vh - 400px); overflow: auto; background: rgba(4,18,26,.9); border: 1px solid rgba(120,230,255,.5); padding: 8px 10px; font: 12px var(--mono); color: #cfeff8; z-index: 3; }
-#oddzial h3 { margin: 0 0 6px; font: 600 12px system-ui, sans-serif; letter-spacing: .08em; color: #8fe6ff; display: flex; align-items: center; gap: 8px; }
-#oddzial h3 span { flex: 1; }
-#oddzial .zwin { background: transparent; color: #8fe6ff; border: 1px solid rgba(143,230,255,.6); width: 26px; height: 22px; padding: 0; font: 13px var(--mono); cursor: pointer; }
-#oddzial.zwiniety { overflow: hidden; }
-#oddzial.zwiniety :is(.grupy, .rozkazy, .rada, .log, .prom) { display: none; }
-#oddzial.zwiniety .stan { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#oddzial .stan b, #oddzial .prom b { color: #fff; font-weight: 500; }
-#oddzial .log { margin-top: 6px; display: grid; gap: 1px; min-height: 8.4em; align-content: end; } #oddzial .log b { color: #8fe6ff; font-weight: 500; } #oddzial .log .isd b { color: var(--akcent); }
-#oddzial .prom { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(120,230,255,.25); color: #7fa9b4; font-size: 11px; }
-#oddzial .rozkazy { display: grid; grid-template-columns: repeat(6, 44px); gap: 5px; margin-top: 8px; }
-@media (max-width: 560px) { #oddzial .rozkazy { grid-template-columns: repeat(4, 44px); } }
-#oddzial .grupy .wiersz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 5px; }
-#oddzial .grupy button { background: transparent; color: #8fe6ff; border: 1px solid rgba(143,230,255,.6); padding: 2px 7px; font: 11px var(--mono); cursor: pointer; }
-#oddzial .grupy button.aktywny { background: rgba(143,230,255,.18); color: #fff; border-color: #8fe6ff; }
-#oddzial .grupy button:disabled { opacity: .4; cursor: default; }
-#oddzial .grupy:empty { display: none; }
-#oddzial .rozkazy button { position: relative; width: 44px; height: 44px; display: grid; place-items: center; background: transparent; color: #8fe6ff; border: 1px solid #8fe6ff; padding: 0; cursor: pointer; }
-#oddzial .rozkazy button svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#oddzial .rozkazy button i { position: absolute; right: 3px; bottom: 1px; font: 600 9px var(--mono); font-style: normal; opacity: .7; }
-#oddzial .rozkazy button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
-#oddzial .rozkazy button.aktywny { background: #8fe6ff; color: #04121a; }
-#oddzial .rozkazy button:disabled { opacity: .4; cursor: default; }
-#oddzial .rada { margin-top: 6px; color: #7fa9b4; }
-@media (max-width: 760px) { #oddzial { max-height: 40vh; bottom: 76px; } }
-#akcje { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 6px; }
-#akcje button { position: relative; width: 50px; height: 50px; display: grid; place-items: center; background: var(--panel); border: 1px solid #39424c; color: #cfe3ea; cursor: pointer; padding: 0; }
-#akcje button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#akcje button i { position: absolute; right: 3px; bottom: 1px; font: 600 10px var(--mono); font-style: normal; color: var(--przygaszony); }
-#akcje button.aktywny { color: var(--akcent); border-color: var(--akcent); box-shadow: 0 0 10px rgba(224,160,64,.35) inset; }
-#akcje button:disabled { opacity: .35; cursor: default; }
-#akcje button:focus-visible { outline: 2px solid var(--tekst); outline-offset: 2px; }
-:is(#probki, #sledztwo) { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: min(330px, calc(100vw - 32px));
-  max-height: calc(100vh - 120px); overflow: auto; background: rgba(13,16,20,.92); border: 1px solid #3b4a3a; padding: 10px 12px; font: 12px/1.45 var(--mono); color: var(--tekst); display: grid; gap: 6px; }
+/* Pulpit oddziału, dziennik i guziki: css/gra.css (wspólne z Misjami solo i Śledztwami). Tu tylko układ rozkazów. */
+#oddzial .grupy { display: grid; gap: 6px; } #oddzial .grupy .wiersz { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } #oddzial .grupy .gra-guz { min-height: 34px; } #oddzial .grupy .gra-guz.aktywny { color: var(--zl); } #oddzial .grupy:empty, #oddzial .rada:empty { display: none; }
+#oddzial .obok { position: fixed; z-index: 2; left: 12px; bottom: calc(142px * var(--s) + 14px); width: min(430px, calc(100vw - 24px)); display: grid; gap: 6px; font-size: 14px; } #oddzial .obok > :not(:empty) { border: solid transparent; border-width: 10px 16px; border-image: url(../../../assets/misje/ui/dymek.webp) 14 20 fill; } #oddzial .obok .odmowa { color: #ffa08c; }
+#akcje { left: 897px; } #akcje:has(> :nth-child(n+4 of :not([hidden]))) ~ .gra-tu { visibility: hidden; }
+.waski #oddzial .obok { left: 6px; right: 6px; width: auto; bottom: calc(var(--dol) + 8px); font-size: 13px; } .waski #oddzial .gra-log { bottom: calc(var(--dol) + 76px); } .waski #akcje { left: -8px; } body.waski:has(#oddzial:not([hidden])) { --rz: 94px; }
+@media (max-height: 480px) { .waski #hud .gra-pulpit { max-width: none; } .waski #hud .gra-pasek.male { grid-template-columns: repeat(13, 1fr); } body.waski:has(#oddzial:not([hidden])) { --rz: 47px; } }
+:is(#probki, #sledztwo) { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(142px * var(--s, 1) + 14px); z-index: 3; width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 240px); overflow: auto; background: var(--tlo); border: 14px solid transparent; border-image: var(--ui) 30 / 14px; background-clip: border-box; border-radius: 16px; padding: 4px 6px; font: 14px/1.4 var(--gfont); color: var(--cy2); display: grid; gap: 6px; }
 :is(#probki, #sledztwo) .ph { display: flex; justify-content: space-between; align-items: center; font: 600 15px system-ui, sans-serif; }
 :is(#probki, #sledztwo) .ph button { background: none; border: 0; color: var(--tekst); font-size: 20px; cursor: pointer; }
 :is(#probki, #sledztwo) .sekcja { color: var(--przygaszony); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; margin-top: 4px; }
-:is(#probki, #sledztwo) .pobierz { text-align: left; background: #151b17; color: #d8e6c8; border: 1px solid #3b4a3a; padding: 6px 8px; font: 12px var(--mono); cursor: pointer; }
+:is(#probki, #sledztwo) .pobierz { text-align: left; min-height: 40px; background: none; color: var(--cy2); border: 8px solid transparent; border-image: url(../../../assets/misje/ui/guzik.webp) 18 fill / 12px; padding: 0 4px; font: inherit; cursor: pointer; }
 :is(#probki, #sledztwo) .pobierz:disabled { opacity: .5; }
 :is(#probki, #sledztwo) .pobierz span { color: var(--akcent); }
 :is(#probki, #sledztwo) .probka { border-left: 2px solid var(--akcent); padding-left: 8px; color: var(--przygaszony); }
@@ -82,23 +55,21 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 #generator h4 { margin: 4px 0 0; font: 600 11px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8fe6ff; }
 #generator select { width: 100%; background: #061018; color: #cfeff8; border: 1px solid rgba(120,230,255,.35); padding: 5px; font: 12px var(--mono); max-width: 100%; }
 #generator button { justify-self: start; background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
-#woda { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
-  background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); padding: 8px 12px; font: 12px var(--mono); color: #cfeff8; display: grid; gap: 5px; }
+#woda { z-index: 3; position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 32px));
+  background: none; border: solid transparent; border-width: 11px 18px; border-image: url(../../../assets/misje/ui/dymek.webp) 14 20 fill; padding: 0; font: 14px var(--gfont); color: var(--cy2); display: grid; gap: 5px; }
 #woda .pas { height: 8px; background: rgba(120,230,255,.15); } #woda .pas div { height: 100%; width: 100%; }
-#pomin { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--panel); color: var(--akcent);
-  border: 1px solid var(--akcent); padding: 8px 14px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
-#komunikat { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
-  background: rgba(4,18,26,.92); border: 1px solid rgba(120,230,255,.5); color: #cfeff8; padding: 8px 14px; font: 13px var(--mono); }
+#pomin { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); min-height: 44px; padding: 0 8px; background: none; color: var(--cy2); border: 8px solid transparent; border-image: url(../../../assets/misje/ui/guzik.webp) 18 fill / 12px; font: 15px var(--gfont); cursor: pointer; }
+#komunikat { position: fixed; z-index: 6; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100vw - 24px)); }
+body.konsola.waski #komunikat { top: 62px; }
 #pomoc { position: fixed; padding-right: 300px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px));
   right: max(16px, env(safe-area-inset-right, 0px)); font: 12px var(--mono); color: var(--przygaszony); pointer-events: none; }
-body.gra :is(#nowa, #genPrzycisk, #generator), body.konsola :is(#panel, #orbitaPanel, #pomoc, #pomin, #probkiBtn), body.konsola:not(.oddzialowa) :is(#akcje, #oddzial) { display: none !important; }
-body.oddzialowa #oddzial { max-height: calc(100vh - 80px); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
-@media (max-width: 760px) { body.oddzialowa #oddzial { max-height: 45vh; bottom: 76px; } }
+body.gra :is(#nowa, #genPrzycisk, #generator), body.konsola :is(#panel, #orbitaPanel, #pomoc, #pomin, #probkiBtn), body.konsola:not(.oddzialowa) #hud, body.misja #hud { display: none !important; }
 body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !important; }
 #polaczenie { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
-  background: #03050a; color: #cfeff8; font: 14px/1.5 var(--mono); }
+  background: radial-gradient(ellipse at 50% 40%, #0a1c23, #02080b 72%); color: var(--cy2, #b9f3fa); font: 16px/1.5 "Segoe UI", "Noto Sans", system-ui, sans-serif; }
 #polaczenie button, #mgNarzedzia { background: transparent; color: var(--akcent); border: 1px solid var(--akcent); padding: 6px 12px; font: 600 12px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
 </style>
+<link rel="stylesheet" href="../../../css/gra.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -115,18 +86,30 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
   <div class="w" id="druzyna"></div>
   <div class="przyciski"><label for="slot">Szturmowiec <select id="slot"></select></label></div>
 </div>
-<div id="oddzial" hidden></div>
-<div id="polaczenie" hidden><div id="polaczenieTekst"></div><button type="button" id="polaczeniePonow" hidden>Spróbuj ponownie</button></div>
-<div id="akcje">
-  <button type="button" id="dowodz" title="Mostek ISD / prowadź szturmowca (V)" aria-label="Mostek ISD albo szturmowiec"><svg viewBox="0 0 24 24"><path d="M3 8l18-4-6 8zM15 12l-3 8M9 20h6"/></svg><i>V</i></button>
-  <button type="button" id="wsiadz" title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><svg viewBox="0 0 24 24"><path d="M2 14h12l3-3h4M14 14l6 3M5 14l-1 3h7M9 11l2 3"/></svg><i>E</i></button>
-  <button type="button" id="zaplon" title="Zapłon silnika śmigacza (Z)" aria-label="Zapłon"><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg><i>Z</i></button>
-  <button type="button" id="turbo" title="Turbo za kursorem (T), wymaga zapłonu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
-  <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
-  <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6M2.5 12A9.5 9.5 0 0 1 12 2.5M21.5 12A9.5 9.5 0 0 1 12 21.5"/></svg><i>R</i></button>
-  <button type="button" id="zbadaj" title="Zbadaj (F): wrak, obóz, jaskinia" aria-label="Zbadaj"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/></svg><i>F</i></button>
-  <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button>
+<div id="hud" class="gra-ui">
+<div id="oddzial" hidden>
+  <div class="gra-miejsce"><b id="odGdzie"></b><span class="stan"></span></div>
+  <div class="gra-gora"></div>
+  <div class="gra-komunikat" hidden></div>
+  <div class="obok"><div class="rada"></div><div class="grupy"></div></div>
+  <div class="gra-log log" aria-live="polite"></div>
+  <button type="button" id="wsiadz" class="gra-uzyj" hidden title="Wsiądź na śmigacz / zsiądź (E)" aria-label="Śmigacz"><i>E</i><span></span></button>
+  <button type="button" id="zbadaj" class="gra-uzyj" hidden title="Zbadaj (F): wrak, obóz, jaskinia" aria-label="Zbadaj"><i>F</i><span>Zbadaj to miejsce</span></button>
+  <div class="gra-okno" id="odDziennik" hidden><header><b>Dziennik</b><button type="button" class="gra-zam" data-zam title="Zamknij (Esc)" aria-label="Zamknij">×</button></header><div class="tresc"></div></div>
+  <div class="gra-pulpit" id="odPulpit"><canvas class="gra-twarz" id="odTwarz" width="216" height="216"></canvas>
+    <div class="gra-stan"><div class="im"><b data-p="imie"></b><span data-p="opis"></span></div><span data-p="n0">Ludzie</span><div class="pas"><i data-p="m0"></i></div><span class="wart" data-p="w0"></span><span data-p="n1">Rozkaz</span><div class="pas od"><i data-p="m1"></i></div><span class="wart" data-p="w1"></span></div>
+    <div class="gra-pasek male rozkazy"></div>
+    <div class="gra-pasek" id="akcje"><button type="button" id="dowodz" title="Mostek ISD / prowadź szturmowca (V)" aria-label="Mostek ISD albo szturmowiec"><svg viewBox="0 0 24 24"><path d="M3 8l18-4-6 8zM15 12l-3 8M9 20h6"/></svg><i>V</i></button>
+      <button type="button" id="zaplon" title="Zapłon silnika śmigacza (Z)" aria-label="Zapłon"><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.5a7 7 0 1 0 10 0"/></svg><i>Z</i></button>
+      <button type="button" id="turbo" title="Turbo za kursorem (T), wymaga zapłonu" aria-label="Turbo"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M12 6l6 6-6 6"/></svg><i>T</i></button>
+      <button type="button" id="skan" title="Skanuj (R), tylko w bezruchu" aria-label="Skaner"><svg class="ik" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 6h8v7H8zM12 13V9l3-2M8 17h2M12 17h1M15 17h1"/></svg><i>R</i></button>
+      <button type="button" id="mapa" title="Holomapa (M), tylko w bezruchu" aria-label="Holomapa"><svg class="ik" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><i>M</i></button>
+      <button type="button" id="probkiBtn" title="Próbki (P): naukowiec, pieszo, w bezruchu" aria-label="Próbki"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v14a2 2 0 0 0 4 0V3M10 12h4"/></svg><i>P</i></button></div>
+    <div class="gra-tu"><b id="odTeren"></b><span id="odPora"></span><span id="odProm"></span></div>
+  </div>
 </div>
+</div>
+<div id="polaczenie" hidden><div id="polaczenieTekst"></div><button type="button" id="polaczeniePonow" hidden>Spróbuj ponownie</button></div>
 <div id="probki" hidden></div>
 <div id="sledztwo" hidden></div>
 <div id="orbitaPanel" hidden><span>Kliknij ląd na planecie, by wskazać miejsce lądowania.<br><span id="promOpis"></span></span><button type="button" id="ladujTu" disabled>Ląduj tutaj</button><button type="button" id="genPrzycisk">Presety planety</button></div>
@@ -136,6 +119,8 @@ body.gra:not(.mg) #stat, body.edytor :is(#nowa, #druzyna) { display: none !impor
 <div id="woda" hidden><div class="t">Nad wodą · zapas repulsorów</div><div class="pas"><div id="wodaPas"></div></div><div id="wodaS"></div></div>
 <div id="pomoc">WSAD / strzałki: ruch · Shift: szybciej · klik: idź / leć tam · E: śmigacz · Z: zapłon · M: holomapa · R: skan · P: próbki (naukowiec) · F: zbadaj (wrak, tropy) · panel: wybór szturmowca (gra wieloosobowa) · T: turbo za kursorem · [LORE: AUTORSKI]</div>
 <script type="module">import { uruchomTlumaczenie } from '../../../js/rdzen/dialekt.js'; uruchomTlumaczenie();</script>
+<script src="../../../js/rdzen/gra/ui.js"></script>
+<script src="../../../js/rdzen/gra/scena.js"></script>
 <script src="../../../js/rdzen/planety/teren.js"></script>
 <script src="../../../js/rdzen/planety/lot_nad.js"></script>
 <script src="../../../js/rdzen/postacie.js"></script>
@@ -1084,7 +1069,7 @@ function rysujMapeW() {
   for (const p of mapa.slad) ctx.lineTo(...naEkran(...p)); ctx.lineTo(...naEkran(gracz.x, gracz.y)); ctx.stroke(); ctx.setLineDash([]);
   ctx.strokeStyle = 'rgba(120,230,255,.35)'; ctx.lineWidth = 1;
   for (const [x, y, R = SKAN_M] of mapa.skany) { const [a, b] = naEkran(x, y), r = R / MK * s * Math.SQRT2; ctx.beginPath(); ctx.ellipse(a, b, r, r / 2, 0, 0, 7); ctx.stroke(); }
-  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  ctx.font = GRA_SCENA.czcionka(12); ctx.textAlign = 'left';
   const znacznik = (x, y, kol, napis, ksztalt) => {
     const [a, b] = naEkran(x, y);
     ctx.fillStyle = kol; ctx.strokeStyle = kol; ctx.beginPath();
@@ -1132,8 +1117,8 @@ function rysujMapeW() {
   const L = Math.max(16, W - 300), T = 16;
   ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(L - 12, T - 4, 290, 168);
   ctx.strokeStyle = 'rgba(120,230,255,.5)'; ctx.strokeRect(L - 12, T - 4, 290, 168);
-  ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
-  ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
+  ctx.fillStyle = '#b8f0ff'; ctx.font = GRA_SCENA.czcionka(16); ctx.fillText('HOLOMAPA · ' + P.nazwa, L, T + 16);
+  ctx.font = GRA_SCENA.czcionka(13, 400);
   const leg = [['rgb(150,190,120)', 'odkryte (jaśniej = wyżej)'], ['rgb(80,180,205)', 'przeskanowane (poziomice co 8 m)'], ['rgb(95,125,110)', 'spod chmur (przybliżone, rzeki)'], ['#ffb347', 'pobrane próbki'], ['rgba(120,230,255,.15)', 'nieznane']];
   leg.forEach(([k, n], i) => { ctx.fillStyle = k; ctx.fillRect(L, T + 30 + i * 18, 12, 12); ctx.fillStyle = '#cfeff8'; ctx.fillText(n, L + 20, T + 40 + i * 18); });
   const km2 = (n) => (n * MK * MK / 1e6).toFixed(2).replace('.', ',');
@@ -1654,7 +1639,7 @@ const ogran = (v, a, b) => Math.max(a, Math.min(b, v));
 const katW = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 function meldunek(kto, tekst, z) {
-  od.log.push([kto, tekst]); if (od.log.length > 8) od.log.shift();
+  od.log.push([kto, tekst]); if (od.log.length > 80) od.log.shift();
   if (z) z.dymek = { tekst, do: performance.now() + 2600 };
 }
 function wlaczDowodzenie(cicho) {
@@ -2964,25 +2949,42 @@ function stanOddzialu() {
     trzyma: 'utrzymuje pozycje' }[od.faza] || '';
   return `<b>${r.n}</b> · ${f}`;
 }
+// Pulpit oddziału: układ i style wspólne z Misjami solo i Śledztwami (js/rdzen/gra/ui.js, css/gra.css).
+const zegarHM = (s) => { const t = Math.max(0, Math.ceil(s)); return t >= 3600 ? `${Math.floor(t / 3600)}:${String(Math.floor(t % 3600 / 60)).padStart(2, '0')} h` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+// Pasek „Rozkaz”: [ułamek, napis]. W konsoli według czasu serwera, w demo według przebytej trasy.
+function postepRozkazu() {
+  if (ODDZIAL) {
+    if (!konsola.desant) return [0, ''];
+    const e = oddzialEtap(), t = serwerTeraz(), r = e.r; if (e.etap === 'oboz' || !r) return [0, 'brak']; if (e.etap === 'trzyma') return [1, 'gotowe'];
+    return [(t - r.od) / Math.max(1, r.do - r.od), zegarHM(r.do - t)];
+  }
+  if (!od.rozkaz) return [0, 'brak']; if (od.faza === 'trzyma') return [1, 'gotowe']; const u = od.trasa ? od.i / Math.max(1, od.trasa.length) : 0; return [u, `${Math.round(u * 100)}%`];
+}
 function oddzialUI() {
   const el = document.getElementById('oddzial');
   el.hidden = orbita.aktywna || desant.aktywny || !zolnierze.length;
   if (el.hidden) { od.tryb = null; return; }
-  if (!el.firstChild) {
-    el.innerHTML = `<h3><span>ŁĄCZNOŚĆ · ${ISD} ↔ ODDZIAŁ</span><button type="button" class="zwin" data-zwin aria-expanded="true" title="Zwiń panel rozkazów">▾</button></h3><div class="grupy"></div><div class="stan"></div><div class="rozkazy">${ROZKAZY.map((r, i) =>
-      `<button type="button" data-r="${r.k}" title="${r.k === 'skan' && ODDZIAL ? 'Skan i skoordynowana analiza obszaru' : r.n}${i < 10 ? ` (${(i + 1) % 10})` : ''}${r.k !== 'podziel' ? ' · Shift: do kolejki' : ''}" aria-label="${r.k === 'skan' && ODDZIAL ? 'Skan i skoordynowana analiza obszaru' : r.n}"><svg viewBox="0 0 24 24">${r.i}</svg><i>${i < 10 ? (i + 1) % 10 : ''}</i></button>`).join('')}</div><div class="rada"></div><div class="log"></div><div class="prom"></div>`;
-    el.querySelector('.prom').innerHTML = sentinelOpis();
+  if (!el._gotowe) {
+    el._gotowe = true;
+    el.querySelector('.rozkazy').innerHTML = ROZKAZY.map((r, i) => { const n = r.k === 'skan' && ODDZIAL ? 'Skan i skoordynowana analiza obszaru' : r.n;
+      return `<button type="button" data-r="${r.k}" title="${n}${i < 10 ? ` (${(i + 1) % 10})` : ''}${r.k !== 'podziel' ? ' · Shift: do kolejki' : ''}" aria-label="${n}"><svg class="ik" viewBox="0 0 24 24">${r.i}</svg><i>${i < 10 ? (i + 1) % 10 : ''}</i></button>`; }).join('');
+    el.querySelector('.gra-gora').innerHTML = GRA_UI.guzikGory({ a: 'dziennik', n: 'Dziennik', k: 'J', ik: 'dziennik', zegar: true }) + (KONSOLA ? GRA_UI.guzikGory({ a: 'konsola', n: 'Konsola', k: 'K', ik: 'konsola' }) + GRA_UI.guzikGory({ a: 'planeta', n: 'Planeta', k: 'O', ik: 'planeta' }) : '');
+    el.querySelector('#odProm').title = sentinelOpis().replace(/<[^>]+>/g, '');
+    OSOBY3D.start();
   }
-  const ust = (kl, html) => { const e = el.querySelector(kl); if (e._html !== html) { e.innerHTML = html; e._html = html; } };
-  const zw = localStorage.getItem('oddzialZwiniety') === '1', bz = el.querySelector('[data-zwin]');
-  if (el.classList.contains('zwiniety') !== zw) { el.classList.toggle('zwiniety', zw); bz.textContent = zw ? '▸' : '▾'; bz.title = zw ? 'Rozwiń panel rozkazów' : 'Zwiń panel rozkazów'; bz.setAttribute('aria-expanded', String(!zw)); }
-  ust('.grupy', ODDZIAL ? panelAnalizy() + panelGrup() : '');
+  const ust = (e, html) => { if (e._html !== html) { e.innerHTML = html; e._html = html; } }, w = (q) => el.querySelector(q);
+  { const kto = dowodzenie ? WYGLAD_OFICERA : WYGLADY_ELITARNE[0]; if (el._twarz !== kto && GRA_SCENA.popiersie(w('#odTwarz'), kto)) el._twarz = kto; }      // ci sami ludzie co na scenie
+  const g = ODDZIAL ? grupaSerwera(konsola.wybrana) : null, wiele = (grupySerwera()?.length || 0) > 1, razem = g ? g.druzyny.length * 12 + (g.nr === 0 ? 3 : 0) : LUDZIE, ludzi = g ? g.ludzie : zolnierze.length, [ur, tr] = postepRozkazu();
+  GRA_UI.stan(w('.gra-pulpit'), { imie: dowodzenie ? (wiele ? `Grupa ${konsola.wybrana + 1}` : 'Cały oddział') : `TK-${1000 + hash(S + 300, gracz.slot, 0) % 9000}`, opis: dowodzenie ? `poziom ${g?.poziom || 1}` : 'prowadzisz', miary: [{ u: ludzi / Math.max(1, razem), t: `${ludzi} / ${razem}` }, { u: ur, t: tr }] });
+  GRA_UI.tekst(w('#odGdzie'), `${ODDZIAL && konsola.desant?.nazwa ? `${konsola.desant.nazwa} · ` : ''}${P.nazwa}`);
+  ust(w('.stan'), stanOddzialu());
+  ust(w('.grupy'), ODDZIAL ? panelAnalizy() + panelGrup() : '');
   { const sz = el.querySelector('[data-szac]'); if (sz) { const t = tekstSzacunku(); if (sz.textContent !== t) sz.textContent = t; } }
-  ust('.stan', stanOddzialu());
-  ust('.rada', ODDZIAL && odmowaGrupy() ? esc(odmowaGrupy()) : od.tryb ? 'Wskaż miejsce: kliknij teren, zdjęcie z orbity albo holomapę. Esc: anuluj.'
-    : dowodzenie ? 'Ikona albo 1–9, 0: rozkaz dla całej grupy. Prawy przycisk: marsz. WASD lub przeciąganie: widok. C: do oddziału. V: prowadź szturmowca.'
-      : 'Prowadzisz szturmowca. WASD: ruch · E: śmigacz · Z: zapłon · T: turbo · V: mostek ISD.');
-  ust('.log', od.log.slice(-6).map(([k, t]) => `<div class="${k === ISD ? 'isd' : ''}"><b>${esc(k)}</b> ${esc(t)}</div>`).join(''));
+  const nie = ODDZIAL && odmowaGrupy();
+  ust(w('.rada'), nie ? `<span class="odmowa">${esc(nie)}</span>` : od.tryb ? 'Wskaż miejsce na terenie albo na holomapie. Esc: anuluj.' : '');
+  const linia = ([k, t]) => `<div><b>${esc(k)}</b> ${esc(t)}</div>`;
+  ust(w('.log'), w('#odDziennik').hidden ? od.log.slice(-3).map(linia).join('') : '');
+  if (!w('#odDziennik').hidden) { const tr0 = w('#odDziennik .tresc'), nowe = od.log.length ? od.log.map(linia).join('') : '<p class="maly-tekst">Brak wpisów.</p>'; if (tr0._html !== nowe) { ust(tr0, nowe); tr0.scrollTop = tr0.scrollHeight; } }
   for (const b of el.querySelectorAll('button[data-r]')) {
     const wyl = b.dataset.r === 'podziel' ? !moznaPodzielic() : (b.dataset.r === 'zamna' && (dowodzenie || ODDZIAL)) || (ODDZIAL && !!odmowaGrupy());
     const jest = (k) => k === b.dataset.r || (b.dataset.r === 'skan' && k === 'analiza');
@@ -2991,25 +2993,29 @@ function oddzialUI() {
     b.classList.toggle('aktywny', akt);
   }
 }
+function przelaczDziennik(wl = document.getElementById('odDziennik').hidden) { document.getElementById('odDziennik').hidden = !wl; document.querySelector('#oddzial [data-a="dziennik"]')?.classList.toggle('akt', wl); oddzialUI(); }
 // Grupy oddziału (tylko konsola): wybór grupy, której dotyczą rozkazy, podział na drużyny i łączenie grup stojących blisko.
 function panelGrup() {
   const lista = grupySerwera(); if (!lista || !zolnierze.length) return '';
   const w = konsola.wybrana, g = lista.find((q) => q.nr === w) || lista[0], wyl = odmowaGrupy() || konsola.liczy ? ' disabled' : '';
   if (konsola.podzial) {                                  // wybór drużyn, które odchodzą
     const wyb = konsola.podzial.druzyny;
-    return `<div class="wiersz">Odchodzą drużyny:${g.druzyny.map((i) => ` <button type="button" data-dr="${i}" class="${wyb.includes(i) ? 'aktywny' : ''}">dr. ${i + 1}</button>`).join('')}</div>`
-      + `<div class="wiersz"><button type="button" data-g-akcja="odlacz"${wyb.length && wyb.length < g.druzyny.length ? wyl : ' disabled'}>Odłącz ${wyb.length * 12} szturmowców</button> <button type="button" data-g-akcja="anuluj">Anuluj</button></div>`;
+    return `<div class="wiersz">Odchodzą drużyny:${g.druzyny.map((i) => ` <button type="button" data-dr="${i}" class="gra-guz ${wyb.includes(i) ? 'aktywny' : ''}">dr. ${i + 1}</button>`).join('')}</div>`
+      + `<div class="wiersz"><button type="button" class="gra-guz zl" data-g-akcja="odlacz"${wyb.length && wyb.length < g.druzyny.length ? wyl : ' disabled'}>Odłącz ${wyb.length * 12} szturmowców</button> <button type="button" class="gra-guz" data-g-akcja="anuluj">Anuluj</button></div>`;
   }
   const odl = (q) => Math.hypot(q.x - g.x, q.y - g.y);
-  const grupy = lista.length > 1 ? lista.map((q) => ` <button type="button" data-g="${q.nr}" class="${q.nr === w ? 'aktywny' : ''}" title="Drużyny ${q.druzyny.map((i) => i + 1).join(', ')}${q.nr === 0 ? ' i dowodzenie' : ''}, poziom ${q.poziom || 1}">Grupa ${q.nr + 1} · ${q.ludzie} · poz. ${q.poziom || 1}</button>`).join('') : ` <b>cały oddział</b> · ${g.ludzie} · poz. ${g.poziom || 1}`;
-  const blisko = lista.filter((q) => q.nr !== w && odl(q) <= 60).map((q) => ` <button type="button" data-polacz="${q.nr}"${wyl}>Dołącz do grupy ${q.nr + 1}</button>`).join('');
+  if (lista.length < 2) return '';      // cały oddział razem: nie ma czego wybierać
+  const grupy = lista.length > 1 ? lista.map((q) => ` <button type="button" data-g="${q.nr}" class="gra-guz ${q.nr === w ? 'aktywny' : ''}" title="Drużyny ${q.druzyny.map((i) => i + 1).join(', ')}${q.nr === 0 ? ' i dowodzenie' : ''}, poziom ${q.poziom || 1}">Grupa ${q.nr + 1} · ${q.ludzie} · poz. ${q.poziom || 1}</button>`).join('') : ` <b>cały oddział</b> · ${g.ludzie} · poz. ${g.poziom || 1}`;
+  const blisko = lista.filter((q) => q.nr !== w && odl(q) <= 60).map((q) => ` <button type="button" class="gra-guz" data-polacz="${q.nr}"${wyl}>Dołącz do grupy ${q.nr + 1}</button>`).join('');
   return `<div class="wiersz">Rozkazy dla:${grupy}</div>${blisko ? `<div class="wiersz">${blisko}</div>` : ''}`;
 }
 // Podział (ostatnia ikona): tylko w konsoli, grupa z co najmniej dwiema drużynami, z łącznością.
 const moznaPodzielic = () => ODDZIAL && (grupaSerwera(konsola.wybrana)?.druzyny?.length || 0) > 1 && !odmowaGrupy() && !konsola.liczy;
 document.getElementById('oddzial').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.zwin !== undefined) localStorage.setItem('oddzialZwiniety', localStorage.getItem('oddzialZwiniety') === '1' ? '0' : '1');
+  if (b.dataset.a === 'dziennik') przelaczDziennik();
+  else if (b.dataset.zam !== undefined) przelaczDziennik(false);
+  else if (b.dataset.a === 'konsola' || b.dataset.a === 'planeta') konsolaWyslij({ typ: b.dataset.a });
   else if (b.dataset.r) uzbroj(b.dataset.r);
   else if (b.dataset.g !== undefined) wybierzGrupe(Number(b.dataset.g));
   else if (b.dataset.dr !== undefined && konsola.podzial) { const l = konsola.podzial.druzyny, i = Number(b.dataset.dr); konsola.podzial.druzyny = l.includes(i) ? l.filter((q) => q !== i) : [...l, i].sort(); }
@@ -3182,7 +3188,7 @@ async function oddzialAnaliza(x, y) {
 }
 function panelAnalizy() {
   if (od.tryb !== 'analiza') return '';
-  return `<div class="wiersz">Analiza obszaru:${[0, ...ANALIZA_R].map((r) => ` <button type="button" data-ar="${r}" class="${r === konsola.analizaR ? 'aktywny' : ''}">${r ? `${r / 1000} km` : 'tylko tu'}</button>`).join('')}</div>`
+  return `<div class="wiersz">Analiza obszaru:${[0, ...ANALIZA_R].map((r) => ` <button type="button" data-ar="${r}" class="gra-guz ${r === konsola.analizaR ? 'aktywny' : ''}">${r ? `${r / 1000} km` : 'tylko tu'}</button>`).join('')}</div>`
     + '<div class="wiersz" data-szac></div>';
 }
 // Trasa drużyny w czasie: [chwila dojścia, chwila odejścia] dla każdego punktu (s od końca marszu, przy tempie 1).
@@ -3721,11 +3727,10 @@ function rysuj() {
   }
   if (promStan.lot > 2 && promStan.lot < 500) { const [sx, sy] = iso(ladownik.x, ladownik.y, Math.max(0, ladownik.h)); rysujProm(ctx, sx - kx + W / 2, sy - ky + H / 2); }
   pyl(kx, ky);
-  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';   // nazwy innych graczy
+  ctx.font = GRA_SCENA.czcionka(12); ctx.textAlign = 'center';   // nazwy innych graczy
   for (const [ex, ey, eh, n] of etykiety) {
     const [sx, sy] = iso(ex, ey, eh), x = sx - kx + W / 2, y = sy - ky + H / 2 - 30;
-    ctx.fillStyle = 'rgba(4,18,26,.75)'; const w = ctx.measureText(n).width + 10; ctx.fillRect(x - w / 2, y - 11, w, 15);
-    ctx.fillStyle = '#7dffb0'; ctx.fillText(n, x, y);
+    GRA_SCENA.podpis(ctx, n, x, y);
   }
   ctx.textAlign = 'left';
   pierscienSkanu(kx, ky);
@@ -3752,11 +3757,15 @@ function nakladki() {
   const teraz = performance.now();
   if (teraz - stat.czas > 500) {
     const ust = (id, akt, wyl) => { const b = document.getElementById(id); b.classList.toggle('aktywny', !!akt); b.disabled = !!wyl; };
-    ust('dowodz', dowodzenie, desant.aktywny); ust('wsiadz', gracz.jazda && !dowodzenie, dowodzenie); ust('zaplon', smig.zaplon && gracz.jazda, dowodzenie || !gracz.jazda); ust('turbo', turbo, dowodzenie || !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
-    ust('probkiBtn', probki.otwarte, dowodzenie || rola !== 'naukowiec' || gracz.jazda);
-    ust('zbadaj', sled.otwarte, !sledztwoMiejsce());
+    const kryj = (id, tak) => { const b = document.getElementById(id); if (b.hidden !== !!tak) b.hidden = !!tak; };
+    ust('dowodz', dowodzenie, desant.aktywny || (ODDZIAL && !konsola.desant?.prowadzi)); kryj('wsiadz', dowodzenie || !gracz.maSmig || (gracz.jazda && Math.hypot(smig.vx, smig.vy) > 1.5) || (!gracz.jazda && Math.hypot(smig.x - gracz.x, smig.y - gracz.y) > 6)); GRA_UI.tekst(document.querySelector('#wsiadz span'), gracz.jazda ? 'Zsiądź ze śmigacza' : 'Wsiądź na śmigacz'); for (const id of ['zaplon', 'turbo']) kryj(id, dowodzenie || !gracz.jazda);
+    ust('zaplon', smig.zaplon && gracz.jazda, dowodzenie || !gracz.jazda); ust('turbo', turbo, dowodzenie || !gracz.jazda || !smig.zaplon); ust('mapa', mapa.otwarta, false); ust('skan', mapa.skanuje, false);
+    ust('probkiBtn', probki.otwarte, dowodzenie || rola !== 'naukowiec' || gracz.jazda); kryj('probkiBtn', KONSOLA || rola !== 'naukowiec');
+    kryj('zbadaj', !sledztwoMiejsce() || !document.getElementById('wsiadz').hidden);
     stat.genNaS = stat.genOkno / ((teraz - stat.czas) / 1000); stat.genOkno = 0; stat.czas = teraz;
     const hg = wysokosc(gracz.x, gracz.y), b = biom(hg, wilgotnosc(gracz.x, gracz.y), gracz.x, gracz.y);
+    { const gx = dowodzenie ? od.sx : gracz.x, gy = dowodzenie ? od.sy : gracz.y, h2 = wysokosc(gx, gy), b2 = biom(h2, wilgotnosc(gx, gy), gx, gy), wl = (t) => t ? t[0].toUpperCase() + t.slice(1) : '', u = (id, t) => GRA_UI.tekst(document.getElementById(id), t), pora = String(poraDnia(gx));
+      u('odTeren', wl(b2 === 'miasto' ? rejonNazwa(gx, gy) : NAZWY_BIOMOW[b2])); u('odPora', `czas lokalny ${pora}`); u('odProm', ladownik ? `do promu ${metry(Math.hypot(gx - ladownik.x, gy - ladownik.y))}` : ''); const zg = document.querySelector('#oddzial [data-zegar]'); if (zg) GRA_UI.tekst(zg, /\d{1,2}:\d{2}/.exec(pora)?.[0] || ''); }
     const v = gracz.jazda && !dowodzenie ? Math.hypot(smig.vx, smig.vy) : 0;
     document.getElementById('poz').innerHTML = `od lądownika <b>${Math.round(Math.hypot(gracz.x - ladownik.x, gracz.y - ladownik.y))} m</b><br>teren <b>${b === 'miasto' ? rejonNazwa(gracz.x, gracz.y) : NAZWY_BIOMOW[b]}</b>${P.umate && Math.hypot(gracz.x - P.umate.x, gracz.y - P.umate.y) < 60 ? '<br>plac Monument · szczyt Umate' : ''} · wys. <b>${hg.toFixed(1)} m</b><br>czas lokalny <b>${poraDnia(gracz.x)}</b>`;
     document.getElementById('stat').innerHTML = `prędkość <b>${Math.round(v * 3.6)} km/h</b>${turbo ? ' · <b>TURBO</b>' : ''}<br>`
@@ -4477,7 +4486,7 @@ function rysujMiejsca() {
     if (g) { g.lista.push(q); g.sa += a; g.sb += b; } else grupy.push({ a, b, sa: a, sb: b, w: !!q.w, lista: [q] });
   }
   const kursor = mysz ? [mysz[2], mysz[3]] : null;
-  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  ctx.font = GRA_SCENA.czcionka(12); ctx.textAlign = 'left';
   const etykieta = (tekst, x, y, kol) => {
     const sz = ctx.measureText(tekst).width + 6;
     ctx.fillStyle = 'rgba(4,18,26,.72)'; ctx.fillRect(x - 3, y - 11, sz, 15);
@@ -4519,7 +4528,7 @@ function rysujMiejsca() {
 // ----- Obraz taktyczny mostka: ISD, łącze, prom, grupa, trasa i cel rozkazu, dymki narady. Rysowany w pikselach ekranu.
 function rysujTaktyke() {
   const tr = widokTryb(); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left'; ctx.lineWidth = 1.5;
+  ctx.font = GRA_SCENA.czcionka(12); ctx.textAlign = 'left'; ctx.lineWidth = 1.5;
   const naZiemi = !orbita.aktywna && ladownik && !desant.aktywny;
   if (tr === 'kula') {
     const m = rysujNiszczyciel();
@@ -4531,7 +4540,7 @@ function rysujTaktyke() {
   const znak = (x, y, kol, napis) => {
     const [a, b, wid] = naEkranW(x, y); if (!wid) return;
     ctx.fillStyle = kol; ctx.beginPath(); ctx.moveTo(a, b - 6); ctx.lineTo(a + 6, b); ctx.lineTo(a, b + 6); ctx.lineTo(a - 6, b); ctx.closePath(); ctx.fill();
-    ctx.fillText(napis, a + 10, b + 4);
+    if (napis) GRA_SCENA.podpis(ctx, napis, a + 10, b + 4, { kol, wyr: 'left' });
   };
   if (tr === 'sat') for (const q of konsola.znaczniki) znak(q.x, q.y, String(q.stan).startsWith('baza') ? '#ffb347' : '#8cf0ff', String(q.nazwa || ''));
   if (tr === 'sat' && orbita.aktywna && orbita.cel) znak(...orbita.cel, '#ffffff', 'LĄDOWISKO');
@@ -4555,7 +4564,7 @@ function rysujTaktyke() {
     const r = od.rozkaz;
     if (r && r.x != null) {
       if (od.trasa && od.i < od.trasa.length) {
-        ctx.strokeStyle = 'rgba(255,214,120,.85)'; ctx.setLineDash([6, 5]); ctx.beginPath(); let poprz = false;
+        ctx.strokeStyle = 'rgba(255,214,120,.8)'; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -performance.now() / 60; ctx.beginPath(); let poprz = false;
         for (const q of [[od.x, od.y], ...od.trasa.slice(od.i)]) { const [a, b, wid] = naEkranW(...q); if (wid && poprz) ctx.lineTo(a, b); else ctx.moveTo(a, b); poprz = wid; }
         ctx.stroke(); ctx.setLineDash([]);
       }
@@ -4578,21 +4587,16 @@ function rysujTaktyke() {
       for (const z of [...cz.filter((q) => !mowi(q)), ...cz.filter(mowi)]) {
         const tekst = mowi(z) ? z.dymek.tekst : od.faza === 'namysl' && (z.dowodzi || z.dr >= DRUZYN) ? '·'.repeat(1 + Math.floor(teraz / 400 + z.nr) % 3) : null;
         if (!tekst) continue;
-        const [px, py] = pozycjaZ(z), [a, b0] = naEkranW(px, py, Math.max(0, wysokosc(px, py)) + 3), b = b0 - 8, sz = ctx.measureText(tekst).width + 14;
-        ctx.fillStyle = mowi(z) ? 'rgba(4,18,26,.94)' : 'rgba(4,18,26,.6)'; ctx.fillRect(a - sz / 2, b - 14, sz, 19);
-        if (mowi(z)) { ctx.strokeStyle = 'rgba(143,230,255,.8)'; ctx.lineWidth = 1; ctx.strokeRect(a - sz / 2, b - 14, sz, 19); }
-        ctx.fillStyle = '#e6f6ff'; ctx.fillText(tekst, a, b);
+        const [px, py] = pozycjaZ(z), [a, b0] = naEkranW(px, py, Math.max(0, wysokosc(px, py)) + 3);
+        GRA_SCENA.dymek(ctx, tekst, a, b0 - 3, { a: mowi(z) ? 1 : 0.65 });
       }
     }
   }
-  if (tr !== 'pow') { ctx.textAlign = 'left'; ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; rysujLotOkretu(); if (KONSOLA) rysujWspKursora(); }
+  if (tr !== 'pow') { ctx.textAlign = 'left'; ctx.font = GRA_SCENA.czcionka(12); rysujLotOkretu(); if (KONSOLA) rysujWspKursora(); }
   if (!desant.aktywny) {                                   // podziałka
     let m = 1; while (m * widok.q < 70) m *= (String(m)[0] === '2' ? 2.5 : 2);
-    const dl = m * widok.q, x = cv.width - 18 - dl, y = orbita.aktywna ? document.getElementById('orbitaPanel').getBoundingClientRect().top - 12 : cv.height - 78;   // nad panelem albo nad przyciskami
-    ctx.textAlign = 'right'; ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
-    ctx.strokeStyle = ctx.fillStyle = 'rgba(184,240,255,.85)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + dl, y); ctx.lineTo(x + dl, y - 5); ctx.stroke();
-    ctx.fillText(`${metry(m)} · ${{ kula: 'cała planeta', sat: 'zdjęcie z orbity', pow: 'powierzchnia' }[tr]}`, cv.width - 18, y - 9);
+    const dl = m * widok.q, x = cv.width - 18 - dl, y = orbita.aktywna ? document.getElementById('orbitaPanel').getBoundingClientRect().top - 12 : cv.height - (KONSOLA && !ODDZIAL ? 24 : 142 * GRA_UI.s + (document.body.classList.contains('waski') ? 120 : 24));   // nad panelem albo nad pulpitem
+    GRA_SCENA.podzialka(ctx, ODDZIAL && !orbita.aktywna ? 18 + Math.max(dl, 130) : cv.width - 18, y, dl, `${metry(m)} · ${{ kula: 'cała planeta', sat: 'zdjęcie z orbity', pow: 'powierzchnia' }[tr]}`);
   }
   ctx.restore();
 }
@@ -4724,7 +4728,7 @@ function rysujOrbite() {
   ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.3; ctx.fillStyle = rgb(P.g.swiatlo);
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill(); ctx.restore();
   rysujKsiezyce(true);
-  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  ctx.font = GRA_SCENA.czcionka(13); ctx.textAlign = 'left';
   // Siatka południków i równoleżników (co 30°), tylko widoczna strona.
   ctx.strokeStyle = 'rgba(140,220,255,.13)'; ctx.lineWidth = 1;
   const linia = (pkt) => { ctx.beginPath(); let poprz = false; for (const [x, y] of pkt) { const [a, b, wid] = orbitaNaEkran(x, y); if (wid) { if (poprz) ctx.lineTo(a, b); else ctx.moveTo(a, b); } poprz = wid; } ctx.stroke(); };
@@ -4741,7 +4745,7 @@ function rysujOrbite() {
     }
   }
   if (P.nazwane?.size && orbita.wiersz >= TEX_H) {                    // nazwy dzielnic wzoru
-    ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
+    ctx.font = GRA_SCENA.czcionka(12); ctx.textAlign = 'center';
     const juz = new Set(), napisane = [];
     for (const [kl, n] of P.nazwane) {
       if (juz.has(n.nazwa)) continue; juz.add(n.nazwa);
@@ -4779,9 +4783,9 @@ function rysujOrbite() {
       ctx.fillText(wspOpis(...orbita.cel), a + 14, b + 4);
     }
   }
-  ctx.fillStyle = '#b8f0ff'; ctx.font = '600 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#b8f0ff'; ctx.font = GRA_SCENA.czcionka(16); ctx.textAlign = 'center';
   ctx.fillText(`ORBITA · ${P.nazwa}`, cx, Math.max(22, cy - R - 22));
-  ctx.font = '12px ui-monospace, Menlo, Consolas, monospace'; ctx.fillStyle = 'rgba(184,240,255,.75)';
+  ctx.font = GRA_SCENA.czcionka(13, 400); ctx.fillStyle = 'rgba(184,240,255,.75)';
   ctx.fillText(KONSOLA ? `Ø ${P.srednica} km · doba ${dobaOpis()} h` : `przeciągnij: obrót · kółko: ${orbita.aktywna ? 'przybliżenie' : 'zoom aż do oddziału'} · Ø ${P.srednica} km · doba ${dobaOpis()} h${orbita.aktywna && !zegar.cykl ? ` (na orbicie ×${ORB_PRZYSP})` : ''} · księżyce: ${P.ksiezyce}`, cx, Math.max(38, cy - R - 6));
   ctx.textAlign = 'left';
   rysujMiniMape();
@@ -4823,10 +4827,10 @@ const wspOpis = (x, y) => swiatNaKm(x, y).map(kmOpis).join(' / ') + ' km';
 function rysujSiatkeKm() {                             // opisy siatki: X wzdłuż równika, Y wzdłuż południka najbliżej środka widoku
   const opis = (lon, lat, tekst) => { const [a, b, wid] = orbitaNaEkran(lonNaX(lon), latNaY(lat)); if (wid) ctx.fillText(tekst, a + 3, b - 3); };
   const krok = Math.PI / 6, srodek = Math.round(orbita.lon / krok) * krok;
-  ctx.fillStyle = 'rgba(184,240,255,.55)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(184,240,255,.55)'; ctx.font = GRA_SCENA.czcionka(11, 400); ctx.textAlign = 'left';
   for (let i = -2; i <= 2; i++) opis(srodek + i * krok, 0, 'X ' + kmOpis(xNaLon(lonNaX(srodek + i * krok)) * kmNaRadian()));
   for (const i of [-2, -1, 1, 2]) opis(srodek, i * krok, 'Y ' + kmOpis(i * krok * kmNaRadian()));
-  ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = GRA_SCENA.czcionka(13);
 }
 const lotOkretu = () => konsola.niebo?.okret.lot || null;
 function niebKrok() {                                  // okręt w locie albo nad punktem: miejsce z czasu, co klatkę
@@ -4859,7 +4863,7 @@ function rysujWspKursora() {                           // współrzędne pod kur
   if (widokTryb() === 'pow' || !mysz) return;
   const m = naSwiatW(mysz[2], mysz[3]); if (!m) return;
   const tekst = 'X / Y  ' + wspOpis(...m);
-  ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+  ctx.font = GRA_SCENA.czcionka(14); ctx.textAlign = 'left';
   const sz = ctx.measureText(tekst).width + 16;
   ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(16, 14, sz, 24);
   ctx.fillStyle = '#b8f0ff'; ctx.fillText(tekst, 24, 31);
@@ -4906,7 +4910,7 @@ function rysujKsiezyce(przod) {
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(mx, my, r, 0, 7); ctx.fill();
     const cien = cienKsiezyca(k);
     if (cien > 0.01) { ctx.fillStyle = `rgba(5,3,2,${(0.97 * cien).toFixed(3)})`; ctx.beginPath(); ctx.arc(mx, my, r + 0.5, 0, 7); ctx.fill(); }
-    ctx.fillStyle = 'rgba(184,240,255,.6)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(184,240,255,.6)'; ctx.font = GRA_SCENA.czcionka(11, 400); ctx.textAlign = 'left';
     ctx.fillText(k.nazwa + (cien > 0.5 ? ' · w cieniu' : ''), mx + r + 4, my - r * 0.4);
   });
 }
@@ -4914,7 +4918,7 @@ function rysujKsiezyce(przod) {
 function rysujStrzalkiKsiezycow() {
   if (!P.ks?.length) return;
   const { cx, cy, R } = orbitaGeometria(), m = miniGeometria(), zajete = [];
-  ctx.font = '600 11px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = GRA_SCENA.czcionka(12);
   for (const k of P.ks) {
     const [X, Y] = ksiezycPoz(k), dx = X * k.D * R, dy = -Y * k.D * R, r = k.r * R;
     if (cx + dx > -r && cx + dx < W + r && cy + dy > -r && cy + dy < H + r) continue;
@@ -5033,7 +5037,7 @@ function miniGeometria() { const w = Math.min(300, W * 0.32), h = w / 2; return 
 function rysujMiniMape() {
   const m = miniGeometria();
   ctx.fillStyle = 'rgba(4,18,26,.85)'; ctx.fillRect(m.x - 4, m.y - 18, m.w + 8, m.h + 22);
-  ctx.fillStyle = '#8fe6ff'; ctx.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; ctx.fillText('MAPA PLANETY · OBIE PÓŁKULE', m.x, m.y - 6);
+  ctx.fillStyle = '#8fe6ff'; ctx.font = GRA_SCENA.czcionka(11); ctx.fillText('MAPA PLANETY · OBIE PÓŁKULE', m.x, m.y - 6);
   ctx.imageSmoothingEnabled = true; ctx.drawImage(orbita.tex, m.x, m.y, m.w, m.h);
   const lonS = lonSlonca();                            // noc: przyciemnione pasy
   for (let i = 0; i < 64; i++) {
@@ -5097,7 +5101,7 @@ async function orbitaLaduj(miejsce, odSieci) {
 }
 
 let Z = 0.72;                                        // skala rysowania; zmienia ją ciągły zoom (ustawZ)
-function rozmiar() { cv.width = innerWidth; cv.height = innerHeight; ustawZ(Z); }
+function rozmiar() { GRA_UI.skalaStrony(); cv.width = innerWidth; cv.height = innerHeight; ustawZ(Z); }
 addEventListener('resize', rozmiar);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
@@ -5105,11 +5109,15 @@ addEventListener('keydown', (e) => {
   if ((k === '+' || k === '=' || k === '-') && !mapa.otwarta) { zoomuj(k === '-' ? 1 / 1.3 : 1.3); return; }
   if (orbita.aktywna) { if ((k === 'enter' || k === ' ') && orbita.cel) orbitaLaduj(); return; }
   if (desant.aktywny) { if (k === ' ' || k === 'escape') desantKoniec(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === 'v' && !e.repeat) { przelaczDowodzenie(); return; }
+  if (k === 'j' && !e.repeat && !document.getElementById('oddzial').hidden) { przelaczDziennik(); return; }
+  if (KONSOLA && (k === 'k' || k === 'o') && !e.repeat) { konsolaWyslij({ typ: k === 'k' ? 'konsola' : 'planeta' }); return; }
   if (k === 'escape' && od.tryb) { od.tryb = null; return; }
   if (/^[0-9]$/.test(k) && (Number(k) || 10) <= ROZKAZY.length) { if (!e.repeat) uzbroj(ROZKAZY[(Number(k) || 10) - 1].k); return; }
   if (k === 'm' && !e.repeat) { przelaczMape(); return; }
   if (k === 'escape' && mapa.otwarta) { mapa.otwarta = false; return; }
+  if (k === 'escape' && !document.getElementById('odDziennik').hidden) { przelaczDziennik(false); return; }
   if (k === 'r' && !e.repeat) { skanuj(); return; }
   if (k === 'p' && !e.repeat) { if (!KONSOLA) przelaczProbki(); return; }
   if (k === 'f' && !e.repeat) { przelaczSledztwo(); return; }
@@ -5318,7 +5326,7 @@ function ruszaj() { t0 = performance.now(); requestAnimationFrame(petla); }
 // tak samo jak przy obrazie (kolejka liczona z czasu), a w ODDZIALE prom leci dalej. Przeglądarka budzi kartę najwyżej raz na sekundę, więc krok nadrabia zaległy czas.
 let tloT = performance.now();
 function tloKrok(zost) {
-  if (orbita.aktywna) return;
+  if (orbita.aktywna || !P) return;                       // misja jeszcze się wczytuje: nie ma planety, po której można chodzić
   try {
     while (zost > 0) {
       const dt = Math.min(0.05, zost); zost -= dt;

@@ -6,8 +6,8 @@ globalThis.PANEL = (() => {
   const UI = new URL('assets/misje/ui/', document.currentScript.src.replace(/js\/rdzen\/.*$/, '')).href;
   const el = (id) => document.getElementById(id), M = () => MISJA.stan, L = (v) => v.toFixed(1).replace('.', ','), st = { zakl: 'plecak', karta: null };
   const IKONY = {
-    pistolet: 'M2 8h15l1-2h4v5h-3v1h-7l-1 2H9l-2 6H3l2-8H2zM10 8v4M18 8h4', karabin: 'M1 10h5l2-2h9v2h6v2h-6v1h-5l-1 4H9l1-4H8l-5 3H1zM9 8V6h6v2', noz: 'M3 21l5-5M7 13l4 4M9 14L20 3l1 1c0 6-4 10-9 13', skan: 'M5 3h14v18H5zM8 6h8v7H8zM12 13V9l3-2M8 17h2M12 17h1M15 17h1',
-    lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', mapa: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7', plecak: 'M6 9a6 6 0 0 1 12 0v12H6zM9 4V2h6v2M6 14h12M9 14v3h6v-3',
+    pistolet: 'M2 8h15l1-2h4v5h-3v1h-7l-1 2H9l-2 6H3l2-8H2zM10 8v4M18 8h4', karabin: 'M1 10h5l2-2h9v2h6v2h-6v1h-5l-1 4H9l1-4H8l-5 3H1zM9 8V6h6v2', noz: 'M3 21l5-5M7 13l4 4M9 14L20 3l1 1c0 6-4 10-9 13',
+    ...GRA_UI.IKONY, lornetka: 'M3 17a4 4 0 1 0 7 0L9 6H5zM14 17a4 4 0 1 0 7 0L19 6h-4zM9 10h6', lecz: 'M3 7h18v13H3zM8 7V4h8v3M12 10v7M8.500 13.500h7',
     magazynek: 'M8 2h8v17l-2 3h-4l-2-3zM8 6h8M10 9v8M14 9v8', wydobywak: 'M4 20l9-9M10 5l9 9M8 7l4-4 9 9-4 4', ladowarka: 'M3 14h18l-2 7H5zM12 10V3M6 11L3 7M18 11l3-4M9 14v7M15 14v7', skora: 'M5 3l4 2h6l4-2 1 6-2 4 2 6-5 2-3-2-3 2-5-2 2-6-2-4z', plyta: 'M4 8l8-5 8 5-2 9-6 4-6-4zM4 8l8 4 8-4M12 12v9',
     napiersnik: 'M8 3l4 2 4-2 2 1 4 3-1 5-3-1v10H6V11l-3 1-1-5 4-3zM6 13l6 2 6-2M12 5v16', czapka: 'M4 14c0-6 3-9 9-9 5 0 8 3 8 9v2l-8-2zM4 14l9 0M4 14l-3 4c4 2 8 1 11-3M8 9.5a1.300 1.300 0 1 0 .1 0M12 5.500l9 8',
     pas: 'M2 9h20v6H2zM9 8h6v8H9zM11 11h2v2h-2zM4 11v2M19 11v2', dane: 'M5 6h14v10H5zM8 19h8M12 16v3M8 10l2 2-2 2M12 14h4M17 3l2 2-2 2', tablet: 'M4 3h16v18H4zM7 6h10v10H7zM11 18.500h2', kurier: 'M4 13a8 8 0 0 1 16 0v4h-4v-5h3M4 12h3v5H4zM16 17c0 2-2 3-5 3',
@@ -295,11 +295,7 @@ globalThis.PANEL = (() => {
     racje() { const s = M(), { kr } = wybrana(); if (!kr || !MISJA.przyPromie()) return; s.postac.krysztaly.splice(s.wybrany.i, 1); s.jedzenie += kr.j * 2; ZAPIS.zdarzenie('racje', { kr: { kolor: kr.kolor, j: kr.j }, x: gracz.x, y: gracz.y }); MISJA.mow(`No, wreszcie. Racji jest teraz ${s.jedzenie}.`); st.karta = null; koniec(); },
   };
   // Skala pulpitu i okna: układ 1440 × 823 (połowa strefy wspólnej schematów), na cały ekran. Na wąskim ekranie układ z css/misja.css.
-  function miara() {
-    const w = innerWidth, h = innerHeight, s = Math.min(1.6, (w - 12) / 1440, (h - 12) / 823), r = document.documentElement.style; document.body.classList.toggle('waski', w < 820 || h < 480);
-    r.setProperty('--s', s.toFixed(4));
-  }
-  addEventListener('resize', miara); miara();
+  addEventListener('resize', GRA_UI.skalaStrony); GRA_UI.skalaStrony();
   return { UI, opisKr, obiekt(o) { st.obiekt = o; st.karta = null; }, zamknijKarte() { if (!st.karta && !st.reka) return false; st.karta = null; st.reka = null; M().wybrany = null; pokaz(); return true; }, pokaz, wybierz, pasek, kropka, ik, ikona, obRz, PARY, SRODEK, CIALO, AKCJE, karta: () => st.karta,
     podglad: () => (M().ekran === 'ekwipunek' && st.karta?.t === 'zestaw' ? UBIOR.pelny(st.karta.v) : undefined) };      // strój do pokazania na postaci w oknie
 })();

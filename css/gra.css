@@ -1,0 +1,103 @@
+/* Wspólny wygląd gry: Desant, Misje solo (i wyprawy) oraz Śledztwa. Jeden pulpit, jedne okna, guziki, plansze i wyniki testów.
+   Budowa elementów: js/rdzen/gra/ui.js (GRA_UI), rysowanie na scenie: js/rdzen/gra/scena.js (GRA_SCENA).
+   Korzeń interfejsu ma klasę .gra-ui (w wyprawach także #misjaUI). Na wąskim ekranie korzeń albo body ma klasę .waski.
+   Ramki z obrazów autora (assets/misje/ui) rozciągane dziewięcioma kawałkami. Skala pulpitu: --s, układ 1440 × 823. */
+:root { --s: 1; }
+.gra-ui, body.misja, body:has(> #hud) { --cy: #6fe6f4; --cy2: #b9f3fa; --cyp: #7fb3bd; --zl: #f7b733; --cz: #e2473a; --dobre: #8fe39b; --lin: #2f7f90; --lin2: #24606e; --tlo: rgba(3,12,16,.93); --pole: rgba(6,21,27,.82);
+  --ui: url(../assets/misje/ui/panel.webp); --gfont: "Segoe UI", "Noto Sans", system-ui, sans-serif; }
+html:is(.aurebesh, .aurebesh-klasyczny) .gra-ui { --gfont: var(--czcionka); }
+.gra-ui { font: 15px/1.4 var(--gfont); color: var(--cy2); }
+.gra-ui, .gra-ui *, .gra-ui *::before { box-sizing: border-box; }
+.gra-ui [hidden] { display: none !important; }
+.gra-ui svg.ik { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.gra-ui :is(button, select, input, textarea, a):focus-visible { outline: 2px solid var(--zl); outline-offset: 2px; }
+
+/* ---------- Pulpit u dołu: portret, stan, pola z klawiszami, miejsce ---------- */
+.gra-pulpit { position: absolute; z-index: 4; left: 50%; bottom: 4px; width: 1440px; height: 130px; background: var(--tlo); border: 14px solid transparent; border-image: var(--ui) 30 / 14px; background-clip: border-box; border-radius: 14px; transform: translateX(-50%) scale(var(--s)); transform-origin: 50% 100%; -webkit-user-select: none; user-select: none; }
+:is(#misjaUI, #hud, #scUI) .gra-pulpit { position: fixed; bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+.gra-pulpit > * { position: absolute; }
+canvas.gra-twarz { left: -3px; top: -3px; width: 108px; height: 108px; border-radius: 6px; background: radial-gradient(#0d3038, #05161c 75%); box-shadow: 0 0 0 1.5px var(--cy); object-fit: cover; cursor: default; }
+.gra-stan { left: 121px; top: 0; width: 350px; height: 102px; display: grid; grid-template-columns: 66px 1fr 62px; align-content: center; gap: 9px 10px; font-size: 16px; line-height: 1.35; color: var(--cyp); white-space: nowrap; }
+.gra-stan .im { grid-column: 1 / 4; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; overflow: hidden; }
+.gra-stan .im b { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 20px; line-height: 24px; font-weight: 600; color: var(--cy); } .gra-stan .im span { overflow: hidden; text-overflow: ellipsis; }
+.gra-stan .pas { align-self: center; height: 18px; padding: 2px; border-radius: 3px; background: #010608; box-shadow: 0 0 0 1px var(--lin); overflow: hidden; }
+.gra-stan .pas i { display: block; height: 100%; transition: width .2s; background: linear-gradient(#ff8a78, #d3281c); } .gra-stan .pas.od i { background: linear-gradient(#9cecff, #2aa3d0); } #misjaUI .gra-stan .pas.od i { transition: none; }
+.gra-stan .wart { text-align: right; color: var(--cy2); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.gra-pasek { left: 490px; top: 12px; display: flex; gap: 8px; } .gra-pasek .odstep { margin-left: 15px; }
+:is(#misjaUI, .gra-ui) .gra-pasek button { position: relative; flex: none; width: 78px; height: 78px; min-height: 0; margin: 0; padding: 0; border: 0; font: inherit; color: var(--cy2); cursor: pointer; touch-action: manipulation; border-radius: 7px; background: var(--pole); box-shadow: inset 0 0 0 1.5px var(--cy); }
+:is(#misjaUI, .gra-ui) .gra-pasek button.odstep { margin-left: 15px; }
+.gra-pasek svg { width: 48px; height: 48px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; display: block; filter: drop-shadow(0 0 5px rgba(111,230,244,.45)); }
+:is(#misjaUI, .gra-ui) .gra-pasek button:hover:not(:disabled) { background: rgba(20,70,84,.85); }
+:is(#misjaUI, .gra-ui) .gra-pasek button:is(.akt, .wyb, .aktywny) { box-shadow: inset 0 0 0 2px var(--zl); } :is(#misjaUI, .gra-ui) .gra-pasek button:is(.akt, .aktywny) { color: var(--zl); }
+.gra-pasek i { position: absolute; left: 6px; bottom: 2px; font-size: 13px; line-height: 16px; font-weight: 600; font-style: normal; color: var(--cyp); } .gra-pasek em { position: absolute; right: 6px; top: 2px; font-style: normal; font-size: 15px; line-height: 20px; }
+.gra-pasek .brak svg, .gra-pasek button:disabled svg { opacity: .32; } .gra-pasek button:disabled { cursor: default; }
+/* Drugi rząd małych pól (rozkazy Desantu): te same pola, połowa wysokości. */
+.gra-pasek.male { top: -2px; display: grid; grid-template-columns: repeat(7, 50px); grid-auto-rows: 49px; gap: 8px 6px; } :is(#misjaUI, .gra-ui) .gra-pasek.male button { width: 50px; height: 49px; margin: 0; }
+.gra-pasek.male svg { width: 31px; height: 31px; } .gra-pasek.male i { left: 4px; bottom: 0; font-size: 11px; line-height: 14px; }
+/* Prawe pole pulpitu: gdzie jesteś (Śledztwa, Desant), w wyprawach broń. */
+.gra-tu { right: -3px; top: -3px; width: 212px; height: 108px; display: grid; align-content: center; gap: 1px; padding: 6px 12px; border-radius: 7px; background: var(--pole); box-shadow: inset 0 0 0 1.5px var(--lin); font-size: 13.5px; line-height: 18px; color: var(--cyp); overflow: hidden; }
+.gra-tu b { font-weight: 600; font-size: 16px; line-height: 20px; color: var(--cy); } .gra-tu > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Nad sceną ---------- */
+:is(#misjaUI, .gra-ui) .gra-uzyj { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(142px * var(--s) + 14px); min-width: 300px; min-height: 50px; padding: 0; background: none; border: solid transparent; border-width: 11px 18px; border-image: url(../assets/misje/ui/dymek.webp) 14 20 fill; font: inherit; font-size: 16px; color: var(--cy); white-space: nowrap; cursor: pointer; }
+:is(#misjaUI, #hud, #scUI) .gra-uzyj { position: fixed; } .gra-uzyj i { font-style: normal; font-weight: 600; color: var(--zl); margin-right: 8px; }
+.gra-log { position: absolute; z-index: 1; right: 16px; bottom: calc(142px * var(--s) + 14px); width: min(350px, 30vw); font-size: 14px; line-height: 1.35; color: #d5eef1; text-shadow: 0 1px 2px #000, 0 0 5px #000; pointer-events: none; text-align: right; }
+:is(#misjaUI, #hud, #scUI) .gra-log { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); }
+.gra-log .zle { color: #ffa08c; } .gra-log .dobre { color: #b6efb4; } .gra-log b { color: var(--zl); font-weight: 600; } .gra-log div:not(:last-child) { opacity: .72; } .gra-log div:nth-last-child(n+4) { display: none; }
+/* Lewy górny róg: miejsce i postęp drogi. Prawy górny: Notatnik z zegarem i dalsze guziki. */
+.gra-miejsce { position: absolute; z-index: 2; left: 12px; top: 12px; max-width: min(420px, calc(100vw - 24px)); min-height: 44px; display: grid; align-content: center; gap: 4px; border: solid transparent; border-width: 10px 16px; border-image: url(../assets/misje/ui/dymek.webp) 14 20 fill; color: var(--cy2); pointer-events: none; }
+.gra-miejsce b { color: var(--zl); font-weight: 600; } .gra-miejsce > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gra-gora { position: absolute; z-index: 3; right: 12px; top: 12px; display: flex; gap: 6px; } :is(#misjaUI, #hud, #scUI) .gra-gora { position: fixed; }
+.gra-guz-gora { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; font: inherit; color: var(--cy2); cursor: pointer; background: none; border: 8px solid transparent; border-image: url(../assets/misje/ui/guzik.webp) 18 fill / 12px; }
+.gra-guz-gora svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; width: 22px; height: 22px; } .gra-guz-gora b { font-variant-numeric: tabular-nums; color: var(--zl); } .gra-guz-gora:is(.nowe, .akt) { color: var(--zl); } .gra-guz-gora:hover { filter: brightness(1.25); }
+.gra-komunikat { position: absolute; z-index: 6; left: 50%; top: 66px; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100% - 24px)); }
+.gra-ui .gra-komunikat > *, body:has(> #hud) #komunikat { margin: 0; padding: 2px 6px; font: 15px/1.4 var(--gfont); color: var(--cy2); background: none; border: solid transparent; border-width: 11px 18px; border-image: url(../assets/misje/ui/dymek.webp) 14 20 fill; }
+.gra-ui .gra-komunikat > .blad { color: #ffa08c; } .gra-ui .gra-komunikat > .ok { color: var(--dobre); }
+
+/* ---------- Okna, guziki, pola ---------- */
+.gra-okno { position: absolute; z-index: 3; right: 12px; top: 66px; bottom: calc(142px * var(--s) + 12px); width: min(520px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; padding: 6px 8px; background: var(--tlo); border: 14px solid transparent; border-image: var(--ui) 30 / 14px; background-clip: border-box; border-radius: 16px; }
+.gra-okno > header { flex: none; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--lin); } .gra-okno > header b { flex: 1; font-size: 18px; font-weight: 600; color: var(--cy); }
+.gra-okno > .tresc { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--lin) transparent; padding-right: 4px; }
+.gra-ui .gra-zam { flex: none; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; font: 30px/36px var(--gfont); color: var(--cy); border-radius: 8px; cursor: pointer; } .gra-ui .gra-zam:hover { background: rgba(111,230,244,.14); }
+.gra-ui a.gra-guz { display: flex; align-items: center; justify-content: center; box-sizing: border-box; text-decoration: none; }
+.gra-okno .npcR { padding: 0; background: none; border: 0; }      /* okno ma już ramę */
+.gra-ui :is(button.przycisk, .gra-guz) { min-height: 40px; margin: 0; padding: 0 4px; font: inherit; font-size: 14px; line-height: 18px; letter-spacing: 0; text-transform: none; color: var(--cy2); cursor: pointer; background: none; border: solid transparent; border-width: 8px 12px; border-image: url(../assets/misje/ui/guzik.webp) 18 fill / 12px 14px; border-radius: 0; box-shadow: none; text-shadow: 0 0 6px rgba(111,230,244,.5); }
+.gra-ui :is(button.przycisk, .gra-guz):hover:not(:disabled) { filter: brightness(1.25); background: none; } .gra-ui :is(button.przycisk, .gra-guz):disabled { opacity: .5; cursor: default; text-shadow: none; }
+.gra-ui :is(button.przycisk:is(.glowny, .zl, :not(.drugi, .zly, .konczy, .npcR *)), .gra-guz.zl):not(:disabled) { border-image-source: url(../assets/misje/ui/guzik_zloty.webp); color: #fff3d6; text-shadow: 0 1px 2px #3a2200, 0 0 4px #3a2200; }
+.gra-ui button.przycisk:is(.zly, .konczy) { color: #ffb4a8; }
+.gra-ui :is(input, select, textarea):not([type=checkbox], [type=radio]) { min-height: 38px; font: inherit; font-size: 14.5px; color: var(--cy2); background: rgba(1,6,8,.9); border: 0; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--lin2); padding: 6px 8px; min-width: 0; max-width: 100%; } .gra-ui option, .gra-ui optgroup { color: #d5eef1; background: #061419; } .gra-ui input[type=checkbox] { accent-color: var(--zl); width: 18px; height: 18px; }
+/* Sekcje w oknie: etykieta z linią, treść w jednej kolumnie. */
+.gra-ui .panel, .gra-sek { margin: 0 0 14px; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; } .gra-ui .panel > h2, .gra-sek > h2 { margin: 0 0 8px; padding: 0 0 4px; font: 600 12px/1.4 var(--gfont); letter-spacing: .1em; text-transform: uppercase; color: var(--cyp); text-shadow: none; border-bottom: 1px solid rgba(47,127,144,.45); }
+.gra-ui .panel > h2::before, .gra-ui .panel::before { display: none; }
+.gra-ui .gra-karta { margin: 6px 0; padding: 8px 10px; border: 0; border-radius: 7px; background: var(--pole); box-shadow: inset 0 0 0 1.5px var(--lin2); } .gra-karta.wazny { box-shadow: inset 0 0 0 1.5px var(--dobre); } .gra-karta.podejrzany { box-shadow: inset 0 0 0 1.5px var(--zl); } .gra-karta.odrzucony { opacity: .55; }
+.gra-siatka { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; } .gra-rzad { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.gra-wiersz { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; } .gra-wiersz span { color: var(--cyp); } .gra-wiersz b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.gra-ui .slaby, .gra-ui .maly-tekst { color: var(--cyp); } .gra-ui .maly-tekst { font-size: 13.5px; line-height: 1.4; }
+.gra-ui .komunikat { padding: 6px 10px; font: inherit; font-size: 14px; border: 0; border-left: 3px solid var(--cy); border-radius: 0 6px 6px 0; background: var(--pole); color: var(--cy2); } .gra-ui .komunikat.ok { border-left-color: var(--dobre); } .gra-ui .komunikat.blad { border-left-color: var(--cz); color: #ffa08c; }
+.gra-miara { position: relative; height: 12px; padding: 2px; border-radius: 3px; background: #010608; box-shadow: inset 0 0 0 1px var(--lin); } .gra-miara i { display: block; height: 100%; width: 0; border-radius: 1px; background: linear-gradient(#a8f6ff, #22b9d3); }
+/* Wynik testu (rzut kośćmi): ta sama plakietka w rozmowie, notatniku i komunikacie. */
+.gra-rzut { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px 3px 7px; border-radius: 6px; background: var(--pole); box-shadow: inset 0 0 0 1.5px var(--cyp); font-weight: 600; font-style: normal; white-space: normal; text-align: left; opacity: 1; } .gra-rzut svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; } .gra-rzut.dobre { color: #8fe39b; box-shadow: inset 0 0 0 1.5px #3f8f55; } .gra-rzut.zle { color: #ffa08c; box-shadow: inset 0 0 0 1.5px #a2402f; }
+/* Plansza: początek, koniec, wczytywanie i lista misji. */
+.gra-plansza { position: absolute; z-index: 20; inset: 0; display: grid; align-content: start; justify-items: center; gap: 6px; overflow-y: auto; padding: max(28px, 5dvh) 20px 28px; background: rgba(2,8,11,.94); color: var(--cy2); text-align: center; }
+.gra-plansza.srodek { align-content: center; background: radial-gradient(ellipse at 50% 40%, #0a1c23, #02080b 72%); } .gra-plansza > h2 { margin: 0; font: 600 30px/1.25 var(--gfont); letter-spacing: 0; text-transform: none; color: var(--cy); text-shadow: none; } .gra-plansza > p { max-width: 620px; margin: 0; }
+.gra-kafle { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; width: min(1040px, 100%); margin-top: 14px; text-align: left; }
+:is(#misjaUI, .gra-ui) .gra-kafel { display: grid; grid-template-rows: auto 1fr auto; gap: 6px; padding: 6px 4px; color: inherit; font: inherit; text-align: left; text-decoration: none; background: rgba(3,12,16,.7); background-clip: padding-box; border: 14px solid transparent; border-image: var(--ui) 30 fill / 14px; } .gra-kafel > b { font-size: 20px; line-height: 1.25; color: var(--zl); } .gra-kafel p { margin: 0; } .gra-kafel em { font-style: normal; color: var(--cyp); } a.gra-kafel:hover, button.gra-kafel:hover { filter: brightness(1.3); }
+.gra-koniec { width: min(720px, 100%); margin-top: 8px; text-align: left; } .gra-koniec h3, #misjaUI .gra-koniec h3 { margin: 18px 0 4px; font-size: 18px; color: var(--zl); } .gra-koniec p { margin: 0 0 8px; } .gra-koniec ul { margin: 0; padding-left: 18px; } .gra-koniec li { margin-bottom: 4px; }
+.gra-mowi { display: flex; gap: 22px; align-items: flex-end; width: min(860px, 100%); text-align: left; } .gra-mowi canvas { flex: none; width: min(190px, 26vw); height: auto; border-radius: 6px; background: radial-gradient(#0d3038, #05161c 75%); box-shadow: 0 0 0 1.5px var(--cy); } .gra-mowi > div { flex: 1; min-width: 0; padding: 6px 8px; background: var(--tlo); border: 14px solid transparent; border-image: var(--ui) 30 / 14px; background-clip: border-box; border-radius: 16px; } .gra-mowi .kto { margin-bottom: 8px; font-weight: 600; font-size: 18px; color: var(--zl); } .gra-mowi .slowa { min-height: 5.2em; font-size: 17px; line-height: 1.5; white-space: pre-wrap; }
+/* Podpis przy kursorze na scenie. */
+.gra-podpis { position: absolute; z-index: 2; pointer-events: none; display: none; padding: 3px 10px; font: 600 13px/1.4 var(--gfont); color: var(--cy2); white-space: nowrap; background: rgba(3,16,21,.9); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--lin); }
+
+/* ---------- Telefon ---------- */
+.waski { --ph: 72px; --pp: 50px; --rz: 0px; --dol: calc(var(--ph) + var(--pp) + var(--rz) + 10px); } body.waski { --dol: calc(var(--ph) + var(--pp) + var(--rz) + 10px + env(safe-area-inset-bottom, 0px)); }
+.waski .gra-pulpit { left: 4px; right: 4px; width: auto; max-width: 560px; margin: auto; height: var(--ph); transform: none; border-width: 8px; border-image-width: 8px; }
+.waski canvas.gra-twarz { width: 62px; height: 62px; } .waski .gra-stan { left: 66px; top: -2px; width: auto; right: 92px; height: 60px; grid-template-columns: 52px 1fr 44px; gap: 3px 6px; font-size: 13px; line-height: 16px; } .waski .gra-stan .im b { font-size: 15px; line-height: 18px; flex: 0 1 auto; } .waski .gra-stan .pas { height: 12px; }
+.waski .gra-pasek { left: -8px; right: -8px; top: auto; bottom: calc(100% + 11px); gap: 3px; } :is(.waski #misjaUI, .waski.gra-ui, .waski .gra-ui) .gra-pasek button { flex: 1; width: auto; min-width: 0; height: var(--pp); margin: 0; background: var(--tlo); }
+.waski .gra-pasek svg { width: 30px; height: 30px; } .waski .gra-pasek i { font-size: 11px; line-height: 12px; left: 3px; } .waski .gra-pasek em { font-size: 12px; right: 4px; }
+.waski .gra-pasek.male { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 44px; gap: 3px; bottom: calc(100% + 14px + var(--pp)); } :is(.waski.gra-ui, .waski .gra-ui) .gra-pasek.male button { width: auto; height: 44px; } .waski .gra-pasek.male svg { width: 27px; height: 27px; }
+.waski .gra-tu { width: 84px; height: 62px; padding: 2px 6px; font-size: 11px; line-height: 14px; } .waski .gra-tu b { font-size: 12.5px; line-height: 15px; }
+:is(.waski #misjaUI, .waski.gra-ui, .waski .gra-ui) .gra-uzyj { bottom: calc(var(--dol) + 10px); min-width: 210px; max-width: calc(100vw - 100px); font-size: 14px; white-space: normal; }
+.waski .gra-log { right: auto; left: 10px; text-align: left; width: calc(100vw - 110px); bottom: calc(var(--dol) + 72px); font-size: 12.5px; }
+.waski .gra-miejsce { left: 6px; top: 6px; max-width: calc(100vw - 150px); font-size: 13.5px; } .waski :has(> .gra-gora > :nth-child(3)) > .gra-miejsce { max-width: calc(100vw - 210px); } .waski .gra-miejsce { box-sizing: border-box; } .waski .gra-gora { right: 6px; top: 6px; } .waski .gra-guz-gora { padding: 0 6px; } .waski .gra-guz-gora span { display: none; }
+.waski .gra-okno { inset: 0; width: auto; padding: 4px; z-index: 5; } .waski .gra-okno:not(.gra-stale) > header { min-height: 44px; } .gra-ui.waski :is(button.przycisk, .gra-guz) { min-height: 44px; } .gra-ui.waski :is(input, select, textarea):not([type=checkbox]) { min-height: 44px; font-size: 16px; }
+.waski .gra-kafle { grid-template-columns: 1fr; } .waski .gra-plansza { padding: 18px 12px; } .waski .gra-plansza > h2 { font-size: 24px; } .waski .gra-mowi { gap: 10px; align-items: stretch; flex-direction: column; } .waski .gra-mowi canvas { align-self: center; width: 130px; } .waski .gra-komunikat { top: 62px; }
+@media (hover: none) { .gra-pasek i { opacity: .8; } }

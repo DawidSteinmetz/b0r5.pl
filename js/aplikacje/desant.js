@@ -1,8 +1,10 @@
 // Desant: konsola pokładowa ISD (api/desant.php, narzedzia/planety/MECHANIKA.md 26). Z lewej kula planety: prototyp
 // planety w trybie konsoli (?konsola=1), który tylko przekazuje wskazane lądowisko. Rozkazy wykonuje serwer.
+// Wygląd wspólny z Misjami solo i Śledztwami (css/gra.css). Przy oddziale scena zajmuje cały ekran, a konsola wysuwa się (K).
 
 import { h, wyczysc, terazS, zegarSwiata } from '../rdzen/narzedzia.js';
 import { api, odstep } from '../rdzen/api.js';
+import '../rdzen/gra/ui.js';               // globalThis.GRA_UI: style, guziki, plansze, klawisze
 import '../rdzen/planety/lot_nad.js';      // ustawia globalThis.LotNad
 
 const IKONA = '<path d="M24 5l5 13 12 9H30l-6 6-6-6H7l12-9z"/><path d="M10 40c8-5 20-5 28 0"/>';
@@ -29,14 +31,27 @@ export default {
     const nav = { x: '', y: '', plan: null, punkt: false, liczy: false, numer: 0, planeta: null };
     w.classList.add('widok-desant');
     const kula = h('div.desant-kula');
-    const panel = h('div.desant-panel');
+    const panel = h('div.gra-okno.gra-stale.desant-panel');
+    const { GRA_UI } = globalThis;
+    GRA_UI.style();
     const komunikat = h('div', { role: 'status' });
     const tresc = h('div.desant-tresc');
-    panel.append(tresc, komunikat);
-    w.append(h('div.desant', kula, panel));
+    const korzen = h('div.desant.gra-ui');
+    const zam = h('button.gra-zam', { type: 'button', title: 'Zamknij (Esc)', 'aria-label': 'Zamknij konsolę', onclick: () => konsola(false) }, '×');
+    const srodek = h('div.tresc', tresc);
+    panel.append(h('header', h('b', 'Konsola'), zam), srodek, komunikat);
+    const meldunek = h('div.gra-komunikat', { role: 'status' });
+    korzen.append(kula, panel, meldunek);
+    w.append(korzen);
+    const koniecSkali = GRA_UI.skala(korzen);
+    // Konsola: przy planecie stoi obok, przy oddziale wysuwa się na scenę (K albo guzik „Konsola” w widoku).
+    let otwarta = false;
+    function uklad() { korzen.classList.toggle('scena', !!podglad); panel.hidden = !!podglad && !otwarta; zam.hidden = !podglad; }
+    function konsola(wl = panel.hidden) { otwarta = wl; if (!wl) panel.contains(document.activeElement) && document.activeElement.blur(); uklad(); if (podglad && !wl) ramka?.focus(); }
+    const koniecKlawiszy = GRA_UI.klawisze({ k: () => { if (!podglad) return false; konsola(); return true; }, o: () => { if (!podglad) return false; zmienPodglad(null); return true; }, escape: () => { if (!podglad || !otwarta) return false; konsola(false); return true; } }, () => korzen.isConnected && korzen.offsetParent !== null);
 
     const teraz = () => terazS() + roznica;
-    const pokaz = (tekst, rodzaj = 'blad') => { wyczysc(komunikat); if (tekst) komunikat.append(h(`div.komunikat.${rodzaj}`, tekst)); };
+    const pokaz = (tekst, rodzaj = 'blad') => { wyczysc(komunikat); wyczysc(meldunek); clearTimeout(pokaz.t); if (!tekst) return; komunikat.append(h(`div.komunikat.${rodzaj}`, tekst)); if (podglad && panel.hidden) { meldunek.append(h(`div.${rodzaj}`, tekst)); pokaz.t = setTimeout(() => wyczysc(meldunek), 7000); } };
     const doKuli = (dane) => ramka?.contentWindow?.postMessage({ zrodlo: 'desant', ...dane }, location.origin);
     const znaczniki = () => doKuli({ typ: 'znaczniki', okret: d.okret.nazwa, niebo: d.niebo, lista: d.desanty.filter((x) => x.planeta_id === d.planeta?.id).flatMap((x) => {
       const b = x.oddzial?.baza;                                  // baza oddziału: osobny znacznik (gotowa albo w budowie)
@@ -60,14 +75,16 @@ export default {
     // Ramka ładuje się tylko przy zmianie planety, jej wyglądu albo oglądanego oddziału.
     function ustawKule() {
       if (podglad && !obserwowany()) podglad = null;
+      uklad();
       const p = podglad ? planetaOddzialu(obserwowany()) : d.planeta;
       const klucz = p?.widok ? `${podglad || ''}|${p.id}|${p.widok.ziarno}|${JSON.stringify(p.widok.parametry || null)}` : '';
       if (klucz && klucz === kluczRamki) { if (podglad) daneOddzialu(); else znaczniki(); return; }
       if (klucz !== kluczRamki || !klucz) zapomnijCel();
       kluczRamki = klucz;
       wyczysc(kula); ramka = null;
-      if (!klucz) { kula.append(h('div.desant-brak', d.odmowa || 'Brak odczytu powierzchni.')); return; }
+      if (!klucz) { kula.append(GRA_UI.plansza({ tytul: d.planeta?.nazwa || 'Desant', wstep: d.odmowa || 'Brak odczytu powierzchni.', srodek: true })); return; }
       ramka = h('iframe.desant-ramka', { title: `Planeta ${p.nazwa}`, src: new URL(`../../narzedzia/planety/prototyp/?konsola=1&planeta=${p.id}${podglad ? '&widok=oddzial' : ''}#z${p.widok.ziarno}`, import.meta.url).href });
+      ramka.addEventListener('load', () => { if (podglad && !otwarta) ramka?.focus(); });
       kula.append(ramka);
     }
 
@@ -87,7 +104,7 @@ export default {
       try {
         const nowe = await api('desant_stan', undefined, okret ? { okret } : {});
         if (!zywy || n !== numer || wRozkazie) return;
-        if (!nowe.okrety?.length) { wyczysc(tresc).append(h('div.desant-brak', 'Konsola nie ma połączenia z hangarem.')); return; }
+        if (!nowe.okrety?.length) { wyczysc(tresc).append(h('p.slaby', 'Konsola nie ma połączenia z hangarem.')); return; }
         przyjmij({ ...nowe, lista: nowe.okrety });
       } catch (e) { if (zywy && n === numer) pokaz(e.message); }
     }
@@ -165,18 +182,18 @@ export default {
         onchange: (e) => { const m = n.lokacje[Number(e.target.value)]; e.target.blur(); if (m) { nav.x = String(m.x).replace('.', ','); nav.y = String(m.y).replace('.', ','); policzKurs(); } } },
       h('option', { value: '' }, 'znane miejsce…'), ...n.lokacje.map((m, i) => h('option', { value: String(i) }, m.nazwa))) : null;
       const p = nav.plan;
-      return h('section', h('h2', 'Nawigacja'),
-        h('div.desant-wiersz', h('span', 'Pozycja X / Y'), h('b', { 'data-poz': '' })),
-        n.lot ? h('div', { 'data-lot': '' }, h('div.desant-wiersz', h('span', { 'data-faza': '' }), h('b', { 'data-lot-czas': '' })),
-          h('div.desant-wiersz', h('span', 'Cel X / Y'), h('b', `${km(n.cel[0])} / ${km(n.cel[1])} km`))) : null,
-        d.rozkazy && wDrodze ? h('div.rzad', h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie,
+      return h('section.gra-sek', h('h2', 'Nawigacja'),
+        h('div.gra-wiersz', h('span', 'Pozycja X / Y'), h('b', { 'data-poz': '' })),
+        n.lot ? h('div', { 'data-lot': '' }, h('div.gra-wiersz', h('span', { 'data-faza': '' }), h('b', { 'data-lot-czas': '' })),
+          h('div.gra-wiersz', h('span', 'Cel X / Y'), h('b', `${km(n.cel[0])} / ${km(n.cel[1])} km`))) : null,
+        d.rozkazy && wDrodze ? h('div.desant-guziki', h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie,
           onclick: () => { zapomnijKurs(); rozkaz('lot_nad_stop', { okret }, () => 'Okręt zatrzymuje się i zwraca dziób ku planecie.'); } }, 'Zatrzymaj okręt')) : null,
         ...(d.rozkazy ? [
           h('div.desant-wspolrzedne', pole('x', 'X, na wschód (km)'), pole('y', 'Y, na północ (km)')),
-          miejsca ? h('div.rzad', miejsca) : null,
-          h('div.rzad',
-            h('button.przycisk.maly', { type: 'button', disabled: wRozkazie || nav.liczy, onclick: policzKurs }, nav.liczy ? 'Komputer liczy…' : 'Oblicz kurs'),
-            ramka && !podglad ? h('button.przycisk.maly.drugi', { type: 'button', 'aria-pressed': String(nav.punkt), disabled: wRozkazie,
+          miejsca ? h('div.desant-guziki', miejsca) : null,
+          h('div.desant-guziki',
+            h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie || nav.liczy, onclick: policzKurs }, nav.liczy ? 'Komputer liczy…' : 'Oblicz kurs'),
+            ramka && !podglad ? h('button.przycisk.drugi', { type: 'button', 'aria-pressed': String(nav.punkt), disabled: wRozkazie,
               onclick: () => { nav.punkt = !nav.punkt; if (nav.punkt) { nav.plan = null; nav.liczy = false; nav.numer++; zapomnijCel(); } nawigacjaDoKuli(); rysuj(); } }, nav.punkt ? 'Anuluj wskazywanie' : 'Wskaż na planecie') : null),
           nav.punkt ? h('div.slaby', 'Dotknij miejsca na planecie. Może to być także morze.') : null,
           p ? h('div', { 'data-plan': '' },
@@ -185,7 +202,7 @@ export default {
             p.lot ? wiersz(`Lot po łuku, ${km(p.km)} km`, zegar(p.lot)) : null,
             p.powrot ? wiersz('Zwrot ku planecie', zegar(p.powrot)) : null,
             wiersz('Razem', zegar(p.razem)),
-            h('div.rzad',
+            h('div.desant-guziki',
               h('button.przycisk', { type: 'button', disabled: wRozkazie, onclick: async () => {
                 if (nav.plan !== p) return;
                 const powod = await rozkaz('lot_nad_start', { okret, planeta_id: d.planeta.id, x: p.x, y: p.y }, () => `Kurs ${p.kurs_lotu === null ? 'bez zmian' : `${String(p.kurs_lotu).padStart(3, '0')}°`}. Okręt rozpoczyna manewr.`);
@@ -199,7 +216,7 @@ export default {
       const moj = !d.rozkazy && d.desanty.find((x) => x.oddzial?.porucznik?.ja);
       return moj ? `Dowodzenie: porucznik oddziału, ${moj.nazwa}` : ROLE[d.rola];
     };
-    const wiersz = (nazwa, wartosc) => h('div.desant-wiersz', h('span', nazwa), h('b', wartosc));
+    const wiersz = (nazwa, wartosc) => h('div.gra-wiersz', h('span', nazwa), h('b', wartosc));
     function sekcjaCelu() {
       if (d.odmowa) return d.planeta?.widok ? h('div.desant-odmowa', d.odmowa) : null;     // bez kuli powód jest już w jej miejscu
       if (!d.rozkazy) return null;
@@ -208,13 +225,13 @@ export default {
       if (!cel) return h('div.slaby', 'Wskaż lądowisko na planecie.');
       return h('div',
         ...(plan ? [...Object.entries(ETAPY).filter(([k]) => plan[k]).map(([k, n]) => wiersz(n, zegar(plan[k]))), wiersz('Razem', zegar(plan.razem))] : [h('div.slaby', 'Komputer liczy podejście…')]),
-        h('div.rzad', h('button.przycisk', { type: 'button', disabled: !plan || wRozkazie,
+        h('div.desant-guziki', h('button.przycisk', { type: 'button', disabled: !plan || wRozkazie,
           onclick: () => rozkaz('desant_start', { okret, planeta_id: d.planeta.id, x: cel.x, y: cel.y }, (r) => `Sentinel ${r.numer} opuszcza hangar.`) }, 'Wyślij Sentinela'),
         h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie, onclick: () => { zapomnijCel(); rysuj(); } }, 'Zmień cel')));
     }
     function sekcjaLadowiska() {
       const tresc = sekcjaCelu();
-      return tresc && h('section', h('h2', 'Lądowisko'), tresc);
+      return tresc && h('section.gra-sek', h('h2', 'Lądowisko'), tresc);
     }
     function oddzial(x) {
       const o = x.oddzial; if (!o || x.stan !== 'na_powierzchni') return null;
@@ -223,10 +240,10 @@ export default {
         ...d.zaloga.map((k) => h('option', { value: k.login }, k.postac))) : null;
       if (wybor) wybor.value = o.porucznik?.login || '';
       return h('div',
-        wybor ? h('div.rzad', wybor, h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
+        wybor ? h('div.desant-guziki', wybor, h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
           if (wybor.value !== (o.porucznik?.login || '')) rozkaz('desant_porucznik', { id: x.id, login: wybor.value }, () => (wybor.value ? `${x.nazwa}: oddział przejmuje porucznik.` : `${x.nazwa}: oddziałem dowodzi kapitan.`));
         } }, 'Przydziel'))
-          : h('div.desant-wiersz', h('span', 'Porucznik'), h('b', o.porucznik ? (o.porucznik.ja ? 'Ty' : o.porucznik.postac) : 'nie wyznaczono')),
+          : h('div.gra-wiersz', h('span', 'Porucznik'), h('b', o.porucznik ? (o.porucznik.ja ? 'Ty' : o.porucznik.postac) : 'nie wyznaczono')),
         druzynyXp(x));
     }
     // Doświadczenie drużyn Sentinela (XP za rozkazy i questy, poziom przyspiesza grupę). MG może dać premię.
@@ -238,31 +255,31 @@ export default {
       const xp = h('input', { type: 'number', min: -500, max: 1000, step: 5, value: 50, 'aria-label': 'XP', style: 'width:5em' });
       const powod = h('input', { type: 'text', maxlength: 160, placeholder: 'Powód premii', 'aria-label': 'Powód premii' });
       return h('div', h('div.desant-grupy.slaby', opis),
-        h('div.rzad', dr, xp, powod, h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
+        h('div.desant-guziki', dr, xp, powod, h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
           const druzyny = dr.value === 'all' ? lista.map((q) => q.dr) : [Number(dr.value)];
           rozkaz('desant_xp_premia', { id: x.id, druzyny, xp: Number(xp.value), powod: powod.value }, () => `${x.nazwa}: premia ${xp.value} XP przyznana.`);
         } }, 'Premia XP')));
     }
+    function zmienPodglad(id) { if (id) zapomnijCel(); podglad = id; otwarta = false; pokaz(''); ustawKule(); rysuj(); }
     // W locie „Podążaj za”, po lądowaniu „Obserwuj oddział”. To ten sam widok, więc lądowanie ogląda się bez przerwy.
     function przyciskPodgladu(x) {
       if (x.stan === 'powrot' || !planetaOddzialu(x)?.widok || !x.lacznosc) return null;
-      const wlacz = (id) => { if (id) zapomnijCel(); podglad = id; pokaz(''); ustawKule(); rysuj(); };
-      return h('div.rzad', podglad === x.id ? h('button.przycisk.maly', { type: 'button', onclick: () => wlacz(null) }, 'Widok planety')
-        : h('button.przycisk.maly', { type: 'button', onclick: () => wlacz(x.id) }, x.stan === 'w_locie' ? 'Podążaj za' : 'Obserwuj oddział'));
+      return h('div.desant-guziki', podglad === x.id ? h('button.przycisk.drugi', { type: 'button', onclick: () => zmienPodglad(null) }, 'Widok planety')
+        : h('button.przycisk.glowny', { type: 'button', onclick: () => zmienPodglad(x.id) }, x.stan === 'w_locie' ? 'Podążaj za' : 'Obserwuj oddział'));
     }
     function sentinel(x) {
       const wraca = d.rozkazy && x.stan === 'na_powierzchni' && x.przy_okrecie, wolno = wraca && x.gotowy !== false;
-      return h('div.desant-prom', { 'data-prom': x.id },
-        h('div.desant-wiersz', h('span', `${x.nazwa} · ${x.planeta}`), h('b', { 'data-czas': '' })),
+      return h('div.gra-karta.desant-prom', { 'data-prom': x.id },
+        h('div.gra-wiersz', h('span', `${x.nazwa} · ${x.planeta}`), h('b', { 'data-czas': '' })),
         h('div.desant-etap', { 'data-etap': '' }),
-        h('div.desant-pasek', h('i', { 'data-pasek': '' })),
+        h('div.gra-miara', h('i', { 'data-pasek': '' })),
         h('div.desant-grupy.slaby', { 'data-grupy': '' }),
         x.stan !== 'w_locie' && !x.przy_okrecie ? (x.lacznosc ? h('div.slaby', 'Okręt nie jest przy tej planecie. Łączność przez nadajnik bazy.')
           : h('div.desant-odmowa', 'Okręt nie jest przy tej planecie.')) : null,
         oddzial(x),
         przyciskPodgladu(x),
         wraca && !wolno ? h('div.slaby', 'Powrót na okręt, gdy oddział wróci pod prom.') : null,
-        wolno ? h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => rozkaz('desant_powrot', { id: x.id }, () => `${x.nazwa} wraca na okręt.`) }, 'Powrót na okręt') : null);
+        wolno ? h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie, onclick: () => rozkaz('desant_powrot', { id: x.id }, () => `${x.nazwa} wraca na okręt.`) }, 'Powrót na okręt') : null);
     }
     function sekcjaZastepcy() {
       if (!d.zaloga || d.zastepca === undefined) return null;
@@ -270,7 +287,7 @@ export default {
       const wybor = h('select', { 'aria-label': 'Pierwszy oficer', disabled: wRozkazie }, h('option', { value: '' }, 'nie wyznaczono'),
         ...[...obecny, ...d.zaloga].map((k) => h('option', { value: k.login }, k.postac)));
       wybor.value = d.zastepca || '';
-      return h('section', h('h2', 'Pierwszy oficer'), h('div.rzad', wybor, h('button.przycisk.maly.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
+      return h('section.gra-sek', h('h2', 'Pierwszy oficer'), h('div.desant-guziki', wybor, h('button.przycisk.drugi', { type: 'button', disabled: wRozkazie, onclick: () => {
         if (wybor.value === (d.zastepca || '')) return;
         rozkaz('desant_zastepca', { okret, login: wybor.value }, (r) => (r.zastepca ? 'Pierwszy oficer wyznaczony.' : 'Pierwszy oficer odwołany.'));
       } }, 'Wyznacz')));
@@ -283,11 +300,11 @@ export default {
         ...d.lista.map((o) => h('option', { value: o.id }, o.nazwa))) : h('h2', d.okret.nazwa);
       if (d.lista.length > 1) okrety.value = String(d.okret.id);
       wyczysc(tresc).append(...[
-        h('section', okrety, d.planeta ? wiersz('Orbita', d.planeta.nazwa) : null, h('div.slaby', opisRoli()),
+        h('section.gra-sek', okrety, d.planeta ? wiersz('Orbita', d.planeta.nazwa) : null, h('div.slaby', opisRoli()),
           h('div.desant-hangar', { role: 'img', 'aria-label': `Sentinele w hangarze: ${d.sentinele.w_hangarze} z ${d.sentinele.razem}` },
             ...Array.from({ length: d.sentinele.razem }, (_, i) => h('i' + (d.desanty.some((x) => x.numer === i + 1) ? '' : '.gotowy'), String(i + 1)))),
           wiersz('Sentinele w hangarze', `${d.sentinele.w_hangarze} z ${d.sentinele.razem}`)),
-        h('section', h('h2', 'Sentinele w akcji'), ...(d.desanty.length ? d.desanty.map(sentinel) : [h('div.slaby', 'Brak.')])),
+        h('section.gra-sek', h('h2', 'Sentinele w akcji'), ...(d.desanty.length ? d.desanty.map(sentinel) : [h('div.slaby', 'Brak.')])),
         sekcjaLadowiska(),
         sekcjaNawigacji(),
         sekcjaZastepcy(),
@@ -345,6 +362,8 @@ export default {
     function odKuli(e) {
       if (!ramka || e.source !== ramka.contentWindow || e.origin !== location.origin || e.data?.zrodlo !== 'planeta' || !d) return;
       if (e.data.typ === 'gotowa') nawigacjaDoKuli();
+      if (e.data.typ === 'konsola' && podglad) konsola();
+      if (e.data.typ === 'planeta' && podglad) zmienPodglad(null);
       if (e.data.typ === 'punkt' && nav.punkt && d.rozkazy && !wRozkazie && Number.isFinite(e.data.x) && Number.isFinite(e.data.y)) { ustawWsp(e.data.x, e.data.y); policzKurs(); }
       if (e.data.typ === 'gotowa') { if (podglad) daneOddzialu(); else { znaczniki(); if (!cel) doKuli({ typ: 'bez_celu' }); } }
       if (['rozkaz', 'podzial', 'polacz', 'quest'].includes(e.data.typ) && podglad) rozkazOddzialu(e.data);
@@ -361,7 +380,7 @@ export default {
 
     return () => {
       zywy = false; numer++; numerPlanu++;
-      clearInterval(sekunda); clearInterval(odswiezanie);
+      clearInterval(sekunda); clearInterval(odswiezanie); clearTimeout(pokaz.t); koniecSkali(); koniecKlawiszy();
       removeEventListener('message', odKuli);
       ramka?.remove(); ramka = null;
     };

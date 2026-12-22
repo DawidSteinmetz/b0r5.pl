@@ -117,9 +117,9 @@ globalThis.HORYZONT = (() => {
     g.fillStyle = mgla; g.fillRect(0, 0, szer, wys);
     const dol = g.createLinearGradient(0, wys - 26, 0, wys); dol.addColorStop(0, 'rgba(0,0,0,0)'); dol.addColorStop(1, 'rgba(0,0,0,1)');      // dolny brzeg znika w obrazie gry, bez twardej krawędzi
     g.globalCompositeOperation = 'destination-out'; g.fillStyle = dol; g.fillRect(0, wys - 26, szer, 26); g.globalCompositeOperation = 'source-over';
-    g.font = '600 10px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center';
+    g.font = GRA_SCENA.czcionka(11); g.textAlign = 'center';
     for (const [k, n] of [[0, 'PÓŁNOC'], [45, 'PN-WSCH.'], [90, 'WSCHÓD'], [135, 'PD-WSCH.'], [180, 'POŁUDNIE'], [-135, 'PD-ZACH.'], [-90, 'ZACHÓD'], [-45, 'PN-ZACH.']]) { const x = naPasie(POLNOC + k * RAD, szer); if (x < 30 || x > szer - 30) continue; g.fillStyle = 'rgba(230,226,214,.8)'; obrys(g, n, x, wys - 5); }
-    g.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+    g.font = GRA_SCENA.czcionka(12);
     for (const z of znaki) {                               // za plecami: strzałka przy bliższym brzegu
       const az = Math.atan2(z.y - gracz.y, z.x - gracz.x), x = naPasie(az, szer), d = Math.hypot(z.x - gracz.x, z.y - gracz.y), t = `${z.n} ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'}`;
       if (x >= 24 && x <= szer - 24) { znak(g, x, 34, z.kol, t); continue; }
@@ -200,7 +200,7 @@ globalThis.HORYZONT = (() => {
       if (!d) return null; const x = b.x + Math.cos(lor.az) * d, y = b.y + Math.sin(lor.az) * d; return { d, x, y, h: Math.max(0, wysokosc(x, y, Math.max(1, d * 0.015))) };
     } return null;
   }
-  function podpis(g, t, x, y) { g.font = '600 12px ui-monospace, Menlo, Consolas, monospace'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(t, x + 1, y + 1); g.fillStyle = '#e6e2d6'; g.fillText(t, x, y); }
+  function podpis(g, t, x, y) { g.font = GRA_SCENA.czcionka(12); g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(t, x + 1, y + 1); g.fillStyle = '#e6e2d6'; g.fillText(t, x, y); }
   // Elektrolornetka: szerokie okno z zaokrąglonymi rogami i wcięciami, z lewej zielona skala nachylenia, czerwone znaczniki, u dołu pasek azymutu.
   let maska = null;
   function okno(szer, wys) {

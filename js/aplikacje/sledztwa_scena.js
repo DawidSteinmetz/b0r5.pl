@@ -7,7 +7,9 @@
 import '../rdzen/postacie.js';
 import '../../assets/postacie/spis.js';
 import '../rdzen/misje/osoby3d.js';      // ludzie z modeli 3D wypraw i Desantu (płynny model z kreatora), gdy jest WebGL 2
+import '../rdzen/gra/scena.js';        // globalThis.GRA_SCENA
 import { strojCywila } from '../rdzen/cywile.js';
+const GS = globalThis.GRA_SCENA;      // js/rdzen/gra/scena.js: wspólne napisy, pierścienie, trasa, ziarno i mgła
 POSTACIE.ustawAdres(new URL('../../assets/postacie/', import.meta.url).href);
 const P = 100, GLEB = 110, KOR = 44, WINDA = 44;      // 10 j = 1 m: lokal 10 × 11 m na segment, korytarz 4,4 m (te same liczby w api/sledztwa.php)
 // Rzut izometryczny jak w Desancie i wyprawach (2:1, obrót 45°): oś x świata idzie w prawo w dół, oś y w lewo w dół.
@@ -87,7 +89,7 @@ function rysujGlowe(g, x, y, pal, widok, ox = 0) {
         kolo(pal.oko || '#6fe07a', ex, y - 0.6, 1.15);
         g.fillStyle = 'rgba(111,224,122,.18)'; g.beginPath(); g.arc(ex, y - 0.6, 2.8, 0, 7); g.fill();
         kolo('rgba(255,255,255,.85)', ex - 0.4, y - 1, 0.35);
-      } else { g.fillStyle = pal.cien; g.fillRect(x - 2, y - 1.6, 4, 2.4); kolo('#f2b84b', x + 1.2, y - 0.4, 0.35); }
+      } else { g.fillStyle = pal.cien; g.fillRect(x - 2, y - 1.6, 4, 2.4); kolo(GS.KOL.zloty, x + 1.2, y - 0.4, 0.35); }
       return;
     }
     case 'twilek': {
@@ -633,7 +635,7 @@ const GATUNEK_KOD = (n) => { const s = String(n || '').toLowerCase();
 function paletaKontaktu(k) {
   const r = los(hash(k.token || k.kod));
   const gat = GATUNEK_KOD(k.gatunek);
-  if (gat === 'droid') return { ...DROID, pancerz: '#9a8a6a', cien: '#6e6248', akcent: '#c8b88a', oko: '#f2b84b', skala: 0.95 };
+  if (gat === 'droid') return { ...DROID, pancerz: '#9a8a6a', cien: '#6e6248', akcent: '#c8b88a', oko: GS.KOL.zloty, skala: 0.95 };
   const stroj = (STROJE.find(([re]) => re.test(k.wyglad || '')) || [null, wybierz(r, STROJE_LOS)])[1];
   const skora = wybierz(r, SKORA[gat]);
   const pal = { spod: '#1a1c20', nogi: '#24262c', buty: '#141414', pas: '#2a2420', ...stroj, skora, wlosy: wybierz(r, WLOSY), glowa: gat };
@@ -649,17 +651,17 @@ function paletaKontaktu(k) {
 // ---------- motywy lokali: podłoga, neon, meble ----------
 const MOTYWY = [
   [/kasyn|sala gier|loża/i, { podloga: '#3a1520', wzor: 'romb', wzorKol: '#4c1d2c', neon: '#ff4fa0', meble: 'kasyno' }],
-  [/kasa\b|^kasa/i, { podloga: '#2a2d30', wzor: 'plytki', wzorKol: '#33373b', neon: '#f2b84b', meble: 'kasa' }],
-  [/bar|kantyn/i, { podloga: '#2e2118', wzor: 'deski', wzorKol: '#382a1e', neon: '#4de2c9', meble: 'bar' }],
+  [/kasa\b|^kasa/i, { podloga: '#2a2d30', wzor: 'plytki', wzorKol: '#33373b', neon: GS.KOL.zloty, meble: 'kasa' }],
+  [/bar|kantyn/i, { podloga: '#2e2118', wzor: 'deski', wzorKol: '#382a1e', neon: '#6fe6f4', meble: 'bar' }],
   [/biuro|gabinet|archiwum|recepcj|kontrola|zarząd/i, { podloga: '#20272b', wzor: 'plytki', wzorKol: '#262e33', neon: '#7ab8ff', meble: 'biuro' }],
   [/pokój|apartament|mieszkan|prywatn/i, { podloga: '#27222e', wzor: 'dywan', wzorKol: '#30293a', neon: '#c89aff', meble: 'pokoj' }],
   [/magazyn|hala|schowek|zaplecze|pralnia|składow|brama/i, { podloga: '#23241f', wzor: 'beton', wzorKol: '#2b2c26', neon: '#d8d070', meble: 'magazyn' }],
   [/warsztat|hangar|rozdzielni|serwerowni|techniczn|szyb|wieża|płyta/i, { podloga: '#1c2321', wzor: 'krata', wzorKol: '#263030', neon: '#6fe07a', meble: 'technika' }],
-  [/sklep|stragan|targ|sprzedaż/i, { podloga: '#2a2620', wzor: 'plytki', wzorKol: '#322d26', neon: '#f2b84b', meble: 'sklep' }],
+  [/sklep|stragan|targ|sprzedaż/i, { podloga: '#2a2620', wzor: 'plytki', wzorKol: '#322d26', neon: GS.KOL.zloty, meble: 'sklep' }],
   [/toalet/i, { podloga: '#283033', wzor: 'drobne', wzorKol: '#2f383b', neon: '#9adfff', meble: 'toalety' }],
-  [/hol|poczekal|terminal|odpraw/i, { podloga: '#22282c', wzor: 'plytki', wzorKol: '#2a3136', neon: '#4de2c9', meble: 'hol' }],
+  [/hol|poczekal|terminal|odpraw/i, { podloga: '#22282c', wzor: 'plytki', wzorKol: '#2a3136', neon: '#6fe6f4', meble: 'hol' }],
 ];
-const MOTYW_DOMYSLNY = { podloga: '#22272a', wzor: 'plytki', wzorKol: '#292f33', neon: '#4de2c9', meble: 'inne' };
+const MOTYW_DOMYSLNY = { podloga: '#22272a', wzor: 'plytki', wzorKol: '#292f33', neon: '#6fe6f4', meble: 'inne' };
 const motyw = (rodzaj) => (MOTYWY.find(([re]) => re.test(rodzaj || '')) || [null, MOTYW_DOMYSLNY])[1];
 
 // Meble pokoju: [{x, y, w, d, h, gora, front, typ}] w jednostkach planu; nie zastawiają drzwi.
@@ -779,16 +781,15 @@ export function utworzScene(z) {
   const cv = document.createElement('canvas');
   cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   const dymek = document.createElement('div');
-  dymek.style.cssText = 'position:absolute;pointer-events:none;padding:3px 8px;background:rgba(5,8,10,.88);border:1px solid var(--linia-mocna,#2a3a3a);'
-    + 'color:var(--tekst,#cfe);font-size:12px;white-space:nowrap;display:none;z-index:2';
+  dymek.className = 'gra-podpis';
   el.append(cv, dymek);
   const g = cv.getContext('2d');
   const swiatlo = document.createElement('canvas'), gs = swiatlo.getContext('2d');
-  const czcionka = getComputedStyle(document.documentElement).getPropertyValue('--lat').trim() || 'monospace';
 
   let W = 0, H = 0, dpr = 1, Z = 4, zoomU = Number(localStorage.getItem('dt4-zoom')) || 1;
   // Kamera: śledzi droida; przeciąganie myszą przesuwa ją o (px, py) — powrót klawiszem C albo przy ruchu droida.
   const kam = { x: 0, y: 88, gotowa: false, px: 0, py: 0 };
+  let dolZ = 0;                                         // wysokość pulpitu na dole (px): kamera trzyma droida w odsłoniętej części
   let zaslona = 0;                                      // szerokość szuflady zasłaniającej scenę z prawej (px)
   let klucz = '', d = null, meble = [], miejsca = [], krzesla = [], ostatni = performance.now(), raf = 0, zywa = true;
   const droid = { x: 0, y: 0, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0, gotowy: false, akt: 'stoi', ziarno: 0, gest: null, gestDo: 0, poza: null };
@@ -797,14 +798,14 @@ export function utworzScene(z) {
   const klawisze = new Set();
   let wskazany = null, cel = null, mysz = null, wcisniety = null, przeciaga = null;
 
-  const srodekX = () => (W - zaslona) / 2;
+  const srodekX = () => (W - zaslona) / 2, srodekY = () => (H - dolZ) / 2 + 10;
   // Rzut izometryczny (Ei) i odwrotny na podłogę (S). E rysuje w bieżącym trybie: bez trybu — ekran; w trybie „front”
   // — płaski widok jednej ściany mebla (x, wysokość), w trybie „gora” — płaszczyzna pozioma (x, y). Tryby ustawia
   // wTrybie() przekształceniem płótna, więc szczegóły mebli rysowane jak dawniej na wprost kładą się na ścianę albo blat.
-  const Ei = (x, y, h = 0) => { const dx = x - kam.x, dy = y - kam.y; return [(dx - dy) * IA * Z + srodekX(), (dx + dy) * IB * Z + H / 2 - h * KZ * Z]; };
+  const Ei = (x, y, h = 0) => { const dx = x - kam.x, dy = y - kam.y; return [(dx - dy) * IA * Z + srodekX(), (dx + dy) * IB * Z + srodekY() - h * KZ * Z]; };
   let tryb = null;
   const E = (x, y, h = 0) => (!tryb ? Ei(x, y, h) : tryb === 'front' ? [x * Z, -h * KZ * Z] : [x * Z, y * Z]);
-  const S = (sx, sy) => { const u = (sx - srodekX()) / (IA * Z), v = (sy - H / 2) / (IB * Z); return { x: kam.x + (u + v) / 2, y: kam.y + (v - u) / 2 }; };
+  const S = (sx, sy) => { const u = (sx - srodekX()) / (IA * Z), v = (sy - srodekY()) / (IB * Z); return { x: kam.x + (u + v) / 2, y: kam.y + (v - u) / 2 }; };
   // Przesunięcie ekranu (px) → przesunięcie w świecie.
   const doSwiata = (ex, ey) => { const u = ex / (IA * Z), v = ey / (IB * Z); return [(u + v) / 2, (v - u) / 2]; };
   function wTrybie(t, wart, fn) {
@@ -920,6 +921,7 @@ export function utworzScene(z) {
     if (!d) return;
     const t = teraz / 1000;
     if (!droid.gotowy) { reczny.aktywny = false; const c0 = celDroida(); droid.x = c0.x; droid.y = c0.y; droid.gotowy = true; }
+    dolZ = Math.min(H * 0.4, Math.max(0, Number(z.dol?.()) || 0));
     zaslona = Math.min(W * 0.6, Math.max(0, Number(z.zaslona?.()) || 0));
     // WASD / strzałki
     let vx = 0, vy = 0;
@@ -1091,7 +1093,7 @@ export function utworzScene(z) {
     if (co + si > 0) { oparcie(); siedzisko(); } else { siedzisko(); if (czesc !== 'dol') oparcie(); }
     if (globalThis.SLEDZTWA_WEKTORY) {
       const [ax, ay] = Ei(...W3(-r, 0, h + 0.2)), [bx, by] = Ei(...W3(r + 5, 0, h + 0.2));
-      kreska(g, '#4de2c9', Math.max(1.5, Z * 0.3), ax, ay, bx, by); g.fillStyle = '#4de2c9'; g.beginPath(); g.arc(bx, by, Math.max(2, Z * 0.5), 0, 7); g.fill();
+      kreska(g, '#6fe6f4', Math.max(1.5, Z * 0.3), ax, ay, bx, by); g.fillStyle = '#6fe6f4'; g.beginPath(); g.arc(bx, by, Math.max(2, Z * 0.5), 0, 7); g.fill();
     }
   }
   function mebel(m) {
@@ -1150,9 +1152,9 @@ export function utworzScene(z) {
         // Front: ekran z bębnami, przyciski, dźwignia z boku.
         g.fillStyle = t.neon; g.globalAlpha = 0.85; g.fillRect(ax, ay, bx - ax, by - ay); g.globalAlpha = 1;
         g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(ax + (bx - ax) * 0.12, ay + (by - ay) * 0.3, (bx - ax) * 0.76, (by - ay) * 0.34);
-        const symb = ['#f2b84b', '#ff5e57', '#6fe07a', '#7ab8ff'], kr = Math.floor(performance.now() / 140 + m.x);
+        const symb = [GS.KOL.zloty, '#ff5e57', '#6fe07a', '#7ab8ff'], kr = Math.floor(performance.now() / 140 + m.x);
         for (let i = 0; i < 3; i++) { g.fillStyle = symb[(kr + i * 3 + Math.floor(m.y)) % 4]; g.fillRect(ax + (bx - ax) * (0.18 + i * 0.24), ay + (by - ay) * 0.38, (bx - ax) * 0.16, (by - ay) * 0.18); }
-        for (let i = 0; i < 3; i++) { g.fillStyle = ['#ff5e57', '#f2b84b', '#4de2c9'][i]; g.fillRect(ax + (bx - ax) * (0.2 + i * 0.25), ay + (by - ay) * 0.78, (bx - ax) * 0.14, (by - ay) * 0.07); }
+        for (let i = 0; i < 3; i++) { g.fillStyle = ['#ff5e57', GS.KOL.zloty, '#6fe6f4'][i]; g.fillRect(ax + (bx - ax) * (0.2 + i * 0.25), ay + (by - ay) * 0.78, (bx - ax) * 0.14, (by - ay) * 0.07); }
         const [lx, ly] = E(m.x + m.w + 0.6, m.y + m.d * 0.6, m.h * 0.55);
         kreska(g, '#9aa0a8', Math.max(1, Z * 0.35), lx, ly, lx + Z * 0.4, ly - Z * 4); g.fillStyle = '#c03030'; g.beginPath(); g.arc(lx + Z * 0.4, ly - Z * 4, Z * 0.8, 0, 7); g.fill();
         });
@@ -1217,7 +1219,7 @@ export function utworzScene(z) {
           kreska(g, '#1a1a1a', Math.max(1, Z * 0.5), ax + (bx - ax) * 0.3, by, ax + (bx - ax) * 0.25, by + Z * 2); return; }
         { const migaj = Math.floor(performance.now() / 250);
           for (let i = 0; i < 8; i++) { const [lx, ly] = E(m.x + 2 + (i % 4) * 3, m.y + m.d, m.h - 4 - Math.floor(i / 4) * 6);
-            g.fillStyle = (i + migaj) % 5 ? '#6fe07a' : (i + migaj) % 3 ? '#1a3a1e' : '#f2b84b'; g.fillRect(lx, ly, Z * 0.8, Z * 0.8); } } }); return;
+            g.fillStyle = (i + migaj) % 5 ? '#6fe07a' : (i + migaj) % 3 ? '#1a3a1e' : GS.KOL.zloty; g.fillRect(lx, ly, Z * 0.8, Z * 0.8); } } }); return;
       case 'roslina': { prost(m.x + 1, m.y + 1, m.w - 2, m.d - 2, 4, '#4a3a30', '#2e241e'); const [cx, cy] = E(m.x + m.w / 2, m.y + m.d / 2, m.h);
         g.fillStyle = '#2f6a3a'; g.beginPath(); g.arc(cx, cy, Z * 3.4, 0, 7); g.fill(); g.fillStyle = '#3f8a4a'; g.beginPath(); g.arc(cx - Z, cy - Z, Z * 2, 0, 7); g.fill(); return; }
       case 'lozko': prost(m.x, m.y, m.w, m.d, m.h, '#5a4a6a', '#2e2636'); blatem(m.h + 1, () => { const [ax, ay] = E(m.x + 2, m.y + 2, m.h + 1), [bx, by] = E(m.x + m.w - 2, m.y + 7, m.h + 1);
@@ -1232,42 +1234,43 @@ export function utworzScene(z) {
     }
   }
 
-  function tekst(t, x, y, kol, rozm, wyr = 'left', tlo = null) {
-    g.font = `${rozm}px ${czcionka}`; g.textAlign = wyr; g.textBaseline = 'middle';
-    if (tlo) { const m = g.measureText(t).width, px = wyr === 'center' ? x - m / 2 : wyr === 'right' ? x - m : x;
-      g.fillStyle = tlo; g.fillRect(px - 4, y - rozm * 0.7, m + 8, rozm * 1.4); }
-    g.fillStyle = kol; g.fillText(t, x, y);
+  function tekst(t, x, y, kol, rozm, wyr = 'left') { GS.podpis(g, t, x, y + rozm * 0.35, { kol, px: rozm, wyr }); }
+  // Faktura materiału na podłodze: ziarno w płaszczyźnie podłogi, jaśniejszy środek i cień przy ścianach (jak teren na planecie).
+  const ziarnoP = {};
+  function faktura(x, y, w, dd, rodzaj) {
+    blatem(0, () => {
+      g.fillStyle = (ziarnoP[rodzaj] ||= GS.ziarno(g, rodzaj)); g.save(); g.beginPath(); g.rect(x * Z, y * Z, w * Z, dd * Z); g.clip(); g.scale(Z / 3.2, Z / 3.2); g.fillRect(x * 3.2, y * 3.2, w * 3.2, dd * 3.2); g.restore();
+      for (const [ax, ay, bx, by] of [[x, y, x, y + 14], [x, y, x + 14, y]]) { const c = g.createLinearGradient(ax * Z, ay * Z, bx * Z, by * Z); c.addColorStop(0, 'rgba(0,0,0,.42)'); c.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = c; g.fillRect(x * Z, y * Z, w * Z, dd * Z); }
+    });
   }
 
   function rysuj(teraz) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     Z = Math.max(1.2, Math.min(H / 195, W / 140)) * zoomU;      // telefon: szerokość decyduje, żeby było widać więcej niż jeden pokój
-    // Tło: otchłań miasta.
-    const tlo = g.createLinearGradient(0, 0, 0, H); tlo.addColorStop(0, '#05080b'); tlo.addColorStop(1, '#0a0f12');
-    g.fillStyle = tlo; g.fillRect(0, 0, W, H);
+    // Tło: ta sama ciemność poza widokiem co na planecie (Desant, Misje solo).
+    g.fillStyle = GS.TLO; g.fillRect(0, 0, W, H);
     if (!d) return;
     const plan = d.plan, L = dl();
     const wDrodze = d.droid.stan === 'w_drodze';
     // Tylne ściany, wysokie: wzdłuż y = 0 (za górnymi lokalami) i od zachodu (za windą). W izometrii widać je od środka.
     { const YK = GLEB * 2 + KOR, X0 = -WINDA - 4;
-      sciezka([[X0, 0, 0], [L + 4, 0, 0], [L + 4, 0, TYL_H], [X0, 0, TYL_H]]); g.fillStyle = '#141c20'; g.fill();
-      sciezka([[X0, 0, 0], [X0, YK, 0], [X0, YK, TYL_H], [X0, 0, TYL_H]]); g.fillStyle = '#10171a'; g.fill();
-      g.strokeStyle = '#222c32'; g.lineWidth = Math.max(1, Z * 0.6);
+      sciezka([[X0, 0, 0], [L + 4, 0, 0], [L + 4, 0, TYL_H], [X0, 0, TYL_H]]); { const [, y1] = Ei(X0, 0, TYL_H), [, y2] = Ei(L + 4, 0, 0), gr = g.createLinearGradient(0, y1, 0, y2); gr.addColorStop(0, '#1b272d'); gr.addColorStop(1, '#2b3a42'); g.fillStyle = gr; } g.fill();
+      sciezka([[X0, 0, 0], [X0, YK, 0], [X0, YK, TYL_H], [X0, 0, TYL_H]]); g.fillStyle = '#17222a'; g.fill();
+      g.strokeStyle = '#3c4e58'; g.lineWidth = Math.max(1, Z * 0.6);
       sciezka([[X0, YK, 0.6], [X0, 0, 0.6], [L + 4, 0, 0.6]]); g.stroke(); }
     // Podłogi: korytarz, winda, lokale.
-    podloga(0, GLEB, L, KOR, '#1a2125', 'plytki', '#20282c');
-    blatem(0, () => { g.fillStyle = 'rgba(77,226,201,.35)'; for (let x = 30; x < L; x += 60) g.fillRect((x - 4) * Z, (GLEB + KOR / 2 - 0.4) * Z, 8 * Z, 0.8 * Z); });
-    podloga(-WINDA, GLEB, WINDA, KOR, '#14191c', 'krata', '#1c2428');
+    podloga(0, GLEB, L, KOR, '#2b353b', 'plytki', '#35424a'); faktura(0, GLEB, L, KOR, 'blacha');
+    blatem(0, () => { g.fillStyle = 'rgba(111,230,244,.35)'; for (let x = 30; x < L; x += 60) g.fillRect((x - 4) * Z, (GLEB + KOR / 2 - 0.4) * Z, 8 * Z, 0.8 * Z); });
+    podloga(-WINDA, GLEB, WINDA, KOR, '#20282d', 'krata', '#2c373e'); faktura(-WINDA, GLEB, WINDA, KOR, 'blacha');
     for (const p of plan.pokoje) {
       const m = motyw(p.rodzaj), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
-      podloga(p.x, y0, wl, GLEB, m.podloga, m.wzor, m.wzorKol);
+      podloga(p.x, y0, wl, GLEB, m.podloga, m.wzor, m.wzorKol); faktura(p.x, y0, wl, GLEB, 'beton');
       if (p.zamkniete || p.dostep === 'nakaz') blatem(0, () => { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(p.x * Z, y0 * Z, wl * Z, GLEB * Z); });
     }
     // Trasa droida i cel kliknięcia.
     const tr = d.droid.trasa;
     if (wDrodze && tr?.punkty?.length && !reczny.aktywny) {
-      g.save(); g.setLineDash([Z * 1.2, Z * 1.6]); g.strokeStyle = 'rgba(111,224,122,.55)'; g.lineWidth = Math.max(1.5, Z * 0.45); g.beginPath();
-      tr.punkty.forEach((q, i) => { const [sx, sy] = E(q[0], q[1]); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.stroke(); g.restore();
+      GS.trasa(g, tr.punkty.map((q) => E(q[0], q[1])), Math.max(1, Z / 4));
       const o = tr.punkty[tr.punkty.length - 1]; if (tr.do >= 1) celZnacznik(o[0], o[1], teraz);
     } else if (cel) celZnacznik(cel.x, cel.y, teraz);
     // Obiekty sortowane po głębi izometrii (x + y przodu). Długie ściany idą odcinkami, żeby ludzie za nimi i przed nimi
@@ -1277,7 +1280,7 @@ export function utworzScene(z) {
       const n = Math.max(1, Math.ceil(Math.max(w, dd) / 6)), poX = w >= dd;
       for (let i = 0; i < n; i++) {
         const sx = poX ? x + w * i / n : x, sy = poX ? y : y + dd * i / n, sw = poX ? w / n : w, sd = poX ? dd : dd / n;
-        lista.push({ k: sx + sw + sy + sd, f: () => prost(sx, sy, sw, sd, h, '#2c383e', '#1a2226', 'rgba(0,0,0,.25)') });
+        lista.push({ k: sx + sw + sy + sd, f: () => prost(sx, sy, sw, sd, h, '#4a5b64', '#2f3c44', 'rgba(4,10,13,.35)') });
       }
     };
     const odcinkiZDrzwiami = (yS, drzwi) => {
@@ -1300,7 +1303,7 @@ export function utworzScene(z) {
       const p = q.p, yd = yDrzwi(p.strona), zamk = p.zamkniete || p.dostep === 'nakaz';
       lista.push({ k: q.x + 9 + yd + 1.6, f: () => {
         if (zamk) prost(q.x - 9, yd - 1, 18, 2, SCIANA_H - 1, p.zamkniete ? '#5a2422' : '#6a2a26', p.zamkniete ? '#3a1816' : '#4a1c1a');
-        else frontem(yd, () => { const [ax, ay] = E(q.x - 9, yd, SCIANA_H + 3), [bx] = E(q.x + 9, yd); g.fillStyle = p.dostep === 'straz' ? '#f2b84b' : '#4de2c9'; g.globalAlpha = 0.55; g.fillRect(ax, ay, bx - ax, Z * 0.7); g.globalAlpha = 1; });
+        else frontem(yd, () => { const [ax, ay] = E(q.x - 9, yd, SCIANA_H + 3), [bx] = E(q.x + 9, yd); g.fillStyle = p.dostep === 'straz' ? GS.KOL.zloty : '#6fe6f4'; g.globalAlpha = 0.55; g.fillRect(ax, ay, bx - ax, Z * 0.7); g.globalAlpha = 1; });
         void gora;
       } });
     }
@@ -1312,9 +1315,9 @@ export function utworzScene(z) {
       prost(-WINDA + 2, GLEB - 6, WINDA - 4, 6, 24, '#2a3238', '#151b1f');
       frontem(GLEB, () => { const [ax, ay] = E(-WINDA + 8, GLEB, 20), [bx, by] = E(-8, GLEB, 1);
       g.fillStyle = wskazany?.typ === 'winda' ? '#3a5a5a' : '#26343a'; g.fillRect(ax, ay, bx - ax, by - ay);
-      g.fillStyle = '#4de2c9'; g.globalAlpha = 0.6; g.fillRect((ax + bx) / 2 - Z * 0.2, ay, Z * 0.4, by - ay); g.globalAlpha = 1; });
+      g.fillStyle = '#6fe6f4'; g.globalAlpha = 0.6; g.fillRect((ax + bx) / 2 - Z * 0.2, ay, Z * 0.4, by - ay); g.globalAlpha = 1; });
       const [ax, ay] = E(-WINDA / 2, GLEB, 20), bx = ax;
-      tekst('▲▼', (ax + bx) / 2, ay - Z * 2.4, '#4de2c9', Math.max(9, Z * 2.4), 'center');
+      tekst('▲▼', (ax + bx) / 2, ay - Z * 2.4, '#6fe6f4', Math.max(9, Z * 2.4), 'center');
     } });
     // Terminale.
     for (const [et, t] of Object.entries(plan.terminale || {})) {
@@ -1324,7 +1327,7 @@ export function utworzScene(z) {
         const [ax, ay] = E(t.x - 2.4, t.y + 2, 8.5), [bx, by] = E(t.x + 2.4, t.y + 2, 4);
         const puls = 0.6 + 0.4 * Math.sin(teraz / 400 + t.x);
         g.fillStyle = `rgba(242,184,75,${puls})`; g.fillRect(ax, ay, bx - ax, by - ay);
-        if (wskazany?.typ === 'terminal' && wskazany.id === et) { g.strokeStyle = '#f2b84b'; g.lineWidth = 2; g.strokeRect(ax - 4, ay - 4, bx - ax + 8, by - ay + 8); }
+        if (wskazany?.typ === 'terminal' && wskazany.id === et) { g.strokeStyle = GS.KOL.zloty; g.lineWidth = 2; g.strokeRect(ax - 4, ay - 4, bx - ax + 8, by - ay + 8); }
         });
       } });
     }
@@ -1336,8 +1339,7 @@ export function utworzScene(z) {
       lista.push({ k: st.x + st.y, f: () => {
         const [sx, sy] = E(st.x, st.y);
         const akt = d.rozmowa?.kontakt === st.k.token, wsk = wskazany?.typ === 'kontakt' && wskazany.id === st.k.token;
-        if (akt || wsk || st.k.w_drzwiach) { g.strokeStyle = akt ? '#6fe07a' : wsk ? '#f2b84b' : '#ff5e57'; g.lineWidth = 2;
-          g.beginPath(); g.ellipse(sx, sy, FS * 8, FS * 3, 0, 0, 7); g.stroke(); }
+        if (akt || wsk || st.k.w_drzwiach) { GS.pierscien(g, sx, sy, FS * 7.5, akt ? 'swoj' : wsk ? 'cel' : 'wrog', 0.9); }
         if (!rysujKlatke(g, sx, sy, sk, st, st.arkusz, st.glowa)) rysujFigure(g, sx, sy, sk, st.kat, st.poza, st.pal);
       } });
       // Karta w locie (krupier): rysowana nad stołem, więc osobno i później.
@@ -1351,11 +1353,11 @@ export function utworzScene(z) {
     // Droid.
     if (droid.poza) lista.push({ k: droid.x + droid.y + 0.01, f: () => {
       const [sx, sy] = E(droid.x, droid.y);
-      g.strokeStyle = 'rgba(111,224,122,.8)'; g.lineWidth = 2; g.beginPath(); g.ellipse(sx, sy, FS * 8.5, FS * 3.2, 0, 0, 7); g.stroke();
+      GS.pierscien(g, sx, sy, FS * 8);
       if (!rysujKlatke(g, sx, sy, FS, droid, 'droid')) rysujFigure(g, sx, sy, FS, droid.kat, droid.poza, DROID);
       // Skaner przy przeszukaniu: wachlarz światła z dłoni.
       if (droid.akt === 'kuca') { const [hx, hy] = E(droid.x + Math.cos(droid.kat) * 5, droid.y + Math.sin(droid.kat) * 5);
-        g.save(); g.globalAlpha = 0.25 + 0.15 * Math.sin(teraz / 90); g.fillStyle = '#6fe07a'; g.beginPath(); g.ellipse(hx, hy, Z * 4, Z * 1.6, 0, 0, 7); g.fill(); g.restore(); }
+        g.save(); g.globalAlpha = 0.25 + 0.15 * Math.sin(teraz / 90); g.fillStyle = '#6fe6f4'; g.beginPath(); g.ellipse(hx, hy, Z * 4, Z * 1.6, 0, 0, 7); g.fill(); g.restore(); }
     } });
     lista.sort((a, b) => a.k - b.k);
     for (const o of lista) o.f();
@@ -1363,7 +1365,7 @@ export function utworzScene(z) {
     // Światło: przyciemnienie z lampami lokali, korytarza i reflektorem droida.
     gs.setTransform(dpr, 0, 0, dpr, 0, 0);
     gs.globalCompositeOperation = 'source-over'; gs.clearRect(0, 0, W, H);
-    gs.fillStyle = 'rgba(2,4,6,.62)'; gs.fillRect(0, 0, W, H);
+    gs.fillStyle = 'rgba(3,6,10,.44)'; gs.fillRect(0, 0, W, H);
     gs.globalCompositeOperation = 'destination-out';
     // Plama światła: koło na podłodze, w izometrii elipsa 2:1.
     const lampa = (x, y, r, sila) => { const [sx, sy] = E(x, y); const rr = r * Z * IA * 1.41;
@@ -1374,9 +1376,12 @@ export function utworzScene(z) {
     lampa(-WINDA / 2, GLEB + KOR / 2, 30, 0.6);
     lampa(droid.x, droid.y, 70, 0.95);
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(swiatlo, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Ciepły blask lamp i wspólna mgła na brzegu kadru.
+    g.save(); g.globalCompositeOperation = 'lighter'; for (const p of plan.pokoje) if (!p.zamkniete) { const wl = (p.szer || 1) * P, [sx, sy] = E(p.x + wl / 2, yPokoju(p.strona) + GLEB / 2), r = (30 + wl * 0.3) * Z; if (sx < -r || sx > W + r || sy < -r || sy > H + r) continue; g.save(); g.translate(sx, sy); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, 'rgba(255,205,140,.13)'); q.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = q; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } g.restore();
+    GS.mgla(g, W, H);
 
     // Neony i napisy (po świetle — świecą).
-    const rozm = Math.max(10, Math.min(15, Z * 2.6));
+    const rozm = Math.max(12, Math.min(16, Z * 2.8));
     for (const p of plan.pokoje) {
       const m = motyw(p.rodzaj), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
       const zamk = p.zamkniete || p.dostep === 'nakaz';
@@ -1384,30 +1389,29 @@ export function utworzScene(z) {
         const [cx, cy] = E(p.x + wl / 2, 0, TYL_H * 0.62);
         g.save(); g.shadowColor = m.neon; g.shadowBlur = 10;
         tekst(`${p.nr}`, cx, cy - rozm * 0.75, m.neon, rozm * 1.05, 'center');
-        tekst(p.rodzaj.toUpperCase(), cx, cy + rozm * 0.55, m.neon, rozm * 0.78, 'center');
+        tekst(p.rodzaj.toUpperCase(), cx, cy + rozm * 0.55, m.neon, rozm * 0.9, 'center');
         g.restore();
       } else {
         const [lx, ly] = E(p.x + 5, y0 + GLEB - 6);
-        tekst(`${p.nr} · ${p.rodzaj}`, lx, ly, m.neon, rozm * 0.85, 'left', 'rgba(5,8,10,.55)');
+        tekst(`${p.nr} · ${p.rodzaj}`, lx, ly, m.neon, rozm, 'left');
       }
       if (zamk || p.dostep === 'straz') {
         const [cx, cy] = E(p.x + wl / 2, yDrzwi(p.strona), SCIANA_H + 6);
-        tekst(p.zamkniete ? '🔒 ZAMKNIĘTE' : p.dostep === 'nakaz' ? 'NAKAZ' : 'STRAŻ', cx, cy, p.dostep === 'straz' && !p.zamkniete ? '#f2b84b' : '#ff5e57',
-          rozm * 0.72, 'center', 'rgba(5,8,10,.75)');
+        tekst(p.zamkniete ? 'ZAMKNIĘTE' : p.dostep === 'nakaz' ? 'NAKAZ' : 'STRAŻ', cx, cy, p.dostep === 'straz' && !p.zamkniete ? GS.KOL.zloty : GS.KOL.zly,
+          rozm * 0.9, 'center');
       }
     }
-    { const [cx, cy] = E(-WINDA / 2, GLEB + KOR, 0); tekst('WINDA', cx, cy + rozm * 0.9, '#4de2c9', rozm * 0.8, 'center'); }
+    { const [cx, cy] = E(-WINDA / 2, GLEB + KOR, 0); tekst('WINDA', cx, cy + rozm * 0.9, GS.KOL.napis, rozm * 0.9, 'center'); }
+    { const st = d.rozmowa?.kontakt && npc.get(d.rozmowa.kontakt); if (st) { const [sx, sy] = E(st.x, st.y); GS.podpis(g, st.k.wyglad, sx, sy - FS * 34 * (st.pal.skala || 1), { px: rozm }); } }
     // Podświetlenie wskazanego lokalu.
     if (wskazany?.typ === 'pokoj') {
       const p = wskazany.p, wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
-      sciezka([[p.x + 1, y0 + 1], [p.x + wl - 1, y0 + 1], [p.x + wl - 1, y0 + GLEB - 1], [p.x + 1, y0 + GLEB - 1]]); g.strokeStyle = 'rgba(77,226,201,.5)'; g.lineWidth = 2; g.stroke();
+      sciezka([[p.x + 1, y0 + 1], [p.x + wl - 1, y0 + 1], [p.x + wl - 1, y0 + GLEB - 1], [p.x + 1, y0 + GLEB - 1]]); g.strokeStyle = 'rgba(111,230,244,.6)'; g.lineWidth = 2; g.stroke();
     }
   }
 
   function celZnacznik(x, y, teraz) {
-    const [sx, sy] = E(x, y), f = (teraz / 900) % 1;
-    g.strokeStyle = `rgba(111,224,122,${1 - f})`; g.lineWidth = 2;
-    g.beginPath(); g.ellipse(sx, sy, Z * (2 + f * 6) * IA * 1.41, Z * (2 + f * 6) * IB * 1.41, 0, 0, 7); g.stroke();
+    const [sx, sy] = E(x, y); GS.cel(g, sx, sy, Z * 6, teraz);
   }
 
   // ---------- wskazywanie i klik ----------
@@ -1454,9 +1458,8 @@ export function utworzScene(z) {
   // Przeciąganie (lewy przycisk po ruchu > 8 px, środkowy, prawy albo palec) przesuwa mapę; krótki klik — akcja.
   const wysrodkuj = () => { kam.px = 0; kam.py = 0; };
   const doDroida = document.createElement('button');
-  doDroida.type = 'button'; doDroida.textContent = '⌖ do droida'; doDroida.title = 'Wróć widokiem do droida (C)';
-  doDroida.style.cssText = 'position:absolute;top:10px;padding:3px 10px;font-size:12px;display:none;z-index:2;cursor:pointer;'
-    + 'background:rgba(5,8,10,.85);color:var(--akcent,#6fe07a);border:1px solid var(--akcent,#6fe07a)';
+  doDroida.type = 'button'; doDroida.className = 'gra-guz-gora'; doDroida.textContent = 'Do droida'; doDroida.title = 'Środek widoku: droid (C)';
+  doDroida.style.cssText = 'position:absolute;top:66px;display:none;z-index:2';
   doDroida.onclick = () => { wysrodkuj(); el.focus({ preventScroll: true }); };
   el.append(doDroida);
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1526,7 +1529,7 @@ export function utworzScene(z) {
     if (mysz && wskazany?.typ === 'kontakt') pokazDymek(wskazany, mysz[0], mysz[1]);
     const odsuniety = Math.abs(kam.px) + Math.abs(kam.py) > 6;
     doDroida.style.display = odsuniety ? 'block' : 'none';
-    if (odsuniety) doDroida.style.right = `${zaslona + 10}px`;
+    if (odsuniety) doDroida.style.right = `${zaslona + 12}px`;
   }
   raf = requestAnimationFrame(petla);
 

@@ -447,7 +447,7 @@ globalThis.MISJA = (() => {
       lista.push({ t: 'm', x: q.x, y: q.y, h: wysokosc(q.x, q.y), m: (g, x, y) => {
         const t = performance.now() / 1000, rusza = q.v > 0.3; zaslaniane.push([x, y, 1]);
         OSOBY3D.rysujTlum(g, x, y, q.p, { poza: rusza ? 'chod' : 'stoi', model: { poza: rusza ? (q.v > 6 ? 'bieg' : 'chod') : 'stoi' }, kat: katEkranu(q.kat), faza: q.krok, t: t + q.id * 1.3, zegar: t, ziarno: q.id });
-        g.save(); g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(8,10,13,.8)'; g.strokeText(q.imie, x, y - 50); g.fillStyle = '#cfe8ff'; g.fillText(q.imie, x, y - 50); g.restore();
+        GRA_SCENA.podpis(g, q.imie, x, y - 50, { px: 12 });
       } }); }
   }
   function doListy(lista) {
@@ -521,14 +521,14 @@ globalThis.MISJA = (() => {
 
   // ---------- Panel ----------
   function napis(q, tekst, kol, r = 17) { stan.napisy.push({ x: q.x, y: q.y, h: Math.max(0, wysokosc(q.x, q.y)), tekst, kol, r, t: 0, i: stan.napisy.filter((n) => n.t < 0.25 && Math.hypot(n.x - q.x, n.y - q.y) < 1.5).length }); }
-  function zapis(t, kl = '') { stan.log.push([t, kl]); if (stan.log.length > 5) stan.log.shift(); el('mLog').innerHTML = stan.log.map(([a, b]) => `<div class="${b}">${a}</div>`).join(''); }
+  function zapis(t, kl = '') { stan.log.push([t, kl]); if (stan.log.length > 80) stan.log.shift(); el('mLog').innerHTML = stan.log.slice(-5).map(([a, b]) => `<div class="${b}">${a}</div>`).join(''); }
   function mow(t) { const k = el('mKurier'); k.innerHTML = `<b>Kurier</b> ${t}`; k.hidden = false; clearTimeout(mow.t); mow.t = setTimeout(() => (k.hidden = true), 8000); }
   const odswiez = () => { PANEL.pokaz(); if (stan.panel && !lalka.rysuje) { lalka.rysuje = true; requestAnimationFrame(rysLalke); } };
   // Lot do miejsca wybranego z orbity: start i lądowanie jak przy locie ręcznym, bez drogi pośrodku.
   function lecDo(x, y) { if (!zywy() || !przyPromie()) return; AKCJE.zamknij(); stan.cel = null; stan.akcja = null; stan.cicho = false; LOT.start([x, y]); mow('Wychodzimy na orbitę i schodzimy prosto na miejsce. Trzymać kubki.'); }
   // Popiersie osoby z modelu na podanym płótnie. Zwraca false, dopóki wątek liczy siatki.
   function popiersie(c, w, ubior = null) {
-    const g = c.getContext('2d'), s = c.width / 170; if (PLYN && PLYN.umie(strojOsoby(w))) { const str = ubior ? UBIOR.strojDla(strojOsoby(w), ubior) : strojOsoby(w); if (!modelGotowy(w) || !PLYN.gotowy(str, ubior)) return false; g.clearRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; PLYN.rysuj(g, c.width / 2, c.height / 2 + 478 * s, 560 * s, str, { ubior, ...glowaOsoby(w), z: PLYN.ruchPozy({}, 'stoi', 0, 0), kat: Math.PI * 0.6, t: 1 }); return true; }
+    const g = c.getContext('2d'), s = c.width / 170; if (PLYN && PLYN.umie(strojOsoby(w))) return GRA_SCENA.popiersie(c, w, ubior);
     const o = glowaOsoby(w); return !!POSTACIE.rysujGlowe(g, c.width / 2, c.height * 0.54, 78 * s, o.glowa, { kat: Math.PI / 2, wariant: o.wariant, skora: o.skora, t: 1, bezSzyi: !POSTACIE.spis[o.glowa]?.plansze?.glowa });
   }
   const AKCJE = {
@@ -560,13 +560,14 @@ globalThis.MISJA = (() => {
   addEventListener('pointerdown', (e) => { if (e.target.matches?.('#mPlecak .cialo canvas')) lalka.trzyma = e.clientX; }); addEventListener('pointerup', () => { lalka.trzyma = 0; });
   addEventListener('pointermove', (e) => { if (lalka.trzyma) { lalka.kat -= (e.clientX - lalka.trzyma) * 0.012; lalka.trzyma = e.clientX; } });
   function budujUI() {
-    const d = document.createElement('div'); d.id = 'misjaUI'; const p = (i, a, n, k, ik, dane = '', id = `mB_${ik}`) => `<button type="button" data-a="${a}" ${dane} id="${id}" title="${n} (${k})" aria-label="${n}">${PANEL.ik(ik)}<i>${k}</i><em></em></button>`;
-    d.innerHTML = `<div id="mPulpit"><canvas id="mTwarz" width="170" height="176"></canvas><div id="mStan"><div class="im"><b id="mImie"></b><span id="mPD"></span></div><span>Zdrowie</span><div class="pas"><i id="mZycie"></i></div><span id="mZycieT"></span><span>Oddech</span><div class="pas od"><i id="mOddech"></i></div><span></span></div>
-      <div id="mPasek">${[0, 1].map((n) => p(n, 'bron', ['W ręku', 'Przy pasie'][n], n + 1, ['pistolet', 'noz'][n], `data-n="${n}"`, `mBron${n}`)).join('')}${p(3, 'skan', 'Skaner', 'R', 'skan')}${p(4, 'lornetka', 'Lornetka', 'B', 'lornetka')}${p(5, 'lecz', 'Medpakiet', 'H', 'lecz')}${p(6, 'mapa', 'Holomapa', 'M', 'mapa')}${p(7, 'plecak', 'Ekwipunek', 'I', 'plecak')}</div>
-      <button type="button" id="mBron" data-a="przeladuj" title="Wymień magazynek (F)"></button><div id="mGniazda"></div><button type="button" id="mMag" data-a="przeladuj" title="Wymień magazynek (F)" aria-label="Wymień magazynek"></button></div>
-      <button type="button" id="mUzyj" data-a="uzyj" hidden></button><button type="button" id="mPrzylot" data-a="przylec" hidden><i>L</i>Leć do mnie</button>
+    const d = document.createElement('div'); d.id = 'misjaUI';
+    // Pulpit wspólny z Desantem i Śledztwami (js/rdzen/gra/ui.js); prawa strona z bronią należy do wypraw.
+    d.innerHTML = `${GRA_UI.pulpit({ id: 'mPulpit', twarz: 'mTwarz', imie: 'mImie', opis: 'mPD', miary: [{ n: 'Zdrowie', id: 'mZycie', wart: 'mZycieT' }, { n: 'Oddech', id: 'mOddech' }], pasekId: 'mPasek',
+      pola: [...['W ręku', 'Przy pasie'].map((n, i) => ({ a: 'bron', n, k: i + 1, ik: '', svg: PANEL.ik(['pistolet', 'noz'][i]), dane: `data-n="${i}"`, id: `mBron${i}` })), ...[['skan', 'Skaner', 'R'], ['lornetka', 'Lornetka', 'B'], ['lecz', 'Medpakiet', 'H'], ['mapa', 'Holomapa', 'M'], ['plecak', 'Ekwipunek', 'I']].map(([a, n, k], i) => ({ a, n, k, svg: PANEL.ik(a), id: `mB_${a}`, kl: i ? '' : 'odstep' }))],
+      reszta: '<button type="button" id="mBron" data-a="przeladuj" title="Wymień magazynek (F)"></button><div id="mGniazda"></div><button type="button" id="mMag" data-a="przeladuj" title="Wymień magazynek (F)" aria-label="Wymień magazynek"></button>' })}
+      <button type="button" id="mUzyj" class="gra-uzyj" data-a="uzyj" hidden></button><button type="button" id="mPrzylot" data-a="przylec" hidden><i>L</i>Leć do mnie</button>
       <div id="mDotyk"><button type="button" data-a="odskok">Odskok</button><button type="button" data-a="bieg" id="mBieg">Bieg</button><button type="button" data-a="cicho" id="mCicho">Cicho</button><button type="button" data-a="biodro" id="mBiodro">Z biodra</button></div>
-      <div id="mLot"><button type="button" data-a="nizej">Niżej</button><button type="button" data-a="uzyj">Ląduj</button><button type="button" data-a="wyzej">Wyżej</button></div>${EKRANY.HTML}<div id="mLog" aria-live="polite"></div><div id="mKurier" hidden></div><div id="mPlecak" hidden></div><div id="mKoniec" hidden></div>`;
+      <div id="mLot"><button type="button" data-a="nizej">Niżej</button><button type="button" data-a="uzyj">Ląduj</button><button type="button" data-a="wyzej">Wyżej</button></div>${EKRANY.HTML}<div id="mLog" class="gra-log" aria-live="polite"></div><div id="mKurier" hidden></div><div id="mPlecak" hidden></div><div id="mKoniec" hidden></div>`;
     if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('dotyk');
     document.body.append(d); d.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && !(stan.orbita && NA_ZIEMI.has(b.dataset.a))) { AKCJE[b.dataset.a]?.(b.dataset); b.blur(); } });
   }

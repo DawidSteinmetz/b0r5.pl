@@ -12,12 +12,13 @@
   const SILNIK = new URL('../../', SK.src).href;            // silnik/assets/js/rdzen.js -> silnik/
   const body = document.body;
   const POKOJ = body.dataset.pokoj || '';
+  const GLOWNA = 'glowna' in body.dataset;                   // strona główna całej strony (index.html obok silnika): pergaminy to myśloodsiewnie
   const BASE = new URL(POKOJ ? '../' : './', location.href).href;   // folder postaci: strona główna albo folder nad pokojem
-  const POSTAC = decodeURIComponent(BASE.replace(/\/$/, '').split('/').pop());
+  const POSTAC = GLOWNA ? '' : decodeURIComponent(BASE.replace(/\/$/, '').split('/').pop());
   // adres pliku API silnika z nazwą postaci (i dodatkowymi parametrami)
   const apiUrl = (plik, par) => SILNIK + plik + '?' + new URLSearchParams(Object.assign({ postac: POSTAC }, par || {}));
   // pismo postaci: ten sam plik we wszystkich jej pokojach (kroje tekstu, tytułów i ręki)
-  document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="' + BASE + 'pismo.css">');
+  document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="' + (GLOWNA ? SILNIK + 'assets/css/pismo-glowna.css' : BASE + 'pismo.css') + '">');
   const URL_POKOJU = BASE + (POKOJ ? POKOJ + '/' : '');
   const $ = s => document.querySelector(s);
 
@@ -67,7 +68,7 @@
     if (!r.ok) throw new Error(r.status);
     return r.json();
   }
-  const dane = pokoj => json(apiUrl('api/indeks.php', pokoj ? { pokoj } : null));
+  const dane = pokoj => json(GLOWNA ? SILNIK + 'api/postacie.php' : apiUrl('api/indeks.php', pokoj ? { pokoj } : null));
 
   /* anonimowy, krótki identyfikator gracza (bez logowania) */
   let gracz = Math.random().toString(36).slice(2, 8);
@@ -343,7 +344,7 @@
   /* okno pergaminu */
   function zamknij() { modal.classList.remove('on'); }
   modal.addEventListener('click', e => { if (e.target === modal) zamknij(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape') zamknij(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && (e.target || {}).tagName !== 'TEXTAREA') zamknij(); });
   async function tresc(e, el) {
     try {
       const r = await fetch(BASE + e.plik, { cache: 'no-store' });
@@ -373,7 +374,10 @@
     if (o.kind === 'pokoj') return przejdz(BASE + e.id + '/', e.nazwa);   // do pokoju wchodzi się przez mgłę
     arkusz(o.kind === 'ksiazka' ? 'ks' : '');
     {
-      w.innerHTML = '<h2>' + esc(e.tytul) + '</h2><div class="tekst"></div><div id="przen"></div><button id="x">Zamknij</button>';
+      w.innerHTML = '<h2>' + esc(e.tytul) + '</h2><div class="tekst"></div><div id="przen"></div>' +
+        (pioro.on && !e.przenies ? '<div class="pioro-kartka"><button type="button" id="pk-popraw">Popraw piórem</button><button type="button" id="pk-wyrzuc">Wyrzuć</button></div>' : '') +
+        '<button id="x">Zamknij</button>';
+      if (pioro.on && !e.przenies) { $('#pk-popraw').onclick = () => pioro.edytuj(o); $('#pk-wyrzuc').onclick = () => pioro.wyrzuc(o); }
       if (stanOK && e.kid) {
         wyslij('otworz', { id: e.kid }).catch(() => { });
         if (!(stan.przeczytane || []).includes(e.kid)) { (stan.przeczytane = stan.przeczytane || []).push(e.kid); znaczniki(); }
@@ -977,6 +981,129 @@
     return { wstaw, rozpoznaj: (t, l) => rozpoznaj(t, l), moc, wymowa, odleglosc, bezOgonkow };
   })();
 
+  /* Pióro właściciela (api/wlasciciel.php): kto zna hasło, ten pisze w myśloodsiewni z przeglądarki.
+     Pod zegarem: kluczyk dla gości (logowanie), a po zalogowaniu pióro z menu (nowa kartka, opis pokoju, nowy pokój,
+     nazwa myśloodsiewni, hasło). Otwarta kartka (przedmiot, książka) ma u właściciela przyciski "Popraw piórem" i "Wyrzuć".
+     Kartka to plik Markdown: pierwsza linia "# Tytuł", pusta linia zaczyna akapit. */
+  const pioro = (function () {
+    const P = { on: false };
+    const IK_KLUCZ = '<svg viewBox="0 0 32 32"><circle cx="10" cy="16" r="5"/><path d="M15 16h13M24 16v4M28 16v3"/></svg>';
+    const IK_PIORO = '<svg viewBox="0 0 32 32"><path d="M6 27c3-9 9-17 20-22-2 9-8 15-16 18"/><path d="M6 27l7-7M12 23l-3 .5"/></svg>';
+    const wl = async d => {
+      try {
+        const r = await fetch(apiUrl('api/wlasciciel.php'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+        return await r.json();
+      } catch (e) { return { ok: false, tekst: 'Mgła nie odpowiada.' }; }
+    };
+    const kom = t => { const k = $('#pkom'); if (k) k.textContent = t || ''; };
+    function okno(tytul, html, ks) {
+      ziarnoArk = 'pioro:' + tytul;
+      w.innerHTML = '<h2>' + esc(tytul) + '</h2>' + html + '<p id="pkom" role="alert"></p>';
+      arkusz(ks ? 'ks' : '');
+      modal.classList.add('on');
+    }
+    function zaloguj() {
+      okno('Właściciel', '<form id="plog"><p>Pióro słucha tylko właściciela tej myśloodsiewni.</p>' +
+        '<input type="password" id="phaslo" placeholder="hasło" autocomplete="current-password"><br><button type="submit">Weź pióro</button></form>');
+      $('#phaslo').focus();
+      $('#plog').onsubmit = async ev => {
+        ev.preventDefault();
+        const r = await wl({ akcja: 'zaloguj', haslo: $('#phaslo').value });
+        if (!r.ok) return kom(r.tekst);
+        kom(r.tekst); setTimeout(() => location.reload(), 600);
+      };
+    }
+    function menu() {
+      const b = (id, t) => '<button type="button" id="' + id + '">' + t + '</button><br>';
+      okno('Pióro', POKOJ
+        ? b('pm-kartka', 'Nowa kartka') + b('pm-pokoj', 'Nazwa i opis pokoju') + b('pm-odloz', 'Odłóż pióro')
+        : b('pm-nowy', 'Nowy pokój') + b('pm-nazwa', 'Nazwa myśloodsiewni') + b('pm-haslo', 'Zmień hasło') + b('pm-odloz', 'Odłóż pióro'));
+      const k = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
+      k('pm-kartka', () => edytor(null, '# \n\n'));
+      k('pm-pokoj', pokoj);
+      k('pm-nowy', () => pokoj(true));
+      k('pm-nazwa', nazwa);
+      k('pm-haslo', haslo);
+      k('pm-odloz', async () => { await wl({ akcja: 'wyloguj' }); location.reload(); });
+    }
+    function edytor(o, tekst) {
+      okno(o ? 'Poprawka' : 'Nowa kartka', '<textarea id="ptekst" spellcheck="true"></textarea>' +
+        '<p class="pioro-rada"><b>#</b> tytuł w pierwszej linii · pusta linia: akapit · **pogrubienie** · *kursywa* · ## śródtytuł</p>' +
+        '<button type="button" id="pzapisz">Zapisz</button><button type="button" id="panuluj">Porzuć</button>', true);
+      const t = $('#ptekst'); t.value = tekst; t.focus(); t.setSelectionRange(o ? 0 : 2, o ? 0 : 2);
+      $('#panuluj').onclick = () => (o ? otworz(o) : zamknij());
+      $('#pzapisz').onclick = async () => {
+        $('#pzapisz').disabled = true;
+        const r = await wl({ akcja: 'kartka', pokoj: POKOJ, kid: o ? o.e.kid : '', tresc: t.value });
+        $('#pzapisz').disabled = false;
+        if (!r.ok) return kom(r.tekst);
+        if (o) { o.e.tytul = r.tytul; const sp = o.el.querySelector('span'); if (sp) sp.textContent = r.tytul; otworz(o); }
+        else { w.innerHTML = '<h2>' + esc(r.tytul) + '</h2><p><i>' + esc(r.tekst) + '</i></p>'; await przeladuj(); setTimeout(zamknij, 1200); }
+      };
+    }
+    P.edytuj = async o => {
+      let t = '';
+      try { const r = await fetch(BASE + o.e.plik, { cache: 'no-store' }); t = await r.text(); } catch (e) { return; }
+      edytor(o, t.replace(/\r/g, '').replace(/^\uFEFF/, ''));
+    };
+    P.wyrzuc = o => {
+      okno('Wyrzucić?', '<p>„' + esc(o.e.tytul) + '” rozwieje się we mgle na dobre.</p><button type="button" id="ptak">Wyrzuć</button><button type="button" id="pnie">Zostaw</button>');
+      $('#pnie').onclick = () => otworz(o);
+      $('#ptak').onclick = async () => {
+        const r = await wl({ akcja: 'wyrzuc', kid: o.e.kid });
+        if (!r.ok) return kom(r.tekst);
+        w.innerHTML = '<p><i>' + esc(r.tekst) + '</i></p>'; await przeladuj(); setTimeout(zamknij, 1000);
+      };
+    };
+    function pokoj(nowy) {
+      const p = nowy ? {} : (pokojDane || {});
+      okno(nowy ? 'Nowy pokój' : 'Pokój', '<form id="ppok"><input id="pp-nazwa" maxlength="40" placeholder="nazwa, np. Strych" value="' + esc(p.nazwa || '') + '"><br>' +
+        '<input id="pp-gdzie" maxlength="50" placeholder="gdzie? np. na strychu" value="' + esc(p.gdzie || '') + '"><br>' +
+        '<input id="pp-opis" maxlength="200" placeholder="opis, np. Kurz i skrzynie." value="' + esc(p.opis || '') + '"><br>' +
+        '<button type="submit">' + (nowy ? 'Zbuduj' : 'Zapisz') + '</button></form>');
+      $('#pp-nazwa').focus();
+      $('#ppok').onsubmit = async ev => {
+        ev.preventDefault();
+        const r = await wl({ akcja: 'pokoj', pokoj: nowy ? '' : POKOJ, nazwa: $('#pp-nazwa').value, gdzie: $('#pp-gdzie').value, opis: $('#pp-opis').value });
+        if (!r.ok) return kom(r.tekst);
+        kom(r.tekst);
+        if (nowy) { zamknij(); przejdz(BASE + r.pokoj + '/', $('#pp-nazwa').value); }
+        else setTimeout(() => location.reload(), 600);
+      };
+    }
+    async function nazwa() {
+      const pc = await json(BASE + 'postac.json').catch(() => ({}));
+      okno('Nazwa myśloodsiewni', '<form id="pnaz"><input id="pn" maxlength="80" value="' + esc(pc.nazwa || '') + '"><br><button type="submit">Zapisz</button></form>');
+      $('#pn').focus();
+      $('#pnaz').onsubmit = async ev => {
+        ev.preventDefault();
+        const r = await wl({ akcja: 'postac', nazwa: $('#pn').value });
+        if (!r.ok) return kom(r.tekst);
+        document.title = $('#pn').value; kom(r.tekst); setTimeout(zamknij, 800);
+      };
+    }
+    function haslo() {
+      okno('Hasło', '<form id="phas"><input type="password" id="ph1" placeholder="obecne hasło" autocomplete="current-password"><br>' +
+        '<input type="password" id="ph2" placeholder="nowe hasło" autocomplete="new-password"><br><button type="submit">Zmień</button></form>');
+      $('#ph1').focus();
+      $('#phas').onsubmit = async ev => {
+        ev.preventDefault();
+        const r = await wl({ akcja: 'haslo', stare: $('#ph1').value, nowe: $('#ph2').value });
+        kom(r.tekst); if (r.ok) setTimeout(zamknij, 900);
+      };
+    }
+    P.start = async () => {
+      let s;
+      try { s = await json(apiUrl('api/wlasciciel.php')); } catch (e) { return; }
+      if (!s.ma_haslo) return;                       // myśloodsiewnia bez właściciela: ani kluczyka, ani pióra
+      P.on = !!s.wlasciciel;
+      body.insertAdjacentHTML('beforeend', '<button id="pioro" type="button" class="' + (P.on ? 'on' : '') + '" aria-label="' +
+        (P.on ? 'Pióro właściciela' : 'Właściciel') + '" title="' + (P.on ? 'Pióro właściciela' : 'Właściciel') + '">' + (P.on ? IK_PIORO : IK_KLUCZ) + '</button>');
+      $('#pioro').onclick = () => (P.on ? menu() : zaloguj());
+    };
+    return P;
+  })();
+
   window.Mysl = {
     BASE, POKOJ, POSTAC, SILNIK, URL_POKOJU, gracz, $, esc, md, w, modal, elementy: items,
     // adres API mechaniki tego pokoju (silnik/mechaniki/<mechanika>/api/<plik>) z postacią i pokojem
@@ -988,12 +1115,13 @@
   };
 
   async function start() {
-    const postac = await json(BASE + 'postac.json').catch(() => ({}));
+    const postac = GLOWNA ? { nazwa: document.title } : await json(BASE + 'postac.json').catch(() => ({}));
     rok = postac.rok || 1914;
     strefa = postac.strefa || strefa;
     if (!POKOJ && postac.nazwa) document.title = postac.nazwa;
     zegar(); setInterval(zegar, 10000);
-    radio();
+    if (GLOWNA) body.insertAdjacentHTML('afterbegin', '<div id="glowna-napis"><h1>Myśloodsiewnie</h1><p>Zajrzyj w cudze wspomnienia albo załóż własną myśloodsiewnię.</p></div>');
+    if (!GLOWNA) radio();
     accio();
     if (POKOJ) {
       body.insertAdjacentHTML('beforeend', '<a id="wroc" href="' + BASE + '">wróć do mgły</a>');
@@ -1015,8 +1143,10 @@
       lista = (d.elementy || []).map(e => ({ e, kind: e.rodzaj || 'przedmiot' }));
     }
     zbuduj(lista);
+    if (!GLOWNA) pioro.start();
     requestAnimationFrame(tick);
     setTimeout(rozprosz, 350);                          // pokój już stoi: mgła może rzednąć
+    if (GLOWNA) return;
     await odswiez();
     setInterval(odswiez, 5000);
   }

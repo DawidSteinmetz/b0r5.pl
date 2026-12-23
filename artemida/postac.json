@@ -1,4 +1,9 @@
 {
+ "pokazowa": true,
+ "postac": "Artemida Steinmetz",
+ "kolejnosc": 2,
+ "opis": "Kuchnia pachnąca czekoladą, ogród po ślimaczej nocy i listy z pieczęcią.",
+ "ikona": "<path d=\"M15 55h70M20 55v32M80 55v32M30 55v14h40V55\"/><path d=\"M50 50V32M45 32h10M50 24c-4 4 4 4 0 8\"/>",
  "nazwa": "Myśloodsiewnia Artemidy Steinmetz",
  "rok": 1914,
  "strefa": "Europe/Warsaw",

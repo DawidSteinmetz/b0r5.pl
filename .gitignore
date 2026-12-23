@@ -21,3 +21,6 @@
 __pycache__/
 Thumbs.db
 desktop.ini
+
+# Myśloodsiewnie graczy powstają na serwerze (kreator); folder tymczasowy kreatora
+/_nowa_*/

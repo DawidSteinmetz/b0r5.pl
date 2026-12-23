@@ -1,4 +1,9 @@
 {
+ "pokazowa": true,
+ "postac": "Henryk Alamansus",
+ "kolejnosc": 1,
+ "opis": "Bydgoszcz, rok 1914. Piwnica z kociołkiem, ogród i niedokończone zapiski.",
+ "ikona": "<path d=\"M25 50h50l-6 28a10 10 0 0 1-10 8H41a10 10 0 0 1-10-8z\"/><path d=\"M22 50h56M35 90h30M42 40c-6-8 6-12 0-20M58 40c-6-8 6-12 0-20\"/>",
  "nazwa": "Myśloodsiewnia Henryka Alamansusa",
  "rok": 1914,
  "strefa": "Europe/Warsaw",

@@ -1,0 +1,9 @@
+/* Pismo strony głównej i kreatora (nie należy do żadnej postaci). */
+@import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Cinzel:wght@500&family=Dancing+Script&display=swap');
+:root{
+  --pismo-tekst:'EB Garamond',Georgia,"Times New Roman",serif;
+  --pismo-tytul:'Cinzel',Georgia,"Times New Roman",serif;
+  --pismo-tytul-waga:500;
+  --pismo-reka:'Dancing Script',Georgia,"Times New Roman",serif;
+  --pismo-reka-skala:1.08;
+}

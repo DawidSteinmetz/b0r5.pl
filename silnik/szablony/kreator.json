@@ -1,0 +1,193 @@
+{
+ "_opis": "Katalog kreatora myśloodsiewni (silnik/api/kreator.php i silnik/kreator/). 'umiejetnosci': co gracz może wybrać; każda daje jeden pokój z silnik/szablony/pokoje/<pokoj>/. 'nazwy': nazwy pokoju do wyboru, z formą 'gdzie' (w piwnicy) i opisem; 'slowa' i 'plan' to dodatki tej nazwy (słowa pokoju, styl planu ogrodu). 'podstawa': pokój, który dostaje każdy. 'pisma': zestawy krojów (pismo.css). 'plec': słowa mechanik dla postaci kobiecej. 'zastrzezone': adresy, których gracz nie może zająć.",
+ "umiejetnosci": [
+  {
+   "id": "alchemia",
+   "nazwa": "Alchemia",
+   "opis": "Skład z surowcami, stół z czarami, magiczna waga, kociołek i księga rachunkowa z rynkiem.",
+   "pokoj": "pracownia",
+   "nazwy": [
+    {
+     "nazwa": "Piwnica",
+     "gdzie": "w piwnicy",
+     "opis": "Warsztat alchemiczny. Coś w kociołku wciąż pyrka."
+    },
+    {
+     "nazwa": "Pracownia",
+     "gdzie": "w pracowni",
+     "opis": "Retorty, słoje i zapach siarki."
+    },
+    {
+     "nazwa": "Laboratorium",
+     "gdzie": "w laboratorium",
+     "opis": "Szkło, palniki i notatki na marginesach."
+    },
+    {
+     "nazwa": "Wieża",
+     "gdzie": "w wieży",
+     "opis": "Kręte schody, okno na gwiazdy i kociołek pod oknem."
+    },
+    {
+     "nazwa": "Kuchnia",
+     "gdzie": "w kuchni",
+     "opis": "Piec, wielki garnek i spiżarnia.",
+     "slowa": {
+      "Skład": "Spiżarnia",
+      "kociołek": "garnek",
+      "Kociołek": "Garnek",
+      "kociołka": "garnka",
+      "kociołku": "garnku",
+      "kociołkiem": "garnkiem",
+      "Składu": "spiżarni",
+      "Składzie": "spiżarni",
+      "przelicza Skład": "przelicza spiżarnię"
+     }
+    }
+   ]
+  },
+  {
+   "id": "zielarstwo",
+   "nazwa": "Zielarstwo",
+   "opis": "Ogród z pogodą, grządkami i skrzynką z nasionami. Nasiona kupuje się z księgi rachunkowej, więc najlepiej razem z alchemią.",
+   "pokoj": "ogrod",
+   "nazwy": [
+    {
+     "nazwa": "Ogród",
+     "gdzie": "w ogrodzie",
+     "opis": "Mokra ziemia, grządki z ziołami i furtka."
+    },
+    {
+     "nazwa": "Sad",
+     "gdzie": "w sadzie",
+     "opis": "Stare drzewa, żywopłot i grządki między nimi.",
+     "plan": "sad"
+    },
+    {
+     "nazwa": "Ogródek",
+     "gdzie": "w ogródku",
+     "opis": "Kilka grządek za domem i konewka przy furtce."
+    }
+   ]
+  },
+  {
+   "id": "gry",
+   "nazwa": "Gry towarzyskie",
+   "opis": "Notes do tysiąca i kości, który liczy punkty gości.",
+   "pokoj": "salon",
+   "nazwy": [
+    {
+     "nazwa": "Salon",
+     "gdzie": "w salonie",
+     "opis": "Kominek, fotel i cisza po czyjejś rozmowie."
+    },
+    {
+     "nazwa": "Bawialnia",
+     "gdzie": "w bawialni",
+     "opis": "Stolik do kart i krzesła, które pamiętają dużo śmiechu."
+    },
+    {
+     "nazwa": "Pokój karciany",
+     "gdzie": "w pokoju karcianym",
+     "opis": "Zielone sukno, świece i talia kart."
+    }
+   ]
+  }
+ ],
+ "podstawa": {
+  "pokoj": "gabinet",
+  "nazwy": [
+   {
+    "nazwa": "Gabinet",
+    "gdzie": "w gabinecie",
+    "opis": "Biurko, lampa i pierwsze zapiski.",
+    "ikona": "<path d=\"M15 55h70M20 55v32M80 55v32M30 55v14h40V55\"/><path d=\"M50 50V32M45 32h10M50 24c-4 4 4 4 0 8\"/>"
+   },
+   {
+    "nazwa": "Biblioteka",
+    "gdzie": "w bibliotece",
+    "opis": "Półki pełne ksiąg i fotel przy oknie.",
+    "ikona": "<rect x=\"15\" y=\"15\" width=\"70\" height=\"75\"/><path d=\"M15 40h70M15 65h70M28 15v25M40 15v25M52 40v25M64 40v25M30 65v25M46 65v25\"/>"
+   },
+   {
+    "nazwa": "Sypialnia",
+    "gdzie": "w sypialni",
+    "opis": "Pościel, stolik nocny i kubek z naparem.",
+    "ikona": "<path d=\"M15 85V45M85 85V60M15 70h70M15 60h25v10M40 60h45\"/><path d=\"M22 50h12\"/>"
+   },
+   {
+    "nazwa": "Strych",
+    "gdzie": "na strychu",
+    "opis": "Kurz, skrzynie i zapomniane rzeczy.",
+    "ikona": "<path d=\"M12 85L50 20l38 65zM12 85h76M50 20v65M30 55h40\"/>"
+   }
+  ]
+ },
+ "pisma": [
+  {
+   "id": "henryk",
+   "nazwa": "Stara drukarnia",
+   "przyklad": "Jak Henryk: książkowa antykwa i staranne pismo ręczne.",
+   "import": "family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Cormorant+SC:wght@500;600&family=Marck+Script",
+   "tekst": "Old Standard TT",
+   "tytul": "Cormorant SC",
+   "waga": 600,
+   "reka": "Marck Script",
+   "skala": 1.1
+  },
+  {
+   "id": "artemida",
+   "nazwa": "Gotyk i pióro",
+   "przyklad": "Jak Artemida: gotyckie nagłówki i zamaszyste pióro.",
+   "import": "family=Alegreya:ital,wght@0,400;0,700;1,400&family=Pirata+One&family=Dancing+Script:wght@400;600",
+   "tekst": "Alegreya",
+   "tytul": "Pirata One",
+   "waga": 400,
+   "reka": "Dancing Script",
+   "skala": 1.12
+  },
+  {
+   "id": "rzymskie",
+   "nazwa": "Kamień i atrament",
+   "przyklad": "Rzymskie kapitaliki i klasyczny Garamond.",
+   "import": "family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Cinzel:wght@500&family=Dancing+Script",
+   "tekst": "EB Garamond",
+   "tytul": "Cinzel",
+   "waga": 500,
+   "reka": "Dancing Script",
+   "skala": 1.08
+  },
+  {
+   "id": "zeszyt",
+   "nazwa": "Szkolny zeszyt",
+   "przyklad": "Miękki krój książkowy i swobodne pismo ołówkiem.",
+   "import": "family=Lora:ital,wght@0,400;0,700;1,400&family=Playfair+Display+SC:wght@700&family=Caveat:wght@400;600",
+   "tekst": "Lora",
+   "tytul": "Playfair Display SC",
+   "waga": 700,
+   "reka": "Caveat",
+   "skala": 1.25
+  }
+ ],
+ "plec": {
+  "ona": {
+   "płaciłem": "płaciłam",
+   "kupiłem": "kupiłam",
+   "sprzedałem": "sprzedałam"
+  }
+ },
+ "zastrzezone": [
+  "silnik",
+  "kreator",
+  "api",
+  "assets",
+  "admin",
+  "henryk",
+  "artemida",
+  "index",
+  "www",
+  "static",
+  "css",
+  "js",
+  "img"
+ ]
+}

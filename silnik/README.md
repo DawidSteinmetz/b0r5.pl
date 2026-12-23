@@ -5,12 +5,16 @@ Kod jest jeden dla wszystkich postaci i leży tutaj. Każda postać ma obok siln
 Serwer musi mieć PHP 7.4+ z SQLite i mbstring. PHP musi móc pisać w `_dane/` każdej postaci, a w pokojach z mechaniką także w `_logika/stan/`.
 
 ```
+index.html              strona główna całej strony: pergaminy myśloodsiewni pokazowych i kreatora
+kreator/                kreator nowej myśloodsiewni (strona: <adres>/kreator/)
 silnik/                 kod wspólny (ten folder)
   assets/               rdzeń w przeglądarce (rdzen.js, styl.css)
-  api/                  rdzeń na serwerze: indeks pokoi, wspólny stan, radio, odbiór poczty
+  api/                  rdzeń na serwerze: indeks pokoi, wspólny stan, radio, odbiór poczty, kreator, pióro właściciela
   mechaniki/<nazwa>/    mechaniki pokoi: pokoj.js, pokoj.css, api/
-  szablony/             wzór nowej postaci i nowego pokoju
+  kreator/              kreator w przeglądarce (kreator.js, kreator.css)
+  szablony/             wzory: postać, pokój, pokoje umiejętności (pokoje/) i katalog kreatora (kreator.json)
   narzedzia/            skrypty Pythona (zamknięte .htaccess)
+  _dane/                tajny klucz ciasteczek i dziennik kreatora, tworzone przez serwer (zamknięte .htaccess)
 henryk/                 Henryk Alamansus      (strona: <adres>/henryk/)
 artemida/               Artemida Steinmetz    (strona: <adres>/artemida/)
 _/  __/                 stare adresy: przekierowanie na henryk/ i artemida/ oraz stara skrzynka Henryka
@@ -20,6 +24,35 @@ _/  __/                 stare adresy: przekierowanie na henryk/ i artemida/ oraz
 Silnik nie wie nic o konkretnych postaciach ani pokojach. Postać to folder obok silnika z `postac.json`, a pokój to podfolder postaci z `pokoj.json`. Listy pokoi powstają ze skanowania folderów, więc wystarczy dodać albo usunąć folder.
 
 Każde zapytanie do API niesie nazwę folderu postaci (`?postac=henryk`), a zapytanie do mechaniki także pokój (`&pokoj=piwnica`). Przeglądarka dokłada je sama.
+
+## Strona główna, kreator i pióro właściciela
+
+**Strona główna** (`index.html` obok silnika) pokazuje we mgle pergaminy myśloodsiewni pokazowych i pergamin kreatora. Pokazowa jest postać, której `postac.json` ma `"pokazowa": true`; pergamin bierze z niego `"postac"` (podpis), `"ikona"` i `"kolejnosc"`.
+
+**Kreator** (`<adres>/kreator/`) jest otwarty dla każdego, kto zna adres. Gracz w czterech krokach wymyśla postać (imię z odmianą, „kupiłem” czy „kupiłam”, rok, miasto), wybiera pismo, umiejętności z nazwami pokoi, adres i hasło. `silnik/api/kreator.php` składa folder z szablonów, wpisuje słowa postaci (imię zamiast Henryka, formy żeńskie, a w „Kuchni” garnek i spiżarnię; od razu także w kartkach) i loguje właściciela. Ochrona: ukryte pole na boty, 3 nowe myśloodsiewnie z jednego adresu IP na dobę i 40 w ogóle (`KR_IP_DOBA`, `KR_WSZYSTKIE_DOBA`).
+
+Katalog kreatora to `szablony/kreator.json`: umiejętności (każda daje jeden pokój z `szablony/pokoje/<pokój>/`), nazwy pokoi do wyboru (z formą „gdzie”, opisem i ewentualnymi słowami albo stylem planu ogrodu), pokój podstawowy, zestawy pisma i zastrzeżone adresy. Nowa umiejętność = nowa mechanika + pokój w `szablony/pokoje/` + wpis w katalogu.
+
+| umiejętność | pokój (szablon) | nazwy do wyboru |
+|---|---|---|
+| zapiski (każdy) | `gabinet` | Gabinet, Biblioteka, Sypialnia, Strych |
+| alchemia | `pracownia` | Piwnica, Pracownia, Laboratorium, Wieża, Kuchnia |
+| zielarstwo | `ogrod` | Ogród, Sad (plan „sad”), Ogródek |
+| gry towarzyskie | `salon` | Salon, Bawialnia, Pokój karciany |
+
+Ogród kupuje nasiona z księgi rachunkowej pracowni (`ogrod.json`: `"kasa": "pracownia"`), więc bez alchemii korzysta tylko z tego, co ma na starcie.
+
+**Pióro właściciela** (`api/wlasciciel.php`, w przeglądarce `pioro` w rdzen.js): pod zegarem goście widzą kluczyk (logowanie), a właściciel pióro. Piórem dodaje się kartki, poprawia i wyrzuca stare (tylko przedmioty i książki), dodaje pokoje, zmienia nazwy i opisy pokoi, nazwę myśloodsiewni i hasło. Limity: 20 000 znaków na kartkę, 24 pokoje, 400 kartek. Hasło leży w `<postać>/_dane/wlasciciel.json` (PBKDF2-SHA256), a zalogowanie to podpisane ciasteczko na 60 dni; zmiana hasła wylogowuje wszystkie urządzenia.
+
+Postać bez `wlasciciel.json` nie ma właściciela, a kluczyk się nie pokazuje (tak jest z Henrykiem i Artemidą, dopóki nie ustawisz hasła). Hasło ustawia albo resetuje (np. graczowi, który zapomniał) narzędzie:
+
+```bash
+python3 silnik/narzedzia/haslo.py henryk
+```
+
+Powstały `henryk/_dane/wlasciciel.json` wgrywasz na serwer do `henryk/_dane/`.
+
+**Myśloodsiewnie graczy istnieją tylko na serwerze.** Kreator zakłada je tam, więc nie ma ich w repozytorium ani na Twoich komputerach. Przy wgrywaniu nie usuwaj na serwerze folderów, których nie znasz, i rób kopie zapasowe całego katalogu strony.
 
 ## Postać
 
@@ -100,6 +133,6 @@ Pokój odbierający listy trzyma ustawienia w `_logika/poczta_odbior.json` (u He
 
 ## Uruchomienie i wdrożenie
 
-Lokalnie w folderze z silnikiem i postaciami: `php -S localhost:8000`, potem `http://localhost:8000/henryk/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/henryk/_dane/.htaccess` i `<adres>/silnik/README.md` zwracają 403. Na nginx trzeba te reguły przenieść do jego konfiguracji.
+Lokalnie w folderze z silnikiem i postaciami: `php -S localhost:8000`, potem `http://localhost:8000/` (strona główna) albo `http://localhost:8000/henryk/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/henryk/_dane/.htaccess`, `<adres>/silnik/_dane/.htaccess` i `<adres>/silnik/README.md` zwracają 403. PHP musi móc tworzyć foldery w katalogu strony (kreator) i pisać w `silnik/_dane/`. Na nginx trzeba te reguły przenieść do jego konfiguracji.
 
 Muzyka: pliki `.mp3` z `radio/` tworzą wspólną playlistę same. Pliki `.wav` są pomijane.

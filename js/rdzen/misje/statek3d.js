@@ -1,3 +1,71 @@
+// Statki w pełnym 3D i wspólny rdzeń brył z kodu. BRYLY3D: narzędzia siatki, faktury i światło shadera, kamera i słońce.
+// Używa go też wnetrze3d.js (piętra Śledztw), więc ściany i meble mają tę samą blachę, brud i światło co kadłuby Desantu i wypraw.
+globalThis.BRYLY3D = (() => {
+  const PANEL = 0, WALEC = 1, GLADKI = 2, SZYBA = 3, CIEPLE = 4, BLEKIT = 5, KRATA = 6, RAMPA = 7;
+  const odejm = (a, b) => a.map((v, i) => v - b[i]), kros = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], skal = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], jedn = (v) => { const d = Math.hypot(...v) || 1; return v.map((q) => q / d); };
+  // Nowa siatka: B to narzędzia dla opisu, wez() oddaje wierzchołki (po 12 liczb: położenie, normalna, barwa, materiał, część, długość łuku).
+  function siatka(barwy = {}, ziarno = 7) {
+    let D = [];
+    const wierz = (p, n, k, mat, cz, w = 0) => D.push(...p, ...n, ...k, mat, cz, w);
+    function sciana(p, srodek, k, mat, cz, doSrodka = false) {      // czworokąt z normalną na zewnątrz bryły o podanym środku
+      let n = jedn(kros(odejm(p[1], p[0]), odejm(p[2], p[0]))); if (!skal(n, n)) n = jedn(kros(odejm(p[2], p[0]), odejm(p[3], p[0])));
+      const s = [0, 1, 2].map((i) => (p[0][i] + p[1][i] + p[2][i] + p[3][i]) / 4); if ((skal(n, odejm(s, srodek)) < 0) !== doSrodka) n = n.map((v) => -v); for (const i of [0, 1, 2, 0, 2, 3]) wierz(p[i], n, k, mat, cz);
+    }
+    function osiem(p, k = B.SZARY, mat = PANEL, cz = 0, o = {}) {      // p: 4 punkty dołu i 4 góry w tej samej kolejności
+      const s = [0, 1, 2].map((i) => p.reduce((a, v) => a + v[i], 0) / 8);
+      sciana([p[4], p[5], p[6], p[7]], s, o.gora || k, mat, cz); sciana([p[0], p[1], p[2], p[3]], s, k, mat, cz); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sciana([p[i], p[j], p[j + 4], p[i + 4]], s, k, mat, cz); }
+    }
+    const prost = ([f0, f1, s0, s1, z]) => [[f0, s0, z], [f1, s0, z], [f1, s1, z], [f0, s1, z]];
+    const klin = (a, b, ...r) => osiem([...prost(a), ...prost(b)], ...r), pud = (f0, f1, s0, s1, z0, z1, ...r) => klin([f0, f1, s0, s1, z0], [f0, f1, s0, s1, z1], ...r);
+    // Bryła obrotowa wzdłuż f: prof to [f, promień]; gładkie normalne z pochylenia profilu.
+    function toczone(s, z, prof, k = B.SZARY, mat = WALEC, n = 28, cz = 0) {
+      for (let i = 1; i < prof.length; i++) {
+        const [f0, r0] = prof[i - 1], [f1, r1] = prof[i], nf = -(r1 - r0), nr = f1 - f0, d = Math.hypot(nf, nr) || 1, kier = nr < 0 ? -1 : 1;
+        for (let j = 0; j < n; j++) { const q = [[f0, r0, j], [f1, r1, j], [f1, r1, j + 1], [f0, r0, j + 1]].map(([f, r, m]) => { const a = m / n * 2 * Math.PI; return [[f, s + Math.cos(a) * r, z + Math.sin(a) * r], [nf / d * kier, Math.cos(a) * nr / d * kier, Math.sin(a) * nr / d * kier], a * Math.max(r0, r1)]; }); for (const m of [0, 1, 2, 0, 2, 3]) wierz(q[m][0], q[m][1], k, mat, cz, q[m][2]); }
+      }
+    }
+    function rura(a, b, r, k = B.CIEMNY, cz = 0, n = 8, r2 = r) {
+      const o = jedn(odejm(b, a)), u = jedn(kros(o, Math.abs(o[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1])), v = kros(o, u), pkt = (c, R, j) => { const q = j / n * 2 * Math.PI, e = [0, 1, 2].map((i) => u[i] * Math.cos(q) + v[i] * Math.sin(q)); return [c.map((w, i) => w + e[i] * R), e]; };
+      for (let j = 0; j < n; j++) { const q = [pkt(a, r, j), pkt(b, r2, j), pkt(b, r2, j + 1), pkt(a, r, j + 1)]; for (const m of [0, 1, 2, 0, 2, 3]) wierz(q[m][0], q[m][1], k, GLADKI, cz); }
+      for (const [c, R, z] of [[a, r, -1], [b, r2, 1]]) for (let j = 0; j < n; j++) for (const p of [c, pkt(c, R, j)[0], pkt(c, R, j + 1)[0]]) wierz(p, o.map((w) => w * z), k, GLADKI, cz);
+    }
+    // Narzędzia dla opisu statku: bryły, materiały i barwy. los(): stałe ziarno, więc drobiazgi leżą zawsze w tych samych miejscach.
+    const B = { PANEL, WALEC, GLADKI, SZYBA, CIEPLE, BLEKIT, KRATA, RAMPA, SZARY: [0.385, 0.415, 0.435], JASNY: [0.45, 0.475, 0.485], CIEMNY: [0.2, 0.21, 0.22], OLIWKA: [0.46, 0.455, 0.345], RDZA: [0.4, 0.29, 0.2],
+      sciana, osiem, klin, pud, toczone, rura, wierz, los: () => (ziarno = (ziarno * 16807) % 2147483647) / 2147483647, ...barwy };
+    return { B, get ile() { return D.length / 12; }, get D() { return D; }, wez() { const a = new Float32Array(D); D = []; return a; } };
+  }
+  // Kawałki GLSL wspólne dla kadłubów i wnętrz. PANEL: płyty blachy z rowkami, nitami i przetarciami (uv w jednostkach modelu, fw: ile ich ma piksel).
+  const GLSL = {
+    SZUM: `float h1(vec2 p){ p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float szum(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1,0)), f.x), mix(h1(i + vec2(0,1)), h1(i + vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ return szum(p) * .55 + szum(p * 2.3 + 7.) * .3 + szum(p * 5.1 + 3.) * .15; }`,
+    PANEL: (lata) => `    float rz = floor(uv.y / 1.9), prz = h1(vec2(rz, 3.)) * 2., sz = 2.2 + h1(vec2(rz, 9.)) * 1.8, kol = floor((uv.x + prz) / sz); vec2 id = vec2(kol, rz), c = vec2(mod(uv.x + prz, sz), mod(uv.y, 1.9)), w = vec2(sz, 1.9); float r = h1(id + 5.);
+    if (r > .55) { float pol = w.x * (.35 + .3 * h1(id)); if (c.x < pol) w.x = pol; else { c.x -= pol; w.x -= pol; id.x += .5; } r = h1(id * 2. + 1.); }
+    vec2 b = min(c, w - c); float d = min(b.x, b.y), gr = max(.03, fw * .6), cienko = clamp(.045 / fw, .35, 1.), rowek = 1. - smoothstep(gr * .5, gr * 1.6, d), kraw = smoothstep(gr * 4.5, gr * 1.8, d) * (1. - rowek);
+    k *= .93 + .13 * h1(id + 11.); if (h1(id + 21.) > .9) k = mix(k, ${lata || 'vec3(.47, .46, .35)'}, .7); if (h1(id + 31.) > .93) k = mix(k, vec3(.32, .34, .36), .6);
+    float zn = smoothstep(.35, .75, fbm(uv * 1.7 + id)); k = mix(k, k * 1.28 + .03, kraw * (.1 + .5 * zn) * cienko); k *= 1. - .58 * rowek * cienko; blask = .2 * (1. - rowek);
+    vec2 nit = abs(fract(c / .4) - .5) * .4; if (fw < .06 && d < .16 && d > .07) k *= 1. - .25 * (1. - smoothstep(.02, .035, length(nit)));`,
+    KRATA: `if (m == 6) { vec2 g = abs(fract(uv * vec2(1.5, 2.2)) - .5); float kr = step(.4, max(g.x, g.y)); k = mix(vec3(.05, .07, .08) + vec3(.05, .2, .26) * step(.75, h1(floor(uv * vec2(1.5, 2.2)))), vec3(.36, .38, .39), kr); }`,
+    BRUD: (rdza, sadza) => `float b = fbm(uv * vec2(.9, .55) + 13.), zac = fbm(vec2(uv.x * 3.2, uv.y * .35) + 40.); k *= .82 + .36 * b; k = mix(k, vec3(.33, .2, .12), smoothstep(.6, .82, zac) * ${rdza || '.5'} * (1. - q.z * .6)); k = mix(k, vec3(.36, .31, .23), smoothstep(2.6, .2, v_p.z) * .38 * (m == 7 ? 0. : 1.)); ${sadza || ''}`,
+    CIEN: (rozm) => `for (int i = 0; i < 4; i++) c += texture(uMapa, vec3(sm.xy + (vec2(i & 1, i >> 1) - .5) * 1.4 / ${rozm}, sm.z - .0016 - .003 * (1. - ndl))); c *= .25;`,
+    SWIATLO: `vec3 slonce(vec3 k, vec3 n, float ndl, float c, float sp, float bl, float z){ vec3 niebo = mix(vec3(.30, .28, .25), vec3(.50, .55, .62), n.z * .5 + .5) * mix(.7, 1., smoothstep(1.2, 4., z)); return k * (niebo + vec3(1.16, 1.08, .96) * ndl * c * .92) + vec3(1., .96, .88) * sp * c * bl; }`,
+  };
+  const SW = jedn([-0.5, 0.2, 0.86]);                     // słońce z lewej u góry ekranu, jak na obrazach roślin
+  const PZ = 12 * Math.SQRT2 * Math.cos(Math.PI / 6), OKO = jedn([0.6124, 0.6124, 0.5]);
+  function program(gl, ws, fs, nazwy) {
+    const prog = gl.createProgram(), U = {}; for (const [t, s] of [[gl.VERTEX_SHADER, ws], [gl.FRAGMENT_SHADER, fs]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(prog, q); } gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    for (const n of nazwy) U[n] = gl.getUniformLocation(prog, n); return { prog, U };
+  }
+  function bufor(gl, d) { const vao = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12); } return { vao, b, ile: d.length / 12 }; }
+  // Mapa cienia i pusta tekstura, która stoi w jej miejscu podczas zapisu (inaczej czyta się to, co się pisze).
+  function mapaCienia(gl, w, h = w) {
+    const mapa = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, mapa); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
+    const pusta = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, pusta); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 1, 1); for (const [a, b] of [[gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
+    const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, mapa, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { mapa, pusta, fbo };
+  }
+  return { siatka, GLSL, SW, PZ, OKO, jedn, kros, program, bufor, mapaCienia };
+})();
+
 // Statki w pełnym 3D: siatka z kodu, WebGL 2, rzut taki jak iso() terenu. Ten sam model stoi na ziemi, leci i widać go w lornetce.
 // ZROB_STATEK3D(opis) to wspólny silnik: shader, cień, obraz z pamięci, kolizje kadłuba, droga dookoła do trapu i wysokość stopy na trapie.
 // Z niego powstają kurier wypraw (STATEK3D, niżej) i Sentinel Desantu (sentinel3d.js), więc oba statki wyglądają i działają tak samo.
@@ -13,40 +81,8 @@ globalThis.ZROB_STATEK3D = (opis) => {
   const G = opis.glsl || {}, f2 = (v) => Number(v).toFixed(2), SKRZ = opis.skrzydla || [0, 0];
 
   // ---------- Siatka ----------
-  const PANEL = 0, WALEC = 1, GLADKI = 2, SZYBA = 3, CIEPLE = 4, BLEKIT = 5, KRATA = 6, RAMPA = 7;
-  let D = [];
-  const odejm = (a, b) => a.map((v, i) => v - b[i]), kros = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], skal = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], jedn = (v) => { const d = Math.hypot(...v) || 1; return v.map((q) => q / d); };
-  const wierz = (p, n, k, mat, cz, w = 0) => D.push(...p, ...n, ...k, mat, cz, w);
-  function sciana(p, srodek, k, mat, cz, doSrodka = false) {      // czworokąt z normalną na zewnątrz bryły o podanym środku
-    let n = jedn(kros(odejm(p[1], p[0]), odejm(p[2], p[0]))); if (!skal(n, n)) n = jedn(kros(odejm(p[2], p[0]), odejm(p[3], p[0])));
-    const s = [0, 1, 2].map((i) => (p[0][i] + p[1][i] + p[2][i] + p[3][i]) / 4); if ((skal(n, odejm(s, srodek)) < 0) !== doSrodka) n = n.map((v) => -v); for (const i of [0, 1, 2, 0, 2, 3]) wierz(p[i], n, k, mat, cz);
-  }
-  function osiem(p, k = B.SZARY, mat = PANEL, cz = 0, o = {}) {      // p: 4 punkty dołu i 4 góry w tej samej kolejności
-    const s = [0, 1, 2].map((i) => p.reduce((a, v) => a + v[i], 0) / 8);
-    sciana([p[4], p[5], p[6], p[7]], s, o.gora || k, mat, cz); sciana([p[0], p[1], p[2], p[3]], s, k, mat, cz); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sciana([p[i], p[j], p[j + 4], p[i + 4]], s, k, mat, cz); }
-  }
-  const prost = ([f0, f1, s0, s1, z]) => [[f0, s0, z], [f1, s0, z], [f1, s1, z], [f0, s1, z]];
-  const klin = (a, b, ...r) => osiem([...prost(a), ...prost(b)], ...r), pud = (f0, f1, s0, s1, z0, z1, ...r) => klin([f0, f1, s0, s1, z0], [f0, f1, s0, s1, z1], ...r);
-  // Bryła obrotowa wzdłuż f: prof to [f, promień]; gładkie normalne z pochylenia profilu.
-  function toczone(s, z, prof, k = B.SZARY, mat = WALEC, n = 28, cz = 0) {
-    for (let i = 1; i < prof.length; i++) {
-      const [f0, r0] = prof[i - 1], [f1, r1] = prof[i], nf = -(r1 - r0), nr = f1 - f0, d = Math.hypot(nf, nr) || 1, kier = nr < 0 ? -1 : 1;
-      for (let j = 0; j < n; j++) { const q = [[f0, r0, j], [f1, r1, j], [f1, r1, j + 1], [f0, r0, j + 1]].map(([f, r, m]) => { const a = m / n * 2 * Math.PI; return [[f, s + Math.cos(a) * r, z + Math.sin(a) * r], [nf / d * kier, Math.cos(a) * nr / d * kier, Math.sin(a) * nr / d * kier], a * Math.max(r0, r1)]; }); for (const m of [0, 1, 2, 0, 2, 3]) wierz(q[m][0], q[m][1], k, mat, cz, q[m][2]); }
-    }
-  }
-  function rura(a, b, r, k = B.CIEMNY, cz = 0, n = 8, r2 = r) {
-    const o = jedn(odejm(b, a)), u = jedn(kros(o, Math.abs(o[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1])), v = kros(o, u), pkt = (c, R, j) => { const q = j / n * 2 * Math.PI, e = [0, 1, 2].map((i) => u[i] * Math.cos(q) + v[i] * Math.sin(q)); return [c.map((w, i) => w + e[i] * R), e]; };
-    for (let j = 0; j < n; j++) { const q = [pkt(a, r, j), pkt(b, r2, j), pkt(b, r2, j + 1), pkt(a, r, j + 1)]; for (const m of [0, 1, 2, 0, 2, 3]) wierz(q[m][0], q[m][1], k, GLADKI, cz); }
-    for (const [c, R, z] of [[a, r, -1], [b, r2, 1]]) for (let j = 0; j < n; j++) for (const p of [c, pkt(c, R, j)[0], pkt(c, R, j + 1)[0]]) wierz(p, o.map((w) => w * z), k, GLADKI, cz);
-  }
-  // Narzędzia dla opisu statku: bryły, materiały i barwy. los(): stałe ziarno, więc drobiazgi leżą zawsze w tych samych miejscach.
-  const B = { PANEL, WALEC, GLADKI, SZYBA, CIEPLE, BLEKIT, KRATA, RAMPA, SZARY: [0.385, 0.415, 0.435], JASNY: [0.45, 0.475, 0.485], CIEMNY: [0.2, 0.21, 0.22], OLIWKA: [0.46, 0.455, 0.345], RDZA: [0.4, 0.29, 0.2],
-    sciana, osiem, klin, pud, toczone, rura, los: null, ...opis.barwy };
-  function zbuduj() {
-    D = []; let ziarno = opis.ziarno || 7; B.los = () => (ziarno = (ziarno * 16807) % 2147483647) / 2147483647;
-    opis.zbuduj(B);
-    const a = new Float32Array(D); D = []; return a;
-  }
+  const { GLSL, SW, OKO, jedn, kros, program, bufor, mapaCienia } = BRYLY3D;
+  function zbuduj() { const s = BRYLY3D.siatka(opis.barwy, opis.ziarno || 7); opis.zbuduj(s.B); return s.wez(); }
 
   // ---------- WebGL ----------
   // Części (cz): 0 kadłub, 1 trap (zawias w f = TYL, z = PODLOGA), 2–5 golenie, 6 i 7 lewe i prawe skrzydło składane na zawiasie wzdłuż f.
@@ -65,9 +101,8 @@ void main(){ vec3 p = a_p, n = a_n; int cz = int(a_m.y + .5);
   const FS = `#version 300 es
 precision highp float; in vec3 v_p, v_n, v_k, v_w, v_s; flat in vec2 v_m; in float v_l; out vec4 o;
 uniform highp int uTryb; uniform vec3 uL, uOko, uBarwa; uniform float uProg, uMoc, uSwiatlo; uniform highp sampler2DShadow uMapa;
-float h1(vec2 p){ p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
-float szum(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1,0)), f.x), mix(h1(i + vec2(0,1)), h1(i + vec2(1,1)), f.x), f.y); }
-float fbm(vec2 p){ return szum(p) * .55 + szum(p * 2.3 + 7.) * .3 + szum(p * 5.1 + 3.) * .15; }
+${GLSL.SZUM}
+${GLSL.SWIATLO}
 void main(){
   if (uTryb == 1) { o = vec4(1.); return; } if (uTryb == 2) { o = vec4(0., 0., 0., 1.); return; }
   if (v_w.x + v_w.y < uProg) discard;
@@ -76,38 +111,27 @@ void main(){
   float fw = max(length(fwidth(uv)), .001);
   if (m == 5) { ${G.blekit || ''} o = vec4(k * 1.1, 1.); return; }
   if (m == 0 || m == 1) {
-    float rz = floor(uv.y / 1.9), prz = h1(vec2(rz, 3.)) * 2., sz = 2.2 + h1(vec2(rz, 9.)) * 1.8, kol = floor((uv.x + prz) / sz); vec2 id = vec2(kol, rz), c = vec2(mod(uv.x + prz, sz), mod(uv.y, 1.9)), w = vec2(sz, 1.9); float r = h1(id + 5.);
-    if (r > .55) { float pol = w.x * (.35 + .3 * h1(id)); if (c.x < pol) w.x = pol; else { c.x -= pol; w.x -= pol; id.x += .5; } r = h1(id * 2. + 1.); }
-    vec2 b = min(c, w - c); float d = min(b.x, b.y), gr = max(.03, fw * .6), cienko = clamp(.045 / fw, .35, 1.), rowek = 1. - smoothstep(gr * .5, gr * 1.6, d), kraw = smoothstep(gr * 4.5, gr * 1.8, d) * (1. - rowek);
-    k *= .93 + .13 * h1(id + 11.); if (h1(id + 21.) > .9) k = mix(k, ${G.lata || 'vec3(.47, .46, .35)'}, .7); if (h1(id + 31.) > .93) k = mix(k, vec3(.32, .34, .36), .6);
-    float zn = smoothstep(.35, .75, fbm(uv * 1.7 + id)); k = mix(k, k * 1.28 + .03, kraw * (.1 + .5 * zn) * cienko); k *= 1. - .58 * rowek * cienko; blask = .2 * (1. - rowek);
-    vec2 nit = abs(fract(c / .4) - .5) * .4; if (fw < .06 && d < .16 && d > .07) k *= 1. - .25 * (1. - smoothstep(.02, .035, length(nit)));
+${GLSL.PANEL(G.lata)}
   }
-  if (m == 6) { vec2 g = abs(fract(uv * vec2(1.5, 2.2)) - .5); float kr = step(.4, max(g.x, g.y)); k = mix(vec3(.05, .07, .08) + vec3(.05, .2, .26) * step(.75, h1(floor(uv * vec2(1.5, 2.2)))), vec3(.36, .38, .39), kr); }
+  ${GLSL.KRATA}
   if (m == 7) { float p = abs(fract(v_p.x * 2.4) - .5); k *= .72 + .4 * smoothstep(.05, .16, p); if (abs(v_p.y) > ${f2((opis.otwor || 1.65) - 0.3)}) k = mix(vec3(.72, .55, .18), vec3(.13), step(.5, fract((v_p.x + v_p.y * 2.) * 1.3))); }
   if (m != 3 && m != 4) {                                                     // brud: zacieki, rdza, sadza przy silniku i kurz od ziemi
-    float b = fbm(uv * vec2(.9, .55) + 13.), zac = fbm(vec2(uv.x * 3.2, uv.y * .35) + 40.); k *= .82 + .36 * b; k = mix(k, vec3(.33, .2, .12), smoothstep(.6, .82, zac) * ${G.rdza || '.5'} * (1. - q.z * .6)); k = mix(k, vec3(.36, .31, .23), smoothstep(2.6, .2, v_p.z) * .38 * (m == 7 ? 0. : 1.)); ${G.sadza || ''}
+    ${GLSL.BRUD(G.rdza, G.sadza)}
   }
-  vec3 sm = v_s * .5 + .5; float ndl = max(dot(n, uL), 0.), c = 0.; for (int i = 0; i < 4; i++) c += texture(uMapa, vec3(sm.xy + (vec2(i & 1, i >> 1) - .5) * 1.4 / 1024., sm.z - .0016 - .003 * (1. - ndl))); c *= .25;
+  vec3 sm = v_s * .5 + .5; float ndl = max(dot(n, uL), 0.), c = 0.; ${GLSL.CIEN('1024.')}
   vec3 pol = normalize(uL + uOko); float sp = pow(max(dot(n, pol), 0.), m == 3 ? 60. : 22.);
-  vec3 niebo = mix(vec3(.30, .28, .25), vec3(.50, .55, .62), n.z * .5 + .5) * mix(.7, 1., smoothstep(1.2, 4., v_p.z)), kol = k * (niebo + vec3(1.16, 1.08, .96) * ndl * c * .92) + vec3(1., .96, .88) * sp * c * (m == 3 ? .9 : blask);
+  vec3 kol = slonce(k, n, ndl, c, sp, m == 3 ? .9 : blask, v_p.z);
   if (m == 3) kol += vec3(.5, .3, .12) * (.35 + .5 * fbm(v_p.yz * 1.4 + v_p.x)) * uSwiatlo;
   if (m == 4) kol = k * (.5 + .75 * smoothstep(${f2(TYL - 0.4)}, ${f2(TYL + 5)}, v_p.x) + .25 * n.z) * uSwiatlo;
   if (m == 7 || (v_p.x < ${f2(TYL + 0.4)} && v_p.x > ${f2(TYL - 0.4)} && abs(v_p.y) < ${f2((opis.otwor || 1.65) + 0.65)})) kol += k * vec3(1., .66, .34) * .34 * uSwiatlo * smoothstep(5., .5, m == 7 ? v_p.x : 0.);
   o = vec4(pow(kol, vec3(.92)) * uBarwa, 1.); }`;
   let gl = null, cv = null, prog, U = {}, ile = 0, mapa = null, fbo = null, stanGL = 0, mapaKl = '', vao, mapaPr;      // stanGL: 0 nie próbowano, 1 działa, -1 brak
-  const SW = jedn([-0.5, 0.2, 0.86]);                     // słońce z lewej u góry ekranu, jak na obrazach roślin
   function start() {
     if (stanGL) return stanGL > 0; stanGL = -1;
     try {
       cv = document.createElement('canvas'); gl = cv.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true }); if (!gl) return false;
-      prog = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, WS], [gl.FRAGMENT_SHADER, FS]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(q)); gl.attachShader(prog, q); } gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-      for (const n of ['uR', 'uV', 'uS', 'uK', 'uNogi', 'uTrap', 'uCien', 'uTryb', 'uL', 'uOko', 'uProg', 'uMoc', 'uSwiatlo', 'uMapa', 'uBarwa', 'uSkrz']) U[n] = gl.getUniformLocation(prog, n);
-      const d = zbuduj(); ile = d.length / 12; vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12); }
-      mapa = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, mapa); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 1024, 1024); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
-      // Cień własny wymaga, żeby mapa nie była podpięta do czytania podczas jej zapisu: wtedy w jej miejscu jest mała pusta tekstura.
-      mapaPr = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, mapaPr); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 1, 1); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, mapa, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      ({ prog, U } = program(gl, WS, FS, ['uR', 'uV', 'uS', 'uK', 'uNogi', 'uTrap', 'uCien', 'uTryb', 'uL', 'uOko', 'uProg', 'uMoc', 'uSwiatlo', 'uMapa', 'uBarwa', 'uSkrz']));
+      ({ vao, ile } = bufor(gl, zbuduj())); ({ mapa, pusta: mapaPr, fbo } = mapaCienia(gl, 1024));
       gl.enable(gl.DEPTH_TEST); cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); stanGL = -1; }); cv.addEventListener('webglcontextrestored', () => { stanGL = 0; mapaKl = ''; postoj = null; bok.clear(); }); stanGL = 1;
     } catch (e) { console.warn('Statek 3D niedostępny, zostaje obraz.', e); stanGL = -1; }
     return stanGL > 0;
@@ -118,7 +142,7 @@ void main(){
     const kol = (f, b, z) => { const b1 = b * cp + z * sp, z1 = -b * sp + z * cp, f2 = f * cd - z1 * sd, z2 = f * sd + z1 * cd; return [f2 * c - b1 * s, f2 * s + b1 * c, z2]; }; return [...kol(1, 0, 0), ...kol(0, 1, 0), ...kol(0, 0, 1)];
   }
   const razy = (m, x, y, z) => [m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z];
-  const SKOS = [12, 6, 0.6124, -12, 6, 0.6124, 0, -PZ, 0.5], OKO = jedn([0.6124, 0.6124, 0.5]);      // rzut terenu: ekran x, ekran y (w dół), bliskość kamery
+  const SKOS = [12, 6, 0.6124, -12, 6, 0.6124, 0, -PZ, 0.5];      // rzut terenu: ekran x, ekran y (w dół), bliskość kamery
   function ramka(R, V, sk, dol = 0) {                      // prostokąt ekranu zajęty przez statek, w px sceny względem punktu postoju
     let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const f of BRYLA.slice(0, 2)) for (const s of BRYLA.slice(2, 4)) for (const z of BRYLA.slice(4)) { const [x, y] = razy(V, ...razy(R, f, s, z)); a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); } return [a * sk - 3, b * sk - 3, c * sk + 3, d * sk + 3 + dol];
   }

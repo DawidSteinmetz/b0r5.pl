@@ -8,7 +8,10 @@ import '../rdzen/postacie.js';
 import '../../assets/postacie/spis.js';
 import '../rdzen/misje/osoby3d.js';      // ludzie z modeli 3D wypraw i Desantu (płynny model z kreatora), gdy jest WebGL 2
 import '../rdzen/gra/scena.js';        // globalThis.GRA_SCENA
+import '../rdzen/misje/statek3d.js';     // globalThis.BRYLY3D: rdzeń brył Sentinela i statku wypraw
+import '../rdzen/misje/wnetrze3d.js';    // globalThis.WNETRZE3D: ściany, podłogi i meble na tym rdzeniu
 import { strojCywila } from '../rdzen/cywile.js';
+const WN = globalThis.WNETRZE3D;
 const GS = globalThis.GRA_SCENA;      // js/rdzen/gra/scena.js: wspólne napisy, pierścienie, trasa, ziarno i mgła
 POSTACIE.ustawAdres(new URL('../../assets/postacie/', import.meta.url).href);
 const P = 100, GLEB = 110, KOR = 44, WINDA = 44;      // 10 j = 1 m: lokal 10 × 11 m na segment, korytarz 4,4 m (te same liczby w api/sledztwa.php)
@@ -648,98 +651,134 @@ function paletaKontaktu(k) {
   return pal;
 }
 
-// ---------- motywy lokali: podłoga, neon, meble ----------
+// ---------- motywy lokali: podłoga, neon, układ mebli ----------
+// klucz: podłoga, okładzina ścian i lampy w wnetrze3d.js; uklad: zestaw mebli; podloga, wzor, wzorKol: rysunek 2D bez WebGL 2.
+const T = (klucz, uklad, neon, podloga, wzor, wzorKol, reszta = {}) => ({ klucz, uklad, neon, podloga, wzor, wzorKol, ...reszta });
+const NEON = '#6fe6f4';
+const BIURO = T('biuro', 'biuro', '#7ab8ff', '#20272b', 'plytki', '#262e33');
 const MOTYWY = [
-  [/kasyn|sala gier|loża/i, { podloga: '#3a1520', wzor: 'romb', wzorKol: '#4c1d2c', neon: '#ff4fa0', meble: 'kasyno' }],
-  [/kasa\b|^kasa/i, { podloga: '#2a2d30', wzor: 'plytki', wzorKol: '#33373b', neon: GS.KOL.zloty, meble: 'kasa' }],
-  [/bar|kantyn/i, { podloga: '#2e2118', wzor: 'deski', wzorKol: '#382a1e', neon: '#6fe6f4', meble: 'bar' }],
-  [/biuro|gabinet|archiwum|recepcj|kontrola|zarząd/i, { podloga: '#20272b', wzor: 'plytki', wzorKol: '#262e33', neon: '#7ab8ff', meble: 'biuro' }],
-  [/pokój|apartament|mieszkan|prywatn/i, { podloga: '#27222e', wzor: 'dywan', wzorKol: '#30293a', neon: '#c89aff', meble: 'pokoj' }],
-  [/magazyn|hala|schowek|zaplecze|pralnia|składow|brama/i, { podloga: '#23241f', wzor: 'beton', wzorKol: '#2b2c26', neon: '#d8d070', meble: 'magazyn' }],
-  [/warsztat|hangar|rozdzielni|serwerowni|techniczn|szyb|wieża|płyta/i, { podloga: '#1c2321', wzor: 'krata', wzorKol: '#263030', neon: '#6fe07a', meble: 'technika' }],
-  [/sklep|stragan|targ|sprzedaż/i, { podloga: '#2a2620', wzor: 'plytki', wzorKol: '#322d26', neon: GS.KOL.zloty, meble: 'sklep' }],
-  [/toalet/i, { podloga: '#283033', wzor: 'drobne', wzorKol: '#2f383b', neon: '#9adfff', meble: 'toalety' }],
-  [/hol|poczekal|terminal|odpraw/i, { podloga: '#22282c', wzor: 'plytki', wzorKol: '#2a3136', neon: '#6fe6f4', meble: 'hol' }],
+  [/toalet/i, T('toalety', 'toalety', '#9adfff', '#283033', 'drobne', '#2f383b')],
+  [/kasyn|sala gier|vip/i, T('kasyno', 'kasyno', '#ff4fa0', '#3a1520', 'romb', '#4c1d2c')],
+  [/^kasa\b/i, T('kasa', 'kasa', GS.KOL.zloty, '#2a2d30', 'plytki', '#33373b')],
+  [/loża|sala prywatna/i, T('bar', 'loza', '#ff8a5c', '#2e2118', 'deski', '#382a1e', { lokal: true })],
+  [/pokój|apartament|mieszkan|prywatn/i, T('pokoj', 'pokoj', '#c89aff', '#27222e', 'dywan', '#30293a', { drewno: true })],
+  [/ochron/i, T('biuro', 'ochrona', '#ff9a6a', '#20272b', 'plytki', '#262e33')],
+  [/trunk/i, T('magazyn', 'trunki', '#ffb45c', '#23241f', 'beton', '#2b2c26')],
+  [/\bbar\b|kantyn/i, T('bar', 'bar', NEON, '#2e2118', 'deski', '#382a1e', { lokal: true })],
+  [/serwerowni|slicer/i, T('serwer', 'serwer', '#5cc8ff', '#1c2321', 'plytki', '#263030')],
+  [/archiwum/i, T('archiwum', 'archiwum', '#7ab8ff', '#20272b', 'plytki', '#262e33')],
+  [/gabinet|zarząd|dyrektor|właściciel|kierownik/i, T('gabinet', 'gabinet', '#ffc27a', '#2a2018', 'deski', '#33271d', { drewno: true })],
+  [/biuro/i, BIURO],
+  [/wieża/i, T('wieza', 'wieza', '#6fe6f4', '#1c2321', 'plytki', '#263030')],
+  [/płyta|lądowisk/i, T('ladowisko', 'ladowisko', '#9ad8ff', '#1f2528', 'beton', '#2a3236')],
+  [/odpraw|kontrola/i, T('odprawa', 'odprawa', NEON, '#22282c', 'plytki', '#2a3136')],
+  [/hangar/i, T('hangar', 'hangar', '#d8d070', '#1f2528', 'beton', '#2a3236')],
+  [/warsztat/i, T('warsztat', 'warsztat', '#ffb45c', '#23241f', 'beton', '#2b2c26')],
+  [/pralni/i, T('pralnia', 'pralnia', '#9adfff', '#283033', 'drobne', '#2f383b')],
+  [/brama/i, T('magazyn', 'brama', '#d8d070', '#23241f', 'beton', '#2b2c26')],
+  [/rozdzielni|szyb|techniczn/i, T('technika', 'technika', '#6fe07a', '#1c2321', 'krata', '#263030')],
+  [/magazyn|hala|schowek|zaplecze|składow/i, T('magazyn', 'magazyn', '#d8d070', '#23241f', 'beton', '#2b2c26')],
+  [/stragan|targ/i, T('targ', 'targ', '#ffb45c', '#2a2620', 'beton', '#322d26')],
+  [/sklep|sprzedaż|lokal|lombard/i, T('sklep', 'sklep', GS.KOL.zloty, '#2a2620', 'plytki', '#322d26', { sklep: true })],
+  [/recepcj|hotel/i, T('hol', 'recepcja', NEON, '#22282c', 'plytki', '#2a3136')],
+  [/poczekal/i, T('hol', 'poczekalnia', '#7fd8c8', '#22282c', 'plytki', '#2a3136')],
+  [/hol|terminal/i, T('hol', 'hol', NEON, '#22282c', 'plytki', '#2a3136')],
 ];
-const MOTYW_DOMYSLNY = { podloga: '#22272a', wzor: 'plytki', wzorKol: '#292f33', neon: '#6fe6f4', meble: 'inne' };
-const motyw = (rodzaj) => (MOTYWY.find(([re]) => re.test(rodzaj || '')) || [null, MOTYW_DOMYSLNY])[1];
+const MOTYW_DOMYSLNY = T('inne', 'magazyn', NEON, '#22272a', 'plytki', '#292f33');
+const motyw = (p) => (/^lokal$/i.test(p.rodzaj || '') && p.rodzaj_kod === 'biuro' ? BIURO : (MOTYWY.find(([re]) => re.test(p.rodzaj || '')) || [null, MOTYW_DOMYSLNY])[1]);
 
-// Meble pokoju: [{x, y, w, d, h, gora, front, typ}] w jednostkach planu; nie zastawiają drzwi.
+// Meble pokoju: [{typ, x, y, w, d, h, kat, …}] w jednostkach planu; nie zastawiają drzwi ani terminala.
+// kat: 0 przodem ku kamerze, 2 tyłem do niej (przy bliższej ścianie), 1 przodem w prawo w dół (przy lewej ścianie). k: stała głębia (rzeczy płaskie).
+// Wysokie rzeczy stoją przy dalszej ścianie. W dolnych lokalach to ściana korytarza, więc są niższe i nie zasłaniają przejścia.
 function meblePokoju(p) {
-  const wl = (p.szer || 1) * P, y0 = yPokoju(p.strona), m = motyw(p.rodzaj), r = los(hash(`${p.nr}|${p.rodzaj}`));
-  const dx = p.x + wl / 2, dy = yDrzwi(p.strona);
-  const lista = [];
-  const wolne = (x, y, w, d) => x > p.x + 4 && x + w < p.x + wl - 4 && y > y0 + 4 && y + d < y0 + GLEB - 4
-    && !(x < dx + 14 && x + w > dx - 14 && Math.min(Math.abs(y - dy), Math.abs(y + d - dy)) < 20)
-    && !lista.some((o) => x < o.x + o.w + 4 && x + w + 4 > o.x && y < o.y + o.d + 4 && y + d + 4 > o.y);
-  const dodaj = (o) => { if (wolne(o.x, o.y, o.w, o.d)) { lista.push(o); return true; } return false; };
-  const przyTylnej = p.strona === 'gora' ? y0 + 6 : y0 + GLEB - 6;   // ściana naprzeciw drzwi
-  const n = Math.max(1, Math.round(wl / 45));      // ile kompletów mebli: według szerokości lokalu
-  switch (m.meble) {
+  const wl = (p.szer || 1) * P, y0 = yPokoju(p.strona), m = motyw(p), ziarno = hash(`${p.nr}|${p.rodzaj}`), r = los(ziarno), gora = p.strona === 'gora';
+  const dx = p.x + wl / 2, dy = yDrzwi(p.strona), y1 = y0 + GLEB, lista = [];
+  const wolne = (x, y, w, d, odst = 3) => x > p.x + 1.9 && x + w < p.x + wl - 1.9 && y > y0 + 1.4 && y + d < y1 - 1.9
+    && !(x < dx + 14 && x + w > dx - 14 && Math.min(Math.abs(y - dy), Math.abs(y + d - dy)) < 26)
+    && !(x < dx + 9 && x + w > dx - 9 && (gora ? y + d > y0 + 46 : y < y0 + 64))      // od drzwi do środka lokalu, gdzie staje droid
+    && !(p.terminal && x + w > p.x + wl - 19 && y < y0 + 30)
+    && !lista.some((o) => !o.plaski && x < o.x + o.w + odst && x + w + odst > o.x && y < o.y + o.d + odst && y + d + odst > o.y);
+  const dodaj = (o, odst) => { if (!wolne(o.x, o.y, o.w, o.d, odst)) return false; lista.push({ kat: 0, ...o }); return true; };
+  const niz = (h) => (gora ? h : Math.min(h, 13)), plaski = (typ, x, y, w, d, o = {}) => lista.push({ typ, x, y, w, d, h: 0.2, plaski: true, k: -600, kat: 0, ...o });
+  const tyl = (typ, u, w, d, h, o = {}) => dodaj({ typ, x: p.x + u, y: y0 + (gora ? 1.6 : 2.4), w, d, h: niz(h), ...o }, 0.4);                  // przy dalszej ścianie, przodem do nas
+  const rzad = (typ, w, d, h, od = 3, dO = wl - 3, krok = w + 1, o = {}) => { for (let u = od; u + w <= dO; u += krok) tyl(typ, u, w, d, h, o); };
+  const bok = (typ, v, dl, gl, h, o = {}) => dodaj({ typ, x: p.x + 2.2, y: y0 + v, w: gl, d: dl, h: gora && p.x === 0 ? h : Math.min(h, 13), kat: 1, ...o }, 0.4);      // przy lewej ścianie
+  const przod = (typ, u, w, d, h, o = {}) => dodaj({ typ, x: p.x + u, y: y1 - 2.4 - d, w, d, h: Math.min(h, 11), kat: 2, ...o }, 0.4);            // przy bliższej ścianie, tyłem
+  const sr = (typ, u, v, w, d, h, o = {}) => dodaj({ typ, x: p.x + u, y: y0 + v, w, d, h, ...o });
+  const losowo = (typ, ile, w, d, h, o = {}) => { for (let i = 0, j = 0; i < ile && j < ile * 7; j++) { const W = typeof w === 'function' ? w() : w, H = typeof h === 'function' ? h() : h; if (dodaj({ typ, x: p.x + 4 + r() * (wl - 8 - W), y: y0 + (o.v0 || 6) + r() * ((o.v1 || GLEB - 6) - (o.v0 || 6) - d), w: W, d, h: H, ...o.o }, o.odst)) i++; } };
+  const n = Math.max(1, Math.round(wl / P)), co = (fn) => { for (let i = 0; i < n; i++) fn(i * P, i); };       // fn dla każdego segmentu 10 m
+  const skrz = () => 9 + r() * 4, wys = () => (r() > 0.55 ? 15 : 8);
+  switch (m.uklad) {
     case 'kasyno': {
       // Sala gier: skośne narożniki przy tylnej ścianie, łuk automatów wokół okrągłego podestu z ruletką, kolumny, stoły sabaka, bar z boku.
-      const tylna = p.strona === 'gora' ? y0 : y0 + GLEB, wglab = p.strona === 'gora' ? 1 : -1, cx = p.x + wl / 2, cy = y0 + GLEB / 2;
-      const L = Math.min(26, wl * 0.18);
-      lista.push({ typ: 'skos', x: p.x, y: Math.min(tylna, tylna + wglab * L), w: L, d: L, h: TYL_H, rog: [p.x, tylna], a: [p.x + L, tylna], b: [p.x, tylna + wglab * L], k: -1e3 });
-      lista.push({ typ: 'skos', x: p.x + wl - L, y: Math.min(tylna, tylna + wglab * L), w: L, d: L, h: TYL_H, rog: [p.x + wl, tylna], a: [p.x + wl - L, tylna], b: [p.x + wl, tylna + wglab * L], k: -1e3 });
+      const tylna = gora ? y0 : y1, wglab = gora ? 1 : -1, cx = p.x + (wl > 150 ? wl * 0.27 : 25), cy = y0 + GLEB / 2, L = Math.min(26, wl * 0.18);
+      if (gora) for (const [a, s] of [[p.x, 1], [p.x + wl, -1]]) if (s > 0 || !p.terminal) lista.push({ typ: 'skos', x: Math.min(a, a + s * L), y: y0, w: L, d: L, h: TYL_H - 5, rog: [a, tylna], a: [a + s * L, tylna], b: [a, tylna + L], k: -1e3, kat: 0 });
       const R = Math.min(GLEB * 0.2, wl * 0.16);
-      lista.push({ typ: 'podest', x: cx - R, y: cy - R, w: 2 * R, d: 2 * R, h: 1.5, r: R, k: -500 });
-      lista.push({ typ: 'ruletka', x: cx - 7, y: cy - 7, w: 14, d: 14, h: 8, r: 7, podest: 1.5 });
-      // Łuk automatów za podestem, frontem do środka sali.
+      lista.push({ typ: 'podest', x: cx - R, y: cy - R, w: 2 * R, d: 2 * R, h: 1.5, r: R, k: -500, kat: 0 }, { typ: 'ruletka', x: cx - 7, y: cy - 7, w: 14, d: 14, h: 8, r: 7, podest: 1.5, kat: 0 });
       const RA = Math.min(GLEB * 0.38, wl * 0.4), ile = Math.max(5, Math.floor(RA * Math.PI * 0.8 / 13));
-      for (let i = 0; i < ile; i++) {
-        const fi = Math.PI * (0.12 + 0.76 * i / (ile - 1)), ax = cx + Math.cos(fi) * RA * 1.25, ay = cy - wglab * Math.sin(fi) * RA;
-        dodaj({ typ: 'automat', x: ax - 4.5, y: ay - 4.5, w: 9, d: 9, h: 16 });
-      }
+      for (let i = 0; i < ile; i++) { const fi = Math.PI * (0.12 + 0.76 * i / (ile - 1)); dodaj({ typ: 'automat', x: cx + Math.cos(fi) * RA * 1.25 - 4.5, y: cy - wglab * Math.sin(fi) * RA - 4.5, w: 9, d: 7, h: 16, kat: gora ? 0 : 2 }); }
       for (const [fx, fy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) dodaj({ typ: 'kolumna', x: cx + fx * (R + 16) - 3, y: cy + fy * (R + 10) - 3, w: 6, d: 6, h: TYL_H + 6, r: 3 });
-      const stoly = Math.max(2, Math.floor(wl / 40));
-      for (let i = 0; i < stoly * 3; i++) dodaj({ typ: 'sabacc', x: p.x + 16 + r() * (wl - 50), y: y0 + 14 + r() * (GLEB - 40), w: 22, d: 13, h: 6 });
-      dodaj({ typ: 'lada', x: p.x + wl - 44, y: p.strona === 'gora' ? y0 + GLEB - 34 : y0 + 26, w: 30, d: 6, h: 9 });
-      for (const kx of [p.x + 6, p.x + wl - 14]) dodaj({ typ: 'roslina', x: kx, y: cy - 4, w: 8, d: 8, h: 14 });
+      losowo('sabacc', Math.max(2, Math.floor(wl / 40)), 22, 13, 6, { v0: 14, v1: GLEB - 14, odst: 10 });
+      dodaj({ typ: 'lada', x: p.x + wl - 44, y: gora ? y0 + GLEB - 34 : y0 + 26, w: 30, d: 6, h: 9 });
+      for (const kx of [p.x + 4, p.x + wl - 13]) dodaj({ typ: 'roslina', x: kx, y: cy - 4, w: 8, d: 8, h: 14 });
       break;
     }
     case 'kasa':
-      dodaj({ typ: 'lada', x: p.x + 8, y: przyTylnej - (p.strona === 'gora' ? 0 : 6) + (p.strona === 'gora' ? 10 : -10), w: wl - 16, d: 6, h: 9, szklo: true });
-      dodaj({ typ: 'sejf', x: p.x + wl - 18, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 14, w: 12, d: 10, h: 18 });
+      dodaj({ typ: 'lada', x: p.x + 4, y: gora ? y0 + 34 : y0 + 68, w: wl - 8, d: 6, h: 9, szklo: true, kat: gora ? 0 : 2 });
+      if (gora) { tyl('sejf', 6, 16, 11, 20); rzad('regal_akta', 14, 6, 20, 26, wl - 20); } else { przod('sejf', 8, 15, 11, 11); przod('szafa', wl - 34, 24, 7, 11); }
       break;
     case 'bar':
-      dodaj({ typ: 'lada', x: p.x + 8, y: p.strona === 'gora' ? y0 + 12 : y0 + GLEB - 18, w: wl - 16, d: 6, h: 9 });
-      for (let i = 0; i < n * 3; i++) dodaj({ typ: 'stolik', x: p.x + 8 + r() * (wl - 22), y: y0 + 26 + r() * 22, w: 9, d: 9, h: 6 });
-      break;
+      if (gora) { rzad('barek', 22, 5, 21, 6, wl - 20, 24); dodaj({ typ: 'lada', x: p.x + 8, y: y0 + 17, w: wl - 34, d: 7, h: 10 }); } else { przod('barek', wl / 2 - 40, 36, 5, 11); przod('barek', wl / 2 + 4, 36, 5, 11); dodaj({ typ: 'lada', x: p.x + 10, y: y1 - 25, w: wl - 22, d: 7, h: 10, kat: 2 }); }
+      losowo('stolik', n * 4, 10, 10, 7, gora ? { v0: 38, v1: GLEB - 8, odst: 12 } : { v0: 10, v1: GLEB - 40, odst: 12 });
+      if (n > 1) losowo('sabacc', n - 1, 22, 13, 6, gora ? { v0: 40, v1: GLEB - 10, odst: 11 } : { v0: 12, v1: GLEB - 44, odst: 11 }); bok('sofa', gora ? 52 : 14, 26, 9, 8); break;
+    case 'loza':
+      plaski('dywan', p.x + wl / 2 - 26, y0 + (gora ? 30 : 34), 52, 40); tyl('barek', wl - 48, 24, 5, 21); tyl('sofa', 8, 34, 10, 9); bok('sofa', 34, 34, 10, 9); sr('sabacc', wl / 2 + 14, gora ? 54 : 48, 22, 13, 6); sr('stolik', 20, 22, 10, 10, 6); sr('roslina', wl - 14, 60, 9, 9, 15); sr('stolik', wl - 30, gora ? 38 : 82, 10, 10, 6); break;
     case 'biuro':
-      for (let i = 0; i < n * 2; i++) dodaj({ typ: 'biurko', x: p.x + 8 + i * 28 + r() * 4, y: y0 + 18 + r() * 18, w: 18, d: 9, h: 7 });
-      dodaj({ typ: 'szafa', x: p.x + 6, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 12, w: 14, d: 7, h: 20 });
-      dodaj({ typ: 'roslina', x: p.x + wl - 12, y: p.strona === 'gora' ? y0 + 5 : y0 + GLEB - 12, w: 6, d: 6, h: 10 });
-      break;
-    case 'pokoj':
-      dodaj({ typ: 'lozko', x: p.x + 8, y: p.strona === 'gora' ? y0 + 6 : y0 + GLEB - 30, w: 20, d: 24, h: 5 });
-      dodaj({ typ: 'stolik', x: p.x + wl - 22, y: y0 + 28, w: 10, d: 8, h: 6 });
-      dodaj({ typ: 'szafa', x: p.x + wl - 18, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 11, w: 12, d: 6, h: 18 });
-      break;
-    case 'magazyn':
-      for (let i = 0; i < n * 7; i++) dodaj({ typ: 'skrzynia', x: p.x + 6 + r() * (wl - 18), y: y0 + 6 + r() * (GLEB - 18), w: 9 + r() * 5, d: 9, h: 8 + Math.floor(r() * 2) * 8 });
-      break;
-    case 'technika':
-      for (let i = 0; i < n * 3; i++) dodaj({ typ: 'szafa_tech', x: p.x + 6 + i * 18, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 11, w: 13, d: 7, h: 20 });
-      for (let i = 0; i < n * 2; i++) dodaj({ typ: 'skrzynia', x: p.x + 8 + r() * (wl - 20), y: y0 + 26 + r() * 18, w: 10, d: 8, h: 7 });
-      break;
-    case 'sklep':
-      for (let i = 0; i < n * 2; i++) dodaj({ typ: 'polka', x: p.x + 8 + i * 26, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 10, w: 20, d: 6, h: 16 });
-      dodaj({ typ: 'lada', x: p.x + 10, y: y0 + 30, w: 22, d: 6, h: 9 });
-      break;
-    case 'toalety':
-      for (let i = 0; i < n * 3; i++) dodaj({ typ: 'kabina', x: p.x + 6 + i * 16, y: p.strona === 'gora' ? y0 + 4 : y0 + GLEB - 16, w: 13, d: 12, h: 14 });
-      break;
+      co((u) => { for (const [a, v] of [[10, 30], [63, 30], [10, 62], [63, 62]]) sr('biurko', u + a + r() * 6, v + r() * 4, 20, 10, 7.4); }); rzad('regal_akta', 13, 6, 20, 4, wl * 0.42); tyl('szafa', wl * 0.5, 18, 7, 20); tyl('roslina', wl - 32, 9, 9, 14); przod('szafa', 4, 24, 7, 10); przod('roslina', wl - 14, 9, 9, 11); break;
+    case 'archiwum':
+      rzad('regal_akta', 15, 6, 22, 4, wl - 20, 15.4); for (const v of [32, 52, 72]) for (const [a, b] of [[8, wl / 2 - 8], [wl / 2 + 8, wl - 6]]) for (let u = a; u + 15 <= b; u += 15.4) dodaj({ typ: 'regal_akta', x: p.x + u, y: y0 + v, w: 15, d: 6, h: 13 }, 0.3); sr('biurko', 8, 90, 20, 10, 7.4); sr('stolik', wl - 26, 90, 11, 11, 7); break;
+    case 'gabinet':
+      plaski('dywan', p.x + wl / 2 - 24, y0 + (gora ? 20 : 62), 48, 36); sr('biurko', wl / 2 - 13, gora ? 28 : 74, 26, 12, 7.6); rzad('regal_akta', 15, 6, 21, 4, wl * 0.36); tyl('szafa', wl * 0.62, 18, 7, 19); tyl('roslina', wl - 32, 9, 9, 15); bok('sofa', 44, 30, 10, 8.5); sr('stolik', 19, 52, 10, 10, 5); sr('fotel', wl - 24, 68, 12, 11, 8); if (n > 1) { sr('stolik', wl - 52, 60, 26, 13, 7); sr('stolik', wl - 58, 26, 11, 11, 6); } przod('barek', wl - 30, 22, 5, 10); przod('roslina', 4, 9, 9, 11); break;
+    case 'ochrona':
+      rzad('konsola', 26, 11, 12, 6, wl - 20, 27); rzad('szafa', 12, 7, 20, wl - 40, wl - 19, 13); sr('biurko', 14, 48, 20, 10, 7.4); sr('biurko', wl - 40, 48, 20, 10, 7.4); bok('szafa', 40, 24, 7, 18); przod('lawka', 8, 24, 6, 5); przod('szafa', wl - 28, 22, 7, 10); break;
+    case 'recepcja':
+      dodaj({ typ: 'lada', x: p.x + wl / 2 - 24, y: gora ? y0 + 24 : y1 - 36, w: 48, d: 8, h: 10, kat: gora ? 0 : 2, biurowa: true }); if (gora) rzad('regal_akta', 14, 6, 19, wl / 2 - 22, wl / 2 + 22); co((u, i) => { sr('lawka', u + 8, gora ? 70 : 34, 24, 6, 5); sr('lawka', u + 66, gora ? 70 : 34, 24, 6, 5); if (i % 2 === 0) tyl('napoje', u + 6, 11, 8, 19); }); plaski('dywan', p.x + wl / 2 - 20, y0 + (gora ? 44 : 30), 40, 26); for (const u of [4, wl - 13]) przod('roslina', u, 9, 9, 13); bok('sofa', 36, 26, 9, 8); break;
+    case 'poczekalnia':
+      co((u) => { for (const v of [28, 50, 72]) for (const a of [12, 60]) sr('lawka', u + a, v, 26, 6, 5); tyl('napoje', u + 8, 11, 8, 19); }); tyl('regal_akta', wl - 42, 14, 5, 14); przod('roslina', 4, 9, 9, 12); przod('roslina', wl - 14, 9, 9, 12); break;
     case 'hol':
-      for (let i = 0; i < n * 2; i++) dodaj({ typ: 'lawka', x: p.x + 8 + i * 26 + r() * 4, y: y0 + 22 + r() * 16, w: 20, d: 5, h: 4 });
-      dodaj({ typ: 'roslina', x: p.x + 6, y: p.strona === 'gora' ? y0 + 5 : y0 + GLEB - 12, w: 6, d: 6, h: 10 });
+      co((u, i) => { sr('lawka', u + 10, 34, 24, 6, 5); sr('lawka', u + 62, 34, 24, 6, 5); tyl('roslina', u + 40, 9, 9, 14); if (i === 0) tyl('szafa', u + 6, 30, 6, 13); else tyl('napoje', u + 10, 11, 8, 19); }); plaski('dywan', p.x + wl / 2 - 16, y0 + 24, 32, 62); przod('roslina', 4, 9, 9, 12); przod('lawka', wl - 30, 24, 6, 5); break;
+    case 'pokoj': {
+      plaski('dywan', p.x + 5, y0 + 46, 35, 30); tyl('szafka', 4, 7, 7, 6); tyl('lozko', 13, n > 1 ? 24 : 18, 28, 5.5); tyl('szafka', n > 1 ? 39 : 33, 7, 7, 6); tyl('szafa', n > 1 ? 52 : 44, 18, 7, 20); sr('sofa', 9, 80, 26, 10, 8, { kat: 2 }); sr('stolik', 16, 58, 13, 10, 5);
+      const k0 = n > 1 ? (gora ? 104 : 118) : 65; tyl('lodowka', k0, 8, 8, 18); tyl('kuchnia', k0 + 9, Math.min(34, wl - k0 - 30), 8, 9); tyl('kuchnia', k0 + 9, 7, 8, 9); sr('stolik', wl - 34, 44, 11, 11, 7); if (n > 1) { plaski('dywan', p.x + wl - 74, y0 + 50, 54, 34); sr('stolik', wl - 60, 60, 26, 14, 7); sr('sofa', 78, 36, 24, 10, 8); sr('szafa', 72, 78, 18, 7, 11); przod('barek', 100, 24, 5, 10); } przod('roslina', wl - 13, 8, 8, 12); przod('szafka', 5, 8, 7, 6); break;
+    }
+    case 'brama':
+      co((u, i) => { plaski('linia', p.x + u + 4, y0 + GLEB / 2 - 24, 92, 1.4); plaski('linia', p.x + u + 4, y0 + GLEB / 2 + 24, 92, 1.4); if (i % 2 === 0) { tyl('kontener', u + 6, 32, 15, 15); tyl('kontener', u + 42, 32, 15, 15); } else { sr('wozek', u + 14, 46, 24, 13, 9); sr('paleta', u + 50, 26, 14, 14, 11); } przod('paleta', u + 8, 14, 12, 9); przod('skrzynia', u + 74, 12, 9, 8); }); sr('tasma', 12, 52, 38, 10, 7); for (const u of [6, wl - 11]) sr('slupek', u, 84, 5, 5, 10); losowo('beczki', n, 12, 11, 8); break;
+    case 'magazyn':
+      if (wl > 150) { rzad('regal', 32, 9, 22, 4, wl - 20, 34); for (const v of gora ? [44, 74] : [40, 72]) for (let u = 8; u + 30 < wl - 6; u += 38) if (r() > 0.3) sr(r() > 0.72 ? 'kontener' : 'regal', u, v, 30, r() > 0.5 ? 10 : 11, 12.5); sr('wozek', wl / 2 + 20, 60, 22, 12, 9); losowo('paleta', n * 2, 14, 13, 10); losowo('skrzynia', n * 2, skrz, 9, wys); losowo('beczki', n, 12, 11, 8); }
+      else { rzad('regal', 26, 8, 21, 4, wl - 20, 27); bok('regal', 30, 28, 8, 13); losowo('paleta', 2, 14, 13, 10, { v0: 34 }); losowo('skrzynia', 4, skrz, 9, wys, { v0: 30 }); losowo('beczki', 1, 12, 11, 8, { v0: 34 }); }
       break;
-    default:
-      for (let i = 0; i < n * 2; i++) dodaj({ typ: 'skrzynia', x: p.x + 8 + r() * (wl - 20), y: y0 + 8 + r() * (GLEB - 22), w: 10, d: 8, h: 8 });
+    case 'trunki': rzad('barek', 24, 6, 21, 4, wl - 20, 25); bok('regal', 30, 30, 8, 13); for (const v of [44, 60]) sr('zbiornik', 34, v, 24, 11, 11); losowo('beczki', 3, 13, 12, 9, { v0: 30 }); losowo('skrzynia', 3, skrz, 9, 8, { v0: 34 }); break;
+    case 'ladowisko': {
+      const R = Math.min(wl * 0.42, GLEB * 0.4), cx = p.x + (n > 1 ? wl * 0.3 : wl / 2), cy = y0 + GLEB / 2; plaski('ladowisko', cx - R, cy - R, 2 * R, 2 * R); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.39; plaski('lampa_plyty', cx + Math.cos(a) * (R + 3) - 1.6, cy + Math.sin(a) * (R + 3) - 1.6, 3.2, 3.2, { k: null, plaski: true }); }
+      dodaj({ typ: 'smigacz', x: cx - 21, y: cy - 10, w: 42, d: 20, h: 9 }); tyl('dystrybutor', 8, 16, 9, 17); tyl('zbiornik', 28, 30, 13, 14); if (n > 1) { const u = wl - 74; tyl('kontener', u, 32, 15, 15); sr('kontener', u + 6, 34, 30, 14, 14); sr('paleta', u + 46, 40, 14, 14, 11); sr('wozek', u + 30, 62, 24, 13, 9); } tyl('szafa_tech', wl - 34, 13, 7, 20);
+      losowo('skrzynia', n * 2, skrz, 9, wys, { v0: 8 }); losowo('beczki', n, 12, 11, 8); for (let u = 8; u < wl - 8; u += 40) przod('slupek', u, 5, 5, 9); break;
+    }
+    case 'hangar': {
+      const cx = wl * 0.29; plaski('linia', p.x + cx - 34, y0 + 26, 68, 1.4); plaski('linia', p.x + cx - 34, y0 + 78, 68, 1.4); for (const u of [cx - 34, cx + 32.6]) plaski('linia', p.x + u, y0 + 26, 1.4, 53); sr('smigacz', cx - 23, 40, 46, 22, 10); sr('silnik', cx + 40, 36, 26, 14, 12); rzad('stol_warsztat', 26, 9, 8, 6, wl * 0.4, 28); tyl('regal', wl * 0.46, 30, 9, 22); tyl('szafa_tech', wl * 0.46 + 32, 13, 7, 20); if (n > 2) { tyl('kontener', wl - 60, 32, 15, 15); sr('smigacz', wl - 66, 62, 42, 20, 9); sr('zbiornik', 10, 52, 28, 13, 13); } sr('wozek', 10, 80, 24, 13, 9); losowo('skrzynia', n * 2, skrz, 9, wys); losowo('beczki', n, 12, 11, 8); break;
+    }
+    case 'warsztat': rzad('stol_warsztat', 28, 9, 8, 5, wl - 48, 30); tyl('szafa_tech', wl - 34, 13, 7, 20); sr('silnik', 14, 44, 26, 14, 12); if (n > 1) { sr('smigacz', wl - 72, 42, 44, 21, 9); sr('silnik', 60, 66, 22, 12, 11); } else sr('wozek', 62, 40, 22, 12, 9); przod('stol_warsztat', 6, 28, 9, 7.6); losowo('beczki', n, 12, 11, 8, { v0: 30 }); losowo('skrzynia', n * 2, skrz, 9, 8, { v0: 30 }); przod('regal', wl - 32, 26, 8, 11); break;
+    case 'technika': co((u) => { tyl('rury', u + 4, 34, 6, 22); tyl('szafa_tech', u + 40, 13, 7, 20); tyl('szafa_tech', u + 54, 13, 7, 20); sr('trafo', u + 4, 42, 17, 13, 15); sr('trafo', u + 23, 42, 17, 13, 15); sr('zbiornik', u + 62, 44, 28, 13, 13); }); przod('szafa_tech', 8, 13, 7, 11); przod('szafa_tech', 22, 13, 7, 11); losowo('beczki', n, 12, 11, 8, { v0: 34 }); losowo('skrzynia', n, 10, 9, 8, { v0: 60 }); break;
+    case 'serwer': rzad('serwer', 9, 9, 21, 4, wl - 20, 9.6); for (const v of [34, 58]) for (const [a, b] of [[8, 38], [wl - 40, wl - 8]]) for (let u = a; u + 9 < b; u += 9.6) dodaj({ typ: 'serwer', x: p.x + u, y: y0 + v, w: 9, d: 9, h: 13 }, 0.3); sr('konsola', wl - 34, gora ? 80 : 88, 26, 11, 11); przod('szafa_tech', 6, 13, 7, 11); break;
+    case 'wieza': rzad('konsola', 28, 12, 12, 5, wl - 20, 29); sr('konsola', 10, 46, 30, 12, 11); sr('konsola', wl - 42, 46, 30, 12, 11); bok('szafa_tech', 70, 26, 7, 13); przod('szafa', wl - 28, 22, 7, 10); przod('roslina', 5, 8, 8, 11); break;
+    case 'odprawa': co((u, i) => { if (i % 2 === 0) { sr('tasma', u + 8, gora ? 32 : 68, 40, 11, 7); sr('bramka', u + 56, gora ? 34 : 70, 16, 6, 21); } else { sr('biurko', u + 14, 40, 22, 10, 8); sr('lawka', u + 50, 44, 26, 6, 5); } tyl('szafa_tech', u + 6, 13, 7, 20); tyl('szafa', u + 24, 18, 7, 19); for (const a of [10, 26, 42]) sr('slupek', u + a, gora ? 58 : 88, 5, 5, 10); }); przod('lawka', 6, 26, 6, 5); przod('roslina', wl - 14, 9, 9, 12); break;
+    case 'sklep': rzad('polka', 22, 6, 18, 4, wl - 20, 23); sr('lada', wl - 40, gora ? 60 : 66, 28, 7, 9.5, { biurowa: true }); co((u) => { for (const v of [32, 54]) sr('polka', u + 9, v, 26, 7, 12.5); sr('stolik', u + 64, 34, 14, 12, 7); }); bok('polka', 34, 30, 6, 13); przod('skrzynia', 6, 11, 9, 8); przod('roslina', wl - 13, 8, 8, 11); break;
+    case 'targ': co((u) => { tyl('stragan', u + 6, 32, 12, 7); tyl('stragan', u + 44, 32, 12, 7); sr('stragan', u + 8, 50, 30, 12, 7); sr('stragan', u + 62, 50, 28, 12, 7); }); losowo('skrzynia', n * 3, skrz, 9, 8); losowo('beczki', n, 12, 11, 8); losowo('paleta', n, 13, 12, 8); break;
+    case 'pralnia': rzad('pralka', 10, 9, 11, 4, wl - 22, 10.6); sr('stolik', 8, 48, 30, 12, 7.6); sr('lawka', wl - 40, 46, 26, 6, 5); bok('regal', 34, 26, 7, 13); przod('pralka', 6, 10, 9, 10); przod('pralka', 17, 10, 9, 10); losowo('skrzynia', 2, 9, 9, 8, { v0: 40 }); break;
+    case 'toalety':
+      rzad('kabina', 14, 15, 17, 4, gora ? wl * 0.62 : wl - 20, 14); if (gora) tyl('umywalki', wl * 0.62 + 4, p.terminal ? 14 : wl * 0.38 - 8, 8, 9, { lustro: true }); przod('umywalki', 6, 34, 8, 9); przod('umywalki', wl - 40, 34, 8, 9); bok('kabina', 44, 14, 15, 13); bok('kabina', 58, 14, 15, 13); sr('roslina', wl - 13, 60, 8, 8, 12); break;
   }
-  // Lokale na górze mapy: urządzenia stoją frontem ku kamerze (widać pulpit). Na dole: frontem w głąb (widać tył).
-  const tyl = p.strona !== 'gora';
-  return lista.map((o) => ({ ...o, tyl }));
+  // Rysunek 2D i miejsca przy meblach znają tylko przód i tył.
+  return lista.map((o, i) => ({ ...o, typ: o.typ === 'fotel' ? 'sofa' : o.typ, tyl: o.kat === 2, ziarno: hash(`${ziarno}|${i}`) }));
 }
 
 // Miejsca przy meblach, gdzie ludzie coś robią: {x, y, kat, akt, siad, krzeslo, rola}. Kąt: −π/2 w głąb, π/2 ku kamerze.
@@ -747,6 +786,7 @@ const W_GLAB = -Math.PI / 2, KU_NAM = Math.PI / 2;
 function miejscaMebla(m) {
   const cx = m.x + m.w / 2, cy = m.y + m.d / 2, tyl = m.tyl, przodY = tyl ? m.y - 3.5 : m.y + m.d + 3.5, tylY = tyl ? m.y + m.d + 3 : m.y - 3;
   const kPrzod = tyl ? KU_NAM : W_GLAB, kTyl = tyl ? W_GLAB : KU_NAM;   // klient patrzy na front, obsługa na klienta
+  if (m.kat === 1) return m.typ === 'sofa' ? [{ x: m.x + m.w - 3.4, y: cy, kat: 0, akt: 'stoi', siad: 5 }] : [];
   switch (m.typ) {
     case 'automat': return [{ x: cx, y: przodY, kat: kPrzod, akt: 'automat' }];
     case 'sabacc': return [
@@ -757,17 +797,21 @@ function miejscaMebla(m) {
       { x: cx + 5, y: przodY, kat: kPrzod, akt: 'gra', siad: 7.5, krzeslo: 'bar' }];
     case 'lada': {
       const lista = [{ x: m.x + m.w * 0.35, y: tylY, kat: kTyl, akt: 'barman', rola: 'lada' }];
-      if (!m.szklo) for (let x = m.x + 6; x < m.x + m.w - 4; x += 10) lista.push({ x, y: przodY, kat: kPrzod, akt: 'pije', siad: 9, krzeslo: 'bar' });
+      if (m.biurowa) lista.push({ x: m.x + m.w * 0.3, y: przodY, kat: kPrzod, akt: 'rozmawia' }, { x: m.x + m.w * 0.7, y: przodY, kat: kPrzod, akt: 'stoi' });
+      else if (!m.szklo) for (let x = m.x + 6; x < m.x + m.w - 4; x += 10) lista.push({ x, y: przodY, kat: kPrzod, akt: 'pije', siad: 9, krzeslo: 'bar' });
       else lista.push({ x: cx, y: przodY + (tyl ? -1 : 1), kat: kPrzod, akt: 'rozmawia' });
       return lista;
     }
     case 'stolik': return [{ x: m.x - 3.5, y: cy, kat: 0, akt: 'pije', siad: 7, krzeslo: 'zwykle' }, { x: m.x + m.w + 3.5, y: cy, kat: Math.PI, akt: 'pije', siad: 7, krzeslo: 'zwykle' }];
-    case 'biurko': return [{ x: cx, y: przodY, kat: kPrzod, akt: 'pisze', siad: 7.5, krzeslo: 'biuro' }];
+    case 'biurko': return [{ x: m.x + m.w * 0.42, y: przodY, kat: kPrzod, akt: 'pisze', siad: 7.5, krzeslo: 'biuro' }];
     case 'lawka': return [{ x: cx - 5, y: m.y + m.d + 0.3, kat: KU_NAM, akt: 'stoi', siad: 5 }, { x: cx + 5, y: m.y + m.d + 0.3, kat: KU_NAM, akt: 'rozglada', siad: 5 }];
     case 'lozko': return [{ x: m.x + m.w + 2, y: cy, kat: 0, akt: 'stoi', siad: 6 }];
     case 'szafa_tech': return [{ x: cx, y: przodY, kat: kPrzod, akt: 'pisze' }];
     case 'polka': return [{ x: cx, y: przodY, kat: kPrzod, akt: 'rozglada' }];
-    case 'skrzynia': return [{ x: cx, y: m.y + m.d + 4, kat: W_GLAB, akt: 'kuca' }];
+    case 'skrzynia': case 'paleta': return [{ x: cx, y: m.y + m.d + 4, kat: W_GLAB, akt: 'kuca' }];
+    case 'konsola': case 'stol_warsztat': case 'serwer': case 'dystrybutor': return tyl ? [] : [{ x: cx, y: przodY, kat: W_GLAB, akt: 'pisze' }];
+    case 'regal_akta': case 'regal': case 'stragan': case 'napoje': case 'barek': case 'silnik': return tyl ? [] : [{ x: cx, y: przodY, kat: W_GLAB, akt: 'rozglada' }];
+    case 'sofa': return (m.w > 18 ? [0.32, 0.7] : [0.5]).map((q) => ({ x: m.x + m.w * q, y: tyl ? m.y + 2.6 : m.y + m.d - 2.6, kat: tyl ? W_GLAB : KU_NAM, akt: 'stoi', siad: 5 }));
     default: return [];
   }
 }
@@ -794,7 +838,7 @@ export function utworzScene(z) {
   let klucz = '', d = null, meble = [], miejsca = [], krzesla = [], ostatni = performance.now(), raf = 0, zywa = true;
   const droid = { x: 0, y: 0, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0, gotowy: false, akt: 'stoi', ziarno: 0, gest: null, gestDo: 0, poza: null };
   const reczny = { aktywny: false, wyslano: 0, ostatniKlawisz: 0, x: 0, y: 0, ruch: false };
-  const npc = new Map();
+  const npc = new Map(), drzwi3d = new Map(), pamDroida = {};      // drzwi3d: nr lokalu → rozsunięcie skrzydeł 0–1; pamDroida: to, co zasłania droida
   const klawisze = new Set();
   let wskazany = null, cel = null, mysz = null, wcisniety = null, przeciaga = null;
 
@@ -802,7 +846,9 @@ export function utworzScene(z) {
   // Rzut izometryczny (Ei) i odwrotny na podłogę (S). E rysuje w bieżącym trybie: bez trybu — ekran; w trybie „front”
   // — płaski widok jednej ściany mebla (x, wysokość), w trybie „gora” — płaszczyzna pozioma (x, y). Tryby ustawia
   // wTrybie() przekształceniem płótna, więc szczegóły mebli rysowane jak dawniej na wprost kładą się na ścianę albo blat.
-  const Ei = (x, y, h = 0) => { const dx = x - kam.x, dy = y - kam.y; return [(dx - dy) * IA * Z + srodekX(), (dx + dy) * IB * Z + srodekY() - h * KZ * Z]; };
+  let ox0 = 0, oy0 = 0;                                 // punkt (0, 0) planu na ekranie, na całym pikselu płótna: piętro i ludzie przesuwają się razem
+  const ustawKamere = () => { ox0 = Math.round((srodekX() - (kam.x - kam.y) * IA * Z) * dpr) / dpr; oy0 = Math.round((srodekY() - (kam.x + kam.y) * IB * Z) * dpr) / dpr; };
+  const Ei = (x, y, h = 0) => [(x - y) * IA * Z + ox0, (x + y) * IB * Z + oy0 - h * KZ * Z];
   let tryb = null;
   const E = (x, y, h = 0) => (!tryb ? Ei(x, y, h) : tryb === 'front' ? [x * Z, -h * KZ * Z] : [x * Z, y * Z]);
   const S = (sx, sy) => { const u = (sx - srodekX()) / (IA * Z), v = (sy - srodekY()) / (IB * Z); return { x: kam.x + (u + v) / 2, y: kam.y + (v - u) / 2 }; };
@@ -817,11 +863,12 @@ export function utworzScene(z) {
   }
   const sciezka = (pts) => { g.beginPath(); pts.forEach(([x, y, h], i) => { const [sx, sy] = Ei(x, y, h || 0); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.closePath(); };
 
+  const LUPA = 4;
   function rozmiar() {
     const r = el.getBoundingClientRect();
     dpr = Math.min(2.5, window.devicePixelRatio || 1);
     W = Math.max(1, r.width); H = Math.max(1, r.height);
-    for (const c of [cv, swiatlo]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); swiatlo.width = Math.ceil(W / LUPA); swiatlo.height = Math.ceil(H / LUPA);      // same gradienty: mniejsze płótno wystarczy
   }
   const ro = new ResizeObserver(rozmiar); ro.observe(el);
 
@@ -849,13 +896,23 @@ export function utworzScene(z) {
 
   function nowyPlan() {
     meble = []; miejsca = []; krzesla = [];
-    for (const p of d.plan.pokoje) meble.push(...meblePokoju(p).map((m) => ({ ...m, motyw: motyw(p.rodzaj), pokoj: p.nr })));
+    for (const p of d.plan.pokoje) meble.push(...meblePokoju(p).map((m) => ({ ...m, motyw: motyw(p), pokoj: p.nr })));
     for (const m of meble) for (const q of miejscaMebla(m)) {
       const p = d.plan.pokoje.find((r) => r.nr === m.pokoj), y0 = yPokoju(p.strona), wl = (p.szer || 1) * P;
       if (q.x > p.x + 4 && q.x < p.x + wl - 4 && q.y > y0 + 4 && q.y < y0 + GLEB - 3) { miejsca.push({ ...q, pokoj: m.pokoj, zajete: null }); if (q.krzeslo) krzesla.push({ x: q.x, y: q.y, kat: q.kat, typ: q.krzeslo }); }
     }
-    npc.clear();
+    npc.clear(); drzwi3d.clear();
+    WN.plan({ L: dl(), los, krzesla, meble: meble.map((m) => ({ ...m, t: m.motyw })), terminale: Object.values(d.plan.terminale || {}),
+      pokoje: d.plan.pokoje.map((p) => ({ x: p.x, wl: (p.szer || 1) * P, gora: p.strona === 'gora', nr: p.nr, rodzaj: motyw(p).klucz, neon: motyw(p).neon })) });
     droid.gotowy = false; kam.gotowa = false; kam.px = kam.py = 0; cel = null; reczny.aktywny = false;
+  }
+
+  // Najbliższe wolne miejsce obok mebli (serwer ich nie zna): coraz szersze kręgi, bez wychodzenia z lokalu.
+  const wMeblu = (x, y) => meble.some((m) => !m.plaski && x > m.x - 3 && x < m.x + m.w + 3 && y > m.y - 4 && y < m.y + m.d + 3);
+  function obokMebli(x, y, kt) {
+    if (!wMeblu(x, y)) return [x, y]; const p = d.plan.pokoje.find((q) => q.nr === kt.pokoj), y0 = p ? yPokoju(p.strona) : GLEB, x1 = p ? p.x + (p.szer || 1) * P : dl();
+    for (let r = 3; r < 46; r += 3) for (let i = 0; i < 12; i++) { const a = Math.PI / 2 + i * Math.PI / 6 * (i % 2 ? 1 : -1), u = x + Math.cos(a) * r, v = y + Math.sin(a) * r; if (u > (p ? p.x : 0) + 5 && u < x1 - 5 && v > y0 + 5 && v < y0 + (p ? GLEB : KOR) - 5 && !wMeblu(u, v)) return [u, v]; }
+    return [x, y];
   }
 
   // Kto gdzie się zajmie czymś: krupier przy stole sabacca, barman za ladą, goście przy automatach, stolikach, biurkach.
@@ -883,17 +940,17 @@ export function utworzScene(z) {
       jest.add(kt.token);
       let y = kt.y ?? (kt.strona === 'korytarz' ? (kt.przy === 'gora' ? GLEB + 9 : GLEB + KOR - 9) : yPokoju(kt.strona) + 46);
       // Serwer nie zna mebli: kto wypadł w stole albo tuż za nim, staje przed nim (żeby go było widać i dało się kliknąć).
-      for (const m of meble) if (kt.x > m.x - 3 && kt.x < m.x + m.w + 3 && y > m.y - 8 && y < m.y + m.d + 3) y = m.y + m.d + 4;
+      let x = kt.x + (kt.strona === 'korytarz' && !kt.w_drzwiach ? 15 : 0); [x, y] = obokMebli(x, y, kt);      // strażnik stoi obok drzwi, bo przed nimi staje droid i by go zakrył
       const st = npc.get(kt.token);
       if (st) {
         const nowyPokoj = st.k.pokoj !== kt.pokoj;
-        st.k = kt; st.bx = kt.x; st.by = y;
-        if (Math.hypot(st.x - kt.x, st.y - y) > 40 && !st.miejsce) { st.x = kt.x; st.y = y; }
+        st.k = kt; st.bx = x; st.by = y;
+        if (Math.hypot(st.x - x, st.y - y) > 40 && !st.miejsce) { st.x = x; st.y = y; }
         if (nowyPokoj) przydzielMiejsce(st);
         continue;
       }
       const r = los(hash(kt.token));
-      const st2 = { k: kt, pal: paletaKontaktu(kt), arkusz: arkuszKontaktu(kt), glowa: glowaKontaktu(kt), glowaObca: glowaObca(kt), wariant: GATUNEK_KOD(kt.gatunek) === 'bothanin' ? (kt.plec === 'k' ? 3 : [0, 1, 2, 4][hash(kt.token || kt.kod || '') % 4]) : hash(kt.token || kt.kod || '') % 5, x: kt.x, y, bx: kt.x, by: y, tx: kt.x, ty: y, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0,
+      const st2 = { k: kt, pal: paletaKontaktu(kt), arkusz: arkuszKontaktu(kt), glowa: glowaKontaktu(kt), glowaObca: glowaObca(kt), wariant: GATUNEK_KOD(kt.gatunek) === 'bothanin' ? (kt.plec === 'k' ? 3 : [0, 1, 2, 4][hash(kt.token || kt.kod || '') % 4]) : hash(kt.token || kt.kod || '') % 5, x, y, bx: x, by: y, tx: x, ty: y, faza: 0, kat: KU_NAM, katCel: KU_NAM, amp: 0,
         akt: 'stoi', siad: 0, krzeslo: null, ziarno: r() * 100, czeka: performance.now() + 1500 + r() * 5000, r, miejsce: null, gest: null, gestDo: 0, poza: null };
       npc.set(kt.token, st2);
       przydzielMiejsce(st2);
@@ -974,6 +1031,7 @@ export function utworzScene(z) {
     const a = 1 - Math.exp(-dt * (przeciaga ? 30 : 4));
     if (!przeciaga && (odl > 0.3 || d.droid.stan === 'w_drodze')) { const zan = Math.exp(-dt * 1.5); kam.px *= zan; kam.py *= zan; } // droid rusza: widok wraca do niego
     kam.x += (kx + kam.px - kam.x) * a; kam.y += (ky + kam.py - kam.y) * a;
+    krokDrzwi(dt);
     // Ludzie: idą na swoje miejsce i robią swoje (gra, rozdawanie, bar, biurko); reszta przechadza się i gestykuluje.
     for (const st of npc.values()) {
       let vxn = 0, vyn = 0;
@@ -987,7 +1045,7 @@ export function utworzScene(z) {
           const p = d.plan.pokoje.find((q) => q.nr === st.k.pokoj);
           let tx = st.bx + (st.r() - 0.5) * 28, ty = st.by + (st.r() - 0.5) * 20;
           if (p) { const y0 = yPokoju(p.strona), wl = (p.szer || 1) * P; tx = Math.min(p.x + wl - 6, Math.max(p.x + 6, tx)); ty = Math.min(y0 + GLEB - 6, Math.max(y0 + 8, ty)); }
-          if (!meble.some((q) => tx > q.x - 3 && tx < q.x + q.w + 3 && ty > q.y - 8 && ty < q.y + q.d + 4)) { st.tx = tx; st.ty = ty; }
+          if (!meble.some((q) => !q.plaski && tx > q.x - 3 && tx < q.x + q.w + 3 && ty > q.y - 8 && ty < q.y + q.d + 4)) { st.tx = tx; st.ty = ty; }
           st.gest = null;
         } else { st.gest = losujGest(st.r); st.gestDo = st.czeka; }
       }
@@ -1097,7 +1155,7 @@ export function utworzScene(z) {
     }
   }
   function mebel(m) {
-    const t = m.motyw;
+    if (m.plaski) return; const t = m.motyw;
     switch (m.typ) {
       case 'skos': {
         // Skośna ściana w narożniku: trójkąt podłogi zasłonięty ścianą po przekątnej, u góry neonowa listwa.
@@ -1230,7 +1288,7 @@ export function utworzScene(z) {
         const [lx, ly] = E(m.x + 2 + j * (m.w - 4) / 5, m.y + m.d, m.h * i / 4); g.fillStyle = ['#c84a4a', '#4a8ac8', '#d8c04a', '#6ac86a', '#c8c8c8'][(i + j) % 5]; g.fillRect(lx, ly - Z * 1.6, Z * 2.2, Z * 1.6); } }); return;
       case 'kabina': prost(m.x, m.y, m.w, m.d, m.h, '#4a5a60', '#33404a'); return;
       case 'lawka': prost(m.x, m.y, m.w, m.d, m.h, '#3a4a52', '#26323a'); return;
-      default: prost(m.x, m.y, m.w, m.d, m.h, '#444', '#2a2a2a');
+      default: prost(m.x, m.y, m.w, m.d, Math.min(m.h, 9), '#434b52', '#2a3036');      // bez WebGL 2: niska bryła, żeby nikogo nie zasłaniała
     }
   }
 
@@ -1250,22 +1308,27 @@ export function utworzScene(z) {
     // Tło: ta sama ciemność poza widokiem co na planecie (Desant, Misje solo).
     g.fillStyle = GS.TLO; g.fillRect(0, 0, W, H);
     if (!d) return;
-    const plan = d.plan, L = dl();
+    ustawKamere();
+    const plan = d.plan, L = dl(), S3 = WN.gotowy();      // S3: piętro z modeli 3D; bez WebGL 2 rysunek niżej
+    const sk = Z * dpr, pietro = (fn) => { g.setTransform(1, 0, 0, 1, 0, 0); fn(Math.round(ox0 * dpr), Math.round(oy0 * dpr)); g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    if (S3) pietro((x, y) => WN.tlo(g, x, y, sk, cv.width, cv.height));
     const wDrodze = d.droid.stan === 'w_drodze';
     // Tylne ściany, wysokie: wzdłuż y = 0 (za górnymi lokalami) i od zachodu (za windą). W izometrii widać je od środka.
-    { const YK = GLEB * 2 + KOR, X0 = -WINDA - 4;
+    if (!S3) { const YK = GLEB * 2 + KOR, X0 = -WINDA - 4;
       sciezka([[X0, 0, 0], [L + 4, 0, 0], [L + 4, 0, TYL_H], [X0, 0, TYL_H]]); { const [, y1] = Ei(X0, 0, TYL_H), [, y2] = Ei(L + 4, 0, 0), gr = g.createLinearGradient(0, y1, 0, y2); gr.addColorStop(0, '#1b272d'); gr.addColorStop(1, '#2b3a42'); g.fillStyle = gr; } g.fill();
       sciezka([[X0, 0, 0], [X0, YK, 0], [X0, YK, TYL_H], [X0, 0, TYL_H]]); g.fillStyle = '#17222a'; g.fill();
       g.strokeStyle = '#3c4e58'; g.lineWidth = Math.max(1, Z * 0.6);
       sciezka([[X0, YK, 0.6], [X0, 0, 0.6], [L + 4, 0, 0.6]]); g.stroke(); }
     // Podłogi: korytarz, winda, lokale.
-    podloga(0, GLEB, L, KOR, '#2b353b', 'plytki', '#35424a'); faktura(0, GLEB, L, KOR, 'blacha');
-    blatem(0, () => { g.fillStyle = 'rgba(111,230,244,.35)'; for (let x = 30; x < L; x += 60) g.fillRect((x - 4) * Z, (GLEB + KOR / 2 - 0.4) * Z, 8 * Z, 0.8 * Z); });
-    podloga(-WINDA, GLEB, WINDA, KOR, '#20282d', 'krata', '#2c373e'); faktura(-WINDA, GLEB, WINDA, KOR, 'blacha');
+    if (!S3) {
+      podloga(0, GLEB, L, KOR, '#2b353b', 'plytki', '#35424a'); faktura(0, GLEB, L, KOR, 'blacha');
+      blatem(0, () => { g.fillStyle = 'rgba(111,230,244,.35)'; for (let x = 30; x < L; x += 60) g.fillRect((x - 4) * Z, (GLEB + KOR / 2 - 0.4) * Z, 8 * Z, 0.8 * Z); });
+      podloga(-WINDA, GLEB, WINDA, KOR, '#20282d', 'krata', '#2c373e'); faktura(-WINDA, GLEB, WINDA, KOR, 'blacha');
+    }
     for (const p of plan.pokoje) {
-      const m = motyw(p.rodzaj), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
-      podloga(p.x, y0, wl, GLEB, m.podloga, m.wzor, m.wzorKol); faktura(p.x, y0, wl, GLEB, 'beton');
-      if (p.zamkniete || p.dostep === 'nakaz') blatem(0, () => { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(p.x * Z, y0 * Z, wl * Z, GLEB * Z); });
+      const m = motyw(p), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
+      if (!S3) { podloga(p.x, y0, wl, GLEB, m.podloga, m.wzor, m.wzorKol); faktura(p.x, y0, wl, GLEB, 'beton'); }
+      if (!S3 && (p.zamkniete || p.dostep === 'nakaz')) blatem(0, () => { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(p.x * Z, y0 * Z, wl * Z, GLEB * Z); });
     }
     // Trasa droida i cel kliknięcia.
     const tr = d.droid.trasa;
@@ -1277,6 +1340,7 @@ export function utworzScene(z) {
     // wypadali we właściwej kolejności.
     const lista = [];
     const sciana = (x, y, w, dd, h = SCIANA_H) => {
+      if (S3) return;
       const n = Math.max(1, Math.ceil(Math.max(w, dd) / 6)), poX = w >= dd;
       for (let i = 0; i < n; i++) {
         const sx = poX ? x + w * i / n : x, sy = poX ? y : y + dd * i / n, sw = poX ? w / n : w, sd = poX ? dd : dd / n;
@@ -1301,17 +1365,21 @@ export function utworzScene(z) {
     sciana(L - 1.5, GLEB, 3, KOR);
     for (const [q, gora] of [...drzwiGora.map((q) => [q, true]), ...drzwiDol.map((q) => [q, false])]) {
       const p = q.p, yd = yDrzwi(p.strona), zamk = p.zamkniete || p.dostep === 'nakaz';
+      if (S3) { lista.push({ k: q.x + yd, f: () => skrzydla(p, q.x, yd, zamk) }); continue; }
       lista.push({ k: q.x + 9 + yd + 1.6, f: () => {
         if (zamk) prost(q.x - 9, yd - 1, 18, 2, SCIANA_H - 1, p.zamkniete ? '#5a2422' : '#6a2a26', p.zamkniete ? '#3a1816' : '#4a1c1a');
         else frontem(yd, () => { const [ax, ay] = E(q.x - 9, yd, SCIANA_H + 3), [bx] = E(q.x + 9, yd); g.fillStyle = p.dostep === 'straz' ? GS.KOL.zloty : '#6fe6f4'; g.globalAlpha = 0.55; g.fillRect(ax, ay, bx - ax, Z * 0.7); g.globalAlpha = 1; });
         void gora;
       } });
     }
-    for (const c of krzesla) if (Math.cos(c.kat) + Math.sin(c.kat) > 0) lista.push({ k: c.x + c.y - 0.6, f: () => krzeslo(c) });
-      else lista.push({ k: c.x + c.y - 0.6, f: () => krzeslo(c, 'dol') }, { k: c.x + c.y + 0.6, f: () => krzeslo(c, 'oparcie') });      // siedzący (x + y) rysuje się po krześle
-    for (const m of meble) lista.push({ k: m.k ?? m.x + m.w / 2 + m.y + m.d / 2 + (m.w + m.d) / 4, f: () => mebel(m) });
+    if (S3) { for (const m of meble) if (OZYWIONE.has(m.typ) && !m.tyl) lista.push({ k: (m.k ?? m.x + m.w / 2 + m.y + m.d / 2 + (m.w + m.d) / 4) + 0.1, f: () => ozywione(m, teraz) }); } else {
+      for (const c of krzesla) if (Math.cos(c.kat) + Math.sin(c.kat) > 0) lista.push({ k: c.x + c.y - 0.6, f: () => krzeslo(c) });
+        else lista.push({ k: c.x + c.y - 0.6, f: () => krzeslo(c, 'dol') }, { k: c.x + c.y + 0.6, f: () => krzeslo(c, 'oparcie') });      // siedzący (x + y) rysuje się po krześle
+      for (const m of meble) lista.push({ k: m.k ?? m.x + m.w / 2 + m.y + m.d / 2 + (m.w + m.d) / 4, f: () => mebel(m) });
+    }
     // Winda.
     lista.push({ k: -WINDA / 2 + GLEB + 2, f: () => {
+      if (S3) { if (wskazany?.typ === 'winda') { sciezka([[-WINDA + 8, GLEB + 1, 0], [-8, GLEB + 1, 0], [-8, GLEB + 1, 23], [-WINDA + 8, GLEB + 1, 23]]); g.fillStyle = 'rgba(111,230,244,.16)'; g.fill(); } const [sx, sy] = E(-WINDA / 2, GLEB, 30); tekst('▲▼', sx, sy, '#6fe6f4', Math.max(9, Z * 2.4), 'center'); return; }
       prost(-WINDA + 2, GLEB - 6, WINDA - 4, 6, 24, '#2a3238', '#151b1f');
       frontem(GLEB, () => { const [ax, ay] = E(-WINDA + 8, GLEB, 20), [bx, by] = E(-8, GLEB, 1);
       g.fillStyle = wskazany?.typ === 'winda' ? '#3a5a5a' : '#26343a'; g.fillRect(ax, ay, bx - ax, by - ay);
@@ -1322,6 +1390,10 @@ export function utworzScene(z) {
     // Terminale.
     for (const [et, t] of Object.entries(plan.terminale || {})) {
       lista.push({ k: t.x + 3 + t.y + 2, f: () => {
+        if (S3) {                                                             // pulpit świeci na pochyłej ścianie modelu
+          sciezka([[t.x - 2.4, t.y + 1.6, 5.9], [t.x + 2.4, t.y + 1.6, 5.9], [t.x + 2.4, t.y - 1, 9], [t.x - 2.4, t.y - 1, 9]]); g.fillStyle = `rgba(242,184,75,${0.5 + 0.3 * Math.sin(teraz / 400 + t.x)})`; g.fill();
+          if (wskazany?.typ === 'terminal' && wskazany.id === et) { g.strokeStyle = GS.KOL.zloty; g.lineWidth = 2; g.stroke(); } return;
+        }
         prost(t.x - 3, t.y - 3, 6, 5, 9, '#2a3238', '#1a2024');
         frontem(t.y + 2, () => {
         const [ax, ay] = E(t.x - 2.4, t.y + 2, 8.5), [bx, by] = E(t.x + 2.4, t.y + 2, 4);
@@ -1333,14 +1405,19 @@ export function utworzScene(z) {
     }
     // Ludzie.
     const FS = Z * SKALA_POSTACI;
+    const pozaKadrem = (x, y) => { const [sx, sy] = Ei(x, y); return sx < -FS * 20 || sx > W + FS * 20 || sy < -FS * 8 || sy > H + FS * 44; };
+    // To, co stoi bliżej kamery niż osoba, wraca na jej rysunek: niskie ściany w całości, wysokie rzeczy prześwitują.
+    const zaslon = (x, y, s, pam) => { const X = (x - y) * IA * sk, Y = (x + y) * IB * sk, j = s * dpr; pietro((ax, ay) => WN.zaslon(g, ax, ay, sk, x, y, [X - j * 11, Y - j * 36, X + j * 11, Y + j * 5], pam)); };
     for (const st of npc.values()) {
       if (!st.poza) continue;
+      if (pozaKadrem(st.x, st.y) && (st.przygotowany = (st.przygotowany || 0) + (OSOBY3D.plyn ? 1 : 0)) > 90) continue;      // najpierw siatka się wczyta, żeby nie zacinało po drodze
       const sk = FS * (st.pal.skala || 1);
       lista.push({ k: st.x + st.y, f: () => {
         const [sx, sy] = E(st.x, st.y);
         const akt = d.rozmowa?.kontakt === st.k.token, wsk = wskazany?.typ === 'kontakt' && wskazany.id === st.k.token;
         if (akt || wsk || st.k.w_drzwiach) { GS.pierscien(g, sx, sy, FS * 7.5, akt ? 'swoj' : wsk ? 'cel' : 'wrog', 0.9); }
         if (!rysujKlatke(g, sx, sy, sk, st, st.arkusz, st.glowa)) rysujFigure(g, sx, sy, sk, st.kat, st.poza, st.pal);
+        if (S3) zaslon(st.x, st.y, sk, st.pam ||= {});
       } });
       // Karta w locie (krupier): rysowana nad stołem, więc osobno i później.
       const k = st.poza.karta;
@@ -1355,6 +1432,7 @@ export function utworzScene(z) {
       const [sx, sy] = E(droid.x, droid.y);
       GS.pierscien(g, sx, sy, FS * 8);
       if (!rysujKlatke(g, sx, sy, FS, droid, 'droid')) rysujFigure(g, sx, sy, FS, droid.kat, droid.poza, DROID);
+      if (S3) zaslon(droid.x, droid.y, FS, pamDroida);
       // Skaner przy przeszukaniu: wachlarz światła z dłoni.
       if (droid.akt === 'kuca') { const [hx, hy] = E(droid.x + Math.cos(droid.kat) * 5, droid.y + Math.sin(droid.kat) * 5);
         g.save(); g.globalAlpha = 0.25 + 0.15 * Math.sin(teraz / 90); g.fillStyle = '#6fe6f4'; g.beginPath(); g.ellipse(hx, hy, Z * 4, Z * 1.6, 0, 0, 7); g.fill(); g.restore(); }
@@ -1363,19 +1441,19 @@ export function utworzScene(z) {
     for (const o of lista) o.f();
 
     // Światło: przyciemnienie z lampami lokali, korytarza i reflektorem droida.
-    gs.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gs.setTransform(1 / LUPA, 0, 0, 1 / LUPA, 0, 0);
     gs.globalCompositeOperation = 'source-over'; gs.clearRect(0, 0, W, H);
-    gs.fillStyle = 'rgba(3,6,10,.44)'; gs.fillRect(0, 0, W, H);
+    gs.fillStyle = S3 ? 'rgba(3,6,10,.4)' : 'rgba(3,6,10,.44)'; gs.fillRect(0, 0, W, H);
     gs.globalCompositeOperation = 'destination-out';
     // Plama światła: koło na podłodze, w izometrii elipsa 2:1.
-    const lampa = (x, y, r, sila) => { const [sx, sy] = E(x, y); const rr = r * Z * IA * 1.41;
+    const lampa = (x, y, r, sila) => { const [sx, sy] = E(x, y); const rr = r * Z * IA * 1.41; if (sx < -rr || sx > W + rr || sy < -rr || sy > H + rr) return;
       gs.save(); gs.translate(sx, sy); gs.scale(1, IB / IA); const gr = gs.createRadialGradient(0, 0, 0, 0, 0, rr);
       gr.addColorStop(0, `rgba(0,0,0,${sila})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); gs.fillStyle = gr; gs.beginPath(); gs.arc(0, 0, rr, 0, 7); gs.fill(); gs.restore(); };
     for (const p of plan.pokoje) { const wl = (p.szer || 1) * P; lampa(p.x + wl / 2, yPokoju(p.strona) + GLEB / 2, 34 + wl * 0.35, p.zamkniete ? 0.25 : 0.75); }
     for (let x = 30; x < L; x += 60) lampa(x, GLEB + KOR / 2, 40, 0.6);
     lampa(-WINDA / 2, GLEB + KOR / 2, 30, 0.6);
     lampa(droid.x, droid.y, 70, 0.95);
-    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(swiatlo, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.drawImage(swiatlo, 0, 0, swiatlo.width * LUPA, swiatlo.height * LUPA);
     // Ciepły blask lamp i wspólna mgła na brzegu kadru.
     g.save(); g.globalCompositeOperation = 'lighter'; for (const p of plan.pokoje) if (!p.zamkniete) { const wl = (p.szer || 1) * P, [sx, sy] = E(p.x + wl / 2, yPokoju(p.strona) + GLEB / 2), r = (30 + wl * 0.3) * Z; if (sx < -r || sx > W + r || sy < -r || sy > H + r) continue; g.save(); g.translate(sx, sy); g.scale(1, 0.5); const q = g.createRadialGradient(0, 0, 0, 0, 0, r); q.addColorStop(0, 'rgba(255,205,140,.13)'); q.addColorStop(1, 'rgba(255,190,120,0)'); g.fillStyle = q; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); } g.restore();
     GS.mgla(g, W, H);
@@ -1383,7 +1461,7 @@ export function utworzScene(z) {
     // Neony i napisy (po świetle — świecą).
     const rozm = Math.max(12, Math.min(16, Z * 2.8));
     for (const p of plan.pokoje) {
-      const m = motyw(p.rodzaj), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
+      const m = motyw(p), wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
       const zamk = p.zamkniete || p.dostep === 'nakaz';
       if (p.strona === 'gora') {
         const [cx, cy] = E(p.x + wl / 2, 0, TYL_H * 0.62);
@@ -1408,6 +1486,39 @@ export function utworzScene(z) {
       const p = wskazany.p, wl = (p.szer || 1) * P, y0 = yPokoju(p.strona);
       sciezka([[p.x + 1, y0 + 1], [p.x + wl - 1, y0 + 1], [p.x + wl - 1, y0 + GLEB - 1], [p.x + 1, y0 + GLEB - 1]]); g.strokeStyle = 'rgba(111,230,244,.6)'; g.lineWidth = 2; g.stroke();
     }
+  }
+
+  // Drzwi: dwa skrzydła rozsuwają się w ścianę, gdy ktoś jest blisko. Zamknięte i zastrzeżone nakazem stoją z czerwonym pasem.
+  function skrzydla(p, x, y, zamk) {
+    const a = drzwi3d.get(p.nr) ?? 0, v = WN.skrzydlo(zamk ? 'zamkniete' : 'wolne', Z * dpr); if (!v) return;
+    g.save(); sciezka([[x - 9, y + 0.9, 0], [x + 9, y + 0.9, 0], [x + 9, y + 0.9, SCIANA_H - 0.4], [x + 9, y - 0.9, SCIANA_H - 0.4], [x - 9, y - 0.9, SCIANA_H - 0.4], [x - 9, y - 0.9, 0]]); g.clip();
+    for (const u of [x - 9 - a * 8.6, x + a * 8.6]) { const [sx, sy] = Ei(u, y); g.drawImage(v.c, sx + v.x / dpr, sy + v.y / dpr, v.c.width / dpr, v.c.height / dpr); } g.restore();
+    const k = zamk ? GS.KOL.zly : p.dostep === 'straz' ? GS.KOL.zloty : NEON;      // lampki na słupkach
+    g.lineCap = 'butt'; for (const u of [x - 10, x + 10]) { const [ax, ay] = Ei(u, y + 2.5, SCIANA_H + 1.2), [bx, by] = Ei(u, y + 2.5, 2.4); kreska(g, k, Math.max(1.2, Z * 0.32), ax, ay, bx, by); }
+  }
+  function krokDrzwi(dt) {
+    for (const p of d.plan.pokoje) {
+      const x = p.x + (p.szer || 1) * P / 2, y = yDrzwi(p.strona), blisko = (q) => Math.abs(q.x - x) < 15 && Math.abs(q.y - y) < 17, a = drzwi3d.get(p.nr) ?? 0;
+      let cel2 = blisko(droid) ? 1 : 0; if (!cel2) for (const st of npc.values()) if (blisko(st)) { cel2 = 1; break; }
+      if ((p.zamkniete || p.dostep === 'nakaz') && !(Math.abs(droid.y - y) < 5 && Math.abs(droid.x - x) < 9)) cel2 = 0;
+      if (a !== cel2) drzwi3d.set(p.nr, a < cel2 ? Math.min(1, a + dt * 3.2) : Math.max(0, a - dt * 2));
+    }
+  }
+  // Ruchome drobiazgi na modelach: bębny automatów, koło ruletki, diody szaf.
+  const OZYWIONE = new Set(['automat', 'ruletka', 'szafa_tech']);
+  function ozywione(m, teraz) {
+    const [sx, sy] = Ei(m.x + m.w / 2, m.y + m.d / 2); if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 100) return;
+    if (m.typ === 'ruletka') {
+      const [x0, y1] = Ei(m.x + m.w / 2, m.y + m.d / 2, 9.55), rx = m.r * 1.414 * IA * Z, ry = rx / 2, kr = teraz / 900;
+      g.fillStyle = '#5a3a22'; g.beginPath(); g.ellipse(x0, y1, rx * 0.5, ry * 0.5, 0, 0, 7); g.fill();
+      for (let i = 0; i < 18; i++) { const a0 = kr + i * Math.PI / 9; g.fillStyle = i % 2 ? '#8a1c1c' : '#121212'; g.beginPath(); g.moveTo(x0, y1); g.ellipse(x0, y1, rx * 0.44, ry * 0.44, 0, a0, a0 + Math.PI / 9); g.closePath(); g.fill(); }
+      g.fillStyle = '#c8ad74'; g.beginPath(); g.ellipse(x0, y1, rx * 0.1, ry * 0.1, 0, 0, 7); g.fill(); return;
+    }
+    frontem(m.y + m.d + 0.4, () => {
+      const kw = (u, z, w, h, k) => { g.fillStyle = k; g.fillRect((m.x + u) * Z, -(z + h) * KZ * Z, w * Z, h * KZ * Z); };
+      if (m.typ === 'automat') { const s = [GS.KOL.zloty, '#ff5e57', '#6fe07a', '#7ab8ff'], kr = Math.floor(teraz / 140 + m.x); for (let i = 0; i < 3; i++) kw(m.w * (0.19 + i * 0.23), m.h * 0.53, m.w * 0.17, m.h * 0.17, s[(kr + i * 3 + Math.floor(m.y)) % 4]); }
+      else { const mig = Math.floor(teraz / 250 + m.x); for (let i = 0; i < 4; i++) kw(1.4 + i * (m.w - 3) / 4, m.h * 0.52, 0.6, 0.6, (i + mig) % 5 ? '#6fe07a' : (i + mig) % 3 ? '#1a3a1e' : GS.KOL.zloty); }
+    });
   }
 
   function celZnacznik(x, y, teraz) {

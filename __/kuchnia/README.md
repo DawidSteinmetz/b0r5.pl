@@ -1,6 +1,6 @@
 # Kuchnia
 
-Pokój z własną mechaniką, ten sam kod co piwnica Henryka: `pokoj.js` i `pokoj.css` (przeglądarka), `api/` (serwer), `_logika/` (dane zamknięte przed przeglądarką). PHP musi móc pisać w `_logika/stan/`. Różnice to nazwy (garnek zamiast kociołka, Artemida zamiast Henryka) i dane w `_logika/`.
+Pokój z mechaniką alchemii z silnika, tą samą co piwnica Henryka (`pokoj.json`: `"mechanika": "alchemia"`; kod w `silnik/mechaniki/alchemia/`). W pokoju zostają notatki i `_logika/` (tabele, ceny i stan). PHP musi móc pisać w `_logika/stan/`. Różnice to dane w `_logika/` i słowa: garnek zamiast kociołka, spiżarnia zamiast Składu i Artemida zamiast Henryka podmienia słownik w `__/postac.json` (`"slowa"`).
 
 Na pergaminach są: Spiżarnia (Skład), Stół kuchenny, Waga kuchenna, Wielki garnek i Zeszyt domowy. Zasady działania opisuje `piwnica/README.md` u Henryka.
 
@@ -9,7 +9,7 @@ Czary-przepisy to kartki w `przepisy/` opisane w `_logika/tabele/przepisy.json`.
 Katalizatory (`_logika/tabele/katalizatory.json`): cukrowy, magicznej czekolady (C₅₅H₁₀₄O₆) oraz fruktozy, schowany w szopie jako przedmiot przenośny „Zakurzony flakon”. Zapas startowy i surowce ręczne (woda, kakao, masło) są w `_logika/tabele/alchemia.json`. Ceny i budżet: `_logika/rynek.json`.
 ## Czary w oknach
 
-W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czary z notatek postaci; kliknięcie nazwy rzuca czar), a pod nią „Rzuć czar” (słuchanie mowy, Chrome i Edge, po polsku). Silnik jest wspólny dla wszystkich pokoi: `Mysl.czary` w `assets/js/rdzen.js`.
+W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czary z notatek postaci; kliknięcie nazwy rzuca czar), a pod nią „Rzuć czar” (słuchanie mowy, Chrome i Edge, po polsku). Silnik czarów jest wspólny dla wszystkich pokoi: `Mysl.czary` w `silnik/assets/js/rdzen.js`.
 
 - Czar rozpoznaje się po brzmieniu pierwszych dwóch słów („Extractio Carbonis”, „Revelio Ponderis”, „Cantus Sacchari”); przekręcenia mowy („ekstrakcjo karbonis”) też działają. Bez przedrostka.
 - Ostatnie słowo to moc: „optimum”, „maximum” albo liczba (cyframi, po polsku albo po łacinie: duo, tres, quattuor/quatro…).
@@ -21,6 +21,6 @@ W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czar
 ## Łączenie i badanie
 
 - Kopczyki łączą się same, ale tylko przy tym samym pierwiastku i pochodzeniu (węgiel z cebuli da potem cukier cebulowy).
-- Wyroby łączy się ręcznie: ⧉ przy wyrobie podświetla te, z którymi można go połączyć (ten sam wyrób, ta sama czystość co do 0,1%), a „Połącz tu” je scala.
+- Wyroby łączy się ręcznie: ⧉ przy wyrobie podświetla te, z którymi można go połączyć (ten sam wyrób i katalizator; czystość połączonego to średnia ważona), a „Połącz tu” je scala.
 - Na wadze zbadane porcje mają znaczek ✓.
 

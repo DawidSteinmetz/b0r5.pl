@@ -1,6 +1,6 @@
 # Ogród
 
-Pokój z własną mechaniką, zbudowany jak piwnica: `pokoj.js` i `pokoj.css` (przeglądarka), `api/` (serwer), `_logika/` (dane zamknięte przed przeglądarką). PHP musi móc pisać w `_logika/stan/`. Przy kopiowaniu pokoju na inną postać wyczyść ten folder, zostawiając `.keep`.
+Pokój z mechaniką ogrodu z silnika (`pokoj.json`: `"mechanika": "ogrod"`; kod wspólny dla wszystkich postaci w `silnik/mechaniki/ogrod/`). W pokoju zostają notatki i `_logika/` (tabele i stan, zamknięte przed przeglądarką). PHP musi móc pisać w `_logika/stan/`. Ten opis dotyczy ogrodów wszystkich postaci.
 
 Na pergaminach są: Grządki (plan działki), Skrzynka z nasionami (zapasy i zakupy) oraz Termometr i barometr.
 
@@ -8,9 +8,18 @@ Część działki można wyłączyć z grządek polem `obszar_grzadek` w `tabele
 
 ## Pogoda
 
-Pogodę liczy `api/_pogoda.php` z klimatu Bydgoszczy (`tabele/klimat.json`: miesięczne normy temperatury, opadu, zachmurzenia i wiatru). Każdy dzień wynika z daty i z poprzednich dni (ciepło i deszcz mają pamięć), więc pogoda jest wspólna dla wszystkich gości i nic nie trzeba zapisywać. Z tego samego wynikają: przymrozki, śnieg (narasta i topnieje), temperatura ziemi, mgła o świcie, wschód i zachód słońca oraz przepowiednia barometru na jutro (myli się mniej więcej raz na pięć dni). Średnie z wielu lat zgadzają się z normami. Zmiana `ziarno` losuje całą pogodę od nowa.
+Pogodę liczy `silnik/mechaniki/ogrod/api/_pogoda.php` z klimatu Bydgoszczy (`tabele/klimat.json`: miesięczne normy temperatury, opadu, zachmurzenia i wiatru). Każdy dzień wynika z daty i z poprzednich dni (ciepło i deszcz mają pamięć), więc pogoda jest wspólna dla wszystkich gości i nic nie trzeba zapisywać. Z tego samego wynikają: przymrozki, śnieg (narasta i topnieje), temperatura ziemi, mgła o świcie, wschód i zachód słońca oraz przepowiednia barometru na jutro (myli się mniej więcej raz na pięć dni). Średnie z wielu lat zgadzają się z normami. Zmiana `ziarno` losuje całą pogodę od nowa.
 
 Kiedy pada albo leży mgła, widać to na całej stronie ogrodu.
+
+## Plan działki
+
+Otoczenie działki rysuje się w jednym z dwóch stylów (`ogrod.json`: `"plan"`); grządki są w obu takie same.
+
+- `"ulica"` (domyślny, Henryk): ulica i furtka w zachodnim płocie (`furtka`), ścieżka wzdłuż domu, trawa dookoła.
+- `"sad"` (Artemida): furtka od północy, żywopłot wokół obszaru grządek (`obszar_grzadek`), drzewa na trawniku; plan obraca się razem z kartką położoną na poziom.
+
+Pokój może dołożyć własny wygląd w swoim `pokoj.css` (pole `"styl"` w `pokoj.json`), który wczytuje się po wspólnym, jak w ogrodzie Artemidy.
 
 ## Grządki
 
@@ -26,7 +35,7 @@ Gatunki są w `tabele/rosliny.json` (bylica, ruta, kozłek, mak, koper, czosnek,
 
 ## Zbiory
 
-Plon zależy od zdrowia rośliny i od tego, czy zebrano ją w porę. Zbiór trafia do Składu w piwnicy (`ogrod.json`: `do_skladu`) jako zwykły surowiec, w porcjach z `porcja_g`. Zioła najpierw schną na strychu (`suszenie_h`). Ogród zapisuje zdarzenie `do_skladu`, a piwnica odbiera je sama (`alch_dostawy_obce` w `piwnica/api/_alchemia.php`).
+Plon zależy od zdrowia rośliny i od tego, czy zebrano ją w porę. Zbiór trafia do Składu w piwnicy (`ogrod.json`: `do_skladu`) jako zwykły surowiec, w porcjach z `porcja_g`. Zioła najpierw schną na strychu (`suszenie_h`). Ogród zapisuje zdarzenie `do_skladu`, a piwnica odbiera je sama (`alch_dostawy_obce` w `silnik/mechaniki/alchemia/api/_alchemia.php`).
 
 ## Skrzynka i zakupy
 

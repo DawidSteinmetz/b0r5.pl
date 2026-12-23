@@ -1,6 +1,6 @@
 # Piwnica
 
-Pokój z własną mechaniką: `pokoj.js` i `pokoj.css` (przeglądarka), `api/` (serwer), `_logika/` (dane zamknięte przed przeglądarką). PHP musi móc pisać w `_logika/stan/`. Przy kopiowaniu pokoju na inną postać wyczyść ten folder, zostawiając `.keep`.
+Pokój z mechaniką alchemii z silnika (`pokoj.json`: `"mechanika": "alchemia"`). Kod jest wspólny dla wszystkich postaci i leży w `silnik/mechaniki/alchemia/` (`pokoj.js`, `pokoj.css`, `api/`). W pokoju zostają notatki i `_logika/` (tabele i stan, zamknięte przed przeglądarką). PHP musi móc pisać w `_logika/stan/`. Ten opis dotyczy wszystkich pokoi z alchemią (u Artemidy kuchnia).
 
 ## Jak działa alchemia
 
@@ -8,7 +8,7 @@ Na pergaminach są: Skład, Stół, Magiczna waga, Kociołek i Księga rachunkow
 
 - **Skład** trzyma każdą rzecz osobno: surowce, kopczyki, wyroby i listę katalizatorów. Start opisuje `tabele/alchemia.json` (`start`).
 - **Waga** bada surowiec czarem aktywującym po `czas_wagi_s`. Rzecz zostaje nienaruszona, a wynik jest zapamiętany.
-- **Stół** mieści jedną rzecz. Gracz wybiera czar i moc, a czar sam wyznacza przyrząd, który jest tylko obrazkiem. Po `czas_czaru_s` pierwiastek trafia na kopczyk w Składzie. Funkcja `animacjaLotu` w `pokoj.js` czeka na animację.
+- **Stół** mieści jedną rzecz. Gracz wybiera czar i moc, a czar sam wyznacza przyrząd, który jest tylko obrazkiem. Po `czas_czaru_s` pierwiastek trafia na kopczyk w Składzie. Funkcja `animacjaLotu` w `silnik/mechaniki/alchemia/pokoj.js` czeka na animację.
 - **Kociołek** sumuje atomy tego, co do niego trafiło. Bez katalizatora to mieszanina, a z katalizatorem powstaje produkt.
 
 **Czary-przepisy** to lewitujące kartki z folderu `przepisy/`, każda opisana w `tabele/przepisy.json` (klucz to nazwa pliku kartki). Wpis podaje katalizator i gramy składników na jedną porcję. Mechanizm jest wspólny: czar liczy mnożnik z całych, nieobrabianych surowców w Składzie i z pojemności kociołka (`pojemnosc_g`, domyślnie 12 000 g, czyli 12 l). Po rzuceniu zaznacza w Składzie, co i ile wziąć, a „Wsyp i zagotuj” robi resztę. Powyżej mnożnika bez brudu rosną zanieczyszczenia. Wysysanie na stole można wpisywać w molach albo gramach.
@@ -29,7 +29,7 @@ Produkt bierze przymiotnik od nieneutralnego surowca o największym udziale w ma
 
 ## Czary w oknach
 
-W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czary z notatek postaci; kliknięcie nazwy rzuca czar), a pod nią „Rzuć czar” (słuchanie mowy, Chrome i Edge, po polsku). Silnik jest wspólny dla wszystkich pokoi: `Mysl.czary` w `assets/js/rdzen.js`.
+W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czary z notatek postaci; kliknięcie nazwy rzuca czar), a pod nią „Rzuć czar” (słuchanie mowy, Chrome i Edge, po polsku). Silnik czarów jest wspólny dla wszystkich pokoi: `Mysl.czary` w `silnik/assets/js/rdzen.js`.
 
 - Czar rozpoznaje się po brzmieniu pierwszych dwóch słów („Extractio Carbonis”, „Revelio Ponderis”, „Cantus Sacchari”); przekręcenia mowy („ekstrakcjo karbonis”) też działają. Bez przedrostka.
 - Ostatnie słowo to moc: „optimum”, „maximum” albo liczba (cyframi, po polsku albo po łacinie: duo, tres, quattuor/quatro…).
@@ -48,7 +48,7 @@ W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czar
 
 Ustawienia są w `_logika/rynek.json`, a księga leży w `ksiega/`. Kasa co miesiąc dopełnia się do `budzet.baza`. Zakup podnosi popyt, popyt wygasa z czasem, a towar dociera do Składu po `zakup.zwloka_s` sekundach. Produkty sprzedaje się w Składzie: cena zależy od masy, czystości, ceny z katalizatora i ostatnich sprzedaży.
 
-Inne myśloodsiewnie kupują przez `api/rynek_zewn.php`, podpisując zapytania HMAC-SHA256 kluczem z `domy`. Wzór klienta: `_logika/rynek_klient_przyklad.php`.
+Inne myśloodsiewnie kupują przez `silnik/mechaniki/alchemia/api/rynek_zewn.php?postac=_&pokoj=piwnica`, podpisując zapytania HMAC-SHA256 kluczem z `domy`. Wzór klienta: `_logika/rynek_klient_przyklad.php`.
 
 ## Fruktoza
 

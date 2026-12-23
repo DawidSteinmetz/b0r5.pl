@@ -1,0 +1,104 @@
+# Silnik Myśloodsiewni
+
+Kod jest jeden dla wszystkich postaci i leży tutaj. Każda postać ma obok silnika swój folder z treścią: notatkami, ustawieniami, tabelami i stanem gry. Świat to sandbox: działa bezobsługowo, stan jest wspólny dla wszystkich gości i nie ma narzędzi mistrza gry.
+
+Serwer musi mieć PHP 7.4+ z SQLite i mbstring. PHP musi móc pisać w `_dane/` każdej postaci, a w pokojach z mechaniką także w `_logika/stan/`.
+
+```
+silnik/                 kod wspólny (ten folder)
+  assets/               rdzeń w przeglądarce (rdzen.js, styl.css)
+  api/                  rdzeń na serwerze: indeks pokoi, wspólny stan, radio, odbiór poczty
+  mechaniki/<nazwa>/    mechaniki pokoi: pokoj.js, pokoj.css, api/
+  szablony/             wzór nowej postaci i nowego pokoju
+  narzedzia/            skrypty Pythona (zamknięte .htaccess)
+_/                      Henryk Alamansus      (strona: <adres>/_/)
+__/                     Artemida Steinmetz    (strona: <adres>/__/)
+<postać>/               każda następna postać
+```
+
+Silnik nie wie nic o konkretnych postaciach ani pokojach. Postać to folder obok silnika z `postac.json`, a pokój to podfolder postaci z `pokoj.json`. Listy pokoi powstają ze skanowania folderów, więc wystarczy dodać albo usunąć folder.
+
+Każde zapytanie do API niesie nazwę folderu postaci (`?postac=_`), a zapytanie do mechaniki także pokój (`&pokoj=piwnica`). Przeglądarka dokłada je sama.
+
+## Postać
+
+```
+<postać>/
+  postac.json          nazwa, rok, strefa czasowa, radio i słowa postaci
+  pismo.css            kroje pisma postaci (tekst, tytuły, ręka), wspólne dla wszystkich jej pokoi
+  index.html           strona główna (kilka linijek, nie zmieniaj)
+  .htaccess            zamyka README i listowanie folderów
+  _dane/               stan tworzony przez serwer (zamknięty .htaccess); nie kopiować między postaciami
+  radio/               pliki MP3, chyba że postać słucha cudzego radia ("radio": {"folder": "../_/radio"})
+  <id-pokoju>/         pokój
+```
+
+Nowa postać:
+
+```bash
+python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
+python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z _ piwnica,ogrod
+```
+
+Z `--pokoje-z` kopiują się pokoje innej postaci z notatkami i tabelami, ale bez stanu gry i tajnych plików (`rynek.json`, `poczta.json`, `poczta_odbior.json`). Potem przepisz notatki, opisy, `postac.json` i `pismo.css` pod nową postać. Na serwer wgrywasz tylko nowy folder; silnik już tam jest.
+
+## Pokój
+
+```
+<postać>/<id-pokoju>/
+  index.html           kilka linijek, identyczne w każdym pokoju poza data-pokoj
+  pokoj.json           nazwa, opis, ikona, kolejność, foldery z elementami, mechanika
+  przedmioty/ ...      jeden element = jeden plik .md (pierwsza linia "# Tytuł")
+  _logika/             opcjonalnie: tabele i stan mechaniki (zamknięte .htaccess)
+  pokoj.js, pokoj.css  opcjonalnie: własne dodatki pokoju (pola "skrypt" i "styl")
+```
+
+Nowy pokój: `python3 silnik/narzedzia/nowy_pokoj.py <postać> spizarnia "Spiżarnia" "Opis." [--mechanika ogrod]`, nowy element: `python3 silnik/narzedzia/nowy_element.py <postać> <pokój> <folder> "Tytuł"`.
+
+Pole `foldery` mówi, które foldery wczytać i jakiego rodzaju są ich elementy. Rdzeń zna rodzaje `przedmiot` i `ksiazka`, a mechaniki dokładają swoje (np. `sklad`, `kociolek`, `grzadki`). Nazwa pliku jest stałym identyfikatorem elementu, więc nie zmieniaj jej po uruchomieniu świata.
+
+## Mechaniki
+
+Pokój z mechaniką ma w `pokoj.json` pole `"mechanika"`. Rdzeń wczytuje wtedy `silnik/mechaniki/<nazwa>/pokoj.css` i `pokoj.js`, a potem własne `"styl"` i `"skrypt"` pokoju, które mogą mechanikę uzupełnić albo zmienić jej wygląd (tak ogród Artemidy ma swój `pokoj.css`). Mechanika czyta swoje tabele z `_logika/tabele/` pokoju, więc ta sama mechanika u różnych postaci ma inne surowce, ceny, rośliny i czary.
+
+| Mechanika | Pokoje | Opis |
+|---|---|---|
+| `alchemia` | piwnica (Henryk), kuchnia (Artemida) | Skład, stół z czarami, waga, kociołek, przepisy, rynek; `_/piwnica/README.md` |
+| `ogrod` | ogród (obie postaci) | pogoda, grządki, skrzynka z nasionami; `_/ogrod/README.md` |
+| `notes` | salon (Henryk) | notes do tysiąca i kości; `_/salon/README.md` |
+| `sekretarzyk` | buduar (Artemida) | listy do innych myśloodsiewni z pieczęcią |
+
+Mechanika w przeglądarce woła swoje API przez `Mysl.api('plik.php')`. Własne PHP pokoju (w `<pokoj>/api/`) jest nadal możliwe: definiuje `KORZEN` (folder postaci) i dołącza `silnik/api/_baza.php`.
+
+Cechy jednej postaci włącza się danymi, a nie kopiowaniem kodu: na przykład `"rozdzielacz": true` w `alchemia.json` Henryka albo `"plan": "sad"` w `ogrod.json` Artemidy.
+
+## Słowa postaci
+
+Mechaniki mówią słowami Henryka. Postać podmienia je u siebie w `"slowa"`: w `postac.json` (cała postać) albo w `pokoj.json` (tylko ten pokój, ważniejsze). Klucz to całe słowo albo fraza w dokładnie tej formie i z tą wielkością liter, w jakiej występuje w tekście. Słownik działa na komunikaty serwera i teksty okienek mechanik, a nie na notatki `.md`, które każda postać pisze sama.
+
+Słowa, których używają mechaniki:
+
+- alchemia: `kociołek`, `Kociołek`, `kociołka`, `kociołku`, `kociołkiem`, `Składu`, `Składzie`, `przelicza Skład`, `płaciłem`, `kupiłem`, `sprzedałem`, `Henrykowi`;
+- ogród: `Henryk`, `Henryka`, `Składu`, `na strychu` (gdzie schną zioła).
+
+Przykład (Artemida): `"slowa": {"kociołka": "garnka", "Składzie": "spiżarni", "kupiłem": "kupiłam", "Henrykowi": "Artemidzie"}`, a w jej ogrodzie `"slowa": {"na strychu": "w szopie"}`.
+
+## Przedmioty przenośne
+
+Przedmiot, który można przenieść, istnieje jako osobny plik w każdym pokoju, w którym może leżeć. W jednym ma istnienie `on`, w pozostałych `off`. Każdy pokój deklaruje to u siebie w `pokoj.json`:
+
+```json
+"przenosne": { "kwiat-siarczany": { "plik": "skladniki/001-kwiat-siarczany", "istnienie": "on" } }
+```
+
+Pliki o tej samej nazwie grupy tworzą jeden przedmiot, a przycisk „Przenieś” pojawia się sam. Nowy przedmiot dodaje `python3 silnik/narzedzia/przenosny.py <postać> ...`.
+
+## Poczta między postaciami
+
+Pokój odbierający listy trzyma ustawienia w `_logika/poczta_odbior.json` (u Henryka: `gabinet/`). Listy przychodzą na `silnik/api/poczta_odbierz.php?postac=<folder>`, podpisane HMAC-SHA256 wspólnym kluczem, i pojawiają się w pokoju jako zwykłe pliki `.md`. Stary adres Henryka `_/api/poczta_odbierz.php` działa dalej, bo zapisała go poczta Artemidy.
+
+## Uruchomienie i wdrożenie
+
+Lokalnie w folderze z silnikiem i postaciami: `php -S localhost:8000`, potem `http://localhost:8000/_/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/_/_dane/.htaccess` i `<adres>/silnik/README.md` zwracają 403. Na nginx trzeba te reguły przenieść do jego konfiguracji.
+
+Muzyka: pliki `.mp3` z `radio/` tworzą wspólną playlistę same. Pliki `.wav` są pomijane.

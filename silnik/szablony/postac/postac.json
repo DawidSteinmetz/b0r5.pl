@@ -1,0 +1,15 @@
+{
+ "nazwa": "Myśloodsiewnia",
+ "rok": 1914,
+ "strefa": "Europe/Warsaw",
+ "radio": {
+  "stacja": "Radio Bromberek",
+  "wlaczone": true,
+  "tytul": true,
+  "glosnosc": 0.6,
+  "folder": "../_/radio"
+ },
+ "slowa": {
+  "_opis": "Mechaniki z silnika mówią słowami Henryka. Tu podmieniasz je na słowa tej postaci, np. \"Henryk\": \"Artemida\", \"kociołka\": \"garnka\", \"kupiłem\": \"kupiłam\". Lista słów: silnik/README.md."
+ }
+}

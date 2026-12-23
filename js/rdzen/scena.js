@@ -25,6 +25,8 @@ import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
 import { utworzKrajobraz, maKrajobraz } from './krajobraz_gl.js';
 import { planObozu } from './oboz_pracy.js';
+import { planRuin } from './ruiny_dzungla.js';
+import { planHuty } from './lesna_huta.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import { OBRAZ_MIASTA, rysujOknaMiasta } from './okna_miasta.js';
 import { widokZOknami } from './okna_widoku.js';
@@ -84,6 +86,10 @@ const WIDOKI_MIEJSC = {
   // Widok z planem (`plan`: js/rdzen/oboz_pracy.js, `typ`: rodzaj terenu pod nim): imperialny obóz pracy z kopalnią, hangarem
   // i lądowiskami, widziany z wieży dowodzenia. Niezależny od planety: miejsce wybiera go w kolumnie lokalizacje.widok.
   'oboz-pracy': { silnik: true, typ: 'skalista', plan: planObozu, azymut: 262, niebo: 0.47, oko: 128, ziarno: 'oboz-pracy' },
+  // Odremontowane skrzydło dawnego pałacu wśród ruin zarośniętych dżunglą (js/rdzen/ruiny_dzungla.js).
+  'ruiny-dzungla': { silnik: true, typ: 'lesna', plan: planRuin, azymut: 256, niebo: 0.47, oko: 25, ziarno: 'ruiny-dzungla' },
+  // Niski budynek na dachu hangaru: polana w lesie z małą kopalnią i hutą (js/rdzen/lesna_huta.js).
+  'lesna-huta': { silnik: true, typ: 'lesna', plan: planHuty, azymut: 74, niebo: 0.45, oko: 19.6, ziarno: 'lesna-huta' },
 };
 const CZAS_STARTU = 300000; // 5 min chmur, potem przejście w kosmos
 
@@ -2091,7 +2097,7 @@ export function utworzScene(canvas) {
     if (obraz.teren) {
       if (terenOd?.klucz !== obraz.klucz) terenOd = { klucz: obraz.klucz, od: t };
       ctx.globalAlpha = Math.min(1, (t - terenOd.od) / 700); naklej(obraz.teren); ctx.globalAlpha = 1;
-      if (obraz.glebia && plan) plan.rysuj({ ctx, t, kam, kadr, obraz, slonce: slonca[0].v, barwa: slonca[0].rgb.map((v) => v / 255), ciemno, wejscie: Math.min(1, (t - terenOd.od) / 700), spokojnie });
+      if (obraz.glebia && plan) plan.rysuj({ ctx, t, kam: { ...kam, pasNieba: pas }, kadr, obraz, slonce: slonca[0].v, barwa: slonca[0].rgb.map((v) => v / 255), ciemno, wejscie: Math.min(1, (t - terenOd.od) / 700), spokojnie });
       else if (obraz.glebia) rysujSmigacze(t, kam, kadr, obraz, ciemno, Math.min(1, (t - terenOd.od) / 700));
       zaslonaNieba = maskaZaslony(`gl|${obraz.klucz}`, obraz.teren, kadr.x, kadr.y, kadr.w);
     }

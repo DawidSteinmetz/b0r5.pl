@@ -244,7 +244,8 @@ function grafika_miejsca(string $uid): ?string
 // ---------- widoki z wybranych lokacji ----------
 // Planeta → nazwa lokacji → klucz widoku (WIDOKI_MIEJSC w js/rdzen/scena.js, obrazy w assets/widoki).
 // Ten sam widok mają miejsca wewnątrz lokacji (kompleksy, budynki i ich wnętrza — po rodzic_id).
-// Bez wpisu tutaj klucz widoku podaje kolumna lokalizacje.widok (migracja 190): najbliższa lokacja w górę, która ją ma.
+// Bez wpisu tutaj klucz widoku podaje kolumna lokalizacje.widok (migracja 190): najbliższa lokacja w górę, która ją ma;
+// „-” = bez własnego widoku i bez dziedziczenia (np. huta, na którą patrzy się z okna miejsca nadrzędnego).
 const SCENA_WIDOKI_MIEJSC = [
     'Nar Shaddaa' => [
         'Sektor Kontroli i Bezpieczeństwa — Kwartał Obserwacyjny' => 'nar-shaddaa-kwartal-obserwacyjny',
@@ -273,27 +274,60 @@ function scena_widok_miejsca(string $planeta, array $gdzie): ?string
         $q->execute([$id]);
         if (!($l = $q->fetch(PDO::FETCH_ASSOC))) return null;
         if (isset($widoki[$l['nazwa']])) return $widoki[$l['nazwa']];
+        if ((string) $l['widok'] === '-') return null;
         if ((string) $l['widok'] !== '') return (string) $l['widok'];
         $id = (int) $l['rodzic_id'];
     }
     return null;
 }
 
+// Miejsca znane postaci konta: z karty (`znane`: klucz „sql:<id>” albo nazwa) i to, w którym stoi, z miejscami nadrzędnymi.
+// Zwraca ['id' => [id => true], 'nazwy' => [nazwa małymi literami => true]].
+function scena_miejsca_znane(array $u): array
+{
+    $w = ['id' => [], 'nazwy' => []];
+    if (empty($u['id']) || !function_exists('karta')) return $w;
+    $karta = karta((string) $u['id']);
+    foreach ((array) ($karta['znane'] ?? []) as $z) {
+        if (preg_match('/^sql:(\d+)$/', (string) $z, $m)) $w['id'][(int) $m[1]] = true;
+        elseif (is_string($z) && $z !== '') $w['nazwy'][mb_strtolower($z)] = true;
+    }
+    if (preg_match('/^sql:(\d+)$/', (string) ($karta['pozycja']['lokacja'] ?? ''), $m)) {
+        $q = polaczenie_bazy()->prepare('SELECT rodzic_id FROM lokalizacje WHERE id = ?');
+        for ($id = (int) $m[1], $i = 0; $id && $i < 12; $i++) {
+            $w['id'][$id] = true;
+            $q->execute([$id]);
+            $id = (int) $q->fetchColumn();
+        }
+    }
+    return $w;
+}
+
 // Miejsca pokazywane na tarczy planety (lokalizacje.na_mapie, migracja 191). Tylko planety widoczne dla konta; miejsca
-// niepubliczne widzi MG. `okno` (tylko MG): miejsce ma własny widok z okna, można go podejrzeć (gm/mostek.html?miejsce=).
+// niepubliczne widzi MG. na_mapie = 2: miejsce ukryte, jego znacznik dostaje tylko MG i postać, która je zna albo w nim jest
+// (scena_miejsca_znane). `okno` (tylko MG): miejsce ma własny widok z okna, można go podejrzeć (gm/mostek.html?miejsce=).
 function scena_miejsca_mapy(array $u): array
 {
     if (!tabela_sql_dostepna('lokalizacje')) return [];
     $mg = ($u['rola'] ?? '') === 'mg';
     try {
-        $rows = polaczenie_bazy()->query("SELECT l.id, l.nazwa, l.opis, l.planeta_id, l.x_km, l.y_km, l.publiczna, p.nazwa AS planeta
-            FROM lokalizacje l JOIN mapa_planety p ON p.id = l.planeta_id
-            WHERE l.na_mapie = 1 AND l.status = 'aktywna' AND l.x_km IS NOT NULL AND l.y_km IS NOT NULL
+        $rows = polaczenie_bazy()->query("SELECT l.id, l.nazwa, l.opis, l.planeta_id, l.x_km, l.y_km, l.publiczna, l.na_mapie, l.rodzic_id, n.nazwa AS rodzic, p.nazwa AS planeta
+            FROM lokalizacje l JOIN mapa_planety p ON p.id = l.planeta_id LEFT JOIN lokalizacje n ON n.id = l.rodzic_id
+            WHERE l.na_mapie IN (1, 2) AND l.status = 'aktywna' AND l.x_km IS NOT NULL AND l.y_km IS NOT NULL
             ORDER BY (l.widok IS NULL), l.id")->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) { return []; }          // baza sprzed migracji 191
     $w = [];
+    $znane = null;
     foreach ($rows as $r) {
-        if (!$mg && (!(int) $r['publiczna'] || !mapa_planeta_widoczna((int) $r['planeta_id'], $u))) continue;
+        if (!$mg) {
+            if (!mapa_planeta_widoczna((int) $r['planeta_id'], $u)) continue;
+            if ((int) $r['na_mapie'] === 2) {
+                // Kto zna miejsce nadrzędne (bazę), widzi też jego części.
+                $znane ??= scena_miejsca_znane($u);
+                if (!isset($znane['id'][(int) $r['id']]) && !isset($znane['id'][(int) $r['rodzic_id']])
+                    && !isset($znane['nazwy'][mb_strtolower((string) $r['nazwa'])]) && !isset($znane['nazwy'][mb_strtolower((string) $r['rodzic'])])) continue;
+            } elseif (!(int) $r['publiczna']) continue;
+        }
         $x = (float) $r['x_km'];
         $y = (float) $r['y_km'];
         try { [$szer, $dl] = astro_wsp_lokacji(['x' => $x, 'y' => $y], astro_cykl((string) $r['planeta'])); }
@@ -312,7 +346,7 @@ function scena_miejsca_z_widokiem(string $planeta): array
     $db = polaczenie_bazy();
     $nazwy = array_keys(SCENA_WIDOKI_MIEJSC[$planeta] ?? []);
     $lista = $nazwy ? 'l.nazwa IN (' . implode(',', array_fill(0, count($nazwy), '?')) . ')' : '0';
-    foreach (["($lista OR COALESCE(l.widok, '') <> '')", $lista] as $warunek) {   // drugi: baza sprzed migracji 190
+    foreach (["($lista OR COALESCE(l.widok, '') NOT IN ('', '-'))", $lista] as $warunek) {   // drugi: baza sprzed migracji 190
         try {
             $q = $db->prepare("SELECT l.id, l.nazwa FROM lokalizacje l JOIN mapa_planety p ON p.id = l.planeta_id
                 WHERE p.nazwa = ? AND l.status = 'aktywna' AND $warunek ORDER BY l.nazwa");

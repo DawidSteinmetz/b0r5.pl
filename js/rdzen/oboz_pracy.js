@@ -7,8 +7,7 @@
 //   obiekty bryły liczone promieniem (rodzaje niżej) i lampy,
 //   rysujOboz() ruch: wywrotki, wagoniki, prom, reflektory, dym — zasłaniane przez głębię z silnika.
 
-const RAD = Math.PI / 180;
-const liczba = (x) => (Number.isInteger(x) ? `${x}.` : String(x));
+import { BIALE, CIEPLE, KRATA, ODC, RAD, SIATKA, SKLEPIENIE, WALEC, daneSilnika, gladko, liczba, nowyPlan, odcinki, pedzle, podpora, przenies, sciany, tasma, trasa } from './plan_widoku.js';
 
 // ---------- wspólne wymiary ----------
 const DOL = { u: 60, v: 1130, R: 430, W: 350, gleb: 176, taras: 22 };           // odkrywka: środek, promień, szerokość zboczy, głębokość, wysokość tarasu
@@ -29,9 +28,8 @@ function wyrobisko(k, a) {                                                      
 }
 
 // ---------- teren ----------
-const odcinki = (lista) => lista.flatMap((l) => l.slice(1).map((b, i) => `d = min(d, odc(q, vec2(${l[i].map(liczba)}), vec2(${b.map(liczba)})));`)).join('\n  ');
 const TEREN = `
-float odc(vec2 p, vec2 a, vec2 b) { p -= a; b -= a; return length(p - b * clamp(dot(p, b) / dot(b, b), 0., 1.)); }
+${ODC}
 float drogi(vec2 q) { float d = 1e5;
   ${odcinki(DROGI)}
   return d; }
@@ -83,33 +81,11 @@ vec3 barwaGruntu(vec2 q, float z, vec3 N, vec3 a, float drob, float t) {
 `;
 
 // ---------- bryły ----------
-// Rodzaje: 0 pudło, 1 walec, 2 sklepienie (oś wzdłuż x), 3 siatka ogrodzenia, 4 kratownica (sam szkielet pudła).
 // Materiały: 1 barak, 2 beton, 3 płyty stalowe z oknami, 4 hangar, 5 lądowisko, 6 maszyna, 7 kratownica, 8 kabina wieży,
 // 9 portal sztolni, 10 zbiornik, 11 lampa, 12 siatka, 13 taśmociąg.
-const PUDLO = 0, WALEC = 1, SKLEPIENIE = 2, SIATKA = 3, KRATA = 4;
 
 function zbudujPlan() {
-  const dane = [], lampy = [], swiatla = [], wieze = [];                         // swiatla: punkty z poświatą rysowane przez scenę
-  let s = 7919;
-  const los = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-  // b: { r: rodzaj, m: materiał, u, v, z, x, y (pół szerokości i głębokości), h, k (obrót, °), p (pochylenie, °), w: parametr }
-  const bryla = (b) => [b.u, b.v, b.z || 0, b.r || 0, b.x, b.y, b.h, (b.k || 0) * RAD, b.m, (b.p || 0) * RAD, los(), b.w || 0];
-  // Grupa ma kulę otaczającą: promień, który w nią nie trafia, pomija wszystkie jej bryły.
-  function grupa(lista) {
-    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (const b of lista) {
-      const r = Math.hypot(b.x, b.y) + (b.p ? b.h : 0), dz = b.p ? Math.hypot(b.x, b.h) : 0;
-      u0 = Math.min(u0, b.u - r); u1 = Math.max(u1, b.u + r); v0 = Math.min(v0, b.v - r); v1 = Math.max(v1, b.v + r);
-      z0 = Math.min(z0, (b.z || 0) - dz); z1 = Math.max(z1, (b.z || 0) + b.h + dz);
-    }
-    dane.push([(u0 + u1) / 2, (v0 + v1) / 2, (z0 + z1) / 2, -1, Math.hypot(u1 - u0, v1 - v0, z1 - z0) / 2 + 0.5, lista.length, 0, 0, 0, 0, 0, 0], ...lista.map(bryla));
-  }
-  const lampa = (u, v, z, zasieg, rgb, blask = 1) => { lampy.push([u, v, z, zasieg, ...rgb, 0, 0, 0, 0, 0]); if (blask) swiatla.push({ u, v, z, rgb, r: blask, mig: 0 }); };
-  const CIEPLE = [1.5, 0.92, 0.46], BIALE = [1.15, 1.25, 1.4];
-  const maszt = (u, v, h = 13, rgb = CIEPLE, zasieg = 20) => {
-    lampa(u, v, h - 0.6, zasieg, rgb);
-    return [{ r: WALEC, m: 7, u, v, x: 0.28, y: 0.28, h }, { m: 11, u, v, z: h, x: 1.3, y: 0.5, h: 0.45 }];
-  };
+  const { dane, lampy, swiatla, los, grupa, lampa, maszt } = nowyPlan(), wieze = [];
 
   // Lądowiska: niska płyta z pierścieniem świateł.
   grupa(LADOWISKA.flatMap(([u, v, r]) => [{ r: WALEC, m: 2, u, v, x: r + 3, y: r + 3, h: 2.2 }, { r: WALEC, m: 5, u, v, z: 2.2, x: r, y: r, h: 1.6 }]));
@@ -151,11 +127,6 @@ function zbudujPlan() {
     { r: WALEC, m: 10, u: 52, v: 224, z: 15, x: 3, y: 3, h: 4 }, { m: 3, u: -20, v: 120, x: 40, y: 24, h: 30 }, { r: WALEC, m: 7, u: 91, v: 223, z: 22, x: 0.25, y: 0.25, h: 15 }, ...maszt(8, 246, 12), ...maszt(-34, 290, 12)]);
 
   // Zakład przeróbczy: kruszarnia, silosy, komin, taśmociągi z odkrywki i na hałdę.
-  const tasma = (a, b, x = 2.2, m = 13) => {                                     // pochyły pomost od punktu a do b [u, v, z]
-    const du = b[0] - a[0], dv = b[1] - a[1], dz = b[2] - a[2], pl = Math.hypot(du, dv), dl = Math.hypot(pl, dz);
-    return { m, u: (a[0] + b[0]) / 2, v: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2, x: dl / 2, y: x, h: x * 1.3, k: Math.atan2(dv, du) / RAD, p: Math.atan2(dz, pl) / RAD };
-  };
-  const podpora = (u, v, h) => ({ r: KRATA, m: 7, u, v, x: 1.8, y: 1.8, h, w: 5 });
   grupa([{ m: 3, u: -92, v: 668, x: 26, y: 18, h: 26 }, { m: 3, u: -80, v: 674, z: 26, x: 13, y: 12, h: 18 }, { m: 6, u: -104, v: 662, z: 26, x: 8, y: 7, h: 7 },
     { m: 3, u: -140, v: 676, x: 16, y: 13, h: 16 }, ...[0, 1, 2].map((i) => ({ r: WALEC, m: 10, u: -46 + i * 21, v: 690, x: 9, y: 9, h: 27 })),
     { r: WALEC, m: 2, u: -128, v: 700, x: 3.4, y: 3.4, h: 66 }, { r: WALEC, m: 2, u: -114, v: 704, x: 2.6, y: 2.6, h: 52 },
@@ -191,34 +162,18 @@ let plan = null;
 export function planObozu() {
   if (!plan) {
     const p = zbudujPlan();
-    plan = { klucz: 'oboz-pracy', teren: TEREN, dane: Float32Array.from([...p.dane, ...p.lampy].flat()), ile: p.dane.length, lamp: p.lampy.length, swiatla: p.swiatla, wieze: p.wieze, rysuj: rysujOboz };
+    plan = { klucz: 'oboz-pracy', teren: TEREN, ...daneSilnika(p), swiatla: p.swiatla, wieze: p.wieze, rysuj: rysujOboz };
   }
   return plan;
 }
 
 // ---------- ruch ----------
-const dlugosci = (l) => l.slice(1).map((b, i) => Math.hypot(b[0] - l[i][0], b[1] - l[i][1], (b[2] || 0) - (l[i][2] || 0)));
-function trasa(punkty) {                                                          // droga (m) → [u, v, z, kąt]
-  const dl = dlugosci(punkty), suma = dl.reduce((a, b) => a + b, 0);
-  return { suma, w(s) {
-    let i = 0; s = Math.min(suma - 0.01, Math.max(0, s));
-    while (s > dl[i]) s -= dl[i++];
-    const a = punkty[i], b = punkty[i + 1], f = s / dl[i];
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, (a[2] || 0) + ((b[2] || 0) - (a[2] || 0)) * f, Math.atan2(b[1] - a[1], b[0] - a[0])];
-  } };
-}
 // Wywrotki: z zakładu drogą do krawędzi i w dół po spirali (kąt maleje przy zjeździe). Wagoniki: sztolnia ↔ zakład.
 const SPIRALA = [];
 for (let k = 0; k < 7; k++) for (let i = 0; i < 48; i++) { const a = (1 - i / 48) * 2 * Math.PI; SPIRALA.push(wyrobisko(k + 1, a)); }
 const START = SPIRALA.findIndex((p) => p[1] < 745 && Math.abs(p[0] - 60) < 60);
 const T_WYWROTKI = trasa([[-60, 690, 0], [10, 640, 0], [34, 690, 0], ...SPIRALA.slice(Math.max(0, START), 300)]), T_WAGONIKI = trasa(TORY);
 
-const przenies = (v, [u0, v0, z0], kat, skala = 1) => { const c = Math.cos(kat), s = Math.sin(kat); return [u0 + (v[0] * c - v[1] * s) * skala, v0 + (v[0] * s + v[1] * c) * skala, z0 + v[2] * skala]; };
-// Pudło [x0, x1, y0, y1, z0, z1] jako ściany wielokątne.
-function sciany([a, b, c, d, e, f], kolor) {
-  const P = [[a, c, e], [b, c, e], [b, d, e], [a, d, e], [a, c, f], [b, c, f], [b, d, f], [a, d, f]];
-  return [[4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].map((q) => ({ p: q.map((i) => P[i]), kolor }));
-}
 const WYWROTKA = [...sciany([-5, 3, -2.6, 2.6, 1.6, 5], [150, 104, 44]), ...sciany([3, 5.4, -2.3, 2.3, 1.2, 4], [92, 88, 80]), ...sciany([-4.6, 4.6, -2.8, 2.8, 0, 1.6], [34, 32, 31])];
 const WAGONIK = sciany([-1.9, 1.9, -1.3, 1.3, 0.5, 2.6], [168, 138, 108]);
 // Prom z trzema skrzydłami: kadłub, dziób, statecznik i boczne skrzydła (kąt: 0 rozłożone do lotu, 1 złożone na płycie).
@@ -228,44 +183,10 @@ function prom(zlozenie) {
   return [...sciany([-5.6, 4, -2, 2, 1.2, 4.2], j), { p: [[4, -2, 4.2], [4, 2, 4.2], [10.4, 0.9, 2.6], [10.4, -0.9, 2.6]], kolor: j }, { p: [[4, -2, 1.2], [4, -2, 4.2], [10.4, -0.9, 2.6], [10.4, -0.9, 1.7]], kolor: c }, { p: [[4, 2, 4.2], [4, 2, 1.2], [10.4, 0.9, 1.7], [10.4, 0.9, 2.6]], kolor: c },
     { p: [[3.4, 0, 4.2], [-5.4, 0, 4.2], [-8.4, 0, 16.5], [-4.6, 0, 16.5]], kolor: c, dwie: true }, sk(1), sk(-1)];
 }
-const gladko = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // k: { ctx, t (ms), kam, kadr, obraz (silnik: glebia, oko), slonce (wektor), ciemno (0–1), wejscie (0–1), spokojnie }
 function rysujOboz({ ctx, t, kam, kadr, obraz, slonce, barwa, ciemno, wejscie, spokojnie }) {
-  const s = spokojnie ? 0 : t / 1000, az = kam.azymut * RAD, M = kam.px / RAD, P0 = [Math.cos(az), -Math.sin(az)], F0 = [Math.sin(az), Math.cos(az)];
-  const na = (u, v, z) => {                                                       // punkt planu → [x, y, odległość, px na metr]
-    const q = [u * P0[0] + v * F0[0], u * P0[1] + v * F0[1], z - obraz.oko], d = Math.hypot(...q), p = kam.rzut([q[0] / d, q[1] / d, q[2] / d]);
-    return p && [p[0], p[1], d, M * p[2] / d];
-  };
-  const widac = (p, luz = 6) => p && p[0] > kadr.x && p[0] < kadr.x + kadr.w && p[1] > kadr.y && p[1] < kadr.y + kadr.h && obraz.glebia(p[0] - kadr.x, p[1] - kadr.y) > p[2] - luz;
-  const slP = [slonce[0] * P0[0] + slonce[1] * P0[1], slonce[0] * F0[0] + slonce[1] * F0[1], slonce[2]], dzien = 1 - ciemno, sl = gladko(-0.02, 0.15, slonce[2]) * dzien;
-  // Bryła ze ścian: tylko ściany zwrócone do nas, od najdalszej; światło jak w silniku (słońce, niebo, nocą lampy).
-  function model(lista, gdzie, kat, skala = 1, nocne = 0.16) {
-    const w = lista.map((f) => {
-      const p = f.p.map((v) => przenies(v, gdzie, kat, skala)), a = p[1].map((v, i) => v - p[0][i]), b = p[2].map((v, i) => v - p[0][i]);
-      let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; const dl = Math.hypot(...n) || 1; n = n.map((v) => v / dl);
-      const ku = -(p[0][0] * n[0] + p[0][1] * n[1] + (p[0][2] - obraz.oko) * n[2]);
-      if (ku < 0) { if (!f.dwie) return null; n = n.map((v) => -v); }
-      const e = p.map((v) => na(...v)); if (e.some((q) => !q)) return null;
-      const j = Math.max(nocne, ((0.30 + 0.12 * n[2]) * dzien + 0.95 * sl * Math.max(0, n[0] * slP[0] + n[1] * slP[1] + n[2] * slP[2])) ** 0.5);
-      return { e, d: e.reduce((x, q) => x + q[2], 0) / e.length, kolor: f.kolor.map((v, i) => Math.round(Math.min(255, v * j * (1 + (barwa[i] - 1) * sl)))) };
-    }).filter(Boolean).sort((x, y) => y.d - x.d);
-    for (const { e, kolor } of w) {
-      ctx.beginPath(); e.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath();
-      ctx.fillStyle = ctx.strokeStyle = `rgb(${kolor})`; ctx.lineWidth = 0.4; ctx.fill(); ctx.stroke();
-    }
-  }
-  const blask = (p, r, rgb, sila) => {
-    if (sila < 0.01) return;
-    const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r), c = rgb.map((v) => Math.round(Math.min(1, v) * 255));
-    g.addColorStop(0, `rgba(${c.map((v) => Math.min(255, v + 70))},${Math.min(1, sila).toFixed(3)})`); g.addColorStop(0.25, `rgba(${c},${(sila * 0.36).toFixed(3)})`); g.addColorStop(1, `rgba(${c},0)`);
-    ctx.fillStyle = g; ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2);
-  };
-  const klab = (p, r, jasnosc, sila) => {                                         // kłąb pyłu albo dymu
-    const c = `${Math.round(jasnosc * 205)},${Math.round(jasnosc * 188)},${Math.round(jasnosc * 168)}`, g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r);
-    g.addColorStop(0, `rgba(${c},${sila.toFixed(3)})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(p[0] - r, p[1] - r, r * 2, r * 2);
-  };
-  const jasnosc = 0.10 + 0.9 * dzien * (0.35 + 0.65 * sl);
+  const s = spokojnie ? 0 : t / 1000, { na, widac, model, blask, klab, sl, jasnosc } = pedzle({ ctx, kam, kadr, obraz, slonce, barwa, ciemno });
 
   ctx.save();
   ctx.beginPath(); ctx.rect(kadr.x, kadr.y, kadr.w, kadr.h); ctx.clip(); ctx.globalAlpha = wejscie;

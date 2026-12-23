@@ -152,5 +152,6 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 116 | numer nieużywany (zastąpiony przez 118) | — | — |
 | 117 | `117_miejsca_na_mapie.sql` (migracja 191, lokacje: kolumna `na_mapie` — znacznik na tarczy planety; razem z `api/sceny.php`, `api/ruch.php` i `js/aplikacje/mapa.js`) | ⬜ do wykonania | ⬜ do wykonania |
 | 118 | `118_….prywatne.sql` (miejsca na planecie, TAJNE, poza Gitem; po 115 i 117) | ⬜ do wykonania | ⬜ do wykonania |
+| 119 | `119_….prywatne.sql` (widoki z okien i znaczniki miejsc, TAJNE, poza Gitem; po 115 i 117, razem z `api/sceny.php` i `js/rdzen/`; `na_mapie = 2` = znacznik tylko dla MG i postaci, które znają miejsce) | ⬜ do wykonania | ⬜ do wykonania |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

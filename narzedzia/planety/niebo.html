@@ -56,6 +56,17 @@ for (const [typ, nazwa] of Object.entries({ pustynna: 'Pustynna', lodowa: 'Lodow
   MIEJSCA['Obóz pracy, wieża'] = { ...sk, opis: 'Wieża dowodzenia', widok_miejsca: 'oboz-pracy', swiatlo: { szer: 14, dl: 0, cykl: { ...sk.swiatlo.cykl, nachylenie: 15, faza_obrotu: 0, faza_roku: 200, faza_orbity: 0, promien_orbity_au: 1.9, srednica_km: 11000, gwiazdy: [F],
     ksiezyce: [{ nazwa: 'Próbna I', promien_km: 260000, srednica_km: 1500, okres_dni: 18, faza: 20 }, { nazwa: 'Próbna II', promien_km: 370000, srednica_km: 900, okres_dni: 31, faza: 60 }] } } };
 }
+// Ruiny w dżungli (js/rdzen/ruiny_dzungla.js): leśna planeta próbna z dwoma księżycami.
+{
+  const ls = MIEJSCA['Leśna'];
+  MIEJSCA['Ruiny w dżungli'] = { ...ls, opis: 'Dawny pałac', widok_miejsca: 'ruiny-dzungla', swiatlo: { szer: 0, dl: 0, cykl: { ...ls.swiatlo.cykl, nachylenie: 15, faza_obrotu: 140, faza_roku: 280, faza_orbity: 100, srednica_km: 20000,
+    ksiezyce: [{ nazwa: 'Próbna I', promien_km: 500000, srednica_km: 900, okres_dni: 18, faza: 40 }, { nazwa: 'Próbna II', promien_km: 700000, srednica_km: 400, okres_dni: 30, faza: 60 }] } } };
+}
+// Mała huta w lesie (js/rdzen/lesna_huta.js): leśna planeta próbna bez księżyców.
+{
+  const ls = MIEJSCA['Leśna'];
+  MIEJSCA['Huta w lesie'] = { ...ls, opis: 'Budynek na hangarze', widok_miejsca: 'lesna-huta', swiatlo: { szer: 0, dl: 0, cykl: { ...ls.swiatlo.cykl, nachylenie: 12, faza_obrotu: 330, faza_roku: 320, faza_orbity: 170, srednica_km: 11000, ksiezyce: [] } } };
+}
 delete MIEJSCA['Pustynna planeta z księżycem, biuro'];
 const $ = (id) => document.getElementById(id), scena = utworzScene($('scena'));
 let baza = Date.now() / 1000;

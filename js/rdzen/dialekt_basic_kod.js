@@ -1536,6 +1536,8 @@ export const KOD_PARY = [
 ["Teraz","Now"],
 ["terminal zaopatrzenia","supply terminal"],
 ["Testuj widok z mostka","Test the bridge view"],
+["Miejsca","Places"],
+["Widok z okna","Window view"],
 ["Trasa","Route"],
 ["Trasa kolizyjna — zmień cel","Collision route — change the target"],
 ["Twoja pozycja","Your position"],

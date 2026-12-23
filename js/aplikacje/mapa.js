@@ -982,6 +982,80 @@ export default {
       }
     }
 
+    // Ważne miejsca na powierzchni (pozycja.miejsca, scena_miejsca_mapy w api/sceny.php). Pierwsze miejsce okolicy stoi
+    // w swoich współrzędnych i obraca się z planetą; sąsiednie — w prawdziwym kierunku od niego, w prawdziwej odległości,
+    // a gdy ta jest na ekranie za mała, w kolejności odległości co kilkanaście pikseli.
+    const OKOLICA_KM = 150, ODSTEP_MIEJSC = 24, KOLOR_MIEJSCA = '#ffcf6b';
+    function rozlozoneMiejsca(p, t = teraz()) {
+      const u = (pozycja?.miejsca || []).some((m) => norm(m.planeta) === p.klucz) ? ukladNaEkranie(p) : null;
+      if (!u || u.rp < 40) return [];
+      const okolice = [];
+      for (const m of pozycja.miejsca) {
+        if (norm(m.planeta) !== p.klucz) continue;
+        const o = okolice.find(([g]) => Math.hypot(m.x - g.x, m.y - g.y) < OKOLICA_KM);
+        if (o) o.push(m); else okolice.push([m]);
+      }
+      const [px, py] = pozycjaPlanety(p);
+      return okolice.flatMap(([g, ...reszta]) => {
+        const [gx, gy] = geoNaEkran(p, u, g.szer, g.dl, t);
+        const d = Math.hypot(gx - px, gy - py) || 1, rx = (gx - px) / d, ry = (gy - py) / d, polnoc = g.szer >= 0 ? -1 : 1;
+        let zajete = 0;
+        return [{ m: g, x: gx, y: gy, gx, gy }, ...reszta.map((m) => ({ m, km: Math.hypot(m.x - g.x, m.y - g.y) })).sort((a, b) => a.km - b.km).map(({ m, km }) => {
+          const e = (m.x - g.x) / (km || 1), n = (m.y - g.y) / (km || 1) * polnoc;   // wschód: przeciwnie do wskazówek zegara
+          zajete = Math.max(zajete + ODSTEP_MIEJSC, km * u.skm);
+          const x = gx + (e * ry + n * rx) * zajete, y = gy + (-e * rx + n * ry) * zajete;
+          const k = Math.min(1, u.rp / (Math.hypot(x - px, y - py) || 1));             // przy brzegu tarczy: po jej krawędzi
+          return { m, x: px + (x - px) * k, y: py + (y - py) * k, gx, gy };
+        })];
+      });
+    }
+    function miejscePod(sx, sy, promien = 11) {
+      let miejsce = null, odl = promien;
+      for (const p of new Set((pozycja?.miejsca || []).map((m) => wgKlucza.get(norm(m.planeta))))) {
+        for (const r of p ? rozlozoneMiejsca(p) : []) {
+          const d = Math.hypot(r.x - sx, r.y - sy);
+          if (d < odl) { odl = d; miejsce = r.m; }
+        }
+      }
+      return miejsce;
+    }
+    function rysujMiejsca() {
+      if (skala < PROG_UKLADU || !pozycja?.miejsca?.length) return;
+      const t = teraz();
+      for (const klucz of new Set(pozycja.miejsca.map((m) => norm(m.planeta)))) {
+        const p = wgKlucza.get(klucz);
+        for (const { m, x, y, gx, gy } of p ? rozlozoneMiejsca(p, t) : []) {
+          if (x < -10 || y < -10 || x > szer + 10 || y > wys + 10) continue;
+          const aktywne = najechane?.miejsce?.id === m.id || wybrane?.miejsce?.id === m.id;
+          c.save();
+          c.strokeStyle = KOLOR_MIEJSCA; c.lineWidth = 1;
+          if (x !== gx || y !== gy) { c.globalAlpha = 0.45; c.setLineDash([2, 3]); c.beginPath(); liniaNaEkranie(c, gx, gy, x, y); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+          c.fillStyle = kolory.tlo; c.lineWidth = 1.5;
+          c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y); c.lineTo(x, y + 5); c.lineTo(x - 5, y); c.closePath(); c.fill(); c.stroke();
+          c.fillStyle = KOLOR_MIEJSCA; c.fillRect(x - 1, y - 1, 2, 2);
+          if (aktywne) { c.beginPath(); c.arc(x, y, 10, 0, Math.PI * 2); c.stroke(); }
+          c.font = `${aktywne ? 'bold ' : ''}11px ${kroj}`;
+          napis(c, m.nazwa, x + 9, y + 4, { waga: 2, odstep: 9, przypiety: aktywne });
+          c.restore();
+        }
+      }
+    }
+    // Widok z okna miejsca, nowa karta przeglądarki (tylko MG).
+    const przyciskOkna = (m, tekst) => h('button.przycisk.maly', { type: 'button', onclick: () => {
+      const url = new URL('../../gm/mostek.html', import.meta.url); url.searchParams.set('miejsce', String(m.id));
+      window.open(url, '_blank', 'noopener');
+    } }, tekst);
+    // Karta planety albo księżyca: miejsca z mapy i — dla MG — widoki z okien.
+    function sekcjaMiejsc(p) {
+      const lista = (pozycja?.miejsca || []).filter((m) => norm(m.planeta) === p.klucz);
+      const okna = h('div');
+      if (czyGM()) api('mg_widoki', undefined, { planeta: p.nazwa }).then((d) => {
+        if (d.miejsca?.length) okna.append(h('div.mapa-statki', h('div.slaby.maly-tekst', 'Widok z okna'), d.miejsca.map((m) => przyciskOkna(m, m.nazwa))));
+      }).catch(() => {});
+      return h('div', lista.length ? h('div.mapa-statki', h('div.slaby.maly-tekst', 'Miejsca'),
+        lista.map((m) => h('button.przycisk.drugi.maly', { type: 'button', onclick: () => wybierz({ miejsce: m }) }, m.nazwa))) : null, okna);
+    }
+
     // Klucze myśliwców i promów (api/klucze.php): trasa zaplanowana przez serwer (km od słońca w czasie gry),
     // po dolocie krążenie wokół celu. W locie pozycja dociągana do celu widocznego na mapie (szyk, miejsce
     // na orbicie), żeby przy dolocie nie było skoku. Widać je w widoku układu; krążące tuż przy okręcie (okrąg
@@ -1727,6 +1801,10 @@ export default {
       } else if (cel.planeta) {
         const ks = skala >= PROG_UKLADU && ukladNaEkranie(cel.planeta)?.ksiezyc;
         podpowiedz.append(h('strong.mapa-hover-tytul', `${ks ? 'Księżyc ' : ''}${cel.planeta.nazwa}`), listaObecnych(cel.planeta));
+      } else if (cel.miejsce) {
+        const m = cel.miejsce, pl = wgKlucza.get(norm(m.planeta)), c = pl && cyklPlanety(pl);
+        podpowiedz.append(h('strong.mapa-hover-tytul', m.nazwa), h('div', m.planeta, h('small', geoTekst(m.szer, m.dl))),
+          c ? h('small', `Lokalnie: ${lokalnyCzas(c, m.szer, m.dl)}`) : null);
       } else if (cel.tlo) {
         // Podpowiedź obiektu tła: nazwa i lokalna godzina (na pierścieniu — miejsce na orbicie).
         const ob = cel.tlo, pl = wgKlucza.get(norm(ob.planeta)), c = pl && cyklPlanety(pl);
@@ -2270,6 +2348,7 @@ export default {
       rysujUklady(t);
       rysujPierscienie();
       rysujObiektyTla();
+      rysujMiejsca();
       rysujKlucze();
       rysujPatrole();
       const moj = mojZnacznik();
@@ -2500,6 +2579,9 @@ export default {
         const d = Math.hypot(pt[0] - sx, pt[1] - sy);
         if (d < odlTla) { odlTla = d; tlo = ob; }
       }
+      // Miejsca na powierzchni: znacznik pod kursorem wygrywa z tarczą i obiektami tła.
+      const miejsce = miejscePod(sx, sy);
+      if (miejsce && !(najblizszyObiekt && odlObiektu < 4)) return { miejsce };
       // Duża tarcza (super zbliżenie): pierwszeństwo mają małe cele — obiekt tła, jednostka; klik w pustą powierzchnię
       // wybiera planetę razem ze wskazanym punktem (współrzędne i lokalna godzina).
       const uDuza = najblizsza && !slonce ? ukladNaEkranie(najblizsza) : null;
@@ -3536,6 +3618,14 @@ export default {
         karta.append(zamknij, h('h2', nazwaPostaci(o)),
           h('div.mapa-znaczki', h('span.znaczek-cel', o.typ === 'postac' ? 'Pozycja postaci' : 'Pozycja jednostki')),
           prawa.length ? h('div.mapa-karta-kolumny', h('div.mapa-karta-kolumna', ...lewa), h('div.mapa-karta-kolumna', ...prawa)) : h('div', ...lewa));
+      } else if (obiekt.miejsce) {
+        const m = obiekt.miejsce, pl = wgKlucza.get(norm(m.planeta));
+        karta.append(zamknij, h('h2', m.nazwa),
+          h('table.tabela', wiersz('Planeta', pl ? h('button.przycisk.drugi.maly', { type: 'button', onclick: () => wybierz({ planeta: pl }) }, m.planeta) : m.planeta),
+            wiersz('Współrzędne', geoTekst(m.szer, m.dl)),
+            pl && cyklPlanety(pl) ? h('tr', h('th', 'Lokalna godzina'), zywa(() => lokalnyCzas(cyklPlanety(pl), m.szer, m.dl))) : null),
+          m.opis ? h('p.slaby.maly-tekst', m.opis) : null,
+          czyGM() && m.okno ? przyciskOkna(m, 'Widok z okna') : null);
       } else if (obiekt.tlo) {
         // Obiekt tła gospodarki: opis, miejsce i lokalna godzina, zużycie na dobę, linie dostaw z najbliższą dostawą.
         const ob = obiekt.tlo;
@@ -3604,6 +3694,7 @@ export default {
           ctx.gosc || zegarSwiata().instancja || p.typCiala === 'czarna_dziura' ? null
             : /^[A-Z]{2}-\d{4} [bcd]( ·|$)/.test(p.nazwa) ? sekcjaGwiazdySzumu(p.x, p.y) : null,
           ctx.gosc ? null : listaObecnych(p),
+          ctx.gosc ? null : sekcjaMiejsc(p),
           ctx.gosc ? null : sekcjaNawigacji(p),
           widokUkladu(p),
           tutaj.length ? h('div.mapa-statki', h('div.slaby.maly-tekst', 'Statki twoich firm'),
@@ -3726,7 +3817,7 @@ export default {
       if (!poprzedni) {
         if (e.pointerType === 'mouse' && D) {
           const n = trafienie(e.offsetX, e.offsetY);
-          const klucz = (x) => x?.obiekt || x?.szlak || (x?.tlo ? `t:${x.tlo.id}` : x?.gwiazda ? `g:${x.gwiazda.nazwa}` : x?.planeta);
+          const klucz = (x) => x?.obiekt || x?.szlak || (x?.tlo ? `t:${x.tlo.id}` : x?.miejsce ? `m:${x.miejsce.id}` : x?.gwiazda ? `g:${x.gwiazda.nazwa}` : x?.planeta);
           const zmienilSieCel = klucz(n) !== klucz(najechane);
           if (zmienilSieCel) { najechane = n; pokazPodpowiedz(n, e.offsetX, e.offsetY); odswiez(); }
           else if (n) { podpowiedz.style.left = `${Math.min(Math.max(8, e.offsetX + 16), Math.max(8, szer - 340))}px`; podpowiedz.style.top = `${Math.min(Math.max(68, e.offsetY + 14), Math.max(68, wys - 210))}px`; }
@@ -3817,6 +3908,10 @@ export default {
         const [px, py] = punktObiektu(o);
         if (Math.hypot(px - sx, py - sy) < Math.max(8, rozmiarNaEkranie(o) ?? 0)) return () => punktObiektu(o);
       }
+      // Miejsce na powierzchni obraca się z planetą: przy dużym zbliżeniu (kilometr to już kilka pikseli) kamera trzyma się
+      // najbliższego, inaczej uciekłoby spod kursora.
+      const m = miejscePod(sx, sy, pxNaKm() > 1 ? Math.max(szer, wys) : 11), pm = m && wgKlucza.get(norm(m.planeta));
+      if (m) return () => { const r = rozlozoneMiejsca(pm).find((x) => x.m.id === m.id); return r ? [r.x, r.y] : null; };
       const [cxp, cyp] = naMape(szer / 2, wys / 2);
       for (const p of P) {
         const [sx0, sy0] = naEkran(p.x, p.y);

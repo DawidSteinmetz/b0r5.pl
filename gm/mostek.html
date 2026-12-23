@@ -12,33 +12,51 @@
     #pulpit { position: absolute; inset: 0; }
     #widok-mostka { display: block; width: 100%; height: 100%; }
     #opis-mostka { position: fixed; z-index: 2; top: 12px; left: 14px; margin: 0; padding: 8px 12px; border: 1px solid var(--linia-mocna); border-radius: 6px; background: rgba(5,8,10,.78); color: var(--akcent); }
+    #pora { position: fixed; z-index: 2; left: 14px; right: 14px; bottom: 12px; display: flex; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--linia-mocna); border-radius: 6px; background: rgba(5,8,10,.78); color: var(--akcent); }
+    #pora[hidden] { display: none; }
+    #pora input { flex: 1; min-width: 0; }
     #blad-mostka { position: fixed; z-index: 3; inset: 50% 10% auto; transform: translateY(-50%); }
   </style>
 </head>
 <body>
   <div id="ekran">
-    <main id="pulpit"><canvas id="widok-mostka"></canvas><p id="opis-mostka">Podgląd testowy mostka · <a href="mapa.html">powrót do mapy GM</a></p><div id="blad-mostka" class="komunikat blad" hidden></div></main>
+    <main id="pulpit"><canvas id="widok-mostka"></canvas><p id="opis-mostka"><span id="tytul-podgladu">Podgląd testowy mostka</span> · <a href="mapa.html">powrót do mapy GM</a></p><label id="pora" hidden>Pora <input id="pora-suwak" type="range" min="-24" max="24" step="0.05" value="0"><span id="pora-czas"></span></label><div id="blad-mostka" class="komunikat blad" hidden></div></main>
   </div>
   <script type="module">import { uruchomTlumaczenie } from '../js/rdzen/dialekt.js'; uruchomTlumaczenie();</script>
   <script type="module">
     import { api } from '../js/rdzen/api.js';
     import { utworzScene } from '../js/rdzen/scena.js';
-    const id = Number(new URLSearchParams(location.search).get('obiekt'));
+    import { czasGry, terazMs } from '../js/rdzen/narzedzia.js';
+    // ?obiekt= — okno mostka jednostki; ?miejsce= — okno miejsca na planecie albo księżycu (suwak przesuwa porę tylko w podglądzie).
+    const parametry = new URLSearchParams(location.search), rodzaj = parametry.has('miejsce') ? 'miejsce' : 'obiekt';
+    const id = Number(parametry.get(rodzaj));
     const canvas = document.querySelector('#widok-mostka'), blad = document.querySelector('#blad-mostka');
     const render = utworzScene(canvas);
-    let timer;
+    let timer, dane = null;
+    const suwak = document.querySelector('#pora-suwak');
+    function pokaz() {
+      const przesuniecie = dane.roznica + (rodzaj === 'miejsce' ? suwak.value * 3600e3 : 0);
+      render.ustaw({ ...dane.scena, przesuniecie });
+      document.querySelector('#pora-czas').textContent = czasGry((terazMs() + przesuniecie) / 1000);
+    }
+    suwak.addEventListener('input', () => dane && pokaz());
     async function pobierz() {
       try {
-        const { scena, teraz } = await api('scena', undefined, { obiekt: String(id) });
-        render.ustaw({ ...scena, przesuniecie: teraz - Date.now() });
+        const { scena, teraz } = await api('scena', undefined, { [rodzaj]: String(id) });
+        dane = { scena, roznica: teraz - terazMs() };
+        if (rodzaj === 'miejsce') {
+          document.querySelector('#tytul-podgladu').textContent = document.title = `${scena.opis} · ${scena.miejsce}`;
+          document.querySelector('#pora').hidden = false;
+        }
+        pokaz();
         blad.hidden = true;
       } catch (e) {
-        blad.textContent = e.message || 'Nie udało się wczytać widoku mostka.';
+        blad.textContent = e.message || 'Nie udało się wczytać widoku.';
         blad.hidden = false;
       }
     }
     if (!Number.isInteger(id) || id <= 0) {
-      blad.textContent = 'Brak poprawnego identyfikatora jednostki.'; blad.hidden = false;
+      blad.textContent = 'Brak poprawnego identyfikatora jednostki albo miejsca.'; blad.hidden = false;
     } else {
       await pobierz(); render.start(); timer = setInterval(pobierz, 6000);
     }

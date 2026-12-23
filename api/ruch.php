@@ -949,6 +949,8 @@ function obsluz_ruch(string $akcja, bool $post): void
             if (function_exists('doki_dla_mapy')) $wynik['orbitalne'] = doki_dla_mapy();
             // Obiekty tła gospodarki (huty, fabryki, porty, składy) — na tarczy planety albo na pierścieniu.
             if (function_exists('gosp_obiekty_mapy')) $wynik['obiekty_tla'] = gosp_obiekty_mapy();
+            // Ważne miejsca na powierzchni (lokalizacje.na_mapie), api/sceny.php.
+            $wynik['miejsca'] = scena_miejsca_mapy($u);
             // Kontakty radaru: jednostki w zasięgu moich okrętów (kolor z transpondera) i ruch w tle.
             $celSzlakowGM = ($u['rola'] ?? '') === 'mg' ? mb_substr(trim((string) ($_GET['szlaki_do'] ?? '')), 0, 160) : null;
             if (function_exists('radar_kontakty')) $wynik['obiekty'] = array_merge($wynik['obiekty'], radar_kontakty($u, $wynik['obiekty'], $celSzlakowGM));

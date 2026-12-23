@@ -149,5 +149,8 @@ Każdy podfolder to jedna baza. Plik w folderze trzeba wykonać w tej bazie, raz
 | 113 | `113_gosp_polityka.sql` (migracja 188, OPEN TTD: przepisy Imperium — cła, dotacje, licencje, blokady planet; razem z `api/gosp_polityka.php`, `api/ttd.php` i `api/index.php`) | ⬜ do wykonania | ⬜ do wykonania |
 | 114 | `114_wieza_nar_shaddaa.sql` (migracja 189, Nar Shaddaa: Wieża Centralna i dwa salony z oknami na zachód i wschód; razem z `api/sceny.php`) | ⬜ do wykonania | ⬜ do wykonania |
 | 115 | `115_widok_lokacji.sql` (migracja 190, lokacje: kolumna `widok` — klucz widoku z okna, dziedziczony przez wnętrza; razem z `api/sceny.php`) | ⬜ do wykonania | ⬜ do wykonania |
+| 116 | numer nieużywany (zastąpiony przez 118) | — | — |
+| 117 | `117_miejsca_na_mapie.sql` (migracja 191, lokacje: kolumna `na_mapie` — znacznik na tarczy planety; razem z `api/sceny.php`, `api/ruch.php` i `js/aplikacje/mapa.js`) | ⬜ do wykonania | ⬜ do wykonania |
+| 118 | `118_….prywatne.sql` (miejsca na planecie, TAJNE, poza Gitem; po 115 i 117) | ⬜ do wykonania | ⬜ do wykonania |
 
 `hololink_i1/RESET_od_proklamacji.sql` jest poza numeracją: każde wykonanie kasuje postęp świata „Od Proklamacji” i puszcza go od 01|01|00. Nie wchodzi w kolejkę aktualizacji. Działa dopiero po 063 i 064.

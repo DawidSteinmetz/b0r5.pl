@@ -279,6 +279,50 @@ function scena_widok_miejsca(string $planeta, array $gdzie): ?string
     return null;
 }
 
+// Miejsca pokazywane na tarczy planety (lokalizacje.na_mapie, migracja 191). Tylko planety widoczne dla konta; miejsca
+// niepubliczne widzi MG. `okno` (tylko MG): miejsce ma własny widok z okna, można go podejrzeć (gm/mostek.html?miejsce=).
+function scena_miejsca_mapy(array $u): array
+{
+    if (!tabela_sql_dostepna('lokalizacje')) return [];
+    $mg = ($u['rola'] ?? '') === 'mg';
+    try {
+        $rows = polaczenie_bazy()->query("SELECT l.id, l.nazwa, l.opis, l.planeta_id, l.x_km, l.y_km, l.publiczna, p.nazwa AS planeta
+            FROM lokalizacje l JOIN mapa_planety p ON p.id = l.planeta_id
+            WHERE l.na_mapie = 1 AND l.status = 'aktywna' AND l.x_km IS NOT NULL AND l.y_km IS NOT NULL
+            ORDER BY (l.widok IS NULL), l.id")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { return []; }          // baza sprzed migracji 191
+    $w = [];
+    foreach ($rows as $r) {
+        if (!$mg && (!(int) $r['publiczna'] || !mapa_planeta_widoczna((int) $r['planeta_id'], $u))) continue;
+        $x = (float) $r['x_km'];
+        $y = (float) $r['y_km'];
+        try { [$szer, $dl] = astro_wsp_lokacji(['x' => $x, 'y' => $y], astro_cykl((string) $r['planeta'])); }
+        catch (Throwable $e) { continue; }
+        $w[] = ['id' => (int) $r['id'], 'nazwa' => $r['nazwa'], 'planeta' => $r['planeta'], 'x' => $x, 'y' => $y, 'szer' => $szer, 'dl' => $dl,
+            'opis' => trim((string) preg_replace('/^\[LORE[^\]]*\]\s*/u', '', (string) $r['opis']))]
+            + ($mg ? ['okno' => scena_widok_miejsca((string) $r['planeta'], ['nazwa' => $r['nazwa'], 'sql_id' => (int) $r['id']]) !== null] : []);
+    }
+    return $w;
+}
+
+// Miejsca planety albo księżyca z własnym widokiem z okna (lista dla MG w karcie planety): kolumna `widok` i SCENA_WIDOKI_MIEJSC.
+function scena_miejsca_z_widokiem(string $planeta): array
+{
+    if ($planeta === '' || !tabela_sql_dostepna('lokalizacje')) return [];
+    $db = polaczenie_bazy();
+    $nazwy = array_keys(SCENA_WIDOKI_MIEJSC[$planeta] ?? []);
+    $lista = $nazwy ? 'l.nazwa IN (' . implode(',', array_fill(0, count($nazwy), '?')) . ')' : '0';
+    foreach (["($lista OR COALESCE(l.widok, '') <> '')", $lista] as $warunek) {   // drugi: baza sprzed migracji 190
+        try {
+            $q = $db->prepare("SELECT l.id, l.nazwa FROM lokalizacje l JOIN mapa_planety p ON p.id = l.planeta_id
+                WHERE p.nazwa = ? AND l.status = 'aktywna' AND $warunek ORDER BY l.nazwa");
+            $q->execute([$planeta, ...$nazwy]);
+            return array_map(static fn($r) => ['id' => (int) $r['id'], 'nazwa' => $r['nazwa']], $q->fetchAll(PDO::FETCH_ASSOC));
+        } catch (Throwable $e) {}
+    }
+    return [];
+}
+
 function scena_okretu(int $okretId, int $zmianaPozycjiMs): ?array
 {
     if (!function_exists('floty_orbita_dostepna') || !tabela_sql_dostepna('mapa_obiekty')
@@ -651,6 +695,24 @@ function wskazniki_poklad(array $u): array
     return $wynik;
 }
 
+// Okno miejsca na powierzchni (pozycja z ruch_lokacje).
+function scena_z_miejsca(array $gdzie, int $zmieniono): array
+{
+    $pl = ruch_planeta($gdzie['planeta']);
+    $ziemia = [
+        'scena' => 'powierzchnia', 'planeta' => $pl['typ'] ?? 'skalista', 'odleglosc' => 'srednio',
+        'miejsce' => $pl['nazwa'], 'opis' => $gdzie['nazwa'], 'wnetrze' => $gdzie['typ'],
+        'zmieniono' => $zmieniono,
+    ];
+    // Dzień i noc liczone z cyklu planety i współrzędnych lokacji (js/rdzen/astro.js).
+    $nazwaPlanety = (string) ($pl['nazwa'] ?? ($gdzie['planeta_nazwa'] ?? ''));
+    if ($nazwaPlanety !== '') {
+        try { $ziemia['swiatlo'] = astro_swiatlo($nazwaPlanety, $gdzie); } catch (Throwable $e) {}
+        try { $ziemia['widok_miejsca'] = scena_widok_miejsca($nazwaPlanety, $gdzie); } catch (Throwable $e) {}
+    }
+    return $ziemia;
+}
+
 function scena_efektywna(string $uid): array
 {
     $zapisana = (wczytaj('sceny', [])[$uid] ?? []) + scena_domyslna();
@@ -685,18 +747,7 @@ function scena_efektywna(string $uid): array
         return $okret['zmieniono'] >= (int) $zapisana['zmieniono'] ? $okret : $zapisana;
     }
     if ($gdzie && !ruch_w_locie($karta['pozycja']['lokacja'] ?? '')) {
-        $pl = ruch_planeta($gdzie['planeta']);
-        $ziemia = [
-            'scena' => 'powierzchnia', 'planeta' => $pl['typ'] ?? 'skalista', 'odleglosc' => 'srednio',
-            'miejsce' => $pl['nazwa'], 'opis' => $gdzie['nazwa'], 'wnetrze' => $gdzie['typ'],
-            'zmieniono' => (int) ($karta['pozycja']['zmieniono'] ?? 0),
-        ];
-        // Dzień i noc liczone z cyklu planety i współrzędnych lokacji (js/rdzen/astro.js).
-        $nazwaPlanety = (string) ($pl['nazwa'] ?? ($gdzie['planeta_nazwa'] ?? ''));
-        if ($nazwaPlanety !== '') {
-            try { $ziemia['swiatlo'] = astro_swiatlo($nazwaPlanety, $gdzie); } catch (Throwable $e) {}
-            try { $ziemia['widok_miejsca'] = scena_widok_miejsca($nazwaPlanety, $gdzie); } catch (Throwable $e) {}
-        }
+        $ziemia = scena_z_miejsca($gdzie, (int) ($karta['pozycja']['zmieniono'] ?? 0));
         if ($ziemia['zmieniono'] >= (int) $zapisana['zmieniono']) return $ziemia;
     }
     return $zapisana;
@@ -819,6 +870,12 @@ function obsluz_sceny(string $akcja, bool $post): void
                 if (!$podglad) blad('Nie udało się odczytać widoku tej jednostki. Sprawdź, czy obsługuje scenę mostka i czy wykonano wymagane migracje.');
                 odpowiedz(['scena' => scena_z_wygladem($podglad), 'teraz' => $teraz]);
             }
+            $podgladMiejsca = (int) ($_GET['miejsce'] ?? 0);
+            if ($podgladMiejsca > 0) {
+                if (($u['rola'] ?? '') !== 'mg') blad('Brak dostępu.', 403);
+                $gdzie = ruch_lokacje()['sql:' . $podgladMiejsca] ?? blad('Nie ma takiego miejsca.', 404);
+                odpowiedz(['scena' => scena_z_wygladem(scena_z_miejsca($gdzie, 1)), 'teraz' => teraz_ms()]);
+            }
             ruch_dokoncz($u['id']);
             // Przy szybkim tempie (powyżej x60) świat nadrabiany krokami, nie przy każdym odpytaniu (czas.php, swiat_pora).
             if (swiat_pora('skoki')) ruch_skoki_dokoncz();
@@ -905,6 +962,11 @@ function obsluz_sceny(string $akcja, bool $post): void
                 polaczenie_bazy()->prepare('DELETE FROM wskazniki_zgody WHERE klucz=? AND LOWER(konto_login)=LOWER(?)')->execute([$klucz, $login]);
             }
             odpowiedz(['ok' => true]);
+
+        case 'mg_widoki':
+            // Miejsca wskazanej planety albo księżyca, z których MG może podejrzeć widok z okna.
+            wymagaj_mg();
+            odpowiedz(['miejsca' => scena_miejsca_z_widokiem(trim((string) ($_GET['planeta'] ?? '')))]);
 
         case 'mg_sceny':
             wymagaj_mg();

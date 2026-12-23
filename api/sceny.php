@@ -244,6 +244,7 @@ function grafika_miejsca(string $uid): ?string
 // ---------- widoki z wybranych lokacji ----------
 // Planeta → nazwa lokacji → klucz widoku (WIDOKI_MIEJSC w js/rdzen/scena.js, obrazy w assets/widoki).
 // Ten sam widok mają miejsca wewnątrz lokacji (kompleksy, budynki i ich wnętrza — po rodzic_id).
+// Bez wpisu tutaj klucz widoku podaje kolumna lokalizacje.widok (migracja 190): najbliższa lokacja w górę, która ją ma.
 const SCENA_WIDOKI_MIEJSC = [
     'Nar Shaddaa' => [
         'Sektor Kontroli i Bezpieczeństwa — Kwartał Obserwacyjny' => 'nar-shaddaa-kwartal-obserwacyjny',
@@ -256,16 +257,23 @@ const SCENA_WIDOKI_MIEJSC = [
 
 function scena_widok_miejsca(string $planeta, array $gdzie): ?string
 {
-    $widoki = SCENA_WIDOKI_MIEJSC[$planeta] ?? null;
-    if (!$widoki) return null;
+    $widoki = SCENA_WIDOKI_MIEJSC[$planeta] ?? [];
     if (isset($widoki[$gdzie['nazwa'] ?? ''])) return $widoki[$gdzie['nazwa']];
     $id = (int) ($gdzie['sql_id'] ?? 0);
     if (!$id || !tabela_sql_dostepna('lokalizacje')) return null;
-    $q = polaczenie_bazy()->prepare('SELECT nazwa, rodzic_id FROM lokalizacje WHERE id = ?');
+    $db = polaczenie_bazy();
+    try {
+        $q = $db->prepare('SELECT nazwa, rodzic_id, widok FROM lokalizacje WHERE id = ?');
+        $q->execute([$id]);
+    } catch (Throwable $e) {                      // baza sprzed migracji 190
+        if (!$widoki) return null;
+        $q = $db->prepare('SELECT nazwa, rodzic_id, NULL AS widok FROM lokalizacje WHERE id = ?');
+    }
     for ($i = 0; $id && $i < 12; $i++) {
         $q->execute([$id]);
         if (!($l = $q->fetch(PDO::FETCH_ASSOC))) return null;
         if (isset($widoki[$l['nazwa']])) return $widoki[$l['nazwa']];
+        if ((string) $l['widok'] !== '') return (string) $l['widok'];
         $id = (int) $l['rodzic_id'];
     }
     return null;

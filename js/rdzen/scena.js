@@ -24,6 +24,7 @@ import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
 import { utworzKrajobraz, maKrajobraz } from './krajobraz_gl.js';
+import { planObozu } from './oboz_pracy.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import { OBRAZ_MIASTA, rysujOknaMiasta } from './okna_miasta.js';
 import { widokZOknami } from './okna_widoku.js';
@@ -80,6 +81,9 @@ const WIDOKI_MIEJSC = {
   // dachy w metrach. Wspólne `ziarno` = to samo miejsce w mieście, więc oba okna wieży pokazują jedno miasto z dwóch stron.
   'nar-shaddaa-wieza-zachod': { silnik: true, azymut: 270, niebo: 0.44, oko: 1420, szczyt: 1330, ziarno: 'nar-shaddaa-wieza' },
   'nar-shaddaa-wieza-wschod': { silnik: true, azymut: 90, niebo: 0.44, oko: 1420, szczyt: 1330, ziarno: 'nar-shaddaa-wieza' },
+  // Widok z planem (`plan`: js/rdzen/oboz_pracy.js, `typ`: rodzaj terenu pod nim): imperialny obóz pracy z kopalnią, hangarem
+  // i lądowiskami, widziany z wieży dowodzenia. Niezależny od planety: miejsce wybiera go w kolumnie lokalizacje.widok.
+  'oboz-pracy': { silnik: true, typ: 'skalista', plan: planObozu, azymut: 262, niebo: 0.47, oko: 128, ziarno: 'oboz-pracy' },
 };
 const CZAS_STARTU = 300000; // 5 min chmur, potem przejście w kosmos
 
@@ -2038,6 +2042,8 @@ export function utworzScene(canvas) {
   // niebem a chmurami prawdziwe gwiazdy, słońce, planeta macierzysta i księżyce. false: karta nie daje rady (zwykły krajobraz).
   let krajobrazGl, terenOd = null; // terenOd: { klucz, od } — od kiedy widać teren (łagodne wejście)
   function rysujKrajobrazGl(t, typ) {
+    const wm = Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || '') && WIDOKI_MIEJSC[stan.widok_miejsca].silnik ? WIDOKI_MIEJSC[stan.widok_miejsca] : null;
+    typ = wm?.typ ?? typ;
     if (!maKrajobraz(typ)) return false;
     if (krajobrazGl === undefined) { try { krajobrazGl = utworzKrajobraz(); } catch { krajobrazGl = null; } }
     if (!krajobrazGl) return false;
@@ -2045,7 +2051,7 @@ export function utworzScene(canvas) {
     if (kadr.w < 20 || kadr.h < 20) return true;             // zwinięte tło: nic do pokazania
     const sw = stan.swiatlo, cykl = sw?.cykl, zCyklu = !!cykl && !stan.pora, ts = czasSwiataS(), RAD = Math.PI / 180;
     const ciala = zCyklu ? cialaNieba(cykl, sw.szer, sw.dl, ts) : null, zacmienie = ciala ? zacmienieTeraz(ciala) : { ile: 0 };
-    const wm = Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || '') && WIDOKI_MIEJSC[stan.widok_miejsca].silnik ? WIDOKI_MIEJSC[stan.widok_miejsca] : null;
+    const plan = wm?.plan?.() ?? null;
     const azymut = wm?.azymut ?? azymutMiejsca(), pas = wm?.niebo ?? 0.5, srodek = kadr.x + kadr.w / 2, horyzont = kadr.y + kadr.h * pas, px = Math.max(w, h) / POLE_WIDZENIA;
     const kam = kamera(azymut, srodek, horyzont, px);
     // Pora ustawiona ręcznie albo miejsce bez danych: umowne słońce po prawej stronie okna.
@@ -2063,7 +2069,7 @@ export function utworzScene(canvas) {
     }
     // Pogoda: zachmurzenie zmienia się co kilka godzin świata, tak samo dla wszystkich na planecie.
     const godz = ts / 14400, los = (n) => hash(`pogoda|${stan.miejsce || ''}|${n}`) % 1000 / 1000, g0 = Math.floor(godz);
-    const obraz = krajobrazGl.klatka({ typ, ziarno: hash(`planeta|${stan.miejsce || ''}`), ziarnoMiejsca: hash(wm?.ziarno ?? `miejsce|${stan.miejsce || ''}|${stan.opis || ''}`), oko: wm?.oko, szczyt: wm?.szczyt,
+    const obraz = krajobrazGl.klatka({ typ, ziarno: hash(`planeta|${stan.miejsce || ''}`), ziarnoMiejsca: hash(wm?.ziarno ?? `miejsce|${stan.miejsce || ''}|${stan.opis || ''}`), oko: wm?.oko, szczyt: wm?.szczyt, plan,
       w: kadr.w, h: kadr.h, dpr, azymut, sx: kadr.w / 2, sy: kadr.h * pas, px, slonca, ksiezyc, zacmienie: sciemnienie,
       pogoda: los(g0) + (los(g0 + 1) - los(g0)) * gladko(0, 1, godz - g0), czasWiatru: spokojnie ? 0 : t / 1000 });
     if (!obraz) { krajobrazGl = null; return false; }
@@ -2085,7 +2091,8 @@ export function utworzScene(canvas) {
     if (obraz.teren) {
       if (terenOd?.klucz !== obraz.klucz) terenOd = { klucz: obraz.klucz, od: t };
       ctx.globalAlpha = Math.min(1, (t - terenOd.od) / 700); naklej(obraz.teren); ctx.globalAlpha = 1;
-      if (obraz.glebia) rysujSmigacze(t, kam, kadr, obraz, ciemno, Math.min(1, (t - terenOd.od) / 700));
+      if (obraz.glebia && plan) plan.rysuj({ ctx, t, kam, kadr, obraz, slonce: slonca[0].v, barwa: slonca[0].rgb.map((v) => v / 255), ciemno, wejscie: Math.min(1, (t - terenOd.od) / 700), spokojnie });
+      else if (obraz.glebia) rysujSmigacze(t, kam, kadr, obraz, ciemno, Math.min(1, (t - terenOd.od) / 700));
       zaslonaNieba = maskaZaslony(`gl|${obraz.klucz}`, obraz.teren, kadr.x, kadr.y, kadr.w);
     }
     rysujRame(stan.wnetrze);

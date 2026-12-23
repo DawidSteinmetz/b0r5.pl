@@ -50,6 +50,12 @@ for (const [typ, nazwa] of Object.entries({ pustynna: 'Pustynna', lodowa: 'Lodow
     MIEJSCA[nazwa] = { ...ns, opis: nazwa, wnetrze: 'biuro', widok_miejsca: w, swiatlo: { ...ns.swiatlo, szer: 0, dl: 0 } };
   }
 }
+// Obóz pracy z silnika (js/rdzen/oboz_pracy.js) na skalistej planecie próbnej z dwoma księżycami.
+{
+  const sk = MIEJSCA.Skalista, F = { typ: 'F', nazwa: 'żółtobiała', rgb: [248, 247, 255], rozmiar: 1.15, jasnosc: 1.25, moc: 3.6, promien_km: 950000, przesuniecie: 0, wysokosc: 0 };
+  MIEJSCA['Obóz pracy, wieża'] = { ...sk, opis: 'Wieża dowodzenia', widok_miejsca: 'oboz-pracy', swiatlo: { szer: 14, dl: 0, cykl: { ...sk.swiatlo.cykl, nachylenie: 15, faza_obrotu: 0, faza_roku: 200, faza_orbity: 0, promien_orbity_au: 1.9, srednica_km: 11000, gwiazdy: [F],
+    ksiezyce: [{ nazwa: 'Próbna I', promien_km: 260000, srednica_km: 1500, okres_dni: 18, faza: 20 }, { nazwa: 'Próbna II', promien_km: 370000, srednica_km: 900, okres_dni: 31, faza: 60 }] } } };
+}
 delete MIEJSCA['Pustynna planeta z księżycem, biuro'];
 const $ = (id) => document.getElementById(id), scena = utworzScene($('scena'));
 let baza = Date.now() / 1000;

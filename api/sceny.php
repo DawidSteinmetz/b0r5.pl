@@ -247,6 +247,8 @@ function grafika_miejsca(string $uid): ?string
 const SCENA_WIDOKI_MIEJSC = [
     'Nar Shaddaa' => [
         'Sektor Kontroli i Bezpieczeństwa — Kwartał Obserwacyjny' => 'nar-shaddaa-kwartal-obserwacyjny',
+        // Cała wieża (też wnętrza dodane później) ma widok ze szczytu; salony wybierają stronę świata.
+        'Wieża Centralna Nar Shaddaa' => 'nar-shaddaa-wieza-zachod',
         'Wieża Centralna — Salon Zachodni' => 'nar-shaddaa-wieza-zachod',
         'Wieża Centralna — Salon Wschodni' => 'nar-shaddaa-wieza-wschod',
     ],

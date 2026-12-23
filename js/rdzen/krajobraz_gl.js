@@ -163,9 +163,10 @@ vec4 wieza(vec2 i, out vec2 pol, out vec2 pol2) {   // wysokość dołu, wysoko�
   vec2 j = i + floor(przesun / KW); vec4 r = T(j), q = T(j * 3. + 11.); float d = length((i + .5) * KW), dz = smoothstep(-.35, .6, n(j / 13.));
 #if TYP == 9
   float H = 150. + 230. * r.x + 260. * dz * r.z + 900. * pow(r.y, 4.) * (.35 + .65 * dz);
-  H = min(H, mix(oko * (.45 + .4 * r.w), szczyt, smoothstep(250., 2600., d)));
+  float wolno = smoothstep(500., 4200., d);   // blisko okna dachy zostają pod linią wzroku
+  H = min(H, mix(oko * (.40 + .35 * r.w), szczyt, wolno));
   pol = KW * min((.27 + .17 * vec2(q.x, q.y)) * (1. + .5 * smoothstep(900., 2600., d)), vec2(.5)); pol2 = pol * (.40 + .45 * q.z);
-  return vec4(H, min(H * (1. + .40 * step(.30, q.w) * r.w), szczyt * (.93 + .07 * r.x)), r.z * .97, q.x);
+  return vec4(H, min(H * (1. + .40 * step(.30, q.w) * r.w), mix(oko * .86, szczyt, wolno) * (.93 + .07 * r.x)), r.z * .97, q.x);
 #else
   float H = (22. + 70. * r.x + 420. * pow(r.y, 5.) * dz + 120. * dz * r.z);
   H = min(H, mix(50. + 130. * r.w, 900., smoothstep(200., 1900., d)));
@@ -188,7 +189,7 @@ float miasto(vec3 o, vec3 d, int kroki, out vec3 N, out float los) {
 #if TYP == 9
     // Iglica na wyższych wieżach i pomost przy co trzeciej.
     float t3; vec3 n3; float ig = max(w.x, w.y);
-    if (w.w > .55 && ig > 330. && pudlo(o, di, vec3(c - 2.2, ig - 1.), vec3(c + 2.2, min(ig * 1.13, szczyt * 1.1)), t3, n3) && (!y || t3 < t2)) { y = true; t2 = t3; n2 = n3; w.z = 1.; }
+    if (w.w > .55 && ig > 330. && length(c) > 420. && pudlo(o, di, vec3(c - 2.2, ig - 1.), vec3(c + 2.2, min(ig * 1.13, szczyt * 1.1)), t3, n3) && (!y || t3 < t2)) { y = true; t2 = t3; n2 = n3; w.z = 1.; }
     if (w.w < .34 && pudlo(o, di, vec3(c - a * 1.13, w.x * .62), vec3(c + a * 1.13, w.x * .62 + 9.), t3, n3) && (!y || t3 < t2)) { y = true; t2 = t3; n2 = n3; }
 #endif
     if (x || y) { los = w.z; if (x && (!y || t1 < t2)) { N = n1; return t1; } N = n2; return t2; }

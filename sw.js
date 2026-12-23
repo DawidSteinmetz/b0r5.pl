@@ -1,6 +1,6 @@
 // Pliki systemu w pamięci tabletu: datapad uruchamia się nawet przy słabym zasięgu.
 // Dane gry (api/) zawsze idą z sieci. Po zmianie plików systemu podbijcie WERSJA.
-const WERSJA = 'hololink-557';
+const WERSJA = 'hololink-558';
 const PLIKI = [
   'js/rdzen/jednostki_towarow.js',
   'js/rdzen/cywile.js', 'js/rdzen/plynne.js', 'js/rdzen/ubrania.js', 'js/rdzen/cennik_ubran.json',

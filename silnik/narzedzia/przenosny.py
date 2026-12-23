@@ -5,7 +5,7 @@
 
 Pierwszy plik ma na starcie istnienie "on", pozostałe "off". Dla miejsca bez pliku powstaje bliźniak
 (kopia opisu z pierwszego pliku do uzupełnienia).
-Przykład: python3 silnik/narzedzia/przenosny.py _ latarnia strych/przedmioty/003-latarnia salon/przedmioty/003-latarnia"""
+Przykład: python3 silnik/narzedzia/przenosny.py henryk latarnia strych/przedmioty/003-latarnia salon/przedmioty/003-latarnia"""
 import sys
 
 from _wspolne import postac, wczytaj_json, zapisz_json

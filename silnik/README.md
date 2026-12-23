@@ -11,14 +11,15 @@ silnik/                 kod wspólny (ten folder)
   mechaniki/<nazwa>/    mechaniki pokoi: pokoj.js, pokoj.css, api/
   szablony/             wzór nowej postaci i nowego pokoju
   narzedzia/            skrypty Pythona (zamknięte .htaccess)
-_/                      Henryk Alamansus      (strona: <adres>/_/)
-__/                     Artemida Steinmetz    (strona: <adres>/__/)
+henryk/                 Henryk Alamansus      (strona: <adres>/henryk/)
+artemida/               Artemida Steinmetz    (strona: <adres>/artemida/)
+_/  __/                 stare adresy: przekierowanie na henryk/ i artemida/ oraz stara skrzynka Henryka
 <postać>/               każda następna postać
 ```
 
 Silnik nie wie nic o konkretnych postaciach ani pokojach. Postać to folder obok silnika z `postac.json`, a pokój to podfolder postaci z `pokoj.json`. Listy pokoi powstają ze skanowania folderów, więc wystarczy dodać albo usunąć folder.
 
-Każde zapytanie do API niesie nazwę folderu postaci (`?postac=_`), a zapytanie do mechaniki także pokój (`&pokoj=piwnica`). Przeglądarka dokłada je sama.
+Każde zapytanie do API niesie nazwę folderu postaci (`?postac=henryk`), a zapytanie do mechaniki także pokój (`&pokoj=piwnica`). Przeglądarka dokłada je sama.
 
 ## Postać
 
@@ -29,7 +30,7 @@ Każde zapytanie do API niesie nazwę folderu postaci (`?postac=_`), a zapytanie
   index.html           strona główna (kilka linijek, nie zmieniaj)
   .htaccess            zamyka README i listowanie folderów
   _dane/               stan tworzony przez serwer (zamknięty .htaccess); nie kopiować między postaciami
-  radio/               pliki MP3, chyba że postać słucha cudzego radia ("radio": {"folder": "../_/radio"})
+  radio/               pliki MP3, chyba że postać słucha cudzego radia ("radio": {"folder": "../henryk/radio"})
   <id-pokoju>/         pokój
 ```
 
@@ -37,7 +38,7 @@ Nowa postać:
 
 ```bash
 python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
-python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z _ piwnica,ogrod
+python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z henryk piwnica,ogrod
 ```
 
 Z `--pokoje-z` kopiują się pokoje innej postaci z notatkami i tabelami, ale bez stanu gry i tajnych plików (`rynek.json`, `poczta.json`, `poczta_odbior.json`). Potem przepisz notatki, opisy, `postac.json` i `pismo.css` pod nową postać. Na serwer wgrywasz tylko nowy folder; silnik już tam jest.
@@ -63,9 +64,9 @@ Pokój z mechaniką ma w `pokoj.json` pole `"mechanika"`. Rdzeń wczytuje wtedy 
 
 | Mechanika | Pokoje | Opis |
 |---|---|---|
-| `alchemia` | piwnica (Henryk), kuchnia (Artemida) | Skład, stół z czarami, waga, kociołek, przepisy, rynek; `_/piwnica/README.md` |
-| `ogrod` | ogród (obie postaci) | pogoda, grządki, skrzynka z nasionami; `_/ogrod/README.md` |
-| `notes` | salon (Henryk) | notes do tysiąca i kości; `_/salon/README.md` |
+| `alchemia` | piwnica (Henryk), kuchnia (Artemida) | Skład, stół z czarami, waga, kociołek, przepisy, rynek; `henryk/piwnica/README.md` |
+| `ogrod` | ogród (obie postaci) | pogoda, grządki, skrzynka z nasionami; `henryk/ogrod/README.md` |
+| `notes` | salon (Henryk) | notes do tysiąca i kości; `henryk/salon/README.md` |
 | `sekretarzyk` | buduar (Artemida) | listy do innych myśloodsiewni z pieczęcią |
 
 Mechanika w przeglądarce woła swoje API przez `Mysl.api('plik.php')`. Własne PHP pokoju (w `<pokoj>/api/`) jest nadal możliwe: definiuje `KORZEN` (folder postaci) i dołącza `silnik/api/_baza.php`.
@@ -95,10 +96,10 @@ Pliki o tej samej nazwie grupy tworzą jeden przedmiot, a przycisk „Przenieś�
 
 ## Poczta między postaciami
 
-Pokój odbierający listy trzyma ustawienia w `_logika/poczta_odbior.json` (u Henryka: `gabinet/`). Listy przychodzą na `silnik/api/poczta_odbierz.php?postac=<folder>`, podpisane HMAC-SHA256 wspólnym kluczem, i pojawiają się w pokoju jako zwykłe pliki `.md`. Stary adres Henryka `_/api/poczta_odbierz.php` działa dalej, bo zapisała go poczta Artemidy.
+Pokój odbierający listy trzyma ustawienia w `_logika/poczta_odbior.json` (u Henryka: `gabinet/`). Listy przychodzą na `silnik/api/poczta_odbierz.php?postac=<folder>`, podpisane HMAC-SHA256 wspólnym kluczem, i pojawiają się w pokoju jako zwykłe pliki `.md`. Stary adres Henryka `_/api/poczta_odbierz.php` działa dalej, bo zapisała go poczta Artemidy. Nadawca w `poczta.json` może podać adres silnika i postać: `"url": "https://b0r5.pl/silnik", "postac": "henryk"`.
 
 ## Uruchomienie i wdrożenie
 
-Lokalnie w folderze z silnikiem i postaciami: `php -S localhost:8000`, potem `http://localhost:8000/_/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/_/_dane/.htaccess` i `<adres>/silnik/README.md` zwracają 403. Na nginx trzeba te reguły przenieść do jego konfiguracji.
+Lokalnie w folderze z silnikiem i postaciami: `php -S localhost:8000`, potem `http://localhost:8000/henryk/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/henryk/_dane/.htaccess` i `<adres>/silnik/README.md` zwracają 403. Na nginx trzeba te reguły przenieść do jego konfiguracji.
 
 Muzyka: pliki `.mp3` z `radio/` tworzą wspólną playlistę same. Pliki `.wav` są pomijane.

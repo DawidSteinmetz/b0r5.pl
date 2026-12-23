@@ -18,7 +18,7 @@ require_once __DIR__ . '/_baza.php';
 const RADIO_SEKUNDY = 3 * 24 * 3600;
 const RADIO_TUR_MAX = 200;
 
-// Folder z muzyką względem katalogu postaci: domyślnie radio, a w postac.json ("radio": {"folder": "../_/radio"}) może wskazywać cudzy.
+// Folder z muzyką względem katalogu postaci: domyślnie radio, a w postac.json ("radio": {"folder": "../henryk/radio"}) może wskazywać cudzy.
 function radio_sciezka() { $f = trim((string)(postac()['radio']['folder'] ?? 'radio'), '/'); return $f === '' ? 'radio' : $f; }
 function radio_folder() { return KORZEN . '/' . radio_sciezka(); }
 function radio_plik_szufli() { return dirname(radio_folder()) . '/_dane/radio.json'; }   // szufla należy do folderu z muzyką, nie do postaci

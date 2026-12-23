@@ -7,7 +7,7 @@
   "wlaczone": true,
   "tytul": true,
   "glosnosc": 0.6,
-  "folder": "../_/radio"
+  "folder": "../henryk/radio"
  },
  "slowa": {
   "_opis": "Mechaniki z silnika mówią słowami Henryka. Tu podmieniasz je na słowa tej postaci, np. \"Henryk\": \"Artemida\", \"kociołka\": \"garnka\", \"kupiłem\": \"kupiłam\". Lista słów: silnik/README.md."

@@ -5,7 +5,7 @@
 
 Przykłady:
   python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
-  python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z _ piwnica,ogrod
+  python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z henryk piwnica,ogrod
 
 Strona postaci będzie pod <adres>/<folder>/. Z --pokoje-z kopiują się pokoje innej postaci razem z notatkami
 i tabelami, ale bez stanu gry i bez tajnych plików (rynek.json, poczta.json, poczta_odbior.json).

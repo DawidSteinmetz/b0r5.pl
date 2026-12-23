@@ -1,7 +1,7 @@
 <?php
 // Rdzeń szkieletu: ustawienia postaci, dziennik zdarzeń (SQLite) i przedmioty przenośne.
 // Nie wie nic o konkretnych pokojach. Świat to sandbox: działa bezobsługowo i niczego się w nim nie zeruje.
-// Silnik jest jeden dla wszystkich postaci. Postać to folder obok silnika (np. _/ albo __/) z postac.json, pokojami i stanem;
+// Silnik jest jeden dla wszystkich postaci. Postać to folder obok silnika (np. henryk/ albo artemida/) z postac.json, pokojami i stanem;
 // adres podaje ?postac=<folder>. Mechaniki pokoi leżą w silnik/mechaniki/<nazwa>/, a pokój wybiera ją polem "mechanika".
 define('SILNIK', dirname(__DIR__));
 

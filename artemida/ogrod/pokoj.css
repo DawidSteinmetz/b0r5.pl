@@ -1,5 +1,5 @@
 /* Ogród Artemidy: własny wygląd ponad wspólną mechaniką ogrodu (silnik/mechaniki/ogrod/pokoj.css).
-   Kroje pisma są wspólne dla wszystkich pokoi Artemidy (__/pismo.css): tytuły gotykiem, opisy Alegreyą,
+   Kroje pisma są wspólne dla wszystkich pokoi Artemidy (artemida/pismo.css): tytuły gotykiem, opisy Alegreyą,
    a plan i drobne napisy na nim pismem odręcznym. Plan rysuje się w stylu "sad" (ogrod.json: "plan"). */
 #w .grupa{font-family:var(--pismo-tytul);font-size:18px;letter-spacing:.02em}
 

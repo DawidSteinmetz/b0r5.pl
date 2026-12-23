@@ -1,6 +1,6 @@
 # Kuchnia
 
-Pokój z mechaniką alchemii z silnika, tą samą co piwnica Henryka (`pokoj.json`: `"mechanika": "alchemia"`; kod w `silnik/mechaniki/alchemia/`). W pokoju zostają notatki i `_logika/` (tabele, ceny i stan). PHP musi móc pisać w `_logika/stan/`. Różnice to dane w `_logika/` i słowa: garnek zamiast kociołka, spiżarnia zamiast Składu i Artemida zamiast Henryka podmienia słownik w `__/postac.json` (`"slowa"`).
+Pokój z mechaniką alchemii z silnika, tą samą co piwnica Henryka (`pokoj.json`: `"mechanika": "alchemia"`; kod w `silnik/mechaniki/alchemia/`). W pokoju zostają notatki i `_logika/` (tabele, ceny i stan). PHP musi móc pisać w `_logika/stan/`. Różnice to dane w `_logika/` i słowa: garnek zamiast kociołka, spiżarnia zamiast Składu i Artemida zamiast Henryka podmienia słownik w `artemida/postac.json` (`"slowa"`).
 
 Na pergaminach są: Spiżarnia (Skład), Stół kuchenny, Waga kuchenna, Wielki garnek i Zeszyt domowy. Zasady działania opisuje `piwnica/README.md` u Henryka.
 

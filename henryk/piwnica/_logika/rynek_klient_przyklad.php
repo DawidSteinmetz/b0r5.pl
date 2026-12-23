@@ -1,9 +1,9 @@
 <?php
-// Przykład dla INNEJ myśloodsiewni (np. Artemidy pod https://b0r5.pl/__/): jak kupować na rynku Henryka.
+// Przykład dla INNEJ myśloodsiewni (np. Artemidy pod https://b0r5.pl/artemida/): jak kupować na rynku Henryka.
 // Wklej funkcję do swojego kodu. Klucz musi być taki sam jak w piwnica/_logika/rynek.json u Henryka ("domy" -> id domu -> klucz).
 // Dom płaci ze SWOJEGO budżetu: rynek Henryka zapisuje tylko popyt (ceny rosną dla wszystkich) i zwraca koszt.
 function rynek_henryka($akcja, $dane = []) {
-    $url = 'https://b0r5.pl/silnik/mechaniki/alchemia/api/rynek_zewn.php?postac=_&pokoj=piwnica';
+    $url = 'https://b0r5.pl/silnik/mechaniki/alchemia/api/rynek_zewn.php?postac=henryk&pokoj=piwnica';
     $body = json_encode(array_merge(['od_id' => 'artemida', 'akcja' => $akcja, 'ts' => time()], $dane), JSON_UNESCAPED_UNICODE);
     $klucz = 'TU-WSTAW-WSPOLNY-KLUCZ';
     $ch = curl_init($url);

@@ -48,7 +48,7 @@ W oknach wagi, stołu i przepisu na górze jest lista czarów tego miejsca (czar
 
 Ustawienia są w `_logika/rynek.json`, a księga leży w `ksiega/`. Kasa co miesiąc dopełnia się do `budzet.baza`. Zakup podnosi popyt, popyt wygasa z czasem, a towar dociera do Składu po `zakup.zwloka_s` sekundach. Produkty sprzedaje się w Składzie: cena zależy od masy, czystości, ceny z katalizatora i ostatnich sprzedaży.
 
-Inne myśloodsiewnie kupują przez `silnik/mechaniki/alchemia/api/rynek_zewn.php?postac=_&pokoj=piwnica`, podpisując zapytania HMAC-SHA256 kluczem z `domy`. Wzór klienta: `_logika/rynek_klient_przyklad.php`.
+Inne myśloodsiewnie kupują przez `silnik/mechaniki/alchemia/api/rynek_zewn.php?postac=henryk&pokoj=piwnica`, podpisując zapytania HMAC-SHA256 kluczem z `domy`. Wzór klienta: `_logika/rynek_klient_przyklad.php`.
 
 ## Fruktoza
 

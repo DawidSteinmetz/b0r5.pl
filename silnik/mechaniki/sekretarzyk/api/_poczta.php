@@ -54,10 +54,11 @@ function poczta_publiczna($w) {
     return ['nadawca' => $w['cfg']['nadawca']['nazwa'] ?? '', 'min' => POCZTA_MIN, 'max' => POCZTA_MAX, 'adresaci' => $a];
 }
 
-// Wysyłka do innej myśloodsiewni: POST {url}/api/poczta_odbierz.php, podpis HMAC-SHA256 w nagłówku X-Podpis.
+// Wysyłka do innej myśloodsiewni: POST {url}/api/poczta_odbierz.php[?postac=…], podpis HMAC-SHA256 w nagłówku X-Podpis.
 // Zwraca 'ok' albo krótki opis błędu z drugiej strony.
 function poczta_wyslij($adr, $nad, $tresc) {
-    $url = rtrim((string)($adr['url'] ?? ''), '/') . '/api/poczta_odbierz.php';
+    // "url" to adres myśloodsiewni adresata (stary sposób, np. https://b0r5.pl/_) albo adres silnika z "postac" (np. https://b0r5.pl/silnik + henryk)
+    $url = rtrim((string)($adr['url'] ?? ''), '/') . '/api/poczta_odbierz.php' . (!empty($adr['postac']) ? '?postac=' . rawurlencode((string)$adr['postac']) : '');
     if (!preg_match('#^https?://#', $url)) return 'zly adres';
     $body = json_encode(['od_id' => $nad['id'], 'od_nazwa' => $nad['nazwa'], 'do_id' => $adr['id'], 'tresc' => $tresc, 'ts' => time()], JSON_UNESCAPED_UNICODE);
     $naglowki = ['Content-Type: application/json', 'X-Podpis: ' . hash_hmac('sha256', $body, (string)$adr['klucz'])];

@@ -1,5 +1,5 @@
 """Wspólne funkcje narzędzi Myśloodsiewni (tylko biblioteka standardowa).
-Narzędzia leżą w silnik/narzedzia/, a pracują na folderze postaci obok silnika (np. _ albo __)."""
+Narzędzia leżą w silnik/narzedzia/, a pracują na folderze postaci obok silnika (np. henryk albo artemida)."""
 import json
 import re
 import sys
@@ -13,7 +13,7 @@ DOMYSLNE_FOLDERY = [{"nazwa": "przedmioty", "rodzaj": "przedmiot"}]
 
 
 def postac(nazwa):
-    """Folder istniejącej postaci (np. "_") albo koniec z komunikatem."""
+    """Folder istniejącej postaci (np. "henryk") albo koniec z komunikatem."""
     p = STRONA / nazwa
     if not ID_RE.match(nazwa) or p == SILNIK or not (p / 'postac.json').is_file():
         sys.exit(f'Nie ma postaci "{nazwa}" (folder obok silnika z postac.json).')

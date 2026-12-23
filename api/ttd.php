@@ -2100,7 +2100,7 @@ function ttd_rozlicz(): void
             $kd = ttd_koszty_doby($f);
             $klucz = 'f:' . $f['id'];
             $u = (int) round($kd['utrzymanie'] * $dni);
-            $o = (int) round($kd['odsetki'] * $dni);
+            $o = bank_ksiega() ? 0 : (int) round($kd['odsetki'] * $dni); // w księdze odsetki nalicza i pobiera ksiega_transport()
             if ($u) $ksiegi[$klucz][] = [-$u, 'Doki i załogi', 'Utrzymanie floty (' . round($dni, 1) . ' d)'];
             $p = (int) round($kd['pensje'] * $dni);
             if ($p) $ksiegi[$klucz][] = [-$p, 'Kapitanowie', 'Pensje kapitanów (' . round($dni, 1) . ' d)'];

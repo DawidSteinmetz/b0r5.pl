@@ -15,7 +15,9 @@ const TYPY = {
   lesna: { nr: 3, oko: 78, mgla: 0.00009, chmury: 0.42, niebo: ['#4a8cc8', '#cfe3e6'], teren: ['#3f6b2c', '#28491f', '#6b5a3d'] },
   wulkaniczna: { nr: 4, oko: 75, mgla: 0.00010, chmury: 0.62, niebo: ['#3d302e', '#8a5a48'], teren: ['#4a4341', '#262122', '#5e4a41'] },
   gazowa: { nr: 5, oko: 520, mgla: 0.00004, chmury: 0.30, niebo: ['#b9794a', '#f3d3a4'], teren: ['#fbe3bd', '#e0a86f', '#b97a4c'] },
-  miasto: { nr: 6, oko: 240, mgla: 0.00011, chmury: 0.38, niebo: ['#5277a3', '#d3c3aa'], teren: ['#7d828a', '#565c66', '#a09a90'] },
+  miasto: { nr: 6, oko: 240, szczyt: 760, mgla: 0.00011, chmury: 0.38, niebo: ['#5277a3', '#d3c3aa'], teren: ['#7d828a', '#565c66', '#a09a90'] },
+  // Księżyc-miasto (Nar Shaddaa): wieże i kaniony ulic bez dna, smog, neony. szczyt: najwyższe dachy (m).
+  pionowe_miasto: { nr: 9, oko: 560, szczyt: 1300, mgla: 0.000062, chmury: 0.34, niebo: ['#5d6b8e', '#d2ac84'], teren: ['#74767c', '#3b3f49', '#927a62'] },
   bagienna: { nr: 7, oko: 30, mgla: 0.00045, chmury: 0.72, niebo: ['#74866c', '#c3caa6'], teren: ['#4d5a30', '#2f3a20', '#5a4a34'] },
   skalista: { nr: 8, oko: 80, mgla: 0.00005, chmury: 0.25, niebo: ['#5d8fbb', '#dfdccf'], teren: ['#b5906d', '#8d674c', '#604a3f'] },
 };
@@ -33,7 +35,7 @@ const WSPOLNE = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D szumT;
 uniform vec2 rozmiar, cel, przesun;   // piksele obrazu; punkt linii widoku; miejsce na planecie
-uniform float M, az, oko, mgla, czas, zac, chmur, ziarno;
+uniform float M, az, oko, szczyt, mgla, czas, zac, chmur, ziarno;
 uniform vec3 zenit, horyz, t0, t1, t2;
 uniform vec3 S, Sk, S2, S2k, K, Kk;   // słońce, drugie słońce, księżyc: kierunek i barwa
 vec4 T(vec2 i) { return texelFetch(szumT, ivec2(i) & 255, 0); }
@@ -58,8 +60,8 @@ vec3 barwaNieba(vec3 d) {
   k += Sk * (.05 * pow(c, 6.) + .10 * pow(c, 60.)) * smoothstep(-.1, .03, S.z);
   k += S2k * (.04 * pow(max(dot(d, S2), 0.), 8.)) * smoothstep(-.1, .03, S2.z);
   k *= sil;
-#if TYP == 6
-  k += vec3(.10, .055, .025) * exp(-z * 6.) * (1. - dz * sil);
+#if MIEJSKI
+  k += (TYP == 9 ? vec3(.052, .029, .024) : vec3(.10, .055, .025)) * exp(-z * 6.) * (1. - dz * sil);
 #endif
 #if TYP == 4
   k += vec3(.11, .022, .006) * exp(-z * 4.) * (1. - .6 * dz);
@@ -152,13 +154,24 @@ float calosc(vec2 p, int o) {
 
 // Miasto: siatka kwartałów, w każdym wieża z węższą nadbudową. Promień idzie po oczkach siatki, więc trafienie jest dokładne.
 const MIASTO = `
+#if TYP == 9
+const float KW = 92.;
+#else
 const float KW = 64.;
+#endif
 vec4 wieza(vec2 i, out vec2 pol, out vec2 pol2) {   // wysokość dołu, wysokość góry, los, los
-  vec4 r = T(i + floor(przesun / KW)), q = T(i * 3. + 11. + floor(przesun / KW)); float d = length((i + .5) * KW), dz = smoothstep(-.35, .6, n((i + przesun / KW) / 13.));
+  vec2 j = i + floor(przesun / KW); vec4 r = T(j), q = T(j * 3. + 11.); float d = length((i + .5) * KW), dz = smoothstep(-.35, .6, n(j / 13.));
+#if TYP == 9
+  float H = 150. + 230. * r.x + 260. * dz * r.z + 900. * pow(r.y, 4.) * (.35 + .65 * dz);
+  H = min(H, mix(oko * (.45 + .4 * r.w), szczyt, smoothstep(250., 2600., d)));
+  pol = KW * min((.27 + .17 * vec2(q.x, q.y)) * (1. + .5 * smoothstep(900., 2600., d)), vec2(.5)); pol2 = pol * (.40 + .45 * q.z);
+  return vec4(H, min(H * (1. + .40 * step(.30, q.w) * r.w), szczyt * (.93 + .07 * r.x)), r.z * .97, q.x);
+#else
   float H = (22. + 70. * r.x + 420. * pow(r.y, 5.) * dz + 120. * dz * r.z);
   H = min(H, mix(50. + 130. * r.w, 900., smoothstep(200., 1900., d)));
   pol = KW * (.27 + .15 * vec2(q.x, q.y)); pol2 = pol * (.45 + .4 * q.z);
   return vec4(H, H * (1. + .45 * step(.45, q.w) * r.w), r.z, q.x);
+#endif
 }
 bool pudlo(vec3 o, vec3 di, vec3 a, vec3 b, out float t, out vec3 N) {
   vec3 x = (a - o) * di, y = (b - o) * di, mi = min(x, y), ma = max(x, y); t = max(max(mi.x, mi.y), mi.z); float k = min(min(ma.x, ma.y), ma.z);
@@ -169,9 +182,15 @@ float miasto(vec3 o, vec3 d, int kroki, out vec3 N, out float los) {
   vec3 di = 1. / (d + vec3(1e-7)); vec2 i = floor(o.xy / KW), kr = sign(d.xy), dt = abs(KW * di.xy), t = ((i + .5 + kr * .5) * KW - o.xy) * di.xy;
   float tz = d.z < 0. ? -o.z * di.z : 1e9, od = 0.;
   for (int k = 0; k < kroki; k++) {
-    if (od > tz || (d.z > 0. && o.z + d.z * od > 760.)) break;
+    if (od > tz || (d.z > 0. && o.z + d.z * od > szczyt * 1.12)) break;
     vec2 a, b; vec4 w = wieza(i, a, b); vec2 c = (i + .5) * KW; float t1, t2; vec3 n1, n2;
     bool x = pudlo(o, di, vec3(c - a, -5.), vec3(c + a, w.x), t1, n1), y = w.y > w.x + 1. && pudlo(o, di, vec3(c - b, w.x), vec3(c + b, w.y), t2, n2);
+#if TYP == 9
+    // Iglica na wyższych wieżach i pomost przy co trzeciej.
+    float t3; vec3 n3; float ig = max(w.x, w.y);
+    if (w.w > .55 && ig > 330. && pudlo(o, di, vec3(c - 2.2, ig - 1.), vec3(c + 2.2, min(ig * 1.13, szczyt * 1.1)), t3, n3) && (!y || t3 < t2)) { y = true; t2 = t3; n2 = n3; w.z = 1.; }
+    if (w.w < .34 && pudlo(o, di, vec3(c - a * 1.13, w.x * .62), vec3(c + a * 1.13, w.x * .62 + 9.), t3, n3) && (!y || t3 < t2)) { y = true; t2 = t3; n2 = n3; }
+#endif
     if (x || y) { los = w.z; if (x && (!y || t1 < t2)) { N = n1; return t1; } N = n2; return t2; }
     if (t.x < t.y) { od = t.x; t.x += dt.x; i.x += kr.x; } else { od = t.y; t.y += dt.y; i.y += kr.y; }
   }
@@ -184,7 +203,7 @@ const KSZTALT = `
 out vec4 wynik;
 void main() {
   vec3 d = kierunek(gl_FragCoord.xy), o = vec3(0., 0., oko); wynik = vec4(-1., 0., 0., 0.);
-#if TYP == 6
+#if MIEJSKI
   vec3 N; float los, t = miasto(o, d, 260, N, los);
   if (t > 0.) wynik = vec4(t, N.xy, los < 0. ? 5. : 4. + min(los, .99) * .9);
 #else
@@ -217,10 +236,10 @@ void main() {
 const SWIATLO = `
 uniform sampler2D ksztaltT;
 out vec4 wynik;
-float cien(vec3 p, vec3 L, float t) {
+float cien(vec3 p, vec3 L, float t, vec3 N0) {
   if (L.z < -.02) return 0.;
-#if TYP == 6
-  vec3 N; float los, x = miasto(p + vec3(L.xy, 0.) * .02, L, 14, N, los); return x > 0. && los >= 0. ? 0. : 1.;
+#if MIEJSKI
+  vec3 N; float los, x = miasto(p + N0 * .05, L, 22, N, los); return x > 0. && los >= 0. ? 0. : 1.;
 #else
   float s = 1., k = 2. + .006 * t; p.z += .3 + .002 * t;
   for (int i = 0; i < 34; i++) {
@@ -296,7 +315,7 @@ void main() {
 #elif TYP == 8
   float skala = smoothstep(.90, .70, N.z), ws = .5 + .5 * sin(p.z * .16 + 2.5 * n(vec2(p.z * .07, 4.)) + plat * 2.);
   a = mix(t0, t1, clamp(.4 + plat, 0., 1.)) * (.92 + .14 * drob); a = mix(a, mix(t1, t2, ws), skala);
-#elif TYP == 6
+#elif MIEJSKI
   if (g.w >= 5.) a = vec3(.045) + .02 * drob;
   else {
     float los = (g.w - 4.) / .9; a = mix(mix(t0, t1, fract(los * 7.3)), t2, step(.7, fract(los * 13.7))) * (.55 + .5 * fract(los * 31.));
@@ -306,15 +325,41 @@ void main() {
       float szyba = step(.14, f.x) * step(f.x, .86) * step(.22, f.y) * step(f.y, .80), dal = smoothstep(900., 3200., t), ile = (.04 + .24 * noc) * (.35 + 1.3 * r2.x), pali = step(r.x, ile);
       vec3 bl = mix(vec3(1., .66, .30), vec3(.72, .86, 1.), step(.80, r.y)) * (.45 + .8 * r.z);
       em += bl * mix(szyba * pali, .42 * ile * (.4 + 1.2 * step(.55, r2.y)), dal) * (.10 + 1.15 * noc);
-      szklo = szyba > .5 && dal < .9; a *= mix(1., .38, szyba * (1. - dal)) * (.72 + .28 * step(.35, fract(u / (sz * 4.) + los))) * (.8 + .2 * step(.12, fract(p.z / 41. + los)));
-    } else a *= .7;
+#if TYP == 9
+      // Szyldy i holoreklamy: co któreś duże pole ściany; pionowe pasy neonu na krawędziach niektórych wież.
+      vec2 sw = vec2(u / 19., p.z / 27.), sf = fract(sw); vec4 sr = T(floor(sw) + floor(los * 71.) * 5. + 29.);
+      float pole = step(.12, sf.x) * step(sf.x, .88) * step(.10, sf.y) * step(sf.y, .90), jest = step(.968, sr.x) * smoothstep(szczyt, szczyt * .15, p.z);
+      vec3 nb = sr.y < .3 ? vec3(1., .12, .30) : sr.y < .55 ? vec3(.10, .85, .80) : sr.y < .78 ? vec3(1., .50, .10) : vec3(.55, .25, 1.);
+      em += nb * jest * pole * (.55 + .45 * step(.4, fract(sf.y * 5. + sr.z))) * (.22 + 1.25 * noc);
+      em += nb * step(.90, fract(los * 41.)) * smoothstep(.10, .0, abs(fract(u / 37.) - .5)) * (.05 + .55 * noc) * (1. - .6 * dal);
+      a *= .80 + .30 * fbm(vec2(u / 9., p.z / 60.), 3);
+#endif
+#if TYP == 9
+      // Nocą każda wieża świeci inaczej, a dalekie pola okien gasną do równej poświaty, więc sylwetki się nie zlewają.
+      em *= mix(1., (.12 + 1.5 * pow(fract(los * 23.), 2.2)) * exp(-t / 6500.), smoothstep(500., 2600., t));
+      if (los > .985) em = vec3(1., .08, .05) * step(.9, fract(p.z / 34.)) * (.2 + noc);   // iglica: tylko czerwone światła ostrzegawcze
+#endif
+      // Szyby mniejsze niż kilka pikseli wchodzą w średnią barwę ściany (inaczej mora).
+      float drobne = max(dal, 1. - smoothstep(2.2, 5.5, 3.4 * M / t));
+      szklo = szyba > .5 && drobne < .5; a *= mix(mix(1., .38, szyba), .74, drobne) * (.72 + .28 * step(.35, fract(u / (sz * 4.) + los))) * (.8 + .2 * step(.12, fract(p.z / 41. + los)));
+    } else {
+      a *= .7;
+#if TYP == 9
+      vec4 lr = T(floor(q / 11.) + 61.); vec2 lf = fract(q / 11.) - .5;   // światła na dachach i lądowiskach
+      em += (lr.y < .6 ? vec3(1., .75, .45) : vec3(1., .15, .10)) * step(.90, lr.x) * smoothstep(.16, .06, length(lf)) * (.15 + 1.6 * noc);
+#endif
+    }
   }
+#if TYP == 9
+  em += (vec3(1., .46, .18) + .5 * vec3(.2, -.1, .5) * n(q / 700.)) * (.02 + .13 * noc) * exp(-max(p.z, 0.) / 170.) * (.75 + .5 * drob);   // łuna z głębi kanionów
+#else
   if (g.w >= 5. || p.z < 30.) em += vec3(1., .55, .22) * .085 * noc * exp(-max(p.z, 0.) / 14.) * (.6 + .6 * drob);   // blask ulic
+#endif
 #endif
   if (woda) N = fale(q, t);
   // Główne światło: słońce, a po jego zachodzie księżyc albo planeta na niebie.
   bool wieczor = S.z < -.03; vec3 L = wieczor ? K : S, Lk = wieczor ? Kk : Sk * (1. - zac) * smoothstep(-.03, .03, S.z);
-  float il = max(dot(N, L), 0.), ci = max(Lk.r, max(Lk.g, Lk.b)) > .0005 && (il > 0. || woda) ? cien(p, L, t) : 0.;
+  float il = max(dot(N, L), 0.), ci = max(Lk.r, max(Lk.g, Lk.b)) > .0005 && (il > 0. || woda) ? cien(p, L, t, N) : 0.;
   vec3 gora = barwaNieba(normalize(vec3(-S.xy * .3 + 1e-4, .8))), bok = barwaNieba(normalize(vec3(N.xy + d.xy * .01, .12))), kol;
   if (woda) {
     float F = .02 + .98 * pow(1. - max(dot(N, -d), 0.), 5.); vec3 od = reflect(d, N); od.z = abs(od.z) + .01; od = normalize(od);
@@ -332,7 +377,7 @@ void main() {
   kol += a * vec3(.10, .022, .006) * (1. - .7 * dz);                 // odblask lawy i łuny
 #endif
   kol += em + (woda ? vec3(0.) : a * vec3(.0035, .0050, .0085));      // światło gwiazd
-  float m = 1. - exp(-t * mgla * (1. + 1.6 * exp(-max(p.z, 0.) / 90.) * (TYP == 7 || TYP == 3 || TYP == 6 ? 1. : .3)));
+  float m = 1. - exp(-t * mgla * (1. + 1.6 * exp(-max(p.z, 0.) / 90.) * (TYP == 7 || TYP == 3 || MIEJSKI == 1 ? 1. : .3)));
   kol = mix(kol, barwaNieba(normalize(vec3(d.xy, max(d.z, .015)))), m);
   wynik = vec4(naEkran(kol) + ziarnko(gl_FragCoord.xy) / 255., 1.);
 }`;
@@ -355,7 +400,7 @@ void main() {
 #if TYP == 4
   k = k * vec3(.45, .40, .40) + vec3(.16, .03, .008) * (1. - d.z) * (1. - .5 * dzien());
 #endif
-#if TYP == 6
+#if MIEJSKI
   k += vec3(.05, .028, .014) * (1. - dzien() * (1. - zac));
 #endif
   a *= TYP == 4 || TYP == 7 ? .9 : .84; wynik = vec4(naEkran(k) * a, a);
@@ -398,7 +443,7 @@ export function utworzKrajobraz() {
     const klucz = `${nazwa}${nr}`;
     let p = programy.get(klucz);
     if (!p) {
-      const pr = gl.createProgram(), kod = [WIERZCHOLKI, zrodlo.replace('\n', `\n#define TYP ${nr}\n`)];
+      const pr = gl.createProgram(), kod = [WIERZCHOLKI, zrodlo.replace('\n', `\n#define TYP ${nr}\n#define MIEJSKI ${nr === 6 || nr === 9 ? 1 : 0}\n`)];
       const shadery = kod.map((k, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, k); gl.compileShader(s); gl.attachShader(pr, s); return s; });
       gl.linkProgram(pr);
       programy.set(klucz, p = { pr, shadery, gotowy: false, u: new Map() });
@@ -435,7 +480,7 @@ export function utworzKrajobraz() {
     const f = (n, ...v) => gl[`uniform${v.length}f`](u(p, n), ...v), s = o.swiatlo;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, szumT); gl.uniform1i(u(p, 'szumT'), 0);
     f('rozmiar', W, H); f('cel', o.sx * skala, H - o.sy * skala); f('M', o.px * skala * 180 / Math.PI); f('az', o.azymut * Math.PI / 180);
-    f('przesun', ...m.przesun); f('oko', m.typ.oko); f('mgla', m.typ.mgla * m.zamglenie); f('ziarno', m.los); f('czas', s.czas); f('zac', s.zacmienie); f('chmur', s.chmury);
+    f('przesun', ...m.przesun); f('oko', m.oko); f('szczyt', m.szczyt); f('mgla', m.typ.mgla * m.zamglenie); f('ziarno', m.los); f('czas', s.czas); f('zac', s.zacmienie); f('chmur', s.chmury);
     f('zenit', ...s.zenit); f('horyz', ...s.horyz); m.teren.forEach((v, i) => f(`t${i}`, ...v));
     f('S', ...s.S); f('Sk', ...s.Sk); f('S2', ...s.S2); f('S2k', ...s.S2k); f('K', ...s.K); f('Kk', ...s.Kk);
   }
@@ -446,6 +491,19 @@ export function utworzKrajobraz() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, W, H);
     ustawWspolne(p, o, W, H, skala); rysuj();
     g.clearRect(0, 0, W, H); g.drawImage(plotno, 0, plotno.height - H, W, H, 0, 0, W, H);
+  }
+
+  // Odległości z kształtu terenu w małej rozdzielczości: scena chowa za budynkami to, co rysuje sama (ruch śmigaczy).
+  // Zwraca funkcję (x, y w pikselach okna) → odległość (m); niebo: nieskończoność.
+  function czytajGlebie() {
+    const W = Math.min(640, m.W), H = Math.max(1, Math.round(m.H * W / m.W)), b = tekstura(W, H, gl.RGBA32F), d = new Float32Array(W * H * 4), s = m.skala * W / m.W;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.ksztalt.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.f);
+    gl.blitFramebuffer(0, 0, m.W, m.H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, d);
+    zwolnij(b);
+    const t = Float32Array.from({ length: W * H }, (_, i) => (d[i * 4] < 0 ? Infinity : d[i * 4]));
+    return (x, y) => { const i = Math.floor(x * s), j = H - 1 - Math.floor(y * s); return i >= 0 && j >= 0 && i < W && j < H ? t[j * W + i] : 0; };
   }
 
   function noweMiejsce(o, klucz) {
@@ -459,7 +517,7 @@ export function utworzKrajobraz() {
     const odcien = (h, k) => { const c = naLiniowa(h), q = [1 + cieplo * k, 1 + zielen * k, 1 - cieplo * k]; return c.map((v, i) => v * q[i]); };
     const l2 = losy(o.ziarnoMiejsca);
     for (let i = 0; i < 4; i++) l2();
-    m = { klucz, typ, W, H, skala, wiersz: 0, wierszS: -1, los: los(), zamglenie: 0.7 + 0.7 * los(),
+    m = { klucz, typ, oko: o.oko || typ.oko, szczyt: o.szczyt || typ.szczyt || 0, glebia: null, W, H, skala, wiersz: 0, wierszS: -1, los: los(), zamglenie: 0.7 + 0.7 * los(),
       teren: typ.teren.map((h) => odcien(h, 1).map((v) => v * jasnosc)), niebo: typ.niebo.map((h) => odcien(h, 0.5)),
       przesun: [Math.round(l2() * 9000), Math.round(l2() * 9000)],
       ksztalt: tekstura(W, H, gl.RGBA32F), obraz: tekstura(W, H, gl.RGBA8), tlo: kanwa(Math.ceil(o.w * mala), Math.ceil(o.h * mala)), skalaTla: mala,
@@ -479,15 +537,15 @@ export function utworzKrajobraz() {
     Math.hypot(...a.Kk.map((v, i) => v - b.Kk[i])) * 0.5, a.S[2] < 0 && a.Kk[2] > 0.001 ? Math.hypot(...a.K.map((v, i) => v - b.K[i])) * 0.4 : 0);
 
   // Jeden krok na klatkę. o: { typ, ziarno (planeta), ziarnoMiejsca, w, h (px okna), dpr, azymut, sx, sy, px (kamera względem okna),
-  // slonca, ksiezyc, zacmienie, pogoda (0–1), czasWiatru (s) }. Zwraca { niebo, chmury, teren (null, zanim się policzy), wersja }
+  // slonca, ksiezyc, zacmienie, pogoda (0–1), czasWiatru (s), oko i szczyt (m; bez nich z typu) }. Zwraca { niebo, chmury, teren (null, zanim się policzy), wersja }
   // albo null, gdy karta sobie nie radzi.
   function klatka(o) {
     if (popsute) return null;
-    const klucz = [o.typ, o.ziarno, o.ziarnoMiejsca, Math.round(o.w), Math.round(o.h), o.dpr, o.azymut, Math.round(o.sx), Math.round(o.sy), o.px.toFixed(2)].join('|');
+    const klucz = [o.typ, o.ziarno, o.ziarnoMiejsca, Math.round(o.w), Math.round(o.h), o.dpr, o.azymut, o.oko || 0, o.szczyt || 0, Math.round(o.sx), Math.round(o.sy), o.px.toFixed(2)].join('|');
     if (m?.klucz !== klucz) noweMiejsce(o, klucz);
     const nr = m.typ.nr, s = swiatloChwili(o), oo = { ...o, swiatlo: s };
     const pN = program('niebo', nr, WSPOLNE + NIEBO), pC = program('chmury', nr, WSPOLNE + CHMURY);
-    const kod = nr === 6 ? MIASTO : TEREN, pK = program('ksztalt', nr, WSPOLNE + kod + KSZTALT), pS = program('swiatlo', nr, WSPOLNE + kod + SWIATLO);
+    const kod = nr === 6 || nr === 9 ? MIASTO : TEREN, pK = program('ksztalt', nr, WSPOLNE + kod + KSZTALT), pS = program('swiatlo', nr, WSPOLNE + kod + SWIATLO);
     if (popsute) return null;
     if (pN && roznica(s, m.sTla) > 0.0015) { maly(pN, oo, m.tlo, m.skalaTla); m.sTla = s; }
     if (pC && (Math.abs(o.czasWiatru - m.czasChmur) > 0.12 || m.sChmur !== m.sTla)) { maly(pC, oo, m.chmury, m.skalaChmur); m.czasChmur = o.czasWiatru; m.sChmur = m.sTla; }
@@ -496,6 +554,7 @@ export function utworzKrajobraz() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, m.ksztalt.f); gl.viewport(0, 0, m.W, m.H); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, m.wiersz, m.W, ile);
       ustawWspolne(pK, oo, m.W, m.H, m.skala); rysuj();
       m.wiersz += ile;
+      if (m.wiersz >= m.H && m.szczyt) m.glebia = czytajGlebie();
     } else if (pS && m.wiersz >= m.H) {
       if (m.wierszS < 0 && roznica(s, m.sTerenu) > KROK_SLONCA) { m.wierszS = 0; m.sLiczone = s; }
       if (m.wierszS >= 0) {
@@ -516,7 +575,7 @@ export function utworzKrajobraz() {
         }
       }
     }
-    return { niebo: m.sTla ? m.tlo : null, chmury: m.sChmur ? m.chmury : null, teren: m.gotowy, wersja: m.wersja, klucz: m.klucz };
+    return { niebo: m.sTla ? m.tlo : null, chmury: m.sChmur ? m.chmury : null, teren: m.gotowy, wersja: m.wersja, klucz: m.klucz, glebia: m.glebia, oko: m.oko, szczyt: m.szczyt, ulica: nr === 9 ? 92 : 64 };
   }
   return { klatka };
 }

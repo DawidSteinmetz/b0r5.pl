@@ -43,6 +43,13 @@ for (const [typ, nazwa] of Object.entries({ pustynna: 'Pustynna', lodowa: 'Lodow
   const wzor = MIEJSCA['Pustynna planeta z księżycem, biuro'];
   MIEJSCA[nazwa] = { ...wzor, planeta: typ, miejsce: nazwa, swiatlo: { ...wzor.swiatlo, szer: 25, cykl: { ...wzor.swiatlo.cykl, nazwa } } };
 }
+// Nar Shaddaa z silnika: dwa okna wieży w środku miasta i zwykła lokacja.
+{
+  const ns = MIEJSCA['Nar Shaddaa, Kwartał Obserwacyjny'];
+  for (const [nazwa, w] of [['Wieża, okno zachodnie', 'nar-shaddaa-wieza-zachod'], ['Wieża, okno wschodnie', 'nar-shaddaa-wieza-wschod'], ['Nar Shaddaa, hotel', null]]) {
+    MIEJSCA[nazwa] = { ...ns, opis: nazwa, wnetrze: 'biuro', widok_miejsca: w, swiatlo: { ...ns.swiatlo, szer: 0, dl: 0 } };
+  }
+}
 delete MIEJSCA['Pustynna planeta z księżycem, biuro'];
 const $ = (id) => document.getElementById(id), scena = utworzScene($('scena'));
 let baza = Date.now() / 1000;

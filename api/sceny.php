@@ -245,7 +245,11 @@ function grafika_miejsca(string $uid): ?string
 // Planeta → nazwa lokacji → klucz widoku (WIDOKI_MIEJSC w js/rdzen/scena.js, obrazy w assets/widoki).
 // Ten sam widok mają miejsca wewnątrz lokacji (kompleksy, budynki i ich wnętrza — po rodzic_id).
 const SCENA_WIDOKI_MIEJSC = [
-    'Nar Shaddaa' => ['Sektor Kontroli i Bezpieczeństwa — Kwartał Obserwacyjny' => 'nar-shaddaa-kwartal-obserwacyjny'],
+    'Nar Shaddaa' => [
+        'Sektor Kontroli i Bezpieczeństwa — Kwartał Obserwacyjny' => 'nar-shaddaa-kwartal-obserwacyjny',
+        'Wieża Centralna — Salon Zachodni' => 'nar-shaddaa-wieza-zachod',
+        'Wieża Centralna — Salon Wschodni' => 'nar-shaddaa-wieza-wschod',
+    ],
 ];
 
 function scena_widok_miejsca(string $planeta, array $gdzie): ?string

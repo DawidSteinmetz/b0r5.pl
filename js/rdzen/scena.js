@@ -76,6 +76,10 @@ const WIDOKI_MIEJSC = {
     noc: 'assets/widoki/nar-shaddaa-kwartal-obserwacyjny-2-noc.webp',
     szer: 1688, wys: 932, horyzont: 236, skalaNocy: 1, okna: true, azymut: 255, niebo: 0.42,
   },
+  // Widoki liczone przez silnik (`silnik: true`, js/rdzen/krajobraz_gl.js): własna linia widoku, wysokość okna i najwyższe
+  // dachy w metrach. Wspólne `ziarno` = to samo miejsce w mieście, więc oba okna wieży pokazują jedno miasto z dwóch stron.
+  'nar-shaddaa-wieza-zachod': { silnik: true, azymut: 270, niebo: 0.44, oko: 1420, szczyt: 1330, ziarno: 'nar-shaddaa-wieza' },
+  'nar-shaddaa-wieza-wschod': { silnik: true, azymut: 90, niebo: 0.44, oko: 1420, szczyt: 1330, ziarno: 'nar-shaddaa-wieza' },
 };
 const CZAS_STARTU = 300000; // 5 min chmur, potem przejście w kosmos
 
@@ -1661,7 +1665,7 @@ export function utworzScene(canvas) {
   // horyzontem, więc gwiazda i planeta macierzysta idą łukiem, gdy tylko są nad horyzontem.
   function rysujWidokMiejsca(t) {
     const widok = Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || '') ? WIDOKI_MIEJSC[stan.widok_miejsca] : null;
-    if (!widok) return false;
+    if (!widok || widok.silnik) return false;
     const sw = stan.swiatlo, cykl = sw?.cykl, ts = czasSwiataS();
     const zCyklu = !!cykl && !stan.pora;
     const wysSlonca = zCyklu ? polozenieNaNiebie(cykl, sw.szer, sw.dl, null, ts).wysokosc : { dzien: 40, zmierzch: -3.4 }[poraTeraz()] ?? -30;
@@ -1989,6 +1993,47 @@ export function utworzScene(canvas) {
       otwor: { x: x + a * s, y: y + b * s, w: (c - a) * s, h: (d - b) * s } };
   }
 
+  // Ruch śmigaczy nad miastem z silnika: sznury świateł wzdłuż ulic na różnych wysokościach. Budynki je zasłaniają
+  // (głębia z krajobraz_gl.js), za dnia widać ciemne sylwetki, po zmroku światła: białe jadą ku nam, czerwone odjeżdżają.
+  let trasySmigaczy = null; // { klucz, trasy }
+  function rysujSmigacze(t, kam, kadr, obraz, ciemno, wejscie) {
+    if (trasySmigaczy?.klucz !== obraz.klucz) {
+      const los = losowe(hash(`smigacze|${obraz.klucz}`)), trasy = [], a = kam.azymut * Math.PI / 180, przod = [Math.sin(a), Math.cos(a)];
+      for (let i = 0; i < 44; i++) {
+        // Połowa tras w poprzek widoku, połowa wzdłuż; zawsze nad ulicą (krawędź oczka siatki miasta).
+        const wPoprzek = i % 2 === 0, os = (Math.abs(przod[0]) > Math.abs(przod[1])) === wPoprzek ? 1 : 0, zasieg = wPoprzek ? 400 + 5200 * los() ** 1.5 : (los() - 0.5) * 3600;
+        const znak = wPoprzek ? Math.sign(przod[1 - os]) || 1 : 1;
+        trasy.push({ os, c: Math.round(znak * zasieg / obraz.ulica) * obraz.ulica + (los() - 0.5) * 14, z: Math.min(obraz.oko * 1.05, obraz.szczyt) * (0.22 + 0.72 * los()),
+          v: (38 + 45 * los()) * (los() < 0.5 ? 1 : -1), odstep: 70 + 170 * los(), faza: los() * 1000, ziarno: Math.floor(los() * 1e6) });
+      }
+      trasySmigaczy = { klucz: obraz.klucz, trasy };
+    }
+    const M = kam.px * 180 / Math.PI, s = spokojnie ? 0 : t / 1000;
+    ctx.save();
+    for (const q of trasySmigaczy.trasy) {
+      const ile = Math.floor(9000 / q.odstep), droga = ile * q.odstep;
+      for (let i = 0; i < ile; i++) {
+        const h1 = Math.imul(q.ziarno + i, 2654435761) >>> 0, luz = (h1 % 1000) / 1000;
+        if (luz > 0.72) continue;                              // przerwy w sznurze
+        const w = ((((i + luz) * q.odstep + q.faza + s * q.v) % droga) + droga) % droga - droga / 2;
+        const v = q.os ? [q.c, w, q.z - obraz.oko + luz * 9] : [w, q.c, q.z - obraz.oko + luz * 9], d = Math.hypot(...v);
+        if (d < 130) continue;
+        const p = kam.rzut([v[0] / d, v[1] / d, v[2] / d]);
+        if (!p || p[0] < kadr.x || p[0] > kadr.x + kadr.w || p[1] < kadr.y || p[1] > kadr.y + kadr.h) continue;
+        if (obraz.glebia(p[0] - kadr.x, p[1] - kadr.y) < d) continue;
+        const r = Math.max(0.9, 5.5 / d * M * p[2] * 0.5), a = wejscie * Math.exp(-d / 7000), kuNam = w * q.v < 0;
+        if (ciemno < 0.75) { ctx.fillStyle = `rgba(38,40,46,${(0.75 * a * (1 - ciemno)).toFixed(3)})`; ctx.fillRect(p[0] - r, p[1] - r * 0.4, r * 2, r * 0.9); }
+        // Światło z krótką smugą: droga śmigacza z ostatniej chwili.
+        const o = w - q.v * 0.3, u = q.os ? [v[0], o, v[2]] : [o, v[1], v[2]], du = Math.hypot(...u), k = kam.rzut([u[0] / du, u[1] / du, u[2] / du]) || p;
+        const j = a * (0.3 + 0.7 * ciemno), gr = Math.max(1.3, Math.min(4, r * 0.8)), kolor = kuNam ? '225,236,255' : '255,64,44';
+        ctx.lineWidth = gr * 0.7; ctx.strokeStyle = `rgba(${kolor},${(j * 0.45).toFixed(3)})`;
+        ctx.beginPath(); ctx.moveTo(k[0], k[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
+        ctx.fillStyle = `rgba(${kolor},${j.toFixed(3)})`; ctx.fillRect(p[0] - gr / 2, p[1] - gr / 2, gr, gr);
+      }
+    }
+    ctx.restore();
+  }
+
   // Krajobraz liczony na karcie graficznej (js/rdzen/krajobraz_gl.js): teren, niebo i chmury w świetle tej chwili, a między
   // niebem a chmurami prawdziwe gwiazdy, słońce, planeta macierzysta i księżyce. false: karta nie daje rady (zwykły krajobraz).
   let krajobrazGl, terenOd = null; // terenOd: { klucz, od } — od kiedy widać teren (łagodne wejście)
@@ -2000,7 +2045,8 @@ export function utworzScene(canvas) {
     if (kadr.w < 20 || kadr.h < 20) return true;             // zwinięte tło: nic do pokazania
     const sw = stan.swiatlo, cykl = sw?.cykl, zCyklu = !!cykl && !stan.pora, ts = czasSwiataS(), RAD = Math.PI / 180;
     const ciala = zCyklu ? cialaNieba(cykl, sw.szer, sw.dl, ts) : null, zacmienie = ciala ? zacmienieTeraz(ciala) : { ile: 0 };
-    const azymut = azymutMiejsca(), srodek = kadr.x + kadr.w / 2, horyzont = kadr.y + kadr.h * 0.5, px = Math.max(w, h) / POLE_WIDZENIA;
+    const wm = Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || '') && WIDOKI_MIEJSC[stan.widok_miejsca].silnik ? WIDOKI_MIEJSC[stan.widok_miejsca] : null;
+    const azymut = wm?.azymut ?? azymutMiejsca(), pas = wm?.niebo ?? 0.5, srodek = kadr.x + kadr.w / 2, horyzont = kadr.y + kadr.h * pas, px = Math.max(w, h) / POLE_WIDZENIA;
     const kam = kamera(azymut, srodek, horyzont, px);
     // Pora ustawiona ręcznie albo miejsce bez danych: umowne słońce po prawej stronie okna.
     const umowna = { dzien: 38, zmierzch: 2.5 }[poraTeraz()] ?? -25, ua = (azymut + 28) * RAD, uw = umowna * RAD;
@@ -2017,8 +2063,8 @@ export function utworzScene(canvas) {
     }
     // Pogoda: zachmurzenie zmienia się co kilka godzin świata, tak samo dla wszystkich na planecie.
     const godz = ts / 14400, los = (n) => hash(`pogoda|${stan.miejsce || ''}|${n}`) % 1000 / 1000, g0 = Math.floor(godz);
-    const obraz = krajobrazGl.klatka({ typ, ziarno: hash(`planeta|${stan.miejsce || ''}`), ziarnoMiejsca: hash(`miejsce|${stan.miejsce || ''}|${stan.opis || ''}`),
-      w: kadr.w, h: kadr.h, dpr, azymut, sx: kadr.w / 2, sy: kadr.h * 0.5, px, slonca, ksiezyc, zacmienie: sciemnienie,
+    const obraz = krajobrazGl.klatka({ typ, ziarno: hash(`planeta|${stan.miejsce || ''}`), ziarnoMiejsca: hash(wm?.ziarno ?? `miejsce|${stan.miejsce || ''}|${stan.opis || ''}`), oko: wm?.oko, szczyt: wm?.szczyt,
+      w: kadr.w, h: kadr.h, dpr, azymut, sx: kadr.w / 2, sy: kadr.h * pas, px, slonca, ksiezyc, zacmienie: sciemnienie,
       pogoda: los(g0) + (los(g0 + 1) - los(g0)) * gladko(0, 1, godz - g0), czasWiatru: spokojnie ? 0 : t / 1000 });
     if (!obraz) { krajobrazGl = null; return false; }
     const naklej = (img) => ctx.drawImage(img, kadr.x, kadr.y, kadr.w, kadr.h);
@@ -2039,6 +2085,7 @@ export function utworzScene(canvas) {
     if (obraz.teren) {
       if (terenOd?.klucz !== obraz.klucz) terenOd = { klucz: obraz.klucz, od: t };
       ctx.globalAlpha = Math.min(1, (t - terenOd.od) / 700); naklej(obraz.teren); ctx.globalAlpha = 1;
+      if (obraz.glebia) rysujSmigacze(t, kam, kadr, obraz, ciemno, Math.min(1, (t - terenOd.od) / 700));
       zaslonaNieba = maskaZaslony(`gl|${obraz.klucz}`, obraz.teren, kadr.x, kadr.y, kadr.w);
     }
     rysujRame(stan.wnetrze);
@@ -2049,8 +2096,8 @@ export function utworzScene(canvas) {
     zaslonaNieba = null;
     if (rysujWidokMiejsca(t)) return;
     const typ = POWIERZCHNIE[stan.planeta] ? stan.planeta : 'skalista';
-    if (typ === 'pionowe_miasto' && rysujMiastoZObrazu(t)) return;
     if (rysujKrajobrazGl(t, typ)) return;
+    if (typ === 'pionowe_miasto' && rysujMiastoZObrazu(t)) return;
     const p = POWIERZCHNIE[typ], sw = stan.swiatlo;
     // Znane miejsce: prawdziwe niebo wzdłuż linii widoku tego okna. Bez danych o miejscu — umowne słońce i gwiazdy.
     const ciala = sw?.cykl && stan.niebo?.pc && !stan.pora ? cialaNieba(sw.cykl, sw.szer, sw.dl, czasSwiataS()) : null;

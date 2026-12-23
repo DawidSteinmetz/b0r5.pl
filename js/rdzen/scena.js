@@ -23,6 +23,7 @@ import { drogaZCzasu, postepKordonu } from './kordon.js';
 import { terazMs, terazData } from './narzedzia.js';
 import { gwiazdyWokol } from './gwiazdy_tla.js';
 import { parametry as parametryCiala, tarczaSlonca, tarczaKsiezyca, barwaKsiezyca, swiatlo as swiatloCiala } from './ciala.js';
+import { utworzKrajobraz, maKrajobraz } from './krajobraz_gl.js';
 import { utworzKuleOkna } from './planety/kula_okna.js';
 import { OBRAZ_MIASTA, rysujOknaMiasta } from './okna_miasta.js';
 import { widokZOknami } from './okna_widoku.js';
@@ -1988,11 +1989,68 @@ export function utworzScene(canvas) {
       otwor: { x: x + a * s, y: y + b * s, w: (c - a) * s, h: (d - b) * s } };
   }
 
+  // Krajobraz liczony na karcie graficznej (js/rdzen/krajobraz_gl.js): teren, niebo i chmury w świetle tej chwili, a między
+  // niebem a chmurami prawdziwe gwiazdy, słońce, planeta macierzysta i księżyce. false: karta nie daje rady (zwykły krajobraz).
+  let krajobrazGl, terenOd = null; // terenOd: { klucz, od } — od kiedy widać teren (łagodne wejście)
+  function rysujKrajobrazGl(t, typ) {
+    if (!maKrajobraz(typ)) return false;
+    if (krajobrazGl === undefined) { try { krajobrazGl = utworzKrajobraz(); } catch { krajobrazGl = null; } }
+    if (!krajobrazGl) return false;
+    const kadr = kadrWidoku();
+    if (kadr.w < 20 || kadr.h < 20) return true;             // zwinięte tło: nic do pokazania
+    const sw = stan.swiatlo, cykl = sw?.cykl, zCyklu = !!cykl && !stan.pora, ts = czasSwiataS(), RAD = Math.PI / 180;
+    const ciala = zCyklu ? cialaNieba(cykl, sw.szer, sw.dl, ts) : null, zacmienie = ciala ? zacmienieTeraz(ciala) : { ile: 0 };
+    const azymut = azymutMiejsca(), srodek = kadr.x + kadr.w / 2, horyzont = kadr.y + kadr.h * 0.5, px = Math.max(w, h) / POLE_WIDZENIA;
+    const kam = kamera(azymut, srodek, horyzont, px);
+    // Pora ustawiona ręcznie albo miejsce bez danych: umowne słońce po prawej stronie okna.
+    const umowna = { dzien: 38, zmierzch: 2.5 }[poraTeraz()] ?? -25, ua = (azymut + 28) * RAD, uw = umowna * RAD;
+    const dane = cykl?.gwiazdy?.length ? cykl.gwiazdy : [{ rgb: [255, 244, 225], rozmiar: 1, moc: 1 }];
+    const slonca = ciala ? ciala.slonca.map((s) => ({ v: s.v, rgb: s.dane.rgb, moc: Math.max(0.0001, s.dane.moc || 0) }))
+      : [{ v: [Math.sin(ua) * Math.cos(uw), Math.cos(ua) * Math.cos(uw), Math.sin(uw)], rgb: dane[0].rgb, moc: 1 }];
+    const wys = Math.asin(Math.max(-1, Math.min(1, slonca[0].v[2]))) / RAD, nocne = gladko(0.833, 6, -wys);
+    const sciemnienie = ciemnoscZacmienia(zacmienie.ile), ciemno = 1 - (1 - nocne) * (1 - sciemnienie);
+    // Nocne światło: najjaśniejsze ciało nad horyzontem (faza × wielkość na niebie).
+    let ksiezyc = null;
+    for (const c of ciala?.bliskie || []) {
+      const sila = Math.min(2.5, (c.r / 0.26) ** 1.2) * Math.max(0, (1 + c.faza) / 2) ** 1.6 * (1 - 0.97 * c.cien) * gladko(0, 0.12, c.v[2]);
+      if (sila > (ksiezyc?.sila ?? 0.01)) ksiezyc = { v: c.v, sila };
+    }
+    // Pogoda: zachmurzenie zmienia się co kilka godzin świata, tak samo dla wszystkich na planecie.
+    const godz = ts / 14400, los = (n) => hash(`pogoda|${stan.miejsce || ''}|${n}`) % 1000 / 1000, g0 = Math.floor(godz);
+    const obraz = krajobrazGl.klatka({ typ, ziarno: hash(`planeta|${stan.miejsce || ''}`), ziarnoMiejsca: hash(`miejsce|${stan.miejsce || ''}|${stan.opis || ''}`),
+      w: kadr.w, h: kadr.h, dpr, azymut, sx: kadr.w / 2, sy: kadr.h * 0.5, px, slonca, ksiezyc, zacmienie: sciemnienie,
+      pogoda: los(g0) + (los(g0 + 1) - los(g0)) * gladko(0, 1, godz - g0), czasWiatru: spokojnie ? 0 : t / 1000 });
+    if (!obraz) { krajobrazGl = null; return false; }
+    const naklej = (img) => ctx.drawImage(img, kadr.x, kadr.y, kadr.w, kadr.h);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+    if (obraz.niebo) naklej(obraz.niebo);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(kadr.x, kadr.y, kadr.w, kadr.h); ctx.clip();
+    if (ciala) {
+      const wKadrze = (x, y) => x > kadr.x && x < kadr.x + kadr.w && y > kadr.y && y < Math.min(horyzont, kadr.y + kadr.h);
+      if (ciemno > 0 && stan.niebo?.pc) rysujGwiazdyZiemi(t, kam, ciemno, kadr, wKadrze);
+      rysujCialaZiemi(ciala, zacmienie, kam, ciemno, nocne, 7 * px, wKadrze);
+    } else {
+      const p = kam.rzut(slonca[0].v);
+      if (p && umowna > 0) tarczaSloncaNaNiebie(dane[0], p[0], p[1], Math.max(2, 0.27 * px * p[2]), 7 * px, 1, true, umowna);
+    }
+    if (obraz.chmury) naklej(obraz.chmury);
+    ctx.restore();
+    if (obraz.teren) {
+      if (terenOd?.klucz !== obraz.klucz) terenOd = { klucz: obraz.klucz, od: t };
+      ctx.globalAlpha = Math.min(1, (t - terenOd.od) / 700); naklej(obraz.teren); ctx.globalAlpha = 1;
+      zaslonaNieba = maskaZaslony(`gl|${obraz.klucz}`, obraz.teren, kadr.x, kadr.y, kadr.w);
+    }
+    rysujRame(stan.wnetrze);
+    return true;
+  }
+
   function rysujPowierzchnie(t, dt) {
     zaslonaNieba = null;
     if (rysujWidokMiejsca(t)) return;
     const typ = POWIERZCHNIE[stan.planeta] ? stan.planeta : 'skalista';
     if (typ === 'pionowe_miasto' && rysujMiastoZObrazu(t)) return;
+    if (rysujKrajobrazGl(t, typ)) return;
     const p = POWIERZCHNIE[typ], sw = stan.swiatlo;
     // Znane miejsce: prawdziwe niebo wzdłuż linii widoku tego okna. Bez danych o miejscu — umowne słońce i gwiazdy.
     const ciala = sw?.cykl && stan.niebo?.pc && !stan.pora ? cialaNieba(sw.cykl, sw.szer, sw.dl, czasSwiataS()) : null;

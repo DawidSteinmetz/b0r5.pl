@@ -38,6 +38,12 @@ const MIEJSCA = {
     swiatlo: { szer: 8, dl: 0, cykl: { nazwa: 'Próbna', doba_h: 24, rok_dni: 365, nachylenie: 5, faza_obrotu: 0, faza_roku: 0, faza_orbity: 0, promien_orbity_au: 1, srednica_km: 12000, epoka: EPOKA, gwiazdy: [G],
       ksiezyce: [{ nazwa: 'Próbna I', promien_km: 300000, srednica_km: 3400, okres_dni: 19, faza: 10 }] } } },
 };
+// Po jednej planecie każdego typu krajobrazu (js/rdzen/krajobraz_gl.js).
+for (const [typ, nazwa] of Object.entries({ pustynna: 'Pustynna', lodowa: 'Lodowa', oceaniczna: 'Oceaniczna', lesna: 'Leśna', wulkaniczna: 'Wulkaniczna', gazowa: 'Gazowa', miasto: 'Miasto-planeta', bagienna: 'Bagienna', skalista: 'Skalista' })) {
+  const wzor = MIEJSCA['Pustynna planeta z księżycem, biuro'];
+  MIEJSCA[nazwa] = { ...wzor, planeta: typ, miejsce: nazwa, swiatlo: { ...wzor.swiatlo, szer: 25, cykl: { ...wzor.swiatlo.cykl, nazwa } } };
+}
+delete MIEJSCA['Pustynna planeta z księżycem, biuro'];
 const $ = (id) => document.getElementById(id), scena = utworzScene($('scena'));
 let baza = Date.now() / 1000;
 const stan = () => MIEJSCA[$('miejsce').value], chwila = () => baza + $('czas').value * 3600;

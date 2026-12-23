@@ -176,18 +176,26 @@
   }
  },
  "zastrzezone": [
-  "silnik",
-  "kreator",
-  "api",
-  "assets",
   "admin",
-  "henryk",
+  "api",
   "artemida",
-  "index",
-  "www",
-  "static",
+  "assets",
+  "biblioteka",
   "css",
+  "gabinet",
+  "henryk",
+  "img",
+  "index",
   "js",
-  "img"
+  "kreator",
+  "ogrod",
+  "piwnica",
+  "radio",
+  "salon",
+  "silnik",
+  "static",
+  "strych",
+  "sypialnia",
+  "www"
  ]
 }

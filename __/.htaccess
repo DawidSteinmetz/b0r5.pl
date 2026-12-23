@@ -1,5 +1,5 @@
-# Stary adres myśloodsiewni: wszystko przekierowuje na /artemida/.
+# Stary adres myśloodsiewni Artemidy: wszystko przekierowuje na /_/artemida/.
 Options -Indexes
 <IfModule mod_alias.c>
-RedirectMatch 301 ^/__/(?!api/)(.*)$ /artemida/$1
+RedirectMatch 301 ^/__/(.*)$ /_/artemida/$1
 </IfModule>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ustawia hasło właściciela postaci (pióro w przeglądarce).
 
-  python3 silnik/narzedzia/haslo.py <postać>
+  python3 _/silnik/narzedzia/haslo.py <postać>
 
 Pyta o hasło i zapisuje <postać>/_dane/wlasciciel.json (PBKDF2-SHA256, ten sam zapis co silnik/api/_konto.php).
 Plik trzeba potem wgrać na serwer do <postać>/_dane/. Postać bez tego pliku nie ma właściciela: nikt się do niej

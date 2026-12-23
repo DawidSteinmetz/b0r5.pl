@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tworzy nowy pokój postaci (podstronę <adres>/<postać>/<id>/).
-Użycie: python3 silnik/narzedzia/nowy_pokoj.py <postać> <id> "Nazwa" ["Opis"] [--mechanika <nazwa>]
+"""Tworzy nowy pokój postaci (podstronę <adres>/_/<postać>/<id>/).
+Użycie: python3 _/silnik/narzedzia/nowy_pokoj.py <postać> <id> "Nazwa" ["Opis"] [--mechanika <nazwa>]
 Przykłady:
-  python3 silnik/narzedzia/nowy_pokoj.py henryk spizarnia "Spiżarnia" "Chłód, półki i zapach octu."
-  python3 silnik/narzedzia/nowy_pokoj.py artemida oranzeria "Oranżeria" "Szkło i paprocie." --mechanika ogrod
+  python3 _/silnik/narzedzia/nowy_pokoj.py henryk spizarnia "Spiżarnia" "Chłód, półki i zapach octu."
+  python3 _/silnik/narzedzia/nowy_pokoj.py artemida oranzeria "Oranżeria" "Szkło i paprocie." --mechanika ogrod
 Mechaniki z silnika: alchemia, ogrod, notes, sekretarzyk (silnik/mechaniki/). Pokój z mechaniką potrzebuje jeszcze
 swoich tabel w _logika/tabele/; najprościej skopiować je z pokoju innej postaci, który ma tę mechanikę.
 """

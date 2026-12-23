@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Dodaje przedmiot przenośny: po jednym pliku w każdym pokoju i wpis "przenosne" w pokoj.json tych pokoi.
 
-  python3 silnik/narzedzia/przenosny.py <postać> <nazwa-grupy> <pokoj/folder/plik-on> <pokoj/folder/plik-off> [...więcej miejsc]
+  python3 _/silnik/narzedzia/przenosny.py <postać> <nazwa-grupy> <pokoj/folder/plik-on> <pokoj/folder/plik-off> [...więcej miejsc]
 
 Pierwszy plik ma na starcie istnienie "on", pozostałe "off". Dla miejsca bez pliku powstaje bliźniak
 (kopia opisu z pierwszego pliku do uzupełnienia).
-Przykład: python3 silnik/narzedzia/przenosny.py henryk latarnia strych/przedmioty/003-latarnia salon/przedmioty/003-latarnia"""
+Przykład: python3 _/silnik/narzedzia/przenosny.py henryk latarnia strych/przedmioty/003-latarnia salon/przedmioty/003-latarnia"""
 import sys
 
 from _wspolne import postac, wczytaj_json, zapisz_json

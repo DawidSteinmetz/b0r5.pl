@@ -4,9 +4,11 @@ Kod jest jeden dla wszystkich postaci i leży tutaj. Każda postać ma obok siln
 
 Serwer musi mieć PHP 7.4+ z SQLite i mbstring. PHP musi móc pisać w `_dane/` każdej postaci, a w pokojach z mechaniką także w `_logika/stan/`.
 
+Cała gra leży w folderze `_/` (strona: `<adres>/_/`, czyli `b0r5.pl/_/`), żeby nie ruszać tego, co jest na stronie głównej domeny. Wszystkie ścieżki poniżej są względem `_/`.
+
 ```
 index.html              strona główna całej strony: pergaminy myśloodsiewni pokazowych i kreatora
-kreator/                kreator nowej myśloodsiewni (strona: <adres>/kreator/)
+kreator/                kreator nowej myśloodsiewni (strona: <adres>/_/kreator/)
 silnik/                 kod wspólny (ten folder)
   assets/               rdzeń w przeglądarce (rdzen.js, styl.css)
   api/                  rdzeń na serwerze: indeks pokoi, wspólny stan, radio, odbiór poczty, kreator, pióro właściciela
@@ -15,9 +17,10 @@ silnik/                 kod wspólny (ten folder)
   szablony/             wzory: postać, pokój, pokoje umiejętności (pokoje/) i katalog kreatora (kreator.json)
   narzedzia/            skrypty Pythona (zamknięte .htaccess)
   _dane/                tajny klucz ciasteczek i dziennik kreatora, tworzone przez serwer (zamknięte .htaccess)
-henryk/                 Henryk Alamansus      (strona: <adres>/henryk/)
-artemida/               Artemida Steinmetz    (strona: <adres>/artemida/)
-_/  __/                 stare adresy: przekierowanie na henryk/ i artemida/ oraz stara skrzynka Henryka
+henryk/                 Henryk Alamansus      (strona: <adres>/_/henryk/)
+artemida/               Artemida Steinmetz    (strona: <adres>/_/artemida/)
+api/                    stara skrzynka Henryka (api/poczta_odbierz.php); stare adresy jego pokoi przekierowuje .htaccess
+../__/                  stary adres Artemidy: przekierowanie na _/artemida/
 <postać>/               każda następna postać
 ```
 
@@ -29,7 +32,7 @@ Każde zapytanie do API niesie nazwę folderu postaci (`?postac=henryk`), a zapy
 
 **Strona główna** (`index.html` obok silnika) pokazuje we mgle pergaminy myśloodsiewni pokazowych i pergamin kreatora. Pokazowa jest postać, której `postac.json` ma `"pokazowa": true`; pergamin bierze z niego `"postac"` (podpis), `"ikona"` i `"kolejnosc"`.
 
-**Kreator** (`<adres>/kreator/`) jest otwarty dla każdego, kto zna adres. Gracz w czterech krokach wymyśla postać (imię z odmianą, „kupiłem” czy „kupiłam”, rok, miasto), wybiera pismo, umiejętności z nazwami pokoi, adres i hasło. `silnik/api/kreator.php` składa folder z szablonów, wpisuje słowa postaci (imię zamiast Henryka, formy żeńskie, a w „Kuchni” garnek i spiżarnię; od razu także w kartkach) i loguje właściciela. Ochrona: ukryte pole na boty, 3 nowe myśloodsiewnie z jednego adresu IP na dobę i 40 w ogóle (`KR_IP_DOBA`, `KR_WSZYSTKIE_DOBA`).
+**Kreator** (`<adres>/_/kreator/`) jest otwarty dla każdego, kto zna adres. Gracz w czterech krokach wymyśla postać (imię z odmianą, „kupiłem” czy „kupiłam”, rok, miasto), wybiera pismo, umiejętności z nazwami pokoi, adres i hasło. `silnik/api/kreator.php` składa folder z szablonów, wpisuje słowa postaci (imię zamiast Henryka, formy żeńskie, a w „Kuchni” garnek i spiżarnię; od razu także w kartkach) i loguje właściciela. Ochrona: ukryte pole na boty, 3 nowe myśloodsiewnie z jednego adresu IP na dobę i 40 w ogóle (`KR_IP_DOBA`, `KR_WSZYSTKIE_DOBA`).
 
 Katalog kreatora to `szablony/kreator.json`: umiejętności (każda daje jeden pokój z `szablony/pokoje/<pokój>/`), nazwy pokoi do wyboru (z formą „gdzie”, opisem i ewentualnymi słowami albo stylem planu ogrodu), pokój podstawowy, zestawy pisma i zastrzeżone adresy. Nowa umiejętność = nowa mechanika + pokój w `szablony/pokoje/` + wpis w katalogu.
 
@@ -47,7 +50,7 @@ Ogród kupuje nasiona z księgi rachunkowej pracowni (`ogrod.json`: `"kasa": "pr
 Postać bez `wlasciciel.json` nie ma właściciela, a kluczyk się nie pokazuje (tak jest z Henrykiem i Artemidą, dopóki nie ustawisz hasła). Hasło ustawia albo resetuje (np. graczowi, który zapomniał) narzędzie:
 
 ```bash
-python3 silnik/narzedzia/haslo.py henryk
+python3 _/silnik/narzedzia/haslo.py henryk
 ```
 
 Powstały `henryk/_dane/wlasciciel.json` wgrywasz na serwer do `henryk/_dane/`.
@@ -70,8 +73,8 @@ Powstały `henryk/_dane/wlasciciel.json` wgrywasz na serwer do `henryk/_dane/`.
 Nowa postać:
 
 ```bash
-python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
-python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z henryk piwnica,ogrod
+python3 _/silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
+python3 _/silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z henryk piwnica,ogrod
 ```
 
 Z `--pokoje-z` kopiują się pokoje innej postaci z notatkami i tabelami, ale bez stanu gry i tajnych plików (`rynek.json`, `poczta.json`, `poczta_odbior.json`). Potem przepisz notatki, opisy, `postac.json` i `pismo.css` pod nową postać. Na serwer wgrywasz tylko nowy folder; silnik już tam jest.
@@ -87,7 +90,7 @@ Z `--pokoje-z` kopiują się pokoje innej postaci z notatkami i tabelami, ale be
   pokoj.js, pokoj.css  opcjonalnie: własne dodatki pokoju (pola "skrypt" i "styl")
 ```
 
-Nowy pokój: `python3 silnik/narzedzia/nowy_pokoj.py <postać> spizarnia "Spiżarnia" "Opis." [--mechanika ogrod]`, nowy element: `python3 silnik/narzedzia/nowy_element.py <postać> <pokój> <folder> "Tytuł"`.
+Nowy pokój: `python3 _/silnik/narzedzia/nowy_pokoj.py <postać> spizarnia "Spiżarnia" "Opis." [--mechanika ogrod]`, nowy element: `python3 _/silnik/narzedzia/nowy_element.py <postać> <pokój> <folder> "Tytuł"`.
 
 Pole `foldery` mówi, które foldery wczytać i jakiego rodzaju są ich elementy. Rdzeń zna rodzaje `przedmiot` i `ksiazka`, a mechaniki dokładają swoje (np. `sklad`, `kociolek`, `grzadki`). Nazwa pliku jest stałym identyfikatorem elementu, więc nie zmieniaj jej po uruchomieniu świata.
 
@@ -125,14 +128,14 @@ Przedmiot, który można przenieść, istnieje jako osobny plik w każdym pokoju
 "przenosne": { "kwiat-siarczany": { "plik": "skladniki/001-kwiat-siarczany", "istnienie": "on" } }
 ```
 
-Pliki o tej samej nazwie grupy tworzą jeden przedmiot, a przycisk „Przenieś” pojawia się sam. Nowy przedmiot dodaje `python3 silnik/narzedzia/przenosny.py <postać> ...`.
+Pliki o tej samej nazwie grupy tworzą jeden przedmiot, a przycisk „Przenieś” pojawia się sam. Nowy przedmiot dodaje `python3 _/silnik/narzedzia/przenosny.py <postać> ...`.
 
 ## Poczta między postaciami
 
-Pokój odbierający listy trzyma ustawienia w `_logika/poczta_odbior.json` (u Henryka: `gabinet/`). Listy przychodzą na `silnik/api/poczta_odbierz.php?postac=<folder>`, podpisane HMAC-SHA256 wspólnym kluczem, i pojawiają się w pokoju jako zwykłe pliki `.md`. Stary adres Henryka `_/api/poczta_odbierz.php` działa dalej, bo zapisała go poczta Artemidy. Nadawca w `poczta.json` może podać adres silnika i postać: `"url": "https://b0r5.pl/silnik", "postac": "henryk"`.
+Pokój odbierający listy trzyma ustawienia w `_logika/poczta_odbior.json` (u Henryka: `gabinet/`). Listy przychodzą na `silnik/api/poczta_odbierz.php?postac=<folder>`, podpisane HMAC-SHA256 wspólnym kluczem, i pojawiają się w pokoju jako zwykłe pliki `.md`. Stary adres Henryka `_/api/poczta_odbierz.php` działa dalej, bo zapisała go poczta Artemidy. Nadawca w `poczta.json` może podać adres silnika i postać: `"url": "https://b0r5.pl/_/silnik", "postac": "henryk"`.
 
 ## Uruchomienie i wdrożenie
 
-Lokalnie w folderze z silnikiem i postaciami: `php -S localhost:8000`, potem `http://localhost:8000/` (strona główna) albo `http://localhost:8000/henryk/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/henryk/_dane/.htaccess`, `<adres>/silnik/_dane/.htaccess` i `<adres>/silnik/README.md` zwracają 403. PHP musi móc tworzyć foldery w katalogu strony (kreator) i pisać w `silnik/_dane/`. Na nginx trzeba te reguły przenieść do jego konfiguracji.
+Lokalnie w folderze repozytorium: `php -S localhost:8000`, potem `http://localhost:8000/_/` (strona główna gry) albo `http://localhost:8000/_/henryk/`. Serwer wbudowany nie czyta `.htaccess`, więc tylko na produkcji foldery `_dane/`, `_logika/` i `narzedzia/` są zamknięte. Po wgraniu sprawdź, że `<adres>/_/henryk/_dane/.htaccess`, `<adres>/_/silnik/_dane/.htaccess` i `<adres>/_/silnik/README.md` zwracają 403. PHP musi móc tworzyć foldery w katalogu strony (kreator) i pisać w `silnik/_dane/`. Na nginx trzeba te reguły przenieść do jego konfiguracji.
 
 Muzyka: pliki `.mp3` z `radio/` tworzą wspólną playlistę same. Pliki `.wav` są pomijane.

@@ -1,6 +1,6 @@
 # Myśloodsiewnia Henryka Alamansusa
 
-Strona: `<adres>/henryk/` (stary adres `<adres>/_/` przekierowuje tutaj). Ten folder to tylko treść Henryka: ustawienia, notatki, tabele i stan. Kod jest wspólny dla wszystkich postaci i leży w `../silnik/` (opis: `silnik/README.md`).
+Strona: `<adres>/_/henryk/` (stare adresy pokoi, np. `<adres>/_/piwnica/`, przekierowują tutaj). Ten folder to tylko treść Henryka: ustawienia, notatki, tabele i stan. Kod jest wspólny dla wszystkich postaci i leży w `../silnik/` (opis: `silnik/README.md`).
 
 ```
 postac.json     nazwa, rok, strefa czasowa, radio

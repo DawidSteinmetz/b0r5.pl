@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Dodaje książkę albo przedmiot jako nowy plik .md w pokoju.
-Użycie: python3 silnik/narzedzia/nowy_element.py <postać> <pokoj> <folder> "Tytuł" [rodzaj]
+Użycie: python3 _/silnik/narzedzia/nowy_element.py <postać> <pokoj> <folder> "Tytuł" [rodzaj]
 Przykłady:
-  python3 silnik/narzedzia/nowy_element.py henryk biblioteka ksiazki "Księga kropel"
-  python3 silnik/narzedzia/nowy_element.py artemida gabinet przedmioty "List z 2 listopada"
+  python3 _/silnik/narzedzia/nowy_element.py henryk biblioteka ksiazki "Księga kropel"
+  python3 _/silnik/narzedzia/nowy_element.py artemida gabinet przedmioty "List z 2 listopada"
 Rodzaj (ksiazka albo przedmiot) bierze się z pokoj.json; dla nowego folderu domyślnie:
 ksiazka dla folderu "ksiazki", w pozostałych przedmiot."""
 import re

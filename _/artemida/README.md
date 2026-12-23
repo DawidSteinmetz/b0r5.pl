@@ -1,6 +1,6 @@
 # Myśloodsiewnia Artemidy Steinmetz
 
-Strona: `<adres>/artemida/` (stary adres `<adres>/__/` przekierowuje tutaj). Ten folder to tylko treść Artemidy: ustawienia, notatki, tabele i stan. Kod jest wspólny dla wszystkich postaci i leży w `../silnik/` (opis: `silnik/README.md`).
+Strona: `<adres>/_/artemida/` (stary adres `<adres>/__/` przekierowuje tutaj). Ten folder to tylko treść Artemidy: ustawienia, notatki, tabele i stan. Kod jest wspólny dla wszystkich postaci i leży w `../silnik/` (opis: `silnik/README.md`).
 
 ```
 postac.json     nazwa, rok, strefa czasowa, radio i słowa Artemidy ("slowa")

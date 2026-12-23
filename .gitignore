@@ -4,12 +4,12 @@
 /_kopia*/
 
 # Muzyka radia (ok. 1,9 GB, za dużo dla GitHuba)
-/henryk/radio/
+/_/henryk/radio/
 
 # Tajne klucze poczty i rynku między postaciami
-/henryk/gabinet/_logika/poczta_odbior.json
-/artemida/buduar/_logika/poczta.json
-/henryk/piwnica/_logika/rynek.json
+/_/henryk/gabinet/_logika/poczta_odbior.json
+/_/artemida/buduar/_logika/poczta.json
+/_/henryk/piwnica/_logika/rynek.json
 
 # Stan gry i baza: prawdziwe są na serwerze
 **/_logika/stan/*
@@ -23,4 +23,4 @@ Thumbs.db
 desktop.ini
 
 # Myśloodsiewnie graczy powstają na serwerze (kreator); folder tymczasowy kreatora
-/_nowa_*/
+/_/_nowa_*/

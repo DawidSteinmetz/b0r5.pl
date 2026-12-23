@@ -57,7 +57,7 @@ function poczta_publiczna($w) {
 // Wysyłka do innej myśloodsiewni: POST {url}/api/poczta_odbierz.php[?postac=…], podpis HMAC-SHA256 w nagłówku X-Podpis.
 // Zwraca 'ok' albo krótki opis błędu z drugiej strony.
 function poczta_wyslij($adr, $nad, $tresc) {
-    // "url" to adres myśloodsiewni adresata (stary sposób, np. https://b0r5.pl/_) albo adres silnika z "postac" (np. https://b0r5.pl/silnik + henryk)
+    // "url" to adres myśloodsiewni adresata (stary sposób, np. https://b0r5.pl/_) albo adres silnika z "postac" (np. https://b0r5.pl/_/silnik + henryk)
     $url = rtrim((string)($adr['url'] ?? ''), '/') . '/api/poczta_odbierz.php' . (!empty($adr['postac']) ? '?postac=' . rawurlencode((string)$adr['postac']) : '');
     if (!preg_match('#^https?://#', $url)) return 'zly adres';
     $body = json_encode(['od_id' => $nad['id'], 'od_nazwa' => $nad['nazwa'], 'do_id' => $adr['id'], 'tresc' => $tresc, 'ts' => time()], JSON_UNESCAPED_UNICODE);

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Tworzy myśloodsiewnię nowej postaci: folder obok silnika z postac.json, pismem i stroną główną.
 
-  python3 silnik/narzedzia/nowa_postac.py <folder> "Nazwa myśloodsiewni" [--pokoje-z <postać> <pokój,pokój,...>]
+  python3 _/silnik/narzedzia/nowa_postac.py <folder> "Nazwa myśloodsiewni" [--pokoje-z <postać> <pokój,pokój,...>]
 
 Przykłady:
-  python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
-  python3 silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z henryk piwnica,ogrod
+  python3 _/silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza"
+  python3 _/silnik/narzedzia/nowa_postac.py tadeusz "Myśloodsiewnia Tadeusza" --pokoje-z henryk piwnica,ogrod
 
-Strona postaci będzie pod <adres>/<folder>/. Z --pokoje-z kopiują się pokoje innej postaci razem z notatkami
+Strona postaci będzie pod <adres>/_/<folder>/. Z --pokoje-z kopiują się pokoje innej postaci razem z notatkami
 i tabelami, ale bez stanu gry i bez tajnych plików (rynek.json, poczta.json, poczta_odbior.json).
 Potem: popraw postac.json (rok, słowa), pismo.css, opisy i notatki; nowe pokoje dodaje nowy_pokoj.py."""
 import shutil
@@ -56,4 +56,4 @@ if pokoje_z:
             sys.exit(f'Postać "{zrodlo.name}" nie ma pokoju "{pid}".')
         shutil.copytree(zrodlo / pid, cel / pid, ignore=bez_stanu)
         print(f'Skopiowano pokój {zrodlo.name}/{pid}')
-print(f'Gotowe: {cel}  (strona: <adres>/{nazwa_f}/)')
+print(f'Gotowe: {cel}  (strona: <adres>/_/{nazwa_f}/)')

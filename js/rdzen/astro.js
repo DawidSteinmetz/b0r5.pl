@@ -70,21 +70,26 @@ export function wysokoscSlonca(cykl, szer, dl, t = terazS()) {
 // Obrót nieba nad lokacją (stopnie): kąt godzinny słońca. Przez dobę niebo obraca się o 360° ze wschodu na zachód.
 export const obrotNieba = (cykl, dl, t = terazS()) => katGodzinny(cykl, dl, t);
 
-// Gdzie na niebie lokacji jest ciało leżące w kierunku `kier` (stopnie w układzie mapy, od planety);
-// bez `kier` — słońce. Orbity leżą w płaszczyźnie mapy, więc kąt godzinny i deklinacja wynikają z kąta
-// między ciałem a słońcem. Wynik: składowe kierunku (wschod, polnoc, zenit: −1…1) i wysokość w stopniach.
-export function polozenieNaNiebie(cykl, szer, dl, kier = null, t = terazS()) {
-  const odSlonca = kier === null ? 0 : kier - stanUkladu(cykl, t).katSlonca;
-  const H = (katGodzinny(cykl, dl, t) - odSlonca) * RAD;
-  const dek = cykl.nachylenie * Math.sin((360 * dni(cykl, t) / cykl.rok_dni + cykl.faza_roku + odSlonca) * RAD) * RAD;
-  const fi = szer * RAD;
-  const zenit = Math.sin(fi) * Math.sin(dek) + Math.cos(fi) * Math.cos(dek) * Math.cos(H);
-  return {
-    wschod: -Math.cos(dek) * Math.sin(H),
-    polnoc: Math.cos(fi) * Math.sin(dek) - Math.sin(fi) * Math.cos(dek) * Math.cos(H),
-    zenit,
-    wysokosc: Math.asin(Math.max(-1, Math.min(1, zenit))) / RAD,
+// Niebo nad lokacją w chwili t: zwraca funkcję (kier, nad) → [wschod, polnoc, zenit] (wektor jednostkowy). `kier` to
+// kierunek ciała w układzie mapy (stopnie, od planety), `nad` jego wysokość nad płaszczyzną mapy (stopnie; gwiazdy).
+// Orbity leżą w płaszczyźnie mapy, więc kąt godzinny i deklinacja wynikają z kąta między ciałem a słońcem. Stałe
+// liczą się raz, więc funkcja nadaje się do tysięcy gwiazd na klatkę.
+export function niebo(cykl, szer, dl, t = terazS()) {
+  const slonce = stanUkladu(cykl, t).katSlonca, H0 = katGodzinny(cykl, dl, t), rok = 360 * dni(cykl, t) / cykl.rok_dni + cykl.faza_roku;
+  const sf = Math.sin(szer * RAD), cf = Math.cos(szer * RAD);
+  return (kier = null, nad = 0) => {
+    const odSlonca = kier === null ? 0 : kier - slonce;
+    const H = (H0 - odSlonca) * RAD, dek = (cykl.nachylenie * Math.sin((rok + odSlonca) * RAD) + nad) * RAD;
+    const sd = Math.sin(dek), cd = Math.cos(dek), ch = Math.cos(H);
+    return [-cd * Math.sin(H), cf * sd - sf * cd * ch, sf * sd + cf * cd * ch];
   };
+}
+
+// Gdzie na niebie lokacji jest ciało w kierunku `kier`; bez `kier` — słońce. Wynik: składowe kierunku
+// (wschod, polnoc, zenit: −1…1) i wysokość w stopniach.
+export function polozenieNaNiebie(cykl, szer, dl, kier = null, t = terazS()) {
+  const [wschod, polnoc, zenit] = niebo(cykl, szer, dl, t)(kier);
+  return { wschod, polnoc, zenit, wysokosc: Math.asin(Math.max(-1, Math.min(1, zenit))) / RAD };
 }
 
 // 'dzien' | 'zmierzch' | 'noc' (zmierzch: słońce do 6° pod horyzontem).

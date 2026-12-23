@@ -1,9 +1,10 @@
 // HOLOLINK — powłoka datapada: start, rozruch, blokada, pulpit, aplikacje, alfabet.
 
-import { h, wyczysc, ikona, godzina, dataGST, czekaj, pamiec, ladowaniePelne, terazMs, terazS, terazData, zegarSwiata } from './rdzen/narzedzia.js';
+import { h, wyczysc, ikona, godzina, dataGST, czekaj, pamiec, ladowaniePelne, terazMs, terazS, terazData, czasGry, zegarSwiata } from './rdzen/narzedzia.js';
 import { api, nasluchujApi } from './rdzen/api.js';
 import { URZADZENIE } from './rdzen/urzadzenie.js';
 import { utworzScene, TYPY_PLANET } from './rdzen/scena.js';
+import { nastepneZacmienie } from './rdzen/niebo_ziemi.js';
 import { KAFLE_LOTU, kafleLotu, odswiezKafleLotu } from './rdzen/kafle_lotu.js';
 import { ustawDzwiek, przelaczWyciszenie, wyciszony } from './rdzen/dzwiek.js';
 import { ustawMostekISD } from './rdzen/dzwiek_droida.js';
@@ -338,11 +339,23 @@ const odmianaPlanet = (n) => (n === 1 ? 'planeta' : n % 10 >= 2 && n % 10 <= 4 &
 const AU_KM = 149597870.7;
 const odlCiala = (km) => (km >= AU_KM * 0.05 ? `${(km / AU_KM).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} j.a.`
   : `${Math.round(km).toLocaleString('pl-PL')} km`);
+// Z powierzchni: kiedy w tym miejscu będzie najbliższe zaćmienie słońca. Liczone raz na lokację, do końca tego zaćmienia.
+let zapowiedz = null; // { klucz, z, od }
+function zapowiedzZacmienia() {
+  const sw = stanSceny?.swiatlo, t = terazS() + przesuniecieZegara / 1000;
+  if (!sw?.cykl) return null;
+  const klucz = `${sw.cykl.nazwa}|${sw.szer}|${sw.dl}`;
+  if (zapowiedz?.klucz !== klucz || t > (zapowiedz.z?.do ?? zapowiedz.od + 86400)) zapowiedz = { klucz, od: t, z: nastepneZacmienie(sw.cykl, sw.szer, sw.dl, t) };
+  const z = zapowiedz.z;
+  return z ? `Następne zaćmienie: ${czasGry(z.maks)} (${z.czym}, ${z.ile > 0.995 ? 'całkowite' : `${Math.max(1, Math.round(z.ile * 100))}%`})` : null;
+}
 function pokazCialo(s, c) {
   const naglowek = c.rodzaj === 'gwiazda' ? `Gwiazda układu ${c.nazwa}` : c.rodzaj === 'ksiezyc' ? `Księżyc ${c.nazwa}` : `Planeta ${c.nazwa}`;
   const klasa = c.rodzaj === 'gwiazda' ? `klasa ${c.typ} · ${KLASY_GWIAZD[String(c.typ).replace(/\d$/, '')] || c.opis || 'gwiazda'}` : c.opis;
-  wyczysc(gwiazdaInfo).append(h('b', naglowek), klasa ? h('div', klasa) : null,
-    c.km ? h('div.slaby', `odległość ${odlCiala(c.km)}`) : null, h('div.slaby', 'W bazie nawigacyjnej'));
+  const zapowiedzTu = c.slonce && !c.stan ? zapowiedzZacmienia() : null;
+  wyczysc(gwiazdaInfo).append(...[h('b', naglowek), klasa ? h('div', klasa) : null,
+    c.km ? h('div.slaby', `odległość ${odlCiala(c.km)}`) : null, c.stan ? h('div', c.stan) : null, zapowiedzTu ? h('div.slaby', zapowiedzTu) : null,
+    h('div.slaby', 'W bazie nawigacyjnej')].filter(Boolean));
   if (!gwiazdaInfo.isConnected) pulpit.append(gwiazdaInfo);
   gwiazdaInfo.hidden = false;
   const pr = pulpit.getBoundingClientRect(), cr = plotno.getBoundingClientRect();
@@ -472,7 +485,7 @@ function pokazGwiazde(s, przypnij) {
   const wynik = h('div.gwiazda-skan');
   const pokazWynik = (n) => wyczysc(wynik).append(h('div', n ? `Skan: ${n} ${odmianaPlanet(n)} w układzie` : 'Skan: brak planet'));
   const znany = skany()[o.klucz];
-  if (o.nazwa) { wynik.append(h('div.slaby', 'Układ w bazie nawigacyjnej')); if (przypnij) panelSkoku(o.nazwa, wynik); }
+  if (o.nazwa) { wynik.append(h('div.slaby', 'Układ w bazie nawigacyjnej')); if (przypnij && stanSceny?.scena !== 'powierzchnia') panelSkoku(o.nazwa, wynik); }   // z powierzchni nie ma jak skoczyć
   else if (znany != null) pokazWynik(znany);
   else if (o.bezSkanu) wynik.append(h('div.slaby', 'Planety układu poznasz dopiero na miejscu'));
   else if (przypnij) {

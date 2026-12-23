@@ -229,7 +229,9 @@ function astro_cykl(string $nazwa, bool $odswiez = false): array
             $cykl['uklad'] = $rodzic['uklad'] ?? $cykl['uklad'];
             $cykl['macierz'] = ['nazwa' => $m['nazwa'], 'typ' => ($m['typ_planety'] ?? '') ?: 'skalista',
                 'srednica_km' => $rodzic['srednica_km'], 'promien_km' => (float) ($nadpisy['promien_wokol_km'] ?? 400000),
-                'okres_dni' => (float) ($nadpisy['okres_wokol_dni'] ?? 20), 'faza' => (float) ($nadpisy['faza_wokol_deg'] ?? 0)];
+                'okres_dni' => (float) ($nadpisy['okres_wokol_dni'] ?? 20), 'faza' => (float) ($nadpisy['faza_wokol_deg'] ?? 0),
+                // Pozostałe księżyce planety macierzystej: widać je na niebie tego księżyca (js/rdzen/niebo_ziemi.js).
+                'ksiezyce' => array_values(array_filter($rodzic['ksiezyce'] ?? [], fn($k) => mb_strtolower((string) $k['nazwa']) !== mb_strtolower($nazwa)))];
         }
     }
     return $cache[$klucz] = $cykl;

@@ -110,6 +110,17 @@ function scena_bliskie_gwiazdy(float $x, float $y, float $kurs, bool $wUkladzie 
     return $pc + ($lista ? ['bliskie' => $lista] : []);
 }
 
+// Gwiazdy nad planetą (widok z powierzchni): te same listy co w oknie okrętu — układy, gwiazdy w zasięgu czujników
+// i `pc` (miejsce na mapie), z którego tablet liczy resztę nieba. Kierunki liczy js/rdzen/niebo_ziemi.js. $id: mapa_planety.id.
+function scena_niebo_planety(int $id): ?array
+{
+    if (!$id || !tabela_sql_dostepna('mapa_planety')) return null;
+    $q = polaczenie_bazy()->prepare('SELECT x, y FROM mapa_planety WHERE id = ?');
+    $q->execute([$id]);
+    if (!($p = $q->fetch(PDO::FETCH_ASSOC))) return null;
+    return ['gwiazdy' => scena_gwiazdy((float) $p['x'], (float) $p['y'])] + scena_bliskie_gwiazdy((float) $p['x'], (float) $p['y'], 0.0, true);
+}
+
 // Znacznik nieznanej gwiazdy (do skanu): id układu podpisane kluczem sesji — gracz nie zgadnie innych.
 function scena_znacznik_gwiazdy(int $id): string
 {
@@ -681,6 +692,13 @@ function scena_efektywna(string $uid): array
 // w locie i w punkcie układu. Błąd trafia do dziennika, a okno rysuje planetę po staremu.
 function scena_z_wygladem(array $s): array
 {
+    // Z powierzchni: gwiazdy nad planetą i wygląd ciał na jej niebie. Błąd zostawia zwykłe tło.
+    if (($s['scena'] ?? '') === 'powierzchnia' && !empty($s['swiatlo']['cykl'])) {
+        try {
+            if ($niebo = scena_niebo_planety((int) ($s['swiatlo']['cykl']['mapa_id'] ?? 0))) $s['niebo'] = $niebo;
+            if (instancja_kod() === null && function_exists('ciala_wyglad_do_cyklu')) $s['swiatlo']['cykl'] = ciala_wyglad_do_cyklu($s['swiatlo']['cykl']);
+        } catch (Throwable $e) { dziennik_bledow('niebo z powierzchni: ' . $e->getMessage()); }
+    }
     // Słońca i księżyce (api/ciala_wyglad.php): klucze i nadpisania MG. Księżyc skalny rysuje się jak księżyc, nie planeta.
     if (!empty($s['widok']['cykl']) && instancja_kod() === null && function_exists('ciala_wyglad_do_cyklu')) {
         try { $s['widok']['cykl'] = ciala_wyglad_do_cyklu($s['widok']['cykl']); }

@@ -43,6 +43,7 @@ function ciala_klucze_cyklu(array $cykl): array
     $w = [];
     foreach (array_values($cykl['gwiazdy'] ?? []) as $i => $g) if (($g['typ'] ?? '') !== 'BH') $w[] = ['slonce', $uklad . '#' . $i];
     foreach ($cykl['ksiezyce'] ?? [] as $k) $w[] = ['ksiezyc', ciala_klucz((string) $k['nazwa'])];
+    foreach ($cykl['macierz']['ksiezyce'] ?? [] as $k) $w[] = ['ksiezyc', ciala_klucz((string) $k['nazwa'])];
     if (!empty($cykl['macierz'])) $w[] = ['ksiezyc', ciala_klucz((string) ($cykl['nazwa'] ?? ''))];
     return $w;
 }
@@ -80,6 +81,11 @@ function ciala_wyglad_do_cyklu(array $cykl): array
         $k = ciala_klucz((string) $m['nazwa']);
         $cykl['ksiezyce'][$i]['klucz'] = $k;
         $cykl['ksiezyce'][$i]['wyglad'] = $mg['ksiezyc|' . $k] ?? null;
+    }
+    foreach ($cykl['macierz']['ksiezyce'] ?? [] as $i => $m) {
+        $k = ciala_klucz((string) $m['nazwa']);
+        $cykl['macierz']['ksiezyce'][$i]['klucz'] = $k;
+        $cykl['macierz']['ksiezyce'][$i]['wyglad'] = $mg['ksiezyc|' . $k] ?? null;
     }
     $id = (int) ($cykl['mapa_id'] ?? 0);
     if (!empty($cykl['macierz']) && $id && ciala_ksiezyc_skalny($id)) {

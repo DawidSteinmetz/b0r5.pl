@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Niebo z okna</title>
+<style>
+/* Podgląd widoku z powierzchni (js/rdzen/scena.js, niebo_ziemi.js) z dowolną chwilą: zachód, noc, zaćmienie. Bez serwera gry. */
+html, body { margin: 0; height: 100%; background: #000; color: #dfe6ea; font: 13px/1.4 ui-monospace, Consolas, monospace; overflow: hidden; }
+#scena { position: absolute; inset: 0; width: 100%; height: 100%; }
+#panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 12px; background: rgba(5,10,14,.82); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#opis { position: absolute; pointer-events: none; background: rgba(5,10,14,.9); border: 1px solid #2c6f66; padding: 6px 9px; white-space: pre; }
+button, select { font: inherit; color: inherit; background: #12222a; border: 1px solid #2a4a52; padding: 5px 9px; }
+input[type=range] { flex: 1; min-width: 160px; }
+</style>
+</head>
+<body>
+<canvas id="scena"></canvas><div id="opis" hidden></div>
+<div id="panel">
+  <select id="miejsce" aria-label="Miejsce"></select>
+  <button id="zachod">Zachód słońca</button><button id="noc">Noc</button><button id="zacmienie">Zaćmienie słońca</button><button id="ksiezyca">Zaćmienie księżyca</button>
+  <input id="czas" type="range" min="-12" max="12" step="0.01" value="0" aria-label="Przesunięcie czasu (godziny)"><span id="kiedy"></span>
+</div>
+<script type="module">
+import { utworzScene } from '../../js/rdzen/scena.js';
+import { nastepneZacmienie, cialaNieba, zacmienieTeraz } from '../../js/rdzen/niebo_ziemi.js';
+import { wysokoscSlonca } from '../../js/rdzen/astro.js';
+import { czasGry } from '../../js/rdzen/narzedzia.js';
+const EPOKA = 1262300400, G = { typ: 'G', nazwa: 'żółta', rgb: [255, 244, 225], rozmiar: 1, jasnosc: 1, moc: 1, promien_km: 695700, przesuniecie: 0, wysokosc: 0 };
+const NIEBO = { pc: [10559.8, -3087.1], gwiazdy: [{ k: 250, d: 32, de: 32, w: 0.2, rgb: [255, 210, 161], typ: 'K4', n: 'Układ próbny' }] };
+// Dane przykładowe, zbliżone do gry (Nar Shaddaa: migracja 026); księżyce Nal Hutty tylko do sprawdzenia rysowania.
+const MIEJSCA = {
+  'Nar Shaddaa, Kwartał Obserwacyjny': { scena: 'powierzchnia', planeta: 'pionowe_miasto', miejsce: 'Nar Shaddaa', opis: 'Kwartał Obserwacyjny', wnetrze: 'inne', widok_miejsca: 'nar-shaddaa-kwartal-obserwacyjny', niebo: NIEBO,
+    swiatlo: { szer: 44.2, dl: 5.3, cykl: { nazwa: 'Nar Shaddaa', doba_h: 87, rok_dni: 413, nachylenie: 12, faza_obrotu: 40, faza_roku: 70, faza_orbity: 200, promien_orbity_au: 1, srednica_km: 4400, epoka: EPOKA, ksiezyce: [], gwiazdy: [G],
+      macierz: { nazwa: 'Nal Hutta', typ: 'bagienna', srednica_km: 12150, promien_km: 520000, okres_dni: 20.4, faza: 40,
+        ksiezyce: [{ nazwa: 'Próbny I', promien_km: 260000, srednica_km: 1500, okres_dni: 7.2, faza: 120 }, { nazwa: 'Próbny II', promien_km: 820000, srednica_km: 2000, okres_dni: 40, faza: 250 }] } } } },
+  'Pustynna planeta z księżycem, biuro': { scena: 'powierzchnia', planeta: 'pustynna', miejsce: 'Próbna', opis: 'Biuro', wnetrze: 'biuro', niebo: NIEBO,
+    swiatlo: { szer: 8, dl: 0, cykl: { nazwa: 'Próbna', doba_h: 24, rok_dni: 365, nachylenie: 5, faza_obrotu: 0, faza_roku: 0, faza_orbity: 0, promien_orbity_au: 1, srednica_km: 12000, epoka: EPOKA, gwiazdy: [G],
+      ksiezyce: [{ nazwa: 'Próbna I', promien_km: 300000, srednica_km: 3400, okres_dni: 19, faza: 10 }] } } },
+};
+const $ = (id) => document.getElementById(id), scena = utworzScene($('scena'));
+let baza = Date.now() / 1000;
+const stan = () => MIEJSCA[$('miejsce').value], chwila = () => baza + $('czas').value * 3600;
+function pokaz() { scena.ustaw({ ...stan(), odleglosc: 'srednio', zmieniono: 1, przesuniecie: chwila() * 1000 - Date.now() }); $('kiedy').textContent = czasGry(chwila()); }
+function skok(t) { baza = t; $('czas').value = 0; pokaz(); }
+// Pierwsza chwila (co 5 min), w której warunek jest spełniony.
+function znajdz(warunek) { const s = stan().swiatlo; for (let t = chwila() + 600, i = 0; i < 60000; i++, t += 300) if (warunek(s, t)) return skok(t); }
+const wys = (s, t) => wysokoscSlonca(s.cykl, s.szer, s.dl, t);
+for (const n of Object.keys(MIEJSCA)) $('miejsce').add(new Option(n));
+$('miejsce').onchange = pokaz; $('czas').oninput = pokaz;
+$('zachod').onclick = () => znajdz((s, t) => wys(s, t) < 6 && wys(s, t) > 0 && wys(s, t + 60) < wys(s, t));
+$('noc').onclick = () => znajdz((s, t) => wys(s, t) < -12);
+$('zacmienie').onclick = () => { const s = stan().swiatlo, z = nastepneZacmienie(s.cykl, s.szer, s.dl, chwila() + 86400); if (z) skok(z.maks); };
+$('ksiezyca').onclick = () => znajdz((s, t) => wys(s, t) < -6 && cialaNieba(s.cykl, s.szer, s.dl, t).bliskie.some((c) => c.cien > 0.9 && c.v[2] > 0));
+$('scena').onpointermove = (e) => {
+  const s = scena.gwiazdaPod(e.offsetX, e.offsetY), o = $('opis');
+  scena.zaznacz(s?.klucz || null); o.hidden = !s;
+  if (!s) return;
+  o.textContent = s.cialo ? [s.cialo.nazwa, s.cialo.opis, s.cialo.stan].filter(Boolean).join('\n') : s.szum ? `${s.szum.oznaczenie}\n${s.szum.typ} · ${Math.round(s.szum.d)} pc` : `${s.g.n}\n${s.g.typ} · ${s.g.d} pc`;
+  o.style.left = `${Math.min(e.clientX + 14, innerWidth - 230)}px`; o.style.top = `${e.clientY + 14}px`;
+};
+Object.assign(window, { scena, stan, skok, chwila, nastepneZacmienie, cialaNieba, zacmienieTeraz, wysokoscSlonca, MIEJSCA });   // do sprawdzania z konsoli
+pokaz(); scena.start();
+</script>
+</body>
+</html>

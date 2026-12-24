@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><title>Rama okna: ciemny kamień</title>
+<style>body{margin:0;background:#4a6a78;color:#fff;font:14px sans-serif}canvas{display:block;width:100vw}button{position:fixed;left:8px;bottom:8px}</style></head><body>
+<!-- Generator assets/widoki/rama-kamienna.webp (RAMA_KAMIENNA w js/rdzen/scena.js). Płaskorzeźba liczona w shaderze, 2752 × 1536.
+     Pas pionowy |y| < 155 jest jednolity w pionie, bo na telefonie rozciąga się kilka razy; ozdoby tylko w rogach, u góry i u dołu. -->
+<canvas id="c" width="2752" height="1536"></canvas><button id="zapisz">Zapisz WebP</button>
+<script type="module">
+const V = `#version 300 es
+in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
+const F = `#version 300 es
+precision highp float; out vec4 o;
+float T(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(T(i),T(i+vec2(1,0)),f.x),mix(T(i+vec2(0,1)),T(i+1.),f.x),f.y); }
+float fb(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*n(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
+float odc(vec2 p,vec2 a,vec2 b){ p-=a; b-=a; return length(p-b*clamp(dot(p,b)/dot(b,b),0.,1.)); }
+vec2 zw(vec2 p){ return vec2(p.x,sign(p.y)*max(abs(p.y)-155.,0.)); }             // współrzędne z zebranym pasem pionowym
+float otwor(vec2 p){                                                             // < 0: szyba (y w dół)
+  vec2 q=abs(p); float d=max(q.x-538.,q.y-288.);
+  d=max(d,p.y<0. ? dot(vec2(q.x-538.,q.y-162.),normalize(vec2(126.,150.))) : dot(vec2(q.x-538.,q.y-212.),normalize(vec2(76.,92.))));
+  return d; }
+float kiel(vec2 p,out float t){                                                   // kły w górnych rogach
+  vec2 q=vec2(abs(p.x),p.y),A=vec2(680.,-372.),B=vec2(452.,-330.),C=vec2(424.,-168.); float m=1e5; t=0.; vec2 a=A;
+  for(int i=1;i<=16;i++){ float u=float(i)/16.; vec2 b=mix(mix(A,B,u),mix(B,C,u),u); float r=34.*pow(1.-u,.8)+.4,e=odc(q,a,b)-r; if(e<m){ m=e; t=u; } a=b; }
+  return m; }
+float klucz(vec2 p){ vec2 q=vec2(abs(p.x),p.y+300.); return max(dot(q-vec2(64.,0.),normalize(vec2(60.,56.))),-q.y-70.); }   // zwornik
+float znak(vec2 p,float id){ float d=1e5; for(int i=0;i<4;i++){ float a=T(vec2(id,float(i)*3.1)),b=T(vec2(id*1.7+4.,float(i)*5.3));
+  vec2 A=vec2(floor(a*3.)-1.,floor(fract(a*7.3)*3.)-1.),B=vec2(floor(b*3.)-1.,floor(fract(b*9.1)*3.)-1.); if(A==B) B=-A+vec2(0.,1.);
+  d=min(d,odc(p,A*vec2(7.,11.),B*vec2(7.,11.))); } return d; }
+// wysokość; m: 0 kamień, 1 brąz, 2 rowek ze światłem, 3 kieł, 4 kryształ
+float H(vec2 p,out float m){
+  vec2 z=zw(p); float d=otwor(p),h; m=0.; bool bok=abs(p.x)>538.&&abs(p.y)<230.;
+  float szorst=(fb(z/26.)-.5)*3.+(fb(z/6.)-.5)*1.3;
+  if(d<9.) h=2.+d*1.9; else if(d<17.){ h=20.+3.*sqrt(max(0.,1.-pow((d-13.)/4.,2.))); m=1.; } else if(d<25.){ h=6.; m=2.; }
+  else if(d<66.){ h=22.+szorst*.45;
+    if(abs(p.y)>288.&&abs(p.x)<400.&&abs(p.x)>82.){ float k=floor(p.x/30.); vec2 c=vec2(p.x-(k+.5)*30.,abs(p.y)-333.5); h-=4.*smoothstep(2.6,1.,znak(c,k+(p.y>0.?77.:9.))); }
+    if(bok) h-=4.*smoothstep(-.2,.7,cos((d-45.5)*.92))*step(abs(d-45.5),16.); }
+  else if(d<73.){ h=27.; m=1.; }
+  else { vec2 b=vec2(z.x/118.,(p.y+(p.y<0.?-155.:155.)*0.)/74.); h=30.+szorst;
+    if(abs(p.y)>=155.){ float r=floor((abs(p.y)-155.)/76.); vec2 f=vec2(fract(p.x/124.+r*.5+.5),fract((abs(p.y)-155.)/76.)); vec2 g=min(f,1.-f)*vec2(124.,76.); float s=min(g.x,g.y); h+=(T(vec2(floor(p.x/124.+r*.5+.5),r+sign(p.y)*7.))-.5)*5.-7.*smoothstep(4.5,.5,s); }
+    float c=abs(abs(p.x)-647.); if(c<27.){ float u=c/27.; if(abs(p.y)<205.) h=34.+20.*sqrt(1.-u*u)-3.5*smoothstep(.2,.9,cos(c*1.0)); if(abs(abs(p.y)-196.)<15.){ h=60.-3.*u-5.*smoothstep(2.5,1.,abs(abs(p.y)-196.)); m=1.; } } }
+  float t,k=kiel(p,t); if(k<0.){ float R=34.*pow(1.-t,.8)+.4,u=1.+k/R; h=max(h,30.+R*sqrt(max(0.,1.-u*u))*1.25+fb(p/9.)*2.-2.*smoothstep(.75,1.,sin(t*46.))*(1.-t)); m=3.; }
+  k=klucz(p); if(k<0.){ h=44.+min(-k,9.)*1.1+szorst*.5; m=0.; if(-k>9.&&-k<13.) { h=50.; m=1.; }
+    float g=max(abs(p.x)*1.9+abs(p.y+318.)*.8-26.,-1e3); if(g<0.){ h=50.-g*.8; m=4.; } else if(g<7.){ h=57.; m=1.; } }
+  return h; }
+float hh(vec2 p){ float m; return H(p,m); }
+void main(){
+  vec3 suma=vec3(0.); float al=0.;
+  for(int s=0;s<4;s++){
+    vec2 p=(vec2(gl_FragCoord.x,1536.-gl_FragCoord.y)+vec2(float(s&1),float(s>>1))*.5-.25)/2.-vec2(688.,384.);
+    float t; if(otwor(p)<0.&&kiel(p,t)>0.&&klucz(p)>0.) continue;
+    float m,h=H(p,m),e=.6; vec2 g=vec2(hh(p+vec2(e,0.))-hh(p-vec2(e,0.)),hh(p+vec2(0.,e))-hh(p-vec2(0.,e)))/(2.*e);
+    vec3 N=normalize(vec3(-g,1.)),L=normalize(vec3(-.42,-.72,.62)),E=vec3(0.,0.,1.);
+    float c=1.; for(int i=1;i<=18;i++){ float w=float(i)*2.2; c=min(c,1.-clamp((hh(p+L.xy*w)-h-L.z/length(L.xy)*w)/7.,0.,1.)); }
+    float ao=0.; for(int i=0;i<16;i++){ float w=float(i)*2.4,r=3.+float(i)*1.5; ao+=clamp((hh(p+r*vec2(cos(w),sin(w)))-h)/r,0.,1.2); } ao=exp(-ao*.17);
+    vec2 z=zw(p); float pl=fb(z/70.+3.),dr=fb(z/5.),d=otwor(p);
+    vec3 a=mix(vec3(.016,.0155,.020),vec3(.046,.041,.043),pl)*(.75+.5*dr); float sp=.16,ost=16.;
+    a=mix(a,a*.45,smoothstep(.55,.75,fb(vec2(z.x/9.,z.y/60.)+9.))*.6);                      // zacieki
+    if(m==1.){ a=mix(vec3(.095,.052,.021),vec3(.024,.027,.023),smoothstep(.45,.7,fb(z/14.))); sp=.50; ost=26.; }
+    if(m==3.){ a=mix(vec3(.012,.011,.013),vec3(.036,.030,.030),dr); sp=.34; ost=26.; }
+    vec3 R=reflect(-L,N); float dif=max(dot(N,L),0.)*c,bl=pow(max(R.z,0.),ost)*c;
+    vec3 k=a*(dif*vec3(2.5,2.45,2.4)+ao*(.62+.30*N.y*-1.)*vec3(.62,.72,.86))+sp*bl*vec3(.42,.42,.44);
+    float gr=exp(-abs(d-21.)/15.)*(m==2.?1.:max(.25,.6+.8*dot(N.xy,vec2(0.))));             // czerwony odblask z rowka
+    float pul=.8+.35*fb(z/60.); k+=(a*7.+.012)*gr*ao*vec3(1.,.07,.045)*.62*pul;
+    k+=(a*5.)*exp(-length((p-vec2(0.,-318.))/vec2(1.,1.2))/26.)*vec3(1.,.07,.05);
+    if(m==2.) k=mix(vec3(.10,.004,.004),vec3(.80,.050,.030),exp(-pow((d-21.)/1.5,2.)))*pul;
+    if(m==4.) k=vec3(.20,.006,.008)*(.4+dif)+vec3(.55,.06,.04)*exp(-abs(p.x)/2.5)+bl*.5;
+    k*=mix(1.,.55,smoothstep(560.,700.,abs(p.x))*.6+smoothstep(320.,390.,abs(p.y))*.4);
+    k*=.60; k=k/(k+.62)*1.42; suma+=pow(clamp(k,0.,1.),vec3(.4545)); al+=1.; }
+  o=al>0.?vec4(suma/al,al/4.):vec4(0.); }`;
+const c = document.getElementById('c'), g = c.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: false });
+const P = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, V], [g.FRAGMENT_SHADER, F]]) { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) console.error(g.getShaderInfoLog(x)); g.attachShader(P, x); }
+g.linkProgram(P); g.useProgram(P); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+g.enable(g.SCISSOR_TEST); for (let y = 0; y < 1536; y += 64) { g.scissor(0, y, 2752, 64); g.drawArrays(g.TRIANGLES, 0, 3); g.finish(); }
+window.webp = () => new Promise((r) => c.toBlob(r, 'image/webp', 0.86));
+document.getElementById('zapisz').onclick = async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await webp()); a.download = 'rama-kamienna.webp'; a.click(); };
+</script></body></html>

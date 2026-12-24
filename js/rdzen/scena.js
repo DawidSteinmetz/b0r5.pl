@@ -87,7 +87,7 @@ const WIDOKI_MIEJSC = {
   // i lądowiskami, widziany z wieży dowodzenia. Niezależny od planety: miejsce wybiera go w kolumnie lokalizacje.widok.
   'oboz-pracy': { silnik: true, typ: 'skalista', plan: planObozu, azymut: 262, niebo: 0.47, oko: 128, ziarno: 'oboz-pracy' },
   // Odremontowane skrzydło dawnego pałacu wśród ruin zarośniętych dżunglą (js/rdzen/ruiny_dzungla.js).
-  'ruiny-dzungla': { silnik: true, typ: 'lesna', plan: planRuin, azymut: 256, niebo: 0.47, oko: 25, ziarno: 'ruiny-dzungla' },
+  'ruiny-dzungla': { silnik: true, typ: 'lesna', plan: planRuin, azymut: 256, niebo: 0.47, oko: 25, ziarno: 'ruiny-dzungla', rama: 'kamienna' },
   // Niski budynek na dachu hangaru: polana w lesie z małą kopalnią i hutą (js/rdzen/lesna_huta.js).
   'lesna-huta': { silnik: true, typ: 'lesna', plan: planHuty, azymut: 74, niebo: 0.45, oko: 19.6, ziarno: 'lesna-huta' },
 };
@@ -267,6 +267,9 @@ const HANGAR_PORTU = { plik: 'assets/widoki/hangar-port.webp', szer: 1672, wys: 
 // pasów, które zachowują proporcje; rozciągają się tylko proste odcinki między nimi, więc rama pasuje do każdego ekranu.
 // `brzeg`: skrajny pas ściany, który przedłuża ramę pod pasek stanu i dok (okno jest wyśrodkowane między nimi).
 const RAMA_OKNA = { plik: 'assets/widoki/rama-okna.webp', szer: 1376, wys: 768, otwor: [137, 88, 1240, 681], rogi: [290, 225, 281, 233], brzeg: 4 };
+// Rama z ciemnego kamienia dla starych budowli (pole `rama` w WIDOKI_MIEJSC). Generator: narzedzia/planety/rama_kamienna.html.
+// Obraz ma dwa piksele na jednostkę (`gestosc`); wymiary jak wyżej podane są w jednostkach.
+const RAMA_KAMIENNA = { plik: 'assets/widoki/rama-kamienna.webp', szer: 1376, wys: 768, gestosc: 2, otwor: [150, 96, 1226, 672], rogi: [320, 228, 320, 228], brzeg: 4 };
 // Ramy z obrazu (mostek ISD, kokpit Kom'rka): obraz wypełnia ekran (jak object-fit: cover), bez przeróbek.
 // `otwor`: góra i dół środkowej szyby, `srodek`: jej oś (piksele obrazu). Zanim obraz się wczyta, okno rysuje kod.
 const RAMY_OBRAZ = {
@@ -274,9 +277,9 @@ const RAMY_OBRAZ = {
   // Kom'rk: obraz dociśnięty do dołu ekranu, żeby było widać konsole pod szybami.
   komrk: { plik: 'assets/wnetrza/komrk-kokpit-okno.webp', szer: 1424, wys: 750, srodek: 712, otwor: [210, 439], dol: true },
 };
-function skalaRamy(W, H) {
-  const [l, g, p, d] = RAMA_OKNA.rogi;
-  const s = Math.max(0.34, Math.min(W / RAMA_OKNA.szer, H / RAMA_OKNA.wys)); // na telefonie rama nie robi się za cienka
+function skalaRamy(W, H, rama) {
+  const [l, g, p, d] = rama.rogi;
+  const s = Math.max(0.34, Math.min(W / rama.szer, H / rama.wys)); // na telefonie rama nie robi się za cienka
   return Math.min(s, W / (l + p + 1), H / (g + d + 1));
 }
 
@@ -1618,10 +1621,12 @@ export function utworzScene(canvas) {
 
   // ---------- widok z wybranej lokacji (obraz z przezroczystym niebem) ----------
 
-  // Rama okna: w budynkach, a w lokacjach z własnym widokiem także w miejscach rodzaju „inne” (np. sama dzielnica).
+  // Rama okna: w budynkach, a w lokacjach z własnym widokiem w każdym miejscu z rodzajem (baza, magazyn, „inne”…) poza
+  // hangarami, które mają wrota, i odkrytymi platformami.
   // Za grafiką miejsca z oknem `wnetrze` jest puste (rysuj), więc druga rama się nie pojawi.
   const zOknem = () => OKNA_BUDYNKOW.includes(stan.wnetrze)
-    || (stan.wnetrze === 'inne' && Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || ''));
+    || (!!stan.wnetrze && stan.wnetrze !== 'platforma' && !HANGARY.includes(stan.wnetrze) && Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || ''));
+  const ramaMiejsca = () => (Object.hasOwn(WIDOKI_MIEJSC, stan.widok_miejsca || '') && WIDOKI_MIEJSC[stan.widok_miejsca].rama === 'kamienna' ? RAMA_KAMIENNA : RAMA_OKNA);
 
   // Pole na ramę okna (px ekranu): ekran bez pasków; gdy zostaje z niego za mało — cały ekran.
   function poleRamy() {
@@ -1632,10 +1637,11 @@ export function utworzScene(canvas) {
 
   // Widoczna część sceny: ekran, a przy ramie (okno budynku, wrota hangaru) tylko jej otwór.
   function kadrWidoku() {
-    if (zOknem() && obrazGrafiki(RAMA_OKNA.plik)) {
-      const pole = poleRamy(), s = skalaRamy(pole.w, pole.h), [x0, y0, x1, y1] = RAMA_OKNA.otwor;
+    const rama = ramaMiejsca();
+    if (zOknem() && obrazGrafiki(rama.plik)) {
+      const pole = poleRamy(), s = skalaRamy(pole.w, pole.h, rama), [x0, y0, x1, y1] = rama.otwor;
       return { x: pole.x + x0 * s, y: pole.y + y0 * s,
-        w: pole.w - (x0 + RAMA_OKNA.szer - x1) * s, h: pole.h - (y0 + RAMA_OKNA.wys - y1) * s };
+        w: pole.w - (x0 + rama.szer - x1) * s, h: pole.h - (y0 + rama.wys - y1) * s };
     }
     const [l, p, g, d] = HANGARY.includes(stan.wnetrze) ? [0, 1, 0.32, 0.7] : [0, 1, 0, 1];
     const x = Math.max(w * l, -kadrX), y = Math.max(h * g, -kadrYTeraz);
@@ -2160,18 +2166,18 @@ export function utworzScene(canvas) {
   // liczona raz na rozmiar ekranu i położenie pasków.
   let ramaOkna = null; // { klucz, plotno }
   function rysujRameOkna() {
-    const img = obrazGrafiki(RAMA_OKNA.plik);
+    const rama = ramaMiejsca(), img = obrazGrafiki(rama.plik), q = rama.gestosc ?? 1;
     if (!img || w < 2 || h < 2) return;
     const pole = poleRamy();
-    const klucz = [w, h, dpr, pole.x, pole.y, pole.w, pole.h].join('|');
+    const klucz = [rama.plik, w, h, dpr, pole.x, pole.y, pole.w, pole.h].join('|');
     if (ramaOkna?.klucz !== klucz) {
       const c = document.createElement('canvas');
       c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-      const g = c.getContext('2d'), s = skalaRamy(pole.w, pole.h), [l, gora, p, d] = RAMA_OKNA.rogi, b = RAMA_OKNA.brzeg;
+      const g = c.getContext('2d'), s = skalaRamy(pole.w, pole.h, rama), [l, gora, p, d] = rama.rogi, b = rama.brzeg;
       // Granice części: w obrazie i na ekranie (w całych pikselach, żeby między częściami nie było szpar).
-      const wObrazie = (rozmiar, a, z) => [0, b, a, rozmiar - z, rozmiar - b, rozmiar];
+      const wObrazie = (rozmiar, a, z) => [0, b, a, rozmiar - z, rozmiar - b, rozmiar].map((v) => v * q);
       const naEkranie = (od, dl, a, z, koniec) => [0, ...[od + b * s, od + a * s, od + dl - z * s, od + dl - b * s].map((v) => Math.round(v * dpr)), koniec];
-      const zx = wObrazie(RAMA_OKNA.szer, l, p), zy = wObrazie(RAMA_OKNA.wys, gora, d);
+      const zx = wObrazie(rama.szer, l, p), zy = wObrazie(rama.wys, gora, d);
       const nx = naEkranie(pole.x, pole.w, l, p, c.width), ny = naEkranie(pole.y, pole.h, gora, d, c.height);
       for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
         if (i === 2 && j === 2) continue; // sam otwór

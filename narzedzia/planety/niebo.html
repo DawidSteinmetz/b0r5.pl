@@ -65,7 +65,7 @@ for (const [typ, nazwa] of Object.entries({ pustynna: 'Pustynna', lodowa: 'Lodow
 // Mała huta w lesie (js/rdzen/lesna_huta.js): leśna planeta próbna bez księżyców.
 {
   const ls = MIEJSCA['Leśna'];
-  MIEJSCA['Huta w lesie'] = { ...ls, opis: 'Budynek na hangarze', widok_miejsca: 'lesna-huta', swiatlo: { szer: 0, dl: 0, cykl: { ...ls.swiatlo.cykl, nachylenie: 12, faza_obrotu: 330, faza_roku: 320, faza_orbity: 170, srednica_km: 11000, ksiezyce: [] } } };
+  MIEJSCA['Huta w lesie'] = { ...ls, opis: 'Budynek na hangarze', wnetrze: 'baza', widok_miejsca: 'lesna-huta', swiatlo: { szer: 0, dl: 0, cykl: { ...ls.swiatlo.cykl, nachylenie: 12, faza_obrotu: 330, faza_roku: 320, faza_orbity: 170, srednica_km: 11000, ksiezyce: [] } } };
 }
 delete MIEJSCA['Pustynna planeta z księżycem, biuro'];
 const $ = (id) => document.getElementById(id), scena = utworzScene($('scena'));
